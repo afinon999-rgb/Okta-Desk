@@ -125,14 +125,14 @@
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Записать результат полной проверки web-v54 и условия публикации</code> [d85443fd](https://github.com/afinon999-rgb/Okta-Desk/commit/d85443fdfabeb43b87c695c554325f89e289fb9c)
+- 02.12.2026 · <code>Проверить паузу и возобновление покера в вебе и Android</code> [7f51979d](https://github.com/afinon999-rgb/Okta-Desk/commit/7f51979d1d1bbb17fc494f403dce473d8b4382c9)
+- 02.12.2026 · <code>Добавить календарь покера и подтверждение исправлений автором обращения</code> [ddd3d2c3](https://github.com/afinon999-rgb/Okta-Desk/commit/ddd3d2c3fa4383df568c936ff70fbc9d8eca41db)
+- 02.12.2026 · <code>Зафиксировать рабочий web-v53 и проверку закрытых техкарт</code> [fdbb8d59](https://github.com/afinon999-rgb/Okta-Desk/commit/fdbb8d59d643d1257b580d616550fdea97f74199)
 - 02.12.2026 · <code>Показать владельцу фактически сохранённые карточки каждого раздела</code> [c94cc0d4](https://github.com/afinon999-rgb/Okta-Desk/commit/c94cc0d4ce330a417145c2630fe729b0c91cec2c)
 - 02.12.2026 · <code>Различать заголовок архивной рецептуры без жирного шрифта</code> [30c21084](https://github.com/afinon999-rgb/Okta-Desk/commit/30c2108411ecde6879bc78ead4ab40b8224e0ced)
 - 02.12.2026 · <code>Разделить бар по регионам и собрать кухню в одном каталоге</code> [14f0d07c](https://github.com/afinon999-rgb/Okta-Desk/commit/14f0d07ceae0f9d86667c6b9ba71f982da76a6a7)
 - 02.12.2026 · <code>Зафиксировать выпуск web-v52 и проверку доступа к техкартам</code> [cf856609](https://github.com/afinon999-rgb/Okta-Desk/commit/cf85660969a878618229193ee3df48c43ef4dadb)
-- 02.12.2026 · <code>Открывать Safari касанием и сохранять снимки регистрации при сбое</code> [5258bef1](https://github.com/afinon999-rgb/Okta-Desk/commit/5258bef17ce564604cc2f9dad0a1d1d9c7872ced)
-- 02.12.2026 · <code>Подключить закрытые техкарты и ручное обновление, обновить главную и чат</code> [f1590123](https://github.com/afinon999-rgb/Okta-Desk/commit/f1590123ddaed76543104e34fccbf808f26bf1d8)
-- 02.12.2026 · <code>Зафиксировать выпуск web-v50 на REG.RU</code> [1f970240](https://github.com/afinon999-rgb/Okta-Desk/commit/1f9702405ce59e2b22cb5a911103a6eb729fe4fb)
-- 02.12.2026 · <code>Открывать чат на iPhone при касании без click и проверить фактический ввод формы</code> [5e5d0936](https://github.com/afinon999-rgb/Okta-Desk/commit/5e5d0936384daa30676f43e330e3c6e6304bf017)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
