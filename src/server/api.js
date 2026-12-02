@@ -1,6 +1,6 @@
 import {driveCatalog,driveSearch,connectionInfo,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic} from './conversations.js';
-import {listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
+import {reportFeedback,listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
 import {scheduledList,scheduleDirect,cancelDirect,catchUpScheduled} from './scheduled-direct.js';
@@ -42,7 +42,7 @@ import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,readMention,notificationTarget} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
-const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
+const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','support/feedback','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
 const staffActions=new Set(['direct','message','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -101,7 +101,7 @@ export async function handleApi(req,env,ctx){
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
     }
-    if(v.active_format==='fest')check([...expenseRoutes,'recipes/drive','recipes/connect','recipes/refresh','support','support/update','support/image','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(v.active_format==='fest')check([...expenseRoutes,'recipes/drive','recipes/connect','recipes/refresh','support','support/update','support/feedback','support/image','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
@@ -149,6 +149,7 @@ export async function handleApi(req,env,ctx){
       if(action==='expenses')return json(await writeExpense(db,v,b));
       if(action==='direct/hide')return json(await hideDirect(db,v,b));
       if(action==='topic/remove')return json(await removeTopic(env,v,b,ctx));
+      if(action==='support/feedback')return json(await reportFeedback(db,v,b));
       if(action==='support/update')return json(await updateReport(db,v,b));
       if(action==='notebook')return json(await writeNote(db,v,b));
       if(action==='direct/scheduled')return json(await scheduleDirect(db,v,b));

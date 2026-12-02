@@ -1,7 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ChevronRight,Coins,History,Info,LogOut,Spade,Trophy,Users} from 'lucide-react';
 import {api,Dialog,FormError,IconButton} from './ui.jsx';
-import {plural} from '../shared.js';
+import {plural,pokerDealerAway} from '../shared.js';
 
 const chips=new Intl.NumberFormat('ru-RU');
 const format=value=>chips.format(value??0);
@@ -29,10 +29,13 @@ function usePoker(tableId){
   const [state,setState]=useState(null),[networkError,setNetworkError]=useState(''),[actionError,setActionError]=useState('');
   const [busy,setBusy]=useState(false);
   const alive=useRef(true),writing=useRef(false),generation=useRef(0),refresh=useRef(null),uncertain=useRef(null),offset=useRef(0);
+  const dealerWindow=useRef(null);
   const accept=useCallback((next,sent)=>{
     offset.current=next.serverNow-(sent+Date.now())/2;
+    dealerWindow.current=next;
     setState(previous=>{
-      if(previous&&previous.wallet===next.wallet&&previous.myTable===next.myTable&&previous.myPracticeTable===next.myPracticeTable){
+      if(previous&&previous.paused===next.paused&&previous.breakAt===next.breakAt&&previous.wallet===next.wallet&&previous.lastDailyDay===next.lastDailyDay&&previous.myTable===next.myTable&&previous.myPracticeTable===next.myPracticeTable){
+        if(next.paused)return previous;
         if(next.table&&previous.table?.revision===next.table.revision&&previous.table.practice===next.table.practice&&previous.table.practiceAvailable===next.table.practiceAvailable)return previous;
         if(!next.table&&previous.tables?.length===next.tables.length&&previous.tables.every((t,i)=>t.seated===next.tables[i].seated&&t.phase===next.tables[i].phase&&t.practiceAvailable===next.tables[i].practiceAvailable))return previous;
       }
@@ -47,7 +50,10 @@ function usePoker(tableId){
     function schedule(){
       if(!alive.current)return;
       window.clearTimeout(timer);
-      if(!document.hidden)timer=window.setTimeout(poll,Math.min(15000,(tableId?1250:7000)*2**Math.min(4,failures)));
+      const now=Date.now()+offset.current,windowInfo=dealerWindow.current;
+      const delay=windowInfo&&now>=windowInfo.breakAt&&now<windowInfo.resumesAt?
+        windowInfo.resumesAt-now+30:Math.min(15000,(tableId?1250:7000)*2**Math.min(4,failures));
+      if(!document.hidden)timer=window.setTimeout(poll,delay);
     }
     async function poll(){
       if(!alive.current||document.hidden||inFlight)return;
@@ -66,8 +72,17 @@ function usePoker(tableId){
     return ()=>{alive.current=false;generation.current++;window.clearTimeout(timer);refresh.current=null;
       document.removeEventListener('visibilitychange',wake);window.removeEventListener('online',wake);};
   },[tableId,accept]);
+  // An open table also closes on time when the next poll is delayed or offline.
+  useEffect(()=>{
+    if(!state?.breakAt||state.paused)return;
+    const pause=()=>setState(current=>current?.breakAt===state.breakAt?
+      {paused:true,breakAt:state.breakAt,resumesAt:state.resumesAt,message:pokerDealerAway,tables:[]}:current);
+    const timer=window.setTimeout(pause,Math.max(0,state.breakAt-Date.now()-offset.current));
+    return ()=>window.clearTimeout(timer);
+  },[state?.breakAt,state?.paused,state?.resumesAt]);
   async function command(payload){
     if(writing.current||!alive.current)return false;
+    if(state?.paused||state?.breakAt<=Date.now()+offset.current){refresh.current?.();return false;}
     if(payload.command==='act'&&state?.table?.deadline&&Date.now()+offset.current>=state.table.deadline){
       setActionError('Время хода истекло. Обновляем стол.');refresh.current?.();return false;
     }
@@ -97,7 +112,8 @@ function PlayingCard({code,small=false,highlight=false}){
 }
 function GameRules({onClose}){
   return <Dialog title="Как играть" onClose={onClose}><div className="pk-rules">
-    <p>При первом входе вы получаете 1 500 игровых фишек. Затем за каждый календарный день по Москве начисляется ещё 1 500. Фишки за пропущенные дни появятся при следующем входе. За стол можно взять до 1 500 фишек из своего запаса.</p>
+    <p>15-го и 30-го числа каждого месяца в 00:00 по Москве игровой баланс и фишки за столами обнуляются. В феврале второй сброс проходит в последний день месяца. В день сброса начисления нет. В остальные дни начисляется по 1 500 фишек, включая пропущенные дни текущего периода после первого входа. За стол можно взять до 1 500 фишек.</p>
+    <p>Накануне сброса в 23:45 по Москве игровые столы и тренировка закрываются до полуночи.</p>
     <p>Для тренировки осьминог сыграет с вами один на один. Каждый начинает с 1 500 учебных фишек. Ваш обычный баланс сохраняется. Тренировка заканчивается, когда один из игроков теряет все учебные фишки или коллега садится за этот стол.</p>
     <p>Раздача начинается от двух игроков. Каждый получает две закрытые карты. На стол по очереди выходят три карты флопа, тёрн и ривер. Блайнды — 10 и 20 фишек.</p>
     <p>На ход даётся 17 секунд. Можно пропустить ход без ставки, уравнять, повысить или сбросить карты. По таймеру дилер делает чек, если это возможно, иначе пас. После 90 секунд отсутствия ваше место освобождается, когда раздача завершена.</p>
@@ -114,7 +130,7 @@ function PokerLobby({state,open,showRules,command,busy}){
   return <div className="pk-lobby">
     <div className="pk-welcome">
       <div><span className="pk-wallet-label"><Coins size={17}/>Ваши фишки</span><strong className="pk-wallet-number">{format(state.wallet)}</strong>
-        <small>+1 500 за каждый день</small><button type="button" className="pk-rules-link" onClick={showRules}><Info size={16}/>Как играть</button></div>
+        <small>1 500 в день, кроме дня сброса</small><button type="button" className="pk-rules-link" onClick={showRules}><Info size={16}/>Как играть</button></div>
       <span className="pk-chip-stack" aria-hidden="true"><Spade size={18}/></span>
     </div>
     <section className="pk-training">
@@ -441,11 +457,12 @@ function GameSession({tableId,viewer,open}){
   return <div className="poker-game">
     {game.networkError&&<div className="pk-connection" role="status"><span>{game.networkError}</span><button type="button" onClick={game.refresh}>Повторить</button></div>}
     {game.networkError&&!game.state&&tableId&&<button type="button" className="pk-exit" onClick={()=>open(null)}><ArrowLeft size={16}/>Все столы</button>}
-    <FormError message={game.actionError}/>
+    {!game.state?.paused&&<FormError message={game.actionError}/>}
     {!game.state&&!game.networkError&&<p className="pk-loading" role="status">Открываем {tableId?'стол':'игровую комнату'}…</p>}
-    {game.state&&(tableId?<PokerTable state={game.state} viewer={viewer} command={game.command} busy={game.busy} offset={game.offset} back={()=>open(null)} showRules={()=>setRules(true)}/>:
+    {game.state?.paused&&<section className="pk-loading pk-recess" role="status"><h2>{game.state.message}</h2><p>Покер откроется в 00:00 по Москве.</p></section>}
+    {game.state&&!game.state.paused&&(tableId?<PokerTable state={game.state} viewer={viewer} command={game.command} busy={game.busy} offset={game.offset} back={()=>open(null)} showRules={()=>setRules(true)}/>:
       <PokerLobby state={game.state} open={open} showRules={()=>setRules(true)} command={game.command} busy={game.busy}/>)}
-    {rules&&<GameRules onClose={()=>setRules(false)}/>}
+    {rules&&!game.state?.paused&&<GameRules onClose={()=>setRules(false)}/>}
   </div>;
 }
 export default function Poker({viewer}){

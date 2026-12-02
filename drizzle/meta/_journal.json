@@ -253,6 +253,13 @@
       "when": 1796229110258,
       "tag": "0035_department_chats",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796237714421,
+      "tag": "0036_poker_period_and_staff_feedback",
+      "breakpoints": true
     }
   ]
 }

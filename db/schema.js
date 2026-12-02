@@ -129,7 +129,7 @@ export const chatPins=sqliteTable('chat_pins',{
 },t=>[primaryKey({columns:[t.topic_id,t.region]})]);
 
 export {employmentStarts,staffMerits} from './achievements-schema.js';
-export {pokerTables,pokerWallets,pokerCommands,pokerAchievementDays} from './poker-schema.js';
+export {pokerCalendar,pokerTables,pokerWallets,pokerCommands,pokerAchievementDays} from './poker-schema.js';
 export {scheduleShifts,scheduleAssignments,schedulePublication,scheduleStaffExport,scheduleStaffExportMeta} from './schedule-schema.js';
 export {scheduleRefreshJob} from './schedule-refresh-schema.js';
 export {chatFiles} from './chat-file-schema.js';

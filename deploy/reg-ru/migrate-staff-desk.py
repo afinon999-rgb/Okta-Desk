@@ -68,7 +68,16 @@ CHATS = Migration(CHAT_SQL, TASKS.files[JOURNAL], TASKS.previous_server, {
     'SELECT topic_id,member_id,through_seq FROM direct_room_hides LIMIT 0',
     'SELECT department_access FROM topics LIMIT 0',
 ), 'OKTA_DESK_CHAT_SCHEMA_READY')
-MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS}
+PERIOD_SQL = 'drizzle/0036_poker_period_and_staff_feedback.sql'
+PERIOD = Migration(PERIOD_SQL, CHATS.files[JOURNAL], CHATS.previous_server, {
+    PERIOD_SQL: 'b76340acf21a8aba873865d18230bbfd67438ce6505b2c8660ce361b2235002e',
+    'drizzle/meta/0036_snapshot.json': 'bf657d746025ae11f8bf579b80ae59a2669327c8c32809f7d568e32fb3553668',
+    JOURNAL: 'bcd5202ca854f06db7cb1ef375aed6eeb97c581dae148b566a73fd5a71b573fd',
+}, 'before-poker-and-feedback-0036.sqlite', (
+    'SELECT activated_on,reset_on FROM poker_calendar WHERE id=1',
+    'SELECT verification,feedback FROM support_reports LIMIT 0',
+), 'OKTA_DESK_POKER_FEEDBACK_SCHEMA_READY')
+MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS, '0036': PERIOD}
 SETTINGS = Path('/etc/okta-desk/runtime.env')
 DESK = Path('/srv/okta-desk')
 PUBLISH = Path('/srv/okta-desk-publish')
@@ -152,6 +161,16 @@ def replace_file(path, data):
         temp.unlink(missing_ok=True)
 
 
+def migration_payload(name, data, change):
+    if name != JOURNAL or hashlib.sha256(data).hexdigest() == change.files[JOURNAL]:
+        return data
+    journal = json.loads(data)
+    target = Path(change.sql).stem
+    entries = journal['entries']
+    end = next((i + 1 for i, entry in enumerate(entries) if entry['tag'] == target), None)
+    return json.dumps({**journal, 'entries': entries[:end]}, indent=2).encode() if end else data
+
+
 def apply(runtime, contract_file, release, migrate, change=STAFF):
     files = change.files
     contract = json.loads(contract_file.read_text())
@@ -159,15 +178,7 @@ def apply(runtime, contract_file, release, migrate, change=STAFF):
         raise ValueError('Действующая схема не соответствует выбранному переходу.')
     if contract.get(SERVER) not in (change.previous_server, files.get(SERVER, change.previous_server)):
         raise ValueError('Пусковой файл отличается от проверенного рабочего сервиса.')
-    payload = {name: (release/name).read_bytes() for name in files}
-    # Older approved transitions use the exact journal that ended at that migration.
-    if hashlib.sha256(payload[JOURNAL]).hexdigest() != files[JOURNAL]:
-        journal = json.loads(payload[JOURNAL])
-        target = Path(change.sql).stem
-        entries = journal['entries']
-        end = next((i + 1 for i, entry in enumerate(entries) if entry['tag'] == target), None)
-        if end:
-            payload[JOURNAL] = json.dumps({**journal, 'entries': entries[:end]}, indent=2).encode()
+    payload = {name: migration_payload(name, (release/name).read_bytes(), change) for name in files}
     if any(hashlib.sha256(payload[name]).hexdigest() != digest for name, digest in files.items()):
         raise ValueError('Файлы миграции отличаются от проверенных.')
     expected = {Path(name).name for name in contract if name.startswith('drizzle/') and name.endswith('.sql') and name != change.sql}

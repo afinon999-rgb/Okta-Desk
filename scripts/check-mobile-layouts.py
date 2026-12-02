@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import shutil
 
@@ -38,8 +39,11 @@ def other_sections(page):
             main.locator(".achievements").wait_for()
         elif path == "poker":
             table = main.get_by_role("region", name="Игровые столы")
-            table.wait_for()
-            assert table.get_by_role("button").count() == 3
+            main.locator(".pk-tables, .pk-recess").wait_for()
+            if table.is_visible():
+                assert table.get_by_role("button").count() == 3
+            else:
+                main.get_by_role("heading", name="Дилер отошел в туалет", exact=True).wait_for()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), path
 
 
@@ -61,9 +65,31 @@ def staff_desk(page, label):
     image = detail.locator("img.desk-screenshot")
     image.wait_for()
     assert image.evaluate("img => img.decode().then(() => img.naturalWidth === 32)")
+    detail.get_by_role("combobox", name=re.compile("^Статус")).click()
+    page.get_by_role("option", name="В работе", exact=True).click()
     detail.get_by_label("Ответ сотруднику").fill("Проверено")
+    detail.get_by_label("Попросить автора проверить исправление").check()
     detail.get_by_role("button", name="Сохранить", exact=True).click()
     detail.wait_for(state="hidden")
+    row = page.get_by_role("button", name=problem, exact=False)
+    row.get_by_text("Ждёт вашей проверки", exact=True).wait_for()
+    row.click()
+    detail.get_by_role("button", name="Проблема осталась").click()
+    detail.get_by_label("Что ещё нужно исправить?").fill("Проверить узкий экран")
+    detail.get_by_role("button", name="Отправить замечание").click()
+    detail.wait_for(state="hidden")
+    row.get_by_text("В работе", exact=True).wait_for()
+    row.click()
+    detail.get_by_text("Проверить узкий экран", exact=True).wait_for()
+    detail.get_by_label("Ответ сотруднику").fill("Узкий экран проверен")
+    detail.get_by_label("Попросить автора проверить исправление").check()
+    detail.get_by_role("button", name="Сохранить", exact=True).click()
+    detail.wait_for(state="hidden")
+    row.get_by_text("Ждёт вашей проверки", exact=True).wait_for()
+    row.click()
+    detail.get_by_role("button", name="Всё работает — закрыть обращение").click()
+    detail.wait_for(state="hidden")
+    row.get_by_text("Решено", exact=True).wait_for()
     page.evaluate("location.hash = 'tasks'")
     page.get_by_role("button", name="Мои записи", exact=True).click()
     page.get_by_role("button", name="Добавить запись").click()
@@ -94,7 +120,7 @@ def fest_desk(page):
     home = page.locator(".fest-home")
     home.get_by_role("heading", name="Мои записи", exact=True).wait_for()
     sections = (
-        ("Покер", "Покер", ".pk-tables"),
+        ("Покер", "Покер", ".pk-tables, .pk-recess"),
         ("Сообщить о проблеме", "Сообщить о проблеме", ".desk-work"),
         ("Все записи", "Мои записи", ".desk-work"),
     )

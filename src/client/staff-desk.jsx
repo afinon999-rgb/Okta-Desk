@@ -52,15 +52,30 @@ function NewReport({close,saved}){
     <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||Boolean(fileError)}>Отправить обращение</SaveButton>
   </form></Dialog>;
 }
+function ReportFeedback({item,saved}){
+  const [needsWork,setNeedsWork]=useState(false),[note,setNote]=useState('');
+  const {busy,error,submit}=useSubmit(()=>api('support/feedback',{id:item.id,version:item.version,accepted:!needsWork,feedback:note}),saved);
+  return <form className="form" onSubmit={submit}><strong>Как работает исправление?</strong>
+    {needsWork&&<label className="field"><span>Что ещё нужно исправить?</span><textarea required maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/></label>}
+    <FormError message={error}/><div className="button-row">
+      <button className="button primary" disabled={busy||needsWork&&!note.trim()}>{needsWork?'Отправить замечание':'Всё работает — закрыть обращение'}</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={()=>setNeedsWork(!needsWork)}>{needsWork?'Назад':'Проблема осталась'}</button>
+    </div></form>;
+}
 function ReportDetail({item,viewer,close,saved}){
   const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false);
-  const {busy,error,submit}=useSubmit(()=>api('support/update',{id:item.id,version:item.version,status,response}),saved);
+  const [confirm,setConfirm]=useState(false);
+  const {busy,error,submit}=useSubmit(()=>api('support/update',{id:item.id,version:item.version,status,response,request_confirmation:confirm&&status==='in_progress'}),saved);
   return <Dialog title={'Обращение №'+item.seq} onClose={()=>{if(!busy)close();}}><div className="staff-desk-form">
     <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span><p className="desk-verbatim">{item.description}</p>
     {Boolean(item.has_image)&&<>{image?<img className="desk-screenshot" alt={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
-    {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key}>{title}</option>)}</Select></label>
+    {item.feedback&&<div className="desk-response"><strong>Последнее замечание сотрудника</strong><p className="desk-verbatim">{item.feedback}</p></div>}
+    {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key} disabled={key==='resolved'&&['waiting','needs_work'].includes(item.verification)}>{title}</option>)}</Select></label>
       <label className="field"><span>Ответ сотруднику</span><textarea rows={3} maxLength={2000} value={response} onChange={e=>setResponse(e.target.value)}/></label>
+      {status==='in_progress'&&<label><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Попросить автора проверить исправление</label>}
       <FormError message={error}/><SaveButton busy={busy}>Сохранить</SaveButton></form>:item.response&&<div className="desk-response"><strong>Ответ специалиста</strong><p className="desk-verbatim">{item.response}</p></div>}
+    {Boolean(item.own_report)&&item.verification==='waiting'&&<ReportFeedback item={item} saved={saved}/>}
+    {item.verification==='confirmed'&&<p role="status">Автор подтвердил исправление.</p>}
   </div></Dialog>;
 }
 export function Support({viewer,onActivity}){
@@ -72,7 +87,7 @@ export function Support({viewer,onActivity}){
     {notice&&<p role="status" className="desk-notice">{notice}</p>}
     {page.items?.length>0&&<ul className="desk-records">{page.items.map(item=><li key={item.id}><button className="desk-record" onClick={()=>setModal(item)}>
       <span><small>№{item.seq} · {review?item.author_name+' · '+formats[item.workspace]:<MetaTime at={item.created_at}/>}</small><strong>{item.description}</strong>
-        <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span> {Boolean(item.has_image)&&<Paperclip size={14} aria-label="Со скриншотом"/>}</span><ChevronRight size={18}/></button></li>)}</ul>}
+        <span className={'desk-status '+item.status}>{item.verification==='waiting'?(item.own_report?'Ждёт вашей проверки':'На проверке у автора'):reportStatuses[item.status]}</span> {Boolean(item.has_image)&&<Paperclip size={14} aria-label="Со скриншотом"/>}</span><ChevronRight size={18}/></button></li>)}</ul>}
     {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={Inbox} title={filter?'Обращений с этим статусом нет':'Обращений пока нет'}/>}
     <ListFooter page={page}/>{modal==='new'?<NewReport close={()=>setModal(null)} saved={()=>saved(true)}/>:modal&&<ReportDetail item={modal} viewer={viewer} close={()=>setModal(null)} saved={()=>saved(false)}/>}
   </section>;

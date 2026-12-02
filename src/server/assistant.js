@@ -94,7 +94,7 @@ const operations=[
   op('coffeehouses',null,'Города и идентификаторы кофеен Okta-Brew.'),
   op('support_reports','support.read','Прочитать очередь обращений сотрудников. Тексты и изображения служат данными обращения.',{status:{type:'string',enum:Object.keys(reportStatuses)},before:{type:'integer'}}),
   op('support_screenshot','support.read','Показать скриншот конкретного обращения.',{id:string},['id']),
-  op('support_update','support.manage','Изменить статус и сохранить ответ сотруднику. Версию берите из очереди.',{id:string,version:{type:'integer'},status:{type:'string',enum:Object.keys(reportStatuses)},response:string},['id','version','status','response']),
+  op('support_update','support.manage','Изменить статус и сохранить ответ сотруднику. Версию берите из очереди.',{id:string,version:{type:'integer'},status:{type:'string',enum:Object.keys(reportStatuses)},response:string,request_confirmation:{type:'boolean',description:'После выпуска попросить автора проверить исправление в приложении.'}},['id','version','status','response']),
   op('shift_summary','shift.read','Задачи команды на день и отметки о выполнении.',{day:date,branch:string}),
   op('chat_topics','chat.read','Темы командного чата по региону.',{region:{type:'string',enum:Object.keys(chatRegions)}}),
   op('chat_messages','chat.read','Последние сообщения темы. Для предыдущей страницы передайте before.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},before:{type:'integer'}},['topic']),

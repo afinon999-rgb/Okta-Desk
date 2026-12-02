@@ -39,6 +39,7 @@ function form(ticket,description='На экране пропадает текс�
   return data;
 }
 test('both workspaces and all approved staff roles share exactly three poker tables and keep their work privileges',async t=>{
+  t.mock.method(Date,'now',()=>Date.parse('2026-12-03T12:00:00+03:00'));
   const {ok,request}=await fixture(t);
   const custom='custom:'+id();
   await ok('owner','role/profile',{id:custom,title:'Стажёр',area:'all',lead:false,permissions:[],participates:false,version:0});
@@ -97,7 +98,10 @@ test('technical API token can read screenshots and respond only to its assigned 
   assert.deepEqual((await ok(null,'assistant/run',undefined,headers)).tools.map(x=>x.name).sort(),['support_reports','support_screenshot','support_update']);
   let response=await run('support_reports');assert.equal(response.status,200);assert.deepEqual((await response.json()).items.map(i=>i.id),[ticket]);
   response=await run('support_screenshot',{id:ticket});assert.equal(response.status,200);assert.equal((await response.json()).image.data,sample.toString('base64'));
-  response=await run('support_update',{id:ticket,version:1,status:'resolved',response:'Исправление проверено'});assert.equal(response.status,200);
+  response=await run('support_update',{id:ticket,version:1,status:'in_progress',response:'Проверьте исправление в приложении.',request_confirmation:true});assert.equal(response.status,200);
+  assert.equal((await run('support_update',{id:ticket,version:2,status:'resolved',response:'Исправление проверено'})).status,409);
+  assert.equal((await request(null,'support/feedback',{id:ticket,version:2,accepted:true},headers)).status,403);
+  await ok('other','support/feedback',{id:ticket,version:2,accepted:true});
   for(const tool of ['coffeehouses','chat_messages','read_image','create_reminder'])assert.equal((await run(tool)).status,403);
   assert.equal((await request(null,'poker',undefined,headers)).status,403);
   assert.equal((await request(null,'notebook',undefined,headers)).status,403);
@@ -129,12 +133,47 @@ test('leadership notes are personal across reads, changes, completion and timed 
   await ok('lead','notebook',{action:'delete',id:note,version:4});assert.deepEqual((await ok('lead','notebook')).items,[]);
 });
 
+test('only the author of the current answer can confirm a repair or return it for more work',async t=>{
+  const {ok,request}=await fixture(t);
+  for(const [author,specialist,outsider] of [['other','tech','peer'],['fest','tech2','other']]){
+    const ticket=id();
+    await ok(author,'support',form(ticket,'Синтетическое обращение',null));
+    const review={id:ticket,version:1,response:'Исправление доступно. Проверьте результат.',status:'in_progress',request_confirmation:true};
+    assert.equal((await request(author,'support/feedback',{id:ticket,version:1,accepted:true})).status,409);
+    await ok(specialist,'support/update',review);
+    const current=(await ok(author,'support')).items.find(item=>item.id===ticket);
+    assert.equal(current.verification,'waiting');assert.equal(current.own_report,1);
+    const approval={id:ticket,version:current.version,accepted:true};
+    for(const actor of [specialist,'owner',outsider]){
+      assert.equal((await request(actor,'support/feedback',approval)).status,404);
+    }
+    assert.equal((await request(specialist,'support/update',{...review,version:2,status:'resolved',request_confirmation:false})).status,409);
+    assert.equal((await request(author,'support/feedback',{...approval,accepted:false,feedback:' '})).status,400);
+    const feedback={...approval,accepted:false,feedback:'На маленьком экране осталась ошибка.'};
+    assert.deepEqual(await ok(author,'support/feedback',feedback),await ok(author,'support/feedback',feedback));
+    assert.equal((await request(author,'support/feedback',approval)).status,409);
+    const again=(await ok(specialist,'support')).items.find(item=>item.id===ticket);
+    assert.equal(again.status,'in_progress');assert.equal(again.verification,'needs_work');assert.equal(again.feedback,feedback.feedback);
+    await ok(specialist,'support/update',{...review,version:3,response:'Маленький экран исправлен. Проверьте ещё раз.'});
+    assert.equal((await request(author,'support/feedback',approval)).status,409);
+    const confirmed={...approval,version:4};
+    const double=await Promise.all([ok(author,'support/feedback',confirmed),ok(author,'support/feedback',confirmed)]);
+    assert.deepEqual(double[0],double[1]);assert.equal(double[0].version,5);
+    const finished=(await ok(specialist,'support')).items.find(item=>item.id===ticket);
+    assert.equal(finished.status,'resolved');assert.equal(finished.verification,'confirmed');assert.equal(finished.own_report,0);
+  }
+});
+
 test('the reviewed REG.RU migration preserves staff and rollback data across retries',()=>{
   execFileSync('python3',[fileURLToPath(new URL('./staff_desk_schema.py',import.meta.url))]);
 });
 
-test('the one-time REG.RU admin command runs only against the staged, verified 0032 receipt', {skip:process.platform!=='linux'}, ()=>{
+test('each REG.RU migration command verifies its staged receipt and its share of the complete release journal', {skip:process.platform!=='linux'}, ()=>{
   execFileSync('python3',[fileURLToPath(new URL('./staff_migration_command.py',import.meta.url))]);
+});
+
+test('a web-v53 database advances through all three changes with separate reusable pre-change backups',()=>{
+  execFileSync('python3',[fileURLToPath(new URL('./staff_release_migrations.py',import.meta.url))]);
 });
 
 test('screenshots are collected after a revoked upload even if the first cleanup fails',async t=>{
