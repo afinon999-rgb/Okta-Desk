@@ -135,6 +135,7 @@
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Сократить чтения S3 при просмотре сохранённых техкарт</code> [b97385d5](https://github.com/afinon999-rgb/Okta-Desk/commit/b97385d594986a0b020911b5483b13cd018f8564)
 - 03.12.2026 · <code>Зафиксировать рабочий web-v55 и сохранение ответов бота</code> [ea54704d](https://github.com/afinon999-rgb/Okta-Desk/commit/ea54704dbcd0953e865553a4823724ee0566548a)
 - 02.12.2026 · <code>Зафиксировать проверку web-v54 на рабочем домене и ответы сотрудникам</code> [9f77703a](https://github.com/afinon999-rgb/Okta-Desk/commit/9f77703aa44030ae7db2d2f12e8b327ea4cdbf5d)
 - 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
@@ -142,7 +143,6 @@
 - 02.12.2026 · <code>Merge remote-tracking branch 'origin/main' into fix/kitchen-readonly-refresh</code> [7b2d6507](https://github.com/afinon999-rgb/Okta-Desk/commit/7b2d65075104b647980c5eea3aaea8ce46c1fa55)
 - 02.12.2026 · <code>Читать кухонные техкарты через доступные Google Sheets GET-запросы</code> [0a252604](https://github.com/afinon999-rgb/Okta-Desk/commit/0a25260461666d4c4ad98e4304c156399c3bd534)
 - 02.12.2026 · <code>Записать результат полной проверки web-v54 и условия публикации</code> [d85443fd](https://github.com/afinon999-rgb/Okta-Desk/commit/d85443fdfabeb43b87c695c554325f89e289fb9c)
-- 02.12.2026 · <code>Проверить паузу и возобновление покера в вебе и Android</code> [7f51979d](https://github.com/afinon999-rgb/Okta-Desk/commit/7f51979d1d1bbb17fc494f403dce473d8b4382c9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
