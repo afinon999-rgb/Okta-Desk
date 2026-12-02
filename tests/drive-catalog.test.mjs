@@ -61,6 +61,50 @@ test('approved employees in both formats read private saved recipes offline, gue
   assert.equal((await driveSearch(bucket,staff,new URLSearchParams({search:'0,25',area:'kitchen'}))).regions.kmv.total,1);
   assert.equal(net.mock.callCount(),0);
 });
+test('concurrent reads share the saved catalog and recheck its ETag without downloading unchanged cards',async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'desk-catalog-cache-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const writer=localBucket(dir),bucket=localBucket(dir);
+  const fixture=kit();
+  await connectDrive(writer,owner,fixture);
+  const get=t.mock.method(bucket,'get'),head=t.mock.method(bucket,'head');
+  const network=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected external request');});
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  const readers=()=>Promise.all(Array.from({length:12},(_,i)=>i%2?
+    driveCatalog(bucket,staff,'kmv'):driveSearch(bucket,staff,new URLSearchParams({search:'Пример'}),true)));
+
+  await assert.rejects(driveCatalog(bucket,{...staff,staff_access:false},'kmv'),{status:403});
+  assert.equal(get.mock.callCount(),0);
+  await readers();
+  assert.deepEqual([get.mock.callCount(),head.mock.callCount()],[1,0]);
+  now+=61000;
+  await readers();
+  await readers();
+  assert.deepEqual([get.mock.callCount(),head.mock.callCount()],[1,1]);
+
+  fixture.sources.kmv.cards[0].title='Новая карточка';
+  fixture.sources.kmv.checkedAt=now;
+  await connectDrive(writer,owner,fixture);
+  now+=61000;
+  const batch=await readers();
+  assert.equal(batch[1].sources[0].cards[0].title,'Новая карточка');
+  assert.equal(batch[0].sections.kmv.total,0);
+  assert.deepEqual([get.mock.callCount(),head.mock.callCount()],[2,2]);
+
+  now+=61000;
+  head.mock.mockImplementationOnce(async()=>{throw Error('metadata unavailable');});
+  get.mock.mockImplementationOnce(async()=>{throw Error('store unavailable');});
+  const failed=await Promise.allSettled([driveCatalog(bucket,staff,'kmv'),driveCatalog(bucket,staff,'kmv')]);
+  assert.ok(failed.every(result=>result.status==='rejected'&&result.reason.message==='store unavailable'));
+  head.mock.mockImplementationOnce(async()=>{throw Error('metadata unavailable');});
+  assert.equal((await driveCatalog(bucket,staff,'kmv')).sources[0].cards[0].title,'Новая карточка');
+  assert.deepEqual([get.mock.callCount(),head.mock.callCount()],[4,4]);
+  const key=get.mock.calls[0].arguments[0];
+  await writer.delete(key);
+  now+=61000;
+  assert.deepEqual((await driveCatalog(bucket,staff,'kmv')).sources,[]);
+  assert.equal(network.mock.callCount(),0);
+});
 test('a dish opens at its original sheet row or document heading; old offline copies never invent a position',async t=>{
   const rows=spreadsheetCards([[],['Первое блюдо','10 г'],['Продолжение'],[],['Второе блюдо','20 г']]);
   const sheet={slot:'kitchen',url:links.kitchen};
