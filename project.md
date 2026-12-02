@@ -165,6 +165,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Merge pull request &#35;1 from afinon999-rgb/docs/published-web-v50</code> [8230789f](https://github.com/afinon999-rgb/Okta-Desk/commit/8230789f34805597cdc8f0337a74170144e0021b)
+- 02.12.2026 · <code>Зафиксировать выпуск web-v50 на REG.RU</code> [1f970240](https://github.com/afinon999-rgb/Okta-Desk/commit/1f9702405ce59e2b22cb5a911103a6eb729fe4fb)
 - 02.12.2026 · <code>Открывать чат на iPhone при касании без click и проверить фактический ввод формы</code> [5e5d0936](https://github.com/afinon999-rgb/Okta-Desk/commit/5e5d0936384daa30676f43e330e3c6e6304bf017)
 - 02.12.2026 · <code>Проверять на стенде Safari полный черновик и события ввода</code> [1ee93f66](https://github.com/afinon999-rgb/Okta-Desk/commit/1ee93f66081c5a34b46b0e30e5c97714f6b09f33)
 - 02.12.2026 · <code>Сверять нативный ввод Safari со значением в веб-форме и после закрытия клавиатуры</code> [b1e6af93](https://github.com/afinon999-rgb/Okta-Desk/commit/b1e6af9330dd3fde5ecf5c8767ea20854ea4eb5e)
