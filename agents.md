@@ -113,6 +113,7 @@
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Разделить бар по регионам и собрать кухню в одном каталоге</code> [14f0d07c](https://github.com/afinon999-rgb/Okta-Desk/commit/14f0d07ceae0f9d86667c6b9ba71f982da76a6a7)
 - 02.12.2026 · <code>Зафиксировать выпуск web-v52 и проверку доступа к техкартам</code> [cf856609](https://github.com/afinon999-rgb/Okta-Desk/commit/cf85660969a878618229193ee3df48c43ef4dadb)
 - 02.12.2026 · <code>Открывать Safari касанием и сохранять снимки регистрации при сбое</code> [5258bef1](https://github.com/afinon999-rgb/Okta-Desk/commit/5258bef17ce564604cc2f9dad0a1d1d9c7872ced)
 - 02.12.2026 · <code>Подключить закрытые техкарты и ручное обновление, обновить главную и чат</code> [f1590123](https://github.com/afinon999-rgb/Okta-Desk/commit/f1590123ddaed76543104e34fccbf808f26bf1d8)
@@ -120,7 +121,6 @@
 - 02.12.2026 · <code>Открывать чат на iPhone при касании без click и проверить фактический ввод формы</code> [5e5d0936](https://github.com/afinon999-rgb/Okta-Desk/commit/5e5d0936384daa30676f43e330e3c6e6304bf017)
 - 02.12.2026 · <code>Проверять на стенде Safari полный черновик и события ввода</code> [1ee93f66](https://github.com/afinon999-rgb/Okta-Desk/commit/1ee93f66081c5a34b46b0e30e5c97714f6b09f33)
 - 02.12.2026 · <code>Сверять нативный ввод Safari со значением в веб-форме и после закрытия клавиатуры</code> [b1e6af93](https://github.com/afinon999-rgb/Okta-Desk/commit/b1e6af9330dd3fde5ecf5c8767ea20854ea4eb5e)
-- 02.12.2026 · <code>Открыть Okta-Desk без рабочих рецептур и выпустить накопленные изменения</code> [f678d442](https://github.com/afinon999-rgb/Okta-Desk/commit/f678d4420a58883020c462f75d08575766fa0637)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
