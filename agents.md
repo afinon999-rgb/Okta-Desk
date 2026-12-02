@@ -101,6 +101,7 @@
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Проверять на стенде Safari полный черновик и события ввода</code> [1ee93f66](https://github.com/afinon999-rgb/Okta-Desk/commit/1ee93f66081c5a34b46b0e30e5c97714f6b09f33)
 - 02.12.2026 · <code>Сверять нативный ввод Safari со значением в веб-форме и после закрытия клавиатуры</code> [b1e6af93](https://github.com/afinon999-rgb/Okta-Desk/commit/b1e6af9330dd3fde5ecf5c8767ea20854ea4eb5e)
 - 02.12.2026 · <code>Открыть Okta-Desk без рабочих рецептур и выпустить накопленные изменения</code> [f678d442](https://github.com/afinon999-rgb/Okta-Desk/commit/f678d4420a58883020c462f75d08575766fa0637)
 
