@@ -1,6 +1,6 @@
 import UIKit
 
-// Open a local test entry point in system Safari, as an external notification does.
+// The external host delivers a URL to Safari after the simulator accepts a real tap.
 @main
 final class OpenRegistration: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
@@ -8,17 +8,31 @@ final class OpenRegistration: UIResponder, UIApplicationDelegate {
     func application(_ app: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let window = UIWindow(frame: UIScreen.main.bounds)
-        window.rootViewController = UIViewController()
+        let controller = UIViewController()
+        controller.view.backgroundColor = .systemBackground
+        let open = UIButton(type: .system)
+        open.setTitle("Open test page in Safari", for: .normal)
+        open.accessibilityIdentifier = "open-test-page"
+        open.addTarget(self, action: #selector(openPage), for: .touchUpInside)
+        open.translatesAutoresizingMaskIntoConstraints = false
+        controller.view.addSubview(open)
+        NSLayoutConstraint.activate([
+            open.centerXAnchor.constraint(equalTo: controller.view.centerXAnchor),
+            open.centerYAnchor.constraint(equalTo: controller.view.centerYAnchor),
+            open.heightAnchor.constraint(greaterThanOrEqualToConstant: 48)
+        ])
+        window.rootViewController = controller
         window.makeKeyAndVisible()
         self.window = window
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            let args = ProcessInfo.processInfo.arguments
-            let address: String
-            if args.contains("--chat-notification") { address = "http://127.0.0.1:4866/open-chat" }
-            else if args.contains("--chat-navigation-control") { address = "http://127.0.0.1:4866/chat-list-control" }
-            else { address = "http://127.0.0.1:4865/register/" }
-            app.open(URL(string: address)!)
-        }
         return true
+    }
+
+    @objc private func openPage() {
+        let args = ProcessInfo.processInfo.arguments
+        let address: String
+        if args.contains("--chat-notification") { address = "http://127.0.0.1:4866/open-chat" }
+        else if args.contains("--chat-navigation-control") { address = "http://127.0.0.1:4866/chat-list-control" }
+        else { address = "http://127.0.0.1:4865/register/" }
+        UIApplication.shared.open(URL(string: address)!)
     }
 }

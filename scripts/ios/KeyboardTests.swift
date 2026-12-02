@@ -7,6 +7,21 @@ final class KeyboardTests: XCTestCase {
     var keyboard: XCUIElement { safari.keyboards.firstMatch }
     var form: XCUIElement { web.otherElements.matching(NSPredicate(format: "label == %@", "main")).firstMatch }
 
+    private func openFixture(_ argument: String? = nil) {
+        let launcher = XCUIApplication()
+        if let argument = argument { launcher.launchArguments.append(argument) }
+        launcher.launch()
+        let open = launcher.buttons["open-test-page"]
+        XCTAssertTrue(open.waitForExistence(timeout: 45), launcher.debugDescription)
+        open.tap()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 60), safari.debugDescription)
+    }
+
+    // WebKit can expose a labelled HTML paragraph as Other in the native tree.
+    private func webLabel(_ match: String, _ value: String) -> XCUIElement {
+        web.descendants(matching: .any).matching(NSPredicate(format: match, value)).firstMatch
+    }
+
     private var usableFrame: CGRect {
         // Safari counts its address bar and input accessories in web.frame on iPhone.
         // Its accessibility frame for the <main> landmark is where a swipe can reach the page.
@@ -24,17 +39,14 @@ final class KeyboardTests: XCTestCase {
 
     func testSystemSwipeControlAfterTappingChatLink() throws {
         continueAfterFailure = false
-        let input = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "QA input ")).firstMatch
+        let input = webLabel("label BEGINSWITH %@", "QA input ")
         let previousInput = safari.state == .runningForeground && input.exists ? input.label : nil
-        let launcher = XCUIApplication()
-        launcher.launchArguments.append("--chat-navigation-control")
-        launcher.launch()
-        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 40))
-        let list = web.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "Личные переписки")).firstMatch
-        let row = list.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
-                                                     "Мария Тестовая", "Проверка возврата из уведомления")).firstMatch
-        let thread = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "QA route #topics/dm")).firstMatch
-        let folder = web.staticTexts["QA route #topics?view=direct"]
+        openFixture("--chat-navigation-control")
+        let list = webLabel("label BEGINSWITH %@", "Личные переписки")
+        let row = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                                        "Мария Тестовая", "Проверка возврата из уведомления")).firstMatch
+        let thread = webLabel("label BEGINSWITH %@", "QA route #topics/dm")
+        let folder = webLabel("label == %@", "QA route #topics?view=direct")
         let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard input.exists && folder.exists else { return false }
             let label = input.label
@@ -68,30 +80,26 @@ final class KeyboardTests: XCTestCase {
         XCTAssertTrue(thread.waitForExistence(timeout: 12), safari.debugDescription)
         if input.exists { print("OKTA_CHAT_TAP \(input.label)") }
         swipeBackFromEdge()
-        XCTAssertTrue(web.staticTexts["QA route #topics?view=direct"].waitForExistence(timeout: 12),
+        XCTAssertTrue(folder.waitForExistence(timeout: 12),
                       safari.debugDescription)
     }
 
     func testSystemSwipeFromColdChatNotification() throws {
         continueAfterFailure = false
-        let launcher = XCUIApplication()
-        launcher.launchArguments.append("--chat-notification")
-        launcher.launch()
-        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 40))
-        let thread = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
-                                                           "QA route #topics/dm", "message=")).firstMatch
+        openFixture("--chat-notification")
+        let thread = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
+                                                                         "QA route #topics/dm", "message=")).firstMatch
         XCTAssertTrue(thread.waitForExistence(timeout: 30), safari.debugDescription)
-        XCTAssertTrue(web.staticTexts["Проверка возврата из уведомления"].waitForExistence(timeout: 15),
+        XCTAssertTrue(webLabel("label == %@", "Проверка возврата из уведомления").waitForExistence(timeout: 15),
                       safari.debugDescription)
         swipeBackFromEdge()
-        XCTAssertTrue(web.staticTexts["QA route #topics?view=direct"].waitForExistence(timeout: 12),
+        XCTAssertTrue(webLabel("label == %@", "QA route #topics?view=direct").waitForExistence(timeout: 12),
                       safari.debugDescription)
     }
 
     func testRegistrationWithSystemKeyboard() throws {
         continueAfterFailure = false
-        XCUIApplication().launch()
-        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 40))
+        openFixture()
         let email = web.textFields.firstMatch
         if !email.waitForExistence(timeout: 6) {
             for title in ["Continue", "Not Now", "Start Browsing"] {
@@ -194,6 +202,10 @@ final class KeyboardTests: XCTestCase {
     private func assertPaintedSurface(name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let capturedAt = Int64(Date().timeIntervalSince1970 * 1_000)
+        let evidence = XCTAttachment(screenshot: screenshot)
+        evidence.name = "registration-" + name
+        evidence.lifetime = .deleteOnSuccess
+        add(evidence)
         guard let image = screenshot.image.cgImage else { return XCTFail("Missing screen image") }
         let scale = CGFloat(image.width) / safari.frame.width
         let column = CGRect(x: round((form.frame.minX + 4) * scale), y: 0, width: 1, height: CGFloat(image.height))
