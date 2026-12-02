@@ -46,7 +46,20 @@ test('thread validators follow the authorized page, live identity, moderation, p
   await ok('owner','message/pin',{topic_id:'bar',seq:message.seq,enabled:true});
   const pinned=await call('alice',room,null,tag);assert.equal(pinned.status,200);assert.equal((await pinned.json()).pinned.seq,message.seq);
   const pinnedTag=pinned.headers.get('ETag');
+  // Only another reader of this regional conversation can acknowledge a sender's row.
+  await ok('owner','read',{topic_id:'bar',seq:message.seq});
+  const sent=await call('owner',room),senderTag=sent.headers.get('ETag');
+  assert.equal((await sent.json()).messages.find(row=>row.seq===message.seq).read_by_other,false);
+  const otherRegion=await ok('owner','message?region=domodedovo',{topic_id:'bar',body:'Другая площадка',token:crypto.randomUUID()});
+  await ok('ben','read?region=domodedovo',{topic_id:'bar',seq:otherRegion.seq});
+  assert.equal((await call('owner',room,null,senderTag)).status,304);
   await ok('alice','read',{topic_id:'bar',seq:message.seq});
+  const acknowledged=await call('owner',room,null,senderTag);assert.equal(acknowledged.status,200);
+  const senderRows=(await acknowledged.json()).messages;
+  assert.equal(senderRows.find(row=>row.seq===message.seq).read_by_other,true);
+  assert.equal(senderRows.at(-1).read_by_other,false);
+  assert.ok((await ok('ben',room)).messages.every(row=>!Object.hasOwn(row,'read_by_other')));
+
   const read=await call('alice',room,null,pinnedTag);assert.equal(read.status,200);assert.equal((await read.json()).read_through,message.seq);
   await ok('owner','profile',{name:'Новое имя'});
   const renamed=await call('alice',room,null,read.headers.get('ETag'));assert.equal(renamed.status,200);assert.equal((await renamed.json()).messages[0].name,'Новое имя');

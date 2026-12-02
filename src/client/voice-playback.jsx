@@ -52,7 +52,7 @@ export function VoicePlayback({message,canDownload}){
   const position=Math.min(elapsed,length);
   const total=clock(Math.ceil(length));
   const elapsedLabel=clock(position);
-  return <div className="voice-note">
+  return <div className={'voice-note'+(playing?' is-playing':'')}>
     <audio ref={audio} preload="none"
       onLoadedMetadata={e=>metadata(e.currentTarget)} onDurationChange={e=>metadata(e.currentTarget)}
       onProgress={e=>metadata(e.currentTarget)}
@@ -73,9 +73,11 @@ export function VoicePlayback({message,canDownload}){
       <div className="voice-heading"><span className="voice-title">Голосовое сообщение</span>
         {canDownload&&!failed&&<a className="voice-download" href={url} download title="Скачать голосовое сообщение" aria-label="Скачать голосовое сообщение"><Download size={15} aria-hidden="true"/></a>}
       </div>
-      <input type="range" className="voice-position" min="0" max={length} step="any" value={position} onChange={seek}
-        disabled={!canSeek||failed} aria-label="Перемотка голосового сообщения" aria-valuetext={elapsedLabel+' из '+total}
-        style={{'--voice-progress':(length?100*position/length:0)+'%'}}/>
+      <div className="voice-timeline" style={{'--voice-progress':(length?100*position/length:0)+'%'}}>
+        <span className="voice-ticks" aria-hidden="true"/>
+        <input type="range" className="voice-position" min="0" max={length} step="any" value={position} onChange={seek}
+        disabled={!canSeek||failed} aria-label="Перемотка голосового сообщения" aria-valuetext={elapsedLabel+' из '+total}/>
+      </div>
       <span className="voice-clock">{playing||position>0?elapsedLabel+' / ':''}<time dateTime={'PT'+Math.ceil(length)+'S'}>{total}</time></span>
     </div>
     {failed&&<div className="voice-error" role="status">Не удалось воспроизвести сообщение.
