@@ -160,6 +160,7 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Сверять нативный ввод Safari со значением в веб-форме и после закрытия клавиатуры</code> [b1e6af93](https://github.com/afinon999-rgb/Okta-Desk/commit/b1e6af9330dd3fde5ecf5c8767ea20854ea4eb5e)
 - 02.12.2026 · <code>Открыть Okta-Desk без рабочих рецептур и выпустить накопленные изменения</code> [f678d442](https://github.com/afinon999-rgb/Okta-Desk/commit/f678d4420a58883020c462f75d08575766fa0637)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
