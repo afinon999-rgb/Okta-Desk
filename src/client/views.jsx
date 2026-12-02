@@ -5,7 +5,7 @@ import {workplaceDescription} from '../internal-workplaces.js';
 import { MessageSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2 } from 'lucide-react';
 import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay } from '../shared.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,canParticipate,isLeader,roleName} from '../roles.js';
+import {canDo,canParticipate,isLeader,roleName,scheduleRecipeArea} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {HomeNotes,HomeTasks} from './home-personal.jsx';
 import {TaskComments} from './task-comments.jsx';
@@ -85,7 +85,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const section=staffDocuments[documentKind];
   useEffect(()=>{if(initialKind)documentsRef.current?.scrollIntoView?.({block:'nearest'});},[initialKind]);
   const change = values=>setFilters(current=>({...current,...values}));
-  const showRegions=data.viewer.active_format==='brew';
+  const showRegions=data.viewer.active_format==='brew'&&scheduleRecipeArea(data.viewer)!=='none';
   const searching=Boolean(query.trim()), filtered=searching||area!=='*';
   const found=data.materials.filter(card=>{
     if(card.sample)return false;
@@ -96,7 +96,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const documents=found.filter(card=>card.kind===documentKind);
   const others=found.filter(card=>!Object.hasOwn(staffDocuments,card.kind));
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
-  return <>{showRegions&&<RecipeRegions viewer={data.viewer} query={query} area={area} membersCards={data.materials}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти техкарту или инструкцию"/>
+  return <>{showRegions&&<RecipeRegions viewer={data.viewer} query={query} area={area} membersCards={data.materials}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder={showRegions?'Найти техкарту или инструкцию':'Найти материал'}/>
     <Select aria-label="Раздел материалов" value={area} onChange={e=>change({area:e.target.value})}><option value="*">Все разделы</option>
       {Object.entries(areas).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></div>
     <section className="staff-documents" ref={documentsRef} aria-labelledby="staff-documents-title">

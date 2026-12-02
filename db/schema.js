@@ -28,6 +28,7 @@ export const recipeEdits=sqliteTable('recipe_edits',{
   version:integer().notNull(),updated_at:integer().notNull(),editor:text().notNull()
 },t=>[index('recipe_edits_region').on(t.region)]);
 export const topics = sqliteTable('topics', {
+  department_access:text(),
   kind:text().notNull().default('topic'),peer_a:text().references(()=>members.id),peer_b:text().references(()=>members.id),
   workspace:text().notNull().default('brew'), region:text().notNull().default('both'),
   emoji: text(),
@@ -108,6 +109,11 @@ export const regionalReads = sqliteTable('regional_reads',{
   topic_id:text().notNull().references(()=>topics.id),member_id:text().notNull().references(()=>members.id),
   region:text().notNull(),through_seq:integer().notNull()
 },t=>[primaryKey({columns:[t.topic_id,t.member_id,t.region]})]);
+export const directRoomHides=sqliteTable('direct_room_hides',{
+  topic_id:text().notNull().references(()=>topics.id,{onDelete:'cascade'}),
+  member_id:text().notNull().references(()=>members.id,{onDelete:'cascade'}),
+  through_seq:integer().notNull()
+},t=>[primaryKey({columns:[t.topic_id,t.member_id]})]);
 export const mentionPushDevices=sqliteTable('mention_push_devices',{
   endpoint:text().primaryKey(),member_id:text().notNull().references(()=>members.id),
   p256dh:text().notNull(),auth:text().notNull(),all_messages:integer().notNull().default(0)

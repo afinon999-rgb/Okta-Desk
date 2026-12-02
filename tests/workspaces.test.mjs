@@ -412,13 +412,14 @@ test('the approved Brew workspace selects distinct configured Google schedule li
   assert.equal(await link('employee'),undefined);
   assert.equal(await link('manager'),undefined);
   env.OKTA_STAFF_SCHEDULE_URL=staffUrl;
+  await choose('bar-for-links');assert.equal(await link('bar-for-links'),undefined);
+  await ok('owner','role',{id:'employee',role:'other'});
+  assert.equal(await link('employee'),undefined);
   await choose('cook-for-links');await ok('owner','role',{id:'cook-for-links',role:'cook'});
   assert.equal(await link('cook-for-links'),undefined);
-  for(const staff of ['employee','manager']){
-    const state=await ok(staff,'state');
-    assert.equal(state.viewer.schedule_sheet_url,staffUrl);
-    assert(!JSON.stringify(state).includes(ownerUrl));
-  }
+  const state=await ok('manager','state');
+  assert.equal(state.viewer.schedule_sheet_url,staffUrl);
+  assert(!JSON.stringify(state).includes(ownerUrl));
   assert.equal((await request(null,'state')).status,401);
   assert.equal(await link('applicant'),undefined);
   await ok('applicant','format/choose',{...registrationDetails('applicant@test.cafe'),format:'brew',role:'barista'});
@@ -429,12 +430,12 @@ test('the approved Brew workspace selects distinct configured Google schedule li
   assert.equal(await link('owner'),undefined);
   for(const path of ['board-id/view','board-id/preview#gid=10','board-id/pubhtml']){
     env.OKTA_STAFF_SCHEDULE_URL=base+path;
-    assert.equal(await link('employee'),base+path);
+    assert.equal(await link('manager'),base+path);
   }
   for(const invalid of ['','/relative',base+'board-id/export',base+'e/test/edit','https://docs.google.com.evil.test/spreadsheets/d/test/edit',
     staffUrl.replace('https:','http:'),staffUrl.replace('docs.google.com','docs.google.com:8080'),staffUrl.replace('docs.google.com','user@docs.google.com')]){
     env.OKTA_STAFF_SCHEDULE_URL=invalid;
-    assert.equal(await link('employee'),undefined);
+    assert.equal(await link('manager'),undefined);
   }
 });
 
@@ -770,4 +771,94 @@ test('owner can change the leadership level of appointed custom roles after crea
   await ok('owner','role/profile',downgrade);
   assert(!(await ok('a','state')).rooms.some(r=>r.kind==='lead'));
   assert.equal((await request('a','thread?id=lead%3Abrew%3Anews')).status,404);
+});
+
+test('hiding a DM affects only its recipient list and survives retries without hiding a newer message',async t=>{
+  const {ok,request,choose}=fixture(t);
+  for(const person of ['a','b','outside','owner'])await choose(person);
+  const {id:room}=await ok('a','direct',{person_id:'b'});
+  const listed=async who=>(await ok(who,'state')).rooms.some(r=>r.id===room);
+  const hide=(who,seq)=>request(who,'direct/hide',{id:room,through_seq:seq});
+  assert.equal((await hide('a',0)).status,200);assert.equal(await listed('a'),false);
+  await ok('a','direct',{person_id:'b'});assert.equal(await listed('a'),true);
+  const send=who=>ok(who,'message',{topic_id:room,body:'Тестовая реплика',token:id()});
+  const first=await send('a');
+  assert.equal((await hide('outside',first.seq)).status,404);
+  assert.equal((await hide('a',first.seq)).status,200);assert.equal(await listed('b'),true);assert.equal(await listed('a'),false);
+  assert.equal((await request('owner','topic/removal?id='+room)).status,404);
+  assert.equal((await request('owner','topic/remove',{id:room,confirm:room,through_seq:first.seq})).status,404);
+  assert.equal((await ok('b','thread?id='+room)).messages.length,1);
+  const second=await send('b');assert.equal(await listed('a'),true);
+  assert.equal((await hide('a',first.seq)).status,200);assert.equal(await listed('a'),true);
+  assert.equal((await hide('a',second.seq)).status,200);assert.equal(await listed('a'),false);
+  await ok('b','direct',{person_id:'a'});assert.equal(await listed('a'),false);
+  await ok('a','direct',{person_id:'b'});assert.equal(await listed('a'),true);
+  assert.deepEqual((await ok('a','thread?id='+room)).messages.map(m=>m.seq),[first.seq,second.seq]);
+});
+
+test('each department group spans both regions, limits notifications, pins and membership, and follows role changes',async t=>{
+  const {ok,request,choose,DB}=fixture(t);
+  await choose('owner');await choose('chef');await choose('cook','brew','cook');await choose('bar');
+  await choose('utility','brew','utility');await choose('outside','brew','other');
+  await ok('owner','role',{id:'chef',role:'barChef'});
+  const kitchen='dept:brew:kitchen',bar='dept:brew:bar';
+  const rooms=async who=>(await ok(who,'state')).topics.filter(s=>s.department_access).map(s=>s.id).sort();
+  for(const who of ['chef','owner'])assert.deepEqual(await rooms(who),[bar,kitchen]);
+  for(const who of ['cook','utility'])assert.deepEqual(await rooms(who),[kitchen]);
+  assert.deepEqual(await rooms('bar'),[bar]);assert.deepEqual(await rooms('outside'),[]);
+  assert((await ok('bar','state')).topics.some(s=>s.id==='kitchen'));
+  await ok('owner','topic/pin',{topic_id:kitchen,enabled:true});
+  assert(!(await ok('bar','state')).pinned_topics.some(s=>s.id===kitchen));
+  const msg=await ok('cook','message?region=kmv',{topic_id:kitchen,body:'Тестовый состав',token:id()});
+  assert.deepEqual((await ok('cook','thread?region=domodedovo&id='+kitchen)).messages.map(m=>m.seq),[msg.seq]);
+  assert.equal((await request('bar','thread?id='+kitchen)).status,404);
+  assert.equal((await request('cook','message',{topic_id:bar,body:'Тест',token:id()})).status,404);
+  const recipients=(await DB.prepare('SELECT member_id FROM message_mentions WHERE message_seq=? ORDER BY member_id').bind(msg.seq).all()).results.map(r=>r.member_id);
+  assert.deepEqual(recipients,['chef','owner','utility']);
+  await ok('utility','read?region=domodedovo',{topic_id:kitchen,seq:msg.seq});
+  assert.equal((await ok('utility','state?region=kmv')).topics.find(s=>s.id===kitchen).unread,0);
+  await ok('owner','role',{id:'utility',role:'barista'});
+  assert.deepEqual(await rooms('utility'),[bar]);
+  assert(!(await ok('utility','activity?chat=all')).items.some(m=>m.seq===msg.seq));
+  assert.equal((await request('utility','chat/target?seq='+msg.seq)).status,404);
+});
+
+test('a leader confirms the current history before permanently removing a group and its attachments',async t=>{
+  const {ok,request,choose,env,DB}=fixture(t);
+  await choose('owner');await choose('manager');await choose('employee');
+  await ok('owner','role',{id:'manager',role:'kitchenChef'});
+  const room=id(),create={id:room,title:'Временная группа',description:'Стенд',area:'all',region:'kmv'};
+  await ok('manager','topic',create);
+  const send=topic_id=>ok('employee','message',{topic_id,body:'Сообщение стенда',token:id()});
+  const other=await send('handover'),stored=await send(room);
+  const info=()=>ok('manager','topic/removal?id='+room);
+  const remove=(who,seq)=>request(who,'topic/remove',{id:room,confirm:room,through_seq:seq});
+  const first=await info();assert.equal(first.count,1);
+  assert.equal((await request('employee','topic/removal?id='+room)).status,403);
+  assert.equal((await remove('employee',stored.seq)).status,403);
+  const last=await send(room);
+  assert.equal((await remove('manager',first.through_seq)).status,409);
+  assert.equal((await ok('employee','thread?id='+room)).messages.length,2);
+  assert.equal((await request('manager','topic/remove',{id:room,through_seq:last.seq})).status,400);
+  const key='chat/'+id();
+  await DB.prepare('INSERT INTO chat_files(message_seq,object_key,name,size,digest) VALUES(?,?,?,?,?)').bind(last.seq,key,'note.txt',4,'a'.repeat(64)).run();
+  await ok('manager','message/pin',{topic_id:room,seq:last.seq,enabled:true});
+  await ok('employee','read',{topic_id:room,seq:last.seq});
+  await DB.prepare('INSERT INTO reads(topic_id,member_id,through_seq) VALUES(?,?,?)').bind(room,'employee',last.seq).run();
+  env.BUCKET={async delete(){throw Error('offline');}};
+  assert.equal((await remove('manager',(await info()).through_seq)).status,200);
+  assert.equal((await remove('manager',last.seq)).status,200);
+  assert.equal((await request('employee','thread?id='+room)).status,404);
+  assert(!(await ok('owner','state')).topics.some(s=>s.id===room));
+  assert.equal((await request('manager','topic',create)).status,409);
+  assert.equal((await ok('employee','thread?id=handover')).messages[0].seq,other.seq);
+  for(const table of ['messages','reads','regional_reads','chat_pins'])assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM '+table+' WHERE topic_id=?').bind(room).first('n'),0);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM message_mentions WHERE message_seq IN (?,?)').bind(stored.seq,last.seq).first('n'),0);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE object_key=?').bind(key).first('n'),0);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup WHERE object_key=?').bind(key).first('n'),1);
+  const {sweepVoiceObjects}=await import('../src/server/voice-cleanup.js');
+  const removed=[];env.BUCKET={async delete(keys){removed.push(...keys);}};
+  await sweepVoiceObjects(env);assert.deepEqual(removed,[key]);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup').first('n'),0);
+  assert.equal((await request('manager','topic/removal?id=announcements')).status,404);
 });

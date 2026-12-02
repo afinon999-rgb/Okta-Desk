@@ -121,8 +121,15 @@ export async function publishProjection(db,input,now=Date.now(),{refreshLease}={
   return metadata(row,now);
 }
 
-export async function publishedSchedule(db,viewer,params,now=Date.now()){
+export function requireScheduleReader(viewer){
   check(viewer.staff_access&&viewer.active_format==='brew'&&viewer.role!=='assistant','График доступен одобренным сотрудникам Окта-Брю.',403);
+  const permitted=scheduleRecipeArea(viewer);
+  check(permitted!=='none','Для вашей должности график смен недоступен.',403);
+  return permitted;
+}
+
+export async function publishedSchedule(db,viewer,params,now=Date.now()){
+  const permitted=requireScheduleReader(viewer);
   const scope=Object.hasOwn(sheetScopes,params.sheet)?sheetScopes[params.sheet]:null;
   let {branch,area,from,to}=params,week;
   const window=projectionWindow(now);
@@ -140,7 +147,6 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
     check(publicationBranches.includes(branch)&&(area===undefined||Object.hasOwn(codes,area)),'Выберите опубликованную точку и направление.');
     check(validDay(from)&&validDay(to)&&from<=to&&to<=dayDelta(from,92),'Укажите период до трёх месяцев.');
   }
-  const permitted=scheduleRecipeArea(viewer);
   check(!permitted||!area||area===permitted,'Нет доступа к графику этого направления.',403);
   area=area??permitted;
   const [snapshot,entries]=await db.batch([readMetadata(db),

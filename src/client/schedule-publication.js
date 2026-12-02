@@ -29,6 +29,7 @@ function canSelect(area,branch,locations){
 
 export function scheduleSelection(viewer,id,locations,previous=''){
   const permitted=scheduleRecipeArea(viewer);
+  if(permitted==='none')return null;
   const area=viewer.profile?.area==='bar'&&viewer.workplace!=='internal:prep-kitchen'?'bar':'kitchen';
   function select(requested,branch){
     const area=permitted||requested;

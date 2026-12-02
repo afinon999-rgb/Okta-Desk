@@ -72,7 +72,9 @@ function RecipeSource({source,query,openId,onUpdate}){
   </section>;
 }
 export default function RecipeCatalog({route,viewer}){
-  return <RecipeCatalogView key={[viewer.id,viewer.active_format,scheduleRecipeArea(viewer)].join('/')} route={route} viewer={viewer}/>;
+  const permitted=scheduleRecipeArea(viewer);
+  if(permitted==='none')return <Empty icon={BookOpen} title="Для вашей должности техкарты недоступны" action={<button className="text-button" onClick={()=>goto(viewer.active_format==='fest'?'overview':'materials')}>Назад</button>}/>;
+  return <RecipeCatalogView key={[viewer.id,viewer.active_format,permitted].join('/')} route={route} viewer={viewer}/>;
 }
 function RecipeCatalogView({route,viewer}){
   const [query,setQuery]=useState(route.q||''),[data,setData]=useState(null),[error,setError]=useState('');

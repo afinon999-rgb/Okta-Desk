@@ -40,7 +40,7 @@ async function saveCatalog(bucket,value){
   state.catalog=value;state.until=Date.now()+60000;
 }
 function requireStaff(viewer){
-  check(viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&viewer.role!=='assistant','Нет доступа к техкартам.',403);
+  check(viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&viewer.role!=='assistant'&&scheduleRecipeArea(viewer)!=='none','Нет доступа к техкартам.',403);
 }
 function requireOwner(viewer){requireStaff(viewer);check(viewer.is_owner,'Подключение источников доступно владельцу.',403);}
 function canReadSlot(viewer,slot){

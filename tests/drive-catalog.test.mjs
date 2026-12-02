@@ -10,7 +10,7 @@ import {documentCards,spreadsheetCards,sourceLocation} from '../src/server/googl
 import {recipeSourceUrl} from '../src/recipe-source.js';
 import {emojiMessageSize} from '../src/topics.js';
 
-const staff={staff_access:true,active_format:'brew',role:'barista'},owner={...staff,is_owner:true};
+const staff={staff_access:true,active_format:'brew',role:'barChef'},owner={...staff,is_owner:true};
 const links={kmv:'https://docs.google.com/document/d/fixture_document_one/edit',moscow:'https://docs.google.com/document/d/fixture_document_two/edit',
   kitchen:'https://docs.google.com/spreadsheets/d/fixture_test_workbook/edit?gid=7#gid=7'};
 const kit=()=>({format:'okta-desk-drive-1',sources:Object.fromEntries(Object.entries(links).map(([slot,url])=>[slot,{url,checkedAt:1,
@@ -32,11 +32,21 @@ test('approved employees in both formats read private saved recipes offline, gue
   await assert.rejects(connectDrive(bucket,staff,kit()),{status:403});
   await connectDrive(bucket,owner,kit());
   for(const active_format of ['brew','fest']){
+    const bar={...staff,role:'barista',active_format};
+    assert.deepEqual((await driveCatalog(bucket,bar,'kmv')).sources.map(s=>s.slot),['kmv']);
+    await assert.rejects(refreshDrive(bucket,bar,'kitchen'),{status:403});
+    assert.equal((await driveSearch(bucket,bar,new URLSearchParams({search:'Пример',area:'kitchen'}))).regions.kmv.total,0);
     const cook={...staff,role:'cook',active_format},chief={...cook,role:'kitchenChef'};
     assert.deepEqual((await driveCatalog(bucket,cook,'kmv')).sources.map(s=>s.slot),['kitchen']);
     assert.equal((await driveSearch(bucket,cook,new URLSearchParams({search:'Пример',area:'bar'}))).regions.moscow.total,0);
     await assert.rejects(refreshDrive(bucket,cook,'kmv'),{status:403});
     assert.deepEqual((await driveCatalog(bucket,chief,'kmv')).sources.map(s=>s.slot),['kmv','kitchen']);
+    for(const role of ['other','courier','techSpecialist']){
+      const person={...staff,role,active_format};
+      await assert.rejects(driveCatalog(bucket,person,'kmv'),{status:403});
+      await assert.rejects(driveSearch(bucket,person,new URLSearchParams({search:'Пример'})),{status:403});
+      for(const slot of ['kmv','moscow','kitchen'])await assert.rejects(refreshDrive(bucket,person,slot),{status:403});
+    }
   }
   const saved=await driveCatalog(bucket,{...staff,active_format:'fest'},'moscow');
   assert.deepEqual(saved.sources.map(x=>x.slot),['moscow','kitchen']);

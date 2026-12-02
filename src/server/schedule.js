@@ -1,4 +1,5 @@
-import {canDo,defaultRoles,isLeader,roleProfile,scheduleRecipeArea} from '../roles.js';
+import {canDo,defaultRoles,isLeader,roleProfile} from '../roles.js';
+import {requireScheduleReader} from './schedule-projection.js';
 import {shifts,validDay} from '../shared.js';
 import {isKitchenDuration,scheduleSlots,shiftCapacity,weekDates} from '../schedule-rules.js';
 import {brewMember} from './conversations.js';
@@ -31,9 +32,9 @@ const shiftMembers=`SELECT a.day,a.shift,a.area,p.id,p.name FROM schedule_assign
 const orderByName=' ORDER BY p.name COLLATE NOCASE,p.id';
 
 export async function readSchedule(db,viewer,{branch,day,view,shift,area,model}){
+  const permitted=requireScheduleReader(viewer);
   await validate(db,viewer,branch,day);
   const durationModel=model==='duration';
-  const permitted=scheduleRecipeArea(viewer);
   check(!permitted||!area||area===permitted,'Нет доступа к графику этого направления.',403);
   const visible=permitted?[permitted]:departments;
   const managed=canEdit(viewer)?visible:[];

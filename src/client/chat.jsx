@@ -1,7 +1,8 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import { ArrowDown, SendHorizontal, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
-import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles} from '../roles.js';
+import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
+import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
 import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,revalidatePage,Select,EmojiChoices } from './ui.jsx';
 import { SearchBox } from './search-box.jsx';
@@ -71,6 +72,7 @@ const MessageList=React.memo(function MessageList({messages,ranges,older,loadEar
 function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [directTool,setDirectTool]=useState(null);
+  const [removing,setRemoving]=useState(false);
   const regular=topic.kind==='topic',personal=topic.kind==='direct';
   const [peerReadThrough,setPeerReadThrough]=useState(0);
   const [pinned,setPinned]=useState(null),[actionMessage,setActionMessage]=useState(null),[markBusy,setMarkBusy]=useState(false),[markError,setMarkError]=useState('');
@@ -84,8 +86,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
   const publishing=isNewsDesk(topic),mirror=topic.id===announcementRoom;
   const readOnly=!participates||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
   const key = draftKey(data.viewer.id,topic.id,regular?data.region:'global');
-  const people=useMemo(()=>regular||publishing?data.members:data.members.filter(p=>personal?p.id===topic.peer_id:p.is_lead),
-    [regular,publishing,personal,topic.peer_id,data.members]);
+  const people=useMemo(()=>{
+    if(topic.department_access)return data.members.filter(p=>p.is_lead||staffDepartment({role:p.role,profile:{area:p.role_area}})===topic.department_access);
+    return regular||publishing?data.members:data.members.filter(p=>personal?p.id===topic.peer_id:p.is_lead);
+  },[regular,publishing,personal,topic.peer_id,topic.department_access,data.members]);
   const subscribe = useCallback(fn=>watchDraft(key,fn),[key]);
   const {text:draft,material,mentions,file,fileHint} = useSyncExternalStore(subscribe,()=>readDraft(key));
   const setMaterial = material=>editDraft(key,{material});
@@ -267,9 +271,14 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
         {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
         {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}
         <button type="button" onClick={()=>{setDetails(false);writeOwner();}}><MailPlus size={18}/>Анонимно владельцу</button>
+        {(personal||regular&&!mirror&&!topic.official&&isLeader(data.viewer))&&<button type="button" onClick={()=>{setDetails(false);setRemoving(true);}}>{personal?'Скрыть личный чат':'Удалить тему для всех'}</button>}
         {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" onClick={()=>{setDetails(false);setMoving(true);}}><MapPin size={18}/>Перенести тему</button>}
       </div></Dialog>}
     {manageMutes&&moderation?.can_manage&&<ChatModeration topic={topic} region={data.region} scope={regular?topic.title+' · '+chatRegions[data.region]:topic.title} onClose={()=>setManageMutes(false)}/>}
+    {removing&&<ChatRemoval topic={topic} region={data.region} through={Math.max(topic.last_seq||0,messages.at(-1)?.seq||0)} onClose={()=>setRemoving(false)} onDone={()=>{
+      setRemoving(false);if(personal)gotoChatView('direct');else goto('topics','','',data.region);
+      refresh();refreshActivity?.();
+    }}/>}
     {moving&&<Dialog title="Перенести тему?" onClose={()=>{if(!moveBusy)setMoving(false);}}><div className="detail-stack"><p>Тема «{topic.title}» и её сообщения будут во вкладке «{chatRegions[otherRegion]}».</p><FormError message={moveError}/><div className="button-row"><button className="button secondary" disabled={moveBusy} onClick={()=>setMoving(false)}>Отмена</button><button className="button primary" disabled={moveBusy} onClick={moveTopic}>Перенести</button></div></div></Dialog>}
     {pinned&&<button className="thread-pin" type="button" onClick={()=>{if(anchor===pinned.seq)document.getElementById('chat-msg-'+pinned.seq)?.scrollIntoView?.({block:'center'});else goto('topics',topic.id,'',data.region,pinned.seq);}}><Pin size={16}/>
       <span><strong>Закреплённое сообщение</strong><small>{pinned.body||pinned.file_name||pinned.material_title||'Прикреплённый материал'}</small></span></button>}

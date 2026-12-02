@@ -4,8 +4,9 @@ import {scheduleRecipeArea} from '../roles.js';
 
 export function useRecipeSearch(viewer,query,area='*',enabled=true){
   const [result,setResult]=useState(null);
-  const path=enabled&&(query.trim()||area!=='*')?'recipes?'+new URLSearchParams({search:query.trim().slice(0,150),area}):'';
-  const key=[viewer.id,viewer.active_format,scheduleRecipeArea(viewer),path].join('/');
+  const permitted=scheduleRecipeArea(viewer);
+  const path=enabled&&permitted!=='none'&&(query.trim()||area!=='*')?'recipes?'+new URLSearchParams({search:query.trim().slice(0,150),area}):'';
+  const key=[viewer.id,viewer.active_format,permitted,path].join('/');
   useEffect(()=>{
     if(!path)return;
     let active=true;

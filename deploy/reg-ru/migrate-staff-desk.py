@@ -58,7 +58,17 @@ TASKS = Migration(TASK_SQL, EXPENSES.files[JOURNAL], EXPENSES.previous_server, {
     'SELECT assignment_notice_at FROM tasks LIMIT 0',
     'SELECT tasks_only FROM venues LIMIT 0',
 ), 'OKTA_DESK_TASK_SCHEMA_READY')
-MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS}
+CHAT_SQL = 'drizzle/0035_department_chats.sql'
+CHATS = Migration(CHAT_SQL, TASKS.files[JOURNAL], TASKS.previous_server, {
+    'dist/reg-ru/s3.mjs': 'edde58f1d657f63b9c8f32c5fab75a20a2b178180d19603ed74872ae19945b63',
+    CHAT_SQL: 'fb8754bed7bf117a885a5a41131b53a8ea6628f4b6c37d4a1c5096fc4473ffec',
+    'drizzle/meta/0035_snapshot.json': '1a82c7ad14236ce769a55315395760d6a78235f74f00b325513accf5aae2a3fd',
+    JOURNAL: 'fcc33e111043a8b0273402ac4ff019b9a545680c60b245815d0f2e2fdd91ccfb',
+}, 'before-department-chats-0035.sqlite', (
+    'SELECT topic_id,member_id,through_seq FROM direct_room_hides LIMIT 0',
+    'SELECT department_access FROM topics LIMIT 0',
+), 'OKTA_DESK_CHAT_SCHEMA_READY')
+MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS}
 SETTINGS = Path('/etc/okta-desk/runtime.env')
 DESK = Path('/srv/okta-desk')
 PUBLISH = Path('/srv/okta-desk-publish')

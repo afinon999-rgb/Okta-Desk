@@ -20,7 +20,7 @@ import {roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage} from './mentions.js';
-import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember} from './conversations.js';
+import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,topicAccess} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
@@ -108,15 +108,15 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
       (SELECT COUNT(*) FROM messages WHERE topic_id=t.id AND (t.region<>'both' OR region IN ('both',?)) AND author<>?
         AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
         AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0)) unread
-      FROM topics t
+      FROM topics t JOIN members p ON p.id=?
       LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
-      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
+      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=CASE WHEN t.department_access IS NULL THEN ? ELSE 'global' END
       LEFT JOIN reads legacy_read ON legacy_read.topic_id=t.id AND legacy_read.member_id=?
       LEFT JOIN messages last ON last.seq=(
         SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 1)
-      LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.workspace=? AND t.kind='topic' AND t.region IN ('both',?)
+      LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.workspace=? AND t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${topicAccess}
       ORDER BY t.rowid`)
-      .bind(region,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
+      .bind(region,viewer.id,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
     materials:db.prepare('SELECT '+(materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
     members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${viewer.is_owner?',r.workplace,r.workplace_name,r.extra_workplaces':''},
       EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner
@@ -141,7 +141,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     const notes=homeNotes(db,viewer);
     if(notes)queries.home_notes=notes;
   }
-  if(includePins)queries.pins=pinnedTopicsStatement(db,fmt);
+  if(includePins)queries.pins=pinnedTopicsStatement(db,viewer);
   if(viewer.is_owner){
     queries.letters=db.prepare("SELECT COUNT(*) waiting FROM owner_letters l WHERE (SELECT side FROM owner_letter_messages WHERE letter_id=l.id ORDER BY seq DESC LIMIT 1)='employee'");
     queries.applications=applicationSummaryStatement(db,viewer.id);
@@ -167,7 +167,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     ...(viewer.is_owner?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{}),...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
-    topics:topics.map(t=>({...t,emoji:topicEmoji(t)})),materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,
+    topics:topics.map(t=>({...t,kind:'topic',emoji:topicEmoji(t)})),materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,
     members:rows.members.map(m=>{const r=catalog[m.role]||defaultRoles.member;return {...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:r.title,dual_access:m.is_owner?1:m.dual_access,role_area:m.is_owner?'all':r.area,is_lead:Boolean(m.is_owner||r.lead)};}),
     completions,...(alarmDay?{alarm_completions:alarmCompletions}:{})};
 }
@@ -321,7 +321,7 @@ async function mutate(action,b,db,v,chatFile=null){
   if(action==='read'){
     const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
     const topic=await requireTopic(db,b.topic_id,v);
-    const region=topic.kind==='topic'?v.region:'global';
+    const region=topic.kind==='topic'&&!topic.department_access?v.region:'global';
     const view=roomMessageView(topic);
     const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))${view.filter}`;
     const args=[seq,view.id,topic.region,region];

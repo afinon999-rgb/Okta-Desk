@@ -171,7 +171,9 @@ test('only the owner manages and claims grants including legacy requests; scoped
   const chosen=original.toReversed();
   await api('owner','topic/order?region=kmv',{kind:'topic',version:0,ids:chosen});
   const botOrder=async region=>(await (await call('chat_topics',{region})).json()).topics.map(t=>t.id);
-  assert.deepEqual(await botOrder('kmv'),chosen);assert.deepEqual(await botOrder('domodedovo'),original);
+  assert.deepEqual(await botOrder('kmv'),chosen.filter(id=>!id.startsWith('dept:')));
+  assert.deepEqual(await botOrder('domodedovo'),original.filter(id=>!id.startsWith('dept:')));
+  assert.equal((await call('post_message',{...text,topic:'dept:brew:bar',request_id:id()})).status,404);
   const leaders=(await api('owner','state')).rooms.filter(r=>r.kind==='lead');
   for(const room of [dm,...leaders]){
     assert(!chosen.includes(room.id));

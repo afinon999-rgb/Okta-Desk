@@ -1,4 +1,5 @@
 import {driveCatalog,driveSearch,connectionInfo,connectDrive,refreshDrive} from './drive-catalog.js';
+import {hideDirect,removalInfo,removeTopic} from './conversations.js';
 import {listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
@@ -30,7 +31,7 @@ import {playVoiceNote,sendVoiceNote} from './voice-notes.js';
 import {canModerateTopic,activeMuteStatement,moderationRoster,setChatMute} from './chat-moderation.js';
 import {pokerService} from '../poker-service.js';
 import {readSchedule,saveSchedule} from './schedule.js';
-import {publishedSchedule,publishedSummary,projectionStatus,scheduleImport} from './schedule-projection.js';
+import {publishedSchedule,publishedSummary,projectionStatus,requireScheduleReader,scheduleImport} from './schedule-projection.js';
 import {refreshConfiguredSchedule} from './schedule-refresh.js';
 import {achievementPage,changeAchievement} from '../achievements.js';
 import { chatRegions } from '../collections.js';
@@ -146,6 +147,8 @@ export async function handleApi(req,env,ctx){
       let b;try{b=JSON.parse(raw);}catch{throw new ApiError(400,'Не удалось прочитать форму.');}
       check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте форму.');
       if(action==='expenses')return json(await writeExpense(db,v,b));
+      if(action==='direct/hide')return json(await hideDirect(db,v,b));
+      if(action==='topic/remove')return json(await removeTopic(env,v,b,ctx));
       if(action==='support/update')return json(await updateReport(db,v,b));
       if(action==='notebook')return json(await writeNote(db,v,b));
       if(action==='direct/scheduled')return json(await scheduleDirect(db,v,b));
@@ -172,7 +175,7 @@ export async function handleApi(req,env,ctx){
         return json(result);
       }
       if(action==='schedule/check'){
-        check(v.staff_access&&v.active_format==='brew'&&v.role!=='assistant','Доступно сотрудникам Окта-Брю.',403);
+        requireScheduleReader(v);
         const manual=b.manual===true&&Object.keys(b).length===1;
         check(!url.search&&(manual||Object.keys(b).length===0),'Проверьте запрос обновления.');
         // Old tabs still check on mount and on visibility changes. Return only the saved revision.
@@ -197,6 +200,7 @@ export async function handleApi(req,env,ctx){
     check(req.method==='GET','Метод недоступен.',405);
     if(v.staff_access&&v.active_format==='brew'&&['thread','activity','direct/scheduled'].includes(action))await catchUpScheduled(env,url.origin,ctx);
     if(action==='direct/scheduled')return json(await scheduledList(db,v,url.searchParams.get('topic')));
+    if(action==='topic/removal')return json(await removalInfo(db,v,url.searchParams.get('id')));
     if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
     if(action==='home-materials')return json(await homeMaterials(db,v));
     if(action==='recipes/drive')return json(await driveCatalog(env.BUCKET,v,url.searchParams.get('zone')));
@@ -205,7 +209,7 @@ export async function handleApi(req,env,ctx){
     if(action==='recipes')return json(await readRecipeCatalog(db,v,url.searchParams));
     if(action==='material')return json(await requireRow(db,'materials',url.searchParams.get('id'),v.active_format,'Материал не найден.'));
     if(action==='schedule/check'){
-      check(v.staff_access&&v.active_format==='brew'&&v.role!=='assistant','Доступно сотрудникам Окта-Брю.',403);
+      requireScheduleReader(v);
       const job=await db.prepare('SELECT status,lease_until FROM schedule_refresh_job WHERE id=1').first();
       const status=job?.status==='running'&&job.lease_until>Date.now()?'checking':job?.status==='ready'?'ready':'unavailable';
       return json({status});

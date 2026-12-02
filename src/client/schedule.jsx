@@ -203,6 +203,7 @@ export default function StaffSchedule({viewer,route,today}){
     try{previous=window.localStorage.getItem('okta-schedule-venue/'+(viewer.active_format||'brew')+'/'+viewer.id);}catch{}
   }
   const selection=scheduleSelection(viewer,route.id,locations,previous);
+  if(!selection)return <p className="schedule-message" role="status">Для вашей должности график смен недоступен.</p>;
   const permitted=scheduleRecipeArea(viewer);
   return <div className="staff-schedule"><PublishedSheets key={viewer.id+'/'+(permitted||'all')} {...selection} permitted={permitted}
     day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url} viewerName={viewer.name}

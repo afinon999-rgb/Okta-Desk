@@ -1,6 +1,6 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,list} from './common.js';
-import {brewMember,roomAccess,effectiveRegion} from './conversations.js';
+import {brewMember,roomAccess,roomView,effectiveRegion} from './conversations.js';
 import {announcementRoom} from '../broadcast.js';
 import {checkAuthRate} from './local-auth.js';
 
@@ -60,7 +60,7 @@ export async function pushDevice(db,v,b,env){
 
 export async function deliverMentions(env,origin,seq,send=fetch){
   if(!pushConfig(env).enabled)return;
-  const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,t.kind AS view,n.kind,
+  const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,${roomView} AS view,n.kind,
     CASE WHEN m.lead_broadcast=1 AND t.id=? THEN 'news' WHEN t.kind='direct' THEN 'direct' END AS category
     FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN mention_push_devices d ON d.member_id=p.id
     JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
