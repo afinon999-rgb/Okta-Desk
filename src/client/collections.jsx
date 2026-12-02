@@ -3,7 +3,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,Download,FileText,Film,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles} from '../roles.js';
-import { allowedFile,branches,branchById,bytesLabel,cities,fileType,maxFiles,photoLimit,sections,videoLimit,workAreas } from '../collections.js';
+import { allowedFile,branches,branchById,bytesLabel,cities,collectionFileLimit,fileType,maxFiles,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { goto } from './navigation.js';
 
@@ -47,7 +47,8 @@ export function EntryForm({kind,viewer,area,city,branch,day,close,onSaved}) {
       const valid=incoming.map(file=>{
         const mime=fileType(file.name,file.type);
         if(!allowedFile(kind,mime))throw new Error('Выберите подходящий формат для файла «'+file.name+'».');
-        if(!file.size||file.size>(mime.startsWith('video/')?videoLimit:photoLimit))throw new Error('Превышен размер или пустой файл «'+file.name+'».');
+        const limit=collectionFileLimit(kind,mime);
+        if(!file.size||file.size>limit)throw new Error('Файл «'+file.name+'» должен быть непустым и не больше '+bytesLabel(limit)+'.');
         return {key:crypto.randomUUID(),file,mime};
       });
       setFiles(old=>[...old,...valid]);setError('');
@@ -96,7 +97,7 @@ export function EntryForm({kind,viewer,area,city,branch,day,close,onSaved}) {
       <Field label={training?'Текст урока':'Комментарий (необязательно)'}><textarea rows={training?5:2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>
       {(invoice||isLeader(viewer))&&<><div className="file-picks"><label className="button secondary file-pick"><Paperclip size={17}/>Выбрать файлы<input type="file" multiple accept={accept} aria-label="Выбрать файлы" onChange={addFiles}/></label>
         {invoice&&<label className="button secondary file-pick"><Camera size={17}/>Снять фото<input type="file" accept="image/*" capture="environment" onChange={addFiles} aria-label="Снять фото накладной"/></label>}</div>
-      <p className="upload-help">{invoice?'Фото или PDF, до 8 файлов по 20 МБ.':training?'До 8 файлов. Фото и PDF по 20 МБ, видео по 80 МБ.':'До 8 файлов. Фото по 20 МБ, видео по 80 МБ.'}</p></>}
+      <p className="upload-help">{invoice?'Фото или PDF, до 8 файлов по 20 МБ.':`До 8 файлов. ${training?'Фото и PDF':'Фото'} по 20 МБ, видео до ${bytesLabel(collectionFileLimit(kind,'video/mp4'))}.`}</p></>}
       {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>setFiles(old=>old.filter(f=>f.key!==item.key))}/></li>)}</ul>}
     </fieldset>
     {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}

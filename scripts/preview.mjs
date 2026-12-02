@@ -29,6 +29,11 @@ const server=http.createServer(async(req,res)=>{
    const method=req.method||'GET',body=method==='GET'||method==='HEAD'?undefined:Readable.toWeb(req);
    const r=await worker.fetch(new Request(new URL(req.url,origin),{method,headers,body,...(body?{duplex:'half'}:{})}),{DB:db,BUCKET:bucket,TEAM_OWNER_EMAIL:'manager@coffee.test'});
    res.writeHead(r.status,Object.fromEntries(r.headers));if(r.body)await pipeline(Readable.fromWeb(r.body),res);else res.end();
- }catch(e){console.error(e.message);res.writeHead(500);res.end('Preview failed');}
+ }catch(e){
+   if(e.code!=='ERR_STREAM_PREMATURE_CLOSE')console.error(e.message);
+   if(res.destroyed)return;
+   if(res.headersSent){res.destroy();return;}
+   res.writeHead(500);res.end('Preview failed');
+ }
 });
 server.listen(port,host,()=>console.log('Preview listening on '+host+':'+server.address().port));

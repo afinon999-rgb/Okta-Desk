@@ -2,7 +2,7 @@ import {inspectObject,openInspectedObject,forgetInspections} from './inspected-f
 import {validateFileDeclaration} from './file-safety.js';
 import {canDo,isLeader,canParticipate} from '../roles.js';
 import { validDay } from '../shared.js';
-import { sections,cities,workAreas,maxFiles,photoLimit,videoLimit,allowedFile } from '../collections.js';
+import { sections,cities,workAreas,maxFiles,collectionFileLimit,allowedFile } from '../collections.js';
 import { ApiError,check,str,pick,list,sha256 } from './common.js';
 
 export function uuid(value) {
@@ -27,7 +27,7 @@ function normalized(b,viewer) {
     check(f && typeof f==='object','Проверьте вложения.');
     validateFileDeclaration(f.name,f.mime);
     check(allowedFile(kind,f.mime),'Этот формат файла не поддерживается.',415);
-    check(Number.isSafeInteger(f.size)&&f.size>0&&f.size<=(f.mime.startsWith('video/')?videoLimit:photoLimit),'Проверьте размер файла.',413);
+    check(Number.isSafeInteger(f.size)&&f.size>0&&f.size<=collectionFileLimit(kind,f.mime),'Проверьте размер файла.',413);
     return {id:uuid(f.id),name:str(f.name,200),mime:f.mime,size:f.size,position};
   });
   check(new Set(files.map(f=>f.id)).size===files.length,'Файл указан дважды.');
@@ -106,7 +106,18 @@ export async function uploadFile(req,env,v,id) {
       const stream=new FixedLengthStream(f.size);
       const results=await Promise.all([bucket.put(key,stream.readable,{httpMetadata:{contentType:f.mime}}),req.body.pipeTo(stream.writable)]);
       stored=results[0];
-    }else stored=await bucket.put(key,req.body,{httpMetadata:{contentType:f.mime},declaredSize:f.size});
+    }else {
+      let received=0;
+      const bounded=new TransformStream({
+        transform(chunk,controller){
+          received+=chunk.byteLength;
+          check(received<=f.size,'Размер файла превышает заявленный.',413);
+          controller.enqueue(chunk);
+        },
+        flush(){check(received===f.size,'Не удалось получить файл целиком.',400);}
+      });
+      stored=await bucket.put(key,req.body.pipeThrough(bounded),{httpMetadata:{contentType:f.mime},declaredSize:f.size});
+    }
     check(stored?.size===f.size,'Не удалось получить файл целиком.',400);
     await inspectObject(env,{...f,object_key:key,workspace:v.active_format});
     committing=true;

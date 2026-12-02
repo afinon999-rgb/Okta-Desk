@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
-import {pushDevice,deliverMentions,deliverApplicationNotice} from '../src/server/push.js';
+import {pushDevice,deliverMentions,deliverApplicationNotice,dispatchTaskAssignments} from '../src/server/push.js';
 
 function signingKeys(){
   const curve=createECDH('prime256v1');curve.generateKeys();
@@ -62,6 +62,25 @@ function pushFixture(t){
   }
   return {DB,env,origin,received,deliveries,staff,post,transport,setStatus:value=>{status=value;}};
 }
+
+test('a personal assignment notifies the current assignee once and keeps details off the lock screen',async t=>{
+  const {DB,env,origin,received,staff,post}=pushFixture(t);
+  for(const id of ['chief','employee','colleague'])await staff(id);
+  const id=crypto.randomUUID(),branch='internal:prep-kitchen',date='2031-02-20';
+  const task={id,branch,area:'bar',title:'Тестовая задача',person_id:'employee',repeat_mode:'once',start_date:date,time:'09:00'};
+  const save=async input=>{const r=await post('chief','task',input);assert.equal(r.status,200,await r.text());};
+  await save(task);await save(task);
+  await Promise.all([dispatchTaskAssignments(env,origin),dispatchTaskAssignments(env,origin)]);
+  assert.deepEqual(received,[{id:'employee',kind:'task-assigned',path:'/#tasks/'+id+'?day='+date+'&branch=internal%3Aprep-kitchen'}]);
+  await save({...task,edit:true,version:1,title:'Проверка правки'});await dispatchTaskAssignments(env,origin);
+  assert.equal(received.length,1);
+  await save({...task,edit:true,version:2,person_id:'colleague'});await dispatchTaskAssignments(env,origin);
+  assert.deepEqual(received.map(d=>d.id),['employee','colleague']);
+  await save({...task,edit:true,version:3});
+  await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='employee'").run();
+  await dispatchTaskAssignments(env,origin);
+  assert.equal(received.length,2);
+});
 
 test('committed direct messages and mirrored leadership news reach subscribed peers and staff offline once per new message',async t=>{
   const {DB,env,origin,received,deliveries,staff,post}=pushFixture(t);

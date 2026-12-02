@@ -1,4 +1,5 @@
 import {check} from './common.js';
+import {validRecipeAnchor} from '../recipe-source.js';
 
 export const recipeSlots=['moscow','kmv','kitchen'];
 const invalid=()=>check(false,'Проверьте ссылку на документ или на выбранный лист Google.');
@@ -17,19 +18,20 @@ export function sourceLocation(slot,link){
 
 export function documentCards(elements){
   const cards=[];
-  let section='',card=null;
-  function paragraph(text,style){
+  let section='',sectionAnchor,card=null;
+  function paragraph(text,style,headingId){
     if(!text.trim())return;
-    if(style==='HEADING_1'){section=text.trim();card=null;return;}
-    if(style==='HEADING_2'){card={section,title:text.trim(),lines:[]};cards.push(card);return;}
-    if(!card){card={section,title:section||'Введение',lines:[]};cards.push(card);}
+    const anchor=validRecipeAnchor('document',headingId)?headingId:undefined;
+    if(style==='HEADING_1'){section=text.trim();sectionAnchor=anchor;card=null;return;}
+    if(style==='HEADING_2'){card={section,title:text.trim(),lines:[],...(anchor&&{anchor})};cards.push(card);return;}
+    if(!card){card={section,title:section||'Введение',lines:[],...(sectionAnchor&&{anchor:sectionAnchor})};cards.push(card);}
     card.lines.push(text);
   }
   for(const entry of elements){
     const p=entry.paragraph;
     if(p){
       const text=(p.elements||[]).map(el=>el.textRun?.content??'').join('').replace(/\n$/,'');
-      paragraph(text,p.paragraphStyle?.namedStyleType);
+      paragraph(text,p.paragraphStyle?.namedStyleType,p.paragraphStyle?.headingId);
     }else if(entry.table){
       for(const row of entry.table.tableRows||[]){
         const cells=(row.tableCells||[]).map(cell=>(cell.content||[]).map(line=>(line.paragraph?.elements||[]).map(el=>el.textRun?.content??'').join('').trimEnd()).join('\n'));
@@ -43,14 +45,14 @@ export function documentCards(elements){
 export function spreadsheetCards(rows){
   const cards=[];
   let current=null;
-  for(const raw of rows){
+  for(const [index,raw] of rows.entries()){
     const cells=raw.map(x=>String(x??'').trim());
     if(!cells.some(Boolean))continue;
     if(cells[0]&&cells.slice(1).some(Boolean)){
-      current={section:'',title:cells[0],lines:cells.slice(1).filter(Boolean)};
+      current={section:'',title:cells[0],lines:cells.slice(1).filter(Boolean),anchor:index+1};
       cards.push(current);
     }else{
-      if(!current){current={section:'',title:'Примечания',lines:[]};cards.push(current);}
+      if(!current){current={section:'',title:'Примечания',lines:[],anchor:index+1};cards.push(current);}
       current.lines.push(cells.filter(Boolean).join(' · '));
     }
   }

@@ -293,6 +293,13 @@ def main():
                       else os.getenv("WEBKIT_PATH"))
             browser = browser_type.launch(executable_path=binary)
             try:
+                # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.
+                with browser.new_context(viewport={"width": 1366, "height": 900}, locale="ru-RU") as desktop:
+                    page = desktop.new_page()
+                    page.goto(origin + "/#materials/schedule/kitchen", wait_until="domcontentloaded")
+                    page.get_by_role("textbox", name="Дата графика", exact=True).wait_for(timeout=15000)
+                    assert not page.evaluate("async () => Boolean(await navigator.serviceWorker?.getRegistration())")
+                    print(f"{engine}: cold desktop schedule opened")
                 for width, height in sizes:
                     options = {"viewport": {"width": width, "height": height}, "is_mobile": width < 1300,
                                "has_touch": width < 1300, "locale": "ru-RU", "reduced_motion": "reduce",

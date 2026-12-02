@@ -8,14 +8,14 @@ const mutedMessage='В этом чате для вас ограничена от
 const current="(mute.until IS NULL OR mute.until > (julianday('now')-2440587.5)*86400000)";
 const restrictable="NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||mute.member_id)";
 function scope(topic,region){
-  return topic.kind==='topic'&&topic.region==='both'?region:'global';
+  return topic.kind==='topic'&&topic.region==='both'&&!topic.department_access?region:'global';
 }
 
 // SQL callers join the actual destination topic as t. A single-region topic keeps
 // its restriction if moved. The two conversations in a shared topic are separate.
 export function mayPostSql(sender,region){
   return `NOT EXISTS (SELECT 1 FROM chat_mutes mute WHERE mute.topic_id=t.id AND mute.member_id=${sender}
-    AND mute.region=CASE WHEN t.kind='topic' AND t.region='both' THEN ${region} ELSE 'global' END AND ${current} AND ${restrictable})`;
+    AND mute.region=CASE WHEN t.kind='topic' AND t.region='both' AND t.department_access IS NULL THEN ${region} ELSE 'global' END AND ${current} AND ${restrictable})`;
 }
 export function canModerateTopic(v,t){
   return v.staff_access&&isLeader(v)&&canDo(v,'chat.mute')&&(t.kind==='topic'||t.kind==='lead'&&v.is_owner);
@@ -38,10 +38,10 @@ function eligible(v,t){
   const sql=`FROM topics t CROSS JOIN members p
     LEFT JOIN role_profiles r ON r.id=p.role LEFT JOIN json_each(?) d ON d.key=p.role
     LEFT JOIN chat_mutes mute ON mute.topic_id=t.id AND mute.region=? AND mute.member_id=p.id
-    WHERE t.id=? AND t.workspace='brew' AND (t.kind='lead' OR t.kind='topic' AND t.region IN ('both',?))
+    WHERE t.id=? AND t.workspace='brew' AND (t.kind='lead' OR t.kind IN ('topic','department') AND t.region IN ('both',?))
       AND p.id<>? AND ${brewMember} AND ${roomAccess}
       AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)
-      AND (?=1 OR (t.kind='topic' AND COALESCE(r.lead,json_extract(d.value,'$.lead'),0)=0
+      AND (?=1 OR (t.kind IN ('topic','department') AND COALESCE(r.lead,json_extract(d.value,'$.lead'),0)=0
         AND (?='all' OR ${area}=? OR (?='kitchen' AND ${area}='service'))))
       AND EXISTS(SELECT 1 FROM (SELECT p.* FROM members p WHERE ${brewMember}) actor
         LEFT JOIN role_profiles actor_role ON actor_role.id=actor.role

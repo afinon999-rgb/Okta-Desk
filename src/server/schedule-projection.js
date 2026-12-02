@@ -1,4 +1,5 @@
 import {cafeDay,dayDelta,validDay} from '../shared.js';
+import {scheduleRecipeArea} from '../roles.js';
 import {check,json,sha256} from './common.js';
 import {unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
 
@@ -120,8 +121,15 @@ export async function publishProjection(db,input,now=Date.now(),{refreshLease}={
   return metadata(row,now);
 }
 
-export async function publishedSchedule(db,viewer,params,now=Date.now()){
+export function requireScheduleReader(viewer){
   check(viewer.staff_access&&viewer.active_format==='brew'&&viewer.role!=='assistant','График доступен одобренным сотрудникам Окта-Брю.',403);
+  const permitted=scheduleRecipeArea(viewer);
+  check(permitted!=='none','Для вашей должности график смен недоступен.',403);
+  return permitted;
+}
+
+export async function publishedSchedule(db,viewer,params,now=Date.now()){
+  const permitted=requireScheduleReader(viewer);
   const scope=Object.hasOwn(sheetScopes,params.sheet)?sheetScopes[params.sheet]:null;
   let {branch,area,from,to}=params,week;
   const window=projectionWindow(now);
@@ -129,13 +137,18 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
     check(scope&&validDay(params.day)&&branch===undefined&&area===undefined,'Выберите лист и день графика.');
     const min=window.from,max=dayDelta(window.toExclusive,-1);
     const day=params.day<min?min:params.day>max?max:params.day;
-    const dates=weekDates(day).filter(date=>date>=min&&date<=max);
+    check(params.weeks===undefined||['1','2'].includes(params.weeks),'Выберите одну или две недели.');
+    const firstWeek=weekDates(day);
+    const windowDays=params.weeks==='2'?[...firstWeek,...firstWeek.map(date=>dayDelta(date,7))]:firstWeek;
+    const dates=windowDays.filter(date=>date>=min&&date<=max);
     week={day,min,max,dates};
     from=dates[0];to=dates.at(-1);area=scope.area;
   }else{
     check(publicationBranches.includes(branch)&&(area===undefined||Object.hasOwn(codes,area)),'Выберите опубликованную точку и направление.');
     check(validDay(from)&&validDay(to)&&from<=to&&to<=dayDelta(from,92),'Укажите период до трёх месяцев.');
   }
+  check(!permitted||!area||area===permitted,'Нет доступа к графику этого направления.',403);
+  area=area??permitted;
   const [snapshot,entries]=await db.batch([readMetadata(db),
     db.prepare(`SELECT days.key AS day, station.value AS branch,json_extract(entry.value,'$.area') AS area,
       json_extract(entry.value,'$.code') AS code,json_extract(entry.value,'$.name') AS name,json_extract(entry.value,'$.line') AS line

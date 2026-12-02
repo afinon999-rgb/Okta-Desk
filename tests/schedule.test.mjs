@@ -27,11 +27,13 @@ test('schedule runs through a nested materials route; rights and approved member
   assert.deepEqual(parseRoute('#materials/schedule/kirova?day='+day),{name:'schedule',id:'kirova',day});
   await assert.rejects(read(pending),{status:403});await assert.rejects(save(pending),{status:403});await assert.rejects(read(fest),{status:403});
   await assert.rejects(read(owner,{day:'2026-02-31'}),{status:400});await assert.rejects(read(owner,{branch:'fest-other'}),{status:400});
-  const staffPage=await read(cook);assert.deepEqual(staffPage.editable,[]);assert.deepEqual(staffPage.candidates,[]);assert.equal(staffPage.shifts.length,4);
-  await assert.rejects(save(cook),{status:403});await assert.rejects(save(chef,{area:'bar',shift:'first',members:[bar.id]}),{status:403});
-  const kitchen=await read(chef);assert.deepEqual(kitchen.editable,['kitchen']);assert(!kitchen.candidates.some(p=>[pending.id,fest.id,bar.id].includes(p.id)));
+  const staffPage=await read(cook);assert.deepEqual(staffPage.editable,[]);assert.deepEqual(staffPage.candidates,[]);
+  assert.deepEqual(staffPage.shifts.map(s=>s.area),['kitchen','kitchen']);
+  await assert.rejects(save(cook),{status:403});await save(chef,{area:'bar',shift:'first',members:[bar.id]});
+  const kitchen=await read(chef);assert.deepEqual(kitchen.editable,['kitchen','bar']);assert(!kitchen.candidates.some(p=>[pending.id,fest.id].includes(p.id)));
+  assert(kitchen.candidates.some(p=>p.id===bar.id));
   for(const rejected of [pending.id,bar.id,fest.id])await assert.rejects(save(chef,{members:[rejected]}),{status:409});
-  await save(chef,{members:[cook.id,utility.id]});const result=await read(bar);
+  await save(chef,{members:[cook.id,utility.id]});const result=await read(chef);
   assert.deepEqual(result.shifts[0].members.map(m=>m.id),[cook.id,utility.id]);
   assert.equal(result.shifts[0].version,1);
   await save(owner,{version:1,members:[]});assert.deepEqual((await read(cook)).shifts[0].members,[]);
@@ -67,7 +69,8 @@ test('copying a roster reads only the requested shift and department for an appr
   assert.deepEqual(await read(chef,source),{members:[{id:cook.id,name:cook.id},{id:utility.id,name:utility.id}]});
   for(const change of [{branch:'yam'},{day:next}])assert.deepEqual(await read(owner,{...source,...change}),{members:[]});
   for(const person of [cook,pending,fest])await assert.rejects(read(person,source),{status:403});
-  await assert.rejects(read(chef,{...source,area:'bar',shift:'first'}),{status:403});
+  assert.deepEqual(await read(chef,{...source,area:'bar',shift:'first'}),{members:[{id:bar.id,name:bar.id}]});
+  await assert.rejects(read(cook,{...source,area:'bar',shift:'first'}),{status:403});
   await assert.rejects(read(chef,{...source,shift:'unknown'}),{status:400});
 });
 
@@ -86,10 +89,12 @@ test('the week table displays the whole roster for each department, venue and sh
   assert.deepEqual(week.editable,[]);assert.equal(week.candidates,undefined);
   assert.deepEqual(week.days.map(d=>d.day),['2026-03-28','2026-03-29','2026-03-30','2026-03-31','2026-04-01','2026-04-02',day]);
   assert.deepEqual(week.staff.kitchen.map(p=>p.id),[cook.id]);
-  assert.deepEqual(week.staff.bar.map(p=>p.id),[bar.id]);
+  assert.deepEqual(week.staff.bar,[]);
   const cell=week.days.find(row=>row.day===day);
   assert.deepEqual(cell.full.kitchen.map(p=>p.id),four);
-  assert.deepEqual(cell.first.bar.map(p=>p.id),[bar.id]);
+  assert.deepEqual(cell.first.bar,[]);
+  const leadersWeek=await read(chef,{view:'week'});
+  assert.deepEqual(leadersWeek.days.find(row=>row.day===day).first.bar.map(p=>p.id),[bar.id]);
   assert.deepEqual(cell.half.kitchen.map(p=>p.id),[]);
   assert.deepEqual(week.days.find(row=>row.day==='2026-04-02').full.kitchen,[]);
   for(const denied of [pending,fest])await assert.rejects(read(denied,{view:'week'}),{status:403});
@@ -121,7 +126,7 @@ async function historic(db,shift,ids,branch='kirova'){
 test('historical records remain unclassified on new and old clients; explicit conversion is versioned and atomic across both historic slots',async t=>{
   const {db,owner,chef,cook,utility,read,save}=await fixture(t);
   await historic(db,'first',[cook.id,utility.id]);await historic(db,'second',[cook.id]);
-  const old=await read(chef,{model:undefined});assert.deepEqual(old.editable,[]);
+  const old=await read(chef,{model:undefined});assert.deepEqual(old.editable,['bar']);
   assert.equal(old.shifts.length,4);assert(old.shifts.some(e=>e.shift==='second'&&e.members[0]?.id===cook.id));
   let current=await read(chef);assert.deepEqual(current.legacyVersions,{first:7,second:7});
   assert.equal(current.shifts.filter(e=>e.legacy).length,2);

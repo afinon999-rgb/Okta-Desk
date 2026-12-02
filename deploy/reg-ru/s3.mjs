@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {AwsClient} from 'aws4fetch';
+import {trainingVideoLimit} from '../../src/collections.js';
 
-const maxFileBytes = 80 * 1024 * 1024;
 const uuid = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const objectKey = new RegExp('^(?:files/' + uuid + '/' + uuid + '|chat/' + uuid + ')$');
 
@@ -48,7 +48,7 @@ export function s3Bucket(env, send = fetch) {
     async put(key, value, {httpMetadata, declaredSize} = {}) {
       const stream = value instanceof ReadableStream;
       const size = stream ? declaredSize : value.byteLength;
-      if (!Number.isSafeInteger(size) || size <= 0 || size > maxFileBytes) throw Error('Invalid S3 upload size');
+      if (!Number.isSafeInteger(size) || size <= 0 || size > trainingVideoLimit) throw Error('Invalid S3 upload size');
       const version = randomUUID();
       const headers = {'content-type':httpMetadata?.contentType || 'application/octet-stream', 'content-length':String(size), 'x-amz-meta-okta-revision':version};
       const response = await request('PUT', objectUrl(key), {headers, body:value});

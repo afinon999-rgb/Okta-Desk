@@ -11,7 +11,7 @@ export function requireFormat(viewer,req){
 }
 export async function workplaceOptions(db,format){
   pick(format,formats);
-  let rows=await list(db.prepare('SELECT id,place,address FROM venues WHERE workspace=? ORDER BY rowid').bind(format));
+  let rows=await list(db.prepare('SELECT id,place,address FROM venues WHERE workspace=? AND tasks_only=0 ORDER BY rowid').bind(format));
   // A fresh deployment seeds the same Brew locations after its first staff login.
   if(format==='brew'&&!rows.length&&!await db.prepare("SELECT 1 FROM settings WHERE id='workspaces-v1'").first())rows=branches;
   return rows.map(({id,place,address})=>({id,name:[place,address].filter(Boolean).join(' · ')}));
@@ -105,15 +105,16 @@ export async function chooseFormat(db,viewer,b,first){
   return {format};
 }
 export function locationsFor(db,workspace){return list(locationRows(db,workspace));}
-export function locationRows(db,workspace){
-  return db.prepare('SELECT id,city,place,address,map,phone FROM venues WHERE workspace=? ORDER BY rowid').bind(workspace);
+export function locationRows(db,workspace,includeTaskLocations=false){
+  return db.prepare('SELECT id,city,place,address,map,phone'+(includeTaskLocations?',tasks_only':'')+' FROM venues WHERE workspace=?'+
+    (includeTaskLocations?'':' AND tasks_only=0')+' ORDER BY tasks_only,rowid').bind(workspace);
 }
 export async function updateVenue(db,v,b){
   check(v.is_owner,'Контакты точек редактирует владелец.',403);
   const digits=str(b.phone,30,false).replace(/[\s()+-]/g,'').replace(/^8(?=\d{10}$)/,'7');
   check(!digits||/^7\d{10}$/.test(digits),'Введите российский номер с кодом города или оператора.');
   const phone=digits?'+'+digits:'';
-  const changed=await db.prepare('UPDATE venues SET phone=? WHERE id=? AND workspace=?').bind(phone,str(b.id,80),v.active_format).run();
+  const changed=await db.prepare('UPDATE venues SET phone=? WHERE id=? AND workspace=? AND tasks_only=0').bind(phone,str(b.id,80),v.active_format).run();
   check(changed.meta.changes,'Точка не найдена.',404);
   return {};
 }
