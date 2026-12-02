@@ -57,6 +57,59 @@ export function spreadsheetCards(rows){
   return cards;
 }
 
+// The workbook's first column distinguishes recipe titles from ingredients by
+// typography. Method and yield can span several rows alongside the ingredients.
+export function kitchenSheetCards(sheet, rows, formats,primary=false){
+  const cards=[];
+  let section=sheet.title,current=null;
+  for(const [index, raw] of rows.entries()){
+    const cells=raw.map(value=>String(value??'').trim()),title=cells[0]||'';
+    const rest=cells.slice(1).filter(Boolean);
+    if(!title&&!rest.length)continue;
+    const format=formats[index]||{};
+    const label=/^(?:тарелка|посуда|ремарки|подача|украшение|храним|(?:можно\s+)?хранить|хранение|делаем по факту|выход|на\s+\d+)(?:\s|:|$)/iu.test(title);
+    if(title&&!label&&format.bold&&format.fontSize>=24&&(!rest.length||rest.every(x=>/^выход\s*:?$/iu.test(x)))){
+      section=sheet.title+' · '+title;
+      current=null;
+      continue;
+    }
+    if(title&&!label&&(format.bold||(!current&&rest.length))){
+      current={sheetId:sheet.id,row:index+1,section,title,lines:rest};
+      cards.push(current);
+    }else{
+      if(!current){
+        current={sheetId:sheet.id,row:index+1,section,title:section,lines:[]};
+        cards.push(current);
+      }
+      current.lines.push(...cells.filter(Boolean));
+    }
+  }
+  if(primary&&cards.length){
+    let active=0,legacyIndex=0;
+    for(const [index,row] of rows.entries()){
+      const cells=row.map(value=>String(value??'').trim());
+      if(!cells.some(Boolean))continue;
+      if(legacyIndex===0||(cells[0]&&cells.slice(1).some(Boolean))){
+        while(cards[active+1]?.row<=index+1)active++;
+        (cards[active].legacy??=[]).push(legacyIndex++);
+      }
+    }
+  }
+  return cards;
+}
+
+export function kitchenSheets(input,gid){
+  if(input===undefined)return undefined;
+  check(Array.isArray(input)&&input.length>0&&input.length<=32&&input[0]?.id===gid,'Проверьте выбранные листы кухни.');
+  const seen=new Set();
+  return input.map(sheet=>{
+    check(sheet&&Number.isInteger(sheet.id)&&sheet.id>=0&&sheet.id<=2147483647&&!seen.has(sheet.id)&&
+      typeof sheet.title==='string'&&sheet.title.trim()&&sheet.title.length<=100,'Проверьте название и номер листа кухни.');
+    seen.add(sheet.id);
+    return {id:sheet.id,title:sheet.title.trim()};
+  });
+}
+
 const scopes='https://www.googleapis.com/auth/documents.readonly https://www.googleapis.com/auth/spreadsheets.readonly';
 const tokenUrl='https://oauth2.googleapis.com/token';
 const encode64=bytes=>btoa(Array.from(bytes,x=>String.fromCharCode(x)).join('')).replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_');
@@ -98,11 +151,47 @@ async function smallJson(response){
     return JSON.parse(text+decoder.decode());
   }finally{reader.releaseLock();}
 }
-export async function readGoogleCards(reader,slot,location,fetcher=fetch){
+async function checkedGoogleData(response){
+  check(response.ok,response.status===403||response.status===404?
+    'Google закрыл доступ. Владельцу нужно дать сервисному аккаунту право читателя этого файла.':
+    'Google временно недоступен. Попробуйте позже.',502);
+  return smallJson(response);
+}
+async function readWorkbook(base,sheets,options,fetcher){
+  const request=(endpoint,data)=>fetcher(base+endpoint,{...options,method:'POST',
+    headers:{...options.headers,'Content-Type':'application/json'},body:JSON.stringify(data)}).then(checkedGoogleData);
+  const values=await request('/values:batchGetByDataFilter',{
+    dataFilters:sheets.map(sheet=>({gridRange:{sheetId:sheet.id}})),valueRenderOption:'FORMATTED_VALUE',majorDimension:'ROWS'
+  });
+  const rowsById=new Map();
+  for(const match of values.valueRanges||[]){
+    const rows=match.valueRange?.values??[];
+    check(match.valueRange&&Array.isArray(rows),'Google не вернул данные листа кухни.',502);
+    for(const filter of match.dataFilters||[])rowsById.set(filter.gridRange?.sheetId,rows);
+  }
+  check(sheets.every(s=>rowsById.has(s.id)),'Google вернул не все выбранные листы кухни.',502);
+  const fields='sheets(properties(sheetId,title),data(startRow,rowData(values(effectiveFormat(textFormat(bold,fontSize))))))';
+  const styles=await request(':getByDataFilter?fields='+encodeURIComponent(fields),{dataFilters:sheets.map(s=>({
+    gridRange:{sheetId:s.id,startColumnIndex:0,endColumnIndex:1,endRowIndex:Math.max(rowsById.get(s.id).length,1)}
+  }))});
+  const byId=new Map((styles.sheets||[]).map(sheet=>[sheet.properties?.sheetId,sheet]));
+  const cards=[],currentSheets=[];
+  for(const {id} of sheets){
+    const sheet=byId.get(id);
+    check(typeof sheet?.properties?.title==='string'&&sheet.data?.[0],'Google не вернул оформление листа кухни.',502);
+    const updated={id,title:sheet.properties.title};
+    currentSheets.push(updated);
+    const formats=(sheet.data[0].rowData||[]).map(row=>row.values?.[0]?.effectiveFormat?.textFormat);
+    cards.push(...kitchenSheetCards(updated,rowsById.get(id),formats,id===sheets[0].id));
+  }
+  return {sheets:currentSheets,cards};
+}
+export async function readGoogleCards(reader,slot,location,fetcher=fetch,sheets){
   const token=await googleToken(reader,fetcher);
   const options={headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(25000)};
   let response;
   if(slot==='kitchen'){
+    if(sheets)return readWorkbook('https://sheets.googleapis.com/v4/spreadsheets/'+location.id,sheets,options,fetcher);
     options.method='POST';options.headers['Content-Type']='application/json';
     options.body=JSON.stringify({dataFilters:[{gridRange:{sheetId:location.gid}}],valueRenderOption:'FORMATTED_VALUE',majorDimension:'ROWS'});
     response=await fetcher('https://sheets.googleapis.com/v4/spreadsheets/'+location.id+'/values:batchGetByDataFilter',options);
@@ -111,15 +200,12 @@ export async function readGoogleCards(reader,slot,location,fetcher=fetch){
     url.searchParams.set('fields','body(content)');
     response=await fetcher(url.href,options);
   }
-  check(response.ok,response.status===403||response.status===404?
-    'Google закрыл доступ. Владельцу нужно дать сервисному аккаунту право читателя этого файла.':
-    'Google временно недоступен. Попробуйте позже.',502);
-  const data=await smallJson(response);
+  const data=await checkedGoogleData(response);
   if(slot==='kitchen'){
     const range=data.valueRanges?.[0]?.valueRange;
     check(range&&Array.isArray(range.values??[]),'Google не вернул выбранный лист.',502);
-    return spreadsheetCards(range.values||[]);
+    return {cards:spreadsheetCards(range.values||[])};
   }
   check(Array.isArray(data.body?.content),'Google не вернул документ.',502);
-  return documentCards(data.body.content);
+  return {cards:documentCards(data.body.content)};
 }

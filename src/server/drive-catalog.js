@@ -1,5 +1,6 @@
 import {check} from './common.js';
-import {recipeSlots,sourceLocation,readerKey,readGoogleCards} from './google-recipes.js';
+import {recipeSlots,sourceLocation,kitchenSheets,readerKey,readGoogleCards} from './google-recipes.js';
+import {recipeCardId} from '../shared.js';
 
 const folder='files/6a2af806-cc79-4833-b1ef-99f09fa42b11/';
 const catalogKey=folder+'dad06628-1693-4152-b994-fbcd2e920c3c';
@@ -42,39 +43,53 @@ function requireStaff(viewer){
 }
 function requireOwner(viewer){requireStaff(viewer);check(viewer.is_owner,'Подключение источников доступно владельцу.',403);}
 function scopedSlots(zone){check(zone==='moscow'||zone==='kmv','Выберите регион техкарт.');return [zone,'kitchen'];}
-function validCards(input){
+function validCards(input,sheets){
   check(Array.isArray(input)&&input.length<=2500,'Проверьте список техкарт.');
+  const allowed=new Set(sheets?.map(s=>s.id)),seen=new Set();
   return input.map(card=>{
     check(card&&typeof card.title==='string'&&card.title.trim()&&card.title.length<=1000&&
       typeof card.section==='string'&&card.section.length<=1000&&Array.isArray(card.lines)&&card.lines.length<=3000&&
       card.lines.every(line=>typeof line==='string'&&line.length<=60000),'Проверьте содержимое техкарты.');
-    return {section:card.section,title:card.title,lines:card.lines};
+    const saved={section:card.section,title:card.title,lines:card.lines};
+    if(sheets){
+      const key=card.sheetId+'-'+card.row;
+      check(allowed.has(card.sheetId)&&Number.isSafeInteger(card.row)&&card.row>0&&!seen.has(key),'Проверьте строки выбранных листов кухни.');
+      seen.add(key);saved.sheetId=card.sheetId;saved.row=card.row;
+      if(card.legacy!==undefined){
+        check(card.sheetId===sheets[0].id&&Array.isArray(card.legacy)&&card.legacy.length<=2500&&
+          card.legacy.every(i=>Number.isSafeInteger(i)&&i>=0&&i<2500&&!seen.has('legacy-'+i)),'Проверьте ссылки прежней версии.');
+        for(const i of card.legacy)seen.add('legacy-'+i);
+        saved.legacy=[...new Set(card.legacy)];
+      }
+    }
+    return saved;
   });
 }
-export async function driveCatalog(bucket,viewer,zone){
+export async function driveCatalog(bucket,viewer,zone,section=null){
   requireStaff(viewer);
-  const slots=scopedSlots(zone),data=await catalog(bucket);
+  if(section!==null)check(recipeSlots.includes(section),'Выберите раздел техкарт.');
+  const slots=section===null?scopedSlots(zone):[section],data=await catalog(bucket);
   return {sources:slots.flatMap(slot=>data.sources[slot]?[{slot,...data.sources[slot]}]:[])};
 }
-export async function driveSearch(bucket,viewer,params){
+export async function driveSearch(bucket,viewer,params,separate=false){
   requireStaff(viewer);
   const q=(params.get('search')||'').trim().toLocaleLowerCase('ru'),area=params.get('area')||'*';
   check(q.length<=150,'Сократите запрос.');
   const sources=bucket?(await catalog(bucket)).sources:{};
-  const regions={};
-  for(const zone of ['kmv','moscow']){
+  const groups={};
+  for(const zone of separate?recipeSlots:['kmv','moscow']){
     const matches=[];
-    for(const slot of scopedSlots(zone)){
+    for(const slot of separate?[zone]:scopedSlots(zone)){
       if(area!=='*'&&area!==(slot==='kitchen'?'kitchen':'bar'))continue;
       (sources[slot]?.cards||[]).forEach((card,i)=>{
         if(!q||[card.title,card.section,...card.lines].some(value=>value.toLocaleLowerCase('ru').includes(q))){
-          matches.push({id:slot+'-'+i,title:card.title});
+          matches.push(separate?{id:recipeCardId(slot,card,i),title:card.title,section:card.section}:{id:slot+'-'+i,title:card.title});
         }
       });
     }
-    regions[zone]={total:matches.length,matches:matches.slice(0,5)};
+    groups[zone]={total:matches.length,matches:matches.slice(0,5)};
   }
-  return {regions};
+  return separate?{sections:groups}:{regions:groups};
 }
 export async function connectionInfo(bucket,viewer){
   requireOwner(viewer);
@@ -93,12 +108,15 @@ export async function connectDrive(bucket,viewer,body){
   for(const slot of recipeSlots){
     const value=body.sources[slot],location=sourceLocation(slot,value?.url);
     check(Number.isSafeInteger(value.checkedAt)&&value.checkedAt>0&&value.checkedAt<=Date.now()+60000,'Проверьте дату копии.');
-    sources[slot]={url:location.url,checkedAt:value.checkedAt,cards:validCards(value.cards)};
+    const sheets=slot==='kitchen'?kitchenSheets(value.sheets,location.gid):undefined;
+    sources[slot]={url:location.url,checkedAt:value.checkedAt,cards:validCards(value.cards,sheets),...(sheets&&{sheets})};
   }
   await serialize(bucket,async()=>{
     const old=await catalog(bucket);
     for(const slot of recipeSlots){
-      if(old.sources[slot]?.url===sources[slot].url&&old.sources[slot].checkedAt>=sources[slot].checkedAt)sources[slot]=old.sources[slot];
+      const oldSource=old.sources[slot],next=sources[slot];
+      if(oldSource?.url===next.url&&((oldSource.sheets&&!next.sheets)||oldSource.checkedAt>next.checkedAt||
+        (oldSource.checkedAt===next.checkedAt&&(!next.sheets||oldSource.sheets))))sources[slot]=oldSource;
     }
     await saveCatalog(bucket,{sources});
   });
@@ -112,11 +130,14 @@ export async function refreshDrive(bucket,viewer,slot,fetcher=fetch){
   const pending=(async()=>{
     const reader=await readObject(bucket,credentialKey);
     check(reader,'Сохранённые техкарты доступны. Для обновления из Google владельцу нужно подключить аккаунт чтения.',409);
-    const cards=validCards(await readGoogleCards(reader,slot,sourceLocation(slot,initial.url),fetcher));
+    const fresh=await readGoogleCards(reader,slot,sourceLocation(slot,initial.url),fetcher,initial.sheets);
+    const cards=validCards(fresh.cards,fresh.sheets);
     return serialize(bucket,async()=>{
       const current=await catalog(bucket);
-      check(current.sources[slot]?.url===initial.url,'Источник изменился. Откройте раздел заново.',409);
-      const source={url:initial.url,cards,checkedAt:Date.now()};
+      const previous=current.sources[slot];
+      check(previous?.url===initial.url&&previous.checkedAt===initial.checkedAt&&
+        JSON.stringify(previous.sheets)===JSON.stringify(initial.sheets),'Источник изменился. Откройте раздел заново.',409);
+      const source={url:initial.url,cards,checkedAt:Date.now(),...(fresh.sheets&&{sheets:fresh.sheets})};
       await saveCatalog(bucket,{sources:{...current.sources,[slot]:source}});
       return {slot,...source};
     });

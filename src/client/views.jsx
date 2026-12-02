@@ -2,8 +2,8 @@ import {DateInput} from './date-input.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {useRecipeSearch} from './recipe-search.js';
 import {workplaceDescription} from '../internal-workplaces.js';
-import { MessageSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2 } from 'lucide-react';
-import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay } from '../shared.js';
+import { MessageSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
+import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay,recipeSections } from '../shared.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,canParticipate,isLeader,roleName} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
@@ -53,14 +53,18 @@ export function Overview({data,day,onToggle,openTask,pending}) {
   </div>;
 }
 
-export function RecipeRegions({query='',area='*',membersCards=[]}){
-  const regions=useRecipeSearch(query,area);
-  const teamCount=region=>membersCards.filter(card=>card.kind==='recipe'&&card.recipe_region===region&&(area==='*'||card.area===area)&&qFilter(card.title+' '+card.summary,query)).length;
-  return <nav className="recipe-regions" aria-label="Техкарты по регионам">
-    <h2>Техкарты по регионам</h2>
-    <div>{[['kmv','КМВ',Mountain],['moscow','Москва',Building2]].map(([id,title,Icon])=>
-      <button key={id} type="button" onClick={()=>gotoRecipes(id,'',{q:query,area})}><Icon size={18} aria-hidden="true"/><span><strong>{title}</strong>
-        {regions&&<small>Найдено · {regions[id].total+teamCount(id)}</small>}</span><ChevronRight size={16} aria-hidden="true"/></button>)}</div>
+export function RecipeDirectory({query='',area='*'}){
+  const sections=useRecipeSearch(query,area);
+  const icons={kitchen:Utensils,moscow:Building2,kmv:Mountain};
+  const entries=Object.entries(recipeSections).filter(([id])=>area==='*'||area===(id==='kitchen'?'kitchen':'bar'));
+  if(!entries.length)return null;
+  return <nav className="recipe-regions" aria-label="Каталог техкарт">
+    <h2>Техкарты</h2>
+    <div>{entries.map(([id,title])=>{
+      const Icon=icons[id];
+      return <button key={id} type="button" onClick={()=>gotoRecipes(id,'',{q:query})}><Icon size={18} aria-hidden="true"/><span><strong>{title}</strong>
+        {sections&&<small>Найдено · {sections[id].total}</small>}</span><ChevronRight size={16} aria-hidden="true"/></button>;
+    })}</div>
   </nav>;
 }
 
@@ -95,7 +99,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const documents=found.filter(card=>card.kind===documentKind);
   const others=found.filter(card=>!Object.hasOwn(staffDocuments,card.kind));
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
-  return <>{showRegions&&<RecipeRegions query={query} area={area} membersCards={data.materials}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти техкарту или инструкцию"/>
+  return <>{showRegions&&<RecipeDirectory query={query} area={area}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти техкарту или инструкцию"/>
     <Select aria-label="Раздел материалов" value={area} onChange={e=>change({area:e.target.value})}><option value="*">Все разделы</option>
       {Object.entries(areas).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></div>
     <section className="staff-documents" ref={documentsRef} aria-labelledby="staff-documents-title">

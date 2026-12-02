@@ -6,7 +6,8 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {localBucket} from '../scripts/local-bucket.mjs';
 import {driveCatalog,driveSearch,connectDrive,connectionInfo,refreshDrive} from '../src/server/drive-catalog.js';
-import {documentCards,spreadsheetCards,sourceLocation} from '../src/server/google-recipes.js';
+import {documentCards,spreadsheetCards,sourceLocation,kitchenSheetCards,kitchenSheets} from '../src/server/google-recipes.js';
+import {parseRoute} from '../src/client/navigation.js';
 import {emojiMessageSize} from '../src/topics.js';
 
 const staff={staff_access:true,active_format:'brew',role:'barista'},owner={...staff,is_owner:true};
@@ -69,4 +70,62 @@ test('large emoji styling counts whole emoji and leaves normal messages at text 
   for(const emoji of ['🤝','👩🏽‍🍳','🇧🇷','1️⃣'])assert.match(emojiMessageSize(emoji),/emoji-single/);
   assert.equal(emojiMessageSize('☕ ❤️ 👏🏻'),' emoji-only');
   for(const text of ['кофе ☕','🙂🙂🙂🙂','@шеф ❤️','','5'])assert.equal(emojiMessageSize(text),'');
+});
+
+test('one kitchen in navigation and search, separate bar documents and compatible saved links',async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'desk-sections-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const bucket=localBucket(dir),input=kit();
+  const tab={id:7,title:'Меню'},second={id:0,title:'Архив'};
+  const rows=[['Раздел'],['Пример'],['Мука, 10 г','Смешать'],['Подача: тёплой'],['Другой','2 мл']];
+  const bold={bold:true,fontSize:12},heading={bold:true,fontSize:26};
+  const menu=kitchenSheetCards(tab,rows,[heading,bold,{},bold,bold],true);
+  assert.deepEqual(menu.map(card=>[card.title,card.lines,card.legacy]),[
+    ['Пример',['Мука, 10 г','Смешать','Подача: тёплой'],[0,1]],['Другой',['2 мл'],[2]]
+  ]);
+  const archive=kitchenSheetCards(second,[['Пример архивный','5 г']],[bold]);
+  Object.assign(input.sources.kitchen,{sheets:[tab,second],cards:[...menu,...archive]});
+  await connectDrive(bucket,owner,input);
+  for(const viewer of [staff,{...staff,active_format:'fest'}]){
+    for(const slot of ['kitchen','moscow','kmv'])assert.deepEqual((await driveCatalog(bucket,viewer,null,slot)).sources.map(s=>s.slot),[slot]);
+    const {sections}=await driveSearch(bucket,viewer,new URLSearchParams({search:'Пример',area:'kitchen'}),true);
+    assert.deepEqual(Object.values(sections).map(g=>g.total).sort(),[0,0,2]);
+    assert.deepEqual(sections.kitchen.matches.map(c=>c.id),['kitchen-7-2','kitchen-0-1']);
+    assert.equal(sections.kitchen.matches[1].section,'Архив');
+  }
+  await assert.rejects(driveCatalog(bucket,{...staff,staff_access:false},null,'kitchen'),{status:403});
+  assert.throws(()=>kitchenSheets([tab,tab],7));
+  assert.throws(()=>kitchenSheets([second,tab],7));
+  for(const path of ['kmv/kitchen-0','moscow/kitchen-7-2','kmv?area=kitchen'])assert.equal(parseRoute('#materials/recipes/'+path).region,'kitchen');
+  assert.equal(parseRoute('#materials/recipes/kmv/kmv-0').region,'kmv');
+  assert.equal(parseRoute('#materials/recipes/moscow/kitchen-0?q=test').q,'test');
+  const old=kit();old.sources.kitchen.checkedAt=2;await connectDrive(bucket,owner,old);
+  assert.equal((await driveCatalog(bucket,staff,null,'kitchen')).sources[0].sheets.length,2);
+});
+
+test('manual kitchen refresh reads only chosen tabs and maps reordered Google responses by sheet ID, atomically',async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'desk-workbook-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const bucket=localBucket(dir),fixture=kit(),sheets=[{id:7,title:'Меню'},{id:0,title:'Архив'}];
+  Object.assign(fixture.sources.kitchen,{sheets,cards:[]});
+  await connectDrive(bucket,owner,fixture);
+  const keys=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
+  await connectDrive(bucket,owner,{type:'service_account',client_email:'sample@fixture.iam.gserviceaccount.com',private_key:keys.privateKey});
+  let partial=false,reads=0;
+  const get=async(url,opts)=>{
+    if(url.includes('oauth2.'))return Response.json({access_token:'fixture'});
+    const {dataFilters}=JSON.parse(opts.body);
+    assert.deepEqual(dataFilters.map(f=>f.gridRange.sheetId),[7,0]);
+    reads++;
+    if(url.includes('/values:'))return Response.json({valueRanges:[...sheets].reverse().map(({id})=>({
+      dataFilters:[{gridRange:{sheetId:id}}],valueRange:{values:[['Блюдо '+id],['10 г','Шаг 1']]}
+    }))});
+    assert.ok(dataFilters.every(f=>f.gridRange.endColumnIndex===1&&f.gridRange.endRowIndex===2));
+    return Response.json({sheets:(partial?sheets.slice(0,1):[...sheets].reverse()).map(({id,title})=>({
+      properties:{sheetId:id,title:title+' 2'},data:[{rowData:[{values:[{effectiveFormat:{textFormat:{bold:true,fontSize:12}}}]}]}]
+    }))});
+  };
+  const saved=await refreshDrive(bucket,staff,'kitchen',get);
+  assert.deepEqual(saved.cards.map(c=>[c.title,c.section,c.lines]),[['Блюдо 7','Меню 2',['10 г','Шаг 1']],['Блюдо 0','Архив 2',['10 г','Шаг 1']]]);
+  assert.equal(reads,2);partial=true;
+  await assert.rejects(refreshDrive(bucket,staff,'kitchen',get),{status:502});
+  assert.deepEqual((await driveCatalog(bucket,staff,null,'kitchen')).sources[0],saved);
 });

@@ -103,9 +103,14 @@ def workspace(page, origin, android_code=None):
     capture("Личные сообщения", direct)
 
     tab("Материалы")
-    regions = page.get_by_role("navigation", name="Техкарты по регионам")
-    capture("Техкарты", regions)
-    assert regions.get_by_role("button", name=re.compile("Москва")).is_visible()
+    directory = page.get_by_role("navigation", name="Каталог техкарт")
+    capture("Техкарты", directory)
+    for section in ("Кухня", "Бар · Москва", "Бар · КМВ"):
+        assert directory.get_by_role("button", name=section, exact=True).is_visible()
+    directory.get_by_role("button", name="Кухня", exact=True).click()
+    page.get_by_role("heading", name="Техкарты · Кухня", exact=True).wait_for()
+    assert page.url.endswith("#materials/recipes/kitchen")
+    tab("Материалы")
     page.get_by_role("button", name="График смен", exact=True).click()
     teams = page.get_by_role("group", name="Направление графика")
     teams.get_by_role("button", name="Бар", exact=True).click()
