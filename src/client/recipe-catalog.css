@@ -56,3 +56,23 @@
 .recipe-table-editor .text-button{display:inline-flex;align-items:center;gap:.3rem;min-height:44px}
 .recipe-editor .form-actions{position:sticky;bottom:0;padding-block:.5rem;background:var(--paper);border-top:1px solid var(--line-light)}
 @media(max-width:480px){.recipe-editor .form-actions{flex-wrap:wrap}.recipe-edit-scroll textarea{font-size:16px}}
+
+.drive-book,.recipe-connection{margin:1rem 0;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);color:var(--ink);overflow:hidden}
+.drive-book header{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;padding:1rem;border-bottom:1px solid var(--line)}
+.drive-book h2{margin:0;font:650 1.12rem/1.35 var(--brand-body)}
+.drive-book small,.recipe-connection p{color:var(--muted);font-size:.875rem}
+.drive-book>p,.drive-book>.form-error{margin:1rem}
+.drive-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;margin-inline-start:auto}
+.drive-actions a,.recipe-import{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;color:var(--brand);font-weight:600}
+.drive-cards details+details{border-top:1px solid var(--line-light)}
+.drive-cards summary,.recipe-connection summary{cursor:pointer;min-height:48px;align-content:center;padding:.7rem 1rem}
+.drive-cards summary span{display:inline-grid;vertical-align:middle;gap:.12rem;max-width:90%;overflow-wrap:anywhere}
+.drive-cards details[open] summary{background:var(--surface);color:var(--brand)}
+.drive-cards details>div{padding:.2rem 1rem .7rem;line-height:1.55}
+.drive-cards p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.55em 0}
+.recipe-drive-search{max-width:40rem}
+.recipe-connection p,.recipe-import{margin:.5rem 1rem .8rem}
+.recipe-import{position:relative;cursor:pointer}
+.recipe-import input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.recipe-import:focus-within{outline:2px solid currentColor;outline-offset:3px}
+@media(max-width:32rem){.drive-actions{width:100%;justify-content:space-between;margin:0}.drive-book header{gap:.55rem}}

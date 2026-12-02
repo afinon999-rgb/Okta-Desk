@@ -27,9 +27,9 @@ export default {async scheduled(_,env,ctx){
   if(url.pathname==='/api/direct/dispatch')return scheduledTick(request,env,ctx);
   if(url.pathname==='/mcp')return handleMcp(request,env,ctx);
   if(url.pathname==='/api/schedule/refresh'){
-    const result=await scheduleRefresh(request,env);
+    const result=await scheduleRefresh(request);
     // The existing hourly Sites job is a second wake-up when the minute timer is unavailable.
-    if(ctx?.waitUntil&&[202,204,503].includes(result.status))ctx.waitUntil(runMaintenance(env,url.origin,ctx));
+    if(ctx?.waitUntil&&result.status===204)ctx.waitUntil(runMaintenance(env,url.origin,ctx));
     return result;
   }
   if(url.pathname===latestAndroidPath)return installerResponse(request,release.installers[release.current]);

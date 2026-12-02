@@ -14,7 +14,15 @@ export const emojiGroups = {
 };
 
 // Match one emoji, including skin tones, joined characters, flags and keycaps.
-const singleEmoji = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)$/u;
+const emojiGlyph = /(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)/u;
+const singleEmoji = new RegExp('^'+emojiGlyph.source+'$','u');
+const emojiGroup = new RegExp('^'+emojiGlyph.source+'(?:\\s*'+emojiGlyph.source+'){0,2}$','u');
+export function emojiMessageSize(body) {
+  if (!body || body.length>192) return '';
+  const text=body.trim();
+  if (singleEmoji.test(text)) return ' emoji-only emoji-single';
+  return emojiGroup.test(text) ? ' emoji-only' : '';
+}
 export function validTopicEmoji(value) {
   return typeof value === 'string' && value.length <= 64 && singleEmoji.test(value);
 }

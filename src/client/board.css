@@ -277,3 +277,7 @@
 .task-options>div {padding-bottom:.65rem}
 .open-task-filter {display:flex;align-items:center;gap:.5rem;font-size:.92rem}
 .open-task-filter input {accent-color:var(--brand);width:1.05rem;height:1.05rem}
+
+.icon-button.drive-refresh{width:44px;height:44px;min-width:44px;border-radius:50%;border:1px solid var(--line);background:var(--paper);color:var(--brand)}
+@media(prefers-reduced-motion:no-preference){.drive-refresh[aria-busy=true] svg{animation:drive-turn .9s linear infinite}}
+@keyframes drive-turn{to{transform:rotate(360deg)}}

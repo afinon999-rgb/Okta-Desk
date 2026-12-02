@@ -96,7 +96,9 @@ test('HTTP import metadata and writes require the private integration key; appro
   }
   assert.equal((await call(null,'schedule/check',{})).status,401);
   assert.equal((await call('line','schedule/check',{source:origin})).status,400);
-  assert.equal((await (await call('line','schedule/check',{})).json()).status,'unavailable');
+  assert.equal((await (await call('line','schedule/check',{})).json()).status,'saved');
+  assert.equal(await DB.prepare('SELECT id FROM schedule_refresh_job').first(),null);
+  assert.equal((await (await call('line','schedule/check',{manual:true})).json()).status,'unavailable');
   assert.equal((await call('line','schedule/import',input)).status,401);
   assert.equal((await call('line',path.replace('kirova','yam'))).status,400);
   assert.deepEqual((await (await call('line',path+'&area=kitchen')).json()).rows,[]);

@@ -100,43 +100,27 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   const path='schedule/published?'+new URLSearchParams({sheet:area,day});
   const [response,setResponse]=useState(null),[error,setError]=useState(null);
   const [generation,setGeneration]=useState(0),[sync,setSync]=useState('');
-  const observed=useRef('');
-  const refresh=useRef(null),[startedReading,setStartedReading]=useState(false);
+  const pending=useRef(false);
   useEffect(()=>{
     let current=true;
-    api(path).then(data=>{if(current){observed.current=data.week.min+'/'+(data.publication?.revision||0);setResponse({path,data});setError(null);}})
-      .catch(e=>{if(current){if([401,403,409].includes(e.status))setResponse(null);setError({path,message:e.message});}})
-      .finally(()=>{if(current)setStartedReading(true);});
+    api(path).then(data=>{if(current){setResponse({path,data});setError(null);}})
+      .catch(e=>{if(current){if([401,403,409].includes(e.status))setResponse(null);setError({path,message:e.message});}});
     return ()=>{current=false;};
   },[path,generation]);
 
-  useEffect(()=>{
-    if(!startedReading)return;
-    let alive=true,pending=false,timer,started=0;
-    const period=5*60*1000;
-    function schedule(delay){clearTimeout(timer);if(alive&&!document.hidden)timer=setTimeout(check,delay);}
-    async function check(force=false){
-      if(!alive||pending||document.hidden)return;
-      pending=true;
-      if(!started)started=Date.now();
-      let next=period;
-      try{
-        const checked=await api('schedule/check',{});
-        if(!alive)return;
-        setSync(checked.status);
-        const latest=checked.day+'/'+checked.revision;
-        if(force||latest!==observed.current){observed.current=latest;setGeneration(n=>n+1);}
-        if(checked.status==='checking'&&Date.now()-started<30000)next=2000;
-      }catch(e){
-        if(alive){if([401,403,409].includes(e.status))setResponse(null);setSync('unavailable');}
-      }
-      finally{pending=false;if(next===period)started=0;schedule(next);}
-    }
-    function show(){clearTimeout(timer);if(!document.hidden)check();}
-    refresh.current=()=>check(true);
-    show();document.addEventListener('visibilitychange',show);
-    return ()=>{alive=false;clearTimeout(timer);refresh.current=null;document.removeEventListener('visibilitychange',show);};
-  },[startedReading]);
+  async function refresh(){
+    if(pending.current)return;
+    pending.current=true;
+    setSync('loading');
+    try{
+      const checked=await api('schedule/check',{manual:true});
+      setSync(checked.status);
+      setGeneration(n=>n+1);
+    }catch(e){
+      if([401,403,409].includes(e.status))setResponse(null);
+      setSync('unavailable');
+    }finally{pending.current=false;}
+  }
 
   const result=response?.path===path?response.data:null;
   const {week,rows=[],publication}=result||{};
@@ -173,8 +157,11 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
           {importedAt.format(new Date(publication.imported_at))} МСК</time></p>}
         {sheetUrl&&<a className="schedule-source" href={sheetUrl} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer">
           <ExternalLink size={16} aria-hidden="true"/>Открыть в Google Таблицах</a>}
-        <IconButton icon={RefreshCw} label="Проверить изменения в Google Таблицах" onClick={()=>refresh.current?.()}/>
+        <IconButton icon={RefreshCw} className="drive-refresh" label="Обновить график смен" disabled={sync==='loading'} aria-busy={sync==='loading'} onClick={refresh}/>
       </div>
+      {sync==='loading'&&<p className="schedule-message" role="status">Обновляем график…</p>}
+      {sync==='ready'&&<p className="schedule-message" role="status">График актуален.</p>}
+      {sync==='checking'&&<p className="schedule-message" role="status">Сотрудник уже обновляет график. Через несколько секунд можно проверить результат.</p>}
       {sync==='unavailable'&&<p className="schedule-message" role="status">Связь с источником временно недоступна.{publication?' Показан последний сохранённый график.':''}</p>}
       {scopedError&&<FormError message={scopedError}/>}
       {!result&&!scopedError&&<p className="schedule-message" role="status">Загружаем график…</p>}
