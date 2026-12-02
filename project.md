@@ -171,6 +171,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Merge pull request &#35;3 from afinon999-rgb/feature/drive-manual-and-chat</code> [cd09f83c](https://github.com/afinon999-rgb/Okta-Desk/commit/cd09f83cccb124f484b320058047708dd0b2203a)
+- 02.12.2026 · <code>Подключить закрытые техкарты и ручное обновление, обновить главную и чат</code> [f1590123](https://github.com/afinon999-rgb/Okta-Desk/commit/f1590123ddaed76543104e34fccbf808f26bf1d8)
 - 02.12.2026 · <code>Merge pull request &#35;1 from afinon999-rgb/docs/published-web-v50</code> [8230789f](https://github.com/afinon999-rgb/Okta-Desk/commit/8230789f34805597cdc8f0337a74170144e0021b)
 - 02.12.2026 · <code>Зафиксировать выпуск web-v50 на REG.RU</code> [1f970240](https://github.com/afinon999-rgb/Okta-Desk/commit/1f9702405ce59e2b22cb5a911103a6eb729fe4fb)
 - 02.12.2026 · <code>Открывать чат на iPhone при касании без click и проверить фактический ввод формы</code> [5e5d0936](https://github.com/afinon999-rgb/Okta-Desk/commit/5e5d0936384daa30676f43e330e3c6e6304bf017)
