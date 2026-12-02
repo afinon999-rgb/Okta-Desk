@@ -199,6 +199,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Зафиксировать проверку web-v54 и ответы сотрудникам (&#35;12)</code> [fbdcc3f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fbdcc3f86756ef49562f93d9d710da0a6d2e9ffc)
+- 02.12.2026 · <code>Зафиксировать проверку web-v54 на рабочем домене и ответы сотрудникам</code> [9f77703a](https://github.com/afinon999-rgb/Okta-Desk/commit/9f77703aa44030ae7db2d2f12e8b327ea4cdbf5d)
 - 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
 - 02.12.2026 · <code>Зафиксировать передачу web-v54 на REG.RU и подготовить запуск для администратора</code> [40c73249](https://github.com/afinon999-rgb/Okta-Desk/commit/40c732491bdf2a1dc12bdb3b13af198edcaec485)
 - 02.12.2026 · <code>Merge pull request &#35;10 from afinon999-rgb/fix/kitchen-readonly-refresh</code> [6d803642](https://github.com/afinon999-rgb/Okta-Desk/commit/6d8036420ce97478074bfed1d5e9a3a85c86be1b)
@@ -217,8 +219,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 02.12.2026 · <code>Показать владельцу фактически сохранённые карточки каждого раздела</code> [c94cc0d4](https://github.com/afinon999-rgb/Okta-Desk/commit/c94cc0d4ce330a417145c2630fe729b0c91cec2c)
 - 02.12.2026 · <code>Различать заголовок архивной рецептуры без жирного шрифта</code> [30c21084](https://github.com/afinon999-rgb/Okta-Desk/commit/30c2108411ecde6879bc78ead4ab40b8224e0ced)
 - 02.12.2026 · <code>Merge pull request &#35;6 from afinon999-rgb/feature/shared-kitchen-catalog</code> [6a180df1](https://github.com/afinon999-rgb/Okta-Desk/commit/6a180df19bae1846f526784f71fc840b245016f4)
-- 02.12.2026 · <code>Разделить бар по регионам и собрать кухню в одном каталоге</code> [14f0d07c](https://github.com/afinon999-rgb/Okta-Desk/commit/14f0d07ceae0f9d86667c6b9ba71f982da76a6a7)
-- 02.12.2026 · <code>Уточнить доступ к графику и техкартам, добавить переход к блюду и увеличить учебное видео до 170 МБ</code> [22e9855d](https://github.com/afinon999-rgb/Okta-Desk/commit/22e9855d5d8bc4a4fc4988b8285dba9eb575f22b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
