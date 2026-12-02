@@ -31,10 +31,6 @@ function NewsCover({item, loading, open, region}) {
     (loading ? 'Загружаем новости…' : 'Новостей пока нет');
   const summary = rest.join(' ').trim();
   return <div className="bulletin-poster">
-    <div className="bulletin-orbit" aria-hidden="true">
-      <span className="bulletin-orbit-line"/>
-      <span className="bulletin-cup"><img src="/photos/cappuccino.webp" width="560" height="400" decoding="async" alt=""/></span>
-    </div>
     <div className="bulletin-lead">
       <h3 className="bulletin-headline">{title}</h3>
       {summary && <p className="bulletin-summary">{summary}</p>}

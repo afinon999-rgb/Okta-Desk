@@ -18,7 +18,7 @@ import {ChatModeration,ReadOnlyChat} from './chat-moderation.jsx';
 import {normalizedMessage,moveSpans} from './mention-text.js';
 import {MentionBody,useMentionComposer} from './mention-composer.jsx';
 import { draftKey, editDraft, readDraft, watchDraft, prepareSend, finishSend } from './drafts.js';
-import { allTopics, filterTopics } from '../topics.js';
+import { allTopics, filterTopics, emojiMessageSize } from '../topics.js';
 import {pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges} from './refresh.js';
 const VoiceRecorder=React.lazy(()=>import('./direct-voice.jsx'));
 const ScheduledDirect=React.lazy(()=>import('./direct-scheduled.jsx'));
@@ -34,7 +34,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   return <>
     {newDay&&<time className="date-divider" dateTime={day} title={date.format(m.created_at)}>{day===today?'Сегодня':day===yesterday?'Вчера':date.format(m.created_at)}</time>}
     <article id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
-      className={'message'+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}>
+      className={'message'+(!m.voice_note&&!m.file_name&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}>
       {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small name={m.name}/>}</span>}
       <div className="bubble">
         {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}

@@ -1,3 +1,4 @@
+import {driveCatalog,driveSearch,connectionInfo,connectDrive,refreshDrive} from './drive-catalog.js';
 import {listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
@@ -39,7 +40,7 @@ import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,readMention,notificationTarget} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
-const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
+const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
 const staffActions=new Set(['direct','message','chat-file-message','voice-message','done']);
 
 async function threadResponse(request,pageScope,data){
@@ -98,7 +99,7 @@ export async function handleApi(req,env,ctx){
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
     }
-    if(v.active_format==='fest')check([...expenseRoutes,'support','support/update','support/image','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(v.active_format==='fest')check([...expenseRoutes,'recipes/drive','recipes/connect','recipes/refresh','support','support/update','support/image','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
@@ -161,6 +162,8 @@ export async function handleApi(req,env,ctx){
       if(action==='staff/decision'||action==='staff/email-decision')return json(await decideApplication(db,v,b,action==='staff/email-decision'));
       if(['staff/email-self','staff/email-link','staff/email-dismiss'].includes(action))return json(await emailStaffApi(req,env,ctx,v,action,b));
       if(action==='chat/moderation')return json(await setChatMute(db,v,b));
+      if(action==='recipes/connect')return json(await connectDrive(env.BUCKET,v,b));
+      if(action==='recipes/refresh')return json(await refreshDrive(env.BUCKET,v,b.slot));
       if(action==='recipes/edit')return json(await editRecipe(db,v,b));
       if(action==='message'){
         const {deliver,...result}=await mutate(action,b,db,v);
@@ -169,10 +172,12 @@ export async function handleApi(req,env,ctx){
       }
       if(action==='schedule/check'){
         check(v.staff_access&&v.active_format==='brew'&&v.role!=='assistant','Доступно сотрудникам Окта-Брю.',403);
-        check(!url.search&&Object.keys(b).length===0,'Не передавайте параметры обновления.');
-        const result=await refreshConfiguredSchedule(env);
+        const manual=b.manual===true&&Object.keys(b).length===1;
+        check(!url.search&&(manual||Object.keys(b).length===0),'Проверьте запрос обновления.');
+        // Old tabs still check on mount and on visibility changes. Return only the saved revision.
+        const result=manual?await refreshConfiguredSchedule(env):null;
         const {revision}=await projectionStatus(db);
-        return json({day:cafeDay(),status:result.status===204?'ready':result.status===202?'checking':'unavailable',revision});
+        return json({day:cafeDay(),status:!manual?'saved':result.status===204?'ready':result.status===202?'checking':'unavailable',revision});
       }
       if(action==='schedule/save')return json(await saveSchedule(db,v,b));
       if(action==='achievements/award'||action==='achievements/start')return json(await changeAchievement(db,v,action,b));
@@ -192,6 +197,9 @@ export async function handleApi(req,env,ctx){
     if(action==='direct/scheduled')return json(await scheduledList(db,v,url.searchParams.get('topic')));
     if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
     if(action==='home-materials')return json(await homeMaterials(db,v));
+    if(action==='recipes/drive')return json(await driveCatalog(env.BUCKET,v,url.searchParams.get('zone')));
+    if(action==='recipes/connect')return json(await connectionInfo(env.BUCKET,v));
+    if(action==='recipes'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams));
     if(action==='recipes')return json(await readRecipeCatalog(db,v,url.searchParams));
     if(action==='material')return json(await requireRow(db,'materials',url.searchParams.get('id'),v.active_format,'Материал не найден.'));
     if(action==='schedule/published')return json(await publishedSchedule(db,v,Object.fromEntries(url.searchParams)));

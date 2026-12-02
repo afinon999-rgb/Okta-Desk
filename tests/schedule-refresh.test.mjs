@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {database} from '../scripts/local-db.mjs';
 import {cafeDay,dayDelta,taskUnix} from '../src/shared.js';
-import {scheduleRefresh} from '../src/server/schedule-refresh.js';
+import {scheduleRefresh,refreshConfiguredSchedule} from '../src/server/schedule-refresh.js';
 import {projectionStatus,projectionWindow,publishProjection} from '../src/server/schedule-projection.js';
 
 const origin='https://desk.test',route='/api/schedule/refresh';
@@ -29,9 +29,12 @@ test('a plain wake-up accepts no parameters, input, method override, or cross-si
   await empty(await scheduleRefresh(req({headers:{Origin:'https://elsewhere.test'}}),env),403);
   await empty(await scheduleRefresh(req({headers:{'Sec-Fetch-Site':'cross-site'}}),env),403);
   assert.equal(await env.DB.prepare('SELECT id FROM schedule_refresh_job').first(),null);
+  await empty(await scheduleRefresh(req(),env),204);
+  await empty(await scheduleRefresh(req(),env),204);
+  assert.equal(await env.DB.prepare('SELECT id FROM schedule_refresh_job').first(),null);
   for(const bad of [undefined,'https://googleusercontent.com/a','http://docs.google.com/spreadsheets/d/SYNTHETIC_DOCUMENT_FOR_TESTS/edit','https://viewer:password@docs.google.com/spreadsheets/d/SYNTHETIC_DOCUMENT_FOR_TESTS/edit']){
     await env.DB.prepare('UPDATE schedule_refresh_job SET retry_after=0').run();
-    await empty(await scheduleRefresh(req(),{...env,OKTA_OWNER_SCHEDULE_URL:bad}),503);
+    await empty(await refreshConfiguredSchedule({...env,OKTA_OWNER_SCHEDULE_URL:bad}),503);
   }
   assert.equal(network.mock.callCount(),0);
   assert.equal(await env.DB.prepare('SELECT id FROM schedule_staff_export_meta').first(),null);
@@ -52,11 +55,11 @@ test('overlapping triggers fetch once, only follow Google Sheets export redirect
     }
     return new Response(null,{status:302,headers:{Location:'https://accounts.google.com/signin'}});
   });
-  const pending=scheduleRefresh(req({headers:{Cookie:'private-inbound-cookie',Authorization:'Bearer discarded'}}),env);
-  await started;await empty(await scheduleRefresh(req(),env),202);assert.equal(calls.length,1);
+  const pending=refreshConfiguredSchedule(env);
+  await started;await empty(await refreshConfiguredSchedule(env),202);assert.equal(calls.length,1);
   releaseNetwork();await empty(await pending,503);assert.deepEqual(calls,[
     'https://docs.google.com/spreadsheets/d/SYNTHETIC_DOCUMENT_FOR_TESTS/export?format=xlsx',googleHost]);
-  await empty(await scheduleRefresh(req(),env),503);assert.equal(calls.length,2);
+  await empty(await refreshConfiguredSchedule(env),503);assert.equal(calls.length,2);
   assert.deepEqual(await projectionStatus(db),before);
   const row=await db.prepare('SELECT status,token FROM schedule_refresh_job WHERE id=1').first();
   assert.equal(row.token,'');assert.equal(row.status,'failed');
@@ -73,7 +76,7 @@ test('overlapping triggers fetch once, only follow Google Sheets export redirect
   for(const fake of failures){
     await db.prepare('UPDATE schedule_refresh_job SET retry_after=0').run();network.mock.mockImplementation(fake);
     const count=network.mock.callCount();
-    await empty(await scheduleRefresh(req(),env),503);assert.equal(network.mock.callCount(),count+1);
+    await empty(await refreshConfiguredSchedule(env),503);assert.equal(network.mock.callCount(),count+1);
     assert.deepEqual(await projectionStatus(db),before);
   }
   assert.equal(await db.prepare('SELECT id FROM members LIMIT 1').first(),null);
@@ -89,7 +92,7 @@ test('a worker pull publishes only reviewed columns and verifies the staff expor
     assert.equal(new URL(url).origin,'https://docs.google.com');
     return new Response(bytes,{headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});
   });
-  await empty(await scheduleRefresh(req(),env),204);
+  await empty(await refreshConfiguredSchedule(env),204);
   const source=await projectionStatus(db);
   assert.equal(source.count,3);
   assert.equal(source.revision,1);
@@ -99,9 +102,9 @@ test('a worker pull publishes only reviewed columns and verifies the staff expor
   for(const row of exported.results){
     assert.equal(row.name,'Участник А');assert.equal(row.source,'google');assert.equal(row.day,day);
   }
-  await empty(await scheduleRefresh(req(),env),204);assert.equal(calls,1);
+  await empty(await refreshConfiguredSchedule(env),204);assert.equal(calls,1);
   await db.prepare('UPDATE schedule_refresh_job SET retry_after=0').run();
-  await empty(await scheduleRefresh(req(),env),204);assert.equal(calls,2);
+  await empty(await refreshConfiguredSchedule(env),204);assert.equal(calls,2);
   assert.deepEqual(await projectionStatus(db),source);assert.deepEqual(await meta(),clean);
   assert.equal(await db.prepare('SELECT member_id FROM schedule_assignments LIMIT 1').first(),null);
 });
@@ -118,15 +121,15 @@ test('an outage after Moscow midnight ages the verified staff copy, preserves va
     {...base,day:today,name:'Сегодняшняя Смена'}]});
   await refreshStaffScheduleExport(db,clock);
   const names=async()=>(await db.prepare('SELECT name FROM schedule_staff_export ORDER BY day').all()).results.map(x=>x.name);
-  await empty(await scheduleRefresh(req(),env),503);
+  await empty(await refreshConfiguredSchedule(env),503);
   assert.deepEqual(await names(),['Вчерашняя Смена','Сегодняшняя Смена']);
   clock+=2000;
-  await empty(await scheduleRefresh(req(),env),503);
+  await empty(await refreshConfiguredSchedule(env),503);
   assert.deepEqual(await names(),['Сегодняшняя Смена']);
   assert.equal(await db.prepare('SELECT first_day FROM schedule_staff_export_meta WHERE id=1').first('first_day'),today);
   assert.deepEqual(await projectionStatus(db),source);
   clock+=24*3600000;
-  await empty(await scheduleRefresh(req(),env),503);
+  await empty(await refreshConfiguredSchedule(env),503);
   assert.deepEqual(await names(),[]);
   assert.equal(await db.prepare('SELECT row_count FROM schedule_staff_export_meta WHERE id=1').first('row_count'),0);
   assert.deepEqual(await projectionStatus(db),source);
@@ -141,7 +144,7 @@ test('all three sheets refresh together and retain standalone kitchen rows witho
   let bytes=build('У','В','0,5');
   t.mock.method(globalThis,'fetch',async()=>new Response(bytes));
   const read=async sheet=>(await publishedSchedule(db,viewer,{sheet,day})).rows;
-  await empty(await scheduleRefresh(req(),env),204);
+  await empty(await refreshConfiguredSchedule(env),204);
   assert.deepEqual((await read('kitchen')).filter(x=>x.branch==='essentuki').map(x=>x.line),[4,5]);
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM schedule_staff_export').first('n'),7);
   assert.deepEqual((await db.prepare("SELECT name FROM schedule_staff_export WHERE branch='essentuki' AND area='kitchen' ORDER BY name").all()).results.map(row=>row.name),['Повар А (строка 4)','Повар А (строка 5)']);
@@ -150,7 +153,7 @@ test('all three sheets refresh together and retain standalone kitchen rows witho
   assert.equal(await db.prepare("SELECT count(*) AS n FROM schedule_staff_export WHERE branch='kitchen_unassigned'").first('n'),0);
   bytes=build('В','У','1');
   await db.prepare('UPDATE schedule_refresh_job SET retry_after=0').run();
-  await empty(await scheduleRefresh(req(),env),204);
+  await empty(await refreshConfiguredSchedule(env),204);
   assert.equal((await read('pyatigorsk'))[0].code,'В');
   assert.equal((await read('essentuki'))[0].code,'У');
   assert.equal((await read('kitchen')).find(x=>x.line===4).code,'1');

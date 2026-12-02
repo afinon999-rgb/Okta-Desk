@@ -78,7 +78,7 @@
 .bubble-author {display:block;margin-bottom:3px;color:var(--brand);font:650 .81rem/1.3 Inter,sans-serif;overflow-wrap:anywhere}
 .bubble-line {display:flex;flex-wrap:wrap;align-items:flex-end;gap:1px 10px}
 .bubble-copy {min-width:0;max-width:100%}
-.bubble p {font:400 1rem/1.4 Inter,sans-serif;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.message .bubble p {font:400 1rem/1.43 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;letter-spacing:-.011em;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .bubble-meta {align-items:center;gap:2px;margin-left:auto;font-size:.71rem;line-height:1;color:var(--muted);white-space:nowrap}
 .bubble-meta time {margin:0;font:500 .71rem/1.25 Inter,sans-serif;font-variant-numeric:tabular-nums}
 .bubble-meta .bubble-more {width:32px;height:32px;min-width:32px;min-height:32px;margin:-6px -5px -6px 0}
@@ -360,3 +360,18 @@
 .dm-outbox li p {white-space:pre-wrap;font-size:.91rem}.dm-outbox li .icon-button {flex:none;width:44px;height:44px}
 .dm-notice {color:var(--brand);font-size:.85rem}
 @media(max-width:355px){.dm-when{grid-template-columns:1fr}}
+
+.chat-screen {
+  --chat-emoji:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+}
+.message.emoji-only .bubble {
+  background:transparent;border-color:transparent;box-shadow:none;padding:3px 4px;
+}
+.message.emoji-only .bubble-line {column-gap:.45rem}
+.message.emoji-only .bubble-copy p {
+  font:normal 2.25rem/1.2 var(--chat-emoji);letter-spacing:normal;
+}
+.message.emoji-single .bubble-copy p {font-size:3.15rem}
+.emoji-only .bubble-meta {border-radius:1rem;background:var(--paper);padding:3px 7px}
+.chat-screen .emoji-choices span {font-family:var(--chat-emoji);font-size:1.55rem;line-height:1.2}
+.chat-screen .composer textarea {font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",var(--chat-emoji)}

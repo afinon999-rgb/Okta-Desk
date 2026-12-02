@@ -5,7 +5,7 @@ import {projectionStatus,projectionWindow,publishProjection} from './schedule-pr
 import {refreshStaffScheduleExport} from './schedule-staff-export.js';
 
 const maxBytes=5*1024*1024,timeoutMs=18000;
-const leaseMs=120000,successCooldown=5*60000,failureCooldown=5*60000;
+const leaseMs=120000,successCooldown=5000,failureCooldown=15000;
 const fail=()=>{throw new Error('Schedule source unavailable');};
 function retryAt(delay){
   const now=Date.now(),midnight=taskUnix(dayDelta(cafeDay(now),1),'00:00');
@@ -70,14 +70,13 @@ function reply(status){
   return new Response(null,{status,headers});
 }
 
-// The caller may request a check. The trusted source, date window, publication and
-// destination are selected here. No request data is forwarded to Google or stored.
-export async function scheduleRefresh(request,env){
+// Earlier servers call this hourly for maintenance. Google reads require a staff click.
+export async function scheduleRefresh(request){
   if(request.method!=='POST')return reply(405);
   const url=new URL(request.url),origin=request.headers.get('Origin');
   if((origin&&origin!==url.origin)||request.headers.get('Sec-Fetch-Site')==='cross-site')return reply(403);
   if(url.search||!(await requestBodyIsEmpty(request)))return reply(400);
-  return refreshConfiguredSchedule(env);
+  return reply(204);
 }
 
 export async function refreshConfiguredSchedule(env){
