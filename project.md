@@ -176,6 +176,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Merge pull request &#35;7 from afinon999-rgb/fix/plain-sheet-heading</code> [b6e51735](https://github.com/afinon999-rgb/Okta-Desk/commit/b6e517352d523e284b4d7134445e8ad86e14c43b)
+- 02.12.2026 · <code>Показать владельцу фактически сохранённые карточки каждого раздела</code> [c94cc0d4](https://github.com/afinon999-rgb/Okta-Desk/commit/c94cc0d4ce330a417145c2630fe729b0c91cec2c)
+- 02.12.2026 · <code>Различать заголовок архивной рецептуры без жирного шрифта</code> [30c21084](https://github.com/afinon999-rgb/Okta-Desk/commit/30c2108411ecde6879bc78ead4ab40b8224e0ced)
 - 02.12.2026 · <code>Merge pull request &#35;6 from afinon999-rgb/feature/shared-kitchen-catalog</code> [6a180df1](https://github.com/afinon999-rgb/Okta-Desk/commit/6a180df19bae1846f526784f71fc840b245016f4)
 - 02.12.2026 · <code>Разделить бар по регионам и собрать кухню в одном каталоге</code> [14f0d07c](https://github.com/afinon999-rgb/Okta-Desk/commit/14f0d07ceae0f9d86667c6b9ba71f982da76a6a7)
 - 02.12.2026 · <code>Merge pull request &#35;5 from afinon999-rgb/docs/published-web-v52</code> [9a2c27cd](https://github.com/afinon999-rgb/Okta-Desk/commit/9a2c27cdcc5249dc5d826edcce03d4df1ab1fd59)
