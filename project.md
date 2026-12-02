@@ -230,9 +230,14 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Зафиксировать проверку обновления и режима простоя (&#35;19)</code> [fad31f01](https://github.com/afinon999-rgb/Okta-Desk/commit/fad31f013845676bcaa6af375b226bcc6902207b)
+- 03.12.2026 · <code>Проверить итоговый код каталога, голосовых сообщений и квитанций</code> [9b160bc3](https://github.com/afinon999-rgb/Okta-Desk/commit/9b160bc3ec01cd82873ea103690053bc25a10d61)
+- 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [998bf530](https://github.com/afinon999-rgb/Okta-Desk/commit/998bf530081778927e1e6cca5270a10451ece7ea)
 - 03.12.2026 · <code>Merge pull request &#35;20 from afinon999-rgb/fix/keep-active-recording</code> [30f977fb](https://github.com/afinon999-rgb/Okta-Desk/commit/30f977fb57ca2a2c10c15eeb64668c98ba4b8033)
 - 03.12.2026 · <code>Сохранить голосовое при появлении обновления приложения</code> [a9648c81](https://github.com/afinon999-rgb/Okta-Desk/commit/a9648c81d53cf5e8f5c66bd4ce07fc1adb96b9eb)
+- 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [9cec1270](https://github.com/afinon999-rgb/Okta-Desk/commit/9cec12703fae658da3253043cd64357d0f3f1230)
 - 03.12.2026 · <code>Merge pull request &#35;18 from afinon999-rgb/feat/catalog-chat-read</code> [d8412fa3](https://github.com/afinon999-rgb/Okta-Desk/commit/d8412fa3a325fb390879143cb6007e8c630f5f7c)
+- 03.12.2026 · <code>Записать полную проверку web-v56 и работу приложения в простое</code> [c52c8c69](https://github.com/afinon999-rgb/Okta-Desk/commit/c52c8c69b16177009a8b1103532ec5b4ea596236)
 - 03.12.2026 · <code>Улучшить поиск техкарт, запись голосовых и отметки прочтения</code> [dc7d276f](https://github.com/afinon999-rgb/Okta-Desk/commit/dc7d276f0422244c963a4582ee316f6a33bf5dc4)
 - 03.12.2026 · <code>Merge pull request &#35;16 from afinon999-rgb/docs/production-web56</code> [bd8c1053](https://github.com/afinon999-rgb/Okta-Desk/commit/bd8c10534469a4c2174ae1b4973c2f85577558e1)
 - 03.12.2026 · <code>Зафиксировать рабочий web-v56 и результат проверки бота</code> [c3ea7a67](https://github.com/afinon999-rgb/Okta-Desk/commit/c3ea7a67103031a5c696a22f8e1fd9e4ea8173c6)
@@ -245,11 +250,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
 - 02.12.2026 · <code>Зафиксировать передачу web-v54 на REG.RU и подготовить запуск для администратора</code> [40c73249](https://github.com/afinon999-rgb/Okta-Desk/commit/40c732491bdf2a1dc12bdb3b13af198edcaec485)
 - 02.12.2026 · <code>Merge pull request &#35;10 from afinon999-rgb/fix/kitchen-readonly-refresh</code> [6d803642](https://github.com/afinon999-rgb/Okta-Desk/commit/6d8036420ce97478074bfed1d5e9a3a85c86be1b)
-- 02.12.2026 · <code>Merge remote-tracking branch 'origin/main' into fix/kitchen-readonly-refresh</code> [7b2d6507](https://github.com/afinon999-rgb/Okta-Desk/commit/7b2d65075104b647980c5eea3aaea8ce46c1fa55)
-- 02.12.2026 · <code>Читать кухонные техкарты через доступные Google Sheets GET-запросы</code> [0a252604](https://github.com/afinon999-rgb/Okta-Desk/commit/0a25260461666d4c4ad98e4304c156399c3bd534)
-- 02.12.2026 · <code>Включить исправления обращений в кандидат web-v54 (&#35;9)</code> [8d135b49](https://github.com/afinon999-rgb/Okta-Desk/commit/8d135b49914a6cb461032dc9482836f572413dc9)
-- 02.12.2026 · <code>Записать результат полной проверки web-v54 и условия публикации</code> [d85443fd](https://github.com/afinon999-rgb/Okta-Desk/commit/d85443fdfabeb43b87c695c554325f89e289fb9c)
-- 02.12.2026 · <code>Проверить паузу и возобновление покера в вебе и Android</code> [7f51979d](https://github.com/afinon999-rgb/Okta-Desk/commit/7f51979d1d1bbb17fc494f403dce473d8b4382c9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

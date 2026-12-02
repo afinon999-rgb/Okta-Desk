@@ -149,14 +149,14 @@
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Проверить итоговый код каталога, голосовых сообщений и квитанций</code> [9b160bc3](https://github.com/afinon999-rgb/Okta-Desk/commit/9b160bc3ec01cd82873ea103690053bc25a10d61)
+- 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [998bf530](https://github.com/afinon999-rgb/Okta-Desk/commit/998bf530081778927e1e6cca5270a10451ece7ea)
 - 03.12.2026 · <code>Сохранить голосовое при появлении обновления приложения</code> [a9648c81](https://github.com/afinon999-rgb/Okta-Desk/commit/a9648c81d53cf5e8f5c66bd4ce07fc1adb96b9eb)
+- 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [9cec1270](https://github.com/afinon999-rgb/Okta-Desk/commit/9cec12703fae658da3253043cd64357d0f3f1230)
+- 03.12.2026 · <code>Записать полную проверку web-v56 и работу приложения в простое</code> [c52c8c69](https://github.com/afinon999-rgb/Okta-Desk/commit/c52c8c69b16177009a8b1103532ec5b4ea596236)
 - 03.12.2026 · <code>Улучшить поиск техкарт, запись голосовых и отметки прочтения</code> [dc7d276f](https://github.com/afinon999-rgb/Okta-Desk/commit/dc7d276f0422244c963a4582ee316f6a33bf5dc4)
 - 03.12.2026 · <code>Зафиксировать рабочий web-v56 и результат проверки бота</code> [c3ea7a67](https://github.com/afinon999-rgb/Okta-Desk/commit/c3ea7a67103031a5c696a22f8e1fd9e4ea8173c6)
 - 03.12.2026 · <code>Сократить чтения S3 при просмотре сохранённых техкарт</code> [b97385d5](https://github.com/afinon999-rgb/Okta-Desk/commit/b97385d594986a0b020911b5483b13cd018f8564)
-- 03.12.2026 · <code>Зафиксировать рабочий web-v55 и сохранение ответов бота</code> [ea54704d](https://github.com/afinon999-rgb/Okta-Desk/commit/ea54704dbcd0953e865553a4823724ee0566548a)
-- 02.12.2026 · <code>Зафиксировать проверку web-v54 на рабочем домене и ответы сотрудникам</code> [9f77703a](https://github.com/afinon999-rgb/Okta-Desk/commit/9f77703aa44030ae7db2d2f12e8b327ea4cdbf5d)
-- 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
-- 02.12.2026 · <code>Зафиксировать передачу web-v54 на REG.RU и подготовить запуск для администратора</code> [40c73249](https://github.com/afinon999-rgb/Okta-Desk/commit/40c732491bdf2a1dc12bdb3b13af198edcaec485)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
