@@ -232,6 +232,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;21 from afinon999-rgb/fix/ipad-registration-dismiss</code> [3b742bce](https://github.com/afinon999-rgb/Okta-Desk/commit/3b742bcec9d49e61c0452cdc97b5be8bcb8deff0)
+- 03.12.2026 · <code>Закрывать клавиатуру iPad касанием фона формы и сохранять введённый текст</code> [deb5bece](https://github.com/afinon999-rgb/Okta-Desk/commit/deb5bece671c285a218d3f9926faa560b89f6181)
 - 03.12.2026 · <code>Зафиксировать проверку обновления и режима простоя (&#35;19)</code> [fad31f01](https://github.com/afinon999-rgb/Okta-Desk/commit/fad31f013845676bcaa6af375b226bcc6902207b)
 - 03.12.2026 · <code>Проверить итоговый код каталога, голосовых сообщений и квитанций</code> [9b160bc3](https://github.com/afinon999-rgb/Okta-Desk/commit/9b160bc3ec01cd82873ea103690053bc25a10d61)
 - 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [998bf530](https://github.com/afinon999-rgb/Okta-Desk/commit/998bf530081778927e1e6cca5270a10451ece7ea)
@@ -250,8 +252,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 02.12.2026 · <code>Зафиксировать проверку web-v54 и ответы сотрудникам (&#35;12)</code> [fbdcc3f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fbdcc3f86756ef49562f93d9d710da0a6d2e9ffc)
 - 02.12.2026 · <code>Зафиксировать проверку web-v54 на рабочем домене и ответы сотрудникам</code> [9f77703a](https://github.com/afinon999-rgb/Okta-Desk/commit/9f77703aa44030ae7db2d2f12e8b327ea4cdbf5d)
 - 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
-- 02.12.2026 · <code>Зафиксировать передачу web-v54 на REG.RU и подготовить запуск для администратора</code> [40c73249](https://github.com/afinon999-rgb/Okta-Desk/commit/40c732491bdf2a1dc12bdb3b13af198edcaec485)
-- 02.12.2026 · <code>Merge pull request &#35;10 from afinon999-rgb/fix/kitchen-readonly-refresh</code> [6d803642](https://github.com/afinon999-rgb/Okta-Desk/commit/6d8036420ce97478074bfed1d5e9a3a85c86be1b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
