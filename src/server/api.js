@@ -264,11 +264,28 @@ export async function handleApi(req,env,ctx){
         pages.push(db.prepare(select+' AND m.seq<=? ORDER BY m.seq DESC LIMIT 26').bind(...args,seq),
           db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 25').bind(...args,seq));
       }else pages.push(db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before));
-      const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...(direct?[]:[activeMuteStatement(db,v.id,topic,v.region)])]);
+      const extras=direct?[]:[
+        activeMuteStatement(db,v.id,topic,v.region),
+        db.prepare('SELECT region,MAX(through_seq) AS seq FROM regional_reads WHERE topic_id=? AND member_id<>? GROUP BY region').bind(view.id,v.id)
+      ];
+      const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...extras]);
       const header={pinned:pin.results[0]||null,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
-        moderation:{can_manage:canModerateTopic(v,topic),self:direct?null:results.at(-1).results[0]||null}};
+        moderation:{can_manage:canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
+      const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
+      const shared=Math.max(others.kmv||0,others.domodedovo||0);
+      function pageRows(result){
+        if(direct)return result.results.map(({voice_json,...row})=>voice_json?{...row,voice_note:JSON.parse(voice_json)}:row);
+        return result.results.map(row=>{
+          if(row.author!==v.id)return row;
+          const regional=topic.region==='both'?row.region:topic.region;
+          const scope=topic.department_access||topic.kind==='lead'?'global':regional;
+          let through=scope==='both'?shared:others[scope]||0;
+          // The broadcast composer and the announcement room show the same message.
+          if(row.lead_broadcast)through=Math.max(through,others.global||0,row.region==='both'?shared:others[row.region]||0);
+          return {...row,read_by_other:row.seq<=through};
+        });
+      }
       const pageScope=[v.id,v.active_format,v.region,topic.id,before,around];
-      const pageRows=result=>direct?result.results.map(({voice_json,...row})=>voice_json?{...row,voice_note:JSON.parse(voice_json)}:row):result.results;
       const rows=pageRows(results[0]);
       if(around!==null){
         check(rows[0]?.seq===Number(around),'Сообщение не найдено в этой теме.',404);

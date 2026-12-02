@@ -54,20 +54,36 @@ export function Overview({data,day,onToggle,openTask,pending}) {
   </div>;
 }
 
-export function RecipeDirectory({viewer,query='',area='*'}){
-  const sections=useRecipeSearch(viewer,query,area);
+export function RecipeDirectory({viewer,query='',area='*',except=null}){
+  const searching=Boolean(query.trim());
   const permitted=scheduleRecipeArea(viewer);
   const icons={kitchen:Utensils,moscow:Building2,kmv:Mountain};
   const entries=Object.entries(recipeSections).filter(([id])=>{
     const department=id==='kitchen'?'kitchen':'bar';
-    return (!permitted||permitted===department)&&(area==='*'||area===department);
+    return id!==except&&(!permitted||permitted===department)&&(area==='*'||area===department);
   });
-  if(!entries.length)return null;
+  const {sections,error,loading}=useRecipeSearch(viewer,query,area,entries.length>0&&(!except||searching));
+  if(!entries.length||except&&!searching)return null;
+  if(searching){
+    const hits=entries.filter(([id])=>sections?.[id]?.total);
+    if(except&&!hits.length&&!error)return null;
+    return <section className="recipe-lookup" aria-label="Результаты поиска техкарт" aria-busy={loading}>
+      {loading&&<p role="status">Ищем в сохранённых техкартах…</p>}
+      {error&&<p role="alert">{error}</p>}
+      {sections&&!hits.length&&<p role="status">По этому запросу техкарт нет.</p>}
+      {hits.map(([id,title])=><section key={id}><h3>{title} <small>{sections[id].total}</small></h3>
+        <ul>{sections[id].matches.map(card=><li key={card.id}><button type="button" onClick={()=>gotoRecipes(id,card.id,{q:query})}>
+          <span><strong>{card.title}</strong>{card.section&&card.section!==card.title&&<small>{card.section}</small>}</span><ChevronRight size={16} aria-hidden="true"/>
+        </button></li>)}</ul>
+        {sections[id].total>sections[id].matches.length&&<button type="button" className="text-button" onClick={()=>gotoRecipes(id,'',{q:query})}>Все результаты · {sections[id].total}</button>}
+      </section>)}
+    </section>;
+  }
   return <nav className="recipe-regions" aria-label="Каталог техкарт">
     <h2>Техкарты</h2>
     <div>{entries.map(([id,title])=>{
       const Icon=icons[id];
-      return <button key={id} type="button" onClick={()=>gotoRecipes(id,'',{q:query})}><Icon size={18} aria-hidden="true"/><span><strong>{title}</strong>
+      return <button key={id} type="button" onClick={()=>gotoRecipes(id)}><Icon size={18} aria-hidden="true"/><span><strong>{title}</strong>
         {sections&&<small>Найдено · {sections[id].total}</small>}</span><ChevronRight size={16} aria-hidden="true"/></button>;
     })}</div>
   </nav>;
@@ -104,9 +120,10 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const documents=found.filter(card=>card.kind===documentKind);
   const others=found.filter(card=>!Object.hasOwn(staffDocuments,card.kind));
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
-  return <>{showRegions&&<RecipeDirectory viewer={data.viewer} query={query} area={area}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder={showRegions?'Найти техкарту или инструкцию':'Найти материал'}/>
+  return <><div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder={showRegions?'Найти техкарту или инструкцию':'Найти материал'}/>
     <Select aria-label="Раздел материалов" value={area} onChange={e=>change({area:e.target.value})}><option value="*">Все разделы</option>
       {Object.entries(areas).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></div>
+    {showRegions&&<RecipeDirectory viewer={data.viewer} query={query} area={area}/>}
     <section className="staff-documents" ref={documentsRef} aria-labelledby="staff-documents-title">
       <h2 id="staff-documents-title">Инструкции и чек-листы</h2>
       <div className="staff-document-controls">

@@ -282,3 +282,16 @@
 .icon-button.drive-refresh{width:44px;height:44px;min-width:44px;border-radius:50%;border:1px solid var(--line);background:var(--paper);color:var(--brand)}
 @media(prefers-reduced-motion:no-preference){.drive-refresh[aria-busy=true] svg{animation:drive-turn .9s linear infinite}}
 @keyframes drive-turn{to{transform:rotate(360deg)}}
+
+.recipe-lookup{display:grid;gap:.8rem;margin-block:1rem}
+.recipe-lookup>section{min-width:0;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.recipe-lookup h3{display:flex;align-items:baseline;gap:.5rem;margin:0;padding:.75rem 1rem;font:650 1rem/1.35 var(--brand-body)}
+.recipe-lookup small{font-weight:450;color:var(--muted)}
+.recipe-lookup ul{list-style:none;padding:0;margin:0}
+.recipe-lookup li{border-top:1px solid var(--line-light)}
+.recipe-lookup li button{display:flex;align-items:center;justify-content:space-between;gap:.65rem;width:100%;min-height:44px;background:transparent;color:var(--ink);border:0;padding:.55rem 1rem;text-align:start;cursor:pointer}
+.recipe-lookup li button span{display:grid;gap:.15rem;overflow-wrap:anywhere}
+.recipe-lookup li button svg{flex:none;color:var(--muted)}
+.recipe-lookup .text-button{min-height:44px;margin-inline:1rem}
+.recipe-lookup li button:focus-visible{outline-offset:-3px}
+@media(hover:hover){.recipe-lookup li button:hover{background:var(--surface)}}

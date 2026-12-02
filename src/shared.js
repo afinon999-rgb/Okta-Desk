@@ -3,6 +3,17 @@ export const areas = { all: 'Общее', bar: 'Бар', kitchen: 'Кухня', 
 export const recipeSections = Object.freeze({kitchen:'Кухня',moscow:'Бар · Москва',kmv:'Бар · КМВ'});
 export const recipeCardId=(slot,card,index)=>slot==='kitchen'&&Number.isInteger(card.sheetId)&&Number.isInteger(card.row)
   ?'kitchen-'+card.sheetId+'-'+card.row:slot+'-'+index;
+const recipeIndexes=new WeakMap();
+const searchable=value=>value.toLocaleLowerCase('ru').replaceAll('ё','е');
+export function recipeSearchWords(query){
+  return searchable(query.trim()).split(/\s+/).filter(Boolean);
+}
+export function recipeSearchIndex(cards){
+  if(!recipeIndexes.has(cards)){
+    recipeIndexes.set(cards,cards.map(card=>searchable([card.title,card.section,...card.lines].join('\n'))));
+  }
+  return recipeIndexes.get(cards);
+}
 export const kinds = { recipe: 'Техкарта', checklist: 'Чек-лист', guide: 'Инструкция', note: 'Заметка' };
 export const repeats = { once: 'Однократно', daily: 'Каждый день', weekdays: 'По будням' };
 export function assigned(task, member) {
