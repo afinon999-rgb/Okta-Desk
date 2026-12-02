@@ -139,8 +139,7 @@ async function googleToken(reader,fetcher){
   check(typeof data.access_token==='string'&&data.access_token.length>0,'Google не подтвердил доступ.',502);
   return data.access_token;
 }
-async function smallJson(response){
-  const limit=8*1024*1024;
+async function smallJson(response,limit=8*1024*1024){
   check(response.body&&Number(response.headers.get('Content-Length')||0)<=limit,'Источник превышает доступный объём.',502);
   const reader=response.body.getReader(),decoder=new TextDecoder();
   let length=0,text='';
@@ -155,60 +154,88 @@ async function smallJson(response){
   }finally{reader.releaseLock();}
 }
 async function checkedGoogleData(response){
-  check(response.ok,response.status===403||response.status===404?
-    'Google закрыл доступ. Владельцу нужно дать сервисному аккаунту право читателя этого файла.':
-    'Google временно недоступен. Попробуйте позже.',502);
-  return smallJson(response);
+  if(response.ok)return smallJson(response);
+  if(response.status===403||response.status===429){
+    const problem=await smallJson(response,65536).catch(()=>null);
+    const error=problem?.error;
+    const reasons=new Set([...(Array.isArray(error?.details)?error.details:[]),
+      ...(Array.isArray(error?.errors)?error.errors:[])].map(item=>item?.reason));
+    if(response.status===429||['RATE_LIMIT_EXCEEDED','QUOTA_EXCEEDED','rateLimitExceeded','userRateLimitExceeded'].some(r=>reasons.has(r))){
+      check(false,'Google временно ограничил число запросов. Попробуйте обновить позже.',503);
+    }
+    if(reasons.has('SERVICE_DISABLED')||reasons.has('accessNotConfigured')){
+      check(false,'В проекте аккаунта чтения отключён API этого источника Google. Обратитесь к владельцу.',502);
+    }
+    if(reasons.has('ACCESS_TOKEN_SCOPE_INSUFFICIENT')||reasons.has('insufficientPermissions')){
+      check(false,'Google отклонил запрос приложения с правами чтения. Сообщите в техническую поддержку.',502);
+    }
+    check(false,'Google отклонил доступ к файлу. Владельцу нужно проверить доступ аккаунта чтения в Google.',502);
+  }
+  if(response.status===404)check(false,'Файл не найден или недоступен аккаунту чтения. Проверьте источник в Google.',502);
+  check(false,'Google временно недоступен. Попробуйте позже.',502);
 }
-async function readWorkbook(base,sheets,options,fetcher){
-  const request=(endpoint,data)=>fetcher(base+endpoint,{...options,method:'POST',
-    headers:{...options.headers,'Content-Type':'application/json'},body:JSON.stringify(data)}).then(checkedGoogleData);
-  const values=await request('/values:batchGetByDataFilter',{
-    dataFilters:sheets.map(sheet=>({gridRange:{sheetId:sheet.id}})),valueRenderOption:'FORMATTED_VALUE',majorDimension:'ROWS'
+
+const quoteSheet=title=>"'"+title.replaceAll("'","''")+"'";
+function rangeTitle(range){
+  const separator=typeof range==='string'?range.lastIndexOf('!'):-1;
+  if(separator<1)return null;
+  const title=range.slice(0,separator);
+  return title.startsWith("'")&&title.endsWith("'")?title.slice(1,-1).replaceAll("''","'"):title;
+}
+
+async function readWorkbook(location,sheets,options,fetcher){
+  const base='https://sheets.googleapis.com/v4/spreadsheets/'+location.id;
+  function get(path,params,ranges=[]){
+    const url=new URL(base+path);
+    url.search=new URLSearchParams(params).toString();
+    for(const range of ranges)url.searchParams.append('ranges',range);
+    return fetcher(url.href,{...options,method:'GET'}).then(checkedGoogleData);
+  }
+  const metadata=await get('',{fields:'sheets(properties(sheetId,title))'});
+  const byId=new Map((metadata.sheets||[]).map(({properties:p})=>[p?.sheetId,p?.title]));
+  const selected=(sheets||[{id:location.gid}]).map(({id})=>{
+    const title=byId.get(id);
+    check(typeof title==='string'&&title.length,'Выбранная вкладка кухни больше не найдена в таблице.',502);
+    return {id,title};
   });
-  const rowsById=new Map();
-  for(const match of values.valueRanges||[]){
-    const rows=match.valueRange?.values??[];
-    check(match.valueRange&&Array.isArray(rows),'Google не вернул данные листа кухни.',502);
-    for(const filter of match.dataFilters||[])rowsById.set(filter.gridRange?.sheetId,rows);
+  const cards=[];
+  // Six full-length UTF-8 tab names fit in one GET even after URL encoding.
+  for(let start=0;start<selected.length;start+=6){
+    const batch=selected.slice(start,start+6);
+    const values=await get('/values:batchGet',{valueRenderOption:'FORMATTED_VALUE',majorDimension:'ROWS'},batch.map(s=>quoteSheet(s.title)));
+    const rowsByTitle=new Map();
+    for(const item of values.valueRanges||[]){
+      const title=rangeTitle(item.range),rows=item.values??[];
+      check(batch.some(s=>s.title===title)&&!rowsByTitle.has(title)&&Array.isArray(rows)&&rows.every(Array.isArray),
+        'Google вернул неожиданный диапазон кухни.',502);
+      rowsByTitle.set(title,rows);
+    }
+    check(rowsByTitle.size===batch.length,'Google вернул не все выбранные листы кухни.',502);
+    // Bind A1 results back to immutable sheet IDs and check titles and column A before saving.
+    const ranges=batch.map(s=>quoteSheet(s.title)+'!A1:A'+Math.max(1,rowsByTitle.get(s.title).length));
+    const fields='sheets(properties(sheetId,title),data(startRow,startColumn,rowData(values(formattedValue,effectiveFormat(textFormat(bold,fontSize))))))';
+    const styles=await get('',{fields},ranges);
+    const tabs=new Map((styles.sheets||[]).map(s=>[s.properties?.sheetId,s]));
+    for(const sheet of batch){
+      const tab=tabs.get(sheet.id),grid=tab?.data?.[0],rows=rowsByTitle.get(sheet.title);
+      check(tab?.properties?.title===sheet.title&&grid&&(grid.startRow??0)===0&&(grid.startColumn??0)===0,
+        'Выбранные вкладки кухни изменились во время чтения. Нажмите обновить ещё раз.',502);
+      const first=(grid.rowData||[]).map(row=>row.values?.[0]);
+      check(rows.every((row,i)=>typeof row[0]!=='string'||row[0]===(first[i]?.formattedValue??'')),
+        'Строки кухни изменились во время чтения. Нажмите обновить ещё раз.',502);
+      if(sheets)cards.push(...kitchenSheetCards(sheet,rows,first.map(c=>c?.effectiveFormat?.textFormat),sheet.id===selected[0].id));
+      else cards.push(...spreadsheetCards(rows));
+    }
   }
-  check(sheets.every(s=>rowsById.has(s.id)),'Google вернул не все выбранные листы кухни.',502);
-  const fields='sheets(properties(sheetId,title),data(startRow,rowData(values(effectiveFormat(textFormat(bold,fontSize))))))';
-  const styles=await request(':getByDataFilter?fields='+encodeURIComponent(fields),{dataFilters:sheets.map(s=>({
-    gridRange:{sheetId:s.id,startColumnIndex:0,endColumnIndex:1,endRowIndex:Math.max(rowsById.get(s.id).length,1)}
-  }))});
-  const byId=new Map((styles.sheets||[]).map(sheet=>[sheet.properties?.sheetId,sheet]));
-  const cards=[],currentSheets=[];
-  for(const {id} of sheets){
-    const sheet=byId.get(id);
-    check(typeof sheet?.properties?.title==='string'&&sheet.data?.[0],'Google не вернул оформление листа кухни.',502);
-    const updated={id,title:sheet.properties.title};
-    currentSheets.push(updated);
-    const formats=(sheet.data[0].rowData||[]).map(row=>row.values?.[0]?.effectiveFormat?.textFormat);
-    cards.push(...kitchenSheetCards(updated,rowsById.get(id),formats,id===sheets[0].id));
-  }
-  return {sheets:currentSheets,cards};
+  return sheets?{sheets:selected,cards}:{cards};
 }
 export async function readGoogleCards(reader,slot,location,fetcher=fetch,sheets){
   const token=await googleToken(reader,fetcher);
   const options={headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(25000)};
-  let response;
-  if(slot==='kitchen'){
-    if(sheets)return readWorkbook('https://sheets.googleapis.com/v4/spreadsheets/'+location.id,sheets,options,fetcher);
-    options.method='POST';options.headers['Content-Type']='application/json';
-    options.body=JSON.stringify({dataFilters:[{gridRange:{sheetId:location.gid}}],valueRenderOption:'FORMATTED_VALUE',majorDimension:'ROWS'});
-    response=await fetcher('https://sheets.googleapis.com/v4/spreadsheets/'+location.id+'/values:batchGetByDataFilter',options);
-  }else{
-    const url=new URL('https://docs.googleapis.com/v1/documents/'+location.id);
-    url.searchParams.set('fields','body(content)');
-    response=await fetcher(url.href,options);
-  }
-  const data=await checkedGoogleData(response);
-  if(slot==='kitchen'){
-    const range=data.valueRanges?.[0]?.valueRange;
-    check(range&&Array.isArray(range.values??[]),'Google не вернул выбранный лист.',502);
-    return {cards:spreadsheetCards(range.values||[])};
-  }
+  if(slot==='kitchen')return readWorkbook(location,sheets,options,fetcher);
+  const url=new URL('https://docs.googleapis.com/v1/documents/'+location.id);
+  url.searchParams.set('fields','body(content)');
+  const data=await checkedGoogleData(await fetcher(url.href,options));
   check(Array.isArray(data.body?.content),'Google не вернул документ.',502);
   return {cards:documentCards(data.body.content)};
 }

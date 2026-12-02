@@ -100,13 +100,20 @@ test('manual refresh uses a signed read-only assertion, coalesces presses, restr
       assert.ok(claims.scope.split(' ').every(s=>s.endsWith('.readonly')));
       return Response.json({access_token:'test-read-token'});
     }
-    sheets++;assert.equal(url,'https://sheets.googleapis.com/v4/spreadsheets/fixture_test_workbook/values:batchGetByDataFilter');
-    assert.equal(options.redirect,'error');
-    assert.deepEqual(JSON.parse(options.body).dataFilters,[{gridRange:{sheetId:7}}]);
-    await gate;return Response.json({valueRanges:[{valueRange:{values:[['Обновление','4 мл']]}}]});
+    sheets++;
+    const request=new URL(url),ranges=request.searchParams.getAll('ranges');
+    assert.equal(options.method,'GET');assert.equal(options.redirect,'error');assert.equal(options.body,undefined);
+    await gate;
+    if(!ranges.length)return Response.json({sheets:[{properties:{sheetId:7,title:'Пример'}}]});
+    if(request.pathname.endsWith('/values:batchGet')){
+      assert.deepEqual(ranges,["'Пример'"]);
+      return Response.json({valueRanges:[{range:"'Пример'!A1:B1",values:[['Обновление','4 мл']]}]});
+    }
+    assert.deepEqual(ranges,["'Пример'!A1:A1"]);
+    return Response.json({sheets:[{properties:{sheetId:7,title:'Пример'},data:[{rowData:[{values:[{formattedValue:'Обновление'}]}]}]}]});
   };
   const one=refreshDrive(bucket,staff,'kitchen',fetcher),two=refreshDrive(bucket,staff,'kitchen',fetcher);
-  release();const [a,b]=await Promise.all([one,two]);assert.deepEqual(a,b);assert.equal(tokens,1);assert.equal(sheets,1);
+  release();const [a,b]=await Promise.all([one,two]);assert.deepEqual(a,b);assert.equal(tokens,1);assert.equal(sheets,3);
   await assert.rejects(refreshDrive(bucket,staff,'kitchen',async(url,opts)=>url.includes('oauth2.')?fetcher(url,opts):new Response(null,{status:403})),{status:502});
   await connectDrive(bucket,owner,kit());
   const restored=await driveCatalog(localBucket(dir),staff,'kmv');
@@ -158,23 +165,45 @@ test('manual kitchen refresh reads only chosen tabs and maps reordered Google re
   await connectDrive(bucket,owner,fixture);
   const keys=generateKeyPairSync('rsa',{modulusLength:2048,privateKeyEncoding:{type:'pkcs8',format:'pem'},publicKeyEncoding:{type:'spki',format:'pem'}});
   await connectDrive(bucket,owner,{type:'service_account',client_email:'sample@fixture.iam.gserviceaccount.com',private_key:keys.privateKey});
-  let partial=false,reads=0;
+  let failure='',reads=0;
+  const live=[{id:7,title:"Меню O'Brien!"},{id:0,title:'A1'}];
+  const quoted=["'Меню O''Brien!'","'A1'"];
   const get=async(url,opts)=>{
     if(url.includes('oauth2.'))return Response.json({access_token:'fixture'});
-    const {dataFilters}=JSON.parse(opts.body);
-    assert.deepEqual(dataFilters.map(f=>f.gridRange.sheetId),[7,0]);
+    const request=new URL(url),ranges=request.searchParams.getAll('ranges');
+    assert.equal(opts.method,'GET');assert.equal(opts.body,undefined);
+    assert.equal(opts.headers.Authorization,'Bearer fixture');
+    assert.equal(request.origin,'https://sheets.googleapis.com');
     reads++;
-    if(url.includes('/values:'))return Response.json({valueRanges:[...sheets].reverse().map(({id})=>({
-      dataFilters:[{gridRange:{sheetId:id}}],valueRange:{values:[['Блюдо '+id],['10 г','Шаг 1']]}
-    }))});
-    assert.ok(dataFilters.every(f=>f.gridRange.endColumnIndex===1&&f.gridRange.endRowIndex===2));
-    return Response.json({sheets:(partial?sheets.slice(0,1):[...sheets].reverse()).map(({id,title})=>({
-      properties:{sheetId:id,title:title+' 2'},data:[{rowData:[{values:[{effectiveFormat:{textFormat:{bold:true,fontSize:12}}}]}]}]
+    if(!ranges.length){
+      assert.equal(request.searchParams.get('fields'),'sheets(properties(sheetId,title))');
+      return Response.json({sheets:[...live,{id:5,title:'Другой лист'}].map(({id,title})=>({properties:{sheetId:id,title}}))});
+    }
+    if(request.pathname.endsWith('/values:batchGet')){
+      assert.deepEqual(ranges,quoted);assert.equal(request.searchParams.get('valueRenderOption'),'FORMATTED_VALUE');
+      if(failure==='scope')return Response.json({error:{details:[{reason:'ACCESS_TOKEN_SCOPE_INSUFFICIENT'}]}},{status:403});
+      if(failure==='api')return Response.json({error:{errors:[{reason:'accessNotConfigured'}]}},{status:403});
+      if(failure==='quota')return Response.json({error:{errors:[{reason:'userRateLimitExceeded'}]}},{status:403});
+      if(failure==='missing')return Response.json({error:{code:404}},{status:404});
+      const results=live.map(({id},i)=>({range:quoted[i]+'!A1:B2',values:[['Блюдо '+id],['10 г','Шаг 1']]}));
+      return Response.json({valueRanges:failure==='partial-values'?results.slice(0,1):results.reverse()});
+    }
+    assert.equal(request.pathname,'/v4/spreadsheets/fixture_test_workbook');
+    assert.deepEqual(ranges,quoted.map(q=>q+'!A1:A2'));
+    return Response.json({sheets:(failure==='partial-styles'?live.slice(0,1):[...live].reverse()).map(({id,title})=>({
+      properties:{sheetId:failure==='wrong-id'&&id===0?5:id,title},data:[{rowData:[
+        {values:[{formattedValue:failure==='row-change'?'Изменено':'Блюдо '+id,effectiveFormat:{textFormat:{bold:true,fontSize:12}}}]},
+        {values:[{formattedValue:'10 г'}]}
+      ]}]
     }))});
   };
   const saved=await refreshDrive(bucket,staff,'kitchen',get);
-  assert.deepEqual(saved.cards.map(c=>[c.title,c.section,c.lines]),[['Блюдо 7','Меню 2',['10 г','Шаг 1']],['Блюдо 0','Архив 2',['10 г','Шаг 1']]]);
-  assert.equal(reads,2);partial=true;
-  await assert.rejects(refreshDrive(bucket,staff,'kitchen',get),{status:502});
-  assert.deepEqual((await driveCatalog(bucket,staff,null,'kitchen')).sources[0],saved);
+  assert.deepEqual(saved.cards.map(c=>[c.title,c.section,c.lines]),[['Блюдо 7',live[0].title,['10 г','Шаг 1']],['Блюдо 0','A1',['10 г','Шаг 1']]]);
+  assert.deepEqual(saved.sheets,live);assert.equal(reads,3);
+  for(const [mode,message] of [['partial-values',/не все/],['partial-styles',/вкладки/],['wrong-id',/вкладки/],
+    ['row-change',/Строки/],['scope',/техническую поддержку/],['api',/отключён API/],['quota',/число запросов/],['missing',/не найден/]]){
+    failure=mode;
+    await assert.rejects(refreshDrive(bucket,staff,'kitchen',get),error=>error.status===(mode==='quota'?503:502)&&message.test(error.message));
+    assert.deepEqual((await driveCatalog(bucket,staff,null,'kitchen')).sources[0],saved);
+  }
 });
