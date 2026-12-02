@@ -195,6 +195,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Merge pull request &#35;10 from afinon999-rgb/fix/kitchen-readonly-refresh</code> [6d803642](https://github.com/afinon999-rgb/Okta-Desk/commit/6d8036420ce97478074bfed1d5e9a3a85c86be1b)
+- 02.12.2026 · <code>Merge remote-tracking branch 'origin/main' into fix/kitchen-readonly-refresh</code> [7b2d6507](https://github.com/afinon999-rgb/Okta-Desk/commit/7b2d65075104b647980c5eea3aaea8ce46c1fa55)
+- 02.12.2026 · <code>Читать кухонные техкарты через доступные Google Sheets GET-запросы</code> [0a252604](https://github.com/afinon999-rgb/Okta-Desk/commit/0a25260461666d4c4ad98e4304c156399c3bd534)
 - 02.12.2026 · <code>Включить исправления обращений в кандидат web-v54 (&#35;9)</code> [8d135b49](https://github.com/afinon999-rgb/Okta-Desk/commit/8d135b49914a6cb461032dc9482836f572413dc9)
 - 02.12.2026 · <code>Записать результат полной проверки web-v54 и условия публикации</code> [d85443fd](https://github.com/afinon999-rgb/Okta-Desk/commit/d85443fdfabeb43b87c695c554325f89e289fb9c)
 - 02.12.2026 · <code>Проверить паузу и возобновление покера в вебе и Android</code> [7f51979d](https://github.com/afinon999-rgb/Okta-Desk/commit/7f51979d1d1bbb17fc494f403dce473d8b4382c9)
@@ -212,9 +215,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 02.12.2026 · <code>Уточнить доступ к графику и техкартам, добавить переход к блюду и увеличить учебное видео до 170 МБ</code> [22e9855d](https://github.com/afinon999-rgb/Okta-Desk/commit/22e9855d5d8bc4a4fc4988b8285dba9eb575f22b)
 - 02.12.2026 · <code>Исправить график смен, обсуждение задач и уведомления сотрудников</code> [987e9a03](https://github.com/afinon999-rgb/Okta-Desk/commit/987e9a03544614b0ec577828e7fc7098052dfe1f)
 - 02.12.2026 · <code>Merge pull request &#35;5 from afinon999-rgb/docs/published-web-v52</code> [9a2c27cd](https://github.com/afinon999-rgb/Okta-Desk/commit/9a2c27cdcc5249dc5d826edcce03d4df1ab1fd59)
-- 02.12.2026 · <code>Зафиксировать выпуск web-v52 и проверку доступа к техкартам</code> [cf856609](https://github.com/afinon999-rgb/Okta-Desk/commit/cf85660969a878618229193ee3df48c43ef4dadb)
-- 02.12.2026 · <code>Merge pull request &#35;4 from afinon999-rgb/fix/safari-launch-evidence</code> [92d0a7d0](https://github.com/afinon999-rgb/Okta-Desk/commit/92d0a7d0626135cc3485c4b91cc4df0aada505fa)
-- 02.12.2026 · <code>Открывать Safari касанием и сохранять снимки регистрации при сбое</code> [5258bef1](https://github.com/afinon999-rgb/Okta-Desk/commit/5258bef17ce564604cc2f9dad0a1d1d9c7872ced)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
