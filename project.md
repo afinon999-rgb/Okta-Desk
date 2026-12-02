@@ -205,6 +205,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;13 from afinon999-rgb/docs/verified-kitchen55</code> [5b6f8ae0](https://github.com/afinon999-rgb/Okta-Desk/commit/5b6f8ae03eac8dc2da043fcf43afaa83ed4424ff)
+- 03.12.2026 · <code>Зафиксировать рабочий web-v55 и сохранение ответов бота</code> [ea54704d](https://github.com/afinon999-rgb/Okta-Desk/commit/ea54704dbcd0953e865553a4823724ee0566548a)
 - 02.12.2026 · <code>Зафиксировать проверку web-v54 и ответы сотрудникам (&#35;12)</code> [fbdcc3f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fbdcc3f86756ef49562f93d9d710da0a6d2e9ffc)
 - 02.12.2026 · <code>Зафиксировать проверку web-v54 на рабочем домене и ответы сотрудникам</code> [9f77703a](https://github.com/afinon999-rgb/Okta-Desk/commit/9f77703aa44030ae7db2d2f12e8b327ea4cdbf5d)
 - 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
@@ -223,8 +225,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 02.12.2026 · <code>Разделить доступ кухни и бара и добавить управление историей чатов</code> [dcad0e83](https://github.com/afinon999-rgb/Okta-Desk/commit/dcad0e832459d450309bdbf8452ae70003abc0b3)
 - 02.12.2026 · <code>Merge pull request &#35;7 from afinon999-rgb/fix/plain-sheet-heading</code> [b6e51735](https://github.com/afinon999-rgb/Okta-Desk/commit/b6e517352d523e284b4d7134445e8ad86e14c43b)
 - 02.12.2026 · <code>Показать владельцу фактически сохранённые карточки каждого раздела</code> [c94cc0d4](https://github.com/afinon999-rgb/Okta-Desk/commit/c94cc0d4ce330a417145c2630fe729b0c91cec2c)
-- 02.12.2026 · <code>Различать заголовок архивной рецептуры без жирного шрифта</code> [30c21084](https://github.com/afinon999-rgb/Okta-Desk/commit/30c2108411ecde6879bc78ead4ab40b8224e0ced)
-- 02.12.2026 · <code>Merge pull request &#35;6 from afinon999-rgb/feature/shared-kitchen-catalog</code> [6a180df1](https://github.com/afinon999-rgb/Okta-Desk/commit/6a180df19bae1846f526784f71fc840b245016f4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
