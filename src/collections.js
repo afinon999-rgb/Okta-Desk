@@ -1,0 +1,47 @@
+export const branches = [
+  {id:'essentuki',phone:'+79620090912',city:'essentuki',place:'Ессентуки',address:'ул. Кисловодская, 65Б',map:'31081200381'},
+  {id:'kirova',phone:'+79064621805',city:'pyatigorsk',place:'Пятигорск',address:'ул. Кирова, 24',map:'203432147940'},
+  {id:'oktyabrya',phone:'+79887057769',city:'pyatigorsk',place:'Пятигорск',address:'ул. 40 лет Октября, 58А',map:'67650592161'},
+  {id:'yam',phone:'+79691111850',city:'moscow',place:'Домодедово',address:'село Ям, ул. Мезенцева, 9',map:'118220395999'}
+];
+const shortNames={essentuki:'Ессентуки',kirova:'Кирова',oktyabrya:'40 лет Окт.',yam:'Ям'};
+export const branchLabel=(id,locations=branches)=>shortNames[id]||locations.find(b=>b.id===id)?.address||(id?'Точка':'Без точки');
+export const cities = {essentuki:'Ессентуки', pyatigorsk:'Пятигорск', moscow:'Москва'};
+export const workAreas = {bar:'Бар',kitchen:'Кухня'};
+export const sections = {training:'Обучение',content:'Контент для Instagram',invoices:'Накладные'};
+export const branchById = id=>branches.find(branch=>branch.id===id);
+export const photoLimit = 20*1024*1024, videoLimit = 80*1024*1024, maxFiles = 8;
+const extensions = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf'};
+export function fileType(name,type) {
+  const declared = (type||'').toLowerCase().split(';')[0];
+  if (declared==='image/jpg') return 'image/jpeg';
+  if (declared==='video/x-m4v') return 'video/mp4';
+  return Object.values(extensions).includes(declared) ? declared : extensions[(name||'').toLowerCase().split('.').pop()] || '';
+}
+export function allowedFile(kind,type) {
+  return Object.values(extensions).includes(type) && (type.startsWith('image/') ||
+    (kind!=='invoices' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && type==='application/pdf'));
+}
+export const scopeLabels = {
+  'shift.read':'Смотреть задачи и их выполнение',
+  'chat.read':'Читать темы и сообщения',
+  'chat.write':'Писать в темы от имени бота',
+  'tasks.write':'Создавать напоминания',
+  'training.read':'Читать уроки кухни и бара',
+  'content.read':'Смотреть подборки контента',
+  'invoices.read':'Читать журнал накладных',
+  'support.read':'Читать обращения и скриншоты',
+  'support.manage':'Обрабатывать обращения и отвечать сотрудникам'
+};
+export function bytesLabel(size) {
+  return size<1048576 ? Math.max(1,Math.round(size/1024))+' КБ' : new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(size/1048576)+' МБ';
+}
+
+export const invoiceExportLimits = { files:32, bytes:256*1024*1024 };
+
+export const formats = {brew:'Окта-Брю',fest:'Окта-Фест'};
+export const chatRegions = {kmv:'КМВ',domodedovo:'Домодедово'};
+export function phoneLabel(value){
+  const d=(value||'').replace(/\D/g,'');
+  return d.length===11&&d[0]==='7'?'+7 ('+d.slice(1,4)+') '+d.slice(4,7)+'-'+d.slice(7,9)+'-'+d.slice(9):value;
+}

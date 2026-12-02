@@ -1,0 +1,474 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {database} from '../scripts/local-db.mjs';
+import {pokerService,pokerRemovalStatements} from '../src/poker-service.js';
+
+const origin='https://cafe.test',night=Date.parse('2026-11-20T20:59:40Z');
+async function game(t,count=3){
+  const db=database();t.after(()=>db.close());
+  const people=Array.from({length:count},(_,i)=>({id:'p'+i,name:'Игрок '+(i+1),active_format:'brew',staff_access:true,role:'barista'}));
+  await db.batch(people.map(p=>db.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format) VALUES(?,?,?,?,'brew','brew')").bind(p.id,p.name,p.role,night)));
+  async function request(i,now,cmd=null,id=null){
+    const url=origin+'/api/poker'+(id===null?'':'?table='+id);
+    const req=new Request(url,cmd?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(cmd)}:{});
+    const result=await pokerService(req,{DB:db},people[i],now);
+    return {status:result.status,...await result.json()};
+  }
+  const send=(i,now,cmd)=>request(i,now,{requestId:crypto.randomUUID(),table:1,...cmd});
+  async function total(){
+    const wallets=await db.prepare('SELECT SUM(balance) AS sum FROM poker_wallets').first('sum');
+    const {results:rows}=await db.prepare('SELECT state FROM poker_tables').all();
+    return rows.map(r=>JSON.parse(r.state)).reduce((sum,s)=>{
+      if(!s.hand||s.hand.street==='complete')return sum+s.seats.reduce((a,p)=>a+p.stack,0);
+      return sum+s.hand.pot+s.hand.players.reduce((a,p)=>a+p.stack,0)+s.seats.reduce((a,seat)=>a+(s.hand.players.some(p=>p.id===seat.id)?0:seat.stack),0);
+    },wallets||0);
+  }
+  return {db,people,request,send,total};
+}
+test('Moscow wallet, three tables, concurrent joins and retries conserve virtual chips',async t=>{
+  const {request,send,total}=await game(t,12);
+  const lobby=await request(0,night);assert.equal(lobby.wallet,1500);assert.equal(lobby.lastDailyDay,'2026-11-20');assert.equal(lobby.tables.length,3);
+  const [a,b]=await Promise.all([send(0,night,{command:'join'}),send(0,night,{command:'join',table:2})]);
+  assert.deepEqual([a.status,b.status].sort(),[200,409]);
+  const occupied=(await request(0,night)).myTable;
+  await send(0,night,{command:'leave',table:occupied});
+  const joins=await Promise.all(Array.from({length:11},(_,i)=>send(i,night+1,{command:'join'})));
+  assert.equal(joins.filter(j=>j.status===200).length,10);assert.equal(joins.filter(j=>j.status===409).length,1);
+  const result=await request(11,night+2,null,1);
+  assert.equal(result.table.players.length,10);assert.equal(result.table.phase,'preflop');assert.equal(result.table.players.filter(p=>p.waiting).length,8);
+  assert(!('deck' in result.table));assert(result.table.players.every(p=>!p.hole));assert.equal(result.table.legal,null);
+  const actor=result.table.players.find(p=>p.seat===result.table.actorSeat),who=Number(actor.id.slice(1));
+  const own=await request(who,night+3,null,1);assert.equal(own.table.players.filter(p=>p.hole).length,1);assert(own.table.legal);
+  assert(!JSON.stringify(result).includes('"state"'));assert.equal(await total(),12*1500);
+  const action={command:'act',action:'call',requestId:crypto.randomUUID(),table:1,handId:own.table.handId,revision:own.table.revision};
+  const duplicate=await Promise.all([request(who,night+4,action),request(who,night+4,action)]);
+  assert(duplicate.every(r=>r.status===200));assert.equal(duplicate[0].table.pot,duplicate[1].table.pot);
+  const stale=await request(who,night+5,{...action,requestId:crypto.randomUUID()});assert.equal(stale.status,409);
+  assert.equal(await total(),12*1500);
+  const next=await Promise.all(Array.from({length:4},()=>request(who,night+25000)));
+  assert(next.every(l=>l.lastDailyDay==='2026-11-21'&&l.wallet===1500));assert.equal(await total(),13*1500);
+});
+test('turn expiry, private hands, pending cashouts, idle seats and reconnect are settled once',async t=>{
+  const {request,send,total}=await game(t);
+  const start=night-10000;
+  await send(0,start,{command:'join'});await send(1,start,{command:'join'});
+  const mine=await request(0,start,null,1);const spectator=await request(2,start,null,1);
+  assert.deepEqual(mine.table.players[0].hole,(await request(0,start+1,null,1)).table.players[0].hole);
+  assert(!spectator.table.players.some(p=>p.hole));assert.equal(mine.table.deadline,start+17000);
+  const moved=await request(1,start+17000,null,1);assert.equal(moved.table.phase,'complete');assert.equal(moved.table.ranks&&Object.keys(moved.table.ranks).length,0);
+  assert.equal(moved.table.players.filter(p=>p.hole).length,1);assert.equal(await total(),4500);
+  const again=await request(0,start+22000,null,1);assert.notEqual(again.table.handId,mine.table.handId);
+  const actor=again.table.players.find(p=>p.seat===again.table.actorSeat);const other=again.table.players.find(p=>p.seat!==again.table.actorSeat);
+  const ai=Number(actor.id.slice(1)),oi=Number(other.id.slice(1));
+  const first=await send(ai,start+22100,{command:'act',action:'allin',revision:again.table.revision,handId:again.table.handId});
+  assert.equal(first.status,200);const pending=await send(ai,start+22200,{command:'leave'});assert.equal(pending.myTable,1);
+  assert(pending.table.players.find(p=>p.id===actor.id).leaving);
+  const settled=await send(oi,start+22300,{command:'act',action:'call',revision:pending.table.revision,handId:pending.table.handId});
+  assert.equal(settled.status,200);assert.equal(settled.table.phase,'complete');assert.equal(settled.table.board.length,5);assert(settled.table.payouts.length>0);assert.equal(settled.table.showdown.length,2);assert(settled.table.showdown.every(p=>p.hole.length===2));
+  assert.equal((await request(ai,start+22400)).myTable,null);assert.equal(await total(),4500);
+  await request(2,night+130000);
+  assert.equal((await request(2,night+130001)).tables[0].seated,0);
+  // Only the returning member received a new grant after Moscow midnight.
+  assert.equal(await total(),6000);
+});
+test('illegal actions, table ids and oversized input are rejected without losing chips',async t=>{
+  const {request,send,total,people,db}=await game(t,2);
+  assert.equal((await request(0,night,null,4)).status,404);
+  await send(0,night,{command:'join'});const r=await send(1,night,{command:'join'});
+  const actor=Number(r.table.players.find(x=>x.seat===r.table.actorSeat).id.slice(1));
+  const action={command:'act',handId:r.table.handId,revision:r.table.revision,action:'raise',amount:2000};
+  assert.equal((await send(actor,night+1,action)).status,400);
+  assert.equal((await send(1-actor,night+1,action)).status,409);
+  assert.equal((await send(actor,night+2,{...action,amount:-10})).status,400);
+  assert.equal((await send(0,night+2,{command:'join',table:3})).status,409);
+  assert.equal((await request(0,night,null,1)).table.revision,r.table.revision);
+  assert.equal(await total(),3000);
+  const big=new Request(origin+'/api/poker',{method:'POST',body:' '.repeat(2500),headers:{'content-type':'application/json'}});
+  assert.equal((await pokerService(big,{DB:db},people[0],night)).status,413);
+  assert.equal((await pokerService(new Request(origin+'/api/poker'),{DB:db},{...people[0],active_format:'fest',staff_access:false},night)).status,403);
+});
+test('daily chips accumulate after enrollment during missed Moscow calendar days, once despite simultaneous reconnects',async t=>{
+  const {request}=await game(t,2);
+  const first=Date.parse('2026-11-01T20:59:59Z'),later=Date.parse('2026-11-03T21:00:00Z');
+  assert.equal((await request(0,first)).wallet,1500);
+  const visits=await Promise.all(Array.from({length:8},(_,i)=>request(0,later,null,i%2?2:null)));
+  assert(visits.every(r=>r.status===200&&r.wallet===6000&&r.lastDailyDay==='2026-11-04'));
+  assert.equal((await request(0,later+1000)).wallet,6000);
+  assert.equal((await request(0,later-1000)).wallet,6000);
+  assert.equal((await request(1,later)).wallet,1500);
+});
+test('when a three-handed dealer leaves, the previous big blind moves to the button heads-up',async t=>{
+  const {request,send}=await game(t);
+  for(let i=0;i<3;i++)await send(i,night,{command:'join'});
+  async function foldActor(table,at){
+    const actor=table.players.find(p=>p.seat===table.actorSeat);
+    const r=await send(Number(actor.id.slice(1)),at,{command:'act',action:'fold',handId:table.handId,revision:table.revision});
+    assert.equal(r.status,200);return r.table;
+  }
+  await foldActor((await request(0,night,null,1)).table,night+1);
+  const three=(await request(0,night+5000,null,1)).table;
+  const dealer=three.players.find(p=>p.seat===three.dealerSeat);
+  const remaining=await send(Number(dealer.id.slice(1)),night+5001,{command:'leave'});
+  const end=await foldActor(remaining.table,night+5002);assert.equal(end.phase,'complete');
+  const headsUp=(await request(0,night+10000,null,1)).table;
+  assert.equal(headsUp.players.length,2);assert.equal(headsUp.dealerSeat,three.bigSeat);
+  assert.notEqual(headsUp.bigSeat,three.bigSeat);
+});
+test('private octopus practice is free with an empty wallet and never reserves a real seat',async t=>{
+  const {db,request,send,total}=await game(t);
+  await request(0,night);await db.prepare('UPDATE poker_wallets SET balance=0 WHERE member_id=?').bind('p0').run();
+  const open=await send(0,night,{command:'practice'});
+  assert.equal(open.status,200);assert.equal(open.wallet,0);assert.equal(open.myTable,null);
+  assert(open.table.practice&&open.table.legal);assert.equal(open.table.players.filter(p=>p.bot).length,1);
+  assert.deepEqual(open.table.players.filter(p=>p.hole).map(p=>p.id),['p0']);
+  assert(!('deck' in open.table));assert.equal((await request(0,night)).myPracticeTable,1);
+  const outsider=await request(1,night,null,1);
+  assert.equal(outsider.table.phase,'waiting');assert.equal(outsider.table.practice,false);assert.deepEqual(outsider.table.players,[]);
+  assert.equal(outsider.table.practiceAvailable,false);
+  const lobby=await request(1,night);assert.equal(lobby.tables[0].seated,0);assert.equal(lobby.tables[0].practiceAvailable,false);
+  const joined=await send(1,night+1,{command:'join'});
+  assert.equal(joined.table.phase,'waiting');assert.equal(joined.table.players.length,1);
+  const interrupted=await request(0,night+2,null,1);assert(!interrupted.table.practice);assert.equal(interrupted.myTable,null);
+  const stale=await send(0,night+2,{command:'act',action:'allin',revision:open.table.revision,handId:open.table.handId});
+  assert([403,409].includes(stale.status));assert.equal((await request(0,night+3)).wallet,0);assert.equal(await total(),1500);
+});
+test('octopus decisions, folded and showdown hands, timeout and training cashout use no wallet chips',async t=>{
+  const {request,send,total}=await game(t);
+  let at=Date.parse('2026-11-20T13:00:00Z');
+  const training=await send(0,at,{command:'practice'});let table=training.table;
+  for(let turn=0;turn<100&&table.phase!=='complete';turn++){
+    if(table.actorSeat===0){
+      assert(table.legal);
+      const r=await send(0,++at,{command:'act',action:table.legal.canCheck?'check':'call',revision:table.revision,handId:table.handId});
+      assert.equal(r.status,200);table=r.table;
+    }else{
+      assert.equal(table.legal,null);assert(!table.players.find(p=>p.bot).hole);
+      at=table.deadline;table=(await request(0,at,null,1)).table;
+    }
+  }
+  assert.equal(table.phase,'complete');assert.equal(table.board.length,5);assert.equal(table.showdown.length,2);
+  assert.equal(table.players.reduce((sum,p)=>sum+p.stack,0),3000);assert.equal(await total(),1500);
+  await send(0,++at,{command:'stopPractice'});
+  const second=await send(0,++at,{command:'practice'});assert.equal(second.table.pot,30);
+  const folded=await request(0,second.table.deadline,null,1);assert.equal(folded.table.phase,'complete');assert.equal(folded.table.showdown.length,0);
+  assert(!folded.table.players.find(p=>p.bot).hole);
+  const left=await send(0,second.table.deadline+1,{command:'leave'});assert.equal(left.table.practice,false);assert.equal(left.wallet,1500);
+});
+test('a colleague gets a real opponent immediately even after training all-in; concurrent starts and stale turns stay isolated',async t=>{
+  const {request,send,total}=await game(t);
+  await send(0,night,{command:'join'});
+  const starts=await Promise.all([send(0,night,{command:'practice'}),send(0,night,{command:'practice',table:2})]);
+  assert.deepEqual(starts.map(s=>s.status).sort(),[200,409]);
+  const reservation=(await request(0,night)).myPracticeTable;
+  if(reservation!==1){await send(0,night,{command:'stopPractice',table:reservation});await send(0,night,{command:'practice'});}
+  const solo=(await request(0,night,null,1)).table;assert(solo.practice);
+  const [allin,arrival]=await Promise.all([send(0,night+1,{command:'act',action:'allin',revision:solo.revision,handId:solo.handId}),send(1,night+1,{command:'join'})]);
+  assert([200,409].includes(allin.status));assert.equal(arrival.status,200);
+  const live=await request(0,night+2,null,1);
+  assert(!live.table.practice);assert.equal(live.table.phase,'preflop');assert.equal(live.table.pot,30);
+  assert.deepEqual(live.table.players.map(p=>p.id),['p0','p1']);assert(live.table.players.every(p=>p.stack+p.streetBet===1500));
+  assert.notEqual(live.table.handId,solo.handId);
+  assert.equal((await send(0,night+3,{command:'act',action:'allin',revision:solo.revision,handId:solo.handId})).status,409);
+  assert.equal(await total(),3000);
+});
+test('inactive solo practice frees the table and does not prevent later practice at another table',async t=>{
+  const {request,send}=await game(t);
+  await send(0,night,{command:'practice'});
+  assert.equal((await request(0,night,null,2)).table.practiceAvailable,false);
+  const other=await send(0,night+91000,{command:'practice',table:2});
+  assert.equal(other.status,200);assert.equal((await request(0,night+91001)).myPracticeTable,2);
+  assert.equal((await request(1,night+91001,null,1)).table.practiceAvailable,true);
+});
+
+test('one committed action survives simultaneous retries and reconnect; only public history follows a completed live hand',async t=>{
+  const {request,send,db}=await game(t);
+  await send(0,night,{command:'join'});const first=(await send(1,night,{command:'join'})).table;
+  const cmd={command:'act',action:'raise',amount:60,revision:first.revision,handId:first.handId};
+  const requestId=crypto.randomUUID();
+  const result=await Promise.all([send(0,night+1,{...cmd,requestId}),send(0,night+1,{...cmd,requestId})]);
+  for(const r of result){
+    assert.equal(r.status,200);assert.equal(r.table.actions.length,3);
+    assert.deepEqual(r.table.actions.at(-1),{seq:3,street:'preflop',seat:0,name:'Игрок 1',action:'raise',amount:50,total:60,allIn:false,wager:'raise',reason:'turn',at:night+1});
+  }
+  assert.equal((await send(0,night+2,cmd)).status,409);
+  const watch=(await request(2,night+2,null,1)).table;
+  assert.deepEqual(watch.actions,result[0].table.actions);assert.equal(watch.turnMs,17000);
+  const completed=(await request(2,watch.deadline,null,1)).table;
+  assert.equal(completed.actions.at(-1).action,'fold');assert.equal(completed.actions.at(-1).reason,'timeout');
+  const next=(await request(2,completed.deadline,null,1)).table;
+  assert.notEqual(next.handId,first.handId);assert.equal(next.previousHand.handId,first.handId);
+  assert.deepEqual(completed.winningHands,[]);assert.deepEqual(next.previousHand.winningHands,[]);
+  assert.deepEqual(next.previousHand.actions,completed.actions);assert.equal(next.previousHand.payouts[0].seat,0);
+  assert.equal(next.previousHand.outcome,'uncontested');
+  assert.equal(next.previousHand.payouts[0].name,completed.payouts[0].name);
+  assert.equal(next.previousHand.payouts[0].amount,completed.payouts[0].amount);
+  assert.equal(next.previousHand.payouts[0].own,undefined);
+  const winner=(await request(0,completed.deadline+1,null,1)).table.previousHand;
+  assert.deepEqual(winner.payouts,[{...next.previousHand.payouts[0],own:true}]);
+  assert(!JSON.stringify(winner).includes('"id"'));
+  const raw=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state')).previousHand;
+  assert(!JSON.stringify(raw).match(/"(deck|hole|board|ranks)"/));
+  assert(!JSON.stringify(next.previousHand).match(/"(id|deck|hole|board|ranks)"/));
+});
+
+test('existing live and training turns gain seven seconds exactly once, with no fabricated history or cross-player practice logs',async t=>{
+  const {request,send,db}=await game(t);
+  await send(0,night,{command:'join'});await send(1,night,{command:'join'});
+  const solo=(await send(2,night,{command:'practice',table:2})).table;
+  assert.equal(solo.turnMs,17000);assert.equal(solo.deadline,night+17000);
+  assert.equal(solo.actions[1].name,'Осьминог');
+  for(const table of [1,2]){
+    const state=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=?').bind(table).first('state'));
+    const hand=table===1?state.hand:state.practice.hand;
+    delete hand.turnMs;delete hand.actions;hand.deadline=night+10000;
+    await db.prepare('UPDATE poker_tables SET state=?,due_at=? WHERE id=?').bind(JSON.stringify(state),night+10000,table).run();
+    for(const stamp of [10001,16000]){
+      const visible=(await request(table===1?0:2,night+stamp,null,table)).table;
+      assert.equal(visible.phase,'preflop');assert.equal(visible.deadline,night+17000);assert.deepEqual(visible.actions,[]);
+    }
+    const gone=(await request(table===1?0:2,night+17000,null,table)).table;
+    assert.equal(gone.phase,'complete');assert.equal(gone.actions.length,1);assert.equal(gone.actions[0].reason,'timeout');
+  }
+  const next=(await request(2,night+22000,null,2)).table;
+  assert.equal(next.previousHand.handId,solo.handId);assert.equal(next.previousHand.actions[0].action,'fold');
+  const outsider=(await request(0,night+22000,null,2)).table;
+  assert.equal(outsider.phase,'waiting');assert.deepEqual(outsider.actions,[]);assert.equal(outsider.previousHand,null);
+});
+
+test('old history exposes provable labels without inferring an all-in raise or a full blind from the current stack',async t=>{
+  const {request,send,db}=await game(t);
+  await send(0,night,{command:'join'});await send(1,night,{command:'join'});
+  const state=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  const sample=(seq,action,amount)=>({seq,seat:0,street:'preflop',action,amount,total:amount,at:night,reason:action.endsWith('Blind')?'blind':'turn'});
+  const old=[sample(1,'smallBlind',10),sample(2,'bigBlind',8),sample(3,'raise',50),sample(4,'allin',100)];
+  state.previousHand={handId:'before-metadata',actions:old,players:[{id:'p0',seat:0,name:'Игрок 1'}],payouts:[]};
+  await db.prepare('UPDATE poker_tables SET state=? WHERE id=1').bind(JSON.stringify(state)).run();
+  const prior=(await request(2,night+1,null,1)).table.previousHand.actions;
+  assert.deepEqual(prior.map(e=>[e.action,e.wager,e.allIn]),[['smallBlind',null,null],['bigBlind',null,true],['raise','raise',false],['allin',null,true]]);
+  assert.deepEqual(prior.map(e=>e.seq),[1,2,3,4]);
+});
+
+test('player and octopus share the same public all-in bet and call metadata in training',async t=>{
+  const {request,send,db}=await game(t);
+  await send(0,night,{command:'practice'});
+  const state=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  const h=state.practice.hand;
+  // A royal flush on the board guarantees a call by the dealer without
+  // overriding its decision logic or exposing either player's hole cards.
+  h.street='river';h.board=['Ac','Kc','Qc','Jc','Tc'];h.bet=0;h.pot=40;
+  h.players.forEach((p,i)=>{
+    p.hole=i?['4h','5h']:['2d','3d'];p.stack=1480;p.streetBet=0;p.contribution=20;p.actedAt=null;
+  });
+  h.dealerSeat=1;
+  await db.prepare('UPDATE poker_tables SET state=? WHERE id=1').bind(JSON.stringify(state)).run();
+  const open=(await request(0,night+1,null,1)).table;
+  const paid=(await send(0,night+2,{command:'act',action:'allin',handId:open.handId,revision:open.revision})).table;
+  assert(paid.actions.at(-1).allIn);assert.equal(paid.actions.at(-1).wager,'bet');
+  assert(!paid.players.find(p=>p.bot).hole);
+  const done=(await request(0,night+2000,null,1)).table;
+  assert.equal(done.phase,'complete');
+  assert.equal(done.outcome,'split');
+  assert.deepEqual(done.actions.slice(-2).map(e=>[e.name,e.action,e.wager,e.allIn,e.amount]),[
+    ['Игрок 1','allin','bet',true,1480],['Осьминог','allin','call',true,1480]
+  ]);
+  assert(!JSON.stringify(done.actions).match(/"(deck|hole|board|id|ranks)"/));
+  assert.deepEqual((await request(1,night+2001,null,1)).table.actions,[]);
+  const resumed=(await request(0,done.deadline,null,1)).table;
+  assert.deepEqual(resumed.previousHand.payouts.map(p=>[p.name,p.amount,p.rank]).sort(),[
+    ['Игрок 1',1500,done.showdown[0].rank],['Осьминог',1500,done.showdown[1].rank]
+  ].sort());
+  assert.deepEqual(resumed.previousHand.payouts.filter(p=>p.own).map(p=>p.name),['Игрок 1']);
+});
+
+test('a terminal practice win stays on the empty table for its owner and is cleared on removal',async t=>{
+  const {request,send,db}=await game(t);
+  await send(0,night,{command:'practice'});
+  const state=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  const hand=state.practice.hand;
+  hand.street='river';hand.board=['Ac','Kc','Qc','Jc','2d'];hand.bet=0;hand.pot=40;
+  hand.players.forEach((p,i)=>{
+    p.hole=i?['Tc','3h']:['2h','3s'];p.stack=1480;p.streetBet=0;p.contribution=20;p.actedAt=null;
+  });
+  hand.dealerSeat=1;
+  await db.prepare('UPDATE poker_tables SET state=? WHERE id=1').bind(JSON.stringify(state)).run();
+  const current=(await request(0,night+1,null,1)).table;
+  await send(0,night+2,{command:'act',action:'allin',handId:current.handId,revision:current.revision});
+  const completed=(await request(0,night+2000,null,1)).table;
+  assert.equal(completed.phase,'complete');assert.equal(completed.outcome,'showdown');
+  assert.deepEqual(completed.winningHands,[{seat:1,rank:'Роял-флеш',cards:['Ac','Kc','Qc','Jc','Tc'],pots:[{index:0,amount:3000}]}]);
+  assert.deepEqual((await request(1,night+2001,null,1)).table.winningHands,[]);
+  assert.deepEqual(completed.payouts.map(p=>[p.name,p.amount]),[['Осьминог',3000]]);
+  const end=(await request(0,completed.deadline,null,1)).table;
+  assert.equal(end.practice,false);assert.equal(end.phase,'waiting');
+  assert(end.practiceFinished);
+  assert.equal(end.previousHand.handId,completed.handId);assert.equal(end.previousHand.outcome,'showdown');
+  assert.deepEqual(end.previousHand.winningHands,completed.winningHands);
+  assert.deepEqual(end.previousHand.payouts,[{seat:1,name:'Осьминог',amount:3000,rank:completed.ranks['poker-octopus']}]);
+  assert.deepEqual(end.previousHand.actions,completed.actions);
+  assert(!JSON.stringify(end.previousHand).match(/"(id|deck|hole|board|ranks)"/));
+  assert.deepEqual((await request(0,completed.deadline+1,null,1)).table.previousHand,end.previousHand);
+  assert.equal((await request(1,completed.deadline+1,null,1)).table.previousHand,null);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS count FROM poker_achievement_days').first('count'),0);
+  await db.batch(await pokerRemovalStatements(db,'p0','removed:0',completed.deadline+2));
+  assert(!JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state')).practiceRecap);
+});
+
+test('account erasure is atomic across concurrent seats, removes private practice and safely retires committed live stacks',async t=>{
+  const {request,send,db}=await game(t);
+  const neutral='removed:0',now=night+20;
+  const stale=await pokerRemovalStatements(db,'p0',neutral,now);
+  await send(0,night,{command:'join'});
+  await assert.rejects(db.batch(stale),/poker_table_version/);
+  const first=(await send(1,night,{command:'join'})).table;
+  await send(0,night+1,{command:'act',handId:first.handId,revision:first.revision,action:'allin'});
+  await send(0,night+2,{command:'practice',table:2});
+  const original=(await request(1,night+3,null,1)).table;
+  await db.batch([...(await pokerRemovalStatements(db,'p0',neutral,now)),db.prepare('DELETE FROM members WHERE id=?').bind('p0')]);
+  assert.equal((await request(2,now,null,2)).table.practiceAvailable,true);
+  const waiting=(await request(1,now,null,1)).table;
+  assert.equal(waiting.pot,original.pot);
+  assert.deepEqual(waiting.players.find(p=>p.id==='p1').hole,original.players.find(p=>p.id==='p1').hole);
+  assert(waiting.players.find(p=>p.id===neutral).leaving);
+  assert.equal(waiting.actions.find(e=>e.action==='allin').name,'Удалённый сотрудник');
+  const done=(await send(1,now+1,{command:'act',action:'call',handId:waiting.handId,revision:waiting.revision})).table;
+  assert.equal(done.phase,'complete');assert.equal(done.pot,3000);
+  const after=(await request(2,done.deadline,null,1)).table;
+  assert.equal(after.previousHand.handId,first.handId);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM poker_wallets WHERE member_id IN (?,?)').bind('p0',neutral).first('n'),0);
+  const all=(await db.prepare('SELECT state FROM poker_tables').all()).results.map(r=>r.state).join('');
+  assert(!all.includes('"p0"'));assert(!all.includes('Игрок 1'));
+  // Removing the other former participant later also scrubs the prior result.
+  await db.batch(await pokerRemovalStatements(db,'p1','removed:1',done.deadline+1));
+  const archived=(await request(2,done.deadline+1,null,1)).table.previousHand;
+  assert(archived.actions.every(e=>e.name==='Удалённый сотрудник'));assert(archived.payouts.every(e=>e.name==='Удалённый сотрудник'));
+});
+
+test('live net wins settle once alongside the pot, excluding uncalled bets, wallet grants and rebuys',async t=>{
+  const {request,send,db}=await game(t);
+  const rows=()=>db.prepare('SELECT member_id,day,wins,net_chips FROM poker_achievement_days ORDER BY member_id').all().then(r=>r.results.map(row=>({...row})));
+  await send(0,night,{command:'join'});
+  const first=(await send(1,night+1,{command:'join'})).table;
+  const raised=(await send(0,night+2,{command:'act',action:'allin',handId:first.handId,revision:first.revision})).table;
+  const fold={requestId:crypto.randomUUID(),table:1,command:'act',action:'fold',handId:raised.handId,revision:raised.revision};
+  await db.prepare("CREATE TRIGGER fail_merits BEFORE INSERT ON poker_achievement_days BEGIN SELECT RAISE(ABORT,'test interruption'); END").run();
+  await assert.rejects(request(1,night+3,fold),/test interruption/);
+  assert.equal((await request(1,night+4,null,1)).table.revision,raised.revision);
+  assert.deepEqual(await rows(),[]);
+  await db.prepare('DROP TRIGGER fail_merits').run();
+  const attempts=await Promise.all([request(1,night+5,fold),request(1,night+5,fold)]);
+  assert.ok(attempts.every(a=>a.status===200&&a.table.phase==='complete'));
+  assert.equal(attempts[0].table.payouts[0].amount,40);
+  const result=[
+    {member_id:'p0',day:'2026-11-20',wins:1,net_chips:20},
+    {member_id:'p1',day:'2026-11-20',wins:0,net_chips:-20}
+  ];
+  assert.deepEqual(await rows(),result);
+  await send(0,night+6,{command:'leave'});await send(1,night+7,{command:'leave'});
+  await request(0,night+4*86400000);await send(0,night+4*86400000,{command:'join',table:3});
+  assert.deepEqual(await rows(),result);
+  await db.prepare("DELETE FROM members WHERE id='p1'").run();
+  assert.deepEqual(await rows(),result.slice(0,1));
+});
+
+test('an expired hand uses the actual turn deadline when collected after Moscow midnight',async t=>{
+  const {request,send,db}=await game(t);
+  const firstStamp=night-2000;
+  await send(0,firstStamp,{command:'join'});
+  const tab=(await send(1,firstStamp,{command:'join'})).table;
+  assert.equal(new Date(tab.deadline).toISOString(),'2026-11-20T20:59:55.000Z');
+  const reads=await Promise.all([request(1,night+30000,null,1),request(2,night+30000,null,1)]);
+  assert.ok(reads.every(r=>r.table.phase==='complete'));
+  const {results}=await db.prepare('SELECT day,wins,net_chips FROM poker_achievement_days ORDER BY net_chips').all();
+  assert.deepEqual(results.map(row=>({...row})),[
+    {day:'2026-11-20',wins:0,net_chips:-10},{day:'2026-11-20',wins:1,net_chips:10}
+  ]);
+});
+
+test('live splits only earn wins on net profit and a side-pot payout can still be a net loss',async t=>{
+  const {send,db}=await game(t);
+  await send(0,night,{command:'join'});await send(1,night,{command:'join'});
+  const read=()=>db.prepare('SELECT member_id,wins,net_chips FROM poker_achievement_days ORDER BY member_id').all().then(r=>r.results.map(row=>({...row})));
+  async function settle(names,bets,folded,board,holes){
+    const state=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+    const h=state.hand;
+    h.players=names.map((id,seat)=>({id,name:id,seat,folded:folded.includes(seat),hole:holes[seat],
+      stack:1500-bets[seat],contribution:bets[seat],actedAt:seat===0?null:0,streetBet:0}));
+    h.board=board;h.bet=0;h.actorSeat=0;h.street='river';h.pot=bets.reduce((a,b)=>a+b,0);h.deadline=night+15000;
+    state.nextAt=null;state.handId=crypto.randomUUID();
+    await db.prepare("UPDATE poker_tables SET state=?,phase='river',due_at=? WHERE id=1").bind(JSON.stringify(state),h.deadline).run();
+    const result=await send(0,night+1,{command:'act',action:'check',handId:state.handId,revision:state.revision});
+    assert.equal(result.status,200);assert.equal(result.table.phase,'complete');
+    return result.table;
+  }
+  const royal=['Ac','Kc','Qc','Jc','Tc'],hands=[['2h','3h'],['4h','5h'],['6h','7h']];
+  await settle(['p0','p1'],[20,20],[],royal,hands);
+  assert.deepEqual(await read(),[]);
+  // The third participant leaves dead chips in the main pot.
+  await send(2,night+1,{command:'join'});
+  await settle(['p0','p1','p2'],[20,20,20],[2],royal,hands);
+  assert.deepEqual(await read(),[{member_id:'p0',wins:1,net_chips:10},{member_id:'p1',wins:1,net_chips:10},{member_id:'p2',wins:0,net_chips:-20}]);
+  // Player one wins the main pot. Player two gets a smaller side pot back, losing chips overall.
+  await settle(['p0','p1','p2'],[80,100,100],[],['Ac','Kc','Qc','Jc','2d'],[['Tc','3h'],['Ah','3s'],['4d','5h']]);
+  assert.deepEqual(await read(),[{member_id:'p0',wins:2,net_chips:170},{member_id:'p1',wins:1,net_chips:-50},{member_id:'p2',wins:0,net_chips:-120}]);
+});
+
+test('a profitable training hand and a completed legacy table leave live achievement totals unchanged',async t=>{
+  const {request,send,db}=await game(t);
+  const count=()=>db.prepare('SELECT COUNT(*) AS n FROM poker_achievement_days').first('n');
+  const practice=(await send(0,night,{command:'practice'})).table;
+  const state=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  const hand=state.practice.hand;
+  hand.street='river';hand.board=['Ac','Kc','Qc','Jc','2d'];hand.bet=0;hand.pot=40;hand.actorSeat=0;
+  hand.players.forEach((p,i)=>{
+    p.hole=i?['4h','5h']:['Tc','3h'];p.stack=1480;p.streetBet=0;p.contribution=20;p.actedAt=i?0:null;
+  });
+  await db.prepare('UPDATE poker_tables SET state=? WHERE id=1').bind(JSON.stringify(state)).run();
+  const finish=(await send(0,night+1,{command:'act',action:'check',handId:practice.handId,revision:practice.revision})).table;
+  assert.equal(finish.phase,'complete');assert.deepEqual(finish.payouts.map(p=>[p.id,p.amount]),[['p0',40]]);
+  assert.equal(await count(),0);
+
+  await send(0,night+2,{command:'join'});const live=(await send(1,night+3,{command:'join'})).table;
+  const done=(await send(0,night+4,{command:'act',action:'fold',handId:live.handId,revision:live.revision})).table;
+  assert.equal(done.phase,'complete');assert.equal(await count(),2);
+  // A database upgraded from the preceding release has the finished table, but no results ledger.
+  await db.prepare('DELETE FROM poker_achievement_days').run();
+  const before=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  delete before.hand.finishedAt;
+  await db.prepare('UPDATE poker_tables SET state=? WHERE id=1').bind(JSON.stringify(before)).run();
+  await request(1,done.deadline+1,null,1);
+  assert.equal(await count(),0);
+});
+
+
+test('a spectator sees the board-playing split and never the folded hand, live or after reconnect',async t=>{
+  const {send,request,db}=await game(t,4);
+  await send(0,night,{command:'join'});await send(1,night,{command:'join'});
+  await send(2,night,{command:'join'});
+  const state=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  const h=state.hand,board=['Ac','Kc','Qc','Jc','Tc'];
+  h.players=state.seats.map((p,seat)=>({...p,folded:seat===2,hole:[['2c','3d'],['4c','5d'],['6h','7s']][seat],
+    stack:1480,contribution:20,streetBet:0,actedAt:seat===0?null:0}));
+  h.board=board;h.street='river';h.bet=0;h.pot=60;h.actorSeat=0;h.deadline=night+17000;
+  await db.prepare("UPDATE poker_tables SET state=?,phase='river',due_at=? WHERE id=1").bind(JSON.stringify(state),h.deadline).run();
+  const before=(await request(3,night,null,1)).table;
+  assert.deepEqual(before.winningHands,[]);
+  assert.ok(before.players.every(p=>!p.hole));
+  await send(0,night+1,{command:'act',action:'check',handId:state.handId,revision:state.revision});
+  const done=(await request(3,night+2,null,1)).table;
+  assert.deepEqual(done.winningHands,[1,0].map(seat=>({seat,rank:'Роял-флеш',cards:board,pots:[{index:0,amount:30}]})));
+  assert(!JSON.stringify(done).match(/"(6h|7s)"/));
+  assert.deepEqual((await request(0,night+2,null,1)).table.winningHands,done.winningHands);
+  const legacy=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  delete legacy.hand.winningHands;
+  await db.prepare('UPDATE poker_tables SET state=? WHERE id=1').bind(JSON.stringify(legacy)).run();
+  assert.deepEqual((await request(3,night+3,null,1)).table.winningHands,done.winningHands);
+  const archived=(await request(3,done.deadline+1,null,1)).table.previousHand;
+  assert.deepEqual(archived.winningHands,done.winningHands);
+  assert(!JSON.stringify(archived).match(/"(deck|hole|6h|7s|2c|3d|4c|5d)"/));
+  assert.deepEqual((await request(3,done.deadline+2,null,1)).table.winningHands,[]);
+  const compact=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  delete compact.previousHand.winningHands;
+  await db.prepare('UPDATE poker_tables SET state=? WHERE id=1').bind(JSON.stringify(compact)).run();
+  const old=(await request(3,done.deadline+3,null,1)).table.previousHand;
+  assert.deepEqual(old.winningHands,[]);assert.equal(old.payouts.length,2);
+});

@@ -1,0 +1,9 @@
+The whole-file SHA-256 data in this directory is a modified subset of the
+official ClamAV main and daily signature databases, published by Cisco Talos
+and ClamAV contributors at https://database.clamav.net/.
+Their accompanying GNU General Public License version 2 is reproduced in COPYING.
+
+Only exact whole-file SHA-256 digests and applicable byte lengths are retained.
+Signature names, patterns and executable bytecode are not included. Publication
+dates and upstream database versions appear in whole-file-sha256.json.
+scripts/refresh-threat-hashes.py is the source for this transformation.

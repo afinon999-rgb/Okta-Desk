@@ -1,0 +1,248 @@
+"""Verify the exact release packages before they are embedded in a production build."""
+import hashlib
+import json
+import os
+import re
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = "ru.oktabrew.desk"
+SIGNER = "8b811201cca6601855731f08d65c0ef71862368935beeaf41611f2b24446ea91"
+# Archived binaries have different source trees. Adding a historic release requires review.
+ARCHIVE_HASHES = {
+    "Okta-Desk-1.7.1.apk": "14a4a1856b75724cef63ee1ff9cb1ef57cbeb554eca15b8544ab652d7578f1f0",
+    "Okta-Desk-1.6.0.apk": "b293ee870bc81805f45b0ecf7cb5ca600734a97079eeca2d75f207f898cd23b2",
+    "Okta-Desk-1.5.0.apk": "a1f6cff37998f6c81221b3e25b431fc1e93657159d0610b2256149c5f2a503ce",
+    "Okta-Desk-1.4.0.apk": "05ec1e185b5ed308d9b56289111ea810e40ea404e591fb3b07969ad623cf6ff9",
+    "Okta-Desk-1.3.0.apk": "00cce3c60fb0f5b3138d3b033b3b2d01ff1a121dd53966bafc0bab484abc022c",
+    "Okta-Desk-1.0.0.apk": "020bdacb9cd204307d62e93f3f2bfb6dca34c536d1b3f708966d1f82bf81c94e",
+    "Okta-Desk-1.1.0.apk": "2620cfe3e57482920a754637f7c5d4929849091b07af6bd77e7bef4a42b37d78",
+    "Okta-Desk-1.1.1.apk": "be9725cdb40e2dc271f581d7de0a3c5821fe54dd4e99547a185e2a254ec3457d",
+}
+INTERNET = "android.permission.INTERNET"
+NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
+MICROPHONE = "android.permission.RECORD_AUDIO"
+MIB = 1024 * 1024
+DAILY_MAX_DAYS = 4
+DAILY_RECORD = "current.cvd.clamav.net."
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def command(args, timeout=180):
+    result = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout,
+                            env=dict(os.environ, LC_ALL="C"))
+    if result.returncode or result.stderr.strip():
+        raise ValueError(f"{Path(args[0]).name} failed: {(result.stderr or result.stdout)[-2000:]}")
+    return result.stdout
+
+
+def build_tool(name):
+    directory = os.environ.get("ANDROID_BUILD_TOOLS_DIR")
+    return str(Path(directory) / name) if directory else name
+
+
+def check_signature(output):
+    signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)$", output, re.M)
+    require("Number of signers: 1" in output.splitlines() and signers == [SIGNER],
+            "Unexpected signing identity")
+    for scheme in ("v1", "v2", "v3"):
+        require(re.search(rf"^Verified using {scheme} scheme [^\n]+: true$", output, re.M),
+                f"Missing {scheme} signature verification")
+
+
+def check_manifest(badging, tree):
+    package = re.findall(r"^package: name='([^']+)'", badging, re.M)
+    require(package == [PACKAGE], "Wrong package ID")
+    permissions = []
+    for line in badging.splitlines():
+        if line.startswith(("uses-permission", "uses-implied-permission")):
+            match = re.fullmatch(r"(?:uses-permission(?:-sdk-\d+)?|uses-implied-permission): name='([^']+)'(?: .*)?", line)
+            require(match, "Unrecognized permission declaration")
+            permissions.append(match.group(1))
+    require(set(permissions) <= {INTERNET, NOTIFICATIONS, MICROPHONE}, "Unreviewed permissions")
+    if MICROPHONE in permissions:
+        require(any(line.strip() == "uses-feature-not-required: name='android.hardware.microphone'"
+                    for line in badging.splitlines()),
+                "Devices without a microphone must still be able to install Okta-Desk")
+    # Also count declarations in the compiled manifest. Some SDK tools omit SDK-qualified
+    # permissions from badging or normalize their names.
+    declarations = re.findall(r"^\s*E: uses-permission(?:-sdk-\w+)? ", tree, re.M)
+    require(len(declarations) == len(permissions), "Incomplete permission inspection")
+    for attribute in ("debuggable", "testOnly"):
+        values = re.findall(rf"^\s*A: [^\n]*:{attribute}\([^)]*\)=([^\n]+)", tree, re.M)
+        require(all(value == "false" for value in values), f"{attribute} package cannot ship")
+    require(re.search(r"^\s*E: application ", tree, re.M), "Application manifest missing")
+    return sorted(set(permissions))
+
+
+# This lightweight client has one DEX, compiled Android resources and no bundled
+# native libraries or separately downloaded executable modules.
+MEMBER = re.compile(r"(?:AndroidManifest\.xml|classes\.dex|resources\.arsc|"
+                    r"META-INF/(?:MANIFEST\.MF|OKTA-DES\.(?:SF|RSA))|"
+                    r"res/(?:[a-zA-Z0-9_-]+/)+[a-zA-Z0-9_-]+\.(?:xml|png))")
+
+
+def unpack_for_scan(apk, destination):
+    files = []
+    seen = set()
+    with zipfile.ZipFile(apk) as archive:
+        members = archive.infolist()
+        require(1 <= len(members) <= 512 and sum(m.file_size for m in members) <= 48 * MIB,
+                "APK exceeds ZIP inspection limits")
+        for entry in members:
+            name = entry.orig_filename
+            require(MEMBER.fullmatch(name) and name not in seen, "Unexpected or duplicate APK member")
+            require(stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
+                    and not entry.flag_bits & 1 and 0 < entry.file_size <= 24 * MIB,
+                    "Unsupported APK member")
+            seen.add(name)
+            file = destination / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            # read() validates the member's CRC before we submit it to the scanner.
+            content = archive.read(entry)
+            require(len(content) == entry.file_size, "Incomplete APK member")
+            file.write_bytes(content)
+            files.append(file)
+    require({"AndroidManifest.xml", "classes.dex", "resources.arsc"} <= seen, "Missing application components")
+    return files
+
+
+def published_daily_version():
+    # Query the publisher's TXT record through a fixed TLS-authenticated DNS resolver.
+    # A failed or incomplete lookup must never extend the normal release window.
+    raw = command(["curl", "--disable", "--proto", "=https", "--fail", "--silent", "--show-error",
+                   "--max-time", "8", "--max-filesize", "16384",
+                   "https://dns.google/resolve?name=current.cvd.clamav.net&type=TXT"], timeout=12)
+    reply = json.loads(raw)
+    require(isinstance(reply, dict) and reply.get("Status") == 0 and reply.get("TC") is False
+            and reply.get("Question") == [{"name": DAILY_RECORD, "type": 16}],
+            "ClamAV daily DNS query failed or was truncated")
+    answers = reply.get("Answer")
+    require(isinstance(answers, list) and len(answers) == 1 and isinstance(answers[0], dict),
+            "Expected one ClamAV daily TXT answer")
+    answer = answers[0]
+    require(answer.get("type") == 16 and answer.get("name") == DAILY_RECORD
+            and isinstance(answer.get("data"), str), "Incorrect ClamAV daily TXT answer")
+    data = answer["data"]
+    if data.startswith('"') and data.endswith('"'):
+        data = data[1:-1]
+    fields = re.fullmatch(r"[0-9]+(?:\.[0-9]+)+:[0-9]+:([1-9][0-9]*)(?::[0-9]+)+", data)
+    require(fields, "Invalid ClamAV published daily version record")
+    return fields[1]
+
+
+def fresh_daily(report, now, lookup=published_daily_version):
+    match = re.search(r"^Build time: (.+)$", report, re.M)
+    require(match, "Missing verified daily database timestamp")
+    timestamp = datetime.strptime(match.group(1), "%d %b %Y %H:%M %z")
+    age = now - timestamp
+    require(timedelta(0) <= age <= timedelta(days=DAILY_MAX_DAYS),
+            "ClamAV daily database is stale or dated in the future")
+    if age > timedelta(hours=72):
+        versions = re.findall(r"^Version: ([1-9][0-9]*)$", report, re.M)
+        require(len(versions) == 1, "Missing verified ClamAV daily version")
+        require(lookup() == versions[0], "Signed ClamAV daily differs from the published version")
+        print(f"ClamAV daily {versions[0]} is {age} old and matches {DAILY_RECORD}", file=sys.stderr)
+
+
+def databases():
+    setting = os.environ.get("CLAMAV_DB_DIR")
+    candidates = [Path(setting)] if setting else [Path("/var/lib/clamav"), Path("/usr/local/share/clamav")]
+    directory = next((d for d in candidates if d.is_dir()), None)
+    require(directory, "ClamAV definitions unavailable; set CLAMAV_DB_DIR")
+    selected = []
+    for name in ("main", "daily", "bytecode"):
+        files = [directory / (name + ext) for ext in (".cvd", ".cld") if (directory / (name + ext)).is_file()]
+        require(len(files) == 1, f"A single official {name} database is required")
+        report = command(["sigtool", "--info", str(files[0])])
+        require("Verification OK." in report.splitlines(), f"Invalid {name} database")
+        if name == "daily":
+            fresh_daily(report, datetime.now(timezone.utc))
+        selected.append(files[0])
+    return selected
+
+
+def check_scan(output, files):
+    lines = set(output.splitlines())
+    require(all(f"{file}: OK" in lines for file in files), "Scanner did not clear every APK and member")
+    require(f"Scanned files: {len(files)}" in lines and "Infected files: 0" in lines
+            and re.search(r"^Known viruses: [1-9]\d*$", output, re.M)
+            and not re.search(r"(?im)\b(?:error|warning|skipped|excluded|timeout)\b", output),
+            "Incomplete scan or detection")
+
+
+def scan(files):
+    dbs = databases()
+    args = ["clamscan", "--official-db-only=yes", f"--fail-if-cvd-older-than={DAILY_MAX_DAYS}",
+            "--allmatch=yes", "--detect-pua=yes", "--alert-exceeds-max=yes",
+            "--alert-encrypted=yes", "--scan-archive=yes"]
+    certificate_dir = os.environ.get("CVD_CERTS_DIR")
+    if certificate_dir:
+        args.append("--cvdcertsdir=" + certificate_dir)
+    # Supply one isolated database directory. Multiple --database arguments cause
+    # clamscan's age check to inspect the older base database in isolation.
+    with tempfile.TemporaryDirectory(prefix="okta-clam-db-") as tmp:
+        directory = Path(tmp)
+        for db in dbs:
+            (directory / db.name).symlink_to(db.resolve())
+            for signature in db.parent.glob(db.stem + "-*.cvd.sign"):
+                (directory / signature.name).symlink_to(signature.resolve())
+        report = command([*args, "--database=" + str(directory), *map(str, files)], timeout=600)
+    check_scan(report, files)
+
+
+def verify(input_paths):
+    require(input_paths, "Supply the APKs selected for distribution")
+    current = json.loads((ROOT / "android/release.json").read_text())["file"]
+    artifacts, scan_files = [], []
+    with tempfile.TemporaryDirectory(prefix="okta-desk-release-") as temporary:
+        for index, path in enumerate(map(Path, input_paths)):
+            require(re.fullmatch(r"Okta-Desk-\d+\.\d+\.\d+\.apk", path.name), "Unexpected APK filename")
+            directory = Path(temporary) / str(index)
+            directory.mkdir()
+            # Every independent tool sees the same snapshot, even if the original path changes.
+            snapshot = directory / path.name
+            require(path.is_file() and path.stat().st_size <= 24 * MIB, "APK exceeds inspection limit")
+            with path.open("rb") as src, snapshot.open("xb") as dst:
+                content = src.read(24 * MIB + 1)
+                require(0 < len(content) <= 24 * MIB, "APK exceeds inspection limit")
+                dst.write(content)
+            digest = hashlib.sha256(content).hexdigest()
+            if path.name != current:
+                require(ARCHIVE_HASHES.get(path.name) == digest, "Unreviewed archived APK")
+            members = unpack_for_scan(snapshot, directory / "members")
+            check_signature(command([build_tool("apksigner"), "verify", "-Werr", "--verbose", "--print-certs", str(snapshot)]))
+            badging = command([build_tool("aapt2"), "dump", "badging", str(snapshot)])
+            tree = command([build_tool("aapt2"), "dump", "xmltree", str(snapshot), "--file", "AndroidManifest.xml"])
+            permissions = check_manifest(badging, tree)
+            if path.name == current:
+                require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected current client permissions")
+                command([sys.executable, str(ROOT / "scripts/verify-android-source.py"), str(snapshot)])
+            elif path.name == "Okta-Desk-1.7.1.apk":
+                require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected archived 1.7.1 permissions")
+            elif path.name == "Okta-Desk-1.6.0.apk":
+                require(permissions == [INTERNET, NOTIFICATIONS], "Unexpected archived 1.6 permissions")
+            else:
+                require(set(permissions) <= {INTERNET}, "Unexpected archived client permissions")
+            scan_files.extend([snapshot, *members])
+            artifacts.append({"file": path.name, "sha256": digest, "permissions": permissions,
+                              "scannedFiles": 1 + len(members)})
+        scan(scan_files)
+    return {"artifacts": artifacts}
+
+
+if __name__ == "__main__":
+    try:
+        print(json.dumps(verify(sys.argv[1:])))
+    except (ValueError, KeyError, OSError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        sys.exit(f"Android release blocked: {error}")

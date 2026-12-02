@@ -1,0 +1,236 @@
+import XCTest
+import UIKit
+
+final class KeyboardTests: XCTestCase {
+    let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    var web: XCUIElement { safari.webViews.firstMatch }
+    var keyboard: XCUIElement { safari.keyboards.firstMatch }
+    var form: XCUIElement { web.otherElements.matching(NSPredicate(format: "label == %@", "main")).firstMatch }
+
+    private var usableFrame: CGRect {
+        // Safari counts its address bar and input accessories in web.frame on iPhone.
+        // Its accessibility frame for the <main> landmark is where a swipe can reach the page.
+        let panel = form.frame.intersection(web.frame)
+        let bottom = keyboard.exists ? min(panel.maxY, keyboard.frame.minY) : panel.maxY
+        return CGRect(x: panel.minX, y: panel.minY, width: panel.width, height: max(0, bottom-panel.minY))
+    }
+
+    private func swipeBackFromEdge() {
+        let screen = safari.frame
+        let start = point(x: screen.minX + 1, y: web.frame.midY)
+        let end = point(x: screen.midX + screen.width * 0.25, y: web.frame.midY)
+        start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    func testSystemSwipeControlAfterTappingChatLink() throws {
+        continueAfterFailure = false
+        let input = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "QA input ")).firstMatch
+        let previousInput = safari.state == .runningForeground && input.exists ? input.label : nil
+        let launcher = XCUIApplication()
+        launcher.launchArguments.append("--chat-navigation-control")
+        launcher.launch()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 40))
+        let list = web.otherElements.matching(NSPredicate(format: "label BEGINSWITH %@", "Личные переписки")).firstMatch
+        let row = list.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                     "Мария Тестовая", "Проверка возврата из уведомления")).firstMatch
+        let thread = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "QA route #topics/dm")).firstMatch
+        let folder = web.staticTexts["QA route #topics?view=direct"]
+        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard input.exists && folder.exists else { return false }
+            let label = input.label
+            return label.hasSuffix(" idle") && label != previousInput
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 60), .completed, safari.debugDescription)
+        let initial = input.label
+        func tapVisibleRow() {
+            // The notification offer appearing above the list moves the row by its own height.
+            var bounds = CGRect.null
+            var since: TimeInterval = 0
+            let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let current = row.exists && row.isHittable
+                    ? row.frame.intersection(self.web.frame).intersection(self.safari.frame) : .null
+                let now = ProcessInfo.processInfo.systemUptime
+                if current != bounds { bounds = current; since = now }
+                return !bounds.isEmpty && now - since >= 1.2
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 30), .completed, safari.debugDescription)
+            let x = bounds.minX + bounds.width * 0.33
+            print("OKTA_CHAT_TAP native x=\(x) y=\(bounds.midY) row=\(row.frame)")
+            point(x: x, y: bounds.midY).tap()
+        }
+        tapVisibleRow()
+        if !thread.waitForExistence(timeout: 4) && folder.exists && input.exists && input.label == initial {
+            // Safari's first native tap can activate the tab without dispatching any input.
+            // Retry only for that same untouched document. A delivered or misdirected tap must fail.
+            print("OKTA_CHAT_TAP page received no input: \(initial)")
+            tapVisibleRow()
+        }
+        XCTAssertTrue(thread.waitForExistence(timeout: 12), safari.debugDescription)
+        if input.exists { print("OKTA_CHAT_TAP \(input.label)") }
+        swipeBackFromEdge()
+        XCTAssertTrue(web.staticTexts["QA route #topics?view=direct"].waitForExistence(timeout: 12),
+                      safari.debugDescription)
+    }
+
+    func testSystemSwipeFromColdChatNotification() throws {
+        continueAfterFailure = false
+        let launcher = XCUIApplication()
+        launcher.launchArguments.append("--chat-notification")
+        launcher.launch()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 40))
+        let thread = web.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
+                                                           "QA route #topics/dm", "message=")).firstMatch
+        XCTAssertTrue(thread.waitForExistence(timeout: 30), safari.debugDescription)
+        XCTAssertTrue(web.staticTexts["Проверка возврата из уведомления"].waitForExistence(timeout: 15),
+                      safari.debugDescription)
+        swipeBackFromEdge()
+        XCTAssertTrue(web.staticTexts["QA route #topics?view=direct"].waitForExistence(timeout: 12),
+                      safari.debugDescription)
+    }
+
+    func testRegistrationWithSystemKeyboard() throws {
+        continueAfterFailure = false
+        XCUIApplication().launch()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 40))
+        let email = web.textFields.firstMatch
+        if !email.waitForExistence(timeout: 6) {
+            for title in ["Continue", "Not Now", "Start Browsing"] {
+                let action = safari.buttons[title]
+                if action.exists && action.isHittable { action.tap() }
+            }
+        }
+        XCTAssertTrue(email.waitForExistence(timeout: 60), safari.debugDescription)
+        XCTAssertTrue(form.exists)
+        let note = web.textViews.firstMatch
+        let available = usableFrame.height
+        dismissSafariTip()
+        reveal(email)
+        email.tap()
+        // The first touch in a newly opened Safari tab may just dismiss a toolbar.
+        if !keyboard.waitForExistence(timeout: 4) {
+            dismissSafariTip()
+            reveal(email)
+            point(x: email.frame.midX, y: email.frame.midY).tap()
+        }
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 12), safari.debugDescription)
+        email.typeText("test@example.test")
+        assertVisibleAboveKeyboard(email, name: "email")
+
+        reveal(note)
+        note.tap()
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "The system keyboard disappeared when the note was selected")
+        // Tap the keys on the visible software keyboard, as the employee would.
+        // Typing through the text view can inject characters even with the keyboard closed.
+        for letter in "draft" {
+            let key = keyboard.keys.matching(NSPredicate(format: "label ==[c] %@", String(letter))).firstMatch
+            XCTAssertTrue(key.waitForExistence(timeout: 5), "Missing English letter \(letter) on the simulator keyboard")
+            XCTAssertTrue(key.isHittable, "The software key \(letter) is covered")
+            key.tap()
+        }
+        assertVisibleAboveKeyboard(note, name: "note")
+        let enteredNote = try XCTUnwrap(note.value as? String)
+        XCTAssertTrue(["draft", "Draft"].contains(enteredNote), "Unexpected text from the five letter keys: \(enteredNote)")
+        let withKeyboard = usableFrame.height
+
+        // Safari supplies a Done/Hide control. Tapping the nearby field label also dismisses it.
+        let done = safari.buttons.matching(NSPredicate(format: "label IN %@",
+            ["Done", "Hide Keyboard", "Hide keyboard", "Dismiss keyboard"])).firstMatch
+        if done.exists && done.isHittable {
+            done.tap()
+        } else {
+            let label = web.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Сообщение владельцу")).firstMatch
+            XCTAssertTrue(label.exists)
+            // Tap the form margin at this height, outside the label and its associated input.
+            point(x: web.frame.minX + 7, y: label.frame.midY).tap()
+        }
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 12), .completed, safari.debugDescription)
+        XCTAssertEqual(email.value as? String, "test@example.test")
+        XCTAssertEqual(note.value as? String, enteredNote)
+        let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            self.usableFrame.height > withKeyboard + 90
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [expanded], timeout: 10), .completed)
+        let restored = usableFrame.height
+        assertPaintedSurface(name: "closed")
+        print("OKTA_SAFARI: registration height before \(available), after \(restored). Both drafts preserved.")
+    }
+
+    @discardableResult
+    private func dismissSafariTip() -> Bool {
+        let tip = safari.otherElements["TipView"]
+        guard tip.exists else { return false }
+        let close = tip.buttons["Close"]
+        guard close.exists && close.isHittable else { return false }
+        close.tap()
+        return true
+    }
+
+    private func assertVisibleAboveKeyboard(_ element: XCUIElement, name: String) {
+        XCTAssertTrue(keyboard.exists)
+        let frame = element.frame
+        let panel = usableFrame
+        let top = panel.minY
+        let bottom = panel.maxY
+        print("OKTA_SAFARI: \(name) \(frame), usable \(top)..\(bottom), keyboard \(keyboard.frame)")
+        XCTAssertTrue(element.isHittable)
+        XCTAssertGreaterThanOrEqual(frame.minY, top - 2)
+        XCTAssertLessThanOrEqual(frame.maxY, bottom + 2)
+        assertPaintedSurface(name: name)
+    }
+
+    private func assertPaintedSurface(name: String) {
+        let screenshot = XCUIScreen.main.screenshot()
+        let capturedAt = Int64(Date().timeIntervalSince1970 * 1_000)
+        guard let image = screenshot.image.cgImage else { return XCTFail("Missing screen image") }
+        let scale = CGFloat(image.width) / safari.frame.width
+        let column = CGRect(x: round((form.frame.minX + 4) * scale), y: 0, width: 1, height: CGFloat(image.height))
+        guard let strip = image.cropping(to: column), let rgb = CGColorSpace(name: CGColorSpace.sRGB) else {
+            return XCTFail("Cannot read the painted edge of the form")
+        }
+        var bytes = [UInt8](repeating: 0, count: image.height * 4)
+        let rendered = bytes.withUnsafeMutableBytes { memory -> Bool in
+            let format = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            guard let context = CGContext(data: memory.baseAddress, width: 1, height: image.height,
+                bitsPerComponent: 8, bytesPerRow: 4, space: rgb, bitmapInfo: format) else { return false }
+            context.draw(strip, in: CGRect(x: 0, y: 0, width: 1, height: CGFloat(image.height)))
+            return true
+        }
+        XCTAssertTrue(rendered)
+        var first = 0, length = 0, start = 0, longest = 0
+        for y in 0..<image.height {
+            let i = y * 4
+            if bytes[i] < 45 && bytes[i + 1] > 208 && (80...130).contains(Int(bytes[i + 2])) {
+                if length == 0 { first = y }
+                length += 1
+                if length > longest { start = first; longest = length }
+            } else { length = 0 }
+        }
+        let top = CGFloat(start) / scale, height = CGFloat(longest) / scale
+        print("OKTA_PAINT \(name) top=\(top) height=\(height) at=\(capturedAt) native=\(form.frame)")
+        XCTAssertGreaterThan(height, 90, "The registration surface is missing from the screenshot")
+        XCTAssertEqual(top, form.frame.minY, accuracy: 3, "The top of the form is clipped")
+        XCTAssertEqual(height, form.frame.height, accuracy: 3, "The form is partly hidden")
+    }
+
+    private func point(x: CGFloat, y: CGFloat) -> XCUICoordinate {
+        safari.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
+    private func reveal(_ element: XCUIElement) {
+        for _ in 0..<8 {
+            let panel = usableFrame
+            let upper = panel.minY + 8
+            let lower = panel.maxY - 8
+            let frame = element.frame
+            if element.exists && element.isHittable && frame.minY >= upper && frame.maxY <= lower { return }
+            let down = !element.exists || frame.minY >= upper
+            let high = upper + (lower-upper) * 0.25
+            let low = upper + (lower-upper) * 0.83
+            let x = panel.minX + min(24, panel.width / 5)
+            print("OKTA_SAFARI: scroll inside \(panel) to reach \(frame)")
+            point(x: x, y: down ? low : high).press(forDuration: 0.08, thenDragTo: point(x: x, y: down ? high : low))
+        }
+        XCTFail("Could not reach field in the visible form. \(safari.debugDescription)")
+    }
+}

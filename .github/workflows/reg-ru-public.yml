@@ -1,0 +1,122 @@
+name: Проверить публичный адрес Okta-Desk
+
+on:
+  workflow_dispatch:
+    inputs:
+      check_https:
+        description: Проверить также HTTPS и привязку Android после настройки nginx
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  public-address:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Проверить сайт кофейни и CMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          for host in oktabrew.ru www.oktabrew.ru cms.oktabrew.ru; do
+            result=$(curl -sS -L --max-redirs 2 --proto '=https' --proto-redir '=https' --max-time 15 -o /dev/null -w '%{http_code} %{url_effective}' "https://$host/")
+            echo "$host $result"
+            if [[ "$host" == www.oktabrew.ru && "$result" == '200 https://oktabrew.ru/' ]]; then continue; fi
+            [[ "$result" == "200 https://$host/" ]]
+          done
+
+      - name: Проверить запись desk на обоих DNS-серверах REG.RU
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=desk.oktabrew.ru
+          result=0
+          for ns in ns1.reg.ru ns2.reg.ru; do
+            for type in A AAAA; do
+              echo "$ns $host $type"
+              if ! response=$(dig +time=5 +tries=1 +norecurse +noall +comments +answer "@$ns" "$host" "$type"); then
+                echo "Нет ответа от $ns"
+                result=1
+                continue
+              fi
+              printf '%s\n' "$response"
+              if ! grep -q 'status: NOERROR,' <<< "$response" || ! grep -Eq '^;; flags:.* aa(;| )' <<< "$response"; then
+                result=1
+                continue
+              fi
+              # The agreed deployment has a single IPv4 address and no IPv6 listener.
+              answers=$(awk '!/^;/ && NF {print $4, $5}' <<< "$response")
+              if [[ "$type" == A && "$answers" != "A 80.78.246.138" || "$type" == AAAA && -n "$answers" ]]; then
+                result=1
+              fi
+            done
+          done
+          exit "$result"
+
+      - name: Проверить HTTPS, закрытые данные и привязку Android
+        if: inputs.check_https
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin=https://desk.oktabrew.ru
+          code() {
+            curl -sS --max-time 15 -o "$RUNNER_TEMP/okta-public-response" -w '%{http_code}' "$origin$1"
+          }
+          [[ "$(code /register)" == 200 ]]
+          grep -q 'data-desk-email-only' "$RUNNER_TEMP/okta-public-response"
+          [[ "$(code /api/state)" == 401 ]]
+          [[ "$(code /api/install/android)" == 401 ]]
+          [[ "$(code /.well-known/assetlinks.json)" == 200 ]]
+          jq -e 'any(.[]; (.relation | index("delegate_permission/common.handle_all_urls")) != null
+            and .target.namespace == "android_app" and .target.package_name == "ru.oktabrew.desk"
+            and any(.target.sha256_cert_fingerprints[]; (ascii_downcase | gsub(":";"")) ==
+              "8b811201cca6601855731f08d65c0ef71862368935beeaf41611f2b24446ea91"))' \
+            "$RUNNER_TEMP/okta-public-response" > /dev/null
+          echo "Проверены регистрация, запрет гостевого доступа и подпись приложения для Android."
+
+      - name: Сверить публичный APK с действующим выпуском
+        if: inputs.check_https
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/contents/android/release.json?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/approved.json"
+          sum=$(jq -er 'select(.scan.detections == 0 and .scan.sha256 == .sha256) | .sha256' "$RUNNER_TEMP/approved.json")
+          gh api "repos/$GH_REPO/contents/android/quarantine.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -e --arg sha "$sum" 'index($sha) == null' >/dev/null
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --max-time 25 --proto '=https' -D apk-headers -o public.apk https://desk.oktabrew.ru/download/android/latest.apk
+          grep -qi '^content-type: application/vnd.android.package-archive' apk-headers
+          [[ "$(stat -c %s public.apk)" == "$(jq -er .size approved.json)" ]]
+          printf '%s  public.apk\n' "$sum" | sha256sum --check --status
+          echo 'APK, скачанный без входа, совпал с проверенным файлом выпуска.'
+
+      - name: Открыть регистрацию и страницу Android в Chrome
+        if: inputs.check_https
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin=https://desk.oktabrew.ru
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          openssl s_client -connect desk.oktabrew.ru:443 -servername desk.oktabrew.ru \
+            -verify_return_error -verify_hostname desk.oktabrew.ru </dev/null > "$tmp/chain" 2>"$tmp/verification"
+          openssl x509 -in "$tmp/chain" -noout -issuer -dates -ext subjectAltName
+          page() {
+            timeout 45s google-chrome --headless --user-data-dir="$tmp/browser" --disable-background-networking \
+              --window-size=390,844 --virtual-time-budget=10000 --dump-dom "$origin$1" > "$tmp/dom" 2>"$tmp/chrome"
+          }
+          page /register
+          grep -Fq 'Отправить заявку</button>' "$tmp/dom"
+          page /
+          grep -Fq '>Войти</button>' "$tmp/dom"
+          grep -Fq 'href="/download/android/latest.apk"' "$tmp/dom"
+          grep -Fq 'iPhone и iPad' "$tmp/dom"
+          page '/?install=android'
+          grep -Fq 'Приложение для Android</h1>' "$tmp/dom"
+          grep -Fq 'href="/download/android/latest.apk"' "$tmp/dom"
+          echo 'Chrome отобразил регистрацию, оба варианта установки на входе и загрузку APK без аккаунта.'

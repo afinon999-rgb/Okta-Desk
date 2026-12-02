@@ -1,0 +1,71 @@
+"""Serve only the local test client and compare its form with Safari's actual viewport."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+import sys
+
+
+def serve(directory, report):
+    class Server(ThreadingHTTPServer):
+        # Safari can request the script modules, styles and fonts together on a cold tab.
+        request_queue_size = 64
+
+    class Handler(SimpleHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):
+            if self.path != "/__keyboard_geometry":
+                self.send_error(404)
+                return
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size < 1400:
+                self.send_error(400)
+                return
+            data = json.loads(self.rfile.read(size))
+            with report.open("a") as out:
+                out.write(json.dumps(data) + "\n")
+            self.send_response(204)
+            self.end_headers()
+
+    with Server(("127.0.0.1", 4865), partial(Handler, directory=directory)) as server:
+        server.serve_forever()
+
+
+def verify(report, native_log):
+    captures = [(phase, float(height), int(timestamp)) for phase, height, timestamp in re.findall(
+        r"OKTA_PAINT (email|note|closed) top=[\d.]+ height=([\d.]+) at=(\d+)\b", native_log.read_text())]
+    assert [phase for phase, _, _ in captures] == ["email", "note", "closed"], "Missing or repeated native screenshots"
+    assert captures[0][2] < captures[1][2] < captures[2][2], "Screenshots out of order"
+    rows = [json.loads(line) for line in report.read_text().splitlines()]
+    # In the simulator Date and performance.timeOrigin use the same epoch in milliseconds.
+    sessions = [row["session"] for row in rows if row["session"] + row["at"] <= captures[0][2] and row["height"] > 0]
+    assert sessions, "Missing registration viewport at the email screenshot"
+    session = max(sessions)
+    rows = sorted((row for row in rows if row["session"] == session and row["height"] > 0),
+                  key=lambda row: row["at"])
+    original = rows[0]["height"]
+    for phase, painted_height, captured_at in captures:
+        # The browser reports each change once. A later test can resize this tab after
+        # the keyboard test has ended; its geometry belongs to a different screenshot.
+        row = next(row for row in reversed(rows) if session + row["at"] <= captured_at)
+        print("OKTA_VIEWPORT", phase, captured_at, painted_height, row, flush=True)
+        if phase != "closed":
+            assert row["focus"] == phase, f"Unexpected focus at {phase} screenshot"
+            assert row["height"] < original - 90, f"Keyboard did not open for {phase}"
+        if phase == "note":
+            note_height = row["height"]
+        if phase == "closed":
+            assert session + row["at"] > captures[1][2], "Missing viewport change after note screenshot"
+            assert row["height"] > note_height + 90, "Keyboard did not close"
+        assert abs(row["top"] - row["cssTop"]) <= 2, f"Form top clipped at {phase} screenshot"
+        assert abs(row["height"] - (row["formBottom"] - row["formTop"])) <= 2, f"Form height clipped at {phase} screenshot"
+        assert abs(row["height"] - painted_height) <= 3, f"Paint differs from viewport at {phase} screenshot"
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "serve":
+        serve(sys.argv[2], Path(sys.argv[3]))
+    elif sys.argv[1] == "verify":
+        verify(Path(sys.argv[2]), Path(sys.argv[3]))

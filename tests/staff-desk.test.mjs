@@ -1,0 +1,154 @@
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {database} from '../scripts/local-db.mjs';
+import {localBucket} from '../scripts/local-bucket.mjs';
+import {handleApi} from '../src/server/api.js';
+import {sweepVoiceObjects} from '../src/server/voice-cleanup.js';
+import {dispatchNoteReminders} from '../src/server/personal-notes.js';
+import {registrationDetails,approveFixture} from './registration-fixture.mjs';
+
+const sample=await readFile(new URL('../public/desk-favicon-32.png',import.meta.url));
+const id=()=>crypto.randomUUID();
+async function fixture(t){
+  const folder=await mkdtemp(path.join(tmpdir(),'desk-staff-')),db=database();
+  const env={DB:db,BUCKET:localBucket(folder),TEAM_OWNER_EMAIL:'owner@desk.test'};
+  t.after(async()=>{db.close();await rm(folder,{recursive:true,force:true});});
+  async function request(actor,route,body,extra={},method){
+    const headers=new Headers(extra);
+    if(actor){headers.set('oai-authenticated-user-id',actor);headers.set('oai-authenticated-user-email',actor+'@desk.test');}
+    if(body!==undefined&&!(body instanceof FormData)){headers.set('Content-Type','application/json');body=JSON.stringify(body);}
+    return handleApi(new Request('https://desk.test/api/'+route,{headers,method:method||(body===undefined?'GET':'POST'),body}),env);
+  }
+  async function ok(...args){const r=await request(...args);assert.equal(r.status,200,await r.clone().text());return r.json();}
+  for(const [actor,role,format] of [['owner','barista','brew'],['other','other','brew'],['peer','cook','brew'],['tech','techSpecialist','brew'],['lead','manager','brew'],['fest','barista','fest'],['tech2','techSpecialist','fest'],['pending','other','brew']]){
+    await ok(actor,'format/choose',{...registrationDetails(actor+'@desk.test',format),format,role:role==='other'?'other':'barista'});
+    if(actor!=='pending')await approveFixture(db,actor);
+    await db.prepare('UPDATE members SET role=?,name=? WHERE id=?').bind(role,actor,actor).run();
+  }
+  return {db,env,request,ok};
+}
+function form(ticket,description='На экране пропадает текст',image=sample,mime='image/png'){
+  const data=new FormData();data.set('id',ticket);data.set('description',description);
+  if(image)data.set('file',new Blob([image],{type:mime}),'screen');
+  return data;
+}
+test('both workspaces and all approved staff roles share exactly three poker tables and keep their work privileges',async t=>{
+  const {ok,request}=await fixture(t);
+  const custom='custom:'+id();
+  await ok('owner','role/profile',{id:custom,title:'Стажёр',area:'all',lead:false,permissions:[],participates:false,version:0});
+  await ok('owner','role',{id:'peer',role:custom});
+  for(const actor of ['other','owner','lead','tech','peer','fest','tech2'])assert.equal((await ok(actor,'poker')).tables.length,3);
+  for(const actor of ['other','fest'])await ok(actor,'poker',{requestId:id(),command:'join',table:1});
+  const view=(await ok('tech2','poker?table=1')).table;
+  assert.deepEqual(view.players.map(p=>p.name).sort(),['fest','other']);assert(view.players.every(p=>!p.hole));
+  assert.equal((await ok('other','poker?table=1')).table.players.filter(p=>p.hole).length,1);
+  assert.equal((await request('fest','thread?id=bar')).status,403);
+  assert.equal((await request('other','direct',{person_id:'peer'})).status,403);
+  for(const route of ['poker','support','notebook']){
+    assert.equal((await request(null,route)).status,401);assert.equal((await request('pending',route)).status,403);
+  }
+  assert.equal((await request('newperson','format/choose',{...registrationDetails('newperson@desk.test'),format:'brew',role:'techSpecialist'})).status,400);
+});
+test('a report reaches the owner, checks screenshot bytes, and isolates the author, format and technical review',async t=>{
+  const {db,env,request,ok}=await fixture(t),ticket=id(),where='support/image?id='+ticket;
+  const submitted=await Promise.all([ok('other','support',form(ticket)),ok('other','support',form(ticket))]);
+  assert.equal(submitted.filter(r=>r.created).length,1);assert.equal(submitted[0].seq,submitted[1].seq);
+  const second=id();await ok('fest','support',form(second,'Нет подписи',null));
+  for(const [actor,rows] of [['other',[ticket]],['tech',[ticket]],['tech2',[second]],['fest',[second]],['owner',[second,ticket]],['lead',[]],['peer',[]]]){
+    const {items}=await ok(actor,'support');assert.deepEqual(items.map(r=>r.id),rows);assert(items.every(r=>!('object_key' in r)));
+  }
+  assert.equal((await ok('owner','activity')).open_reports,2);assert(!('open_reports' in await ok('tech','activity')));
+  for(const actor of ['other','owner','tech']){
+    const res=await request(actor,where);assert.equal(res.status,200);assert.match(res.headers.get('Cache-Control'),/no-store/);
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()),sample);assert.equal((await request(actor,where,undefined,{},'HEAD')).status,200);
+  }
+  for(const actor of ['tech2','peer','lead'])assert.equal((await request(actor,where)).status,404);
+  assert.equal((await request(null,where)).status,401);assert.equal((await request('pending',where)).status,403);
+  assert.equal((await request('other','support',form(ticket,'Другое описание',null))).status,409);
+  assert.equal((await request('other','support',form(id(),'Ошибка',Buffer.from('plain text')))).status,415);
+  assert.equal((await request('other','support',form(id(),'Ошибка',sample,'image/gif'))).status,415);
+  const review={id:ticket,version:1,status:'in_progress',response:'Проверяем на iPad'};
+  for(const actor of ['other','lead','peer'])assert.equal((await request(actor,'support/update',review)).status,403);
+  assert.equal((await request('tech2','support/update',review)).status,404);
+  assert.deepEqual(await ok('tech','support/update',review),await ok('tech','support/update',review));
+  assert.equal((await request('owner','support/update',{...review,response:'Иной ответ'})).status,409);
+  assert.equal((await ok('other','support')).items[0].response,review.response);
+  assert.equal((await ok('owner','activity')).open_reports,1);
+  await ok('owner','support/update',{...review,id:second,status:'resolved'});
+  const key=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key');
+  await env.BUCKET.put(key,Buffer.from('different'));assert.notEqual((await request('other',where)).status,200);
+});
+test('technical API token can read screenshots and respond only to its assigned queue and can be revoked',async t=>{
+  const {ok,request,db}=await fixture(t),ticket=id(),grantId=id();
+  await ok('other','support',form(ticket));await ok('fest','support',form(id(),'Второй формат',null));
+  const grant={id:grantId,name:'Разбор ошибок',channel:'api',scopes:['support.read','support.manage'],days:7,account:'tech'};
+  assert.equal((await request('owner','grants/request',{...grant,account:'other'})).status,403);
+  assert.equal((await request('owner','grants/request',{...grant,scopes:['support.read','chat.read']})).status,400);
+  await ok('owner','grants/request',grant);
+  const raw='okb_'+createHash('sha256').update(id()).digest('hex'),headers={'X-Okta-Token':raw};
+  await ok('owner','grants/claim',{id:grantId,digest:createHash('sha256').update(raw).digest('hex')});
+  const run=(tool,args={})=>request(null,'assistant/run',{tool,arguments:args},headers);
+  assert.deepEqual((await ok(null,'assistant/run',undefined,headers)).tools.map(x=>x.name).sort(),['support_reports','support_screenshot','support_update']);
+  let response=await run('support_reports');assert.equal(response.status,200);assert.deepEqual((await response.json()).items.map(i=>i.id),[ticket]);
+  response=await run('support_screenshot',{id:ticket});assert.equal(response.status,200);assert.equal((await response.json()).image.data,sample.toString('base64'));
+  response=await run('support_update',{id:ticket,version:1,status:'resolved',response:'Исправление проверено'});assert.equal(response.status,200);
+  for(const tool of ['coffeehouses','chat_messages','read_image','create_reminder'])assert.equal((await run(tool)).status,403);
+  assert.equal((await request(null,'poker',undefined,headers)).status,403);
+  assert.equal((await request(null,'notebook',undefined,headers)).status,403);
+  await db.prepare("UPDATE members SET role='cook' WHERE id='tech'").run();assert.equal((await run('support_reports')).status,403);
+  await db.prepare("UPDATE members SET role='techSpecialist' WHERE id='tech'").run();
+  await ok('owner','grants/revoke',{id:grantId});assert.equal((await run('support_reports')).status,401);
+});
+test('leadership notes are personal across reads, changes, completion and timed reminders',async t=>{
+  const {db,env,ok,request}=await fixture(t),note=id(),origin='https://desk.test';
+  const due=Math.ceil(Date.now()/60000)*60000+60000,save={action:'save',id:note,version:0,body:'Заказать зерно',due_at:due};
+  for(const actor of ['other','peer','tech','fest']){
+    assert.equal((await request(actor,'notebook')).status,403);assert.equal((await request(actor,'notebook',save)).status,403);
+  }
+  assert.deepEqual(await ok('lead','notebook',save),await ok('lead','notebook',save));
+  assert.equal((await ok('lead','notebook')).items[0].body,save.body);assert.deepEqual((await ok('owner','notebook')).items,[]);
+  assert.equal((await request('owner','notebook',{...save,version:1,body:'Чужая запись'})).status,404);
+  await ok('owner','notebook',{action:'delete',id:note,version:1});assert.equal((await ok('lead','notebook')).items.length,1);
+  await ok('lead','notebook',{...save,version:1,due_at:due+60000});
+  assert.equal((await request('lead','notebook',{...save,version:1,body:'Устарело'})).status,409);
+  const next=()=>db.prepare('SELECT next_push FROM personal_notes WHERE id=?').bind(note).first('next_push');
+  await dispatchNoteReminders(env,origin,due);assert.equal(await next(),due+60000);
+  await Promise.all([dispatchNoteReminders(env,origin,due+60000),dispatchNoteReminders(env,origin,due+60000)]);
+  assert.equal(await next(),null);
+  await db.prepare('UPDATE personal_notes SET due_at=? WHERE id=?').bind(due-180000,note).run();
+  assert.equal((await ok('lead','activity')).due_notes,1);assert.equal((await ok('owner','activity')).due_notes,0);
+  await ok('lead','notebook',{id:note,version:2,action:'done',done:true});assert.equal((await ok('lead','activity')).due_notes,0);
+  assert.equal((await ok('lead','notebook?done=1')).items[0].id,note);
+  await ok('lead','notebook',{action:'done',id:note,version:3,done:false});
+  await ok('lead','notebook',{action:'delete',id:note,version:4});assert.deepEqual((await ok('lead','notebook')).items,[]);
+});
+
+test('the reviewed REG.RU migration preserves staff and rollback data across retries',()=>{
+  execFileSync('python3',[fileURLToPath(new URL('./staff_desk_schema.py',import.meta.url))]);
+});
+
+test('the one-time REG.RU admin command runs only against the staged, verified 0032 receipt', {skip:process.platform!=='linux'}, ()=>{
+  execFileSync('python3',[fileURLToPath(new URL('./staff_migration_command.py',import.meta.url))]);
+});
+
+test('screenshots are collected after a revoked upload even if the first cleanup fails',async t=>{
+  const {db,env,request}=await fixture(t),store=env.BUCKET,put=store.put,remove=store.delete;
+  env.BUCKET=undefined;assert.equal((await request('other','support',form(id()))).status,503);env.BUCKET=store;
+  let uploaded;
+  store.put=async(key,...args)=>{
+    const object=await put(key,...args);uploaded=key;
+    await db.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='other'").run();
+    return object;
+  };
+  store.delete=async()=>{throw Error('Temporary outage');};
+  assert.equal((await request('other','support',form(id()))).status,403);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM support_reports').first('n'),0);
+  assert.equal(await db.prepare('SELECT collect_after FROM voice_object_cleanup WHERE object_key=?').bind(uploaded).first('collect_after'),0);
+  store.delete=remove;await sweepVoiceObjects(env);assert.equal(await store.head(uploaded),null);
+});

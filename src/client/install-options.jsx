@@ -1,0 +1,78 @@
+import React,{useEffect,useState} from 'react';
+import {ChevronDown,Download,RefreshCw,Smartphone} from 'lucide-react';
+import release from '../../android/release.json';
+import appleRelease from '../../ios/release.json';
+import {latestAndroidPath} from '../mobile-install.js';
+import quarantine from '../../android/quarantine.json';
+import {webViewCode,trustedTabCode} from './android-client.js';
+import {AppleInstallGuide,fromHomeScreen,onAppleMobile} from './apple-install.jsx';
+
+function AndroidHold(){
+  return <div className="android-release"><strong>Установка и обновление для Android приостановлены</strong>
+    <p className="install-migration">Проверяем установочный файл. Пока идёт проверка, вы можете пользоваться Okta-Desk в браузере.</p></div>;
+}
+
+function AndroidDownload({direct=false}){
+  const href=latestAndroidPath;
+  return <div className="android-release">
+    {direct?<a className="button primary" href={href} download><Download size={18}/>Скачать APK · {release.versionName}</a>:
+      <a className="menu-choice" href={href} download><span className="icon-tile all"><Download size={21}/></span>
+        <span><strong>Скачать для Android</strong><small>Okta-Desk {release.versionName}</small></span></a>}
+    {(direct||/Android/i.test(navigator.userAgent))&&<p className="install-migration">Откройте скачанный файл и подтвердите установку. Если Okta-Desk уже установлен, Android предложит обновить его.</p>}
+    <details><summary>Проверка установочного файла</summary>
+      <p>{release.scan.date.split('-').reverse().join('.')} · {release.scan.engine}, база {release.scan.daily}. Сканер не обнаружил известных ему угроз в этом файле.</p>
+      <p>Контрольная сумма файла (SHA-256)</p><code>{release.sha256}</code>
+    </details></div>;
+}
+
+export function PublicInstallOptions(){
+  const installed=onAppleMobile()&&fromHomeScreen();
+  const androidHref=webViewCode()?'/?install=android':latestAndroidPath;
+  return <section className="email-install" aria-labelledby="install-heading">
+    <h2 id="install-heading">Установить приложение</h2>
+    {quarantine.includes(release.sha256)?<p className="email-intro">APK временно снят с загрузки на время проверки.</p>:
+      <a className="install-choice" href={androidHref} download={androidHref===latestAndroidPath}>
+        <Download size={18} aria-hidden="true"/><strong>Android</strong><small>Скачать APK · {release.versionName}</small></a>}
+    {appleRelease.url?<a className="install-choice" href={appleRelease.url}><Smartphone size={18} aria-hidden="true"/><strong>iPhone и iPad</strong>
+      <small>{appleRelease.url.startsWith('https://testflight.apple.com/')?'TestFlight':'App Store'}</small></a>:
+      installed?<p className="install-choice"><Smartphone size={18} aria-hidden="true"/><strong>iPhone и iPad</strong><small>Установлено</small></p>:
+      <AppleInstallGuide summary={<span className="install-choice"><Smartphone size={18} aria-hidden="true"/><strong>iPhone и iPad</strong>
+        <small>На экран «Домой» <ChevronDown size={14} aria-hidden="true"/></small></span>}/>}
+  </section>;
+}
+
+export function AndroidDownloadPage(){
+  useEffect(()=>{document.title='Приложение для Android · Okta-Desk';},[]);
+  return <main className="format-welcome android-download-page"><section className="format-sheet">
+    <span className="login-brand">Okta-Desk</span><h1>Приложение для Android</h1>
+    {quarantine.includes(release.sha256)?<AndroidHold/>:<AndroidDownload direct/>}
+    <a className="text-button" href="/">В рабочее пространство</a>
+  </section></main>;
+}
+
+export function InstallOptions(){
+  const embedded=webViewCode(),installedCode=embedded||trustedTabCode();
+  if(onAppleMobile()){
+    if(appleRelease.url)return <a className="menu-choice" href={appleRelease.url}><Smartphone size={21}/>Установить для iPhone и iPad</a>;
+    if(!fromHomeScreen())return <AppleInstallGuide/>;
+    return <details className="ios-install"><summary>Обновления Okta-Desk</summary>
+      <p>При новом запуске загружается свежая версия. Если вы уже работаете в приложении, при появлении обновления можно выбрать «Обновить» или «Позже».</p></details>;
+  }
+  if(quarantine.includes(release.sha256))return <AndroidHold/>;
+  if(installedCode>=4){
+    const available=release.versionCode>installedCode;
+    return <div className="android-release"><a className="menu-choice" href={embedded?'/android/check-update':'/?install=android'}>
+      <span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>{available?'Обновить приложение':'Версия для Android'}</strong>
+      <small>{available?'Доступна версия '+release.versionName:embedded?'Проверить обновления':'Установлена версия '+release.versionName}</small></span></a></div>;
+  }
+  return <AndroidDownload/>;
+}
+
+export function AndroidPackageUpdate(){
+  const installed=trustedTabCode(),key='okta-android-update-later/'+release.versionCode;
+  const [later,setLater]=useState(()=>{try{return Number(localStorage.getItem(key))>Date.now();}catch{return false;}});
+  if(!installed||installed>=release.versionCode||later||quarantine.includes(release.sha256))return null;
+  return <aside className="chat-push-offer" aria-label="Обновление для Android"><RefreshCw size={17} aria-hidden="true"/>
+    <span>Новая версия для Android · {release.versionName}</span><a className="chat-push-allow" href="/?install=android">Обновить</a>
+    <button type="button" onClick={()=>{setLater(true);try{localStorage.setItem(key,String(Date.now()+86400000));}catch{}}}>Позже</button></aside>;
+}

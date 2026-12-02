@@ -1,0 +1,99 @@
+name: Проверить клавиатуру Safari
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Стандартный исполнитель macOS для симуляторов Safari
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - macos-15-intel
+concurrency:
+  group: ios-safari-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  safari:
+    runs-on: ${{ inputs.runner == 'macos-15-intel' && 'macos-15-intel' || 'macos-15' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Подготовить веб-интерфейс для локальной проверки
+        run: |
+          set -eu
+          npm ci --ignore-scripts
+          node --input-type=module -e "import {buildClient} from './scripts/build-client.mjs'; await buildClient(process.cwd(), process.env.RUNNER_TEMP+'/ios-frontend')"
+          mkdir "$RUNNER_TEMP/ios-frontend/register"
+          cp "$RUNNER_TEMP/ios-frontend/index.html" "$RUNNER_TEMP/ios-frontend/register/index.html"
+          cp scripts/ios/viewport-probe.js "$RUNNER_TEMP/ios-frontend/viewport-probe.js"
+          python3 - "$RUNNER_TEMP/ios-frontend/register/index.html" <<'PY'
+          from pathlib import Path
+          import sys
+          page = Path(sys.argv[1])
+          page.write_text(page.read_text().replace('</body>', '<script type="module" src="/viewport-probe.js"></script></body>'))
+          PY
+          cp scripts/ios/chat-route-probe.js "$RUNNER_TEMP/ios-frontend/chat-route-probe.js"
+          python3 - "$RUNNER_TEMP/ios-frontend/index.html" <<'PY'
+          from pathlib import Path
+          import sys
+          page = Path(sys.argv[1])
+          page.write_text(page.read_text().replace('</body>', '<script type="module" src="/chat-route-probe.js"></script></body>'))
+          PY
+          cat "$RUNNER_TEMP/ios-frontend/desk-version.json"
+      - name: Подобрать установленный симулятор для схемы Xcode
+        env:
+          DEVICE_FAMILY: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          if ! ruby -rxcodeproj -e 'exit'; then
+            gem install --no-document --user-install xcodeproj --version 1.27.0
+          fi
+          ruby scripts/ios/make-project.rb "$RUNNER_TEMP/keyboard-test"
+          python3 scripts/ios/select-simulator.py "$RUNNER_TEMP/keyboard-test/Keyboard.xcodeproj" "$DEVICE_FAMILY" >> "$GITHUB_ENV"
+      - name: Ввести текст с экранной клавиатурой Apple
+        run: |
+          set -euo pipefail
+          udid=$OKTA_IOS_SIMULATOR_UDID
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          defaults write com.apple.iphonesimulator DevicePreferences -dict-add "$udid" '<dict><key>ConnectHardwareKeyboard</key><false/></dict>'
+          python3 scripts/ios/viewport-server.py serve "$RUNNER_TEMP/ios-frontend" "$RUNNER_TEMP/geometry.jsonl" > "$RUNNER_TEMP/ios-http.log" 2>&1 &
+          server=$!
+          node scripts/ios/chat-fixture.mjs > "$RUNNER_TEMP/ios-chat.log" 2>&1 &
+          chat=$!
+          trap 'kill "$server" "$chat" || true; tail -5 "$RUNNER_TEMP/geometry.jsonl" || true; tail -12 "$RUNNER_TEMP/ios-http.log"; tail -6 "$RUNNER_TEMP/ios-chat.log"' EXIT
+          xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/keyboard-boot.log"
+          for attempt in {1..45}; do
+            if curl -fsS http://127.0.0.1:4866/open-chat -o /dev/null; then break; fi
+            kill -0 "$chat" || { cat "$RUNNER_TEMP/ios-chat.log"; exit 1; }
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4866/open-chat -o /dev/null
+          curl -fsS http://127.0.0.1:4865/register/ -o /dev/null
+          # A running simulator can still be launching WebKit. Wait for the actual form
+          # to report its first paint before starting the keyboard and navigation scenarios.
+          xcrun simctl openurl "$udid" http://127.0.0.1:4865/register/
+          for attempt in {1..30}; do
+            test ! -s "$RUNNER_TEMP/geometry.jsonl" || break
+            kill -0 "$server" || exit 1
+            sleep 2
+          done
+          # A new Safari profile can require its introduction to be dismissed by XCTest.
+          if test ! -s "$RUNNER_TEMP/geometry.jsonl"; then echo 'Waiting for first Safari form inside XCTest'; fi
+          xcode_status=0
+          xcodebuild -project "$RUNNER_TEMP/keyboard-test/Keyboard.xcodeproj" -scheme Keyboard \
+            -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
+            -derivedDataPath "$RUNNER_TEMP/keyboard-derived" -resultBundlePath "$RUNNER_TEMP/keyboard.xcresult" test \
+            | tee "$RUNNER_TEMP/keyboard-xcode.log" || xcode_status=$?
+          python3 scripts/ios/viewport-server.py verify "$RUNNER_TEMP/geometry.jsonl" "$RUNNER_TEMP/keyboard-xcode.log"
+          exit "$xcode_status"

@@ -1,0 +1,370 @@
+import {homeNotes,homeTasks} from './overview-personal.js';
+import {expenseAccessStatement} from './expenses.js';
+import {profileWorkplaces} from '../internal-workplaces.js';
+import {orderedTopics,saveTopicOrder,topicOrdersStatement} from './topic-order.js';
+import {locationRows,saveWorkplace} from './workspaces.js';
+import {applicationSummaryStatement} from './staff-approval.js';
+import {removedIdentity} from './accounts.js';
+import {currentSession,hasLocalSessionCookie,localSessionDigest,normalizeEmail,sessionJoins} from './local-auth.js';
+import {checkedMaterial} from './inspected-files.js';
+import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
+import {canDo,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile} from '../roles.js';
+import {findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
+import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
+import { chatRegions } from '../collections.js';
+import { topicEmoji, validTopicEmoji } from '../topics.js';
+
+import {ApiError,check,list,changes,str,pick,token} from './common.js';
+import {announcementRoom} from '../broadcast.js';
+import {roomMessageView,checkNewsWriter} from './news-access.js';
+import {blockedBulletinWrite} from './security-alerts.js';
+import {materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
+import {saveChatMessage} from './mentions.js';
+import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember} from './conversations.js';
+function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
+async function memberFor(req,env,withSeedStatus=false){
+  // A selected local session never falls back to an ambient Sites login, even after revocation.
+  const local=hasLocalSessionCookie(req),expected=req.headers.get('X-Okta-Account');
+  const nativeId=req.headers.get('oai-authenticated-user-id'),nativeEmail=req.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
+  const digest=local?await localSessionDigest(req):null;
+  const signIn='Войдите в аккаунт, которому открыт доступ к Okta-Desk.';
+  const changed='Аккаунт изменился. Обновите приложение.';
+  check(local?digest:nativeId&&nativeEmail&&!nativeId.startsWith('removed:'),signIn,401);
+  if(!local)check(!expected||expected===nativeId,changed,409);
+  const source=local?sessionJoins:'FROM members LEFT JOIN local_accounts a ON a.member_id=members.id';
+  const member=env.DB.prepare(`SELECT members.id,members.name,members.role,members.joined_at,members.home_format,members.active_format,
+    members.dual_access,members.role_confirmed,reg.workplace,reg.workplace_name,reg.extra_workplaces,reg.mailbox_code,reg.reclaim_at,a.email login_email,
+    a.member_id IS NOT NULL email_login_enabled,reg.approval_status AS staff_approval,reg.contacted_at IS NOT NULL AS staff_contacted,
+    EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) AS owner_marker,
+    CASE WHEN rp.id IS NOT NULL THEN json_object('id',rp.id,'title',rp.title,'area',rp.area,'lead',rp.lead,
+      'permissions',rp.permissions,'version',rp.version) END role_record
+    ${withSeedStatus?",(SELECT COUNT(*)=2 FROM settings WHERE id IN ('workspaces-v1','brew-news-v1')) AS workspace_seeded":''}
+    ${source} LEFT JOIN staff_registration reg ON reg.member_id=members.id LEFT JOIN role_profiles rp ON rp.id=members.role
+    WHERE ${local?currentSession:'members.id=?'}`).bind(...(local?[digest,Date.now()]:[nativeId]));
+  let person=await member.first();
+  if(local)check(person&&!person.id.startsWith('removed:'),signIn,401);
+  const id=local?person.id:nativeId,email=local?person.login_email?.trim().toLowerCase():nativeEmail;
+  check(email,signIn,401);
+  check(!expected||expected===id,changed,409);
+  const ownerEmail=!!env.TEAM_OWNER_EMAIL&&email===env.TEAM_OWNER_EMAIL.trim().toLowerCase();
+  const owner=ownerEmail&&(!local||Boolean(person?.owner_marker));
+  if(!person){
+    let name=req.headers.get('oai-authenticated-user-full-name')??'';
+    if(req.headers.get('oai-authenticated-user-full-name-encoding')==='percent-encoded-utf-8'){try{name=decodeURIComponent(name);}catch{name='';}}
+    name=(name.trim()||email.split('@')[0]).slice(0,80);
+    await env.DB.prepare(`INSERT OR IGNORE INTO members(id,name,role,joined_at)
+      SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM account_removals WHERE identity_digest=?)`)
+      .bind(id,name,owner?'manager':'member',Date.now(),await removedIdentity(id)).run();
+    person=await member.first();
+    check(person,'Аккаунт удалён.',401);
+  }
+  const restoreManager=owner&&person.role!=='manager';
+  if(restoreManager){await env.DB.prepare("UPDATE members SET role='manager' WHERE id=?").bind(id).run();person.role='manager';}
+  if(owner&&!person.owner_marker)await env.DB.prepare("INSERT OR IGNORE INTO settings(id) VALUES(?)").bind('owner/'+id).run();
+  const needsRole=!owner&&person.role==='member'&&!person.role_confirmed;
+  const needsRegistration=!person.staff_approval||!person.home_format||needsRole;
+  if(owner&&!needsRegistration&&person.staff_approval!=='approved'){
+    await env.DB.prepare("UPDATE staff_registration SET approval_status='approved' WHERE member_id=?").bind(id).run();
+    person.staff_approval='approved';
+  }
+  const {mailbox_code:mailboxCode,reclaim_at:reclaimAt,owner_marker,login_email,role_record,...memberFields}=person;
+  const access=!needsRegistration&&person.staff_approval==='approved';
+  const defaultProfile=Object.hasOwn(defaultRoles,person.role)?defaultRoles[person.role]:null;
+  const assigned=(!access&&defaultProfile)||(restoreManager?await findRole(env.DB,'manager'):
+    role_record?unpackRole(JSON.parse(role_record)):defaultProfile)||defaultRoles.member;
+  // The authoritative owner keeps the stored role's revision for guarded writes.
+  const profile=owner?{...assigned,title:ownerTitle,lead:true,area:'all',participates:true,permissions:Object.keys(roleFunctions)}:assigned;
+  const inbox=normalizeEmail(env.TEAM_VERIFICATION_INBOX);
+  const pendingLocal=local&&!access&&Boolean(mailboxCode);
+  const pendingInfo=pendingLocal?{mailbox_code:mailboxCode,can_reapply:Boolean(reclaimAt)}:{};
+  if(pendingLocal&&inbox&&inbox!==normalizeEmail(env.TEAM_OWNER_EMAIL))pendingInfo.mailbox_contact=inbox;
+  return {...profileWorkplaces(memberFields),...(owner?{dual_access:1}:{}),...pendingInfo,auth_method:local?'email':'sites',email_login_enabled:Boolean(person.email_login_enabled),
+    staff_contacted:Boolean(person.staff_contacted),is_owner:owner,...(access?{profile}:{role_label:profile.title}),needs_role:needsRole,needs_registration:needsRegistration,staff_access:access,
+    ...((needsRegistration||pendingLocal||owner)?{account_email:email}:{})};
+}
+const memberInWorkspace="(home_format=? OR dual_access=1 OR EXISTS(SELECT 1 FROM settings s WHERE s.id='owner/'||members.id))";
+function scheduleSheetUrl(value){
+  if(typeof value!=='string'||!value)return;
+  let url;
+  try{url=new URL(value);}catch{return;}
+  if(url.origin!=='https://docs.google.com'||url.username||url.password)return;
+  const sheetPath=/^\/spreadsheets\/d\/(?:[A-Za-z0-9_-]+\/(?:edit|view|preview|pubhtml)|e\/[A-Za-z0-9_-]+\/pubhtml)$/;
+  if(sheetPath.test(url.pathname))return url.href;
+}
+async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,includePins=true,alarmDay=null,materialCardsOnly=false,overview=false){
+  const db=env.DB,fmt=viewer.active_format;
+  if(fmt!=='brew'||!viewer.staff_access){
+    const summary=viewer.is_owner&&viewer.staff_access?await applicationSummaryStatement(db,viewer.id).first():null;
+    const notes=overview&&homeNotes(db,viewer);
+    const expense_access=Boolean(viewer.staff_access && viewer.role!=='assistant' && (viewer.is_owner || await expenseAccessStatement(db,viewer).first('allowed')));
+    return {viewer:{...viewer,expense_access},day,region,...(notes?{home_notes:await list(notes)}:{}),topics:[],materials:[],tasks:[],members:[],completions:[],...(alarmDay?{alarm_completions:[]}:{}),...summary};
+  }
+  if(branch!==null)check(typeof branch==='string'&&branch.length>0&&branch.length<=80,'Сначала выберите точку.');
+  const taskScope=scoped?'(branch=? OR id=?)':'(? IS NULL OR branch=?)';
+  const taskArgs=scoped?[branch,focus]:[branch,branch];
+  // Batch the workspace reads into a single D1 round trip and read a consistent snapshot.
+  const queries={
+    topics:db.prepare(`SELECT t.*,${lastBodySql(materialCardsOnly)} last_body,last.created_at last_at,
+      (SELECT COUNT(*) FROM messages WHERE topic_id=t.id AND (t.region<>'both' OR region IN ('both',?)) AND author<>?
+        AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
+        AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0)) unread
+      FROM topics t
+      LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
+      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
+      LEFT JOIN reads legacy_read ON legacy_read.topic_id=t.id AND legacy_read.member_id=?
+      LEFT JOIN messages last ON last.seq=(
+        SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 1)
+      LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.workspace=? AND t.kind='topic' AND t.region IN ('both',?)
+      ORDER BY t.rowid`)
+      .bind(region,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
+    materials:db.prepare('SELECT '+(materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
+    members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${viewer.is_owner?',r.workplace,r.workplace_name,r.extra_workplaces':''},
+      EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner
+      FROM members JOIN staff_registration r ON r.member_id=members.id AND r.approval_status='approved'
+      WHERE role<>'assistant' AND home_format IS NOT NULL AND (?=1 OR ${memberInWorkspace}) ORDER BY name COLLATE NOCASE`).bind(viewer.is_owner?1:0,fmt),
+    rooms:privateRoomsStatement(db,viewer,materialCardsOnly),
+    orders:topicOrdersStatement(db,fmt,region,isLeader(viewer)),
+    news:newsStatement(db,fmt,null,3),
+    roles:roleRows(db),
+    locations:locationRows(db,fmt)
+  };
+  // With scoped tasks and no selected venue or focused task, both lists are empty.
+  if(!scoped||branch!==null||focus){
+    queries.tasks=db.prepare('SELECT tasks.*,EXISTS(SELECT 1 FROM completions history WHERE history.task_id=tasks.id) AS has_completions FROM tasks WHERE workspace=? AND '+taskScope+' ORDER BY time,title').bind(fmt,...taskArgs);
+    queries.done=db.prepare(`SELECT c.task_id,c.day,c.member_id,c.done_at,m.name FROM completions c JOIN members m ON m.id=c.member_id
+      JOIN tasks t ON t.id=c.task_id WHERE c.day ${alarmDay?'IN (?,?)':'=?'} AND t.workspace=? AND `+
+      (scoped?'(t.branch=? OR t.id=?)':'(? IS NULL OR t.branch=?)')).bind(day,...(alarmDay?[alarmDay]:[]),fmt,...taskArgs);
+  }
+  if(!viewer.is_owner && viewer.role!=='assistant')queries.expense_access=expenseAccessStatement(db,viewer);
+  if(overview){
+    queries.home_tasks=homeTasks(db,viewer,day);
+    const notes=homeNotes(db,viewer);
+    if(notes)queries.home_notes=notes;
+  }
+  if(includePins)queries.pins=pinnedTopicsStatement(db,fmt);
+  if(viewer.is_owner){
+    queries.letters=db.prepare("SELECT COUNT(*) waiting FROM owner_letters l WHERE (SELECT side FROM owner_letter_messages WHERE letter_id=l.id ORDER BY seq DESC LIMIT 1)='employee'");
+    queries.applications=applicationSummaryStatement(db,viewer.id);
+  }
+  const records=await db.batch(Object.values(queries));
+  const rows=Object.fromEntries(Object.keys(queries).map((key,i)=>[key,records[i].results]));
+  if(branch!==null)check(rows.locations.some(l=>l.id===branch),'Выберите действующую точку.');
+  const catalog=catalogFromRows(rows.roles),visible=(rows.tasks||[]).filter(t=>inScope(t,viewer)),visibleIds=new Set(visible.map(t=>t.id));
+  const directory=viewer.is_owner?catalog:Object.fromEntries(Object.values(catalog).map(({id,title,area,lead})=>[id,{id,title,area,lead}]));
+  const completions=[],alarmCompletions=[];
+  for(const {day:completedDay,...done} of rows.done||[]){
+    if(!visibleIds.has(done.task_id))continue;
+    if(completedDay===day)completions.push(done);
+    if(completedDay===alarmDay)alarmCompletions.push(done);
+  }
+  const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
+  const topics=orderedTopics(rows.topics,orders.topic);
+  const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
+  const rooms=leadership.concat(rows.rooms.filter(room=>room.kind==='direct'));
+  const sheet=scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
+  return {viewer:{...viewer,expense_access:Boolean(viewer.is_owner||rows.expense_access?.[0].allowed),locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
+    ...(viewer.is_owner?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{}),...(scoped?{task_branch:branch}:{}),
+    ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
+    ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
+    topics:topics.map(t=>({...t,emoji:topicEmoji(t)})),materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,
+    members:rows.members.map(m=>{const r=catalog[m.role]||defaultRoles.member;return {...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:r.title,dual_access:m.is_owner?1:m.dual_access,role_area:m.is_owner?'all':r.area,is_lead:Boolean(m.is_owner||r.lead)};}),
+    completions,...(alarmDay?{alarm_completions:alarmCompletions}:{})};
+}
+async function requireRow(db,table,id,workspace,msg='Запись недоступна.'){
+  const match=table==='members'?memberInWorkspace+" AND EXISTS(SELECT 1 FROM staff_registration r WHERE r.member_id=members.id AND r.approval_status='approved')":'workspace=?';
+  const obj=await db.prepare('SELECT * FROM '+table+' WHERE id=? AND '+match).bind(str(id,120),workspace).first();
+  check(obj,msg,404);return obj;
+}
+const requireTopic=accessibleTopic;
+export async function requireVenue(db,workspace,id){
+  check(typeof id==='string'&&id.length>0&&id.length<=80,'Сначала выберите точку.');
+  const venue=await db.prepare('SELECT id FROM venues WHERE workspace=? AND id=?').bind(workspace,id).first();
+  check(venue,'Выберите действующую точку.',400);return venue.id;
+}
+async function makeFile(file){
+  check(file&&typeof file.data==='string'&&file.data.length<=1840000,'Максимальный размер файла — 1,3 МБ.');
+  const name=str(file.name,160);
+  check(['application/pdf','image/jpeg','image/png','image/webp'].includes(file.type),'Поддерживаются PDF, JPEG, PNG и WebP.');
+  let bytes;
+  try{bytes=Uint8Array.from(atob(file.data),c=>c.charCodeAt(0));}catch{throw new ApiError(400,'Файл повреждён.');}
+  check(bytes.length>3&&bytes.length<=1350000,'Максимальный размер файла — 1,3 МБ.');
+  await checkedMaterial(name,file.type,bytes);
+  return {name,type:file.type,bytes:bytes.buffer};
+}
+async function saveMaterial(db,v,b){
+  const area=pick(b.area,areas),kind=pick(b.kind,kinds);requireMaterialWriter(v,area);
+  const id=b.edit?str(b.id,90):token(b.id);
+  const old=b.edit?await requireRow(db,'materials',id,v.active_format):null;
+  if(old)requireMaterialWriter(v,old.area);
+  check(kind!=='recipe' && old?.kind!=='recipe','Загрузка техкарт в приложение закрыта.',410);
+  const title=str(b.title,100),summary=str(b.summary,360,false),ingredients=str(b.ingredients,6500,false),steps=str(b.steps,14000,false),portion=str(b.yield_text,110,false);
+  const file=b.file?await makeFile(b.file):null, remove=b.removeFile===true;
+  check(steps||ingredients||file||old?.file_name&&!remove,'Добавьте текст или прикрепите файл.');
+  if(old?.file_name&&!file&&!remove){
+    const retained=await db.prepare('SELECT contents FROM files WHERE material_id=?').bind(old.id).first('contents');
+    check(retained,'Вложение нужно заменить или удалить.',415);
+    await checkedMaterial(old.file_name,old.file_type,retained);
+  }
+  const fName=file?.name??(remove?null:old?.file_name??null), fType=file?.type??(remove?null:old?.file_type??null);
+  const now=Date.now(), version=old?Number(b.version)+1:1;
+  if(old)check(Number.isInteger(b.version)&&b.version===old.version,'Материал изменился. Откройте актуальную версию.',409);
+  const binds=[title,area,kind,null,summary,ingredients,steps,portion,fName,fType,now,v.id];
+  const writer=materialWriterArgs(v);
+  const statements=[old?
+    db.prepare('UPDATE materials SET title=?,area=?,kind=?,recipe_region=?,summary=?,ingredients=?,steps=?,yield_text=?,file_name=?,file_type=?,updated_at=?,editor=?,sample=0,version=version+1 WHERE id=? AND workspace=? AND version=? AND '+materialWriterWhere).bind(...binds,id,v.active_format,b.version,...writer):
+    db.prepare('INSERT OR IGNORE INTO materials(title,area,kind,recipe_region,summary,ingredients,steps,yield_text,file_name,file_type,updated_at,editor,id,workspace,version,sample) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0 WHERE '+materialWriterWhere).bind(...binds,id,v.active_format,...writer)
+  ];
+  // changes() refers to the preceding write inside the atomic D1 batch.
+  if(file) statements.push(db.prepare('INSERT OR REPLACE INTO files(material_id,contents) SELECT ?,? WHERE changes()=1').bind(id,file.bytes));
+  else if(remove) statements.push(db.prepare('DELETE FROM files WHERE material_id=? AND changes()=1').bind(id));
+  const res=await db.batch(statements);
+  if(!changes(res[0])){
+    await recheckMaterialWriter(db,v);
+    if(old)throw new ApiError(409,'Материал изменился. Откройте актуальную версию.');
+    const stored=await requireRow(db,'materials',id,v.active_format);
+    check(stored.version===1&&stored.editor===v.id&&stored.title===title&&stored.area===area&&stored.kind===kind&&stored.recipe_region===null&&
+      stored.summary===summary&&stored.ingredients===ingredients&&stored.steps===steps&&stored.yield_text===portion&&stored.file_name===fName&&stored.file_type===fType,
+      'Материал с этим номером уже существует.',409);
+    if(file)check(await db.prepare('SELECT 1 FROM files WHERE material_id=? AND contents=?').bind(id,file.bytes).first(),'У сохранённого материала другое вложение.',409);
+  }
+  return {id,version};
+}
+async function saveTask(db,v,b){
+  const area=pick(b.area,areas);canEdit(v,'tasks.manage',area);
+  const old=b.edit?await requireRow(db,'tasks',b.id,v.active_format):null;if(old)canEdit(v,'tasks.manage',old.area);
+  const branch=await requireVenue(db,v.active_format,b.branch??old?.branch);
+  const audience=b.person_id||b.audience==='everyone'?'everyone':str(b.audience,90);
+  const catalog=await roleCatalog(db);
+  if(audience!=='everyone')check(Object.hasOwn(catalog,audience),'Выберите роль сотрудника.');
+  if(b.person_id){
+    const person=await requireRow(db,'members',b.person_id,v.active_format,'Сотрудник не найден.');
+    check(canDo(v,'tasks.manage',catalog[person.role]?.area||'all'),'Можно назначать только сотрудникам своего направления.',403);
+  }else if(audience!=='everyone')check(canDo(v,'tasks.manage',catalog[audience].area),'Выберите роль своего направления.',403);
+  if(b.material_id)await requireRow(db,'materials',b.material_id,v.active_format,'Материал не найден.');
+  const date=b.start_date,time=b.time,repeat=pick(b.repeat_mode,repeats);
+  check(validDay(date)&&typeof time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time),'Проверьте дату и время.');
+  const values=[branch,str(b.title,110),str(b.details,3000,false),area,audience,b.person_id||null,b.material_id||null,date,time,repeat,Date.now()];
+  if(old){
+    check(Number.isInteger(b.version),'Неизвестная версия.');
+    const r=await db.prepare(`UPDATE tasks SET branch=?,title=?,details=?,area=?,audience=?,person_id=?,material_id=?,start_date=?,time=?,repeat_mode=?,updated_at=?,sample=0,version=version+1
+      WHERE id=? AND version=? AND (branch IS NULL OR branch=? OR NOT EXISTS(SELECT 1 FROM completions WHERE task_id=tasks.id))`).bind(...values,old.id,b.version,branch).run();
+    if(!changes(r)&&old.branch&&old.branch!==branch&&await db.prepare('SELECT 1 FROM completions WHERE task_id=? LIMIT 1').bind(old.id).first())
+      throw new ApiError(409,'У задачи уже есть отметки на этой точке. Для другой точки создайте отдельную задачу.');
+    check(changes(r),'Задача изменилась. Откройте её ещё раз.',409);
+    return {id:old.id,branch,start_date:date};
+  }
+  const id=token(b.id);await db.prepare('INSERT OR IGNORE INTO tasks(branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode,updated_at,id,workspace,sample,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,1)').bind(...values,id,v.active_format).run();
+  const stored=await db.prepare('SELECT branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode FROM tasks WHERE id=?').bind(id).first();
+  const fields=['branch','title','details','area','audience','person_id','material_id','start_date','time','repeat_mode'];
+  check(stored&&fields.every((field,i)=>stored[field]===values[i]),'Задача с этим номером уже сохранена с другими параметрами.',409);
+  return {id,branch,start_date:date};
+}
+async function mutate(action,b,db,v,chatFile=null){
+  if(action==='topic/order')return saveTopicOrder(db,v,b);
+  if(action==='role')return assignRole(db,v,b);
+  if(action==='role/profile')return saveRoleProfile(db,v,b);
+  if(['topic/pin','message/pin','message/news'].includes(action))return setChatMark(db,v,action,b);
+  if(action==='direct')return openDirect(db,v,b.person_id);
+  if(action==='topic'){
+    const denied='Создавать темы могут руководители с правом на создание тем.';
+    check(canDo(v,'topics.create'),denied,403);
+    const kind=b.kind===undefined?'topic':pick(b.kind,{topic:true,lead:true});
+    const leadership=kind==='lead';
+    check(!leadership||b.region===undefined||b.region==='global','Темы руководства общие для всех городов.');
+    const region=leadership?'global':pick(b.region||v.region,chatRegions);
+    const requestId=token(b.id),leadId='lead:'+v.active_format+':'+requestId;
+    const id=leadership?leadId:requestId;
+    const area = pick(b.area, areas);
+    const emoji = b.emoji == null ? topicEmoji({ area }) : str(b.emoji, 64);
+    check(validTopicEmoji(emoji), 'Выберите один эмодзи для темы.');
+    if(b.official===true)throw blockedBulletinWrite('Новости публикуются в теме руководства «Новости и обновления».');
+    const title=str(b.title,80),description=str(b.description,300,false);
+    // Keep the role and approval checked for this request valid at the write, including retries.
+    const actor=`SELECT 1 FROM members p LEFT JOIN role_profiles r ON r.id=p.role
+      WHERE p.id=? AND p.active_format='brew' AND p.role=? AND COALESCE(r.version,0)=?
+        AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)) AND ${brewMember}`;
+    const actorArgs=[v.id,v.role,roleProfile(v).version,Number(Boolean(v.is_owner))];
+    // A retried request must never publish a private topic by changing its folder.
+    const otherId=leadership?requestId:leadId;
+    const inserted=await db.prepare(`INSERT INTO topics(id,title,description,area,emoji,created_at,author,workspace,region,kind)
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(${actor}) AND NOT EXISTS(SELECT 1 FROM topics WHERE id=?) ON CONFLICT(id) DO NOTHING`)
+      .bind(id,title,description,area,emoji,Date.now(),v.id,v.active_format,region,kind,...actorArgs,otherId).run();
+    if(!changes(inserted)){
+      check(await db.prepare(actor).bind(...actorArgs).first(),denied,403);
+      const existing=await db.prepare('SELECT 1 FROM topics WHERE id=? AND workspace=? AND region=? AND kind=? AND author=? AND title=? AND description=? AND area=? AND emoji=?')
+        .bind(id,v.active_format,region,kind,v.id,title,description,area,emoji).first();
+      check(existing,'Тема с таким номером уже создана. Откройте список тем.',409);
+    }
+    return leadership?{id,region,kind}:{id,region};
+  }
+  if(action==='topic/move'){
+    check(canDo(v,'topics.move'),'Для вашей роли перенос тем закрыт.',403);
+    const current=await requireTopic(db,b.id,v),region=pick(b.region,chatRegions);
+    check(current.kind==='topic'&&current.region!=='both','Эта тема доступна в обеих вкладках.',409);
+    await db.prepare('UPDATE topics SET region=? WHERE id=? AND workspace=? AND region=?').bind(region,current.id,v.active_format,current.region).run();
+    return {id:current.id,region};
+  }
+  if(action==='message'){
+    const thread=await requireTopic(db,b.topic_id,v);
+    checkNewsWriter(thread,v);
+    if(thread.kind==='direct'){
+      const peer=thread.peer_a===v.id?thread.peer_b:thread.peer_a;
+      check(await db.prepare('SELECT p.id FROM members p WHERE p.id=? AND '+brewMember).bind(peer).first(),'Собеседнику больше недоступен Окта-Брю.',403);
+    }
+    const body=str(b.body,4000,false);check(body||b.material_id||chatFile,'Напишите сообщение или прикрепите файл.');
+    if(b.material_id)await requireRow(db,'materials',b.material_id,v.active_format);
+    return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile);
+  }
+  if(action==='read'){
+    const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
+    const topic=await requireTopic(db,b.topic_id,v);
+    const region=topic.kind==='topic'?v.region:'global';
+    const view=roomMessageView(topic);
+    const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))${view.filter}`;
+    const args=[seq,view.id,topic.region,region];
+    const markRead=(room,scope)=>db.prepare(`INSERT INTO regional_reads(topic_id,member_id,region,through_seq)
+      SELECT ?,?,?,seq FROM (${visible}) WHERE 1
+      ON CONFLICT(topic_id,member_id,region) DO UPDATE SET through_seq=excluded.through_seq
+        WHERE excluded.through_seq>regional_reads.through_seq`).bind(room,v.id,scope,...args);
+    await db.batch([
+      markRead(view.id,region),
+      ...(topic.id===announcementRoom?[markRead(announcementRoom,'global')]:[]),
+      db.prepare(`UPDATE message_mentions SET read_at=? WHERE member_id=? AND kind='message' AND read_at IS NULL
+        AND message_seq<=(${visible}) AND EXISTS (SELECT 1 FROM messages m WHERE m.seq=message_mentions.message_seq
+          AND m.topic_id=?${view.filter} AND (?<>'both' OR m.region IN ('both',?)))`).bind(Date.now(),v.id,...args,view.id,topic.region,region)
+    ]);return {};
+  }
+  if(action==='material')return saveMaterial(db,v,b);
+  if(action==='task')return saveTask(db,v,b);
+  if(action==='done'){
+    const t=await requireRow(db,'tasks',b.id,v.active_format);check(inScope(t,v),'Эта задача назначена другому сотруднику.',403);
+    check(validDay(b.day)&&b.day<=cafeDay()&&onDay(t,b.day),'Задачу можно отметить в день выполнения или позже.');
+    const branch=b.branch===undefined?t.branch:b.branch;
+    check(branch===t.branch,'Точка задачи изменилась. Обновите расписание.',409);
+    if(b.done===true){
+      const saved=await db.prepare('INSERT OR IGNORE INTO completions(task_id,day,member_id,done_at) SELECT id,?,?,? FROM tasks WHERE id=? AND branch IS ?')
+        .bind(b.day,v.id,Date.now(),t.id,branch).run();
+      if(!changes(saved))check(await db.prepare('SELECT 1 FROM tasks WHERE id=? AND branch IS ?').bind(t.id,branch).first(),'Точка задачи изменилась. Обновите расписание.',409);
+    }
+    else if(b.done===false){
+      const lead=canDo(v,'tasks.manage',t.area)?1:0;
+      const found=await db.prepare('SELECT member_id FROM completions WHERE task_id=? AND day=?').bind(t.id,b.day).first();
+      check(!found||lead||found.member_id===v.id,'Отменить отметку может её автор или руководитель.',403);
+      await db.prepare('DELETE FROM completions WHERE task_id=? AND day=? AND (member_id=? OR ?=1)').bind(t.id,b.day,v.id,lead).run();
+    }else throw new ApiError(400,'Неизвестная отметка.');
+    return {};
+  }
+  if(action==='removeTask'){
+    const t=await requireRow(db,'tasks',b.id,v.active_format);canEdit(v,'tasks.manage',t.area);
+    const r=await db.prepare('DELETE FROM tasks WHERE id=? AND version=?').bind(t.id,Number(b.version)).run();
+    check(changes(r),'Задача изменилась. Откройте её ещё раз.',409);return {};
+  }
+  if(action==='profile'){
+    const {name,...places}=b,displayName=str(name,80);
+    if(Object.keys(places).length)return saveWorkplace(db,v,places,displayName);
+    await db.prepare('UPDATE members SET name=? WHERE id=?').bind(displayName,v.id).run();
+    return {};
+  }
+  throw new ApiError(404,'Действие не найдено.');
+}
+export {memberFor,state,requireRow,requireTopic,mutate};

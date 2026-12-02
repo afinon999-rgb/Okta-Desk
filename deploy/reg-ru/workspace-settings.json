@@ -1,0 +1,67 @@
+{
+  "role_profiles": [
+    {
+      "id": "custom:a9b1f70b-fd88-46e1-82fe-233a334bfdcb",
+      "title": "СММ",
+      "title_key": "смм",
+      "area": "all",
+      "lead": 1,
+      "permissions": "[\"invoices.upload\",\"messages.pin\",\"tasks.manage\",\"topics.move\",\"topics.pin\",\"!schedule.manage\",\"!files.download\",\"!chat.mute\",\"!accounts.remove\"]",
+      "version": 2
+    }
+  ],
+  "chat_topic_orders": [
+    {
+      "workspace": "brew",
+      "kind": "topic",
+      "region": "domodedovo",
+      "ids": "[\"announcements\",\"bar\",\"kitchen\",\"handover\",\"service\"]",
+      "version": 1
+    },
+    {
+      "workspace": "brew",
+      "kind": "topic",
+      "region": "kmv",
+      "ids": "[\"announcements\",\"bar\",\"kitchen\",\"handover\",\"service\"]",
+      "version": 1
+    }
+  ],
+  "venues": [
+    {
+      "id": "essentuki",
+      "workspace": "brew",
+      "city": "essentuki",
+      "place": "Ессентуки",
+      "address": "ул. Кисловодская, 65Б",
+      "phone": "+79620090912",
+      "map": "31081200381"
+    },
+    {
+      "id": "kirova",
+      "workspace": "brew",
+      "city": "pyatigorsk",
+      "place": "Пятигорск",
+      "address": "ул. Кирова, 24",
+      "phone": "+79064621805",
+      "map": "203432147940"
+    },
+    {
+      "id": "oktyabrya",
+      "workspace": "brew",
+      "city": "pyatigorsk",
+      "place": "Пятигорск",
+      "address": "ул. 40 лет Октября, 58А",
+      "phone": "+79887057769",
+      "map": "67650592161"
+    },
+    {
+      "id": "yam",
+      "workspace": "brew",
+      "city": "moscow",
+      "place": "Домодедово",
+      "address": "село Ям, ул. Мезенцева, 9",
+      "phone": "+79691111850",
+      "map": "118220395999"
+    }
+  ]
+}

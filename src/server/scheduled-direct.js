@@ -1,0 +1,141 @@
+import {dispatchNoteReminders} from './personal-notes.js';
+import {check,requestBodyIsEmpty,str} from './common.js';
+import {accessibleTopic,brewMember,recipientStatement} from './conversations.js';
+import {mayPostSql} from './chat-moderation.js';
+import {participationSql} from './role-profiles.js';
+import {queueChatPush} from './push.js';
+import {sweepVoiceObjects} from './voice-cleanup.js';
+
+const day=86400000, pendingLimit=100, batchSize=24;
+const idFor=value=>{
+  check(typeof value==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value),'Неверный номер отложенного сообщения.');
+  return value;
+};
+const eligible=id=>`EXISTS(SELECT 1 FROM members p WHERE p.id=${id} AND ${brewMember})`;
+const participants=`t.kind='direct' AND t.workspace='brew' AND ${eligible('t.peer_a')} AND ${eligible('t.peer_b')}`;
+const messageToken=id=>'scheduled:'+id;
+async function direct(db,viewer,topicId){
+  const topic=await accessibleTopic(db,topicId,viewer);
+  check(viewer.staff_access&&viewer.active_format==='brew'&&topic.kind==='direct','Доступно только в личной переписке.',403);
+  return topic;
+}
+export async function scheduledList(db,viewer,topicId){
+  const topic=await direct(db,viewer,topicId);
+  const rows=await db.prepare('SELECT id,topic_id,body,due_at FROM scheduled_direct_messages WHERE author=? AND topic_id=? AND cancelled_at=0 ORDER BY due_at,id LIMIT ?')
+    .bind(viewer.id,topic.id,pendingLimit).all();
+  return {items:rows.results};
+}
+export async function scheduleDirect(db,viewer,input,now=Date.now()){
+  const id=idFor(input.id),body=str(input.body,4000),due=input.due_at;
+  const topic=await direct(db,viewer,input.topic_id);
+  const previous=()=>db.prepare('SELECT topic_id,author,body,due_at,cancelled_at FROM scheduled_direct_messages WHERE id=?').bind(id).first();
+  const sent=()=>db.prepare('SELECT topic_id,author,body FROM messages WHERE token=?').bind(messageToken(id)).first();
+  const confirm=(row,delivered=false)=>{
+    check(row.author===viewer.id&&row.topic_id===topic.id&&!row.cancelled_at&&row.body===body&&(delivered||row.due_at===due),'Сообщение с этим номером уже было изменено или отменено.',409);
+    return {id,...delivered&&{sent:true}};
+  };
+  let row=await previous();if(row)return confirm(row);
+  let delivered=await sent();if(delivered)return confirm(delivered,true);
+  check(Number.isSafeInteger(due)&&due>now&&due<=now+365*day,'Выберите будущее время в пределах года.');
+  const insert=await db.prepare(`INSERT OR IGNORE INTO scheduled_direct_messages(id,topic_id,author,body,due_at,created_at)
+    SELECT ?,t.id,?,?,?,? FROM topics t WHERE t.id=? AND ? IN(t.peer_a,t.peer_b) AND ${participants}
+    AND ${participationSql('?')} AND ${mayPostSql("?", "'global'")}
+    AND NOT EXISTS(SELECT 1 FROM messages WHERE token=?)
+    AND (SELECT COUNT(*) FROM scheduled_direct_messages WHERE author=? AND cancelled_at=0)<?`)
+    .bind(id,viewer.id,body,due,now,topic.id,viewer.id,viewer.id,viewer.id,messageToken(id),viewer.id,pendingLimit).run();
+  if(insert.meta.changes)return {id};
+  row=await previous();if(row)return confirm(row);
+  delivered=await sent();if(delivered)return confirm(delivered,true);
+  check(false,'Не удалось запланировать сообщение. Проверьте доступ к переписке и число отложенных сообщений (до 100).',409);
+}
+export async function cancelDirect(db,viewer,input,now=Date.now()){
+  const id=idFor(input.id),topic=await direct(db,viewer,input.topic_id);
+  // Keep the cancelled identifier briefly so a delayed retry cannot revive the text.
+  const [,published]=await db.batch([
+    db.prepare("UPDATE scheduled_direct_messages SET cancelled_at=?,due_at=max(due_at,?),body='' WHERE id=? AND topic_id=? AND author=? AND cancelled_at=0")
+      .bind(now,now+day,id,topic.id,viewer.id),
+    db.prepare('SELECT 1 FROM messages WHERE token=? AND topic_id=? AND author=?').bind(messageToken(id),topic.id,viewer.id)
+  ]);
+  check(!published.results.length,'Сообщение уже отправлено.',409);return {ok:true};
+}
+export async function dispatchScheduled(env,origin,ctx,now=Date.now()){
+  const db=env.DB;
+  const due=await db.prepare('SELECT id FROM scheduled_direct_messages WHERE due_at<=? ORDER BY due_at,id LIMIT ?').bind(now,batchSize).all();
+  if(!due.results.length)return 0;
+  const statements=[];
+  for(const {id} of due.results){
+    const token=messageToken(id);
+    statements.push(db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,created_at,region)
+      SELECT ?,t.id,q.author,q.body,?,'global' FROM scheduled_direct_messages q JOIN topics t ON t.id=q.topic_id
+      WHERE q.id=? AND q.due_at<=? AND q.cancelled_at=0 AND q.author IN(t.peer_a,t.peer_b)
+      AND ${participants} AND ${participationSql('q.author')} AND ${mayPostSql('q.author',"'global'")}`).bind(token,now,id,now),
+      recipientStatement(db,token,'direct'),
+      db.prepare('DELETE FROM scheduled_direct_messages WHERE id=? AND due_at<=?').bind(id,now));
+  }
+  const result=await db.batch(statements);
+  const published=due.results.filter((_,i)=>result[i*3].meta.changes===1).map(r=>messageToken(r.id));
+  if(published.length){
+    const rows=await db.prepare('SELECT seq FROM messages WHERE token IN(SELECT value FROM json_each(?))').bind(JSON.stringify(published)).all();
+    await Promise.all(rows.results.map(({seq})=>queueChatPush(env,origin,seq,ctx)));
+  }
+  return due.results.length;
+}
+
+async function drainDue(env,origin,ctx,now){
+  // Catch up after downtime in bounded batches while leaving room for other work.
+  for(let pass=0;pass<4;pass++){
+    if(await dispatchScheduled(env,origin,ctx,now)<batchSize)break;
+  }
+}
+
+// A single idle check covers simultaneous requests in the same isolate.
+const lastChecks=new WeakMap();
+async function checkOnce(env,origin,ctx){
+  const db=env.DB,now=Date.now();
+  if(now<(lastChecks.get(db)||0))return;
+  // Never retain I/O promises across Worker requests. A due insert is idempotent.
+  // A visible chat checked at :59 must not suppress the timer for the next minute.
+  const until=Math.min(now+15000,now-now%60000+60000);
+  lastChecks.set(db,until);
+  try{await drainDue(env,origin,ctx,now);}catch(error){
+    if(lastChecks.get(db)===until)lastChecks.delete(db);
+    throw error;
+  }
+}
+export async function catchUpScheduled(env,origin,ctx){
+  try{await checkOnce(env,origin,ctx);}catch{console.warn('Scheduled message check failed');}
+}
+const cleanups=new WeakMap();
+export async function runMaintenance(env,origin,ctx,nativeTimer=false){
+  if(nativeTimer)await drainDue(env,origin,ctx,Date.now());
+  else await checkOnce(env,origin,ctx);
+  if(Date.now()<(cleanups.get(env.DB)||0))return;
+  cleanups.set(env.DB,Date.now()+60000);
+  try{await Promise.all([sweepVoiceObjects(env),dispatchNoteReminders(env,origin)]);}catch(error){cleanups.delete(env.DB);throw error;}
+}
+// A dated, non-personal marker lets the operator verify that the host actually fires
+// scheduled events. Requests from open clients and fallback HTTP jobs cannot set it.
+const observedDays=new WeakMap();
+export async function runNativeClock(env,origin,ctx){
+  await runMaintenance(env,origin,ctx,true);
+  const db=env.DB,day=new Date().toISOString().slice(0,10);
+  if(observedDays.get(db)===day)return;
+  const key='clock/direct/'+day;
+  if(!await db.prepare('SELECT id FROM settings WHERE id=?').bind(key).first()){
+    await db.batch([
+      db.prepare("DELETE FROM settings WHERE id GLOB 'clock/direct/*' AND id<>?").bind(key),
+      db.prepare('INSERT OR IGNORE INTO settings(id) VALUES(?)').bind(key)
+    ]);
+  }
+  observedDays.set(db,day);
+}
+export async function scheduledTick(req,env,ctx){
+  if(req.method!=='POST')return new Response(null,{status:405,headers:{Allow:'POST'}});
+  const url=new URL(req.url),origin=req.headers.get('Origin');
+  if(url.search||origin&&origin!==url.origin||req.headers.get('Sec-Fetch-Site')==='cross-site')
+    return new Response(null,{status:400});
+  if(!await requestBodyIsEmpty(req))return new Response(null,{status:400});
+  // The trigger accepts no recipient, text or time and returns no queue information.
+  try{await runMaintenance(env,url.origin,ctx);}catch{return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}});}
+  return new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
+}

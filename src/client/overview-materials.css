@@ -1,0 +1,22 @@
+.home-material-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 1.1rem .35rem;gap:.55rem}
+.home-material-card {min-width:0;display:flex;align-items:center;text-align:left;gap:.7rem;padding:.75rem .65rem;border:1px solid var(--line);background:var(--surface);border-radius:.7rem;color:var(--ink)}
+.home-material-card:hover,.home-library-tools button:hover {border-color:var(--control-edge);background:var(--soft)}
+.home-material-icon {display:grid;place-items:center;flex:0 0 2.25rem;height:2.25rem;border-radius:.65rem;background:var(--soft);color:var(--brand)}
+.home-material-icon.bar {background:var(--sand);color:var(--sand-ink)}
+.home-material-card strong,.home-material-card small,.home-material-options small {display:block;overflow-wrap:anywhere}
+.home-material-card strong {font-size:.94rem;line-height:1.3}
+.home-material-card small,.home-material-options small {margin-top:.2rem;font-size:.81rem;color:var(--muted)}
+.home-library-tools {display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .75rem;margin:.15rem 1.1rem .3rem}
+.home-library-tools button {display:inline-flex;align-items:center;justify-content:center;gap:.4rem;padding:.3rem .2rem;min-height:44px;border:0;border-radius:.3rem;background:transparent;color:var(--brand);font-size:.86rem;font-weight:600}
+.home-library-tools .home-curate {margin-left:auto}
+.home-material-form {display:grid;gap:.8rem}
+.home-material-options {max-height:min(32vh,17rem);overflow:auto;overscroll-behavior:contain;border-block:1px solid var(--line)}
+.home-material-options button {display:flex;align-items:center;justify-content:space-between;gap:.5rem;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line-light);border-radius:0;background:transparent;color:var(--ink);min-height:46px;padding:.45rem .65rem}
+.home-material-options button[aria-pressed=true] {color:var(--brand);background:var(--soft)}
+.home-material-options button:disabled {color:var(--muted)}
+.home-material-status {padding:0 1.1rem;color:var(--muted)}
+@media(max-width:760px){
+  .home-material-cards {grid-template-columns:1fr;gap:0;padding:0 .9rem}
+  .home-material-card {border:0;border-top:1px solid var(--line-light);border-radius:0;background:transparent;min-height:58px;padding:.5rem 0}
+  .home-library-tools {border-top:1px solid var(--line-light);margin:.1rem .9rem .25rem}
+}

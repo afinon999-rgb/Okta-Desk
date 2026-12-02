@@ -1,0 +1,244 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795212673461,
+      "tag": "0000_daffy_mantis",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795214764874,
+      "tag": "0001_topic_emoji",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795218745357,
+      "tag": "0002_board_collections_and_assistants",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1795222895733,
+      "tag": "0003_workspaces_regions_and_private_letters",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1795224492319,
+      "tag": "0004_mentions_and_mail_receipts",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795224945093,
+      "tag": "0005_mention_push_devices",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795226340015,
+      "tag": "0006_task_venues_and_chat_channels",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795245421792,
+      "tag": "0007_role_profiles_news_and_pins",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1795248882037,
+      "tag": "0008_staff_registration",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1795248882838,
+      "tag": "0009_achievements",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1795248883574,
+      "tag": "0010_poker",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1795251229444,
+      "tag": "0011_staff_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1795251230226,
+      "tag": "0012_staff_schedules",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1795251231409,
+      "tag": "0013_chat_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1795252029800,
+      "tag": "0014_staff_contact_and_final_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1795252223353,
+      "tag": "0015_file_inspections",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1795256505649,
+      "tag": "0016_local_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1795256564596,
+      "tag": "0017_email_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1795259282868,
+      "tag": "0018_account_and_chat_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1795261465779,
+      "tag": "0019_password_recovery_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795267770780,
+      "tag": "0020_staff_workplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1795269025211,
+      "tag": "0021_team_roster_and_bulletins",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1795270179732,
+      "tag": "0022_chat_receipt_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1795271577823,
+      "tag": "0023_work_achievement_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795273091947,
+      "tag": "0024_schedule_publication",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1795273170860,
+      "tag": "0025_schedule_refresh_job",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1795273351218,
+      "tag": "0026_schedule_staff_export",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1795284390298,
+      "tag": "0027_owner_profile_note",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1795284791326,
+      "tag": "0028_material_recipe_region",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1795289229720,
+      "tag": "0029_material_editing_and_poker_merits",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1795293924535,
+      "tag": "0030_staff_workplaces",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1795800134417,
+      "tag": "0031_direct_voice_and_scheduled_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1795866390922,
+      "tag": "0032_staff_support_and_private_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1795900188736,
+      "tag": "0033_expense_ledger",
+      "breakpoints": true
+    }
+  ]
+}

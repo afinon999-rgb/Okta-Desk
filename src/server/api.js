@@ -1,0 +1,272 @@
+import {listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
+import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
+import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
+import {scheduledList,scheduleDirect,cancelDirect,catchUpScheduled} from './scheduled-direct.js';
+import {ownerDirectory,ownerProfile,saveOwnerProfile} from './owner-profiles.js';
+import {homeMaterials,saveHomeMaterial} from './home-materials.js';
+import {readRecipeCatalog,editRecipe} from './recipe-catalog.js';
+import {countSecurityAlerts,deniedChange,readSecurityAlerts,recordDenied,securityPage} from './security-alerts.js';
+import {issuePersonalRecoveryCode,recoverWithCode} from './recovery-code.js';
+import {removeAccount,removalDirectory} from './accounts.js';
+import {mobileHome} from './mobile-home.js';
+import {emailPublicApi,emailStaffApi} from './email-applications.js';
+import {changePassword,hasLocalSessionCookie,localAuthEndpoint} from './local-auth.js';
+import {requireStaff,staffApplications,decideApplication,contactOwner} from './staff-approval.js';
+import { inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
+import { seed } from './seed.js';
+import { calendarFile } from './calendar.js';
+import { ApiError,check,json,str,pick,sha256 } from './common.js';
+import { memberFor,state,requireRow,requireTopic,mutate } from './team-data.js';
+import {staffAttachment,materialFile,documentPage} from './staff-files.js';
+import { collectionQuery,collectionChange,uploadFile } from './media.js';
+import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess } from './assistant.js';
+import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
+import {newsPage,threadPinStatement} from './bulletin.js';
+import {roomMessageView} from './news-access.js';
+import {chatFileMessage,downloadChatFile} from './chat-files.js';
+import {playVoiceNote,sendVoiceNote} from './voice-notes.js';
+import {canModerateTopic,activeMuteStatement,moderationRoster,setChatMute} from './chat-moderation.js';
+import {pokerService} from '../poker-service.js';
+import {readSchedule,saveSchedule} from './schedule.js';
+import {publishedSchedule,publishedSummary,projectionStatus,scheduleImport} from './schedule-projection.js';
+import {refreshConfiguredSchedule} from './schedule-refresh.js';
+import {achievementPage,changeAchievement} from '../achievements.js';
+import { chatRegions } from '../collections.js';
+import {canParticipate,canDownloadWorkFiles,isLeader} from '../roles.js';
+import { internalWorkplaces } from '../internal-workplaces.js';
+import { requireFormat,chooseFormat,locationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
+import { letters,ownerInbox,countUnreadLetters } from './letters.js';
+import {mentionFeed,readMention,notificationTarget} from './mentions.js';
+import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
+const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
+const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
+const staffActions=new Set(['direct','message','chat-file-message','voice-message','done']);
+
+async function threadResponse(request,pageScope,data){
+  // The exact page includes current names, pins, mute state and receipts. Recheck
+  // membership and load those fields before honouring a validator.
+  const body=JSON.stringify(data);
+  const tag='"'+await sha256(JSON.stringify(pageScope)+'\n'+body)+'"';
+  const headers={'ETag':tag,'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
+  const cached=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim()==='*'||value.trim().replace(/^W\//,'')===tag);
+  return new Response(cached?null:body,{status:cached?304:200,headers});
+}
+
+export async function handleApi(req,env,ctx){
+  const url=new URL(req.url),action=url.pathname.slice(5);
+  let actingStaff;
+  try{
+    if(action==='schedule/import')return await scheduleImport(req,env);
+    if(action==='auth/workplaces'){
+      check(req.method==='GET','Метод недоступен.',405);
+      return json({workplaces:await workplaceOptions(env.DB,url.searchParams.get('format')),internalWorkplaces});
+    }
+    if(action==='auth/recover-code')return await recoverWithCode(req,env);
+    if(['auth/login','auth/logout','auth/use-sites'].includes(action))return await localAuthEndpoint(req,env,action);
+    if(['auth/apply','auth/recovery','auth/reset','auth/activate'].includes(action))return await emailPublicApi(req,env,ctx,action);
+    if(action==='assistant/run'||action==='assistant/file')return await externalAssistant(req,env,ctx);
+    if(req.headers.has('X-Okta-Token'))return await rejectStaffBotAccess(req,env,action);
+    check(['GET','POST','PUT','HEAD'].includes(req.method),'Метод недоступен.',405);
+    if(['POST','PUT'].includes(req.method)&&hasLocalSessionCookie(req)){
+      const origin=req.headers.get('Origin');
+      check(origin?origin===url.origin:req.headers.get('Sec-Fetch-Site')==='same-origin','Откройте приложение в своём браузере.',403);
+    }
+    if(req.method==='PUT'){
+      check(action==='entry/upload','Маршрут не найден.',404);
+      const origin=req.headers.get('Origin');check(!origin||origin===url.origin,'Откройте приложение заново.',403);
+      const viewer=await memberFor(req,env);requireStaff(viewer);actingStaff=viewer;requireFormat(viewer,req);check(viewer.active_format==='brew','Раздел недоступен в выбранном формате.',403);return json(await uploadFile(req,env,viewer,url.searchParams.get('id')));
+    }
+    if(req.method==='POST'){
+      const origin=req.headers.get('Origin');
+      check(!origin||origin===url.origin,'Откройте приложение заново.',403);
+      check(req.headers.get('Content-Type')?.split(';')[0]===(['chat-file-message','voice-message','support'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
+    }
+    const needsSeed=!withoutSeed.has(action)&&!action.startsWith('account/');
+    const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
+    if(v.staff_access)actingStaff=v;
+    if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
+    if(action==='account/password')return await changePassword(req,env,v);
+    if(action==='account/delete')return await removeAccount(req,env,ctx,v);
+    if(action==='account/team'){
+      check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
+      return json(await removalDirectory(env,v));
+    }
+    if(action==='mobile/home'){check(req.method==='GET','Метод недоступен.',405);return json(await mobileHome(db,v));}
+    v.region=pick(url.searchParams.get('region')||req.headers.get('X-Okta-Region')||'kmv',chatRegions);
+    if(!(req.method==='POST'&&['format/choose','staff/contact'].includes(action))&&action!=='state'){requireStaff(v);requireFormat(v,req);}
+    if(action==='chat-file'||action==='invoice-download')check(canDownloadWorkFiles(v),'Скачивание файлов закрыто для вашей должности.',403);
+    if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
+      check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
+    }
+    if(v.active_format==='fest')check([...expenseRoutes,'support','support/update','support/image','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(action==='support'){
+      if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
+      check(req.method==='POST','Метод недоступен.',405);
+      const result=await createReport(req,env,v);if(result.created)await queueReportNotice(env,url.origin,ctx);
+      return json(result);
+    }
+    if(action==='support/image'){
+      check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
+      return await reportImage(env,v,url.searchParams.get('id'),req.method==='HEAD');
+    }
+    if(expenseRoutes.includes(action) && !(action==='expenses' && req.method==='POST')){
+      check(req.method==='GET','Метод недоступен.',405);
+      if(action==='expenses/ledger')return json(await expenseLedger(db,v,url.searchParams));
+      if(action==='expenses/people')return json(await expensePeople(db,v,url.searchParams.get('q')));
+      return json(await expenseIndex(db,v));
+    }
+    if(action==='notebook'&&req.method!=='POST'){
+      check(req.method==='GET','Метод недоступен.',405);return json(await listNotes(db,v,url.searchParams));
+    }
+    if(action==='chat-file'){
+      check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
+      return await downloadChatFile(req,env,v,url.searchParams.get('message'));
+    }
+    if(action==='voice-note'){
+      check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
+      return await playVoiceNote(req,env,v,url.searchParams.get('message'));
+    }
+    if(action==='chat-file-message'||action==='voice-message'){
+      check(req.method==='POST','Метод недоступен.',405);
+      const send=action==='voice-message'?sendVoiceNote:chatFileMessage;
+      const {deliver,...result}=await send(req,env,v,url.searchParams.get('topic'));
+      if(deliver)await queueChatPush(env,url.origin,result.seq,ctx);
+      return json(result);
+    }
+    if(action==='poker')return await pokerService(req,env,v);
+    if(v.active_format==='brew'&&v.staff_access){
+      if(needsSeed&&!seeded)await seed(db);
+      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin')v.locations=await locationsFor(db,v.active_format);
+    }
+    if(req.method==='POST'){
+      check(Number(req.headers.get('Content-Length')??0)<1950000,'Файл слишком большой.',413);
+      const raw=await req.text();check(raw.length<1950000,'Файл слишком большой.',413);
+      let b;try{b=JSON.parse(raw);}catch{throw new ApiError(400,'Не удалось прочитать форму.');}
+      check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте форму.');
+      if(action==='expenses')return json(await writeExpense(db,v,b));
+      if(action==='support/update')return json(await updateReport(db,v,b));
+      if(action==='notebook')return json(await writeNote(db,v,b));
+      if(action==='direct/scheduled')return json(await scheduleDirect(db,v,b));
+      if(action==='direct/scheduled/cancel')return json(await cancelDirect(db,v,b));
+      if(action==='home-materials')return json(await saveHomeMaterial(db,v,b));
+      if(action==='security/read')return json(await readSecurityAlerts(db,v,b));
+      if(action==='account/staff-profile')return json(await saveOwnerProfile(env,v,b));
+      if(action==='account/workplace')return json(await saveWorkplace(db,v,b));
+      if(action==='format/choose'||action==='format/switch'){
+        const {createdApplication,...result}=await chooseFormat(db,v,b,action==='format/choose');
+        if(createdApplication)await queueApplicationPush(env,url.origin,ctx);
+        return json(result);
+      }
+      if(action==='staff/contact'){requireFormat(v,req);return json(await contactOwner(db,v,b));}
+      if(action==='staff/decision'||action==='staff/email-decision')return json(await decideApplication(db,v,b,action==='staff/email-decision'));
+      if(['staff/email-self','staff/email-link','staff/email-dismiss'].includes(action))return json(await emailStaffApi(req,env,ctx,v,action,b));
+      if(action==='chat/moderation')return json(await setChatMute(db,v,b));
+      if(action==='recipes/edit')return json(await editRecipe(db,v,b));
+      if(action==='message'){
+        const {deliver,...result}=await mutate(action,b,db,v);
+        if(deliver)await queueChatPush(env,url.origin,result.seq,ctx);
+        return json(result);
+      }
+      if(action==='schedule/check'){
+        check(v.staff_access&&v.active_format==='brew'&&v.role!=='assistant','Доступно сотрудникам Окта-Брю.',403);
+        check(!url.search&&Object.keys(b).length===0,'Не передавайте параметры обновления.');
+        const result=await refreshConfiguredSchedule(env);
+        const {revision}=await projectionStatus(db);
+        return json({day:cafeDay(),status:result.status===204?'ready':result.status===202?'checking':'unavailable',revision});
+      }
+      if(action==='schedule/save')return json(await saveSchedule(db,v,b));
+      if(action==='achievements/award'||action==='achievements/start')return json(await changeAchievement(db,v,action,b));
+      if(action==='push/device')return json(await pushDevice(db,v,b,env));
+      if(action==='push/test')return json(await testPushDevice(req,env,v,b));
+      if(action==='mentions/read')return json(await readMention(db,v,b));
+      if(action==='venue')return json(await updateVenue(db,v,b));
+      if(action.startsWith('letters/'))return json(await letters(action.slice(8),b,db,v));
+      if(action.startsWith('entry/'))return json(await collectionChange(action.slice(6),b,env,v));
+      if(action.startsWith('grants/'))return json(await changeGrant(action.slice(7),b,db,v));
+      return json(await mutate(action,b,db,v));
+    }
+    if(action==='attachment'||action==='media-preview')return await staffAttachment(req,env,url.searchParams.get('id'),v,action==='media-preview');
+    if(action==='file'||action==='material-preview')return await materialFile(req,env,url.searchParams.get('id'),v,action==='material-preview');
+    check(req.method==='GET','Метод недоступен.',405);
+    if(v.staff_access&&v.active_format==='brew'&&['thread','activity','direct/scheduled'].includes(action))await catchUpScheduled(env,url.origin,ctx);
+    if(action==='direct/scheduled')return json(await scheduledList(db,v,url.searchParams.get('topic')));
+    if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
+    if(action==='home-materials')return json(await homeMaterials(db,v));
+    if(action==='recipes')return json(await readRecipeCatalog(db,v,url.searchParams));
+    if(action==='material')return json(await requireRow(db,'materials',url.searchParams.get('id'),v.active_format,'Материал не найден.'));
+    if(action==='schedule/published')return json(await publishedSchedule(db,v,Object.fromEntries(url.searchParams)));
+    if(action==='schedule'){
+      const options=Object.fromEntries(url.searchParams);
+      const [schedule,publication]=await Promise.all([readSchedule(db,v,options),
+        options.view==='week'&&options.model==='duration'?publishedSummary(db):undefined]);
+      return json(publication===undefined?schedule:{...schedule,publication});
+    }
+    if(action==='account/staff-profile')return json(await ownerProfile(env,v,url.searchParams.get('id')));
+    if(action==='account/owner-directory')return json(await ownerDirectory(env,v));
+    if(action==='achievements')return json(await achievementPage(db,v,url.searchParams.get('member')));
+    if(action==='staff/applications')return json(await staffApplications(db,v));
+    if(action==='push/config')return json(pushConfig(env));
+    if(action==='security/alerts')return json(await securityPage(db,v,url.searchParams.get('before')));
+    if(action==='activity'){
+      const [mentions,unreadLetters,unreadSecurity,openReports,dueNotes]=await Promise.all([v.active_format==='brew'?mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'):{total:0,items:[],cursor:null},v.is_owner?countUnreadLetters(db).first('unread'):null,v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,isLeader(v)?dueNoteCount(db,v):null]);
+      return json({...mentions,...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports}:{})});
+    }
+    if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
+    if(action==='invoice-folders')return json(await invoiceFolders(db,v));
+    if(action==='invoice-archive')return json(await invoiceArchive(db,Object.fromEntries(url.searchParams),v));
+    if(action==='invoice-download')return await downloadInvoices(env,Object.fromEntries(url.searchParams),v);
+    if(action==='entries')return json(await collectionQuery(db,Object.fromEntries(url.searchParams),v));
+    if(action==='grants')return json(await listGrants(db,v));
+    if(action==='state'){
+      const day=url.searchParams.get('day')||cafeDay();check(validDay(day),'Неизвестная дата.');
+      const alarmDay=url.searchParams.get('alarm_day');check(alarmDay===null||validDay(alarmDay),'Неизвестная дата напоминаний.');
+      return json(await state(env,v,day,v.region,url.searchParams.get('branch'),url.searchParams.get('tasks')==='venue',
+        url.searchParams.get('task_id'),url.searchParams.get('home_pins')!=='0',alarmDay,url.searchParams.get('materials')==='cards',url.searchParams.get('home')==='1'));
+    }
+    if(action==='news')return json(await newsPage(db,v.active_format,url.searchParams.get('before')));
+    if(action==='chat/moderation')return json(await moderationRoster(db,v,url.searchParams.get('topic_id')));
+    if(action==='thread'){
+      const id=str(url.searchParams.get('id'),100);const topic=await requireTopic(db,id,v,true);
+      const before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER);check(Number.isSafeInteger(before)&&before>0,'Неверная страница.');
+      const around=url.searchParams.get('around');
+      const view=roomMessageView(topic);
+      const direct=topic.kind==='direct';
+      const voiceColumns=direct?",CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
+      const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "
+        +(direct?'LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq ':'')+"WHERE m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))"+view.filter;
+      const select="SELECT m.*,p.name,p.role,f.name AS file_name,f.size AS file_size"+voiceColumns+scope;
+      const args=[view.id,topic.region,v.region];
+      const pages=[];
+      if(around!==null){
+        const seq=Number(around);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
+        pages.push(db.prepare(select+' AND m.seq<=? ORDER BY m.seq DESC LIMIT 26').bind(...args,seq),
+          db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 25').bind(...args,seq));
+      }else pages.push(db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before));
+      const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...(direct?[]:[activeMuteStatement(db,v.id,topic,v.region)])]);
+      const header={pinned:pin.results[0]||null,read_through:topic.read_through,
+        moderation:{can_manage:canModerateTopic(v,topic),self:direct?null:results.at(-1).results[0]||null}};
+      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around];
+      const pageRows=result=>direct?result.results.map(({voice_json,...row})=>voice_json?{...row,voice_note:JSON.parse(voice_json)}:row):result.results;
+      const rows=pageRows(results[0]);
+      if(around!==null){
+        check(rows[0]?.seq===Number(around),'Сообщение не найдено в этой теме.',404);
+        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...pageRows(results[1])],more:rows.length>25});
+      }
+      return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
+    }
+    if(action==='document-page')return await documentPage(env,v,url.searchParams);
+    if(action==='calendar'){
+      const t=await requireRow(db,'tasks',url.searchParams.get('id'),v.active_format);check(inScope(t,v),'Задача недоступна.',403);
+      let day=url.searchParams.get('day')||cafeDay();check(validDay(day),'Проверьте дату.');
+      if(t.repeat_mode==='once')day=t.start_date;
+      else {if(day<t.start_date)day=t.start_date;for(let i=0;i<7&&!onDay(t,day);i++)day=dayDelta(day,1);}
+      return new Response(calendarFile(t,day,url.origin),{headers:{'Content-Type':'text/calendar; charset=utf-8','Content-Disposition':'attachment; filename="okta-desk.ics"','Cache-Control':'no-store'}});
+    }
+    throw new ApiError(404,'Раздел не найден.');
+  } catch(e){
+    const kind=actingStaff&&deniedChange(req.method,action,e);
+    if(kind)await recordDenied(env.DB,'staff',actingStaff.id,actingStaff.active_format,kind);
+    if(!(e instanceof ApiError)) console.error('Team API failed', e?.message);
+    return json({error:e instanceof ApiError?e.message:'Не удалось загрузить данные кофейни. Попробуйте ещё раз.'},e instanceof ApiError?e.status:500);
+  }
+}

@@ -1,0 +1,177 @@
+import {cafeDay,dayDelta,validDay} from '../shared.js';
+import {check,json,sha256} from './common.js';
+import {unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
+
+// Only source columns and marks reviewed for employee display belong in this projection.
+export const publicationBranches=Object.freeze(['kirova','oktyabrya','essentuki']);
+// An unassigned row belongs to the kitchen sheet but carries no verified café.
+export const kitchenUnassigned='kitchen_unassigned',prepKitchen='internal:prep-kitchen';
+export const reviewedLocation=(branch,area)=>publicationBranches.includes(branch)||(area==='kitchen'&&(branch===kitchenUnassigned||branch===prepKitchen));
+const sheetScopes={
+  bar:{area:'bar',branches:publicationBranches},
+  pyatigorsk:{area:'bar',branches:['kirova','oktyabrya']},
+  essentuki:{area:'bar',branches:['essentuki']},
+  kitchen:{area:'kitchen',branches:[...publicationBranches,prepKitchen,kitchenUnassigned]}
+};
+const codes={
+  bar:new Set(['У','В','УО','ВО','ФО','ФБ','Р','У+ВО','УО+В']),
+  kitchen:new Set(['1','0.5','0.5У','0.5В',unpaidMorningHalfCode,'ЗЦ'])
+};
+const fields='revision,digest,first_day,end_day,imported_at,entry_count,branch_ends';
+const maxBytes=1024*1024,maxRows=6000;
+const encoder=new TextEncoder();
+// Some staff with the same display name have a single ordinal in the source.
+const looksLikeName=/^\p{L}[\p{L}\p{M}’'.‑–-]*(?: \p{L}[\p{L}\p{M}’'.‑–-]*){0,4}(?: [1-9])?$/u;
+export const isPublicationName=name=>typeof name==='string'&&name.length<=100&&looksLikeName.test(name)&&!/(?:https?|www)\./i.test(name);
+export function isPublicationCode(area,code){
+  if(typeof area!=='string'||!Object.hasOwn(codes,area)||typeof code!=='string'||code.length>12
+    ||code!==code.trim()||/[\r\n\t]/u.test(code))return false;
+  const mark=code.toUpperCase().replaceAll(',','.').replace(/ *\+ */g,'+');
+  return codes[area].has(mark==='1.0'?'1':mark);
+}
+const compare=(a,b)=>a<b?-1:a>b?1:0;
+const exactKeys=(object,keys)=>object&&typeof object==='object'&&!Array.isArray(object)
+  &&Object.keys(object).length===keys.length&&keys.every(key=>Object.hasOwn(object,key));
+
+export function projectionWindow(now=Date.now()){
+  const from=cafeDay(now);
+  const [year,month,date]=from.split('-').map(Number);
+  const lastOfTargetMonth=new Date(Date.UTC(year,month+3,0));
+  lastOfTargetMonth.setUTCDate(Math.min(date,lastOfTargetMonth.getUTCDate()));
+  return {from,toExclusive:lastOfTargetMonth.toISOString().slice(0,10)};
+}
+function metadata(row,now){
+  if(!row)return {revision:0,digest:null,count:0,...projectionWindow(now),imported_at:null};
+  return {revision:row.revision,digest:row.digest,count:row.entry_count,from:row.first_day,toExclusive:row.end_day,imported_at:row.imported_at};
+}
+function visiblePublication(row,now){
+  if(!row)return null;
+  const window=projectionWindow(now);
+  const from=row.first_day>window.from?row.first_day:window.from;
+  const toExclusive=row.end_day<window.toExclusive?row.end_day:window.toExclusive;
+  if(from>=toExclusive)return null;
+  const latest=JSON.parse(row.branch_ends);
+  const branches=publicationBranches.filter(id=>latest[id]>=from);
+  return branches.length||latest[prepKitchen]>=from||latest[kitchenUnassigned]>=from?{from,toExclusive,imported_at:row.imported_at,revision:row.revision,branches}:null;
+}
+const readMetadata=db=>db.prepare('SELECT '+fields+' FROM schedule_publication WHERE id=1');
+export async function projectionStatus(db,now=Date.now()){
+  return metadata(await readMetadata(db).first(),now);
+}
+export async function publishedSummary(db,now=Date.now()){
+  return visiblePublication(await readMetadata(db).first(),now);
+}
+function cleanRows(entries,bounds){
+  check(Array.isArray(entries)&&entries.length>0&&entries.length<=maxRows,'Публикация должна содержать от 1 до 6000 записей.',422);
+  const seen=new Set();
+  const result=entries.map(entry=>{
+    const unassigned=entry?.branch===kitchenUnassigned;
+    const hasLine=entry?.area==='kitchen'&&(unassigned||Object.hasOwn(entry,'line'));
+    const keys=['branch','area','day','code','name',...(hasLine?['line']:[])];
+    check(exactKeys(entry,keys),'В записи графика есть неизвестные или пропущенные поля.',422);
+    const {branch,area,day,code,name,line}=entry;
+    if(hasLine)check(Number.isInteger(line)&&line>=1&&line<=10000,'Укажите строку кухонного графика.',422);
+    check(typeof area==='string'&&Object.hasOwn(codes,area)&&reviewedLocation(branch,area),'Укажите разрешённую точку и направление.',422);
+    check(validDay(day)&&day>=bounds.from&&day<bounds.toExclusive,'Дата находится вне трёхмесячного окна публикации.',422);
+    check(isPublicationCode(area,code),'Отметка смены не входит в согласованный справочник.',422);
+    check(isPublicationName(name),'Проверьте отображаемое имя сотрудника.',422);
+    const display=name.normalize('NFC');
+    const key=[branch,area,day,display.toLowerCase(),line||''].join('/');
+    check(!seen.has(key),'В одной ячейке графика несколько записей. Уточните их в источнике.',422);
+    seen.add(key);
+    return {day,branch,area,code,name:display,...(hasLine&&{line})};
+  });
+  return result.sort((a,b)=>compare(a.branch,b.branch)||compare(a.day,b.day)||compare(a.area,b.area)||compare(a.name,b.name)||compare(a.line||0,b.line||0));
+}
+export async function publishProjection(db,input,now=Date.now(),{refreshLease}={}){
+  check(exactKeys(input,['expectedRevision','rows'])&&Number.isSafeInteger(input.expectedRevision)&&input.expectedRevision>=0,
+    'Передайте текущую ревизию и записи графика.',422);
+  const {from,toExclusive}=projectionWindow(now);
+  const rows=cleanRows(input.rows,{from,toExclusive});
+  // A cell key is the reviewed venue, date and department/name. Grouped storage
+  // allows the authenticated weekly view to select only the chosen venue and days.
+  const calendar={},branchEnds={};
+  for(const {day,branch,area,code,name,line} of rows){
+    const days=calendar[branch]??={};
+    (days[day]??=[]).push({area,code,name,...(line&&{line})});
+    branchEnds[branch]=day;
+  }
+  const payload=JSON.stringify(calendar);
+  check(encoder.encode(payload).byteLength<=maxBytes,'Публикация слишком велика.',413);
+  const digest=await sha256(from+'\n'+toExclusive+'\n'+payload);
+  // Both reads and writes in the batch see one snapshot. The caller cannot create
+  // a missing row with a stale revision or clobber a later, different import.
+  const lease=refreshLease===undefined?null:db.prepare('SELECT 1 AS held FROM schedule_refresh_job WHERE id=1 AND token=? AND lease_until>?');
+  const leaseArgs=lease?[refreshLease,Date.now()]:[];
+  const guard=lease?' AND EXISTS(SELECT 1 FROM schedule_refresh_job WHERE id=1 AND token=? AND lease_until>?)':'';
+  const [write,after,leaseState]=await db.batch([
+    db.prepare(`INSERT INTO schedule_publication(id,revision,digest,first_day,end_day,imported_at,entry_count,branch_ends,rosters)
+      SELECT 1,1,?,?,?,?,?,?,? WHERE (?=0 OR EXISTS(SELECT 1 FROM schedule_publication WHERE id=1 AND revision=?))${guard}
+      ON CONFLICT(id) DO UPDATE SET revision=revision+1,digest=excluded.digest,first_day=excluded.first_day,
+        end_day=excluded.end_day,imported_at=excluded.imported_at,entry_count=excluded.entry_count,
+        branch_ends=excluded.branch_ends,rosters=excluded.rosters WHERE revision=? AND digest<>excluded.digest`)
+      .bind(digest,from,toExclusive,now,rows.length,JSON.stringify(branchEnds),payload,input.expectedRevision,input.expectedRevision,...leaseArgs,input.expectedRevision),
+    readMetadata(db),...(lease?[lease.bind(...leaseArgs)]:[])
+  ]);
+  check(!lease||leaseState.results.length===1,'Срок обновления истёк. Дождитесь следующей синхронизации.',409);
+  const row=after.results[0];
+  check(write.meta.changes===1||row?.digest===digest&&input.expectedRevision<=row.revision,
+    'Изменилась ревизия публикации. Сверьте изменения перед повтором.',409);
+  return metadata(row,now);
+}
+
+export async function publishedSchedule(db,viewer,params,now=Date.now()){
+  check(viewer.staff_access&&viewer.active_format==='brew'&&viewer.role!=='assistant','График доступен одобренным сотрудникам Окта-Брю.',403);
+  const scope=Object.hasOwn(sheetScopes,params.sheet)?sheetScopes[params.sheet]:null;
+  let {branch,area,from,to}=params,week;
+  const window=projectionWindow(now);
+  if(params.sheet!==undefined){
+    check(scope&&validDay(params.day)&&branch===undefined&&area===undefined,'Выберите лист и день графика.');
+    const min=window.from,max=dayDelta(window.toExclusive,-1);
+    const day=params.day<min?min:params.day>max?max:params.day;
+    const dates=weekDates(day).filter(date=>date>=min&&date<=max);
+    week={day,min,max,dates};
+    from=dates[0];to=dates.at(-1);area=scope.area;
+  }else{
+    check(publicationBranches.includes(branch)&&(area===undefined||Object.hasOwn(codes,area)),'Выберите опубликованную точку и направление.');
+    check(validDay(from)&&validDay(to)&&from<=to&&to<=dayDelta(from,92),'Укажите период до трёх месяцев.');
+  }
+  const [snapshot,entries]=await db.batch([readMetadata(db),
+    db.prepare(`SELECT days.key AS day, station.value AS branch,json_extract(entry.value,'$.area') AS area,
+      json_extract(entry.value,'$.code') AS code,json_extract(entry.value,'$.name') AS name,json_extract(entry.value,'$.line') AS line
+      FROM schedule_publication p JOIN json_each(?) station JOIN json_each(p.rosters,'$.'||station.value) days JOIN json_each(days.value) entry
+      WHERE p.id=1 AND days.key BETWEEN ? AND ? AND days.key>=? AND days.key<?
+      AND (? IS NULL OR json_extract(entry.value,'$.area')=?) ORDER BY days.key,branch,area,name`)
+      .bind(JSON.stringify(scope?scope.branches:[branch]),from,to,window.from,window.toExclusive,area??null,area??null)
+  ]);
+  return {publication:visiblePublication(snapshot.results[0],now),rows:entries.results.map(({line,...row})=>line?{...row,line}:row),...(week&&{week})};
+}
+async function readImportBody(req){
+  check(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()==='application/json','Требуется JSON.',415);
+  check(Number(req.headers.get('Content-Length')||0)<=maxBytes,'Публикация слишком велика.',413);
+  const reader=req.body?.getReader();check(reader,'Передайте снимок графика.');
+  const chunks=[];let size=0;
+  try{
+    for(;;){
+      const {value,done}=await reader.read();if(done)break;
+      size+=value.byteLength;
+      if(size>maxBytes){await reader.cancel();check(false,'Публикация слишком велика.',413);}
+      chunks.push(value);
+    }
+  }finally{reader.releaseLock();}
+  const body=new Uint8Array(size);let offset=0;
+  for(const chunk of chunks){body.set(chunk,offset);offset+=chunk.length;}
+  try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(body));}catch{check(false,'Неверный JSON.');}
+}
+export async function scheduleImport(req,env){
+  check(req.method==='GET'||req.method==='POST','Метод недоступен.',405);
+  const expected=env.OKTA_SCHEDULE_IMPORT_KEY;
+  check(typeof expected==='string'&&/^[A-Za-z0-9_-]{32,128}$/.test(expected),'Импорт графика не подключён.',503);
+  const match=/^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(req.headers.get('Authorization')||'');
+  check(match,'Нужен ключ публикации графика.',401);
+  const [a,b]=await Promise.all([expected,match[1]].map(key=>crypto.subtle.digest('SHA-256',encoder.encode(key)).then(d=>new Uint8Array(d))));
+  let difference=0;for(let i=0;i<a.length;i++)difference|=a[i]^b[i];
+  check(difference===0,'Ключ публикации графика недействителен.',401);
+  if(req.method==='GET')return json(await projectionStatus(env.DB));
+  return json(await publishProjection(env.DB,await readImportBody(req)));
+}

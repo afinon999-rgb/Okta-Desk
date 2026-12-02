@@ -1,0 +1,129 @@
+name: Передать выпуск на REG.RU
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Тег проверенного выпуска для передачи или публикации
+        required: false
+      publish:
+        description: Включить выпуск Okta-Desk после сверки
+        type: boolean
+        default: false
+      check_only:
+        description: Только проверить, может ли GitHub публиковать на VPS
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reg-ru-staging-upload
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    if: github.repository_id == '1480515662' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Сверить APK и веб-сборку с проверенным выпуском
+        if: ${{ !inputs.check_only }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^web-v([1-9][0-9]*)$ ]] || { echo 'Укажите тег проверенного выпуска.' >&2; exit 1; }
+          kit="Okta-Desk-REG-RU-web${BASH_REMATCH[1]}.tar.gz"
+          gh release view "$TAG" --json isDraft,isPrerelease | jq -e '(.isDraft or .isPrerelease) | not' >/dev/null
+          mkdir "$RUNNER_TEMP/okta-files"
+          cd "$RUNNER_TEMP/okta-files"
+          gh api "repos/$GH_REPO/contents/android/release.json?ref=$TAG" --jq .content | base64 -d > ../okta-release.json
+          apk=$(jq -er '.file' ../okta-release.json)
+          [[ "$apk" =~ ^Okta-Desk-[0-9]+\.[0-9]+\.[0-9]+\.apk$ ]]
+          approved=$(jq -er 'select(.scan.detections == 0 and .scan.sha256 == .sha256) | .sha256' ../okta-release.json)
+          gh api "repos/$GH_REPO/contents/android/quarantine.json?ref=main" --jq .content | base64 -d | jq -e --arg sha "$approved" 'index($sha) == null' >/dev/null
+          gh release download "$TAG" -p "$apk" -p "$kit" -p SHA256SUMS.txt
+          gh api "repos/$GH_REPO/contents/distribution/SHA256SUMS.txt?ref=$TAG" --jq .content | base64 -d | cmp - SHA256SUMS.txt
+          sha256sum "$apk" "$kit" | cmp - SHA256SUMS.txt
+          [[ "$(sha256sum "$apk" | cut -d' ' -f1)" == "$approved" ]]
+          tar --format=ustar --mtime=@0 --owner=0 --group=0 --mode=0644 -cf ../okta-candidate.tar SHA256SUMS.txt "$apk" "$kit"
+          [[ $(stat -c %s ../okta-candidate.tar) -le 16777216 ]]
+          if [[ "$PUBLISH" == true ]]; then
+            tar -xzOf "$kit" dist/client/desk-version.json > "$RUNNER_TEMP/okta-browser-build.json"
+            jq -e '.build | test("^[0-9a-f]{64}$")' "$RUNNER_TEMP/okta-browser-build.json" >/dev/null
+          fi
+
+      - name: Проверить доступ и выполнить выбранную операцию
+        shell: bash
+        env:
+          DEPLOY_KEY: ${{ secrets.OKTA_DESK_DEPLOY_KEY }}
+          TAG: ${{ inputs.release }}
+          PUBLISH: ${{ inputs.publish }}
+          CHECK_ONLY: ${{ inputs.check_only }}
+        run: |
+          set -euo pipefail
+          [[ -n "${DEPLOY_KEY:-}" ]] || { echo 'Добавьте OKTA_DESK_DEPLOY_KEY в секреты Actions.' >&2; exit 1; }
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf -- "$tmp"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" | tr -d '\r' > "$tmp/key"
+          unset DEPLOY_KEY
+          client=$(ssh-keygen -P '' -y -f "$tmp/key" | ssh-keygen -E sha256 -lf - | awk '{print $2}')
+          [[ "$client" == 'SHA256:A5xerbFI/5DoRxpKCALVtkOge8gYkFVVSuHrbj7bzbg' ]] || { echo 'Секрет содержит другой ключ.' >&2; exit 1; }
+          host=80.78.246.138
+          ssh-keyscan -4 -T 8 -t ed25519 "$host" > "$tmp/hosts" 2>/dev/null
+          server=$(ssh-keygen -E sha256 -lf "$tmp/hosts" | awk '{print $2}')
+          [[ "$server" == 'SHA256:5/Io0NVDbJPr9xESeFv0XOt2D+xfpeYOCuAUpFVvhZg' ]] || { echo 'Открытый ключ сервера изменился.' >&2; exit 1; }
+          remote=(ssh -4 -T -i "$tmp/key" -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=8
+                  -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$tmp/hosts" -o GlobalKnownHostsFile=/dev/null
+                  -o HostKeyAlgorithms=ssh-ed25519 "okta-upload@$host")
+          [[ "$("${remote[@]}" ready </dev/null)" == OKTA_DESK_READY ]]
+          echo 'VPS подтвердил подключение GitHub к приёмнику.'
+          if [[ "$CHECK_ONLY" == true || "$PUBLISH" == true ]]; then
+            if readiness=$("${remote[@]}" publish-ready </dev/null); then
+              [[ "$readiness" =~ ^OKTA_DESK_PUBLISH_READY\ web-v[1-9][0-9]*$ ]] || { echo 'VPS прислал неожиданный ответ о готовности.' >&2; exit 1; }
+              echo "$readiness"
+            else
+              status=$?
+              if [[ "$status" == 64 ]]; then
+                echo 'Приёмник загрузок доступен. Команда публикации на VPS ещё не подключена.' >&2
+              else
+                echo "VPS не подтвердил готовность публикации, код $status." >&2
+              fi
+              exit "$status"
+            fi
+          fi
+          if [[ "$CHECK_ONLY" == true ]]; then exit 0; fi
+          bundle="$RUNNER_TEMP/okta-candidate.tar"
+          digest=$(sha256sum "$bundle" | cut -d' ' -f1)
+          received=$("${remote[@]}" "$digest" < "$bundle")
+          [[ "$received" == "$digest" ]]
+          printf 'REG.RU принял комплект, SHA-256 %s\n' "$received"
+
+          if [[ "$PUBLISH" == true ]]; then
+            [[ "$TAG" =~ ^web-v[1-9][0-9]{0,8}$ ]]
+            applied=$("${remote[@]}" "publish ${TAG#web-v} $digest" </dev/null)
+            [[ "$applied" == "OKTA_DESK_PUBLISHED $TAG $digest" ]]
+            echo "$applied"
+          fi
+
+      - name: Подтвердить активный выпуск из интернета
+        if: inputs.publish && !inputs.check_only
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin=https://desk.oktabrew.ru
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --proto '=https' --max-time 20 "$origin/desk-version.json" -o okta-live.json
+          cmp okta-browser-build.json okta-live.json
+          curl --fail --silent --show-error --proto '=https' --max-time 30 "$origin/download/android/latest.apk" -o okta-live.apk
+          sum=$(jq -er .sha256 okta-release.json)
+          printf '%s  okta-live.apk\n' "$sum" | sha256sum -c --status
+          [[ "$(curl -sS --proto '=https' --max-time 15 -o /dev/null -w '%{http_code}' "$origin/api/state")" == 401 ]]
+          echo 'Живой сайт и гостевой APK совпадают с выпуском. Рабочие данные закрыты.'

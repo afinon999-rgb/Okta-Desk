@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import {once} from 'node:events';
+import {spawn,spawnSync} from 'node:child_process';
+import {createHash,randomUUID} from 'node:crypto';
+import {mkdtemp,mkdir,readFile,rm,writeFile,access} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {database} from '../scripts/local-db.mjs';
+import {hashPassword,createSession} from '../src/server/local-auth.js';
+import {approveFixture} from './registration-fixture.mjs';
+
+test('REG.RU restores separately, verifies attachments and serves only approved email sessions on its own host',async t=>{
+  const base=await mkdtemp(path.join(tmpdir(),'desk-migration-'));
+  t.after(()=>rm(base,{recursive:true,force:true}));
+  const source=path.join(base,'source.sqlite'), blobs=path.join(base,'source-objects'),state=path.join(base,'ready');
+  const db=database(source),owner='owner@example.test',secret=randomUUID(),entry=randomUUID(),file=randomUUID();
+  const key='files/'+file+'/'+randomUUID(), object=path.join(blobs,key);
+  const image=await readFile(new URL('../public/desk-favicon-32.png',import.meta.url));
+  try{
+    await db.prepare("INSERT INTO members(id,name,role,home_format,active_format,role_confirmed,joined_at) VALUES('owner','QA','manager','brew','brew',1,1)").run();
+    await approveFixture(db,'owner');
+    await db.prepare("UPDATE staff_registration SET email=? WHERE member_id='owner'").bind(owner).run();
+    await db.prepare('INSERT INTO local_accounts(member_id,email,password_hash) VALUES(?,?,?)').bind('owner',owner,await hashPassword(secret)).run();
+    await db.prepare("INSERT INTO settings(id) VALUES('owner/owner')").run();
+    await createSession(db,'owner',1);
+    await db.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature) VALUES(?,'invoices','all','kirova','2026-11-21','QA','','owner',1,'ready','qa')").bind(entry).run();
+    await db.prepare("INSERT INTO board_uploads(id,entry_id,position,name,mime,size,object_key) VALUES(?,?,0,'qa.png','image/png',?,?)").bind(file,entry,image.length,key).run();
+  }finally{db.close();}
+  await mkdir(path.dirname(object),{recursive:true});await writeFile(object,image);
+  const checksum=async p=>createHash('sha256').update(await readFile(p)).digest('hex');
+  const original=await checksum(source);
+  const restore=target=>spawnSync('python3',['deploy/reg-ru/restore.py','--new-origin',source,blobs,target],{encoding:'utf8'});
+  await writeFile(object,image.subarray(1));assert.notEqual(restore(state).status,0);
+  await assert.rejects(access(state));await writeFile(object,image);
+  const done=restore(state);assert.equal(done.status,0,done.stderr);assert.equal(await checksum(source),original);
+  assert.notEqual(restore(state).status,0);assert.deepEqual(await readFile(path.join(state,'objects',key)),image);
+  const copy=database(path.join(state,'desk.sqlite'));
+  assert.equal((await copy.prepare('SELECT COUNT(*) AS n FROM local_sessions').first()).n,0);
+  copy.close();
+  const probe=http.createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');
+  const port=probe.address().port;await new Promise(r=>probe.close(r));
+  const domain='desk.example.test',origin='https://'+domain;
+  const child=spawn(process.execPath,['deploy/reg-ru/server.mjs'],{env:{...process.env,PORT:String(port),TEAM_OWNER_EMAIL:owner,OKTA_DATA_DIR:state,OKTA_PUBLIC_ORIGIN:origin},stdio:['ignore','pipe','pipe']});
+  const stopped=once(child,'exit');t.after(async()=>{if(child.exitCode===null){child.kill();await stopped;}});
+  const ready=await Promise.race([once(child.stdout,'data').then(([v])=>String(v)),stopped.then(()=>false)]);
+  assert.match(String(ready),/listening on loopback/);
+  const call=(route,options={})=>new Promise((resolve,reject)=>{
+    const body=options.body===undefined?undefined:JSON.stringify(options.body);
+    const req=http.request({hostname:'127.0.0.1',port,path:route,method:body?'POST':'GET',headers:{host:domain,origin,...(body?{'content-type':'application/json'}:{}),...options.headers}},res=>{
+      const received=[];res.on('data',buf=>received.push(buf)).on('end',()=>resolve({status:res.statusCode,headers:res.headers,bytes:Buffer.concat(received)}));
+    });req.on('error',reject);req.end(body);
+  });
+  assert.match((await call('/register')).bytes.toString(),/<html data-desk-email-only/);
+  assert.equal((await call('/api/state',{headers:{'oai-authenticated-user-id':'owner','oai-authenticated-user-email':owner}})).status,401);
+  assert.equal((await call('/api/install/android')).status,401);
+  assert.equal((await call('/',{headers:{host:'other.example.test'}})).status,400);
+  assert.equal((await call('/api/auth/login',{headers:{origin:'https://other.example.test'},body:{email:owner,password:secret}})).status,403);
+  const login=await call('/api/auth/login',{body:{email:owner,password:secret}});
+  assert.equal(login.status,200);assert.match(login.headers['set-cookie'][0],/HttpOnly/);
+  const cookie=login.headers['set-cookie'][0].split(';')[0],headers={cookie};
+  const stateAfter=await call('/api/state',{headers});assert.equal(stateAfter.status,200);
+  assert.equal(JSON.parse(stateAfter.bytes).viewer.is_owner,true);
+  const downloaded=await call('/api/attachment?id='+file,{headers});
+  assert.equal(downloaded.status,200,downloaded.bytes.toString().slice(0,120));assert.deepEqual(downloaded.bytes,image);
+  const apk=await call('/api/install/android',{headers});assert.equal(apk.status,200);
+  const release=JSON.parse(await readFile(new URL('../android/release.json',import.meta.url)));
+  assert.equal(createHash('sha256').update(apk.bytes).digest('hex'),release.sha256);
+});

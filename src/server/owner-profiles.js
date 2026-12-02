@@ -1,0 +1,72 @@
+import {profileWorkplaces} from '../internal-workplaces.js';
+import {ownerTitle} from '../roles.js';
+import {genders,normalizeName,validBirthDate,validFullName} from '../registration.js';
+import {check,list,sha256,str} from './common.js';
+import {findRole,roleCatalog} from './role-profiles.js';
+import {validateWorkplaces} from './workspaces.js';
+
+const people=`FROM members m JOIN staff_registration r ON r.member_id=m.id
+  WHERE m.home_format IN ('brew','fest') AND m.role NOT IN ('assistant','removed')
+  AND r.approval_status IN ('approved','pending','declined')`;
+const ownerMarker="EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)";
+const snapshot=`json_array(m.name,m.role,m.home_format,m.dual_access,r.email,r.approval_status,
+  r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,${ownerMarker})`;
+
+function requireOwner(viewer){
+  check(viewer.is_owner&&viewer.staff_access,'Анкеты и доступ сотрудников редактирует владелец.',403);
+}
+export async function ownerDirectory(env,viewer){
+  requireOwner(viewer);
+  const [members,role_catalog]=await Promise.all([list(env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
+    r.workplace_name,r.workplace,r.extra_workplaces,${ownerMarker} is_owner ${people} AND r.approval_status='approved' ORDER BY m.name COLLATE NOCASE`)),roleCatalog(env.DB)]);
+  return {role_catalog,members:members.map(m=>({...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
+}
+async function readPerson(env,viewer,id){
+  requireOwner(viewer);
+  const row=await env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
+    r.email,r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,r.approval_status,
+    ${ownerMarker} is_owner,${snapshot} snapshot ${people} AND m.id=?`).bind(str(id,200)).first();
+  check(row,'Анкета недоступна.',404);
+  const protectedAccount=id===viewer.id||Boolean(row.is_owner)||row.email.toLowerCase()===(env.TEAM_OWNER_EMAIL||'').trim().toLowerCase();
+  return {...row,can_assign:row.approval_status==='approved'&&!protectedAccount,revision:await sha256(row.snapshot)};
+}
+export async function ownerProfile(env,viewer,id){
+  const {snapshot,is_owner,...person}=await readPerson(env,viewer,id);
+  const roles=person.can_assign?Object.values(await roleCatalog(env.DB)).map(({id,title})=>({id,title})):[];
+  return {person:{...profileWorkplaces(person),is_owner:Boolean(is_owner),dual_access:is_owner?1:person.dual_access},roles};
+}
+
+export async function saveOwnerProfile(env,viewer,b){
+  const current=await readPerson(env,viewer,b.id);
+  const allowed=['id','revision','name','full_name','birth_date','gender','workplace','workplaces','owner_note'];
+  if(current.can_assign)allowed.push('role','dual_access');
+  check(Object.keys(b).every(key=>allowed.includes(key)),'Переданы поля, закрытые для изменения.');
+  const name=str(b.name,80),full=normalizeName(b.full_name),note=b.owner_note===undefined?current.owner_note:str(b.owner_note,1500,false)||null;
+  check(!/[\p{Cc}\p{Cf}]/u.test(name),'Проверьте имя в команде.');
+  check(validFullName(full),'Введите фамилию и имя. Отчество можно добавить при наличии.');
+  check(validBirthDate(b.birth_date),'Укажите существующую дату рождения в прошлом или сегодня.');
+  check(typeof b.gender==='string'&&Object.hasOwn(genders,b.gender),'Выберите значение в поле «Пол».');
+  let place=current.workplace,placeName=current.workplace_name,extra=current.extra_workplaces;
+  if(b.workplaces!==undefined||b.workplace!==undefined&&b.workplace!==place){
+    ({workplace:place,workplace_name:placeName,extra}=await validateWorkplaces(env.DB,current.home_format,b,profileWorkplaces(current).workplaces));
+  }
+  const role=b.role===undefined?current.role:str(b.role,90);
+  if(role!==current.role)check(await findRole(env.DB,role),'Выберите существующую должность.');
+  check(b.dual_access===undefined||typeof b.dual_access==='boolean','Проверьте доступ к форматам.');
+  const dual=b.dual_access===undefined?current.dual_access:Number(b.dual_access);
+  const conflict='Анкету уже изменили. Откройте её заново, чтобы увидеть актуальные данные.';
+  check(typeof b.revision==='string'&&/^[a-f0-9]{64}$/.test(b.revision),'Откройте анкету заново.');
+  if(current.name===name&&current.full_name===full&&current.birth_date===b.birth_date&&current.gender===b.gender&&
+    current.workplace===place&&current.workplace_name===placeName&&current.extra_workplaces===extra&&current.owner_note===note&&current.role===role&&current.dual_access===dual)return {};
+  check(b.revision===current.revision,conflict,409);
+  const [updated,member]=await env.DB.batch([
+    env.DB.prepare(`UPDATE staff_registration SET full_name=?,birth_date=?,gender=?,workplace=?,workplace_name=?,extra_workplaces=?,owner_note=?
+      WHERE member_id=? AND (SELECT ${snapshot} ${people} AND m.id=?)=?`)
+      .bind(full,b.birth_date,b.gender,place,placeName,extra,note,current.id,current.id,current.snapshot),
+    env.DB.prepare(`UPDATE members SET name=?,role=?,dual_access=?,active_format=CASE
+      WHEN dual_access=1 AND ?=0 AND ?=1 THEN home_format ELSE active_format END WHERE id=? AND changes()=1`)
+      .bind(name,role,dual,dual,Number(current.can_assign),current.id)
+  ]);
+  check(updated.meta.changes===1&&member.meta.changes===1,conflict,409);
+  return {};
+}

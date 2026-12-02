@@ -1,0 +1,89 @@
+// Safari may omit history entries created before the first user interaction
+// when the user swipes back in a Home Screen app or browser tab.
+export function appleTouchBrowser(){
+  return /iPhone|iPad|iPod/.test(navigator.userAgent)||
+    (/Mac/.test(navigator.platform)&&navigator.maxTouchPoints>1);
+}
+
+const marker='desk_chat_launch';
+const launchKey='okta-chat-document';
+
+export function openAppleChatDocument(hash,parent){
+  if(!appleTouchBrowser()||navigator.userActivation?.hasBeenActive)return false;
+  const destination=new URL(window.location.href);
+  const nonce=crypto.getRandomValues(new Uint32Array(2)).join('-');
+  try{window.sessionStorage.setItem(launchKey,nonce);}catch{return false;}
+  // Keep the document URLs distinct in the back list. WebKit can otherwise
+  // reuse the thread's document for both entries after its nonce is removed.
+  const listURL=new URL(destination);
+  listURL.searchParams.set('desk_chat_list','1');
+  window.history.replaceState(window.history.state,'',listURL.href);
+  destination.searchParams.delete('desk_chat_list');
+  destination.searchParams.set(marker,nonce);
+  destination.hash=hash;
+  const open=()=>setTimeout(()=>{
+    if(window.location.hash===parent&&window.sessionStorage.getItem(launchKey)===nonce)
+      window.location.assign(destination.href);
+  },0);
+  // A scripted navigation during the initial load can replace the current
+  // document. A later task keeps the list as an actual back destination.
+  if(document.readyState==='complete')open();
+  else window.addEventListener('load',open,{once:true});
+  return true;
+}
+
+export function finishAppleChatDocument(hash,parent){
+  if(!appleTouchBrowser())return false;
+  const url=new URL(window.location.href),nonce=url.searchParams.get(marker);
+  if(!nonce)return false;
+  url.searchParams.delete(marker);
+  let ours=false;
+  try{
+    ours=window.sessionStorage.getItem(launchKey)===nonce;
+    if(ours)window.sessionStorage.removeItem(launchKey);
+  }catch{}
+  const state=ours?{boardRoute:hash,boardFrom:parent,chatNotice:true}:window.history.state;
+  window.history.replaceState(state,'',url.href);
+  return ours;
+}
+
+// Only a completed horizontal movement from the left edge belongs to this
+// fallback. Native paging, controls and zoom retain all other touches.
+export function watchAppleChatSwipe(hash){
+  if(!appleTouchBrowser())return;
+  const listeners=new AbortController(),passive={capture:true,passive:true,signal:listeners.signal};
+  let start=null,claimed=false;
+  const clear=()=>{start=null;claimed=false;};
+  const stop=()=>{clear();listeners.abort();};
+  window.addEventListener('touchstart',e=>{
+    clear();
+    const touch=e.touches[0];
+    if(e.touches.length!==1||touch.clientX>18||(window.visualViewport?.scale??1)>1.01||
+      e.target?.closest?.('button,input,textarea,select,a,[contenteditable="true"],.scrim,[role="dialog"],video,audio'))return;
+    start={x:touch.clientX,y:touch.clientY,id:touch.identifier};
+  },passive);
+  window.addEventListener('touchmove',e=>{
+    if(!start)return;
+    const touch=e.touches[0];
+    if(e.touches.length!==1||start.id!==touch.identifier){clear();return;}
+    const dx=touch.clientX-start.x,dy=Math.abs(touch.clientY-start.y);
+    if(dx< -5||(dy>10&&dy>=dx)){clear();return;}
+    if(!e.cancelable){clear();return;}
+    if(dx<14||dx<dy*2)return;
+    e.preventDefault();claimed=e.defaultPrevented;
+  },{...passive,passive:false});
+  window.addEventListener('touchend',e=>{
+    const touch=e.changedTouches[0];
+    const complete=claimed&&start&&!e.touches.length&&touch.identifier===start.id&&
+      touch.clientX-start.x>=Math.min(100,window.innerWidth*.25)&&
+      touch.clientX-start.x>2*Math.abs(touch.clientY-start.y);
+    clear();
+    if(complete&&window.location.hash===hash){
+      stop();window.history.back();
+    }
+  },passive);
+  window.addEventListener('touchcancel',clear,passive);
+  window.addEventListener('resize',clear,passive);
+  window.addEventListener('orientationchange',clear,passive);
+  return stop;
+}

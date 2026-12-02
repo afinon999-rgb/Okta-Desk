@@ -1,0 +1,44 @@
+.account-actions {min-width:0;display:grid;gap:5px}
+.account-actions>div:first-child {display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.account-owner-note {color:var(--muted);font-size:.84rem;line-height:1.45;margin:4px 0 0}
+.account-actions .button,.account-menu .button {min-height:44px}
+.account-menu {display:inline-flex;align-items:center}
+.account-delete-link {display:inline-flex;align-items:center;gap:7px;justify-self:start;min-height:44px;color:var(--danger-ink);padding:3px 6px;font-size:.87rem}
+.account-confirm {min-width:0;display:grid;gap:11px;margin-block:5px}
+.account-confirm>div:first-child,.account-confirm .button-row {display:flex;align-items:center;gap:9px}
+.account-confirm>div:first-child>span:last-child {display:grid;gap:2px;overflow-wrap:anywhere}
+.account-confirm p,.account-confirm small {font-size:.9rem;color:var(--muted)}
+.account-confirm p strong {color:var(--ink)}
+.account-confirm .button-row {flex-wrap:wrap;justify-content:flex-start}
+.account-confirm .button-row .button {min-height:44px}
+.account-directory {display:grid;gap:8px}
+.format-sheet>.account-menu {margin-top:10px}
+.member-row>.member-controls {display:flex;align-items:center;margin-left:auto;gap:3px}
+.member-controls .icon-button {width:44px;min-height:44px}
+@media(max-width:460px){.member-controls .text-button{font-size:.78rem}.member-row:has(.member-controls){flex-wrap:wrap}.member-row:has(.member-controls)>.row-copy{min-width:min(45%,130px)}}
+.account-password-start {display:grid;justify-items:start}
+.account-password-link {min-height:44px;display:inline-flex;align-items:center;gap:7px;padding:4px 6px;color:var(--brand);font-size:.9rem;font-weight:560;justify-self:start}
+.account-password {display:grid;gap:10px;width:min(100%,420px);padding:10px 12px 14px;border:1px solid var(--line);border-radius:10px;margin-block:6px}
+.account-password h3 {font-size:1.08rem;line-height:1.3;margin:0}
+.account-password>button:first-child {margin-block:-8px -5px}
+.account-password p,.account-password-notice {font-size:.87rem;line-height:1.5;color:var(--muted)}
+.account-password-notice {padding:7px 9px;border-left:2px solid var(--brand);margin:3px 0 9px}
+.backup-code-settings {min-width:0;border-top:1px solid var(--line)}
+.backup-code-result {display:grid;gap:10px}
+.backup-code-result input {min-width:0;width:100%;font-family:monospace;font-size:.95rem}
+.backup-code-result .button-row {display:flex;gap:8px;flex-wrap:wrap}
+
+.account-actions .workplace-summary {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.workplace-summary>span {min-width:0}
+.workplace-summary .text-button {flex:none}
+.workplace-summary strong,.workplace-summary small {display:block;overflow-wrap:anywhere}
+.workplace-summary small,.workplace-field>small {color:var(--muted);font-size:.875rem;line-height:1.45}
+.workplace-summary .text-button,.workplace-field>.text-button {min-height:44px}
+
+.owner-profile-form .profile-login {display:grid;gap:3px;overflow-wrap:anywhere;padding-block-end:6px}
+.profile-login small {color:var(--muted)}
+.profile-permissions {display:grid;gap:12px;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.profile-permissions legend {font-size:.92rem;font-weight:650;padding-inline:4px}
+.fest-team-page {max-width:860px;margin-inline:auto;padding:20px clamp(16px,4vw,35px) max(30px,env(safe-area-inset-bottom));overflow:auto}
+.fest-team-page>header {margin-bottom:15px}
+.fest-team-page h1 {font-size:clamp(1.5rem,4vw,2rem);margin:.6rem 0}

@@ -1,0 +1,10 @@
+.web-update-notice{position:fixed;z-index:53;top:calc(65px + env(safe-area-inset-top,0px));right:max(14px,env(safe-area-inset-right,0px));display:flex;align-items:center;flex-wrap:wrap;gap:0 8px;max-width:min(390px,calc(100vw - 24px));padding:1px 7px 1px 13px;border:1px solid var(--line);border-radius:12px;background:var(--paper);color:var(--ink);box-shadow:0 3px 14px #183c551c;font-size:.84rem;line-height:1.25}
+.web-update-title,.web-update-actions{display:inline-flex;align-items:center;gap:6px}
+.web-update-notice button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:4px 7px;color:var(--muted);font:inherit;cursor:pointer}
+.web-update-notice .apply-update{color:var(--brand);font-weight:650}
+.web-update-notice button:focus-visible{outline:2px solid var(--brand);outline-offset:-3px;border-radius:8px}
+.web-update-notice small{flex-basis:100%;padding:0 3px 7px;font-size:.79rem}
+html[data-update-sensitive] .web-update-notice,
+#root:has([role=dialog],.toast,.mention-banner)>.web-update-notice,
+html[data-compact-viewport] #root:has(input:focus,textarea:focus)>.web-update-notice{display:none}
+@media(max-width:640px){.web-update-notice{top:calc(48px + env(safe-area-inset-top,0px));right:max(8px,env(safe-area-inset-right,0px));max-width:calc(100vw - 16px);gap:0 3px;padding-inline:9px 3px;font-size:.8rem}.web-update-actions{gap:0}}

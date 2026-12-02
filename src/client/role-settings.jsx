@@ -1,0 +1,81 @@
+import {OwnerProfile} from './owner-profile.jsx';
+import {RemoveAccount} from './account-controls.jsx';
+import {StaffApplications} from './staff-applications.jsx';
+import React,{useState} from 'react';
+import {BriefcaseBusiness,ChevronRight,Plus,ShieldCheck} from 'lucide-react';
+import {areas} from '../shared.js';
+import {defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultParticipation} from '../roles.js';
+import {api,Dialog,Field,Filters,FormError,SaveButton,Select,useSubmit} from './ui.jsx';
+import {Team} from './views.jsx';
+import {goto} from './navigation.js';
+
+const groups=[
+  ['Чаты и главная',['topics.create','topics.pin','messages.pin','news.publish','topics.move']],
+  ['Работа смены',['tasks.manage','schedule.manage','materials.manage','training.publish']],
+  ['Файлы и публикации',['content.publish','invoices.upload','entries.moderate','files.download']]
+];
+const managementGroup=['Модерация команды',moderationPermissions];
+function RoleEditor({role,creating,close,saved}){
+  const [title,setTitle]=useState(role.title),[area,setArea]=useState(role.area),[lead,setLead]=useState(role.lead);
+  const [selected,setSelected]=useState(role.permissions);
+  const [participates,setParticipates]=useState(role.participates??defaultParticipation(role.id));
+  const {busy,error,submit}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,participates,version:role.version}),saved);
+  return <Dialog title={creating?'Новая роль':'Настройки роли'} onClose={()=>{if(!busy)close();}}>
+    <form className="form role-editor" onSubmit={submit}>
+      <Field label="Название роли"><input required maxLength={64} value={title} readOnly={Object.hasOwn(signupRoles,role.id)} placeholder="Например, старший смены" onChange={e=>setTitle(e.target.value)}/></Field>
+      {(creating||role.id.startsWith('custom:'))&&<Field label="Тип роли"><Select value={lead?'lead':'staff'} onChange={e=>{
+        const nextLead=e.target.value==='lead';setLead(nextLead);
+        if(!nextLead)setSelected(previous=>previous.filter(key=>!leadershipPermissions.includes(key)));
+      }}><option value="staff">Сотрудник</option><option value="lead">Руководство · доступ к чату руководства</option></Select></Field>}
+      <Field label="Рабочее направление"><Select value={area} onChange={e=>setArea(e.target.value)}>{Object.entries(areas).map(([id,name])=><option key={id} value={id}>{id==='all'?'Все направления':name}</option>)}</Select></Field>
+      <p className="role-help">{Object.hasOwn(signupRoles,role.id)?'Эту роль сотрудник может выбрать при регистрации.':'Эту роль назначает владелец.'} Направление определяет, какими задачами, техкартами и уроками можно управлять.</p>
+      <fieldset className="permission-group"><legend>Базовый доступ</legend>
+        <label><input type="checkbox" checked={participates} onChange={e=>setParticipates(e.target.checked)}/><span>Писать в чатах, отмечать задачи, скачивать вложения чатов и накладных и играть в покер</span></label>
+      </fieldset>
+      {(lead?[...groups,managementGroup]:groups).map(([label,keys])=><fieldset className="permission-group" key={label}><legend>{label}</legend>
+        {keys.filter(key=>lead||!leadershipPermissions.includes(key)).map(key=><label key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>setSelected(previous=>e.target.checked?[...previous,key]:previous.filter(k=>k!==key))}/><span>{roleFunctions[key]}</span></label>)}
+      </fieldset>)}
+      <FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
+    </form></Dialog>;
+}
+export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify,applicationsOpen}){
+  const [section,setSection]=useState('staff'),[editing,setEditing]=useState(null);
+  const catalog=data.role_catalog||defaultRoles,canEdit=data.viewer.is_owner;
+  const tab=canEdit&&applicationsOpen?'applications':section;
+  function selectTab(next){
+    if(next==='applications'){goto('team','applications');return;}
+    setSection(next);
+    if(applicationsOpen)goto('team');
+  }
+  function create(){setEditing({id:'custom:'+crypto.randomUUID(),title:'',area:'all',lead:false,permissions:[...defaultRoles.member.permissions],version:0,creating:true});}
+  return <>{canEdit&&<Filters label="Управление командой" value={tab} setValue={selectTab} items={[['staff','Сотрудники'],['roles','Права ролей'],['applications','Заявки']]}/>}
+    {tab==='staff'||!canEdit?<Team data={data} editRole={editRole} removeAccount={removeAccount} profile={profile}/>:tab==='applications'?<StaffApplications viewer={data.viewer} refresh={refresh} pendingCount={data.pending_applications} contactAt={data.application_contact_at}/>:<section className="panel role-list">
+      <header><h2>Права ролей</h2><button className="button primary" onClick={create}><Plus size={17}/>Создать роль</button></header>
+      <div className="role-row"><span className="icon-tile all"><ShieldCheck size={19} aria-hidden="true"/></span><span className="row-copy"><strong>{ownerTitle}</strong><small>Ваш аккаунт · Полный доступ к управлению обоими форматами</small></span></div>
+      {Object.values(catalog).map(role=>{const Icon=role.lead?ShieldCheck:BriefcaseBusiness;return <button className="role-row" key={role.id} onClick={()=>setEditing(role)}>
+        <span className="icon-tile all"><Icon size={19}/></span><span className="row-copy"><strong>{role.title}</strong><small>{role.lead?'Руководство':Object.hasOwn(signupRoles,role.id)?'Выбор при регистрации':'Назначает владелец'} · {role.area==='all'?'Все направления':areas[role.area]} · Включено функций — {role.permissions.length}</small></span><ChevronRight size={17}/>
+      </button>;})}</section>}
+    {canEdit&&editing&&<RoleEditor key={editing.id} role={editing} creating={!!editing.creating} close={()=>setEditing(null)}
+      saved={async()=>{await refresh();setEditing(null);notify(editing.creating?'Роль создана':'Функции роли сохранены');}}/>}
+  </>;
+}
+
+export function FestTeamSettings({viewer,applicationsOpen,refresh,notify}){
+  const [records,setRecords]=useState(null),[error,setError]=useState(''),[editing,setEditing]=useState(null),[removing,setRemoving]=useState(null);
+  const load=React.useCallback(()=>api('account/owner-directory'),[]);
+  React.useEffect(()=>{
+    let active=true;
+    load().then(result=>{if(active)setRecords(result);}).catch(e=>{if(active)setError(e.message);});
+    return ()=>{active=false;};
+  },[load,viewer.id]);
+  async function reload(){
+    const [result]=await Promise.all([load(),refresh()]);
+    setError('');setRecords(result);
+  }
+  return <main className="fest-team-page"><header><button className="text-button" onClick={()=>goto('overview')}>На главную</button><h1>Сотрудники и роли</h1></header>
+    {error&&<div><FormError message={error}/><button className="text-button" onClick={()=>reload().catch(e=>setError(e.message))}>Повторить</button></div>}
+    {records?<TeamSettings data={{viewer,...records}} applicationsOpen={applicationsOpen} refresh={reload} notify={notify} editRole={setEditing} removeAccount={setRemoving}/>:!error&&<p role="status">Открываем список сотрудников…</p>}
+    {editing&&<Dialog title="Профиль сотрудника" onClose={()=>setEditing(null)}><OwnerProfile id={editing.id} onSaved={async()=>{await reload();setEditing(null);notify('Профиль сохранён');}}/></Dialog>}
+    {removing&&<Dialog title="Удалить аккаунт?" onClose={()=>setRemoving(null)}><RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{await reload();setRemoving(null);notify('Аккаунт удалён');}}/></Dialog>}
+  </main>;
+}

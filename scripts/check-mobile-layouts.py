@@ -1,0 +1,302 @@
+"""Run the same staff UI on WebKit, Chromium and a folding viewport with a live draft."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+shared = runpy.run_path(str(ROOT / "scripts/check-workspace-ui.py"))
+registration = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))["verify"]
+
+
+def other_sections(page):
+    def open_section(label):
+        page.locator("nav.mobile-nav:visible, nav.desktop-nav:visible").get_by_role("button", name="Разделы").click()
+        links = page.get_by_role("navigation", name="Рабочие разделы")
+        links.get_by_role("button", name=label, exact=False).click()
+
+    for name, path in [("Адреса и телефоны", "addresses"), ("Накладные", "invoices"),
+                       ("Контент для Instagram", "content"), ("Достижения", "achievements"), ("Покер", "poker")]:
+        open_section(name)
+        main = page.locator("main.page-" + path)
+        main.get_by_role("heading", name=name, level=1).wait_for()
+        if path == "addresses":
+            phones = main.locator('a[href^="tel:"]')
+            phones.nth(3).wait_for()
+            assert phones.count() == 4
+        elif path == "invoices":
+            folders = main.get_by_role("navigation", name="Папки кофеен")
+            folders.get_by_role("button").first.click()
+            main.get_by_role("combobox").first.wait_for()
+        elif path == "content":
+            main.locator(".content-filters").wait_for()
+        elif path == "achievements":
+            main.locator(".achievements").wait_for()
+        elif path == "poker":
+            table = main.get_by_role("region", name="Игровые столы")
+            table.wait_for()
+            assert table.get_by_role("button").count() == 3
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), path
+
+
+def staff_desk(page, label):
+    from datetime import date, timedelta
+    memo = "Проверить поставку — " + label
+    problem = "Обрезается поле — " + label
+    page.evaluate("location.hash = 'more'")
+    page.get_by_role("navigation", name="Рабочие разделы").get_by_role("button", name="Сообщить о проблеме", exact=False).click()
+    page.get_by_role("button", name="Новое обращение").click()
+    dialog = page.get_by_role("dialog", name="Сообщить о проблеме")
+    dialog.get_by_label("Что произошло?").fill(problem)
+    dialog.get_by_label("Скриншот", exact=True).set_input_files(str(ROOT / "public/desk-favicon-32.png"))
+    dialog.get_by_role("img", name="Выбранный скриншот").wait_for()
+    dialog.get_by_role("button", name="Отправить обращение").click()
+    page.get_by_role("button", name=problem, exact=False).click()
+    detail = page.get_by_role("dialog")
+    detail.get_by_role("button", name="Посмотреть скриншот").click()
+    image = detail.locator("img.desk-screenshot")
+    image.wait_for()
+    assert image.evaluate("img => img.decode().then(() => img.naturalWidth === 32)")
+    detail.get_by_label("Ответ сотруднику").fill("Проверено")
+    detail.get_by_role("button", name="Сохранить", exact=True).click()
+    detail.wait_for(state="hidden")
+    page.evaluate("location.hash = 'tasks'")
+    page.get_by_role("button", name="Мои записи", exact=True).click()
+    page.get_by_role("button", name="Добавить запись").click()
+    editor = page.get_by_role("dialog")
+    editor.get_by_label("Моя запись").fill(memo)
+    editor.get_by_label("Напомнить мне").check()
+    editor.get_by_label("Дата", exact=True).fill((date.today() + timedelta(days=2)).strftime("%d.%m.%Y"))
+    editor.get_by_label("Время, МСК").fill("13:25")
+    editor.get_by_role("button", name="Сохранить запись").click()
+    row = page.locator(".desk-note").filter(has_text=memo)
+    row.get_by_text("13:25", exact=False).wait_for()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    row.get_by_role("button", name="Завершить запись").click()
+    page.get_by_role("button", name="Завершённые", exact=True).click()
+    row.get_by_role("button", name="Удалить запись").click()
+    page.get_by_role("dialog").get_by_role("button", name="Удалить", exact=True).click()
+    row.wait_for(state="detached")
+
+
+def fest_desk(page):
+    def switch(current, target):
+        page.get_by_role("button", name="Сменить формат · " + current).click()
+        modal = page.get_by_role("dialog")
+        modal.locator(".format-option." + target).click()
+        modal.get_by_role("button", name="Открыть формат").click()
+    page.evaluate("location.hash = 'overview'")
+    switch("Окта-Брю", "fest")
+    home = page.locator(".fest-home")
+    home.get_by_role("heading", name="Мои записи", exact=True).wait_for()
+    sections = (
+        ("Покер", "Покер", ".pk-tables"),
+        ("Сообщить о проблеме", "Сообщить о проблеме", ".desk-work"),
+        ("Все записи", "Мои записи", ".desk-work"),
+    )
+    for opener, name, content in sections:
+        home.get_by_role("button", name=opener, exact=True).click()
+        section = page.locator(".fest-team-page")
+        section.get_by_role("heading", level=1, name=name).wait_for()
+        section.locator(content).wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), name
+        section.get_by_role("button", name="Окта-Фест", exact=True).click()
+    switch("Окта-Фест", "brew")
+    page.locator(".page-overview").wait_for()
+
+
+def changing_screen(browser, origin, code):
+    with browser.new_context(viewport={"width": 344, "height": 882}, is_mobile=True, has_touch=True,
+                             user_agent=shared["ANDROID_AGENT"], reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(f"{origin}/?desk_android={code}#topics/bar")
+        draft = page.get_by_role("textbox", name="Сообщение", exact=True)
+        draft.fill("Черновик при раскрытии телефона")
+        draft.evaluate("(control) => control.blur()")
+        document_id = page.evaluate("window.testDocument = crypto.randomUUID()")
+        device = context.new_cdp_session(page)
+        for width, height, posture in [(673, 841, "folded"), (884, 1104, "continuous"),
+                                      (915, 412, "continuous"), (344, 882, "continuous")]:
+            device.send("Emulation.setDevicePostureOverride", {"posture": {"type": posture}})
+            page.set_viewport_size({"width": width, "height": height})
+            if posture == "folded":
+                device.send("Emulation.setDisplayFeaturesOverride", {"features": [
+                    {"orientation": "vertical", "offset": width // 2, "maskLength": 0}]})
+            else:
+                device.send("Emulation.clearDisplayFeaturesOverride")
+            page.wait_for_function("""([width, height]) => {
+                const shell = document.querySelector('.chat-screen');
+                return innerWidth === width && Math.abs(shell.getBoundingClientRect().height - height) <= 1;
+            }""", arg=[width, height])
+            assert draft.input_value() == "Черновик при раскрытии телефона"
+            assert page.evaluate("window.testDocument") == document_id
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            send = page.locator(".compose-line .send-button")
+            box = send.bounding_box()
+            assert box and box["width"] > 0 and box["x"] >= 0 and box["x"] + box["width"] <= width + 1
+            assert box["y"] >= 0 and box["y"] + box["height"] <= height + 1, (width, height, box)
+        print("Fold, unfold, rotate and fold back: the thread, draft and send button persisted")
+        draft.focus()
+        page.set_viewport_size({"width": 344, "height": 420})
+        page.wait_for_selector("html[data-chat-keyboard]")
+        draft.evaluate("(control) => control.blur()")
+        assert page.locator("html[data-chat-keyboard]").count() == 1
+        page.set_viewport_size({"width": 344, "height": 882})
+        page.wait_for_selector("html:not([data-chat-keyboard])")
+        assert draft.input_value() == "Черновик при раскрытии телефона"
+
+
+def divided_displays(browser, origin, guest):
+    with browser.new_context(is_mobile=True, has_touch=True, locale="ru-RU") as context:
+        page = context.new_page()
+        device = context.new_cdp_session(page)
+        for orientation, width, height, edge, gap in [
+                ("vertical", 1102, 740, 534, 34), ("horizontal", 704, 810, 394, 22)]:
+            metrics = {"width": width, "height": height, "screenWidth": width, "screenHeight": height,
+                       "mobile": True, "deviceScaleFactor": 1, "devicePosture": {"type": "folded"}}
+            feature = {"orientation": orientation, "offset": edge, "maskLength": gap}
+            device.send("Emulation.setDeviceMetricsOverride", {**metrics, "displayFeature": feature})
+            pane_width = edge if orientation == "vertical" else width
+            pane_height = edge if orientation == "horizontal" else height
+
+            def reachable(control):
+                control.scroll_into_view_if_needed()
+                box = control.bounding_box()
+                assert box and 0 <= box["x"] and box["x"] + box["width"] <= pane_width + 1, box
+                assert 0 <= box["y"] and box["y"] + box["height"] <= pane_height + 1, box
+                assert control.evaluate("""el => {
+                    const r = el.getBoundingClientRect();
+                    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+                }"""), box
+
+            page.goto(guest)
+            page.wait_for_function("window.viewport?.segments?.length === 2")
+            reachable(page.get_by_role("button", name="Войти", exact=True))
+            page.goto(guest + "/register")
+            page.locator('label:has(input[name="format"][value="brew"])').click()
+            page.get_by_role("combobox", name="Должность", exact=False).click()
+            other = page.get_by_role("option", name="Другое")
+            reachable(other)
+            other.click()
+            page.goto(origin + "/#overview")
+            reachable(page.get_by_role("button", name="Профиль · ", exact=False))
+            chat_link = page.locator("nav.mobile-nav").get_by_role("button", name="Чат", exact=False)
+            reachable(chat_link)
+            chat_link.click()
+            page.evaluate("location.hash='topics/bar'")
+            draft = page.get_by_role("textbox", name="Сообщение", exact=True)
+            draft.fill("До раскрытия")
+            draft.evaluate("el => el.blur()")
+            send = page.locator(".compose-line .send-button")
+            reachable(send)
+
+            # A continuous folding screen can report two segments with no obscured pixels.
+            device.send("Emulation.setDeviceMetricsOverride",
+                        {**metrics, "displayFeature": {**feature, "maskLength": 0}})
+            page.wait_for_function("""([w,h]) => {
+                const r = document.querySelector('.chat-screen').getBoundingClientRect();
+                return Math.abs(r.width - w) < 2 && Math.abs(r.height - h) < 2;
+            }""", arg=[width, height])
+            assert draft.input_value() == "До раскрытия"
+            print(f"{orientation} hinge {gap}px: guest, role choice, profile, navigation and chat passed", flush=True)
+
+
+def guest_install(page, origin):
+    release = json.loads((ROOT / "android/release.json").read_text())
+    held = release["sha256"] in json.loads((ROOT / "android/quarantine.json").read_text())
+    apple = json.loads((ROOT / "ios/release.json").read_text())["url"]
+    page.goto(origin)
+    page.get_by_role("button", name="Войти", exact=True).wait_for()
+    panel = page.get_by_role("region", name="Установить приложение")
+    path = "/download/android/latest.apk"
+    if held:
+        assert panel.get_by_text("APK временно", exact=False).is_visible()
+    else:
+        link = panel.locator(f'a[href="{path}"]')
+        assert release["versionName"] in link.inner_text()
+        with page.expect_download() as received:
+            link.click()
+        file = received.value
+        assert file.suggested_filename == release["file"]
+        assert hashlib.sha256(file.path().read_bytes()).hexdigest() == release["sha256"]
+    if apple:
+        assert panel.get_by_role("link", name="iPhone и iPad", exact=False).get_attribute("href") == apple
+    else:
+        panel.locator("summary").click()
+        assert panel.get_by_text("Откройте эту страницу в Safari", exact=False).is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    calls = []
+    page.on("request", lambda req: calls.append(req.url))
+    page.goto(origin + "/?install=android")
+    page.get_by_role("heading", name="Приложение для Android").wait_for()
+    assert page.get_by_role("button", name="Войти", exact=True).count() == 0
+    assert not any("/api/state" in url for url in calls)
+    assert page.locator(f'a[href="{path}"]').count() == (0 if held else 1)
+
+
+def main():
+    keyboard = runpy.run_path(str(ROOT / "scripts/check-keyboard-ui.py"))
+    code = json.loads((ROOT / "android/release.json").read_text())["versionCode"]
+    expected = json.loads((ROOT / "dist/client/desk-version.json").read_text())["build"]
+    cases = {"chromium": [(280, 653), (344, 882), (673, 841), (884, 1104), (915, 412), (1440, 900)],
+             "webkit": [(375, 667), (393, 852), (430, 932), (852, 393), (820, 1180)]}
+    with shared["staff_preview"]() as origin, shared["staff_preview"](as_owner=False) as guest, sync_playwright() as pw:
+        request = pw.request.new_context()
+        try:
+            pending = keyboard["apply_fixture"](request, guest)
+        finally:
+            request.dispose()
+        for engine, sizes in cases.items():
+            browser_type = getattr(pw, engine)
+            binary = ((os.getenv("CHROMIUM_PATH") or shutil.which("chromium")) if engine == "chromium"
+                      else os.getenv("WEBKIT_PATH"))
+            browser = browser_type.launch(executable_path=binary)
+            try:
+                for width, height in sizes:
+                    options = {"viewport": {"width": width, "height": height}, "is_mobile": width < 1300,
+                               "has_touch": width < 1300, "locale": "ru-RU", "reduced_motion": "reduce",
+                               "color_scheme": "dark" if width % 2 else "light"}
+                    android = engine == "chromium" and width < 1300
+                    if engine == "webkit":
+                        options["user_agent"] = pw.devices["iPad (gen 7)" if width == 820 else "iPhone 13"]["user_agent"]
+                    elif android:
+                        options["user_agent"] = shared["ANDROID_AGENT"]
+                    with browser.new_context(**options) as context:
+                        if (width, height) == sizes[0]:
+                            guest_page = context.new_page()
+                            guest_install(guest_page, guest)
+                            guest_page.close()
+                            print(f"{engine}: guest Android download and iOS installation passed")
+                        page = context.new_page()
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
+                        assert registration(page, origin, code if android else None) == expected
+                        shared["workspace"](page, origin, code if android else None)
+                        other_sections(page)
+                        if width in (344, 375, 820):
+                            staff_desk(page, f'{engine}-{width}')
+                        if width in (344, 375):
+                            fest_desk(page)
+                        assert not errors, errors
+                    print(f"{engine} {width}×{height}: registration and staff sections passed", flush=True)
+                keyboard_sizes = ([(1024, 768, 164, 320), (820, 1180, 210, 540), (390, 844, 100, 365),
+                                   (320, 568, 70, 193), (375, 667, 100, 238), (667, 375, 63, 146)]
+                                  if engine == "webkit" else [(360, 800, 80, 365), (673, 841, 120, 360)])
+                for width, height, top, visible in keyboard_sizes:
+                    options = {"viewport": {"width": width, "height": height}, "is_mobile": True,
+                               "has_touch": True, "locale": "ru-RU", "reduced_motion": "reduce"}
+                    keyboard["check_keyboard"](browser, origin, guest, options, top, visible, pending)
+                    print(f"{engine} {width}×{height}: keyboard pan, form, picker, approval and chat passed", flush=True)
+                if engine == "chromium":
+                    changing_screen(browser, origin, code)
+                    divided_displays(browser, origin, guest)
+            finally:
+                browser.close()
+
+
+if __name__ == "__main__":
+    main()

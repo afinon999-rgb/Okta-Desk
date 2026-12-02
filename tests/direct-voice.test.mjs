@@ -1,0 +1,160 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {access,mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import {database} from '../scripts/local-db.mjs';
+import {localBucket} from '../scripts/local-bucket.mjs';
+import {handleApi} from '../src/server/api.js';
+import {sweepVoiceObjects} from '../src/server/voice-cleanup.js';
+import {voiceByteLimit} from '../src/voice-notes.js';
+import {registrationDetails,approveFixture} from './registration-fixture.mjs';
+
+const mp4=await readFile(new URL('./fixtures/voice-fragmented.mp4',import.meta.url));
+const opus=await readFile(new URL('./fixtures/voice-chromium.webm',import.meta.url));
+async function fixture(t){
+  const folder=await mkdtemp(path.join(os.tmpdir(),'desk-voice-')),db=database();
+  const env={DB:db,BUCKET:localBucket(folder),TEAM_OWNER_EMAIL:'owner@desk.test'};
+  t.after(async()=>{db.close();await rm(folder,{recursive:true,force:true});});
+  async function request(who,route,body,extra={},method){
+    const headers=new Headers(extra);
+    if(who){headers.set('oai-authenticated-user-id',who);headers.set('oai-authenticated-user-email',who+'@desk.test');}
+    if(body!==undefined&&!(body instanceof FormData)){headers.set('Content-Type','application/json');body=JSON.stringify(body);}
+    return handleApi(new Request('https://desk.test/api/'+route,{headers,body,method:method||(body===undefined?'GET':'POST')}),env);
+  }
+  async function ok(...args){
+    const response=await request(...args);assert.equal(response.status,200,await response.clone().text());return response.json();
+  }
+  for(const id of ['owner','alice','ben','peer','pending']){
+    await ok(id,'format/choose',{...registrationDetails(id+'@desk.test'),format:'brew',role:'barista'});
+    if(id!=='pending')await approveFixture(db,id);
+  }
+  await ok('owner','state');
+  const dm=(await ok('alice','direct',{person_id:'ben'})).id;
+  function form({token=crypto.randomUUID(),file=mp4,mime='audio/mp4',duration='305'}={}){
+    const body=new FormData();
+    body.set('file',new Blob([file],{type:mime}),'voice');body.set('token',token);body.set('duration_ms',duration);return body;
+  }
+  const send=(who,room,options,headers)=>request(who,'voice-message?topic='+encodeURIComponent(room),form(options),headers);
+  return {db,folder,env,dm,request,ok,send,form};
+}
+test('only participants send or play voice, seek byte ranges and see limited metadata; duplicate tokens deliver one message',async t=>{
+  const {db,folder,env,dm,request,ok,send}=await fixture(t),token=crypto.randomUUID();
+  const calls=await Promise.all([send('alice',dm,{token}),send('alice',dm,{token})]);
+  const sent=await Promise.all(calls.map(async r=>{assert.equal(r.status,200,await r.clone().text());return r.json();}));
+  assert.deepEqual(sent[0],sent[1]);
+  const {seq}=sent[0],url='voice-note?message='+seq;
+  assert.equal((await readdir(path.join(folder,'chat'))).length,1);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup').first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM message_mentions WHERE message_seq=?').bind(seq).first('n'),1);
+  assert.equal((await send('alice',dm,{token,duration:'500'})).status,409);
+  assert.equal((await request('alice','message',{token,topic_id:dm,body:'Голосовое сообщение'})).status,409);
+  assert.equal((await send('alice',dm,{file:opus,mime:'audio/webm;codecs=opus'})).status,200);
+  for(const user of ['alice','ben']){
+    const row=(await ok(user,'thread?id='+dm+'&around='+seq)).messages.find(r=>r.seq===seq);
+    assert.deepEqual(row.voice_note,{mime:'audio/mp4',duration_ms:305,size:mp4.length});
+    assert(!JSON.stringify(row).includes('object_key'));assert(!JSON.stringify(row).includes('etag'));
+    const response=await request(user,url);assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'audio/mp4');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),mp4);
+    const chunk=await request(user,url,undefined,{Range:'bytes=4-15'});assert.equal(chunk.status,206);
+    assert.equal(chunk.headers.get('content-range'),'bytes 4-15/'+mp4.length);
+    assert.deepEqual(Buffer.from(await chunk.arrayBuffer()),mp4.subarray(4,16));
+    const head=await request(user,url,undefined,{},'HEAD');assert.equal(head.headers.get('content-length'),String(mp4.length));assert.equal(await head.text(),'');
+    assert.equal((await request(user,url,undefined,{Range:'bytes=999999999-'})).status,416);
+  }
+  for(const user of ['owner','peer']){assert.equal((await request(user,url)).status,404);assert.equal((await send(user,dm)).status,404);}
+  assert.equal((await request(null,url)).status,401);assert.equal((await request('pending',url)).status,403);
+  assert.equal((await send('owner','lead:brew')).status,403);assert.equal((await send('alice','bar')).status,403);
+  assert.equal((await send('alice',dm,{}, {'X-Okta-Account':'ben'})).status,409);
+  assert.equal((await send('alice',dm,{}, {Origin:'https://other.test'})).status,403);
+  for(const invalid of [{file:Buffer.from('test'),mime:'audio/mp4'},{file:mp4,mime:'audio/webm'},{duration:'120001'}])
+    assert([400,415].includes((await send('alice',dm,invalid)).status));
+  assert.equal((await send('alice',dm,{}, {'Content-Length':String(voiceByteLimit+131072)})).status,413);
+  const record=await db.prepare('SELECT * FROM direct_voice_notes WHERE message_seq=?').bind(seq).first();
+  await env.BUCKET.put(record.object_key,mp4);
+  assert.equal((await request('ben',url)).status,409);
+  await db.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='ben'").run();
+  assert.equal((await request('ben',url)).status,403);assert.equal((await send('alice',dm)).status,403);
+});
+test('account removal hides an author’s recording atomically and retries failed R2 deletes, including cascaded message deletion',async t=>{
+  const {db,folder,env,dm,request,ok,send}=await fixture(t);
+  const mine=await (await send('alice',dm)).json();const peer=await (await send('ben',dm)).json();
+  const draft=crypto.randomUUID();
+  await db.prepare('INSERT INTO scheduled_direct_messages(id,topic_id,author,body,due_at,created_at) VALUES(?,?,?,?,?,?)')
+    .bind(draft,dm,'ben','Сообщение',Date.now()+60000,Date.now()).run();
+  const original=env.BUCKET.delete;env.BUCKET.delete=async()=>{throw Error('Temporary outage');};
+  await ok('alice','account/delete',{id:'alice',confirm:true},{Origin:'https://desk.test'});
+  assert.equal((await request('ben','voice-note?message='+mine.seq)).status,404);
+  const retained=await request('ben','voice-note?message='+peer.seq);
+  assert.equal(retained.status,200);assert.deepEqual(Buffer.from(await retained.arrayBuffer()),mp4);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM scheduled_direct_messages WHERE id=?').bind(draft).first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),1);
+  env.BUCKET.delete=original;await sweepVoiceObjects(env);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,1);
+  await db.prepare('DELETE FROM messages WHERE seq=?').bind(peer.seq).run();
+  await sweepVoiceObjects(env);assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+});
+test('REG.RU restores only complete original voice bytes and pins playback to the verified destination object',async t=>{
+  const {db,folder,dm,send}=await fixture(t);
+  const {seq}=await (await send('alice',dm)).json();
+  const record=await db.prepare('SELECT * FROM direct_voice_notes WHERE message_seq=?').bind(seq).first();
+  const base=await mkdtemp(path.join(os.tmpdir(),'desk-voice-backup-'));
+  t.after(()=>rm(base,{recursive:true,force:true}));
+  const source=path.join(base,'source.sqlite'),target=path.join(base,'ready');
+  await db.prepare('VACUUM INTO ?').bind(source).run();
+  const originalBackup=await readFile(source),objectPath=path.join(folder,record.object_key);
+  const restore=()=>spawnSync('python3',['deploy/reg-ru/restore.py',source,folder,target],{encoding:'utf8'});
+  await rm(objectPath);assert.notEqual(restore().status,0);await assert.rejects(access(target));
+  const corrupt=Buffer.from(mp4);corrupt[100]^=1;
+  await writeFile(objectPath,corrupt);assert.notEqual(restore().status,0);await assert.rejects(access(target));
+  await writeFile(objectPath,mp4);const restored=restore();assert.equal(restored.status,0,restored.stderr);
+  assert.deepEqual(await readFile(source),originalBackup);
+  const copy=database(path.join(target,'desk.sqlite'));t.after(()=>copy.close());
+  const env={DB:copy,BUCKET:localBucket(path.join(target,'objects')),TEAM_OWNER_EMAIL:'owner@desk.test'};
+  const pinned=await copy.prepare('SELECT object_version,etag FROM direct_voice_notes WHERE message_seq=?').bind(seq).first();
+  const head=await env.BUCKET.head(record.object_key);
+  assert.equal(pinned.object_version,head.version);assert.equal(pinned.etag,head.etag);
+  assert.notEqual(pinned.object_version,record.object_version);
+  const play=await handleApi(new Request('https://desk.test/api/voice-note?message='+seq,
+    {headers:{'oai-authenticated-user-id':'ben','oai-authenticated-user-email':'ben@desk.test',range:'bytes=8-23'}}),env);
+  assert.equal(play.status,206);assert.deepEqual(Buffer.from(await play.arrayBuffer()),mp4.subarray(8,24));
+  await copy.prepare('DELETE FROM messages WHERE seq=?').bind(seq).run();await sweepVoiceObjects(env);
+  assert.equal(await env.BUCKET.head(record.object_key),null);
+});
+test('a change to recipient approval or sender restrictions during object upload prevents message creation',async t=>{
+  const {db,env,dm,folder,send}=await fixture(t);
+  const put=env.BUCKET.put;
+  env.BUCKET.put=async(...args)=>{
+    await db.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='ben'").run();
+    return put(...args);
+  };
+  assert.equal((await send('alice',dm)).status,403);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM messages WHERE topic_id=?').bind(dm).first('n'),0);
+  await db.prepare("UPDATE staff_registration SET approval_status='approved' WHERE member_id='ben'").run();
+  env.BUCKET.put=async(...args)=>{
+    await db.prepare("INSERT INTO chat_mutes(topic_id,region,member_id,until,moderator_id,version) VALUES(?,'global','alice',NULL,'owner',1)").bind(dm).run();
+    return put(...args);
+  };
+  assert.equal((await send('alice',dm)).status,403);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+});
+test('a slow object write that outlives its reservation remains collectable after an overlapping sweep',async t=>{
+  const {db,env,dm,send,folder}=await fixture(t);
+  const put=env.BUCKET.put,remove=env.BUCKET.delete;
+  const deleted=Promise.withResolvers(),release=Promise.withResolvers();
+  let firstSweep;
+  env.BUCKET.put=async(key,...args)=>{
+    await db.prepare('UPDATE voice_object_cleanup SET collect_after=1 WHERE object_key=?').bind(key).run();
+    env.BUCKET.delete=async keys=>{await remove(keys);deleted.resolve();await release.promise;};
+    firstSweep=sweepVoiceObjects(env);await deleted.promise;
+    env.BUCKET.delete=async()=>{throw Error('Storage temporarily offline');};
+    return put(key,...args);
+  };
+  try{assert.equal((await send('alice',dm)).status,403);}finally{release.resolve();await firstSweep;}
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM direct_voice_notes').first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup WHERE collect_after=0').first('n'),1);
+  env.BUCKET.delete=remove;await sweepVoiceObjects(env);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+});

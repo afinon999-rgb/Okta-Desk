@@ -1,0 +1,1 @@
+ALTER TABLE `staff_registration` ADD `approval_status` text DEFAULT 'pending' NOT NULL;

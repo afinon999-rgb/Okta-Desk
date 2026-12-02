@@ -1,0 +1,82 @@
+import {moveSpans} from './mention-text.js';
+const cache = new Map();
+const subscribers = new Map();
+const empty = Object.freeze({text:'', material:'', token:'', mentions:[]});
+
+export function draftKey(viewer, topic, region = 'kmv') {
+  return 'okta-board.draft.' + encodeURIComponent(viewer) + '/' + encodeURIComponent(topic)+(region==='global'?'/global':region==='domodedovo'?'/domodedovo':'');
+}
+
+export function readDraft(key) {
+  if (!cache.has(key)) {
+    let value = empty;
+    try {
+      const saved = JSON.parse(window.sessionStorage.getItem(key));
+      if(saved){delete saved.file;if(typeof saved.fileHint?.name!=='string')delete saved.fileHint;}
+      if (saved && ['text','material','token'].every(k => typeof saved[k] === 'string')) value = {...saved,mentions:Array.isArray(saved.mentions)?saved.mentions.filter(s=>s&&typeof s.id==='string'&&typeof s.label==='string'&&Number.isSafeInteger(s.start)&&saved.text.startsWith('@'+s.label,s.start)):[]};
+    } catch {}
+    cache.set(key, value);
+  }
+  return cache.get(key);
+}
+
+function writeDraft(key, value) {
+  cache.set(key, value);
+  try {
+    if (value.text || value.material || value.fileHint) {
+      const {file,...saved}=value;
+      window.sessionStorage.setItem(key,JSON.stringify(saved));
+    }
+    else window.sessionStorage.removeItem(key);
+  } catch {}
+  subscribers.get(key)?.forEach(notify => notify());
+  return value;
+}
+
+export function watchDraft(key, notify) {
+  if (!subscribers.has(key)) subscribers.set(key, new Set());
+  subscribers.get(key).add(notify);
+  return () => {
+    const listeners = subscribers.get(key);
+    listeners?.delete(notify);
+    if (!listeners?.size) subscribers.delete(key);
+  };
+}
+
+export function editDraft(key, values) {
+  const current = readDraft(key);
+  const next = {...current, ...values};
+  if(Object.hasOwn(values,'file')){
+    const file=values.file;
+    next.fileHint=file?{name:file.name,size:file.size,lastModified:file.lastModified}:null;
+    if(file&&!current.file&&current.fileHint?.name===file.name&&current.fileHint.size===file.size&&current.fileHint.lastModified===file.lastModified)
+      return writeDraft(key,next);
+  }
+  if(values.text!==undefined&&!values.mentions)next.mentions=moveSpans(current.text,next.text,current.mentions);
+  if (current.text===next.text && current.material===next.material && current.mentions===next.mentions&&current.file===next.file&&current.fileHint===next.fileHint) return current;
+  return writeDraft(key, {...next, token:''});
+}
+
+export function prepareSend(key) {
+  const draft = readDraft(key);
+  return draft.token ? draft : writeDraft(key, {...draft, token:crypto.randomUUID()});
+}
+
+export function finishSend(key, token) {
+  if (readDraft(key).token === token) writeDraft(key, empty);
+}
+
+export function hasPendingDraftFile(){
+  for(const draft of cache.values())if(draft.file)return true;
+  return false;
+}
+
+export function forgetDrafts(id,device=window){
+  const prefix='okta-board.draft.'+encodeURIComponent(id)+'/';
+  for(const key of cache.keys())if(key.startsWith(prefix))cache.delete(key);
+  try{
+    const storage=device.sessionStorage;
+    for(let i=storage.length-1;i>=0;i--){const key=storage.key(i);if(key?.startsWith(prefix))storage.removeItem(key);}
+  }catch{}
+  for(const [key,listeners] of subscribers)if(key.startsWith(prefix))listeners.forEach(notify=>notify());
+}

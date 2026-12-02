@@ -1,0 +1,129 @@
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {Bell,Check,ChevronRight,Clock3,ImagePlus,Inbox,NotebookPen,Paperclip,Plus,RefreshCw,RotateCcw,Trash2,X} from 'lucide-react';
+import {api,Dialog,Empty,Filters,FormError,IconButton,MetaTime,SaveButton,useSubmit} from './ui.jsx';
+import {Select} from './choice-field.jsx';
+import {returnFromDetail} from './navigation.js';
+import {DateInput} from './date-input.jsx';
+import {cafeDay,taskUnix} from '../shared.js';
+import {formats} from '../collections.js';
+import {canHandleReports} from '../roles.js';
+import {reportImageLimit,reportStatuses,screenshotNames} from '../support.js';
+
+function useList(path,cursorKey,nextKey){
+  const [state,setState]=useState({}),generation=useRef(0);
+  const load=useCallback(async(cursor=null)=>{
+    const turn=++generation.current;
+    setState(old=>({...((old.path===path&&cursor!==null)?old:{items:[]}),path,busy:true,error:''}));
+    try{
+      const data=await api(path+(cursor===null?'':(path.includes('?')?'&':'?')+cursorKey+'='+cursor));
+      if(turn!==generation.current)return;
+      setState(old=>({path,items:cursor===null?data.items:[...new Map([...old.items,...data.items].map(item=>[item.id,item])).values()],next:data[nextKey],busy:false,error:''}));
+    }catch(e){if(turn===generation.current)setState(old=>({...old,busy:false,error:e.message}));}
+  },[path,cursorKey,nextKey]);
+  useEffect(()=>{load();return ()=>{generation.current++;};},[load]);
+  return {...(state.path===path?state:{items:[],busy:true}),load};
+}
+function ListFooter({page}){
+  return <><FormError message={page.error}/>{page.busy&&<p role="status" className="muted">Загрузка…</p>}
+    {page.next!=null&&<button className="button secondary" disabled={page.busy} onClick={()=>page.load(page.next)}>Показать ещё</button>}</>;
+}
+function NewReport({close,saved}){
+  const [id]=useState(()=>crypto.randomUUID()),[description,setDescription]=useState(''),[file,setFile]=useState(null),[fileError,setFileError]=useState('');
+  const fileInput=useRef(null),[preview,setPreview]=useState('');
+  useEffect(()=>{if(!file){setPreview('');return;}const url=URL.createObjectURL(file);setPreview(url);return ()=>URL.revokeObjectURL(url);},[file]);
+  const {busy,error,submit}=useSubmit(async()=>{
+    if(fileError)throw Error(fileError);
+    const form=new FormData();form.set('id',id);form.set('description',description.trim());if(file)form.set('file',file);
+    return api('support',form);
+  },saved);
+  function choose(attachment){
+    setFileError('');setFile(null);if(!attachment)return;
+    if(!Object.hasOwn(screenshotNames,attachment.type)||attachment.size===0||attachment.size>reportImageLimit){
+      setFileError('Выберите PNG, JPEG или WebP размером до 4 МБ.');fileInput.current.value='';return;
+    }
+    setFile(attachment);
+  }
+  return <Dialog title="Сообщить о проблеме" onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
+    <label className="field"><span>Что произошло?</span><textarea required rows={4} maxLength={3000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Что вы делали и что увидели на экране?"/></label>
+    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file?'Заменить скриншот':'Приложить скриншот'}<small>По желанию · PNG, JPEG, WebP до 4 МБ</small></span><input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Скриншот" onChange={e=>choose(e.target.files[0])}/></label>
+      {file&&<IconButton icon={X} label="Убрать скриншот" onClick={()=>{fileInput.current.value='';choose(null);}}/>}</div>
+    {file&&preview&&<img className="desk-screenshot" alt="Выбранный скриншот" src={preview}/>}
+    <p className="muted">Обращение получат владелец и технический специалист.</p>
+    <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||Boolean(fileError)}>Отправить обращение</SaveButton>
+  </form></Dialog>;
+}
+function ReportDetail({item,viewer,close,saved}){
+  const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false);
+  const {busy,error,submit}=useSubmit(()=>api('support/update',{id:item.id,version:item.version,status,response}),saved);
+  return <Dialog title={'Обращение №'+item.seq} onClose={()=>{if(!busy)close();}}><div className="staff-desk-form">
+    <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span><p className="desk-verbatim">{item.description}</p>
+    {Boolean(item.has_image)&&<>{image?<img className="desk-screenshot" alt={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
+    {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key}>{title}</option>)}</Select></label>
+      <label className="field"><span>Ответ сотруднику</span><textarea rows={3} maxLength={2000} value={response} onChange={e=>setResponse(e.target.value)}/></label>
+      <FormError message={error}/><SaveButton busy={busy}>Сохранить</SaveButton></form>:item.response&&<div className="desk-response"><strong>Ответ специалиста</strong><p className="desk-verbatim">{item.response}</p></div>}
+  </div></Dialog>;
+}
+export function Support({viewer,onActivity}){
+  const review=canHandleReports(viewer),[filter,setFilter]=useState(''),[modal,setModal]=useState(null),[notice,setNotice]=useState('');
+  const page=useList('support'+(filter?'?status='+filter:''),'before','before');
+  function saved(created){setNotice(created?'Обращение отправлено владельцу':'Ответ сохранён');setModal(null);page.load();onActivity?.();}
+  return <section className="desk-work"><div className="desk-actions"><div><h2>{review?'Очередь обращений':'Мои обращения'}</h2></div><button className="button primary" onClick={()=>{setNotice('');setModal('new');}}><Plus size={17}/>Новое обращение</button></div>
+    <div className="desk-list-tools"><Filters label="Статус обращения" items={Object.entries({'':'Все',...reportStatuses})} value={filter} setValue={setFilter}/><IconButton icon={RefreshCw} label="Обновить обращения" onClick={()=>page.load()}/></div>
+    {notice&&<p role="status" className="desk-notice">{notice}</p>}
+    {page.items?.length>0&&<ul className="desk-records">{page.items.map(item=><li key={item.id}><button className="desk-record" onClick={()=>setModal(item)}>
+      <span><small>№{item.seq} · {review?item.author_name+' · '+formats[item.workspace]:<MetaTime at={item.created_at}/>}</small><strong>{item.description}</strong>
+        <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span> {Boolean(item.has_image)&&<Paperclip size={14} aria-label="Со скриншотом"/>}</span><ChevronRight size={18}/></button></li>)}</ul>}
+    {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={Inbox} title={filter?'Обращений с этим статусом нет':'Обращений пока нет'}/>}
+    <ListFooter page={page}/>{modal==='new'?<NewReport close={()=>setModal(null)} saved={()=>saved(true)}/>:modal&&<ReportDetail item={modal} viewer={viewer} close={()=>setModal(null)} saved={()=>saved(false)}/>}
+  </section>;
+}
+function NoteEditor({item,close,saved}){
+  const [id]=useState(()=>item?.id||crypto.randomUUID()),[body,setBody]=useState(item?.body||'');
+  const [withDue,setWithDue]=useState(Boolean(item?.due_at)),[day,setDay]=useState(cafeDay(item?.due_at??Date.now()));
+  const [time,setTime]=useState(item?.due_at?new Date(item.due_at+10800000).toISOString().slice(11,16):'09:00');
+  const {busy,error,submit}=useSubmit(()=>api('notebook',{action:'save',id,version:item?.version||0,body,due_at:withDue?taskUnix(day,time):null}),saved);
+  return <Dialog title={item?'Редактировать запись':'Новая запись'} onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
+    <label className="field"><span>Моя запись</span><textarea required rows={4} maxLength={3000} value={body} onChange={e=>setBody(e.target.value)} placeholder="Что нужно сделать или запомнить?"/></label>
+    <label className="desk-remind"><Bell size={17}/><span>Напомнить мне</span><input type="checkbox" checked={withDue} onChange={e=>setWithDue(e.target.checked)}/></label>
+    {withDue&&<div className="desk-datetime"><DateInput label="Дата" value={day} onChange={setDay} required/><label className="field"><span>Время, МСК</span><input required type="time" value={time} onChange={e=>setTime(e.target.value)}/></label></div>}
+    <FormError message={error}/><SaveButton busy={busy} disabled={!body.trim()}>Сохранить запись</SaveButton></form></Dialog>;
+}
+function LinkedNoteEditor({id,close,saved}){
+  const [item,setItem]=useState(null),[error,setError]=useState('');
+  useEffect(()=>{
+    if(id==='new')return;
+    let active=true;
+    api('notebook?id='+encodeURIComponent(id)).then(result=>{if(active)setItem(result.item);})
+      .catch(e=>{if(active)setError(e.message);});
+    return ()=>{active=false;};
+  },[id]);
+  if(id==='new'||item)return <NoteEditor item={item} close={close} saved={saved}/>;
+  return <Dialog title="Моя запись" onClose={close}>{error?<FormError message={error}/>:<p role="status">Загружаем запись…</p>}</Dialog>;
+}
+export function Notebook({onActivity,noteId}){
+  const [done,setDone]=useState('0'),[edit,setEdit]=useState(null),[remove,setRemove]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
+  const page=useList('notebook?done='+done,'offset','next');
+  function refresh(){setError('');setEdit(null);setRemove(null);page.load();onActivity?.();}
+  async function action(item,command){
+    if(busy)return;setBusy(item.id);setError('');
+    try{await api('notebook',{action:command,id:item.id,version:item.version,...command==='done'&&{done:!item.done}});refresh();}
+    catch(e){setError(e.message);}finally{setBusy('');}
+  }
+  return <section className="desk-work"><div className="desk-actions"><div><h2>Личные записи</h2><small>Видны только вам</small></div>
+    <button className="button primary" onClick={()=>setEdit('new')}><Plus size={17}/>Добавить запись</button></div>
+    <div className="desk-list-tools"><Filters label="Записи по состоянию" items={[[ '0','Активные'],['1','Завершённые']]} value={done} setValue={setDone}/><IconButton icon={RefreshCw} label="Обновить записи" onClick={()=>page.load()}/></div>
+    {page.items?.length>0&&<ul className="desk-records">{page.items.map(n=><li className="desk-note" key={n.id}>
+      <IconButton icon={n.done?RotateCcw:Check} label={n.done?'Вернуть в активные':'Завершить запись'} disabled={Boolean(busy)} onClick={()=>action(n,'done')}/>
+      <button className="desk-note-body" onClick={()=>setEdit(n)}><span className="desk-verbatim">{n.body}</span>{n.due_at!=null&&<small className={!n.done&&n.due_at<=Date.now()?'due':''}><Clock3 size={14}/><MetaTime at={n.due_at}/> МСК</small>}</button>
+      <IconButton icon={Trash2} label="Удалить запись" onClick={()=>{setError('');setRemove(n);}}/></li>)}</ul>}
+    {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={NotebookPen} title={done==='1'?'Завершённых записей пока нет':'Здесь будут ваши заметки и напоминания'}/>}
+    {!remove&&<FormError message={error}/>}<ListFooter page={page}/>
+    {noteId&&<LinkedNoteEditor key={noteId} id={noteId} close={()=>returnFromDetail('notebook')} saved={()=>{refresh();returnFromDetail('notebook');}}/>}
+    {edit&&<NoteEditor item={edit==='new'?null:edit} close={()=>setEdit(null)} saved={refresh}/>}
+    {remove&&<Dialog title="Удалить личную запись?" onClose={()=>{if(!busy)setRemove(null);}}><p className="desk-verbatim">{remove.body}</p><FormError message={error}/><div className="button-row"><button className="button secondary" onClick={()=>setRemove(null)}>Отмена</button><button className="button danger-bg" disabled={Boolean(busy)} onClick={()=>action(remove,'delete')}>Удалить</button></div></Dialog>}
+  </section>;
+}
+
+export default function StaffDesk({section,viewer,onActivity,noteId}){
+  return section==='support'?<Support viewer={viewer} onActivity={onActivity}/>:<Notebook noteId={noteId} onActivity={onActivity}/>;
+}

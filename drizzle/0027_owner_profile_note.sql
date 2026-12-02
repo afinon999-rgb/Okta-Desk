@@ -1,0 +1,1 @@
+ALTER TABLE `staff_registration` ADD `owner_note` text;

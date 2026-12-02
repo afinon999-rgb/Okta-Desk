@@ -1,0 +1,1 @@
+ALTER TABLE `local_accounts` ADD `recovery_code_hash` text;

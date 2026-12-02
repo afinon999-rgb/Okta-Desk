@@ -1,0 +1,408 @@
+import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import { ArrowDown, SendHorizontal, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
+import {announcementRoom,isNewsDesk} from '../broadcast.js';
+import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles} from '../roles.js';
+import { areas,cafeDay,dayDelta } from '../shared.js';
+import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,revalidatePage,Select,EmojiChoices } from './ui.jsx';
+import { SearchBox } from './search-box.jsx';
+import {chatFileAccept,chatFileLimit,chatFileType} from '../chat-files.js';
+import { bytesLabel,chatRegions } from '../collections.js';
+import { goto,gotoChatView,backToChatList } from './navigation.js';
+import {ListOrdered} from 'lucide-react';
+import {TopicOrderDialog} from './topic-order.jsx';
+import {DirectChats} from './direct-chats.jsx';
+import {ChatListRow} from './chat-list-row.jsx';
+import {VoicePlayback} from './voice-playback.jsx';
+import {PageContent} from './deferred-page.jsx';
+import {ChatModeration,ReadOnlyChat} from './chat-moderation.jsx';
+import {normalizedMessage,moveSpans} from './mention-text.js';
+import {MentionBody,useMentionComposer} from './mention-composer.jsx';
+import { draftKey, editDraft, readDraft, watchDraft, prepareSend, finishSend } from './drafts.js';
+import { allTopics, filterTopics } from '../topics.js';
+import {pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges} from './refresh.js';
+const VoiceRecorder=React.lazy(()=>import('./direct-voice.jsx'));
+const ScheduledDirect=React.lazy(()=>import('./direct-scheduled.jsx'));
+const time=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'});
+const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',year:'numeric'});
+function sameGroup(first,second){
+  return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
+}
+const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,anchor,today,yesterday,allowMenu,openMenu,canDownload}){
+  const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id);
+  const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
+  const first=!sameGroup(previous,m),last=!sameGroup(m,next);
+  return <>
+    {newDay&&<time className="date-divider" dateTime={day} title={date.format(m.created_at)}>{day===today?'Сегодня':day===yesterday?'Вчера':date.format(m.created_at)}</time>}
+    <article id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
+      className={'message'+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}>
+      {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small name={m.name}/>}</span>}
+      <div className="bubble">
+        {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}
+        <div className="bubble-line">
+          {(m.body||card||m.file_name||m.voice_note)&&<div className="bubble-copy">
+            {personal&&m.voice_note&&<VoicePlayback message={m} canDownload={canDownload}/>}
+            {m.body&&!m.voice_note&&<p><MentionBody message={m}/></p>}
+            {m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
+            {m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
+              <Download size={18}/><span>{m.file_name}<small>Скачать · {bytesLabel(m.file_size)}</small></span></a>}
+            {card&&<button className="message-card" onClick={()=>goto('materials',card.id)}><BookOpen size={16}/>{card.title}</button>}
+          </div>}
+          <div className="bubble-meta"><time dateTime={new Date(m.created_at).toISOString()}>{time.format(m.created_at)}</time>
+            {allowMenu&&<IconButton className="bubble-more" icon={Ellipsis} label="Действия с сообщением" onClick={()=>openMenu(m)}/>}
+          </div>
+        </div>
+      </div>
+    </article>
+  </>;
+});
+const MessageList=React.memo(function MessageList({messages,ranges,older,loadEarlier,today,...options}){
+  const yesterday=dayDelta(today,-1);
+  const starts=useMemo(()=>new Set(ranges.map(range=>range.from)),[ranges]);
+  return messages.map((m,i)=>{
+    const gap=starts.has(m.seq),next=messages[i+1];
+    return <React.Fragment key={m.seq}>
+      {gap&&<button className="load-earlier" disabled={older} onClick={()=>loadEarlier(m.seq)}>{i?'Загрузить сообщения в этом промежутке':'Предыдущие сообщения'}</button>}
+      <MessageRow m={m} previous={gap?null:messages[i-1]} next={next&&starts.has(next.seq)?null:next}
+        today={today} yesterday={yesterday} {...options}/>
+    </React.Fragment>;
+  });
+});
+function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner}){
+  const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
+  const [directTool,setDirectTool]=useState(null);
+  const regular=topic.kind==='topic',personal=topic.kind==='direct';
+  const [pinned,setPinned]=useState(null),[actionMessage,setActionMessage]=useState(null),[markBusy,setMarkBusy]=useState(false),[markError,setMarkError]=useState('');
+  const markLock=useRef(false),pinRequest=useRef(0),accessVersion=useRef(0),lastVisibleSeq=useRef(0);
+  const [reads]=useState(refreshRequests);
+  const latestPage=useRef(null);
+  const [moderation,setModeration]=useState(null),[manageMutes,setManageMutes]=useState(false);
+  const selfMute=moderation?.self;
+  const participates=canParticipate(data.viewer);
+  const canPinMessage=personal?participates:canDo(data.viewer,'messages.pin');
+  const publishing=isNewsDesk(topic),mirror=topic.id===announcementRoom;
+  const readOnly=!participates||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
+  const key = draftKey(data.viewer.id,topic.id,regular?data.region:'global');
+  const people=useMemo(()=>regular||publishing?data.members:data.members.filter(p=>personal?p.id===topic.peer_id:p.is_lead),
+    [regular,publishing,personal,topic.peer_id,data.members]);
+  const subscribe = useCallback(fn=>watchDraft(key,fn),[key]);
+  const {text:draft,material,mentions,file,fileHint} = useSyncExternalStore(subscribe,()=>readDraft(key));
+  const setMaterial = material=>editDraft(key,{material});
+  const [attaching,setAttaching]=useState(false),[moving,setMoving]=useState(false),[moveBusy,setMoveBusy]=useState(false),[moveError,setMoveError]=useState('');
+  const otherRegion=data.region==='kmv'?'domodedovo':'kmv';
+  async function moveTopic(){
+    if(moveBusy)return;setMoveBusy(true);setMoveError('');
+    try{await api('topic/move?region='+data.region,{id:topic.id,region:otherRegion});setMoving(false);goto('topics',topic.id,'',otherRegion);}
+    catch(e){setMoveError(e.message);}finally{setMoveBusy(false);}
+  }
+  const [panel,setPanel]=useState(null),[details,setDetails]=useState(false),[away,setAway]=useState(false);
+  const composer=useRef(null),composerText=useRef(null),filePicker=useRef(null);
+  const mention=useMentionComposer({text:draft,spans:mentions,people,viewer:data.viewer.id,input:composerText,edit:values=>editDraft(key,values)});
+  const focused=useRef(false),acknowledged=useRef(false);
+  const feed=useRef(), sticking=useRef(true),read=useRef(0),alive=useRef(true),lock=useRef(false),readBusy=useRef(false);
+  useEffect(()=>{
+    const el=feed.current;
+    if(!el||!window.ResizeObserver)return;
+    const observer=new ResizeObserver(()=>{if(sticking.current&&!anchor)el.scrollTop=el.scrollHeight;});
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[anchor]);
+  useEffect(()=>{
+    if(!panel)return;
+    const outside=e=>{if(!composer.current?.contains(e.target))setPanel(null);};
+    const escape=e=>{
+      if(e.key!=='Escape')return;
+      e.preventDefault();
+      composer.current?.querySelector('[aria-controls="message-'+panel+'"]')?.focus({preventScroll:true});
+      setPanel(null);
+    };
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('keydown',escape);
+    return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+  },[panel]);
+  function togglePanel(which,event){
+    mention.dismiss();
+    setPanel(previous=>previous===which?null:which);
+    if(event.detail===0&&panel!==which){
+      requestAnimationFrame(()=>composer.current?.querySelector('#message-'+which+' button')?.focus({preventScroll:true}));
+    }
+  }
+  function keepCaret(event){
+    if(document.activeElement===composerText.current&&event.target.closest('button'))event.preventDefault();
+  }
+  const fetchPage=useCallback(async(before,current)=>{
+    const revision=++pinRequest.current,access=accessVersion.current;
+    const available=()=>alive.current&&current()&&access===accessVersion.current;
+    try{
+      const path='thread?region='+data.region+'&id='+encodeURIComponent(topic.id)+(before?'&before='+before:anchor?'&around='+anchor:'');
+      const previous=before?null:latestPage.current;
+      const page=before?{value:await api(path)}:await revalidatePage(path,previous);
+      if(!available())return;
+      if(!before)latestPage.current=page;
+      const r=page.value,seq=r.messages.at(-1)?.seq||0;
+      if(revision===pinRequest.current){
+        setPinned(previous=>shareSnapshot(previous,r.pinned||null));
+        setModeration(previous=>shareSnapshot(previous,r.moderation||{can_manage:false,self:null}));
+        if(!r.moderation?.can_manage)setManageMutes(false);
+      }
+      if(page!==previous){
+        setRanges(previous=>mergeThreadRanges(previous,r,before));
+        const place=before&&feed.current?{height:feed.current.scrollHeight,top:feed.current.scrollTop}:null;
+        setMessages(previous=>mergeMessages(previous,r.messages));setLoaded(true);
+        const scroll=!!place||(anchor?!focused.current:seq>lastVisibleSeq.current);
+        if(!before)lastVisibleSeq.current=Math.max(lastVisibleSeq.current,seq);
+        if(scroll)requestAnimationFrame(()=>{if(!feed.current)return;if(place)feed.current.scrollTop=place.top+feed.current.scrollHeight-place.height;else if(anchor&&!focused.current){const el=document.getElementById('chat-msg-'+anchor);if(el){el.scrollIntoView?.({block:'center'});focused.current=true;}}
+          else if(!anchor&&sticking.current)feed.current.scrollTop=feed.current.scrollHeight;});
+      }
+      setFault('');
+      read.current=Math.max(read.current,r.read_through||0);
+      if(anchor&&!before&&!acknowledged.current&&!document.hidden&&r.messages.some(m=>m.seq===anchor)){
+        await Promise.all([api('mentions/read',{seq:anchor}),api('read?region='+data.region,{topic_id:topic.id,seq:anchor})]);
+        if(!available())return;
+        acknowledged.current=true;refreshActivity();refresh();return true;
+      }
+      if(!anchor&&!before&&seq&&seq>read.current&&!readBusy.current&&!document.hidden){
+        readBusy.current=true;
+        try{
+          await api('read?region='+data.region,{topic_id:topic.id,seq});
+          if(!available())return;
+          read.current=Math.max(read.current,seq);refresh();refreshActivity();return true;
+        }finally{readBusy.current=false;}
+      }
+    }catch(e){
+      if(!available())return;
+      setFault(e.message);
+      if([401,403,404].includes(e.status)){
+        accessVersion.current++;reads.invalidate();latestPage.current=null;
+        acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
+        setMessages([]);setPinned(null);setActionMessage(null);setModeration(null);setManageMutes(false);setRanges([]);
+      }
+    }
+  },[topic.id,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
+  const load=useCallback((before=0,join=false)=>before?fetchPage(before,()=>true):reads.run(current=>fetchPage(0,current),join),[reads,fetchPage]);
+  const loadEarlier=useCallback(async before=>{
+    setOlder(true);
+    try{await load(before);}finally{if(alive.current)setOlder(false);}
+  },[load]);
+  useEffect(()=>{alive.current=true;
+    const stop=pollWhileVisible(5000,()=>load(0,true),()=>{accessVersion.current++;reads.invalidate();});
+    const onPush=({data:notice})=>{
+      if(!document.hidden&&notice?.kind==='okta-chat'&&(notice.room===topic.id||(publishing&&notice.category==='news')))load(0,true);
+    };
+    navigator.serviceWorker?.addEventListener('message',onPush);
+    return ()=>{navigator.serviceWorker?.removeEventListener('message',onPush);alive.current=false;accessVersion.current++;reads.invalidate();stop();};
+  },[load,reads,topic.id,publishing]);
+  const mutedUntil=selfMute?.until,muted=Boolean(selfMute);
+  useEffect(()=>{
+    if(!mutedUntil)return;
+    const timer=setTimeout(load,Math.max(0,mutedUntil-Date.now())+200);
+    return ()=>clearTimeout(timer);
+  },[mutedUntil,load]);
+  useEffect(()=>{if(muted){setSaveError('');setPanel(null);setAttaching(false);}},[muted]);
+  async function mark(action,enabled,message=null){
+    if(markLock.current)return;
+    markLock.current=true;setMarkBusy(true);setMarkError('');
+    try{
+      await api(action+'?region='+data.region,{topic_id:topic.id,enabled,...message&&{seq:message.seq}});
+      if(!alive.current)return;
+      if(action==='message/pin')await load();
+      await refresh();setActionMessage(null);
+    }catch(e){if(alive.current)setMarkError(e.message);}
+    finally{markLock.current=false;if(alive.current)setMarkBusy(false);}
+  }
+  async function send(e){e.preventDefault();if(lock.current||readOnly||!moderation||selfMute||fileHint&&!file||!draft.trim()&&!material&&!file)return;
+    lock.current=true;setSaving(true);setSaveError('');
+    const outgoing = prepareSend(key);
+    try {
+      const payload={topic_id:topic.id,token:outgoing.token,...normalizedMessage(outgoing),material_id:outgoing.material||null};
+      if(outgoing.file){
+        const form=new FormData();
+        form.set('message',JSON.stringify(payload));form.set('file',outgoing.file,outgoing.file.name);
+        await api('chat-file-message?'+new URLSearchParams({region:data.region,topic:topic.id}),form);
+      }else await api('message?region='+data.region,payload);
+      finishSend(key,outgoing.token);
+      if(!alive.current)return;
+      setAttaching(false);setPanel(null);sticking.current=true;setAway(false);if(anchor){goto('topics',topic.id,'',data.region);refresh();}else if(!await load())refresh();
+    }
+    catch(err){if(alive.current){setSaveError(err.message);if(err.status===403)await load();}}finally{lock.current=false;if(alive.current)setSaving(false);}
+  }
+  function afterDirectSend(){
+    if(!alive.current)return;setDirectTool(null);sticking.current=true;setAway(false);
+    if(anchor){goto('topics',topic.id,'',data.region);refresh();}else load().then(updated=>{if(alive.current&&!updated)refresh();});
+  }
+  function insertEmoji(emoji) {
+    const input = composerText.current;
+    if (!input) return;
+    const start = input.selectionStart, end = input.selectionEnd;
+    const updated = draft.slice(0,start) + emoji + draft.slice(end);
+    if (updated.length > 4000) {
+      setSaveError('В сообщении уже достигнут предел в 4000 знаков.');
+      return;
+    }
+    editDraft(key,{text:updated,mentions:moveSpans(draft,updated,mentions,start+emoji.length)});
+    setSaveError('');
+    setPanel(null);
+    input.focus({preventScroll:true});
+    requestAnimationFrame(() => {
+      if (!input.isConnected) return;
+      input.setSelectionRange(start + emoji.length, start + emoji.length);
+    });
+  }
+  const subtitle=publishing?'На главную и в «Объявления» всей команды':personal?roleName(data.members.find(p=>p.id===topic.peer_id)):regular?chatRegions[data.region]+' · '+areas[topic.area]:'Закрытый чат';
+  const pinLabel=topic.pinned?'Открепить тему':'Закрепить тему';
+  const today=cafeDay();
+  const openMessageMenu=useCallback(message=>{setMarkError('');setActionMessage(message);},[]);
+  return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={backToChatList}/>
+    {personal?<Avatar name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2>{topic.title}</h2><small>{subtitle}</small></div>
+    {regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
+      onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
+    <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
+    {personal&&participates&&directTool==='voice'&&moderation&&!selfMute&&<PageContent><VoiceRecorder topic={topic} onClose={()=>setDirectTool(null)} onSent={afterDirectSend}/></PageContent>}
+    {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
+    {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
+      <p className="thread-description">{topic.description||subtitle}</p><div className="message-actions">
+        <button type="button" onClick={()=>{setDetails(false);settings();}}><BellRing size={18}/>Уведомления чата</button>
+        {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
+        {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}
+        <button type="button" onClick={()=>{setDetails(false);writeOwner();}}><MailPlus size={18}/>Анонимно владельцу</button>
+        {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" onClick={()=>{setDetails(false);setMoving(true);}}><MapPin size={18}/>Перенести тему</button>}
+      </div></Dialog>}
+    {manageMutes&&moderation?.can_manage&&<ChatModeration topic={topic} region={data.region} scope={regular?topic.title+' · '+chatRegions[data.region]:topic.title} onClose={()=>setManageMutes(false)}/>}
+    {moving&&<Dialog title="Перенести тему?" onClose={()=>{if(!moveBusy)setMoving(false);}}><div className="detail-stack"><p>Тема «{topic.title}» и её сообщения будут во вкладке «{chatRegions[otherRegion]}».</p><FormError message={moveError}/><div className="button-row"><button className="button secondary" disabled={moveBusy} onClick={()=>setMoving(false)}>Отмена</button><button className="button primary" disabled={moveBusy} onClick={moveTopic}>Перенести</button></div></div></Dialog>}
+    {pinned&&<button className="thread-pin" type="button" onClick={()=>{if(anchor===pinned.seq)document.getElementById('chat-msg-'+pinned.seq)?.scrollIntoView?.({block:'center'});else goto('topics',topic.id,'',data.region,pinned.seq);}}><Pin size={16}/>
+      <span><strong>Закреплённое сообщение</strong><small>{pinned.body||pinned.file_name||pinned.material_title||'Прикреплённый материал'}</small></span></button>}
+    {!actionMessage&&<FormError message={markError}/>}
+    {actionMessage&&<Dialog title="Действия с сообщением" onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
+      <p className="message-quote">{actionMessage.body||actionMessage.file_name||data.materials.find(c=>c.id===actionMessage.material_id)?.title||'Прикреплённый материал'}</p>
+      <div className="message-actions">
+        {canPinMessage&&<button disabled={markBusy} onClick={()=>mark('message/pin',pinned?.seq!==actionMessage.seq,actionMessage)}><Pin size={18}/>{pinned?.seq===actionMessage.seq?'Открепить сообщение':'Закрепить сообщение'}</button>}
+      </div><FormError message={markError}/></Dialog>}
+    <div className="feed-stage"><div ref={feed} className="message-feed" onScroll={e=>{
+      const el=e.currentTarget;
+      sticking.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;
+      setAway(!sticking.current);
+    }}>
+      {fault&&<p className="form-error" role="alert">{fault} <button className="text-button" onClick={()=>load()}>Повторить</button></p>}
+      {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
+      {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':'Тему и сообщения видит только руководство.'}</Empty>}
+      <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region}
+        personal={personal} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage} openMenu={openMessageMenu}/>
+    </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
+      sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
+    }}/>}</div>
+    {anchor&&<button className="recent-messages" onClick={()=>goto('topics',topic.id,'',data.region)}>К последним сообщениям</button>}
+    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{!participates?'Чат доступен для просмотра':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:<form ref={composer} className="composer" onSubmit={send}>
+      <FormError message={saveError}/>
+      <input type="file" hidden ref={filePicker} accept={chatFileAccept} aria-label="Файл для чата" onChange={e=>{
+        const selected=e.target.files?.[0];e.target.value='';if(!selected)return;
+        if(!selected.size||selected.size>chatFileLimit){setSaveError('Размер файла должен быть от 1 байта до 15 МБ.');return;}
+        if(!chatFileType(selected.name)){setSaveError('Выберите фото, видео, обычный PDF или текстовый файл TXT/CSV.');return;}
+        editDraft(key,{file:selected});setSaveError('');
+      }}/>
+      {fileHint&&<div className="attach-row chat-file-draft"><Paperclip size={17}/><span>{fileHint.name}<small>{file?saving?'Отправляем…':bytesLabel(fileHint.size):'Выберите файл ещё раз после обновления страницы'}</small></span>
+        {!file&&<button type="button" className="text-button" onClick={()=>filePicker.current?.click()}>Выбрать</button>}
+        <IconButton label="Убрать файл" icon={X} disabled={saving} onClick={()=>editDraft(key,{file:null})}/></div>}
+      {(attaching||material)&&<div className="attach-row"><label htmlFor="message-material">Материал</label><Select id="message-material" value={material} onChange={e=>setMaterial(e.target.value)}><option value="">Выберите материал</option>{data.materials.map(c=><option value={c.id} key={c.id}>{c.title}</option>)}</Select><IconButton label="Убрать вложение" icon={X} onClick={()=>{setMaterial('');setAttaching(false);}}/></div>}
+      {!panel&&mention.menu}
+      {panel==='emoji'&&<div className="composer-palette" id="message-emoji" onMouseDown={keepCaret}><EmojiChoices label="Эмодзи для сообщения" onPick={insertEmoji}/></div>}
+      {panel==='tools'&&<div className="composer-tools message-actions" id="message-tools" role="group" aria-label="Действия с сообщением" onMouseDown={keepCaret}>
+        <button type="button" disabled={saving} onClick={()=>{setPanel(null);filePicker.current?.click();}}><Paperclip size={18}/>Прикрепить файл</button>
+        <button type="button" onClick={()=>{setPanel(null);setAttaching(true);requestAnimationFrame(()=>composer.current?.querySelector('#message-material')?.focus({preventScroll:true}));}}><BookOpen size={18}/>Прикрепить материал</button>
+        {personal&&<>
+          <button type="button" disabled={saving} onClick={()=>{setPanel(null);setDirectTool('voice');}}><Mic size={18}/>Голосовое сообщение</button>
+          <button type="button" disabled={saving} onClick={()=>{setPanel(null);setDirectTool('scheduled');}}><Clock size={18}/>Отложенная отправка</button>
+        </>}
+        <button type="button" onClick={()=>{setPanel(null);mention.insertAt();}}><AtSign size={18}/>Упомянуть сотрудника</button>
+      </div>}
+      <div className="compose-line">
+        <div className="compose-field">
+          <IconButton className="compose-attach" icon={Paperclip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>
+          <div className="compose-input">
+          <span aria-hidden="true" className="compose-measure">{draft+'\u200b'}</span>
+          <textarea ref={composerText} aria-label="Сообщение" placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props}
+            onClick={e=>{setPanel(null);mention.props.onClick(e);}}
+            onChange={e=>{setPanel(null);mention.props.onChange(e);}}
+            onKeyDown={e=>{if(mention.onKeyDown(e))return;if(!e.nativeEvent.isComposing&&e.key==='Enter'&&(e.ctrlKey||e.metaKey))send(e);}}/>
+        </div><IconButton icon={Smile} label="Добавить эмодзи в сообщение" aria-expanded={panel==='emoji'} aria-controls="message-emoji" onMouseDown={keepCaret} onClick={e=>togglePanel('emoji',e)}/></div>
+        {personal&&!draft.trim()&&!material&&!fileHint&&!saving?
+          <IconButton className="send-button compose-record" icon={Mic} label="Голосовое сообщение" onClick={()=>{setPanel(null);setDirectTool('voice');}}/>:
+          <button type="submit" disabled={saving||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?'Отправляем сообщение':'Отправить сообщение'}>
+            {saving?<LoaderCircle className="spin" size={20} aria-hidden="true"/>:<SendHorizontal size={20} aria-hidden="true"/>}
+          </button>}
+      </div>
+    </form>}</section>;
+}
+export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshActivity, view, settings,writeOwner }) {
+  const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null);
+  const lastDirectQuery=useRef('');
+  const filterCount=Number(Boolean(filters.query.trim()))+Number(filters.area!=='*')+Number(filters.unreadOnly);
+  const active=view==='lead'&&!isLeader(data.viewer)?'topic':view||'topic';
+  const filtersOpen=Boolean(openByFolder[active]);
+  const orderScope=active+'/'+data.region+'/'+(id||'');
+  useEffect(()=>{
+    const close=()=>setOrderRoute(null);
+    window.addEventListener('hashchange',close);
+    return ()=>window.removeEventListener('hashchange',close);
+  },[]);
+  const room=(active==='topic'?data.topics:data.rooms).find(t=>t.id===id&&t.kind===active);
+  const privateUnread=kind=>data.rooms.filter(r=>r.kind===kind).reduce((n,r)=>n+r.unread,0);
+  const folderTopics=useMemo(()=>{
+    if(active==='lead')return data.rooms.filter(room=>room.kind==='lead');
+    return active==='topic'?data.topics:[];
+  },[active,data.rooms,data.topics]);
+  const topics=useMemo(()=>filterTopics(folderTopics,filters),[folderTopics,filters]);
+  function changeFilter(values) {
+    setFilters(current => ({...current, ...values}));
+  }
+  const canArrange=data.viewer.is_owner&&active!=='direct';
+  return <>{orderRoute===orderScope&&canArrange&&<TopicOrderDialog key={active} data={data} kind={active} refresh={refresh} onClose={()=>setOrderRoute(null)}/>}
+    <div className={'chat-mode-bar'+(canArrange?' arrange-topics':'')}>
+    <nav className="chat-modes" aria-label="Виды переписок">
+      {Object.entries({topic:'Общие чаты',...(isLeader(data.viewer)?{lead:'Чат руководства'}:{}),direct:'Личные'}).map(([key,label])=><button type="button" key={key} aria-label={label} aria-pressed={active===key} onClick={()=>gotoChatView(key)}>
+        <span className="mode-long">{label}</span><span aria-hidden="true" className="mode-short">{{topic:'Общие',lead:'Руководство',direct:'Личные'}[key]}</span>
+        {key!=='topic'&&privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
+      </button>)}
+    </nav>
+    {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}>
+      <ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span>
+    </button>}
+    <IconButton icon={BellRing} label="Уведомления чата" onClick={settings}/>
+    {active!=='direct'&&<div className="chat-scope">
+      {active==='topic'&&<nav className="city-switch" aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
+      <button type="button" className="topic-filter-toggle" aria-expanded={filtersOpen} aria-controls="topic-filters"
+        aria-label={'Поиск и фильтры'+(filterCount?' · выбрано '+filterCount:'')} onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}>
+        <Search size={16} aria-hidden="true"/><span>Поиск и фильтры</span>{filterCount>0&&<b>{filterCount}</b>}
+      </button>
+    </div>}
+    </div>
+    <div className={'chat-layout '+(room?'in-chat':'no-chat')}>
+    {active==='direct'&&<DirectChats data={data} selected={id} refresh={refresh} lastQuery={lastDirectQuery}/>}
+    {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
+      <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
+        <SearchBox value={filters.query} onChange={query => changeFilter({query})} placeholder="Название темы или эмодзи"/>
+        <div className="chat-filter-row">
+          <Select aria-label="Раздел чата" value={filters.area} onChange={e=>changeFilter({area:e.target.value})}>
+            <option value="*">Все разделы</option>
+            {Object.entries(areas).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          </Select>
+          <button type="button" className="unread-filter" aria-pressed={filters.unreadOnly}
+            onClick={()=>changeFilter({unreadOnly:!filters.unreadOnly})}>
+            <Mail size={15} aria-hidden="true"/>Непрочитанные
+          </button>
+        </div>
+        {filterCount>0&&topics.length>0&&<button type="button" className="text-button topic-filter-reset" onClick={()=>setFilters(allTopics)}>Сбросить фильтры</button>}
+      </div>
+      <div className="room-results">
+        {topics.map(topic => <ChatListRow topic={topic} viewer={data.viewer.id} region={active==='lead'?'global':data.region} active={topic.id===room?.id}
+          key={topic.id}/>)}
+        {!topics.length && <Empty icon={filters.unreadOnly ? Mail : MessagesSquare}
+          title={filters.unreadOnly ? 'Нет непрочитанных тем' : 'Темы не найдены'}
+          action={filterCount>0&&<button type="button" className="text-button" onClick={()=>setFilters(allTopics)}>Сбросить фильтры</button>}/>}
+      </div>
+    </aside>}
+    {room
+      ? <Thread key={room.id+'/'+(anchor||'')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner}/>
+      : <div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':id?'Тема не найдена':'Выберите тему'}>
+          {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
+        </Empty></div>}
+  </div></>;
+}

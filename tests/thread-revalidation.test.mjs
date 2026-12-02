@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {api,revalidatePage,setClientWorkspace} from '../src/client/api.js';
+
+test('only an authorized unchanged page reuses the mounted conversation, with private requests on every poll',async t=>{
+  setClientWorkspace('brew','colleague');
+  const calls=[],page={messages:[{seq:1,body:'Смена'}],read_through:0};
+  const replies=[
+    Response.json(page,{headers:{ETag:'"first"'}}),
+    new Response(null,{status:304}),
+    Response.json({...page,read_through:1},{headers:{ETag:'"read"'}}),
+    Response.json({error:'Переписка недоступна.'},{status:403}),
+    Response.json(page),
+    Response.json(page)
+  ];
+  t.mock.method(globalThis,'fetch',async(url,options)=>{calls.push({url,options});return replies.shift();});
+  const path='thread?region=kmv&id=bar';
+  const first=await revalidatePage(path);
+  assert.equal(first.etag,'"first"');
+  assert.deepEqual(first.value,page);
+  assert.equal(await revalidatePage(path,first),first);
+  const changed=await revalidatePage(path,first);
+  assert.equal(changed.value.read_through,1);
+  await assert.rejects(revalidatePage(path,changed),e=>e.status===403);
+  // A server without validators (during a deployment or through a relay) serves normal JSON.
+  const withoutTag=await revalidatePage(path);assert.equal(withoutTag.etag,'');
+  assert.deepEqual(await api(path),page);
+  assert.deepEqual(calls.map(({options})=>options.headers['If-None-Match']),[undefined,'"first"','"first"','"read"',undefined,undefined]);
+  for(const {url,options} of calls){
+    assert.equal(url,'/api/'+path);
+    assert.equal(options.cache,'no-store');assert.equal(options.credentials,'same-origin');
+    assert.equal(options.headers['X-Okta-Account'],'colleague');assert.equal(options.headers['X-Okta-Format'],'brew');
+  }
+});

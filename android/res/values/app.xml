@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Okta-Desk</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://desk.oktabrew.ru\"}}]</string>
+    <color name="desk_canvas">#E5D5B8</color>
+    <color name="desk_text">#172D40</color>
+    <color name="desk_accent">#003B82</color>
+    <style name="DeskTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/desk_canvas</item>
+        <item name="android:colorBackground">@color/desk_canvas</item>
+        <item name="android:textColorPrimary">@color/desk_text</item>
+        <item name="android:colorAccent">@color/desk_accent</item>
+        <item name="android:statusBarColor">@color/desk_canvas</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#172128</item>
+    </style>
+</resources>

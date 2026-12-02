@@ -1,0 +1,95 @@
+name: Подготовить файлы проверенного выпуска
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Номер веб-выпуска
+        required: true
+      run_id:
+        description: Номер успешного запуска verify-candidate.yml
+        required: true
+      attempt:
+        description: Номер попытки этого запуска
+        required: true
+        default: '1'
+      head_sha:
+        description: Полная проверенная ревизия main (40 символов)
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: okta-prepare-release-files
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository_id == '1480515662' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      VERSION: ${{ inputs.version }}
+      RUN_ID: ${{ inputs.run_id }}
+      ATTEMPT: ${{ inputs.attempt }}
+      SOURCE: ${{ inputs.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Сверить запуск и скачать его точный артефакт
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[1-9][0-9]{0,8}$ && "$RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          [[ "$ATTEMPT" =~ ^[1-9][0-9]{0,8}$ && "$SOURCE" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$SOURCE" HEAD
+          repo="repos/$GITHUB_REPOSITORY"
+          workflow=$(gh api "$repo/actions/workflows/verify-candidate.yml" --jq '.id')
+          gh api "$repo/actions/runs/$RUN_ID/attempts/$ATTEMPT" | jq -e \
+            --arg repo "$GITHUB_REPOSITORY" --argjson repo_id "$GITHUB_REPOSITORY_ID" \
+            --arg sha "$SOURCE" --argjson workflow "$workflow" \
+            --argjson run "$RUN_ID" --argjson attempt "$ATTEMPT" \
+            '.id == $run and .run_attempt == $attempt and .workflow_id == $workflow and
+             .path == ".github/workflows/verify-candidate.yml" and .event == "workflow_dispatch" and
+             .head_repository.id == $repo_id and .repository.id == $repo_id and
+             .head_repository.full_name == $repo and .repository.full_name == $repo and
+             .head_branch == "main" and .head_sha == $sha and .status == "completed" and .conclusion == "success"' >/dev/null
+          name="okta-desk-web$VERSION-$SOURCE-$ATTEMPT"
+          gh api --paginate "$repo/actions/runs/$RUN_ID/artifacts?per_page=100" | jq -ser \
+            --arg name "$name" --arg sha "$SOURCE" --argjson run "$RUN_ID" \
+            '[.[].artifacts[] | select(.name == $name)] | select(length == 1) | .[0]
+             | select(.expired == false and .workflow_run.id == $run and .workflow_run.head_sha == $sha
+                      and .size_in_bytes > 0 and .size_in_bytes <= 16777216)
+             | [.id, .digest] | @tsv' > "$RUNNER_TEMP/candidate-info"
+          read -r id digest < "$RUNNER_TEMP/candidate-info"
+          [[ "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          gh api "$repo/actions/artifacts/$id/zip" > "$RUNNER_TEMP/candidate.zip"
+          printf '%s  %s\n' "${digest#sha256:}" "$RUNNER_TEMP/candidate.zip" | sha256sum --check --strict
+          echo "GitHub artifact $id: $digest"
+      - name: Сверить содержимое и подготовить отдельную ветку
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare-release-files.py "$RUNNER_TEMP/candidate.zip" "$RUNNER_TEMP/distribution"
+          tag="web-v$VERSION"
+          branch="refs/heads/release-candidates/$tag"
+          gh auth setup-git
+          existing=$(git ls-remote --refs origin "$branch" "refs/tags/$tag")
+          [[ -z "$existing" && -z "$(git ls-tree "$SOURCE" -- distribution)" ]]
+          export GIT_INDEX_FILE="$RUNNER_TEMP/release-index"
+          git read-tree "$SOURCE"
+          for name in RELEASE.md SHA256SUMS.txt "Okta-Desk-REG-RU-web$VERSION.tar.gz"; do
+            blob=$(git hash-object -w -- "$RUNNER_TEMP/distribution/$name")
+            git update-index --add --cacheinfo "100644,$blob,distribution/$name"
+          done
+          tree=$(git write-tree)
+          commit=$(git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit-tree "$tree" -p "$SOURCE" -m "Prepare verified release files for $tag")
+          # The empty expected value makes concurrent creation fail even for a fast-forward.
+          git push --force-with-lease="$branch:" origin "$commit:$branch"
+          echo "OKTA_DESK_RELEASE_FILES_READY $tag $commit source=$SOURCE"

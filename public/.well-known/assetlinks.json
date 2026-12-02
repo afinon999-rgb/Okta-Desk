@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ru.oktabrew.desk",
+      "sha256_cert_fingerprints": [
+        "8B:81:12:01:CC:A6:60:18:55:73:1F:08:D6:5C:0E:F7:18:62:36:89:35:BE:EA:F4:16:11:F2:B2:44:46:EA:91"
+      ]
+    }
+  }
+]

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.sites-runtime/
+.wrangler/
+*.sqlite*
+.env*
+.outputs/
+*.jks
+*.keystore
+*.p12
+*.pfx
+__pycache__/
+*.pyc
+android/artifacts/Okta-Desk-1.2.0.apk
+android/artifacts/Okta-Desk-1.6.0.apk
+android/artifacts/Okta-Desk-1.7.0.apk

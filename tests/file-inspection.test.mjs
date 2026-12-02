@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import path from 'node:path';
+import {tmpdir} from 'node:os';
+import {database} from '../scripts/local-db.mjs';
+import {localBucket} from '../scripts/local-bucket.mjs';
+import {inspectObject,openInspectedObject} from '../src/server/inspected-files.js';
+import {pdfFile} from './media-samples.mjs';
+
+test('an R2 verdict binds bytes, current policy, filename and workspace; replacements cannot pass a pinned read',async t=>{
+  const directory=await mkdtemp(path.join(tmpdir(),'desk-verdict-')),DB=database(),bucket=localBucket(directory);
+  t.after(async()=>{DB.close();await rm(directory,{recursive:true,force:true});});
+  let inspections=0;
+  const BUCKET={...bucket,get(...args){inspections++;return bucket.get(...args);}};
+  const env={DB,BUCKET},id=crypto.randomUUID(),key='files/'+id+'/'+crypto.randomUUID();
+  const bytes=pdfFile(),file={id,object_key:key,size:bytes.length,name:'Учебник.pdf',mime:'application/pdf',kind:'training',workspace:'brew'};
+  await bucket.put(key,bytes);
+  const first=await inspectObject(env,file);
+  assert.equal(inspections,1);await inspectObject(env,file);assert.equal(inspections,1);
+  await inspectObject(env,{...file,name:'Другой.pdf'});assert.equal(inspections,2);
+  await inspectObject(env,{...file,workspace:'fest'});assert.equal(inspections,3);
+  await DB.prepare("UPDATE file_inspections SET policy='retired-policy' WHERE object_key=?").bind(key).run();
+  await inspectObject(env,{...file,workspace:'fest'});assert.equal(inspections,4);
+  await bucket.put(key,Buffer.alloc(bytes.length,32));
+  await assert.rejects(openInspectedObject(BUCKET,first),e=>e.status===409);
+  await assert.rejects(inspectObject(env,file),e=>e.status===415);
+  const before=inspections;await assert.rejects(inspectObject(env,file),e=>e.status===415);assert.equal(inspections,before);
+  assert.equal((await DB.prepare('SELECT verdict FROM file_inspections WHERE object_key=?').bind(key).first()).verdict,'blocked');
+  await assert.rejects(inspectObject(env,{...file,id:crypto.randomUUID()}),e=>e.status===415);
+  await bucket.put(key,bytes);const repaired=await inspectObject(env,file);
+  assert.notEqual(first.version,repaired.version);
+  const part=await openInspectedObject(BUCKET,repaired,{offset:0,length:5});
+  assert.equal(Buffer.from(await part.arrayBuffer()).toString(),'%PDF-');
+});

@@ -1,0 +1,97 @@
+.panel.personal-home-card {
+  --personal-text:#142443;
+  --personal-muted:#4a586b;
+  --personal-rule:#14244338;
+  --personal-accent:#2345a5;
+  --personal-inset:clamp(15px,2.4vw,26px);
+  align-self:start;
+  min-width:0;
+  padding:.4rem var(--personal-inset);
+  border:0;
+  border-radius:16px;
+  background:#f8f2de;
+  box-shadow:none;
+  color:var(--personal-text);
+  text-align:left;
+}
+.panel.personal-notes {
+  --personal-text:#fff;
+  --personal-muted:#d8e3ff;
+  --personal-rule:#ffffff4f;
+  --personal-accent:#e0e9ff;
+  background:#142b72;
+}
+.personal-home-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-height:50px;
+}
+.personal-home-heading h2 {
+  margin:0;
+  color:inherit;
+  text-align:start;
+  font:660 clamp(1.35rem,2.4vw,1.87rem)/1.15 Inter,sans-serif;
+  letter-spacing:-.05em;
+  overflow-wrap:anywhere;
+}
+.personal-home-heading button,.personal-home-check {
+  display:grid;
+  place-items:center;
+  width:44px;
+  min-height:44px;
+  flex:none;
+  color:inherit;
+}
+.personal-home-list {display:grid;list-style:none;margin:0;padding:0}
+.personal-home-list li,.personal-home-empty {min-width:0;border-top:1px solid var(--personal-rule)}
+.personal-home-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:.65rem;
+  width:100%;
+  min-height:48px;
+  padding:9px 0;
+  color:inherit;
+  text-align:left;
+}
+.personal-home-row>span {display:grid;gap:4px;min-width:0;flex:1}
+.personal-home-row strong {
+  display:-webkit-box;
+  overflow:hidden;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow-wrap:anywhere;
+  font-size:.95rem;
+  font-weight:600;
+  line-height:1.35;
+}
+.personal-home-row small,.personal-home-empty {color:var(--personal-muted);font-size:.84rem;line-height:1.45;overflow-wrap:anywhere}
+.personal-home-row svg {flex:none;color:var(--personal-accent)}
+.personal-home-row small svg {vertical-align:-2px}
+.personal-home-empty {margin:0;padding:.85rem 0}
+.personal-home-task {display:flex;align-items:center}
+.personal-home-task .personal-home-row {min-width:0;flex:1}
+.personal-home-check {justify-content:start;padding:0 5px}
+.personal-home-check svg {border:1.5px solid #687483;border-radius:6px;width:21px;height:21px;padding:2px;stroke:transparent}
+.personal-home-add {
+  display:inline-flex;
+  align-items:center;
+  gap:.4rem;
+  min-height:44px;
+  padding:0;
+  color:var(--personal-accent);
+  font-size:.875rem;
+  font-weight:600;
+}
+.personal-home-card button:focus-visible {outline:2px solid currentColor;outline-offset:-2px;border-radius:6px}
+.personal-home-check:focus-visible svg {stroke:currentColor}
+.personal-home-row .personal-overdue {color:#96341c}
+@media (hover:hover) {
+  .personal-home-row:hover strong,.personal-home-add:hover {text-decoration:underline;text-underline-offset:.15em}
+  .personal-home-check:hover svg {stroke:var(--personal-accent)}
+}
+.board-grid:has(.personal-tasks):not(:has(.personal-notes)) .personal-tasks,.board-grid:has(.personal-tasks) .shifts-library {grid-column:1/-1}
+.fest-home .personal-notes {margin:1rem 0}

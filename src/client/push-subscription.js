@@ -1,0 +1,41 @@
+function rawKey(key){
+  const data=atob(key.replace(/-/g,'+').replace(/_/g,'/'));
+  return Uint8Array.from(data,c=>c.charCodeAt(0));
+}
+export function matchesPushKey(sub,key){
+  const current=sub.options?.applicationServerKey;
+  if(!current||!key)return true;
+  const expected=rawKey(key),actual=new Uint8Array(current);
+  return expected.length===actual.length&&actual.every((byte,i)=>byte===expected[i]);
+}
+
+// A response about an old endpoint must not invalidate a replacement made by another tab.
+export async function discardSubscription(reg,sub,current){
+  if(!current())return false;
+  const live=await reg.pushManager.getSubscription(),actual=live?.toJSON(),expected=sub.toJSON();
+  if(!current()||!expected.endpoint||actual?.endpoint!==expected.endpoint||
+    actual.keys?.p256dh!==expected.keys?.p256dh||actual.keys?.auth!==expected.keys?.auth)return false;
+  return live.unsubscribe();
+}
+
+export async function enableDevice(reg,config,scope,api,current){
+  let sub=await reg.pushManager.getSubscription();
+  if(!current())return;
+  if(sub&&!matchesPushKey(sub,config.publicKey)){
+    // Release this account's previous binding before rotating its browser endpoint.
+    await api('push/device',{mode:'remove',subscription:sub.toJSON()});
+    if(!current())return;
+    await sub.unsubscribe();sub=null;
+  }
+  if(!current())return;
+  const subscribe=()=>reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:rawKey(config.publicKey)});
+  sub=sub||await subscribe();
+  if(!current())return;
+  const bind=subscription=>api('push/device',{mode:'enable',scope,detail:true,subscription:subscription.toJSON()});
+  try{return await bind(sub);}
+  catch(e){
+    if(e.status!==409||!await discardSubscription(reg,sub,current)||!current())throw e;
+    const replacement=await subscribe();
+    if(current())return bind(replacement);
+  }
+}

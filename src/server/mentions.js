@@ -1,0 +1,105 @@
+import {check,list} from './common.js';
+import {checkNewsWriter} from './news-access.js';
+import {announcementRoom,isNewsDesk} from '../broadcast.js';
+import {roleProfile} from '../roles.js';
+import {brewMember,roomAccess,effectiveRegion,roomName,recipientStatement} from './conversations.js';
+import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
+import {participationSql} from './role-profiles.js';
+
+function mentionSpans(body,raw){
+  check(Array.isArray(raw)&&raw.length<=40,'В сообщении можно отметить до 40 раз.');
+  let end=0;
+  return raw.map(span=>{
+    check(span&&typeof span.id==='string'&&span.id.length>0&&span.id.length<=200&&typeof span.label==='string'&&span.label.length>0&&span.label.length<=80,'Выберите сотрудника из списка под @.');
+    const {start,label,id}=span;
+    check(Number.isSafeInteger(start)&&start>=end&&body.startsWith('@'+label,start),'Отметка в тексте изменилась. Выберите сотрудника ещё раз.');
+    end=start+1+label.length;
+    return {start,id,label};
+  });
+}
+
+export async function saveChatMessage(db,v,topic,token,body,material,raw,file=null,voice=null){
+  checkNewsWriter(topic,v);
+  const publishing=isNewsDesk(topic);
+  const storageId=publishing?announcementRoom:topic.id;
+  const region=publishing?'both':topic.kind==='topic'?v.region:'global';
+  const spans=mentionSpans(body,raw), encoded=JSON.stringify(spans);
+  const lookup=()=>db.prepare(`SELECT m.seq,m.author,m.topic_id,m.lead_broadcast,m.region,m.body,m.material_id,m.mentions,
+    f.name AS file_name,f.digest,n.digest AS voice_digest,n.mime AS voice_mime,n.duration_ms
+    FROM messages m LEFT JOIN chat_files f ON f.message_seq=m.seq LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq WHERE m.token=?`).bind(token).first();
+  const match=row=>{
+    check(row,'Переписка недоступна.',403);
+    check(row.voice_digest===(voice?.digest??null)&&row.voice_mime===(voice?.mime??null)&&row.duration_ms===(voice?.duration_ms??null),
+      'Это сообщение уже отправлено с другим содержимым.',409);
+    check(row?.author===v.id&&row.topic_id===storageId&&Boolean(row.lead_broadcast)===publishing&&['both',region].includes(row.region)&&row.body===body&&row.material_id===material&&row.mentions===encoded&&row.digest===(file?.digest??null)&&row.file_name===(file?.name??null),'Это сообщение уже отправлено с другим содержимым.',409);
+    return {id:topic.id,seq:row.seq};
+  };
+  const existing=await lookup();
+  if(existing)return match(existing);
+  const ids=[...new Set(spans.map(s=>s.id))];
+  if(ids.length){
+    const people=await list(db.prepare(`SELECT p.id,p.name FROM members p JOIN topics t ON t.id=?
+      WHERE p.id IN (SELECT value FROM json_each(?)) AND p.id<>? AND ${brewMember} AND ${roomAccess}`).bind(storageId,JSON.stringify(ids),v.id));
+    const names=new Map(people.map(p=>[p.id,p.name]));
+    check(spans.every(s=>names.get(s.id)===s.label),'Состав команды или имя изменились. Выберите сотрудника ещё раз.');
+  }
+  const [insert]=await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,material_id,created_at,region,mentions,lead_broadcast)
+      SELECT ?,?,p.id,?,?,?,?,?,? FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace=p.active_format
+      AND ${brewMember} AND ${roomAccess} AND (t.kind<>'topic' OR t.region IN ('both',?))
+      AND ${publishing?`p.role=? AND COALESCE((SELECT version FROM role_profiles WHERE id=p.role),0)=?
+        AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))
+        AND EXISTS(SELECT 1 FROM topics dest WHERE dest.id=? AND dest.workspace=t.workspace AND dest.kind='topic' AND dest.region='both')`:'t.id<>?'}
+      AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}
+      ${voice?`AND t.kind='direct' AND EXISTS(SELECT 1 FROM members p WHERE p.id=CASE WHEN t.peer_a=? THEN t.peer_b ELSE t.peer_a END AND ${brewMember})
+        AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
+      AND NOT EXISTS(SELECT 1 FROM json_each(?) mention WHERE NOT EXISTS(
+        SELECT 1 FROM members recipient WHERE recipient.id=json_extract(mention.value,'$.id')))`)
+      .bind(token,storageId,body,material,Date.now(),region,encoded,Number(publishing),v.id,topic.id,region,
+        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),region,...(voice?[v.id,voice.key]:[]),encoded),
+    ...(file?[db.prepare(`INSERT INTO chat_files(message_seq,object_key,name,size,digest)
+      SELECT seq,?,?,?,? FROM messages WHERE token=? AND changes()=1`).bind(file.key,file.name,file.size,file.digest,token)]:[]),
+    ...(voice?[db.prepare(`INSERT INTO direct_voice_notes(message_seq,object_key,object_version,etag,mime,size,duration_ms,digest)
+      SELECT seq,?,?,?,?,?,?,? FROM messages WHERE token=? AND changes()=1`)
+      .bind(voice.key,voice.version,voice.etag,voice.mime,voice.size,voice.duration_ms,voice.digest,token)]:[]),
+    recipientStatement(db,token,topic.kind),
+    ...(voice?[db.prepare(`DELETE FROM voice_object_cleanup WHERE object_key=?
+      AND EXISTS(SELECT 1 FROM direct_voice_notes WHERE object_key=?)`).bind(voice.key,voice.key)]:[])
+  ]);
+  const saved=await lookup();
+  if(!saved)await assertChatCanPost(db,v.id,topic,v.region);
+  return {...match(saved),deliver:insert.meta.changes===1};
+
+}
+
+const notificationJoins=` FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
+  WHERE p.id=? AND t.workspace=? AND ${roomAccess}`;
+const notificationFields=`SELECT m.seq,substr(COALESCE(NULLIF(m.body,''),(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq),m.body),1,240) AS body,m.created_at,t.id AS topic_id,${roomName} AS topic,
+  COALESCE((SELECT name FROM members WHERE id=m.author),'Коллега') AS author,${effectiveRegion} AS region,t.kind AS view,n.kind`;
+
+export async function notificationTarget(db,v,seq,all=false){
+  check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
+  const item=await db.prepare(`SELECT t.id AS topic_id,${effectiveRegion} AS region,t.kind AS view`+notificationJoins+" AND m.seq=?"+(all?'':" AND n.kind='mention'")).bind(v.id,v.active_format,seq).first();
+  check(item,'Сообщение не найдено.',404);
+  return item.view==='topic'?{topic_id:item.topic_id,region:item.region}:item;
+}
+export function mentionPageStatements(db,v,cursor,all,limit){
+  const filter=notificationJoins+" AND n.read_at IS NULL"+(all?'':" AND n.kind='mention'");
+  return [db.prepare('SELECT COUNT(*) AS total'+filter).bind(v.id,v.active_format),
+    db.prepare(notificationFields+filter+' AND n.message_seq<? ORDER BY n.message_seq DESC LIMIT ?').bind(v.id,v.active_format,cursor,limit)];
+}
+export async function mentionFeed(db,v,before,all=false){
+  const cursor=Number(before||Number.MAX_SAFE_INTEGER);check(Number.isSafeInteger(cursor)&&cursor>0,'Неизвестная страница.');
+  const [count,page,latest]=await db.batch([...mentionPageStatements(db,v,cursor,all,31),
+    ...(all&&!before?[db.prepare(notificationFields+notificationJoins+' ORDER BY n.message_seq DESC LIMIT 1').bind(v.id,v.active_format)]:[])
+  ]);
+  const rows=page.results;
+  return {total:count.results[0].total,items:rows.slice(0,30),cursor:rows.length>30?rows[29].seq:null,...(latest?{latest:latest.results[0]||null}:{})};
+}
+
+export async function readMention(db,v,b){
+  check(Number.isSafeInteger(b.seq)&&b.seq>0,'Неизвестное сообщение.');
+  await db.prepare(`UPDATE message_mentions SET read_at=? WHERE member_id=? AND message_seq=? AND read_at IS NULL AND EXISTS(
+    SELECT 1 FROM messages m JOIN topics t ON t.id=m.topic_id WHERE m.seq=message_seq AND t.workspace=?)`).bind(Date.now(),v.id,b.seq,v.active_format).run();
+  return {};
+}

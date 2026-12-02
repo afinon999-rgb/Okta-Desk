@@ -1,0 +1,327 @@
+import {dispatchNoteReminders} from '../src/server/personal-notes.js';
+import {approveFixture,registrationDetails} from './registration-fixture.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createECDH,randomBytes,hkdfSync,createDecipheriv,createPublicKey,verify} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {database} from '../scripts/local-db.mjs';
+import {handleApi} from '../src/server/api.js';
+import {pushDevice,deliverMentions,deliverApplicationNotice} from '../src/server/push.js';
+
+function signingKeys(){
+  const curve=createECDH('prime256v1');curve.generateKeys();
+  // Node may omit a leading zero from its scalar; ES256 JWK uses 32 octets.
+  const scalar=Buffer.from(curve.getPrivateKey().toString('hex').padStart(64,'0'),'hex');
+  return {OKTA_PUSH_PUBLIC_KEY:curve.getPublicKey().toString('base64url'),OKTA_PUSH_PRIVATE_KEY:scalar.toString('base64url')};
+}
+
+function decodedNotice(client,auth,p256dh,options){
+  const record=Buffer.from(options.body),salt=record.subarray(0,16),sender=record.subarray(21,21+record[20]),cipher=record.subarray(21+record[20]);
+  const info=Buffer.concat([Buffer.from('WebPush: info\0'),p256dh,sender]);
+  const ikm=hkdfSync('sha256',client.computeSecret(sender),auth,info,32);
+  const key=hkdfSync('sha256',ikm,salt,'Content-Encoding: aes128gcm\0',16),nonce=hkdfSync('sha256',ikm,salt,'Content-Encoding: nonce\0',12);
+  const aes=createDecipheriv('aes-128-gcm',Buffer.from(key),Buffer.from(nonce));aes.setAuthTag(cipher.subarray(-16));
+  const bytes=Buffer.concat([aes.update(cipher.subarray(0,-16)),aes.final()]);let end=bytes.length-1;while(bytes[end]===0)end--;assert.equal(bytes[end],2);
+  return JSON.parse(bytes.subarray(0,end));
+}
+
+function pushFixture(t){
+  const DB=database();t.after(()=>DB.close());
+  const env={DB,TEAM_OWNER_EMAIL:'chief@test.cafe',...signingKeys()};
+  const key=Buffer.from(env.OKTA_PUSH_PUBLIC_KEY,'base64url'),origin='https://desk.test';
+  const verifier=createPublicKey({key:{kty:'EC',crv:'P-256',x:key.subarray(1,33).toString('base64url'),y:key.subarray(33).toString('base64url')},format:'jwk'});
+  const devices=new Map(),deliveries=[],received=[];
+  let status=201;
+  const transport=t.mock.method(globalThis,'fetch',async(endpoint,options)=>{
+    const {id,client,auth}=devices.get(endpoint);
+    const {headers}=options;
+    assert.equal(options.method.toLowerCase(),'post');assert.equal(options.redirect,'manual');assert.equal(headers.urgency,'high');
+    assert.match(headers.topic,/^[A-Za-z0-9_-]{1,32}$/);assert.equal(headers['content-encoding'],'aes128gcm');assert.equal(options.body.byteLength,4096);
+    const parts=/^vapid t=([^ ,]+), k=(\S+)$/.exec(headers.authorization);assert.equal(parts[2],env.OKTA_PUSH_PUBLIC_KEY);
+    const [header,body,sig]=parts[1].split('.');
+    assert(verify('sha256',Buffer.from(header+'.'+body),{key:verifier,dsaEncoding:'ieee-p1363'},Buffer.from(sig,'base64url')));
+    assert.equal(JSON.parse(Buffer.from(header,'base64url')).alg,'ES256');
+    const claims=JSON.parse(Buffer.from(body,'base64url'));assert.equal(claims.aud,new URL(endpoint).origin);assert.equal(claims.sub,origin+'/');assert(claims.exp>Date.now()/1000&&claims.exp<=Date.now()/1000+86400);
+    const notice=decodedNotice(client,auth,client.getPublicKey(),options);assert.equal(headers.ttl,notice.kind==='test'?'60':'86400');
+    received.push({id,...notice});return new Response(null,{status});
+  });
+  async function staff(id,scope='mentions',host='web.push.apple.com'){
+    await DB.prepare("INSERT INTO members(id,name,role,role_confirmed,home_format,active_format,joined_at) VALUES(?,?,'barista',1,'brew','brew',1)").bind(id,id).run();
+    await approveFixture(DB,id);
+    const client=createECDH('prime256v1');client.generateKeys();const auth=randomBytes(16);
+    const subscription={endpoint:'https://'+host+'/subscription-'+id,keys:{p256dh:client.getPublicKey().toString('base64url'),auth:auth.toString('base64url')}};
+    devices.set(subscription.endpoint,{id,client,auth});
+    await pushDevice(DB,{id,active_format:'brew'},{mode:'enable',scope,subscription},env);
+    return subscription;
+  }
+  function post(id,action,b){
+    const headers={'Content-Type':'application/json',Origin:origin};
+    if(id){headers['oai-authenticated-user-id']=id;headers['oai-authenticated-user-email']=id+'@test.cafe';}
+    return handleApi(new Request(origin+'/api/'+action,{method:'POST',headers,body:JSON.stringify(b)}),env,{waitUntil:p=>deliveries.push(p)});
+  }
+  return {DB,env,origin,received,deliveries,staff,post,transport,setStatus:value=>{status=value;}};
+}
+
+test('committed direct messages and mirrored leadership news reach subscribed peers and staff offline once per new message',async t=>{
+  const {DB,env,origin,received,deliveries,staff,post}=pushFixture(t);
+  for(const id of ['chief','peer','colleague','pending','fest'])await staff(id,id==='chief'?'all':'mentions');
+  await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='pending'").run();
+  await DB.prepare("UPDATE members SET home_format='fest',active_format='fest' WHERE id='fest'").run();
+
+  const room=await post('chief','direct',{person_id:'peer'});assert.equal(room.status,200);const {id}=await room.json();
+  const dm={topic_id:id,body:'Личная информация',token:crypto.randomUUID()};
+  const sent=await post('chief','message',dm);assert.equal(sent.status,200);const {seq}=await sent.json();
+  assert.equal((await post('chief','message',dm)).status,200);assert.equal(deliveries.length,1);
+  await Promise.all(deliveries);
+  assert.deepEqual(received,[{id:'peer',kind:'message',category:'direct',seq,path:'/#topics/'+encodeURIComponent(id)+'?view=direct&message='+seq}]);
+
+  // Even a stale recipient row must never expose a direct thread to another employee.
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(?,'colleague','mention')").bind(seq).run();
+  await DB.prepare("UPDATE message_mentions SET read_at=2 WHERE member_id='peer' AND message_seq=?").bind(seq).run();
+  await deliverMentions(env,origin,seq);assert.equal(received.length,1);
+
+  const body='Закрытый текст от @peer';
+  const news={topic_id:'lead:brew:news',body,mentions:[{id:'peer',label:'peer',start:body.indexOf('@')}],token:crypto.randomUUID()};
+  const publish=await post('chief','message',news);assert.equal(publish.status,200,await publish.clone().text());const {seq:published}=await publish.json();
+  assert.equal((await post('chief','message',news)).status,200);
+  assert.equal(deliveries.length,2);await Promise.all(deliveries);
+  const delivered=received.slice(1).sort((a,b)=>a.id.localeCompare(b.id));
+  const bulletin={category:'news',seq:published,path:'/#topics/announcements?region=both&message='+published};
+  assert.deepEqual(delivered,[{id:'colleague',kind:'message',...bulletin},{id:'peer',kind:'mention',...bulletin}]);
+
+  // Changing access after insertion invalidates the old recipient list.
+  await DB.prepare("UPDATE members SET home_format='fest',dual_access=0 WHERE id='colleague'").run();
+  await DB.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='peer'").run();
+  await deliverMentions(env,origin,published);assert.equal(received.length,3);
+});
+
+test('push for a new leadership topic opens the private room and rechecks a removed leadership role',async t=>{
+  const {env,origin,received,deliveries,staff,post}=pushFixture(t);
+  for(const id of ['chief','manager','employee'])await staff(id,'all');
+  assert.equal((await post('chief','role',{id:'manager',role:'manager'})).status,200);
+  const room=await post('manager','topic',{id:crypto.randomUUID(),kind:'lead',area:'all',title:'Внутренние вопросы'});
+  assert.equal(room.status,200);const {id}=await room.json();
+  const message=await post('chief','message',{topic_id:id,body:'Работа смен',token:crypto.randomUUID()});
+  assert.equal(message.status,200);const {seq}=await message.json();
+  await Promise.all(deliveries);
+  assert.deepEqual(received,[{id:'manager',kind:'message',seq,path:'/#topics/'+encodeURIComponent(id)+'?view=lead&message='+seq}]);
+  assert.equal((await post('chief','role',{id:'manager',role:'barista'})).status,200);
+  await deliverMentions(env,origin,seq);
+  assert.equal(received.length,1);
+});
+
+test('delivery check accepts only the authenticated bound device and reports accepted, expired and unavailable outcomes',async t=>{
+  const {DB,received,transport,staff,post,setStatus}=pushFixture(t);
+  const mine=await staff('employee','mentions','fcm.googleapis.com'),other=await staff('colleague');
+  const check=(id,subscription)=>post(id,'push/test',{subscription});
+  assert.equal((await check(null,mine)).status,401);
+  assert.equal((await check('employee',other)).status,409);
+  assert.equal((await check('employee',{...mine,keys:{...mine.keys,auth:other.keys.auth}})).status,409);
+  assert.equal(transport.mock.callCount(),0);
+  const results=await Promise.all([check('employee',mine),check('employee',mine)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,429]);assert.deepEqual(await results.find(r=>r.status===200).json(),{accepted:true});
+  assert.deepEqual(received,[{id:'employee',kind:'test',path:'/#topics'}]);
+  setStatus(410);assert.equal((await check('colleague',other)).status,410);
+  assert.equal((await check('colleague',other)).status,409);assert.equal(transport.mock.callCount(),2);
+  const fresh=await staff('second','all','updates.push.services.mozilla.com');setStatus(403);
+  assert.equal((await check('second',fresh)).status,503);
+  await DB.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='employee'").run();
+  assert.equal((await check('employee',mine)).status,403);assert.equal(transport.mock.callCount(),3);
+});
+
+test('an opted-in device receives an encrypted deep link. Account binding, inactive formats and expired subscriptions are respected',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const client=createECDH('prime256v1');client.generateKeys();
+  const auth=randomBytes(16),p256dh=client.getPublicKey();
+  const env={DB,...signingKeys()};
+  const a={id:'a',active_format:'brew'},b={id:'b',active_format:'brew'};
+  for(const p of [a,b])await DB.prepare("INSERT INTO members(id,name,role,role_confirmed,joined_at,home_format,active_format) VALUES(?,?,'member',1,1,'brew','brew')").bind(p.id,p.id).run();
+  for(const p of [a,b])await approveFixture(DB,p.id);
+  const sub={endpoint:'https://web.push.apple.com/test-device',keys:{p256dh:p256dh.toString('base64url'),auth:auth.toString('base64url')}};
+  const act=(v,mode,subscription=sub)=>pushDevice(DB,v,{mode,subscription},env);
+  assert.deepEqual(await act(a,'enable'),{enabled:true});
+  await assert.rejects(act(b,'enable',{...sub,keys:{...sub.keys,auth:randomBytes(16).toString('base64url')}}));
+  assert.deepEqual(await act(b,'status'),{enabled:false});assert.deepEqual(await act(a,'status'),{enabled:false});
+  await act(a,'enable');assert.deepEqual(await act(b,'remove'),{enabled:false});
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('bar','Бар','','bar',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(1,'m','bar','b','@a','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id) VALUES(1,'a')").run();
+  let received=0,notice;
+  const send=async(url,options)=>{
+    received++;assert.equal(url,sub.endpoint);assert.equal(options.redirect,'manual');assert.match(options.headers.authorization,/^vapid t=/);
+    notice=decodedNotice(client,auth,p256dh,options);return new Response('',{status:201});
+  };
+  await deliverMentions(env,'https://board.test',1,send);
+  assert.equal(received,1);assert.deepEqual(notice,{kind:'mention',seq:1,path:'/#topics/bar?region=domodedovo&message=1'});
+  let listener,shown;const self={addEventListener:(name,fn)=>{if(name==='push')listener=fn;},clients:{matchAll:async()=>[]},registration:{showNotification:async(title,options)=>{shown={title,...options};}}};
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL});
+  let pending;listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
+  assert.equal(shown.data.path,notice.path);assert.match(shown.title,/упомянули/);
+  await DB.prepare("UPDATE message_mentions SET kind='message' WHERE message_seq=1").run();
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,1);
+  assert.deepEqual(await pushDevice(DB,a,{mode:'enable',scope:'all',detail:true,subscription:sub},env),{enabled:true,scope:'all'});
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
+  assert.equal(notice.kind,'message');listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
+  assert.match(shown.title,/Новое сообщение/);assert.equal(shown.silent,false);
+  await DB.prepare("UPDATE topics SET kind='lead',region='global' WHERE id='bar'").run();
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
+  await DB.prepare("UPDATE members SET role='manager' WHERE id='a'").run();
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);
+  assert.match(notice.path,/view=lead&message=1/);
+  await DB.prepare("UPDATE members SET active_format='fest' WHERE id='a'").run();await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);
+  await DB.prepare("UPDATE members SET active_format='brew' WHERE id='a'").run();
+  await deliverMentions(env,'https://board.test',1,async()=>new Response('',{status:410}));
+  assert.deepEqual(await act(a,'status'),{enabled:false});
+});
+
+test('first registration queues a private notice for opted-in current owner devices once; retries, chat scope, other accounts and expired devices stay isolated',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const device=createECDH('prime256v1');device.generateKeys();
+  const auth=randomBytes(16),key=device.getPublicKey();
+  const env={DB,TEAM_OWNER_EMAIL:' Owner@test.cafe ',...signingKeys()};
+  const calls=[],deliveries=[],origin='https://desk.test';
+  const ctx={waitUntil:promise=>deliveries.push(promise)};
+  const transport=t.mock.method(globalThis,'fetch',async(endpoint,opts)=>{
+    calls.push({endpoint,data:decodedNotice(device,auth,key,opts)});
+    return new Response('',{status:201});
+  });
+  async function register(id,format='brew'){
+    const email=id+'@test.cafe',b={...registrationDetails(email,format),role:'barista',format};
+    const resp=await handleApi(new Request(origin+'/api/format/choose',{method:'POST',headers:{'Content-Type':'application/json',
+      'oai-authenticated-user-id':id,'oai-authenticated-user-email':email},body:JSON.stringify(b)}),env,ctx);
+    assert.equal(resp.status,200);assert.deepEqual(await resp.json(),{format});
+  }
+  await register('owner');assert.equal(deliveries.length,0);
+  async function enable(id){
+    const sub={endpoint:'https://web.push.apple.com/virtual-'+id,keys:{auth:auth.toString('base64url'),p256dh:key.toString('base64url')}};
+    await pushDevice(DB,{id,active_format:'brew'},{mode:'enable',scope:'mentions',subscription:sub},env);
+    return sub;
+  }
+  const ownerSub=await enable('owner');
+  for(const id of ['staff','oldowner','notowner']){
+    await DB.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format) VALUES(?,?,'manager',1,'brew','brew')").bind(id,id).run();
+    await approveFixture(DB,id);await enable(id);
+  }
+  await DB.prepare("INSERT INTO settings(id) VALUES('owner/oldowner')").run();
+  await DB.prepare("UPDATE staff_registration SET email='owner@test.cafe' WHERE member_id='notowner'").run();
+  await DB.prepare("UPDATE members SET active_format='fest' WHERE id='owner'").run();
+  await Promise.all([register('new-person','fest'),register('new-person','fest')]);
+  assert.equal(deliveries.length,1);await Promise.all(deliveries);
+  const expected={kind:'application',path:'/#settings/team/applications'};
+  assert.deepEqual(calls,[{endpoint:ownerSub.endpoint,data:expected}]);
+  await register('new-person','fest');assert.equal(deliveries.length,1);
+
+  const handlers={};let shown,post,opened;
+  const self={location:{origin},addEventListener:(k,fn)=>handlers[k]=fn,
+    clients:{matchAll:async()=>[{url:origin,visibilityState:'visible',postMessage:msg=>post=msg.kind,navigate:url=>{opened=url;},focus(){}}]},
+    registration:{showNotification:async(title,o)=>shown={title,...o}}};
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL});
+  let job;handlers.push({data:{json:()=>expected},waitUntil:p=>job=p});await job;
+  assert.equal(post,'okta-application');assert(shown.title.includes('заявка'));assert.equal(shown.silent,true);assert.equal(shown.data.path,expected.path);
+  handlers.notificationclick({notification:{data:shown.data,close(){}},waitUntil:p=>job=p});await job;assert.equal(opened,origin+expected.path);
+  handlers.push({data:{json:()=>({...expected,path:'/#other'})},waitUntil:()=>assert.fail('Unexpected route accepted')});
+
+  for(const change of [{TEAM_OWNER_EMAIL:'missing@test.cafe'},{OKTA_PUSH_PRIVATE_KEY:''}]){
+    await deliverApplicationNotice({...env,...change},origin);assert.equal(calls.length,1);
+  }
+  await deliverApplicationNotice(env,origin,async()=>new Response(null,{status:410}));
+  assert.deepEqual(await pushDevice(DB,{id:'owner'},{mode:'status',subscription:ownerSub},env),{enabled:false});
+  await register('another');await Promise.all(deliveries);assert.equal(transport.mock.callCount(),1);
+});
+
+test('named mentions in general and leadership conversations are encrypted for the intended, currently authorized recipients',async t=>{
+  const {DB,env,origin,received,deliveries,staff,post}=pushFixture(t);
+  for(const id of ['chief','manager','peer','observer'])await staff(id,'mentions');
+  assert.equal((await post('chief','role',{id:'manager',role:'manager'})).status,200);
+  const {id:lead}=await (await post('chief','topic',{id:crypto.randomUUID(),kind:'lead',area:'all',title:'Совещание'})).json();
+  const write=(topic,person)=>post('chief','message',{topic_id:topic,body:'Вопрос к @'+person,token:crypto.randomUUID(),
+    mentions:[{id:person,label:person,start:'Вопрос к '.length}]});
+  const general=await write('bar','peer');assert.equal(general.status,200);const {seq:publicSeq}=await general.json();
+  const leadership=await write(lead,'manager');assert.equal(leadership.status,200);const {seq:leadSeq}=await leadership.json();
+  const denied=await write(lead,'peer');assert.equal(denied.status,400);
+  await Promise.all(deliveries);
+  assert.deepEqual(received.sort((a,b)=>a.seq-b.seq),[
+    {id:'peer',kind:'mention',seq:publicSeq,path:'/#topics/bar?region=kmv&message='+publicSeq},
+    {id:'manager',kind:'mention',seq:leadSeq,path:'/#topics/'+encodeURIComponent(lead)+'?view=lead&message='+leadSeq}
+  ]);
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(?,'peer','mention')").bind(leadSeq).run();
+  await DB.prepare("UPDATE members SET role='barista' WHERE id='manager'").run();
+  await deliverMentions(env,origin,leadSeq);assert.equal(received.length,2);
+});
+
+test('browser subscription changes preserve an opt-in and its scope without recreating a removed account or taking another device',async t=>{
+  const {DB,staff,post}=pushFixture(t);
+  const old=await staff('employee','mentions','fcm.googleapis.com'),other=await staff('colleague','all');
+  const pair=createECDH('prime256v1');pair.generateKeys();
+  const fresh={endpoint:'https://fcm.googleapis.com/fcm/send/new',keys:{auth:randomBytes(16).toString('base64url'),p256dh:pair.getPublicKey().toString('base64url')}};
+  const renew=(id,previous,subscription)=>post(id,'push/device',{mode:'renew',previous,subscription,scope:'all'});
+  const stored=endpoint=>DB.prepare('SELECT member_id,p256dh,auth,all_messages FROM mention_push_devices WHERE endpoint=?').bind(endpoint).first();
+  const original=await stored(old.endpoint),otherState=await stored(other.endpoint);
+  for(const id of [null,'colleague'])assert.equal((await renew(id,old,fresh)).status,id?409:401);
+  assert.equal((await renew('employee',{...old,keys:{...old.keys,auth:other.keys.auth}},fresh)).status,409);
+  assert.equal((await renew('employee',old,other)).status,409);
+  assert.deepEqual(await stored(old.endpoint),original);assert.deepEqual(await stored(other.endpoint),otherState);
+
+  let listener,job,allowed='granted';const calls=[];
+  const sub=json=>({toJSON:()=>json});
+  const self={registration:{pushManager:{getSubscription:async()=>sub(fresh)}},addEventListener:(name,handler)=>{if(name==='pushsubscriptionchange')listener=handler;}};
+  const toServer=async(path,options)=>{
+    assert.equal(path,'/api/push/device');assert.equal(options.credentials,'same-origin');assert.equal(options.mode,'same-origin');assert.equal(options.redirect,'error');
+    const b=JSON.parse(options.body);calls.push(b.mode);return post('employee','push/device',b);
+  };
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch:toServer,Notification:{get permission(){return allowed;}}});
+  const change=(oldSubscription,newSubscription)=>{job=undefined;listener({oldSubscription,newSubscription,waitUntil:p=>{job=p;}});return job;};
+  await change(null,sub(fresh));allowed='denied';await change(sub(old),sub(fresh));assert.equal(calls.length,0);
+  allowed='granted';await change(sub(old),null);assert.deepEqual(calls,['renew']);
+  assert.equal(await stored(old.endpoint),null);const updated=await stored(fresh.endpoint);
+  assert.equal(updated.member_id,'employee');assert.equal(updated.all_messages,0);assert.equal(updated.auth,fresh.keys.auth);
+  assert.equal((await renew('employee',old,fresh)).status,200);
+  const newAuth={...fresh,keys:{...fresh.keys,auth:randomBytes(16).toString('base64url')}};
+  assert.equal((await renew('employee',fresh,newAuth)).status,200);
+  assert.equal((await stored(fresh.endpoint)).auth,newAuth.keys.auth);
+  await post('employee','push/device',{mode:'remove',subscription:newAuth});
+  assert.equal((await renew('employee',old,fresh)).status,409);
+  assert.equal(await stored(fresh.endpoint),null);
+  assert.deepEqual(await stored(other.endpoint),otherState);
+});
+
+test('the Worker sends to a fixed provider endpoint with its supported manual mode and rejects redirects',async t=>{
+  const {post,staff,transport}=pushFixture(t);
+  const sub=await staff('employee','mentions','fcm.googleapis.com');
+  const seen=[];
+  transport.mock.mockImplementation(async(url,options)=>{
+    // workerd rejects the Fetch standard's "error" redirect mode before any network I/O.
+    if(!['manual','follow'].includes(options.redirect))throw TypeError('Unsupported redirect mode');
+    assert.equal(options.redirect,'manual');seen.push(url);
+    return Response.redirect('https://example.invalid/redirected',307);
+  });
+  const refused=await post('employee','push/test',{subscription:sub});
+  assert.equal(refused.status,503);
+  assert.deepEqual(seen,[sub.endpoint]);
+});
+
+
+test('private note deadlines and problem reports reach only the intended opted-in devices in either format',async t=>{
+  const {DB,env,origin,staff,received,deliveries,transport}=pushFixture(t);
+  await staff('chief');const festDevice=await staff('shiftlead');await staff('employee');
+  await DB.prepare("UPDATE staff_registration SET email='chief@test.cafe' WHERE member_id='chief'").run();
+  await DB.prepare("INSERT INTO settings(id) VALUES('owner/chief')").run();
+  await DB.prepare("UPDATE members SET role='manager',home_format='fest',active_format='fest' WHERE id='shiftlead'").run();
+  await pushDevice(DB,{id:'shiftlead',active_format:'fest'},{mode:'enable',scope:'mentions',subscription:festDevice},env);
+  const headers={'oai-authenticated-user-id':'employee','oai-authenticated-user-email':'employee@test.cafe',Origin:origin};
+  const body=new FormData();body.set('id',crypto.randomUUID());body.set('description','Экран регистрации');
+  const report=await handleApi(new Request(origin+'/api/support',{method:'POST',headers,body}),env,{waitUntil:p=>deliveries.push(p)});
+  assert.equal(report.status,200);await Promise.all(deliveries);
+  assert.deepEqual(received,[{id:'chief',kind:'support',path:'/#support'}]);
+  const id=crypto.randomUUID(),now=Date.now();
+  await DB.prepare('INSERT INTO personal_notes(id,author,body,due_at,next_push,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .bind(id,'shiftlead','Личная запись',now,now,now,now).run();
+  await dispatchNoteReminders(env,origin,now);
+  await dispatchNoteReminders(env,origin,now+1000);
+  assert.equal(transport.mock.calls.length,2);assert.equal(transport.mock.calls[1].arguments[0],festDevice.endpoint);
+  assert.deepEqual(received[1],{id,kind:'personal-note',path:'/#notebook'});
+  await DB.prepare("UPDATE personal_notes SET next_push=? WHERE id=?").bind(now,id).run();
+  await DB.prepare("UPDATE members SET role='barista' WHERE id='shiftlead'").run();
+  await dispatchNoteReminders(env,origin,now+2000);assert.equal(received.length,2);
+});

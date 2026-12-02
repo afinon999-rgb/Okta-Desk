@@ -1,0 +1,1 @@
+ALTER TABLE `staff_registration` ADD `extra_workplaces` text DEFAULT '[]' NOT NULL;

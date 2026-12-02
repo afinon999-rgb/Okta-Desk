@@ -1,0 +1,69 @@
+export const signupRoles = {
+  barista:'Бариста',
+  cook:'Повар',
+  utility:'Кухонный рабочий',
+  other:'Другое'
+};
+export const otherRoleHint='Стартовый доступ — просмотр. Владелец может назначить другую должность.';
+export const ownerTitle='Владелец кофейни';
+const appointedRoles = {
+  courier:'Доставщик',
+  barTrainer:'Тренер бара',
+  kitchenTrainer:'Тренер кухни',
+  prepCook:'Заготовщик',
+  techSpecialist:'Технический специалист'
+};
+export const roleFunctions = {
+  'topics.create':'Создавать темы',
+  'topics.pin':'Закреплять темы в списке общих чатов',
+  'messages.pin':'Закреплять сообщения в групповых чатах',
+  'chat.mute':'Ограничивать отправку сообщений в рабочих чатах',
+  'accounts.remove':'Удалять аккаунты сотрудников',
+  'news.publish':'Публиковать объявления и новости',
+  'topics.move':'Переносить темы между регионами',
+  'tasks.manage':'Создавать и редактировать задачи',
+  'schedule.manage':'Составлять график смен',
+  'materials.manage':'Редактировать техкарты и инструкции',
+  'files.download':'Скачивать оригиналы из материалов, обучения и контента',
+  'training.publish':'Публиковать обучение',
+  'content.publish':'Загружать контент для Instagram',
+  'invoices.upload':'Загружать накладные',
+  'entries.moderate':'Удалять чужие уроки, контент и накладные'
+};
+export const leadRoles=['manager','barChef','kitchenChef'];
+const titles={manager:'Руководитель кофейни',barChef:'Шеф бара',kitchenChef:'Шеф кухни',...signupRoles,...appointedRoles,member:'Сотрудник'};
+const departments={
+  barChef:'bar',barista:'bar',barTrainer:'bar',
+  kitchenChef:'kitchen',cook:'kitchen',kitchenTrainer:'kitchen',prepCook:'kitchen',
+  utility:'service'
+};
+const staff=['invoices.upload'];
+export const participationKey='team.participate';
+export const defaultParticipation=id=>!['other','techSpecialist'].includes(id);
+export const canHandleReports=person=>Boolean(person?.is_owner||person?.role==='techSpecialist');
+export const canParticipate=person=>Boolean(person&&(person.is_owner||(person.profile?.participates??defaultParticipation(person.role))));
+const chief=[...staff,'topics.create','chat.mute','content.publish','topics.pin','messages.pin','news.publish','tasks.manage','schedule.manage','materials.manage','training.publish','files.download'];
+export const moderationPermissions=['chat.mute','accounts.remove'];
+export const leadershipPermissions=['topics.create','schedule.manage','materials.manage','content.publish','news.publish','files.download',...moderationPermissions];
+export function defaultModerationPermission(key,id,lead){
+  return lead&&(key==='chat.mute'||key==='accounts.remove'&&id==='manager');
+}
+export const defaultRoles=Object.fromEntries(Object.entries(titles).map(([id,title])=>[id,{
+  id,title,area:departments[id]||'all',lead:leadRoles.includes(id),version:0,
+  participates:defaultParticipation(id),
+  permissions:!defaultParticipation(id)?[]:id==='manager'?Object.keys(roleFunctions):leadRoles.includes(id)?chief:staff
+}]));
+export function roleProfile(person){
+  return person?.profile||defaultRoles[person?.role]||defaultRoles.member;
+}
+export const isLeader=person=>Boolean(person?.is_owner||roleProfile(person).lead);
+export function canDo(person,key,area){
+  if(!person)return false;
+  if(person.is_owner)return true;
+  const profile=roleProfile(person);
+  if(key==='materials.manage'&&Object.hasOwn(defaultRoles,person.role)&&!defaultRoles[person.role].lead)return false;
+  if(!profile.lead&&leadershipPermissions.includes(key))return false;
+  return profile.permissions.includes(key)&&(!area||profile.area==='all'||profile.area===area||profile.area==='kitchen'&&area==='service');
+}
+export const canDownloadWorkFiles=person=>canParticipate(person)||canDo(person,'files.download');
+export const roleName=person=>person?.is_owner?ownerTitle:(person?.role_label||roleProfile(person).title);

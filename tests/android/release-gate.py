@@ -1,0 +1,75 @@
+import runpy
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import patch
+gate = runpy.run_path(str(Path(__file__).resolve().parents[2] / "scripts/verify-android-release.py"))
+
+def blocked(function, *args):
+    try:
+        gate[function](*args)
+    except ValueError:
+        return
+    raise AssertionError(function + " accepted incomplete verification")
+
+apk = Path("app.apk")
+member = Path("classes.dex")
+good_scan = "app.apk: OK\nclasses.dex: OK\nScanned files: 2\nInfected files: 0\nKnown viruses: 123"
+gate["check_scan"](good_scan, [apk, member])
+blocked("check_scan", good_scan.replace("classes.dex: OK", ""), [apk, member])
+blocked("check_scan", good_scan.replace("Infected files: 0", "Infected files: 1"), [apk, member])
+blocked("check_scan", good_scan + "\nWARNING: incomplete", [apk, member])
+
+badging = "package: name='ru.oktabrew.desk'\nuses-permission: name='android.permission.INTERNET'"
+tree = "  E: uses-permission (line=4)\n  E: application (line=5)"
+gate["check_manifest"](badging, tree)
+voice = badging + "\nuses-permission: name='android.permission.RECORD_AUDIO'"
+voice_tree = tree + "\n  E: uses-permission (line=7)"
+blocked("check_manifest", voice, voice_tree)
+blocked("check_manifest", voice + "\nuses-feature: name='android.hardware.microphone'", voice_tree)
+gate["check_manifest"](voice + "\nuses-feature-not-required: name='android.hardware.microphone'", voice_tree)
+blocked("check_manifest", badging.replace("INTERNET", "READ_CONTACTS"), tree)
+blocked("check_manifest", badging + "\nuses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'",
+        tree + "\n  E: uses-permission (line=6)")
+blocked("check_manifest", badging, tree + "\n  E: uses-permission-sdk-23 (line=6)")
+for flag in ("debuggable", "testOnly"):
+    blocked("check_manifest", badging, tree + "\n    A: android:" + flag + "(0x123)=true")
+
+now = datetime(2026, 11, 21, 12, tzinfo=timezone.utc)
+
+def no_lookup():
+    raise AssertionError("Unnecessary DNS lookup")
+
+def unavailable():
+    raise ValueError("DNS lookup failed")
+
+gate["fresh_daily"]("Build time: 18 Nov 2026 12:00 +0000", now, no_lookup)
+blocked("fresh_daily", "Build time: 17 Nov 2026 11:59 +0000", now, no_lookup)
+blocked("fresh_daily", "Build time: 21 Nov 2026 12:01 +0000", now, no_lookup)
+extended = "Build time: 17 Nov 2026 12:00 +0000\nVersion: 28194"
+gate["fresh_daily"](extended, now, lambda: "28194")
+blocked("fresh_daily", extended, now, lambda: "28195")
+blocked("fresh_daily", extended, now, unavailable)
+blocked("fresh_daily", extended + "\nVersion: 28194", now, no_lookup)
+blocked("fresh_daily", extended.splitlines()[0], now, no_lookup)
+
+record = {"name": "current.cvd.clamav.net.", "type": 16}
+answer = {**record, "data": "1.4.7:63:28194:1795892400:1:90:49192:339"}
+dns = {"Status": 0, "TC": False, "Question": [record], "Answer": [answer]}
+globals_ = gate["published_daily_version"].__globals__
+for data in [answer["data"], '"' + answer["data"] + '"']:
+    document = {**dns, "Answer": [{**answer, "data": data}]}
+    with patch.dict(globals_, command=lambda *a, **kw: json.dumps(document)):
+        assert gate["published_daily_version"]() == "28194"
+for changes in [{"Status": 2}, {"TC": True}, {"Question": []}, {"Answer": []},
+                {"Answer": [answer, answer]}, {"Answer": [{**answer, "name": "unrelated.example."}]},
+                {"Answer": [{**answer, "type": 1}]}, {"Answer": [{**answer, "data": "1.4.7:63:unknown:123"}]}]:
+    with patch.dict(globals_, command=lambda *a, **kw: json.dumps({**dns, **changes})):
+        blocked("published_daily_version")
+versions = "\n".join("Verified using " + v + " scheme (signing): true" for v in ("v1","v2","v3"))
+identity = "Signer #1 certificate SHA-256 digest: " + gate["SIGNER"]
+signature = versions + "\nNumber of signers: 1\n" + identity
+gate["check_signature"](signature)
+blocked("check_signature", signature.replace("v2 scheme", "other scheme"))
+blocked("check_signature", signature.replace(gate["SIGNER"], "0" * 64))
+blocked("check_signature", signature + "\n" + identity)

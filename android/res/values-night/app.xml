@@ -1,0 +1,15 @@
+<resources>
+    <color name="desk_canvas">#172128</color>
+    <color name="desk_text">#ECE4D5</color>
+    <color name="desk_accent">#9FC5E5</color>
+    <style name="DeskTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/desk_canvas</item>
+        <item name="android:colorBackground">@color/desk_canvas</item>
+        <item name="android:textColorPrimary">@color/desk_text</item>
+        <item name="android:colorAccent">@color/desk_accent</item>
+        <item name="android:statusBarColor">@color/desk_canvas</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">@color/desk_canvas</item>
+    </style>
+</resources>

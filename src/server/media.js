@@ -1,0 +1,180 @@
+import {inspectObject,openInspectedObject,forgetInspections} from './inspected-files.js';
+import {validateFileDeclaration} from './file-safety.js';
+import {canDo,isLeader,canParticipate} from '../roles.js';
+import { validDay } from '../shared.js';
+import { sections,cities,workAreas,maxFiles,photoLimit,videoLimit,allowedFile } from '../collections.js';
+import { ApiError,check,str,pick,list,sha256 } from './common.js';
+
+export function uuid(value) {
+  check(typeof value==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value),'Неизвестный идентификатор.');
+  return value.toLowerCase();
+}
+function canPublish(viewer,kind,area){
+  const key={training:'training.publish',content:'content.publish',invoices:'invoices.upload'}[kind];
+  check(canDo(viewer,key,kind==='training'?area:undefined),'Публикация в этом разделе закрыта для вашей роли.',403);
+}
+function normalized(b,viewer) {
+  const kind=pick(b.kind,sections), id=uuid(b.id);
+  const area=kind==='training'?pick(b.area,workAreas):'';
+  canPublish(viewer,kind,area);
+  const branch=kind==='training'?'':str(b.branch,50);
+  check(kind==='training'||viewer.locations?.some(b=>b.id===branch),'Выберите кофейню.');
+  const day=str(b.day,10);check(validDay(day),'Выберите дату.');
+  const title=str(b.title,120,kind==='training'), body=str(b.body,16000,false);
+  check(Array.isArray(b.files)&&b.files.length<=maxFiles,'Можно добавить до восьми файлов.');
+  check(!b.files.length||kind==='invoices'||isLeader(viewer),'Сотрудники могут загружать файлы в чатах и накладных.',403);
+  const files=b.files.map((f,position)=>{
+    check(f && typeof f==='object','Проверьте вложения.');
+    validateFileDeclaration(f.name,f.mime);
+    check(allowedFile(kind,f.mime),'Этот формат файла не поддерживается.',415);
+    check(Number.isSafeInteger(f.size)&&f.size>0&&f.size<=(f.mime.startsWith('video/')?videoLimit:photoLimit),'Проверьте размер файла.',413);
+    return {id:uuid(f.id),name:str(f.name,200),mime:f.mime,size:f.size,position};
+  });
+  check(new Set(files.map(f=>f.id)).size===files.length,'Файл указан дважды.');
+  check(kind==='training' ? body||files.length : files.length>0, kind==='training'?'Напишите текст урока или добавьте файл.':'Добавьте хотя бы один файл.');
+  return {id,kind,area,branch,day,title,body,files};
+}
+async function begin(b,env,v) {
+  const value=normalized(b,v);
+  const {id,kind,area,branch,day,title,body,files}=value;
+  check(!files.length||env.BUCKET,'Файловое хранилище временно недоступно.',503);
+  const signature=await sha256(JSON.stringify(value)), db=env.DB;
+  const insert=db.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace) VALUES(?,?,?,?,?,?,?,?,?,'draft',?,?) ON CONFLICT(id) DO NOTHING")
+    .bind(id,kind,area,branch,day,title,body,v.id,Date.now(),signature,v.active_format);
+  const add=files.map(f=>db.prepare("INSERT INTO board_uploads(id,entry_id,position,name,mime,size) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM board_entries WHERE id=? AND author=? AND signature=? AND workspace=? AND status='draft') ON CONFLICT(id) DO NOTHING")
+    .bind(f.id,id,f.position,f.name,f.mime,f.size,id,v.id,signature,v.active_format));
+  const results=await db.batch([insert,...add,db.prepare('SELECT author,signature,status,workspace FROM board_entries WHERE id=?').bind(id),db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id)]);
+  const row=results.at(-2).results[0], uploads=results.at(-1).results;
+  check(row?.author===v.id && row.workspace===v.active_format && row.signature===signature && row.status!=='discarded' && uploads.length===files.length,'Эта загрузка изменилась. Откройте новую форму.',409);
+  for(const f of uploads)if(f.object_key)await inspectObject(env,{...f,kind,workspace:v.active_format});
+  return {id,ready:row.status==='ready',uploaded:uploads.filter(f=>f.object_key).map(f=>f.id)};
+}
+async function clearDiscarded(env) {
+  const db=env.DB;
+  await db.prepare("UPDATE board_entries SET status='discarded' WHERE id IN (SELECT id FROM board_entries WHERE status='draft' AND created_at<? LIMIT 4)").bind(Date.now()-2*86400000).run();
+  const old=await list(db.prepare("SELECT id FROM board_entries WHERE status='discarded' LIMIT 4"));
+  for(const {id} of old){
+    const files=await list(db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=? AND object_key IS NOT NULL').bind(id));
+    if(files.length){if(!env.BUCKET)continue;const keys=files.map(f=>f.object_key);await env.BUCKET.delete(keys);await forgetInspections(db,keys);}
+    await db.prepare("DELETE FROM board_entries WHERE id=? AND status='discarded'").bind(id).run();
+  }
+}
+export async function collectionChange(action,b,env,v) {
+  if(action==='begin'){
+    await clearDiscarded(env).catch(()=>{});
+    return begin(b,env,v);
+  }
+  const id=uuid(b.id), db=env.DB;
+  const entry=await db.prepare('SELECT author,status,kind,area FROM board_entries WHERE id=? AND workspace=?').bind(id,v.active_format).first();
+  check(entry,'Запись не найдена.',404);
+  if(action==='publish'){
+    check(entry.author===v.id,'Нет доступа к этой загрузке.',403);
+    canPublish(v,entry.kind,entry.area);
+    if(entry.kind!=='invoices'&&!isLeader(v))check(!await db.prepare('SELECT 1 FROM board_uploads WHERE entry_id=? LIMIT 1').bind(id).first(),'Публикация вложений доступна руководству.',403);
+    const files=await list(db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id));
+    for(const f of files){
+      check(f.object_key,'Дождитесь загрузки всех файлов.',409);
+      await inspectObject(env,{...f,kind:entry.kind,workspace:v.active_format});
+    }
+    if(entry.status==='ready')return {id};
+    await db.prepare("UPDATE board_entries SET status='ready' WHERE id=? AND status='draft' AND NOT EXISTS(SELECT 1 FROM board_uploads WHERE entry_id=? AND object_key IS NULL)").bind(id,id).run();
+    check(await db.prepare("SELECT id FROM board_entries WHERE id=? AND status='ready'").bind(id).first(),'Дождитесь загрузки всех файлов.',409);
+    return {id};
+  }
+  if(action==='remove'){
+    check(entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||entry.kind==='training'&&canDo(v,'training.publish',entry.area),'Удалить запись может автор или руководитель.',403);
+    await db.prepare("UPDATE board_entries SET status='discarded' WHERE id=?").bind(id).run();
+    await clearDiscarded(env).catch(()=>{});
+    return {id};
+  }
+  throw new ApiError(404,'Действие не найдено.');
+}
+export async function uploadFile(req,env,v,id) {
+  const db=env.DB,bucket=env.BUCKET;check(bucket,'Файловое хранилище недоступно.',503);
+  const f=await db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(uuid(id),v.active_format).first();
+  check(f&&f.author===v.id&&f.status!=='discarded','Файл недоступен.',404);
+  canPublish(v,f.kind,f.area);
+  check(f.kind==='invoices'||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
+  if(f.object_key){await inspectObject(env,{...f,workspace:v.active_format});return {id:f.id};}
+  check(f.status==='draft'&&req.body,'Загрузка уже закрыта.',409);
+  check(!req.headers.has('Content-Length')||Number(req.headers.get('Content-Length'))===f.size,'Размер файла изменился.',400);
+  const key='files/'+f.id+'/'+crypto.randomUUID();
+  let committing=false;
+  try{
+    let stored;
+    if(typeof FixedLengthStream==='function'){
+      const stream=new FixedLengthStream(f.size);
+      const results=await Promise.all([bucket.put(key,stream.readable,{httpMetadata:{contentType:f.mime}}),req.body.pipeTo(stream.writable)]);
+      stored=results[0];
+    }else stored=await bucket.put(key,req.body,{httpMetadata:{contentType:f.mime},declaredSize:f.size});
+    check(stored?.size===f.size,'Не удалось получить файл целиком.',400);
+    await inspectObject(env,{...f,object_key:key,workspace:v.active_format});
+    committing=true;
+    const result=await db.prepare("UPDATE board_uploads SET object_key=? WHERE id=? AND object_key IS NULL AND EXISTS(SELECT 1 FROM board_entries WHERE id=? AND status='draft')").bind(key,f.id,f.entry_id).run();
+    if(!result.meta.changes){
+      await bucket.delete(key);await forgetInspections(db,[key]);
+      check(await db.prepare('SELECT object_key FROM board_uploads WHERE id=?').bind(f.id).first('object_key'),'Загрузка отменена.',409);
+    }
+    return {id:f.id};
+  }catch(error){
+    if(!committing)await Promise.allSettled([bucket.delete(key),forgetInspections(db,[key])]);
+    else {
+      try {const current=await db.prepare('SELECT object_key FROM board_uploads WHERE id=?').bind(f.id).first('object_key');if(current!==key)await Promise.all([bucket.delete(key),forgetInspections(db,[key])]);}catch{}
+    }
+    throw error;
+  }
+}
+export async function collectionQuery(db,params,v) {
+  const branches=v.locations;
+  const kind=pick(params.kind,sections), conditions=["e.status='ready'",'e.kind=?','e.workspace=?'], args=[kind,v.active_format];
+  if(params.area){check(kind==='training','Неверный раздел.');conditions.push('e.area=?');args.push(pick(params.area,workAreas));}
+  if(params.city){
+    check(kind==='content','Неверный раздел.');const city=pick(params.city,cities),ids=branches.filter(b=>b.city===city).map(b=>b.id);
+    conditions.push('e.branch IN ('+ids.map(()=>'?').join(',')+')');args.push(...ids);
+  }
+  if(params.branch||kind==='invoices'){check(kind!=='training'&&branches.some(b=>b.id===params.branch),'Выберите кофейню.');conditions.push('e.branch=?');args.push(params.branch);}
+  let days=[];
+  if(kind==='invoices'){
+    check(validDay(params.day),'Выберите день.');
+    if(!params.cursor)days=await list(db.prepare("SELECT day,COUNT(*) count FROM board_entries WHERE kind='invoices' AND branch=? AND workspace=? AND status='ready' GROUP BY day ORDER BY day DESC LIMIT 31").bind(params.branch,v.active_format));
+    conditions.push('e.day=?');args.push(params.day);
+  }
+  if(params.cursor){
+    const [stamp,id]=String(params.cursor).split('.');
+    check(/^\d{10,16}$/.test(stamp),'Неизвестная страница.');uuid(id);
+    conditions.push('(e.created_at<? OR (e.created_at=? AND e.id<?))');args.push(Number(stamp),Number(stamp),id);
+  }
+  const rows=await list(db.prepare('SELECT e.id,e.kind,e.area,e.branch,e.day,e.title,e.body,e.author,e.created_at,m.name AS author_name FROM board_entries e JOIN members m ON m.id=e.author WHERE '+conditions.join(' AND ')+' ORDER BY e.created_at DESC,e.id DESC LIMIT 25').bind(...args));
+  const entries=rows.slice(0,24);
+  await attachFiles(db,entries);
+  const last=entries.at(-1);
+  return {entries,days,cursor:rows.length>24?last.created_at+'.'+last.id:null};
+}
+export async function attachFiles(db,entries) {
+  let uploads=[];
+  if(entries.length)uploads=await list(db.prepare('SELECT id,entry_id,name,mime,size FROM board_uploads WHERE entry_id IN ('+entries.map(()=>'?').join(',')+') ORDER BY position').bind(...entries.map(e=>e.id)));
+  for(const entry of entries)entry.files=uploads.filter(f=>f.entry_id===entry.id);
+}
+export async function attachmentRecord(db,id,workspace) {
+  const file=await db.prepare("SELECT f.*,e.kind,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
+  check(file,'Файл не найден.',404);return file;
+}
+export function rangeFor(header,size) {
+  const match=/^bytes=(\d*)-(\d*)$/.exec(header);
+  if(!match||(!match[1]&&!match[2]))return null;
+  const start=match[1]?Number(match[1]):Math.max(0,size-Number(match[2])),end=match[1]&&match[2]?Math.min(Number(match[2]),size-1):size-1;
+  return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&start<=end&&start<size ? {offset:start,length:end-start+1} : null;
+}
+export async function serveUpload(req,env,id,workspace,known) {
+  const f=known||await attachmentRecord(env.DB,id,workspace);
+  check(env.BUCKET,'Файловое хранилище недоступно.',503);
+  const verified=await inspectObject(env,f);
+  const header=req.headers.get('Range'),range=header?rangeFor(header,f.size):null;
+  if(header&&!range)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+f.size,'Cache-Control':'no-store'}});
+  const headers={'Content-Type':f.mime,'Content-Length':String(range?.length||f.size),'Accept-Ranges':'bytes','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+    'Content-Disposition':(new URL(req.url).searchParams.has('download')?'attachment':'inline')+"; filename*=UTF-8''"+encodeURIComponent(f.name).replace(/'/g,'%27')};
+  if(range)headers['Content-Range']='bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+f.size;
+  if(req.method==='HEAD')return new Response(null,{status:range?206:200,headers});
+  const object=await openInspectedObject(env.BUCKET,verified,range);
+  check(object,'Файл недоступен.',404);return new Response(object.body,{status:range?206:200,headers});
+}

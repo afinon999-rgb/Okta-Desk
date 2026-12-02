@@ -1,0 +1,64 @@
+// Serve the built Safari test client with two synthetic employees and one real private thread.
+import http from 'node:http';
+import {mkdtempSync,rmSync} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {Readable} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {database} from '../local-db.mjs';
+import {localBucket} from '../local-bucket.mjs';
+import {registrationDetails,approveFixture} from '../../tests/registration-fixture.mjs';
+import {handleApi} from '../../src/server/api.js';
+
+const origin='http://127.0.0.1:4866', assets='http://127.0.0.1:4865';
+const directory=mkdtempSync(path.join(os.tmpdir(),'okta-ios-chat-')),db=database();
+const env={DB:db,BUCKET:localBucket(directory)};
+process.on('exit',()=>{db.close();rmSync(directory,{recursive:true,force:true});});
+for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>process.exit(0));
+
+function identity(id){
+  return new Headers({'oai-authenticated-user-id':id,'oai-authenticated-user-email':id+'@desk.test'});
+}
+async function seed(id,route,body){
+  const headers=identity(id);
+  headers.set('Content-Type','application/json');
+  const res=await handleApi(new Request(origin+'/api/'+route,{method:'POST',headers,body:JSON.stringify(body)}),env);
+  if(!res.ok)throw Error('Safari chat fixture: '+route+' '+res.status+' '+await res.text());
+  return res.json();
+}
+const reader='ios-reader',peer='ios-peer';
+for(const [id,name] of [[reader,'Иван Тестовый'],[peer,'Мария Тестовая']]){
+  await seed(id,'format/choose',{...registrationDetails(id+'@desk.test'),format:'brew',role:'barista'});
+  await approveFixture(db,id);
+  await db.prepare('UPDATE members SET name=? WHERE id=?').bind(name,id).run();
+}
+const room=await seed(peer,'direct',{person_id:reader});
+const message=await seed(peer,'message',{topic_id:room.id,body:'Проверка возврата из уведомления',token:crypto.randomUUID()});
+const notification='/#topics/'+encodeURIComponent(room.id)+'?view=direct&message='+message.seq;
+
+const server=http.createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,origin);
+    if(req.headers.host!==new URL(origin).host||url.origin!==origin){res.writeHead(400).end();return;}
+    if(url.pathname==='/open-chat'||url.pathname==='/chat-list-control'){
+      res.writeHead(302,{Location:url.pathname==='/open-chat'?notification:'/?qa=normal-chat#topics?view=direct','Cache-Control':'no-store'}).end();return;
+    }
+    let result;
+    if(url.pathname.startsWith('/api/')){
+      const headers=identity(reader);
+      for(const key of ['content-type','origin','x-okta-account','range','if-none-match'])if(req.headers[key])headers.set(key,req.headers[key]);
+      const input=['GET','HEAD'].includes(req.method)?{}:{body:Readable.toWeb(req),duplex:'half'};
+      result=await handleApi(new Request(url,{headers,method:req.method,...input}),env);
+    }else{
+      if(!['GET','HEAD'].includes(req.method)){res.writeHead(405).end();return;}
+      result=await fetch(assets+url.pathname+url.search,{method:req.method,redirect:'manual'});
+    }
+    res.writeHead(result.status,{'Content-Type':result.headers.get('content-type')||'application/octet-stream','Cache-Control':'no-store'});
+    if(result.body)await pipeline(Readable.fromWeb(result.body),res);else res.end();
+  }catch(error){
+    if(!res.headersSent)res.writeHead(500);
+    if(!res.destroyed)res.end();
+    if(error.code!=='ERR_STREAM_PREMATURE_CLOSE')console.error(error);
+  }
+});
+server.listen(4866,'127.0.0.1',()=>console.log('Safari chat fixture ready '+notification));

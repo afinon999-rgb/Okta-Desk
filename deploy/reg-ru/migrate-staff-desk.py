@@ -1,0 +1,220 @@
+"""Apply a reviewed, checksum-pinned additive migration to a managed REG.RU installation."""
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import sqlite3
+import stat
+import sys
+import tempfile
+from typing import NamedTuple
+
+SQL = 'drizzle/0032_staff_support_and_private_notes.sql'
+JOURNAL = 'drizzle/meta/_journal.json'
+SERVER = 'deploy/reg-ru/server.mjs'
+OLD_SERVER = 'd03fa587c862358acc25b8114ddf5d0830195827ff1d8d98a6775172241bbdce'
+OLD_JOURNAL = 'efe3d3d1d1edf1eb35e9174517259c96e29f7fe33cf690ee84a0384f6bffb554'
+FILES = {SERVER: 'd1f10dc7bdc870b71bcffcd43a2683ab3db6d14924c08da84b6d88c358ef8ddc',
+         SQL: '19cbb2841ef1ce805ec48036515c6704326fa12401bc000d66a291a0cca5b2be',
+         'drizzle/meta/0032_snapshot.json': '1b3e4ac0549f8c726feea9ce8c47588152899982bd2ebdc575271bff606cab4d',
+         JOURNAL: '1963a89ea011badb6a0aa8b0f98332899f2e1f29e899ff872d3b627c46164bca'}
+
+
+class Migration(NamedTuple):
+    sql: str
+    previous_journal: str
+    previous_server: str
+    files: dict
+    backup: str
+    checks: tuple
+    ready: str
+
+
+STAFF = Migration(SQL, OLD_JOURNAL, OLD_SERVER, FILES, 'before-staff-desk-0032.sqlite', (
+    'SELECT id,workspace,author,description,object_key,version FROM support_reports LIMIT 0',
+    'SELECT id,author,body,due_at,next_push,version FROM personal_notes LIMIT 0',
+), 'OKTA_DESK_STAFF_SCHEMA_READY')
+EXPENSE_SQL = 'drizzle/0033_expense_ledger.sql'
+EXPENSES = Migration(EXPENSE_SQL, FILES[JOURNAL], FILES[SERVER], {
+    EXPENSE_SQL: '8a83d2e45e24a81600799ef597ba766b2d25b9da5f6f00884208ef0c83cbdc39',
+    'drizzle/meta/0033_snapshot.json': '5bf2de9435f469a896404de73a21f2c9653ccc5d26968048b2050f66e80c846c',
+    JOURNAL: '51f7d428b9476e1896598945c673df9afe9cf618cff855c72cf671db0d3bc814',
+}, 'before-expense-ledger-0033.sqlite', (
+    'SELECT id,seq,owner_id,scope,author,amount_kopecks,description,category,day FROM expense_entries LIMIT 0',
+    'SELECT id,owner_id,member_id,status FROM expense_memberships LIMIT 0',
+), 'OKTA_DESK_EXPENSE_SCHEMA_READY')
+MIGRATIONS = {'0032': STAFF, '0033': EXPENSES}
+SETTINGS = Path('/etc/okta-desk/runtime.env')
+DESK = Path('/srv/okta-desk')
+PUBLISH = Path('/srv/okta-desk-publish')
+
+
+def configured_data_dir(settings):
+    with os.fdopen(os.open(settings, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), encoding='utf-8') as file:
+        info = os.fstat(file.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ValueError('Проверьте владельца и права файла настроек службы.')
+        values = [line.partition('=')[2].strip() for line in file
+                  if line.partition('=')[0].strip() == 'OKTA_DATA_DIR']
+    if len(values) != 1 or not values[0]:
+        raise ValueError('Укажите один OKTA_DATA_DIR в настройках службы.')
+    value = values[0]
+    # stage.py writes double-quoted EnvironmentFile values. Restores can use plain paths.
+    if value.startswith('"') and re.fullmatch(r'"(?:\\.|[^"\\])*"', value):
+        value = re.sub(r'\\(["$\\`])', r'\1', value[1:-1])
+    elif value.startswith("'") and re.fullmatch(r"'[^']*'", value):
+        value = value[1:-1]
+    elif value.startswith(('"', "'")) or value.endswith('\\'):
+        raise ValueError('Проверьте формат OKTA_DATA_DIR в настройках службы.')
+    else:
+        value = re.sub(r'\\(.)', r'\1', value)
+    directory = Path(value)
+    if not directory.is_absolute():
+        raise ValueError('OKTA_DATA_DIR должен указывать на абсолютный путь.')
+    return directory
+
+
+def migrate_db(directory, sql, expected, change=STAFF):
+    name = Path(change.sql).name
+    source = (directory/'desk.sqlite').as_uri() + '?mode=rw'
+    backup = directory/'backups'/change.backup
+    with contextlib.closing(sqlite3.connect(source, uri=True, timeout=30)) as db:
+        applied = {r[0] for r in db.execute('SELECT name FROM _local_migrations')}
+        if applied - {name} != expected:
+            raise ValueError('Журнал SQLite отличается от предыдущего выпуска.')
+        backup.parent.mkdir(mode=0o700, exist_ok=True)
+        if not backup.exists():
+            if name in applied:
+                raise ValueError('Миграция уже записана, требуется проверить резервную копию.')
+            with tempfile.TemporaryDirectory(dir=backup.parent) as folder:
+                temp = Path(folder)/'backup.sqlite'
+                with contextlib.closing(sqlite3.connect(temp)) as copy:
+                    db.backup(copy)
+                    if copy.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
+                        raise ValueError('Копия SQLite не прошла проверку.')
+                temp.chmod(0o600)
+                os.link(temp, backup)
+        with contextlib.closing(sqlite3.connect(backup.as_uri()+'?mode=ro', uri=True)) as copy:
+            if ({r[0] for r in copy.execute('SELECT name FROM _local_migrations')} != expected
+                    or copy.execute('PRAGMA quick_check').fetchall() != [('ok',)]):
+                raise ValueError('Копия до миграции не подтверждена.')
+        db.execute('PRAGMA foreign_keys=ON')
+        with db:
+            db.execute('BEGIN IMMEDIATE')
+            if not db.execute('SELECT 1 FROM _local_migrations WHERE name=?', (name,)).fetchone():
+                for statement in sql.split('--> statement-breakpoint'):
+                    if statement.strip():
+                        db.execute(statement)
+                db.execute('INSERT INTO _local_migrations(name) VALUES(?)', (name,))
+            for query in change.checks:
+                db.execute(query)
+
+
+def replace_file(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        temp = Path(file.name)
+        try:
+            file.write(data)
+            file.flush()
+            os.fchmod(file.fileno(), 0o644)
+            os.fsync(file.fileno())
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def apply(runtime, contract_file, release, migrate, change=STAFF):
+    files = change.files
+    contract = json.loads(contract_file.read_text())
+    if contract.get(JOURNAL) not in (change.previous_journal, files[JOURNAL]):
+        raise ValueError('Действующая схема не соответствует выбранному переходу.')
+    if contract.get(SERVER) not in (change.previous_server, files.get(SERVER, change.previous_server)):
+        raise ValueError('Пусковой файл отличается от проверенного рабочего сервиса.')
+    payload = {name: (release/name).read_bytes() for name in files}
+    if any(hashlib.sha256(payload[name]).hexdigest() != digest for name, digest in files.items()):
+        raise ValueError('Файлы миграции отличаются от проверенных.')
+    expected = {Path(name).name for name in contract if name.startswith('drizzle/') and name.endswith('.sql') and name != change.sql}
+    old_files = set(contract) - files.keys()
+    actual_schema = {f.relative_to(runtime).as_posix() for f in (runtime/'drizzle').rglob('*') if f.is_file()}
+    if actual_schema - files.keys() != {name for name in old_files if name.startswith('drizzle/')}:
+        raise ValueError('Набор миграций на сервере изменился.')
+    for name in set(contract) | files.keys():
+        if not name.startswith(('deploy/reg-ru/', 'dist/reg-ru/', 'scripts/', 'drizzle/')) or '..' in Path(name).parts:
+            raise ValueError('Неожиданный путь в настройках публикации.')
+        file = runtime/name
+        # A restart after the SQL transaction can safely finish interrupted metadata writes.
+        if not file.exists() and name in files and name not in contract:
+            continue
+        allowed = {contract.get(name), files.get(name)}
+        if file.is_symlink() or hashlib.sha256(file.read_bytes()).hexdigest() not in allowed:
+            raise ValueError('Файлы действующей установки изменились: '+name)
+    migrate(payload[change.sql].decode(), expected)
+    for name, data in payload.items():
+        replace_file(runtime/name, data)  # Replace only the managed copy, preserving the baseline's hard links.
+    replace_file(contract_file, (json.dumps(contract | files, sort_keys=True)+'\n').encode())
+
+
+def as_user(account, action):
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.setgroups([])
+            os.setgid(account.pw_gid)
+            os.setuid(account.pw_uid)
+            action()
+        except BaseException as error:
+            print(error, file=sys.stderr, flush=True)
+            os._exit(1)
+        os._exit(0)
+    if os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]):
+        raise ValueError('Настройка остановлена. Повторите после проверки указанной ошибки.')
+
+
+def migrate_service_database(settings, service, sql, expected, change=STAFF):
+    directory = configured_data_dir(settings)
+    as_user(service, lambda: migrate_db(directory, sql, expected, change))
+
+
+def main(change):
+    if os.geteuid() != 0:
+        raise ValueError('Миграцию запускает администратор VPS.')
+    os.umask(0o077)
+    runtime = (DESK/'current').resolve(strict=True)
+    if runtime.parent != DESK/'releases' or not runtime.name.startswith('managed-'):
+        raise ValueError('Сначала нужно подключить штатный оператор публикации.')
+    contract = PUBLISH/'contract.json'
+    for item in (DESK, DESK/'releases', runtime, runtime/'drizzle', runtime/'drizzle/meta', runtime/'deploy', runtime/'deploy/reg-ru', PUBLISH, contract):
+        info = item.lstat()
+        if item.is_symlink() or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError('Проверьте владельца и права '+str(item))
+    service = pwd.getpwnam('okta-desk')
+    publish_lock = PUBLISH/'web/.publish.lock'
+    with open('/run/okta-desk-stage.lock', 'a') as stage_lock:
+        fcntl.flock(stage_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        as_user(pwd.getpwnam('okta-upload'), lambda: os.close(os.open(publish_lock, os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)))
+        with os.fdopen(os.open(publish_lock, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as lock:
+            if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+                raise ValueError('Неверный тип блокировки публикации.')
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            apply(runtime, contract, Path(__file__).resolve().parents[2],
+                  lambda sql, expected: migrate_service_database(SETTINGS, service, sql, expected, change), change)
+    print(change.ready + ' — копия базы проверена, можно публиковать веб-выпуск.')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--schema', choices=MIGRATIONS, default='0032')
+    options = parser.parse_args()
+    try:
+        main(MIGRATIONS[options.schema])
+    except (OSError, ValueError, sqlite3.Error) as error:
+        sys.exit(str(error))

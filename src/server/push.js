@@ -1,0 +1,169 @@
+import {buildPushPayload} from '@block65/webcrypto-web-push';
+import {check,list} from './common.js';
+import {brewMember,roomAccess,effectiveRegion} from './conversations.js';
+import {announcementRoom} from '../broadcast.js';
+import {checkAuthRate} from './local-auth.js';
+
+function deviceInfo(sub){
+  check(typeof sub?.endpoint==='string'&&sub.endpoint.length<=3000,'Телефон вернул неизвестный адрес подписки.');
+  let url;try{url=new URL(sub.endpoint);}catch{}
+  const validHost=url&&(['fcm.googleapis.com','updates.push.services.mozilla.com','push.services.mozilla.com','web.push.apple.com'].includes(url.hostname)||url.hostname.endsWith('.push.apple.com')||url.hostname.endsWith('.push.services.mozilla.com')||url.hostname.endsWith('.notify.windows.com'));
+  check(validHost&&url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&!url.hash&&url.pathname.length>1,'Служба уведомлений этого браузера не поддерживается.');
+  const {p256dh,auth}=sub.keys||{};
+  check(typeof p256dh==='string'&&/^B[A-Za-z0-9_-]{86}$/.test(p256dh)&&typeof auth==='string'&&/^[A-Za-z0-9_-]{22}$/.test(auth),'Проверьте разрешение на уведомления в браузере.');
+  return {endpoint:url.href,p256dh,auth};
+}
+async function validatePublicKey(p256dh){
+  try{
+    const decoded=atob(p256dh.replace(/-/g,'+').replace(/_/g,'/'));
+    await crypto.subtle.importKey('raw',Uint8Array.from(decoded,c=>c.charCodeAt(0)),{name:'ECDH',namedCurve:'P-256'},false,[]);
+  }catch{check(false,'Некорректный ключ устройства.');}
+}
+export function pushConfig(env){
+  return {publicKey:env.OKTA_PUSH_PUBLIC_KEY||'',enabled:!!(env.OKTA_PUSH_PUBLIC_KEY&&env.OKTA_PUSH_PRIVATE_KEY)};
+}
+
+export async function pushDevice(db,v,b,env){
+  const {endpoint,p256dh,auth}=deviceInfo(b.subscription);
+  const args=[endpoint,p256dh,auth];
+  if(b.mode==='status'){
+    // The browser proves possession of both subscription keys when accounts change.
+    await db.prepare('DELETE FROM mention_push_devices WHERE endpoint=? AND p256dh=? AND auth=? AND member_id<>?').bind(...args,v.id).run();
+  }else if(b.mode==='remove'){
+    await db.prepare('DELETE FROM mention_push_devices WHERE endpoint=? AND p256dh=? AND auth=? AND member_id=?').bind(...args,v.id).run();
+  }else if(b.mode==='renew'){
+    const previous=deviceInfo(b.previous);
+    await validatePublicKey(p256dh);
+    // A provider refresh inherits the old account and scope. Never claim another
+    // device or restore a subscription that the employee has already removed.
+    await db.batch([
+      db.prepare(`UPDATE mention_push_devices SET endpoint=?,p256dh=?,auth=?
+        WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=?
+        AND NOT EXISTS(SELECT 1 FROM mention_push_devices WHERE endpoint=? AND endpoint<>?)`)
+        .bind(...args,v.id,previous.endpoint,previous.p256dh,previous.auth,endpoint,previous.endpoint),
+      db.prepare(`DELETE FROM mention_push_devices WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=? AND endpoint<>?
+        AND EXISTS(SELECT 1 FROM mention_push_devices WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=?)`)
+        .bind(v.id,previous.endpoint,previous.p256dh,previous.auth,endpoint,v.id,...args)
+    ]);
+  }else{
+    check(b.mode==='enable','Неизвестная настройка.');check(['brew','fest'].includes(v.active_format),'Сначала выберите формат заведения.',403);check(pushConfig(env).enabled,'Системные уведомления пока недоступны.',503);
+    check(b.scope==null||['all','mentions'].includes(b.scope),'Неизвестный режим уведомлений.');
+    await validatePublicKey(p256dh);
+    await db.prepare(`INSERT INTO mention_push_devices(endpoint,p256dh,auth,member_id,all_messages) VALUES(?,?,?,?,?)
+      ON CONFLICT(endpoint) DO UPDATE SET member_id=excluded.member_id,all_messages=excluded.all_messages,
+      p256dh=excluded.p256dh,auth=excluded.auth WHERE member_id=excluded.member_id OR (p256dh=excluded.p256dh AND auth=excluded.auth)`).bind(...args,v.id,b.scope==='all'?1:0).run();
+  }
+  const row=await db.prepare('SELECT all_messages FROM mention_push_devices WHERE endpoint=? AND p256dh=? AND auth=? AND member_id=?').bind(...args,v.id).first();
+  if(b.mode==='enable'||b.mode==='renew')check(row,'Обновите подписку в настройках браузера.',409);
+  return {enabled:!!row,...(row&&b.detail?{scope:row.all_messages?'all':'mentions'}:{})};
+}
+
+export async function deliverMentions(env,origin,seq,send=fetch){
+  if(!pushConfig(env).enabled)return;
+  const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,t.kind AS view,n.kind,
+    CASE WHEN m.lead_broadcast=1 AND t.id=? THEN 'news' WHEN t.kind='direct' THEN 'direct' END AS category
+    FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN mention_push_devices d ON d.member_id=p.id
+    JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
+    WHERE n.message_seq=? AND n.read_at IS NULL AND p.id<>m.author AND t.workspace='brew' AND p.active_format=t.workspace
+    AND ${brewMember} AND ${roomAccess} AND (d.all_messages=1 OR n.kind='mention' OR category IS NOT NULL)`).bind(announcementRoom,seq));
+  await deliverToDevices(env,origin,devices,d=>{
+    const params=new URLSearchParams(d.view==='topic'?{region:d.region}:{view:d.view});params.set('message',String(seq));
+    const path='/#topics/'+encodeURIComponent(d.topic_id)+'?'+params;
+    // Older installed workers already understand message and mention.
+    return {kind:d.kind,...(d.category?{category:d.category}:{}),seq,path};
+  },send);
+}
+
+const applicationPath='/#settings/team/applications';
+async function ownerNotice(env,origin,message,send=fetch){
+  const email=env.TEAM_OWNER_EMAIL?.trim().toLowerCase();
+  if(!email||!pushConfig(env).enabled)return;
+  const devices=await list(env.DB.prepare(`SELECT d.* FROM mention_push_devices d
+    JOIN staff_registration r ON r.member_id=d.member_id
+    JOIN settings s ON s.id='owner/'||r.member_id
+    WHERE r.approval_status='approved' AND lower(trim(r.email))=?`).bind(email));
+  await deliverToDevices(env,origin,devices,()=>message,send);
+}
+
+export function deliverApplicationNotice(env,origin,send=fetch){
+  return ownerNotice(env,origin,{kind:'application',path:applicationPath},send);
+}
+export function queueReportNotice(env,origin,ctx){
+  return queueDelivery(ownerNotice(env,origin,{kind:'support',path:'/#support'}),ctx);
+}
+export async function deliverNoteNotice(env,origin,devices,id,send=fetch){
+  if(!devices.length)return true;
+  if(!pushConfig(env).enabled)return false;
+  return deliverToDevices(env,origin,devices,()=>({kind:'personal-note',path:'/#notebook',id}),send);
+}
+async function sendToDevice(env,origin,d,message,send,retry){
+  const vapid={subject:origin+'/',publicKey:env.OKTA_PUSH_PUBLIC_KEY,privateKey:env.OKTA_PUSH_PRIVATE_KEY};
+  const subscription={endpoint:d.endpoint,keys:{p256dh:d.p256dh,auth:d.auth}};
+  let payload;
+  try{
+    deviceInfo(subscription);
+    // An opaque RFC 8030 topic collapses a retried delivery while still allowing
+    // separate offline messages to arrive. It contains no account or message ID.
+    const topic=crypto.randomUUID().replaceAll('-','');
+    payload=await buildPushPayload({data:message,options:{ttl:message.kind==='test'?60:86400,urgency:'high',topic}},subscription,vapid);
+  }catch{return 'configuration';}
+  for(let attempt=0;attempt<(retry?2:1);attempt++){
+    let response;
+    // Workers support manual redirects. Never forward VAPID credentials or the encrypted message.
+    try{response=await send(d.endpoint,{...payload,redirect:'manual',signal:AbortSignal.timeout(6000)});}
+    catch{continue;}
+    await response.body?.cancel().catch(()=>{});
+    if(response.ok)return 'accepted';
+    if(response.status>=300&&response.status<400)return 'refused';
+    if(response.status===410||response.status===404){
+      await env.DB.prepare('DELETE FROM mention_push_devices WHERE endpoint=? AND member_id=? AND p256dh=? AND auth=?').bind(d.endpoint,d.member_id,d.p256dh,d.auth).run();
+      return 'expired';
+    }
+    if(response.status===401||response.status===403)return 'credentials';
+    if(response.status===429||response.headers.has('Retry-After'))return 'unavailable';
+    if(response.status<500)return 'refused';
+  }
+  return 'unavailable';
+}
+
+async function deliverToDevices(env,origin,devices,message,send){
+  // Keep at most five provider requests open; one slow handset must not hold
+  // back a whole batch. Expired devices are removed individually.
+  let next=0;
+  const failures={};
+  async function deliver(){
+    while(next<devices.length){
+      const d=devices[next++];
+      let result;
+      try{result=await sendToDevice(env,origin,d,message(d),send,true);}catch{result='storage';}
+      if(result!=='accepted'&&result!=='expired')failures[result]=(failures[result]||0)+1;
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(5,devices.length)},deliver));
+  if(Object.keys(failures).length)console.warn('Web Push delivery failures',failures);
+  return !Object.keys(failures).length;
+}
+
+export async function testPushDevice(req,env,v,b,send=fetch){
+  check(pushConfig(env).enabled,'Системные уведомления временно недоступны.',503);
+  const {endpoint,p256dh,auth}=deviceInfo(b.subscription);
+  const device=await env.DB.prepare('SELECT * FROM mention_push_devices WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=?').bind(v.id,endpoint,p256dh,auth).first();
+  check(device,'Включите уведомления на этом устройстве.',409);
+  await checkAuthRate(req,env.DB,'push-test',v.id);
+  const result=await sendToDevice(env,new URL(req.url).origin,device,{kind:'test',path:'/#topics'},send,false);
+  check(result!=='expired','Подписка устройства истекла. Выключите и снова включите уведомления.',410);
+  check(!['credentials','configuration'].includes(result),'Не удалось подтвердить ключи уведомлений. Обратитесь к администратору.',503);
+  check(result==='accepted','Служба уведомлений не приняла проверку. Попробуйте позже.',503);
+  return {accepted:true};
+}
+
+async function queueDelivery(promise,ctx){
+  const delivery=promise.catch(()=>console.warn('Web Push delivery could not start'));
+  if(ctx?.waitUntil)ctx.waitUntil(delivery);else await delivery;
+}
+export function queueChatPush(env,origin,seq,ctx){
+  return queueDelivery(deliverMentions(env,origin,seq),ctx);
+}
+export function queueApplicationPush(env,origin,ctx){
+  return queueDelivery(deliverApplicationNotice(env,origin),ctx);
+}

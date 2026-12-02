@@ -1,0 +1,31 @@
+name: Project handoff
+on: pull_request
+concurrency:
+  group: project-handoff-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the shared handoff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          set -eu
+          changes=$(mktemp)
+          gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' > "$changes"
+          paths=$(mktemp)
+          awk -F '\t' '{ print $2; if ($3 != "") print $3 }' "$changes" > "$paths"
+          if grep -Eq '^(src/|db/|drizzle/|android/|ios/|public/|design/|\.openai/|scripts/|deploy/|package(-lock)?\.json$|drizzle\.config\.js$|\.codex/|\.github/workflows/|\.github/copilot-instructions\.md$)' "$paths"; then
+            for doc in agents.md project.md; do
+              awk -F '\t' -v doc="$doc" '$1 != "removed" && $2 == doc {found=1} END {exit !found}' "$changes" || {
+                echo "Обновите $doc и укажите результаты или условия продолжения работы."
+                exit 1
+              }
+            done
+          fi

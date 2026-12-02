@@ -1,0 +1,16 @@
+{
+  "file": "Okta-Desk-1.8.0.apk",
+  "versionCode": 11,
+  "versionName": "1.8.0",
+  "size": 152671,
+  "sha256": "68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f",
+  "signerSha256": "8b811201cca6601855731f08d65c0ef71862368935beeaf41611f2b24446ea91",
+  "scan": {
+    "engine": "ClamAV 1.5.5",
+    "date": "2026-11-28",
+    "daily": 28194,
+    "files": 16,
+    "detections": 0,
+    "sha256": "68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f"
+  }
+}

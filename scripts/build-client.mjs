@@ -1,0 +1,72 @@
+import * as esbuild from 'esbuild';
+import {cp,mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {packagedAsset,stampWebRelease} from './web-release.mjs';
+
+// Both the VPS worker and the iOS simulator exercise these same browser assets.
+export async function buildClient(root, directory) {
+  await mkdir(directory,{recursive:true});
+  const routeStyles={
+    name:'route-styles',
+    setup(build){
+      // An absolute path in esbuild's custom namespace changes the app's version between build machines.
+      build.onResolve({filter:/\.css\?stylesheet$/},args=>({
+        path:path.relative(root,path.resolve(args.resolveDir,args.path.split('?')[0])).split(path.sep).join('/'),namespace:'route-style'
+      }));
+      build.onLoad({filter:/.*/,namespace:'route-style'},async args=>{
+        const css=await esbuild.transform(await readFile(path.resolve(root,args.path),'utf8'),{loader:'css',minify:true});
+        return {contents:css.code,loader:'file'};
+      });
+    }
+  };
+  // The shell and many lazy pages import overlapping sets of these small modules.
+  // Keep one shared ES module instead of a separate network request per overlap.
+  const sharedFiles=[
+    'src/shared.js','src/roles.js','src/topics.js','src/collections.js','src/account-rights.js','src/registration.js','src/broadcast.js','src/internal-workplaces.js',
+    ...['account-device','drafts','email-session','mention-text','navigation','refresh'].map(name=>'src/client/'+name+'.js')
+  ];
+  const sharedPaths=new Set(sharedFiles.map(file=>path.resolve(root,file)));
+  const shellHelpers={name:'shell-helpers',setup(build){
+    build.onResolve({filter:/\.js$/},args=>sharedPaths.has(path.resolve(args.resolveDir,args.path))?
+      {path:'shared-workspace',namespace:'shell-helpers'}:undefined);
+    build.onLoad({filter:/.*/,namespace:'shell-helpers'},async()=>{
+      const library=await esbuild.build({absWorkingDir:root,stdin:{contents:sharedFiles.map(file=>`export * from './${file}';`).join('\n'),resolveDir:root},
+        bundle:true,packages:'external',write:false,format:'esm',target:['safari16','chrome104'],charset:'utf8',legalComments:'none'});
+      return {contents:library.outputFiles[0].text,loader:'js',resolveDir:root};
+    });
+  }};
+  const js=await esbuild.build({absWorkingDir:root,entryPoints:['src/client/app.jsx'],outdir:path.join(directory,'assets'),entryNames:'okta-desk-[hash]',
+    publicPath:'/assets',chunkNames:'[name]-[hash]',assetNames:'[name]-[hash]',splitting:true,format:'esm',minify:true,bundle:true,
+    target:['safari16','chrome104'],charset:'utf8',metafile:true,legalComments:'none',plugins:[routeStyles,shellHelpers],
+    external:['/fonts/*'],define:{'process.env.NODE_ENV':'"production"'}});
+  const outputs=js.metafile.outputs;
+  const [entry,main]=Object.entries(outputs).find(([,metadata])=>metadata.entryPoint==='src/client/app.jsx');
+  const url=file=>'/'+path.relative(directory,path.resolve(root,file)).split(path.sep).join('/');
+  const preload=new Set();
+  function staticImports(file){
+    for(const item of outputs[file]?.imports||[]){
+      if(item.kind!=='import-statement'||preload.has(item.path)||item.external)continue;
+      preload.add(item.path);staticImports(item.path);
+    }
+  }
+  staticImports(entry);
+  const html=(await readFile(path.join(root,'src/index.html'),'utf8'))
+    .replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
+    .replace('__PRELOADS__',[...preload].map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
+  await cp(path.join(root,'public'),directory,{recursive:true});
+  const assets={};
+  async function load(dir){
+   for(const item of await readdir(dir,{withFileTypes:true})){
+    const f=path.join(dir,item.name);if(item.isDirectory())await load(f);else {
+      assets[url(f)]=packagedAsset(await readFile(f),f);
+    }
+   }
+  }
+  await load(directory);
+  const stamped=stampWebRelease(html,assets);
+  for(const [name,contents] of [['index.html',stamped.html],['desk-version.json',stamped.descriptor]]){
+    assets['/'+name]=packagedAsset(contents);
+    await writeFile(path.join(directory,name),contents);
+  }
+  return assets;
+}

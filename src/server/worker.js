@@ -1,0 +1,52 @@
+import {retireLocalRecipes} from './retire-recipes.js';
+import {scheduledTick,runMaintenance,runNativeClock} from './scheduled-direct.js';
+import { handleMcp } from './assistant.js';
+import assets from 'virtual:coffee-assets';
+import release from 'virtual:android-installer';
+import {latestAndroidPath} from '../mobile-install.js';
+import {downloadInstaller,installerResponse,mobileRelease} from './installer.js';
+import {scheduleRefresh} from './schedule-refresh.js';
+import { handleApi } from './api.js';
+const types={html:'text/html; charset=utf-8',js:'application/javascript; charset=utf-8',json:'application/json; charset=utf-8',css:'text/css; charset=utf-8',webmanifest:'application/manifest+json',webp:'image/webp',png:'image/png',woff:'font/woff',woff2:'font/woff2',txt:'text/plain; charset=utf-8'};
+function assetCacheControl(path){
+  if(path==='/desk-version.json')return 'no-store';
+  if(path.startsWith('/assets/'))return 'private, max-age=31536000, immutable';
+  if(/^\/(?:fonts\/[^/]+\.woff2?|photos\/[^/]+\.webp)$/.test(path))return 'private, max-age=3600';
+  return 'private, no-cache';
+}
+let clockObserved=false;
+export default {async scheduled(_,env,ctx){
+  await retireLocalRecipes(env.DB);
+  const origin=env.OKTA_PUBLIC_ORIGIN||'https://smena-coffee-team.afinon999.chatgpt.site';
+  ctx.waitUntil(runNativeClock(env,origin,ctx).then(()=>{
+    if(!clockObserved){clockObserved=true;console.info('Okta-Desk direct delivery timer is active');}
+  }));
+},async fetch(request,env,ctx){
+  const url=new URL(request.url);
+  if (env.DB && (url.pathname.startsWith('/api/') || url.pathname === '/mcp')) await retireLocalRecipes(env.DB);
+  if(url.pathname==='/api/direct/dispatch')return scheduledTick(request,env,ctx);
+  if(url.pathname==='/mcp')return handleMcp(request,env,ctx);
+  if(url.pathname==='/api/schedule/refresh'){
+    const result=await scheduleRefresh(request,env);
+    // The existing hourly Sites job is a second wake-up when the minute timer is unavailable.
+    if(ctx?.waitUntil&&[202,204,503].includes(result.status))ctx.waitUntil(runMaintenance(env,url.origin,ctx));
+    return result;
+  }
+  if(url.pathname===latestAndroidPath)return installerResponse(request,release.installers[release.current]);
+  if(url.pathname==='/api/mobile/release')return mobileRelease(request,env,release.installers[release.current]);
+  const file=url.pathname==='/api/install/android'?release.current:url.pathname.startsWith('/android/')?url.pathname.slice(9):'';
+  if(Object.hasOwn(release.installers,file))return downloadInstaller(request,env,release.installers[file]);
+  if(url.pathname.startsWith('/api/'))return handleApi(request,env,ctx);
+  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
+  const path=['/','/register','/register/','/recover','/recover/'].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
+  if(!asset)return new Response('Страница не найдена',{status:404});
+  const type=path.split('.').at(-1),headers={'Content-Type':types[type]||'application/octet-stream',
+    'Cache-Control':assetCacheControl(path),
+    'ETag':asset.tag,'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'};
+  if(path==='/sw.js')headers['Service-Worker-Allowed']='/';
+  const matches=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim().replace(/^W\//,'')===asset.tag||value.trim()==='*');
+  if(matches)return new Response(null,{status:304,headers});
+  if(request.method==='HEAD')return new Response(null,{headers});
+  const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(asset.body):Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0));
+  return new Response(bytes,{headers});
+}};

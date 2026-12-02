@@ -1,0 +1,1 @@
+Android Browser Helper © Google LLC; AndroidX © The Android Open Source Project. Build dependencies include Google Guava, Error Prone, J2ObjC annotations, JetBrains Kotlin and annotations, and JSpecify. Distributed under the Apache License, Version 2.0.

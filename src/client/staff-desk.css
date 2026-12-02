@@ -1,0 +1,232 @@
+.desk-work, .staff-desk-form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.desk-work {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: clamp(13px,3vw,24px);
+}
+
+.desk-actions, .desk-list-tools, .desk-attachment, .desk-remind, .desk-note, .desk-record {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.desk-actions, .desk-list-tools, .desk-record {
+  justify-content: space-between;
+}
+
+.desk-actions, .desk-list-tools {
+  flex-wrap: wrap;
+}
+
+.desk-actions h2 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+
+.desk-actions small, .desk-attachment small, .desk-record small, .desk-note-body small {
+  color: var(--muted);
+  font-size: .83rem;
+}
+
+.desk-actions .button, .desk-remind, .desk-list-tools button, .desk-note > button, .staff-desk-form .button {
+  min-height: 44px;
+}
+
+.desk-records {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.desk-records li + li {
+  border-top: 1px solid var(--line-light);
+}
+
+.desk-record {
+  width: 100%;
+  padding: 13px 5px;
+  text-align: left;
+  color: var(--ink);
+}
+
+.desk-record > span {
+  min-width: 0;
+}
+
+.desk-record strong {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  margin: 4px 0 6px;
+}
+
+.desk-record > svg {
+  flex: none;
+  color: var(--brand);
+}
+
+.desk-status {
+  display: inline-block;
+  font-size: .75rem;
+  font-weight: 650;
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  padding: 3px 8px;
+  justify-self: start;
+}
+
+.desk-status.new, .desk-notice {
+  background: var(--soft);
+  color: var(--brand);
+}
+
+.desk-status.in_progress {
+  color: var(--ink);
+  border: 1px solid var(--control-edge);
+}
+
+.desk-status.resolved {
+  color: var(--muted);
+}
+
+.desk-notice, .desk-response {
+  padding: 10px 12px;
+  border-radius: 9px;
+}
+
+.desk-verbatim {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.desk-screenshot {
+  max-width: 100%;
+  max-height: min(58svh,520px);
+  object-fit: contain;
+  border-radius: 8px;
+  justify-self: start;
+}
+
+.desk-attachment {
+  border: 1px dashed var(--control-edge);
+  border-radius: 10px;
+  padding: 8px 12px;
+  color: var(--brand);
+}
+
+.desk-attachment label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.desk-attachment input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+
+.desk-attachment label:focus-within {
+  outline: 2px solid var(--brand);
+}
+
+.desk-attachment small {
+  display: block;
+}
+
+.desk-remind {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.desk-remind input {
+  margin-left: auto;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brand);
+}
+
+.desk-datetime {
+  display: grid;
+  grid-template-columns: minmax(0,1.4fr) minmax(0,1fr);
+  gap: 10px;
+}
+
+.desk-datetime input {
+  min-width: 0;
+  width: 100%;
+}
+
+.desk-note {
+  padding: 7px 0;
+  gap: 4px;
+}
+
+.desk-note-body {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: var(--ink);
+  padding: 6px;
+}
+
+.desk-note-body small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+}
+
+.desk-note-body small.due {
+  color: var(--brand);
+  font-weight: 650;
+}
+
+.desk-task-tabs {
+  margin-bottom: 12px;
+}
+
+.desk-response {
+  background: var(--surface);
+}
+
+.desk-response p {
+  margin-top: 6px;
+}
+
+@media (max-width: 370px) {
+  .desk-datetime {
+    grid-template-columns: 1fr;
+  }
+
+  .desk-records .desk-note {
+    gap: 0;
+  }
+
+  .desk-actions .button {
+    width: 100%;
+  }
+}

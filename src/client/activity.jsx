@@ -1,0 +1,69 @@
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {AtSign,X,MessageCircle} from 'lucide-react';
+import {api,MetaTime,IconButton} from './ui.jsx';
+import {chatRegions} from '../collections.js';
+import {announcementRoom} from '../broadcast.js';
+import {pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
+
+const empty={items:[],total:0,cursor:null,unread_letters:0};
+export function useActivity(viewer,ring){
+  const account=viewer?.home_format?viewer.id+'/'+viewer.active_format:'';
+  const [state,setState]=useState(null),[banner,setBanner]=useState(null),[error,setError]=useState('');
+  const [requests]=useState(refreshRequests),highest=useRef(0),started=useRef(0),firstVisibleRead=useRef(true);
+  const refresh=useCallback(({join=false}={})=>requests.run(async current=>{
+    if(!account)return;
+    try{
+      const feed=await api('activity?chat=all');
+      if(!current())return;
+      setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
+      const newest=feed.latest||feed.items[0];
+      if(newest&&newest.seq>highest.current&&!document.hidden){
+        const previous=highest.current;highest.current=newest.seq;
+        try{sessionStorage.setItem('okta-chat-alert/'+account,String(newest.seq));}catch{}
+        if(!firstVisibleRead.current||newest.created_at>=started.current)ring(newest.seq);
+        const unread=feed.items.find(m=>m.seq>previous);setBanner(unread?{...unread,account}:null);
+      }else setBanner(old=>old&&feed.items.some(m=>m.seq===old.seq)?old:null);
+      firstVisibleRead.current=false;
+    }catch(e){if(current())setError(e.message);}
+  },join),[account,ring,requests]);
+  useEffect(()=>{
+    setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;
+    if(!account)return;
+    try{highest.current=Number(sessionStorage.getItem('okta-chat-alert/'+account))||0;}catch{}
+    const wake=()=>{if(!document.hidden)refresh({join:true});};
+    const hide=()=>{requests.invalidate();firstVisibleRead.current=true;};
+    const visible=()=>{if(!document.hidden)started.current=Date.now();};
+    document.addEventListener('visibilitychange',visible);
+    const stop=pollWhileVisible(6000,wake,hide);window.addEventListener('online',wake);window.addEventListener('focus',wake);
+    const onPush=e=>{if(['okta-chat','okta-mention','okta-personal-note','okta-support'].includes(e.data?.kind)&&!document.hidden)refresh();};
+    navigator.serviceWorker?.addEventListener('message',onPush);
+    return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();window.removeEventListener('online',wake);window.removeEventListener('focus',wake);};
+  },[account,refresh]);
+  return {feed:state?.account===account?state:empty,banner:banner?.account===account?banner:null,hide:()=>setBanner(null),refresh,error};
+}
+function contextFor(item){
+  if(item.topic_id===announcementRoom)return 'Новости';
+  return item.view==='direct'?'Личная переписка':item.view==='lead'?'Руководство':(chatRegions[item.region]||'Оба региона')+' · '+item.topic;
+}
+export function MentionBanner({item,open,hide,children}){
+  const Icon=item.kind==='message'?MessageCircle:AtSign;
+  return <aside className="mention-banner"  aria-live="polite"><Icon size={21}/><button className="mention-banner-open" onClick={()=>open(item)}>
+    <strong>{item.author}{item.kind==='mention'?' упоминает вас':''}</strong><small>{contextFor(item)}</small></button>
+    <IconButton icon={X} label="Скрыть уведомление чата" onClick={hide}/>{children}</aside>;
+}
+export function MentionInbox({activity,open}){
+  const {feed,error,refresh}=activity;
+  const [extra,setExtra]=useState([]),[cursor,setCursor]=useState(undefined),[busy,setBusy]=useState(false),[loadError,setLoadError]=useState('');
+  const next=cursor===undefined?feed.cursor:cursor;
+  const items=[...new Map([...feed.items,...extra].map(m=>[m.seq,m])).values()];
+  async function more(){
+    if(!next||busy)return;setBusy(true);setLoadError('');
+    try{const r=await api('activity?chat=all&before='+next);setExtra(old=>[...old,...r.items]);setCursor(r.cursor);}
+    catch(e){setLoadError(e.message);}finally{setBusy(false);}
+  }
+  return <section className="mention-inbox"><h3><MessageCircle size={17}/>Новые сообщения {feed.total>0&&<span>{feed.total}</span>}</h3>
+    {error&&<p role="alert">{error} <button className="text-button" onClick={refresh}>Повторить</button></p>}
+    {!error&&!items.length&&<p className="muted">Новых сообщений нет.</p>}
+    {items.map(m=><button key={m.seq} className="mention-inbox-item" onClick={()=>open(m)}><strong>{m.author}</strong><MetaTime at={m.created_at}/><span>{m.body}</span><small>{contextFor(m)}{m.kind==='mention'?' · @упоминание':''}</small></button>)}
+    {loadError&&<p role="alert">{loadError}</p>}{next&&<button className="text-button" disabled={busy} onClick={more}>Показать ещё</button>}</section>;
+}

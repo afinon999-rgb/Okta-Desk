@@ -1,0 +1,1 @@
+ALTER TABLE `materials` ADD `recipe_region` text;

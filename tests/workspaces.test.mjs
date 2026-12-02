@@ -1,0 +1,771 @@
+import test from 'node:test';
+import {registrationDetails,approveFixture} from './registration-fixture.mjs';
+import assert from 'node:assert/strict';
+import {database} from '../scripts/local-db.mjs';
+import {handleApi} from '../src/server/api.js';
+import {draftKey} from '../src/client/drafts.js';
+import {parseRoute} from '../src/client/navigation.js';
+import {allTopics,filterTopics} from '../src/topics.js';
+import {canDo,ownerTitle,roleFunctions,roleName} from '../src/roles.js';
+import {randomBytes} from 'node:crypto';
+
+function fixture(t){
+  const DB=database(),env={DB,TEAM_OWNER_EMAIL:'owner@test.cafe'};
+  t.after(()=>DB.close());
+  const request=(user,path,body,extra={})=>{
+    const headers=new Headers(extra);
+    if(user){headers.set('oai-authenticated-user-id',user);headers.set('oai-authenticated-user-email',user+'@test.cafe');}
+    if(body!==undefined)headers.set('Content-Type','application/json');
+    return handleApi(new Request('https://board.test/api/'+path,{headers,method:body===undefined?'GET':'POST',body:body===undefined?undefined:JSON.stringify(body)}),env);
+  };
+  const ok=async(...args)=>{const r=await request(...args);assert.equal(r.status,200,await r.clone().text());return r.json();};
+  const choose=async(user,format='brew',role='barista')=>{
+    const result=await ok(user,'format/choose',{...registrationDetails(user+'@test.cafe',format),format,role});
+    await approveFixture(DB,user);
+    return result;
+  };
+  return {DB,env,request,ok,choose};
+}
+const id=()=>crypto.randomUUID();
+test('only the verified owner keeps all management functions and both formats independently of the manager role',async t=>{
+  const {request,ok,choose}=fixture(t);
+  await choose('owner');await choose('manager');
+  await ok('owner','role',{id:'manager',role:'manager',dual_access:false});
+  await ok('owner','role/profile',{id:'manager',title:'Управляющий',area:'bar',lead:true,
+    participates:false,permissions:[],version:0});
+  const {viewer,members,role_catalog}=await ok('owner','state');
+  assert.equal(roleName(viewer),ownerTitle);
+  assert.equal(viewer.profile.title,ownerTitle);
+  assert.equal(viewer.profile.participates,true);
+  assert.equal(viewer.profile.area,'all');
+  assert.equal(viewer.dual_access,1);
+  assert.deepEqual([...viewer.profile.permissions].sort(),Object.keys(roleFunctions).sort());
+  for(const key of Object.keys(roleFunctions))assert.ok(canDo(viewer,key,'kitchen'),key);
+  assert.equal(members.find(person=>person.id==='owner').role_label,ownerTitle);
+  assert.equal(members.find(person=>person.id==='owner').role_area,'all');
+  assert.ok(!Object.values(role_catalog).some(profile=>profile.title===ownerTitle));
+  const {person,roles}=await ok('owner','account/staff-profile?id=owner');
+  assert.equal(person.is_owner,true);assert.equal(person.dual_access,1);assert.equal(person.can_assign,false);assert.deepEqual(roles,[]);
+  await ok('owner','format/switch',{format:'fest'});
+  const directory=await ok('owner','account/owner-directory');
+  assert.equal(directory.members.find(person=>person.id==='owner').role_label,ownerTitle);
+  await ok('owner','format/switch',{format:'brew'});
+  const manager=(await ok('manager','state')).viewer;
+  assert.equal(manager.is_owner,false);assert.equal(roleName(manager),'Управляющий');
+  assert.equal(canDo(manager,'news.publish'),false);
+  assert.equal((await request('manager','account/owner-directory')).status,403);
+  assert.equal((await request('owner','role',{id:'manager',role:'owner',dual_access:true})).status,400);
+  assert.equal((await request('owner','role/profile',{id:'custom:'+id(),title:ownerTitle,area:'all',
+    lead:true,permissions:[],version:0})).status,400);
+});
+test('onboarding persists, a single format is enforced, and the owner can grant and revoke dual access across formats',async t=>{
+  const {request,ok,choose}=fixture(t);
+  assert.equal((await request(null,'state')).status,401);
+  const initial=await ok('fest-user','state');assert.equal(initial.viewer.home_format,null);assert.deepEqual(initial.materials,[]);
+  assert.equal((await request('fest-user','thread?id=bar')).status,409);
+  await choose('fest-user','fest');await choose('fest-user','fest');await choose('owner');await choose('manager');await choose('barista');
+  await ok('owner','role',{id:'manager',role:'manager'});
+  assert.equal((await ok('fest-user','state')).viewer.active_format,'fest');
+  assert.equal((await request('fest-user','format/choose',{format:'brew'})).status,409);
+  assert.equal((await request('fest-user','format/switch',{format:'brew'})).status,403);
+  for(const path of ['thread?id=bar','file?id=open-bar','invoice-folders','entries?kind=training','grants','attachment?id='+id()])
+    assert.equal((await request('fest-user',path)).status,403,path);
+  assert.equal((await request('fest-user','topic',{id:id(),title:'Не должно сохраниться',area:'all'})).status,403);
+  assert.equal((await request('manager','role',{id:'barista',role:'barista',dual_access:true})).status,403);
+  assert(!(await ok('barista','state')).members.some(m=>m.id==='fest-user'));
+  assert((await ok('owner','state')).members.some(m=>m.id==='fest-user'&&m.home_format==='fest'));
+  await ok('owner','role',{id:'fest-user',role:'cook',dual_access:true});
+  await ok('fest-user','format/switch',{format:'brew'});assert((await ok('fest-user','state')).materials.length>0);
+  assert.equal((await request('fest-user','invoice-folders',undefined,{'X-Okta-Format':'fest'})).status,409);
+  await ok('owner','role',{id:'fest-user',role:'cook',dual_access:false});
+  assert.equal((await ok('fest-user','state')).viewer.active_format,'fest');
+  assert.equal((await request('fest-user','format/switch',{format:'brew'})).status,403);
+  await ok('owner','format/switch',{format:'fest'});assert.equal((await ok('owner','state')).topics.length,0);
+  await ok('owner','format/switch',{format:'brew'});
+  const staff=await ok('barista','state');assert.equal(staff.viewer.locations.length,4);
+  assert.deepEqual(staff.viewer.locations.map(v=>v.phone),['+79620090912','+79064621805','+79887057769','+79691111850']);
+  assert.equal((await request('manager','venue',{id:'kirova',phone:'+79001112233'})).status,403);
+  await ok('owner','venue',{id:'kirova',phone:'8 (900) 111-22-33'});
+  assert.equal((await ok('barista','state')).viewer.locations.find(v=>v.id==='kirova').phone,'+79001112233');
+});
+test('existing topics and history appear in both regions while new conversations, read markers and drafts stay regional',async t=>{
+  const {DB,request,ok,choose}=fixture(t);await choose('owner');await choose('a');await choose('b');await ok('owner','state');
+  await DB.prepare("INSERT INTO topics(id,title,area,description,created_at) VALUES('old-custom','Старая своя тема','bar','',1)").run();
+  await DB.prepare("INSERT INTO messages(token,topic_id,author,body,created_at) VALUES('old','old-custom','a','Прежнее сообщение',1)").run();
+  for(const region of ['kmv','domodedovo']){
+    assert((await ok('b','state?region='+region)).topics.some(x=>x.id==='old-custom'));
+    assert.equal((await ok('b','thread?id=old-custom&region='+region)).messages[0].body,'Прежнее сообщение');
+    await ok('a','message?region='+region,{token:id(),topic_id:'old-custom',body:region});
+  }
+  const kmv=await ok('b','thread?id=old-custom&region=kmv'),dom=await ok('b','thread?id=old-custom&region=domodedovo');
+  assert.deepEqual(kmv.messages.map(x=>x.body),['Прежнее сообщение','kmv']);
+  assert.deepEqual(dom.messages.map(x=>x.body),['Прежнее сообщение','domodedovo']);
+  await ok('b','read?region=domodedovo',{topic_id:'old-custom',seq:dom.messages.at(-1).seq});
+  const topic=async region=>(await ok('b','state?region='+region)).topics.find(t=>t.id==='old-custom');
+  assert.equal((await topic('kmv')).unread,2);assert.equal((await topic('domodedovo')).unread,0);
+  const created=await ok('owner','topic',{id:id(),title:'Новая точка',area:'bar',region:'domodedovo'});
+  assert(!(await ok('a','state?region=kmv')).topics.some(t=>t.id===created.id));
+  assert.equal((await request('a','thread?id='+created.id+'&region=kmv')).status,404);
+  await ok('a','message?region=domodedovo',{topic_id:created.id,token:id(),body:'Переезд'});
+  await ok('owner','topic/move?region=domodedovo',{id:created.id,region:'kmv'});
+  assert.equal((await ok('a','thread?id='+created.id+'&region=kmv')).messages[0].body,'Переезд');
+  assert.equal((await request('owner','topic/move',{id:'old-custom',region:'domodedovo'})).status,409);
+  assert.notEqual(draftKey('a','bar','kmv'),draftKey('a','bar','domodedovo'));
+  assert.equal(parseRoute('#topics/bar?region=domodedovo').region,'domodedovo');
+  assert.equal(parseRoute('#settings/team').name,'team');
+});
+test('private letters omit account and workspace, only owner reads the inbox and the receipt restores an anonymous two-way thread',async t=>{
+  const {DB,request,ok,choose}=fixture(t);await choose('owner');await choose('barista');await choose('manager');await choose('another','fest');
+  await ok('owner','role',{id:'manager',role:'manager'});
+  const key=randomBytes(32).toString('hex'),letter=id(),first={id:letter,key,token:id(),subject:'Рабочий вопрос',body:'Описание ситуации'};
+  await ok('barista','letters/create',first);await ok('barista','letters/create',first);
+  for(const user of ['manager','barista','another']){
+    assert.equal((await request(user,'letters/inbox')).status,403);
+    assert.equal((await request(user,'letters/read',{id:letter,inbox:true})).status,403);
+    assert.equal((await request(user,'letters/read',{id:letter,key:'0'.repeat(64)})).status,404);
+  }
+  assert.equal((await ok('manager','letters/mine',{keys:[]})).items.length,0);
+  const inbox=await ok('owner','letters/inbox');assert.equal(inbox.items.length,1);
+  const feedback={id:letter,inbox:true,body:'Спасибо, проверю поставку',token:id()};
+  await ok('owner','letters/reply',feedback);await ok('owner','letters/reply',feedback);
+  const thread=await ok('another','letters/read',{id:letter,key});
+  assert.deepEqual(thread.messages.map(m=>m.side),['employee','owner']);
+  assert.equal(thread.messages[1].body,feedback.body);
+  assert.equal((await ok('another','letters/mine',{keys:[{id:letter,key}]})).items[0].last_side,'owner');
+  await ok('another','letters/reply',{id:letter,key,body:'Дополнение',token:id(),side:'owner'});
+  assert.equal((await ok('owner','letters/read',{id:letter,inbox:true})).messages.at(-1).side,'employee');
+  const fields=JSON.stringify([inbox,thread,await DB.prepare('SELECT * FROM owner_letters').all(),await DB.prepare('SELECT * FROM owner_letter_messages').all()]);
+  for(const secret of [key,'barista','manager@test.cafe','home_format','member_id','workspace','author_id'])assert(!fields.includes(secret),secret);
+});
+
+test('mentions attach to selected people, remain private and open the exact message in the correct city',async t=>{
+  const {DB,request,ok,choose}=fixture(t);
+  for(const user of ['owner','barista','chef','coworker'])await choose(user);
+  await choose('fest','fest');
+  for(const user of ['barista','chef'])await ok(user,'profile',{name:'Анна Иванова'});
+  const topic=(await ok('owner','topic',{id:id(),title:'Обжарка',area:'bar',region:'domodedovo'})).id;
+  const body='☕️ @Анна Иванова, проверьте помол. @Анна Иванова';
+  const spans=[{start:body.indexOf('@'),id:'barista',label:'Анна Иванова'},{start:body.lastIndexOf('@'),id:'barista',label:'Анна Иванова'}];
+  const message={topic_id:topic,token:id(),body,mentions:spans};
+  const send='message?region=domodedovo';
+  const {seq}=await ok('owner',send,message);
+  await ok('owner',send,message);
+  assert.equal((await ok('barista','activity')).total,1);
+  assert.equal((await ok('chef','activity')).total,0);
+  assert.equal((await ok('owner','activity')).total,0);
+  assert.equal((await ok('fest','activity')).total,0);
+  assert.equal((await request('owner',send,{...message,mentions:spans.map(s=>({...s,id:'chef'}))})).status,409);
+  assert.equal((await request('owner',send,{...message,token:id(),mentions:spans.map(s=>({...s,id:'fest'}))})).status,400);
+  assert.equal((await request('owner',send,{...message,token:id(),mentions:[{...spans[0],start:1}]})).status,400);
+  await ok('barista','profile',{name:'Анна Новая'});await ok('owner',send,message);
+  for(let i=0;i<58;i++)await DB.prepare("INSERT INTO messages(token,topic_id,author,body,region,created_at) VALUES(?,?,'owner','Текст','domodedovo',?)").bind(id(),topic,Date.now()).run();
+  assert(!(await ok('barista','thread?region=domodedovo&id='+topic)).messages.some(m=>m.seq===seq));
+  await ok('owner','topic/move?region=domodedovo',{id:topic,region:'kmv'});
+  const item=(await ok('barista','activity')).items[0];
+  assert.deepEqual([item.topic_id,item.seq,item.region],[topic,seq,'kmv']);
+  assert.equal((await request('barista','thread?region=domodedovo&id='+topic+'&around='+seq)).status,404);
+  assert.deepEqual(await ok('barista','mentions/target?seq='+seq),{topic_id:topic,region:'kmv'});
+  assert.equal((await request('chef','mentions/target?seq='+seq)).status,404);
+  const targeted=await ok('barista','thread?region=kmv&id='+topic+'&around='+seq);
+  assert.deepEqual(JSON.parse(targeted.messages.find(m=>m.seq===seq).mentions),spans);
+  await ok('chef','mentions/read',{seq});assert.equal((await ok('barista','activity')).total,1);
+  await ok('barista','mentions/read',{seq});await ok('barista','mentions/read',{seq});assert.equal((await ok('barista','activity')).total,0);
+  assert.equal(parseRoute('#topics/'+topic+'?region=domodedovo&message='+seq).message,seq);
+});
+
+test('owner envelope counts unread conversations across formats, clears on opening, and lights up on the next employee reply',async t=>{
+  const {ok,choose}=fixture(t);await choose('owner','fest');await choose('author');await choose('other');
+  const first={id:id(),key:randomBytes(32).toString('hex'),token:id(),subject:'Заявка',body:'Письмо'};
+  await ok('author','letters/create',first);
+  assert.equal((await ok('owner','activity')).unread_letters,1);assert(!('unread_letters' in await ok('other','activity')));
+  assert.equal((await ok('owner','letters/inbox')).items[0].unread,1);
+  await ok('owner','letters/read',{id:first.id,inbox:true,before:Number.MAX_SAFE_INTEGER});
+  await ok('author','letters/read',first);
+  assert.equal((await ok('owner','activity')).unread_letters,1);
+  await ok('owner','letters/read',{id:first.id,inbox:true});assert.equal((await ok('owner','activity')).unread_letters,0);
+  await ok('owner','letters/reply',{id:first.id,inbox:true,body:'Ответ',token:id()});
+  for(let i=0;i<2;i++)await ok('author','letters/reply',{...first,body:'Дополнение',token:id()});
+  assert.equal((await ok('owner','activity')).unread_letters,1);
+  await ok('owner','format/switch',{format:'brew'});assert.equal((await ok('owner','letters/inbox')).items[0].unread,1);
+  await ok('owner','letters/read',{id:first.id,inbox:true});assert.equal((await ok('owner','activity')).unread_letters,0);
+});
+
+test('shift boundaries include closing and preserve out-of-hours tasks, while text edits retain only intact mentions',async()=>{
+  const {shiftForTime}=await import('../src/shared.js');
+  const {moveSpans,mentionQuery,normalizedMessage}=await import('../src/client/mention-text.js');
+  for(const [time,expected] of Object.entries({'06:59':null,'07:00':'first','14:59':'first','15:00':'second','22:59':'second','23:00':'second','23:01':null})){
+    assert.equal(shiftForTime(time)?.id||null,expected,time);
+  }
+  const text='☕ @Анна идём',span={start:2,id:'a',label:'Анна'};
+  assert.equal(mentionQuery('почта@анна',10,[]),null);
+  assert.equal(mentionQuery('Ну, @Анна И',11,[]).query,'Анна И');
+  assert.equal(mentionQuery(text,7,[span]),null);
+  assert.deepEqual(moveSpans(text,' '+text,[span]),[{...span,start:3}]);
+  assert.deepEqual(moveSpans(text,text.replace('Анна','Инна'),[span]),[]);
+  const twins=[{id:'a',label:'Анна',start:0},{id:'b',label:'Анна',start:6}];
+  assert.deepEqual(moveSpans('@Анна @Анна','@Анна',twins,0),[{...twins[1],start:0}]);
+  assert.deepEqual(moveSpans('@Анна @Анна','@Анна',twins,5),[twins[0]]);
+  assert.deepEqual(normalizedMessage({text:' '+text+' ',mentions:[{...span,start:3}]}),{body:text,mentions:[span]});
+});
+
+test('selecting a venue scopes the day, both shifts and schedules, and preserves unassigned history',async t=>{
+  const {ok,choose,request,DB}=fixture(t);await choose('owner');await choose('staff');
+  const base={title:'Сверить остатки',area:'all',audience:'everyone',start_date:'2026-11-21',time:'15:00',repeat_mode:'daily'};
+  const before=await ok('owner','state?tasks=venue');assert.deepEqual(before.tasks,[]);assert.equal(before.viewer.locations.length,4);
+  assert.equal((await request('owner','task',{...base,id:id()})).status,400);
+  assert.equal((await request('owner','task',{...base,branch:'missing',id:id()})).status,400);
+  const first={...base,id:id(),branch:'kirova'},second={...base,id:id(),branch:'yam',time:'07:00'};
+  await ok('owner','task',first);await ok('owner','task',first);await ok('owner','task',second);
+  assert.equal((await request('owner','task',{...first,branch:'yam'})).status,409);
+  for(const task of [first,second]){
+    const state=await ok('staff','state?tasks=venue&day=2026-11-21&branch='+task.branch);
+    assert.deepEqual(state.tasks.map(t=>[t.id,t.branch,t.time]),[[task.id,task.branch,task.time]]);
+  }
+  await ok('staff','done',{id:first.id,day:'2026-11-21',done:true});
+  assert.equal((await request('staff','done',{id:first.id,day:'2026-11-21',done:false,branch:'yam'})).status,409);
+  assert.equal((await request('owner','task',{...first,edit:true,version:1,branch:'yam'})).status,409);
+  assert.equal((await ok('staff','state?tasks=venue&branch=kirova&day=2026-11-21')).completions.length,1);
+  assert.deepEqual((await ok('staff','state?tasks=venue&branch=yam&day=2026-11-21')).completions,[]);
+  assert.equal((await ok('owner','state?tasks=venue&task_id='+second.id)).tasks[0].branch,'yam');
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM tasks WHERE branch IS NULL AND sample=1').first('n'),3);
+  assert.equal((await request('staff','task',{...base,id:id(),branch:'yam'})).status,403);
+});
+test('direct rooms are unique per pair, span both cities and their contents and notifications stay between participants',async t=>{
+  const {ok,choose,request,DB}=fixture(t);
+  for(const who of ['owner','a','b','other'])await choose(who);await choose('fest','fest');
+  await ok('a','profile',{name:'Анна'});await ok('b','profile',{name:'Борис'});
+  assert.equal((await request('a','direct',{person_id:'a'})).status,400);
+  assert.equal((await request('owner','direct',{person_id:'fest'})).status,404);
+  const dm=await ok('a','direct',{person_id:'b'});
+  assert(!(await ok('b','state')).rooms.some(r=>r.id===dm.id));
+  const [again,reverse]=await Promise.all([ok('a','direct',{person_id:'b'}),ok('b','direct',{person_id:'a'})]);
+  assert.equal(again.id,reverse.id);assert.equal(again.id,dm.id);
+  const message={topic_id:dm.id,token:id(),body:'Поменяемся сменами?'};
+  const post=await ok('a','message?region=domodedovo',message);await ok('a','message?region=kmv',message);
+  const item=(await ok('b','activity?chat=all')).items[0];assert.equal(item.kind,'message');assert.equal(item.view,'direct');assert.equal(item.topic,'Анна');
+  assert.equal((await ok('a','activity?chat=all')).total,0);
+  assert.equal((await ok('b','state')).rooms.find(x=>x.id===dm.id).unread,1);
+  assert.equal((await ok('b','thread?id='+dm.id+'&region=kmv')).messages[0].body,message.body);
+  for(const who of ['owner','other']){
+    const s=await ok(who,'state');assert(!s.rooms.some(r=>r.id===dm.id));assert(!s.topics.some(r=>r.id===dm.id));
+    assert.equal((await request(who,'thread?id='+dm.id)).status,404);
+    assert.equal((await request(who,'message',{...message,token:id()})).status,404);
+    assert.equal((await request(who,'read',{topic_id:dm.id,seq:post.seq})).status,404);
+    assert.equal((await request(who,'chat/target?seq='+post.seq)).status,404);
+    assert.equal((await ok(who,'activity?chat=all')).total,0);
+  }
+  assert.equal((await request('a','message',{topic_id:dm.id,body:'@other',token:id(),mentions:[{id:'other',label:'other',start:0}]})).status,400);
+  await ok('b','read?region=domodedovo',{topic_id:dm.id,seq:post.seq});
+  assert.equal((await ok('b','state?region=kmv')).rooms.find(x=>x.id===dm.id).unread,0);
+  const cleared=await ok('b','activity?chat=all');assert.equal(cleared.total,0);assert.equal(cleared.latest.seq,post.seq);
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM topics WHERE kind='direct'").first('n'),1);
+});
+test('leadership visibility follows current roles for lists, history, posting, mentions, push targeting and role revocation',async t=>{
+  const {ok,choose,request}=fixture(t);
+  for(const who of ['owner','manager','bar','kitchen','line'])await choose(who);
+  for(const [person,role] of Object.entries({manager:'manager',bar:'barChef',kitchen:'kitchenChef',line:'barista'}))await ok('owner','role',{id:person,role});
+  const input={id:id(),kind:'lead',title:'Новости и обновления',description:'Внутреннее обсуждение',area:'all',emoji:'📋'};
+  assert.equal((await request('line','topic',input)).status,403);
+  const [lead,retry]=await Promise.all([ok('manager','topic',input),ok('manager','topic?region=domodedovo',input)]);
+  assert.deepEqual(lead,{id:'lead:brew:'+input.id,region:'global',kind:'lead'});assert.deepEqual(retry,lead);
+  assert.equal(parseRoute('#topics/'+encodeURIComponent(lead.id)).view,'lead');
+  for(const who of ['owner','bar','kitchen']){
+    const state=await ok(who,'state?region=domodedovo');
+    assert(state.rooms.some(r=>r.id==='lead:brew'));assert(state.rooms.some(r=>r.id==='lead:brew:news'));
+    assert.equal(state.rooms.filter(r=>r.id===lead.id).length,1);
+    assert(!state.topics.some(r=>r.id===lead.id));
+  }
+  const line=await ok('line','state');
+  assert(![...line.topics,...line.rooms,...line.pinned_topics].some(r=>r.id===lead.id));
+  assert.equal((await request('line','thread?id='+lead.id)).status,404);
+  const message={topic_id:lead.id,token:id(),body:'@bar сверим график',mentions:[{id:'bar',label:'bar',start:0}]};
+  const post=await ok('owner','message',message);
+  assert.equal((await ok('bar','activity?chat=all')).items[0].kind,'mention');assert.equal((await ok('kitchen','activity?chat=all')).items[0].view,'lead');
+  assert.equal((await ok('line','activity?chat=all')).total,0);
+  assert.equal((await ok('line','news')).items.length,0);
+  assert.equal((await ok('line','thread?id=announcements')).messages.length,0);
+  const matchingUnread=async(user,region)=>{
+    const state=await ok(user,'state?region='+region);
+    return filterTopics(state.rooms.filter(room=>room.kind==='lead'),{...allTopics,query:'📋',area:'all',unreadOnly:true}).map(room=>room.id);
+  };
+  assert.deepEqual(await matchingUnread('manager','kmv'),[lead.id]);
+  assert.deepEqual(await matchingUnread('line','kmv'),[]);
+  await ok('manager','read?region=domodedovo',{topic_id:lead.id,seq:post.seq});
+  assert.deepEqual(await matchingUnread('manager','kmv'),[]);
+  await ok('manager','message/pin',{topic_id:lead.id,seq:post.seq,enabled:true});
+  assert.equal((await ok('kitchen','thread?id='+lead.id+'&region=domodedovo')).pinned.seq,post.seq);
+  assert.equal((await request('manager','topic/pin',{topic_id:lead.id,enabled:true})).status,403);
+  assert.equal((await request('bar','message',{topic_id:lead.id,token:id(),body:'@line',mentions:[{id:'line',label:'line',start:0}]})).status,400);
+  await ok('owner','role',{id:'bar',role:'barista'});
+  assert(!(await ok('bar','state')).rooms.some(r=>r.id===lead.id));
+  assert.equal((await ok('bar','activity?chat=all')).total,0);assert.equal((await ok('bar','activity')).total,0);
+  for(const path of ['thread?id='+lead.id,'chat/target?seq='+post.seq,'mentions/target?seq='+post.seq])assert.equal((await request('bar',path)).status,404);
+  assert.equal((await request('bar','message',{...message,token:id()})).status,404);
+  assert.equal((await request('line','thread?id='+lead.id+'&around='+post.seq)).status,404);
+});
+
+test('changing a topic creation retry cannot change its audience, impersonate a reserved room or create a new public copy',async t=>{
+  const {ok,choose,request}=fixture(t);await choose('owner');
+  const draft={id:id(),kind:'lead',title:'Проверка смены',area:'bar'};
+  const privateRoom=await ok('owner','topic',draft);
+  assert.equal((await request('owner','topic',{...draft,kind:'topic'})).status,409);
+  assert.equal((await request('owner','topic',{...draft,title:'Другая'})).status,409);
+  assert.equal((await request('owner','topic',{...draft,id:privateRoom.id})).status,400);
+  assert.equal((await request('owner','topic',{...draft,id:'lead:brew:news'})).status,400);
+  for(const kind of ['direct',null,'unknown'])assert.equal((await request('owner','topic',{...draft,id:id(),kind})).status,400);
+  assert.equal((await request('owner','topic',{...draft,id:id(),region:'kmv'})).status,400);
+  const shared={...draft,id:id(),kind:'topic'};
+  assert.deepEqual(await ok('owner','topic',shared),{id:shared.id,region:'kmv'});
+  assert.equal((await request('owner','topic',{...shared,kind:'lead'})).status,409);
+  const sharedAndPrivate={...draft,id:id()};
+  const concurrent=await Promise.all(['topic','lead'].map(kind=>request('owner','topic',{...sharedAndPrivate,kind})));
+  assert.deepEqual(concurrent.map(response=>response.status).sort(),[200,409]);
+});
+
+test('an ordinary topic message alerts eligible coworkers once, gives mentions priority, and respects the message city',async t=>{
+  const {ok,choose}=fixture(t);for(const person of ['owner','worker','chef'])await choose(person);await choose('fast','fest');
+  const body='@worker проверим бар';const input={topic_id:'bar',body,token:id(),mentions:[{id:'worker',start:0,label:'worker'}]};
+  const msg=await ok('owner','message?region=domodedovo',input);await ok('owner','message?region=domodedovo',input);
+  const feed=user=>ok(user,'activity?chat=all');
+  assert.deepEqual((await feed('worker')).items.map(x=>[x.seq,x.kind,x.region]),[[msg.seq,'mention','domodedovo']]);
+  assert.deepEqual((await feed('chef')).items.map(x=>[x.seq,x.kind,x.region]),[[msg.seq,'message','domodedovo']]);
+  assert.equal((await feed('owner')).total,0);assert.equal((await feed('fast')).total,0);
+  await ok('chef','read?region=kmv',{topic_id:'bar',seq:msg.seq});assert.equal((await feed('chef')).total,1);
+  await ok('chef','read?region=domodedovo',{topic_id:'bar',seq:msg.seq});assert.equal((await feed('chef')).total,0);
+});
+
+test('registration requires a line role once and only the owner can promote an employee',async t=>{
+  const {request,ok,choose,DB}=fixture(t);
+  for(const role of [undefined,'manager','barChef','member','assistant','custom:unassigned','courier','barTrainer','kitchenTrainer','prepCook']){
+    assert.equal((await request('new','format/choose',{...registrationDetails('new@test.cafe'),format:'brew',role})).status,400);
+    assert.equal((await ok('new','state')).viewer.home_format,null);
+  }
+  for(const role of ['cook','barista','utility']){
+    await choose(role,'brew',role);
+    assert.equal((await ok(role,'state')).viewer.role,role);
+    assert.equal((await ok(role,'state')).viewer.needs_role,false);
+  }
+  await choose('new','fest','utility');
+  assert.equal((await request('new','format/choose',{format:'fest',role:'manager'})).status,403);
+  await choose('owner');
+  await ok('owner','role',{id:'cook',role:'kitchenChef'});
+  assert.equal((await request('cook','role',{id:'barista',role:'barChef'})).status,403);
+  assert.equal((await request('cook','role',{id:'barista',role:'utility'})).status,403);
+  await DB.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format) VALUES('legacy','Лена','member',1,'brew','brew')").run();
+  const old=await ok('legacy','state');assert(old.viewer.needs_role);assert.deepEqual(old.topics,[]);
+  assert.equal((await request('legacy','thread?id=bar')).status,409);
+  assert.equal((await request('legacy','format/choose',{format:'fest',role:'barista'})).status,409);
+  await choose('legacy','brew','barista');
+  assert.equal((await ok('legacy','state')).viewer.role,'barista');
+  await choose('legacy','brew','barista');
+  assert.equal((await request('legacy','format/choose',{format:'brew',role:'cook'})).status,403);
+});
+
+test('built-in and custom staff roles stay read-only in the schedule even with a legacy editor grant',async t=>{
+  const {DB,ok,request,choose}=fixture(t);
+  await choose('owner');
+  await choose('employee','brew','barista');
+  const member='employee',custom='custom:'+id();
+  const slot={day:'2026-11-21',branch:'kirova',shift:'first',area:'bar',members:[member],version:0};
+  const schedule='schedule?branch=kirova&day='+slot.day;
+  const legacyGrant=['invoices.upload','schedule.manage'];
+  for(const [role,title] of [['barista','Бариста'],[custom,'Сотрудник бара']]){
+    const profile={id:role,title,area:'bar',lead:false,permissions:legacyGrant,version:0};
+    assert.equal((await request('owner','role/profile',profile)).status,400);
+    await DB.prepare('INSERT INTO role_profiles(id,title,title_key,area,lead,permissions,version) VALUES(?,?,?,?,0,?,1)')
+      .bind(role,title,title.toLowerCase(),'bar',JSON.stringify(legacyGrant)).run();
+    await ok('owner','role',{id:member,role});
+    const reported=(await ok(member,'state')).viewer.profile.permissions;
+    assert.deepEqual(reported,['invoices.upload']);
+    assert.deepEqual((await ok('owner','state')).role_catalog[role].permissions,reported);
+    assert.deepEqual((await ok(member,schedule+'&view=week')).editable,[]);
+    assert.deepEqual((await ok(member,schedule)).candidates,[]);
+    assert.equal((await request(member,schedule+'&view=roster&shift=first&area=bar')).status,403);
+    assert.equal((await request(member,'schedule/save',slot)).status,403);
+  }
+  const lead={id:'custom:'+id(),title:'Управляющий баром',area:'bar',lead:true,permissions:['schedule.manage'],version:0};
+  await ok('owner','role/profile',lead);
+  await ok('owner','role',{id:member,role:lead.id});
+  assert.deepEqual((await ok(member,schedule)).editable,['bar']);
+  await ok(member,'schedule/save',slot);
+  await ok('owner','role',{id:member,role:custom});
+  assert.equal((await request(member,'schedule/save',{...slot,version:1,members:[]})).status,403);
+  const after=(await ok(member,schedule)).shifts.find(s=>s.shift===slot.shift&&s.area===slot.area);
+  assert.deepEqual(after.members.map(p=>p.id),[member]);
+  assert.equal(after.version,1);
+});
+
+test('the approved Brew workspace selects distinct configured Google schedule links for owner and staff',async t=>{
+  const {env,ok,request,choose}=fixture(t);
+  const base='https://docs.google.com/spreadsheets/d/';
+  const ownerUrl=base+'test_owner-binder/edit?usp=drivesdk';
+  const staffUrl=base+'e/test_staff-board/pubhtml?gid=123&single=true';
+  const link=async user=>(await ok(user,'state')).viewer.schedule_sheet_url;
+  await choose('owner');
+  await choose('employee');
+  await choose('manager');
+  await ok('owner','role',{id:'manager',role:'manager'});
+  assert.equal(await link('owner'),undefined);
+  assert.equal(await link('employee'),undefined);
+  env.OKTA_OWNER_SCHEDULE_URL=ownerUrl;
+  assert.equal(await link('owner'),ownerUrl);
+  assert.equal(await link('employee'),undefined);
+  assert.equal(await link('manager'),undefined);
+  env.OKTA_STAFF_SCHEDULE_URL=staffUrl;
+  for(const staff of ['employee','manager']){
+    const state=await ok(staff,'state');
+    assert.equal(state.viewer.schedule_sheet_url,staffUrl);
+    assert(!JSON.stringify(state).includes(ownerUrl));
+  }
+  assert.equal((await request(null,'state')).status,401);
+  assert.equal(await link('applicant'),undefined);
+  await ok('applicant','format/choose',{...registrationDetails('applicant@test.cafe'),format:'brew',role:'barista'});
+  assert.equal(await link('applicant'),undefined);
+  await choose('fest-schedule','fest');
+  assert.equal(await link('fest-schedule'),undefined);
+  await ok('owner','format/switch',{format:'fest'});
+  assert.equal(await link('owner'),undefined);
+  for(const path of ['board-id/view','board-id/preview#gid=10','board-id/pubhtml']){
+    env.OKTA_STAFF_SCHEDULE_URL=base+path;
+    assert.equal(await link('employee'),base+path);
+  }
+  for(const invalid of ['','/relative',base+'board-id/export',base+'e/test/edit','https://docs.google.com.evil.test/spreadsheets/d/test/edit',
+    staffUrl.replace('https:','http:'),staffUrl.replace('docs.google.com','docs.google.com:8080'),staffUrl.replace('docs.google.com','user@docs.google.com')]){
+    env.OKTA_STAFF_SCHEDULE_URL=invalid;
+    assert.equal(await link('employee'),undefined);
+  }
+});
+
+test('role functions and custom leadership are owner-controlled and applied to real operations',async t=>{
+  const {request,ok,choose}=fixture(t);await choose('owner');await choose('worker');await choose('peer');
+  const role={id:'custom:'+id(),title:'Старший бариста',area:'bar',lead:true,permissions:['topics.create','tasks.manage','materials.manage','news.publish','training.publish'],version:0};
+  assert.equal((await request('worker','role/profile',role)).status,403);
+  await ok('owner','role/profile',role);await ok('owner','role/profile',role);
+  assert.equal((await request('peer2','format/choose',{...registrationDetails('peer2@test.cafe'),format:'brew',role:role.id})).status,400);
+  await ok('owner','role',{id:'worker',role:role.id});
+  const user=await ok('worker','state');assert(user.rooms.some(r=>r.kind==='lead'));assert.equal(user.viewer.profile.title,role.title);
+  assert.equal(user.members.find(p=>p.id==='worker').role_label,role.title);
+  const task={id:id(),title:'Проверить бар',branch:'kirova',area:'bar',audience:role.id,start_date:'2026-11-21',time:'10:00',repeat_mode:'once'};
+  await ok('worker','task',task);
+  assert.equal((await request('worker','task',{...task,id:id(),area:'kitchen'})).status,403);
+  await ok('worker','material',{id:id(),title:'Карта',area:'bar',kind:'note',steps:'Содержание'});
+  const training={id:id(),kind:'training',area:'bar',day:'2026-11-21',title:'Урок',body:'Инструкция',files:[]};
+  await ok('worker','entry/begin',training);
+  await ok('owner','role/profile',{...role,version:1,permissions:[]});
+  assert.equal((await request('worker','entry/publish',{id:training.id})).status,403);
+  assert.equal((await request('worker','topic',{id:id(),title:'Новая',area:'bar'})).status,403);
+  assert.equal((await request('worker','message',{topic_id:'announcements',token:id(),body:'новость'})).status,403);
+  assert.equal((await request('worker','task',{...task,id:id()})).status,403);
+  assert.equal((await request('owner','role/profile',{...role,version:1,permissions:['topics.pin']})).status,409);
+  await ok('owner','role',{id:'worker',role:'barista'});
+  assert(!(await ok('worker','state')).rooms.some(r=>r.kind==='lead'));
+  assert.equal((await request('worker','thread?id=lead%3Abrew')).status,404);
+  const line=(await ok('owner','state')).role_catalog.barista;
+  assert.equal((await request('owner','role/profile',{...line,lead:true})).status,400);
+  await ok('owner','role/profile',{...line,permissions:['topics.pin']});
+  await ok('worker','topic/pin',{topic_id:'bar',enabled:true});
+  assert.equal((await request('worker','role',{id:'peer',role:'manager'})).status,403);
+  assert.equal((await request('worker','entry/begin',{...training,kind:'invoices'})).status,403);
+  assert.equal((await request('worker','entry/begin',{...training,kind:'content'})).status,403);
+});
+
+test('only leadership broadcasts reach Home and the read-only announcements mirror, across cities and retries',async t=>{
+  const {request,ok,choose,DB}=fixture(t);await choose('owner');await choose('staff');await choose('other');
+  const source='lead:brew:news',mirror='announcements';
+  const post=(topic,body,extra={})=>({token:id(),topic_id:topic,body,...extra});
+  assert.deepEqual((await ok('staff','state')).pinned_topics.map(x=>x.id),['handover']);
+  await ok('owner','topic/pin',{topic_id:'handover',enabled:false});
+  assert.deepEqual((await ok('staff','state')).pinned_topics,[]);
+  const town=await ok('owner','topic',{id:id(),title:'Открытие точки',area:'all',region:'domodedovo'});
+  await ok('owner','topic/pin?region=domodedovo',{topic_id:town.id,enabled:true});
+  assert.equal((await ok('staff','state?region=kmv')).pinned_topics[0].region,'domodedovo');
+  assert((await ok('owner','state')).rooms.some(room=>room.id===source));
+  assert(!(await ok('staff','state')).rooms.some(room=>room.id===source));
+  assert.equal((await request('staff','thread?id='+source)).status,404);
+  assert.equal((await request('staff','message',post(source,'Отозванные полномочия'))).status,404);
+  for(const actor of ['owner','staff']){
+    assert.equal((await request(actor,'message',post(mirror,'Напрямую'))).status,403);
+    assert.equal((await request(actor,'topic',{id:id(),title:'Свой источник',area:'all',official:true})).status,403);
+  }
+  const dm=await ok('owner','direct',{person_id:'other'});
+  for(const room of ['bar','lead:brew',dm.id]){
+    const result=await ok('owner','message',post(room,'Не для публикации',{lead_broadcast:1,as_news:1}));
+    assert.equal((await request('owner','message/news',{topic_id:room,seq:result.seq,enabled:true})).status,403);
+  }
+  await DB.prepare("INSERT INTO messages(token,topic_id,author,body,created_at,as_news) VALUES('old-flag','bar','staff','Прежняя отметка',1,1),('old-announcement','announcements','owner','Прежнее объявление',2,1)").run();
+  assert.deepEqual((await ok('staff','news')).items,[]);
+  assert.deepEqual((await ok('owner','thread?id='+source)).messages,[]);
+  assert((await ok('staff','thread?id='+mirror)).messages.some(m=>m.body==='Прежнее объявление'));
+  const payload=post(source,'@staff новое меню',{mentions:[{id:'staff',label:'staff',start:0}],material_id:'open-bar'});
+  const [first,retry]=await Promise.all([ok('owner','message',payload),ok('owner','message',payload)]);
+  assert.equal(first.seq,retry.seq);
+  for(const region of ['kmv','domodedovo']){
+    const home=(await ok('staff','state?region='+region)).news.items;
+    assert.equal(home.length,1);assert.deepEqual([home[0].seq,home[0].topic_id,home[0].region,home[0].material_title],[first.seq,mirror,'both','Открытие бара']);
+    const target=await ok('staff','thread?id='+home[0].topic_id+'&region='+region+'&around='+home[0].seq);
+    assert(target.messages.some(m=>m.body===payload.body));
+  }
+  assert.deepEqual((await ok('owner','thread?id='+source)).messages.map(m=>m.seq),[first.seq]);
+  assert.equal((await ok('staff','mentions/target?seq='+first.seq)).topic_id,mirror);
+  assert.equal((await ok('staff','activity')).total,1);
+  await ok('owner','message/pin',{topic_id:source,seq:first.seq,enabled:true});
+  assert.equal((await ok('owner','thread?id='+source)).pinned.seq,first.seq);
+  assert.equal((await ok('staff','thread?id='+mirror)).pinned,null);
+  for(const n of [2,3,4])await ok('owner','message',post(source,'Изменение '+n));
+  const news=(await ok('staff','state')).news;
+  assert.equal(news.items.length,3);
+  assert.deepEqual((await ok('staff','news?before='+news.cursor)).items.map(m=>m.seq),[first.seq]);
+  const seq=news.items[0].seq;
+  await ok('staff','read?region=kmv',{topic_id:mirror,seq});
+  assert.equal((await ok('staff','state?region=domodedovo')).topics.find(r=>r.id===mirror).unread,1); // legacy announcement
+  await ok('owner','role',{id:'other',role:'barChef'});
+  await ok('other','read',{topic_id:source,seq});
+  assert.equal((await ok('other','state')).rooms.find(r=>r.id===source).unread,0);
+  await ok('owner','role/profile',{id:'barChef',title:'Шеф бара',area:'bar',lead:true,permissions:['topics.create'],version:0});
+  assert.equal((await request('other','message',post(source,'Права отозваны'))).status,403);
+  await DB.prepare("UPDATE role_profiles SET lead=0 WHERE id='barChef'").run();
+  assert(!(await ok('other','state')).rooms.some(room=>room.kind==='lead'));
+  assert.equal((await request('other','thread?id='+source)).status,404);
+});
+
+test('message pins remain inside the chat and region, and replacing a pin survives retries and stale unpins',async t=>{
+  const {request,ok,choose}=fixture(t);await choose('owner');await choose('a');await choose('b');await choose('outside');
+  const say=(user,topic,region)=>ok(user,'message?region='+region,{token:id(),topic_id:topic,body:topic+' '+region});
+  const k=await say('a','bar','kmv'),d=await say('b','bar','domodedovo'),k2=await say('a','bar','kmv');
+  const pin=(user,topic,seq,region,enabled=true)=>request(user,'message/pin?region='+region,{topic_id:topic,seq,enabled});
+  assert.equal((await pin('a','bar',k.seq,'kmv')).status,403);
+  assert.equal((await pin('owner','bar',d.seq,'kmv')).status,404);
+  assert.equal((await pin('owner','kitchen',k.seq,'kmv')).status,404);
+  for(const item of [k,k2,k2])assert.equal((await pin('owner','bar',item.seq,'kmv')).status,200);
+  await pin('owner','bar',k.seq,'kmv',false);
+  assert.equal((await ok('a','thread?id=bar&region=kmv')).pinned.seq,k2.seq);
+  assert.equal((await ok('a','thread?id=bar&region=domodedovo')).pinned,null);
+  await pin('owner','bar',d.seq,'domodedovo');await pin('owner','bar',k2.seq,'kmv',false);
+  assert.equal((await ok('a','thread?id=bar&region=kmv')).pinned,null);
+  assert.equal((await ok('a','thread?id=bar&region=domodedovo')).pinned.seq,d.seq);
+  const dm=await ok('a','direct',{person_id:'b'}),m=await say('a',dm.id,'kmv');
+  assert.equal((await pin('b',dm.id,m.seq,'domodedovo')).status,200);
+  assert.equal((await ok('a','thread?id='+dm.id)).pinned.seq,m.seq);
+  assert.equal((await pin('owner',dm.id,m.seq,'kmv')).status,404);
+  assert.equal((await request('outside','thread?id='+dm.id)).status,404);
+});
+
+test('registration validates the authenticated email and personal fields atomically; colleagues cannot read the private record',async t=>{
+  const {request,ok,choose,DB}=fixture(t);
+  const user='trainee',email=user+'@test.cafe',form={...registrationDetails(email),role:'barista',format:'brew'};
+  const submit=body=>request(user,'format/choose',body);
+  const initial=await ok(user,'state');
+  assert.equal(initial.viewer.account_email,email);
+  for(const patch of [
+    {email:undefined}, {email:'other@test.cafe'}, {email:'not-an-address'},
+    {full_name:''}, {full_name:'Иван'}, {full_name:'123 456'},
+    {birth_date:'1999-02-29'}, {birth_date:'2020-13-01'}, {birth_date:'2999-01-01'}, {birth_date:null},
+    {gender:''}, {gender:undefined}, {gender:'invalid'}, {role:'manager'}
+  ]){
+    const response=await submit({...form,...patch});
+    assert.equal(response.status,400,await response.text());
+  }
+  assert.equal(await DB.prepare('SELECT count(*) n FROM staff_registration').first('n'),0);
+  assert.equal((await ok(user,'state')).viewer.home_format,null);
+  const complete={...form,email:'  TRAINEE@TEST.CAFE ',full_name:'  Ким   Анна '};
+  assert.equal((await submit(complete)).status,200);
+  assert.equal((await submit(complete)).status,200);
+  const saved=await DB.prepare('SELECT * FROM staff_registration WHERE member_id=?').bind(user).first();
+  assert.equal(saved.full_name,'Ким Анна');assert.equal(saved.email,email);assert.equal(saved.birth_date,form.birth_date);
+  assert.equal(saved.gender,'female');
+  await submit({...form,full_name:'Подмена Имени'});
+  assert.equal(await DB.prepare('SELECT full_name FROM staff_registration WHERE member_id=?').bind(user).first('full_name'),'Ким Анна');
+  assert.equal((await ok(user,'state')).viewer.account_email,undefined);
+  await approveFixture(DB,user);await choose('coworker');
+  const directory=(await ok('coworker','state')).members;
+  const record=directory.find(member=>member.id===user);assert(record);
+  for(const key of ['full_name','email','account_email','birth_date','gender'])assert.equal(record[key],undefined);
+  await DB.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format,role_confirmed) VALUES('registered','Анна','barista',1,'brew','brew',1)").run();
+  assert((await ok('registered','state')).viewer.needs_registration);
+  assert.equal((await request('registered','format/choose',{format:'brew'})).status,400);
+  assert.equal(await DB.prepare("SELECT member_id FROM staff_registration WHERE member_id='registered'").first(),null);
+});
+
+test('only registered, approved staff receive workspace data and an authenticated owner decides each application',async t=>{
+  const {request,ok,DB}=fixture(t);
+  const register=(id,format)=>ok(id,'format/choose',{...registrationDetails(id+'@test.cafe',format),format,role:'barista',approval_status:'approved',is_owner:true});
+  const decide=(id,status,previous='pending')=>request('owner','staff/decision',{id,status,previous,...status==='approved'&&{role:'barista',format:'brew'}});
+  assert.equal((await decide('candidate','approved')).status,409);
+  await register('candidate','brew');await register('owner','fest');await register('second','fest');
+  let waiting=await ok('candidate','state');
+  assert.equal(waiting.viewer.staff_access,false);assert.equal(waiting.viewer.staff_approval,'pending');assert.deepEqual(waiting.materials,[]);assert.equal(waiting.viewer.locations,undefined);
+  const origins=['file?id=open-bar','attachment?id=one','thread?id=bar','calendar?id=one','activity','news','entries?kind=training','invoice-archive','grants','push/config','poker','achievements','letters/inbox','staff/applications'];
+  for(const path of origins)assert.equal((await request('candidate',path)).status,403,path);
+  for(const path of ['format/switch','letters/send','role','staff/decision','message','entry/begin','push/device'])
+    assert.equal((await request('candidate',path,{})).status,403,path);
+  assert.equal((await request('second','letters/inbox')).status,403);
+  for(const method of ['HEAD','PUT']){
+    const resource=method==='HEAD'?'attachment?id=hidden':'entry/upload?id=hidden';
+    const req=new Request('https://board.test/api/'+resource,{method,headers:{'oai-authenticated-user-id':'candidate','oai-authenticated-user-email':'candidate@test.cafe'}});
+    const response=await handleApi(req,{DB,TEAM_OWNER_EMAIL:'owner@test.cafe'});assert.equal(response.status,403,method);
+  }
+  const owner=await ok('owner','state');assert.equal(owner.viewer.staff_access,true);
+  assert.equal(owner.viewer.staff_approval,'approved');
+  const applications=await ok('owner','staff/applications');assert.deepEqual(applications.applications.map(r=>r.id).sort(),['candidate','second']);
+  const person=applications.applications.find(r=>r.id==='candidate');assert.equal(person.email,'candidate@test.cafe');assert.equal(person.status,'pending');
+  assert(!('birth_date' in person)&&!('gender' in person));
+  assert.equal(person.contact_note,'');
+  assert.equal((await decide('candidate','declined')).status,200);assert.equal((await decide('candidate','declined')).status,200);
+  await register('candidate','brew');assert.equal((await ok('candidate','state')).viewer.staff_approval,'declined');
+  assert.equal((await decide('candidate','approved')).status,409);
+  assert.equal((await decide('candidate','approved','declined')).status,200);assert.equal((await decide('candidate','approved','declined')).status,200);
+  assert.equal((await ok('candidate','state')).viewer.staff_access,true);assert.equal((await request('candidate','thread?id=bar')).status,200);
+  assert.equal((await request('candidate','staff/applications')).status,403);assert.equal((await request('candidate','staff/decision',{id:'second',status:'approved'})).status,403);
+  assert(!(await ok('candidate','state')).members.some(p=>p.id==='second'));
+  await DB.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format,role_confirmed) VALUES('legacy-lead','Шеф','barChef',1,'brew','brew',1)").run();
+  assert.equal((await request('legacy-lead','thread?id=bar')).status,409);
+  await ok('legacy-lead','format/choose',{...registrationDetails('legacy-lead@test.cafe'),format:'brew'});
+  assert.equal((await ok('legacy-lead','state')).viewer.role,'barChef');assert.equal((await request('legacy-lead','thread?id=bar')).status,403);
+});
+
+test('a stale tab cannot submit an action as the next employee after a shared-device account switch',async t=>{
+  const {choose,request,ok}=fixture(t);await choose('alice');await choose('bob');
+  const before=await ok('bob','state');
+  const stale=await request('bob','profile',{name:'Не мой профиль'},{'X-Okta-Account':'alice'});
+  assert.equal(stale.status,409);
+  assert.equal((await ok('bob','state')).viewer.name,before.viewer.name);
+  const fresh=await request('bob','profile',{name:'Борис'},{'X-Okta-Account':'bob'});
+  assert.equal(fresh.status,200);
+});
+
+test('optional private notes and legacy applications allow an explicit, atomic owner decision',async t=>{
+  const {request,ok,choose,DB}=fixture(t);await choose('owner');
+  const register=(id,format,note)=>ok(id,'format/choose',{...registrationDetails(id+'@test.cafe',format),format,role:'barista',note});
+  const decision=(id,format,role,previous='pending')=>request('owner','staff/decision',{id,status:'approved',format,role,previous});
+  const note='Выходим в смену в баре.';
+  for(const id of ['dual','move','legacy','contest'])await register(id,'fest',id==='move'?note:undefined);
+  const firstQueue=await ok('owner','staff/applications');
+  assert.equal(firstQueue.applications.find(row=>row.id==='move').contact_note,note);
+  assert.equal((await request('unregistered','staff/contact',{note})).status,409);
+  assert.equal((await request('dual','staff/contact',{id:'move',note})).status,400);
+  for(const text of [12, 'a'.repeat(601)])assert.equal((await request('dual','staff/contact',{note:text})).status,400);
+  await ok('dual','staff/contact',{note:'  '});
+  // Applications created by older Sites clients could lack a contact timestamp.
+  await DB.prepare("UPDATE staff_registration SET contacted_at=NULL WHERE member_id IN ('legacy','contest')").run();
+  const summary=async()=>(await import('../src/server/staff-approval.js')).pendingApplicationsSummary(DB,'owner');
+  assert.equal((await summary()).pending_applications,4);assert((await summary()).application_contact_at>0);
+  for(const id of ['dual','move'])await ok(id,'staff/contact',{note});
+  await ok('dual','staff/contact',{note});assert.equal((await summary()).pending_applications,4);assert((await summary()).application_contact_at>0);
+  assert.equal((await request('dual','staff/contact',{note:'Заменённое обращение'})).status,409);
+  assert((await ok('dual','state')).viewer.staff_contacted);
+  assert(!(await ok('legacy','state')).viewer.staff_contacted);
+  assert(!JSON.stringify(await ok('dual','state')).includes(note));
+  const queue=await ok('owner','staff/applications');assert.equal(queue.applications.find(r=>r.id==='dual').contact_note,note);
+  assert.equal((await request('dual','staff/applications')).status,403);
+  for(const [format,role] of [[undefined,'cook'],['brew',undefined],['foreign','cook'],['fest','owner'],['brew','assistant']]){
+    assert.equal((await decision('dual',format,role)).status,400);
+  }
+  assert.equal((await decision('dual','both','barChef')).status,200);
+  assert.equal((await decision('dual','both','barChef')).status,200);
+  let employee=(await ok('dual','state')).viewer;assert.equal(employee.role,'barChef');assert.equal(employee.active_format,'fest');assert(employee.dual_access);
+  await ok('dual','format/switch',{format:'brew'});
+  await ok('owner','role',{id:'dual',role:'cook',dual_access:false});
+  assert.equal((await decision('dual','both','barChef')).status,200);
+  employee=(await ok('dual','state')).viewer;assert.equal(employee.role,'cook');assert(!employee.dual_access);
+  assert.equal((await decision('dual','brew','manager')).status,409);
+  assert.equal((await decision('move','brew','kitchenChef')).status,200);
+  employee=(await ok('move','state')).viewer;assert.equal(employee.home_format,'brew');assert.equal(employee.active_format,'brew');assert(!employee.dual_access);
+  assert.equal((await request('move','format/switch',{format:'fest'})).status,403);
+  const results=await Promise.all([decision('contest','fest','courier'),decision('contest','both','barChef')]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  const winner=results[0].status===200?'courier':'barChef',actual=(await ok('contest','state')).viewer;
+  assert.equal(actual.role,winner);assert.equal(Boolean(actual.dual_access),winner==='barChef');
+  await DB.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='legacy'").run();
+  await ok('legacy','staff/contact',{note});assert.equal((await ok('legacy','state')).viewer.staff_approval,'pending');
+  assert.equal((await summary()).pending_applications,1);
+  assert.equal((await request('owner','staff/contact',{note})).status,403);
+});
+
+
+test('initializing a venue directory fills canonical phones without overriding later owner deletions or corrections',async t=>{
+  const {DB,ok,choose}=fixture(t);
+  await choose('owner');await ok('owner','state');
+  await DB.prepare("DELETE FROM settings WHERE id='workspaces-v1'").run();
+  await DB.prepare("UPDATE venues SET phone='' WHERE id='yam'").run();
+  await DB.prepare("UPDATE venues SET phone='+79990000000' WHERE id='kirova'").run();
+  const phone=(state,id)=>state.viewer.locations.find(place=>place.id===id)?.phone;
+  const upgraded=await ok('owner','state');
+  assert.equal(phone(upgraded,'yam'),'+79691111850');
+  assert.equal(phone(upgraded,'kirova'),'+79990000000');
+  await ok('owner','venue',{id:'yam',phone:''});
+  assert.equal(phone(await ok('owner','state'),'yam'),'');
+  await ok('owner','venue',{id:'yam',phone:'+79991111111'});
+  assert.equal(phone(await ok('owner','state'),'yam'),'+79991111111');
+});
+
+test('owner edits private employee details and access atomically, including from Fest; unrelated profiles stay private',async t=>{
+  const {DB,request,ok,choose}=fixture(t);
+  for(const user of ['owner','chief','staff','peer'])await choose(user);
+  await choose('fast','fest');
+  await ok('owner','role',{id:'chief',role:'manager'});
+  const endpoint='account/staff-profile',read=id=>ok('owner',endpoint+'?id='+id);
+  for(const user of ['chief','staff','fast']){
+    assert.equal((await request(user,endpoint+'?id=staff')).status,403);
+    assert.equal((await request(user,endpoint,{id:'staff'})).status,403);
+    assert.equal((await request(user,'account/owner-directory')).status,403);
+  }
+  assert.equal((await request(null,endpoint+'?id=staff')).status,401);
+  const first=(await read('staff')).person;
+  const edit={id:first.id,revision:first.revision,name:'Лена С.',full_name:'Соколова Елена',gender:'female',
+    birth_date:'1992-02-29',workplace:'essentuki',role:'barChef',dual_access:true,owner_note:'Освоила новую кофемашину'};
+  await ok('owner',endpoint,edit);
+  await ok('owner',endpoint,edit);
+  const after=await read('staff');assert(after.roles.some(r=>r.id==='barChef'));
+  for(const [k,v] of Object.entries(edit))if(!['revision','dual_access'].includes(k))assert.equal(after.person[k],v);
+  assert.equal(after.person.dual_access,1);assert.equal(after.person.email,first.email);
+  const state=await ok('peer','state?materials=cards');
+  const person=state.members.find(m=>m.id==='staff');
+  assert.equal(person.name,edit.name);assert.equal(person.role,'barChef');
+  for(const field of ['birth_date','gender','owner_note','workplace','email','full_name'])assert(!Object.hasOwn(person,field));
+  assert(!JSON.stringify(await ok('staff','state')).includes(edit.owner_note));
+  assert(!JSON.stringify(await ok('owner','account/owner-directory')).includes(edit.owner_note));
+  assert.equal((await request('owner',endpoint,{...edit,name:'Старая форма'})).status,409);
+  for(const field of ['email','is_owner','password','approval_status']){
+    assert.equal((await request('owner',endpoint,{...edit,revision:after.person.revision,[field]:'new'})).status,400);
+  }
+  assert.equal((await request('owner',endpoint,{...edit,revision:after.person.revision,birth_date:'2025-02-29'})).status,400);
+  assert.equal((await read('staff')).person.revision,after.person.revision);
+  await ok('staff','profile',{name:'Своё имя'});
+  assert.equal((await request('owner',endpoint,{...edit,revision:after.person.revision,name:'Исправление'})).status,409);
+  await ok('staff','format/switch',{format:'fest'});
+  await ok('owner','format/switch',{format:'fest'});
+  await ok('owner',endpoint,{...edit,revision:(await read('staff')).person.revision,dual_access:false});
+  assert.equal((await ok('staff','state')).viewer.active_format,'brew');
+  const own=(await read('owner')).person;
+  const self={id:own.id,revision:own.revision,full_name:own.full_name,birth_date:own.birth_date,gender:own.gender,name:'Владелец команды',owner_note:'Для себя'};
+  assert.equal(own.can_assign,false);
+  assert.equal((await request('owner',endpoint,{...self,role:'cook'})).status,400);
+  await ok('owner',endpoint,self);assert((await ok('owner','state')).viewer.is_owner);
+  const pending={...registrationDetails('pending@test.cafe'),format:'brew',role:'barista'};
+  await ok('pending','format/choose',pending);
+  const applicant=(await read('pending')).person;
+  assert(!applicant.can_assign);
+  await ok('owner',endpoint,{id:'pending',revision:applicant.revision,name:'Кандидат',full_name:applicant.full_name,birth_date:applicant.birth_date,gender:applicant.gender,owner_note:'Готовит документы'});
+  assert.equal((await ok('pending','state')).viewer.staff_approval,'pending');
+  for(const kind of ['assistant','removed']){
+    await DB.prepare('UPDATE members SET role=? WHERE id=?').bind(kind,'pending').run();
+    assert.equal((await request('owner',endpoint+'?id=pending')).status,404);
+  }
+});
+
+test('owner can change the leadership level of appointed custom roles after creation, initially selectable roles remain staff',async t=>{
+  const {ok,request,choose}=fixture(t);
+  await choose('owner');await choose('a');
+  const role={id:'custom:'+id(),title:'Наставник смены',area:'bar',permissions:[],lead:false,version:0};
+  await ok('owner','role/profile',role);
+  await ok('owner','role',{id:'a',role:role.id});
+  await ok('owner','format/switch',{format:'fest'});
+  const elevated={...role,version:1,lead:true,permissions:['topics.create']};
+  await ok('owner','role/profile',elevated);
+  assert((await ok('a','state')).rooms.some(r=>r.kind==='lead'));
+  const downgrade={...role,version:2,lead:false};
+  assert.equal((await request('owner','role/profile',{...downgrade,permissions:['news.publish']})).status,400);
+  await ok('owner','role/profile',downgrade);
+  assert(!(await ok('a','state')).rooms.some(r=>r.kind==='lead'));
+  assert.equal((await request('a','thread?id=lead%3Abrew%3Anews')).status,404);
+});

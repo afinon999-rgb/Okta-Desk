@@ -1,0 +1,181 @@
+import {cafeDay,validDay} from '../shared.js';
+import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
+import {check,list,pick,str} from './common.js';
+import {uuid} from './media.js';
+
+const approved = "m.home_format IS NOT NULL AND m.role<>'assistant' AND (m.role<>'member' OR m.role_confirmed=1) AND r.approval_status='approved'";
+const approvedPeople = ' FROM members m JOIN staff_registration r ON r.member_id=m.id ';
+const allowedOwner = "EXISTS(SELECT 1 FROM settings WHERE id='owner/'||s.owner_id)";
+const activeMember = 'EXISTS(SELECT 1'+approvedPeople+' WHERE m.id=? AND '+approved+')';
+const currentOwner = "EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?)";
+const memberStatuses = "('pending','accepted')";
+const limit = 50;
+
+export function expenseAccessStatement(db,viewer) {
+  return db.prepare(`SELECT EXISTS(SELECT 1 FROM expense_memberships s WHERE s.member_id=?
+    AND s.status IN ${memberStatuses} AND ${allowedOwner}) AS allowed`).bind(viewer.id);
+}
+
+function checkStaff(v) {
+  check(v.staff_access && v.role !== 'assistant','Расходы доступны одобренным участникам.',403);
+}
+
+function walletId(scope,owner) { return scope + ':' + owner; }
+
+function walletAccess(v,id) {
+  const match = /^(personal|shared):(.{1,240})$/u.exec(typeof id === 'string' ? id : '');
+  check(match,'Счёт не найден.',404);
+  const [,scope,owner] = match;
+  const manager = Boolean(v.is_owner && v.id === owner);
+  const predicate = `${activeMember} AND ${currentOwner} AND
+    (?=1 OR (?='shared' AND EXISTS(SELECT 1 FROM expense_memberships
+     WHERE owner_id=? AND member_id=? AND status='accepted')))`;
+  return {scope,owner,manager,predicate,args:[v.id,owner,Number(manager),scope,owner,v.id]};
+}
+
+export async function expenseIndex(db,v) {
+  checkStaff(v);
+  const records = await list(db.prepare(`SELECT s.id,s.owner_id,m.name owner_name,s.status FROM expense_memberships s
+    JOIN members m ON m.id=s.owner_id WHERE s.member_id=? AND s.status IN ${memberStatuses} AND ${allowedOwner}
+    ORDER BY m.name,s.owner_id`).bind(v.id));
+  const wallets = v.is_owner ? ['personal','shared'].map(scope=>({
+    id:walletId(scope,v.id),scope,owner_id:v.id,owner_name:v.name,can_manage:true
+  })) : [];
+  const invitations = [];
+  for (const row of records) {
+    if (row.status === 'pending') invitations.push({id:row.id,owner_name:row.owner_name});
+    else wallets.push({id:walletId('shared',row.owner_id),scope:'shared',owner_id:row.owner_id,owner_name:row.owner_name,can_manage:false});
+  }
+  return {wallets,invitations};
+}
+
+export async function expensePeople(db,v,query) {
+  checkStaff(v);
+  check(v.is_owner,'Приглашения отправляет владелец счёта.',403);
+  const name = str(query,80);
+  check(name.length >= 2,'Введите хотя бы две буквы.');
+  const lower = name.toLowerCase();
+  const title = lower.replace(/(^|[\s-])(\p{L})/gu,(_,space,letter)=>space+letter.toUpperCase());
+  const items = await list(db.prepare(`SELECT m.id,m.name ${approvedPeople}
+    WHERE ${approved} AND m.id<>? AND NOT EXISTS(SELECT 1 FROM expense_memberships s
+    WHERE s.owner_id=? AND s.member_id=m.id AND s.status IN ${memberStatuses}) AND
+    (instr(m.name,?) OR instr(m.name,?) OR instr(m.name,?) OR lower(r.email)=?)
+    ORDER BY m.name,m.id LIMIT 25`).bind(v.id,v.id,lower,title,name.toUpperCase(),lower));
+  return {items};
+}
+
+function monthBounds(month) {
+  check(typeof month==='string' && validDay(month+'-01'),'Выберите месяц.');
+  const next = new Date(month+'-01T12:00:00Z');
+  next.setUTCMonth(next.getUTCMonth()+1);
+  return [month+'-01',next.toISOString().slice(0,10)];
+}
+
+function previousMonth(month) {
+  const date = new Date(month+'-01T12:00:00Z');
+  date.setUTCMonth(date.getUTCMonth()-1);
+  return date.toISOString().slice(0,7);
+}
+
+function totals(rows) {
+  const total_kopecks = rows.reduce((sum,row)=>sum+row.amount_kopecks,0);
+  check(Number.isSafeInteger(total_kopecks),'Сумма превышает допустимый диапазон.',422);
+  return {total_kopecks,categories:rows};
+}
+
+export async function expenseLedger(db,v,params,now=Date.now()) {
+  checkStaff(v);
+  const current = cafeDay(now).slice(0,7), month = params.get('month') ?? current;
+  const bounds = monthBounds(month);
+  const before = Number(params.get('before') ?? Number.MAX_SAFE_INTEGER);
+  check(Number.isSafeInteger(before) && before>0,'Проверьте страницу.');
+  const wallet = walletAccess(v,params.get('wallet'));
+  const closedMonth = month < current ? month : previousMonth(current);
+  // An ACL change and all ledger reads are ordered by the same DB snapshot.
+  const queries = [
+    db.prepare('SELECT ('+wallet.predicate+') allowed').bind(...wallet.args),
+    db.prepare(`SELECT e.seq,e.id,e.day,e.description,e.amount_kopecks,e.category,
+      COALESCE(m.name,'Удалённый участник') author_name FROM expense_entries e LEFT JOIN members m ON m.id=e.author
+      WHERE e.owner_id=? AND e.scope=? AND e.day>=? AND e.day<? AND e.seq<? AND ${wallet.predicate}
+      ORDER BY e.seq DESC LIMIT ?`).bind(wallet.owner,wallet.scope,...bounds,before,...wallet.args,limit+1)
+  ];
+  // The transactional snapshot serves only authorized results. Gate aggregate scans in SQL as well.
+  const aggregate = (days) => db.prepare(`SELECT category,SUM(amount_kopecks) amount_kopecks FROM expense_entries
+    WHERE owner_id=? AND scope=? AND day>=? AND day<? AND ${wallet.predicate}
+    GROUP BY category ORDER BY amount_kopecks DESC,category`).bind(wallet.owner,wallet.scope,...days,...wallet.args);
+  queries.push(aggregate(bounds));
+  const withMembers = wallet.manager && wallet.scope==='shared';
+  if (withMembers) queries.push(db.prepare(`SELECT s.id,s.member_id,m.name,s.status FROM expense_memberships s
+    JOIN members m ON m.id=s.member_id WHERE s.owner_id=? AND s.status IN ${memberStatuses}
+    ORDER BY m.name,s.member_id`).bind(wallet.owner));
+  const close = !params.has('before');
+  if (close && closedMonth!==month) queries.push(aggregate(monthBounds(closedMonth)));
+  const result = await db.batch(queries);
+  check(result[0].results[0].allowed,'Счёт не найден.',404);
+  const page = result[1].results, items = page.slice(0,limit);
+  const summary = totals(result[2].results);
+  return {items,...summary,members:withMembers?result[3].results:[],next_before:page.length>limit?items.at(-1).seq:null,
+    ...(close ? {closed_month:{month:closedMonth,...(closedMonth===month?summary:totals(result.at(-1).results))}} : {})};
+}
+
+async function addExpense(db,v,b) {
+  const wallet = walletAccess(v,b.wallet), id = uuid(b.id);
+  const fields = b.text===undefined ? b : parseExpenseMessage(b.text);
+  check(fields,'Укажите одну сумму в рублях и описание. Например, «Аптека 850 ₽».');
+  if (b.text!==undefined) check(b.description===undefined && b.amount_kopecks===undefined,'Передайте либо строку расхода, либо заполненную форму.');
+  const description = str(fields.description,240), amount = fields.amount_kopecks;
+  check(Number.isSafeInteger(amount) && amount>0 && amount<=maxExpenseKopecks,'Введите положительную сумму с точностью до копейки.');
+  const category = b.category===undefined || b.category==='auto' ? suggestExpenseCategory(description) : pick(b.category,expenseCategories);
+  const day = b.day ?? cafeDay();
+  check(validDay(day),'Проверьте дату расхода.');
+  const [access,,saved] = await db.batch([
+    db.prepare('SELECT ('+wallet.predicate+') allowed').bind(...wallet.args),
+    db.prepare(`INSERT INTO expense_entries(id,owner_id,scope,author,amount_kopecks,description,category,day)
+      SELECT ?,?,?,?,?,?,?,? WHERE ${wallet.predicate} ON CONFLICT(id) DO NOTHING`)
+      .bind(id,wallet.owner,wallet.scope,v.id,amount,description,category,day,...wallet.args),
+    db.prepare(`SELECT day,amount_kopecks,description,category FROM expense_entries WHERE id=? AND author=? AND owner_id=? AND scope=?`)
+      .bind(id,v.id,wallet.owner,wallet.scope)
+  ]);
+  check(access.results[0].allowed,'Счёт не найден.',404);
+  const row=saved.results[0];
+  check(row && row.day===day && row.amount_kopecks===amount && row.description===description && row.category===category,
+    'Этот расход уже записан с другими данными. Обновите список.',409);
+}
+
+async function invite(db,v,b) {
+  check(v.is_owner,'Приглашения отправляет владелец счёта.',403);
+  const member = str(b.member_id,240), id = uuid(b.id);
+  check(member!==v.id,'Вы уже владелец этого счёта.');
+  const [eligible,,saved] = await db.batch([
+    db.prepare('SELECT ('+activeMember+') ok').bind(member),
+    db.prepare(`INSERT OR IGNORE INTO expense_memberships(id,owner_id,member_id,status)
+      SELECT ?,?,?,'pending' WHERE ${currentOwner} AND ${activeMember} AND ${activeMember}`).bind(id,v.id,member,v.id,v.id,member),
+    db.prepare('SELECT status FROM expense_memberships WHERE owner_id=? AND member_id=? AND id=?').bind(v.id,member,id)
+  ]);
+  check(eligible.results[0].ok,'Сотрудник недоступен.',404);
+  check(['pending','accepted'].includes(saved.results[0]?.status),'Приглашение или доступ уже изменились. Обновите список.',409);
+}
+
+async function decide(db,v,b) {
+  const id = uuid(b.id), revoke = b.action==='revoke';
+  if (revoke) check(v.is_owner,'Отозвать приглашение может владелец счёта.',403);
+  const status = {accept:'accepted',decline:'declined',revoke:'revoked'}[b.action];
+  const filter = revoke ? 'owner_id=? AND '+currentOwner : 'member_id=? AND EXISTS(SELECT 1 FROM settings WHERE id=\'owner/\'||expense_memberships.owner_id)';
+  const args = revoke ? [v.id,v.id] : [v.id];
+  const [,saved] = await db.batch([
+    db.prepare(`UPDATE expense_memberships SET status=? WHERE id=? AND ${filter} AND ${activeMember}
+      AND status IN ${revoke?memberStatuses:"('pending')"}`).bind(status,id,...args,v.id),
+    db.prepare('SELECT status FROM expense_memberships WHERE id=? AND '+filter).bind(id,...args)
+  ]);
+  check(saved.results.length,'Приглашение не найдено.',404);
+  check(saved.results[0].status===status,'Приглашение уже изменено. Обновите список.',409);
+}
+
+export async function writeExpense(db,v,b) {
+  checkStaff(v);
+  if (b.action==='add') await addExpense(db,v,b);
+  else if (b.action==='invite') await invite(db,v,b);
+  else if (['accept','decline','revoke'].includes(b.action)) await decide(db,v,b);
+  else check(false,'Неизвестное действие.');
+  return {ok:true};
+}

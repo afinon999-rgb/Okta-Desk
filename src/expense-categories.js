@@ -1,0 +1,50 @@
+export const expenseCategories = Object.freeze({
+  pharmacy: 'Аптека', cafe: 'Кафе', groceries: 'Продукты', shops: 'Магазины',
+  car: 'Автомобиль', transport: 'Транспорт', home: 'Дом', leisure: 'Досуг', other: 'Другое'
+});
+
+export const maxExpenseKopecks = 99999999999;
+const descriptions = [
+  ['pharmacy', /(?:^| )(?:аптек|фарма|лекарств|таблетк|витамин|здравсити)/u],
+  ['cafe', /(?:^| )(?:кафе|кофе|латте|капучино|ресторан|бар(?: |$)|обед|завтрак|ужин|пицц|суши|шаурм|бургер)/u],
+  ['transport', /(?:^| )(?:такси|метро|проезд|автобус|маршрутк|трамва|электричк|транспорт|билет на поезд)/u],
+  ['car', /(?:^| )(?:авто|машин|бензин|дизел|азс|заправк|парковк|шиномонтаж|шин[аыу]|лукойл|роснефть|газпромнефть|осаго|каско)/u],
+  ['groceries', /(?:^| )(?:продукт|еда(?: |$)|еду(?: |$)|супермаркет|гипермаркет|пятерочк|перекресток|магнит|ашан|вкусвилл|лента(?: |$)|хлеб|молок|фрукт|овощ|мясо|яйц|круп)/u],
+  ['home', /(?:^| )(?:квартплат|коммунал|жкх|аренд|электричеств|интернет|мебел|ремонт квартир)/u],
+  ['leisure', /(?:^| )(?:кино|театр|концерт|развлеч|отдых|спортзал|боулинг|музей)/u],
+  ['shops', /(?:^| )(?:магазин|покупк|маркетплейс|одежд|обув|озон|ozon|wildberries|вайлдберриз|вб(?: |$))/u]
+];
+
+export function suggestExpenseCategory(description) {
+  const normalized = String(description ?? '').toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}0-9]+/gu, ' ');
+  return descriptions.find(([,pattern]) => pattern.test(normalized))?.[0] || 'other';
+}
+
+// Look for one price, or one explicitly labelled rouble amount in a description that contains quantities.
+export function parseExpenseMessage(text) {
+  if (typeof text !== 'string' || text.length > 280) return null;
+  const line = text.replace(/[\s\u202f]+/gu, ' ').trim();
+  if (/[$€£¥₸]|(?:^|[^\p{L}])(?:usd|eur|доллар\p{L}*|евро|коп(?:\.|ейк\p{L}*|еек)?)(?!\p{L})/iu.test(line)) return null;
+  const prices = [];
+  const pattern = /((?:\d{1,3}(?: \d{3})+|\d+)(?:[,.]\d{1,2})?)(?: *(₽|руб(?:\.|л(?:ь|я|ей))?|р\.?)(?!\p{L}))?/giu;
+  for (const price of line.matchAll(pattern)) {
+    const before = line.slice(0,price.index), after = line.slice(price.index+price[0].length);
+    if (/[\p{L}\d]$|\d[.,]$/u.test(before) || /^[\p{L}\d]|^[.,]\d/u.test(after)) continue;
+    if (/^ *(?:тыс|млн|млрд|тысяч|миллион)/iu.test(after)) return null;
+    if (!price[2] && (/^ *(?:%|(?:шт(?:ук\p{L}*)?|кг|килограмм\p{L}*|литр\p{L}*|л|грамм\p{L}*)(?!\p{L}))/iu.test(after) || /[№#] *$/u.test(before))) continue;
+    // The pharmacy chain includes a decimal number in its official name.
+    if (!price[2] && price[1]==='36,6' && /аптек[аи] *$/iu.test(before) && /\d/u.test(after)) continue;
+    prices.push(price);
+  }
+  const chosen = prices.length===1 ? prices[0] : null;
+  if (!chosen) return null;
+  const prefix = line.slice(0,chosen.index);
+  if (/[-−] *$/u.test(prefix) && !/\S +- $/u.test(prefix)) return null;
+  const [whole, cents = ''] = chosen[1].replaceAll(' ','').split(/[,.]/);
+  const amount_kopecks = Number(whole) * 100 + Number(cents.padEnd(2,'0'));
+  if (!Number.isSafeInteger(amount_kopecks) || amount_kopecks <= 0 || amount_kopecks > maxExpenseKopecks) return null;
+  const description = (line.slice(0,chosen.index) + ' ' + line.slice(chosen.index + chosen[0].length))
+    .trim().replace(/^[—–:,-]+\s*|\s*[—–:,-]+$/gu,'').replace(/\s+/gu,' ').trim();
+  if (!/[\p{L}]/u.test(description) || description.length > 240) return null;
+  return {description,amount_kopecks,category:suggestExpenseCategory(description)};
+}

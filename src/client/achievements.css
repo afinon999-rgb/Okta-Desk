@@ -1,0 +1,54 @@
+.achievements {max-width:960px}
+.achievement-picker {max-width:420px;margin:0 0 16px}
+.achievement-picker .field {margin:0}
+.achievement-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start;gap:14px}
+.achievement-panel {padding:0 clamp(14px,2.5vw,24px) 16px}
+.achievement-panel header,.achievement-panel header>div {display:flex;align-items:center;gap:9px}
+.achievement-panel header {min-height:62px;justify-content:space-between;flex-wrap:wrap;border-bottom:1px solid var(--line-light);gap:2px 8px}
+.achievement-panel header svg,.award-emblem,.tenure-list svg {color:var(--brand);flex:none}
+.achievement-panel h2,.achievement-panel h3 {margin:0;line-height:1.3}
+.achievement-panel h2 {font-size:1.12rem;letter-spacing:-.025em}
+.achievement-panel h3 {font-size:1rem}
+.achievement-panel header .text-button {min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.achievement-empty,.achievement-since,.achievement-recipient {margin:14px 0 0;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.achievement-recipient {margin:0;color:var(--ink);font-weight:600}
+.achievement-panel ul {list-style:none;margin:0;padding:0}
+.merit-list li {display:flex;align-items:flex-start;gap:12px;padding:17px 0;border-bottom:1px solid var(--line-light)}
+.merit-list li:last-child,.tenure-list li:last-child {padding-bottom:0;border:0}
+.award-emblem {display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:50%;background:var(--sand)}
+.merit-list p {margin:4px 0 5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.merit-list small,.tenure-list time,.tenure-next time {color:var(--muted);font-size:.84rem}
+.tenure-list li {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 8px;padding:12px 0;border-bottom:1px solid var(--line-light)}
+.tenure-list strong {font-size:.93rem}
+.tenure-next {display:grid;gap:2px;margin-top:14px;padding:10px 13px;background:var(--surface);border-radius:10px}
+.tenure-next span {font-size:.82rem;color:var(--muted)}
+.achievement-notice {display:flex;gap:8px;align-items:center;color:var(--brand);margin:0 0 12px}
+@media(max-width:420px){
+  .achievement-panel header {min-height:54px}
+  .tenure-list li {grid-template-columns:auto 1fr}
+  .tenure-list time {grid-column:2}
+}
+.achievement-work {padding:clamp(15px,2.5vw,24px);margin:0 0 14px}
+.achievement-work h2 {margin:0;font-size:1.13rem;line-height:1.3}
+.work-intro,.work-track>p {color:var(--muted);font-size:.88rem;line-height:1.5}
+.work-intro {margin:6px 0 16px;max-width:68ch}
+.work-tracks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));align-items:start;gap:9px}
+.work-track {min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.work-track summary {display:grid;gap:7px;cursor:pointer;padding:13px 14px;list-style:none;border-radius:inherit}
+.work-track summary::-webkit-details-marker {display:none}
+.work-heading {display:flex;align-items:center;gap:8px;color:var(--brand)}
+.work-heading>strong {color:var(--ink);font-size:.96rem;line-height:1.3}
+.work-chevron {margin-left:auto;flex:none}
+.work-track[open] .work-chevron {transform:rotate(180deg)}
+.work-status,.work-total,.work-track li small {font-size:.82rem;color:var(--muted)}
+.work-track progress {width:100%;height:6px;border:0;appearance:none;background:var(--surface);color:var(--brand);border-radius:5px;overflow:hidden}
+.work-track progress::-webkit-progress-bar {background:var(--surface);border-radius:5px}
+.work-track progress::-webkit-progress-value {background:var(--brand);border-radius:5px}
+.work-track progress::-moz-progress-bar {background:var(--brand);border-radius:5px}
+.work-total {font-variant-numeric:tabular-nums}
+.work-track>p {border-top:1px solid var(--line-light);padding:10px 14px 0;margin:0}
+.work-track ol {list-style:none;display:grid;gap:7px;padding:11px 14px 14px;margin:0}
+.work-track li {display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:5px;font-size:.82rem}
+.work-track li>span {display:grid;place-items:center;color:var(--brand)}
+.work-track li strong {font-weight:550;line-height:1.3}
+.achievement-grid + .achievement-work {margin-top:14px}

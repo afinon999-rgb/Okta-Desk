@@ -1,0 +1,93 @@
+import {pdfFile} from './media-samples.mjs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {database} from '../scripts/local-db.mjs';
+import {localBucket} from '../scripts/local-bucket.mjs';
+import {handleApi} from '../src/server/api.js';
+import {registrationDetails,approveFixture} from './registration-fixture.mjs';
+
+test('file sends are atomic and retryable; downloads follow current thread membership, region and approval',async t=>{
+  const folder=await mkdtemp(path.join(tmpdir(),'desk-chat-'));
+  const db=database(),env={DB:db,BUCKET:localBucket(folder),TEAM_OWNER_EMAIL:'owner@desk.test'};
+  t.after(async()=>{db.close();await rm(folder,{recursive:true,force:true});});
+  function request(user,route,body,method,extra={}){
+    const headers=new Headers(extra);
+    if(user){headers.set('oai-authenticated-user-id',user);headers.set('oai-authenticated-user-email',user+'@desk.test');}
+    if(body&&!(body instanceof FormData)){headers.set('Content-Type','application/json');body=JSON.stringify(body);}
+    return handleApi(new Request('https://desk.test/api/'+route,{headers,method:method||(body?'POST':'GET'),body}),env);
+  }
+  async function json(...args){
+    const r=await request(...args);
+    assert.equal(r.status,200,await r.clone().text());return r.json();
+  }
+  async function register(user){
+    await json(user,'format/choose',{...registrationDetails(user+'@desk.test'),format:'brew',role:'barista'});
+    if(user!=='applicant')await approveFixture(db,user);
+  }
+  for(const user of ['owner','alice','ben','chef','applicant'])await register(user);
+  await json('owner','state');
+  await json('owner','role',{id:'chef',role:'barChef'});
+  const payload={token:crypto.randomUUID(),body:'',mentions:[]};
+  const contents=pdfFile().toString();
+  function send(who,topic,msg=payload,bytes=contents,name='Смена.pdf',region='kmv',extra={}){
+    const form=new FormData();
+    form.append('file',new Blob([bytes]),name);form.append('message',JSON.stringify(msg));
+    return request(who,'chat-file-message?'+new URLSearchParams({topic,region}),form,'POST',extra);
+  }
+  const post=async(...args)=>{const r=await send(...args);assert.equal(r.status,200,await r.clone().text());return r.json();};
+  const uploads=await Promise.all([post('alice','bar'),post('alice','bar')]);
+  const seq=uploads[0].seq;assert.equal(uploads[1].seq,seq);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,1);
+  const table=await db.prepare('SELECT * FROM chat_files').all();
+  assert.equal(table.results.length,1);assert(table.results[0].object_key.startsWith('chat/'));
+  assert.equal((await post('alice','bar')).seq,seq);
+  assert.equal((await send('alice','bar',payload,pdfFile('Different').toString())).status,409);
+  assert.equal((await json('ben','thread?id=bar')).messages.find(m=>m.seq===seq).file_name,'Смена.pdf');
+  const url='chat-file?message='+seq;
+  const download=await request('ben',url);assert.equal(download.status,200);
+  assert.equal(await download.text(),contents);assert.match(download.headers.get('Content-Disposition'),/^attachment;/);
+  assert.equal(download.headers.get('X-Content-Type-Options'),'nosniff');
+  assert.equal((await request('ben',url+'&region=domodedovo')).status,404);
+  assert.equal((await request('applicant',url)).status,403);assert.equal((await send('applicant','bar')).status,403);
+  assert.equal((await request(null,url)).status,401);assert.equal((await request('ben',url,null,'HEAD')).status,200);
+  assert.equal((await send('alice','announcements')).status,403);
+  assert.equal((await send('owner','announcements',payload)).status,403);
+  assert.equal((await send('alice','lead:brew:news',payload)).status,404);
+  const broadcastMessage={token:crypto.randomUUID(),body:'Новая карта'};
+  const published=await post('chef','lead:brew:news',broadcastMessage);
+  assert.equal((await post('chef','lead:brew:news',broadcastMessage)).seq,published.seq);
+  assert.equal((await json('ben','news')).items[0].file_name,'Смена.pdf');
+  const canonical=(await json('ben','thread?id=announcements&region=domodedovo')).messages[0];
+  assert.equal(canonical.seq,published.seq);assert.equal(canonical.file_name,'Смена.pdf');
+  assert.equal((await request('ben','chat-file?message='+published.seq+'&region=domodedovo')).status,200);
+  assert.equal((await request('applicant','chat-file?message='+published.seq)).status,403);
+  // Same-length replacement is a valid static PDF, but no longer belongs to the original message.
+  await env.BUCKET.put(table.results[0].object_key,pdfFile('Coffee recipo'));
+  assert.equal((await request('ben',url)).status,415);
+  assert.equal((await request('ben',url,null,'HEAD')).status,415);
+  await env.BUCKET.put(table.results[0].object_key,Buffer.from(contents));
+
+  assert.equal((await send('alice','bar',payload,'MZ','Смена.pdf')).status,415);
+  assert.equal((await send('alice','bar',payload,contents,'Смена.exe')).status,415);
+  assert.equal((await send('alice','bar',payload,contents,'Смена.pdf','kmv',{'Content-Length':'30'})).status,413);
+  assert.equal((await send('alice','bar',payload,contents,'Смена.pdf','kmv',{Origin:'https://other.test'})).status,403);
+  const direct=await json('alice','direct',{person_id:'ben'});
+  const dm=await post('alice',direct.id,{...payload,token:crypto.randomUUID()});
+  assert.equal((await request('ben','chat-file?message='+dm.seq+'&region=domodedovo')).status,200);
+  assert.equal((await request('owner','chat-file?message='+dm.seq)).status,404);
+  assert.equal((await send('chef',direct.id)).status,404);
+  const leadership=await json('chef','topic',{id:crypto.randomUUID(),kind:'lead',title:'Сверка поставок',area:'bar'});
+  assert.equal((await send('alice',leadership.id)).status,404);
+  const lead=await post('chef',leadership.id,{...payload,token:crypto.randomUUID()});
+  assert.equal((await request('owner','chat-file?message='+lead.seq)).status,200);
+  assert.equal((await request('ben','chat-file?message='+lead.seq)).status,404);
+  await json('owner','role',{id:'chef',role:'barista'});
+  assert.equal((await request('chef','chat-file?message='+lead.seq)).status,404);
+  const plain={...payload,token:crypto.randomUUID(),body:'Документ'};
+  await json('alice','message',{...plain,topic_id:'bar'});
+  assert.equal((await send('alice','bar',plain)).status,409);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,4); // public, broadcast, direct and leadership
+});

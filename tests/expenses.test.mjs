@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {database} from '../scripts/local-db.mjs';
+import {handleApi} from '../src/server/api.js';
+import {expenseLedger} from '../src/server/expenses.js';
+import {parseExpenseMessage,suggestExpenseCategory} from '../src/expense-categories.js';
+import {approveFixture,registrationDetails} from './registration-fixture.mjs';
+
+const id=()=>crypto.randomUUID();
+async function fixture(t) {
+  const db=database(),env={DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'};
+  t.after(()=>db.close());
+  async function request(user,route,body) {
+    const headers={};
+    if(user) {headers['oai-authenticated-user-id']=user;headers['oai-authenticated-user-email']=user+'@desk.test';}
+    if(body!==undefined)headers['Content-Type']='application/json';
+    return handleApi(new Request('https://desk.test/api/'+route,{headers,method:body===undefined?'GET':'POST',body:JSON.stringify(body)}),env);
+  }
+  async function ok(...args){const res=await request(...args);assert.equal(res.status,200,await res.clone().text());return res.json();}
+  for(const [user,format] of [['owner','brew'],['peer','fest'],['outsider','brew'],['pending','brew']]){
+    await ok(user,'format/choose',{...registrationDetails(user+'@desk.test',format),format,role:'other'});
+    if(user!=='pending')await approveFixture(db,user);
+    await db.prepare('UPDATE members SET name=? WHERE id=?').bind(user==='peer'?'Ирина Петрова':user,user).run();
+  }
+  return {db,request,ok};
+}
+
+test('Russian expense messages use integer kopecks and reject ambiguous input',()=>{
+  for(const [text,amount,category] of [
+    ['АЗС — 2500 руб.',250000,'car'],['1\u202f250,50 ₽ продукты',125050,'groceries'],
+    ['Аптека 850',85000,'pharmacy'],['кофе - 85,3',8530,'cafe'],['автобус 50р',5000,'transport'],
+    ['Озон 1555 рублей',155500,'shops'],['Аптека 36,6 — 500 ₽',50000,'pharmacy'],
+    ['2 кг яблок за 80 рублей',8000,'other'],['500 ремонт квартиры',50000,'home']
+  ]){const entry=parseExpenseMessage(text);assert.ok(entry,text);assert.equal(entry.amount_kopecks,amount);assert.equal(entry.category,category);}
+  for(const text of ['кофе','150','еда 0','кофе -80','- 80 кофе','аптека 400 и кофе 125','аптека 400₽ и кофе 125₽',
+    'аптека 500 и кафе 125 ₽','аптека 10 руб. 50 коп.','2 шт хлеба',
+    'пицца 100 EUR','бар 120.999','дом 2.5 млн','магазин 1000000000'])assert.equal(parseExpenseMessage(text),null,text);
+  assert.equal(suggestExpenseCategory('Фестиваль'),'other');
+});
+
+test('personal and joint chat ledgers require consent and protect every page and total',async t=>{
+  const {ok,request,db}=await fixture(t);
+  const wallets=(await ok('owner','expenses')).wallets, personal=wallets.find(w=>w.scope==='personal').id, shared=wallets.find(w=>w.scope==='shared').id;
+  const month='2026-11',ledger=wallet=>'expenses/ledger?month='+month+'&wallet='+encodeURIComponent(wallet);
+  const note=(wallet,text,day='2026-11-15')=>({action:'add',wallet,id:id(),text,day});
+  assert.deepEqual((await ok('outsider','expenses')).wallets,[]);
+  assert.equal((await request(null,'expenses')).status,401);
+  assert.equal((await request('pending','expenses')).status,403);
+  assert.equal((await ok('outsider','state')).viewer.expense_access,false);
+  await ok('owner','expenses',note(personal,'лекарства 125 ₽'));
+  await ok('owner','expenses',note(shared,'кофе 100,50 ₽'));
+  await ok('owner','expenses',note(shared,'АЗС 999','2026-12-01'));
+  const invite={action:'invite',id:id(),member_id:'peer'};
+  assert.equal((await request('owner','expenses',{...invite,member_id:'pending'})).status,404);
+  assert.equal((await request('outsider','expenses',invite)).status,403);
+  const search=await ok('owner','expenses/people?q='+encodeURIComponent('ирина'));
+  assert.deepEqual(search.items,[{id:'peer',name:'Ирина Петрова'}]);
+  assert.equal((await request('peer','expenses/people?q=ow')).status,403);
+  await Promise.all([ok('owner','expenses',invite),ok('owner','expenses',invite)]);
+  assert.equal((await ok('peer','state')).viewer.expense_access,true);
+  const inbox=await ok('peer','expenses');assert.equal(inbox.wallets.length,0); assert.equal(inbox.invitations[0].id,invite.id);
+  assert.equal((await request('peer',ledger(shared))).status,404);assert.equal((await request('peer','expenses',note(shared,'кафе 80'))).status,404);
+  assert.equal((await request('outsider','expenses',{action:'accept',id:invite.id})).status,404);
+  await ok('peer','expenses',{action:'accept',id:invite.id});
+  const joint=(await ok('peer','expenses')).wallets;
+  assert.equal(joint.length,1);assert.equal(joint[0].id,shared);assert.equal(joint[0].can_manage,false);
+  const mine=note(shared,'Продукты 0,10');const changed={...mine,category:'home'};
+  await Promise.all([ok('peer','expenses',mine),ok('peer','expenses',mine)]);
+  assert.equal((await request('peer','expenses',changed)).status,409);
+  await ok('owner','expenses',{...note(shared,'магазин 10,02'),category:'car'});
+  const summary=await ok('peer',ledger(shared));assert.equal(summary.total_kopecks,11062);
+  assert.deepEqual(summary.categories,[{category:'cafe',amount_kopecks:10050},{category:'car',amount_kopecks:1002},{category:'groceries',amount_kopecks:10}]);
+  assert.equal(summary.items.length,3);assert.equal(summary.items.find(r=>r.id===mine.id).author_name,'Ирина Петрова');
+  assert.deepEqual(summary.members,[]);assert.deepEqual((await ok('owner',ledger(shared))).members.map(m=>m.status),['accepted']);
+  assert.equal((await ok('owner',ledger(personal))).total_kopecks,12500);
+  assert.equal((await request('peer',ledger(personal))).status,404);
+  assert.equal((await request('peer','expenses',note(personal,'Аптека 80'))).status,404);
+  assert.equal((await request('outsider',ledger(shared)+'&before=99')).status,404);
+  const closed=await expenseLedger(db,{id:'peer',staff_access:true,role:'other'},new URLSearchParams({wallet:shared,month:'2026-12'}),Date.parse('2026-11-30T21:00:00Z'));
+  assert.equal(closed.closed_month.month,'2026-11');assert.equal(closed.closed_month.total_kopecks,11062);
+  const past=await expenseLedger(db,{id:'owner',is_owner:true,staff_access:true,role:'manager'},new URLSearchParams({wallet:shared,month}),Date.parse('2027-01-01T15:00:00Z'));
+  assert.equal(past.closed_month.month,month);assert.equal(past.closed_month.total_kopecks,11062);
+  const revoke={action:'revoke',id:invite.id};
+  await ok('owner','expenses',revoke);await ok('owner','expenses',revoke);
+  assert.equal((await request('peer','expenses',mine)).status,404);
+  assert.equal((await request('peer',ledger(shared))).status,404);
+  assert.equal((await ok('peer','state')).viewer.expense_access,false);
+  assert.equal((await request('peer','expenses',{action:'accept',id:invite.id})).status,409);
+  assert.equal((await request('owner','expenses',invite)).status,409);
+  const again={...invite,id:id()};await ok('owner','expenses',again);
+  await ok('peer','expenses',{action:'decline',id:again.id});
+  assert.equal((await request('owner','expenses',invite)).status,409);
+  assert.deepEqual((await ok('peer','expenses')),{wallets:[],invitations:[]});
+});
+
+test('closed reports, pagination and retry isolation survive consent changes and account deletion',async t=>{
+  const {ok,request,db}=await fixture(t);
+  const wallet=(await ok('owner','expenses')).wallets.find(w=>w.scope==='shared').id;
+  const where='expenses/ledger?wallet='+encodeURIComponent(wallet)+'&month=2026-11';
+  const invite={action:'invite',id:id(),member_id:'peer'};
+  await ok('owner','expenses',invite);
+  const accept={action:'accept',id:invite.id};
+  await ok('peer','expenses',accept);
+  for(let i=0;i<55;i++)await ok('peer','expenses',{action:'add',id:id(),wallet,day:'2026-11-03',description:'Маркет',amount_kopecks:1,category:'shops'});
+  const first=await ok('owner',where),second=await ok('peer',where+'&before='+first.next_before);
+  assert.equal(first.items.length,50);assert.equal(second.items.length,5);assert.equal(second.next_before,null);
+  assert.equal(new Set([...first.items,...second.items].map(item=>item.id)).size,55);
+  assert.equal(first.total_kopecks,55);assert.equal(second.total_kopecks,55);
+  assert.equal((await request('owner',where+'&before=bad')).status,400);
+  assert.equal((await request('peer','expenses',{action:'add',id:id(),wallet,day:'2026-02-30',text:'Покупка 150 ₽'})).status,400);
+  assert.equal((await request('owner','expenses',{action:'add',id:id(),wallet,amount_kopecks:1.5,description:'Молоко'})).status,400);
+  assert.equal((await request('peer','expenses',{action:'add',id:id(),wallet,text:'кофе 100 и пирог 90'})).status,400);
+  assert.equal((await request('peer','expenses',{action:'add',id:id(),wallet,text:'кофе 100',category:'new'})).status,400);
+  assert.equal((await request('owner','expenses',{action:'add',id:id(),wallet,text:'чай 75',amount_kopecks:1})).status,400);
+  await db.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='peer'").run();
+  assert.equal((await request('peer',where)).status,403);assert.equal((await request('peer','expenses',{action:'add',id:id(),wallet,text:'чай 2'})).status,403);
+  assert.equal((await ok('peer','state')).viewer.expense_access,false);
+  await db.prepare("DELETE FROM members WHERE id='peer'").run();
+  const retained=await ok('owner',where);assert.equal(retained.total_kopecks,55);assert.deepEqual(retained.members,[]);
+  assert.ok(retained.items.every(row=>row.author_name==='Удалённый участник'));
+});

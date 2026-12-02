@@ -1,0 +1,16 @@
+[Unit]
+Description=Restart Okta-Desk after switching a verified web release
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl reset-failed okta-desk.service
+ExecStart=/usr/bin/systemctl restart okta-desk.service
+ExecStart=/usr/bin/echo OKTA_DESK_RESTARTED
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+TimeoutStartSec=80s

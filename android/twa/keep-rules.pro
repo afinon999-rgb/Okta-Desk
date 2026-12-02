@@ -1,0 +1,5 @@
+-keep class ru.oktabrew.desk.** { *; }
+-keep class com.google.androidbrowserhelper.trusted.DelegationService { public <init>(); }
+-keep class com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity { public <init>(); }
+-keep class com.google.androidbrowserhelper.trusted.FocusActivity { public <init>(); }
+-dontobfuscate

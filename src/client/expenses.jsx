@@ -1,0 +1,313 @@
+import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {ArrowLeft,ArrowRight,CarFront,Check,Coffee,House,LockKeyhole,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,UserPlus,Users,Wallet,X} from 'lucide-react';
+import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
+import {cafeDay,titleDay} from '../shared.js';
+import {api,Dialog,Empty,Field,FormError,IconButton,SaveButton,Select,useSubmit} from './ui.jsx';
+import {DateInput} from './date-input.jsx';
+
+const categoryIcons={pharmacy:Pill,cafe:Coffee,groceries:ShoppingBasket,shops:ShoppingBag,car:CarFront,transport:TramFront,home:House,leisure:Ticket};
+const wholeRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0});
+const fractionalRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'});
+const monthName=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
+const shortDay={day:'numeric',month:'short'};
+const money=kopecks=>(kopecks%100?fractionalRubles:wholeRubles).format(kopecks/100);
+const walletTitle=wallet=>wallet.scope==='personal'?'Личные расходы':wallet.can_manage?'Общие расходы':'Общие расходы · '+wallet.owner_name;
+
+function shiftMonth(month,delta){
+  const [year,number]=month.split('-').map(Number);
+  return new Date(Date.UTC(year,number-1+delta,1)).toISOString().slice(0,7);
+}
+function parseAmount(value){
+  const match=/^(\d+|\d{1,3}(?: \d{3})+)(?:[,.](\d{1,2}))?$/.exec(value.trim().replace(/[\u00a0\u202f]/g,' '));
+  if(!match)return 0;
+  return Number(match[1].replaceAll(' ',''))*100+Number((match[2]||'').padEnd(2,'0'));
+}
+function CategoryIcon({category}){
+  const Icon=categoryIcons[category]||Wallet;
+  return <span className={'expense-icon expense-'+category}><Icon size={18} strokeWidth={1.8} aria-hidden="true"/></span>;
+}
+
+function MonthControl({month,setMonth}){
+  const label=monthName.format(new Date(month+'-01T12:00:00Z')).replace(/\s*г\.$/,'');
+  return <div className="expense-month" role="group" aria-label="Месяц расходов">
+    <IconButton icon={ArrowLeft} label="Предыдущий месяц" disabled={month<='2000-01'} onClick={()=>setMonth(shiftMonth(month,-1))}/>
+    <span>{label}</span>
+    <IconButton icon={ArrowRight} label="Следующий месяц" disabled={month>='2099-12'} onClick={()=>setMonth(shiftMonth(month,1))}/>
+  </div>;
+}
+
+function ExpenseEditor({wallet,month,draft,close,saved}){
+  const today=cafeDay();
+  const [day,setDay]=useState(today.startsWith(month)?today:month+'-01');
+  const [amount,setAmount]=useState(draft?.amount_kopecks?String(draft.amount_kopecks/100).replace('.',','):''),[description,setDescription]=useState(draft?.description||''),[category,setCategory]=useState('auto');
+  const [id]=useState(()=>crypto.randomUUID());
+  const suggestion=suggestExpenseCategory(description);
+  const form=useSubmit(()=>{
+    const kopecks=parseAmount(amount);
+    if(!kopecks)throw Error('Введите сумму больше нуля в рублях, например 249,90.');
+    if(kopecks>maxExpenseKopecks)throw Error('Максимальная сумма покупки '+money(maxExpenseKopecks)+'.');
+    return api('expenses',{action:'add',id,wallet:wallet.id,amount_kopecks:kopecks,description:description.trim(),category,day});
+  },()=>saved(day));
+  return <Dialog title="Новый расход" onClose={()=>{if(!form.busy)close();}}>
+    <form className="form expense-form" onSubmit={form.submit}>
+      <p className="expense-destination">{wallet.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>} {walletTitle(wallet)}</p>
+      <Field label="Сумма, ₽" requiredMark><input name="amount" type="text" inputMode="decimal" autoComplete="off" placeholder="0,00" maxLength={18} required value={amount} onChange={e=>setAmount(e.target.value)}/></Field>
+      <Field label="На что потратили" requiredMark><input name="description" placeholder="Например, кофе в пекарне" maxLength={240} required value={description} onChange={e=>setDescription(e.target.value)}/></Field>
+      <div className="expense-form-grid">
+        <DateInput name="day" label="Дата покупки" required requiredMark value={day} onChange={setDay}/>
+        <Field label="Категория"><Select name="category" value={category} onChange={e=>setCategory(e.target.value)}>
+          <option value="auto">Авто{description.trim()?' · '+expenseCategories[suggestion]:''}</option>
+          {Object.entries(expenseCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </Select></Field>
+      </div>
+      <FormError message={form.error}/>
+      <SaveButton busy={form.busy} disabled={!description.trim()||!amount.trim()}>Добавить расход</SaveButton>
+    </form>
+  </Dialog>;
+}
+
+function SpendingBreakdown({data,closed}){
+  const groups=[...data.categories].sort((a,b)=>b.amount_kopecks-a.amount_kopecks);
+  return <section className="expense-balance panel" aria-label="Расходы за месяц">
+    <div className="expense-total"><span>{closed?'Итог за месяц':'Потрачено за месяц'}</span><strong>{money(data.total_kopecks)}</strong></div>
+    {groups.length>0&&<ul className="expense-breakdown" aria-label="Суммы по категориям">
+      {groups.map(row=><li key={row.category}>
+        <CategoryIcon category={row.category}/>
+        <div className="expense-breakdown-line">
+          <div><span>{expenseCategories[row.category]}</span><strong>{money(row.amount_kopecks)}</strong></div>
+          <span className={'expense-track expense-'+row.category} aria-hidden="true"><i style={{width:(100*row.amount_kopecks/data.total_kopecks)+'%'}}/></span>
+        </div>
+      </li>)}
+    </ul>}
+  </section>;
+}
+
+function PeopleDialog({members,close,onChanged}){
+  const [query,setQuery]=useState(''),[search,setSearch]=useState(null),[selection,setSelection]=useState(null);
+  const [remove,setRemove]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const inviteId=useRef(''),lock=useRef(false);
+  const text=query.trim();
+  useEffect(()=>{
+    if(text.length<2||selection)return;
+    let active=true;
+    const timer=setTimeout(async()=>{
+      try{const result=await api('expenses/people?'+new URLSearchParams({q:text}));if(active)setSearch({text,items:result.items});}
+      catch(e){if(active)setSearch({text,error:e.message});}
+    },250);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[text,selection]);
+
+  async function change(command){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setError('');setNotice('');
+    try{
+      await api('expenses',command);
+      await onChanged();
+      setNotice(command.action==='invite'?'Приглашение отправлено':'Доступ отозван');
+      setRemove(null);setSelection(null);setSearch(null);setQuery('');
+    }catch(e){setError(e.message);}
+    finally{lock.current=false;setBusy(false);}
+  }
+  const results=search?.text===text?search:null;
+  return <Dialog title="Участники общих расходов" onClose={()=>{if(!busy)close();}}>
+    <div className="expense-people">
+      <p className="muted">После принятия приглашения участник увидит все общие траты и сможет добавлять свои. Личные расходы доступны только вам.</p>
+      <Field label="Найти сотрудника"><span className="expense-search"><Search size={17} aria-hidden="true"/><input type="search" value={query} disabled={busy} placeholder="Введите имя или фамилию" onChange={e=>{setQuery(e.target.value);setSelection(null);setError('');setNotice('');}}/></span></Field>
+      {!selection&&text.length>=2&&<div className="expense-search-results" aria-label="Найденные сотрудники">
+        {results?.error?<FormError message={results.error}/>:!results?<p role="status">Поиск…</p>:
+          results.items.length===0?<p role="status">Никого не нашли</p>:results.items.map(person=>{
+            const member=members.find(m=>m.member_id===person.id);
+            return <button type="button" key={person.id} disabled={busy||Boolean(member)} onClick={()=>{inviteId.current=crypto.randomUUID();setSelection(person);setQuery(person.name);setError('');}}>
+              <span>{person.name}</span>{member?<small>{member.status==='pending'?'Уже приглашён':'Участвует'}</small>:<UserPlus size={16}/>}
+            </button>;
+          })}
+      </div>}
+      {selection&&<button className="button primary" disabled={busy} onClick={()=>change({action:'invite',member_id:selection.id,id:inviteId.current})}><UserPlus size={16}/>Отправить приглашение</button>}
+      <FormError message={error}/>{notice&&<p className="expense-notice" role="status">{notice}</p>}
+      {members.length>0&&<section><h3>Участники и приглашения</h3><ul className="expense-members">
+        {members.map(member=><li key={member.id}><div><strong>{member.name}</strong><small>{member.status==='pending'?'Приглашение ожидает ответа':'Совместный учёт'}</small></div>
+          {remove===member.id?<div className="expense-inline-actions"><button className="button secondary" disabled={busy} onClick={()=>change({action:'revoke',id:member.id})}>Отозвать доступ</button><IconButton icon={X} label="Отмена" disabled={busy} onClick={()=>setRemove(null)}/></div>:
+            <IconButton icon={X} label={'Отозвать доступ · '+member.name} disabled={busy} onClick={()=>{setRemove(member.id);setError('');setNotice('');}}/>}
+        </li>)}
+      </ul></section>}
+    </div>
+  </Dialog>;
+}
+
+function ExpenseComposer({wallet,day,openEditor,added}){
+  const [text,setText]=useState(''),requestId=useRef(null);
+  const parsed=parseExpenseMessage(text);
+  const form=useSubmit(()=>{
+    if(!parsed)throw Error('Укажите покупку и сумму, например «Аптека 850 ₽».');
+    if(!requestId.current)requestId.current=crypto.randomUUID();
+    return api('expenses',{action:'add',wallet:wallet.id,id:requestId.current,text:text.trim(),day});
+  },()=>{setText('');requestId.current=null;added();});
+  return <form className="expense-composer" onSubmit={form.submit}>
+    <label htmlFor="expense-message">Записать покупку</label>
+    <div className="expense-message-input"><input id="expense-message" value={text} maxLength={280} autoComplete="off" placeholder="Аптека 850 ₽" disabled={form.busy}
+      onChange={e=>{setText(e.target.value);requestId.current=null;}} aria-describedby="expense-preview"/>
+      <button className="button primary" aria-label="Отправить расход" title="Отправить расход" disabled={!parsed||form.busy}><Send size={18}/></button>
+    </div>
+    <div className="expense-composer-foot">
+      <small id="expense-preview" aria-live="polite">{parsed?money(parsed.amount_kopecks)+' · '+expenseCategories[parsed.category]:text.trim()?'Введите название покупки и сумму':'Название покупки и сумма в рублях'}</small>
+      <button type="button" className="text-button" disabled={form.busy} onClick={()=>openEditor(parsed||{description:text.trim().slice(0,240)})}>Подробно</button>
+    </div>
+    <FormError message={form.error}/>
+  </form>;
+}
+
+function MonthReceipt({summary}){
+  return <details className="expense-receipt" open={summary.total_kopecks>0}>
+    <summary><span><ReceiptText size={18}/><strong>Итог за {monthName.format(new Date(summary.month+'-01T12:00:00Z')).replace(/\s*г\.$/,'')}</strong></span>
+      <b>{money(summary.total_kopecks)}</b></summary>
+    {summary.categories.length>0?<ul>{summary.categories.map(group=><li key={group.category}><span>{expenseCategories[group.category]}</span><strong>{money(group.amount_kopecks)}</strong></li>)}</ul>:<p>За этот месяц расходов нет.</p>}
+  </details>;
+}
+
+function Ledger({wallet,month,setMonth,manage,closeManage,removed}){
+  const [page,setPage]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[editor,setEditor]=useState(null);
+  const [composerVersion,setComposerVersion]=useState(0);
+  const sequence=useRef(0),pending=useRef(false),pageRef=useRef(null),scroll=useRef(null),position=useRef(null);
+  const shared=wallet.scope==='shared';
+  const load=useCallback(async(before=null)=>{
+    const seq=++sequence.current;
+    pending.current=true;setBusy(true);
+    try{
+      const params=new URLSearchParams({wallet:wallet.id,month});
+      if(before!=null)params.set('before',String(before));
+      const result=await api('expenses/ledger?'+params);
+      if(sequence.current!==seq)return;
+      const old=pageRef.current;
+      let next=result;
+      if(old&&before!=null){
+        const seen=new Set(old.items.map(item=>item.id));
+        next={...old,items:[...old.items,...result.items.filter(item=>!seen.has(item.id))],next_before:result.next_before};
+      }else if(old?.items.length&&result.items.some(item=>item.seq===old.items[0].seq)){
+        const seen=new Set(result.items.map(item=>item.id));
+        const older=old.items.filter(item=>!seen.has(item.id));
+        if(older.length)next={...result,items:[...result.items,...older],next_before:old.next_before};
+      }
+      if(scroll.current){
+        const box=scroll.current;
+        position.current=before!=null?{height:box.scrollHeight,top:box.scrollTop}:{bottom:box.scrollHeight-box.clientHeight-box.scrollTop<50};
+      }
+      pageRef.current=next;setPage(next);setError('');
+    }catch(e){
+      if(sequence.current!==seq)return;
+      setError(e.message);
+      if(e.status===403||e.status===401||e.status===404){pageRef.current=null;setPage(null);closeManage();removed();}
+    }finally{if(sequence.current===seq){pending.current=false;setBusy(false);}}
+  },[wallet.id,month,closeManage,removed]);
+
+  useEffect(()=>{
+    load();
+    const refresh=()=>{if(document.visibilityState==='visible'&&!pending.current)load();};
+    document.addEventListener('visibilitychange',refresh);
+    const timer=shared?setInterval(refresh,30000):null;
+    return ()=>{sequence.current++;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  },[load,shared]);
+  React.useLayoutEffect(()=>{
+    const box=scroll.current;
+    if(!box||!shared)return;
+    const pos=position.current;position.current=null;
+    if(pos&&pos.height!=null)box.scrollTop=pos.top+box.scrollHeight-pos.height;
+    else if(!pos||pos.bottom)box.scrollTop=box.scrollHeight;
+  },[page,shared]);
+
+  function saved(day,clearComposer=false){
+    setEditor(null);
+    if(clearComposer)setComposerVersion(value=>value+1);
+    if(day.slice(0,7)!==month)setMonth(day.slice(0,7));
+    else load();
+  }
+  const today=cafeDay(),currentMonth=today.slice(0,7),closed=month<currentMonth;
+  function more(){return <button className="text-button expense-more" disabled={busy} onClick={()=>load(page.next_before)}>{shared?'Более ранние покупки':'Показать ещё'}</button>;}
+  return <>
+    <div className="expense-period"><MonthControl month={month} setMonth={setMonth}/>{month!==currentMonth&&<button className="text-button" onClick={()=>setMonth(currentMonth)}>Текущий месяц</button>}</div>
+    <FormError message={error}/>
+    {error&&<button className="button secondary" disabled={busy} onClick={()=>load()}>Повторить загрузку</button>}
+    {!page&&busy&&<p role="status" className="muted">Загрузка расходов…</p>}
+    {page&&<>
+      <SpendingBreakdown data={page} closed={closed}/>
+      {shared&&page.closed_month&&page.closed_month.month!==month&&<MonthReceipt summary={page.closed_month}/>}
+      <section className={'expense-history panel'+(shared?' expense-chat':'')}>
+        <div className="expense-history-head"><h2>{shared?'Чат общих расходов':'Покупки'}</h2>
+          {(!shared||month!==currentMonth)&&<button className="button primary" onClick={()=>setEditor({})}><Plus size={16}/>Добавить расход</button>}
+        </div>
+        {!page.items.length?<Empty icon={ReceiptText} title="Покупок за месяц пока нет"/>:
+          <div className="expense-entries" ref={scroll} tabIndex={shared?0:undefined} aria-label={shared?'История общих покупок':undefined}>
+            {shared&&page.next_before!=null&&more()}
+            <ul>{(shared?[...page.items].reverse():page.items).map(item=><li key={item.id}>
+              <CategoryIcon category={item.category}/><div className="expense-entry-copy">
+                {shared&&<strong className="expense-author">{item.author_name}</strong>}
+                <span className="expense-entry-title">{item.description}</span><small><time dateTime={item.day}>{titleDay(item.day,shortDay)}</time> · {expenseCategories[item.category]}</small>
+              </div><b>{money(item.amount_kopecks)}</b>
+            </li>)}</ul>
+            {!shared&&page.next_before!=null&&more()}
+          </div>}
+        {shared&&month===currentMonth&&<ExpenseComposer key={composerVersion} wallet={wallet} day={today} openEditor={draft=>setEditor({draft})} added={()=>saved(today)}/>}
+      </section>
+      {editor&&<ExpenseEditor wallet={wallet} month={month} draft={editor.draft} close={()=>setEditor(null)} saved={day=>saved(day,true)}/>}
+      {manage&&shared&&wallet.can_manage&&<PeopleDialog members={page.members} close={closeManage} onChanged={()=>load()}/>}
+    </>}
+  </>;
+}
+
+export default function Expenses({viewer,onActivity}){
+  const [books,setBooks]=useState(null),[walletId,setWalletId]=useState(''),[month,setMonth]=useState(()=>cafeDay().slice(0,7));
+  const [manage,setManage]=useState(false),[error,setError]=useState(''),[responding,setResponding]=useState(false);
+  const current=useRef(0),lock=useRef(false);
+  const load=useCallback(async()=>{
+    const id=++current.current;
+    try{
+      const data=await api('expenses');
+      if(current.current!==id)return;
+      setBooks(data);setError('');
+      setWalletId(old=>data.wallets.some(wallet=>wallet.id===old)?old:data.wallets[0]?.id||'');
+    }catch(e){if(current.current===id){setBooks(null);setError(e.message);}}
+  },[]);
+  useEffect(()=>{
+    load();
+    let lastMonth=cafeDay().slice(0,7);
+    function updateMonth(){
+      if(document.visibilityState!=='visible')return;
+      const now=cafeDay().slice(0,7),previous=lastMonth;
+      if(previous===now)return;
+      lastMonth=now;
+      setMonth(selected=>selected===previous?now:selected);
+    }
+    const refresh=()=>{if(document.visibilityState==='visible'){updateMonth();load();}};
+    const timer=setInterval(updateMonth,30000);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{current.current++;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+  },[load,viewer.id]);
+  const closeManage=useCallback(()=>setManage(false),[]);
+  async function respond(invitation,answer){
+    if(lock.current)return;
+    lock.current=true;setResponding(true);setError('');
+    try{await api('expenses',{action:answer,id:invitation.id});await load();onActivity?.();}
+    catch(e){setError(e.message);}
+    finally{lock.current=false;setResponding(false);}
+  }
+  const wallet=books?.wallets.find(w=>w.id===walletId);
+  const ownShared=books?.wallets.find(w=>w.scope==='shared'&&w.can_manage);
+  return <div className="expenses-page">
+    <header className="page-heading expense-heading"><h1>Мои расходы</h1>
+      {ownShared&&<button className="button secondary" onClick={()=>{setWalletId(ownShared.id);setManage(true);}}><UserPlus size={17}/>Участники</button>}
+    </header>
+    <FormError message={error}/>{error&&<button className="text-button" onClick={load}>Обновить раздел</button>}
+    {!books&&!error&&<p role="status" className="muted">Загрузка…</p>}
+    {books?.invitations.map(invitation=><section className="expense-invite panel" key={invitation.id}>
+      <Users size={22} aria-hidden="true"/><div><h2>Приглашение в общие расходы</h2><p>{invitation.owner_name} приглашает вас вместе вести расходы.</p></div>
+      <div className="expense-inline-actions"><button className="button primary" disabled={responding} onClick={()=>respond(invitation,'accept')}><Check size={16}/>Принять</button>
+      <button className="button secondary" disabled={responding} onClick={()=>respond(invitation,'decline')}>Отклонить</button></div>
+    </section>)}
+    {books&&books.wallets.length===0&&books.invitations.length===0&&<Empty icon={Wallet} title="Общих расходов пока нет">Здесь появятся приглашения к совместному учёту.</Empty>}
+    {books?.wallets.length>0&&<div className="expense-wallets" role="group" aria-label="Выбор расходов">
+      {books.wallets.map(w=><button type="button" key={w.id} aria-pressed={w.id===walletId} onClick={()=>{setWalletId(w.id);setManage(false);}}>
+        {w.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>}<span>{walletTitle(w)}</span>
+      </button>)}
+    </div>}
+    {wallet&&<Ledger key={wallet.id+'/'+month} wallet={wallet} month={month} setMonth={setMonth} manage={manage} closeManage={closeManage} removed={load}/>}
+  </div>;
+}

@@ -1,0 +1,156 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {database} from '../scripts/local-db.mjs';
+import {handleApi} from '../src/server/api.js';
+import {isPublicationName,projectionStatus,projectionWindow,publishProjection,publishedSchedule,publishedSummary} from '../src/server/schedule-projection.js';
+import {registrationDetails,approveFixture} from './registration-fixture.mjs';
+import {dayDelta} from '../src/shared.js';
+
+const now=Date.parse('2026-11-21T18:00:00+03:00'),date='2026-11-21';
+const manager={id:'worker',role:'manager',staff_access:true,active_format:'brew'};
+const mark=(v={})=>({day:date,branch:'kirova',area:'bar',name:'Тестовая А.',code:'У+во',...v});
+const open=t=>{const db=database();t.after(()=>db.close());return db;};
+
+test('a reviewed single-digit employee suffix is retained while phone numbers, identifiers and notes are rejected',async t=>{
+  const db=open(t),names=['Тестовая А.','Тестовая А. 2'];
+  for(const value of ['Тестовая А. 0','Тестовая А. 12','Тестовая2','Тестовая А. 2 3','Тестовая +79870000000','Тестовая (стажёр)'])
+    assert.equal(isPublicationName(value),false);
+  await publishProjection(db,{expectedRevision:0,rows:names.map(name=>mark({name}))},now);
+  const {rows}=await publishedSchedule(db,manager,{branch:'kirova',from:date,to:date},now);
+  assert.deepEqual(rows.map(row=>row.name),names);
+});
+
+test('published months use Moscow midnight, a clamped exclusive calendar end and the current day on every read',async t=>{
+  assert.deepEqual(projectionWindow(Date.parse('2026-11-29T21:00Z')),{from:'2026-11-30',toExclusive:'2027-02-28'});
+  assert.deepEqual(projectionWindow(Date.parse('2023-11-30T01:00Z')),{from:'2023-11-30',toExclusive:'2024-02-29'});
+  const db=open(t);
+  const first=await publishProjection(db,{expectedRevision:0,rows:[mark(),mark({day:dayDelta(date,1),branch:'essentuki',area:'kitchen',code:'0,5в'})]},now);
+  assert.equal(first.revision,1);assert.equal(first.count,2);
+  const tomorrow=now+86400000;
+  assert.deepEqual((await publishedSummary(db,tomorrow)).branches,['essentuki']);
+  const member=await publishedSchedule(db,manager,{branch:'essentuki',from:date,to:dayDelta(date,6)},tomorrow);
+  assert.deepEqual(member.rows.map(x=>({...x})),[mark({day:dayDelta(date,1),branch:'essentuki',area:'kitchen',code:'0,5в'})]);
+  assert.equal(member.publication.from,dayDelta(date,1));assert.equal((await publishedSchedule(db,manager,{branch:'kirova',from:date,to:date},tomorrow)).rows.length,0);
+  assert.equal(await publishedSummary(db,now+100*86400000),null);
+});
+
+test('only strictly whitelisted display values can replace the snapshot; empty, ambiguous or unreviewed input leaves the prior contents intact',async t=>{
+  const db=open(t),rows=[mark(),mark({branch:'oktyabrya',area:'kitchen',code:'1'})];
+  const previous=await publishProjection(db,{expectedRevision:0,rows},now);
+  const attempt=(changed,extra={})=>publishProjection(db,{expectedRevision:1,rows:changed,...extra},now);
+  const bounds=projectionWindow(now);
+  for(const change of [{branch:'yam'},{branch:'pyatigorsk'},{area:'service'},{code:'ВО ПРИЧИНА'},{code:'Р',area:'kitchen'},
+    {name:'person@example.test'},{name:'Тест (замена)'},{note:'Текст'},{member_id:'x'},{sourceRow:1},{day:bounds.toExclusive},{day:dayDelta(bounds.from,-1)},{code:'У\n'}]){
+    await assert.rejects(attempt([mark(change)]),{status:422});
+  }
+  for(const changed of [[],[mark(),mark()],[mark(),mark({name:'тестовая а.',code:'В'})]])await assert.rejects(attempt(changed),{status:422});
+  await assert.rejects(attempt(rows,{refreshLease:'invalid'}),{status:422});
+  assert.deepEqual(await projectionStatus(db,now),previous);
+  for(const v of [{...manager,staff_access:false},{...manager,active_format:'fest'},{...manager,role:'assistant'}])
+    await assert.rejects(publishedSchedule(db,v,{branch:'kirova',from:date,to:date},now),{status:403});
+});
+
+test('imports have a single transactional CAS, number and fingerprint; a reorder or retry never rewrites the prior import or edits employee assignments',async t=>{
+  const db=open(t),rows=[mark(),mark({name:'Коллега',area:'kitchen',code:'0.5'})];
+  await assert.rejects(publishProjection(db,{expectedRevision:1,rows},now),{status:409});
+  const first=await publishProjection(db,{expectedRevision:0,rows},now);
+  await assert.rejects(publishProjection(db,{expectedRevision:8,rows},now),{status:409});
+  assert.deepEqual(await publishProjection(db,{expectedRevision:0,rows:[...rows].reverse()},now+15000),first);
+  const a={expectedRevision:1,rows:[mark({code:'В'})]},b={expectedRevision:1,rows:[mark({code:'У'})]};
+  const results=await Promise.allSettled([publishProjection(db,a,now),publishProjection(db,b,now)]);
+  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(results.find(r=>r.status==='rejected').reason.status,409);
+  assert.equal((await projectionStatus(db,now)).revision,2);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM schedule_assignments').first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM schedule_shifts').first('n'),0);
+});
+
+test('HTTP import metadata and writes require the private integration key; approved staff only read their selected venue and range',async t=>{
+  const DB=open(t),origin='https://desk.test',key=crypto.randomUUID().replaceAll('-','');
+  const env={DB,TEAM_OWNER_EMAIL:'owner@test.cafe',OKTA_SCHEDULE_IMPORT_KEY:key};
+  t.mock.method(Date,'now',()=>now);
+  const call=(id,path,body,extra={},runtime=env)=>handleApi(new Request(origin+'/api/'+path,{method:body===undefined?'GET':'POST',
+    headers:{...(id?{'oai-authenticated-user-id':id,'oai-authenticated-user-email':id+'@test.cafe'}:{}),'Content-Type':'application/json',...extra},body:body===undefined?undefined:JSON.stringify(body)}),runtime,{});
+  const token={Authorization:'Bearer '+key};
+  assert.equal((await call('owner','schedule/import')).status,401);
+  assert.equal((await call(null,'schedule/import',undefined,{Authorization:'Bearer '+key.split('').reverse().join('')})).status,401);
+  assert.equal((await call('chief','schedule/import',undefined,{}, {...env,OKTA_SCHEDULE_IMPORT_KEY:''})).status,503);
+  assert.equal((await (await call(null,'schedule/import',undefined,token)).json()).revision,0);
+  const input={expectedRevision:0,rows:[mark()]};
+  assert.equal((await call('owner','schedule/import',input)).status,401);
+  assert.equal((await call(null,'schedule/import',input,token)).status,200);
+  const status=await (await call(null,'schedule/import',undefined,token)).json();
+  assert.deepEqual(Object.keys(status).sort(),['revision','digest','count','from','toExclusive','imported_at'].sort());
+  const path='schedule/published?branch=kirova&from='+date+'&to='+date;
+  assert.equal((await call(null,path)).status,401);
+  assert.equal((await call(null,path,undefined,token)).status,401);
+  for(const [id,format] of [['line','brew'],['pending','brew'],['fest','fest']]){
+    assert.equal((await call(id,'format/choose',{...registrationDetails(id+'@test.cafe',format),role:'barista',format})).status,200);
+    if(id!=='pending')await approveFixture(DB,id);
+  }
+  const read=await call('line',path);assert.equal(read.status,200);assert.equal(read.headers.get('Cache-Control'),'no-store');
+  assert.deepEqual((await read.json()).rows,[mark()]);
+  for(const id of ['pending','fest']){
+    assert.equal((await call(id,path)).status,403);
+    assert.equal((await call(id,'schedule/check',{})).status,403);
+  }
+  assert.equal((await call(null,'schedule/check',{})).status,401);
+  assert.equal((await call('line','schedule/check',{source:origin})).status,400);
+  assert.equal((await (await call('line','schedule/check',{})).json()).status,'unavailable');
+  assert.equal((await call('line','schedule/import',input)).status,401);
+  assert.equal((await call('line',path.replace('kirova','yam'))).status,400);
+  assert.deepEqual((await (await call('line',path+'&area=kitchen')).json()).rows,[]);
+  const week=await (await call('line','schedule?branch=kirova&day='+date+'&view=week&model=duration')).json();
+  assert.equal(week.publication.revision,1);assert.equal(week.days.find(d=>d.day===date).first.bar.length,0);
+});
+
+test('only a still-held import lease can commit; expiry also denies a replay of an existing identical digest',async t=>{
+  const db=open(t),lease=crypto.randomUUID(),wall=Date.now(),rows=[mark()];
+  await db.prepare("INSERT INTO schedule_refresh_job VALUES(1,?,'running',?,0)").bind(lease,wall+50000).run();
+  await assert.rejects(publishProjection(db,{expectedRevision:0,rows},now,{refreshLease:'stale'}),{status:409});
+  assert.equal((await projectionStatus(db)).revision,0);
+  const first=await publishProjection(db,{expectedRevision:0,rows},now,{refreshLease:lease});
+  assert.equal(first.revision,1);
+  await db.prepare('UPDATE schedule_refresh_job SET lease_until=? WHERE id=1').bind(wall-1).run();
+  await assert.rejects(publishProjection(db,{expectedRevision:0,rows},now,{refreshLease:lease}),{status:409});
+  await assert.rejects(publishProjection(db,{expectedRevision:1,rows:[mark({code:'ФБ'})]},now,{refreshLease:lease}),{status:409});
+  assert.deepEqual(await projectionStatus(db),first);
+});
+
+test('kitchen and bar sheets respect the three-month boundaries and cannot expose other departments or the source archive',async t=>{
+  const db=open(t);
+  const data=[mark(),mark({branch:'essentuki'}),mark({branch:'oktyabrya'}),mark({name:'Повар',area:'kitchen',code:'1'}),mark({name:'Повар',area:'kitchen',code:'0,5',branch:'kitchen_unassigned',line:12})];
+  await publishProjection(db,{expectedRevision:0,rows:data},now);
+  const readSheet=(p,v=manager,n=now)=>publishedSchedule(db,v,p,n);
+  const first=await readSheet({sheet:'kitchen',day:'2025-11-21'});
+  assert.equal(first.week.day,date);assert.equal(first.week.min,date);assert.ok(first.week.dates.every(day=>day>=date));
+  assert.equal(first.rows.length,2);assert.deepEqual(first.rows.map(x=>x.area),['kitchen','kitchen']);
+  const last=await readSheet({sheet:'kitchen',day:'2028-11-21'});
+  assert.equal(last.week.day,'2027-02-20');assert.equal(last.week.dates.at(-1),'2027-02-20');assert.deepEqual(last.rows,[]);
+  const expired=await readSheet({sheet:'kitchen',day:date},manager,now+86400000);
+  assert.deepEqual(expired.rows,[]);assert.equal(expired.publication,null);
+  assert.equal((await readSheet({sheet:'pyatigorsk',day:date})).rows.length,2);
+  assert.equal((await readSheet({sheet:'essentuki',day:date})).rows.length,1);
+  const bar=await readSheet({sheet:'bar',day:date});
+  assert.deepEqual(bar.rows.map(row=>row.branch).sort(),['essentuki','kirova','oktyabrya']);
+  assert.ok(bar.rows.every(row=>row.area==='bar'));
+  for(const bad of [{sheet:'Кухрабочие',day:date},{sheet:'kitchen',day:'x'},{sheet:'kitchen',branch:'kirova',day:date}]){
+    await assert.rejects(readSheet(bad),{status:400});
+  }
+  await assert.rejects(readSheet({sheet:'kitchen',day:date},{...manager,active_format:'fest'}),{status:403});
+  for(const branch of ['kirova','kitchen_unassigned']){
+    const bad=mark({branch,line:branch==='kirova'?0:'old',area:'kitchen',code:'1'});
+    await assert.rejects(publishProjection(db,{expectedRevision:1,rows:[bad]},now),{status:422});
+  }
+});
+
+test('approved unpaid morning code reaches the kitchen roster while unrelated payment annotations are rejected',async t=>{
+  const db=open(t),row=mark({area:'kitchen',code:'0.5унеопл'});
+  await publishProjection(db,{expectedRevision:0,rows:[row]},now);
+  const roster=await publishedSchedule(db,manager,{sheet:'kitchen',day:date},now);
+  assert.deepEqual(roster.rows.map(r=>({...r})),[row]);
+  for(const change of [{area:'bar'},{code:'0.5внеопл'},{code:'0.5у 500'},{code:'неопл'},{rate:500},{note:'Оплата'}]){
+    await assert.rejects(publishProjection(db,{expectedRevision:1,rows:[{...row,...change}]},now),{status:422});
+  }
+  assert.equal((await projectionStatus(db,now)).revision,1);
+});

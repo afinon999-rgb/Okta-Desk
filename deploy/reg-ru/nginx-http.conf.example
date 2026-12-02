@@ -1,0 +1,14 @@
+# Separate HTTP virtual host. Only the ACME challenge directory contains public files.
+server {
+    listen 80;
+    server_name desk.oktabrew.ru;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/okta-desk-acme;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 308 https://desk.oktabrew.ru$request_uri;
+    }
+}

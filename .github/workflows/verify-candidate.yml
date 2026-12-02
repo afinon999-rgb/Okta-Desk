@@ -1,0 +1,87 @@
+name: Проверить и собрать выпуск Okta-Desk
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Номер нового веб-выпуска (например 50)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: okta-verify-candidate
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      WEB_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Проверить номер выпуска
+        run: '[[ "$WEB_VERSION" =~ ^[1-9][0-9]{0,8}$ ]]'
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/clam-state
+          key: okta-official-clam-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: okta-official-clam-v1-
+      - name: Установить проверенный пакет ClamAV
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' \
+            https://github.com/Cisco-Talos/clamav/releases/download/clamav-1.5.5/clamav-1.5.5.linux.x86_64.deb -o engine.deb
+          echo 'fff17fb1f8917d1ea1308c9736dabe376077458aba000a5dadcce7193a8c538c  engine.deb' | sha256sum --check --strict
+          sudo dpkg -i engine.deb
+          sudo ldconfig
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          echo "CLAMAV_DB_DIR=$RUNNER_TEMP/clamdb" >> "$GITHUB_ENV"
+          echo "CVD_CERTS_DIR=/usr/local/etc/certs" >> "$GITHUB_ENV"
+      - name: Обновить официальные базы и проверить подписи и возраст
+        id: refresh
+        run: bash scripts/update-release-definitions.sh
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && steps.refresh.outputs.save == 'true' }}
+        with:
+          path: ${{ runner.temp }}/clam-state
+          key: okta-official-clam-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Подготовить Android SDK, Chromium и WebKit
+        run: |
+          set -euo pipefail
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_BUILD_TOOLS_DIR=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_PLATFORM=$ANDROID_HOME/platforms/android-35" >> "$GITHUB_ENV"
+          python3 -m venv "$RUNNER_TEMP/pw"
+          source "$RUNNER_TEMP/pw/bin/activate"
+          python -m pip install 'playwright==1.62.0'
+          python -m playwright install --with-deps chromium webkit
+          python - <<'PY' >> "$GITHUB_ENV"
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              print('CHROMIUM_PATH=' + pw.chromium.executable_path)
+          PY
+          echo "$RUNNER_TEMP/pw/bin" >> "$GITHUB_PATH"
+          npm ci --ignore-scripts
+      - name: Проверить приложение, APK, миграцию и восстановление
+        run: npm run release:check
+      - name: Проверить пакет REG.RU и сформировать файлы выпуска
+        run: python3 scripts/verify-release-candidate.py "$WEB_VERSION" "$RUNNER_TEMP/candidate"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: okta-desk-web${{ inputs.version }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          retention-days: 14

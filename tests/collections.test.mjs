@@ -1,0 +1,330 @@
+import {mp4,pdfFile} from './media-samples.mjs';
+import test from 'node:test';
+import {registrationDetails,approveFixture} from './registration-fixture.mjs';
+import assert from 'node:assert/strict';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { unzipSync } from 'fflate';
+import worker from '../dist/server/index.js';
+import { database } from '../scripts/local-db.mjs';
+import { localBucket } from '../scripts/local-bucket.mjs';
+import { sha256 } from '../src/server/common.js';
+import { cafeDay,dayDelta } from '../src/shared.js';
+
+const today=cafeDay(),origin='https://okta-board.test';
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOU8GhiYGBgYmBgYGBgAAAKWADmTDgpwAAAAABJRU5ErkJggg==','base64');
+const id=()=>crypto.randomUUID();
+async function fixture(t){
+  const folder=await mkdtemp(path.join(tmpdir(),'board-files-')),DB=database();
+  const env={DB,BUCKET:localBucket(folder),TEAM_OWNER_EMAIL:'owner@example.test'};
+  t.after(async()=>{DB.close();await rm(folder,{recursive:true,force:true});});
+  const ready=new Set();
+  async function request(user,route,options={}){
+    const headers=new Headers(options.headers);
+    if(user){headers.set('oai-authenticated-user-id',user);headers.set('oai-authenticated-user-email',user+'@example.test');}
+    if(user&&!ready.has(user)){
+      const h=new Headers(headers);h.set('Content-Type','application/json');
+      const r=await worker.fetch(new Request(origin+'/api/format/choose',{method:'POST',headers:h,body:JSON.stringify({...registrationDetails(h.get('oai-authenticated-user-email')),format:'brew',role:'barista'})}),env);
+      assert.equal(r.status,200);await approveFixture(DB,user);ready.add(user);
+    }
+    let body=options.raw;
+    if(options.json!==undefined){body=JSON.stringify(options.json);headers.set('Content-Type','application/json');}
+    return worker.fetch(new Request(origin+route,{method:options.method||(body===undefined?'GET':'POST'),headers,body}),env);
+  }
+  async function ok(user,route,options={}){
+    const r=await request(user,route,options);assert.equal(r.status,200,await r.clone().text());return r.json();
+  }
+  const api=(user,route,b)=>ok(user,'/api/'+route,b===undefined?{}:{json:b});
+  const post=(user,route,b)=>request(user,'/api/'+route,{json:b});
+  const upload=(user,file,bytes)=>request(user,'/api/entry/upload?id='+file.id,{method:'PUT',raw:bytes});
+  const begin=(kind,fields={},files=[])=>({id:id(),kind,area:'bar',branch:'kirova',day:today,title:'Запись',body:'Текст',...fields,files});
+  const file=(name='photo.png',mime='image/png',bytes=png)=>({id:id(),name,mime,size:bytes.length});
+  const mcp=(user,method,params={})=>ok(user,'/mcp',{json:{jsonrpc:'2.0',id:1,method,params}});
+  return {DB,env,request,ok,api,post,upload,begin,file,mcp};
+}
+test('multi-photo invoices are visible only after publication, survive retries, and separate branches and days',async t=>{
+  const {request,api,post,upload,begin,file}=await fixture(t),a=file(),b=file('page2.png'),entry=begin('invoices',{},[a,b]);
+  await api('staff','entry/begin',entry);
+  assert.equal((await post('staff','entry/publish',{id:entry.id})).status,409);
+  assert.equal((await api('owner','entries?kind=invoices&branch=kirova&day='+today)).entries.length,0);
+  assert.equal((await upload('other',a,png)).status,404);
+  assert.equal((await upload('staff',a,png)).status,200);
+  assert.deepEqual((await api('staff','entry/begin',entry)).uploaded,[a.id]);
+  assert.equal((await request('staff','/api/attachment?id='+a.id)).status,404);
+  assert.equal((await upload('staff',b,png)).status,200);
+  await Promise.all([api('staff','entry/publish',{id:entry.id}),api('staff','entry/publish',{id:entry.id})]);
+  const journal=await api('other','entries?kind=invoices&branch=kirova&day='+today);
+  assert.equal(journal.entries.length,1);assert.deepEqual(journal.entries[0].files.map(f=>f.id),[a.id,b.id]);
+  assert.deepEqual(journal.days,[{day:today,count:1}]);
+  assert.equal((await api('staff','entries?kind=invoices&branch=oktyabrya&day='+today)).entries.length,0);
+  const yesterday=await api('staff','entries?kind=invoices&branch=kirova&day='+dayDelta(today,-1));
+  assert.equal(yesterday.entries.length,0);assert.equal(yesterday.days.length,1);
+  assert.deepEqual(Buffer.from(await (await request('other','/api/attachment?id='+a.id)).arrayBuffer()),png);
+  assert.equal((await request(null,'/api/attachment?id='+a.id)).status,401);
+  assert.equal((await post('other','entry/remove',{id:entry.id})).status,403);
+  await api('staff','entry/remove',{id:entry.id});assert.equal((await request('staff','/api/attachment?id='+a.id)).status,404);
+});
+test('training accepts role-scoped text and video, rejects mismatched bytes, and serves seekable media',async t=>{
+  const {api,post,request,upload,begin,file}=await fixture(t),video=file('урок.mp4','video/mp4',mp4);
+  const lesson=begin('training',{},[video]);await api('chef','state');await api('owner','role',{id:'chef',role:'barChef'});
+  assert.equal((await post('chef','entry/begin',{...lesson,area:'kitchen'})).status,403);
+  assert.equal((await post('barista','entry/begin',lesson)).status,403);
+  await api('chef','entry/begin',lesson);
+  assert.equal((await upload('chef',video,Buffer.alloc(mp4.length))).status,415);
+  assert.equal((await upload('chef',video,mp4)).status,200);await api('chef','entry/publish',{id:lesson.id});
+  const range=await request('barista','/api/media-preview?id='+video.id,{headers:{Range:'bytes=4-7'}});
+  assert.equal(range.status,206);assert.equal(await range.text(),'ftyp');assert.equal(range.headers.get('Content-Range'),'bytes 4-7/'+mp4.length);
+  const suffix=await request('barista','/api/media-preview?id='+video.id,{headers:{Range:'bytes=-4'}});
+  assert.deepEqual(Buffer.from(await suffix.arrayBuffer()),mp4.subarray(-4));
+  assert.equal((await request('barista','/api/media-preview?id='+video.id,{headers:{Range:'bytes='+mp4.length+'-'}})).status,416);
+  assert.equal((await request('barista','/api/media-preview?id='+video.id,{method:'HEAD'})).headers.get('Content-Type'),'video/mp4');
+  const text=begin('training',{area:'kitchen',body:'Правила подачи'});await api('owner','entry/begin',text);await api('owner','entry/publish',{id:text.id});
+  assert.deepEqual((await api('barista','entries?kind=training&area=kitchen')).entries.map(x=>x.id),[text.id]);
+  assert.equal((await post('staff','entry/begin',begin('invoices',{},[video]))).status,415);
+});
+test('content city and café filters compose and pagination retains tied timestamps',async t=>{
+  const {DB,api,begin,file,upload}=await fixture(t);
+  for(const branch of ['kirova','oktyabrya','essentuki','yam']){
+    const f=file(),row=begin('content',{branch},[f]);await api('owner','entry/begin',row);await upload('owner',f,png);await api('owner','entry/publish',{id:row.id});
+  }
+  assert.equal((await api('staff','entries?kind=content&city=pyatigorsk')).entries.length,2);
+  assert.deepEqual((await api('staff','entries?kind=content&city=pyatigorsk&branch=oktyabrya')).entries.map(e=>e.branch),['oktyabrya']);
+  assert.equal((await api('staff','entries?kind=content&city=moscow')).entries[0].branch,'yam');
+  for(let i=0;i<30;i++){const row=begin('training');await api('owner','entry/begin',row);await api('owner','entry/publish',{id:row.id});}
+  await DB.prepare("UPDATE board_entries SET created_at=? WHERE kind='training'").bind(Date.now()).run();
+  const one=await api('staff','entries?kind=training'),two=await api('staff','entries?kind=training&cursor='+one.cursor);
+  assert.equal(one.entries.length,24);assert.equal(two.entries.length,6);assert.equal(new Set([...one.entries,...two.entries].map(e=>e.id)).size,30);
+});
+test('only the owner manages and claims grants including legacy requests; scoped writes and immediate revocation still work',async t=>{
+  const {DB,api,request,post}=await fixture(t);
+  await api('manager','state');await api('owner','role',{id:'manager',role:'manager'});
+  const grant={id:id(),name:'Смена бота',channel:'api',days:7,scopes:['chat.write','chat.read','tasks.write']};
+  for(const user of ['staff','manager']){
+    assert.equal((await request(user,'/api/grants')).status,403);
+    for(const action of ['request','approve','claim','reject','revoke']){
+      assert.equal((await post(user,'grants/'+action,grant)).status,403);
+    }
+  }
+  // Simulate an existing request from the previous version without changing its requester.
+  await DB.prepare("INSERT INTO assistant_grants(id,name,channel,requested_by,scopes,days,status,created_at) VALUES(?,?,?,'staff',?,?,'pending',?)")
+    .bind(grant.id,grant.name,grant.channel,JSON.stringify(grant.scopes),grant.days,Date.now()).run();
+  const token='okb_'+crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-',''),digest=await sha256(token);
+  const call=(tool,args={})=>request(null,'/api/assistant/run',{headers:{'X-Okta-Token':token},json:{tool,arguments:args}});
+  assert.equal((await post('manager','grants/approve',{id:grant.id})).status,403);
+  assert.equal((await post('staff','grants/claim',{id:grant.id,digest})).status,403);
+  assert.equal((await post('owner','grants/claim',{id:grant.id,digest})).status,409);
+  assert.equal((await call('chat_topics')).status,401);
+  await api('owner','grants/approve',{id:grant.id,scopes:['chat.read','chat.write']});
+  assert.equal((await post('staff','grants/claim',{id:grant.id,digest})).status,403);
+  await api('owner','grants/claim',{id:grant.id,digest});await api('owner','grants/claim',{id:grant.id,digest});
+  const listed=await api('owner','grants');assert(!JSON.stringify(listed).includes(digest));assert(!JSON.stringify(listed).includes(token));
+  assert.equal((await DB.prepare('SELECT digest FROM assistant_grants WHERE id=?').bind(grant.id).first()).digest,digest);
+  assert.equal((await call('shift_summary')).status,403);
+  assert.equal((await call('create_reminder',{day:today,title:'X',time:'11:30',request_id:id()})).status,403);
+  const text={topic:'bar',text:'Напоминание от бота',request_id:id()};
+  assert.equal((await call('post_message',text)).status,200);await call('post_message',text);
+  const thread=await api('staff','thread?id=bar');assert.equal(thread.messages.length,1);assert.equal(thread.messages[0].name,'🤖 Смена бота');
+  assert(!(await api('staff','state')).members.some(m=>m.role==='assistant'));
+  assert.equal((await api('staff','activity?chat=all')).items.filter(m=>m.seq===thread.messages[0].seq).length,1);
+  const dm=await api('owner','direct',{person_id:'staff'});
+  const original=(await api('owner','state')).topics.map(t=>t.id);
+  const chosen=original.toReversed();
+  await api('owner','topic/order?region=kmv',{kind:'topic',version:0,ids:chosen});
+  const botOrder=async region=>(await (await call('chat_topics',{region})).json()).topics.map(t=>t.id);
+  assert.deepEqual(await botOrder('kmv'),chosen);assert.deepEqual(await botOrder('domodedovo'),original);
+  const leaders=(await api('owner','state')).rooms.filter(r=>r.kind==='lead');
+  for(const room of [dm,...leaders]){
+    assert(!chosen.includes(room.id));
+    const history=await (await call('chat_messages',{topic:room.id})).json();assert.deepEqual(history.messages,[]);
+    assert.equal((await call('post_message',{...text,topic:room.id,request_id:id()})).status,404);
+  }
+  await api('owner','grants/revoke',{id:grant.id});assert.equal((await call('chat_topics')).status,401);
+});
+test('MCP publishes tool discovery and honors distinct per-account approvals and expiry',async t=>{
+  const {DB,api,post,mcp,begin,file,upload}=await fixture(t);
+  assert((await mcp(null,'server/discover')).result.supportedVersions.length);
+  assert((await mcp(null,'tools/list')).result.tools.some(x=>x.name==='read_image'));
+  const call=(user,name,args)=>mcp(user,'tools/call',{name,arguments:args});
+  assert((await call('owner','shift_summary',{})).result.isError);
+  const grant={id:id(),name:'Шеф',channel:'mcp',scopes:['training.read','tasks.write'],days:30};
+  await api('owner','grants/request',grant);
+  assert((await call('staff','training_list',{})).result.isError);
+  await api('staff','state');
+  const delegated={...grant,id:id(),account:'staff',scopes:['training.read']};
+  await api('owner','grants/request',delegated);
+  assert(!(await call('staff','training_list',{})).result.isError);
+  assert((await call('staff','shift_summary',{})).result.isError);
+  assert(!(await call('owner','training_list',{})).result.isError);
+  const row=begin('training'),photo=file();row.files=[photo];await api('owner','entry/begin',row);await upload('owner',photo,png);await api('owner','entry/publish',{id:row.id});
+  assert((await call('staff','read_image',{file_id:photo.id})).result.isError);
+  await api('owner','grants/revoke',{id:delegated.id});
+  assert((await call('staff','training_list',{})).result.isError);
+  const picture=await call('owner','read_image',{file_id:photo.id});assert.equal(picture.result.content[0].data,png.toString('base64'));
+  const invoice=begin('invoices'),privatePhoto=file();invoice.files=[privatePhoto];await api('staff','entry/begin',invoice);await upload('staff',privatePhoto,png);await api('staff','entry/publish',{id:invoice.id});
+  assert((await call('owner','read_image',{file_id:privatePhoto.id})).result.isError);
+  const task={branch:'kirova',request_id:id(),title:'Проверить тестовый материал',day:today,time:'09:15',area:'bar'};
+  assert(!(await call('owner','create_reminder',task)).result.isError);await call('owner','create_reminder',task);
+  assert.equal((await api('owner','state')).tasks.filter(t=>t.title===task.title).length,1);
+  assert.equal((await post('owner','grants/request',{...grant,id:id()})).status,409);
+  await DB.prepare('UPDATE assistant_grants SET expires_at=? WHERE id=?').bind(Date.now()-1,grant.id).run();
+  assert((await call('owner','training_list',{})).result.isError);assert((await api('owner','grants')).items.some(x=>x.status==='expired'));
+});
+test('invoice folders retain earlier photos, search across dates and names, and download originals and filtered ZIPs',async t=>{
+  const {DB,api,request,begin,file,upload}=await fixture(t);
+  const pdf=pdfFile(),oldDay=dayDelta(today,-43),yesterday=dayDelta(today,-1);
+  async function save(branch,day,title,attachments){
+    const files=attachments.map(([name,type,bytes])=>file(name,type,bytes));
+    const row=begin('invoices',{branch,day,title},files);
+    await api('staff','entry/begin',row);
+    for(const [i,f] of files.entries())assert.equal((await upload('staff',f,attachments[i][2])).status,200);
+    await api('staff','entry/publish',{id:row.id});return row;
+  }
+  const photo=['Лист 1.png','image/png',png],scan=['СЧЁТ [27]*?.pdf','application/pdf',pdf];
+  const a=await save('kirova',today,'Молоко №27',[photo,scan]);
+  const b=await save('kirova',oldDay,'Старая поставка',[photo]);
+  await save('oktyabrya',today,'Молоко №27',[scan]);
+  await api('staff','entry/begin',begin('invoices',{branch:'kirova'},[file()]));
+  const {folders}=await api('staff','invoice-folders');
+  assert.equal(folders.length,4);assert.equal(folders.find(f=>f.branch==='yam').documents,0);
+  assert.deepEqual(folders.find(f=>f.branch==='kirova'),{branch:'kirova',documents:2,files:3,last_day:today});
+  const archive=async(filters={})=>api('staff','invoice-archive?'+new URLSearchParams({branch:'kirova',...filters}));
+  const all=await archive();
+  assert.deepEqual(all.entries.map(e=>e.id),[a.id,b.id]);
+  assert.deepEqual(all.summary,{documents:2,files:3,bytes:png.length*2+pdf.length});
+  for(const q of ['мОЛОКО','№27','счёт [27]*?.PDF']){
+    const result=await archive({q,from:yesterday,to:today,format:'pdf'});
+    assert.deepEqual(result.entries.map(e=>e.id),[a.id]);
+    assert.deepEqual(result.entries[0].files.map(f=>f.mime),['application/pdf']);
+    assert.deepEqual(result.summary,{documents:1,files:1,bytes:pdf.length});
+  }
+  assert.equal((await archive({format:'photo'})).summary.documents,2);
+  assert.deepEqual((await archive({to:yesterday})).entries.map(e=>e.id),[b.id]);
+  assert.equal((await archive({q:'нет такого поставщика'})).summary.documents,0);
+  assert.equal((await request('staff','/api/invoice-archive?branch=kirova&from='+today+'&to='+yesterday)).status,400);
+  assert.equal((await request(null,'/api/invoice-folders')).status,401);
+  const original=await request('staff','/api/attachment?id='+a.files[1].id+'&download=1');
+  assert.equal(original.headers.get('content-type'),'application/pdf');assert.match(original.headers.get('content-disposition'),/^attachment/);
+  assert.deepEqual(Buffer.from(await original.arrayBuffer()),pdf);
+  async function unzip(query){
+    const r=await request('staff','/api/invoice-download?'+new URLSearchParams(query));
+    assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'application/zip');
+    return unzipSync(new Uint8Array(await r.arrayBuffer()));
+  }
+  const single=await unzip({branch:'kirova',id:a.id});
+  assert.deepEqual(Object.keys(single),['01-Лист 1.png','02-СЧЁТ [27]__.pdf']);
+  assert.deepEqual(Buffer.from(Object.values(single)[1]),pdf);
+  assert.equal((await archive({q:'лист 1.png',format:'pdf'})).summary.files,0);
+  const pdfZip=await unzip({branch:'kirova',format:'pdf',q:'молоко'});
+  assert.equal(Object.keys(pdfZip).length,1);assert.deepEqual(Buffer.from(Object.values(pdfZip)[0]),pdf);
+  const group=await unzip({branch:'kirova',to:yesterday});
+  assert.equal(Object.keys(group).length,1);
+  assert(Object.keys(group)[0].includes(b.id));assert.deepEqual(Buffer.from(Object.values(group)[0]),png);
+  assert.equal((await request('staff','/api/invoice-download?branch=yam&id='+a.id)).status,404);
+  assert.equal((await request(null,'/api/invoice-download?branch=kirova')).status,401);
+  assert.equal((await request('staff','/api/invoice-download?branch=kirova&q=missing')).status,404);
+  // More than one page of prior entries, with the same timestamp and unrelated upload order.
+  const stamp=Date.now();
+  for(let i=0;i<26;i++){
+    const key=id(),day=dayDelta(oldDay,-i);
+    await DB.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature) SELECT ?,kind,area,branch,?,title,body,author,?,status,signature FROM board_entries WHERE id=?").bind(key,day,stamp,b.id).run();
+    await DB.prepare("INSERT INTO board_uploads SELECT ?,?,position,name,mime,size,object_key FROM board_uploads WHERE entry_id=?").bind(id(),key,b.id).run();
+  }
+  const first=await archive(),second=await archive({cursor:first.cursor});
+  const ids=[...first.entries,...second.entries].map(e=>e.id);
+  assert.equal(first.entries.length,24);assert.equal(second.entries.length,4);
+  assert.equal(new Set(ids).size,28);assert.equal(second.cursor,null);
+  await DB.prepare("UPDATE board_uploads SET size=20000000").run();
+  assert.equal((await request('staff','/api/invoice-download?branch=kirova')).status,413);
+});
+
+test('active MCP and bearer grants require approved staff records for both requester and approver on every use',async t=>{
+  const {DB,api,request,post,mcp}=await fixture(t);
+  await api('owner','state');await api('staff','state');
+  const scopes=['chat.read','chat.write'],native=id(),machine=id();
+  const rawToken='okb_'+id().replaceAll('-','')+id().replaceAll('-','');
+  // A migrated installation can contain active grants issued before staff approval existed.
+  for(const [grant,channel,digest] of [[native,'mcp',null],[machine,'api',await sha256(rawToken)]]){
+    await DB.prepare(`INSERT INTO assistant_grants(id,name,channel,requested_by,approved_by,scopes,days,status,created_at,expires_at,digest)
+      VALUES(?,'Помощник',?,'staff','owner',?,30,'active',?,?,?)`)
+      .bind(grant,channel,JSON.stringify(scopes),Date.now(),Date.now()+86400000,digest).run();
+  }
+  const nativeCall=async(name,args={})=>(await mcp('staff','tools/call',{name,arguments:args})).result;
+  const machineCall=(tool,args={})=>request(null,'/api/assistant/run',{headers:{'X-Okta-Token':rawToken},json:{tool,arguments:args}});
+  const status=(account,value)=>DB.prepare('UPDATE staff_registration SET approval_status=? WHERE member_id=?').bind(value,account).run();
+  async function blocked(){
+    const write={topic:'bar',text:'Проверка отказа',request_id:id()};
+    for(const [name,args] of [['chat_topics',{}],['post_message',write]]){
+      const response=await nativeCall(name,args);
+      assert.equal(response.isError,true);
+      assert(!response.content.some(item=>item.type==='image'));
+      assert.equal((await machineCall(name,args)).status,401);
+    }
+    const tokenHeaders={'X-Okta-Token':rawToken};
+    assert.equal((await request(null,'/api/assistant/run',{headers:tokenHeaders})).status,401);
+    assert.equal((await request(null,'/api/assistant/file?id='+id(),{headers:tokenHeaders})).status,401);
+    assert.equal(await DB.prepare('SELECT count(*) n FROM messages WHERE body=?').bind(write.text).first('n'),0);
+  }
+  await status('staff','pending');
+  await api('staff','staff/contact',{note:'Прошу подтвердить мою заявку.'});
+  assert.equal((await post('owner','grants/request',{id:id(),name:'Доступ',channel:'mcp',account:'staff',scopes,days:7})).status,404);
+  await blocked();
+  await api('owner','staff/decision',{id:'staff',status:'approved',format:'brew',role:'courier'});
+  assert(!(await nativeCall('chat_topics')).isError);
+  assert.equal((await machineCall('chat_topics')).status,200);
+  await status('staff','declined');
+  await blocked();
+  await api('owner','staff/decision',{id:'staff',previous:'declined',status:'approved',format:'brew',role:'courier'});
+  await status('owner','pending');
+  await blocked();
+  await status('owner','approved');
+  for(const grant of [native,machine])await api('owner','grants/revoke',{id:grant});
+  await blocked();
+});
+
+test('native MCP may read invoice images with the right grant; original training images follow the current employee role',async t=>{
+  const {api,begin,file,upload,mcp}=await fixture(t);
+  const trainingImage=file(),invoiceImage=file();
+  await api('staff','state');
+  await api('owner','grants/request',{id:id(),name:'Рабочие материалы',channel:'mcp',account:'staff',scopes:['training.read','invoices.read'],days:7});
+  for(const [kind,image] of [['training',trainingImage],['invoices',invoiceImage]]){
+    const record=begin(kind,{},[image]);
+    await api('owner','entry/begin',record);await upload('owner',image,png);await api('owner','entry/publish',{id:record.id});
+  }
+  const read=async image=>(await mcp('staff','tools/call',{name:'read_image',arguments:{file_id:image.id}})).result;
+  const refused=await read(trainingImage);
+  assert.equal(refused.isError,true);assert(!refused.content.some(x=>x.type==='image'));
+  assert.equal((await read(invoiceImage)).content[0].data,png.toString('base64'));
+  await api('owner','role',{id:'staff',role:'manager'});
+  assert.equal((await read(trainingImage)).content[0].data,png.toString('base64'));
+  await api('owner','role',{id:'staff',role:'barista'});
+  assert.equal((await read(trainingImage)).isError,true);
+});
+
+test('one quarantined object blocks staff downloads, preview, publishing, complete ZIP, MCP and scoped bot file API',async t=>{
+  const {DB,env,request,api,upload,begin,file,mcp}=await fixture(t);
+  const f=file(),second=file('Page2.png'),entry=begin('invoices',{},[f,second]);
+  await api('staff','entry/begin',entry);
+  await upload('staff',f,png);await upload('staff',second,png);await api('staff','entry/publish',{id:entry.id});
+  const native={id:id(),name:'Сканер',channel:'mcp',scopes:['invoices.read'],days:7};
+  await api('owner','grants/request',native);
+  const grant={...native,id:id(),channel:'api'};
+  await api('owner','grants/request',grant);
+  const token='okb_'+'59'.repeat(32);
+  await api('owner','grants/claim',{id:grant.id,digest:await sha256(token)});
+  const bot=()=>request(null,'/api/assistant/file?id='+second.id,{headers:{'X-Okta-Token':token}});
+  assert.equal((await bot()).status,200);
+  const key=await DB.prepare('SELECT object_key FROM board_uploads WHERE id=?').bind(second.id).first('object_key');
+  await env.BUCKET.put(key,Buffer.alloc(png.length,65));
+  assert.equal((await request('staff','/api/entry/publish',{json:{id:entry.id}})).status,415);
+  assert.equal((await request('staff','/api/entry/begin',{json:entry})).status,415);
+  for(const options of [{},{method:'HEAD'},{headers:{Range:'bytes=0-1'}}]){
+    assert.equal((await request('owner','/api/attachment?id='+second.id+'&download=1',options)).status,415);
+  }
+  assert.equal((await request('staff','/api/media-preview?id='+second.id,{headers:{'Sec-Fetch-Dest':'image'}})).status,415);
+  const archive=await request('staff','/api/invoice-download?branch=kirova&id='+entry.id);
+  assert.equal(archive.status,415);assert(!archive.headers.get('Content-Type').includes('zip'));
+  assert((await mcp('owner','tools/call',{name:'read_image',arguments:{file_id:second.id}})).result.isError);
+  assert.equal((await bot()).status,415);
+  assert.equal((await request('staff','/api/attachment?id='+f.id+'&download=1')).status,200);
+});

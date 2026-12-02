@@ -1,0 +1,12 @@
+[Unit]
+Description=Okta-Desk release restart socket
+
+[Socket]
+ListenStream=/run/okta-desk-publish-restart.sock
+Accept=yes
+SocketUser=okta-upload
+SocketMode=0600
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

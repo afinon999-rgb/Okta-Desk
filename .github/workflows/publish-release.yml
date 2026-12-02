@@ -1,0 +1,39 @@
+name: Publish verified release files
+on:
+  push:
+    tags: ['web-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository_id == '1480515662'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the APK and server package, then attach both to the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^web-v([0-9]+)$ ]]
+          web="${BASH_REMATCH[1]}"
+          kit="Okta-Desk-REG-RU-web${web}.tar.gz"
+          apk=$(jq -er '.file' android/release.json)
+          [[ "$apk" =~ ^Okta-Desk-[0-9]+\.[0-9]+\.[0-9]+\.apk$ ]]
+          version=$(jq -er '.versionName' android/release.json)
+          approved=$(jq -er 'select(.scan.detections == 0 and .scan.sha256 == .sha256) | .sha256' android/release.json)
+          [[ "$(sha256sum "android/artifacts/$apk" | cut -d' ' -f1)" == "$approved" ]]
+          jq -e --arg sha "$approved" 'index($sha) == null' android/quarantine.json >/dev/null
+          staging=$(mktemp -d)
+          cp -- "android/artifacts/$apk" "distribution/$kit" distribution/SHA256SUMS.txt "$staging/"
+          cd "$staging"
+          sha256sum "$apk" "$kit" | cmp - SHA256SUMS.txt
+          gh release create "$tag" "$apk" "$kit" SHA256SUMS.txt --verify-tag \
+            --title "Okta-Desk · веб $web и Android $version" --notes-file "$GITHUB_WORKSPACE/distribution/RELEASE.md"
