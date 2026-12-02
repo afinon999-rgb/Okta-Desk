@@ -4,7 +4,7 @@ import {api,FormError,Select} from './ui.jsx';
 import {AppleInstallGuide,fromHomeScreen,onAppleMobile} from './apple-install.jsx';
 import {AndroidNoticeSetup,isDeskAndroid,DevicePermissionLinks} from './android-notice-setup.jsx';
 import {trustedTabCode} from './android-client.js';
-import {enableDevice,matchesPushKey,discardSubscription} from './push-subscription.js';
+import {enableDevice,matchesPushKey,discardSubscription,notificationWorker} from './push-subscription.js';
 import {rememberPushChoice,rememberPushScope,savedPushScope} from './chat-push-offer.js';
 
 const initial={config:null,scope:'all',permission:'default',enabled:false,stale:false,error:''};
@@ -68,8 +68,7 @@ export function useMentionPush(viewer){
         if(!current())return;
         update({permission});
         if(permission!=='granted')throw Error('Разрешите уведомления для Okta-Desk в настройках телефона или браузера.');
-        await navigator.serviceWorker.register('/sw.js');
-        const reg=await navigator.serviceWorker.ready;
+        const reg=await notificationWorker(navigator.serviceWorker);
         if(!current())return;
         const device=await enableDevice(reg,state.config,scope||state.scope,api,current);
         if(current()&&device){

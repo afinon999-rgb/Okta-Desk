@@ -468,8 +468,4 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {toast&&<div className="toast" role="status">{toast.task?<Bell size={17}/>:<Check size={17}/>}<span>{toast.message}</span>{toast.task&&<button onClick={()=>{setDialog(null);openTask(toast.task,today);setToast(null);}}>Открыть</button>}<button aria-label="Скрыть уведомление" onClick={()=>setToast(null)}><X size={15}/></button></div>}
  </div>;
 }
-if('serviceWorker' in navigator){
-  const register=()=>navigator.serviceWorker.register('/sw.js').catch(()=>{});
-  if(document.readyState==='complete')register();else window.addEventListener('load',register,{once:true});
-}
 createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);
