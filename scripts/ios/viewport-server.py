@@ -5,15 +5,34 @@ import json
 from pathlib import Path
 import re
 import sys
+from threading import Condition
 
 
 def serve(directory, report):
+    changed = Condition()
+    latest = {}
+
     class Server(ThreadingHTTPServer):
         # Safari can request the script modules, styles and fonts together on a cold tab.
         request_queue_size = 64
 
     class Handler(SimpleHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
+
+        def do_GET(self):
+            query = re.fullmatch(r"/__draft_ready\?after=(\d{10,16})", self.path)
+            if not query:
+                return super().do_GET()
+            after = int(query[1])
+            with changed:
+                ready = changed.wait_for(lambda: latest.get("complete") and latest["focus"] == "note"
+                                         and latest["session"] + latest["at"] >= after
+                                         and latest["noteLength"] == 5 and latest["trustedNoteInputs"] > 0,
+                                         timeout=85)
+            self.send_response(204 if ready else 408)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
         def do_POST(self):
             if self.path != "/__keyboard_geometry":
@@ -24,8 +43,12 @@ def serve(directory, report):
                 self.send_error(400)
                 return
             data = json.loads(self.rfile.read(size))
-            with report.open("a") as out:
-                out.write(json.dumps(data) + "\n")
+            with changed:
+                with report.open("a") as out:
+                    out.write(json.dumps(data) + "\n")
+                if (data["session"], data["at"]) >= (latest.get("session", 0), latest.get("at", 0)):
+                    latest.update(data)
+                    changed.notify_all()
             self.send_response(204)
             self.end_headers()
 

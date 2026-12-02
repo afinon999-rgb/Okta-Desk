@@ -109,6 +109,43 @@ def fest_desk(page):
     page.locator(".page-overview").wait_for()
 
 
+def apple_chat_tap(page, origin):
+    page.goto(origin + "/#topics")
+    row = page.locator(".room-results .chat-list-row:visible").first
+    row.scroll_into_view_if_needed()
+    initial = page.evaluate("location.hash")
+    row.evaluate("""row => {
+        function touch(type, fingers, changed) {
+            const event = new Event(type, {bubbles:true, cancelable:true});
+            Object.assign(event, {touches:fingers, changedTouches:changed});
+            row.dispatchEvent(event);
+        }
+        const bounds = row.getBoundingClientRect();
+        const point = {identifier:1, clientX:bounds.left+bounds.width/2, clientY:bounds.top+bounds.height/2};
+        const dragged = {...point, clientY:point.clientY+25};
+        const other = {...point, identifier:2};
+        const before = location.hash;
+        touch('touchstart',[point],[point]);
+        touch('touchmove',[dragged],[dragged]);
+        touch('touchend',[],[point]);
+        touch('touchstart',[point,other],[point,other]);
+        touch('touchend',[],[point]);
+        touch('touchstart',[point],[point]);
+        touch('touchcancel',[],[point]);
+        touch('touchend',[],[point]);
+        if (location.hash !== before) throw Error('A scroll, pinch or cancelled tap opened a chat');
+        // Reproduce mobile Safari delivering a complete touch with no subsequent click.
+        touch('touchstart',[point],[point]);
+        touch('touchend',[],[point]);
+    }""")
+    page.wait_for_function("location.hash.startsWith('#topics/')")
+    page.go_back()
+    page.wait_for_function("initial => location.hash === initial", arg=initial)
+    row.press("Enter")
+    page.wait_for_function("location.hash.startsWith('#topics/')")
+    print("WebKit: tap without click and keyboard open a chat; scroll, pinch and cancellation preserve the list")
+
+
 def changing_screen(browser, origin, code):
     with browser.new_context(viewport={"width": 344, "height": 882}, is_mobile=True, has_touch=True,
                              user_agent=shared["ANDROID_AGENT"], reduced_motion="reduce") as context:
@@ -281,6 +318,8 @@ def main():
                             staff_desk(page, f'{engine}-{width}')
                         if width in (344, 375):
                             fest_desk(page)
+                        if engine == "webkit" and width == 375:
+                            apple_chat_tap(page, origin)
                         assert not errors, errors
                     print(f"{engine} {width}×{height}: registration and staff sections passed", flush=True)
                 keyboard_sizes = ([(1024, 768, 164, 320), (820, 1180, 210, 540), (390, 844, 100, 365),

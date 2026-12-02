@@ -122,11 +122,22 @@ final class KeyboardTests: XCTestCase {
         // Keep the focus established by the employee's tap. Typing on the app sends native
         // key events to the foreground Safari field without asking XCTest to tap it again.
         XCTAssertTrue(keyboard.exists)
+        let beforeTyping = Int64(Date().timeIntervalSince1970 * 1000)
         safari.typeText("draft")
         XCTAssertTrue(keyboard.exists, "The software keyboard closed during input")
-        let browserDraft = web.staticTexts["QA note complete"]
-        XCTAssertTrue(browserDraft.waitForExistence(timeout: 12),
-                      "The registration form did not receive the full native input: " + safari.debugDescription)
+        // Reading the iPhone's accessibility tree during input can stall the WebContent
+        // process. Wait for the page's actual trusted input events on the loopback fixture.
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:4865/__draft_ready?after=\(beforeTyping)")!)
+        request.timeoutInterval = 95
+        let received = expectation(description: "The active registration form received the full native draft")
+        let observation = URLSession.shared.dataTask(with: request) { _, response, error in
+            XCTAssertNil(error)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+            received.fulfill()
+        }
+        observation.resume()
+        wait(for: [received], timeout: 100)
+        XCTAssertTrue(keyboard.exists)
         assertVisibleAboveKeyboard(note, name: "note")
         let withKeyboard = usableFrame.height
 
@@ -148,7 +159,6 @@ final class KeyboardTests: XCTestCase {
             (note.value as? String)?.lowercased() == "draft"
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [settledNote], timeout: 10), .completed, safari.debugDescription)
-        XCTAssertTrue(browserDraft.exists)
         let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             self.usableFrame.height > withKeyboard + 90
         }, object: nil)
