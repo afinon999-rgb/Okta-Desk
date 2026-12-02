@@ -129,14 +129,14 @@
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
+- 02.12.2026 · <code>Зафиксировать передачу web-v54 на REG.RU и подготовить запуск для администратора</code> [40c73249](https://github.com/afinon999-rgb/Okta-Desk/commit/40c732491bdf2a1dc12bdb3b13af198edcaec485)
 - 02.12.2026 · <code>Merge remote-tracking branch 'origin/main' into fix/kitchen-readonly-refresh</code> [7b2d6507](https://github.com/afinon999-rgb/Okta-Desk/commit/7b2d65075104b647980c5eea3aaea8ce46c1fa55)
 - 02.12.2026 · <code>Читать кухонные техкарты через доступные Google Sheets GET-запросы</code> [0a252604](https://github.com/afinon999-rgb/Okta-Desk/commit/0a25260461666d4c4ad98e4304c156399c3bd534)
 - 02.12.2026 · <code>Записать результат полной проверки web-v54 и условия публикации</code> [d85443fd](https://github.com/afinon999-rgb/Okta-Desk/commit/d85443fdfabeb43b87c695c554325f89e289fb9c)
 - 02.12.2026 · <code>Проверить паузу и возобновление покера в вебе и Android</code> [7f51979d](https://github.com/afinon999-rgb/Okta-Desk/commit/7f51979d1d1bbb17fc494f403dce473d8b4382c9)
 - 02.12.2026 · <code>Добавить календарь покера и подтверждение исправлений автором обращения</code> [ddd3d2c3](https://github.com/afinon999-rgb/Okta-Desk/commit/ddd3d2c3fa4383df568c936ff70fbc9d8eca41db)
 - 02.12.2026 · <code>Зафиксировать рабочий web-v53 и проверку закрытых техкарт</code> [fdbb8d59](https://github.com/afinon999-rgb/Okta-Desk/commit/fdbb8d59d643d1257b580d616550fdea97f74199)
-- 02.12.2026 · <code>Показать владельцу фактически сохранённые карточки каждого раздела</code> [c94cc0d4](https://github.com/afinon999-rgb/Okta-Desk/commit/c94cc0d4ce330a417145c2630fe729b0c91cec2c)
-- 02.12.2026 · <code>Различать заголовок архивной рецептуры без жирного шрифта</code> [30c21084](https://github.com/afinon999-rgb/Okta-Desk/commit/30c2108411ecde6879bc78ead4ab40b8224e0ced)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

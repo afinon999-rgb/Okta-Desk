@@ -199,6 +199,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
+- 02.12.2026 · <code>Зафиксировать передачу web-v54 на REG.RU и подготовить запуск для администратора</code> [40c73249](https://github.com/afinon999-rgb/Okta-Desk/commit/40c732491bdf2a1dc12bdb3b13af198edcaec485)
 - 02.12.2026 · <code>Merge pull request &#35;10 from afinon999-rgb/fix/kitchen-readonly-refresh</code> [6d803642](https://github.com/afinon999-rgb/Okta-Desk/commit/6d8036420ce97478074bfed1d5e9a3a85c86be1b)
 - 02.12.2026 · <code>Merge remote-tracking branch 'origin/main' into fix/kitchen-readonly-refresh</code> [7b2d6507](https://github.com/afinon999-rgb/Okta-Desk/commit/7b2d65075104b647980c5eea3aaea8ce46c1fa55)
 - 02.12.2026 · <code>Читать кухонные техкарты через доступные Google Sheets GET-запросы</code> [0a252604](https://github.com/afinon999-rgb/Okta-Desk/commit/0a25260461666d4c4ad98e4304c156399c3bd534)
@@ -217,8 +219,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 02.12.2026 · <code>Merge pull request &#35;6 from afinon999-rgb/feature/shared-kitchen-catalog</code> [6a180df1](https://github.com/afinon999-rgb/Okta-Desk/commit/6a180df19bae1846f526784f71fc840b245016f4)
 - 02.12.2026 · <code>Разделить бар по регионам и собрать кухню в одном каталоге</code> [14f0d07c](https://github.com/afinon999-rgb/Okta-Desk/commit/14f0d07ceae0f9d86667c6b9ba71f982da76a6a7)
 - 02.12.2026 · <code>Уточнить доступ к графику и техкартам, добавить переход к блюду и увеличить учебное видео до 170 МБ</code> [22e9855d](https://github.com/afinon999-rgb/Okta-Desk/commit/22e9855d5d8bc4a4fc4988b8285dba9eb575f22b)
-- 02.12.2026 · <code>Исправить график смен, обсуждение задач и уведомления сотрудников</code> [987e9a03](https://github.com/afinon999-rgb/Okta-Desk/commit/987e9a03544614b0ec577828e7fc7098052dfe1f)
-- 02.12.2026 · <code>Merge pull request &#35;5 from afinon999-rgb/docs/published-web-v52</code> [9a2c27cd](https://github.com/afinon999-rgb/Okta-Desk/commit/9a2c27cdcc5249dc5d826edcce03d4df1ab1fd59)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
