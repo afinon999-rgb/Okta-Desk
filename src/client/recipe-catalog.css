@@ -78,3 +78,6 @@
 @media(max-width:32rem){.drive-actions{width:100%;justify-content:space-between;margin:0}.drive-book header{gap:.55rem}}
 .kitchen-sheet{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin:.6rem 1rem;color:var(--ink)}
 .kitchen-sheet .selectbox{min-width:0;max-width:100%}
+.recipe-saved-counts{display:flex;flex-wrap:wrap;gap:.45rem 1rem;margin:.5rem 1rem 1rem}
+.recipe-saved-counts div{display:flex;align-items:baseline;gap:.35rem}
+.recipe-saved-counts dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}

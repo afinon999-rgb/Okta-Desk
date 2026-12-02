@@ -94,7 +94,8 @@ export async function driveSearch(bucket,viewer,params,separate=false){
 export async function connectionInfo(bucket,viewer){
   requireOwner(viewer);
   const [data,reader]=await Promise.all([catalog(bucket),readObject(bucket,credentialKey)]);
-  return {sources:Object.keys(data.sources),reader:reader?.client_email||''};
+  const counts=Object.fromEntries(Object.entries(data.sources).map(([slot,source])=>[slot,source.cards.length]));
+  return {sources:Object.keys(data.sources),counts,reader:reader?.client_email||''};
 }
 export async function connectDrive(bucket,viewer,body){
   requireOwner(viewer);store(bucket);
