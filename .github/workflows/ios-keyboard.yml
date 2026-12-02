@@ -102,3 +102,17 @@ jobs:
             | tee "$RUNNER_TEMP/keyboard-xcode.log" || xcode_status=$?
           python3 scripts/ios/viewport-server.py verify "$RUNNER_TEMP/geometry.jsonl" "$RUNNER_TEMP/keyboard-xcode.log"
           exit "$xcode_status"
+      - name: Извлечь снимки неудавшейся проверки
+        if: failure()
+        run: |
+          if [[ -d "$RUNNER_TEMP/keyboard.xcresult" ]]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/keyboard.xcresult" \
+              --output-path "$RUNNER_TEMP/keyboard-attachments"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: safari-screens-${{ matrix.device }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/keyboard-attachments/**/*.png
+          retention-days: 1
+          if-no-files-found: ignore

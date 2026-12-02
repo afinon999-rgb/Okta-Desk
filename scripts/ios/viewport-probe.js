@@ -11,9 +11,15 @@ document.addEventListener('input', event => {
 function sample() {
     const form = document.querySelector('.email-screen');
     if (!form || document.hidden) return;
-    // Paint an eight-pixel stripe inside the scroll surface. XCTest reads the
-    // visible part from a native screenshot, independently of DOM coordinates.
-    if (!form.style.boxShadow) form.style.boxShadow = 'inset 8px 0 rgb(17,237,105)';
+    // Measure the border of the scrollport, which stays painted as its contents move.
+    // Borrow its width from the existing padding so fields remain in the same place.
+    if (!form.hasAttribute('data-native-viewport-probe')) {
+        const padding = parseFloat(getComputedStyle(form).paddingLeft);
+        form.style.boxSizing = 'border-box';
+        form.style.borderLeft = '8px solid rgb(17,237,105)';
+        form.style.paddingLeft = Math.max(0, padding - 8) + 'px';
+        form.setAttribute('data-native-viewport-probe', '');
+    }
     const rect = form.getBoundingClientRect();
     const view = visualViewport;
     const note = form.querySelector('textarea[name="note"]');
