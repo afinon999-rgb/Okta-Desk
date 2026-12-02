@@ -99,6 +99,8 @@
 
 <!-- okta-git-log:start -->
 
-[История публичного проекта](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
+- 02.12.2026 · <code>Открыть Okta-Desk без рабочих рецептур и выпустить накопленные изменения</code> [f678d442](https://github.com/afinon999-rgb/Okta-Desk/commit/f678d4420a58883020c462f75d08575766fa0637)
+
+[Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
 <!-- okta-git-log:end -->
