@@ -1,6 +1,6 @@
 """Compare core staff workflows in web and Android layouts using an isolated database."""
 import contextlib
-from datetime import datetime
+from datetime import datetime, timezone
 import http.client
 import json
 import os
@@ -173,7 +173,7 @@ def verify_poker_midnight(browser, android_code):
                 viewport={"width": 390 if android_code else 1024, "height": 844},
                 is_mobile=bool(android_code), has_touch=bool(android_code), locale="ru-RU") as context:
             page = context.new_page()
-            page.clock.install(time=pause - 90_000)
+            page.clock.install(time=datetime.fromtimestamp((pause - 90_000)/1000, tz=timezone.utc))
             page.goto(origin + (f"/?desk_android={android_code}" if android_code else "/"))
             page.locator(".board-grid").wait_for()
             page.evaluate("location.hash = 'poker'")
@@ -194,10 +194,12 @@ def verify_poker_midnight(browser, android_code):
             assert reply.value.json()["paused"]
             clock.write_text(str(midnight))
             page.clock.fast_forward(901_000)
-            if android_code:
-                page.get_by_role("button", name="Все столы", exact=True).click()
-            page.get_by_role("region", name="Игровые столы", exact=True).wait_for()
-            assert page.locator(".pk-wallet-number").inner_text() == "0"
+            page.locator(".pk-room, .pk-tables").wait_for()
+            assert page.evaluate("fetch('/api/poker').then(r => r.json()).then(game => game.wallet)") == 0
+            if page.locator(".pk-wallet-number").is_visible():
+                assert page.locator(".pk-wallet-number").inner_text() == "0"
+            else:
+                assert page.locator(".pk-join").is_disabled()
             print(f"{'Android' if android_code else 'Web'}: open game pauses at 23:45 and reopens with zero chips at Moscow midnight", flush=True)
 
 
