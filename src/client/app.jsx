@@ -4,7 +4,7 @@ import {InstallOptions,AndroidPackageUpdate} from './install-options.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Search, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, Camera, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet } from 'lucide-react';
-import { cafeDay,titleDay,onDay } from '../shared.js';
+import { cafeDay,titleDay,onDay,recipeSections } from '../shared.js';
 import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,MenuChoice } from './ui.jsx';
 // Keep the shared stylesheet order while loading staff views on demand.
 import './news.css';
@@ -122,7 +122,7 @@ function SearchAll({data,close}){
  const [q,setQ]=useState(''),groups=[
    ['Темы чата','topics',data.topics,MessagesSquare],['Материалы','materials',data.materials,BookOpen],['Задачи','tasks',data.tasks,ListChecks]
  ];
- const bookSearch=useRecipeSearch(q,'*',data.viewer.active_format==='brew');
+ const bookSearch=useRecipeSearch(q,'*',Boolean(data.viewer.staff_access));
  const results = groups.map(([label, page, items, Icon]) => {
    const matches = page === 'topics'
      ? filterTopics(items, {...allTopics, query:q})
@@ -131,8 +131,8 @@ function SearchAll({data,close}){
  });
  return <div className="global-search"><SearchBox initialFocus value={q} onChange={setQ} placeholder="Найти тему, техкарту или задачу"/>{results.every(x=>!x[2].length)&&!Object.values(bookSearch||{}).some(row=>row.total)&&<Empty icon={Search} title="Совпадений нет"/>}
  {results.map(([label,page,items,I])=>items.length>0&&<section key={page}><h3>{label}</h3>{items.map(x=><button key={x.id} onClick={()=>{close();goto(page,x.id);}}>{page==='topics'?<span className="search-topic-emoji" aria-hidden="true">{topicEmoji(x)}</span>:<I size={17}/>}<span>{x.title}</span><Area code={x.area}/></button>)}</section>)}
- {bookSearch&&Object.entries(bookSearch).map(([region,group])=>group.total>0&&<section key={region}><h3>Техкарты · {region==='kmv'?'КМВ':'Москва'}</h3>
-   {group.matches.map(card=><button key={card.id} onClick={()=>{close();gotoRecipes(region,card.id,{q});}}><BookOpen size={17}/><span>{card.title}</span></button>)}
+ {bookSearch&&Object.entries(bookSearch).map(([region,group])=>group.total>0&&<section key={region}><h3>Техкарты · {recipeSections[region]}</h3>
+   {group.matches.map(card=><button key={card.id} onClick={()=>{close();gotoRecipes(region,card.id,{q});}}><BookOpen size={17}/><span>{card.title}{card.section&&<small>{card.section}</small>}</span></button>)}
    {group.total>group.matches.length&&<button onClick={()=>{close();gotoRecipes(region,'',{q});}}>Все результаты · {group.total}</button>}</section>)}</div>;
 }
 function showSessionCheck(visible,error=false){

@@ -1,6 +1,8 @@
 import {canDo,roleProfile} from './roles.js';
 export const areas = { all: 'Общее', bar: 'Бар', kitchen: 'Кухня', service: 'Хозяйство' };
-export const recipeRegions = Object.freeze({kmv:'КМВ',moscow:'Москва'});
+export const recipeSections = Object.freeze({kitchen:'Кухня',moscow:'Бар · Москва',kmv:'Бар · КМВ'});
+export const recipeCardId=(slot,card,index)=>slot==='kitchen'&&Number.isInteger(card.sheetId)&&Number.isInteger(card.row)
+  ?'kitchen-'+card.sheetId+'-'+card.row:slot+'-'+index;
 export const kinds = { recipe: 'Техкарта', checklist: 'Чек-лист', guide: 'Инструкция', note: 'Заметка' };
 export const repeats = { once: 'Однократно', daily: 'Каждый день', weekdays: 'По будням' };
 export function assigned(task, member) {

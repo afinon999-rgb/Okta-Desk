@@ -197,7 +197,8 @@ export async function handleApi(req,env,ctx){
     if(action==='direct/scheduled')return json(await scheduledList(db,v,url.searchParams.get('topic')));
     if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
     if(action==='home-materials')return json(await homeMaterials(db,v));
-    if(action==='recipes/drive')return json(await driveCatalog(env.BUCKET,v,url.searchParams.get('zone')));
+    if(action==='recipes/drive'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams,true));
+    if(action==='recipes/drive')return json(await driveCatalog(env.BUCKET,v,url.searchParams.get('zone'),url.searchParams.get('section')));
     if(action==='recipes/connect')return json(await connectionInfo(env.BUCKET,v));
     if(action==='recipes'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams));
     if(action==='recipes')return json(await readRecipeCatalog(db,v,url.searchParams));

@@ -1,4 +1,4 @@
-import { validDay } from '../shared.js';
+import { validDay,recipeSections } from '../shared.js';
 import {finishAppleChatDocument,openAppleChatDocument,watchAppleChatSwipe} from './apple-chat-back.js';
 
 const sections = new Set(['overview', 'topics', 'materials', 'tasks', 'team', 'more', 'training', 'content', 'invoices', 'settings', 'assistants','addresses','letters','achievements','poker','schedule','support','notebook','expenses']);
@@ -11,6 +11,7 @@ export function parseRoute(hash = window.location.hash) {
     const params=new URLSearchParams(query);
     for(const field of ['q','kind','area','category'])if(params.get(field))route[field]=params.get(field).slice(0,150);
     if(params.get('archive')==='1')route.archive=true;
+    if(['moscow','kmv'].includes(route.region)&&(/^kitchen-\d+(?:-\d+)?$/.test(route.id)||(!route.id&&route.area==='kitchen')))route.region='kitchen';
     return route;
   }
   if (name === 'materials' && ['training','schedule'].includes(rawId)) { name = rawId; rawId = nestedId; }
@@ -257,7 +258,7 @@ export function materialReturnLabel() {
   if (route?.name === 'topics') return route.id ? 'В переписку' : 'К темам';
   if (route?.name === 'overview') return 'На главную';
   if (route?.name === 'team') return 'К команде';
-  if (route?.name === 'recipes') return route.region==='kmv'?'Техкарты КМВ':'Техкарты Москвы';
+  if (route?.name === 'recipes') return Object.hasOwn(recipeSections,route.region)?'Техкарты · '+recipeSections[route.region]:'Все техкарты';
   if (route?.name === 'materials' && route.id) return 'К материалу';
   return 'Все материалы';
 }

@@ -1,12 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {BookOpen,ChevronLeft,Coffee,ExternalLink,FileUp,RefreshCw,Search,Utensils} from 'lucide-react';
-import {recipeRegions} from '../shared.js';
-import {api,Empty,FormError,IconButton} from './ui.jsx';
-import {RecipeRegions} from './views.jsx';
+import {recipeSections,recipeCardId} from '../shared.js';
+import {api,Empty,FormError,IconButton,Select} from './ui.jsx';
+import {RecipeDirectory} from './views.jsx';
 import {goto,gotoRecipes} from './navigation.js';
 import {isDeskAndroid} from './android-notice-setup.jsx';
 
-const sourceNames={moscow:'Бар · Москва',kmv:'Бар · КМВ',kitchen:'Кухня · меню'};
 const checkedDate=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'});
 
 function OwnerConnection({onSave}){
@@ -33,16 +32,17 @@ function OwnerConnection({onSave}){
   </details>;
 }
 function RecipeCard({card,selected}){
-  const [expanded,setExpanded]=useState(selected);
-  useEffect(()=>{if(selected)setExpanded(true);},[selected]);
-  return <details open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
+  const [expanded,setExpanded]=useState(selected),element=useRef(null);
+  useEffect(()=>{if(selected){setExpanded(true);element.current?.scrollIntoView?.({block:'nearest'});}},[selected]);
+  return <details ref={element} open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
     <summary><span>{card.section&&card.section!==card.title&&<small>{card.section}</small>}<strong>{card.title}</strong></span></summary>
-    {expanded&&<div>{card.lines.map((line,i)=><p key={i}>{line}</p>)}</div>}
+    {expanded&&<div>{card.lines.length?card.lines.map((line,i)=><p key={i}>{line}</p>):<p>В исходном листе указано только название.</p>}</div>}
   </details>;
 }
 function RecipeSource({source,query,openId,onUpdate}){
   const {slot,cards,url,checkedAt}=source;
   const [busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+  const [sheetFilter,setSheetFilter]=useState(''),[limit,setLimit]=useState(40);
   const pending=useRef(false),Icon=slot==='kitchen'?Utensils:Coffee;
   async function refresh(){
     if(pending.current)return;
@@ -51,33 +51,44 @@ function RecipeSource({source,query,openId,onUpdate}){
     catch(e){setError(e.message);}finally{pending.current=false;setBusy(false);}
   }
   const normalized=query.trim().toLocaleLowerCase('ru');
-  const matches=cards.map((card,i)=>({card,id:slot+'-'+i})).filter(({card})=>!normalized||
-    [card.title,card.section,...card.lines].some(value=>value.toLocaleLowerCase('ru').includes(normalized)));
-  return <section className="drive-book" aria-label={sourceNames[slot]}>
-    <header><span className="recipe-mark"><Icon size={20}/></span><div><h2>{sourceNames[slot]}</h2>
+  const entries=cards.map((card,i)=>({card,id:recipeCardId(slot,card,i)}));
+  const legacy=slot==='kitchen'&&source.sheets&&/^kitchen-\d+$/.test(openId)?Number(openId.slice(8)):null;
+  const selected=entries.find(entry=>entry.id===openId||(legacy!==null&&entry.card.legacy?.includes(legacy)));
+  const sheet=sheetFilter||(normalized?'all':String(selected?.card.sheetId??source.sheets?.[0]?.id??'all'));
+  const matches=entries.filter(({card})=>(sheet==='all'||String(card.sheetId)===sheet)&&(!normalized||
+    [card.title,card.section,...card.lines].some(value=>value.toLocaleLowerCase('ru').includes(normalized))));
+  const visible=matches.slice(0,limit);
+  if(selected&&matches.includes(selected)&&!visible.includes(selected))visible.push(selected);
+  const original=new URL(url);
+  if(source.sheets&&sheet!=='all'){original.searchParams.set('gid',sheet);original.hash='gid='+sheet;}
+  return <section className="drive-book" aria-label={recipeSections[slot]}>
+    <header><span className="recipe-mark"><Icon size={20}/></span><div><strong>Карточек · {cards.length}</strong>
       <small>Проверено <time dateTime={new Date(checkedAt).toISOString()}>{checkedDate.format(checkedAt)} МСК</time></small></div>
-      <div className="drive-actions"><a href={url} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer"><ExternalLink size={16}/>Открыть в Google</a>
-        <IconButton icon={RefreshCw} className="drive-refresh" label={'Обновить техкарты · '+sourceNames[slot]} disabled={busy} aria-busy={busy} onClick={refresh}/></div></header>
+      <div className="drive-actions"><a href={original.href} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer"><ExternalLink size={16}/>Открыть в Google</a>
+        <IconButton icon={RefreshCw} className="drive-refresh" label={'Обновить техкарты · '+recipeSections[slot]} disabled={busy} aria-busy={busy} onClick={refresh}/></div></header>
+    {source.sheets&&<label className="kitchen-sheet"><span>Лист кухни</span><Select aria-label="Лист кухни" value={sheet} onChange={event=>{setSheetFilter(event.target.value);setLimit(40);}}>
+      <option value="all">Все листы</option>{source.sheets.map(tab=><option key={tab.id} value={tab.id}>{tab.title}</option>)}
+    </Select></label>}
     {(busy||notice)&&<p role="status">{busy?'Проверяем изменения в Google…':notice}</p>}
     {error&&<FormError message={error}/>}
-    {matches.length?<div className="drive-cards">{matches.map(({card,id})=><RecipeCard key={id+'-'+card.title} card={card} selected={openId===id}/>)}</div>:<p>{query?'По этому запросу ничего не найдено.':'В источнике пока нет техкарт.'}</p>}
+    {openId&&!selected&&<p role="status">Карточка по этой ссылке больше не найдена.</p>}
+    {matches.length?<div className="drive-cards">{visible.map(entry=><RecipeCard key={entry.id+'-'+entry.card.title} card={entry.card} selected={selected===entry}/>)}</div>:<p>{query?'По этому запросу ничего не найдено.':'В источнике пока нет техкарт.'}</p>}
+    {visible.length<matches.length&&<button type="button" className="button secondary recipe-more" onClick={()=>setLimit(n=>n+40)}>Показать ещё</button>}
   </section>;
 }
 export default function RecipeCatalog({route,viewer}){
   const [query,setQuery]=useState(route.q||''),[data,setData]=useState(null),[error,setError]=useState('');
   const [revision,setRevision]=useState(0);
-  const title=recipeRegions[route.region];
-  const knownId=!route.id||/^(moscow|kmv|kitchen)-\d+$/.test(route.id);
+  const title=Object.hasOwn(recipeSections,route.region)?recipeSections[route.region]:'';
+  const knownId=!route.id||(route.id.startsWith(route.region+'-')&&/^(?:(?:moscow|kmv)-\d+|kitchen-\d+(?:-\d+)?)$/.test(route.id));
   useEffect(()=>{
     if(!title||!knownId)return;
     let active=true;
-    api('recipes/drive?zone='+route.region).then(result=>{if(active){setData(result);setError('');}})
+    api('recipes/drive?section='+route.region).then(result=>{if(active){setData(result);setError('');}})
       .catch(e=>{if(active){if([401,403,409].includes(e.status))setData(null);setError(e.message);}});
     return ()=>{active=false;};
   },[route.region,revision,title,knownId]);
-  useEffect(()=>{
-    if(route.id&&data)document.querySelector('.drive-cards details[open]')?.scrollIntoView?.({block:'nearest'});
-  },[data,route.id]);
+  useEffect(()=>setQuery(route.q||''),[route.q,route.id]);
   function update(source){setData(old=>({...old,sources:old.sources.map(item=>item.slot===source.slot?source:item)}));}
   return <><button type="button" className="archive-back" onClick={()=>title?gotoRecipes():goto(viewer.active_format==='fest'?'overview':'materials')}><ChevronLeft size={17}/>{title?'Все техкарты':viewer.active_format==='fest'?'Окта-Фест':'Материалы'}</button>
     {title?<><div className="recipe-title"><h1>Техкарты · {title}</h1></div>
@@ -86,9 +97,8 @@ export default function RecipeCatalog({route,viewer}){
         {error&&<><FormError message={error}/><button type="button" className="text-button" onClick={()=>setRevision(n=>n+1)}>Попробовать ещё раз</button></>}
         {!data&&!error&&<p role="status">Открываем техкарты…</p>}
         {data&&!data.sources.length&&<Empty icon={BookOpen} title="Источники пока не подключены"/>}
-        {data?.sources.filter(source=>!['bar','kitchen'].includes(route.area)||(source.slot==='kitchen'?'kitchen':'bar')===route.area)
-          .map(source=><RecipeSource key={source.slot} source={source} query={query} openId={route.id} onUpdate={update}/>)}
-      </>}</>:<RecipeRegions/>}
+        {data?.sources.map(source=><RecipeSource key={source.slot+'/'+route.id} source={source} query={query} openId={route.id} onUpdate={update}/>)}
+      </>}</>:<RecipeDirectory/>}
     {viewer.is_owner&&<OwnerConnection onSave={()=>setRevision(n=>n+1)}/>}
   </>;
 }
