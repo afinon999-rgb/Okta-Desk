@@ -7,27 +7,51 @@ import {recipeCardId} from '../shared.js';
 const folder='files/6a2af806-cc79-4833-b1ef-99f09fa42b11/';
 const catalogKey=folder+'dad06628-1693-4152-b994-fbcd2e920c3c';
 const credentialKey=folder+'af89bee0-b824-42fd-9ac7-c1fdd2978b78';
+const catalogCacheMs=60000;
 // These service-owned objects have no attachment record or staff download URL.
 const stores=new WeakMap();
 function store(bucket){
   check(bucket,'Хранилище техкарт временно недоступно.',503);
-  if(!stores.has(bucket))stores.set(bucket,{tail:Promise.resolve(),pending:new Map(),catalog:null,until:0});
+  if(!stores.has(bucket))stores.set(bucket,{tail:Promise.resolve(),pending:new Map(),catalog:null,etag:null,until:0,loading:null});
   return stores.get(bucket);
 }
-async function readObject(bucket,key){
-  const object=await bucket.get(key);
+async function objectJson(object){
   return object?JSON.parse(new TextDecoder().decode(await object.arrayBuffer())):null;
 }
-async function putObject(bucket,key,value){
-  await bucket.put(key,new TextEncoder().encode(JSON.stringify(value)),{httpMetadata:{contentType:'application/json'}});
+function readCredentials(bucket){
+  return bucket.get(credentialKey).then(objectJson);
+}
+function putObject(bucket,key,value){
+  return bucket.put(key,new TextEncoder().encode(JSON.stringify(value)),{httpMetadata:{contentType:'application/json'}});
+}
+async function loadCatalog(bucket,state){
+  const previous=state.catalog;
+  if(previous&&state.etag&&bucket.head){
+    // A provider without usable metadata can still serve the saved JSON.
+    const metadata=await bucket.head(catalogKey).catch(()=>null);
+    if(state.catalog!==previous)return state.catalog;
+    if(metadata?.etag===state.etag){
+      state.until=Date.now()+catalogCacheMs;
+      return previous;
+    }
+  }
+  const object=await bucket.get(catalogKey);
+  const current=await objectJson(object)||{sources:{}};
+  // A local save can finish while the older object is being read.
+  if(state.catalog===previous){
+    state.catalog=current;
+    state.etag=object?.etag;
+    state.until=Date.now()+catalogCacheMs;
+  }
+  return state.catalog;
 }
 async function catalog(bucket){
   const state=store(bucket);
   if(state.catalog&&state.until>Date.now())return state.catalog;
-  const previous=state.catalog;
-  const current=await readObject(bucket,catalogKey)||{sources:{}};
-  if(state.catalog===previous){state.catalog=current;state.until=Date.now()+60000;}
-  return state.catalog;
+  if(!state.loading){
+    state.loading=loadCatalog(bucket,state).finally(()=>{state.loading=null;});
+  }
+  return state.loading;
 }
 function serialize(bucket,job){
   const state=store(bucket);
@@ -36,9 +60,9 @@ function serialize(bucket,job){
   return next;
 }
 async function saveCatalog(bucket,value){
-  await putObject(bucket,catalogKey,value);
+  const written=await putObject(bucket,catalogKey,value);
   const state=store(bucket);
-  state.catalog=value;state.until=Date.now()+60000;
+  state.catalog=value;state.etag=written?.etag;state.until=Date.now()+catalogCacheMs;
 }
 function requireStaff(viewer){
   check(viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&viewer.role!=='assistant'&&scheduleRecipeArea(viewer)!=='none','Нет доступа к техкартам.',403);
@@ -105,7 +129,7 @@ export async function driveSearch(bucket,viewer,params,separate=false){
 }
 export async function connectionInfo(bucket,viewer){
   requireOwner(viewer);
-  const [data,reader]=await Promise.all([catalog(bucket),readObject(bucket,credentialKey)]);
+  const [data,reader]=await Promise.all([catalog(bucket),readCredentials(bucket)]);
   const counts=Object.fromEntries(Object.entries(data.sources).map(([slot,source])=>[slot,source.cards.length]));
   return {sources:Object.keys(data.sources),counts,reader:reader?.client_email||''};
 }
@@ -142,7 +166,7 @@ export async function refreshDrive(bucket,viewer,slot,fetcher=fetch){
   check(initial,'Владелец ещё не подключил этот источник.',409);
   if(state.pending.has(slot))return state.pending.get(slot);
   const pending=(async()=>{
-    const reader=await readObject(bucket,credentialKey);
+    const reader=await readCredentials(bucket);
     check(reader,'Сохранённые техкарты доступны. Для обновления из Google владельцу нужно подключить аккаунт чтения.',409);
     const fresh=await readGoogleCards(reader,slot,sourceLocation(slot,initial.url),fetcher,initial.sheets);
     const cards=validCards(fresh.cards,slot,fresh.sheets);
