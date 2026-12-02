@@ -83,6 +83,8 @@ test('one kitchen in navigation and search, separate bar documents and compatibl
     ['Пример',['Мука, 10 г','Смешать','Подача: тёплой'],[0,1]],['Другой',['2 мл'],[2]]
   ]);
   const archive=kitchenSheetCards(second,[['Пример архивный','5 г']],[bold]);
+  const plain=kitchenSheetCards(second,[['Первая','10 г'],[],['Вторая','Вторая:'],['Мука, 5 г','Смешать']],[bold]);
+  assert.deepEqual(plain.map(c=>[c.title,c.lines]),[['Первая',['10 г']],['Вторая',['Вторая:','Мука, 5 г','Смешать']]]);
   Object.assign(input.sources.kitchen,{sheets:[tab,second],cards:[...menu,...archive]});
   await connectDrive(bucket,owner,input);
   for(const viewer of [staff,{...staff,active_format:'fest'}]){

@@ -73,7 +73,8 @@ export function kitchenSheetCards(sheet, rows, formats,primary=false){
       current=null;
       continue;
     }
-    if(title&&!label&&(format.bold||(!current&&rest.length))){
+    const repeatedHeading=title&&rest[0]?.replace(/:\s*$/u,'').trim().toLocaleLowerCase('ru')===title.toLocaleLowerCase('ru');
+    if(title&&!label&&(format.bold||repeatedHeading||(!current&&rest.length))){
       current={sheetId:sheet.id,row:index+1,section,title,lines:rest};
       cards.push(current);
     }else{
