@@ -1,6 +1,7 @@
 import {list} from './common.js';
 
 const due=` FROM voice_object_cleanup q WHERE q.collect_after<=?
+  AND NOT EXISTS(SELECT 1 FROM chat_files f WHERE f.object_key=q.object_key)
   AND NOT EXISTS(SELECT 1 FROM direct_voice_notes n WHERE n.object_key=q.object_key)
   AND NOT EXISTS(SELECT 1 FROM support_reports r WHERE r.object_key=q.object_key)`;
 

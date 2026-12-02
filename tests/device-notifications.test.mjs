@@ -2,7 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {enableDevice,matchesPushKey} from '../src/client/push-subscription.js';
+import {enableDevice,matchesPushKey,notificationWorker} from '../src/client/push-subscription.js';
+
+test('notification setup reuses an active worker and waits for activation on first opt-in',async()=>{
+  const active={active:{}},registrations=[];
+  let existing,activate;
+  const container={
+    getRegistration:async()=>existing,
+    register:async url=>{registrations.push(url);},
+    ready:new Promise(resolve=>{activate=resolve;})
+  };
+  const first=notificationWorker(container);
+  activate(active);
+  assert.equal(await first,active);
+  existing=active;
+  assert.equal(await notificationWorker(container),active);
+  assert.deepEqual(registrations,['/sw.js']);
+});
 
 function worker(visibility=[],show=async()=>{}){
   const handlers={},posted=[],displayed=[],opened=[];

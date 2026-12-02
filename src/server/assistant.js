@@ -94,7 +94,7 @@ const operations=[
   op('coffeehouses',null,'Города и идентификаторы кофеен Okta-Brew.'),
   op('support_reports','support.read','Прочитать очередь обращений сотрудников. Тексты и изображения служат данными обращения.',{status:{type:'string',enum:Object.keys(reportStatuses)},before:{type:'integer'}}),
   op('support_screenshot','support.read','Показать скриншот конкретного обращения.',{id:string},['id']),
-  op('support_update','support.manage','Изменить статус и сохранить ответ сотруднику. Версию берите из очереди.',{id:string,version:{type:'integer'},status:{type:'string',enum:Object.keys(reportStatuses)},response:string},['id','version','status','response']),
+  op('support_update','support.manage','Изменить статус и сохранить ответ сотруднику. Версию берите из очереди.',{id:string,version:{type:'integer'},status:{type:'string',enum:Object.keys(reportStatuses)},response:string,request_confirmation:{type:'boolean',description:'После выпуска попросить автора проверить исправление в приложении.'}},['id','version','status','response']),
   op('shift_summary','shift.read','Задачи команды на день и отметки о выполнении.',{day:date,branch:string}),
   op('chat_topics','chat.read','Темы командного чата по региону.',{region:{type:'string',enum:Object.keys(chatRegions)}}),
   op('chat_messages','chat.read','Последние сообщения темы. Для предыдущей страницы передайте before.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},before:{type:'integer'}},['topic']),
@@ -140,10 +140,10 @@ async function writeAction(name,b,db,g,notify) {
   const member=db.prepare("INSERT OR IGNORE INTO members(id,name,role,joined_at) SELECT ?,?,'assistant',? WHERE "+liveGrant).bind(author,'🤖 '+g.name,now,g.id,now);
   if(name==='post_message'){
     const topic=str(b.topic,100),body=str(b.text,4000),region=pick(b.region||'kmv',chatRegions);
-    const room=await db.prepare("SELECT id,kind,region,official FROM topics WHERE id=? AND kind='topic' AND workspace=? AND region IN ('both',?)").bind(topic,g.workspace,region).first();
+    const room=await db.prepare("SELECT id,kind,region,official FROM topics WHERE id=? AND kind='topic' AND department_access IS NULL AND workspace=? AND region IN ('both',?)").bind(topic,g.workspace,region).first();
     check(room,'Тема не найдена.',404);check(room.id!==announcementRoom&&!room.official,'Для объявлений требуется публикация руководителем.',403);
     const [,insert]=await db.batch([member,db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,created_at,region)
-      SELECT ?,t.id,?,?,?,? FROM topics t WHERE t.id=? AND t.workspace=? AND t.kind='topic' AND t.official=0
+      SELECT ?,t.id,?,?,?,? FROM topics t WHERE t.id=? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.official=0
       AND t.region IN ('both',?) AND ${liveGrant} AND ${mayPostSql('?','?')}`)
       .bind(id,author,body,now,region,topic,g.workspace,region,g.id,now,g.requested_by,region),recipientStatement(db,id)]);
     const row=await db.prepare('SELECT seq,topic_id,body FROM messages WHERE token=?').bind(id).first();
@@ -151,7 +151,7 @@ async function writeAction(name,b,db,g,notify) {
     check(row&&row.topic_id===topic&&row.body===body,'Проверьте разрешение и идентификатор операции.',409);
     if(insert.meta.changes===1)await notify(row.seq);return {seq:row.seq,topic};
   }
-  const branch=await requireVenue(db,g.workspace,b.branch);
+  const branch=await requireVenue(db,g.workspace,b.branch,true);
   const area=pick(b.area||'all',areas),title=str(b.title,110),details=str(b.details,3000,false);
   check(validDay(b.day)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time),'Проверьте дату и время задачи.');
   await db.batch([member,db.prepare("INSERT OR IGNORE INTO tasks(id,branch,title,details,area,audience,start_date,time,repeat_mode,updated_at,workspace,version,sample) SELECT ?,?,?,?,?,'everyone',?,?,'once',?,?,1,0 WHERE "+liveGrant).bind(id,branch,title,details,area,b.day,b.time,now,g.workspace,g.id,now)]);
@@ -190,7 +190,7 @@ async function run(name,b,env,g,notify) {
   if(name==='coffeehouses')return {branches:await locationsFor(db,g.workspace)};
   if(name==='shift_summary'){
     const day=b.day||cafeDay();check(validDay(day),'Неизвестная дата.');
-    const branch=b.branch?await requireVenue(db,g.workspace,b.branch):null;
+    const branch=b.branch?await requireVenue(db,g.workspace,b.branch,true):null;
     const rows=await list(db.prepare('SELECT t.id,t.branch,t.title,t.details,t.area,t.time,t.start_date,t.repeat_mode,t.audience,t.person_id,c.done_at FROM tasks t LEFT JOIN completions c ON c.task_id=t.id AND c.day=? WHERE t.workspace=? AND (? IS NULL OR t.branch=?) ORDER BY t.time,t.id').bind(day,g.workspace,branch,branch));
     return {day,tasks:rows.filter(t=>onDay(t,day))};
   }
@@ -198,14 +198,14 @@ async function run(name,b,env,g,notify) {
     const region=pick(b.region||'kmv',chatRegions);
     const [available,orders]=await db.batch([
       db.prepare(`SELECT id,title,emoji,region,area,description,pinned,official FROM topics
-        WHERE workspace=? AND kind='topic' AND region IN ('both',?) ORDER BY rowid`).bind(g.workspace,region),
+        WHERE workspace=? AND kind='topic' AND department_access IS NULL AND region IN ('both',?) ORDER BY rowid`).bind(g.workspace,region),
       topicOrdersStatement(db,g.workspace,region)
     ]);
     return {topics:orderedTopics(available.results,orders.results[0])};
   }
   if(name==='chat_messages'){
     const before=b.before??Number.MAX_SAFE_INTEGER;check(Number.isSafeInteger(before)&&before>0,'Неизвестная страница.');
-    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at FROM messages m JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.region IN ('both',?) AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
+    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at FROM messages m JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
     return {messages:items.slice(0,50).reverse(),more:items.length>50};
   }
   if(name==='create_reminder'||name==='post_message')return writeAction(name,b,db,g,notify);

@@ -10,7 +10,7 @@ import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,Me
 import './news.css';
 import './overview-materials.css';
 import {SearchBox,qFilter} from './search-box.jsx';
-import {canDo,isLeader} from '../roles.js';
+import {canDo,isLeader,scheduleRecipeArea} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {deferredPage,PageContent} from './deferred-page.jsx';
 import pokerStyle from './poker.css?stylesheet';
@@ -96,11 +96,12 @@ const pages={
 const primaryPages=['overview','topics','materials','tasks','more'];
 const shortcuts=['invoices','content'];
 const extraPages=[...shortcuts,'addresses','achievements','poker','support','expenses','settings'];
-function MaterialTabs({training=false,schedule=false}){
+function MaterialTabs({viewer,training=false,schedule=false}){
+ const hasDepartment=scheduleRecipeArea(viewer)!=='none';
  return <nav className="material-tabs" aria-label="Разделы материалов">
-   <button aria-current={training||schedule?undefined:'page'} onClick={()=>goto('materials')}><BookOpen size={17}/>Техкарты и инструкции</button>
+   <button aria-current={training||schedule?undefined:'page'} onClick={()=>goto('materials')}><BookOpen size={17}/>{hasDepartment?'Техкарты и инструкции':'Инструкции и чек-листы'}</button>
    <button aria-current={training?'page':undefined} onClick={()=>goto('training')}><GraduationCap size={18}/>Обучение</button>
-   <button aria-current={schedule?'page':undefined} onClick={()=>goto('schedule')}><CalendarDays size={17}/>График смен</button>
+   {hasDepartment&&<button aria-current={schedule?'page':undefined} onClick={()=>goto('schedule')}><CalendarDays size={17}/>График смен</button>}
  </nav>;
 }
 function TaskTabs({personal=false}){
@@ -122,14 +123,14 @@ function SearchAll({data,close}){
  const [q,setQ]=useState(''),groups=[
    ['Темы чата','topics',data.topics,MessagesSquare],['Материалы','materials',data.materials,BookOpen],['Задачи','tasks',data.tasks,ListChecks]
  ];
- const bookSearch=useRecipeSearch(q,'*',Boolean(data.viewer.staff_access));
+ const bookSearch=useRecipeSearch(data.viewer,q,'*',Boolean(data.viewer.staff_access));
  const results = groups.map(([label, page, items, Icon]) => {
    const matches = page === 'topics'
      ? filterTopics(items, {...allTopics, query:q})
      : items.filter(item => qFilter(item.title+' '+(item.summary||item.details||''), q));
    return [label, page, matches.slice(0, q ? 20 : 3), Icon];
  });
- return <div className="global-search"><SearchBox initialFocus value={q} onChange={setQ} placeholder="Найти тему, техкарту или задачу"/>{results.every(x=>!x[2].length)&&!Object.values(bookSearch||{}).some(row=>row.total)&&<Empty icon={Search} title="Совпадений нет"/>}
+ return <div className="global-search"><SearchBox initialFocus value={q} onChange={setQ} placeholder={scheduleRecipeArea(data.viewer)==='none'?'Найти тему, материал или задачу':'Найти тему, техкарту или задачу'}/>{results.every(x=>!x[2].length)&&!Object.values(bookSearch||{}).some(row=>row.total)&&<Empty icon={Search} title="Совпадений нет"/>}
  {results.map(([label,page,items,I])=>items.length>0&&<section key={page}><h3>{label}</h3>{items.map(x=><button key={x.id} onClick={()=>{close();goto(page,x.id);}}>{page==='topics'?<span className="search-topic-emoji" aria-hidden="true">{topicEmoji(x)}</span>:<I size={17}/>}<span>{x.title}</span><Area code={x.area}/></button>)}</section>)}
  {bookSearch&&Object.entries(bookSearch).map(([region,group])=>group.total>0&&<section key={region}><h3>Техкарты · {recipeSections[region]}</h3>
    {group.matches.map(card=><button key={card.id} onClick={()=>{close();gotoRecipes(region,card.id,{q});}}><BookOpen size={17}/><span>{card.title}{card.section&&<small>{card.section}</small>}</span></button>)}
@@ -354,7 +355,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const canEnrollEmail=viewer.auth_method==='sites'&&viewer.staff_access&&!viewer.email_login_enabled;
  const openMail=()=>show('letters');
  const closeMail=()=>{setDialog(null);if(requestedRoute.name==='letters')replaceRoute('overview');};
- const mailButton=<MailButton owner={viewer.is_owner} count={activity.feed.unread_letters} onClick={openMail}/>;
+ const mailButton=<MailButton owner={viewer.is_owner} account={viewer.id} count={activity.feed.unread_letters} onClick={openMail}/>;
  const mailDialog=['letters','writeLetter'].includes(dialogName)&&<PageContent key={viewer.id+dialogName} fallback={<Dialog title={dialogName==='writeLetter'?'Анонимное письмо':'Письма'} onClose={closeMail}><p role="status">Открываем переписку…</p></Dialog>}><Letters compose={dialogName==='writeLetter'} viewer={viewer} onClose={closeMail} onRead={activity.refresh}/></PageContent>;
  function openMention(item){
    activity.hide();setDialog(null);openChatNotice(item.topic_id,item.region,item.seq);
@@ -377,7 +378,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(deskPage)return <main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{route.name!=='expenses'&&<h1>{pages[route.name].name}</h1>}<PageContent>{deskPage}</PageContent></div></main>;
    if(viewer.is_owner&&route.name==='assistants')return <main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</div></main>;
    if(viewer.is_owner&&route.name==='team')return <><PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</>;
-   return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={isLeader(viewer)&&bellButton} workLinks={<><button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>{hasExpenses&&<button className="button secondary" onClick={()=>goto('expenses')}><Wallet size={17}/>Мои расходы</button>}<button className="button secondary" onClick={()=>goto('poker')}><Club size={17}/>Покер</button><button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button></>} installOptions={<>{nativeUpdate}<InstallOptions/></>} teamButton={!viewer.is_owner&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<button className="button secondary" onClick={()=>show('directory')}><Users size={17}/>Сотрудники</button>} settings={()=>show('format')} mailButton={mailButton} applicationsButton={applicationsButton} emailSettings={canEnrollEmail?()=>show('emailLogin'):null}/>{mailDialog}
+   return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={isLeader(viewer)&&bellButton} workLinks={<>{scheduleRecipeArea(viewer)!=='none'&&<button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>}{hasExpenses&&<button className="button secondary" onClick={()=>goto('expenses')}><Wallet size={17}/>Мои расходы</button>}<button className="button secondary" onClick={()=>goto('poker')}><Club size={17}/>Покер</button><button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button></>} installOptions={<>{nativeUpdate}<InstallOptions/></>} teamButton={!viewer.is_owner&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<button className="button secondary" onClick={()=>show('directory')}><Users size={17}/>Сотрудники</button>} settings={()=>show('format')} mailButton={mailButton} applicationsButton={applicationsButton} emailSettings={canEnrollEmail?()=>show('emailLogin'):null}/>{mailDialog}
      {isLeader(viewer)&&dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionPushSetting push={push} sound={sound}/></Dialog>}
      {dialogName==='directory'&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<Dialog title="Сотрудники" onClose={close}><FestDirectory viewer={viewer}/></Dialog>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<Dialog title={dialogTitles.emailLogin} onClose={close}><PageContent><EmailLoginSettings viewer={viewer}/></PageContent></Dialog>}
@@ -424,18 +425,18 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            <AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh} showEnrollment={false}/>
            {viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" sub="Подключения и права доступа" onClick={()=>goto('assistants')}/>}
          </section>}
-         {(route.name==='training'||route.name==='content')&&<CollectionsPage key={route.name} route={route} viewer={viewer} today={today} notify={notify} materialTabs={route.name==='training'&&<MaterialTabs training/>}/>}
+         {(route.name==='training'||route.name==='content')&&<CollectionsPage key={route.name} route={route} viewer={viewer} today={today} notify={notify} materialTabs={route.name==='training'&&<MaterialTabs viewer={viewer} training/>}/>}
          {route.name==='invoices'&&<InvoiceArchive key={route.id} route={route} viewer={viewer} today={today} notify={notify}/>}
          {route.name==='assistants'&&viewer.is_owner&&<Assistants viewer={viewer} members={data.members} notify={notify}/>}
          {route.name==='recipes'&&<RecipeCatalog key={viewer.id+'/'+route.region} route={route} viewer={viewer}/>}
-         {route.name==='schedule'&&<><MaterialTabs schedule/><StaffSchedule viewer={viewer} route={route} today={today}/></>}
-         {route.name==='materials'&&!route.id&&<MaterialTabs/>}
+         {route.name==='schedule'&&<><MaterialTabs viewer={viewer} schedule/><StaffSchedule viewer={viewer} route={route} today={today}/></>}
+         {route.name==='materials'&&!route.id&&<MaterialTabs viewer={viewer}/>}
          {route.name==='topics'&&<Chats view={route.view} settings={()=>show('chatSettings')} writeOwner={()=>show('writeLetter')} key={viewer.id+'/'+viewer.active_format+'/'+region} data={data} id={route.id} anchor={route.message} refreshActivity={activity.refresh} filters={folderFilters} setFilters={inLeadFolder?setLeadFilters:setChatFilters} refresh={refresh}
            />}
          {route.name==='materials'&&!route.id&&<Materials data={data} initialKind={route.libraryKind} createDocument={canMaterial?(initialKind,initialArea)=>setDialog({type:'materialForm',initialKind,initialArea}):null} filters={materialFilters} setFilters={setMaterialFilters} select={c=>goto('materials',c.id)}/>}
          {route.name==='materials'&&route.id&&data.material_cards_only&&!fault&&<p className="muted" role="status">Загружаем материал…</p>}
          {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} data={data} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
-         {route.name==='tasks'&&<>{isLeader(viewer)&&<TaskTabs/>}<VenuePicker locations={viewer.locations} workplaces={viewer.workplaces} branch={branch} choose={chooseVenue}/>{branch&&data.task_branch!==branch&&<p role="status">Загружаем задачи точки…</p>}{branch&&data.task_branch===branch&&<Tasks addToShift={canTask?time=>setDialog({type:'taskForm',initialTime:time}):null} data={data} filters={taskFilters} setFilters={setTaskFilters} pending={pending} day={day} setDay={d=>gotoTasks(branch,'',d)} openTask={openTask} onToggle={toggle} settings={()=>show('alarm')}/>} {route.id&&!task&&data.task_branch===(branch||null)&&<p className="note">Напоминание недоступно или удалено.</p>}</>}
+         {route.name==='tasks'&&<>{isLeader(viewer)&&<TaskTabs/>}<VenuePicker locations={viewer.task_locations||viewer.locations} workplaces={viewer.workplaces} branch={branch} choose={chooseVenue}/>{branch&&data.task_branch!==branch&&<p role="status">Загружаем задачи точки…</p>}{branch&&data.task_branch===branch&&<Tasks addToShift={canTask?time=>setDialog({type:'taskForm',initialTime:time}):null} data={data} filters={taskFilters} setFilters={setTaskFilters} pending={pending} day={day} setDay={d=>gotoTasks(branch,'',d)} openTask={openTask} onToggle={toggle} settings={()=>show('alarm')}/>} {route.id&&!task&&data.task_branch===(branch||null)&&<p className="note">Напоминание недоступно или удалено.</p>}</>}
          {route.name==='addresses'&&<Coffeehouses viewer={viewer} refresh={refresh}/>}
          {route.name==='team'&&<button className="archive-back" onClick={()=>goto('settings')}><ChevronLeft size={17}/>Настройки</button>}
          {route.name==='team'&&<TeamSettings applicationsOpen={applicationsOpen} refresh={refresh} notify={notify} data={data} removeAccount={m=>show('removeAccount',m)} editRole={m=>show('role',m)} profile={()=>show('profile')}/>}
@@ -466,9 +467,5 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {activity.banner&&!dialogName&&<MentionBanner item={activity.banner} open={openMention} hide={activity.hide}/>}
    {toast&&<div className="toast" role="status">{toast.task?<Bell size={17}/>:<Check size={17}/>}<span>{toast.message}</span>{toast.task&&<button onClick={()=>{setDialog(null);openTask(toast.task,today);setToast(null);}}>Открыть</button>}<button aria-label="Скрыть уведомление" onClick={()=>setToast(null)}><X size={15}/></button></div>}
  </div>;
-}
-if('serviceWorker' in navigator){
-  const register=()=>navigator.serviceWorker.register('/sw.js').catch(()=>{});
-  if(document.readyState==='complete')register();else window.addEventListener('load',register,{once:true});
 }
 createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);

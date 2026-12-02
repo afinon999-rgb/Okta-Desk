@@ -4,13 +4,18 @@ export const branches = [
   {id:'oktyabrya',phone:'+79887057769',city:'pyatigorsk',place:'Пятигорск',address:'ул. 40 лет Октября, 58А',map:'67650592161'},
   {id:'yam',phone:'+79691111850',city:'moscow',place:'Домодедово',address:'село Ям, ул. Мезенцева, 9',map:'118220395999'}
 ];
-const shortNames={essentuki:'Ессентуки',kirova:'Кирова',oktyabrya:'40 лет Окт.',yam:'Ям'};
+const shortNames={essentuki:'Ессентуки',kirova:'Кирова',oktyabrya:'40 лет Окт.',yam:'Ям','internal:prep-kitchen':'Заготовочный цех'};
 export const branchLabel=(id,locations=branches)=>shortNames[id]||locations.find(b=>b.id===id)?.address||(id?'Точка':'Без точки');
 export const cities = {essentuki:'Ессентуки', pyatigorsk:'Пятигорск', moscow:'Москва'};
 export const workAreas = {bar:'Бар',kitchen:'Кухня'};
 export const sections = {training:'Обучение',content:'Контент для Instagram',invoices:'Накладные'};
 export const branchById = id=>branches.find(branch=>branch.id===id);
 export const photoLimit = 20*1024*1024, videoLimit = 80*1024*1024, maxFiles = 8;
+export const trainingVideoLimit = 170*1024*1024;
+export function collectionFileLimit(kind,mime){
+  if(!mime.startsWith('video/'))return photoLimit;
+  return kind==='training'?trainingVideoLimit:videoLimit;
+}
 const extensions = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf'};
 export function fileType(name,type) {
   const declared = (type||'').toLowerCase().split(';')[0];

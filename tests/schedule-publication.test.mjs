@@ -90,6 +90,19 @@ test('HTTP import metadata and writes require the private integration key; appro
   }
   const read=await call('line',path);assert.equal(read.status,200);assert.equal(read.headers.get('Cache-Control'),'no-store');
   assert.deepEqual((await read.json()).rows,[mark()]);
+  assert.equal((await call('unassigned','format/choose',{...registrationDetails('unassigned@test.cafe'),role:'other',format:'brew'})).status,200);
+  await approveFixture(DB,'unassigned');
+  for(const role of ['other','courier','techSpecialist']){
+    await DB.prepare('UPDATE members SET role=? WHERE id=?').bind(role,'unassigned').run();
+    for(const route of [path,'schedule/published?sheet=kitchen&day='+date,'schedule/published?sheet=bar&day='+date,
+      'schedule?branch=kirova&day='+date,'schedule?branch=kirova&day='+date+'&view=week&model=duration',
+      'schedule/check','recipes/drive?zone=kmv','recipes?zone=kmv','recipes?search=Пример']){
+      assert.equal((await call('unassigned',route)).status,403,role+' '+route);
+    }
+    assert.equal((await call('unassigned','schedule/check',{manual:true})).status,403);
+    assert.equal((await call('unassigned','recipes/refresh',{slot:'kitchen'})).status,403);
+    assert.equal((await call('unassigned','state')).status,200);
+  }
   for(const id of ['pending','fest']){
     assert.equal((await call(id,path)).status,403);
     assert.equal((await call(id,'schedule/check',{})).status,403);
@@ -101,7 +114,7 @@ test('HTTP import metadata and writes require the private integration key; appro
   assert.equal((await (await call('line','schedule/check',{manual:true})).json()).status,'unavailable');
   assert.equal((await call('line','schedule/import',input)).status,401);
   assert.equal((await call('line',path.replace('kirova','yam'))).status,400);
-  assert.deepEqual((await (await call('line',path+'&area=kitchen')).json()).rows,[]);
+  assert.equal((await call('line',path+'&area=kitchen')).status,403);
   const week=await (await call('line','schedule?branch=kirova&day='+date+'&view=week&model=duration')).json();
   assert.equal(week.publication.revision,1);assert.equal(week.days.find(d=>d.day===date).first.bar.length,0);
 });
@@ -134,6 +147,12 @@ test('kitchen and bar sheets respect the three-month boundaries and cannot expos
   assert.equal((await readSheet({sheet:'pyatigorsk',day:date})).rows.length,2);
   assert.equal((await readSheet({sheet:'essentuki',day:date})).rows.length,1);
   const bar=await readSheet({sheet:'bar',day:date});
+  const cook={...manager,role:'cook'};
+  for(const sheet of ['bar','pyatigorsk','essentuki'])await assert.rejects(readSheet({sheet,day:date},cook),{status:403});
+  const range={branch:'kirova',from:date,to:date};
+  await assert.rejects(readSheet({...range,area:'bar'},cook),{status:403});
+  assert.deepEqual((await readSheet(range,cook)).rows.map(x=>x.area),['kitchen']);
+  assert.deepEqual((await readSheet({sheet:'kitchen',day:date},cook)).rows,first.rows);
   assert.deepEqual(bar.rows.map(row=>row.branch).sort(),['essentuki','kirova','oktyabrya']);
   assert.ok(bar.rows.every(row=>row.area==='bar'));
   for(const bad of [{sheet:'Кухрабочие',day:date},{sheet:'kitchen',day:'x'},{sheet:'kitchen',branch:'kirova',day:date}]){

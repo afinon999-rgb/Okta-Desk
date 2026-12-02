@@ -1,7 +1,6 @@
 """Verify the owner command using the exact transport format from the REG.RU upload action."""
 import hashlib
 import io
-import json
 import os
 from pathlib import Path
 import runpy
@@ -27,10 +26,6 @@ def exercise(temp, schema):
         with tarfile.open(kit, 'w:gz') as archive:
             for name in (operator['MIGRATOR'], *change.files):
                 data = migration if name == operator['MIGRATOR'] else (root/name).read_bytes()
-                if name == 'drizzle/meta/_journal.json':
-                    journal = json.loads(data)
-                    journal['entries'] = [e for e in journal['entries'] if e['idx'] <= int(schema)]
-                    data = json.dumps(journal, indent=2).encode()
                 if bad_schema and name == change.sql:
                     data = b'changed SQL'
                 entry = tarfile.TarInfo(name)

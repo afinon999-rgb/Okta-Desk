@@ -15,21 +15,27 @@ test('unassigned kitchen references identify exact source rows and days only unt
 
 test('entry chooses the employee department and workplace, including venues with no connected roster',()=>{
   assert.deepEqual(scheduleSelection({workplace:'essentuki',profile:{area:'bar'}},'',places),{area:'bar',branch:'essentuki'});
-  assert.deepEqual(scheduleSelection({workplace:'internal:prep-kitchen'},'',places),{area:'kitchen',branch:'internal:prep-kitchen'});
-  assert.deepEqual(scheduleSelection({workplace:'yam'},'',places),{area:'kitchen',branch:'yam'});
-  assert.deepEqual(scheduleSelection({},'',places),{area:'kitchen',branch:'all'});
+  assert.deepEqual(scheduleSelection({role:'prepCook',workplace:'internal:prep-kitchen'},'',places),{area:'kitchen',branch:'internal:prep-kitchen'});
+  assert.deepEqual(scheduleSelection({role:'cook',workplace:'yam'},'',places),{area:'kitchen',branch:'yam'});
+  assert.deepEqual(scheduleSelection({role:'manager'},'',places),{area:'kitchen',branch:'all'});
+  for(const role of ['other','courier','techSpecialist']){
+    for(const bookmark of ['','local','sheet-kitchen','bar:kirova'])assert.equal(scheduleSelection({role,workplace:'kirova'},bookmark,places),null);
+  }
 });
 
 test('existing sheet and local bookmarks open their published department and point',()=>{
-  const viewer={profile:{area:'bar'}};
+  assert.deepEqual(scheduleSelection({role:'cook'},'sheet-pyatigorsk',places),{area:'kitchen',branch:'all'});
+  assert.deepEqual(scheduleSelection({role:'cook'},'bar:essentuki',places),{area:'kitchen',branch:'essentuki'});
+  assert.deepEqual(scheduleSelection({role:'barista'},'sheet-kitchen',places),{area:'bar',branch:'all'});
+  const viewer={profile:{area:'bar',lead:true}};
   const cases=[['sheet-pyatigorsk','bar','pyatigorsk'],['sheet-essentuki','bar','essentuki'],['sheet-kitchen','kitchen','all'],
     ['kirova','bar','kirova'],['yam','bar','yam'],['local','bar','essentuki']];
   for(const [oldId,area,branch] of cases){
     assert.deepEqual(scheduleSelection(viewer,oldId,places,'essentuki'),{area,branch});
     assert.deepEqual(scheduleSelection(viewer,scheduleRoute(area,branch),places),{area,branch});
   }
-  assert.deepEqual(scheduleSelection({},'kitchen:internal:prep-kitchen',places),{area:'kitchen',branch:'internal:prep-kitchen'});
-  assert.deepEqual(scheduleSelection({},'bar:internal:prep-kitchen',places),{area:'bar',branch:'all'});
+  assert.deepEqual(scheduleSelection(viewer,'kitchen:internal:prep-kitchen',places),{area:'kitchen',branch:'internal:prep-kitchen'});
+  assert.deepEqual(scheduleSelection(viewer,'bar:internal:prep-kitchen',places),{area:'bar',branch:'all'});
 });
 
 test('published grid keeps literal codes and does not merge unrelated venues, departments or dates',()=>{

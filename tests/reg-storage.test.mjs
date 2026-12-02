@@ -10,6 +10,7 @@ import {matchesPassword} from '../src/server/local-auth.js';
 import {initializeFresh} from '../deploy/reg-ru/fresh.mjs';
 import {expireInvoices} from '../deploy/reg-ru/retention.mjs';
 import {s3Bucket} from '../deploy/reg-ru/s3.mjs';
+import {trainingVideoLimit} from '../src/collections.js';
 
 test('clean setup is exclusive and preserves work settings without importing staff or chats',async t=>{
   const work=await mkdtemp(path.join(tmpdir(),'desk-clean-'));
@@ -31,7 +32,8 @@ test('clean setup is exclusive and preserves work settings without importing sta
     assert.equal(await db.prepare('SELECT count(*) n FROM '+table).first('n'),0);
   }
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM members').first('n'),1);
-  assert.equal(await db.prepare('SELECT COUNT(*) n FROM venues').first('n'),4);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM venues WHERE tasks_only=0').first('n'),4);
+  assert.deepEqual((await db.prepare('SELECT id FROM venues WHERE tasks_only=1').all()).results.map(v=>v.id),['internal:prep-kitchen']);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM recipe_edits').first('n'),0);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM role_profiles').first('n'),1);
   assert.equal(await db.prepare("SELECT COUNT(*) n FROM topics WHERE kind='lead' AND id='lead:brew:news'").first('n'),1);
@@ -102,5 +104,23 @@ test('private S3 signs requests, keeps object revision and full size on ranged d
   assert.equal(await bucket.get(key,{onlyIf:{etagMatches:'"wrong"'}}),null);
   await assert.rejects(bucket.head('../other'));
   await assert.rejects(bucket.put(key,new Response(payload).body,{declaredSize:1e10}));
+  const fullVideo=s3Bucket(config,async req=>{
+    assert.equal(req.method,'PUT');
+    assert.equal(req.headers.get('content-length'),String(trainingVideoLimit));
+    let received=0;
+    for await(const chunk of req.body)received+=chunk.byteLength;
+    assert.equal(received,trainingVideoLimit);
+    return new Response(null,{status:200,headers:{etag:'"training-test"'}});
+  });
+  let remaining=trainingVideoLimit;
+  const chunk=new Uint8Array(64*1024);
+  const body=new ReadableStream({pull(controller){
+    if(!remaining){controller.close();return;}
+    const length=Math.min(remaining,chunk.length);remaining-=length;
+    controller.enqueue(chunk.subarray(0,length));
+  }});
+  const mediaKey='files/'+randomUUID()+'/'+randomUUID();
+  assert.equal((await fullVideo.put(mediaKey,body,{declaredSize:trainingVideoLimit})).size,trainingVideoLimit);
+  await assert.rejects(fullVideo.put(mediaKey,new ReadableStream(),{declaredSize:trainingVideoLimit+1}),/Invalid S3 upload size/);
   publicRead=true; await assert.rejects(bucket.verify(),/HTTP 200/); assert.equal(bytes,undefined);
 });

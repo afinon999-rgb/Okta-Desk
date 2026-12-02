@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {database} from '../scripts/local-db.mjs';
 import {pokerService,pokerRemovalStatements} from '../src/poker-service.js';
+import {lastPokerReset,pokerDealerWindow,resetPokerPeriod} from '../src/poker-period.js';
 
 const origin='https://cafe.test',night=Date.parse('2026-11-20T20:59:40Z');
 async function game(t,count=3){
   const db=database();t.after(()=>db.close());
+  await db.prepare("UPDATE poker_calendar SET activated_on='2026-12-01'").run();
   const people=Array.from({length:count},(_,i)=>({id:'p'+i,name:'Игрок '+(i+1),active_format:'brew',staff_access:true,role:'barista'}));
   await db.batch(people.map(p=>db.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format) VALUES(?,?,?,?,'brew','brew')").bind(p.id,p.name,p.role,night)));
   async function request(i,now,cmd=null,id=null){
@@ -96,6 +98,72 @@ test('daily chips accumulate after enrollment during missed Moscow calendar days
   assert.equal((await request(0,later+1000)).wallet,6000);
   assert.equal((await request(0,later-1000)).wallet,6000);
   assert.equal((await request(1,later)).wallet,1500);
+});
+
+test('half-month resets follow Moscow days including leap February, the 30th, and a change of year',()=>{
+  const expected=[
+    ['2027-01-01','2026-12-30'],['2026-12-15','2026-12-15'],['2026-12-31','2026-12-30'],
+    ['2027-02-27','2027-02-15'],['2027-02-28','2027-02-28'],['2027-03-01','2027-02-28'],
+    ['2028-02-28','2028-02-15'],['2028-02-29','2028-02-29'],['2028-03-01','2028-02-29'],
+  ];
+  for(const [day,boundary] of expected)assert.equal(lastPokerReset(day),boundary,day);
+  for(const target of ['2026-12-15','2026-12-30','2027-02-28','2028-02-29']){
+    const midnight=Date.parse(target+'T00:00:00+03:00'),start=midnight-900000;
+    assert.deepEqual(pokerDealerWindow(start-1),{breakAt:start,resumesAt:midnight,paused:false});
+    assert.equal(pokerDealerWindow(start).paused,true);
+    assert.equal(pokerDealerWindow(midnight-1).paused,true);
+    assert.equal(pokerDealerWindow(midnight).paused,false);
+  }
+});
+
+test('the reset intermission blocks table commands and training, then clears wallets and live stakes exactly once',async t=>{
+  const {db,request,send,total}=await game(t,6);
+  const midnight=Date.parse('2026-12-15T00:00:00+03:00'),pause=midnight-900000;
+  await db.prepare("UPDATE poker_calendar SET activated_on='2026-12-01'").run();
+  await send(0,pause-3000,{command:'join'});await send(1,pause-2900,{command:'join'});
+  const ended=(await request(0,pause-2800,null,1)).table;
+  const actor=ended.players.find(p=>p.seat===ended.actorSeat);
+  await send(Number(actor.id.slice(1)),pause-2700,{command:'act',action:'fold',handId:ended.handId,revision:ended.revision});
+  await send(2,pause-1500,{command:'join',table:2});await send(3,pause-1400,{command:'join',table:2});
+  await send(4,pause-1200,{command:'practice',table:3});
+  const stakes=await total();
+  assert(stakes>0);assert.equal((await request(3,pause-1,null,2)).paused,false);
+  const lastResults=await db.prepare('SELECT * FROM poker_achievement_days ORDER BY member_id').all();
+  assert(lastResults.results.length>0);
+  for(const now of [pause,midnight-1]){
+    for(const result of [await request(0,now),await request(0,now,null,1)]){
+      assert.equal(result.paused,true);assert.equal(result.message,'Дилер отошел в туалет');
+      assert.equal(result.resumesAt,midnight);assert.equal(result.table,undefined);
+    }
+    for(const command of ['join','leave','act','practice','stopPractice']){
+      const result=await send(4,now,{command,table:3});assert.equal(result.status,423);
+    }
+    assert.equal(await total(),stakes);
+  }
+  await Promise.all([resetPokerPeriod(db,midnight),request(5,midnight),request(0,midnight,null,1)]);
+  assert.equal(await total(),0);
+  assert.equal((await request(5,midnight)).wallet,0);
+  const fresh=(await request(0,midnight,null,1)).table;
+  assert.deepEqual(fresh.players,[]);assert.equal(fresh.previousHand.handId,ended.handId);
+  assert.equal((await request(2,midnight,null,2)).table.handId,null);
+  assert.equal((await request(4,midnight,null,3)).table.practice,false);
+  assert.deepEqual(await db.prepare('SELECT * FROM poker_achievement_days ORDER BY member_id').all(),lastResults);
+  assert.equal((await send(2,midnight,{command:'join'})).status,409);
+  assert.equal((await request(2,pause-1,null,2)).status,409);
+  const next=midnight+86400000;
+  await Promise.all([request(0,next),request(0,next,null,1)]);
+  assert.equal((await request(0,next)).wallet,1500);
+  const missed=Date.parse('2027-03-02T09:00:00+03:00');
+  assert.equal((await request(2,missed)).wallet,3000);
+  assert.equal(await db.prepare('SELECT reset_on FROM poker_calendar').first('reset_on'),'2027-02-28');
+});
+
+test('installing between periods preserves existing balances until the first scheduled reset',async t=>{
+  const {db,request}=await game(t,1);
+  await db.prepare("UPDATE poker_calendar SET activated_on='2026-12-02'").run();
+  await db.prepare("INSERT INTO poker_wallets(member_id,balance,daily_day) VALUES('p0',4200,'2026-12-02')").run();
+  assert.equal((await request(0,Date.parse('2026-12-02T16:00:00+03:00'))).wallet,4200);
+  assert.equal((await request(0,Date.parse('2026-12-15T00:00:00+03:00'))).wallet,0);
 });
 test('when a three-handed dealer leaves, the previous big blind moves to the button heads-up',async t=>{
   const {request,send}=await game(t);

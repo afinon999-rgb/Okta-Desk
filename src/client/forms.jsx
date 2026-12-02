@@ -91,7 +91,7 @@ export function TaskForm({data,task,day,onSaved,initialTime,branch}){
   const currentShift=shiftForTime(v.time);
   return <form onSubmit={submit} className="form task-editor">
     <Field label="Что нужно сделать"><input {...f('title')} required maxLength={110} placeholder="Например, пополнить станцию бара"/></Field>
-    <Field label="Точка"><Select {...f('branch')} required disabled={!!(task?.branch&&task.has_completions)}><option value="" disabled>Выберите точку</option>{viewer.locations.map(p=><option key={p.id} value={p.id}>{branchLabel(p.id)} · {p.address}</option>)}</Select></Field>
+    <Field label="Точка"><Select {...f('branch')} required disabled={!!(task?.branch&&task.has_completions)}><option value="" disabled>Выберите точку</option>{(viewer.task_locations||viewer.locations).map(p=><option key={p.id} value={p.id}>{branchLabel(p.id)}{p.address&&' · '+p.address}</option>)}</Select></Field>
     <div role="group" aria-label="Смена для задачи" className="task-shift-choice">{shifts.map(shift=><button key={shift.id} type="button"
       aria-pressed={currentShift?.id===shift.id} onClick={()=>set(prev=>({...prev,time:shift===currentShift?prev.time:shift.start}))}>
       <strong>{shift.label}</strong><small>{shift.start}–{shift.end}</small></button>)}</div>

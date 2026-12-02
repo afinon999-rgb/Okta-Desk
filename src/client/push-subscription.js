@@ -2,6 +2,13 @@ function rawKey(key){
   const data=atob(key.replace(/-/g,'+').replace(/_/g,'/'));
   return Uint8Array.from(data,c=>c.charCodeAt(0));
 }
+// Reading schedules needs no worker. Register when the device will deliver notifications.
+export async function notificationWorker(container){
+  const registration=await container.getRegistration();
+  if(registration?.active)return registration;
+  await container.register('/sw.js');
+  return container.ready;
+}
 export function matchesPushKey(sub,key){
   const current=sub.options?.applicationServerKey;
   if(!current||!key)return true;

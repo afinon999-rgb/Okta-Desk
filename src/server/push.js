@@ -1,6 +1,6 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,list} from './common.js';
-import {brewMember,roomAccess,effectiveRegion} from './conversations.js';
+import {brewMember,roomAccess,roomView,effectiveRegion} from './conversations.js';
 import {announcementRoom} from '../broadcast.js';
 import {checkAuthRate} from './local-auth.js';
 
@@ -60,7 +60,7 @@ export async function pushDevice(db,v,b,env){
 
 export async function deliverMentions(env,origin,seq,send=fetch){
   if(!pushConfig(env).enabled)return;
-  const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,t.kind AS view,n.kind,
+  const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,${roomView} AS view,n.kind,
     CASE WHEN m.lead_broadcast=1 AND t.id=? THEN 'news' WHEN t.kind='direct' THEN 'direct' END AS category
     FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN mention_push_devices d ON d.member_id=p.id
     JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
@@ -95,6 +95,24 @@ export async function deliverNoteNotice(env,origin,devices,id,send=fetch){
   if(!devices.length)return true;
   if(!pushConfig(env).enabled)return false;
   return deliverToDevices(env,origin,devices,()=>({kind:'personal-note',path:'/#notebook',id}),send);
+}
+export async function dispatchTaskAssignments(env,origin,now=Date.now(),send=fetch){
+  const db=env.DB,lease=now+5*60000;
+  const pending=await list(db.prepare('SELECT id,person_id FROM tasks WHERE assignment_notice_at<=? ORDER BY assignment_notice_at LIMIT 30').bind(now));
+  for(const task of pending){
+    const claimed=await db.prepare('UPDATE tasks SET assignment_notice_at=? WHERE id=? AND person_id=? AND assignment_notice_at<=?')
+      .bind(lease,task.id,task.person_id,now).run();
+    if(!claimed.meta.changes)continue;
+    const devices=await list(db.prepare(`SELECT d.*,t.branch,t.start_date FROM tasks t JOIN members p ON p.id=t.person_id
+      JOIN mention_push_devices d ON d.member_id=p.id WHERE t.id=? AND t.assignment_notice_at=?
+      AND t.person_id=? AND t.workspace='brew' AND p.active_format=t.workspace AND ${brewMember}`)
+      .bind(task.id,lease,task.person_id));
+    const delivered=!devices.length||pushConfig(env).enabled&&await deliverToDevices(env,origin,devices,d=>({
+      kind:'task-assigned',path:'/#tasks/'+encodeURIComponent(task.id)+'?'+new URLSearchParams({day:d.start_date,...(d.branch&&{branch:d.branch})})
+    }),send);
+    if(delivered)await db.prepare('UPDATE tasks SET assignment_notice_at=NULL WHERE id=? AND person_id=? AND assignment_notice_at=?')
+      .bind(task.id,task.person_id,lease).run();
+  }
 }
 async function sendToDevice(env,origin,d,message,send,retry){
   const vapid={subject:origin+'/',publicKey:env.OKTA_PUSH_PUBLIC_KEY,privateKey:env.OKTA_PUSH_PRIVATE_KEY};

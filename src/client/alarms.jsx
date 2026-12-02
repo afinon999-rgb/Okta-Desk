@@ -3,6 +3,7 @@ import { BellRing, Bell, Volume2, Clock3 } from 'lucide-react';
 import {branchLabel} from '../collections.js';
 import { assigned,onDay,cafeDay,taskUnix } from '../shared.js';
 import { FormError } from './ui.jsx';
+import {notificationWorker} from './push-subscription.js';
 const memory=new Map();
 export function forgetAlarmSettings(id){memory.delete('smena.alarm.'+id);memory.delete('smena.alarm.'+id+'.seen');}
 function get(k){try{return localStorage.getItem(k)??memory.get(k);}catch{return memory.get(k);}}
@@ -10,7 +11,12 @@ function save(k,v){memory.set(k,v);try{localStorage.setItem(k,v);}catch{}}
 export function useAlarms(data,alert){
   const viewerId=data?.viewer?.id||'',key='smena.alarm.'+viewerId;
   const [enabled,setEnabled]=useState(false),[system,setSystem]=useState(false),audio=useRef(null);
+  const registration=useRef(null);
   useEffect(()=>{setEnabled(!!viewerId&&get(key)==='yes');setSystem('Notification' in window&&Notification.permission==='granted');},[key,viewerId]);
+  useEffect(()=>{
+    registration.current=enabled&&system&&navigator.serviceWorker?notificationWorker(navigator.serviceWorker).catch(()=>null):null;
+    return ()=>{registration.current=null;};
+  },[enabled,system]);
   const chime=useCallback(()=>{
     try{const ctx=audio.current;if(!ctx||ctx.state!=='running')return;
       for(const [offset,hz] of [[0,660],[.2,880],[.52,660]]){const osc=ctx.createOscillator(),amp=ctx.createGain(),t=ctx.currentTime+offset;osc.type='sine';osc.frequency.value=hz;amp.gain.setValueAtTime(.001,t);amp.gain.exponentialRampToValueAtTime(.19,t+.018);amp.gain.exponentialRampToValueAtTime(.001,t+.22);osc.connect(amp).connect(ctx.destination);osc.start(t);osc.stop(t+.24);}
@@ -41,8 +47,8 @@ export function useAlarms(data,alert){
         if(due>now){nextTime=Math.min(nextTime,due);continue;}
         if(now-due>=90000)continue;
         seen.items.push(tag);save(seenKey,JSON.stringify(seen));chime();alert(t);
-        if('Notification' in window&&Notification.permission==='granted'&&navigator.serviceWorker){
-          navigator.serviceWorker.getRegistration().then(reg=>{
+        if(registration.current&&Notification.permission==='granted'){
+          registration.current.then(reg=>{
             const privateScreen=document.hidden||document.getElementById('root')?.hidden;
             const title=privateScreen?'Напоминание Okta-Desk':t.title;
             const body=privateScreen?'Откройте приложение, чтобы посмотреть задачу.':branchLabel(t.branch)+' · '+t.time+' МСК';

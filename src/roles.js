@@ -57,6 +57,14 @@ export function roleProfile(person){
   return person?.profile||defaultRoles[person?.role]||defaultRoles.member;
 }
 export const isLeader=person=>Boolean(person?.is_owner||roleProfile(person).lead);
+export function staffDepartment(person){
+  const {area}=roleProfile(person);
+  if(area==='kitchen'||(person?.role==='utility'&&area==='service'))return 'kitchen';
+  if(area==='bar')return 'bar';
+  return null;
+}
+// null allows both departments. A role with no department has no access to either.
+export const scheduleRecipeArea=person=>isLeader(person)?null:(staffDepartment(person)||'none');
 export function canDo(person,key,area){
   if(!person)return false;
   if(person.is_owner)return true;

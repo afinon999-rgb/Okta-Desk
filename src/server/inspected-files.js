@@ -1,4 +1,4 @@
-import {allowedFile,photoLimit,videoLimit} from '../collections.js';
+import {allowedFile,collectionFileLimit} from '../collections.js';
 import {chatFileLimit} from '../chat-files.js';
 import {blockedFileSignature} from './security-alerts.js';
 import {ApiError,check} from './common.js';
@@ -13,7 +13,8 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'
 export async function withFileBudget(estimate,operation){
   // Only the count is global. Each request retains its own I/O context, timers and buffers.
   const until=Date.now()+4000;
-  while(reserved+estimate>scanBudget){
+  // An individual training video can exceed the normal pool. Inspect it exclusively.
+  while(reserved+estimate>Math.max(scanBudget,estimate)){
     check(Date.now()<until,'Идёт проверка другого файла. Повторите через несколько секунд.',503);
     await new Promise(resolve=>setTimeout(resolve,100));
   }
@@ -25,9 +26,9 @@ export async function checkedDigest(bytes,digest){
   if(matchesThreatHash(hash,bytes.byteLength))throw blockedFileSignature(blocked);
   return hash;
 }
-export async function inspectBytes(name,mime,bytes,digest){
+export async function inspectBytes(name,mime,bytes,digest,kind){
   const hash=await checkedDigest(bytes,digest);
-  validateStoredFile(name,mime,bytes);
+  validateStoredFile(name,mime,bytes,kind);
   return hash;
 }
 const blocked='Вложение не прошло проверку безопасности.';
@@ -39,7 +40,7 @@ function descriptor(f){
   check(matchesKey,blocked,415);
   const mime=validateFileDeclaration(f.name,f.mime);
   check(f.kind==='chat'||f.kind==='support'&&['image/png','image/jpeg','image/webp'].includes(mime)||allowedFile(f.kind,mime)&&['invoices','content','training'].includes(f.kind),blocked,415);
-  const limit=f.kind==='support'?4*mib:f.kind==='chat'?chatFileLimit:mime.startsWith('video/')?videoLimit:photoLimit;
+  const limit=f.kind==='support'?4*mib:f.kind==='chat'?chatFileLimit:collectionFileLimit(f.kind,mime);
   check(Number.isSafeInteger(f.size)&&f.size>0&&f.size<=limit,blocked,415);
   check(typeof f.workspace==='string'&&f.workspace.length,blocked,415);
   return {...f,mime};
@@ -73,6 +74,9 @@ async function scan(db,bucket,f,s){
   const bytes=new Uint8Array(s.size), reader=obj.body.getReader();
   const hashing=typeof crypto.DigestStream==='function'?new crypto.DigestStream('SHA-256'):null;
   const writer=hashing?.getWriter();
+  // Node 24 serves the VPS and preview. Hash chunks there too, so WebCrypto
+  // does not need a second file-sized buffer for a large training video.
+  const nodeHash=hashing?null:globalThis.process?.getBuiltinModule?.('node:crypto')?.createHash('sha256');
   let offset=0;
   try{
     for(;;){
@@ -80,6 +84,7 @@ async function scan(db,bucket,f,s){
       if(done)break;
       check(offset+value.byteLength<=s.size,blocked,415);bytes.set(value,offset);offset+=value.byteLength;
       if(writer)await writer.write(value);
+      else nodeHash?.update(value);
     }
     if(writer)await writer.close();
   }catch(error){if(writer)await writer.abort().catch(()=>{});throw error;}
@@ -87,7 +92,8 @@ async function scan(db,bucket,f,s){
   check(offset===s.size,blocked,415);
   let verdict='passed',rejection;
   try{
-    const digest=await inspectBytes(f.name,f.mime,bytes,hashing?hex(await hashing.digest):undefined);
+    const streamedDigest=hashing?hex(await hashing.digest):nodeHash?.digest('hex');
+    const digest=await inspectBytes(f.name,f.mime,bytes,streamedDigest,f.kind);
     if(f.digest)check(f.digest===digest,blocked,415);
   }catch(e){if(!(e instanceof ApiError)||e.status!==415)throw e;verdict='blocked';rejection=e;}
   await db.prepare('INSERT OR REPLACE INTO file_inspections(object_key,object_version,etag,policy,workspace,kind,name,mime,size,expected_digest,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?)')

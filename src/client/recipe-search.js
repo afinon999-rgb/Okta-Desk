@@ -1,14 +1,17 @@
 import {useEffect,useState} from 'react';
 import {api} from './api.js';
+import {scheduleRecipeArea} from '../roles.js';
 
-export function useRecipeSearch(query,area='*',enabled=true){
+export function useRecipeSearch(viewer,query,area='*',enabled=true){
   const [result,setResult]=useState(null);
-  const key=enabled&&(query.trim()||area!=='*')?'recipes/drive?'+new URLSearchParams({search:query.trim().slice(0,150),area}):'';
+  const permitted=scheduleRecipeArea(viewer);
+  const path=enabled&&permitted!=='none'&&(query.trim()||area!=='*')?'recipes/drive?'+new URLSearchParams({search:query.trim().slice(0,150),area}):'';
+  const key=[viewer.id,viewer.active_format,permitted,path].join('/');
   useEffect(()=>{
-    if(!key)return;
+    if(!path)return;
     let active=true;
-    const timer=setTimeout(()=>api(key).then(value=>{if(active)setResult({key,sections:value.sections});}).catch(()=>{if(active)setResult(null);}),220);
+    const timer=setTimeout(()=>api(path).then(value=>{if(active)setResult({key,sections:value.sections});}).catch(()=>{if(active)setResult(null);}),220);
     return ()=>{active=false;clearTimeout(timer);};
-  },[key]);
-  return key&&result?.key===key?result.sections:null;
+  },[key,path]);
+  return path&&result?.key===key?result.sections:null;
 }

@@ -5,7 +5,7 @@ import {branchLabel} from '../collections.js';
 export function useTaskVenue(viewer,route,tasks){
   const key=viewer?.active_format==='brew'?'okta-task-venue/'+viewer.id:'';
   const [memory,setMemory]=useState({key:'',id:''});
-  const locations=viewer?.locations||[];
+  const locations=viewer?.task_locations||viewer?.locations||[];
   const valid=id=>locations.some(place=>place.id===id);
   const fromLink=route.name==='tasks'&&(tasks?.find(t=>t.id===route.id)?.branch||route.branch);
   let saved=memory.key===key?memory.id:'';
@@ -25,6 +25,6 @@ export function VenuePicker({locations,branch,choose,workplaces=[],label='Точ
   const mine=new Set(workplaces.map(p=>p.id));
   const ordered=[...locations.filter(p=>mine.has(p.id)),...locations.filter(p=>!mine.has(p.id))];
   return <section className="task-venues" aria-label="Выбор точки"><h2><MapPin size={17}/>{branch?'Точка':'Выберите точку'}</h2>
-    <div role="group" aria-label={label}>{ordered.map(place=><button type="button" key={place.id} aria-pressed={branch===place.id} title={place.place+' · '+place.address}
-      onClick={()=>choose(place.id)}>{branchLabel(place.id,locations)}{mine.has(place.id)&&<small>Моя точка</small>}</button>)}</div>{selected&&<small className="selected-venue-address">{selected.place} · {selected.address}</small>}</section>;
+    <div role="group" aria-label={label}>{ordered.map(place=><button type="button" key={place.id} aria-pressed={branch===place.id} title={[place.place,place.address].filter(Boolean).join(' · ')}
+      onClick={()=>choose(place.id)}>{branchLabel(place.id,locations)}{mine.has(place.id)&&<small>Моя точка</small>}</button>)}</div>{selected&&<small className="selected-venue-address">{[selected.place,selected.address].filter(Boolean).join(' · ')}</small>}</section>;
 }

@@ -6,6 +6,7 @@ export const supportReports=sqliteTable('support_reports',{
   seq:integer().primaryKey({autoIncrement:true}),id:text().notNull().unique(),workspace:text().notNull(),
   author:text().references(()=>members.id,{onDelete:'set null'}),description:text().notNull(),status:text().notNull().default('new'),
   response:text().notNull().default(''),version:integer().notNull().default(1),created_at:integer().notNull(),updated_at:integer().notNull(),
+  verification:text().notNull().default('none'),feedback:text().notNull().default(''),
   object_key:text().unique(),mime:text(),size:integer(),digest:text()
 },t=>[index('support_author').on(t.author,t.seq),index('support_workspace').on(t.workspace,t.seq),index('support_queue').on(t.status,t.seq)]);
 
