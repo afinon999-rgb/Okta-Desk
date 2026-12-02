@@ -8,7 +8,7 @@ import {removedIdentity} from './accounts.js';
 import {currentSession,hasLocalSessionCookie,localSessionDigest,normalizeEmail,sessionJoins} from './local-auth.js';
 import {checkedMaterial} from './inspected-files.js';
 import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
-import {canDo,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile} from '../roles.js';
+import {canDo,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
 import {findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
 import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
 import { chatRegions } from '../collections.js';
@@ -161,7 +161,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const topics=orderedTopics(rows.topics,orders.topic);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
   const rooms=leadership.concat(rows.rooms.filter(room=>room.kind==='direct'));
-  const sheet=scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
+  const sheet=scheduleRecipeArea(viewer)?undefined:scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
   return {viewer:{...viewer,expense_access:Boolean(viewer.is_owner||rows.expense_access?.[0].allowed),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
     ...(viewer.is_owner?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{}),...(scoped?{task_branch:branch}:{}),

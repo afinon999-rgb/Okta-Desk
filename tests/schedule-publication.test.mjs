@@ -134,6 +134,12 @@ test('kitchen and bar sheets respect the three-month boundaries and cannot expos
   assert.equal((await readSheet({sheet:'pyatigorsk',day:date})).rows.length,2);
   assert.equal((await readSheet({sheet:'essentuki',day:date})).rows.length,1);
   const bar=await readSheet({sheet:'bar',day:date});
+  const cook={...manager,role:'cook'};
+  for(const sheet of ['bar','pyatigorsk','essentuki'])await assert.rejects(readSheet({sheet,day:date},cook),{status:403});
+  const range={branch:'kirova',from:date,to:date};
+  await assert.rejects(readSheet({...range,area:'bar'},cook),{status:403});
+  assert.deepEqual((await readSheet(range,cook)).rows.map(x=>x.area),['kitchen']);
+  assert.deepEqual((await readSheet({sheet:'kitchen',day:date},cook)).rows,first.rows);
   assert.deepEqual(bar.rows.map(row=>row.branch).sort(),['essentuki','kirova','oktyabrya']);
   assert.ok(bar.rows.every(row=>row.area==='bar'));
   for(const bad of [{sheet:'Кухрабочие',day:date},{sheet:'kitchen',day:'x'},{sheet:'kitchen',branch:'kirova',day:date}]){

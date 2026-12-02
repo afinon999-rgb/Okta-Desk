@@ -122,7 +122,7 @@ function SearchAll({data,close}){
  const [q,setQ]=useState(''),groups=[
    ['Темы чата','topics',data.topics,MessagesSquare],['Материалы','materials',data.materials,BookOpen],['Задачи','tasks',data.tasks,ListChecks]
  ];
- const bookSearch=useRecipeSearch(q,'*',data.viewer.active_format==='brew');
+ const bookSearch=useRecipeSearch(data.viewer,q,'*',data.viewer.active_format==='brew');
  const results = groups.map(([label, page, items, Icon]) => {
    const matches = page === 'topics'
      ? filterTopics(items, {...allTopics, query:q})

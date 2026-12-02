@@ -1,4 +1,5 @@
 import {cafeDay,dayDelta,validDay} from '../shared.js';
+import {scheduleRecipeArea} from '../roles.js';
 import {check,json,sha256} from './common.js';
 import {unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
 
@@ -139,6 +140,9 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
     check(publicationBranches.includes(branch)&&(area===undefined||Object.hasOwn(codes,area)),'Выберите опубликованную точку и направление.');
     check(validDay(from)&&validDay(to)&&from<=to&&to<=dayDelta(from,92),'Укажите период до трёх месяцев.');
   }
+  const permitted=scheduleRecipeArea(viewer);
+  check(!permitted||!area||area===permitted,'Нет доступа к графику этого направления.',403);
+  area=area??permitted;
   const [snapshot,entries]=await db.batch([readMetadata(db),
     db.prepare(`SELECT days.key AS day, station.value AS branch,json_extract(entry.value,'$.area') AS area,
       json_extract(entry.value,'$.code') AS code,json_extract(entry.value,'$.name') AS name,json_extract(entry.value,'$.line') AS line

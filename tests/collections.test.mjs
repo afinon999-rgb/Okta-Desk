@@ -11,6 +11,7 @@ import { database } from '../scripts/local-db.mjs';
 import { localBucket } from '../scripts/local-bucket.mjs';
 import { sha256 } from '../src/server/common.js';
 import { cafeDay,dayDelta } from '../src/shared.js';
+import {trainingVideoLimit,videoLimit,photoLimit} from '../src/collections.js';
 
 const today=cafeDay(),origin='https://okta-board.test';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOU8GhiYGBgYmBgYGBgAAAKWADmTDgpwAAAAABJRU5ErkJggg==','base64');
@@ -30,7 +31,7 @@ async function fixture(t){
     }
     let body=options.raw;
     if(options.json!==undefined){body=JSON.stringify(options.json);headers.set('Content-Type','application/json');}
-    return worker.fetch(new Request(origin+route,{method:options.method||(body===undefined?'GET':'POST'),headers,body}),env);
+    return worker.fetch(new Request(origin+route,{method:options.method||(body===undefined?'GET':'POST'),headers,body,...(body instanceof ReadableStream&&{duplex:'half'})}),env);
   }
   async function ok(user,route,options={}){
     const r=await request(user,route,options);assert.equal(r.status,200,await r.clone().text());return r.json();
@@ -82,6 +83,44 @@ test('training accepts role-scoped text and video, rejects mismatched bytes, and
   const text=begin('training',{area:'kitchen',body:'Правила подачи'});await api('owner','entry/begin',text);await api('owner','entry/publish',{id:text.id});
   assert.deepEqual((await api('barista','entries?kind=training&area=kitchen')).entries.map(x=>x.id),[text.id]);
   assert.equal((await post('staff','entry/begin',begin('invoices',{},[video]))).status,415);
+});
+test('a 170 MiB training video can be uploaded, published and played; other collection limits stay scoped',async t=>{
+  const {request,api,post,begin,file}=await fixture(t);
+  const video={...file('lesson.mp4','video/mp4'),size:trainingVideoLimit};
+  for(const [kind,mime,name,size] of [
+    ['training','video/mp4','lesson.mp4',trainingVideoLimit+1],
+    ['content','video/mp4','clip.mp4',videoLimit+1],
+    ['training','image/png','photo.png',photoLimit+1],
+    ['training','application/pdf','notes.pdf',photoLimit+1]
+  ]){
+    const r=await post('owner','entry/begin',begin(kind,{},[{...video,mime,name,size}]));
+    assert.equal(r.status,413);
+  }
+  const lesson=begin('training',{},[video]);
+  await api('owner','entry/begin',lesson);
+  // Extend a real short movie with one legal ISO padding box without buffering the request.
+  const header=Buffer.alloc(8);
+  header.writeUInt32BE(video.size-mp4.length);header.write('free',4);
+  let remaining=video.size-mp4.length-header.length;
+  const zeros=new Uint8Array(64*1024);
+  const body=new ReadableStream({
+    start(controller){controller.enqueue(mp4);controller.enqueue(header);},
+    pull(controller){
+      if(!remaining){controller.close();return;}
+      const length=Math.min(remaining,zeros.length);remaining-=length;
+      controller.enqueue(zeros.subarray(0,length));
+    }
+  });
+  const route='/api/entry/upload?id='+video.id;
+  assert.equal((await request('owner',route,{method:'PUT',raw:body,headers:{'Content-Length':String(video.size)}})).status,200);
+  assert.deepEqual((await api('owner','entry/begin',lesson)).uploaded,[video.id]);
+  await api('owner','entry/publish',{id:lesson.id});
+  const preview='/api/media-preview?id='+video.id;
+  assert.equal((await request('staff',preview,{method:'HEAD'})).headers.get('Content-Length'),String(video.size));
+  const range=await request('staff',preview,{headers:{Range:'bytes=-8'}});
+  assert.equal(range.status,206);
+  assert.equal(range.headers.get('Content-Range'),`bytes ${video.size-8}-${video.size-1}/${video.size}`);
+  assert.deepEqual(new Uint8Array(await range.arrayBuffer()),new Uint8Array(8));
 });
 test('content city and café filters compose and pagination retains tied timestamps',async t=>{
   const {DB,api,begin,file,upload}=await fixture(t);

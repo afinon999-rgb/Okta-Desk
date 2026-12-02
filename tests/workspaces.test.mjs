@@ -412,6 +412,8 @@ test('the approved Brew workspace selects distinct configured Google schedule li
   assert.equal(await link('employee'),undefined);
   assert.equal(await link('manager'),undefined);
   env.OKTA_STAFF_SCHEDULE_URL=staffUrl;
+  await choose('cook-for-links');await ok('owner','role',{id:'cook-for-links',role:'cook'});
+  assert.equal(await link('cook-for-links'),undefined);
   for(const staff of ['employee','manager']){
     const state=await ok(staff,'state');
     assert.equal(state.viewer.schedule_sheet_url,staffUrl);

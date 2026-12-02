@@ -21,6 +21,8 @@ test('entry chooses the employee department and workplace, including venues with
 });
 
 test('existing sheet and local bookmarks open their published department and point',()=>{
+  assert.deepEqual(scheduleSelection({role:'cook'},'sheet-pyatigorsk',places),{area:'kitchen',branch:'all'});
+  assert.deepEqual(scheduleSelection({role:'cook'},'bar:essentuki',places),{area:'kitchen',branch:'essentuki'});
   const viewer={profile:{area:'bar'}};
   const cases=[['sheet-pyatigorsk','bar','pyatigorsk'],['sheet-essentuki','bar','essentuki'],['sheet-kitchen','kitchen','all'],
     ['kirova','bar','kirova'],['yam','bar','yam'],['local','bar','essentuki']];

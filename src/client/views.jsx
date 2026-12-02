@@ -54,8 +54,8 @@ export function Overview({data,day,onToggle,openTask,pending}) {
   </div>;
 }
 
-export function RecipeRegions({query='',area='*',membersCards=[]}){
-  const regions=useRecipeSearch(query,area);
+export function RecipeRegions({viewer,query='',area='*',membersCards=[]}){
+  const regions=useRecipeSearch(viewer,query,area);
   const teamCount=region=>membersCards.filter(card=>card.kind==='recipe'&&card.recipe_region===region&&(area==='*'||card.area===area)&&qFilter(card.title+' '+card.summary,query)).length;
   return <nav className="recipe-regions" aria-label="Техкарты по регионам">
     <h2>Техкарты по регионам</h2>
@@ -96,7 +96,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const documents=found.filter(card=>card.kind===documentKind);
   const others=found.filter(card=>!Object.hasOwn(staffDocuments,card.kind));
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
-  return <>{showRegions&&<RecipeRegions query={query} area={area} membersCards={data.materials}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти техкарту или инструкцию"/>
+  return <>{showRegions&&<RecipeRegions viewer={data.viewer} query={query} area={area} membersCards={data.materials}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти техкарту или инструкцию"/>
     <Select aria-label="Раздел материалов" value={area} onChange={e=>change({area:e.target.value})}><option value="*">Все разделы</option>
       {Object.entries(areas).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></div>
     <section className="staff-documents" ref={documentsRef} aria-labelledby="staff-documents-title">

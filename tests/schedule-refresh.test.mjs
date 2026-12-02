@@ -138,7 +138,7 @@ test('an outage after Moscow midnight ages the verified staff copy, preserves va
 test('all three sheets refresh together and retain standalone kitchen rows without assigning them to a venue export',async t=>{
   const {makeRosterWorkbook}=await import('./fixtures/roster-xlsx.mjs');
   const {publishedSchedule}=await import('../src/server/schedule-projection.js');
-  const env=fixture(t),db=env.DB,day=projectionWindow().from,viewer={staff_access:true,active_format:'brew',role:'cook'};
+  const env=fixture(t),db=env.DB,day=projectionWindow().from,viewer={staff_access:true,active_format:'brew',role:'manager'};
   const build=(a,b,c)=>makeRosterWorkbook(day,{bar:{staff:[['Бариста А',[a],1]]},ess:{staff:[['Бариста Б',[b],2]]},
     kitchen:{staff:[['Повар А',[c],2],['Повар А',[1],2],['Повар Б',[1],1],['Повар В',[1],3],['Повар Г',[1],4],['Повар Д',[1],5]]}});
   let bytes=build('У','В','0,5');

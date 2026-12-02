@@ -11,6 +11,11 @@ export const workAreas = {bar:'Бар',kitchen:'Кухня'};
 export const sections = {training:'Обучение',content:'Контент для Instagram',invoices:'Накладные'};
 export const branchById = id=>branches.find(branch=>branch.id===id);
 export const photoLimit = 20*1024*1024, videoLimit = 80*1024*1024, maxFiles = 8;
+export const trainingVideoLimit = 170*1024*1024;
+export function collectionFileLimit(kind,mime){
+  if(!mime.startsWith('video/'))return photoLimit;
+  return kind==='training'?trainingVideoLimit:videoLimit;
+}
 const extensions = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf'};
 export function fileType(name,type) {
   const declared = (type||'').toLowerCase().split(';')[0];

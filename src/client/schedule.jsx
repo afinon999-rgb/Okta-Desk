@@ -2,7 +2,7 @@ import {DateInput} from './date-input.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,MapPin,RefreshCw} from 'lucide-react';
 import {areas,dayDelta,titleDay} from '../shared.js';
-import {canDo} from '../roles.js';
+import {canDo,scheduleRecipeArea} from '../roles.js';
 import {employeeHue,isUnpaidMorningHalf,kitchenShiftHours,unpaidShiftLabel} from '../schedule-rules.js';
 import {FormError,IconButton,Select,api} from './ui.jsx';
 import {gotoSchedule} from './navigation.js';
@@ -96,7 +96,7 @@ function KitchenColorNotice({rows,dates}){
   </aside>;
 }
 
-function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerName}){
+function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerName,permitted}){
   const [weeks,setWeeks]=useState(1),[person,setPerson]=useState('');
   const path='schedule/published?'+new URLSearchParams({sheet:area,day,...(weeks===2?{weeks:'2'}:{})});
   const [response,setResponse]=useState(null),[error,setError]=useState(null);
@@ -160,7 +160,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   return <>
     <div className="schedule-filters">
       <div className="schedule-segments" role="group" aria-label="Направление графика">
-        {[[ChefHat,'kitchen'],[Coffee,'bar']].map(([Icon,id])=><button key={id} type="button" aria-pressed={area===id}
+        {[[ChefHat,'kitchen'],[Coffee,'bar']].filter(([,id])=>!permitted||permitted===id).map(([Icon,id])=><button key={id} type="button" aria-pressed={area===id}
           onClick={()=>chooseArea(id)}><Icon size={17} aria-hidden="true"/>{areas[id]}</button>)}
       </div>
       <label className="schedule-place">
@@ -203,7 +203,8 @@ export default function StaffSchedule({viewer,route,today}){
     try{previous=window.localStorage.getItem('okta-schedule-venue/'+(viewer.active_format||'brew')+'/'+viewer.id);}catch{}
   }
   const selection=scheduleSelection(viewer,route.id,locations,previous);
-  return <div className="staff-schedule"><PublishedSheets key={viewer.id} {...selection}
+  const permitted=scheduleRecipeArea(viewer);
+  return <div className="staff-schedule"><PublishedSheets key={viewer.id+'/'+(permitted||'all')} {...selection} permitted={permitted}
     day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url} viewerName={viewer.name}
-    manageKitchen={canDo(viewer,'schedule.manage','kitchen')}/></div>;
+    manageKitchen={canDo(viewer,'schedule.manage')}/></div>;
 }

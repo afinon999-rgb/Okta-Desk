@@ -57,6 +57,12 @@ export function roleProfile(person){
   return person?.profile||defaultRoles[person?.role]||defaultRoles.member;
 }
 export const isLeader=person=>Boolean(person?.is_owner||roleProfile(person).lead);
+export function scheduleRecipeArea(person){
+  if(isLeader(person))return null;
+  const {area}=roleProfile(person);
+  if(area==='kitchen'||(person?.role==='utility'&&area==='service'))return 'kitchen';
+  return null;
+}
 export function canDo(person,key,area){
   if(!person)return false;
   if(person.is_owner)return true;
