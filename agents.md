@@ -111,6 +111,7 @@
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Открывать Safari касанием и сохранять снимки регистрации при сбое</code> [5258bef1](https://github.com/afinon999-rgb/Okta-Desk/commit/5258bef17ce564604cc2f9dad0a1d1d9c7872ced)
 - 02.12.2026 · <code>Подключить закрытые техкарты и ручное обновление, обновить главную и чат</code> [f1590123](https://github.com/afinon999-rgb/Okta-Desk/commit/f1590123ddaed76543104e34fccbf808f26bf1d8)
 - 02.12.2026 · <code>Зафиксировать выпуск web-v50 на REG.RU</code> [1f970240](https://github.com/afinon999-rgb/Okta-Desk/commit/1f9702405ce59e2b22cb5a911103a6eb729fe4fb)
 - 02.12.2026 · <code>Открывать чат на iPhone при касании без click и проверить фактический ввод формы</code> [5e5d0936](https://github.com/afinon999-rgb/Okta-Desk/commit/5e5d0936384daa30676f43e330e3c6e6304bf017)
