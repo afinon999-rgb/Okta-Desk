@@ -149,17 +149,14 @@ final class KeyboardTests: XCTestCase {
         assertVisibleAboveKeyboard(note, name: "note")
         let withKeyboard = usableFrame.height
 
-        // Safari supplies a Done/Hide control. Tapping the nearby field label also dismisses it.
+        // iPad can keep the input focused and its shortcuts visible after Hide Keyboard.
         let done = safari.buttons.matching(NSPredicate(format: "label IN %@",
             ["Done", "Hide Keyboard", "Hide keyboard", "Dismiss keyboard"])).firstMatch
-        if done.exists && done.isHittable {
-            done.tap()
-        } else {
-            let label = web.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Сообщение владельцу")).firstMatch
-            XCTAssertTrue(label.exists)
-            // Tap the form margin at this height, outside the label and its associated input.
-            point(x: web.frame.minX + 7, y: label.frame.midY).tap()
-        }
+        if done.exists && done.isHittable { done.tap() }
+        // Finish editing on the form itself. The outer margin stays visible as the
+        // keyboard animates, even when the previously focused field has moved.
+        let surface = form.frame.intersection(web.frame)
+        point(x: surface.minX + 12, y: surface.minY + min(80, surface.height / 2)).tap()
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
         XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 12), .completed, safari.debugDescription)
         XCTAssertEqual(email.value as? String, "test@example.test")

@@ -32,6 +32,12 @@ function ApplicantFields(){
     {role==='other'&&<small className="registration-access-hint" role="status">{otherRoleHint}</small>}
     <Field label="Сообщение владельцу (необязательно)"><textarea name="note" rows={2} maxLength={600} placeholder="Например, когда вы выходите на первую смену"/></Field></>;
 }
+function dismissKeyboardOnBackground(event){
+  if(!event.target.matches('.email-screen, .email-sheet')) return;
+  const field=document.activeElement;
+  if(field?.matches('input, textarea') && event.currentTarget.contains(field)) field.blur();
+}
+
 export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
   const [page,setPage]=useState(entry.page),[email,setEmail]=useState(entry.email||''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(entry.notice||'');
   const [format,setFormat]=useState(entry.format||'');
@@ -78,7 +84,7 @@ export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
       }
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
-  return <main ref={container} className="email-screen"><section className="email-sheet" aria-labelledby="email-title">
+  return <main ref={container} className="email-screen" onClick={dismissKeyboardOnBackground}><section className="email-sheet" aria-labelledby="email-title">
     <div className="email-brand">Okta-Desk</div>
     {!isLogin&&!submitted&&<button type="button" className="email-back" disabled={busy} onClick={()=>reapply?onDismissLink({page:'app',expectedMember:entry.member}):go('login')}><ArrowLeft size={16}/>{reapply?'К статусу заявки':'Ко входу'}</button>}
     {submitted&&<span className="email-success-icon" aria-hidden="true"><MailCheck size={26}/></span>}

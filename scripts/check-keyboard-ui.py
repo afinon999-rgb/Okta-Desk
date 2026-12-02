@@ -71,6 +71,14 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
         page.evaluate(KEYBOARD, [top + 16, height])
         inside(screen, top + 16, height)
         assert note.input_value() == "Черновик" and email.input_value() == "draft@example.test"
+        # A tap on the iPad form margin can arrive while Safari still focuses the field.
+        note.focus()
+        screen.dispatch_event("click")
+        assert not note.evaluate("el => el === document.activeElement")
+        assert note.input_value() == "Черновик"
+        email.focus()
+        email.dispatch_event("click")
+        assert email.evaluate("el => el === document.activeElement")
         page.get_by_role("combobox", name="Пол").click()
         picker = page.get_by_role("dialog", name="Пол")
         inside(picker, top + 16, height)
