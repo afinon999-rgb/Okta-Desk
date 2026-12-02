@@ -1,19 +1,41 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {AudioLines,FileAudio,LoaderCircle,Mic,RotateCcw,SendHorizontal,Square} from 'lucide-react';
+import {FileAudio,Mic,RotateCcw,SendHorizontal,Square,Trash2,X} from 'lucide-react';
 import {voiceByteLimit,voiceDurationLimit} from '../voice-notes.js';
-import {api,Dialog,FormError} from './ui.jsx';
+import {api,FormError,IconButton} from './ui.jsx';
 
 import {captureMime,fileDuration,voiceFileMime} from './voice-capture.js';
 
-export default function VoiceRecorder({topic,onClose,onSent}){
+export default function VoiceRecorder({topic,press,onClose,onSent}){
   const [phase,setPhase]=useState('idle'),[elapsed,setElapsed]=useState(0),[clip,setClip]=useState(null),[error,setError]=useState('');
   const current=useRef(null),alive=useRef(false),preview=useRef(''),sending=useRef(false),picker=useRef(null),metadata=useRef(null),player=useRef(null);
+  const [held,setHeld]=useState(Boolean(press?.held&&!press.result)),wave=useRef(null),stopButton=useRef(null);
   const Recorder=window.MediaRecorder;
   const mime=captureMime(Recorder);
   const supported=Boolean(mime&&navigator.mediaDevices?.getUserMedia);
   function release(take){
     clearInterval(take.tick);clearTimeout(take.limit);
-    take.stream?.getTracks().forEach(track=>track.stop());
+    take.stream?.getTracks().forEach(track=>{if(track.readyState!=='ended')track.stop();});
+    if(take.context){take.context.close().catch(()=>{});take.context=null;}
+  }
+  function attachMeter(take){
+    const Context=window.AudioContext||window.webkitAudioContext;
+    if(!Context)return;
+    try{
+      const ctx=new Context();take.context=ctx;
+      const analyser=ctx.createAnalyser();analyser.fftSize=256;
+      take.input=ctx.createMediaStreamSource(take.stream);take.input.connect(analyser);
+      const samples=new Uint8Array(analyser.fftSize),history=new Float32Array(34);
+      const canvas=wave.current,draw=canvas?.getContext('2d');
+      if(!draw)return;
+      const color=getComputedStyle(canvas).color;
+      take.meter=()=>{
+        analyser.getByteTimeDomainData(samples);
+        let peak=0;for(const value of samples)peak=Math.max(peak,Math.abs(value-128)/128);
+        history.copyWithin(0,1);history[history.length-1]=peak;
+        draw.clearRect(0,0,canvas.width,canvas.height);draw.fillStyle=color;
+        history.forEach((value,i)=>{const h=2+Math.min(1,value*2)*28;draw.fillRect(i*6,(32-h)/2,3,h);});
+      };
+    }catch{/* Recording also works on devices without an audio level meter. */}
   }
   function stop(take){
     if(take?.recorder?.state!=='recording')return;
@@ -25,16 +47,31 @@ export default function VoiceRecorder({topic,onClose,onSent}){
     let active=true;
     // Opening this recorder is an explicit microphone button action. A late permission
     // answer still goes through the ownership/visibility checks in start().
-    if(supported)queueMicrotask(()=>{if(active)start();});
+    const gesture=action=>{
+      setHeld(false);
+      if(action==='lock')return;
+      const take=current.current;
+      if(action==='send'&&!document.hidden&&take?.recorder?.state==='recording'&&performance.now()-take.started>=300){
+        take.sendOnStop=true;stop(take);
+      }else onClose();
+    };
+    if(press)press.notify=gesture;
+    if(press?.result&&press.result!=='lock')onClose();
+    else if(supported)queueMicrotask(()=>{if(active)start();});
+    function escape(event){if(event.key==='Escape'&&!sending.current){event.preventDefault();onClose();}}
+    document.addEventListener('keydown',escape);
     const hide=()=>{if(document.hidden&&current.current)stop(current.current);};
     document.addEventListener('visibilitychange',hide);
     return ()=>{
-      active=false;alive.current=false;metadata.current?.abort();document.removeEventListener('visibilitychange',hide);
+      active=false;alive.current=false;if(press)press.notify=null;document.removeEventListener('keydown',escape);metadata.current?.abort();document.removeEventListener('visibilitychange',hide);
       const take=current.current;current.current=null;
       if(take){if(take.recorder?.state==='recording')take.recorder.stop();release(take);}
       if(preview.current)URL.revokeObjectURL(preview.current);
     };
   },[]);
+  useEffect(()=>{
+    if(phase==='recording'&&!press?.held)stopButton.current?.focus({preventScroll:true});
+  },[phase,press]);
   async function start(){
     if(!supported||current.current||sending.current)return;
     const take={parts:[],bytes:0};current.current=take;setError('');setPhase('requesting');setElapsed(0);
@@ -62,10 +99,17 @@ export default function VoiceRecorder({topic,onClose,onSent}){
           setError(take.bytes>voiceByteLimit?'Запись больше 4 МБ. Запишите более короткое сообщение.':'Запись пустая. Попробуйте ещё раз.');setPhase('idle');return;
         }
         const type=(recorder.mimeType||mime).split(';')[0],blob=new Blob(take.parts,{type});
-        preview.current=URL.createObjectURL(blob);setClip({blob,url:preview.current,duration,token:crypto.randomUUID()});setPhase('preview');
+        preview.current=URL.createObjectURL(blob);
+        const recorded={blob,url:preview.current,duration,token:crypto.randomUUID()};
+        setClip(recorded);setPhase('preview');setHeld(false);
+        if(take.sendOnStop&&!document.hidden)send(recorded);
       };
       recorder.start(250);take.started=performance.now();setPhase('recording');
-      take.tick=setInterval(()=>setElapsed(Math.min(voiceDurationLimit,performance.now()-take.started)),1000);
+      attachMeter(take);
+      take.tick=setInterval(()=>{
+        take.meter?.();
+        setElapsed(Math.floor(Math.min(voiceDurationLimit,performance.now()-take.started)/1000)*1000);
+      },140);
       take.limit=setTimeout(()=>stop(take),voiceDurationLimit);
     }catch(e){
       release(take);if(!alive.current||current.current!==take)return;current.current=null;setPhase('idle');
@@ -86,37 +130,42 @@ export default function VoiceRecorder({topic,onClose,onSent}){
     URL.revokeObjectURL(preview.current);preview.current='';setClip(null);setError('');setPhase('idle');
     if(supported&&!clip.fromFile)start();
   }
-  async function send(){
-    if(!clip||sending.current)return;sending.current=true;setPhase('sending');setError('');
+  async function send(recorded=clip){
+    if(!recorded||sending.current)return;sending.current=true;setPhase('sending');setError('');
     player.current?.pause();
-    const form=new FormData();form.set('token',clip.token);form.set('duration_ms',String(clip.duration));
-    form.set('file',clip.blob,clip.blob.type==='audio/mp4'?'voice.m4a':'voice.webm');
+    const form=new FormData();form.set('token',recorded.token);form.set('duration_ms',String(recorded.duration));
+    form.set('file',recorded.blob,recorded.blob.type==='audio/mp4'?'voice.m4a':'voice.webm');
     try{await api('voice-message?'+new URLSearchParams({topic:topic.id}),form);if(alive.current)onSent();}
     catch(e){if(alive.current){setError(e.message);setPhase('preview');}}finally{sending.current=false;}
   }
   const seconds=clip?Math.ceil(clip.duration/1000):Math.floor(elapsed/1000);
   const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
   const status={idle:'Запись с микрофона',requesting:'Ждём доступа к микрофону…',recording:'Идёт запись',finishing:'Готовим запись…',checking:'Проверяем файл…',preview:'Готово к прослушиванию',sending:'Отправляем…'}[phase];
-  const working=['requesting','finishing','checking','sending'].includes(phase);
-  return <Dialog title="Голосовое сообщение" onClose={()=>{if(!sending.current)onClose();}}><div className="dm-tools dm-recorder">
-    <p className="dm-to">Кому · <strong>{topic.title}</strong></p>
-    {(supported||phase!=='idle')&&<div className={'dm-capture'+(phase==='recording'?' is-recording':'')}>
-      <span className="dm-capture-icon" aria-hidden="true">{working?<LoaderCircle className="spin" size={24}/>:clip?<AudioLines size={24}/>:<Mic size={24}/>}</span>
-      <div className="dm-capture-info"><span role="status">{status}</span><strong className="dm-clock">{clock}</strong></div>
-      {phase==='recording'&&<progress aria-label="Длительность записи" aria-valuetext={clock+' из 2:00'} max={voiceDurationLimit} value={elapsed}/>}
-    </div>}
-    {phase==='recording'&&<><small>До двух минут. После остановки можно прослушать запись.</small>
-      <div className="dm-buttons"><button type="button" className="button secondary" onClick={onClose}>Отменить</button>
-        <button className="button primary" type="button" onClick={()=>stop(current.current)}><Square size={15} fill="currentColor" aria-hidden="true"/>Остановить запись</button></div></>}
-    {phase==='idle'&&supported&&<button className="button primary" type="button" onClick={start}><Mic size={18} aria-hidden="true"/>Начать запись</button>}
-    {phase==='idle'&&<>
-      {!supported&&<p>На этом устройстве можно отправить готовую аудиозапись.</p>}
+  const busy=phase==='sending';
+  return <section className="voice-strip" aria-label="Голосовое сообщение">
+    <div className="voice-capture-line">
+      <IconButton icon={clip||phase==='recording'?Trash2:X} label="Отменить запись" disabled={busy} onClick={onClose}/>
+      <div className="voice-meter">
+        <span className={'voice-live-state'+(phase==='recording'?' is-recording':'')} role="status">{status}</span>
+        <span className="voice-timer">{clock}</span>
+        <canvas aria-hidden="true" ref={wave} width="204" height="32" hidden={phase!=='recording'}/>
+      </div>
+      {phase==='recording'&&<>
+        <button ref={stopButton} type="button" className="voice-action" aria-label="Остановить запись" title="Остановить и прослушать" onClick={()=>stop(current.current)}><Square size={16} fill="currentColor"/></button>
+        <button type="button" className="voice-action primary" aria-label="Отправить голосовое сообщение" onClick={()=>{
+          const take=current.current;if(take){take.sendOnStop=true;stop(take);}
+        }}><SendHorizontal size={20}/></button>
+      </>}
+      {clip&&<button type="button" className="voice-action primary" disabled={busy} aria-label="Отправить голосовое сообщение" onClick={()=>send()}><SendHorizontal size={20}/></button>}
+    </div>
+    {held&&phase==='recording'&&<small className="voice-guidance">Отпустите для отправки · влево для отмены · вверх для фиксации</small>}
+    {clip&&<div className="voice-preview"><audio ref={player} aria-label="Прослушать свою запись" controls preload="metadata" src={clip.url}/>
+      <IconButton icon={RotateCcw} label={clip.fromFile?'Убрать запись':'Записать заново'} disabled={busy} onClick={discard}/></div>}
+    {phase==='idle'&&<div className="voice-fallback">
+      {supported&&<button type="button" className="button secondary" onClick={start}><Mic size={17}/>Начать запись</button>}
       <input type="file" accept="audio/*" capture="user" ref={picker} hidden aria-label="Аудиозапись с устройства" onChange={selectFile}/>
-      <button type="button" className="button secondary" onClick={()=>picker.current?.click()}><FileAudio size={18} aria-hidden="true"/>Выбрать аудиозапись</button>
-      <small>M4A (AAC) или WebM (Opus), до двух минут и 4 МБ</small></>}
-    {clip&&<><audio ref={player} aria-label="Прослушать свою запись" controls preload="metadata" src={clip.url}/>
-      <div className="dm-buttons"><button type="button" className="button secondary" disabled={phase==='sending'} onClick={discard}><RotateCcw size={16} aria-hidden="true"/>{clip.fromFile?'Убрать запись':'Записать заново'}</button>
-        <button type="button" className="button primary" disabled={phase==='sending'} onClick={send}><SendHorizontal size={16} aria-hidden="true"/>{phase==='sending'?'Отправляем…':'Отправить'}</button></div></>}
+      <button type="button" className="button secondary" onClick={()=>picker.current?.click()}><FileAudio size={17}/>Выбрать аудиозапись</button>
+      <small>M4A или WebM, до двух минут и 4 МБ</small></div>}
     <FormError message={error}/>
-  </div></Dialog>;
+  </section>;
 }

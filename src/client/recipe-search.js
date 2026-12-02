@@ -10,8 +10,8 @@ export function useRecipeSearch(viewer,query,area='*',enabled=true){
   useEffect(()=>{
     if(!path)return;
     let active=true;
-    const timer=setTimeout(()=>api(path).then(value=>{if(active)setResult({key,sections:value.sections});}).catch(()=>{if(active)setResult(null);}),220);
+    const timer=setTimeout(()=>api(path).then(value=>{if(active)setResult({key,sections:value.sections});}).catch(error=>{if(active)setResult({key,error:error.message});}),220);
     return ()=>{active=false;clearTimeout(timer);};
   },[key,path]);
-  return path&&result?.key===key?result.sections:null;
+  return path&&result?.key===key?result:{loading:Boolean(path)};
 }

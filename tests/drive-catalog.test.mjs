@@ -61,6 +61,24 @@ test('approved employees in both formats read private saved recipes offline, gue
   assert.equal((await driveSearch(bucket,staff,new URLSearchParams({search:'0,25',area:'kitchen'}))).regions.kmv.total,1);
   assert.equal(net.mock.callCount(),0);
 });
+test('catalog search matches unordered words, ingredients and ё across permitted sources without contacting Google',async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'desk-drive-search-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const bucket=localBucket(dir),data=kit();
+  data.sources.kitchen.cards=Array.from({length:7},(_,i)=>({section:'Меню',title:'Тёплый обед '+i,lines:['Шафран']}));
+  data.sources.kmv.cards=[{section:'Напитки',title:'Тёплый чай',lines:['Шафран']}];
+  await connectDrive(bucket,owner,data);
+  const network=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected network request');});
+  const query=new URLSearchParams({search:'ШАФРАН тепл'});
+  const {sections}=await driveSearch(bucket,owner,query,true);
+  assert.equal(sections.kitchen.total,7);assert.equal(sections.kitchen.matches.length,5);
+  assert.equal(sections.kmv.matches[0].title,'Тёплый чай');assert.equal(sections.moscow.total,0);
+  assert.equal((await driveSearch(bucket,{...staff,role:'cook'},query,true)).sections.kmv.total,0);
+  for(const viewer of [staff,{...staff,role:'manager'},{...owner,is_owner:false}]){
+    await assert.rejects(connectionInfo(bucket,viewer),{status:403});
+    await assert.rejects(connectDrive(bucket,viewer,data),{status:403});
+  }
+  assert.equal(network.mock.callCount(),0);
+});
 test('concurrent reads share the saved catalog and recheck its ETag without downloading unchanged cards',async t=>{
   const dir=await mkdtemp(path.join(tmpdir(),'desk-catalog-cache-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   const writer=localBucket(dir),bucket=localBucket(dir);

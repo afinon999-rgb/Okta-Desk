@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
-import { ArrowDown, SendHorizontal, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
+import { Check, CheckCheck, ArrowDown, SendHorizontal, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
 import {ChatRemoval} from './chat-removal.jsx';
@@ -14,6 +14,7 @@ import {TopicOrderDialog} from './topic-order.jsx';
 import {DirectChats} from './direct-chats.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 import {VoicePlayback} from './voice-playback.jsx';
+import {useVoicePress} from './voice-press.js';
 import {PageContent} from './deferred-page.jsx';
 import {ChatModeration,ReadOnlyChat} from './chat-moderation.jsx';
 import {normalizedMessage,moveSpans} from './mention-text.js';
@@ -32,9 +33,11 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id);
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
   const first=!sameGroup(previous,m),last=!sameGroup(m,next);
+  const seen=personal?m.seq<=peerReadThrough:m.read_by_other;
+  const receipt=seen?(personal?'Прочитано собеседником':'Прочитано участником чата'):'Отправлено';
   return <>
     {newDay&&<time className="date-divider" dateTime={day} title={date.format(m.created_at)}>{day===today?'Сегодня':day===yesterday?'Вчера':date.format(m.created_at)}</time>}
-    <article id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
+    <article data-message-seq={m.seq} id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
       className={'message'+(!m.voice_note&&!m.file_name&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}>
       {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small name={m.name}/>}</span>}
       <div className="bubble">
@@ -49,7 +52,9 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {card&&<button className="message-card" onClick={()=>goto('materials',card.id)}><BookOpen size={16}/>{card.title}</button>}
           </div>}
           <div className="bubble-meta"><time dateTime={new Date(m.created_at).toISOString()}>{time.format(m.created_at)}</time>
-            {mine&&personal&&<small>{m.seq<=peerReadThrough?'Прочитано':'Отправлено'}</small>}
+            {mine&&<span className={'chat-receipt'+(seen?' is-read':'')} role="img" aria-label={receipt} title={receipt}>
+              {seen?<><CheckCheck size={17} aria-hidden="true"/><small aria-hidden="true">Прочитано</small></>:<Check size={15} aria-hidden="true"/>}
+            </span>}
             {allowMenu&&<IconButton className="bubble-more" icon={Ellipsis} label="Действия с сообщением" onClick={()=>openMenu(m)}/>}
           </div>
         </div>
@@ -102,8 +107,17 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
   }
   const [panel,setPanel]=useState(null),[details,setDetails]=useState(false),[away,setAway]=useState(false);
   const composer=useRef(null),composerText=useRef(null),filePicker=useRef(null);
+  const voiceInput=useRef(null);
+  const voicePress=useVoicePress(()=>{
+    voiceInput.current=voicePress.current.current;
+    setPanel(null);setDirectTool('voice');
+  });
+  function closeVoice(){
+    voicePress.current.current?.dispose();voiceInput.current=null;setDirectTool(null);
+    requestAnimationFrame(()=>composer.current?.querySelector('.compose-record')?.focus({preventScroll:true}));
+  }
   const mention=useMentionComposer({text:draft,spans:mentions,people,viewer:data.viewer.id,input:composerText,edit:values=>editDraft(key,values)});
-  const focused=useRef(false),acknowledged=useRef(false);
+  const focused=useRef(false),acknowledged=useRef(false),checkVisible=useRef(null);
   const feed=useRef(), sticking=useRef(true),read=useRef(0),alive=useRef(true),lock=useRef(false),readBusy=useRef(false);
   useEffect(()=>{
     const el=feed.current;
@@ -162,19 +176,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       }
       setFault('');
       read.current=Math.max(read.current,r.read_through||0);
-      if(anchor&&!before&&!acknowledged.current&&!document.hidden&&r.messages.some(m=>m.seq===anchor)){
-        await Promise.all([api('mentions/read',{seq:anchor}),api('read?region='+data.region,{topic_id:topic.id,seq:anchor})]);
-        if(!available())return;
-        acknowledged.current=true;refreshActivity();refresh();return true;
-      }
-      if(!anchor&&!before&&seq&&seq>read.current&&!readBusy.current&&!document.hidden){
-        readBusy.current=true;
-        try{
-          await api('read?region='+data.region,{topic_id:topic.id,seq});
-          if(!available())return;
-          read.current=Math.max(read.current,seq);refresh();refreshActivity();return true;
-        }finally{readBusy.current=false;}
-      }
+      checkVisible.current?.();
     }catch(e){
       if(!available())return;
       setFault(e.message);
@@ -198,6 +200,58 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
     navigator.serviceWorker?.addEventListener('message',onPush);
     return ()=>{navigator.serviceWorker?.removeEventListener('message',onPush);alive.current=false;accessVersion.current++;reads.invalidate();stop();};
   },[load,reads,topic.id,publishing]);
+  useEffect(()=>{
+    const root=feed.current;
+    if(!root||!messages.length)return;
+    let active=true,timer=0;
+    const visible=new Set();
+    function queue(){
+      if(active&&!timer&&!document.hidden)timer=setTimeout(confirm,140);
+    }
+    async function confirm(){
+      timer=0;
+      if(!active||document.hidden||readBusy.current)return;
+      const bounds=root.getBoundingClientRect();
+      if(!bounds.width||!bounds.height)return;
+      const viewport=window.visualViewport;
+      const top=Math.max(bounds.top,viewport?.offsetTop||0),left=Math.max(bounds.left,viewport?.offsetLeft||0);
+      const bottom=Math.min(bounds.bottom,viewport?viewport.offsetTop+viewport.height:innerHeight);
+      const right=Math.min(bounds.right,viewport?viewport.offsetLeft+viewport.width:innerWidth);
+      let seq=0;
+      for(const row of visible){
+        const box=row.getBoundingClientRect();
+        if(box.bottom>top+1&&box.top<bottom-1&&box.right>left&&box.left<right)
+          seq=Math.max(seq,Number(row.dataset.messageSeq));
+      }
+      if(!seq||(anchor?acknowledged.current:seq<=read.current))return;
+      readBusy.current=true;
+      const access=accessVersion.current;
+      try{
+        const mark=api('read?region='+data.region,{topic_id:topic.id,seq});
+        if(anchor)await Promise.all([mark,api('mentions/read',{seq})]);else await mark;
+        if(!alive.current||access!==accessVersion.current)return;
+        read.current=Math.max(read.current,seq);
+        if(anchor)acknowledged.current=true;
+        refresh();refreshActivity();checkVisible.current?.();
+      }catch{/* The next visible poll retries a receipt. */}
+      finally{readBusy.current=false;}
+    }
+    const rows=anchor?root.querySelectorAll('#chat-msg-'+anchor):root.querySelectorAll('[data-message-seq]');
+    const observer=window.IntersectionObserver&&new IntersectionObserver(entries=>{
+      for(const entry of entries){
+        if(entry.isIntersecting)visible.add(entry.target);else visible.delete(entry.target);
+      }
+      queue();
+    },{root});
+    if(observer)rows.forEach(row=>observer.observe(row));
+    else{rows.forEach(row=>visible.add(row));root.addEventListener('scroll',queue,{passive:true});}
+    checkVisible.current=queue;queue();
+    document.addEventListener('visibilitychange',queue);
+    return ()=>{
+      active=false;clearTimeout(timer);observer?.disconnect();root.removeEventListener('scroll',queue);
+      document.removeEventListener('visibilitychange',queue);checkVisible.current=null;
+    };
+  },[messages,topic.id,data.region,anchor,refresh,refreshActivity]);
   const mutedUntil=selfMute?.until,muted=Boolean(selfMute);
   useEffect(()=>{
     if(!mutedUntil)return;
@@ -233,7 +287,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
     catch(err){if(alive.current){setSaveError(err.message);if(err.status===403)await load();}}finally{lock.current=false;if(alive.current)setSaving(false);}
   }
   function afterDirectSend(){
-    if(!alive.current)return;setDirectTool(null);sticking.current=true;setAway(false);
+    if(!alive.current)return;voiceInput.current=null;setDirectTool(null);sticking.current=true;setAway(false);
     if(anchor){goto('topics',topic.id,'',data.region);refresh();}else load().then(updated=>{if(alive.current&&!updated)refresh();});
   }
   function insertEmoji(emoji) {
@@ -263,7 +317,6 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
     {regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
-    {personal&&participates&&directTool==='voice'&&moderation&&!selfMute&&<PageContent><VoiceRecorder topic={topic} onClose={()=>setDirectTool(null)} onSent={afterDirectSend}/></PageContent>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
       <p className="thread-description">{topic.description||subtitle}</p><div className="message-actions">
@@ -302,7 +355,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>
     {anchor&&<button className="recent-messages" onClick={()=>goto('topics',topic.id,'',data.region)}>К последним сообщениям</button>}
-    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{!participates?'Чат доступен для просмотра':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:<form ref={composer} className="composer" onSubmit={send}>
+    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{!participates?'Чат доступен для просмотра':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
+      <div className="composer voice-composer"><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
+        <VoiceRecorder topic={topic} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
+      </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>
       <FormError message={saveError}/>
       <input type="file" hidden ref={filePicker} accept={chatFileAccept} aria-label="Файл для чата" onChange={e=>{
         const selected=e.target.files?.[0];e.target.value='';if(!selected)return;
@@ -320,7 +376,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
         <button type="button" disabled={saving} onClick={()=>{setPanel(null);filePicker.current?.click();}}><Paperclip size={18}/>Прикрепить файл</button>
         <button type="button" onClick={()=>{setPanel(null);setAttaching(true);requestAnimationFrame(()=>composer.current?.querySelector('#message-material')?.focus({preventScroll:true}));}}><BookOpen size={18}/>Прикрепить материал</button>
         {personal&&<>
-          <button type="button" disabled={saving} onClick={()=>{setPanel(null);setDirectTool('voice');}}><Mic size={18}/>Голосовое сообщение</button>
+          <button type="button" disabled={saving} onClick={()=>{voiceInput.current=null;setPanel(null);setDirectTool('voice');}}><Mic size={18}/>Голосовое сообщение</button>
           <button type="button" disabled={saving} onClick={()=>{setPanel(null);setDirectTool('scheduled');}}><Clock size={18}/>Отложенная отправка</button>
         </>}
         <button type="button" onClick={()=>{setPanel(null);mention.insertAt();}}><AtSign size={18}/>Упомянуть сотрудника</button>
@@ -336,7 +392,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
             onKeyDown={e=>{if(mention.onKeyDown(e))return;if(!e.nativeEvent.isComposing&&e.key==='Enter'&&(e.ctrlKey||e.metaKey))send(e);}}/>
         </div><IconButton icon={Smile} label="Добавить эмодзи в сообщение" aria-expanded={panel==='emoji'} aria-controls="message-emoji" onMouseDown={keepCaret} onClick={e=>togglePanel('emoji',e)}/></div>
         {personal&&!draft.trim()&&!material&&!fileHint&&!saving?
-          <IconButton className="send-button compose-record" icon={Mic} label="Голосовое сообщение" onClick={()=>{setPanel(null);setDirectTool('voice');}}/>:
+          <IconButton className="send-button compose-record" icon={Mic} label="Голосовое сообщение" title="Нажать для записи, удерживать для быстрой отправки" {...voicePress.button}/>:
           <button type="submit" disabled={saving||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?'Отправляем сообщение':'Отправить сообщение'}>
             {saving?<LoaderCircle className="spin" size={20} aria-hidden="true"/>:<SendHorizontal size={20} aria-hidden="true"/>}
           </button>}
@@ -412,7 +468,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       </div>
     </aside>}
     {room
-      ? <Thread key={room.id+'/'+(anchor||'')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner}/>
+      ? <Thread key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner}/>
       : <div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':id?'Тема не найдена':'Выберите тему'}>
           {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
         </Empty></div>}

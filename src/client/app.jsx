@@ -123,14 +123,14 @@ function SearchAll({data,close}){
  const [q,setQ]=useState(''),groups=[
    ['Темы чата','topics',data.topics,MessagesSquare],['Материалы','materials',data.materials,BookOpen],['Задачи','tasks',data.tasks,ListChecks]
  ];
- const bookSearch=useRecipeSearch(data.viewer,q,'*',Boolean(data.viewer.staff_access));
+ const {sections:bookSearch,loading:booksLoading,error:booksError}=useRecipeSearch(data.viewer,q,'*',Boolean(data.viewer.staff_access));
  const results = groups.map(([label, page, items, Icon]) => {
    const matches = page === 'topics'
      ? filterTopics(items, {...allTopics, query:q})
      : items.filter(item => qFilter(item.title+' '+(item.summary||item.details||''), q));
    return [label, page, matches.slice(0, q ? 20 : 3), Icon];
  });
- return <div className="global-search"><SearchBox initialFocus value={q} onChange={setQ} placeholder={scheduleRecipeArea(data.viewer)==='none'?'Найти тему, материал или задачу':'Найти тему, техкарту или задачу'}/>{results.every(x=>!x[2].length)&&!Object.values(bookSearch||{}).some(row=>row.total)&&<Empty icon={Search} title="Совпадений нет"/>}
+ return <div className="global-search"><SearchBox initialFocus value={q} onChange={setQ} placeholder={scheduleRecipeArea(data.viewer)==='none'?'Найти тему, материал или задачу':'Найти тему, техкарту или задачу'}/>{booksError&&<p role="alert">{booksError}</p>}{!booksLoading&&!booksError&&results.every(x=>!x[2].length)&&!Object.values(bookSearch||{}).some(row=>row.total)&&<Empty icon={Search} title="Совпадений нет"/>}
  {results.map(([label,page,items,I])=>items.length>0&&<section key={page}><h3>{label}</h3>{items.map(x=><button key={x.id} onClick={()=>{close();goto(page,x.id);}}>{page==='topics'?<span className="search-topic-emoji" aria-hidden="true">{topicEmoji(x)}</span>:<I size={17}/>}<span>{x.title}</span><Area code={x.area}/></button>)}</section>)}
  {bookSearch&&Object.entries(bookSearch).map(([region,group])=>group.total>0&&<section key={region}><h3>Техкарты · {recipeSections[region]}</h3>
    {group.matches.map(card=><button key={card.id} onClick={()=>{close();gotoRecipes(region,card.id,{q});}}><BookOpen size={17}/><span>{card.title}{card.section&&<small>{card.section}</small>}</span></button>)}

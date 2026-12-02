@@ -2,7 +2,7 @@ import {check} from './common.js';
 import {recipeSlots,sourceLocation,kitchenSheets,readerKey,readGoogleCards} from './google-recipes.js';
 import {scheduleRecipeArea} from '../roles.js';
 import {validRecipeAnchor} from '../recipe-source.js';
-import {recipeCardId} from '../shared.js';
+import {recipeCardId,recipeSearchWords,recipeSearchIndex} from '../shared.js';
 
 const folder='files/6a2af806-cc79-4833-b1ef-99f09fa42b11/';
 const catalogKey=folder+'dad06628-1693-4152-b994-fbcd2e920c3c';
@@ -110,20 +110,26 @@ export async function driveSearch(bucket,viewer,params,separate=false){
   requireStaff(viewer);
   const q=(params.get('search')||'').trim().toLocaleLowerCase('ru'),area=params.get('area')||'*';
   check(q.length<=150,'Сократите запрос.');
-  const sources=bucket?(await catalog(bucket)).sources:{};
+  const sources=bucket?(await catalog(bucket)).sources:{},words=recipeSearchWords(q);
   const groups={};
   for(const zone of separate?recipeSlots:['kmv','moscow']){
-    const matches=[];
+    const matches=[];let total=0;
     for(const slot of separate?[zone]:scopedSlots(zone)){
       if(!canReadSlot(viewer,slot))continue;
       if(area!=='*'&&area!==(slot==='kitchen'?'kitchen':'bar'))continue;
-      (sources[slot]?.cards||[]).forEach((card,i)=>{
-        if(!q||[card.title,card.section,...card.lines].some(value=>value.toLocaleLowerCase('ru').includes(q))){
+      const cards=sources[slot]?.cards;
+      if(!cards)continue;
+      const index=words.length?recipeSearchIndex(cards):null;
+      for(let i=0;i<cards.length;i++){
+        if(index&&!words.every(word=>index[i].includes(word)))continue;
+        total++;
+        if(matches.length<5){
+          const card=cards[i];
           matches.push(separate?{id:recipeCardId(slot,card,i),title:card.title,section:card.section}:{id:slot+'-'+i,title:card.title});
         }
-      });
+      }
     }
-    groups[zone]={total:matches.length,matches:matches.slice(0,5)};
+    groups[zone]={total,matches};
   }
   return separate?{sections:groups}:{regions:groups};
 }
