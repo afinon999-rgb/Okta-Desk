@@ -174,6 +174,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 02.12.2026 · <code>Merge pull request &#35;5 from afinon999-rgb/docs/published-web-v52</code> [9a2c27cd](https://github.com/afinon999-rgb/Okta-Desk/commit/9a2c27cdcc5249dc5d826edcce03d4df1ab1fd59)
+- 02.12.2026 · <code>Зафиксировать выпуск web-v52 и проверку доступа к техкартам</code> [cf856609](https://github.com/afinon999-rgb/Okta-Desk/commit/cf85660969a878618229193ee3df48c43ef4dadb)
 - 02.12.2026 · <code>Merge pull request &#35;4 from afinon999-rgb/fix/safari-launch-evidence</code> [92d0a7d0](https://github.com/afinon999-rgb/Okta-Desk/commit/92d0a7d0626135cc3485c4b91cc4df0aada505fa)
 - 02.12.2026 · <code>Открывать Safari касанием и сохранять снимки регистрации при сбое</code> [5258bef1](https://github.com/afinon999-rgb/Okta-Desk/commit/5258bef17ce564604cc2f9dad0a1d1d9c7872ced)
 - 02.12.2026 · <code>Merge pull request &#35;3 from afinon999-rgb/feature/drive-manual-and-chat</code> [cd09f83c](https://github.com/afinon999-rgb/Okta-Desk/commit/cd09f83cccb124f484b320058047708dd0b2203a)
