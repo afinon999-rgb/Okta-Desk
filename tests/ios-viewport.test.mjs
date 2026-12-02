@@ -13,8 +13,11 @@ test('Safari screenshots use the latest DOM state at capture even if another tab
   const log = join(dir, 'native.log');
   const verifier = fileURLToPath(new URL('../scripts/ios/viewport-server.py', import.meta.url));
   const session = 1796166901174;
-  const sample = (at, focus, height, formBottom = height) =>
-    ({ session, at, focus, top: 0, cssTop: 0, height, formTop: 0, formBottom });
+  function sample(at, focus, height, formBottom = height) {
+    const complete = at >= 85000;
+    return { session, at, focus, top: 0, cssTop: 0, height, formTop: 0, formBottom,
+      noteLength: complete ? 5 : 0, complete, trustedNoteInputs: complete ? 5 : 0 };
+  }
   const rows = [
     sample(100, '', 1094), sample(50000, 'email', 757), sample(85000, 'note', 757),
     sample(102521, 'note', 1094), sample(103728, 'note', 954.5, 1094),
@@ -39,4 +42,12 @@ test('Safari screenshots use the latest DOM state at capture even if another tab
   const wrongFocus = verify([sample(61000, 'note', 757)]);
   assert.notEqual(wrongFocus.status, 0);
   assert.match(wrongFocus.stderr, /Unexpected focus at email screenshot/);
+
+  const partialDraft = verify([{ ...sample(94000, 'note', 757), noteLength: 1, complete: false }]);
+  assert.notEqual(partialDraft.status, 0);
+  assert.match(partialDraft.stderr, /The typed draft was lost/);
+
+  const untrustedDraft = verify([{ ...sample(112500, 'note', 954), trustedNoteInputs: 0 }]);
+  assert.notEqual(untrustedDraft.status, 0);
+  assert.match(untrustedDraft.stderr, /The typed draft was lost/);
 });
