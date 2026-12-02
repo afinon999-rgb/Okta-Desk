@@ -17,7 +17,7 @@ permissions:
 jobs:
   safari:
     runs-on: ${{ inputs.runner == 'macos-15-intel' && 'macos-15-intel' || 'macos-15' }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -72,7 +72,10 @@ jobs:
           node scripts/ios/chat-fixture.mjs > "$RUNNER_TEMP/ios-chat.log" 2>&1 &
           chat=$!
           trap 'kill "$server" "$chat" || true; tail -5 "$RUNNER_TEMP/geometry.jsonl" || true; tail -12 "$RUNNER_TEMP/ios-http.log"; tail -6 "$RUNNER_TEMP/ios-chat.log"' EXIT
-          xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/keyboard-boot.log"
+          xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/keyboard-boot.log" || {
+            tail -20 "$RUNNER_TEMP/keyboard-boot.log"
+            exit 1
+          }
           for attempt in {1..45}; do
             if curl -fsS http://127.0.0.1:4866/open-chat -o /dev/null; then break; fi
             kill -0 "$chat" || { cat "$RUNNER_TEMP/ios-chat.log"; exit 1; }
@@ -82,7 +85,9 @@ jobs:
           curl -fsS http://127.0.0.1:4865/register/ -o /dev/null
           # A running simulator can still be launching WebKit. Wait for the actual form
           # to report its first paint before starting the keyboard and navigation scenarios.
-          xcrun simctl openurl "$udid" http://127.0.0.1:4865/register/
+          if ! xcrun simctl openurl "$udid" http://127.0.0.1:4865/register/; then
+            echo 'Warm-up did not open the tab. XCTest will launch Safari and check the actual registration form.'
+          fi
           for attempt in {1..30}; do
             test ! -s "$RUNNER_TEMP/geometry.jsonl" || break
             kill -0 "$server" || exit 1

@@ -54,6 +54,8 @@ def verify(report, native_log):
         if phase != "closed":
             assert row["focus"] == phase, f"Unexpected focus at {phase} screenshot"
             assert row["height"] < original - 90, f"Keyboard did not open for {phase}"
+        if phase in ("note", "closed"):
+            assert row["complete"] and row["noteLength"] == 5 and row["trustedNoteInputs"] > 0, "The typed draft was lost"
         if phase == "note":
             note_height = row["height"]
         if phase == "closed":

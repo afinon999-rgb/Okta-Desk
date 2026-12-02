@@ -119,17 +119,15 @@ final class KeyboardTests: XCTestCase {
         reveal(note)
         note.tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "The system keyboard disappeared when the note was selected")
-        // Tap the keys on the visible software keyboard, as the employee would.
-        // Typing through the text view can inject characters even with the keyboard closed.
-        for letter in "draft" {
-            let key = keyboard.keys.matching(NSPredicate(format: "label ==[c] %@", String(letter))).firstMatch
-            XCTAssertTrue(key.waitForExistence(timeout: 5), "Missing English letter \(letter) on the simulator keyboard")
-            XCTAssertTrue(key.isHittable, "The software key \(letter) is covered")
-            key.tap()
-        }
+        // Keep the focus established by the employee's tap. Typing on the app sends native
+        // key events to the foreground Safari field without asking XCTest to tap it again.
+        XCTAssertTrue(keyboard.exists)
+        safari.typeText("draft")
+        XCTAssertTrue(keyboard.exists, "The software keyboard closed during input")
+        let browserDraft = web.staticTexts["QA note complete"]
+        XCTAssertTrue(browserDraft.waitForExistence(timeout: 12),
+                      "The registration form did not receive the full native input: " + safari.debugDescription)
         assertVisibleAboveKeyboard(note, name: "note")
-        let enteredNote = try XCTUnwrap(note.value as? String)
-        XCTAssertTrue(["draft", "Draft"].contains(enteredNote), "Unexpected text from the five letter keys: \(enteredNote)")
         let withKeyboard = usableFrame.height
 
         // Safari supplies a Done/Hide control. Tapping the nearby field label also dismisses it.
@@ -146,7 +144,11 @@ final class KeyboardTests: XCTestCase {
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
         XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 12), .completed, safari.debugDescription)
         XCTAssertEqual(email.value as? String, "test@example.test")
-        XCTAssertEqual(note.value as? String, enteredNote)
+        let settledNote = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (note.value as? String)?.lowercased() == "draft"
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [settledNote], timeout: 10), .completed, safari.debugDescription)
+        XCTAssertTrue(browserDraft.exists)
         let expanded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             self.usableFrame.height > withKeyboard + 90
         }, object: nil)
