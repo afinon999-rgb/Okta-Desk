@@ -15,8 +15,8 @@ export function remember(account,ref){
   try{localStorage.setItem('okta-letters/'+account,JSON.stringify(all));return true;}catch{return false;}
 }
 
-export function MailButton({owner,count=0,onClick}){
-  if(!owner)return <button className="button secondary write-owner" onClick={onClick}><Mail size={17}/>Написать владельцу</button>;
+export function MailButton({owner,account,count=0,onClick}){
+  if(!owner)return <button className="button secondary write-owner" onClick={onClick}><Mail size={17}/>{stored(account).length?'Мои письма и ответы':'Написать владельцу'}</button>;
   const label='Анонимные письма владельцу'+(count?' · непрочитанных '+count:'');
   return <IconButton className="mailbox-button" icon={Mail} label={label} onClick={onClick}>
     {count>0&&<span aria-hidden="true" className="activity-count">{count>99?'99+':count}</span>}

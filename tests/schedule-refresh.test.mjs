@@ -149,7 +149,7 @@ test('all three sheets refresh together and retain standalone kitchen rows witho
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM schedule_staff_export').first('n'),7);
   assert.deepEqual((await db.prepare("SELECT name FROM schedule_staff_export WHERE branch='essentuki' AND area='kitchen' ORDER BY name").all()).results.map(row=>row.name),['Повар А (строка 4)','Повар А (строка 5)']);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM schedule_staff_export WHERE branch='internal:prep-kitchen' AND source='google'").first('n'),1);
-  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM venues WHERE id='internal:prep-kitchen'").first('n'),0);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM venues WHERE id='internal:prep-kitchen' AND tasks_only=0").first('n'),0);
   assert.equal(await db.prepare("SELECT count(*) AS n FROM schedule_staff_export WHERE branch='kitchen_unassigned'").first('n'),0);
   bytes=build('В','У','1');
   await db.prepare('UPDATE schedule_refresh_job SET retry_after=0').run();

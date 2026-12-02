@@ -129,7 +129,10 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
     check(scope&&validDay(params.day)&&branch===undefined&&area===undefined,'Выберите лист и день графика.');
     const min=window.from,max=dayDelta(window.toExclusive,-1);
     const day=params.day<min?min:params.day>max?max:params.day;
-    const dates=weekDates(day).filter(date=>date>=min&&date<=max);
+    check(params.weeks===undefined||['1','2'].includes(params.weeks),'Выберите одну или две недели.');
+    const firstWeek=weekDates(day);
+    const windowDays=params.weeks==='2'?[...firstWeek,...firstWeek.map(date=>dayDelta(date,7))]:firstWeek;
+    const dates=windowDays.filter(date=>date>=min&&date<=max);
     week={day,min,max,dates};
     from=dates[0];to=dates.at(-1);area=scope.area;
   }else{

@@ -151,7 +151,7 @@ async function writeAction(name,b,db,g,notify) {
     check(row&&row.topic_id===topic&&row.body===body,'Проверьте разрешение и идентификатор операции.',409);
     if(insert.meta.changes===1)await notify(row.seq);return {seq:row.seq,topic};
   }
-  const branch=await requireVenue(db,g.workspace,b.branch);
+  const branch=await requireVenue(db,g.workspace,b.branch,true);
   const area=pick(b.area||'all',areas),title=str(b.title,110),details=str(b.details,3000,false);
   check(validDay(b.day)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time),'Проверьте дату и время задачи.');
   await db.batch([member,db.prepare("INSERT OR IGNORE INTO tasks(id,branch,title,details,area,audience,start_date,time,repeat_mode,updated_at,workspace,version,sample) SELECT ?,?,?,?,?,'everyone',?,?,'once',?,?,1,0 WHERE "+liveGrant).bind(id,branch,title,details,area,b.day,b.time,now,g.workspace,g.id,now)]);
@@ -190,7 +190,7 @@ async function run(name,b,env,g,notify) {
   if(name==='coffeehouses')return {branches:await locationsFor(db,g.workspace)};
   if(name==='shift_summary'){
     const day=b.day||cafeDay();check(validDay(day),'Неизвестная дата.');
-    const branch=b.branch?await requireVenue(db,g.workspace,b.branch):null;
+    const branch=b.branch?await requireVenue(db,g.workspace,b.branch,true):null;
     const rows=await list(db.prepare('SELECT t.id,t.branch,t.title,t.details,t.area,t.time,t.start_date,t.repeat_mode,t.audience,t.person_id,c.done_at FROM tasks t LEFT JOIN completions c ON c.task_id=t.id AND c.day=? WHERE t.workspace=? AND (? IS NULL OR t.branch=?) ORDER BY t.time,t.id').bind(day,g.workspace,branch,branch));
     return {day,tasks:rows.filter(t=>onDay(t,day))};
   }

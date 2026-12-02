@@ -65,8 +65,10 @@ test('shared departments persist through both approval paths and profile edits, 
     assert(!venues.includes(department)&&!folders.includes(department));
     const date='2026-11-21';
     assert.equal((await request('schedule?view=week&day='+date+'&branch='+department,undefined,'owner')).status,400);
-    const invalidTask=await request('task',{branch:department,area:'bar'},'owner');
-    assert.equal(invalidTask.status,400);assert.match(await invalidTask.text(),/действующую точку/);
+    const task=await request('task',{id:crypto.randomUUID(),branch:department,area:'kitchen',title:'Проверить рабочее место',
+      audience:'everyone',repeat_mode:'once',start_date:date,time:'09:00'},'owner');
+    if(department===kitchen)assert.equal(task.status,200,await task.text());
+    else{assert.equal(task.status,400);assert.match(await task.text(),/действующую точку/);}
   }
   assert.equal((await request('format/choose',nativeForm('bad','fest','internal:unknown'),'bad')).status,400);
 });

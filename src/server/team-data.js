@@ -126,7 +126,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     orders:topicOrdersStatement(db,fmt,region,isLeader(viewer)),
     news:newsStatement(db,fmt,null,3),
     roles:roleRows(db),
-    locations:locationRows(db,fmt)
+    locations:locationRows(db,fmt,true)
   };
   // With scoped tasks and no selected venue or focused task, both lists are empty.
   if(!scoped||branch!==null||focus){
@@ -162,7 +162,8 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
   const rooms=leadership.concat(rows.rooms.filter(room=>room.kind==='direct'));
   const sheet=scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
-  return {viewer:{...viewer,expense_access:Boolean(viewer.is_owner||rows.expense_access?.[0].allowed),locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
+  const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
+  return {viewer:{...viewer,expense_access:Boolean(viewer.is_owner||rows.expense_access?.[0].allowed),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
     ...(viewer.is_owner?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{}),...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
@@ -176,9 +177,9 @@ async function requireRow(db,table,id,workspace,msg='Запись недосту
   check(obj,msg,404);return obj;
 }
 const requireTopic=accessibleTopic;
-export async function requireVenue(db,workspace,id){
+export async function requireVenue(db,workspace,id,forTask=false){
   check(typeof id==='string'&&id.length>0&&id.length<=80,'Сначала выберите точку.');
-  const venue=await db.prepare('SELECT id FROM venues WHERE workspace=? AND id=?').bind(workspace,id).first();
+  const venue=await db.prepare('SELECT id FROM venues WHERE workspace=? AND id=? AND (tasks_only=0 OR ?=1)').bind(workspace,id,Number(forTask)).first();
   check(venue,'Выберите действующую точку.',400);return venue.id;
 }
 async function makeFile(file){
@@ -232,7 +233,7 @@ async function saveMaterial(db,v,b){
 async function saveTask(db,v,b){
   const area=pick(b.area,areas);canEdit(v,'tasks.manage',area);
   const old=b.edit?await requireRow(db,'tasks',b.id,v.active_format):null;if(old)canEdit(v,'tasks.manage',old.area);
-  const branch=await requireVenue(db,v.active_format,b.branch??old?.branch);
+  const branch=await requireVenue(db,v.active_format,b.branch??old?.branch,true);
   const audience=b.person_id||b.audience==='everyone'?'everyone':str(b.audience,90);
   const catalog=await roleCatalog(db);
   if(audience!=='everyone')check(Object.hasOwn(catalog,audience),'Выберите роль сотрудника.');
@@ -246,14 +247,16 @@ async function saveTask(db,v,b){
   const values=[branch,str(b.title,110),str(b.details,3000,false),area,audience,b.person_id||null,b.material_id||null,date,time,repeat,Date.now()];
   if(old){
     check(Number.isInteger(b.version),'Неизвестная версия.');
-    const r=await db.prepare(`UPDATE tasks SET branch=?,title=?,details=?,area=?,audience=?,person_id=?,material_id=?,start_date=?,time=?,repeat_mode=?,updated_at=?,sample=0,version=version+1
-      WHERE id=? AND version=? AND (branch IS NULL OR branch=? OR NOT EXISTS(SELECT 1 FROM completions WHERE task_id=tasks.id))`).bind(...values,old.id,b.version,branch).run();
+    const r=await db.prepare(`UPDATE tasks SET assignment_notice_at=CASE WHEN person_id IS ? THEN assignment_notice_at ELSE ? END,
+      branch=?,title=?,details=?,area=?,audience=?,person_id=?,material_id=?,start_date=?,time=?,repeat_mode=?,updated_at=?,sample=0,version=version+1
+      WHERE id=? AND version=? AND (branch IS NULL OR branch=? OR NOT EXISTS(SELECT 1 FROM completions WHERE task_id=tasks.id))`)
+      .bind(b.person_id||null,b.person_id?Date.now():null,...values,old.id,b.version,branch).run();
     if(!changes(r)&&old.branch&&old.branch!==branch&&await db.prepare('SELECT 1 FROM completions WHERE task_id=? LIMIT 1').bind(old.id).first())
       throw new ApiError(409,'У задачи уже есть отметки на этой точке. Для другой точки создайте отдельную задачу.');
     check(changes(r),'Задача изменилась. Откройте её ещё раз.',409);
     return {id:old.id,branch,start_date:date};
   }
-  const id=token(b.id);await db.prepare('INSERT OR IGNORE INTO tasks(branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode,updated_at,id,workspace,sample,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,1)').bind(...values,id,v.active_format).run();
+  const id=token(b.id);await db.prepare('INSERT OR IGNORE INTO tasks(branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode,updated_at,id,workspace,sample,version,assignment_notice_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?)').bind(...values,id,v.active_format,b.person_id?Date.now():null).run();
   const stored=await db.prepare('SELECT branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode FROM tasks WHERE id=?').bind(id).first();
   const fields=['branch','title','details','area','audience','person_id','material_id','start_date','time','repeat_mode'];
   check(stored&&fields.every((field,i)=>stored[field]===values[i]),'Задача с этим номером уже сохранена с другими параметрами.',409);

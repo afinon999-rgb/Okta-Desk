@@ -8,6 +8,7 @@ import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,canParticipate,isLeader,roleName} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {HomeNotes,HomeTasks} from './home-personal.jsx';
+import {TaskComments} from './task-comments.jsx';
 import {NewsPanel} from './news.jsx';
 import {OverviewMaterials} from './overview-materials.jsx';
 import { Area,Avatar,Empty,Filters,IconButton,SectionTitle,MetaTime,taskTarget,kindIcon,Select } from './ui.jsx';
@@ -173,6 +174,7 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
     {done&&<p className="done-note"><Check size={15}/>Отметка о выполнении · {done.name}, <MetaTime at={done.done_at}/></p>}
     {canParticipate(data.viewer)&&onDay(t,day)&&day<=cafeDay()&&<button className={'button '+(done?'secondary':'primary')} disabled={pending.has(t.id+'@'+day)||!!done&&done.member_id!==data.viewer.id&&!lead} onClick={()=>onToggle(t,!done,day)}><Check size={16}/>{done?'Снять отметку':'Отметить выполненным'}</button>}
     {canParticipate(data.viewer)&&<details className="calendar-details"><summary><CalendarPlus size={17}/>Добавить в календарь телефона</summary><div><p>Сохраните событие и проверьте время оповещения в календаре. Календарь сможет напомнить и при закрытом приложении. Изменённое расписание нужно перенести повторно.</p><div className="button-row"><a className="button secondary" href={'/api/calendar?id='+encodeURIComponent(t.id)+'&day='+calendarDay}>Файл для календаря (.ics)</a><a className="button secondary" href={google.href} target="_blank" rel="noreferrer">Google Календарь</a></div></div></details>}
+    <TaskComments key={t.id} taskId={t.id} canPost={canParticipate(data.viewer)}/>
     {lead&&<div className="detail-admin"><button className="text-button" onClick={()=>edit(t)}><Pencil size={15}/>Редактировать</button><button className="text-button danger" onClick={()=>remove(t)}><Trash2 size={15}/>Удалить</button></div>}</div>;
 }
 export function Team({data,editRole,profile,removeAccount}){

@@ -31,7 +31,8 @@ test('clean setup is exclusive and preserves work settings without importing sta
     assert.equal(await db.prepare('SELECT count(*) n FROM '+table).first('n'),0);
   }
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM members').first('n'),1);
-  assert.equal(await db.prepare('SELECT COUNT(*) n FROM venues').first('n'),4);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM venues WHERE tasks_only=0').first('n'),4);
+  assert.deepEqual((await db.prepare('SELECT id FROM venues WHERE tasks_only=1').all()).results.map(v=>v.id),['internal:prep-kitchen']);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM recipe_edits').first('n'),0);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM role_profiles').first('n'),1);
   assert.equal(await db.prepare("SELECT COUNT(*) n FROM topics WHERE kind='lead' AND id='lead:brew:news'").first('n'),1);

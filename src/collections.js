@@ -4,7 +4,7 @@ export const branches = [
   {id:'oktyabrya',phone:'+79887057769',city:'pyatigorsk',place:'Пятигорск',address:'ул. 40 лет Октября, 58А',map:'67650592161'},
   {id:'yam',phone:'+79691111850',city:'moscow',place:'Домодедово',address:'село Ям, ул. Мезенцева, 9',map:'118220395999'}
 ];
-const shortNames={essentuki:'Ессентуки',kirova:'Кирова',oktyabrya:'40 лет Окт.',yam:'Ям'};
+const shortNames={essentuki:'Ессентуки',kirova:'Кирова',oktyabrya:'40 лет Окт.',yam:'Ям','internal:prep-kitchen':'Заготовочный цех'};
 export const branchLabel=(id,locations=branches)=>shortNames[id]||locations.find(b=>b.id===id)?.address||(id?'Точка':'Без точки');
 export const cities = {essentuki:'Ессентуки', pyatigorsk:'Пятигорск', moscow:'Москва'};
 export const workAreas = {bar:'Бар',kitchen:'Кухня'};

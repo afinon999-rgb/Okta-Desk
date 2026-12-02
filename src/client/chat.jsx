@@ -27,7 +27,7 @@ const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeri
 function sameGroup(first,second){
   return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
 }
-const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,anchor,today,yesterday,allowMenu,openMenu,canDownload}){
+const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload}){
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id);
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
   const first=!sameGroup(previous,m),last=!sameGroup(m,next);
@@ -48,6 +48,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {card&&<button className="message-card" onClick={()=>goto('materials',card.id)}><BookOpen size={16}/>{card.title}</button>}
           </div>}
           <div className="bubble-meta"><time dateTime={new Date(m.created_at).toISOString()}>{time.format(m.created_at)}</time>
+            {mine&&personal&&<small>{m.seq<=peerReadThrough?'Прочитано':'Отправлено'}</small>}
             {allowMenu&&<IconButton className="bubble-more" icon={Ellipsis} label="Действия с сообщением" onClick={()=>openMenu(m)}/>}
           </div>
         </div>
@@ -71,6 +72,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [directTool,setDirectTool]=useState(null);
   const regular=topic.kind==='topic',personal=topic.kind==='direct';
+  const [peerReadThrough,setPeerReadThrough]=useState(0);
   const [pinned,setPinned]=useState(null),[actionMessage,setActionMessage]=useState(null),[markBusy,setMarkBusy]=useState(false),[markError,setMarkError]=useState('');
   const markLock=useRef(false),pinRequest=useRef(0),accessVersion=useRef(0),lastVisibleSeq=useRef(0);
   const [reads]=useState(refreshRequests);
@@ -140,6 +142,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       if(!before)latestPage.current=page;
       const r=page.value,seq=r.messages.at(-1)?.seq||0;
       if(revision===pinRequest.current){
+        if(personal)setPeerReadThrough(r.peer_read_through||0);
         setPinned(previous=>shareSnapshot(previous,r.pinned||null));
         setModeration(previous=>shareSnapshot(previous,r.moderation||{can_manage:false,self:null}));
         if(!r.moderation?.can_manage)setManageMutes(false);
@@ -174,10 +177,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       if([401,403,404].includes(e.status)){
         accessVersion.current++;reads.invalidate();latestPage.current=null;
         acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
-        setMessages([]);setPinned(null);setActionMessage(null);setModeration(null);setManageMutes(false);setRanges([]);
+        setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setModeration(null);setManageMutes(false);setRanges([]);
       }
     }
-  },[topic.id,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
+  },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
   const load=useCallback((before=0,join=false)=>before?fetchPage(before,()=>true):reads.run(current=>fetchPage(0,current),join),[reads,fetchPage]);
   const loadEarlier=useCallback(async before=>{
     setOlder(true);
@@ -285,7 +288,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':'Тему и сообщения видит только руководство.'}</Empty>}
       <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region}
-        personal={personal} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage} openMenu={openMessageMenu}/>
+        personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage} openMenu={openMessageMenu}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>

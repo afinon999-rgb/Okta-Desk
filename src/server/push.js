@@ -96,6 +96,24 @@ export async function deliverNoteNotice(env,origin,devices,id,send=fetch){
   if(!pushConfig(env).enabled)return false;
   return deliverToDevices(env,origin,devices,()=>({kind:'personal-note',path:'/#notebook',id}),send);
 }
+export async function dispatchTaskAssignments(env,origin,now=Date.now(),send=fetch){
+  const db=env.DB,lease=now+5*60000;
+  const pending=await list(db.prepare('SELECT id,person_id FROM tasks WHERE assignment_notice_at<=? ORDER BY assignment_notice_at LIMIT 30').bind(now));
+  for(const task of pending){
+    const claimed=await db.prepare('UPDATE tasks SET assignment_notice_at=? WHERE id=? AND person_id=? AND assignment_notice_at<=?')
+      .bind(lease,task.id,task.person_id,now).run();
+    if(!claimed.meta.changes)continue;
+    const devices=await list(db.prepare(`SELECT d.*,t.branch,t.start_date FROM tasks t JOIN members p ON p.id=t.person_id
+      JOIN mention_push_devices d ON d.member_id=p.id WHERE t.id=? AND t.assignment_notice_at=?
+      AND t.person_id=? AND t.workspace='brew' AND p.active_format=t.workspace AND ${brewMember}`)
+      .bind(task.id,lease,task.person_id));
+    const delivered=!devices.length||pushConfig(env).enabled&&await deliverToDevices(env,origin,devices,d=>({
+      kind:'task-assigned',path:'/#tasks/'+encodeURIComponent(task.id)+'?'+new URLSearchParams({day:d.start_date,...(d.branch&&{branch:d.branch})})
+    }),send);
+    if(delivered)await db.prepare('UPDATE tasks SET assignment_notice_at=NULL WHERE id=? AND person_id=? AND assignment_notice_at=?')
+      .bind(task.id,task.person_id,lease).run();
+  }
+}
 async function sendToDevice(env,origin,d,message,send,retry){
   const vapid={subject:origin+'/',publicKey:env.OKTA_PUSH_PUBLIC_KEY,privateKey:env.OKTA_PUSH_PRIVATE_KEY};
   const subscription={endpoint:d.endpoint,keys:{p256dh:d.p256dh,auth:d.auth}};

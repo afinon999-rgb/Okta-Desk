@@ -3,13 +3,13 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,MapPin,RefreshCw} from 'lucide-react';
 import {areas,dayDelta,titleDay} from '../shared.js';
 import {canDo} from '../roles.js';
-import {employeeHue,isUnpaidMorningHalf,unpaidShiftLabel} from '../schedule-rules.js';
+import {employeeHue,isUnpaidMorningHalf,kitchenShiftHours,unpaidShiftLabel} from '../schedule-rules.js';
 import {FormError,IconButton,Select,api} from './ui.jsx';
 import {gotoSchedule} from './navigation.js';
 import {isDeskAndroid} from './android-notice-setup.jsx';
-import {departmentBranches,publishedPeople,schedulePointLabel,scheduleRoute,scheduleSelection,unassignedKitchenCells} from './schedule-publication.js';
+import {departmentBranches,kitchenColors,publishedPeople,schedulePointLabel,scheduleRoute,scheduleSelection,unassignedKitchenCells} from './schedule-publication.js';
 
-function WeekPicker({day,today,dates,choose,min='2000-01-01',max='2099-12-31'}){
+function WeekPicker({day,today,dates,choose,weeks,min='2000-01-01',max='2099-12-31'}){
   const first=dates[0],last=dates.at(-1);
   const range=titleDay(first,{day:'numeric',...(first.slice(0,7)!==last.slice(0,7)&&{month:'short'})})
     +' – '+titleDay(last,{day:'numeric',month:'short',year:'numeric'});
@@ -18,10 +18,10 @@ function WeekPicker({day,today,dates,choose,min='2000-01-01',max='2099-12-31'}){
     choose(next<min?min:next>max?max:next);
   }
   return <div className="schedule-week-toolbar">
-    <IconButton icon={ChevronLeft} label="Предыдущая неделя" disabled={first<=min} onClick={()=>stepWeek(-7)}/>
+    <IconButton icon={ChevronLeft} label={weeks===2?'Предыдущие две недели':'Предыдущая неделя'} disabled={first<=min} onClick={()=>stepWeek(-7*weeks)}/>
     <div className="schedule-date-choice"><DateInput aria-label="Дата графика" min={min} max={max} value={day} onChange={date=>{if(date)choose(date);}}/>
       <small>{range}</small></div>
-    <IconButton icon={ChevronRight} label="Следующая неделя" disabled={last>=max} onClick={()=>stepWeek(7)}/>
+    <IconButton icon={ChevronRight} label={weeks===2?'Следующие две недели':'Следующая неделя'} disabled={last>=max} onClick={()=>stepWeek(7*weeks)}/>
     <button className="text-button schedule-today" type="button" onClick={()=>choose(today)} disabled={today===day||today<min||today>max}>Сегодня</button>
   </div>;
 }
@@ -51,10 +51,10 @@ function PublishedTable({rows,week,today,area,branch,label}){
   const unpaidDays=useMemo(()=>new Set(area==='kitchen'?week.dates.filter(day=>
     people.some(([,cells])=>isUnpaidMorningHalf(cells.get(day)))):[]),[area,people,week.dates]);
   const hasUnpaid=unpaidDays.size>0;
-  const width=Math.min(36.5,8+week.dates.length*4.1)+unpaidDays.size*3;
+  const width=8+week.dates.length*4.1+unpaidDays.size*3;
   const scroll=useScrollToDay(week.day,week.dates[0]);
   return <section className="schedule-point-table">
-    <h3>{label}</h3>
+    <h3>{area==='kitchen'&&kitchenColors[branch]&&<span className="schedule-location-color" style={{backgroundColor:kitchenColors[branch].value}} role="img" aria-label={'Цвет точки: '+kitchenColors[branch].name}/>} {label}</h3>
     {hasUnpaid&&<p className="schedule-mark-key"><strong>½ У</strong> — половина утренней смены</p>}
     <div className="schedule-sheet" role="region" aria-label={areas[area]+' · '+label} tabIndex={0} ref={scroll}>
       <table className={'schedule-table schedule-published'+(hasUnpaid?' has-pay-note':'')} style={{minWidth:width+'rem'}}>
@@ -67,9 +67,9 @@ function PublishedTable({rows,week,today,area,branch,label}){
             const code=cells.get(date);
             if(unpaidDays.has(date)&&isUnpaidMorningHalf(code))return <td key={date}>
               <span className="roster-mark" aria-hidden="true">½ У</span>
-              <span className="sr-only">Половина утренней смены. </span><small className="roster-pay-note">{unpaidShiftLabel}</small>
+              <span className="sr-only">Половина утренней смены. </span><small className="roster-hours">{kitchenShiftHours(code)}</small><small className="roster-pay-note">{unpaidShiftLabel}</small>
             </td>;
-            return <td key={date}>{code?<span className="roster-mark">{code}</span>:
+            return <td key={date}>{code?<><span className="roster-mark">{code}</span>{area==='kitchen'&&kitchenShiftHours(code)&&<small className="roster-hours">{kitchenShiftHours(code)}</small>}</>:
               <span className="roster-off" aria-label="Нет отметки">—</span>}</td>;
           })}</tr>)}</tbody>
       </table>
@@ -96,8 +96,9 @@ function KitchenColorNotice({rows,dates}){
   </aside>;
 }
 
-function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen}){
-  const path='schedule/published?'+new URLSearchParams({sheet:area,day});
+function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerName}){
+  const [weeks,setWeeks]=useState(1),[person,setPerson]=useState('');
+  const path='schedule/published?'+new URLSearchParams({sheet:area,day,...(weeks===2?{weeks:'2'}:{})});
   const [response,setResponse]=useState(null),[error,setError]=useState(null);
   const [generation,setGeneration]=useState(0),[sync,setSync]=useState('');
   const pending=useRef(false);
@@ -107,6 +108,21 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
       .catch(e=>{if(current){if([401,403,409].includes(e.status))setResponse(null);setError({path,message:e.message});}});
     return ()=>{current=false;};
   },[path,generation]);
+
+  useEffect(()=>{
+    if(sync!=='checking')return;
+    let active=true,timer;
+    async function checkSaved(){
+      try{
+        const result=await api('schedule/check');
+        if(!active)return;
+        if(result.status==='checking'){timer=setTimeout(checkSaved,2000);return;}
+        setSync(result.status);setGeneration(n=>n+1);
+      }catch(e){if(active){if([401,403,409].includes(e.status))setResponse(null);setSync('unavailable');}}
+    }
+    timer=setTimeout(checkSaved,2000);
+    return ()=>{active=false;clearTimeout(timer);};
+  },[sync]);
 
   async function refresh(){
     if(pending.current)return;
@@ -125,7 +141,10 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   const result=response?.path===path?response.data:null;
   const {week,rows=[],publication}=result||{};
   const known=departmentBranches[area];
-  const withRows=useMemo(()=>new Set(rows.map(row=>row.branch)),[rows]);
+  const names=[...new Set(rows.filter(row=>branch==='all'||row.branch===branch||
+    branch==='pyatigorsk'&&['kirova','oktyabrya'].includes(row.branch)).map(row=>row.name))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const filtered=person?rows.filter(row=>row.name===person):rows;
+  const withRows=new Set(filtered.map(row=>row.branch));
   const points=['all',...known.filter(id=>id!=='kitchen_unassigned'||withRows.has(id)||id===branch),
     ...locations.map(place=>place.id).filter(id=>!known.includes(id))];
   if(branch==='pyatigorsk')points.splice(1,0,branch);
@@ -151,24 +170,28 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
         </Select>
       </label>
     </div>
-    {connected?<>{week&&<WeekPicker {...week} today={today} choose={date=>gotoSchedule(scheduleRoute(area,branch),date)}/>}
+    {connected?<><div className="schedule-view-filters">
+      <label>Период<Select value={String(weeks)} onChange={event=>setWeeks(Number(event.target.value))}><option value="1">Одна неделя</option><option value="2">Две недели</option></Select></label>
+      <label>Сотрудник<Select value={person} onChange={event=>setPerson(event.target.value)}><option value="">Все сотрудники</option>
+        {(person&&!names.includes(person)?[person,...names]:names).map(name=><option key={name} value={name}>{name===viewerName?'Мои смены · '+name:name}</option>)}</Select></label>
+    </div>{week&&<WeekPicker {...week} weeks={weeks} today={today} choose={date=>gotoSchedule(scheduleRoute(area,branch),date)}/>}
       <div className="schedule-source-row">
         {publication&&<p className="schedule-snapshot">График от <time dateTime={new Date(publication.imported_at).toISOString()}>
           {importedAt.format(new Date(publication.imported_at))} МСК</time></p>}
         {sheetUrl&&<a className="schedule-source" href={sheetUrl} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer">
           <ExternalLink size={16} aria-hidden="true"/>Открыть в Google Таблицах</a>}
-        <IconButton icon={RefreshCw} className="drive-refresh" label="Обновить график смен" disabled={sync==='loading'} aria-busy={sync==='loading'} onClick={refresh}/>
+        <IconButton icon={RefreshCw} className="drive-refresh" label="Обновить график смен" disabled={sync==='loading'||sync==='checking'} aria-busy={sync==='loading'||sync==='checking'} onClick={refresh}/>
       </div>
       {sync==='loading'&&<p className="schedule-message" role="status">Обновляем график…</p>}
       {sync==='ready'&&<p className="schedule-message" role="status">График актуален.</p>}
-      {sync==='checking'&&<p className="schedule-message" role="status">Сотрудник уже обновляет график. Через несколько секунд можно проверить результат.</p>}
+      {sync==='checking'&&<p className="schedule-message" role="status">График обновляется. Смены появятся здесь после загрузки.</p>}
       {sync==='unavailable'&&<p className="schedule-message" role="status">Связь с источником временно недоступна.{publication?' Показан последний сохранённый график.':''}</p>}
       {scopedError&&<FormError message={scopedError}/>}
       {!result&&!scopedError&&<p className="schedule-message" role="status">Загружаем график…</p>}
       {manageKitchen&&area==='kitchen'&&week&&withRows.has('kitchen_unassigned')&&
         <KitchenColorNotice key={week.dates[0]} rows={rows} dates={week.dates}/>}
-      {result&&(visible.length?visible.map(id=><PublishedTable key={id} rows={rows} week={week} today={today} area={area}
-        branch={id} label={schedulePointLabel(id,locations)}/>):<p className="schedule-message">{publication?'На эту неделю в таблице нет назначений.':'Опубликованный график пока недоступен.'}</p>)}
+      {result&&(visible.length?visible.map(id=><PublishedTable key={id} rows={filtered} week={week} today={today} area={area}
+        branch={id} label={schedulePointLabel(id,locations)}/>):<p className="schedule-message">{person?'У выбранного сотрудника нет смен за этот период.':publication?'За этот период в таблице нет назначений.':'Опубликованный график пока недоступен.'}</p>)}
     </>:<p className="schedule-message" role="status">Для этой точки график из Google Таблиц пока не подключён.</p>}
   </>;
 }
@@ -181,6 +204,6 @@ export default function StaffSchedule({viewer,route,today}){
   }
   const selection=scheduleSelection(viewer,route.id,locations,previous);
   return <div className="staff-schedule"><PublishedSheets key={viewer.id} {...selection}
-    day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url}
+    day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url} viewerName={viewer.name}
     manageKitchen={canDo(viewer,'schedule.manage','kitchen')}/></div>;
 }

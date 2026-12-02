@@ -18,6 +18,7 @@ import { seed } from './seed.js';
 import { calendarFile } from './calendar.js';
 import { ApiError,check,json,str,pick,sha256 } from './common.js';
 import { memberFor,state,requireRow,requireTopic,mutate } from './team-data.js';
+import {taskComments} from './task-comments.js';
 import {staffAttachment,materialFile,documentPage} from './staff-files.js';
 import { collectionQuery,collectionChange,uploadFile } from './media.js';
 import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess } from './assistant.js';
@@ -41,7 +42,7 @@ import {mentionFeed,readMention,notificationTarget} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
-const staffActions=new Set(['direct','message','chat-file-message','voice-message','done']);
+const staffActions=new Set(['direct','message','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
   // The exact page includes current names, pins, mute state and receipts. Recheck
@@ -186,6 +187,7 @@ export async function handleApi(req,env,ctx){
       if(action==='mentions/read')return json(await readMention(db,v,b));
       if(action==='venue')return json(await updateVenue(db,v,b));
       if(action.startsWith('letters/'))return json(await letters(action.slice(8),b,db,v));
+      if(action==='task/comments')return json(await taskComments(db,v,b,true));
       if(action.startsWith('entry/'))return json(await collectionChange(action.slice(6),b,env,v));
       if(action.startsWith('grants/'))return json(await changeGrant(action.slice(7),b,db,v));
       return json(await mutate(action,b,db,v));
@@ -202,6 +204,12 @@ export async function handleApi(req,env,ctx){
     if(action==='recipes'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams));
     if(action==='recipes')return json(await readRecipeCatalog(db,v,url.searchParams));
     if(action==='material')return json(await requireRow(db,'materials',url.searchParams.get('id'),v.active_format,'Материал не найден.'));
+    if(action==='schedule/check'){
+      check(v.staff_access&&v.active_format==='brew'&&v.role!=='assistant','Доступно сотрудникам Окта-Брю.',403);
+      const job=await db.prepare('SELECT status,lease_until FROM schedule_refresh_job WHERE id=1').first();
+      const status=job?.status==='running'&&job.lease_until>Date.now()?'checking':job?.status==='ready'?'ready':'unavailable';
+      return json({status});
+    }
     if(action==='schedule/published')return json(await publishedSchedule(db,v,Object.fromEntries(url.searchParams)));
     if(action==='schedule'){
       const options=Object.fromEntries(url.searchParams);
@@ -251,7 +259,7 @@ export async function handleApi(req,env,ctx){
           db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 25').bind(...args,seq));
       }else pages.push(db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before));
       const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...(direct?[]:[activeMuteStatement(db,v.id,topic,v.region)])]);
-      const header={pinned:pin.results[0]||null,read_through:topic.read_through,
+      const header={pinned:pin.results[0]||null,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
         moderation:{can_manage:canModerateTopic(v,topic),self:direct?null:results.at(-1).results[0]||null}};
       const pageScope=[v.id,v.active_format,v.region,topic.id,before,around];
       const pageRows=result=>direct?result.results.map(({voice_json,...row})=>voice_json?{...row,voice_note:JSON.parse(voice_json)}:row):result.results;
@@ -263,6 +271,7 @@ export async function handleApi(req,env,ctx){
       return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
     }
     if(action==='document-page')return await documentPage(env,v,url.searchParams);
+    if(action==='task/comments')return json(await taskComments(db,v,Object.fromEntries(url.searchParams)));
     if(action==='calendar'){
       const t=await requireRow(db,'tasks',url.searchParams.get('id'),v.active_format);check(inScope(t,v),'Задача недоступна.',403);
       let day=url.searchParams.get('day')||cafeDay();check(validDay(day),'Проверьте дату.');

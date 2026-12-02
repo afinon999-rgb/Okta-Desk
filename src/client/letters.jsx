@@ -70,7 +70,7 @@ function Conversation({entry,inbox,back,volatile,onRead}){
 }
 export function Letters({viewer,onClose,onRead,compose=false}){
   const inbox=viewer.is_owner&&!compose,account=viewer.id;
-  const [items,setItems]=useState(null),[selected,setSelected]=useState(null),[modal,setModal]=useState(inbox?'':'write'),[volatile,setVolatile]=useState(false);
+  const [items,setItems]=useState(null),[selected,setSelected]=useState(null),[modal,setModal]=useState(()=>inbox||stored(account).length?'':'write'),[volatile,setVolatile]=useState(false);
   const [error,setError]=useState(''),[rev,setRev]=useState(0),[cursor,setCursor]=useState(null),[moreBusy,setMoreBusy]=useState(false);
   const guard=useRef(false),beforePage=useRef(false);
   useEffect(()=>{
