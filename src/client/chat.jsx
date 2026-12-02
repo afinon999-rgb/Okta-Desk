@@ -356,7 +356,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
     }}/>}</div>
     {anchor&&<button className="recent-messages" onClick={()=>goto('topics',topic.id,'',data.region)}>К последним сообщениям</button>}
     {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{!participates?'Чат доступен для просмотра':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
-      <div className="composer voice-composer"><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
+      <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
         <VoiceRecorder topic={topic} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>
       <FormError message={saveError}/>
