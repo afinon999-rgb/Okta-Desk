@@ -24,6 +24,7 @@ export function onDay(task, day) {
   return true;
 }
 export const cafeDay = (ms=Date.now()) => new Date(ms+3*3600000).toISOString().slice(0,10);
+export const pokerDealerAway = 'Дилер отошел в туалет';
 export const cafeTime = (ms=Date.now()) => new Date(ms+3*3600000).toISOString().slice(11,16);
 export function dayDelta(day,n) { return new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10); }
 export const taskUnix = (day,time) => Date.parse(day+'T'+time+':00+03:00');

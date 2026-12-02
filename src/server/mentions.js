@@ -2,7 +2,7 @@ import {check,list} from './common.js';
 import {checkNewsWriter} from './news-access.js';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {roleProfile} from '../roles.js';
-import {brewMember,roomAccess,effectiveRegion,roomName,recipientStatement} from './conversations.js';
+import {brewMember,roomAccess,roomView,effectiveRegion,roomName,recipientStatement} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
 
@@ -22,7 +22,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
   checkNewsWriter(topic,v);
   const publishing=isNewsDesk(topic);
   const storageId=publishing?announcementRoom:topic.id;
-  const region=publishing?'both':topic.kind==='topic'?v.region:'global';
+  const region=publishing||topic.department_access?'both':topic.kind==='topic'?v.region:'global';
   const spans=mentionSpans(body,raw), encoded=JSON.stringify(spans);
   const lookup=()=>db.prepare(`SELECT m.seq,m.author,m.topic_id,m.lead_broadcast,m.region,m.body,m.material_id,m.mentions,
     f.name AS file_name,f.digest,n.digest AS voice_digest,n.mime AS voice_mime,n.duration_ms
@@ -75,11 +75,11 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
 const notificationJoins=` FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
   WHERE p.id=? AND t.workspace=? AND ${roomAccess}`;
 const notificationFields=`SELECT m.seq,substr(COALESCE(NULLIF(m.body,''),(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq),m.body),1,240) AS body,m.created_at,t.id AS topic_id,${roomName} AS topic,
-  COALESCE((SELECT name FROM members WHERE id=m.author),'Коллега') AS author,${effectiveRegion} AS region,t.kind AS view,n.kind`;
+  COALESCE((SELECT name FROM members WHERE id=m.author),'Коллега') AS author,${effectiveRegion} AS region,${roomView} AS view,n.kind`;
 
 export async function notificationTarget(db,v,seq,all=false){
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
-  const item=await db.prepare(`SELECT t.id AS topic_id,${effectiveRegion} AS region,t.kind AS view`+notificationJoins+" AND m.seq=?"+(all?'':" AND n.kind='mention'")).bind(v.id,v.active_format,seq).first();
+  const item=await db.prepare(`SELECT t.id AS topic_id,${effectiveRegion} AS region,${roomView} AS view`+notificationJoins+" AND m.seq=?"+(all?'':" AND n.kind='mention'")).bind(v.id,v.active_format,seq).first();
   check(item,'Сообщение не найдено.',404);
   return item.view==='topic'?{topic_id:item.topic_id,region:item.region}:item;
 }

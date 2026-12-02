@@ -8,7 +8,7 @@ import {removedIdentity} from './accounts.js';
 import {currentSession,hasLocalSessionCookie,localSessionDigest,normalizeEmail,sessionJoins} from './local-auth.js';
 import {checkedMaterial} from './inspected-files.js';
 import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
-import {canDo,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile} from '../roles.js';
+import {canDo,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
 import {findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
 import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
 import { chatRegions } from '../collections.js';
@@ -20,7 +20,7 @@ import {roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage} from './mentions.js';
-import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember} from './conversations.js';
+import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,topicAccess} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
@@ -108,15 +108,15 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
       (SELECT COUNT(*) FROM messages WHERE topic_id=t.id AND (t.region<>'both' OR region IN ('both',?)) AND author<>?
         AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
         AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0)) unread
-      FROM topics t
+      FROM topics t JOIN members p ON p.id=?
       LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
-      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
+      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=CASE WHEN t.department_access IS NULL THEN ? ELSE 'global' END
       LEFT JOIN reads legacy_read ON legacy_read.topic_id=t.id AND legacy_read.member_id=?
       LEFT JOIN messages last ON last.seq=(
         SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 1)
-      LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.workspace=? AND t.kind='topic' AND t.region IN ('both',?)
+      LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.workspace=? AND t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${topicAccess}
       ORDER BY t.rowid`)
-      .bind(region,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
+      .bind(region,viewer.id,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
     materials:db.prepare('SELECT '+(materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
     members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${viewer.is_owner?',r.workplace,r.workplace_name,r.extra_workplaces':''},
       EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner
@@ -126,7 +126,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     orders:topicOrdersStatement(db,fmt,region,isLeader(viewer)),
     news:newsStatement(db,fmt,null,3),
     roles:roleRows(db),
-    locations:locationRows(db,fmt)
+    locations:locationRows(db,fmt,true)
   };
   // With scoped tasks and no selected venue or focused task, both lists are empty.
   if(!scoped||branch!==null||focus){
@@ -141,7 +141,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     const notes=homeNotes(db,viewer);
     if(notes)queries.home_notes=notes;
   }
-  if(includePins)queries.pins=pinnedTopicsStatement(db,fmt);
+  if(includePins)queries.pins=pinnedTopicsStatement(db,viewer);
   if(viewer.is_owner){
     queries.letters=db.prepare("SELECT COUNT(*) waiting FROM owner_letters l WHERE (SELECT side FROM owner_letter_messages WHERE letter_id=l.id ORDER BY seq DESC LIMIT 1)='employee'");
     queries.applications=applicationSummaryStatement(db,viewer.id);
@@ -161,12 +161,13 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const topics=orderedTopics(rows.topics,orders.topic);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
   const rooms=leadership.concat(rows.rooms.filter(room=>room.kind==='direct'));
-  const sheet=scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
-  return {viewer:{...viewer,expense_access:Boolean(viewer.is_owner||rows.expense_access?.[0].allowed),locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
+  const sheet=scheduleRecipeArea(viewer)?undefined:scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
+  const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
+  return {viewer:{...viewer,expense_access:Boolean(viewer.is_owner||rows.expense_access?.[0].allowed),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
     ...(viewer.is_owner?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{}),...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
-    topics:topics.map(t=>({...t,emoji:topicEmoji(t)})),materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,
+    topics:topics.map(t=>({...t,kind:'topic',emoji:topicEmoji(t)})),materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,
     members:rows.members.map(m=>{const r=catalog[m.role]||defaultRoles.member;return {...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:r.title,dual_access:m.is_owner?1:m.dual_access,role_area:m.is_owner?'all':r.area,is_lead:Boolean(m.is_owner||r.lead)};}),
     completions,...(alarmDay?{alarm_completions:alarmCompletions}:{})};
 }
@@ -176,9 +177,9 @@ async function requireRow(db,table,id,workspace,msg='Запись недосту
   check(obj,msg,404);return obj;
 }
 const requireTopic=accessibleTopic;
-export async function requireVenue(db,workspace,id){
+export async function requireVenue(db,workspace,id,forTask=false){
   check(typeof id==='string'&&id.length>0&&id.length<=80,'Сначала выберите точку.');
-  const venue=await db.prepare('SELECT id FROM venues WHERE workspace=? AND id=?').bind(workspace,id).first();
+  const venue=await db.prepare('SELECT id FROM venues WHERE workspace=? AND id=? AND (tasks_only=0 OR ?=1)').bind(workspace,id,Number(forTask)).first();
   check(venue,'Выберите действующую точку.',400);return venue.id;
 }
 async function makeFile(file){
@@ -232,7 +233,7 @@ async function saveMaterial(db,v,b){
 async function saveTask(db,v,b){
   const area=pick(b.area,areas);canEdit(v,'tasks.manage',area);
   const old=b.edit?await requireRow(db,'tasks',b.id,v.active_format):null;if(old)canEdit(v,'tasks.manage',old.area);
-  const branch=await requireVenue(db,v.active_format,b.branch??old?.branch);
+  const branch=await requireVenue(db,v.active_format,b.branch??old?.branch,true);
   const audience=b.person_id||b.audience==='everyone'?'everyone':str(b.audience,90);
   const catalog=await roleCatalog(db);
   if(audience!=='everyone')check(Object.hasOwn(catalog,audience),'Выберите роль сотрудника.');
@@ -246,14 +247,16 @@ async function saveTask(db,v,b){
   const values=[branch,str(b.title,110),str(b.details,3000,false),area,audience,b.person_id||null,b.material_id||null,date,time,repeat,Date.now()];
   if(old){
     check(Number.isInteger(b.version),'Неизвестная версия.');
-    const r=await db.prepare(`UPDATE tasks SET branch=?,title=?,details=?,area=?,audience=?,person_id=?,material_id=?,start_date=?,time=?,repeat_mode=?,updated_at=?,sample=0,version=version+1
-      WHERE id=? AND version=? AND (branch IS NULL OR branch=? OR NOT EXISTS(SELECT 1 FROM completions WHERE task_id=tasks.id))`).bind(...values,old.id,b.version,branch).run();
+    const r=await db.prepare(`UPDATE tasks SET assignment_notice_at=CASE WHEN person_id IS ? THEN assignment_notice_at ELSE ? END,
+      branch=?,title=?,details=?,area=?,audience=?,person_id=?,material_id=?,start_date=?,time=?,repeat_mode=?,updated_at=?,sample=0,version=version+1
+      WHERE id=? AND version=? AND (branch IS NULL OR branch=? OR NOT EXISTS(SELECT 1 FROM completions WHERE task_id=tasks.id))`)
+      .bind(b.person_id||null,b.person_id?Date.now():null,...values,old.id,b.version,branch).run();
     if(!changes(r)&&old.branch&&old.branch!==branch&&await db.prepare('SELECT 1 FROM completions WHERE task_id=? LIMIT 1').bind(old.id).first())
       throw new ApiError(409,'У задачи уже есть отметки на этой точке. Для другой точки создайте отдельную задачу.');
     check(changes(r),'Задача изменилась. Откройте её ещё раз.',409);
     return {id:old.id,branch,start_date:date};
   }
-  const id=token(b.id);await db.prepare('INSERT OR IGNORE INTO tasks(branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode,updated_at,id,workspace,sample,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,1)').bind(...values,id,v.active_format).run();
+  const id=token(b.id);await db.prepare('INSERT OR IGNORE INTO tasks(branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode,updated_at,id,workspace,sample,version,assignment_notice_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?)').bind(...values,id,v.active_format,b.person_id?Date.now():null).run();
   const stored=await db.prepare('SELECT branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode FROM tasks WHERE id=?').bind(id).first();
   const fields=['branch','title','details','area','audience','person_id','material_id','start_date','time','repeat_mode'];
   check(stored&&fields.every((field,i)=>stored[field]===values[i]),'Задача с этим номером уже сохранена с другими параметрами.',409);
@@ -318,7 +321,7 @@ async function mutate(action,b,db,v,chatFile=null){
   if(action==='read'){
     const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
     const topic=await requireTopic(db,b.topic_id,v);
-    const region=topic.kind==='topic'?v.region:'global';
+    const region=topic.kind==='topic'&&!topic.department_access?v.region:'global';
     const view=roomMessageView(topic);
     const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))${view.filter}`;
     const args=[seq,view.id,topic.region,region];

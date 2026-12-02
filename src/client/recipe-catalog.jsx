@@ -1,5 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {BookOpen,ChevronLeft,Coffee,ExternalLink,FileUp,RefreshCw,Search,Utensils} from 'lucide-react';
+import {scheduleRecipeArea} from '../roles.js';
+import {recipeSourceUrl} from '../recipe-source.js';
 import {recipeSections,recipeCardId} from '../shared.js';
 import {api,Empty,FormError,IconButton,Select} from './ui.jsx';
 import {RecipeDirectory} from './views.jsx';
@@ -33,12 +35,15 @@ function OwnerConnection({onSave}){
     {error&&<FormError message={error}/>}
   </details>;
 }
-function RecipeCard({card,selected}){
+function RecipeCard({card,source,selected}){
+  const url=recipeSourceUrl(source,card);
   const [expanded,setExpanded]=useState(selected),element=useRef(null);
   useEffect(()=>{if(selected){setExpanded(true);element.current?.scrollIntoView?.({block:'nearest'});}},[selected]);
   return <details ref={element} open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
     <summary><span>{card.section&&card.section!==card.title&&<small>{card.section}</small>}<strong>{card.title}</strong></span></summary>
-    {expanded&&<div>{card.lines.length?card.lines.map((line,i)=><p key={i}>{line}</p>):<p>В исходном листе указано только название.</p>}</div>}
+    {expanded&&<div>{card.lines.length?card.lines.map((line,i)=><p key={i}>{line}</p>):<p>В исходном листе указано только название.</p>}
+      {url&&<a className="recipe-original" href={url} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer"><ExternalLink size={16}/>Открыть эту техкарту в Google</a>}
+    </div>}
   </details>;
 }
 function RecipeSource({source,query,openId,onUpdate}){
@@ -73,12 +78,20 @@ function RecipeSource({source,query,openId,onUpdate}){
     </Select></label>}
     {(busy||notice)&&<p role="status">{busy?'Проверяем изменения в Google…':notice}</p>}
     {error&&<FormError message={error}/>}
+    <details className="recipe-photo-help"><summary>Как добавить фото в техкарту</summary>
+      <p>{slot==='kitchen'?'В Google Таблицах выберите свободную ячейку рядом с названием блюда в той же строке. В меню «Вставка» выберите «Изображение», затем «Вставить изображение в ячейку». Если строки перенесли, обновите техкарты перед переходом.':'В Google Документах установите курсор под названием блюда или напитка. В меню «Вставка» выберите «Изображение».'} Фото сохранится в оригинале. Для вставки нужно право редактора этого файла в Google.</p>
+    </details>
     {openId&&!selected&&<p role="status">Карточка по этой ссылке больше не найдена.</p>}
-    {matches.length?<div className="drive-cards">{visible.map(entry=><RecipeCard key={entry.id+'-'+entry.card.title} card={entry.card} selected={selected===entry}/>)}</div>:<p>{query?'По этому запросу ничего не найдено.':'В источнике пока нет техкарт.'}</p>}
+    {matches.length?<div className="drive-cards">{visible.map(entry=><RecipeCard key={entry.id+'-'+entry.card.title} card={entry.card} source={source} selected={selected===entry}/>)}</div>:<p>{query?'По этому запросу ничего не найдено.':'В источнике пока нет техкарт.'}</p>}
     {visible.length<matches.length&&<button type="button" className="button secondary recipe-more" onClick={()=>setLimit(n=>n+40)}>Показать ещё</button>}
   </section>;
 }
 export default function RecipeCatalog({route,viewer}){
+  const permitted=scheduleRecipeArea(viewer);
+  if(permitted==='none')return <Empty icon={BookOpen} title="Для вашей должности техкарты недоступны" action={<button className="text-button" onClick={()=>goto(viewer.active_format==='fest'?'overview':'materials')}>Назад</button>}/>;
+  return <RecipeCatalogView key={[viewer.id,viewer.active_format,permitted].join('/')} route={route} viewer={viewer}/>;
+}
+function RecipeCatalogView({route,viewer}){
   const [query,setQuery]=useState(route.q||''),[data,setData]=useState(null),[error,setError]=useState('');
   const [revision,setRevision]=useState(0);
   const title=Object.hasOwn(recipeSections,route.region)?recipeSections[route.region]:'';
@@ -100,7 +113,7 @@ export default function RecipeCatalog({route,viewer}){
         {!data&&!error&&<p role="status">Открываем техкарты…</p>}
         {data&&!data.sources.length&&<Empty icon={BookOpen} title="Источники пока не подключены"/>}
         {data?.sources.map(source=><RecipeSource key={source.slot+'/'+route.id} source={source} query={query} openId={route.id} onUpdate={update}/>)}
-      </>}</>:<RecipeDirectory/>}
+      </>}</>:<RecipeDirectory viewer={viewer}/>}
     {viewer.is_owner&&<OwnerConnection onSave={()=>setRevision(n=>n+1)}/>}
   </>;
 }

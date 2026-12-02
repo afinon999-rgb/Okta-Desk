@@ -16,9 +16,10 @@ export async function listReports(db,viewer,{before,status}={}){
   const cursor=before==null?Number.MAX_SAFE_INTEGER:Number(before);
   check(Number.isSafeInteger(cursor)&&cursor>0,'Неизвестная страница.');
   const rows=await list(db.prepare(`SELECT r.seq,r.id,r.workspace,r.description,r.status,r.response,r.version,r.created_at,r.updated_at,
+    r.verification,r.feedback,(r.author=? AND r.workspace=?) AS own_report,
     (r.object_key IS NOT NULL) AS has_image,coalesce(m.name,'Бывший сотрудник') AS author_name
     FROM support_reports r LEFT JOIN members m ON m.id=r.author
-    WHERE ${where} AND r.seq<? ${filter?'AND r.status=?':''} ORDER BY r.seq DESC LIMIT 26`).bind(...args,cursor,...(filter?[filter]:[])));
+    WHERE ${where} AND r.seq<? ${filter?'AND r.status=?':''} ORDER BY r.seq DESC LIMIT 26`).bind(viewer.id,viewer.active_format,...args,cursor,...(filter?[filter]:[])));
   return {items:rows.slice(0,25),before:rows.length>25?rows[24].seq:null};
 }
 export const openReportCount=db=>db.prepare("SELECT COUNT(*) AS n FROM support_reports WHERE status='new'").first('n');
@@ -95,6 +96,9 @@ export async function reportImage(env,viewer,id,head=false){
 export async function updateReport(db,viewer,b,grant){
   check(canHandleReports(viewer),'Обращения обрабатывают владелец и технический специалист.',403);
   const id=uuid(b.id),status=pick(b.status,reportStatuses),reply=str(b.response,2000,false);
+  const confirm=b.request_confirmation===true;
+  check(b.request_confirmation===undefined||typeof b.request_confirmation==='boolean','Проверьте запрос подтверждения.');
+  check(!confirm||status==='in_progress'&&reply,'Для проверки сотрудником оставьте ответ и статус «В работе».');
   check(Number.isSafeInteger(b.version)&&b.version>=1,'Обновите обращение.');
   const {where,args}=access(viewer);
   const guard=grant?` AND EXISTS(SELECT 1 FROM assistant_grants g JOIN members m ON m.id=g.requested_by
@@ -103,12 +107,32 @@ export async function updateReport(db,viewer,b,grant){
       AND (m.home_format=g.workspace OR m.dual_access=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id))
       AND (m.role='techSpecialist' OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id))
       AND EXISTS(SELECT 1 FROM json_each(g.scopes) WHERE value='support.manage'))`:'';
-  const result=await db.prepare('UPDATE support_reports AS r SET status=?,response=?,version=version+1,updated_at=? WHERE r.id=? AND r.version=? AND '+where+guard)
-    .bind(status,reply,Date.now(),id,b.version,...args,...(grant?[grant.id,Date.now()]:[])).run();
+  const result=await db.prepare(`UPDATE support_reports AS r SET status=?,response=?,
+    verification=CASE WHEN ?=1 THEN 'waiting' WHEN verification='confirmed' AND ?<>'resolved' THEN 'none' ELSE verification END,
+    version=version+1,updated_at=? WHERE r.id=? AND r.version=? AND (?<>'resolved' OR verification IN ('none','confirmed')) AND `+where+guard)
+    .bind(status,reply,Number(confirm),status,Date.now(),id,b.version,status,...args,...(grant?[grant.id,Date.now()]:[])).run();
   if(!changes(result)){
-    const current=await db.prepare('SELECT r.status,r.response,r.version FROM support_reports r WHERE r.id=? AND '+where).bind(id,...args).first();
+    const current=await db.prepare('SELECT r.status,r.response,r.version,r.verification FROM support_reports r WHERE r.id=? AND '+where).bind(id,...args).first();
     check(current,'Обращение недоступно.',404);
-    check(current.version===b.version+1&&current.status===status&&current.response===reply,'Обращение уже изменилось. Обновите список.',409);
+    check(status!=='resolved'||!['waiting','needs_work'].includes(current.verification),'Для закрытия нужно подтверждение автора обращения.',409);
+    check(current.version===b.version+1&&current.status===status&&current.response===reply&&(!confirm||current.verification==='waiting'),'Обращение уже изменилось. Обновите список.',409);
   }
   return {id,version:b.version+1};
+}
+
+export async function reportFeedback(db,viewer,body){
+  const id=uuid(body.id),version=body.version,accepted=body.accepted;
+  check(typeof accepted==='boolean'&&Number.isSafeInteger(version)&&version>=1,'Обновите обращение.');
+  const feedback=accepted?'':str(body.feedback,1500);
+  const status=accepted?'resolved':'in_progress',verification=accepted?'confirmed':'needs_work';
+  const own='id=? AND author=? AND workspace=?',args=[id,viewer.id,viewer.active_format];
+  const updated=await db.prepare(`UPDATE support_reports SET status=?,verification=?,feedback=CASE WHEN ? THEN feedback ELSE ? END,
+    version=version+1,updated_at=? WHERE ${own} AND version=? AND status='in_progress' AND verification='waiting'`)
+    .bind(status,verification,Number(accepted),feedback,Date.now(),...args,version).run();
+  if(!changes(updated)){
+    const row=await db.prepare('SELECT verification,feedback,version FROM support_reports WHERE '+own).bind(...args).first();
+    check(row,'Обращение недоступно.',404);
+    check(row.version===version+1&&row.verification===verification&&(accepted||row.feedback===feedback),'Обращение изменилось. Заново откройте ответ специалиста.',409);
+  }
+  return {id,status,version:version+1};
 }

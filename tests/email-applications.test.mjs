@@ -173,6 +173,7 @@ test('trusted legacy account setup retains the original member ID; public signup
 });
 
 test('Other starts with viewing access, waits for approval, and can be promoted without a new login',async t=>{
+  t.mock.method(Date,'now',()=>Date.parse('2026-12-03T12:00:00+03:00'));
   const {DB,ok,request,form,login,registerSites}=fixture(t);
   const owner=await registerSites('owner');
   const applicant={...form('viewer@desk.test'),role:'other',note:''};

@@ -1,7 +1,8 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import { ArrowDown, SendHorizontal, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
-import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles} from '../roles.js';
+import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
+import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
 import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,revalidatePage,Select,EmojiChoices } from './ui.jsx';
 import { SearchBox } from './search-box.jsx';
@@ -27,7 +28,7 @@ const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeri
 function sameGroup(first,second){
   return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
 }
-const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,anchor,today,yesterday,allowMenu,openMenu,canDownload}){
+const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload}){
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id);
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
   const first=!sameGroup(previous,m),last=!sameGroup(m,next);
@@ -48,6 +49,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {card&&<button className="message-card" onClick={()=>goto('materials',card.id)}><BookOpen size={16}/>{card.title}</button>}
           </div>}
           <div className="bubble-meta"><time dateTime={new Date(m.created_at).toISOString()}>{time.format(m.created_at)}</time>
+            {mine&&personal&&<small>{m.seq<=peerReadThrough?'Прочитано':'Отправлено'}</small>}
             {allowMenu&&<IconButton className="bubble-more" icon={Ellipsis} label="Действия с сообщением" onClick={()=>openMenu(m)}/>}
           </div>
         </div>
@@ -70,7 +72,9 @@ const MessageList=React.memo(function MessageList({messages,ranges,older,loadEar
 function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [directTool,setDirectTool]=useState(null);
+  const [removing,setRemoving]=useState(false);
   const regular=topic.kind==='topic',personal=topic.kind==='direct';
+  const [peerReadThrough,setPeerReadThrough]=useState(0);
   const [pinned,setPinned]=useState(null),[actionMessage,setActionMessage]=useState(null),[markBusy,setMarkBusy]=useState(false),[markError,setMarkError]=useState('');
   const markLock=useRef(false),pinRequest=useRef(0),accessVersion=useRef(0),lastVisibleSeq=useRef(0);
   const [reads]=useState(refreshRequests);
@@ -82,8 +86,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
   const publishing=isNewsDesk(topic),mirror=topic.id===announcementRoom;
   const readOnly=!participates||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
   const key = draftKey(data.viewer.id,topic.id,regular?data.region:'global');
-  const people=useMemo(()=>regular||publishing?data.members:data.members.filter(p=>personal?p.id===topic.peer_id:p.is_lead),
-    [regular,publishing,personal,topic.peer_id,data.members]);
+  const people=useMemo(()=>{
+    if(topic.department_access)return data.members.filter(p=>p.is_lead||staffDepartment({role:p.role,profile:{area:p.role_area}})===topic.department_access);
+    return regular||publishing?data.members:data.members.filter(p=>personal?p.id===topic.peer_id:p.is_lead);
+  },[regular,publishing,personal,topic.peer_id,topic.department_access,data.members]);
   const subscribe = useCallback(fn=>watchDraft(key,fn),[key]);
   const {text:draft,material,mentions,file,fileHint} = useSyncExternalStore(subscribe,()=>readDraft(key));
   const setMaterial = material=>editDraft(key,{material});
@@ -140,6 +146,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       if(!before)latestPage.current=page;
       const r=page.value,seq=r.messages.at(-1)?.seq||0;
       if(revision===pinRequest.current){
+        if(personal)setPeerReadThrough(r.peer_read_through||0);
         setPinned(previous=>shareSnapshot(previous,r.pinned||null));
         setModeration(previous=>shareSnapshot(previous,r.moderation||{can_manage:false,self:null}));
         if(!r.moderation?.can_manage)setManageMutes(false);
@@ -174,10 +181,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       if([401,403,404].includes(e.status)){
         accessVersion.current++;reads.invalidate();latestPage.current=null;
         acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
-        setMessages([]);setPinned(null);setActionMessage(null);setModeration(null);setManageMutes(false);setRanges([]);
+        setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setModeration(null);setManageMutes(false);setRanges([]);
       }
     }
-  },[topic.id,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
+  },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
   const load=useCallback((before=0,join=false)=>before?fetchPage(before,()=>true):reads.run(current=>fetchPage(0,current),join),[reads,fetchPage]);
   const loadEarlier=useCallback(async before=>{
     setOlder(true);
@@ -264,9 +271,14 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
         {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
         {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}
         <button type="button" onClick={()=>{setDetails(false);writeOwner();}}><MailPlus size={18}/>Анонимно владельцу</button>
+        {(personal||regular&&!mirror&&!topic.official&&isLeader(data.viewer))&&<button type="button" onClick={()=>{setDetails(false);setRemoving(true);}}>{personal?'Скрыть личный чат':'Удалить тему для всех'}</button>}
         {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" onClick={()=>{setDetails(false);setMoving(true);}}><MapPin size={18}/>Перенести тему</button>}
       </div></Dialog>}
     {manageMutes&&moderation?.can_manage&&<ChatModeration topic={topic} region={data.region} scope={regular?topic.title+' · '+chatRegions[data.region]:topic.title} onClose={()=>setManageMutes(false)}/>}
+    {removing&&<ChatRemoval topic={topic} region={data.region} through={Math.max(topic.last_seq||0,messages.at(-1)?.seq||0)} onClose={()=>setRemoving(false)} onDone={()=>{
+      setRemoving(false);if(personal)gotoChatView('direct');else goto('topics','','',data.region);
+      refresh();refreshActivity?.();
+    }}/>}
     {moving&&<Dialog title="Перенести тему?" onClose={()=>{if(!moveBusy)setMoving(false);}}><div className="detail-stack"><p>Тема «{topic.title}» и её сообщения будут во вкладке «{chatRegions[otherRegion]}».</p><FormError message={moveError}/><div className="button-row"><button className="button secondary" disabled={moveBusy} onClick={()=>setMoving(false)}>Отмена</button><button className="button primary" disabled={moveBusy} onClick={moveTopic}>Перенести</button></div></div></Dialog>}
     {pinned&&<button className="thread-pin" type="button" onClick={()=>{if(anchor===pinned.seq)document.getElementById('chat-msg-'+pinned.seq)?.scrollIntoView?.({block:'center'});else goto('topics',topic.id,'',data.region,pinned.seq);}}><Pin size={16}/>
       <span><strong>Закреплённое сообщение</strong><small>{pinned.body||pinned.file_name||pinned.material_title||'Прикреплённый материал'}</small></span></button>}
@@ -285,7 +297,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':'Тему и сообщения видит только руководство.'}</Empty>}
       <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region}
-        personal={personal} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage} openMenu={openMessageMenu}/>
+        personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage} openMenu={openMessageMenu}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>

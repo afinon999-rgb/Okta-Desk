@@ -1,7 +1,8 @@
-import { cafeDay } from './shared.js';
+import { cafeDay,pokerDealerAway } from './shared.js';
 import { createHand, act, archiveHand, leaveHand, legalActions, timeout, TURN_MS, SMALL_BLIND, BIG_BLIND, upgradeHand, winningHands } from './poker-engine.js';
 
 import {startPractice,advancePractice,practiceDue,playPractice} from './poker-practice.js';
+import {lastPokerReset,pokerDealerWindow,resetPokerPeriod} from './poker-period.js';
 
 const dailyChips=1500, idleLimit=90000, heartbeat=35000, intermission=4500;
 const sqlWallet='SELECT balance,daily_day,table_id FROM poker_wallets WHERE member_id=?';
@@ -19,19 +20,24 @@ async function walletForDay(db,id,now,wallet){
   const day=cafeDay(now);
   if(!wallet||wallet.daily_day<day){
     const [, , result]=await db.batch([
-      db.prepare(`INSERT INTO poker_wallets(member_id,balance,daily_day) VALUES(?,?,?)
+      db.prepare(`INSERT INTO poker_wallets(member_id,balance,daily_day)
+        SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM poker_calendar WHERE reset_on>?)
         ON CONFLICT(member_id) DO UPDATE SET
           balance=balance+excluded.balance*CAST(julianday(excluded.daily_day)-julianday(poker_wallets.daily_day) AS INTEGER),
           daily_day=excluded.daily_day
-        WHERE daily_day<excluded.daily_day`).bind(id,dailyChips,day),
+        WHERE daily_day<excluded.daily_day`).bind(id,lastPokerReset(day)===day?0:dailyChips,day,day),
       db.prepare('DELETE FROM poker_commands WHERE member_id=? AND created_at<?').bind(id,now-3*86400000),
       db.prepare(sqlWallet).bind(id)
     ]);
     wallet=result.results[0];
   }
+  if(!wallet||wallet.daily_day>day){
+    const reset=await db.prepare('SELECT reset_on FROM poker_calendar WHERE id=1').first('reset_on');
+    requireGame(wallet&&day>=reset,'Игровой период изменился. Обновите стол.',409);
+  }
   return wallet;
 }
-const baseView=(wallet,now)=>({wallet:wallet.balance,lastDailyDay:wallet.daily_day,myTable:wallet.table_id,serverNow:now});
+const baseView=(wallet,now)=>({wallet:wallet.balance,lastDailyDay:wallet.daily_day,myTable:wallet.table_id,serverNow:now,...pokerDealerWindow(now)});
 function publicActions(hand){
   return (hand?.actions??[]).map(({seq,street,seat,action,amount,total,allIn,wager,reason,at})=>{
     // Old logs cannot reliably distinguish a full blind paid with the last
@@ -229,6 +235,7 @@ function tableStatements(db,row,state,effects,cmd,viewer,now){
 }
 
 export async function pokerRemovalStatements(db,oldId,neutralId,now=Date.now()){
+  await resetPokerPeriod(db,now);
   const {results:tables}=await db.prepare('SELECT * FROM poker_tables').all();
   const statements=[];
   for(const row of tables){
@@ -370,10 +377,16 @@ export async function pokerService(req,env,viewer,now=Date.now()){
   try{
     requireGame(viewer?.id&&viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&!['assistant','removed'].includes(viewer.role),'Игра доступна одобренным сотрудникам.',403);
     requireGame(['GET','POST'].includes(req.method),'Метод не поддерживается.',405);
-    const cmd=req.method==='POST'?await commandBody(req):null;
     const param=new URL(req.url).searchParams.get('table');
     requireGame(param===null||/^[1-3]$/.test(param),'Такого стола нет.',404);
+    const window=pokerDealerWindow(now);
+    if(window.paused){
+      const notice={...window,serverNow:now,message:pokerDealerAway,tables:[]};
+      return req.method==='POST'?response({...notice,error:pokerDealerAway},423):response(notice);
+    }
+    const cmd=req.method==='POST'?await commandBody(req):null;
     const id=cmd?.table??(param?Number(param):null), db=env.DB;
+    await resetPokerPeriod(db,now);
     if(id)return response(await update(db,id,viewer,cmd,now));
     const listing=db.prepare(`SELECT id,seated,phase,pot,due_at,
       json_extract(state,'$.practice.ownerId') AS instructor_for FROM poker_tables ORDER BY id`);

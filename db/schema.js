@@ -28,6 +28,7 @@ export const recipeEdits=sqliteTable('recipe_edits',{
   version:integer().notNull(),updated_at:integer().notNull(),editor:text().notNull()
 },t=>[index('recipe_edits_region').on(t.region)]);
 export const topics = sqliteTable('topics', {
+  department_access:text(),
   kind:text().notNull().default('topic'),peer_a:text().references(()=>members.id),peer_b:text().references(()=>members.id),
   workspace:text().notNull().default('brew'), region:text().notNull().default('both'),
   emoji: text(),
@@ -54,17 +55,23 @@ export const reads = sqliteTable('reads', {
   through_seq: integer().notNull()
 }, t => [primaryKey({columns:[t.topic_id,t.member_id]})]);
 export const tasks = sqliteTable('tasks', {
+  assignment_notice_at:integer(),
   branch:text().references(()=>venues.id),
   workspace:text().notNull().default('brew'),
   id: text().primaryKey(), title: text().notNull(), details: text().notNull(), area: text().notNull(),
   audience: text().notNull(), person_id: text().references(() => members.id), material_id: text().references(() => materials.id),
   start_date: text().notNull(), time: text().notNull(), repeat_mode: text().notNull(),
   updated_at: integer().notNull(), version: integer().notNull(), sample: integer().notNull()
-},t=>[index('task_branch_time').on(t.workspace,t.branch,t.time)]);
+},t=>[index('task_branch_time').on(t.workspace,t.branch,t.time),index('task_assignment_notice').on(t.assignment_notice_at).where(sql`assignment_notice_at IS NOT NULL`)]);
 export const completions = sqliteTable('completions', {
   task_id: text().notNull().references(() => tasks.id, {onDelete:'cascade'}), day: text().notNull(),
   member_id: text().notNull().references(() => members.id), done_at: integer().notNull()
 }, t => [primaryKey({columns:[t.task_id,t.day]}),index('completions_member_task').on(t.member_id,t.task_id)]);
+export const taskComments=sqliteTable('task_comments',{
+  seq:integer().primaryKey({autoIncrement:true}),token:text().notNull().unique(),
+  task_id:text().notNull().references(()=>tasks.id,{onDelete:'cascade'}),
+  author:text().notNull().references(()=>members.id),body:text().notNull(),created_at:integer().notNull()
+},t=>[index('task_comments_page').on(t.task_id,t.seq)]);
 export const settings = sqliteTable('settings', { id: text().primaryKey() });
 
 export const boardEntries = sqliteTable('board_entries', {
@@ -87,6 +94,7 @@ export const assistantGrants = sqliteTable('assistant_grants', {
 
 export const venues = sqliteTable('venues',{
   id:text().primaryKey(), workspace:text().notNull(), city:text().notNull(), place:text().notNull(), address:text().notNull(),
+  tasks_only:integer().notNull().default(0),
   phone:text().notNull().default(''), map:text().notNull().default('')
 },t=>[index('venues_workspace').on(t.workspace)]);
 export const ownerLetters = sqliteTable('owner_letters',{
@@ -101,6 +109,11 @@ export const regionalReads = sqliteTable('regional_reads',{
   topic_id:text().notNull().references(()=>topics.id),member_id:text().notNull().references(()=>members.id),
   region:text().notNull(),through_seq:integer().notNull()
 },t=>[primaryKey({columns:[t.topic_id,t.member_id,t.region]})]);
+export const directRoomHides=sqliteTable('direct_room_hides',{
+  topic_id:text().notNull().references(()=>topics.id,{onDelete:'cascade'}),
+  member_id:text().notNull().references(()=>members.id,{onDelete:'cascade'}),
+  through_seq:integer().notNull()
+},t=>[primaryKey({columns:[t.topic_id,t.member_id]})]);
 export const mentionPushDevices=sqliteTable('mention_push_devices',{
   endpoint:text().primaryKey(),member_id:text().notNull().references(()=>members.id),
   p256dh:text().notNull(),auth:text().notNull(),all_messages:integer().notNull().default(0)
@@ -116,7 +129,7 @@ export const chatPins=sqliteTable('chat_pins',{
 },t=>[primaryKey({columns:[t.topic_id,t.region]})]);
 
 export {employmentStarts,staffMerits} from './achievements-schema.js';
-export {pokerTables,pokerWallets,pokerCommands,pokerAchievementDays} from './poker-schema.js';
+export {pokerCalendar,pokerTables,pokerWallets,pokerCommands,pokerAchievementDays} from './poker-schema.js';
 export {scheduleShifts,scheduleAssignments,schedulePublication,scheduleStaffExport,scheduleStaffExportMeta} from './schedule-schema.js';
 export {scheduleRefreshJob} from './schedule-refresh-schema.js';
 export {chatFiles} from './chat-file-schema.js';

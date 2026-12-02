@@ -2,6 +2,10 @@ import { integer, primaryKey, sqliteTable, text, index, check } from 'drizzle-or
 import { sql } from 'drizzle-orm';
 import { members } from './schema.js';
 
+export const pokerCalendar = sqliteTable('poker_calendar', {
+  id: integer().primaryKey(), activated_on: text().notNull(), reset_on: text().notNull().default('')
+}, t=>[check('poker_calendar_singleton',sql`${t.id} = 1`)]);
+
 export const pokerTables = sqliteTable('poker_tables', {
   id: integer().primaryKey(), version: integer().notNull().default(0), state: text().notNull(),
   seated: integer().notNull().default(0), phase: text().notNull().default('waiting'),

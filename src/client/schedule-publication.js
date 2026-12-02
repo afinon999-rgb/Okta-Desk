@@ -1,6 +1,11 @@
 import {branchLabel} from '../collections.js';
+import {scheduleRecipeArea} from '../roles.js';
 
 const barBranches=['kirova','oktyabrya','essentuki'];
+export const kitchenColors={
+  oktyabrya:{name:'красный',value:'#ff0000'},kirova:{name:'фиолетовый',value:'#9900ff'},
+  essentuki:{name:'синий',value:'#0000ff'},'internal:prep-kitchen':{name:'коричневый',value:'#783f04'}
+};
 export const departmentBranches={
   kitchen:[...barBranches,'internal:prep-kitchen','kitchen_unassigned'],
   bar:barBranches
@@ -23,19 +28,24 @@ function canSelect(area,branch,locations){
 }
 
 export function scheduleSelection(viewer,id,locations,previous=''){
+  const permitted=scheduleRecipeArea(viewer);
+  if(permitted==='none')return null;
   const area=viewer.profile?.area==='bar'&&viewer.workplace!=='internal:prep-kitchen'?'bar':'kitchen';
-  if(id==='sheet-kitchen')return {area:'kitchen',branch:'all'};
-  if(id==='sheet-pyatigorsk')return {area:'bar',branch:'pyatigorsk'};
-  if(id==='sheet-essentuki')return {area:'bar',branch:'essentuki'};
+  function select(requested,branch){
+    const area=permitted||requested;
+    return {area,branch:canSelect(area,branch,locations)?branch:'all'};
+  }
+  if(id==='sheet-kitchen')return select('kitchen','all');
+  if(id==='sheet-pyatigorsk')return select('bar','pyatigorsk');
+  if(id==='sheet-essentuki')return select('bar','essentuki');
   for(const department of Object.keys(departmentBranches)){
-    if(id===department)return {area:department,branch:'all'};
+    if(id===department)return select(department,'all');
     if(id?.startsWith(department+':')){
-      const branch=id.slice(department.length+1);
-      return {area:department,branch:canSelect(department,branch,locations)?branch:'all'};
+      return select(department,id.slice(department.length+1));
     }
   }
   const branch=id==='local'?previous||viewer.workplace:id||viewer.workplace;
-  return {area,branch:canSelect(area,branch,locations)?branch:'all'};
+  return select(area,branch);
 }
 
 export function scheduleRoute(area,branch){

@@ -1,5 +1,6 @@
 import {driveCatalog,driveSearch,connectionInfo,connectDrive,refreshDrive} from './drive-catalog.js';
-import {listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
+import {hideDirect,removalInfo,removeTopic} from './conversations.js';
+import {reportFeedback,listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
 import {scheduledList,scheduleDirect,cancelDirect,catchUpScheduled} from './scheduled-direct.js';
@@ -18,6 +19,7 @@ import { seed } from './seed.js';
 import { calendarFile } from './calendar.js';
 import { ApiError,check,json,str,pick,sha256 } from './common.js';
 import { memberFor,state,requireRow,requireTopic,mutate } from './team-data.js';
+import {taskComments} from './task-comments.js';
 import {staffAttachment,materialFile,documentPage} from './staff-files.js';
 import { collectionQuery,collectionChange,uploadFile } from './media.js';
 import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess } from './assistant.js';
@@ -29,7 +31,7 @@ import {playVoiceNote,sendVoiceNote} from './voice-notes.js';
 import {canModerateTopic,activeMuteStatement,moderationRoster,setChatMute} from './chat-moderation.js';
 import {pokerService} from '../poker-service.js';
 import {readSchedule,saveSchedule} from './schedule.js';
-import {publishedSchedule,publishedSummary,projectionStatus,scheduleImport} from './schedule-projection.js';
+import {publishedSchedule,publishedSummary,projectionStatus,requireScheduleReader,scheduleImport} from './schedule-projection.js';
 import {refreshConfiguredSchedule} from './schedule-refresh.js';
 import {achievementPage,changeAchievement} from '../achievements.js';
 import { chatRegions } from '../collections.js';
@@ -40,8 +42,8 @@ import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,readMention,notificationTarget} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
-const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
-const staffActions=new Set(['direct','message','chat-file-message','voice-message','done']);
+const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','support/feedback','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
+const staffActions=new Set(['direct','message','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
   // The exact page includes current names, pins, mute state and receipts. Recheck
@@ -99,7 +101,7 @@ export async function handleApi(req,env,ctx){
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
     }
-    if(v.active_format==='fest')check([...expenseRoutes,'recipes/drive','recipes/connect','recipes/refresh','support','support/update','support/image','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(v.active_format==='fest')check([...expenseRoutes,'recipes/drive','recipes/connect','recipes/refresh','support','support/update','support/feedback','support/image','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
@@ -145,6 +147,9 @@ export async function handleApi(req,env,ctx){
       let b;try{b=JSON.parse(raw);}catch{throw new ApiError(400,'Не удалось прочитать форму.');}
       check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте форму.');
       if(action==='expenses')return json(await writeExpense(db,v,b));
+      if(action==='direct/hide')return json(await hideDirect(db,v,b));
+      if(action==='topic/remove')return json(await removeTopic(env,v,b,ctx));
+      if(action==='support/feedback')return json(await reportFeedback(db,v,b));
       if(action==='support/update')return json(await updateReport(db,v,b));
       if(action==='notebook')return json(await writeNote(db,v,b));
       if(action==='direct/scheduled')return json(await scheduleDirect(db,v,b));
@@ -171,7 +176,7 @@ export async function handleApi(req,env,ctx){
         return json(result);
       }
       if(action==='schedule/check'){
-        check(v.staff_access&&v.active_format==='brew'&&v.role!=='assistant','Доступно сотрудникам Окта-Брю.',403);
+        requireScheduleReader(v);
         const manual=b.manual===true&&Object.keys(b).length===1;
         check(!url.search&&(manual||Object.keys(b).length===0),'Проверьте запрос обновления.');
         // Old tabs still check on mount and on visibility changes. Return only the saved revision.
@@ -186,6 +191,7 @@ export async function handleApi(req,env,ctx){
       if(action==='mentions/read')return json(await readMention(db,v,b));
       if(action==='venue')return json(await updateVenue(db,v,b));
       if(action.startsWith('letters/'))return json(await letters(action.slice(8),b,db,v));
+      if(action==='task/comments')return json(await taskComments(db,v,b,true));
       if(action.startsWith('entry/'))return json(await collectionChange(action.slice(6),b,env,v));
       if(action.startsWith('grants/'))return json(await changeGrant(action.slice(7),b,db,v));
       return json(await mutate(action,b,db,v));
@@ -195,6 +201,7 @@ export async function handleApi(req,env,ctx){
     check(req.method==='GET','Метод недоступен.',405);
     if(v.staff_access&&v.active_format==='brew'&&['thread','activity','direct/scheduled'].includes(action))await catchUpScheduled(env,url.origin,ctx);
     if(action==='direct/scheduled')return json(await scheduledList(db,v,url.searchParams.get('topic')));
+    if(action==='topic/removal')return json(await removalInfo(db,v,url.searchParams.get('id')));
     if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
     if(action==='home-materials')return json(await homeMaterials(db,v));
     if(action==='recipes/drive'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams,true));
@@ -203,6 +210,12 @@ export async function handleApi(req,env,ctx){
     if(action==='recipes'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams));
     if(action==='recipes')return json(await readRecipeCatalog(db,v,url.searchParams));
     if(action==='material')return json(await requireRow(db,'materials',url.searchParams.get('id'),v.active_format,'Материал не найден.'));
+    if(action==='schedule/check'){
+      requireScheduleReader(v);
+      const job=await db.prepare('SELECT status,lease_until FROM schedule_refresh_job WHERE id=1').first();
+      const status=job?.status==='running'&&job.lease_until>Date.now()?'checking':job?.status==='ready'?'ready':'unavailable';
+      return json({status});
+    }
     if(action==='schedule/published')return json(await publishedSchedule(db,v,Object.fromEntries(url.searchParams)));
     if(action==='schedule'){
       const options=Object.fromEntries(url.searchParams);
@@ -252,7 +265,7 @@ export async function handleApi(req,env,ctx){
           db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 25').bind(...args,seq));
       }else pages.push(db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before));
       const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...(direct?[]:[activeMuteStatement(db,v.id,topic,v.region)])]);
-      const header={pinned:pin.results[0]||null,read_through:topic.read_through,
+      const header={pinned:pin.results[0]||null,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
         moderation:{can_manage:canModerateTopic(v,topic),self:direct?null:results.at(-1).results[0]||null}};
       const pageScope=[v.id,v.active_format,v.region,topic.id,before,around];
       const pageRows=result=>direct?result.results.map(({voice_json,...row})=>voice_json?{...row,voice_note:JSON.parse(voice_json)}:row):result.results;
@@ -264,6 +277,7 @@ export async function handleApi(req,env,ctx){
       return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
     }
     if(action==='document-page')return await documentPage(env,v,url.searchParams);
+    if(action==='task/comments')return json(await taskComments(db,v,Object.fromEntries(url.searchParams)));
     if(action==='calendar'){
       const t=await requireRow(db,'tasks',url.searchParams.get('id'),v.active_format);check(inScope(t,v),'Задача недоступна.',403);
       let day=url.searchParams.get('day')||cafeDay();check(validDay(day),'Проверьте дату.');

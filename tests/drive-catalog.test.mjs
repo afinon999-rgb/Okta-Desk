@@ -7,10 +7,11 @@ import path from 'node:path';
 import {localBucket} from '../scripts/local-bucket.mjs';
 import {driveCatalog,driveSearch,connectDrive,connectionInfo,refreshDrive} from '../src/server/drive-catalog.js';
 import {documentCards,spreadsheetCards,sourceLocation,kitchenSheetCards,kitchenSheets} from '../src/server/google-recipes.js';
+import {recipeSourceUrl} from '../src/recipe-source.js';
 import {parseRoute} from '../src/client/navigation.js';
 import {emojiMessageSize} from '../src/topics.js';
 
-const staff={staff_access:true,active_format:'brew',role:'barista'},owner={...staff,is_owner:true};
+const staff={staff_access:true,active_format:'brew',role:'barChef'},owner={...staff,is_owner:true};
 const links={kmv:'https://docs.google.com/document/d/fixture_document_one/edit',moscow:'https://docs.google.com/document/d/fixture_document_two/edit',
   kitchen:'https://docs.google.com/spreadsheets/d/fixture_test_workbook/edit?gid=7#gid=7'};
 const kit=()=>({format:'okta-desk-drive-1',sources:Object.fromEntries(Object.entries(links).map(([slot,url])=>[slot,{url,checkedAt:1,
@@ -31,6 +32,27 @@ test('approved employees in both formats read private saved recipes offline, gue
   assert.deepEqual((await driveCatalog(bucket,staff,'kmv')).sources,[]);
   await assert.rejects(connectDrive(bucket,staff,kit()),{status:403});
   await connectDrive(bucket,owner,kit());
+  for(const active_format of ['brew','fest']){
+    const bar={...staff,role:'barista',active_format};
+    await assert.rejects(driveCatalog(bucket,bar,null,'kitchen'),{status:403});
+    assert.equal((await driveSearch(bucket,bar,new URLSearchParams({search:'Пример'}),true)).sections.kitchen.total,0);
+    assert.deepEqual((await driveCatalog(bucket,bar,'kmv')).sources.map(s=>s.slot),['kmv']);
+    await assert.rejects(refreshDrive(bucket,bar,'kitchen'),{status:403});
+    assert.equal((await driveSearch(bucket,bar,new URLSearchParams({search:'Пример',area:'kitchen'}))).regions.kmv.total,0);
+    const cook={...staff,role:'cook',active_format},chief={...cook,role:'kitchenChef'};
+    await assert.rejects(driveCatalog(bucket,cook,null,'moscow'),{status:403});
+    assert.equal((await driveSearch(bucket,cook,new URLSearchParams({search:'Пример'}),true)).sections.moscow.total,0);
+    assert.deepEqual((await driveCatalog(bucket,cook,'kmv')).sources.map(s=>s.slot),['kitchen']);
+    assert.equal((await driveSearch(bucket,cook,new URLSearchParams({search:'Пример',area:'bar'}))).regions.moscow.total,0);
+    await assert.rejects(refreshDrive(bucket,cook,'kmv'),{status:403});
+    assert.deepEqual((await driveCatalog(bucket,chief,'kmv')).sources.map(s=>s.slot),['kmv','kitchen']);
+    for(const role of ['other','courier','techSpecialist']){
+      const person={...staff,role,active_format};
+      await assert.rejects(driveCatalog(bucket,person,'kmv'),{status:403});
+      await assert.rejects(driveSearch(bucket,person,new URLSearchParams({search:'Пример'})),{status:403});
+      for(const slot of ['kmv','moscow','kitchen'])await assert.rejects(refreshDrive(bucket,person,slot),{status:403});
+    }
+  }
   const saved=await driveCatalog(bucket,{...staff,active_format:'fest'},'moscow');
   assert.deepEqual(saved.sources.map(x=>x.slot),['moscow','kitchen']);
   for(const user of [{}, {...staff,staff_access:false}, {...staff,role:'assistant'}])await assert.rejects(driveCatalog(bucket,user,'kmv'),{status:403});
@@ -38,6 +60,30 @@ test('approved employees in both formats read private saved recipes offline, gue
   await assert.rejects(refreshDrive(bucket,staff,'kitchen'),{status:409});
   assert.equal((await driveSearch(bucket,staff,new URLSearchParams({search:'0,25',area:'kitchen'}))).regions.kmv.total,1);
   assert.equal(net.mock.callCount(),0);
+});
+test('a dish opens at its original sheet row or document heading; old offline copies never invent a position',async t=>{
+  const rows=spreadsheetCards([[],['Первое блюдо','10 г'],['Продолжение'],[],['Второе блюдо','20 г']]);
+  const sheet={slot:'kitchen',url:links.kitchen};
+  assert.deepEqual(rows.map(card=>card.anchor),[2,5]);
+  assert.equal(recipeSourceUrl(sheet,rows[1]),links.kitchen+'&range=A5');
+  const second=recipeSourceUrl({...sheet,sheets:[{id:7},{id:0}]},{sheetId:0,row:35});
+  assert.equal(new URL(second).searchParams.get('gid'),'0');
+  assert.equal(new URL(second).hash,'#gid=0&range=A35');
+  const heading=p('HEADING_2','Напиток');heading.paragraph.paragraphStyle.headingId='h.sample1';
+  const [drink]=documentCards([heading,p('NORMAL_TEXT','Шаг 1')]);
+  const doc={slot:'moscow',url:links.moscow};
+  assert.equal(recipeSourceUrl(doc,drink),links.moscow+'#heading=h.sample1');
+  assert.equal(recipeSourceUrl(sheet,{title:'Старая карточка'}),null);
+  assert.equal(recipeSourceUrl(doc,{anchor:'https://example.invalid'}),null);
+  const dir=await mkdtemp(path.join(tmpdir(),'desk-dish-position-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const bucket=localBucket(dir),imported=kit();
+  imported.sources.kitchen.cards=rows;imported.sources.moscow.cards=[drink];
+  await connectDrive(bucket,owner,imported);
+  const saved=await driveCatalog(localBucket(dir),owner,'moscow');
+  assert.deepEqual(saved.sources.flatMap(s=>s.cards.map(c=>recipeSourceUrl(s,c))),[
+    links.moscow+'#heading=h.sample1',links.kitchen+'&range=A2',links.kitchen+'&range=A5']);
+  imported.sources.kitchen.cards[0].anchor='https://example.invalid';
+  await assert.rejects(connectDrive(bucket,owner,imported),{status:400});
 });
 test('manual refresh uses a signed read-only assertion, coalesces presses, restricts the sheet and retains the last copy on errors',async t=>{
   const dir=await mkdtemp(path.join(tmpdir(),'desk-drive-test-'));t.after(()=>rm(dir,{recursive:true,force:true}));

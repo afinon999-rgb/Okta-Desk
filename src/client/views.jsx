@@ -5,9 +5,10 @@ import {workplaceDescription} from '../internal-workplaces.js';
 import { MessageSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
 import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay,recipeSections } from '../shared.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,canParticipate,isLeader,roleName} from '../roles.js';
+import {canDo,canParticipate,isLeader,roleName,scheduleRecipeArea} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {HomeNotes,HomeTasks} from './home-personal.jsx';
+import {TaskComments} from './task-comments.jsx';
 import {NewsPanel} from './news.jsx';
 import {OverviewMaterials} from './overview-materials.jsx';
 import { Area,Avatar,Empty,Filters,IconButton,SectionTitle,MetaTime,taskTarget,kindIcon,Select } from './ui.jsx';
@@ -53,10 +54,14 @@ export function Overview({data,day,onToggle,openTask,pending}) {
   </div>;
 }
 
-export function RecipeDirectory({query='',area='*'}){
-  const sections=useRecipeSearch(query,area);
+export function RecipeDirectory({viewer,query='',area='*'}){
+  const sections=useRecipeSearch(viewer,query,area);
+  const permitted=scheduleRecipeArea(viewer);
   const icons={kitchen:Utensils,moscow:Building2,kmv:Mountain};
-  const entries=Object.entries(recipeSections).filter(([id])=>area==='*'||area===(id==='kitchen'?'kitchen':'bar'));
+  const entries=Object.entries(recipeSections).filter(([id])=>{
+    const department=id==='kitchen'?'kitchen':'bar';
+    return (!permitted||permitted===department)&&(area==='*'||area===department);
+  });
   if(!entries.length)return null;
   return <nav className="recipe-regions" aria-label="Каталог техкарт">
     <h2>Техкарты</h2>
@@ -88,7 +93,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const section=staffDocuments[documentKind];
   useEffect(()=>{if(initialKind)documentsRef.current?.scrollIntoView?.({block:'nearest'});},[initialKind]);
   const change = values=>setFilters(current=>({...current,...values}));
-  const showRegions=data.viewer.active_format==='brew';
+  const showRegions=data.viewer.active_format==='brew'&&scheduleRecipeArea(data.viewer)!=='none';
   const searching=Boolean(query.trim()), filtered=searching||area!=='*';
   const found=data.materials.filter(card=>{
     if(card.sample)return false;
@@ -99,7 +104,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const documents=found.filter(card=>card.kind===documentKind);
   const others=found.filter(card=>!Object.hasOwn(staffDocuments,card.kind));
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
-  return <>{showRegions&&<RecipeDirectory query={query} area={area}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти техкарту или инструкцию"/>
+  return <>{showRegions&&<RecipeDirectory viewer={data.viewer} query={query} area={area}/>}<div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder={showRegions?'Найти техкарту или инструкцию':'Найти материал'}/>
     <Select aria-label="Раздел материалов" value={area} onChange={e=>change({area:e.target.value})}><option value="*">Все разделы</option>
       {Object.entries(areas).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></div>
     <section className="staff-documents" ref={documentsRef} aria-labelledby="staff-documents-title">
@@ -177,6 +182,7 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
     {done&&<p className="done-note"><Check size={15}/>Отметка о выполнении · {done.name}, <MetaTime at={done.done_at}/></p>}
     {canParticipate(data.viewer)&&onDay(t,day)&&day<=cafeDay()&&<button className={'button '+(done?'secondary':'primary')} disabled={pending.has(t.id+'@'+day)||!!done&&done.member_id!==data.viewer.id&&!lead} onClick={()=>onToggle(t,!done,day)}><Check size={16}/>{done?'Снять отметку':'Отметить выполненным'}</button>}
     {canParticipate(data.viewer)&&<details className="calendar-details"><summary><CalendarPlus size={17}/>Добавить в календарь телефона</summary><div><p>Сохраните событие и проверьте время оповещения в календаре. Календарь сможет напомнить и при закрытом приложении. Изменённое расписание нужно перенести повторно.</p><div className="button-row"><a className="button secondary" href={'/api/calendar?id='+encodeURIComponent(t.id)+'&day='+calendarDay}>Файл для календаря (.ics)</a><a className="button secondary" href={google.href} target="_blank" rel="noreferrer">Google Календарь</a></div></div></details>}
+    <TaskComments key={t.id} taskId={t.id} canPost={canParticipate(data.viewer)}/>
     {lead&&<div className="detail-admin"><button className="text-button" onClick={()=>edit(t)}><Pencil size={15}/>Редактировать</button><button className="text-button danger" onClick={()=>remove(t)}><Trash2 size={15}/>Удалить</button></div>}</div>;
 }
 export function Team({data,editRole,profile,removeAccount}){

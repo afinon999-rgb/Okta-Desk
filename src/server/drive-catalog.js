@@ -1,5 +1,7 @@
 import {check} from './common.js';
 import {recipeSlots,sourceLocation,kitchenSheets,readerKey,readGoogleCards} from './google-recipes.js';
+import {scheduleRecipeArea} from '../roles.js';
+import {validRecipeAnchor} from '../recipe-source.js';
 import {recipeCardId} from '../shared.js';
 
 const folder='files/6a2af806-cc79-4833-b1ef-99f09fa42b11/';
@@ -39,11 +41,15 @@ async function saveCatalog(bucket,value){
   state.catalog=value;state.until=Date.now()+60000;
 }
 function requireStaff(viewer){
-  check(viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&viewer.role!=='assistant','Нет доступа к техкартам.',403);
+  check(viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&viewer.role!=='assistant'&&scheduleRecipeArea(viewer)!=='none','Нет доступа к техкартам.',403);
 }
 function requireOwner(viewer){requireStaff(viewer);check(viewer.is_owner,'Подключение источников доступно владельцу.',403);}
+function canReadSlot(viewer,slot){
+  const area=scheduleRecipeArea(viewer);
+  return !area||area===(slot==='kitchen'?'kitchen':'bar');
+}
 function scopedSlots(zone){check(zone==='moscow'||zone==='kmv','Выберите регион техкарт.');return [zone,'kitchen'];}
-function validCards(input,sheets){
+function validCards(input,slot,sheets){
   check(Array.isArray(input)&&input.length<=2500,'Проверьте список техкарт.');
   const allowed=new Set(sheets?.map(s=>s.id)),seen=new Set();
   return input.map(card=>{
@@ -51,6 +57,10 @@ function validCards(input,sheets){
       typeof card.section==='string'&&card.section.length<=1000&&Array.isArray(card.lines)&&card.lines.length<=3000&&
       card.lines.every(line=>typeof line==='string'&&line.length<=60000),'Проверьте содержимое техкарты.');
     const saved={section:card.section,title:card.title,lines:card.lines};
+    if(card.anchor!==undefined){
+      check(validRecipeAnchor(slot,card.anchor),'Проверьте положение блюда в документе Google.');
+      saved.anchor=card.anchor;
+    }
     if(sheets){
       const key=card.sheetId+'-'+card.row;
       check(allowed.has(card.sheetId)&&Number.isSafeInteger(card.row)&&card.row>0&&!seen.has(key),'Проверьте строки выбранных листов кухни.');
@@ -68,7 +78,8 @@ function validCards(input,sheets){
 export async function driveCatalog(bucket,viewer,zone,section=null){
   requireStaff(viewer);
   if(section!==null)check(recipeSlots.includes(section),'Выберите раздел техкарт.');
-  const slots=section===null?scopedSlots(zone):[section],data=await catalog(bucket);
+  if(section!==null)check(canReadSlot(viewer,section),'Нет доступа к техкартам этого направления.',403);
+  const slots=(section===null?scopedSlots(zone):[section]).filter(slot=>canReadSlot(viewer,slot)),data=await catalog(bucket);
   return {sources:slots.flatMap(slot=>data.sources[slot]?[{slot,...data.sources[slot]}]:[])};
 }
 export async function driveSearch(bucket,viewer,params,separate=false){
@@ -80,6 +91,7 @@ export async function driveSearch(bucket,viewer,params,separate=false){
   for(const zone of separate?recipeSlots:['kmv','moscow']){
     const matches=[];
     for(const slot of separate?[zone]:scopedSlots(zone)){
+      if(!canReadSlot(viewer,slot))continue;
       if(area!=='*'&&area!==(slot==='kitchen'?'kitchen':'bar'))continue;
       (sources[slot]?.cards||[]).forEach((card,i)=>{
         if(!q||[card.title,card.section,...card.lines].some(value=>value.toLocaleLowerCase('ru').includes(q))){
@@ -110,7 +122,7 @@ export async function connectDrive(bucket,viewer,body){
     const value=body.sources[slot],location=sourceLocation(slot,value?.url);
     check(Number.isSafeInteger(value.checkedAt)&&value.checkedAt>0&&value.checkedAt<=Date.now()+60000,'Проверьте дату копии.');
     const sheets=slot==='kitchen'?kitchenSheets(value.sheets,location.gid):undefined;
-    sources[slot]={url:location.url,checkedAt:value.checkedAt,cards:validCards(value.cards,sheets),...(sheets&&{sheets})};
+    sources[slot]={url:location.url,checkedAt:value.checkedAt,cards:validCards(value.cards,slot,sheets),...(sheets&&{sheets})};
   }
   await serialize(bucket,async()=>{
     const old=await catalog(bucket);
@@ -125,6 +137,7 @@ export async function connectDrive(bucket,viewer,body){
 }
 export async function refreshDrive(bucket,viewer,slot,fetcher=fetch){
   requireStaff(viewer);check(recipeSlots.includes(slot),'Выберите источник.');
+  check(canReadSlot(viewer,slot),'Нет доступа к техкартам этого направления.',403);
   const state=store(bucket),initial=(await catalog(bucket)).sources[slot];
   check(initial,'Владелец ещё не подключил этот источник.',409);
   if(state.pending.has(slot))return state.pending.get(slot);
@@ -132,7 +145,7 @@ export async function refreshDrive(bucket,viewer,slot,fetcher=fetch){
     const reader=await readObject(bucket,credentialKey);
     check(reader,'Сохранённые техкарты доступны. Для обновления из Google владельцу нужно подключить аккаунт чтения.',409);
     const fresh=await readGoogleCards(reader,slot,sourceLocation(slot,initial.url),fetcher,initial.sheets);
-    const cards=validCards(fresh.cards,fresh.sheets);
+    const cards=validCards(fresh.cards,slot,fresh.sheets);
     return serialize(bucket,async()=>{
       const current=await catalog(bucket);
       const previous=current.sources[slot];

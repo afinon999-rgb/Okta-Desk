@@ -38,8 +38,8 @@ test('only the owner sets shared topic order for a region; later messages and pi
   assert.equal((await save('owner',chosen)).status,200); // Retry after an interrupted response.
   await ok('staff','message',{body:'Передача смены',topic_id:'kitchen',token:crypto.randomUUID()});
   await ok('manager','topic/pin',{topic_id:'kitchen',enabled:true});
-  assert.deepEqual(topicIds(await state('staff')),chosen);
-  assert.deepEqual(topicIds(await state('staff','domodedovo')),original);
+  assert.deepEqual(topicIds(await state('staff')),chosen.filter(id=>id!=='dept:brew:kitchen'));
+  assert.deepEqual(topicIds(await state('staff','domodedovo')),original.filter(id=>id!=='dept:brew:kitchen'));
   assert.equal((await state()).topic_order_versions.topic,1);
   assert(!Object.hasOwn(await state('manager'),'topic_order_versions'));
   const id=crypto.randomUUID();
@@ -47,7 +47,7 @@ test('only the owner sets shared topic order for a region; later messages and pi
   assert.deepEqual(topicIds(await state('manager')),[...chosen,id]);
   assert.equal((await save('owner',chosen,1)).status,409);
   assert.equal((await save('owner',[...chosen,id],0,'topic','domodedovo')).status,409);
-  assert.deepEqual(topicIds(await state('staff','domodedovo')),original);
+  assert.deepEqual(topicIds(await state('staff','domodedovo')),original.filter(id=>id!=='dept:brew:kitchen'));
 });
 
 test('concurrent edits, private conversations and unrelated ids cannot overwrite a topic list',async t=>{
@@ -75,5 +75,5 @@ test('concurrent edits, private conversations and unrelated ids cannot overwrite
   assert.equal((await save('owner',[...withNew].reverse(),1,'lead')).status,200);
   assert.deepEqual(leadIds(await state('manager')),withNew.reverse());
   assert.deepEqual(leadIds(await state('staff')),[]);
-  assert.deepEqual(topicIds(await state('staff')),applied);
+  assert.deepEqual(topicIds(await state('staff')),applied.filter(id=>id!=='dept:brew:kitchen'));
 });

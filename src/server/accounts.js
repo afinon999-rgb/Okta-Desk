@@ -52,7 +52,7 @@ function reassign(db,id,former,now){
     // structured profile links and notification targets. Other UTF-16 mention offsets stay valid.
     db.prepare(`UPDATE messages SET mentions=(SELECT json_group_array(json(value)) FROM json_each(messages.mentions)
       WHERE json_extract(value,'$.id')<>?) WHERE EXISTS(SELECT 1 FROM json_each(messages.mentions) WHERE json_extract(value,'$.id')=?)`).bind(id,id),
-    move('tasks','person_id'),move('completions','member_id'),
+    move('tasks','person_id'),move('completions','member_id'),move('task_comments','author'),
     db.prepare(`UPDATE schedule_shifts SET version=version+1,write_id=? WHERE EXISTS(SELECT 1 FROM schedule_assignments a
       WHERE a.branch=schedule_shifts.branch AND a.day=schedule_shifts.day AND a.shift=schedule_shifts.shift AND a.area=schedule_shifts.area AND a.member_id=?)`)
       .bind(crypto.randomUUID(),id),

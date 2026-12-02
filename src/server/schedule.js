@@ -1,4 +1,5 @@
 import {canDo,defaultRoles,isLeader,roleProfile} from '../roles.js';
+import {requireScheduleReader} from './schedule-projection.js';
 import {shifts,validDay} from '../shared.js';
 import {isKitchenDuration,scheduleSlots,shiftCapacity,weekDates} from '../schedule-rules.js';
 import {brewMember} from './conversations.js';
@@ -15,8 +16,8 @@ const eligible=`SELECT p.id,p.name,
   WHERE ${brewMember}`;
 const scope='branch=? AND day=? AND shift=? AND area=?';
 const qualified=area=>area==='kitchen'?['kitchen','service','all']:['bar','all'];
-function canEdit(viewer,area){
-  return isLeader(viewer)&&canDo(viewer,'schedule.manage',area);
+function canEdit(viewer){
+  return isLeader(viewer)&&canDo(viewer,'schedule.manage');
 }
 async function validate(db,viewer,branch,day){
   check(viewer.active_format==='brew'&&viewer.role!=='assistant','График доступен сотрудникам Окта-Брю.',403);
@@ -31,23 +32,26 @@ const shiftMembers=`SELECT a.day,a.shift,a.area,p.id,p.name FROM schedule_assign
 const orderByName=' ORDER BY p.name COLLATE NOCASE,p.id';
 
 export async function readSchedule(db,viewer,{branch,day,view,shift,area,model}){
+  const permitted=requireScheduleReader(viewer);
   await validate(db,viewer,branch,day);
   const durationModel=model==='duration';
-  const managed=departments.filter(area=>canEdit(viewer,area));
+  check(!permitted||!area||area===permitted,'Нет доступа к графику этого направления.',403);
+  const visible=permitted?[permitted]:departments;
+  const managed=canEdit(viewer)?visible:[];
   const editable=managed.filter(area=>area!=='kitchen'||durationModel);
   if(view==='week'){
     const dates=weekDates(day);
     const days=new Map(dates.map(date=>[date,{day:date,first:{kitchen:[],bar:[]},second:{kitchen:[],bar:[]},
       ...(durationModel?{full:{kitchen:[]},half:{kitchen:[]}}:{})}]));
     const [assignments,homeStaff]=await db.batch([
-      db.prepare(shiftMembers+' AND a.day BETWEEN ? AND ?'+orderByName).bind(branch,dates[0],dates.at(-1)),
+      db.prepare(shiftMembers+' AND a.day BETWEEN ? AND ? AND (? IS NULL OR a.area=?)'+orderByName).bind(branch,dates[0],dates.at(-1),permitted,permitted),
       db.prepare(eligible+` AND EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=p.id AND (sr.workplace=? OR EXISTS(SELECT 1 FROM json_each(sr.extra_workplaces) x WHERE json_extract(x.value,'$.id')=?)))`
         +orderByName).bind(defaults,branch,branch)
     ]);
     for(const {day:date,shift,area,id,name} of assignments.results)days.get(date)[shift]?.[area]?.push({id,name});
     const staff={kitchen:[],bar:[]};
     for(const person of homeStaff.results){
-      for(const area of departments){
+      for(const area of visible){
         if(qualified(area).includes(person.role_area))staff[area].push({id:person.id,name:person.name});
       }
     }
@@ -56,13 +60,13 @@ export async function readSchedule(db,viewer,{branch,day,view,shift,area,model})
   if(view==='roster'){
     const slots=durationModel?scheduleSlots(area):shifts;
     check(slots.some(item=>item.id===shift)&&departments.includes(area),'Выберите смену и направление.');
-    check(canEdit(viewer,area),'Ваша роль не может изменять это направление.',403);
+    check(canEdit(viewer),'Ваша роль не может изменять это направление.',403);
     const people=await list(db.prepare(shiftMembers+' AND a.day=? AND a.shift=? AND a.area=?'+orderByName).bind(branch,day,shift,area));
     return {members:people.map(({id,name})=>({id,name}))};
   }
   const [cells,assignments,people]=await db.batch([
-    db.prepare('SELECT shift,area,version FROM schedule_shifts WHERE branch=? AND day=?').bind(branch,day),
-    db.prepare(shiftMembers+' AND a.day=?'+orderByName).bind(branch,day),
+    db.prepare('SELECT shift,area,version FROM schedule_shifts WHERE branch=? AND day=? AND (? IS NULL OR area=?)').bind(branch,day,permitted,permitted),
+    db.prepare(shiftMembers+' AND a.day=? AND (? IS NULL OR a.area=?)'+orderByName).bind(branch,day,permitted,permitted),
     ...(managed.length?[db.prepare(`SELECT e.*,a.shift AS busy_shift,a.branch AS busy_branch,a.area AS busy_area
       FROM (${eligible}) e LEFT JOIN schedule_assignments a ON a.member_id=e.id AND a.day=?
       ORDER BY e.name COLLATE NOCASE,e.id`).bind(defaults,day)]:[])
@@ -80,10 +84,10 @@ export async function readSchedule(db,viewer,{branch,day,view,shift,area,model})
     members:assignments.results.filter(a=>a.shift===shift&&a.area===area).map(({id,name})=>({id,name}))
   });
   if(!durationModel)return {branch,day,editable,candidates:[...candidates.values()],
-    shifts:shifts.flatMap(({id})=>departments.map(area=>entry(id,area)))};
-  const current=departments.flatMap(area=>scheduleSlots(area).map(({id})=>entry(id,area)));
-  const legacy=shifts.map(({id})=>({...entry(id,'kitchen'),legacy:true})).filter(e=>e.members.length);
-  const legacyVersions=Object.fromEntries(shifts.map(({id})=>[id,versionOf(id,'kitchen')]));
+    shifts:shifts.flatMap(({id})=>visible.map(area=>entry(id,area)))};
+  const current=visible.flatMap(area=>scheduleSlots(area).map(({id})=>entry(id,area)));
+  const legacy=visible.includes('kitchen')?shifts.map(({id})=>({...entry(id,'kitchen'),legacy:true})).filter(e=>e.members.length):[];
+  const legacyVersions=Object.fromEntries(visible.includes('kitchen')?shifts.map(({id})=>[id,versionOf(id,'kitchen')]):[]);
   return {branch,day,editable,candidates:[...candidates.values()],shifts:[...current,...legacy],legacyVersions};
 }
 function transferVersions(body){
@@ -105,7 +109,7 @@ export async function saveSchedule(db,viewer,body){
   const {branch,day,shift,area,version}=body;
   await validate(db,viewer,branch,day);
   check(departments.includes(area),'Выберите направление.');
-  check(canEdit(viewer,area),'Ваша роль не может изменять это направление.',403);
+  check(canEdit(viewer),'Ваша роль не может изменять это направление.',403);
   const legacy=area==='kitchen'&&shifts.some(s=>s.id===shift);
   if(legacy)check(body.legacyRemove===true,'График кухни изменился. Обновите приложение, чтобы выбрать целую смену или полсмены.',409);
   else check(scheduleSlots(area).some(s=>s.id===shift)&&!body.legacyRemove,'Выберите смену и направление.');

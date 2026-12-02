@@ -1,4 +1,5 @@
 import {ApiError} from './common.js';
+import {collectionFileLimit} from '../collections.js';
 
 const formats={
   jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',avif:'image/avif',heic:'image/heic',heif:'image/heif',
@@ -397,10 +398,10 @@ function plainText(b){
   requireValid(s.trim().length&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f<>$`{}|\\=]/u.test(s));
   requireValid(!/^\s*(?:#!|@echo\b|(?:import|export|function|class|const|var|eval|exec|echo|powershell|cmd|curl)\s)/im.test(s));
 }
-export function validateStoredFile(name,mime,bytes){
+export function validateStoredFile(name,mime,bytes,kind){
   const type=validateFileDeclaration(name,mime);
   const b=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes);
-  requireValid(b.length&&b.length<=(type.startsWith('video/')?80:20)*1024*1024);
+  requireValid(b.length&&b.length<=collectionFileLimit(kind,type));
   switch(type){
     case 'application/pdf':pdf(b);break;
     case 'image/jpeg':jpeg(b);break;

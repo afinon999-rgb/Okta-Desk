@@ -8,7 +8,8 @@ import tarfile
 import tempfile
 
 MIGRATOR = 'deploy/reg-ru/migrate-staff-desk.py'
-MIGRATIONS = runpy.run_path(str(Path(__file__).with_name('migrate-staff-desk.py')))['MIGRATIONS']
+operator = runpy.run_path(str(Path(__file__).with_name('migrate-staff-desk.py')))
+MIGRATIONS = operator['MIGRATIONS']
 
 
 def checksum(path):
@@ -54,7 +55,8 @@ def owner_command(directory, receipt, schema='0032'):
             raise ValueError('Утилита миграции отличается от сверенной ревизии.')
 
         for name, digest in change.files.items():
-            if hashlib.sha256(kit.extractfile(name).read()).hexdigest() != digest:
+            data = operator['migration_payload'](name, kit.extractfile(name).read(), change)
+            if hashlib.sha256(data).hexdigest() != digest:
                 raise ValueError('Файл не соответствует выбранной схеме: '+name)
 
     # Plain ASCII also works with Windows PowerShell 5.1 and its native command encoding.

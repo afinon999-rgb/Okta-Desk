@@ -1,5 +1,6 @@
 """Compare core staff workflows in web and Android layouts using an isolated database."""
 import contextlib
+from datetime import datetime, timezone
 import http.client
 import json
 import os
@@ -18,10 +19,15 @@ ANDROID_AGENT = ("Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 "
 
 
 @contextlib.contextmanager
-def staff_preview(as_owner=True):
+def staff_preview(as_owner=True, clock_file=None):
     with tempfile.TemporaryDirectory(prefix="okta-desk-ui-") as runtime:
         command = ["node", "scripts/preview.mjs", "--host", "127.0.0.1",
                    "--port", "0", "--runtime-dir", runtime]
+        if clock_file is not None:
+            clock = Path(runtime) / "poker-clock.mjs"
+            clock.write_text("import {readFileSync} from 'node:fs';\n"
+                             f"Date.now = () => Number(readFileSync({json.dumps(str(clock_file))}, 'utf8'));\n")
+            command[1:1] = ["--import", str(clock)]
         process = subprocess.Popen(command, cwd=ROOT, env={**os.environ, "DESK_PREVIEW_OWNER": "1" if as_owner else "0"},
                                    stdout=subprocess.PIPE, text=True)
         try:
@@ -156,6 +162,47 @@ def workspace(page, origin, android_code=None):
     return dimensions
 
 
+def verify_poker_midnight(browser, android_code):
+    midnight = int(datetime.fromisoformat("2028-02-29T00:00:00+03:00").timestamp() * 1000)
+    pause = midnight - 900_000
+    with tempfile.TemporaryDirectory() as work:
+        clock = Path(work) / "server-time"
+        clock.write_text(str(pause - 90_000))
+        with staff_preview(clock_file=clock) as origin, browser.new_context(
+                user_agent=ANDROID_AGENT if android_code else None,
+                viewport={"width": 390 if android_code else 1024, "height": 844},
+                is_mobile=bool(android_code), has_touch=bool(android_code), locale="ru-RU") as context:
+            page = context.new_page()
+            page.clock.install(time=datetime.fromtimestamp((pause - 90_000)/1000, tz=timezone.utc))
+            page.goto(origin + (f"/?desk_android={android_code}" if android_code else "/"))
+            page.locator(".board-grid").wait_for()
+            page.evaluate("location.hash = 'poker'")
+            page.get_by_role("region", name="Игровые столы", exact=True).wait_for()
+            if android_code:
+                page.get_by_role("button", name=re.compile("Стол 1")).click()
+                page.get_by_role("region", name="Стол 1", exact=True).wait_for()
+            # The already-open screen must stop even if it cannot complete its next poll.
+            context.set_offline(True)
+            clock.write_text(str(pause))
+            page.clock.fast_forward(90_200)
+            page.get_by_role("heading", name="Дилер отошел в туалет", exact=True).wait_for()
+            assert not page.locator(".pk-room, .pk-tables, .pk-training").count()
+            # Reconnect during the break and check that the server schedules the reopening.
+            context.set_offline(False)
+            with page.expect_response(lambda r: "/api/poker" in r.url) as reply:
+                page.evaluate("window.dispatchEvent(new Event('online'))")
+            assert reply.value.json()["paused"]
+            clock.write_text(str(midnight))
+            page.clock.fast_forward(901_000)
+            page.locator(".pk-room, .pk-tables").wait_for()
+            assert page.evaluate("fetch('/api/poker').then(r => r.json()).then(game => game.wallet)") == 0
+            if page.locator(".pk-wallet-number").is_visible():
+                assert page.locator(".pk-wallet-number").inner_text() == "0"
+            else:
+                assert page.locator(".pk-join").is_disabled()
+            print(f"{'Android' if android_code else 'Web'}: open game pauses at 23:45 and reopens with zero chips at Moscow midnight", flush=True)
+
+
 def main():
     registration = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))["verify"]
     code = json.loads((ROOT / "android/release.json").read_text())["versionCode"]
@@ -183,6 +230,8 @@ def main():
                     assert all(abs(x - y) <= 1 for x, y in zip(web[name], android[name])), (name, web, android)
                 print(f"{width} px {theme}: registration, {len(web)} workspace controls and transitions match")
             assert fingerprints == {json.loads((ROOT / "dist/client/desk-version.json").read_text())["build"]}
+            for platform in (None, code):
+                verify_poker_midnight(browser, platform)
         finally:
             browser.close()
 

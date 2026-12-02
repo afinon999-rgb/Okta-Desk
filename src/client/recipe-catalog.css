@@ -71,6 +71,9 @@
 .drive-cards details[open] summary{background:var(--surface);color:var(--brand)}
 .drive-cards details>div{padding:.2rem 1rem .7rem;line-height:1.55}
 .drive-cards p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.55em 0}
+.recipe-original{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;color:var(--brand)}
+.recipe-photo-help{padding-inline:1rem;color:var(--muted)}
+.recipe-photo-help summary{cursor:pointer;min-height:44px;align-content:center}
 .recipe-drive-search{max-width:40rem}
 .recipe-connection p,.recipe-import{margin:.5rem 1rem .8rem}
 .recipe-import{position:relative;cursor:pointer}

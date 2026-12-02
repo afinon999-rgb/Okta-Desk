@@ -1,5 +1,5 @@
 import {check,list} from './common.js';
-import {accessibleTopic,effectiveRegion} from './conversations.js';
+import {accessibleTopic,effectiveRegion,topicAccess} from './conversations.js';
 import {announcementRoom} from '../broadcast.js';
 import {roomMessageView} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
@@ -21,10 +21,11 @@ export function newsResult(rows,limit){
 export async function newsPage(db,workspace,before,limit=16){
   return newsResult(await list(newsStatement(db,workspace,before,limit)),limit);
 }
-export function pinnedTopicsStatement(db,workspace){
-  return db.prepare("SELECT id,title,description,area,emoji,official,region,pinned FROM topics WHERE kind='topic' AND workspace=? AND pinned=1 ORDER BY created_at DESC,rowid").bind(workspace);
+export function pinnedTopicsStatement(db,v){
+  return db.prepare(`SELECT t.id,t.title,t.description,t.area,t.emoji,t.official,t.region,t.pinned FROM topics t JOIN members p ON p.id=?
+    WHERE t.kind IN ('topic','department') AND t.workspace=? AND t.pinned=1 AND ${topicAccess} ORDER BY t.created_at DESC,t.rowid`).bind(v.id,v.active_format);
 }
-const pinRegion=(topic,region)=>topic.region==='both'?region:'global';
+const pinRegion=(topic,region)=>topic.region==='both'&&!topic.department_access?region:'global';
 export function threadPinStatement(db,topic,region){
   const view=roomMessageView(topic);
   return db.prepare(`SELECT m.seq,m.body,(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq) AS file_name,m.material_id,c.title AS material_title FROM chat_pins pin JOIN messages m ON m.seq=pin.message_seq AND m.topic_id=?${view.filter}
@@ -36,7 +37,7 @@ export async function setChatMark(db,v,action,b){
   check(typeof b.enabled==='boolean','Выберите действие.');
   if(action==='topic/pin'){
     check(topic.kind==='topic'&&canDo(v,'topics.pin'),'Нет права закреплять общие темы.',403);
-    await db.prepare("UPDATE topics SET pinned=? WHERE id=? AND workspace=? AND kind='topic'").bind(Number(b.enabled),topic.id,v.active_format).run();
+    await db.prepare("UPDATE topics SET pinned=? WHERE id=? AND workspace=? AND kind IN ('topic','department')").bind(Number(b.enabled),topic.id,v.active_format).run();
     return {};
   }
   check(topic.kind==='direct'?canParticipate(v):canDo(v,'messages.pin'),'Нет права закреплять сообщения.',403);
