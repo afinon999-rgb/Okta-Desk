@@ -1,5 +1,5 @@
 import {DateInput} from './date-input.jsx';
-import React,{useEffect,useMemo,useRef,useState} from 'react';
+import React,{memo,useEffect,useMemo,useRef,useState} from 'react';
 import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,MapPin,RefreshCw} from 'lucide-react';
 import {areas,dayDelta,titleDay} from '../shared.js';
 import {canDo,scheduleRecipeArea} from '../roles.js';
@@ -50,7 +50,7 @@ function WeekHeader({dates,activeDay,today}){
 }
 
 const importedAt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-function PublishedTable({rows,week,today,area,branch,label,publication}){
+const PublishedTable=memo(function PublishedTable({rows,week,today,area,branch,label,publication}){
   const people=useMemo(()=>publishedPeople(rows,branch,area,week.dates),[rows,branch,area,week.dates]);
   const unpaidDays=useMemo(()=>new Set(area==='kitchen'?week.dates.filter(day=>
     people.some(([,cells])=>isUnpaidKitchenShift(cells.get(day)))):[]),[area,people,week.dates]);
@@ -79,7 +79,7 @@ function PublishedTable({rows,week,today,area,branch,label,publication}){
       </table>
     </div>
   </section>;
-}
+});
 
 const reviewLabels={missing_color:'Не указан цвет точки',unmapped_color:'Неизвестный цвет точки',mixed_color:'Несколько цветов в отметке',
   conflicting_location:'Цвет и обозначение точки расходятся',unrecognized_mark:'Неизвестное обозначение смены',
@@ -99,32 +99,55 @@ function ScheduleReview({issues,rows,week,manage,person}){
     </li>)}</ul>:<p>За выбранный период спорных отметок нет.</p>}</aside>;
 }
 
+function scheduleRequest(path,data,timeoutMs=12000){
+  const controller=new AbortController();
+  let timedOut=false;
+  const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
+  const result=api(path,data,controller.signal).catch(error=>{
+    if(timedOut)throw new Error('Сервер долго отвечает. Попробуйте ещё раз.');
+    throw error;
+  }).finally(()=>clearTimeout(timer));
+  return {result,abort:()=>controller.abort()};
+}
+
 function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerName,permitted}){
-  const [period,setPeriod]=useState('around'),[person,setPerson]=useState('');
+  const [period,setPeriod]=useState('around'),[filter,setFilter]=useState(null);
+  const place=scheduleRoute(area,branch),person=filter?.place===place?filter.name:'';
+  const known=departmentBranches[area];
+  const connected=branch==='all'||branch==='pyatigorsk'||known.includes(branch);
   const path='schedule/published?'+new URLSearchParams({sheet:area,day,...(period==='around'?{period}:{weeks:period})});
   const [response,setResponse]=useState(null),[error,setError]=useState(null);
   const [generation,setGeneration]=useState(0),[sync,setSync]=useState('');
   const pending=useRef(false);
   useEffect(()=>{
+    if(!connected)return;
     let current=true;
-    api(path).then(data=>{if(current){setResponse({path,data});setError(null);}})
-      .catch(e=>{if(current){if([401,403,409].includes(e.status))setResponse(null);setError({path,message:e.message});}});
-    return ()=>{current=false;};
-  },[path,generation]);
+    const request=scheduleRequest(path);
+    setError(null);
+    request.result.then(data=>{if(current)setResponse({path,data});})
+      .catch(e=>{
+        if(!current)return;
+        const denied=[401,403,409].includes(e.status);
+        if(denied)setResponse(null);
+        setError({path,message:e.message,retry:!denied});
+      });
+    return ()=>{current=false;request.abort();};
+  },[path,generation,connected]);
 
   useEffect(()=>{
     if(sync!=='checking')return;
-    let active=true,timer;
+    let active=true,timer,request;
     async function checkSaved(){
       try{
-        const result=await api('schedule/check');
+        request=scheduleRequest('schedule/check');
+        const result=await request.result;
         if(!active)return;
         if(result.status==='checking'){timer=setTimeout(checkSaved,2000);return;}
         setSync(result.status);setGeneration(n=>n+1);
       }catch(e){if(active){if([401,403,409].includes(e.status))setResponse(null);setSync('unavailable');}}
     }
     timer=setTimeout(checkSaved,2000);
-    return ()=>{active=false;clearTimeout(timer);};
+    return ()=>{active=false;clearTimeout(timer);request?.abort();};
   },[sync]);
 
   async function refresh(){
@@ -132,7 +155,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
     pending.current=true;
     setSync('loading');
     try{
-      const checked=await api('schedule/check',{manual:true});
+      const checked=await scheduleRequest('schedule/check',{manual:true},120000).result;
       setSync(checked.status);
       setGeneration(n=>n+1);
     }catch(e){
@@ -143,18 +166,16 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
 
   const result=response?.path===path?response.data:null;
   const {week,rows=[],publication}=result||{};
-  const known=departmentBranches[area];
   const review=(result?.review||[]).filter(issue=>area!=='bar'||branch==='all'||
     (branch==='essentuki'?issue.sheet==='Бар Ессы':issue.sheet==='Бар'));
   const matching=rows.filter(row=>branch==='all'||row.branch===branch||
     branch==='pyatigorsk'&&['kirova','oktyabrya'].includes(row.branch));
   const names=[...new Set([...matching.map(row=>row.name),...review.map(issue=>issue.name).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'ru'));
-  const filtered=person?rows.filter(row=>row.name===person):rows;
+  const filtered=useMemo(()=>person?rows.filter(row=>row.name===person):rows,[person,rows]);
   const withRows=new Set(filtered.map(row=>row.branch));
   const points=['all',...known.filter(id=>id!=='kitchen_unassigned'||withRows.has(id)||id===branch),
     ...locations.map(place=>place.id).filter(id=>!known.includes(id))];
   if(branch==='pyatigorsk')points.splice(1,0,branch);
-  const connected=branch==='all'||branch==='pyatigorsk'||known.includes(branch);
   const visible=known.filter(id=>withRows.has(id)&&(branch==='all'||id===branch||
     (branch==='pyatigorsk'&&(id==='kirova'||id==='oktyabrya'))));
   function chooseArea(next){
@@ -178,7 +199,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
     </div>
     {connected?<><div className="schedule-view-filters">
       <label>Период<Select value={period} onChange={event=>setPeriod(event.target.value)}><option value="around">2 недели до и после</option><option value="1">Одна неделя</option><option value="2">Две недели</option></Select></label>
-      <label>Сотрудник<Select value={person} onChange={event=>setPerson(event.target.value)}><option value="">Все сотрудники</option>
+      <label>Сотрудник<Select value={person} onChange={event=>setFilter({place,name:event.target.value})}><option value="">Все сотрудники</option>
         {(person&&!names.includes(person)?[person,...names]:names).map(name=><option key={name} value={name}>{name===viewerName?'Мои смены · '+name:name}</option>)}</Select></label>
     </div>{week&&<WeekPicker {...week} period={period} today={today} choose={date=>gotoSchedule(scheduleRoute(area,branch),date)}/>}
       <div className="schedule-source-row">
@@ -193,7 +214,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
       {sync==='ready'&&<p className="schedule-message" role="status">График актуален.</p>}
       {sync==='checking'&&<p className="schedule-message" role="status">График обновляется. Смены появятся здесь после загрузки.</p>}
       {sync==='unavailable'&&<p className="schedule-message" role="status">Связь с источником временно недоступна.{publication?' Показан последний сохранённый график.':''}</p>}
-      {scopedError&&<FormError message={scopedError}/>}
+      {scopedError&&<><FormError message={scopedError}/>{error.retry&&<button type="button" className="button secondary" onClick={()=>setGeneration(n=>n+1)}>Повторить загрузку</button>}</>}
       {!result&&!scopedError&&<p className="schedule-message" role="status">Загружаем график…</p>}
       {result&&<div className="schedule-columns"><div className="schedule-tables">
         {visible.filter(id=>id!=='kitchen_unassigned').map(id=><PublishedTable key={id} rows={filtered} week={week} today={today} area={area}

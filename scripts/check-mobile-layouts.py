@@ -57,6 +57,18 @@ def check_roster_period(browser, origin):
               return Math.abs(selected.left+selected.right-left-right)<8 &&
                 box.scrollLeft>0 && box.scrollLeft+box.clientWidth<box.scrollWidth;
             }""", arg=area + " · Кирова")
+        employee = page.get_by_role("combobox", name="Сотрудник")
+        employee.click()
+        page.get_by_role("option", name="Тестовая Смена").click()
+        kitchen = page.get_by_role("group", name="Направление графика").get_by_role("button", name="Кухня")
+        page.route("**/api/schedule/published?*", lambda route: route.fulfill(status=503, json={"error": "Нет связи с графиком"}), times=1)
+        kitchen.click()
+        retry = page.get_by_role("button", name="Повторить загрузку")
+        retry.wait_for()
+        assert "Все сотрудники" in employee.get_attribute("aria-label")
+        retry.click()
+        page.get_by_role("region", name="Кухня · Кирова", exact=True).locator("thead time").nth(28).wait_for(state="attached")
+        assert not retry.is_visible()
         assert not refreshes, refreshes
 
 
