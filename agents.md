@@ -197,6 +197,7 @@
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Подтвердить выпуск фото списаний и сроков хранения на REG.RU</code> [270b118e](https://github.com/afinon999-rgb/Okta-Desk/commit/270b118ea11a91700f144a904acd29f1295f80dd)
 - 04.12.2026 · <code>Создавать и открывать виртуальное устройство в одном каталоге SDK</code> [e0972b4a](https://github.com/afinon999-rgb/Okta-Desk/commit/e0972b4a7e35c82cd1e10fc55d81a0a820827656)
 - 04.12.2026 · <code>Указать установленный Android SDK для повторной проверки готового архива</code> [b76e7cf3](https://github.com/afinon999-rgb/Okta-Desk/commit/b76e7cf311591ff2e8ce488a0e19a5fd8127716b)
 - 04.12.2026 · <code>Синхронно переключать фон и значок нижней вкладки</code> [33a70310](https://github.com/afinon999-rgb/Okta-Desk/commit/33a70310dabd8026a2287028618705fa55215650)
@@ -204,7 +205,6 @@
 - 03.12.2026 · <code>Подтвердить выпуск рабочих прав API и обновлений Android на REG.RU</code> [0e8fb92f](https://github.com/afinon999-rgb/Okta-Desk/commit/0e8fb92f2e5539e0b3f5f009019454cc2d9653f2)
 - 03.12.2026 · <code>Добавить явные права рабочих API-ботов и проверку версии Android</code> [5d91abf9](https://github.com/afinon999-rgb/Okta-Desk/commit/5d91abf9ad2c14ffdd0b891d976633d20e2ce2c1)
 - 03.12.2026 · <code>Подтвердить установку web-v66 на REG.RU и проверку мобильного графика</code> [a0ea0772](https://github.com/afinon999-rgb/Okta-Desk/commit/a0ea07722c2fec1f52f58b9bb79893d184c3b008)
-- 03.12.2026 · <code>Учесть регистр заголовка в Safari и ограничение скачивания библиотек Android</code> [0c4ed6c4](https://github.com/afinon999-rgb/Okta-Desk/commit/0c4ed6c402841ad86760e8beb411a78e3bb99b16)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

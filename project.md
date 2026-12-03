@@ -339,6 +339,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;49 from afinon999-rgb/docs/confirm-web-v68</code> [9c559d64](https://github.com/afinon999-rgb/Okta-Desk/commit/9c559d64820b617e01768fa0f1e5aa2ca9d4fff1)
+- 04.12.2026 · <code>Подтвердить выпуск фото списаний и сроков хранения на REG.RU</code> [270b118e](https://github.com/afinon999-rgb/Okta-Desk/commit/270b118ea11a91700f144a904acd29f1295f80dd)
 - 04.12.2026 · <code>Merge pull request &#35;48 from afinon999-rgb/qa/android-sdk-path</code> [1537e020](https://github.com/afinon999-rgb/Okta-Desk/commit/1537e020ec389beda15dfa6af49a990e974b07cb)
 - 04.12.2026 · <code>Создавать и открывать виртуальное устройство в одном каталоге SDK</code> [e0972b4a](https://github.com/afinon999-rgb/Okta-Desk/commit/e0972b4a7e35c82cd1e10fc55d81a0a820827656)
 - 04.12.2026 · <code>Указать установленный Android SDK для повторной проверки готового архива</code> [b76e7cf3](https://github.com/afinon999-rgb/Okta-Desk/commit/b76e7cf311591ff2e8ce488a0e19a5fd8127716b)
@@ -357,8 +359,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;39 from afinon999-rgb/fix/section-swipes-roster-period</code> [eb7c6f74](https://github.com/afinon999-rgb/Okta-Desk/commit/eb7c6f74e615756d1c59bdd46b84f56adba041b4)
 - 03.12.2026 · <code>Вернуть свайпы по содержимому и открыть смены за две недели в обе стороны</code> [e1ede2f4](https://github.com/afinon999-rgb/Okta-Desk/commit/e1ede2f4e26a4d302e3c229e7090cffaf000c20d)
 - 03.12.2026 · <code>Merge pull request &#35;37 from afinon999-rgb/docs/confirm-web-v65</code> [36606a1f](https://github.com/afinon999-rgb/Okta-Desk/commit/36606a1f06e78a6f02081954ef25e6789f2e016e)
-- 03.12.2026 · <code>Подтвердить web-v65 на REG.RU и результаты мобильной проверки</code> [ff142dc3](https://github.com/afinon999-rgb/Okta-Desk/commit/ff142dc3cd5ee6416252d91f0ad9dd79557eabad)
-- 03.12.2026 · <code>Merge pull request &#35;36 from afinon999-rgb/fix/safari-chat-edge-return</code> [26968cb6](https://github.com/afinon999-rgb/Okta-Desk/commit/26968cb6cb10c8ba2d8aed2e7f35becb3049624b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
