@@ -130,6 +130,19 @@ final class KeyboardTests: XCTestCase {
                       safari.debugDescription)
     }
 
+    func testStaffDiaryShowsIconsAndOpensExpenses() throws {
+        continueAfterFailure = false
+        openFixture("--diary")
+        XCTAssertTrue(webLabel("label == %@", "QA diary icons 3/3").waitForExistence(timeout: 45), safari.debugDescription)
+        let tabs = webLabel("label BEGINSWITH %@", "Разделы дневника")
+        for label in ["Задачи смены", "Мои записи", "Мои расходы"] {
+            let tab = tabs.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+            XCTAssertTrue(tab.isHittable, label)
+            if label == "Мои расходы" { tab.tap() }
+        }
+        XCTAssertTrue(web.buttons["Добавить расход"].waitForExistence(timeout: 20), safari.debugDescription)
+    }
+
     func testRegistrationWithSystemKeyboard() throws {
         continueAfterFailure = false
         openFixture()

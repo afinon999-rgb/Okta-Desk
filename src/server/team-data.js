@@ -1,5 +1,5 @@
 import {homeNotes,homeTasks} from './overview-personal.js';
-import {expenseAccessStatement} from './expenses.js';
+import {canUseExpenses} from './expenses.js';
 import {profileWorkplaces} from '../internal-workplaces.js';
 import {orderedTopics,saveTopicOrder,topicOrdersStatement} from './topic-order.js';
 import {locationRows,saveWorkplace} from './workspaces.js';
@@ -96,8 +96,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   if(fmt!=='brew'||!viewer.staff_access){
     const summary=viewer.is_owner&&viewer.staff_access?await applicationSummaryStatement(db,viewer.id).first():null;
     const notes=overview&&homeNotes(db,viewer);
-    const expense_access=Boolean(viewer.staff_access && viewer.role!=='assistant' && (viewer.is_owner || await expenseAccessStatement(db,viewer).first('allowed')));
-    return {viewer:{...viewer,expense_access},day,region,...(notes?{home_notes:await list(notes)}:{}),topics:[],materials:[],tasks:[],members:[],completions:[],...(alarmDay?{alarm_completions:[]}:{}),...summary};
+    return {viewer:{...viewer,expense_access:canUseExpenses(viewer)},day,region,...(notes?{home_notes:await list(notes)}:{}),topics:[],materials:[],tasks:[],members:[],completions:[],...(alarmDay?{alarm_completions:[]}:{}),...summary};
   }
   if(branch!==null)check(typeof branch==='string'&&branch.length>0&&branch.length<=80,'Сначала выберите точку.');
   const taskScope=scoped?'(branch=? OR id=?)':'(? IS NULL OR branch=?)';
@@ -135,7 +134,6 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
       JOIN tasks t ON t.id=c.task_id WHERE c.day ${alarmDay?'IN (?,?)':'=?'} AND t.workspace=? AND `+
       (scoped?'(t.branch=? OR t.id=?)':'(? IS NULL OR t.branch=?)')).bind(day,...(alarmDay?[alarmDay]:[]),fmt,...taskArgs);
   }
-  if(!viewer.is_owner && viewer.role!=='assistant')queries.expense_access=expenseAccessStatement(db,viewer);
   if(overview){
     queries.home_tasks=homeTasks(db,viewer,day);
     const notes=homeNotes(db,viewer);
@@ -163,7 +161,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const rooms=leadership.concat(rows.rooms.filter(room=>room.kind==='direct'));
   const sheet=scheduleRecipeArea(viewer)?undefined:scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
-  return {viewer:{...viewer,expense_access:Boolean(viewer.is_owner||rows.expense_access?.[0].allowed),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
+  return {viewer:{...viewer,expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
     ...(viewer.is_owner?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{}),...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),

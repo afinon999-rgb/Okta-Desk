@@ -402,9 +402,9 @@
 }
 
 @media(max-width:460px){
-  .material-tabs {display:grid;grid-template-columns:1.2fr 1fr 1fr}
-  .material-tabs button {min-width:0;min-height:44px;padding:5px 3px;line-height:1.2}
-  .material-tabs button svg {display:none}
+  .material-tabs:not(.desk-task-tabs) {display:grid;grid-template-columns:1.2fr 1fr 1fr}
+  .material-tabs:not(.desk-task-tabs) button {min-width:0;min-height:44px;padding:5px 3px;line-height:1.2}
+  .material-tabs:not(.desk-task-tabs) button svg {display:none}
 }
 
 .inline-photo-thumb {display:block;width:100%;padding:0;border:0;background:transparent}
@@ -645,6 +645,7 @@
 
 .desk-task-tabs{width:fit-content;max-width:100%}
 .desk-task-tabs button{min-width:0;white-space:normal;line-height:1.2}
+.desk-task-tabs button svg{flex:none}
 .writeoff-fields,.writeoff-journal{display:grid;gap:1rem}
 .writeoff-fields{border:0;padding:0;min-width:0;margin:0}
 .writeoff-measure{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.65rem}

@@ -9,6 +9,27 @@ window.addEventListener('hashchange', reportRoute);
 window.addEventListener('popstate', reportRoute);
 reportRoute();
 
+// Report painted icon geometry from the real Safari page. Decorative SVGs are hidden from VoiceOver.
+if (new URLSearchParams(location.search).get('qa') === 'diary') {
+  const status = document.createElement('p');
+  status.style.cssText = 'position:fixed;bottom:0;left:0;pointer-events:none;margin:0';
+  document.body.append(status);
+  function reportDiary() {
+    const buttons = [...document.querySelectorAll('nav[aria-label="Разделы дневника"] button')];
+    const visible = buttons.filter(button => {
+      const svg = button.querySelector('svg');
+      if (!svg || getComputedStyle(svg).visibility !== 'visible') return false;
+      const icon = svg.getBoundingClientRect(), box = button.getBoundingClientRect();
+      return icon.width >= 16 && icon.height >= 16 && icon.left >= box.left && icon.right <= box.right
+        && icon.top >= box.top && icon.bottom <= box.bottom;
+    });
+    status.textContent = 'QA diary icons ' + visible.length + '/' + buttons.length;
+  }
+  new MutationObserver(reportDiary).observe(document.getElementById('root'),{childList:true,subtree:true});
+  window.addEventListener('resize', reportDiary);
+  reportDiary();
+}
+
 // Only the ordinary-entry test has to prove that a native tap reached this document.
 if (new URLSearchParams(location.search).get('qa') === 'normal-chat') {
   const input = document.createElement('p');

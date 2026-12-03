@@ -3,21 +3,18 @@ import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCa
 import {check,list,pick,str} from './common.js';
 import {uuid} from './media.js';
 
-const approved = "m.home_format IS NOT NULL AND m.role<>'assistant' AND (m.role<>'member' OR m.role_confirmed=1) AND r.approval_status='approved'";
+const approved = "m.home_format IS NOT NULL AND m.role NOT IN ('assistant','removed') AND (m.role<>'member' OR m.role_confirmed=1) AND r.approval_status='approved'";
 const approvedPeople = ' FROM members m JOIN staff_registration r ON r.member_id=m.id ';
-const allowedOwner = "EXISTS(SELECT 1 FROM settings WHERE id='owner/'||s.owner_id)";
 const activeMember = 'EXISTS(SELECT 1'+approvedPeople+' WHERE m.id=? AND '+approved+')';
-const currentOwner = "EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?)";
 const memberStatuses = "('pending','accepted')";
 const limit = 50;
 
-export function expenseAccessStatement(db,viewer) {
-  return db.prepare(`SELECT EXISTS(SELECT 1 FROM expense_memberships s WHERE s.member_id=?
-    AND s.status IN ${memberStatuses} AND ${allowedOwner}) AS allowed`).bind(viewer.id);
+export function canUseExpenses(viewer) {
+  return Boolean(viewer.staff_access && viewer.role !== 'assistant' && viewer.role !== 'removed');
 }
 
 function checkStaff(v) {
-  check(v.staff_access && v.role !== 'assistant','Расходы доступны одобренным участникам.',403);
+  check(canUseExpenses(v),'Расходы доступны одобренным участникам.',403);
 }
 
 function walletId(scope,owner) { return scope + ':' + owner; }
@@ -26,24 +23,24 @@ function walletAccess(v,id) {
   const match = /^(personal|shared):(.{1,240})$/u.exec(typeof id === 'string' ? id : '');
   check(match,'Счёт не найден.',404);
   const [,scope,owner] = match;
-  const manager = Boolean(v.is_owner && v.id === owner);
-  const predicate = `${activeMember} AND ${currentOwner} AND
-    (?=1 OR (?='shared' AND EXISTS(SELECT 1 FROM expense_memberships
-     WHERE owner_id=? AND member_id=? AND status='accepted')))`;
-  return {scope,owner,manager,predicate,args:[v.id,owner,Number(manager),scope,owner,v.id]};
+  if (owner === v.id) return {scope,owner,manager:true,predicate:activeMember,args:[v.id]};
+  check(scope === 'shared','Счёт не найден.',404);
+  const predicate = `${activeMember} AND ${activeMember} AND EXISTS(
+    SELECT 1 FROM expense_memberships WHERE owner_id=? AND member_id=? AND status='accepted')`;
+  return {scope,owner,manager:false,predicate,args:[v.id,owner,owner,v.id]};
 }
 
 export async function expenseIndex(db,v) {
   checkStaff(v);
-  const records = await list(db.prepare(`SELECT s.id,s.owner_id,m.name owner_name,s.status FROM expense_memberships s
-    JOIN members m ON m.id=s.owner_id WHERE s.member_id=? AND s.status IN ${memberStatuses} AND ${allowedOwner}
+  const records = await list(db.prepare(`SELECT s.id,s.owner_id,m.name owner_name,s.status ${approvedPeople}
+    JOIN expense_memberships s ON s.owner_id=m.id WHERE s.member_id=? AND s.status IN ${memberStatuses} AND ${approved}
     ORDER BY m.name,s.owner_id`).bind(v.id));
-  const wallets = v.is_owner ? ['personal','shared'].map(scope=>({
+  const wallets = ['personal','shared'].map(scope=>({
     id:walletId(scope,v.id),scope,owner_id:v.id,owner_name:v.name,can_manage:true
-  })) : [];
+  }));
   const invitations = [];
   for (const row of records) {
-    if (row.status === 'pending') invitations.push({id:row.id,owner_name:row.owner_name});
+    if (row.status === 'pending') invitations.push({id:row.id,owner_name:row.owner_name,wallet_id:walletId('shared',row.owner_id)});
     else wallets.push({id:walletId('shared',row.owner_id),scope:'shared',owner_id:row.owner_id,owner_name:row.owner_name,can_manage:false});
   }
   return {wallets,invitations};
@@ -51,7 +48,6 @@ export async function expenseIndex(db,v) {
 
 export async function expensePeople(db,v,query) {
   checkStaff(v);
-  check(v.is_owner,'Приглашения отправляет владелец счёта.',403);
   const name = str(query,80);
   check(name.length >= 2,'Введите хотя бы две буквы.');
   const lower = name.toLowerCase();
@@ -144,13 +140,12 @@ async function addExpense(db,v,b) {
 }
 
 async function invite(db,v,b) {
-  check(v.is_owner,'Приглашения отправляет владелец счёта.',403);
   const member = str(b.member_id,240), id = uuid(b.id);
   check(member!==v.id,'Вы уже владелец этого счёта.');
   const [eligible,,saved] = await db.batch([
     db.prepare('SELECT ('+activeMember+') ok').bind(member),
     db.prepare(`INSERT OR IGNORE INTO expense_memberships(id,owner_id,member_id,status)
-      SELECT ?,?,?,'pending' WHERE ${currentOwner} AND ${activeMember} AND ${activeMember}`).bind(id,v.id,member,v.id,v.id,member),
+      SELECT ?,?,?,'pending' WHERE ${activeMember} AND ${activeMember}`).bind(id,v.id,member,v.id,member),
     db.prepare('SELECT status FROM expense_memberships WHERE owner_id=? AND member_id=? AND id=?').bind(v.id,member,id)
   ]);
   check(eligible.results[0].ok,'Сотрудник недоступен.',404);
@@ -159,14 +154,13 @@ async function invite(db,v,b) {
 
 async function decide(db,v,b) {
   const id = uuid(b.id), revoke = b.action==='revoke';
-  if (revoke) check(v.is_owner,'Отозвать приглашение может владелец счёта.',403);
   const status = {accept:'accepted',decline:'declined',revoke:'revoked'}[b.action];
-  const filter = revoke ? 'owner_id=? AND '+currentOwner : 'member_id=? AND EXISTS(SELECT 1 FROM settings WHERE id=\'owner/\'||expense_memberships.owner_id)';
-  const args = revoke ? [v.id,v.id] : [v.id];
+  const filter = revoke ? 'owner_id=?' :
+    'member_id=? AND EXISTS(SELECT 1'+approvedPeople+' WHERE m.id=expense_memberships.owner_id AND '+approved+')';
   const [,saved] = await db.batch([
     db.prepare(`UPDATE expense_memberships SET status=? WHERE id=? AND ${filter} AND ${activeMember}
-      AND status IN ${revoke?memberStatuses:"('pending')"}`).bind(status,id,...args,v.id),
-    db.prepare('SELECT status FROM expense_memberships WHERE id=? AND '+filter).bind(id,...args)
+      AND status IN ${revoke?memberStatuses:"('pending')"}`).bind(status,id,v.id,v.id),
+    db.prepare('SELECT status FROM expense_memberships WHERE id=? AND '+filter).bind(id,v.id)
   ]);
   check(saved.results.length,'Приглашение не найдено.',404);
   check(saved.results[0].status===status,'Приглашение уже изменено. Обновите список.',409);
