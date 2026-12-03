@@ -31,13 +31,18 @@ test('Apple stages a different document after load, keeps other query values and
   assert.deepEqual(win.history.state,{boardRoute:thread,boardFrom:folder,chatNotice:true});
 });
 
-test('a chat edge swipe ignores taps, ordinary scroll, pinch, orientation changes and a cancelled gesture',t=>{
-  const {win,countBack}=apple(t,thread);
-  watchAppleChatSwipe(thread);
+function touchInput(win){
   const touch=(x,y,id=1)=>({clientX:x,clientY:y,identifier:id});
   const send=(type,touches,changed=touches,cancelable=true)=>{
     const e=Object.assign(new Event(type,{cancelable}),{touches,changedTouches:changed});win.dispatchEvent(e);return e.defaultPrevented;
   };
+  return {touch,send};
+}
+
+test('a chat edge swipe ignores taps, ordinary scroll, pinch, orientation changes and a cancelled gesture',t=>{
+  const {win,countBack}=apple(t,thread);
+  watchAppleChatSwipe(thread);
+  const {touch,send}=touchInput(win);
   const start=()=>send('touchstart',[touch(2,150)]);
   start();send('touchend',[],[touch(2,150)]);
   start();assert.equal(send('touchmove',[touch(6,240)]),false);send('touchend',[],[touch(200,240)]);
@@ -48,4 +53,49 @@ test('a chat edge swipe ignores taps, ordinary scroll, pinch, orientation change
   assert.equal(countBack(),0);
   start();assert.equal(send('touchmove',[touch(65,152)]),true);send('touchend',[],[touch(172,153)]);assert.equal(countBack(),1);
   start();send('touchmove',[touch(65,152)]);send('touchend',[],[touch(172,153)]);assert.equal(countBack(),1);
+});
+
+for(const sparse of ['without intermediate moves','with an uncancelable move']){
+  test('a completed iPhone edge swipe returns once '+sparse,t=>{
+    t.mock.timers.enable({apis:['setTimeout']});
+    const {win,countBack}=apple(t,thread),{touch,send}=touchInput(win);
+    watchAppleChatSwipe(thread);
+    send('touchstart',[touch(1,375)]);
+    if(sparse==='with an uncancelable move')assert.equal(send('touchmove',[touch(7,375)],undefined,false),false);
+    send('touchend',[],[touch(302,375)],false);
+    assert.equal(countBack(),0);
+    t.mock.timers.runAll();assert.equal(countBack(),1);
+    win.dispatchEvent(new Event('popstate'));t.mock.timers.runAll();assert.equal(countBack(),1);
+  });
+}
+
+test('native navigation, a new touch and a changed thread cancel a pending Apple fallback',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {win,countBack}=apple(t,thread),{touch,send}=touchInput(win);
+  watchAppleChatSwipe(thread);
+  for(const cancel of [
+    ()=>win.dispatchEvent(new Event('popstate')),
+    ()=>win.dispatchEvent(new Event('hashchange')),
+    ()=>send('touchstart',[touch(125,375)]),
+    ()=>{win.location.assign('https://desk.test/'+folder);},
+    ()=>win.dispatchEvent(new Event('pagehide'))
+  ]){
+    win.location.assign('https://desk.test/'+thread);
+    send('touchstart',[touch(1,375)]);
+    send('touchend',[],[touch(302,375)],false);
+    cancel();t.mock.timers.runAll();assert.equal(countBack(),0);
+  }
+});
+
+test('a sparse drag outside the edge, with zoom or over a short or diagonal distance keeps the chat open',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {win,countBack}=apple(t,thread),{touch,send}=touchInput(win);
+  watchAppleChatSwipe(thread);
+  for(const [x,endX,endY,scale] of [[35,302,375,1],[1,65,375,1],[1,302,600,1],[1,302,375,1.3]]){
+    win.visualViewport.scale=1;
+    send('touchstart',[touch(x,375)]);
+    win.visualViewport.scale=scale;
+    send('touchend',[],[touch(endX,endY)],false);
+    t.mock.timers.runAll();assert.equal(countBack(),0);
+  }
 });
