@@ -59,7 +59,7 @@ export function useMobileViewport() {
       revealFrame = 0;
       const active = document.activeElement;
       if (!active?.matches('textarea,input:not([type=radio],[type=checkbox],[type=hidden]),[contenteditable=true]')) return;
-      const panel = active.closest('.dialog,.email-screen,.format-welcome,.main-content,.fest-team-page');
+      const panel = active.closest('.dialog,.email-scroll,.format-welcome,.main-content,.fest-team-page');
       if (!panel || panel.scrollHeight <= panel.clientHeight) return;
       const field = active.getBoundingClientRect();
       const bounds = panel.getBoundingClientRect();

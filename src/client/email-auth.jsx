@@ -33,7 +33,7 @@ function ApplicantFields(){
     <Field label="Сообщение владельцу (необязательно)"><textarea name="note" rows={2} maxLength={600} placeholder="Например, когда вы выходите на первую смену"/></Field></>;
 }
 function dismissKeyboardOnBackground(event){
-  if(!event.target.matches('.email-screen, .email-sheet')) return;
+  if(!event.target.matches('.email-screen, .email-scroll, .email-sheet')) return;
   const field=document.activeElement;
   if(field?.matches('input, textarea') && event.currentTarget.contains(field)) field.blur();
 }
@@ -84,7 +84,7 @@ export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
       }
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
-  return <main ref={container} className="email-screen" onClick={dismissKeyboardOnBackground}><section className="email-sheet" aria-labelledby="email-title">
+  return <main className="email-screen" onClick={dismissKeyboardOnBackground}><div className="email-scroll" ref={container}><section className="email-sheet" aria-labelledby="email-title">
     <div className="email-brand">Okta-Desk</div>
     {!isLogin&&!submitted&&<button type="button" className="email-back" disabled={busy} onClick={()=>reapply?onDismissLink({page:'app',expectedMember:entry.member}):go('login')}><ArrowLeft size={16}/>{reapply?'К статусу заявки':'Ко входу'}</button>}
     {submitted&&<span className="email-success-icon" aria-hidden="true"><MailCheck size={26}/></span>}
@@ -112,5 +112,5 @@ export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
     </fieldset></form>}
     {isLogin&&sitesLoginAvailable()&&<button className="email-native" type="button" disabled={busy} onClick={nativeLogin}>Вход через ChatGPT</button>}
     {isLogin&&<PublicInstallOptions/>}
-  </section></main>;
+  </section></div></main>;
 }

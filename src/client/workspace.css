@@ -188,7 +188,10 @@
   position:fixed;inset:var(--visible-top,0px) 0 auto;
   height:100vh;height:var(--visible-height,100dvh);min-height:0;
 }
-.email-screen,.format-welcome,.fest-team-page,.scrim .dialog {overscroll-behavior-y:contain;scroll-padding-block:10px}
+/* Safari can discard tiles when it pans a focused field inside a fixed scrollport.
+   The page paints the background while its child scrolls the form. */
+.email-screen {position:absolute}
+.format-welcome,.fest-team-page,.scrim .dialog {overscroll-behavior-y:contain;scroll-padding-block:10px}
 .scrim .dialog {max-height:100%}
 .format-welcome {display:flex;flex-direction:column;align-items:center;overflow:auto;padding:max(16px,env(safe-area-inset-top)) max(clamp(15px,4vw,48px),env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(clamp(15px,4vw,48px),env(safe-area-inset-left));background:var(--canvas)}
 .format-welcome>.format-sheet {flex:none;margin-block:auto;min-width:0}

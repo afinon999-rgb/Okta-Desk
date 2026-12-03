@@ -11,13 +11,14 @@ document.addEventListener('input', event => {
 function sample() {
     const form = document.querySelector('.email-screen');
     if (!form || document.hidden) return;
-    // Measure the border of the scrollport, which stays painted as its contents move.
-    // Borrow its width from the existing padding so fields remain in the same place.
+    // Measure the page edge while the fields scroll. Borrow space from the inner
+    // padding so the marker leaves every input at its production coordinates.
     if (!form.hasAttribute('data-native-viewport-probe')) {
-        const padding = parseFloat(getComputedStyle(form).paddingLeft);
+        const scroller = form.querySelector('.email-scroll');
+        const padding = parseFloat(getComputedStyle(scroller).paddingLeft);
         form.style.boxSizing = 'border-box';
         form.style.borderLeft = '8px solid rgb(17,237,105)';
-        form.style.paddingLeft = Math.max(0, padding - 8) + 'px';
+        scroller.style.paddingLeft = Math.max(0, padding - 8) + 'px';
         form.setAttribute('data-native-viewport-probe', '');
     }
     const rect = form.getBoundingClientRect();
