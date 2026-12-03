@@ -331,6 +331,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;47 from afinon999-rgb/fix/nav-active-indicator</code> [9d58ceb4](https://github.com/afinon999-rgb/Okta-Desk/commit/9d58ceb410636aec0d22d748b3cfe3c33b5b9606)
+- 04.12.2026 · <code>Синхронно переключать фон и значок нижней вкладки</code> [33a70310](https://github.com/afinon999-rgb/Okta-Desk/commit/33a70310dabd8026a2287028618705fa55215650)
 - 04.12.2026 · <code>Merge pull request &#35;46 from afinon999-rgb/feat/writeoff-photos-retention</code> [24b1bfd6](https://github.com/afinon999-rgb/Okta-Desk/commit/24b1bfd6c6aba663a8d4c36b398d1735dac0bbb0)
 - 04.12.2026 · <code>Добавить фото списаний, календарные сроки хранения и учёт объёма</code> [88535322](https://github.com/afinon999-rgb/Okta-Desk/commit/88535322c0e685eedfa6d258ba8bc858338f15bb)
 - 03.12.2026 · <code>Merge pull request &#35;44 from afinon999-rgb/docs/confirm-web-v67</code> [b3aa8685](https://github.com/afinon999-rgb/Okta-Desk/commit/b3aa868582aa5391f5c81cca99fed938c2390e4a)
@@ -349,8 +351,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Вернуть список чатов при редких событиях свайпа в Safari</code> [4705cc7b](https://github.com/afinon999-rgb/Okta-Desk/commit/4705cc7b84ca5de790dcb1a8637e71cdb230766c)
 - 03.12.2026 · <code>Merge pull request &#35;35 from afinon999-rgb/test/isolate-apple-diary</code> [2f87332a](https://github.com/afinon999-rgb/Okta-Desk/commit/2f87332a5dc37f1fda2f1c268ab1684b8c5a210a)
 - 03.12.2026 · <code>Изолировать пользователей дневника и чата в проверке Safari</code> [25fa1457](https://github.com/afinon999-rgb/Okta-Desk/commit/25fa145700b6ed0f3e054792edeaac30cd4ee5e1)
-- 03.12.2026 · <code>Merge pull request &#35;34 from afinon999-rgb/feat/tab-headers-prep-label</code> [02de4f12](https://github.com/afinon999-rgb/Okta-Desk/commit/02de4f12c6afd86cd97858077f126cd2928a3bf4)
-- 03.12.2026 · <code>Показывать ЗЦ и переключать вкладки свайпом по названиям</code> [610748da](https://github.com/afinon999-rgb/Okta-Desk/commit/610748dafbf408bfabc1ef5ea82e6e09ac353066)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
