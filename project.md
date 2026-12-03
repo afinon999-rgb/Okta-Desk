@@ -287,6 +287,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;34 from afinon999-rgb/feat/tab-headers-prep-label</code> [02de4f12](https://github.com/afinon999-rgb/Okta-Desk/commit/02de4f12c6afd86cd97858077f126cd2928a3bf4)
+- 03.12.2026 · <code>Показывать ЗЦ и переключать вкладки свайпом по названиям</code> [610748da](https://github.com/afinon999-rgb/Okta-Desk/commit/610748dafbf408bfabc1ef5ea82e6e09ac353066)
 - 03.12.2026 · <code>Merge pull request &#35;32 from afinon999-rgb/feat/staff-expenses-diary-icons</code> [f1d5bad8](https://github.com/afinon999-rgb/Okta-Desk/commit/f1d5bad835af98e62994aafb35fc378632e18345)
 - 03.12.2026 · <code>Открыть личные и общие расходы всем сотрудникам и вернуть значки дневника</code> [087868ce](https://github.com/afinon999-rgb/Okta-Desk/commit/087868ce0c99a555396bc9315820b60c23bfe747)
 - 03.12.2026 · <code>Merge pull request &#35;30 from afinon999-rgb/docs/confirm-web-v61</code> [972e04dd](https://github.com/afinon999-rgb/Okta-Desk/commit/972e04dd820af0098e204638f204019b6fb72182)
@@ -305,8 +307,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;24 from afinon999-rgb/fix/ios-registration-paint</code> [78847585](https://github.com/afinon999-rgb/Okta-Desk/commit/78847585b01e5e2fbdd0644517082d251e657813)
 - 03.12.2026 · <code>Сохранить отрисовку формы при прокрутке с клавиатурой Safari</code> [c8f23193](https://github.com/afinon999-rgb/Okta-Desk/commit/c8f231935189722671801b719d09b1cf129d261b)
 - 03.12.2026 · <code>Merge pull request &#35;23 from afinon999-rgb/fix/kitchen-roster-review</code> [fe877125](https://github.com/afinon999-rgb/Okta-Desk/commit/fe877125228372e233ecddba617a1a50654f583c)
-- 03.12.2026 · <code>Исправить кухонный график, собрать дневник и добавить учёт списаний</code> [f46841bc](https://github.com/afinon999-rgb/Okta-Desk/commit/f46841bc5fb41790d16831e37d72f23cf451f35f)
-- 03.12.2026 · <code>Merge pull request &#35;22 from afinon999-rgb/docs/production-web57</code> [f1b23496](https://github.com/afinon999-rgb/Okta-Desk/commit/f1b23496d4bd27669ad164a7480a3ed31416c28d)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
