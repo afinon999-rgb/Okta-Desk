@@ -10,8 +10,8 @@ export function TopicIcon({topic,size='normal'}){
 }
 export function EmojiChoices({selected,onPick,label}){
   const [group,setGroup]=useState(()=>selected&&!emojiGroups.feelings.some(([symbol])=>symbol===selected)?'shift':'feelings');
-  return <div className="emoji-picker" data-swipe-scope role="group" aria-label={label}>
-    <div className="emoji-groups" data-swipe-tabs role="group" aria-label="Категории эмодзи">
+  return <div className="emoji-picker" role="group" aria-label={label}>
+    <div className="emoji-groups" role="group" aria-label="Категории эмодзи">
       {Object.entries({feelings:'Эмоции',shift:'Для смены'}).map(([id,title])=>
         <button key={id} type="button" aria-pressed={group===id} onClick={()=>setGroup(id)}>{title}</button>)}
     </div>
@@ -51,7 +51,7 @@ export function Dialog({title,onClose,children,wide=false}){
   return <div className="scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><section className={'dialog'+(wide?' wide-dialog':'')} ref={panel} tabIndex={-1} aria-modal="true" role="dialog" aria-labelledby="dialog-title"><div className="dialog-head"><h2 id="dialog-title">{title}</h2><IconButton icon={X} label="Закрыть" onClick={onClose}/></div>{children}</section></div>;
 }
 export function SaveButton({busy,disabled,children}){return <button className="button primary" disabled={busy||disabled}>{busy?<LoaderCircle className="spin" size={17} aria-hidden="true"/>:<Check size={17} aria-hidden="true"/>} {children}</button>;}
-export function Filters({value,setValue,items,label='Фильтр по разделу'}){return <div className="filters" data-swipe-tabs role="group" aria-label={label}>{items.map(([key,name])=><button key={key} aria-pressed={value===key} className={value===key?'selected':''} onClick={()=>setValue(key)}>{name}</button>)}</div>;}
+export function Filters({value,setValue,items,sectionTabs=false,label='Фильтр по разделу'}){return <div className="filters" data-swipe-tabs={sectionTabs||undefined} role="group" aria-label={label}>{items.map(([key,name])=><button key={key} aria-pressed={value===key} className={value===key?'selected':''} onClick={()=>setValue(key)}>{name}</button>)}</div>;}
 const metaDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
 export function MetaTime({at}){if(!at)return null;return <time dateTime={new Date(at).toISOString()}>{metaDate.format(at)}</time>;}
 export function taskTarget(t,data){return t.person_id?(data.members.find(x=>x.id===t.person_id)?.name||'Сотрудник'):t.audience==='everyone'?(t.area==='all'?'Вся команда':areas[t.area]):(data.role_catalog||defaultRoles)[t.audience]?.title||'Сотрудник';}

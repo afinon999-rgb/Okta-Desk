@@ -1,15 +1,18 @@
 // These departments serve both formats and have no sales venue or cash register.
+export const prepWorkplace={id:'internal:prep-kitchen',name:'ЗЦ'};
 export const internalWorkplaces=[
   {id:'internal:training-center',name:'Тренинг Центр'},
-  {id:'internal:prep-kitchen',name:'Заготовочный Цех'}
+  prepWorkplace
 ];
 
 // Keep the primary location readable by older installations.
 export function profileWorkplaces(member){
   const {extra_workplaces,...fields}=member;
   if(!Object.hasOwn(fields,'workplace'))return fields;
-  const primary=fields.workplace?[{id:fields.workplace,name:fields.workplace_name}]:[];
-  return {...fields,workplaces:[...primary,...JSON.parse(extra_workplaces||'[]')]};
+  const name=fields.workplace===prepWorkplace.id?prepWorkplace.name:fields.workplace_name;
+  const primary=fields.workplace?[{id:fields.workplace,name}]:[];
+  const extra=JSON.parse(extra_workplaces||'[]').map(place=>place.id===prepWorkplace.id?prepWorkplace:place);
+  return {...fields,workplace_name:name,workplaces:[...primary,...extra]};
 }
 
 export function workplaceDescription(member){

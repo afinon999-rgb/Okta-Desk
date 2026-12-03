@@ -435,7 +435,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     </button>}
     <IconButton icon={BellRing} label="Уведомления чата" onClick={settings}/>
     {active!=='direct'&&<div className="chat-scope">
-      {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
+      {active==='topic'&&<nav className="city-switch" aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
       <button type="button" className="topic-filter-toggle" aria-expanded={filtersOpen} aria-controls="topic-filters"
         aria-label={'Поиск и фильтры'+(filterCount?' · выбрано '+filterCount:'')} onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}>
         <Search size={16} aria-hidden="true"/><span>Поиск и фильтры</span>{filterCount>0&&<b>{filterCount}</b>}

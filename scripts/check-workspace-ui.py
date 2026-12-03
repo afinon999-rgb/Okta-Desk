@@ -282,8 +282,14 @@ def touch_section_tabs(browser, origin):
             device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
 
         def swipe(dx):
+            nav.scroll_into_view_if_needed()
             tabs = nav.bounding_box()
             move(tabs["x"] + tabs["width"] / 2, tabs["y"] + tabs["height"] / 2, dx, 1)
+
+        def swipe_content(element, dx):
+            element.scroll_into_view_if_needed()
+            box = element.bounding_box()
+            move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, dx, 1)
 
         def selected(label):
             nav.locator('[aria-current="page"]').filter(has_text=label).wait_for(timeout=5000)
@@ -291,6 +297,8 @@ def touch_section_tabs(browser, origin):
         selected("Задачи смены")
         heading = page.locator("main h1").first.bounding_box()
         move(180, heading["y"] + heading["height"] / 2, -85, 1)
+        selected("Задачи смены")
+        swipe(-85)
         selected("Мои записи")
         swipe(-85)
         selected("Мои расходы")
@@ -337,8 +345,35 @@ def touch_section_tabs(browser, origin):
         selected("Мои записи")
         sparse(86, True)
         selected("Задачи смены")
+        page.goto(origin + "/#materials")
+        nav = page.get_by_role("navigation", name="Разделы материалов")
+        selected("Техкарты и инструкции")
+        swipe(-85)
+        selected("Обучение")
+        swipe(-85)
+        selected("График смен")
+        direction = page.get_by_role("group", name="Направление графика")
+        area = direction.get_by_role("button", pressed=True).inner_text()
+        swipe_content(direction, -85)
+        assert direction.get_by_role("button", pressed=True).inner_text() == area
+        selected("График смен")
+        swipe(85)
+        selected("Обучение")
+        page.goto(origin + "/#topics")
+        nav = page.get_by_role("navigation", name="Виды переписок")
+        nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for()
+        regions = page.get_by_role("navigation", name="Регионы чата")
+        region = regions.get_by_role("button", pressed=True).inner_text()
+        swipe_content(regions, -85)
+        assert regions.get_by_role("button", pressed=True).inner_text() == region
+        row = page.locator(".chat-list-row:visible").first
+        swipe_content(row, -85)
+        nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for()
+        for label, direction in [("Чат руководства", -85), ("Личные", -85), ("Чат руководства", 85), ("Общие чаты", 85)]:
+            swipe(direction)
+            nav.get_by_role("button", name=label, pressed=True).wait_for(timeout=5000)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-    print("Touch switches diary tabs in both directions and preserves native edges and vertical scroll", flush=True)
+    print("Swipes on diary, material and chat tab headers work in both directions; content, edges and scrolling keep their own gestures", flush=True)
 
 
 def main():

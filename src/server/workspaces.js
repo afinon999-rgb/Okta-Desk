@@ -1,7 +1,7 @@
 import {genders,normalizeName,validFullName,validBirthDate} from '../registration.js';
 import {signupRoles} from '../roles.js';
 import { branches,formats } from '../collections.js';
-import {internalWorkplaces} from '../internal-workplaces.js';
+import {internalWorkplaces,prepWorkplace} from '../internal-workplaces.js';
 import { check,list,pick,str } from './common.js';
 
 export function requireFormat(viewer,req){
@@ -106,8 +106,8 @@ export async function chooseFormat(db,viewer,b,first){
 }
 export function locationsFor(db,workspace,includeInternal=false){return list(locationRows(db,workspace,includeInternal));}
 export function locationRows(db,workspace,includeTaskLocations=false){
-  return db.prepare('SELECT id,city,place,address,map,phone'+(includeTaskLocations?',tasks_only':'')+' FROM venues WHERE workspace=?'+
-    (includeTaskLocations?'':' AND tasks_only=0')+' ORDER BY tasks_only,rowid').bind(workspace);
+  return db.prepare('SELECT id,city,CASE id WHEN ? THEN ? ELSE place END AS place,address,map,phone'+(includeTaskLocations?',tasks_only':'')+' FROM venues WHERE workspace=?'+
+    (includeTaskLocations?'':' AND tasks_only=0')+' ORDER BY tasks_only,rowid').bind(prepWorkplace.id,prepWorkplace.name,workspace);
 }
 export async function updateVenue(db,v,b){
   check(v.is_owner,'Контакты точек редактирует владелец.',403);

@@ -161,7 +161,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   const scopedError=error?.path===path?error.message:'';
   return <>
     <div className="schedule-filters">
-      <div className="schedule-segments" data-swipe-tabs role="group" aria-label="Направление графика">
+      <div className="schedule-segments" role="group" aria-label="Направление графика">
         {[[ChefHat,'kitchen'],[Coffee,'bar']].filter(([,id])=>!permitted||permitted===id).map(([Icon,id])=><button key={id} type="button" aria-pressed={area===id}
           onClick={()=>chooseArea(id)}><Icon size={17} aria-hidden="true"/>{areas[id]}</button>)}
       </div>

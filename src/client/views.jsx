@@ -124,10 +124,10 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
     <Select aria-label="Раздел материалов" value={area} onChange={e=>change({area:e.target.value})}><option value="*">Все разделы</option>
       {Object.entries(areas).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></div>
     {showRegions&&<RecipeDirectory viewer={data.viewer} query={query} area={area}/>}
-    <section className="staff-documents" data-swipe-scope ref={documentsRef} aria-labelledby="staff-documents-title">
+    <section className="staff-documents" ref={documentsRef} aria-labelledby="staff-documents-title">
       <h2 id="staff-documents-title">Инструкции и чек-листы</h2>
       <div className="staff-document-controls">
-        <div className="staff-document-switch" data-swipe-tabs role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>
+        <div className="staff-document-switch" role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>
           <button type="button" key={kind} aria-pressed={documentKind===kind} onClick={()=>gotoMaterialLibrary(kind)}>{item.label}</button>)}</div>
         {createDocument&&<button type="button" className="text-button staff-document-create" data-kind={documentKind} onClick={()=>createDocument(documentKind,area)}>
           <Plus size={16} aria-hidden="true"/><span>{section.create}</span></button>}
@@ -190,8 +190,8 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
   for(let i=0;i<7&&!onDay(t,calendarDay);i++) calendarDay=dayDelta(calendarDay,1);
   const stamp=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
   const ms=taskUnix(calendarDay,t.time), google=new URL('https://calendar.google.com/calendar/render');
-  const venue=data.viewer.locations?.find(p=>p.id===t.branch);
-  google.search=new URLSearchParams({action:'TEMPLATE',text:t.title,details:t.details,...venue&&{location:venue.place+', '+venue.address},dates:stamp(ms)+'/'+stamp(ms+900000),ctz:'Europe/Moscow',...(t.repeat_mode!=='once'?{recur:'RRULE:'+(t.repeat_mode==='daily'?'FREQ=DAILY':'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR')}:{})}).toString();
+  const venue=(data.viewer.task_locations||data.viewer.locations)?.find(p=>p.id===t.branch);
+  google.search=new URLSearchParams({action:'TEMPLATE',text:t.title,details:t.details,...venue&&{location:[venue.place,venue.address].filter(Boolean).join(', ')},dates:stamp(ms)+'/'+stamp(ms+900000),ctz:'Europe/Moscow',...(t.repeat_mode!=='once'?{recur:'RRULE:'+(t.repeat_mode==='daily'?'FREQ=DAILY':'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR')}:{})}).toString();
   return <div className="detail-stack"><div className="doc-tags"><span className="task-venue-tag">{branchLabel(t.branch)}</span><Area code={t.area}/>{!!t.sample&&<span className="sample-tag">Пример задания</span>}</div><h3 className="task-detail-title">{t.title}</h3>
     <div className="facts"><div><Clock3/><span>Время</span><strong>{t.time} МСК · {shiftForTime(t.time)?.label||'Вне смен'}</strong></div><div><CalendarDays/><span>Расписание</span><strong>{repeats[t.repeat_mode]} · {titleDay(calendarDay,{day:'numeric',month:'short'})}</strong></div><div><Users/><span>Для кого</span><strong>{taskTarget(t,data)}</strong></div></div>
     {t.details&&<p className="body-text">{t.details}</p>}{card&&<button className="linked-card" onClick={()=>goto('materials',card.id)}><BookOpen size={20}/><span><small>Материал к задаче</small><strong>{card.title}</strong></span></button>}

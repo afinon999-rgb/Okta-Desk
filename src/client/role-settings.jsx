@@ -48,7 +48,7 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
     if(applicationsOpen)goto('team');
   }
   function create(){setEditing({id:'custom:'+crypto.randomUUID(),title:'',area:'all',lead:false,permissions:[...defaultRoles.member.permissions],version:0,creating:true});}
-  return <>{canEdit&&<Filters label="Управление командой" value={tab} setValue={selectTab} items={[['staff','Сотрудники'],['roles','Права ролей'],['applications','Заявки']]}/>}
+  return <>{canEdit&&<Filters sectionTabs label="Управление командой" value={tab} setValue={selectTab} items={[['staff','Сотрудники'],['roles','Права ролей'],['applications','Заявки']]}/>}
     {tab==='staff'||!canEdit?<Team data={data} editRole={editRole} removeAccount={removeAccount} profile={profile}/>:tab==='applications'?<StaffApplications viewer={data.viewer} refresh={refresh} pendingCount={data.pending_applications} contactAt={data.application_contact_at}/>:<section className="panel role-list">
       <header><h2>Права ролей</h2><button className="button primary" onClick={create}><Plus size={17}/>Создать роль</button></header>
       <div className="role-row"><span className="icon-tile all"><ShieldCheck size={19} aria-hidden="true"/></span><span className="row-copy"><strong>{ownerTitle}</strong><small>Ваш аккаунт · Полный доступ к управлению обоими форматами</small></span></div>
