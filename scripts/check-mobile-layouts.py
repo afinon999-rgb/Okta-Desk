@@ -15,6 +15,24 @@ shared = runpy.run_path(str(ROOT / "scripts/check-workspace-ui.py"))
 registration = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))["verify"]
 
 
+def route_indicator(browser, origin):
+    with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True,
+                             locale="ru-RU", reduced_motion="no-preference") as context:
+        page=context.new_page()
+        page.goto(origin + "/#overview")
+        page.locator(".board-grid").wait_for()
+        for route in ["tasks", "overview"]:
+            page.evaluate("route => {location.hash=route}", route)
+            page.wait_for_function("""route => document.querySelector('main.page-'+route) !== null""", arg=route)
+            nav=page.get_by_role("navigation", name="Нижнее меню")
+            assert nav.locator("button.active").count()==1
+            assert nav.locator("button").evaluate_all("""buttons => buttons.every(button => {
+              const icon=button.querySelector('.mobile-nav-icon'), active=button.getAttribute('aria-current')==='page';
+              const bg=getComputedStyle(icon).backgroundColor, ink=getComputedStyle(icon.querySelector('svg')).color;
+              return active ? bg !== 'rgba(0, 0, 0, 0)' && bg !== ink : bg === 'rgba(0, 0, 0, 0)';
+            })"""), route
+
+
 def check_roster_period(browser, origin):
     with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True) as context:
         page = context.new_page()
@@ -391,6 +409,7 @@ def main():
                       else os.getenv("WEBKIT_PATH"))
             browser = browser_type.launch(executable_path=binary)
             try:
+                route_indicator(browser, origin)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.
                 with browser.new_context(viewport={"width": 1366, "height": 900}, locale="ru-RU") as desktop:
