@@ -5,19 +5,28 @@ export function useMobileViewport() {
     const root = document.documentElement;
     const viewport = window.visualViewport;
     let frame = 0, revealFrame = 0, settleTimer = 0, revealField = false;
+    let settleUntil = 0;
     let lastWidth = 0, restingHeight = 0, chatKeyboardOpen = false;
     let lastHeight = -1, lastTop = -1, lastBottom = -1;
     let keyboardAtZoom = false;
 
     function measure() {
       frame = 0;
-      const reveal = revealField;
-      revealField = false;
       const active = document.activeElement;
       const editing = active?.matches('textarea,input:not([type=radio],[type=checkbox],[type=hidden],[type=button],[type=submit]),[contenteditable=true]');
       const layoutHeight = root.clientHeight || window.innerHeight;
       const visibleHeight = viewport?.height ?? (window.innerHeight || layoutHeight);
-      if (visibleHeight <= 0) return;
+      if (visibleHeight <= 0) {
+        // Safari may report zero throughout its keyboard animation and omit the final
+        // resize event. Keep the last good layout and briefly retry while visible.
+        if (!document.hidden && performance.now() < settleUntil) {
+          clearTimeout(settleTimer);
+          settleTimer = setTimeout(queueMeasurement, 250);
+        }
+        return;
+      }
+      const reveal = revealField;
+      revealField = false;
       const width = root.clientWidth;
       const scale = viewport?.scale || 1;
       const zoomed = Math.abs(scale - 1) > .02;
@@ -73,15 +82,20 @@ export function useMobileViewport() {
       else if (field.bottom > end) panel.scrollTop += field.bottom - end;
     }
 
+    function queueMeasurement() {
+      if (!frame) frame = requestAnimationFrame(measure);
+    }
+
     function schedule(event) {
       if (event.type === 'focusin') revealField = true;
       if (event.type !== 'scroll') {
         // Safari can finish its keyboard animation after the last resize notification.
         // Read once after the transition; ordinary scrolling does not start a timer.
+        settleUntil = performance.now() + 3000;
         clearTimeout(settleTimer);
-        settleTimer = setTimeout(() => { if (!frame) frame = requestAnimationFrame(measure); }, 450);
+        settleTimer = setTimeout(queueMeasurement, 450);
       }
-      if (!frame) frame = requestAnimationFrame(measure);
+      queueMeasurement();
     }
     measure();
     viewport?.addEventListener('resize', schedule);

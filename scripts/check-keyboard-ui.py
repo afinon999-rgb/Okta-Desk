@@ -53,6 +53,9 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
         # During a transition Safari can briefly return zero and then settle without another event.
         page.evaluate(KEYBOARD, [0, 0])
         inside(screen, top, height)
+        if options["viewport"]["width"] == 320:
+            # On a small iPhone the transition spans more than the first delayed read.
+            page.wait_for_timeout(650)
         page.evaluate("""([top, height]) => {
           Object.defineProperty(visualViewport, 'height', {configurable: true, value: height});
           Object.defineProperty(visualViewport, 'offsetTop', {configurable: true, value: top});
