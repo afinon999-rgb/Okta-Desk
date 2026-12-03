@@ -256,7 +256,7 @@ function ActionHistory({table,viewerId,onClose,initialHand}){
   return <Dialog title="История раздачи" onClose={onClose}>
     <div className="pk-history">
       {table.legal&&<button type="button" className="pk-history-turn" onClick={onClose}><strong aria-live="polite">Ваш ход</strong><span>К игре<ChevronRight size={15}/></span></button>}
-      {current&&previous?<div className="pk-history-switch" data-swipe-tabs role="group" aria-label="Выбор раздачи">
+      {current&&previous?<div className="pk-history-switch" role="group" aria-label="Выбор раздачи">
         <button type="button" aria-pressed={current===displayed} onClick={()=>setSelected(current.handId)}>Текущая</button>
         <button type="button" aria-pressed={previous===displayed} onClick={()=>setSelected(previous.handId)}>Предыдущая</button>
       </div>:previous&&<p>Предыдущая раздача</p>}

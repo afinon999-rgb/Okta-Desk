@@ -81,9 +81,9 @@ export function StaffApplications({viewer,refresh,pendingCount,contactAt}){
   const availableFilters=Object.entries(filters).filter(([id])=>id!=='issued'||tab==='issued'||mailRequests.some(p=>p.status==='issued'));
   if(profileId&&viewer?.is_owner)return <div className="detail-stack"><button className="text-button" onClick={()=>setProfileId(null)}>К заявкам</button><OwnerProfile id={profileId} onSaved={async()=>{await load();setProfileId(null);}}/></div>;
   if(removing&&viewer?.is_owner)return <RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{setRemoving(null);setReceipt(null);setStatus('Аккаунт удалён');await load();await refresh?.();}}/>;
-  return <section className="panel approval-list" data-swipe-scope>
+  return <section className="panel approval-list">
     <header><h2>Заявки на доступ</h2><button type="button" className="text-button" disabled={busy} onClick={load}>Обновить</button></header>
-    <div className="filters" data-swipe-tabs aria-label="Статус заявки">
+    <div className="filters" aria-label="Статус заявки">
       {availableFilters.map(([id,label])=><button key={id} disabled={busy} aria-pressed={tab===id} onClick={()=>{setTab(id);setReceipt(null);setStatus('');}}>{label}</button>)}
     </div>
     <FormError message={error}/>{status&&<p role="status" className="application-result">{status}</p>}

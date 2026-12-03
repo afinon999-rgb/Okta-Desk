@@ -18,11 +18,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 PREP_KITCHEN = "internal:prep-kitchen"
+LEGACY_PREP_TITLE = "Заготовочный цех"
 BRANCHES = {
     "kirova": ("Кирова", "795C92"),
     "oktyabrya": ("40 лет Октября", "25242B"),
     "essentuki": ("Ессентуки", "3B6382"),
-    PREP_KITCHEN: ("Заготовочный цех", "805437"),
+    PREP_KITCHEN: ("ЗЦ", "805437"),
 }
 AREAS = {"bar": "Бар", "kitchen": "Кухня"}
 UNPAID_MORNING_HALF = "0.5УНЕОПЛ"
@@ -120,7 +121,7 @@ def checked_rows(export, now, managed):
     return rows, bounds
 
 
-def destination_ids(config, metadata, blank=None, may_add_workshop=False):
+def destination_ids(config, metadata, blank=None, may_update_workshop=False):
     dest = config["destinationSpreadsheetId"]
     require(isinstance(dest, str) and re.fullmatch(r"[\w-]+", dest, re.ASCII)
             and dest == metadata["spreadsheetId"] and dest != config.get("sourceSpreadsheetId"), "Incorrect destination workbook")
@@ -133,9 +134,11 @@ def destination_ids(config, metadata, blank=None, may_add_workshop=False):
     if blank is None:
         actual = {tab["sheetId"]: tab["title"] for tab in tabs}
         wanted = {sid: BRANCHES[k][0] for k, sid in ids.items()}
-        # Expansion is the sole partial layout accepted: all three original
-        # managed IDs and titles must match, the preassigned fourth ID is unused.
-        eligible = may_add_workshop and PREP_KITCHEN in ids and actual == {sid: title for sid, title in wanted.items() if sid != ids[PREP_KITCHEN]}
+        workshop = ids.get(PREP_KITCHEN)
+        if may_update_workshop and actual.get(workshop) == LEGACY_PREP_TITLE:
+            actual[workshop] = BRANCHES[PREP_KITCHEN][0]
+        # All other managed IDs and titles still have to match.
+        eligible = may_update_workshop and workshop is not None and actual == {sid: title for sid, title in wanted.items() if sid != workshop}
         require(len(tabs) == len(actual) and (actual == wanted or eligible), "Unexpected destination tab IDs or titles")
     else:
         require(len(tabs) == 1 and tabs[0]["sheetId"] == ids["kirova"], "Initial destination is not a new workbook")
@@ -332,12 +335,13 @@ def matching_tabs(metadata, expected, actual, previous, first_sheet):
         title, grid = props["title"], props["gridProperties"]
         entry = by_title[title]
         check_entire_tab(entry["range"], title, grid)
-        values, dims = expected[title]
+        target_title = BRANCHES[PREP_KITCHEN][0] if title == LEGACY_PREP_TITLE else title
+        values, dims = expected[target_title]
         actual_color = props.get("tabColorStyle", {}).get("rgbColor")
         if actual_color is None:
             header = grid_cell(sheet, 1, 0).get("userEnteredFormat", {})
             actual_color = header.get("backgroundColorStyle", {}).get("rgbColor", header.get("backgroundColor", {}))
-        color_matches = all(abs(actual_color.get(channel, 0) - color) < 0.0001 for channel, color in tint_by_title[title].items())
+        color_matches = all(abs(actual_color.get(channel, 0) - color) < 0.0001 for channel, color in tint_by_title[target_title].items())
         if not color_matches or any(grid.get(key) != value for key, value in dims.items()) or canonical(entry.get("values", [])) != canonical(values):
             matched = False
         # A formula can have the same value as a literal; a note can be invisible
@@ -357,7 +361,7 @@ def matching_tabs(metadata, expected, actual, previous, first_sheet):
         if date_cells:
             matched = False
         if matched:
-            matching.add(title)
+            matching.add(target_title)
     return matching
 
 
@@ -384,11 +388,13 @@ def main():
     now = dt.datetime.now(dt.timezone.utc)
     config = read_json(args.config)
     metadata = read_json(args.metadata)
-    ids = destination_ids(config, metadata, read_json(args.initialize) if args.initialize else None, may_add_workshop=bool(args.current_values))
+    ids = destination_ids(config, metadata, read_json(args.initialize) if args.initialize else None, may_update_workshop=bool(args.current_values))
     previous, mirrored = revision_marker(metadata, ids["kirova"])
     present = {s["properties"]["sheetId"] for s in metadata["sheets"]}
     expanding = not args.initialize and PREP_KITCHEN in ids and ids[PREP_KITCHEN] not in present
-    require(not expanding or (previous and mirrored), "Only a verified staff workbook can add the prep workshop")
+    renaming = bool(args.current_values) and any(s["properties"]["sheetId"] == ids.get(PREP_KITCHEN)
+        and s["properties"]["title"] == LEGACY_PREP_TITLE for s in metadata["sheets"])
+    require(not (expanding or renaming) or (previous and mirrored), "Only a verified staff workbook can add or rename the prep workshop")
     export = read_json(args.input)
     rows, bounds = checked_rows(export, now, ids)
     if args.latest_meta:
@@ -404,14 +410,18 @@ def main():
     matches = set()
     if args.readback or args.current_values:
         matches = matching_tabs(metadata, expected, read_json(args.readback or args.current_values), previous, ids["kirova"])
-    unchanged = matches == set(expected)
+    unchanged = matches == set(expected) and not renaming
     if args.readback:
         require(unchanged and previous and mirrored, "Published grid or destination marker does not match the verified export")
         sent = read_json(args.expected_batch)["requests"]
         markers = [q["addNamedRange"]["namedRange"] for q in sent if "addNamedRange" in q]
         require(not sent or len(markers) == 1 and markers[0]["namedRangeId"] == previous, "Another writer has already changed the destination marker")
     else:
-        changes = [] if unchanged else [request for title, batch in batches.items() if not expanding or title not in matches for request in batch]
+        changes = [] if unchanged else [request for title, batch in batches.items()
+            if not (expanding or renaming) or title not in matches for request in batch]
+        prep_title = BRANCHES[PREP_KITCHEN][0]
+        if renaming and prep_title in matches:
+            changes.append({"updateSheetProperties": {"properties": {"sheetId": ids[PREP_KITCHEN], "title": prep_title}, "fields": "title"}})
         requests = guarded_requests(config, previous, mirrored, changes)
         with os.fdopen(os.open(args.output, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf8") as out:
             os.fchmod(out.fileno(), 0o600)

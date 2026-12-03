@@ -45,9 +45,17 @@ function snapshot(requests,baseline){
     const props=(req.updateSheetProperties||req.addSheet)?.properties;
     if(props){
       const existing=sheets.find(s=>s.properties.sheetId===props.sheetId);
-      if(existing){assert(!req.addSheet);existing.properties=props;}
+      if(existing){
+        assert(!req.addSheet);
+        const oldTitle=existing.properties.title;
+        if(oldTitle!==props.title){
+          const entry=valueRanges.find(v=>v.range.startsWith("'"+oldTitle+"'!"));
+          if(entry)entry.range="'"+props.title+"'!"+entry.range.split('!')[1];
+        }
+        existing.properties={...existing.properties,...props};
+      }
       else sheets.push({properties:props,data:[{}]});
-      ids[props.sheetId]=props;
+      ids[props.sheetId]=existing?.properties||props;
     }
     if(req.updateCells?.start){
       const sheet=sheets.find(s=>s.properties.sheetId===req.updateCells.start.sheetId);
@@ -205,10 +213,10 @@ test('only a marked three-tab staff workbook may add its preassigned workshop, k
   assert.equal(sent.requests[0].deleteNamedRange.namedRangeId,base.tabs.namedRanges[0].namedRangeId);
   const adds=sent.requests.filter(r=>r.addSheet);
   assert.equal(adds.length,1);assert.equal(adds[0].addSheet.properties.sheetId,21);
-  assert.equal(adds[0].addSheet.properties.title,'Заготовочный цех');
+  assert.equal(adds[0].addSheet.properties.title,'ЗЦ');
   assert(sent.requests.every(r=>!r.updateSheetProperties&&!r.deleteSheet));
   const migrated=snapshot(sent.requests,base);
-  const saved=migrated.current.valueRanges.find(r=>r.range.startsWith("'Заготовочный цех'!"));
+  const saved=migrated.current.valueRanges.find(r=>r.range.startsWith("'ЗЦ'!"));
   assert.deepEqual(saved.values.slice(2),[['Кухня','Общее Имя (строка 4)','0,5'],['Кухня','Общее Имя (строка 5)','1']]);
   assert.deepEqual(migrated.current.valueRanges.slice(0,3),base.current.valueRanges);
   assert.throws(()=>snapshot(sent.requests,migrated),/stale revision/);
@@ -236,6 +244,28 @@ test('only a marked three-tab staff workbook may add its preassigned workshop, k
   const applied=snapshot(changed.requests,base);
   f.put('tabs',applied.tabs);f.put('current',applied.current);f.put('sent',changed);
   assert.equal(f.run('--readback','current.json','--expected-batch','sent.json').status,0);
+});
+
+test('a pinned staff sheet with the former workshop title is renamed in place once',t=>{
+  const f=fixture(t);
+  f.put('config',fourTabs);
+  f.setRows([[workshop,'google','kitchen','ЗЦ','Тестовый сотрудник']]);
+  assert.equal(f.build('--initialize','blank.json').status,0);
+  const current=snapshot(f.read('batch').requests);
+  const rename=title=>({updateSheetProperties:{properties:{sheetId:fourTabs.managedSheetIds[workshop],title},fields:'title'}});
+  const old=snapshot([rename('Заготовочный цех')],current);
+  f.put('tabs',old.tabs);f.put('existing',old.current);
+  assert.notEqual(f.run('--readback','existing.json','--expected-batch','batch.json').status,0);
+  const update=f.build('--current-values','existing.json');
+  assert.equal(update.status,0,update.stderr);
+  const batch=f.read('batch').requests;
+  assert.deepEqual(batch.filter(op=>op.updateSheetProperties),[rename('ЗЦ')]);
+  assert.ok(!batch.some(op=>op.addSheet||op.deleteSheet||op.updateCells?.range));
+  const after=snapshot(batch,old);
+  f.put('tabs',after.tabs);f.put('existing',after.current);
+  assert.equal(f.run('--readback','existing.json','--expected-batch','batch.json').status,0);
+  assert.equal(f.build('--current-values','existing.json').status,0);
+  assert.deepEqual(f.read('batch').requests,[]);
 });
 
 test('four-tab bootstrap pins each location; workshop accepts only Google kitchen rows and valid disambiguation',t=>{

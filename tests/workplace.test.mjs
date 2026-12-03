@@ -31,7 +31,7 @@ test('guest directory separates retail venues from shared internal workplaces be
   assert.match(workplaces.find(v=>v.id==='kirova').name,/Пятигорск.*Кирова/);
   assert.deepEqual(internalWorkplaces,[
     {id:'internal:training-center',name:'Тренинг Центр'},
-    {id:'internal:prep-kitchen',name:'Заготовочный Цех'}
+    {id:'internal:prep-kitchen',name:'ЗЦ'}
   ]);
   assert.deepEqual(await ok('auth/workplaces?format=fest'),{workplaces:[],internalWorkplaces});
   assert.equal(await DB.prepare('SELECT count(*) n FROM members').first('n'),0);
@@ -47,17 +47,23 @@ test('shared departments persist through both approval paths and profile edits, 
   await ok('format/choose',nativeForm('owner','brew','kirova'),'owner');
   await ok('auth/apply',{...nativeForm('email','brew',training),note:'Прошу доступ',password:'registration test password'});
   await ok('format/choose',nativeForm('site','fest',kitchen),'site');
+  // Profiles and the task venue created before the rename keep their original identifiers.
+  await DB.prepare('UPDATE staff_registration SET workplace_name=? WHERE member_id=?').bind('Заготовочный Цех','site').run();
+  await DB.prepare('UPDATE staff_registration SET extra_workplaces=? WHERE member_id=?')
+    .bind(JSON.stringify([{id:kitchen,name:'Заготовочный цех'}]),'owner').run();
   await ok('staff/contact',{note:'Прошу доступ'},'site');
   const applications=(await ok('staff/applications',undefined,'owner')).applications;
   const email=applications.find(a=>a.email==='email@desk.test');
   assert.equal(email.workplace_name,'Тренинг Центр');
-  assert.equal(applications.find(a=>a.id==='site').workplace_name,'Заготовочный Цех');
+  assert.equal(applications.find(a=>a.id==='site').workplace_name,'ЗЦ');
   await ok('staff/email-decision',{id:email.id,status:'approved',format:'fest',role:'barista'},'owner');
   await ok('staff/decision',{id:'site',status:'approved',format:'brew',role:'cook'},'owner');
   assert.equal((await DB.prepare('SELECT workplace FROM staff_registration WHERE member_id=?').bind(email.id).first('workplace')),training);
-  assert.equal((await ok('state',undefined,'site')).viewer.workplace_name,'Заготовочный Цех');
+  assert.equal((await ok('state',undefined,'site')).viewer.workplace_name,'ЗЦ');
   assert.deepEqual(await ok('account/workplace',{workplace:training},'site'),{workplace:training,workplace_name:'Тренинг Центр'});
   const ownerState=await ok('state',undefined,'owner');
+  assert.deepEqual(ownerState.viewer.workplaces.find(p=>p.id===kitchen),{id:kitchen,name:'ЗЦ'});
+  assert.equal(ownerState.viewer.task_locations.find(p=>p.id===kitchen).place,'ЗЦ');
   assert.equal(ownerState.members.find(m=>m.id==='site').workplace_name,'Тренинг Центр');
   const venues=ownerState.viewer.locations.map(l=>l.id);
   const folders=(await ok('invoice-folders',undefined,'owner')).folders.map(f=>f.branch);

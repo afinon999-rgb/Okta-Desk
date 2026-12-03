@@ -11,10 +11,9 @@ export const departmentBranches={
   bar:barBranches
 };
 
-export function schedulePointLabel(branch,locations){
+export function schedulePointLabel(branch,locations=[]){
   if(branch==='all')return 'Все точки';
   if(branch==='pyatigorsk')return 'Пятигорск · обе точки';
-  if(branch==='internal:prep-kitchen')return 'Заготовочный цех';
   if(branch==='kitchen_unassigned')return 'Точка не уточнена';
   if(branch==='oktyabrya')return '40 лет Октября';
   const place=locations.find(item=>item.id===branch);
