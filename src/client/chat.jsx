@@ -313,13 +313,13 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
   const today=cafeDay();
   const openMessageMenu=useCallback(message=>{setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={backToChatList}/>
-    {personal?<Avatar name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2>{topic.title}</h2><small>{subtitle}</small></div>
+    {personal?<Avatar name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2>{topic.title}</h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
-      <p className="thread-description">{topic.description||subtitle}</p><div className="message-actions">
+      <p className="thread-description">{topic.description||subtitle}</p>{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
         <button type="button" onClick={()=>{setDetails(false);settings();}}><BellRing size={18}/>Уведомления чата</button>
         {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
         {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}
@@ -348,7 +348,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
     }}>
       {fault&&<p className="form-error" role="alert">{fault} <button className="text-button" onClick={()=>load()}>Повторить</button></p>}
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
-      {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':'Тему и сообщения видит только руководство.'}</Empty>}
+      {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':'Здесь появятся сообщения руководства.'}</Empty>}
       <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region}
         personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage} openMenu={openMessageMenu}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{

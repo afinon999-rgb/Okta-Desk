@@ -30,6 +30,16 @@ export async function materialFile(req,env,id,viewer,preview){
   else check(canDo(viewer,'files.download'),'Скачивание оригинала закрыто для вашей роли.',403);
   const raw=await env.DB.prepare('SELECT f.contents FROM files f JOIN materials m ON m.id=f.material_id WHERE m.id=? AND m.workspace=? AND m.file_name=? AND m.file_type=?').bind(id,viewer.active_format,row.file_name,row.file_type).first('contents');
   check(raw,'Файл не найден.',404);
+  return materialResponse(req,row,raw,preview);
+}
+export async function botMaterialFile(req,db,id,workspace,guides,checklists){
+  const row=await db.prepare(`SELECT m.file_name,m.file_type,f.contents FROM materials m JOIN files f ON f.material_id=m.id
+    WHERE m.id=? AND m.workspace=? AND ((m.kind='guide' AND ?=1) OR (m.kind='checklist' AND ?=1))`)
+    .bind(id,workspace,Number(guides),Number(checklists)).first();
+  check(row?.contents&&row.file_type,'Файл не найден.',404);
+  return materialResponse(req,row,row.contents,false);
+}
+async function materialResponse(req,row,raw,preview){
   const bytes=await checkedMaterial(row.file_name,row.file_type,raw);
   const headers={'Content-Type':row.file_type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin',
     'Content-Disposition':preview?'inline':(row.file_type==='application/pdf'?'attachment':'inline')+"; filename*=UTF-8''"+encodeURIComponent(row.file_name)};

@@ -22,7 +22,7 @@ import { memberFor,state,requireRow,requireTopic,mutate } from './team-data.js';
 import {taskComments} from './task-comments.js';
 import {staffAttachment,materialFile,documentPage} from './staff-files.js';
 import { collectionQuery,collectionChange,uploadFile } from './media.js';
-import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess } from './assistant.js';
+import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess,chatBotReaderStatement } from './assistant.js';
 import {listWriteoffs,saveWriteoff} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
@@ -68,7 +68,7 @@ export async function handleApi(req,env,ctx){
     if(action==='auth/recover-code')return await recoverWithCode(req,env);
     if(['auth/login','auth/logout','auth/use-sites'].includes(action))return await localAuthEndpoint(req,env,action);
     if(['auth/apply','auth/recovery','auth/reset','auth/activate'].includes(action))return await emailPublicApi(req,env,ctx,action);
-    if(action==='assistant/run'||action==='assistant/file')return await externalAssistant(req,env,ctx);
+    if(action==='assistant/run'||action==='assistant/file'||action==='assistant/material-file')return await externalAssistant(req,env,ctx);
     if(req.headers.has('X-Okta-Token'))return await rejectStaffBotAccess(req,env,action);
     check(['GET','POST','PUT','HEAD'].includes(req.method),'Метод недоступен.',405);
     if(['POST','PUT'].includes(req.method)&&hasLocalSessionCookie(req)){
@@ -267,13 +267,15 @@ export async function handleApi(req,env,ctx){
         pages.push(db.prepare(select+' AND m.seq<=? ORDER BY m.seq DESC LIMIT 26').bind(...args,seq),
           db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 25').bind(...args,seq));
       }else pages.push(db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before));
+      const botScope=topic.kind==='lead'?'chat.lead.read':topic.kind==='topic'&&!topic.department_access?'chat.read':null;
       const extras=direct?[]:[
         activeMuteStatement(db,v.id,topic,v.region),
+        ...(botScope?[chatBotReaderStatement(db,v.active_format,botScope)]:[]),
         db.prepare('SELECT region,MAX(through_seq) AS seq FROM regional_reads WHERE topic_id=? AND member_id<>? GROUP BY region').bind(view.id,v.id)
       ];
       const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...extras]);
       const header={pinned:pin.results[0]||null,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
-        moderation:{can_manage:canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
+        moderation:{...(botScope&&results[pages.length+1].results[0]?.enabled&&{bot_reader:true}),can_manage:canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
       const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
       const shared=Math.max(others.kmv||0,others.domodedovo||0);
       function pageRows(result){

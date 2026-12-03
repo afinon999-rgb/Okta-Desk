@@ -1,4 +1,4 @@
-import {check} from './common.js';
+import {check,str} from './common.js';
 import {recipeSlots,sourceLocation,kitchenSheets,readerKey,readGoogleCards} from './google-recipes.js';
 import {scheduleRecipeArea} from '../roles.js';
 import {validRecipeAnchor} from '../recipe-source.js';
@@ -105,6 +105,29 @@ export async function driveCatalog(bucket,viewer,zone,section=null){
   if(section!==null)check(canReadSlot(viewer,section),'Нет доступа к техкартам этого направления.',403);
   const slots=(section===null?scopedSlots(zone):[section]).filter(slot=>canReadSlot(viewer,slot)),data=await catalog(bucket);
   return {sources:slots.flatMap(slot=>data.sources[slot]?[{slot,...data.sources[slot]}]:[])};
+}
+// An external reader receives saved card content. Source links and Google credentials stay in their owner-only flows.
+export async function botRecipes(bucket,input,detail){
+  const slot=input.section,offset=input.offset??0;
+  check(recipeSlots.includes(slot),'Выберите раздел техкарт.');
+  check(Number.isSafeInteger(offset)&&offset>=0,'Неизвестная страница.');
+  const source=(await catalog(bucket)).sources[slot],cards=source?.cards||[];
+  if(detail){
+    const id=str(input.id,120),card=cards.find((entry,i)=>recipeCardId(slot,entry,i)===id);
+    check(card,'Техкарта не найдена.',404);
+    const text=card.lines.join('\n'),end=Math.min(text.length,offset+12000);
+    check(offset<=text.length,'Неизвестная страница.');
+    return {id,title:card.title,section:card.section,text:text.slice(offset,end),next:end<text.length?end:null};
+  }
+  const words=recipeSearchWords(str(input.search,150,false)),index=words.length?recipeSearchIndex(cards):null;
+  const items=[];
+  for(let i=offset;i<cards.length;i++){
+    if(index&&!words.every(word=>index[i].includes(word)))continue;
+    if(items.length===25)return {items,next:i};
+    const card=cards[i];
+    items.push({id:recipeCardId(slot,card,i),title:card.title,section:card.section});
+  }
+  return {items,next:null};
 }
 export async function driveSearch(bucket,viewer,params,separate=false){
   requireStaff(viewer);

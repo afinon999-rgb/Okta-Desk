@@ -32,13 +32,25 @@ export function allowedFile(kind,type) {
   return Object.values(extensions).includes(type) && (type.startsWith('image/') ||
     (kind!=='invoices' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && type==='application/pdf'));
 }
+export const botReaderScopes=['chat.lead.read','recipes.read','guides.read','checklists.read','writeoffs.read'];
+export function workScopeAvailable(code,format,channel){
+  if(botReaderScopes.includes(code)){
+    return channel==='api'&&(format==='brew'||code==='recipes.read');
+  }
+  return format==='brew'&&Object.hasOwn(scopeLabels,code)&&!code.startsWith('support.');
+}
 export const scopeLabels = {
   'shift.read':'Смотреть задачи и их выполнение',
-  'chat.read':'Читать темы и сообщения',
+  'chat.read':'Читать общие темы и сообщения',
   'chat.write':'Писать в темы от имени бота',
   'tasks.write':'Создавать напоминания',
   'training.read':'Читать уроки кухни и бара',
   'invoices.read':'Читать журнал накладных',
+  'chat.lead.read':'Читать темы и сообщения руководства',
+  'recipes.read':'Читать техкарты кухни и бара',
+  'guides.read':'Читать инструкции',
+  'checklists.read':'Читать чек-листы',
+  'writeoffs.read':'Читать журнал списаний',
   'support.read':'Читать обращения и скриншоты',
   'support.manage':'Обрабатывать обращения и отвечать сотрудникам'
 };

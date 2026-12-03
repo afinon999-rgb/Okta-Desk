@@ -1,3 +1,7 @@
+import {listWriteoffs} from './writeoffs.js';
+import {botRecipes} from './drive-catalog.js';
+import {botMaterialFile} from './staff-files.js';
+import {roomMessageView} from './news-access.js';
 import {listReports,reportImage,updateReport} from './support.js';
 import {reportStatuses} from '../support.js';
 import {orderedTopics,topicOrdersStatement} from './topic-order.js';
@@ -10,7 +14,7 @@ import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {queueChatPush} from './push.js';
 import {requireVenue} from './team-data.js';
 import { areas,validDay,cafeDay,onDay } from '../shared.js';
-import { chatRegions,scopeLabels,workAreas } from '../collections.js';
+import { botReaderScopes,chatRegions,scopeLabels,workAreas,workScopeAvailable } from '../collections.js';
 import { ApiError,check,str,pick,list,json,sha256 } from './common.js';
 import { attachmentRecord,collectionQuery,serveUpload,uuid } from './media.js';
 import { locationsFor } from './workspaces.js';
@@ -33,6 +37,13 @@ function selectedScopes(input) {
   if(supportGrant(scopes))check(scopes.includes('support.read')&&scopes.every(s=>s.startsWith('support.')),'Выдайте доступ к обращениям отдельным токеном с правом чтения.');
   return scopes;
 }
+function checkWorkspaceScopes(scopes,workspace,channel){
+  check(supportGrant(scopes)||scopes.every(code=>workScopeAvailable(code,workspace,channel)),'Эти права недоступны для выбранного формата или способа подключения.',403);
+}
+export function chatBotReaderStatement(db,workspace,scope){
+  return db.prepare("SELECT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.channel='api' AND g.workspace=? AND g.status='active' AND g.expires_at>? AND "+approvedGrant('g')+" AND EXISTS(SELECT 1 FROM json_each(g.scopes) WHERE value=?)) AS enabled")
+    .bind(workspace,Date.now(),scope);
+}
 export async function listGrants(db,viewer) {
   check(viewer.is_owner,'Настройки доступны только главному администратору.',403);
   const items=await list(db.prepare("SELECT "+publicFields+" FROM assistant_grants g JOIN members m ON m.id=g.requested_by WHERE g.workspace=? ORDER BY (g.status='pending') DESC,g.created_at DESC").bind(viewer.active_format));
@@ -47,7 +58,7 @@ export async function changeGrant(action,b,db,v) {
     const singleNative=channel==='mcp',status=singleNative?'active':'approved';
     const support=supportGrant(JSON.parse(scopes));
     const account=(singleNative||support)&&b.account?str(b.account,256):v.id;
-    check(v.active_format==='brew'||support,'В этом формате доступен технический помощник по обращениям.',403);
+    checkWorkspaceScopes(JSON.parse(scopes),v.active_format,channel);
     if(support)await requireSupportAccount(db,account,v.active_format);
     if(account!==v.id)check(await db.prepare("SELECT id FROM members WHERE id=? AND role<>'assistant' AND (home_format=? OR dual_access=1) AND "+approvedAccount('members.id')).bind(account,v.active_format).first(),'Сотрудник не найден.',404);
     await db.prepare("INSERT INTO assistant_grants(id,name,channel,requested_by,scopes,days,status,created_at,approved_by,expires_at,workspace) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ?=0 OR NOT EXISTS(SELECT 1 FROM assistant_grants WHERE requested_by=? AND channel='mcp' AND status='active' AND expires_at>?) ON CONFLICT(id) DO NOTHING")
@@ -59,9 +70,23 @@ export async function changeGrant(action,b,db,v) {
   }
   const g=await db.prepare('SELECT * FROM assistant_grants WHERE id=? AND workspace=?').bind(id,v.active_format).first();
   check(g,'Запрос не найден.',404);
+  if(action==='permissions'){
+    const previous=JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)).sort();
+    const next=selectedScopes(b.scopes);
+    check(g.channel==='api'&&!supportGrant(previous)&&!supportGrant(next),'Для обращений используется отдельное разрешение.',403);
+    checkWorkspaceScopes(next,g.workspace,g.channel);
+    check(Array.isArray(b.previous),'Обновите список ботов.');
+    const current=JSON.stringify(previous),wanted=JSON.stringify(next),expected=JSON.stringify([...b.previous].sort());
+    check(current===expected||current===wanted,'Права уже изменились. Обновите список.',409);
+    const changed=await db.prepare("UPDATE assistant_grants SET scopes=? WHERE id=? AND workspace=? AND scopes=? AND status IN ('active','approved') AND expires_at>?")
+      .bind(wanted,g.id,g.workspace,g.scopes,now).run();
+    check(changed.meta.changes,'Доступ изменился или истёк. Обновите список.',409);
+    return {id};
+  }
   if(action==='approve'||action==='reject'){
     if(action==='reject'){check(['pending','rejected'].includes(g.status),'Запрос уже закрыт.',409);await db.prepare("UPDATE assistant_grants SET status='rejected' WHERE id=? AND status='pending'").bind(id).run();return {id};}
     const scopes=selectedScopes(b.scopes??JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)));
+    checkWorkspaceScopes(scopes,g.workspace,g.channel);
     check(scopes.every(s=>JSON.parse(g.scopes).includes(s)),'Можно одобрить только запрошенные права.');
     if(g.status!=='pending'){check(['active','approved'].includes(g.status),'Запрос уже закрыт.',409);return {id};}
     // One active native connection per Sites identity. Each REST bot has its own independent token.
@@ -98,14 +123,25 @@ const operations=[
   op('shift_summary','shift.read','Задачи команды на день и отметки о выполнении.',{day:date,branch:string}),
   op('chat_topics','chat.read','Темы командного чата по региону.',{region:{type:'string',enum:Object.keys(chatRegions)}}),
   op('chat_messages','chat.read','Последние сообщения темы. Для предыдущей страницы передайте before.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},before:{type:'integer'}},['topic']),
+  op('lead_topics','chat.lead.read','Список рабочих тем руководства.'),
+  op('lead_messages','chat.lead.read','Сообщения выбранной темы руководства. Для предыдущей страницы передайте before.',{topic:string,before:{type:'integer'}},['topic']),
+  op('recipe_list','recipes.read','Названия сохранённых техкарт. Поиск по названию. Для следующей страницы передайте offset.',{section:{type:'string',enum:['kitchen','kmv','moscow']},search:string,offset:{type:'integer'}},['section']),
+  op('recipe_card','recipes.read','Текст сохранённой техкарты из списка. Большие карточки возвращаются частями.',{section:{type:'string',enum:['kitchen','kmv','moscow']},id:string,offset:{type:'integer'}},['section','id']),
+  op('guide_list','guides.read','Рабочие инструкции и их содержание.',{after:string}),
+  op('checklist_list','checklists.read','Рабочие чек-листы и их пункты.',{after:string}),
+  op('writeoff_list','writeoffs.read','Журнал списаний выбранной точки, в том числе ЗЦ.',{branch:string,cursor:string},['branch']),
   op('post_message','chat.write','Написать сообщение от имени помощника в рабочую тему.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},text:string,request_id:key},['topic','text','request_id']),
   op('create_reminder','tasks.write','Создать однократную задачу для смены на выбранной точке. Время московское.',{branch:string,title:string,details:string,area:{type:'string',enum:Object.keys(areas)},day:date,time:string,request_id:key},['branch','title','day','time','request_id']),
   op('training_list','training.read','Учебные материалы кухни и бара.',{area:{type:'string',enum:Object.keys(workAreas)},cursor:string}),
   op('invoice_list','invoices.read','Накладные конкретной кофейни за один день.',{branch:string,day:date,cursor:string},['branch','day']),
   op('read_image',null,'Посмотреть загруженное изображение JPEG, PNG, GIF или WebP до 4 МБ с правом чтения его раздела.',{file_id:string},['file_id'])
 ];
-export const assistantTools=operations.map(({scope,...item})=>item);
+export const assistantTools=operations.filter(tool=>!botReaderScopes.includes(tool.scope)).map(({scope,...item})=>item);
 const scopeForKind={training:'training.read',invoices:'invoices.read'};
+function requireFileScope(g,kind){
+  check(Object.hasOwn(scopeForKind,kind),'Нет доступа к этому разделу файлов.',403);
+  permission(g,scopeForKind[kind]);
+}
 function permission(g,scope){check(!scope||JSON.parse(g.scopes).includes(scope),'Главный администратор не выдавал это право.',403);}
 async function byToken(req,db) {
   const raw=req.headers.get('X-Okta-Token')||'';
@@ -130,13 +166,13 @@ async function byIdentity(req,env) {
   return g;
 }
 async function mark(db,g,action) {
-  const r=await db.prepare("UPDATE assistant_grants SET last_action=?,last_used_at=? WHERE id=? AND status='active' AND expires_at>? AND "+approvedGrant('assistant_grants')).bind(action,Date.now(),g.id,Date.now()).run();
+  const r=await db.prepare("UPDATE assistant_grants SET last_action=?,last_used_at=? WHERE id=? AND status='active' AND expires_at>? AND scopes=? AND "+approvedGrant('assistant_grants')).bind(action,Date.now(),g.id,Date.now(),g.scopes).run();
   check(r.meta.changes,'Разрешение истекло или было отозвано.',403);
 }
-const liveGrant="EXISTS(SELECT 1 FROM assistant_grants g WHERE g.id=? AND g.status='active' AND g.expires_at>? AND "+approvedGrant('g')+")";
+const liveGrant="EXISTS(SELECT 1 FROM assistant_grants g WHERE g.id=? AND g.status='active' AND g.expires_at>? AND g.scopes=? AND "+approvedGrant('g')+")";
 async function writeAction(name,b,db,g,notify) {
   const id='as-'+await sha256(g.id+'/'+name+'/'+uuid(b.request_id)), author='assistant/'+g.id, now=Date.now();
-  const member=db.prepare("INSERT OR IGNORE INTO members(id,name,role,joined_at) SELECT ?,?,'assistant',? WHERE "+liveGrant).bind(author,'🤖 '+g.name,now,g.id,now);
+  const member=db.prepare("INSERT OR IGNORE INTO members(id,name,role,joined_at) SELECT ?,?,'assistant',? WHERE "+liveGrant).bind(author,'🤖 '+g.name,now,g.id,now,g.scopes);
   if(name==='post_message'){
     const topic=str(b.topic,100),body=str(b.text,4000),region=pick(b.region||'kmv',chatRegions);
     const room=await db.prepare("SELECT id,kind,region,official FROM topics WHERE id=? AND kind='topic' AND department_access IS NULL AND workspace=? AND region IN ('both',?)").bind(topic,g.workspace,region).first();
@@ -144,7 +180,7 @@ async function writeAction(name,b,db,g,notify) {
     const [,insert]=await db.batch([member,db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,created_at,region)
       SELECT ?,t.id,?,?,?,? FROM topics t WHERE t.id=? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.official=0
       AND t.region IN ('both',?) AND ${liveGrant} AND ${mayPostSql('?','?')}`)
-      .bind(id,author,body,now,region,topic,g.workspace,region,g.id,now,g.requested_by,region),recipientStatement(db,id)]);
+      .bind(id,author,body,now,region,topic,g.workspace,region,g.id,now,g.scopes,g.requested_by,region),recipientStatement(db,id)]);
     const row=await db.prepare('SELECT seq,topic_id,body FROM messages WHERE token=?').bind(id).first();
     if(!row)await assertChatCanPost(db,g.requested_by,room,region);
     check(row&&row.topic_id===topic&&row.body===body,'Проверьте разрешение и идентификатор операции.',409);
@@ -153,7 +189,7 @@ async function writeAction(name,b,db,g,notify) {
   const branch=await requireVenue(db,g.workspace,b.branch,true);
   const area=pick(b.area||'all',areas),title=str(b.title,110),details=str(b.details,3000,false);
   check(validDay(b.day)&&/^([01]\d|2[0-3]):[0-5]\d$/.test(b.time),'Проверьте дату и время задачи.');
-  await db.batch([member,db.prepare("INSERT OR IGNORE INTO tasks(id,branch,title,details,area,audience,start_date,time,repeat_mode,updated_at,workspace,version,sample) SELECT ?,?,?,?,?,'everyone',?,?,'once',?,?,1,0 WHERE "+liveGrant).bind(id,branch,title,details,area,b.day,b.time,now,g.workspace,g.id,now)]);
+  await db.batch([member,db.prepare("INSERT OR IGNORE INTO tasks(id,branch,title,details,area,audience,start_date,time,repeat_mode,updated_at,workspace,version,sample) SELECT ?,?,?,?,?,'everyone',?,?,'once',?,?,1,0 WHERE "+liveGrant).bind(id,branch,title,details,area,b.day,b.time,now,g.workspace,g.id,now,g.scopes)]);
   const task=await db.prepare('SELECT branch,title,details,area,start_date,time FROM tasks WHERE id=?').bind(id).first();
   check(task&&task.branch===branch&&task.title===title&&task.details===details&&task.area===area&&task.start_date===b.day&&task.time===b.time,'Проверьте разрешение и идентификатор операции.',409);
   return {id};
@@ -162,6 +198,7 @@ async function run(name,b,env,g,notify) {
   const tool=operations.find(item=>item.name===name);check(tool,'Инструмент не найден.',404);
   check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте параметры.');
   if(supportGrant(JSON.parse(g.scopes)))check(name.startsWith('support_'),'Этот токен даёт доступ только к обращениям.',403);
+  if(botReaderScopes.includes(tool.scope))check(workScopeAvailable(tool.scope,g.workspace,g.channel),'Команда недоступна для этого подключения.',403);
   permission(g,tool.scope);
   const db=env.DB;
   if(name.startsWith('support_')){
@@ -176,7 +213,7 @@ async function run(name,b,env,g,notify) {
   }
   if(name==='read_image'){
     check(Object.values(scopeForKind).some(s=>JSON.parse(g.scopes).includes(s)),'Не выдан доступ к файлам.',403);
-    const f=await attachmentRecord(db,b.file_id,g.workspace);permission(g,scopeForKind[f.kind]);
+    const f=await attachmentRecord(db,b.file_id,g.workspace);requireFileScope(g,f.kind);
     if(g.channel==='mcp'&&f.kind!=='invoices'&&!g.nativeOwner)check((await findRole(db,g.member_role))?.lead,'Выгрузка оригиналов доступна руководству.',403);
     await mark(db,g,name);
     check(['image/jpeg','image/png','image/gif','image/webp'].includes(f.mime)&&f.size<=4*1024*1024,'Встроенный просмотр поддерживает фото JPEG, PNG, GIF и WebP до 4 МБ. Оригинал доступен через файловый API.',415);
@@ -186,12 +223,45 @@ async function run(name,b,env,g,notify) {
     return {image:{type:'image',data:chunks.join(''),mimeType:f.mime}};
   }
   await mark(db,g,name);await seed(db);
-  if(name==='coffeehouses')return {branches:await locationsFor(db,g.workspace)};
+  if(name==='coffeehouses')return {branches:await locationsFor(db,g.workspace,JSON.parse(g.scopes).includes('writeoffs.read'))};
   if(name==='shift_summary'){
     const day=b.day||cafeDay();check(validDay(day),'Неизвестная дата.');
     const branch=b.branch?await requireVenue(db,g.workspace,b.branch,true):null;
     const rows=await list(db.prepare('SELECT t.id,t.branch,t.title,t.details,t.area,t.time,t.start_date,t.repeat_mode,t.audience,t.person_id,c.done_at FROM tasks t LEFT JOIN completions c ON c.task_id=t.id AND c.day=? WHERE t.workspace=? AND (? IS NULL OR t.branch=?) ORDER BY t.time,t.id').bind(day,g.workspace,branch,branch));
     return {day,tasks:rows.filter(t=>onDay(t,day))};
+  }
+  if(name==='recipe_list'||name==='recipe_card')return botRecipes(env.BUCKET,b,name==='recipe_card');
+  if(name==='writeoff_list'){
+    const params=new URLSearchParams({branch:str(b.branch,80)});
+    if(b.cursor!==undefined)params.set('cursor',str(b.cursor,140));
+    return listWriteoffs(db,{active_format:g.workspace,locations:await locationsFor(db,g.workspace,true)},params);
+  }
+  if(name==='guide_list'||name==='checklist_list'){
+    const kind=name==='guide_list'?'guide':'checklist',after=str(b.after,120,false);
+    const rows=await list(db.prepare(`SELECT id,title,area,summary,steps,file_name,file_type FROM materials
+      WHERE workspace=? AND kind=? AND id>? ORDER BY id LIMIT 21`).bind(g.workspace,kind,after));
+    const items=rows.slice(0,20).map(row=>({...row,...(row.file_type&&{download_path:'/api/assistant/material-file?id='+encodeURIComponent(row.id)})}));
+    return {items,after:rows.length>items.length?items.at(-1).id:null};
+  }
+  if(name==='lead_topics'){
+    const [available,orders]=await db.batch([
+      db.prepare("SELECT id,title,emoji,description,pinned,official FROM topics WHERE workspace=? AND kind='lead' ORDER BY rowid").bind(g.workspace),
+      topicOrdersStatement(db,g.workspace,'kmv',true)
+    ]);
+    return {topics:orderedTopics(available.results,orders.results.find(order=>order.kind==='lead'))};
+  }
+  if(name==='lead_messages'){
+    const before=b.before??Number.MAX_SAFE_INTEGER;
+    check(Number.isSafeInteger(before)&&before>0,'Неизвестная страница.');
+    const room=await db.prepare("SELECT id,kind FROM topics WHERE workspace=? AND kind='lead' AND id=?").bind(g.workspace,str(b.topic,100)).first();
+    check(room,'Тема руководства не найдена.',404);
+    const view=roomMessageView(room);
+    const rows=await list(db.prepare(`SELECT m.seq,p.name,m.body,m.material_id,m.created_at FROM messages m
+      JOIN topics t ON t.id=m.topic_id JOIN members p ON p.id=m.author
+      WHERE t.workspace=? AND t.id=? AND (t.kind='lead' OR t.id=?) AND m.seq<?`+view.filter+' ORDER BY m.seq DESC LIMIT 51')
+      .bind(g.workspace,view.id,announcementRoom,before));
+    const messages=rows.slice(0,50).reverse();
+    return {messages,before:rows.length>50?messages[0].seq:null,more:rows.length>50};
   }
   if(name==='chat_topics'){
     const region=pick(b.region||'kmv',chatRegions);
@@ -240,10 +310,17 @@ async function readBody(req) {
 }
 export async function externalAssistant(req,env,ctx) {
   const g=await byToken(req,env.DB),url=new URL(req.url);
+  if(url.pathname==='/api/assistant/material-file'){
+    check(['GET','HEAD'].includes(req.method),'Нужен GET или HEAD.',405);
+    const scopes=JSON.parse(g.scopes),guides=scopes.includes('guides.read'),checklists=scopes.includes('checklists.read');
+    check(g.workspace==='brew'&&(guides||checklists),'Не выдано право чтения материалов.',403);
+    await mark(env.DB,g,'material_file');
+    return botMaterialFile(req,env.DB,url.searchParams.get('id'),g.workspace,guides,checklists);
+  }
   if(url.pathname==='/api/assistant/file'){
     check(['GET','HEAD'].includes(req.method),'Нужен GET или HEAD.',405);
     check(Object.values(scopeForKind).some(s=>JSON.parse(g.scopes).includes(s)),'Не выдан доступ к файлам.',403);
-    const f=await attachmentRecord(env.DB,url.searchParams.get('id'),g.workspace);permission(g,scopeForKind[f.kind]);await mark(env.DB,g,'file');
+    const f=await attachmentRecord(env.DB,url.searchParams.get('id'),g.workspace);requireFileScope(g,f.kind);await mark(env.DB,g,'file');
     return serveUpload(req,env,f.id,g.workspace,f);
   }
   if(req.method==='GET'){
@@ -251,6 +328,7 @@ export async function externalAssistant(req,env,ctx) {
     if(support)await requireSupportAccount(env.DB,g.requested_by,g.workspace);
     const available=operations.filter(tool=>{
       if(support)return tool.name.startsWith('support_')&&granted.includes(tool.scope);
+      if(botReaderScopes.includes(tool.scope)&&!workScopeAvailable(tool.scope,g.workspace,g.channel))return false;
       if(tool.name==='read_image')return Object.values(scopeForKind).some(s=>granted.includes(s));
       return !tool.scope||granted.includes(tool.scope);
     }).map(({scope,...tool})=>tool);
