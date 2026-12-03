@@ -320,6 +320,23 @@ def touch_section_tabs(browser, origin):
         selected("Мои записи")
         swipe(85)
         selected("Задачи смены")
+        # WebKit may supply the last position without a cancelable intermediate move.
+        def sparse(dx, with_move):
+            nav.locator('button[aria-current="page"]').evaluate("""(target,[dx,withMove])=>{
+              const rect=target.getBoundingClientRect(),y=rect.top+rect.height/2;
+              const fire=(type,x,finished=false)=>{
+                const touch=new Touch({identifier:7,target,clientX:x,clientY:y});
+                target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:type!=='touchmove',
+                  touches:finished?[]:[touch],targetTouches:finished?[]:[touch],changedTouches:[touch]}));
+              };
+              fire('touchstart',180);
+              if(withMove)fire('touchmove',180+dx/2);
+              fire('touchend',180+dx,true);
+            }""",[dx,with_move])
+        sparse(-86, False)
+        selected("Мои записи")
+        sparse(86, True)
+        selected("Задачи смены")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     print("Touch switches diary tabs in both directions and preserves native edges and vertical scroll", flush=True)
 

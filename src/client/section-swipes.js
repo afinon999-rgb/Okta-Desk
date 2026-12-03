@@ -10,11 +10,15 @@ function tabGroup(target){
   const strip=target.closest(tabSelector);
   if(!strip&&target.closest('a,button,form,summary,[role="button"],.thread-open'))return;
   const scope=target.closest(scopeSelector);
-  if(!scope||scope.querySelector('[data-swipe-draft="true"]'))return;
+  if(scope?.querySelector('[data-swipe-draft="true"]'))return;
+  // A swipe on an overflowing tab strip selects its neighbour; tables and other
+  // horizontal scrollers outside the strip retain their own gestures.
+  if(strip)return strip;
+  if(!scope||window.getSelection()?.type==='Range')return;
   for(let el=target;el&&el!==scope;el=el.parentElement){
     if(el.scrollWidth>el.clientWidth+2&&/auto|scroll/.test(getComputedStyle(el).overflowX))return;
   }
-  return strip||Array.from(scope.querySelectorAll(tabSelector)).find(group=>group.closest(scopeSelector)===scope&&controls(group).length>1);
+  return Array.from(scope.querySelectorAll(tabSelector)).find(group=>group.closest(scopeSelector)===scope&&controls(group).length>1);
 }
 export function watchSectionSwipes(){
   let gesture;
@@ -29,12 +33,12 @@ export function watchSectionSwipes(){
   function start(event){
     reset();
     const touch=event.touches[0];
-    if(event.touches.length!==1||touch.clientX<28||touch.clientX>innerWidth-28||window.visualViewport?.scale>1.02||window.getSelection()?.isCollapsed===false)return;
+    if(event.touches.length!==1||touch.clientX<28||touch.clientX>innerWidth-28||window.visualViewport?.scale>1.02)return;
     const group=event.target.closest&&tabGroup(event.target);
     if(!group)return;
     const tabs=controls(group),current=tabs.find(selected);
     if(tabs.length<2||!current)return;
-    gesture={group,current,x:touch.clientX,y:touch.clientY,id:touch.identifier,claimed:false};
+    gesture={group,current,x:touch.clientX,y:touch.clientY,id:touch.identifier,scrollY:window.scrollY};
     document.addEventListener('touchmove',move,active);
   }
   function move(event){
@@ -43,17 +47,27 @@ export function watchSectionSwipes(){
     const dx=touch.clientX-gesture.x,dy=Math.abs(touch.clientY-gesture.y);
     if(dy>10&&dy*1.35>=Math.abs(dx))return reset();
     if(Math.abs(dx)<12||Math.abs(dx)<dy*1.75)return;
-    if(!event.cancelable||!next(dx))return reset();
-    event.preventDefault();
-    gesture.claimed=event.defaultPrevented;
+    if(!next(dx))return reset();
+    if(event.cancelable)event.preventDefault();
   }
   function end(event){
     const touch=event.changedTouches[0];
-    if(!gesture||!gesture.claimed||event.touches.length||touch.identifier!==gesture.id||!gesture.group.isConnected)return reset();
+    if(!gesture||event.touches.length||touch.identifier!==gesture.id||!gesture.group.isConnected||
+      Math.abs(window.scrollY-gesture.scrollY)>10||window.visualViewport?.scale>1.02)return reset();
     const dx=touch.clientX-gesture.x,dy=Math.abs(touch.clientY-gesture.y);
+    // Safari can deliver a full horizontal drag with only its start and end
+    // available to the page, or with a non-cancelable move.
+    const group=gesture.group;
     const button=Math.abs(dx)>=48&&Math.abs(dx)>dy*1.75&&next(dx);
     reset();
-    if(button){if(event.cancelable)event.preventDefault();button.click();}
+    if(!button)return;
+    if(event.cancelable)event.preventDefault();
+    button.click();
+    if(group.isConnected&&group.scrollWidth>group.clientWidth+2){
+      const strip=group.getBoundingClientRect(),tab=button.getBoundingClientRect();
+      if(tab.left<strip.left)group.scrollLeft+=tab.left-strip.left;
+      else if(tab.right>strip.right)group.scrollLeft+=tab.right-strip.right;
+    }
   }
   document.addEventListener('touchstart',start,passive);
   document.addEventListener('touchend',end,active);
