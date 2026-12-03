@@ -36,7 +36,7 @@ function selectedScopes(input) {
 export async function listGrants(db,viewer) {
   check(viewer.is_owner,'Настройки доступны только главному администратору.',403);
   const items=await list(db.prepare("SELECT "+publicFields+" FROM assistant_grants g JOIN members m ON m.id=g.requested_by WHERE g.workspace=? ORDER BY (g.status='pending') DESC,g.created_at DESC").bind(viewer.active_format));
-  return {items:items.map(g=>({...g,scopes:JSON.parse(g.scopes),status:g.expires_at&&g.expires_at<=Date.now()&&['active','approved'].includes(g.status)?'expired':g.status}))};
+  return {items:items.map(g=>({...g,scopes:JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)),status:g.expires_at&&g.expires_at<=Date.now()&&['active','approved'].includes(g.status)?'expired':g.status}))};
 }
 export async function changeGrant(action,b,db,v) {
   check(v.is_owner,'Настройки доступны только главному администратору.',403);
@@ -61,7 +61,7 @@ export async function changeGrant(action,b,db,v) {
   check(g,'Запрос не найден.',404);
   if(action==='approve'||action==='reject'){
     if(action==='reject'){check(['pending','rejected'].includes(g.status),'Запрос уже закрыт.',409);await db.prepare("UPDATE assistant_grants SET status='rejected' WHERE id=? AND status='pending'").bind(id).run();return {id};}
-    const scopes=b.scopes?selectedScopes(b.scopes):JSON.parse(g.scopes);
+    const scopes=selectedScopes(b.scopes??JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)));
     check(scopes.every(s=>JSON.parse(g.scopes).includes(s)),'Можно одобрить только запрошенные права.');
     if(g.status!=='pending'){check(['active','approved'].includes(g.status),'Запрос уже закрыт.',409);return {id};}
     // One active native connection per Sites identity. Each REST bot has its own independent token.
@@ -101,12 +101,11 @@ const operations=[
   op('post_message','chat.write','Написать сообщение от имени помощника в рабочую тему.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},text:string,request_id:key},['topic','text','request_id']),
   op('create_reminder','tasks.write','Создать однократную задачу для смены на выбранной точке. Время московское.',{branch:string,title:string,details:string,area:{type:'string',enum:Object.keys(areas)},day:date,time:string,request_id:key},['branch','title','day','time','request_id']),
   op('training_list','training.read','Учебные материалы кухни и бара.',{area:{type:'string',enum:Object.keys(workAreas)},cursor:string}),
-  op('content_list','content.read','Фото и видео контента по городам и кофейням.',{city:{type:'string',enum:['essentuki','pyatigorsk','moscow']},branch:string,cursor:string}),
   op('invoice_list','invoices.read','Накладные конкретной кофейни за один день.',{branch:string,day:date,cursor:string},['branch','day']),
   op('read_image',null,'Посмотреть загруженное изображение JPEG, PNG, GIF или WebP до 4 МБ с правом чтения его раздела.',{file_id:string},['file_id'])
 ];
 export const assistantTools=operations.map(({scope,...item})=>item);
-const scopeForKind={training:'training.read',content:'content.read',invoices:'invoices.read'};
+const scopeForKind={training:'training.read',invoices:'invoices.read'};
 function permission(g,scope){check(!scope||JSON.parse(g.scopes).includes(scope),'Главный администратор не выдавал это право.',403);}
 async function byToken(req,db) {
   const raw=req.headers.get('X-Okta-Token')||'';
@@ -209,7 +208,7 @@ async function run(name,b,env,g,notify) {
     return {messages:items.slice(0,50).reverse(),more:items.length>50};
   }
   if(name==='create_reminder'||name==='post_message')return writeAction(name,b,db,g,notify);
-  const kind={training_list:'training',content_list:'content',invoice_list:'invoices'}[name];
+  const kind={training_list:'training',invoice_list:'invoices'}[name];
   const result=await collectionQuery(db,{...b,kind},{active_format:g.workspace,locations:await locationsFor(db,g.workspace)});
   for(const entry of result.entries)for(const file of entry.files)file.download_path='/api/assistant/file?id='+file.id;
   return result;

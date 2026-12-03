@@ -24,11 +24,10 @@ export const roleFunctions = {
   'tasks.manage':'Создавать и редактировать задачи',
   'schedule.manage':'Составлять график смен',
   'materials.manage':'Редактировать техкарты и инструкции',
-  'files.download':'Скачивать оригиналы из материалов, обучения и контента',
+  'files.download':'Скачивать оригиналы из материалов и обучения',
   'training.publish':'Публиковать обучение',
-  'content.publish':'Загружать контент для Instagram',
   'invoices.upload':'Загружать накладные',
-  'entries.moderate':'Удалять чужие уроки, контент и накладные'
+  'entries.moderate':'Удалять чужие уроки и накладные'
 };
 export const leadRoles=['manager','barChef','kitchenChef'];
 const titles={manager:'Руководитель кофейни',barChef:'Шеф бара',kitchenChef:'Шеф кухни',...signupRoles,...appointedRoles,member:'Сотрудник'};
@@ -42,9 +41,9 @@ export const participationKey='team.participate';
 export const defaultParticipation=id=>!['other','techSpecialist'].includes(id);
 export const canHandleReports=person=>Boolean(person?.is_owner||person?.role==='techSpecialist');
 export const canParticipate=person=>Boolean(person&&(person.is_owner||(person.profile?.participates??defaultParticipation(person.role))));
-const chief=[...staff,'topics.create','chat.mute','content.publish','topics.pin','messages.pin','news.publish','tasks.manage','schedule.manage','materials.manage','training.publish','files.download'];
+const chief=[...staff,'topics.create','chat.mute','topics.pin','messages.pin','news.publish','tasks.manage','schedule.manage','materials.manage','training.publish','files.download'];
 export const moderationPermissions=['chat.mute','accounts.remove'];
-export const leadershipPermissions=['topics.create','schedule.manage','materials.manage','content.publish','news.publish','files.download',...moderationPermissions];
+export const leadershipPermissions=['topics.create','schedule.manage','materials.manage','news.publish','files.download',...moderationPermissions];
 export function defaultModerationPermission(key,id,lead){
   return lead&&(key==='chat.mute'||key==='accounts.remove'&&id==='manager');
 }

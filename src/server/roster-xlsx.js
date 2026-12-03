@@ -1,5 +1,5 @@
 import {rosterArchive} from './roster-archive.js';
-import {unpaidMorningHalfCode} from '../schedule-rules.js';
+import {unpaidFullCode,unpaidMorningHalfCode} from '../schedule-rules.js';
 import {isPublicationCode,isPublicationName,kitchenUnassigned,prepKitchen} from './schedule-projection.js';
 
 const days = ['вс','пн','вт','ср','чт','пт','сб'];
@@ -7,10 +7,10 @@ const months = ['январь','февраль','март','апрель','ма�
 const sheetAreas = {'Бар': 'bar', 'Бар Ессы': 'bar', 'Кухня': 'kitchen'};
 const black = '#000000';
 const barVenues = {[black]:'oktyabrya','#9900FF':'kirova'};
-const kitchenVenues = {'#FF0000':'oktyabrya','#9900FF':'kirova','#0000FF':'essentuki','#783F04':prepKitchen};
+const kitchenVenues = {'#FF0000':'oktyabrya','#9900FF':'kirova','#0000FF':'essentuki','#783F04':prepKitchen,'#FFD700':prepKitchen};
 const kinds = {
   bar: {'У':'first','В':'second','УО':'custom','ВО':'custom','Р':'custom','ФО':'custom','ФБ':'custom','У+ВО':'custom','УО+В':'custom'},
-  kitchen: {'1':'full','0.5':'half','0.5У':'half','0.5В':'half',[unpaidMorningHalfCode]:'half','ЗЦ':'custom'}
+  kitchen: {[unpaidFullCode]:'full','1':'full','0.5':'half','0.5У':'half','0.5В':'half',[unpaidMorningHalfCode]:'half','ЗЦ':'custom'}
 };
 const dayMs = 86400000;
 
@@ -213,8 +213,20 @@ function outcome(cell, color, sheet, department) {
   if (!colors.size) colors.add(base);
   if (!kitchen && colors.size > 1) return {reason:'mixed_color'};
   const ink = colors.size===1 ? [...colors][0] : null;
-  if (kitchen) return {venue:kitchenVenues[ink] || kitchenUnassigned, shift, mark};
+  if (kitchen) {
+    const venue=kitchenVenues[ink];
+    const conflict=code==='ЗЦ'&&venue&&venue!==prepKitchen;
+    if(venue&&!conflict)return {venue,shift,mark};
+    const reviewReason=conflict?'conflicting_location':colors.size>1?'mixed_color':!ink||ink===black?'missing_color':'unmapped_color';
+    return {venue:kitchenUnassigned,shift,mark,reviewReason};
+  }
   return barVenues[ink] ? {venue:barVenues[ink],shift,mark} : {reason:'unmapped_color',color:ink || null};
+}
+
+function flagReview(diagnostics,source,day,reason,name,mark){
+  const area=sheetAreas[source.sheet];
+  diagnostics.review.push({sheet:source.sheet,cell:source.cell,day,area,reason,
+    ...(isPublicationName(name)&&{name}),...(isPublicationCode(area,mark)&&{code:mark})});
 }
 
 function parseSheet(grid, sheet, palette, from, until, diagnostics) {
@@ -222,21 +234,27 @@ function parseSheet(grid, sheet, palette, from, until, diagnostics) {
   const headers = [...grid].filter(([,cells]) => [...cells.values()].filter(c => days.includes(word(c))).length >= 3).map(([row]) => row).sort((a,b) => a-b);
   if (!headers.length) formatError();
   const result = [];
-  for (const header of headers) {
+  const lastRow=Math.max(...grid.keys());
+  for (const [index,header] of headers.entries()) {
     const current = calendar(grid, header, from, until);
     if (!current.length) continue;
     const identities = new Map();
     const section = [];
     let started = false;
-    for (let row = header+1; row < (headers.find(x => x > header) || 10001); row++) {
+    const nextHeader=headers[index+1];
+    const nextMonthRow=nextHeader!==undefined&&[...(grid.get(nextHeader-2)?.values()||[])].some(cell=>monthLabel(cell));
+    const endRow=nextHeader===undefined?lastRow:nextHeader-(nextMonthRow?3:2);
+    for (let row = header+1; row <= endRow; row++) {
       const cells = grid.get(row);
       const employee = cells?.get(1)?.part.value.trim().replace(/\s+/g,' ');
-      // A cleared separator ends a staff block. There may be one calculation-only row before its first employee.
+      // Kitchen teams can be separated by blank rows inside a dated block. A row
+      // with other literal values, a footer or the next calendar still ends it.
       if (!employee) {
+        if (department==='kitchen'&&!cells)continue;
         if (started || row > header+1) break;
         continue;
       }
-      if (employee.length === 1 || /^(?:итог|всего|зарплат|оклад|выручк|ставк|доплат|надбавк|за смен|утро$|вечер$|кухня$|сотрудник$|фот$)/iu.test(employee)) break;
+      if (employee.length === 1 || /^(?:итог|всего|зарплат|оклад|выручк|ставк|доплат|надбавк|начислен|выплаты|аванс(?:ы|$)|за смен|утро$|вечер$|кухня$|сотрудник$|фот$)/iu.test(employee)) break;
       started = true;
       const usableName = isPublicationName(employee);
       for (const {column,date} of current) {
@@ -246,9 +264,12 @@ function parseSheet(grid, sheet, palette, from, until, diagnostics) {
         const source = {sheet,cell:cell.cell};
         if (item.reason) {
           diagnostics.excluded.push({source,...item});
+          flagReview(diagnostics,source,date,item.reason,employee,cell.part.value.trim());
         } else if (item.venue && !usableName) {
           diagnostics.excluded.push({source,reason:'unsupported_employee'});
+          flagReview(diagnostics,source,date,'unsupported_employee',null,item.mark);
         } else if (item.venue) {
+          if(item.reviewReason)flagReview(diagnostics,source,date,item.reviewReason,employee,item.mark);
           const key = [item.venue,employee.toLowerCase().replaceAll('ё','е')].join('|');
           if (!identities.has(key)) identities.set(key,new Set());
           identities.get(key).add(row);
@@ -259,7 +280,10 @@ function parseSheet(grid, sheet, palette, from, until, diagnostics) {
     }
     for (const {key,row,data} of section) {
       const duplicate=identities.get(key).size>1;
-      if(duplicate&&department!=='kitchen')diagnostics.excluded.push({source:data.source,reason:'ambiguous_employee'});
+      if(duplicate&&department!=='kitchen'){
+        diagnostics.excluded.push({source:data.source,reason:'ambiguous_employee'});
+        flagReview(diagnostics,data.source,data.date,'ambiguous_employee',data.employee,data.mark);
+      }
       else result.push(duplicate?{...data,line:row}:data);
     }
   }
@@ -274,7 +298,7 @@ export function parseRosterProjection(buffer, fromDay, toExclusive) {
   const book = elements(read('xl/workbook.xml'),'sheet');
   const shared = strings(read('xl/sharedStrings.xml',2*1024*1024,{optional:true}));
   const palette = fontPalette(read('xl/styles.xml'),read('xl/theme/theme1.xml',1024*1024,{optional:true}));
-  const diagnostics = {excluded:[]};
+  const diagnostics = {excluded:[],review:[]};
   const candidates = [];
   for (const sheet of Object.keys(sheetAreas)) {
     const matching = book.filter(item => item.attr.name === sheet);
@@ -293,6 +317,7 @@ export function parseRosterProjection(buffer, fromDay, toExclusive) {
   const assignments = candidates.filter(a => {
     if (counts.get(keyOf(a)) === 1) return true;
     diagnostics.excluded.push({source:a.source,reason:'duplicate_slot'});
+    flagReview(diagnostics,a.source,a.date,'duplicate_slot',a.employee,a.mark);
     return false;
   }).sort((a,b) => keyOf(a) < keyOf(b) ? -1 : 1);
   const rows = assignments.map(a => ({day:a.date,branch:a.venue,area:a.department,code:a.mark,name:a.employee,...(a.line&&{line:a.line})}));

@@ -3,16 +3,15 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,Download,FileText,Film,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles} from '../roles.js';
-import { allowedFile,branches,branchById,bytesLabel,cities,collectionFileLimit,fileType,maxFiles,sections,workAreas } from '../collections.js';
+import { allowedFile,branchLabel,bytesLabel,invoicePayments,collectionFileLimit,fileType,maxFiles,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { goto } from './navigation.js';
 
 const labels={
   training:{add:'Добавить урок',empty:'Уроков пока нет',icon:BookOpen},
-  content:{add:'Добавить контент',empty:'В этой подборке пока нет контента',icon:Camera},
   invoices:{add:'Загрузить накладную'}
 };
-const branchName=b=>b.place+' · '+b.address;
+const branchName=b=>[branchLabel(b.id,[b]),b.address].filter(Boolean).join(' · ');
 function upload(id,file,onProgress) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
@@ -30,12 +29,12 @@ function upload(id,file,onProgress) {
     req.send(file);
   });
 }
-export function EntryForm({kind,viewer,area,city,branch,day,close,onSaved}) {
+export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const training=kind==='training',invoice=kind==='invoices';
   const choices=Object.entries(workAreas).filter(([key])=>canDo(viewer,'training.publish',key));
   const [department,setDepartment]=useState(choices.some(([id])=>id===area)?area:choices[0]?.[0]||'bar');
-  const points=branches.filter(b=>b.city===city);
-  const [location,setLocation]=useState(branch||(points.length===1?points[0].id:''));
+  const points=viewer.locations||[];
+  const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
   const [date,setDate]=useState(day),[title,setTitle]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null);
   const lock=useRef(false),attempt=useRef(null),mounted=useRef(true);
@@ -59,7 +58,7 @@ export function EntryForm({kind,viewer,area,city,branch,day,close,onSaved}) {
     if(!files.length&&(!training||!body.trim())){setError(training?'Добавьте текст урока или файл.':'Прикрепите файл.');return;}
     lock.current=true;setBusy(true);setError('');
     try{
-      const fields={kind,area:department,branch:location,day:date,title,body};
+      const fields={kind,area:department,branch:location,day:date,title,body,...(invoice&&{payment})};
       const fingerprint=JSON.stringify([fields,files.map(f=>f.key)]);
       if(attempt.current?.fingerprint!==fingerprint){
         const manifest=files.map(({file,mime})=>({id:crypto.randomUUID(),name:file.name,mime,size:file.size}));
@@ -90,9 +89,11 @@ export function EntryForm({kind,viewer,area,city,branch,day,close,onSaved}) {
   return <Dialog title={labels[kind].add} onClose={()=>{if(!lock.current)close();}} wide>
     <form className="form upload-form" onSubmit={submit}><fieldset disabled={busy}>
       {training?<Field label="Направление"><Select value={department} onChange={e=>setDepartment(e.target.value)}>{choices.map(([k,n])=><option key={k} value={k}>{n}</option>)}</Select></Field>:
-        <Field label="Кофейня"><Select required value={location} onChange={e=>setLocation(e.target.value)}><option value="">Выберите точку</option>{branches.map(b=><option key={b.id} value={b.id}>{branchName(b)}</option>)}</Select></Field>}
+        <Field label="Точка" requiredMark><Select aria-label="Точка" required value={location} onChange={e=>setLocation(e.target.value)}><option value="">Выберите точку</option>{points.map(b=><option key={b.id} value={b.id}>{branchName(b)}</option>)}</Select></Field>}
+      {invoice&&<Field label="Оплата" requiredMark><Select aria-label="Оплата" required value={payment} onChange={e=>setPayment(e.target.value)}>
+        <option value="">Выберите статус оплаты</option>{Object.entries(invoicePayments).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field>}
       {invoice&&<DateInput label="День накладной" required min="2000-01-01" max="2099-12-31" value={date} onChange={setDate}/>}
-      <Field label={training?'Название урока':invoice?'Поставщик и номер накладной (необязательно)':'Название съёмки (необязательно)'}>
+      <Field label={training?'Название урока':'Поставщик и номер накладной (необязательно)'}>
         <input required={training} maxLength={120} placeholder={invoice?'Например, Молочная ферма № 127':undefined} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
       <Field label={training?'Текст урока':'Комментарий (необязательно)'}><textarea rows={training?5:2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>
       {(invoice||isLeader(viewer))&&<><div className="file-picks"><label className="button secondary file-pick"><Paperclip size={17}/>Выбрать файлы<input type="file" multiple accept={accept} aria-label="Выбрать файлы" onChange={addFiles}/></label>
@@ -119,11 +120,11 @@ export function Attachment({file,invoice=false,viewer=null,kind}) {
   </figure>;
 }
 function Entry({entry,viewer,remove}) {
-  const {kind,files}=entry,branch=branchById(entry.branch);
-  const title=entry.title||'Съёмка';
+  const {kind,files}=entry;
+  const title=entry.title;
   const long=entry.body.length>480;
   return <article className="panel collection-entry"><header><div><div className="entry-context">
-    {kind==='training'?workAreas[entry.area]:branchName(branch)}</div>
+    {workAreas[entry.area]}</div>
     <h2>{title}</h2><small>{entry.author_name} · <MetaTime at={entry.created_at}/></small></div>
     {(entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate')||(kind==='training'&&canDo(viewer,'training.publish',entry.area)))&&
       <IconButton icon={Trash2} label={'Удалить запись «'+title+'»'} onClick={()=>remove(entry)}/>}</header>
@@ -166,30 +167,25 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
 }
 
 export function CollectionsPage({route,viewer,today,notify,materialTabs}) {
-  const kind=route.name,training=kind==='training',content=kind==='content',meta=labels[kind];
-  const area=training&&Object.hasOwn(workAreas,route.id)?route.id:'',city=content&&Object.hasOwn(cities,route.id)?route.id:'';
-  const [point,setPoint]=useState(''),[form,setForm]=useState(false),[deleting,setDeleting]=useState(null);
-  const pointFilter=content&&branchById(point)?.city===city?point:'';
-  const query=new URLSearchParams({kind,...area&&{area},...city&&{city},...pointFilter&&{branch:pointFilter}}).toString();
+  const kind='training',meta=labels.training;
+  const area=Object.hasOwn(workAreas,route.id)?route.id:'';
+  const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null);
+  const query=new URLSearchParams({kind,...area&&{area}}).toString();
   const {current,error,moreBusy,more,reload}=useCollectionListing('entries?'+query);
-  const canAdd=training?Object.keys(workAreas).some(a=>canDo(viewer,'training.publish',a)):canDo(viewer,'content.publish');
-  function saved(payload) {
-    setForm(false);setPoint('');
-    goto(kind,training?payload.area:branchById(payload.branch).city);
-    reload();notify(training?'Урок опубликован':'Контент добавлен');
+  const canAdd=Object.keys(workAreas).some(a=>canDo(viewer,'training.publish',a));
+  function saved(payload){
+    setForm(false);goto(kind,payload.area);reload();notify('Урок опубликован');
   }
   return <>
-    <div className="page-heading section-heading"><h1>{training?'Материалы':sections[kind]}</h1>{canAdd&&<button className="button primary" onClick={()=>setForm(true)}><Plus size={17}/>{meta.add}</button>}</div>
+    <div className="page-heading section-heading"><h1>Материалы</h1>{canAdd&&<button className="button primary" onClick={()=>setForm(true)}><Plus size={17}/>{meta.add}</button>}</div>
     {materialTabs}
-    {training&&<Filters label="Направление обучения" value={area} setValue={v=>goto(kind,v)} items={Object.entries({'':'Все уроки',...workAreas})}/>}
-    {content&&<div className="content-filters"><Filters label="Город съёмки" value={city} setValue={v=>{setPoint('');goto(kind,v);}} items={Object.entries({'':'Все города',...cities})}/>
-      {city==='pyatigorsk'&&<Select aria-label="Точка в Пятигорске" value={pointFilter} onChange={e=>setPoint(e.target.value)}><option value="">Обе кофейни</option>{branches.filter(b=>b.city===city).map(b=><option value={b.id} key={b.id}>{b.address}</option>)}</Select>}</div>}
+    <Filters label="Направление обучения" value={area} setValue={v=>goto(kind,v)} items={Object.entries({'':'Все уроки',...workAreas})}/>
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button className="text-button" onClick={reload}>Повторить</button></div>}
     {!current&&!error&&<p className="list-loading" role="status">Загружаем записи…</p>}
     {current&&<div className="collection-grid">{current.entries.length?current.entries.map(e=><Entry key={e.id} entry={e} viewer={viewer} remove={setDeleting}/>) :
-      <div className="panel collection-empty"><Empty icon={meta.icon} title={meta.empty}>{training?'Здесь можно открыть урок с текстом, фото или видео.':'Здесь команда собирает фото и видео для Instagram.'}</Empty></div>}</div>}
+      <div className="panel collection-empty"><Empty icon={meta.icon} title={meta.empty}>Здесь можно открыть урок с текстом, фото или видео.</Empty></div>}</div>}
     {current?.cursor&&<button className="button secondary load-next" onClick={more} disabled={moreBusy}>{moreBusy?'Загружаем…':'Показать ещё'}</button>}
-    {form&&canAdd&&<EntryForm kind={kind} viewer={viewer} day={today} branch={pointFilter} city={city} area={area} close={()=>setForm(false)} onSaved={saved}/>}
+    {form&&canAdd&&<EntryForm kind={kind} viewer={viewer} day={today} area={area} close={()=>setForm(false)} onSaved={saved}/>}
     {deleting&&<DeleteEntryDialog entry={deleting} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Запись удалена');}}/>}
   </>;
 }

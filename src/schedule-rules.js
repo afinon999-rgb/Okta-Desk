@@ -2,9 +2,11 @@ import {dayDelta,shifts,validDay} from './shared.js';
 
 export const shiftCapacity=4;
 export const unpaidMorningHalfCode='0.5УНЕОПЛ';
+export const unpaidFullCode='1НЕОПЛ';
+export const isUnpaidKitchenShift=code=>isUnpaidMorningHalf(code)||String(code).toUpperCase()===unpaidFullCode;
 export const unpaidShiftLabel='Не оплачивается';
 export const isUnpaidMorningHalf=code=>typeof code==='string'&&code.toUpperCase().replace(',','.')===unpaidMorningHalfCode;
-const kitchenHours={'1':'07:00–21:00','1.0':'07:00–21:00','0.5У':'07:00–14:00','0.5В':'14:00–21:00','0.5':'09:00–16:00',[unpaidMorningHalfCode]:'07:00–14:00'};
+const kitchenHours={[unpaidFullCode]:'07:00–21:00','1':'07:00–21:00','1.0':'07:00–21:00','0.5У':'07:00–14:00','0.5В':'14:00–21:00','0.5':'09:00–16:00',[unpaidMorningHalfCode]:'07:00–14:00'};
 export function kitchenShiftHours(code){
   return kitchenHours[String(code).toUpperCase().replace(',','.')]||'';
 }

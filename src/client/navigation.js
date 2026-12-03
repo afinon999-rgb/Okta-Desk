@@ -1,7 +1,7 @@
 import { validDay,recipeSections } from '../shared.js';
 import {finishAppleChatDocument,openAppleChatDocument,watchAppleChatSwipe} from './apple-chat-back.js';
 
-const sections = new Set(['overview', 'topics', 'materials', 'tasks', 'team', 'more', 'training', 'content', 'invoices', 'settings', 'assistants','addresses','letters','achievements','poker','schedule','support','notebook','expenses']);
+const sections = new Set(['overview', 'topics', 'materials', 'tasks', 'team', 'more', 'training', 'writeoffs', 'invoices', 'settings', 'assistants','addresses','letters','achievements','poker','schedule','support','notebook','expenses']);
 
 export function parseRoute(hash = window.location.hash) {
   const [path, query] = hash.slice(1).split('?');

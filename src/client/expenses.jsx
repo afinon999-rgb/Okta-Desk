@@ -292,7 +292,7 @@ export default function Expenses({viewer,onActivity}){
   const wallet=books?.wallets.find(w=>w.id===walletId);
   const ownShared=books?.wallets.find(w=>w.scope==='shared'&&w.can_manage);
   return <div className="expenses-page">
-    <header className="page-heading expense-heading"><h1>Мои расходы</h1>
+    <header className="page-heading expense-heading"><h2>Мои расходы</h2>
       {ownShared&&<button className="button secondary" onClick={()=>{setWalletId(ownShared.id);setManage(true);}}><UserPlus size={17}/>Участники</button>}
     </header>
     <FormError message={error}/>{error&&<button className="text-button" onClick={load}>Обновить раздел</button>}

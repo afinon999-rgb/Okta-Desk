@@ -99,11 +99,11 @@ export async function refreshConfiguredSchedule(env){
     const {from,toExclusive}=projectionWindow(begin);
     const previous=await projectionStatus(env.DB,begin);
     const bytes=await readWorkbook(sourceExport(env.OKTA_OWNER_SCHEDULE_URL),fetch);
-    const {rows}=parseRosterProjection(bytes,from,toExclusive);
+    const {rows,diagnostics}=parseRosterProjection(bytes,from,toExclusive);
     if(!Array.isArray(rows)||!rows.length)fail();
     const commit=Date.now();
     if(projectionWindow(commit).from!==from || commit>=begin+leaseMs)fail();
-    await publishProjection(env.DB,{expectedRevision:previous.revision,rows},commit,{refreshLease:lease});
+    await publishProjection(env.DB,{expectedRevision:previous.revision,rows},commit,{refreshLease:lease,review:diagnostics.review});
     published=true;
     await refreshStaffScheduleExport(env.DB,commit,{refreshLease:lease});
     const complete=await env.DB.prepare(`UPDATE schedule_refresh_job SET token='',status='ready',lease_until=0,retry_after=?

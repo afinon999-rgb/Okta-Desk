@@ -8,7 +8,7 @@ const start = '2031-12-28', end = '2032-01-05';
 test('rolling calendar crosses the year, excludes both ends outside its window and keeps author codes', () => {
   const bytes = makeRosterWorkbook(start, {
     bar: {staff:[['Участник А',['У','В','Уо','У+во','ФО','Р','В','У'],[0,1,1,1,0,0,0,0]]]},
-    kitchen: {staff:[['Работник А',[1,0.5,'0.5в','0,5у',1,1,'ЗЦ',0.5],1]]}
+    kitchen: {staff:[['Работник А',[1,0.5,'0.5в','0,5у',1,1,'ЗЦ',0.5],[1,1,1,1,1,1,4,1]]]}
   });
   const {assignments,rows,diagnostics} = parseRosterProjection(bytes,'2031-12-30','2032-01-05');
   assert.equal(rows.length,12);

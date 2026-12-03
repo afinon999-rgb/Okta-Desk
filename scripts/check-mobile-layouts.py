@@ -21,7 +21,7 @@ def other_sections(page):
         links.get_by_role("button", name=label, exact=False).click()
 
     for name, path in [("Адреса и телефоны", "addresses"), ("Накладные", "invoices"),
-                       ("Контент для Instagram", "content"), ("Достижения", "achievements"), ("Покер", "poker")]:
+                       ("Списания", "writeoffs"), ("Достижения", "achievements"), ("Покер", "poker")]:
         open_section(name)
         main = page.locator("main.page-" + path)
         main.get_by_role("heading", name=name, level=1).wait_for()
@@ -30,11 +30,31 @@ def other_sections(page):
             phones.nth(3).wait_for()
             assert phones.count() == 4
         elif path == "invoices":
-            folders = main.get_by_role("navigation", name="Папки кофеен")
+            folders = main.get_by_role("navigation", name="Папки точек")
             folders.get_by_role("button").first.click()
             main.get_by_role("combobox").first.wait_for()
-        elif path == "content":
-            main.locator(".content-filters").wait_for()
+            main.get_by_role("button", name="Загрузить накладную", exact=True).click()
+            dialog = page.get_by_role("dialog", name="Загрузить накладную")
+            assert dialog.locator("select[required]").count() == 2
+            assert dialog.locator("select[required]").evaluate_all("els => els.every(el => !el.value && !el.validity.valid)")
+            dialog.get_by_role("combobox", name="Оплата").click()
+            page.get_by_role("option", name="Не оплачено", exact=True).click()
+            dialog.get_by_role("combobox", name="Точка").click()
+            page.get_by_role("option", name=re.compile("^Кирова")).click()
+            dialog.get_by_label("Выбрать файлы").set_input_files(str(ROOT / "public/desk-favicon-32.png"))
+            dialog.get_by_role("button", name="Сохранить", exact=True).click()
+            main.get_by_text("Не оплачено", exact=True).first.wait_for()
+        elif path == "writeoffs":
+            main.get_by_role("button", name="Добавить списание").click()
+            dialog = page.get_by_role("dialog", name="Новое списание")
+            dialog.get_by_role("combobox", name="Точка").click()
+            page.get_by_role("option", name="Кирова", exact=True).click()
+            dialog.get_by_label("Что списано").fill("Тестовый продукт")
+            dialog.get_by_label("Вес или количество").fill("1,25")
+            dialog.get_by_role("combobox", name="Единица").click()
+            page.get_by_role("option", name="кг", exact=True).click()
+            dialog.get_by_role("button", name="Сохранить списание").click()
+            main.get_by_text("1,25 кг", exact=True).first.wait_for()
         elif path == "achievements":
             main.locator(".achievements").wait_for()
         elif path == "poker":
@@ -91,7 +111,11 @@ def staff_desk(page, label):
     detail.wait_for(state="hidden")
     row.get_by_text("Решено", exact=True).wait_for()
     page.evaluate("location.hash = 'tasks'")
-    page.get_by_role("button", name="Мои записи", exact=True).click()
+    diary = page.get_by_role("navigation", name="Разделы дневника")
+    assert diary.get_by_role("button").all_text_contents() == ["Задачи смены", "Мои записи", "Мои расходы"]
+    diary.get_by_role("button", name="Мои расходы", exact=True).click()
+    page.get_by_role("heading", name="Мои расходы", exact=True).wait_for()
+    diary.get_by_role("button", name="Мои записи", exact=True).click()
     page.get_by_role("button", name="Добавить запись").click()
     editor = page.get_by_role("dialog")
     editor.get_by_label("Моя запись").fill(memo)
@@ -122,7 +146,7 @@ def fest_desk(page):
     sections = (
         ("Покер", "Покер", ".pk-tables, .pk-recess"),
         ("Сообщить о проблеме", "Сообщить о проблеме", ".desk-work"),
-        ("Все записи", "Мои записи", ".desk-work"),
+        ("Все записи", "Дневник", ".desk-work"),
     )
     for opener, name, content in sections:
         home.get_by_role("button", name=opener, exact=True).click()

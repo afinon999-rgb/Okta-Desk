@@ -26,10 +26,12 @@ BRANCHES = {
 }
 AREAS = {"bar": "Бар", "kitchen": "Кухня"}
 UNPAID_MORNING_HALF = "0.5УНЕОПЛ"
+UNPAID_FULL = "1НЕОПЛ"
+UNPAID_FULL_CELL = "1 · Не оплачивается"
 UNPAID_CELL = "0.5у · Не оплачивается"
 GOOGLE_CODES = {
     "bar": {"У", "В", "УО", "ВО", "ФО", "ФБ", "Р", "У+ВО", "УО+В"},
-    "kitchen": {"1", "0.5", "0.5У", "0.5В", UNPAID_MORNING_HALF, "ЗЦ"},
+    "kitchen": {"1", "0.5", "0.5У", "0.5В", UNPAID_MORNING_HALF, UNPAID_FULL, "ЗЦ"},
 }
 DESK_CODES = {
     "bar": {"У": "07:00–15:00", "В": "15:00–23:00"},
@@ -236,7 +238,7 @@ def staff_grid(entries, bounds):
     for (area, name), person in sorted(roster.items(), key=lambda p: (AREAS[p[0][0]], p[0][1].casefold())):
         marks = [person.get(d, "") for d in days]
         values.append([AREAS[area], name] + [
-            UNPAID_CELL if area == "kitchen" and comparison_code(mark) == UNPAID_MORNING_HALF else mark for mark in marks
+            {UNPAID_MORNING_HALF: UNPAID_CELL, UNPAID_FULL: UNPAID_FULL_CELL}.get(comparison_code(mark), mark) if area == "kitchen" else mark for mark in marks
         ])
     local_start = None
     if local:
@@ -296,7 +298,7 @@ def sheet_batch(branch, sid, entries, bounds, create):
         fmt({**base, "numberFormat": dates}, startRowIndex=local+2, endRowIndex=nrows, startColumnIndex=0, endColumnIndex=1)
         width(2, 4, 118)
         width(4, 5, 184)
-    annotated_columns = {column for row in values for column, value in enumerate(row) if value == UNPAID_CELL}
+    annotated_columns = {column for row in values for column, value in enumerate(row) if value in (UNPAID_CELL, UNPAID_FULL_CELL)}
     for column in sorted(annotated_columns):
         width(column, column+1, 180)
     if nrows > 4:

@@ -8,7 +8,7 @@ const shortNames={essentuki:'Ессентуки',kirova:'Кирова',oktyabrya
 export const branchLabel=(id,locations=branches)=>shortNames[id]||locations.find(b=>b.id===id)?.address||(id?'Точка':'Без точки');
 export const cities = {essentuki:'Ессентуки', pyatigorsk:'Пятигорск', moscow:'Москва'};
 export const workAreas = {bar:'Бар',kitchen:'Кухня'};
-export const sections = {training:'Обучение',content:'Контент для Instagram',invoices:'Накладные'};
+export const sections = {training:'Обучение',invoices:'Накладные'};
 export const branchById = id=>branches.find(branch=>branch.id===id);
 export const photoLimit = 20*1024*1024, videoLimit = 80*1024*1024, maxFiles = 8;
 export const trainingVideoLimit = 170*1024*1024;
@@ -33,7 +33,6 @@ export const scopeLabels = {
   'chat.write':'Писать в темы от имени бота',
   'tasks.write':'Создавать напоминания',
   'training.read':'Читать уроки кухни и бара',
-  'content.read':'Смотреть подборки контента',
   'invoices.read':'Читать журнал накладных',
   'support.read':'Читать обращения и скриншоты',
   'support.manage':'Обрабатывать обращения и отвечать сотрудникам'
@@ -41,6 +40,9 @@ export const scopeLabels = {
 export function bytesLabel(size) {
   return size<1048576 ? Math.max(1,Math.round(size/1024))+' КБ' : new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(size/1048576)+' МБ';
 }
+
+export const invoicePayments={paid:'Оплачено',unpaid:'Не оплачено'};
+export const inventoryUnits={kg:'кг',g:'г',l:'л',ml:'мл',pcs:'шт.'};
 
 export const invoiceExportLimits = { files:32, bytes:256*1024*1024 };
 

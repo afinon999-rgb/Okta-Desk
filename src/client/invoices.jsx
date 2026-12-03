@@ -1,7 +1,7 @@
 import {DateInput} from './date-input.jsx';
 import React,{useEffect,useState} from 'react';
 import { ChevronDown,ChevronLeft,ChevronRight,Download,FileText,Folder,Image as Photo,Paperclip,ReceiptText,Search,Trash2,Upload } from 'lucide-react';
-import { branches,branchById,bytesLabel,invoiceExportLimits } from '../collections.js';
+import { branchLabel,invoicePayments,bytesLabel,invoiceExportLimits } from '../collections.js';
 import {canDo,canParticipate,canDownloadWorkFiles} from '../roles.js';
 import { dayDelta,titleDay } from '../shared.js';
 import { Empty,Field,Select } from './ui.jsx';
@@ -18,13 +18,13 @@ const documentsLabel=n=>countLabel(n,'накладная','накладные','
 const filesLabel=n=>countLabel(n,'файл','файла','файлов');
 const shortDate=day=>titleDay(day,{day:'numeric',month:'long',year:'numeric'});
 
-function Folders({listing,open}){
-  return <nav className="invoice-folders" aria-label="Папки кофеен">
-    {branches.map(branch=>{
+function Folders({listing,open,locations}){
+  return <nav className="invoice-folders" aria-label="Папки точек">
+    {locations.map(branch=>{
       const stats=listing?.folders.find(x=>x.branch===branch.id);
       return <button key={branch.id} className="invoice-folder panel" onClick={()=>open(branch.id)}>
         <span className="folder-icon"><Folder size={24} strokeWidth={1.65}/></span>
-        <span className="folder-copy"><strong>{branch.place}</strong><span>{branch.address}</span>
+        <span className="folder-copy"><strong>{branchLabel(branch.id,locations)}</strong><span>{branch.address}</span>
           {stats&&<small>{documentsLabel(stats.documents)}{stats.last_day&&' · '+titleDay(stats.last_day,{day:'numeric',month:'short',year:'numeric'})}</small>}</span>
         <ChevronRight className="folder-chevron" size={18}/>
       </button>;
@@ -41,7 +41,7 @@ function InvoiceRow({entry,viewer,remove,format}){
     <div className="archive-document-head">
       <button className="document-toggle" aria-expanded={open} aria-controls={'files-'+entry.id} onClick={()=>setOpen(!open)}>
         <span className="document-icon"><Icon size={19}/></span>
-        <span><strong>{title}</strong><small>{single?first.mime==='application/pdf'?'PDF':'Фото':filesLabel(files.length)} · {entry.author_name}</small></span>
+        <span><strong>{title}</strong><small className="invoice-payment" data-payment={entry.payment||undefined}>{invoicePayments[entry.payment]||'Оплата не указана'}</small><small>{single?first.mime==='application/pdf'?'PDF':'Фото':filesLabel(files.length)} · {entry.author_name}</small></span>
         <ChevronDown className={'document-chevron'+(open?' open':'')} size={16}/>
       </button>
       {first&&canDownloadWorkFiles(viewer)&&<a className="archive-download" href={link} download={single?first.name:true} aria-label={'Скачать '+title+(single?'':' в ZIP')}><Download size={16}/>{single?'Скачать':'Скачать ZIP'}</a>}
@@ -121,22 +121,23 @@ function ArchiveFolder({branch,route,viewer,today,notify,upload}){
 }
 
 export function InvoiceArchive({route,viewer,today,notify}){
-  const branch=branchById(route.id),[form,setForm]=useState(false),[revision,setRevision]=useState(0);
+  const locations=viewer.locations||[];
+  const branch=locations.find(place=>place.id===route.id),[form,setForm]=useState(false),[revision,setRevision]=useState(0);
   const folders=useCollectionListing('invoice-folders',!branch);
   const uploadDay=route.filters?.period==='range'&&route.filters.from&&route.filters.from===route.filters.to?route.filters.from:today;
   function saved(payload){
     setForm(false);setRevision(n=>n+1);goto('invoices',payload.branch,payload.day);notify('Накладная сохранена');
   }
   return <>
-    {branch&&<button className="archive-back" onClick={()=>goto('invoices')}><ChevronLeft size={17}/>Все кофейни</button>}
+    {branch&&<button className="archive-back" onClick={()=>goto('invoices')}><ChevronLeft size={17}/>Все точки</button>}
     <div className="page-heading section-heading archive-heading"><div><h1>Накладные</h1>
-      {branch&&<p className="archive-location">{branch.place} · {branch.address}</p>}</div>
+      {branch&&<p className="archive-location">{[branchLabel(branch.id,locations),branch.address].filter(Boolean).join(' · ')}</p>}</div>
       {canDo(viewer,'invoices.upload')&&<button className="button primary" onClick={()=>setForm(true)}><Upload size={17}/>Загрузить накладную</button>}</div>
     {branch?<ArchiveFolder branch={branch} route={route} viewer={viewer} today={today} notify={notify} upload={{revision,open:()=>setForm(true)}}/>:<>
-      <h2 className="folder-heading">Папки кофеен</h2>
+      <h2 className="folder-heading">Папки точек</h2>
       {folders.error&&<div className="connection-error" role="alert">{folders.error}<button className="text-button" onClick={folders.reload}>Повторить</button></div>}
-      <Folders listing={folders.current} open={id=>goto('invoices',id)}/>
+      <Folders locations={locations} listing={folders.current} open={id=>goto('invoices',id)}/>
     </>}
-    {form&&canDo(viewer,'invoices.upload')&&<EntryForm kind="invoices" viewer={viewer} day={uploadDay} branch={branch?.id||''} city="" area="" close={()=>setForm(false)} onSaved={saved}/>}
+    {form&&canDo(viewer,'invoices.upload')&&<EntryForm kind="invoices" viewer={viewer} day={uploadDay} close={()=>setForm(false)} onSaved={saved}/>}
   </>;
 }

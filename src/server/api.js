@@ -23,6 +23,7 @@ import {taskComments} from './task-comments.js';
 import {staffAttachment,materialFile,documentPage} from './staff-files.js';
 import { collectionQuery,collectionChange,uploadFile } from './media.js';
 import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess } from './assistant.js';
+import {listWriteoffs,saveWriteoff} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
 import {roomMessageView} from './news-access.js';
@@ -139,13 +140,14 @@ export async function handleApi(req,env,ctx){
     if(action==='poker')return await pokerService(req,env,v);
     if(v.active_format==='brew'&&v.staff_access){
       if(needsSeed&&!seeded)await seed(db);
-      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin')v.locations=await locationsFor(db,v.active_format);
+      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin'||action==='writeoffs')v.locations=await locationsFor(db,v.active_format,action==='writeoffs');
     }
     if(req.method==='POST'){
       check(Number(req.headers.get('Content-Length')??0)<1950000,'Файл слишком большой.',413);
       const raw=await req.text();check(raw.length<1950000,'Файл слишком большой.',413);
       let b;try{b=JSON.parse(raw);}catch{throw new ApiError(400,'Не удалось прочитать форму.');}
       check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте форму.');
+      if(action==='writeoffs')return json(await saveWriteoff(db,v,b));
       if(action==='expenses')return json(await writeExpense(db,v,b));
       if(action==='direct/hide')return json(await hideDirect(db,v,b));
       if(action==='topic/remove')return json(await removeTopic(env,v,b,ctx));
@@ -234,6 +236,7 @@ export async function handleApi(req,env,ctx){
       return json({...mentions,...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports}:{})});
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
+    if(action==='writeoffs')return json(await listWriteoffs(db,v,url.searchParams));
     if(action==='invoice-folders')return json(await invoiceFolders(db,v));
     if(action==='invoice-archive')return json(await invoiceArchive(db,Object.fromEntries(url.searchParams),v));
     if(action==='invoice-download')return await downloadInvoices(env,Object.fromEntries(url.searchParams),v);
