@@ -189,6 +189,7 @@
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Добавить явные права рабочих API-ботов и проверку версии Android</code> [5d91abf9](https://github.com/afinon999-rgb/Okta-Desk/commit/5d91abf9ad2c14ffdd0b891d976633d20e2ce2c1)
 - 03.12.2026 · <code>Подтвердить установку web-v66 на REG.RU и проверку мобильного графика</code> [a0ea0772](https://github.com/afinon999-rgb/Okta-Desk/commit/a0ea07722c2fec1f52f58b9bb79893d184c3b008)
 - 03.12.2026 · <code>Учесть регистр заголовка в Safari и ограничение скачивания библиотек Android</code> [0c4ed6c4](https://github.com/afinon999-rgb/Okta-Desk/commit/0c4ed6c402841ad86760e8beb411a78e3bb99b16)
 - 03.12.2026 · <code>Вернуть свайпы по содержимому и открыть смены за две недели в обе стороны</code> [e1ede2f4](https://github.com/afinon999-rgb/Okta-Desk/commit/e1ede2f4e26a4d302e3c229e7090cffaf000c20d)
@@ -196,7 +197,6 @@
 - 03.12.2026 · <code>Вернуть список чатов при редких событиях свайпа в Safari</code> [4705cc7b](https://github.com/afinon999-rgb/Okta-Desk/commit/4705cc7b84ca5de790dcb1a8637e71cdb230766c)
 - 03.12.2026 · <code>Изолировать пользователей дневника и чата в проверке Safari</code> [25fa1457](https://github.com/afinon999-rgb/Okta-Desk/commit/25fa145700b6ed0f3e054792edeaac30cd4ee5e1)
 - 03.12.2026 · <code>Показывать ЗЦ и переключать вкладки свайпом по названиям</code> [610748da](https://github.com/afinon999-rgb/Okta-Desk/commit/610748dafbf408bfabc1ef5ea82e6e09ac353066)
-- 03.12.2026 · <code>Открыть личные и общие расходы всем сотрудникам и вернуть значки дневника</code> [087868ce](https://github.com/afinon999-rgb/Okta-Desk/commit/087868ce0c99a555396bc9315820b60c23bfe747)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

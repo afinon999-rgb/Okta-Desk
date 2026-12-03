@@ -319,6 +319,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;43 from afinon999-rgb/feat/bot-reader-android-update</code> [02c577dd](https://github.com/afinon999-rgb/Okta-Desk/commit/02c577ddb23990362de92b99f4154c64c2100b72)
+- 03.12.2026 · <code>Добавить явные права рабочих API-ботов и проверку версии Android</code> [5d91abf9](https://github.com/afinon999-rgb/Okta-Desk/commit/5d91abf9ad2c14ffdd0b891d976633d20e2ce2c1)
 - 03.12.2026 · <code>Merge pull request &#35;41 from afinon999-rgb/docs/confirm-web-v66</code> [21d4a949](https://github.com/afinon999-rgb/Okta-Desk/commit/21d4a949757d2c97232d16f261a5f5c0cee5daa7)
 - 03.12.2026 · <code>Подтвердить установку web-v66 на REG.RU и проверку мобильного графика</code> [a0ea0772](https://github.com/afinon999-rgb/Okta-Desk/commit/a0ea07722c2fec1f52f58b9bb79893d184c3b008)
 - 03.12.2026 · <code>Merge pull request &#35;40 from afinon999-rgb/fix/native-chat-swipe-check</code> [fbcd14ad](https://github.com/afinon999-rgb/Okta-Desk/commit/fbcd14adc0ba9aca0326774f41c3852dcc5a134a)
@@ -337,8 +339,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Открыть личные и общие расходы всем сотрудникам и вернуть значки дневника</code> [087868ce](https://github.com/afinon999-rgb/Okta-Desk/commit/087868ce0c99a555396bc9315820b60c23bfe747)
 - 03.12.2026 · <code>Merge pull request &#35;30 from afinon999-rgb/docs/confirm-web-v61</code> [972e04dd](https://github.com/afinon999-rgb/Okta-Desk/commit/972e04dd820af0098e204638f204019b6fb72182)
 - 03.12.2026 · <code>Уточнить путь к расходам в дневнике</code> [9fc449b7](https://github.com/afinon999-rgb/Okta-Desk/commit/9fc449b743ec5d484679eae2c61bca352fc33233)
-- 03.12.2026 · <code>Подтвердить публикацию web-v61 на REG.RU</code> [56d1e0e2](https://github.com/afinon999-rgb/Okta-Desk/commit/56d1e0e2aacc41c07d6dd5d6974e8586f6f3249e)
-- 03.12.2026 · <code>Merge pull request &#35;29 from afinon999-rgb/fix/webkit-tab-gesture</code> [6a5f06c7](https://github.com/afinon999-rgb/Okta-Desk/commit/6a5f06c774376918a361ad0412951b704b817e67)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
