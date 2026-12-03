@@ -89,17 +89,18 @@ final class KeyboardTests: XCTestCase {
         openFixture("--chat-navigation-control")
         let folder = webLabel("label == %@", "QA route #topics?view=direct")
         let common = webLabel("label == %@", "QA route #topics")
-        let tabs = webLabel("label == %@", "Виды переписок")
+        let tabs = webLabel("label BEGINSWITH %@", "Виды переписок")
         XCTAssertTrue(folder.waitForExistence(timeout: 45), safari.debugDescription)
         func swipe(towardRight: Bool) {
-            let button = web.buttons["Личные"].firstMatch
-            XCTAssertTrue(button.waitForExistence(timeout: 25), safari.debugDescription)
-            let group = tabs.exists && tabs.frame.width > 145 ? tabs.frame : button.frame.union(web.buttons["Общие чаты"].firstMatch.frame)
-            let bounds = group.intersection(web.frame).intersection(safari.frame)
+            // Safari exposes aria-pressed buttons as switches in its native accessibility tree.
+            XCTAssertTrue(tabs.waitForExistence(timeout: 25), safari.debugDescription)
+            let direct = tabs.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Личные")).firstMatch
+            XCTAssertTrue(direct.waitForExistence(timeout: 15), safari.debugDescription)
+            let bounds = tabs.frame.intersection(web.frame).intersection(safari.frame)
             XCTAssertGreaterThan(bounds.width, 145)
             let distance = min(85, bounds.width * 0.28)
-            let left = point(x: bounds.midX - distance, y: button.frame.midY)
-            let right = point(x: bounds.midX + distance, y: button.frame.midY)
+            let left = point(x: bounds.midX - distance, y: direct.frame.midY)
+            let right = point(x: bounds.midX + distance, y: direct.frame.midY)
             (towardRight ? left : right).press(forDuration: 0.05, thenDragTo: towardRight ? right : left)
         }
         swipe(towardRight: true)
