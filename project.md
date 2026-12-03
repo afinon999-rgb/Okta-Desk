@@ -239,6 +239,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;22 from afinon999-rgb/docs/production-web57</code> [f1b23496](https://github.com/afinon999-rgb/Okta-Desk/commit/f1b23496d4bd27669ad164a7480a3ed31416c28d)
+- 03.12.2026 · <code>Зафиксировать рабочий web-v57 и проверку чата, техкарт и формы</code> [d0fd7b8f](https://github.com/afinon999-rgb/Okta-Desk/commit/d0fd7b8f0b49af766303f6ddd4a877880143ebea)
 - 03.12.2026 · <code>Merge pull request &#35;21 from afinon999-rgb/fix/ipad-registration-dismiss</code> [3b742bce](https://github.com/afinon999-rgb/Okta-Desk/commit/3b742bcec9d49e61c0452cdc97b5be8bcb8deff0)
 - 03.12.2026 · <code>Закрывать клавиатуру iPad касанием фона формы и сохранять введённый текст</code> [deb5bece](https://github.com/afinon999-rgb/Okta-Desk/commit/deb5bece671c285a218d3f9926faa560b89f6181)
 - 03.12.2026 · <code>Зафиксировать проверку обновления и режима простоя (&#35;19)</code> [fad31f01](https://github.com/afinon999-rgb/Okta-Desk/commit/fad31f013845676bcaa6af375b226bcc6902207b)
@@ -257,8 +259,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;13 from afinon999-rgb/docs/verified-kitchen55</code> [5b6f8ae0](https://github.com/afinon999-rgb/Okta-Desk/commit/5b6f8ae03eac8dc2da043fcf43afaa83ed4424ff)
 - 03.12.2026 · <code>Зафиксировать рабочий web-v55 и сохранение ответов бота</code> [ea54704d](https://github.com/afinon999-rgb/Okta-Desk/commit/ea54704dbcd0953e865553a4823724ee0566548a)
 - 02.12.2026 · <code>Зафиксировать проверку web-v54 и ответы сотрудникам (&#35;12)</code> [fbdcc3f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fbdcc3f86756ef49562f93d9d710da0a6d2e9ffc)
-- 02.12.2026 · <code>Зафиксировать проверку web-v54 на рабочем домене и ответы сотрудникам</code> [9f77703a](https://github.com/afinon999-rgb/Okta-Desk/commit/9f77703aa44030ae7db2d2f12e8b327ea4cdbf5d)
-- 02.12.2026 · <code>Зафиксировать передачу web-v54 и команду администратора (&#35;11)</code> [45dc5532](https://github.com/afinon999-rgb/Okta-Desk/commit/45dc5532fd0a576fbb6444c4ac28fd890c053912)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
