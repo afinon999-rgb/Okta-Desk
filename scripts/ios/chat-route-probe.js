@@ -25,12 +25,17 @@ if (new URLSearchParams(location.search).get('qa') === 'normal-chat') {
     // Changing the DOM during a native tap can itself disturb click synthesis in Safari.
     reportTimer = setTimeout(() => { input.textContent = prefix + events.join(' '); }, 350);
   }
-  for (const kind of ['pointerdown', 'touchstart', 'pointerup', 'touchend', 'pointercancel', 'touchcancel', 'click']) {
+  let firstMove = true;
+  for (const kind of ['pointerdown', 'touchstart', 'touchmove', 'pointerup', 'touchend', 'pointercancel', 'touchcancel', 'click']) {
     window.addEventListener(kind, event => {
       if (!event.isTrusted) return;
-      const target = event.target.closest?.('.chat-list-row') ? 'row' : event.target.nodeName;
+      if (kind === 'touchstart') firstMove = true;
+      if (kind === 'touchmove' && !firstMove) return;
+      if (kind === 'touchmove') firstMove = false;
+      const strip = event.target.closest?.('[data-swipe-tabs]');
+      const target = strip ? 'tabs' : event.target.closest?.('.chat-list-row') ? 'row' : event.target.nodeName;
       const p = event.changedTouches?.[0] ?? event;
-      record(kind + ':' + target + '@' + Math.round(p.clientX) + ',' + Math.round(p.clientY));
+      record(kind + ':' + target + '@' + Math.round(p.clientX) + ',' + Math.round(p.clientY) + (kind === 'touchmove' ? '/cancelable=' + event.cancelable : ''));
     }, { capture: true, passive: true });
   }
   window.addEventListener('hashchange', () => record('route'));

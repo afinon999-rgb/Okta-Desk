@@ -295,3 +295,5 @@
 .recipe-lookup .text-button{min-height:44px;margin-inline:1rem}
 .recipe-lookup li button:focus-visible{outline-offset:-3px}
 @media(hover:hover){.recipe-lookup li button:hover{background:var(--surface)}}
+
+[data-swipe-tabs] {touch-action:pan-y pinch-zoom}
