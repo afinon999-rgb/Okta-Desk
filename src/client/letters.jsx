@@ -2,7 +2,7 @@ import React,{useState,useRef,useEffect,useCallback} from 'react';
 import { Inbox,Mail,Plus,KeyRound,Copy,Send,ChevronLeft,LockKeyhole } from 'lucide-react';
 import { api,Dialog,Empty,Field,FormError,MetaTime } from './ui.jsx';
 
-import {stored,remember} from './letter-access.jsx';
+import {stored,remember,markReplySeen} from './letter-access.jsx';
 
 const uuidPattern='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
 function parseCode(value){
@@ -42,7 +42,7 @@ function Writer({restore,account,back,open,guard}){
     <button type="button" className="text-button mail-history" disabled={busy} onClick={back}><Inbox size={16}/>Мои письма</button>
   </form>;
 }
-function Conversation({entry,inbox,back,volatile,onRead}){
+function Conversation({entry,account,inbox,back,volatile,onRead}){
   const [thread,setThread]=useState(null),[older,setOlder]=useState([]),[noMore,setNoMore]=useState(false),[loadingOld,setLoadingOld]=useState(false);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[text,setText]=useState('');
   const attempt=useRef(null),sending=useRef(false),sequence=useRef(0);
@@ -52,6 +52,13 @@ function Conversation({entry,inbox,back,volatile,onRead}){
     catch(e){if(seq===sequence.current)setError(e.message);}
   },[entry,inbox,onRead]);
   useEffect(()=>{load();const timer=setInterval(()=>{if(!document.hidden)load();},12000);return()=>{clearInterval(timer);sequence.current++;};},[load]);
+  const lastOwner=thread?.messages.reduce((seq,m)=>m.side==='owner'?m.seq:seq,0);
+  useEffect(()=>{
+    if(inbox||!lastOwner)return;
+    function mark(){if(!document.hidden)markReplySeen(account,entry,lastOwner);}
+    mark();document.addEventListener('visibilitychange',mark);
+    return ()=>document.removeEventListener('visibilitychange',mark);
+  },[account,entry,inbox,lastOwner]);
   async function send(e){
     e.preventDefault();const body=text.trim();if(sending.current||!body)return;sending.current=true;setBusy(true);setError('');
     if(attempt.current?.body!==body)attempt.current={token:crypto.randomUUID(),body};
@@ -68,36 +75,37 @@ function Conversation({entry,inbox,back,volatile,onRead}){
       <button className="button primary" disabled={busy||!text.trim()}><Send size={16}/>{busy?'Отправляем…':'Отправить ответ'}</button></form></div>}
     {!thread&&!error&&<p role="status">Открываем переписку…</p>}<FormError message={error}/>{error&&!thread&&<button className="text-button" onClick={load}>Повторить</button>}</>;
 }
-export function Letters({viewer,onClose,onRead,compose=false}){
+export function Letters({viewer,onClose,onRead,personal,compose=false}){
   const inbox=viewer.is_owner&&!compose,account=viewer.id;
-  const [items,setItems]=useState(null),[selected,setSelected]=useState(null),[modal,setModal]=useState(()=>inbox||stored(account).length?'':'write'),[volatile,setVolatile]=useState(false);
+  const [ownerItems,setItems]=useState(null),[selected,setSelected]=useState(null),[modal,setModal]=useState(()=>inbox||stored(account).length?'':'write'),[volatile,setVolatile]=useState(false);
   const [error,setError]=useState(''),[rev,setRev]=useState(0),[cursor,setCursor]=useState(null),[moreBusy,setMoreBusy]=useState(false);
+  const items=inbox?ownerItems:personal.items,loadError=inbox?error:personal.error;
+  const refreshPersonal=personal.refresh;
+  useEffect(()=>{if(!inbox&&!selected&&!modal)refreshPersonal();},[inbox,selected,modal,refreshPersonal]);
   const guard=useRef(false),beforePage=useRef(false);
   useEffect(()=>{
-    if(selected||modal)return;beforePage.current=false;let active=true,version=0;
+    if(!inbox||selected||modal)return;beforePage.current=false;let active=true,version=0;
     async function refresh(){
       const seq=++version;
       try{
-        let result;if(inbox){result=await api('letters/inbox');}
-        else{const keys=stored(account),items=[];for(let i=0;i<keys.length;i+=40)items.push(...(await api('letters/mine',{keys:keys.slice(i,i+40)})).items);
-          result={items:items.sort((a,b)=>b.last_seq-a.last_seq)};}
+        const result=await api('letters/inbox');
         if(active&&seq===version){setItems(result.items);setCursor(result.cursor||null);setError('');}
       }catch(e){if(active&&seq===version)setError(e.message);}
     }
     refresh();const wake=()=>{if(!document.hidden)refresh();};window.addEventListener('focus',wake);
-    const timer=setInterval(()=>{if(!document.hidden&&(!inbox||!beforePage.current))refresh();},15000);
+    const timer=setInterval(()=>{if(!document.hidden&&!beforePage.current)refresh();},15000);
     return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',wake);};
   },[inbox,account,selected,rev,modal]);
   const open=(r,v=false)=>{setSelected(r);setVolatile(v);setModal('');};
   const title=inbox?'Входящие владельца':selected?'Переписка с владельцем':modal==='write'?'Анонимное письмо':modal==='restore'?'Открыть по коду':'Мои письма';
   return <Dialog title={title} onClose={()=>{if(!guard.current)onClose();}}>
-    {selected?<Conversation entry={selected} inbox={inbox} volatile={volatile} onRead={onRead} back={()=>setSelected(null)}/>:
+    {selected?<Conversation account={account} entry={selected} inbox={inbox} volatile={volatile} onRead={onRead} back={()=>setSelected(null)}/>:
     modal?<Writer key={modal} account={account} restore={modal==='restore'} guard={guard} back={()=>setModal('')} open={open}/>:
     <div className="letter-center">
     {!inbox&&<div className="letter-actions"><button className="button primary" onClick={()=>setModal('write')}><Plus size={17}/>Написать письмо</button><button className="button secondary" onClick={()=>setModal('restore')}><KeyRound size={16}/>Открыть по коду</button></div>}
-    <FormError message={error}/>{error&&<button className="text-button" onClick={()=>setRev(r=>r+1)}>Повторить</button>}
-    {items?.length?<div className="panel letter-list">{items.map(l=><button key={l.id} onClick={()=>open(inbox?{id:l.id}:stored(account).find(k=>k.id===l.id))}><Mail size={19}/><span><strong>{l.subject}{inbox&&!!l.unread&&<em className="unread-letter">Новое</em>}</strong><small>{l.last_side==='owner'?'Ответ владельца':inbox?'Ожидает ответа':'Отправлено владельцу'} · <MetaTime at={l.updated_at}/></small></span></button>)}</div>:
-      (items?<div className="panel"><Empty icon={Inbox} title={inbox?'Входящих писем пока нет':'Писем пока нет'}/></div>:!error&&<p role="status">Открываем письма…</p>)}
+    <FormError message={loadError}/>{loadError&&<button className="text-button" onClick={()=>inbox?setRev(r=>r+1):refreshPersonal()}>Повторить</button>}
+    {items?.length?<div className="panel letter-list">{items.map(l=><button key={l.id} onClick={()=>open(inbox?{id:l.id}:stored(account).find(k=>k.id===l.id))}><Mail size={19}/><span><strong>{l.subject}{!!l.unread&&<em className="unread-letter">Новое</em>}</strong><small>{l.last_side==='owner'?'Ответ владельца':inbox?'Ожидает ответа':'Отправлено владельцу'} · <MetaTime at={l.updated_at}/></small></span></button>)}</div>:
+      (items?<div className="panel"><Empty icon={Inbox} title={inbox?'Входящих писем пока нет':'Писем пока нет'}/></div>:!loadError&&<p role="status">Открываем письма…</p>)}
     {cursor&&<button className="button secondary" disabled={moreBusy} onClick={async()=>{beforePage.current=true;setMoreBusy(true);try{const r=await api('letters/inbox?before='+cursor);setItems(old=>[...new Map([...old,...r.items].map(x=>[x.id,x])).values()]);setCursor(r.cursor);}catch(e){setError(e.message);}finally{setMoreBusy(false);}}}>Показать ещё</button>}
     </div>}</Dialog>;
 }

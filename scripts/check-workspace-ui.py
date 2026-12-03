@@ -203,6 +203,127 @@ def verify_poker_midnight(browser, android_code):
             print(f"{'Android' if android_code else 'Web'}: open game pauses at 23:45 and reopens with zero chips at Moscow midnight", flush=True)
 
 
+def anonymous_replies(browser, origin):
+    import uuid
+    subject = "Проверка ответа " + uuid.uuid4().hex[:8]
+    with browser.new_context() as owner, browser.new_context(service_workers="block") as employee:
+        headers = {"origin": origin}
+        email = uuid.uuid4().hex + "@example.test"
+        form = {"email": email, "password": "test-letter-session", "role": "barista", "format": "brew",
+                "workplace": "kirova", "full_name": "Проверочный Сотрудник", "gender": "female", "birth_date": "1996-02-29"}
+        assert employee.request.post(origin + "/api/auth/apply", headers=headers, data=form).ok
+        login = employee.request.post(origin + "/api/auth/login", headers=headers, data={"email": email, "password": form["password"]})
+        assert login.ok
+        # Forward the real HTTPS-only session cookie inside this loopback HTTP fixture.
+        session = login.headers["set-cookie"].split(";", 1)[0]
+        def local_device(context):
+            def authenticated(route):
+                response = route.fetch(headers={**route.request.headers, "cookie": session}, max_redirects=0)
+                route.fulfill(response=response)
+            context.route(origin + "/api/**", authenticated)
+        local_device(employee)
+        identity = employee.request.get(origin + "/api/state", headers={"cookie": session}).json()["viewer"]
+        assert not identity["staff_access"] and not identity["is_owner"]
+        assert owner.request.post(origin + "/api/staff/email-decision", headers=headers,
+                                  data={"id": identity["id"], "status": "approved", "role": "barista", "format": "brew"}).ok
+        author, manager = employee.new_page(), owner.new_page()
+        author.goto(origin + "/#letters")
+        form_dialog = author.get_by_role("dialog")
+        form_dialog.get_by_label("Тема", exact=True).fill(subject)
+        form_dialog.get_by_label("Сообщение", exact=True).fill("Проверка доставки")
+        form_dialog.get_by_role("button", name="Отправить владельцу").click()
+        form_dialog.get_by_text("Проверка доставки", exact=True).wait_for()
+        form_dialog.get_by_role("button", name="Закрыть", exact=True).click()
+        manager.goto(origin + "/#letters")
+        inbox = manager.get_by_role("dialog")
+        inbox.get_by_role("button", name=re.compile(re.escape(subject))).click()
+        inbox.get_by_text("Проверка доставки", exact=True).wait_for()
+        assert form["full_name"] not in inbox.inner_text() and email not in inbox.inner_text()
+        inbox.get_by_label("Ответ сотруднику", exact=True).fill("Ответ для отправителя")
+        inbox.get_by_role("button", name="Отправить ответ").click()
+        inbox.get_by_text("Ответ для отправителя", exact=True).wait_for()
+        author.bring_to_front()
+        author.evaluate("window.dispatchEvent(new Event('focus'))")
+        envelope = author.get_by_role("banner").get_by_role("button", name="Мои письма и ответы · непрочитанных 1", exact=True)
+        envelope.wait_for()
+        envelope.click()
+        form_dialog.get_by_text("Новое", exact=True).wait_for()
+        form_dialog.get_by_role("button", name=re.compile(re.escape(subject))).click()
+        form_dialog.get_by_text("Ответ для отправителя", exact=True).wait_for()
+        form_dialog.get_by_role("button", name="Мои письма", exact=True).click()
+        form_dialog.get_by_role("button", name=re.compile(re.escape(subject))).wait_for()
+        assert not form_dialog.get_by_text("Новое", exact=True).count()
+        form_dialog.get_by_role("button", name="Закрыть", exact=True).click()
+        author.reload()
+        author.get_by_role("banner").get_by_role("button", name="Мои письма и ответы", exact=True).wait_for()
+        # The same authenticated account on a fresh device still needs the anonymous receipt.
+        with browser.new_context(service_workers="block") as fresh:
+            local_device(fresh)
+            page = fresh.new_page()
+            page.goto(origin + "/#letters")
+            page.get_by_role("button", name="Отправить владельцу").wait_for()
+            assert not page.get_by_text(subject).count()
+    print("Anonymous owner reply received, read and remembered in the employee session", flush=True)
+
+
+def touch_section_tabs(browser, origin):
+    with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        device = context.new_cdp_session(page)
+        page.goto(origin + "/#tasks")
+        nav = page.get_by_role("navigation", name="Разделы дневника")
+        nav.wait_for()
+
+        def move(x, y, dx, dy):
+            device.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            for step in range(1, 7):
+                device.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [
+                    {"x": x + dx * step / 6, "y": y + dy * step / 6}]})
+            device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+        def swipe(dx):
+            tabs = nav.bounding_box()
+            move(tabs["x"] + tabs["width"] / 2, tabs["y"] + tabs["height"] / 2, dx, 1)
+
+        def selected(label):
+            nav.locator('[aria-current="page"]').filter(has_text=label).wait_for(timeout=5000)
+
+        selected("Задачи смены")
+        heading = page.locator("main h1").first.bounding_box()
+        move(180, heading["y"] + heading["height"] / 2, -85, 1)
+        selected("Мои записи")
+        swipe(-85)
+        selected("Мои расходы")
+        page.get_by_role("button", name="Добавить расход", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Новый расход")
+        description = dialog.locator('input[name="description"]')
+        category = dialog.locator('select[name="category"]')
+        labels = category.locator("option").all_text_contents()
+        assert len(set(labels)) == len(labels) and not any(text.startswith("Авто ·") or text == "Авто" for text in labels)
+        description.fill("Такси до кафе")
+        assert category.input_value() == "transport"
+        dialog.get_by_role("combobox", name=re.compile("Категория")).click()
+        page.get_by_role("option", name="Кафе", exact=True).click()
+        description.fill("Бензин")
+        assert category.input_value() == "cafe"
+        dialog.get_by_role("button", name="Определить по описанию").click()
+        assert category.input_value() == "car"
+        dialog.get_by_role("button", name="Закрыть", exact=True).click()
+        swipe(-85)
+        selected("Мои расходы")
+        swipe(85)
+        selected("Мои записи")
+        tabs = nav.bounding_box()
+        move(3, tabs["y"] + tabs["height"] / 2, 85, 0)
+        selected("Мои записи")
+        move(180, tabs["y"] + tabs["height"] / 2, 5, 65)
+        selected("Мои записи")
+        swipe(85)
+        selected("Задачи смены")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    print("Touch switches diary tabs in both directions and preserves native edges and vertical scroll", flush=True)
+
+
 def main():
     registration = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))["verify"]
     code = json.loads((ROOT / "android/release.json").read_text())["versionCode"]
@@ -210,6 +331,8 @@ def main():
     with staff_preview() as origin, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=executable)
         try:
+            anonymous_replies(browser, origin)
+            touch_section_tabs(browser, origin)
             fingerprints = set()
             for width, height, theme in [(360, 740, "dark"), (768, 1024, "light")]:
                 measurements = []

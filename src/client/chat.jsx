@@ -424,7 +424,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   const canArrange=data.viewer.is_owner&&active!=='direct';
   return <>{orderRoute===orderScope&&canArrange&&<TopicOrderDialog key={active} data={data} kind={active} refresh={refresh} onClose={()=>setOrderRoute(null)}/>}
     <div className={'chat-mode-bar'+(canArrange?' arrange-topics':'')}>
-    <nav className="chat-modes" aria-label="Виды переписок">
+    <nav className="chat-modes" data-swipe-tabs aria-label="Виды переписок">
       {Object.entries({topic:'Общие чаты',...(isLeader(data.viewer)?{lead:'Чат руководства'}:{}),direct:'Личные'}).map(([key,label])=><button type="button" key={key} aria-label={label} aria-pressed={active===key} onClick={()=>gotoChatView(key)}>
         <span className="mode-long">{label}</span><span aria-hidden="true" className="mode-short">{{topic:'Общие',lead:'Руководство',direct:'Личные'}[key]}</span>
         {key!=='topic'&&privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
@@ -435,7 +435,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     </button>}
     <IconButton icon={BellRing} label="Уведомления чата" onClick={settings}/>
     {active!=='direct'&&<div className="chat-scope">
-      {active==='topic'&&<nav className="city-switch" aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
+      {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
       <button type="button" className="topic-filter-toggle" aria-expanded={filtersOpen} aria-controls="topic-filters"
         aria-label={'Поиск и фильтры'+(filterCount?' · выбрано '+filterCount:'')} onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}>
         <Search size={16} aria-hidden="true"/><span>Поиск и фильтры</span>{filterCount>0&&<b>{filterCount}</b>}

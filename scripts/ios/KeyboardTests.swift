@@ -84,6 +84,30 @@ final class KeyboardTests: XCTestCase {
                       safari.debugDescription)
     }
 
+    func testSectionTabsSwipeBothDirections() throws {
+        continueAfterFailure = false
+        openFixture("--chat-navigation-control")
+        let folder = webLabel("label == %@", "QA route #topics?view=direct")
+        let common = webLabel("label == %@", "QA route #topics")
+        let tabs = webLabel("label == %@", "Виды переписок")
+        XCTAssertTrue(folder.waitForExistence(timeout: 45), safari.debugDescription)
+        func swipe(towardRight: Bool) {
+            let button = web.buttons["Личные"].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 25), safari.debugDescription)
+            let group = tabs.exists && tabs.frame.width > 145 ? tabs.frame : button.frame.union(web.buttons["Общие чаты"].firstMatch.frame)
+            let bounds = group.intersection(web.frame).intersection(safari.frame)
+            XCTAssertGreaterThan(bounds.width, 145)
+            let distance = min(85, bounds.width * 0.28)
+            let left = point(x: bounds.midX - distance, y: button.frame.midY)
+            let right = point(x: bounds.midX + distance, y: button.frame.midY)
+            (towardRight ? left : right).press(forDuration: 0.05, thenDragTo: towardRight ? right : left)
+        }
+        swipe(towardRight: true)
+        XCTAssertTrue(common.waitForExistence(timeout: 12), safari.debugDescription)
+        swipe(towardRight: false)
+        XCTAssertTrue(folder.waitForExistence(timeout: 12), safari.debugDescription)
+    }
+
     func testSystemSwipeFromColdChatNotification() throws {
         continueAfterFailure = false
         openFixture("--chat-notification")

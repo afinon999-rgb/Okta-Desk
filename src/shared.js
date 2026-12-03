@@ -10,7 +10,7 @@ export function recipeSearchWords(query){
 }
 export function recipeSearchIndex(cards){
   if(!recipeIndexes.has(cards)){
-    recipeIndexes.set(cards,cards.map(card=>searchable([card.title,card.section,...card.lines].join('\n'))));
+    recipeIndexes.set(cards,cards.map(card=>searchable(card.title)));
   }
   return recipeIndexes.get(cards);
 }

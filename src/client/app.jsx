@@ -1,3 +1,4 @@
+import {watchSectionSwipes} from './section-swipes.js';
 import {trustedTabCode} from './android-client.js';
 import {isNewsDesk} from '../broadcast.js';
 import {InstallOptions,AndroidPackageUpdate} from './install-options.jsx';
@@ -21,7 +22,7 @@ import { allTopics, topicEmoji, filterTopics } from '../topics.js';
 import { useAlarms,AlarmSettings } from './alarms.jsx';
 import { goto,gotoTasks,gotoRecipes, installChatNoticeNavigation, openChatNotice, parseRoute, previousRoute, replaceRoute, currentChatRegion, returnFromDetail, materialReturnLabel } from './navigation.js';
 import {useRecipeSearch} from './recipe-search.js';
-import {MailButton} from './letter-access.jsx';
+import {MailButton,useMyLetters} from './letter-access.jsx';
 import {useMentionPush,MentionPushSetting} from './mention-push.jsx';
 import {ChatPushOffer} from './chat-push-offer.jsx';
 import {useTaskVenue,atVenue,VenuePicker} from './task-venues.jsx';
@@ -99,7 +100,7 @@ const shortcuts=['invoices','writeoffs'];
 const extraPages=[...shortcuts,'addresses','achievements','poker','support','settings'];
 function MaterialTabs({viewer,training=false,schedule=false}){
  const hasDepartment=scheduleRecipeArea(viewer)!=='none';
- return <nav className="material-tabs" aria-label="Разделы материалов">
+ return <nav className="material-tabs" data-swipe-tabs aria-label="Разделы материалов">
    <button aria-current={training||schedule?undefined:'page'} onClick={()=>goto('materials')}><BookOpen size={17}/>{hasDepartment?'Техкарты и инструкции':'Инструкции и чек-листы'}</button>
    <button aria-current={training?'page':undefined} onClick={()=>goto('training')}><GraduationCap size={18}/>Обучение</button>
    {hasDepartment&&<button aria-current={schedule?'page':undefined} onClick={()=>goto('schedule')}><CalendarDays size={17}/>График смен</button>}
@@ -108,7 +109,7 @@ function MaterialTabs({viewer,training=false,schedule=false}){
 function TaskTabs({active,viewer,hasExpenses}){
  const tabs=[...(viewer.active_format==='brew'?[['tasks','Задачи смены',CheckCheck]]:[]),
    ...(isLeader(viewer)?[['notebook','Мои записи',NotebookPen]]:[]),...(hasExpenses?[['expenses','Мои расходы',Wallet]]:[])];
- return <nav className="material-tabs desk-task-tabs" aria-label="Разделы дневника">
+ return <nav className="material-tabs desk-task-tabs" data-swipe-tabs aria-label="Разделы дневника">
    {tabs.map(([id,label,Icon])=><button type="button" key={id} aria-current={active===id?'page':undefined} onClick={()=>goto(id)}><Icon size={17} aria-hidden="true"/>{label}</button>)}
  </nav>;
 }
@@ -130,7 +131,7 @@ function SearchAll({data,close}){
  const results = groups.map(([label, page, items, Icon]) => {
    const matches = page === 'topics'
      ? filterTopics(items, {...allTopics, query:q})
-     : items.filter(item => qFilter(item.title+' '+(item.summary||item.details||''), q));
+     : items.filter(item => qFilter(item.kind==='recipe'?item.title:item.title+' '+(item.summary||item.details||''), q));
    return [label, page, matches.slice(0, q ? 20 : 3), Icon];
  });
  return <div className="global-search"><SearchBox initialFocus value={q} onChange={setQ} placeholder={scheduleRecipeArea(data.viewer)==='none'?'Найти тему, материал или задачу':'Найти тему, техкарту или задачу'}/>{booksError&&<p role="alert">{booksError}</p>}{!booksLoading&&!booksError&&results.every(x=>!x[2].length)&&!Object.values(bookSearch||{}).some(row=>row.total)&&<Empty icon={Search} title="Совпадений нет"/>}
@@ -167,6 +168,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  },[]);
  const boundAccount=useRef(null),boundFormat=useRef(null),toastTimer=useRef(),togglePending=useRef(new Set());
  const viewer=board?.viewer;
+ useEffect(watchSectionSwipes,[]);
+ const personalLetters=useMyLetters(viewer?.staff_access?viewer.id:null);
  const sound=useChatSound(viewer?.staff_access?viewer:null);
  const activity=useActivity(viewer?.staff_access?viewer:null,sound.play);
  const push=useMentionPush(viewer?.staff_access?viewer:null);
@@ -358,20 +361,22 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const canEnrollEmail=viewer.auth_method==='sites'&&viewer.staff_access&&!viewer.email_login_enabled;
  const openMail=()=>show('letters');
  const closeMail=()=>{setDialog(null);if(requestedRoute.name==='letters')replaceRoute('overview');};
- const mailButton=<MailButton owner={viewer.is_owner} account={viewer.id} count={activity.feed.unread_letters} onClick={openMail}/>;
- const mailDialog=['letters','writeLetter'].includes(dialogName)&&<PageContent key={viewer.id+dialogName} fallback={<Dialog title={dialogName==='writeLetter'?'Анонимное письмо':'Письма'} onClose={closeMail}><p role="status">Открываем переписку…</p></Dialog>}><Letters compose={dialogName==='writeLetter'} viewer={viewer} onClose={closeMail} onRead={activity.refresh}/></PageContent>;
+ const mailButton=<MailButton owner={viewer.is_owner} account={viewer.id} count={viewer.is_owner?activity.feed.unread_letters:personalLetters.unread} onClick={openMail}/>;
+ const mailDialog=['letters','writeLetter'].includes(dialogName)&&<PageContent key={viewer.id+dialogName} fallback={<Dialog title={dialogName==='writeLetter'?'Анонимное письмо':'Письма'} onClose={closeMail}><p role="status">Открываем переписку…</p></Dialog>}><Letters personal={personalLetters} compose={dialogName==='writeLetter'} viewer={viewer} onClose={closeMail} onRead={activity.refresh}/></PageContent>;
  function openMention(item){
    activity.hide();setDialog(null);openChatNotice(item.topic_id,item.region,item.seq);
  }
  const securityCount=viewer.is_owner?(activity.feed.unread_security||0):0;
  const reportCount=viewer.is_owner?(activity.feed.open_reports||0):0;
  const noteCount=isLeader(viewer)?(activity.feed.due_notes||0):0;
- const notificationCount=activity.feed.total+securityCount+reportCount+noteCount;
- const deskNotices=<>{reportCount>0&&<MenuChoice icon={CircleHelp} title={'Новые обращения · '+reportCount} onClick={()=>selectPage('support')}/>}
+ const replyCount=viewer.is_owner?0:personalLetters.unread;
+ const notificationCount=activity.feed.total+securityCount+reportCount+noteCount+replyCount;
+ const deskNotices=<>{replyCount>0&&<MenuChoice icon={MailPlus} title={'Ответы владельца · '+replyCount} onClick={openMail}/>}
+   {reportCount>0&&<MenuChoice icon={CircleHelp} title={'Новые обращения · '+reportCount} onClick={()=>selectPage('support')}/>}
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
  const deskPage=route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
- const bellButton=<IconButton className="bell-button" icon={securityCount?BellRing:Bell} label={'Уведомления'+(activity.feed.total?' · новых сообщений '+activity.feed.total:'')+(securityCount?' · предупреждений безопасности '+securityCount:'')+(reportCount?' · новых обращений '+reportCount:'')+(noteCount?' · личных напоминаний '+noteCount:'')}
+ const bellButton=<IconButton className="bell-button" icon={securityCount?BellRing:Bell} label={'Уведомления'+(activity.feed.total?' · новых сообщений '+activity.feed.total:'')+(securityCount?' · предупреждений безопасности '+securityCount:'')+(reportCount?' · новых обращений '+reportCount:'')+(noteCount?' · личных напоминаний '+noteCount:'')+(replyCount?' · ответов владельца '+replyCount:'')}
    onClick={()=>{activity.hide();show('bell');}}>
    {notificationCount>0&&<span className="activity-count" aria-hidden="true">{notificationCount>99?'99+':notificationCount}</span>}</IconButton>;
  const securityInbox=viewer.is_owner&&<PageContent><SecurityAlerts key={viewer.id+'/'+viewer.active_format} unread={securityCount} refresh={activity.refresh}/></PageContent>;
@@ -393,7 +398,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      <nav className="desktop-nav" aria-label="Основное меню">{primaryPages.map(key=>navButton([key,pages[key]]))}</nav>
      <div className="board-actions"><IconButton icon={Search} label="Поиск по кофейне" onClick={()=>show('search')}/>
        {bellButton}
-       {viewer.is_owner?mailButton:<IconButton icon={MailPlus} label="Написать владельцу" onClick={openMail}/>}
+       {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar name={viewer.name}/></button>}
      </div></div></header>
      <main id="main-workspace" tabIndex={-1} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>

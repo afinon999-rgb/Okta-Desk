@@ -5,6 +5,7 @@ const latest="(SELECT side FROM owner_letter_messages WHERE letter_id=l.id ORDER
 const unread="EXISTS(SELECT 1 FROM owner_letter_messages incoming WHERE incoming.letter_id=l.id AND incoming.side='employee' AND incoming.seq>l.owner_read_seq)";
 export const countUnreadLetters=db=>db.prepare('SELECT COUNT(*) AS unread FROM owner_letters l WHERE '+unread);
 const summary="SELECT l.id,l.subject,l.created_at,"+latest+" FROM owner_letters l";
+const employeeSummary="SELECT l.id,l.subject,l.created_at,"+latest+",COALESCE((SELECT MAX(seq) FROM owner_letter_messages WHERE letter_id=l.id AND side='owner'),0) AS last_owner_seq FROM owner_letters l";
 function accessKey(value){
   check(typeof value==='string'&&/^[a-f0-9]{64}$/.test(value),'Проверьте код переписки.',404);return value;
 }
@@ -38,7 +39,7 @@ export async function letters(action,b,db,v){
     check(Array.isArray(b.keys)&&b.keys.length<=40,'Слишком много переписок.');
     if(!b.keys.length)return {items:[]};
     const args=await Promise.all(b.keys.map(async k=>[uuid(k.id),await sha256(accessKey(k.key))]));
-    return {items:await list(db.prepare(summary+' WHERE (l.id,l.digest) IN ('+args.map(()=>'(?,?)').join(',')+') ORDER BY last_seq DESC').bind(...args.flat()))};
+    return {items:await list(db.prepare(employeeSummary+' WHERE (l.id,l.digest) IN ('+args.map(()=>'(?,?)').join(',')+') ORDER BY last_seq DESC').bind(...args.flat()))};
   }
   const letter=await readLetter(db,b,v);
   if(action==='read'){

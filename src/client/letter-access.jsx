@@ -1,24 +1,90 @@
-import React from 'react';
-import {Mail} from 'lucide-react';
-import {IconButton} from './ui.jsx';
+import React,{useCallback,useEffect,useMemo,useState} from 'react';
+import {Mail,MailPlus} from 'lucide-react';
+import {IconButton,api} from './ui.jsx';
 
 const receipts=new Map();
+const storageKey=account=>'okta-letters/'+account;
+const changed='okta-letter-access';
+function notify(account){window.dispatchEvent(new CustomEvent(changed,{detail:account}));}
 export function forgetLetterCodes(id){receipts.delete(id);}
 export function stored(account){
-  let saved=[];try{saved=JSON.parse(localStorage.getItem('okta-letters/'+account)||'[]');}catch{}
   const values=new Map((receipts.get(account)||[]).map(r=>[r.id,r]));
-  if(Array.isArray(saved))for(const r of saved)if(r?.id&&r?.key)values.set(r.id,r);
+  let saved;try{saved=JSON.parse(localStorage.getItem(storageKey(account))||'[]');}catch{}
+  if(Array.isArray(saved))for(const r of saved){
+    if(r?.id&&r?.key){
+      const other=values.get(r.id);
+      values.set(r.id,{id:r.id,key:r.key,seen:Math.max(r.seen||0,other?.key===r.key?other.seen||0:0)});
+    }
+  }
   return [...values.values()];
 }
 export function remember(account,ref){
-  const all=stored(account).filter(r=>r.id!==ref.id);all.push(ref);receipts.set(account,all);
-  try{localStorage.setItem('okta-letters/'+account,JSON.stringify(all));return true;}catch{return false;}
+  const all=stored(account),old=all.find(r=>r.id===ref.id);
+  const seen=Math.max(ref.seen||0,old?.key===ref.key?old.seen||0:0);
+  const updated=[...all.filter(r=>r.id!==ref.id),{id:ref.id,key:ref.key,seen}];
+  receipts.set(account,updated);
+  let persisted=true;
+  try{localStorage.setItem(storageKey(account),JSON.stringify(updated));}catch{persisted=false;}
+  if(!old||old.key!==ref.key||seen!==(old.seen||0))notify(account);
+  return persisted;
+}
+export function markReplySeen(account,entry,seq){
+  const saved=stored(account).find(item=>item.id===entry.id&&item.key===entry.key);
+  if(saved&&seq>(saved.seen||0))remember(account,{...saved,seen:seq});
 }
 
-export function MailButton({owner,account,count=0,onClick}){
-  if(!owner)return <button className="button secondary write-owner" onClick={onClick}><Mail size={17}/>{stored(account).length?'Мои письма и ответы':'Написать владельцу'}</button>;
-  const label='Анонимные письма владельцу'+(count?' · непрочитанных '+count:'');
-  return <IconButton className="mailbox-button" icon={Mail} label={label} onClick={onClick}>
-    {count>0&&<span aria-hidden="true" className="activity-count">{count>99?'99+':count}</span>}
-  </IconButton>;
+export function useMyLetters(account){
+  const [result,setResult]=useState(null),[revision,updateSeen]=useState(0);
+  const refresh=useCallback(()=>window.dispatchEvent(new CustomEvent('okta-letter-refresh',{detail:account})),[account]);
+  useEffect(()=>{
+    if(!account)return;
+    let active=true,busy=false,pending=false;
+    async function load(){
+      if(document.hidden)return;
+      if(busy){pending=true;return;}
+      busy=true;
+      try{
+        const keys=stored(account),items=[];
+        for(let i=0;i<keys.length&&active;i+=40){
+          const batch=keys.slice(i,i+40).map(({id,key})=>({id,key}));
+          items.push(...(await api('letters/mine',{keys:batch})).items);
+        }
+        if(active)setResult(old=>!items.length&&old?.account===account&&old.items?.length===0&&!old.error?old:{account,items:items.sort((a,b)=>b.last_seq-a.last_seq),error:''});
+      }catch(e){if(active)setResult(old=>({account,items:old?.account===account?old.items:null,error:e.message}));}
+      finally{busy=false;if(active&&pending){pending=false;load();}}
+    }
+    function onLocal(event){if(event.detail===account)updateSeen(n=>n+1);}
+    function onRequest(event){if(event.detail===account)load();}
+    function onStorage(event){if(event.key===storageKey(account)){updateSeen(n=>n+1);load();}}
+    load();
+    const timer=setInterval(load,45000);
+    window.addEventListener(changed,onLocal);
+    window.addEventListener('okta-letter-refresh',onRequest);
+    window.addEventListener('storage',onStorage);
+    window.addEventListener('focus',load);
+    document.addEventListener('visibilitychange',load);
+    return ()=>{
+      active=false;clearInterval(timer);
+      window.removeEventListener(changed,onLocal);
+      window.removeEventListener('okta-letter-refresh',onRequest);
+      window.removeEventListener('storage',onStorage);
+      window.removeEventListener('focus',load);
+      document.removeEventListener('visibilitychange',load);
+    };
+  },[account]);
+  const current=result?.account===account?result:null;
+  const items=useMemo(()=>{
+    if(!current?.items?.length)return current?.items??null;
+    const seen=new Map(stored(account).map(r=>[r.id,r.seen||0]));
+    return current.items.filter(item=>seen.has(item.id)).map(item=>({...item,unread:item.last_owner_seq>seen.get(item.id)}));
+  },[current,account,revision]);
+  return {items,error:current?.error||'',unread:items?.filter(item=>item.unread).length||0,refresh};
+}
+
+export function MailButton({owner,account,count=0,onClick,compact=false}){
+  const badge=count>0&&<span aria-hidden="true" className="activity-count">{count>99?'99+':count}</span>;
+  const label=owner?'Анонимные письма владельцу':stored(account).length?'Мои письма и ответы':'Написать владельцу';
+  const accessible=label+(count?' · непрочитанных '+count:'');
+  if(owner||compact)return <IconButton className="mailbox-button" icon={owner?Mail:MailPlus} label={accessible} onClick={onClick}>{badge}</IconButton>;
+  return <button className="button secondary write-owner" aria-label={accessible} onClick={onClick}><Mail size={17}/>{label}{count>0&&<b className="unread-letter">{count}</b>}</button>;
 }

@@ -110,7 +110,7 @@ function RecipeCatalogView({route,viewer}){
   function update(source){setData(old=>({...old,sources:old.sources.map(item=>item.slot===source.slot?source:item)}));}
   return <><button type="button" className="archive-back" onClick={()=>title?gotoRecipes():goto(viewer.active_format==='fest'?'overview':'materials')}><ChevronLeft size={17}/>{title?'Все техкарты':viewer.active_format==='fest'?'Окта-Фест':'Материалы'}</button>
     <div className="recipe-title"><h1>{title?'Техкарты · '+title:'Все техкарты'}</h1></div>
-    <label className="search-box recipe-drive-search"><Search size={18} aria-hidden="true"/><input type="search" aria-label="Поиск по техкартам" placeholder="Найти блюдо, напиток или ингредиент" maxLength={150} value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    <label className="search-box recipe-drive-search"><Search size={18} aria-hidden="true"/><input type="search" aria-label="Поиск по техкартам" placeholder="Найти по названию блюда или напитка" maxLength={150} value={query} onChange={e=>setQuery(e.target.value)}/></label>
     {title?<>
       {!knownId?<Empty icon={BookOpen} title="Техкарта удалена"/>:<>
         {error&&<><FormError message={error}/><button type="button" className="text-button" onClick={()=>setRevision(n=>n+1)}>Попробовать ещё раз</button></>}
