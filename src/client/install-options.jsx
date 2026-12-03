@@ -1,9 +1,10 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {ChevronDown,Download,RefreshCw,Smartphone} from 'lucide-react';
 import release from '../../android/release.json';
 import appleRelease from '../../ios/release.json';
 import {latestAndroidPath} from '../mobile-install.js';
 import quarantine from '../../android/quarantine.json';
+import {watchAndroidPackage} from './android-package.js';
 import {webViewCode,trustedTabCode} from './android-client.js';
 import {AppleInstallGuide,fromHomeScreen,onAppleMobile} from './apple-install.jsx';
 
@@ -50,7 +51,19 @@ export function AndroidDownloadPage(){
   </section></main>;
 }
 
-export function InstallOptions(){
+export function useAndroidPackage(account){
+  const installed=trustedTabCode(),controller=useRef(null);
+  const [state,setState]=useState(null);
+  useEffect(()=>{
+    setState(null);
+    if(!account||!installed)return;
+    const watch=watchAndroidPackage(window,installed,account,next=>setState({account,...next}));
+    controller.current=watch;
+    return ()=>{watch.stop();controller.current=null;};
+  },[account,installed]);
+  return {...(state?.account===account?state:null),check:()=>controller.current?.check(),defer:()=>controller.current?.defer()};
+}
+export function InstallOptions({android}){
   const embedded=webViewCode(),installedCode=embedded||trustedTabCode();
   if(onAppleMobile()){
     if(appleRelease.url)return <a className="menu-choice" href={appleRelease.url}><Smartphone size={21}/>Установить для iPhone и iPad</a>;
@@ -60,19 +73,20 @@ export function InstallOptions(){
   }
   if(quarantine.includes(release.sha256))return <AndroidHold/>;
   if(installedCode>=4){
-    const available=release.versionCode>installedCode;
-    return <div className="android-release"><a className="menu-choice" href={embedded?'/android/check-update':'/?install=android'}>
-      <span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>{available?'Обновить приложение':'Версия для Android'}</strong>
-      <small>{available?'Доступна версия '+release.versionName:embedded?'Проверить обновления':'Установлена версия '+release.versionName}</small></span></a></div>;
+    const latest=android?.latest,available=latest?.versionCode>installedCode&&!quarantine.includes(latest.sha256);
+    return <div className="android-release">
+      {embedded?<a className="menu-choice" href="/android/check-update"><span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>Версия для Android</strong><small>Проверить обновление APK</small></span></a>:
+        <button type="button" className="menu-choice" disabled={android?.checking} onClick={android?.check}><span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>Проверить обновление APK</strong><small>Установленная сборка {installedCode}</small></span></button>}
+      {android?.message&&<p role="status">{android.message}</p>}
+      {available&&<a className="button primary" href={latestAndroidPath} download>Скачать APK {latest.versionName}</a>}
+      <p className="install-migration">Интерфейс обновляется через сайт. При выходе новой сборки APK откройте скачанный файл и подтвердите обновление в Android.</p></div>;
   }
   return <AndroidDownload/>;
 }
 
-export function AndroidPackageUpdate(){
-  const installed=trustedTabCode(),key='okta-android-update-later/'+release.versionCode;
-  const [later,setLater]=useState(()=>{try{return Number(localStorage.getItem(key))>Date.now();}catch{return false;}});
-  if(!installed||installed>=release.versionCode||later||quarantine.includes(release.sha256))return null;
+export function AndroidPackageUpdate({android}){
+  if(!android?.offered||quarantine.includes(android.latest.sha256))return null;
   return <aside className="chat-push-offer" aria-label="Обновление для Android"><RefreshCw size={17} aria-hidden="true"/>
-    <span>Новая версия для Android · {release.versionName}</span><a className="chat-push-allow" href="/?install=android">Обновить</a>
-    <button type="button" onClick={()=>{setLater(true);try{localStorage.setItem(key,String(Date.now()+86400000));}catch{}}}>Позже</button></aside>;
+    <span>Новый APK для Android · {android.latest.versionName}</span><a className="chat-push-allow" href={latestAndroidPath} download>Скачать APK</a>
+    <button type="button" onClick={android.defer}>Позже</button></aside>;
 }

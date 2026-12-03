@@ -1,6 +1,7 @@
 """Compare core staff workflows in web and Android layouts using an isolated database."""
 import contextlib
 from datetime import datetime, timezone
+import hashlib
 import http.client
 import json
 import os
@@ -163,7 +164,7 @@ def workspace(page, origin, android_code=None):
     read = grant.get_by_role("checkbox", name=re.compile("^Читать обращения"))
     reply = grant.get_by_role("checkbox", name=re.compile("^Обрабатывать обращения"))
     assert read.is_checked() and read.is_disabled() and not reply.is_checked()
-    assert not grant.get_by_role("checkbox", name="Читать темы и сообщения").count()
+    assert not grant.get_by_role("checkbox", name="Читать общие темы и сообщения").count()
     reply.check()
     with page.expect_response(lambda response: response.url == origin + "/api/grants/request") as sent:
         grant.get_by_role("button", name="Выдать доступ", exact=True).click()
@@ -392,6 +393,58 @@ def touch_section_tabs(browser, origin):
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
+def android_package_offers(browser, origin):
+    release = json.loads((ROOT / "android/release.json").read_text())
+    code = release["versionCode"]
+    for installed in (code - 1, code):
+        with browser.new_context(user_agent=ANDROID_AGENT, is_mobile=True, has_touch=True) as context:
+            page = context.new_page()
+            with page.expect_response(lambda response: response.url == origin + "/api/mobile/release") as result:
+                page.goto(f"{origin}/?desk_android={installed}#settings")
+            assert result.value.json()["versionCode"] == code
+            banner = page.get_by_role("complementary", name="Обновление для Android")
+            button = page.get_by_role("button", name=re.compile("^Проверить обновление APK"))
+            if installed < code:
+                link = banner.get_by_role("link", name="Скачать APK")
+                link.wait_for()
+                payload = context.request.get(origin + link.get_attribute("href"))
+                assert payload.ok and hashlib.sha256(payload.body()).hexdigest() == release["sha256"]
+                banner.get_by_role("button", name="Позже").click()
+                banner.wait_for(state="hidden")
+            button.click()
+            if installed < code:
+                page.get_by_role("link", name="Скачать APK " + release["versionName"], exact=True).wait_for()
+                page.get_by_text("Доступен APK " + release["versionName"] + ".", exact=True).wait_for()
+            else:
+                page.get_by_text("Установлен актуальный APK " + release["versionName"] + f" (сборка {code}).", exact=True).wait_for()
+                assert not banner.is_visible()
+            page.route("**/api/mobile/release", lambda route: route.fulfill(status=503, body=""))
+            button.click()
+            page.get_by_text("Не удалось проверить APK. Попробуйте ещё раз.", exact=True).wait_for()
+            assert not page.get_by_role("link", name="Скачать APK " + release["versionName"], exact=True).is_visible()
+    print("Android shell markers: old and current packages, download digest, defer, manual check and unavailable server passed", flush=True)
+
+
+def working_bot_permissions(browser, origin):
+    with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        page.goto(origin + "/#assistants")
+        page.get_by_role("button", name="Выдать доступ", exact=True).click()
+        dialog = page.get_by_role("dialog")
+        dialog.get_by_label("Имя помощника").fill("Тест рабочего токена")
+        dialog.get_by_label("Читать темы и сообщения руководства").check()
+        dialog.get_by_role("button", name="Выдать доступ").click()
+        card = page.locator(".grant-card").filter(has_text="Тест рабочего токена")
+        card.get_by_role("button", name="Изменить права").click()
+        assert dialog.get_by_label("Читать темы и сообщения руководства").is_checked()
+        dialog.get_by_label("Читать темы и сообщения руководства").uncheck()
+        dialog.get_by_label("Читать чек-листы").check()
+        dialog.get_by_role("button", name="Сохранить права").click()
+        card.get_by_text(re.compile("Читать чек-листы")).wait_for()
+        assert "Читать темы и сообщения руководства" not in card.inner_text()
+    print("Owner grants and changes individual bot read permissions in the mobile form", flush=True)
+
+
 def main():
     registration = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))["verify"]
     code = json.loads((ROOT / "android/release.json").read_text())["versionCode"]
@@ -399,6 +452,8 @@ def main():
     with staff_preview() as origin, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=executable)
         try:
+            android_package_offers(browser, origin)
+            working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)
             touch_section_tabs(browser, origin)
             fingerprints = set()

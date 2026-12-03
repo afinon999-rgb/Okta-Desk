@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Check,RefreshCw,X} from 'lucide-react';
+import {trustedTabCode,webViewCode} from './android-client.js';
 import {hasPendingDraftFile} from './drafts.js';
 import {observeWebUpdates,updateGuard} from './web-update.js';
 import './update-notice.css';
@@ -20,6 +21,7 @@ export function UpdateNotice({reload=reloadPage}){
   },[notice]);
   if(!notice)return null;
   const available=notice.kind==='available';
+  const inAndroid=Boolean(webViewCode()||trustedTabCode());
   async function update(){
     if(action.current)return;
     action.current=true;setChecking(true);setHint('');
@@ -35,7 +37,7 @@ export function UpdateNotice({reload=reloadPage}){
   }
   return <aside className="web-update-notice" aria-label="Обновление Okta-Desk">
     <span className="web-update-title" role="status">{available?<RefreshCw size={16} aria-hidden="true"/>:<Check size={16} aria-hidden="true"/>}
-      {available?'Доступно обновление':'Okta-Desk обновлён'}</span>
+      {inAndroid?(available?'Доступно обновление интерфейса':'Интерфейс обновлён'):(available?'Доступно обновление':'Okta-Desk обновлён')}</span>
     {available?<div className="web-update-actions"><button className="apply-update" type="button" disabled={checking} onClick={update}>{checking?'Проверяем…':'Обновить'}</button>
       <button type="button" onClick={()=>tracker.current.dismiss()}>Позже</button></div>
     :<button type="button" aria-label="Закрыть уведомление об обновлении" onClick={()=>setNotice(null)}><X size={16}/></button>}

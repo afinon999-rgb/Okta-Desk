@@ -401,3 +401,71 @@ test('writeoff journal validates amount, unit, product and point, and retries ca
   await api('owner','role',{id:'other',role:'other'});
   assert.equal((await post('other','writeoffs',{...row,id:id()})).status,403);
 });
+
+test('owners can update a working API token in place; group readers are disclosed and private rooms and notes remain separate',async t=>{
+  const {request,api,post,mcp}=await fixture(t);
+  const grant={id:id(),name:'Тестовый помощник',channel:'api',scopes:['chat.read'],days:7};
+  await api('owner','grants/request',grant);
+  const token='okb_'+'32'.repeat(32),headers={'X-Okta-Token':token};
+  await api('owner','grants/claim',{id:grant.id,digest:await sha256(token)});
+  const call=(tool,args={})=>request(null,'/api/assistant/run',{headers,json:{tool,arguments:args}});
+  const tools=async()=>(await (await request(null,'/api/assistant/run',{headers})).json()).tools.map(x=>x.name);
+  const change=(previous,scopes)=>({id:grant.id,previous,scopes});
+  const lead=(await api('owner','state')).rooms.find(r=>r.kind==='lead'&&r.id!=='lead:brew:news');
+  await api('staff','state');
+  const dm=await api('owner','direct',{person_id:'staff'});
+  for(const [room,body] of [[lead.id,'План рабочей встречи'],[dm.id,'Тест личной переписки']]){
+    await api('owner','message',{topic_id:room,body,token:id()});
+  }
+  assert(!(await tools()).includes('lead_messages'));
+  assert.equal((await call('lead_topics')).status,403);
+  assert(!(await api('owner','thread?id='+lead.id)).moderation.bot_reader);
+  assert.equal((await api('staff','thread?id=bar')).moderation.bot_reader,true);
+  const rights=['chat.lead.read','checklists.read','guides.read','recipes.read','writeoffs.read','invoices.read','shift.read'];
+  const settings=change(grant.scopes,rights);
+  assert.equal((await post('staff','grants/permissions',settings)).status,403);
+  await api('owner','grants/permissions',settings);
+  await api('owner','grants/permissions',settings);
+  assert.equal((await post('owner','grants/permissions',change(grant.scopes,['recipes.read']))).status,409);
+  assert((await tools()).includes('lead_topics'));
+  assert(!(await tools()).includes('chat_messages'));
+  const listed=await (await call('lead_topics')).json();
+  assert(listed.topics.some(x=>x.id===lead.id));
+  assert.equal((await call('lead_messages',{topic:dm.id})).status,404);
+  assert.equal((await call('lead_messages',{topic:'bar'})).status,404);
+  assert.equal((await api('owner','thread?id='+lead.id)).moderation.bot_reader,true);
+  assert(!(await api('staff','thread?id=bar')).moderation.bot_reader);
+  assert(!Object.hasOwn((await api('owner','thread?id='+dm.id)).moderation,'bot_reader'));
+  assert.equal((await (await call('lead_messages',{topic:lead.id})).json()).messages.at(-1).body,'План рабочей встречи');
+  await api('owner','message',{topic_id:'lead:brew:news',token:id(),body:'Тест новости'});
+  assert.equal((await (await call('lead_messages',{topic:'lead:brew:news'})).json()).messages.at(-1).body,'Тест новости');
+  assert.equal((await call('post_message',{topic:lead.id,text:'Тест',request_id:id()})).status,403);
+  for(const route of ['/api/notebook','/api/expenses','/api/thread?id='+dm.id,'/api/recipes/connect']){
+    assert.equal((await request(null,route,{headers})).status,403);
+  }
+  const doc=id(),checklist=id(),pdf=pdfFile();
+  for(const [key,kind] of [[doc,'guide'],[checklist,'checklist']]){
+    await api('owner','material',{id:key,area:'bar',kind,title:'Тест '+kind,steps:'Первый шаг',file:{type:'application/pdf',name:'test.pdf',data:pdf.toString('base64')}});
+  }
+  for(const [name,key] of [['guide_list',doc],['checklist_list',checklist]]){
+    const data=await (await call(name)).json(),item=data.items.find(x=>x.id===key);
+    assert.equal(item.steps,'Первый шаг');
+    const file=await request(null,item.download_path,{headers});assert.equal(file.status,200);
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()),pdf);
+    assert(!data.items.some(x=>x.id===(key===doc?checklist:doc)));
+  }
+  const venue='internal:prep-kitchen';
+  await api('owner','writeoffs',{id:id(),branch:venue,item:'Тестовая позиция',quantity:'2',unit:'kg'});
+  assert((await (await call('coffeehouses')).json()).branches.some(x=>x.id===venue));
+  assert.equal((await (await call('writeoff_list',{branch:venue})).json()).entries[0].quantity,'2');
+  assert.equal((await call('invoice_list',{branch:'kirova',day:today})).status,200);
+  assert.deepEqual((await (await call('recipe_list',{section:'kitchen'})).json()).items,[]);
+  assert.equal((await post('owner','grants/request',{...grant,id:id(),channel:'mcp',scopes:['chat.lead.read']})).status,403);
+  assert(!(await mcp(null,'tools/list')).result.tools.some(x=>x.name==='lead_messages'));
+  await api('owner','grants/permissions',change(rights,['guides.read']));
+  assert.equal((await request(null,'/api/assistant/material-file?id='+checklist,{headers})).status,404);
+  assert.equal((await call('lead_messages',{topic:lead.id})).status,403);
+  assert(!(await api('owner','thread?id='+lead.id)).moderation.bot_reader);
+  await api('owner','grants/revoke',{id:grant.id});
+  assert.equal((await call('guide_list')).status,401);
+});

@@ -5,7 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {localBucket} from '../scripts/local-bucket.mjs';
-import {driveCatalog,driveSearch,connectDrive,connectionInfo,refreshDrive} from '../src/server/drive-catalog.js';
+import {botRecipes,driveCatalog,driveSearch,connectDrive,connectionInfo,refreshDrive} from '../src/server/drive-catalog.js';
 import {documentCards,spreadsheetCards,sourceLocation,kitchenSheetCards,kitchenSheets} from '../src/server/google-recipes.js';
 import {recipeSourceUrl} from '../src/recipe-source.js';
 import {parseRoute} from '../src/client/navigation.js';
@@ -272,4 +272,24 @@ test('manual kitchen refresh reads only chosen tabs and maps reordered Google re
     await assert.rejects(refreshDrive(bucket,staff,'kitchen',get),error=>error.status===(mode==='quota'?503:502)&&message.test(error.message));
     assert.deepEqual((await driveCatalog(bucket,staff,null,'kitchen')).sources[0],saved);
   }
+});
+
+test('API recipes list titles and page saved content without leaking Google configuration or requesting a refresh',async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'desk-bot-recipes-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const bucket=localBucket(dir),data=kit();
+  data.sources.kmv.cards=Array.from({length:27},(_,index)=>({title:'Чашка '+index,section:'Бар',lines:['Ингредиент', 'А'.repeat(14000)]}));
+  await connectDrive(bucket,owner,data);
+  t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected network call');});
+  const first=await botRecipes(bucket,{section:'kmv',search:'чашка'},false);
+  assert.equal(first.items.length,25);
+  assert.equal(first.next,25);
+  assert.equal((await botRecipes(bucket,{section:'kmv',offset:first.next},false)).items.length,2);
+  assert.equal((await botRecipes(bucket,{section:'kmv',search:'Ингредиент'},false)).items.length,0);
+  const args={section:'kmv',id:first.items[0].id};
+  const page=await botRecipes(bucket,args,true),last=await botRecipes(bucket,{...args,offset:page.next},true);
+  assert.equal(page.text+last.text,data.sources.kmv.cards[0].lines.join('\n'));
+  assert.equal(last.next,null);
+  assert(!JSON.stringify([first,page]).includes('docs.google.com'));
+  await assert.rejects(botRecipes(bucket,{section:'kitchen',id:args.id},true),{status:404});
 });
