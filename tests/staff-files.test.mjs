@@ -65,7 +65,8 @@ test('ordinary staff read documents and play lessons in-app, without original-fi
     assert.equal((await request(user,'entry/upload?id='+value.files[0].id,{method:'PUT',body:bytes})).status,200);
     assert.equal((await post(user,'entry/publish',{id:value.id})).status,200);
   };
-  for(const kind of ['content','training'])assert.equal((await post('staff','entry/begin',entry(kind))).status,403);
+  assert.equal((await post('staff','entry/begin',entry('content'))).status,400);
+  assert.equal((await post('staff','entry/begin',entry('training'))).status,403);
   const lesson=entry('training');await add('owner',lesson,video);
   const key=lesson.files[0].id;
   for(const requestOptions of [{},{method:'HEAD'},{headers:{Range:'bytes=2-4'}}]){
@@ -81,7 +82,7 @@ test('ordinary staff read documents and play lessons in-app, without original-fi
   assert.equal((await request('staff','media-preview?id='+uploaded.files[0].id)).status,403);
   const manual=await request('staff','document-page?source=training&id='+uploaded.files[0].id);
   assert.deepEqual(await manual.json(),{page:1,pages:1,text:'Coffee recipe'});
-  const invoice=entry('invoices');invoice.files=[{id:uuid(),name:'invoice.pdf',mime:'application/pdf',size:pdf.length}];
+  const invoice=entry('invoices');invoice.payment='paid';invoice.files=[{id:uuid(),name:'invoice.pdf',mime:'application/pdf',size:pdf.length}];
   await add('staff',invoice,pdf);
   assert.deepEqual(Buffer.from(await(await request('staff','attachment?id='+invoice.files[0].id+'&download=1')).arrayBuffer()),pdf);
   assert.equal((await request('staff','document-page?source=training&id='+invoice.files[0].id)).status,404);

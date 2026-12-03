@@ -86,3 +86,32 @@ test('a workbook default, colored cell fill, or disabled font override cannot as
     assert.deepEqual(d35.map(a=>[a.venue,a.line]),[[kitchenUnassigned,35]]);
   }
 });
+
+test('kitchen groups after separators, unpaid full shifts and a dated review share one saved snapshot',async t=>{
+  const db=database();t.after(()=>db.close());
+  function roster(style,extra){
+    return parseRosterProjection(makeRosterWorkbook(from,{kitchen:{staff:[
+      ['Первый',['1неопл'],3],[null,[]],[null,[]],
+      ['Второй',[1,null,extra],[style,0,2]],['Третий',['ЗЦ'],4],['Четвёртый',[null,'ЗЦ'],1],
+      ['Итого',[]],['Служебное',[1],2]
+    ]}}),from,toExclusive);
+  }
+  const first=roster(0,'личное примечание');
+  assert.deepEqual(first.rows.filter(r=>r.area==='kitchen').map(r=>[r.name,r.branch,r.code]).sort(),[
+    ['Первый','oktyabrya','1неопл'],['Второй',kitchenUnassigned,'1'],['Третий',prepKitchen,'ЗЦ'],['Четвёртый',kitchenUnassigned,'ЗЦ']
+  ].sort());
+  assert.deepEqual(first.diagnostics.review.map(r=>r.reason),['missing_color','unrecognized_mark','conflicting_location']);
+  const put=(parsed,expectedRevision)=>publishProjection(db,{rows:parsed.rows,expectedRevision},now,{review:parsed.diagnostics.review});
+  const read=async()=>publishedSchedule(db,viewer,{sheet:'kitchen',day:from,weeks:'2'},now);
+  const state=await put(first,0),week=await read();
+  assert.deepEqual(week.review,first.diagnostics.review.toSorted((a,b)=>a.day.localeCompare(b.day)||a.cell.localeCompare(b.cell)));
+  assert.ok(!JSON.stringify(week).includes('личное примечание'));
+  const other=await publishedSchedule(db,{...viewer,role:'barista'},{sheet:'bar',day:from},now);
+  assert.deepEqual(other.review,[]);
+  const same=await put(roster(0,null),state.revision);
+  assert.equal(same.revision,state.revision);
+  assert.ok(!(await read()).review.some(r=>r.reason==='unrecognized_mark'));
+  await put(roster(2,null),same.revision);
+  const fixed=await read();assert.equal(fixed.rows.find(r=>r.name==='Второй').branch,'essentuki');
+  assert.deepEqual(fixed.review.map(r=>r.reason),['conflicting_location']);
+});

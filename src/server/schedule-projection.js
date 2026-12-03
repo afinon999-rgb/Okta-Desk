@@ -1,7 +1,7 @@
 import {cafeDay,dayDelta,validDay} from '../shared.js';
 import {scheduleRecipeArea} from '../roles.js';
 import {check,json,sha256} from './common.js';
-import {unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
+import {unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
 
 // Only source columns and marks reviewed for employee display belong in this projection.
 export const publicationBranches=Object.freeze(['kirova','oktyabrya','essentuki']);
@@ -16,7 +16,7 @@ const sheetScopes={
 };
 const codes={
   bar:new Set(['У','В','УО','ВО','ФО','ФБ','Р','У+ВО','УО+В']),
-  kitchen:new Set(['1','0.5','0.5У','0.5В',unpaidMorningHalfCode,'ЗЦ'])
+  kitchen:new Set(['1','0.5','0.5У','0.5В',unpaidFullCode,unpaidMorningHalfCode,'ЗЦ'])
 };
 const fields='revision,digest,first_day,end_day,imported_at,entry_count,branch_ends';
 const maxBytes=1024*1024,maxRows=6000;
@@ -84,7 +84,7 @@ function cleanRows(entries,bounds){
   });
   return result.sort((a,b)=>compare(a.branch,b.branch)||compare(a.day,b.day)||compare(a.area,b.area)||compare(a.name,b.name)||compare(a.line||0,b.line||0));
 }
-export async function publishProjection(db,input,now=Date.now(),{refreshLease}={}){
+export async function publishProjection(db,input,now=Date.now(),{refreshLease,review}={}){
   check(exactKeys(input,['expectedRevision','rows'])&&Number.isSafeInteger(input.expectedRevision)&&input.expectedRevision>=0,
     'Передайте текущую ревизию и записи графика.',422);
   const {from,toExclusive}=projectionWindow(now);
@@ -105,6 +105,20 @@ export async function publishProjection(db,input,now=Date.now(),{refreshLease}={
   const lease=refreshLease===undefined?null:db.prepare('SELECT 1 AS held FROM schedule_refresh_job WHERE id=1 AND token=? AND lease_until>?');
   const leaseArgs=lease?[refreshLease,Date.now()]:[];
   const guard=lease?' AND EXISTS(SELECT 1 FROM schedule_refresh_job WHERE id=1 AND token=? AND lease_until>?)':'';
+  // Row 2 holds the review list from a manual import. Tie it to the confirmed
+  // revision and digest so legacy imports and concurrent refreshes cannot mix snapshots.
+  const reviewWrites=[];
+  if(review!==undefined){
+    const value=JSON.stringify(review);
+    check(Array.isArray(review)&&review.length<=maxRows&&encoder.encode(value).byteLength<=maxBytes,'Список уточнений слишком велик.',413);
+    reviewWrites.push(db.prepare(`INSERT INTO schedule_publication(id,revision,digest,first_day,end_day,imported_at,entry_count,branch_ends,rosters)
+      SELECT 2,revision,digest,first_day,end_day,?,?, '{}',? FROM schedule_publication
+      WHERE id=1 AND digest=? AND revision IN (?,?)${guard}
+      ON CONFLICT(id) DO UPDATE SET revision=excluded.revision,digest=excluded.digest,first_day=excluded.first_day,
+        end_day=excluded.end_day,imported_at=excluded.imported_at,entry_count=excluded.entry_count,rosters=excluded.rosters
+      WHERE revision<>excluded.revision OR digest<>excluded.digest OR rosters<>excluded.rosters`)
+      .bind(now,review.length,value,digest,input.expectedRevision,input.expectedRevision+1,...leaseArgs));
+  }
   const [write,after,leaseState]=await db.batch([
     db.prepare(`INSERT INTO schedule_publication(id,revision,digest,first_day,end_day,imported_at,entry_count,branch_ends,rosters)
       SELECT 1,1,?,?,?,?,?,?,? WHERE (?=0 OR EXISTS(SELECT 1 FROM schedule_publication WHERE id=1 AND revision=?))${guard}
@@ -112,7 +126,7 @@ export async function publishProjection(db,input,now=Date.now(),{refreshLease}={
         end_day=excluded.end_day,imported_at=excluded.imported_at,entry_count=excluded.entry_count,
         branch_ends=excluded.branch_ends,rosters=excluded.rosters WHERE revision=? AND digest<>excluded.digest`)
       .bind(digest,from,toExclusive,now,rows.length,JSON.stringify(branchEnds),payload,input.expectedRevision,input.expectedRevision,...leaseArgs,input.expectedRevision),
-    readMetadata(db),...(lease?[lease.bind(...leaseArgs)]:[])
+    readMetadata(db),...(lease?[lease.bind(...leaseArgs)]:[]),...reviewWrites
   ]);
   check(!lease||leaseState.results.length===1,'Срок обновления истёк. Дождитесь следующей синхронизации.',409);
   const row=after.results[0];
@@ -149,15 +163,20 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
   }
   check(!permitted||!area||area===permitted,'Нет доступа к графику этого направления.',403);
   area=area??permitted;
-  const [snapshot,entries]=await db.batch([readMetadata(db),
+  const reviewQuery=scope?db.prepare(`SELECT issue.value AS detail FROM schedule_publication r
+    JOIN schedule_publication p ON p.id=1 AND r.digest=p.digest AND r.revision=p.revision JOIN json_each(r.rosters) issue
+    WHERE r.id=2 AND issue.value->>'$.area'=? AND issue.value->>'$.day' BETWEEN ? AND ?
+    AND (? IN ('kitchen','bar') OR issue.value->>'$.sheet'=?)
+    ORDER BY issue.value->>'$.day',issue.value->>'$.cell'`).bind(area,from,to,params.sheet,params.sheet==='essentuki'?'Бар Ессы':'Бар'):null;
+  const [snapshot,entries,issues]=await db.batch([readMetadata(db),
     db.prepare(`SELECT days.key AS day, station.value AS branch,json_extract(entry.value,'$.area') AS area,
       json_extract(entry.value,'$.code') AS code,json_extract(entry.value,'$.name') AS name,json_extract(entry.value,'$.line') AS line
       FROM schedule_publication p JOIN json_each(?) station JOIN json_each(p.rosters,'$.'||station.value) days JOIN json_each(days.value) entry
       WHERE p.id=1 AND days.key BETWEEN ? AND ? AND days.key>=? AND days.key<?
       AND (? IS NULL OR json_extract(entry.value,'$.area')=?) ORDER BY days.key,branch,area,name`)
-      .bind(JSON.stringify(scope?scope.branches:[branch]),from,to,window.from,window.toExclusive,area??null,area??null)
+      .bind(JSON.stringify(scope?scope.branches:[branch]),from,to,window.from,window.toExclusive,area??null,area??null),...(reviewQuery?[reviewQuery]:[])
   ]);
-  return {publication:visiblePublication(snapshot.results[0],now),rows:entries.results.map(({line,...row})=>line?{...row,line}:row),...(week&&{week})};
+  return {publication:visiblePublication(snapshot.results[0],now),rows:entries.results.map(({line,...row})=>line?{...row,line}:row),...(week&&{week,review:issues.results.map(r=>JSON.parse(r.detail))})};
 }
 async function readImportBody(req){
   check(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()==='application/json','Требуется JSON.',415);

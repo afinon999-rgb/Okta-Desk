@@ -26,5 +26,5 @@ export function VenuePicker({locations,branch,choose,workplaces=[],label='Точ
   const ordered=[...locations.filter(p=>mine.has(p.id)),...locations.filter(p=>!mine.has(p.id))];
   return <section className="task-venues" aria-label="Выбор точки"><h2><MapPin size={17}/>{branch?'Точка':'Выберите точку'}</h2>
     <div role="group" aria-label={label}>{ordered.map(place=><button type="button" key={place.id} aria-pressed={branch===place.id} title={[place.place,place.address].filter(Boolean).join(' · ')}
-      onClick={()=>choose(place.id)}>{branchLabel(place.id,locations)}{mine.has(place.id)&&<small>Моя точка</small>}</button>)}</div>{selected&&<small className="selected-venue-address">{[selected.place,selected.address].filter(Boolean).join(' · ')}</small>}</section>;
+      onClick={()=>choose(place.id)}>{branchLabel(place.id,locations)}</button>)}</div>{selected&&<small className="selected-venue-address">{[selected.place,selected.address].filter(Boolean).join(' · ')}</small>}</section>;
 }

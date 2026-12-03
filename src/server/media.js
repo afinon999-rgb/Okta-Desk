@@ -2,7 +2,7 @@ import {inspectObject,openInspectedObject,forgetInspections} from './inspected-f
 import {validateFileDeclaration} from './file-safety.js';
 import {canDo,isLeader,canParticipate} from '../roles.js';
 import { validDay } from '../shared.js';
-import { sections,cities,workAreas,maxFiles,collectionFileLimit,allowedFile } from '../collections.js';
+import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile } from '../collections.js';
 import { ApiError,check,str,pick,list,sha256 } from './common.js';
 
 export function uuid(value) {
@@ -10,13 +10,16 @@ export function uuid(value) {
   return value.toLowerCase();
 }
 function canPublish(viewer,kind,area){
-  const key={training:'training.publish',content:'content.publish',invoices:'invoices.upload'}[kind];
+  const key={training:'training.publish',invoices:'invoices.upload'}[kind];
   check(canDo(viewer,key,kind==='training'?area:undefined),'Публикация в этом разделе закрыта для вашей роли.',403);
 }
 function normalized(b,viewer) {
   const kind=pick(b.kind,sections), id=uuid(b.id);
-  const area=kind==='training'?pick(b.area,workAreas):'';
+  // The collection discriminator stores the department for lessons and the payment
+  // status for invoices. Historical invoices have no recorded payment status.
+  const area=kind==='training'?pick(b.area,workAreas):b.payment;
   canPublish(viewer,kind,area);
+  if(kind==='invoices')check(typeof area==='string'&&Object.hasOwn(invoicePayments,area),'Выберите статус оплаты накладной.');
   const branch=kind==='training'?'':str(b.branch,50);
   check(kind==='training'||viewer.locations?.some(b=>b.id===branch),'Выберите кофейню.');
   const day=str(b.day,10);check(validDay(day),'Выберите дату.');
@@ -66,10 +69,11 @@ export async function collectionChange(action,b,env,v) {
   }
   const id=uuid(b.id), db=env.DB;
   const entry=await db.prepare('SELECT author,status,kind,area FROM board_entries WHERE id=? AND workspace=?').bind(id,v.active_format).first();
-  check(entry,'Запись не найдена.',404);
+  check(entry&&Object.hasOwn(sections,entry.kind),'Запись не найдена.',404);
   if(action==='publish'){
     check(entry.author===v.id,'Нет доступа к этой загрузке.',403);
     canPublish(v,entry.kind,entry.area);
+    if(entry.kind==='invoices'&&entry.status==='draft')check(Object.hasOwn(invoicePayments,entry.area),'Для этой загрузки укажите оплату в новой форме.',409);
     if(entry.kind!=='invoices'&&!isLeader(v))check(!await db.prepare('SELECT 1 FROM board_uploads WHERE entry_id=? LIMIT 1').bind(id).first(),'Публикация вложений доступна руководству.',403);
     const files=await list(db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id));
     for(const f of files){
@@ -92,7 +96,7 @@ export async function collectionChange(action,b,env,v) {
 export async function uploadFile(req,env,v,id) {
   const db=env.DB,bucket=env.BUCKET;check(bucket,'Файловое хранилище недоступно.',503);
   const f=await db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(uuid(id),v.active_format).first();
-  check(f&&f.author===v.id&&f.status!=='discarded','Файл недоступен.',404);
+  check(f&&Object.hasOwn(sections,f.kind)&&f.author===v.id&&f.status!=='discarded','Файл недоступен.',404);
   canPublish(v,f.kind,f.area);
   check(f.kind==='invoices'||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
   if(f.object_key){await inspectObject(env,{...f,workspace:v.active_format});return {id:f.id};}
@@ -139,10 +143,7 @@ export async function collectionQuery(db,params,v) {
   const branches=v.locations;
   const kind=pick(params.kind,sections), conditions=["e.status='ready'",'e.kind=?','e.workspace=?'], args=[kind,v.active_format];
   if(params.area){check(kind==='training','Неверный раздел.');conditions.push('e.area=?');args.push(pick(params.area,workAreas));}
-  if(params.city){
-    check(kind==='content','Неверный раздел.');const city=pick(params.city,cities),ids=branches.filter(b=>b.city===city).map(b=>b.id);
-    conditions.push('e.branch IN ('+ids.map(()=>'?').join(',')+')');args.push(...ids);
-  }
+  check(!params.city,'Неверный фильтр раздела.');
   if(params.branch||kind==='invoices'){check(kind!=='training'&&branches.some(b=>b.id===params.branch),'Выберите кофейню.');conditions.push('e.branch=?');args.push(params.branch);}
   let days=[];
   if(kind==='invoices'){
@@ -157,6 +158,7 @@ export async function collectionQuery(db,params,v) {
   }
   const rows=await list(db.prepare('SELECT e.id,e.kind,e.area,e.branch,e.day,e.title,e.body,e.author,e.created_at,m.name AS author_name FROM board_entries e JOIN members m ON m.id=e.author WHERE '+conditions.join(' AND ')+' ORDER BY e.created_at DESC,e.id DESC LIMIT 25').bind(...args));
   const entries=rows.slice(0,24);
+  if(kind==='invoices')for(const entry of entries){entry.payment=Object.hasOwn(invoicePayments,entry.area)?entry.area:null;entry.area='';}
   await attachFiles(db,entries);
   const last=entries.at(-1);
   return {entries,days,cursor:rows.length>24?last.created_at+'.'+last.id:null};
@@ -167,7 +169,7 @@ export async function attachFiles(db,entries) {
   for(const entry of entries)entry.files=uploads.filter(f=>f.entry_id===entry.id);
 }
 export async function attachmentRecord(db,id,workspace) {
-  const file=await db.prepare("SELECT f.*,e.kind,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
+  const file=await db.prepare("SELECT f.*,e.kind,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND e.kind IN ('training','invoices') AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
   check(file,'Файл не найден.',404);return file;
 }
 export function rangeFor(header,size) {

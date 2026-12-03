@@ -127,7 +127,7 @@ def workspace(page, origin, android_code=None):
     capture("Выбор точки графика", locations)
     locations.get_by_role("button", name="Закрыть список").click()
 
-    tab("Задачи")
+    tab("Дневник")
     venues = page.get_by_role("group", name="Точка для задач")
     capture("Выбор точки задач", venues)
     venues.get_by_role("button", name=re.compile("Кирова")).click()

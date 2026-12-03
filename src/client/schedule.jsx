@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,MapPin,RefreshCw} from 'lucide-react';
 import {areas,dayDelta,titleDay} from '../shared.js';
 import {canDo,scheduleRecipeArea} from '../roles.js';
-import {employeeHue,isUnpaidMorningHalf,kitchenShiftHours,unpaidShiftLabel} from '../schedule-rules.js';
+import {employeeHue,isUnpaidMorningHalf,isUnpaidKitchenShift,kitchenShiftHours,unpaidShiftLabel} from '../schedule-rules.js';
 import {FormError,IconButton,Select,api} from './ui.jsx';
 import {gotoSchedule} from './navigation.js';
 import {isDeskAndroid} from './android-notice-setup.jsx';
@@ -49,13 +49,13 @@ const importedAt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'
 function PublishedTable({rows,week,today,area,branch,label}){
   const people=useMemo(()=>publishedPeople(rows,branch,area,week.dates),[rows,branch,area,week.dates]);
   const unpaidDays=useMemo(()=>new Set(area==='kitchen'?week.dates.filter(day=>
-    people.some(([,cells])=>isUnpaidMorningHalf(cells.get(day)))):[]),[area,people,week.dates]);
+    people.some(([,cells])=>isUnpaidKitchenShift(cells.get(day)))):[]),[area,people,week.dates]);
   const hasUnpaid=unpaidDays.size>0;
   const width=8+week.dates.length*4.1+unpaidDays.size*3;
   const scroll=useScrollToDay(week.day,week.dates[0]);
   return <section className="schedule-point-table">
     <h3>{area==='kitchen'&&kitchenColors[branch]&&<span className="schedule-location-color" style={{backgroundColor:kitchenColors[branch].value}} role="img" aria-label={'Цвет точки: '+kitchenColors[branch].name}/>} {label}</h3>
-    {hasUnpaid&&<p className="schedule-mark-key"><strong>½ У</strong> — половина утренней смены</p>}
+    {people.some(([,cells])=>[...cells.values()].some(isUnpaidMorningHalf))&&<p className="schedule-mark-key"><strong>½ У</strong> — половина утренней смены</p>}
     <div className="schedule-sheet" role="region" aria-label={areas[area]+' · '+label} tabIndex={0} ref={scroll}>
       <table className={'schedule-table schedule-published'+(hasUnpaid?' has-pay-note':'')} style={{minWidth:width+'rem'}}>
         <caption className="sr-only">{areas[area]} · {label}</caption>
@@ -65,9 +65,9 @@ function PublishedTable({rows,week,today,area,branch,label}){
           <th scope="row"><span className="roster-chip">{name}</span>{line&&<small className="schedule-line">Строка {line}</small>}</th>
           {week.dates.map(date=>{
             const code=cells.get(date);
-            if(unpaidDays.has(date)&&isUnpaidMorningHalf(code))return <td key={date}>
-              <span className="roster-mark" aria-hidden="true">½ У</span>
-              <span className="sr-only">Половина утренней смены. </span><small className="roster-hours">{kitchenShiftHours(code)}</small><small className="roster-pay-note">{unpaidShiftLabel}</small>
+            if(unpaidDays.has(date)&&isUnpaidKitchenShift(code))return <td key={date}>
+              <span className="roster-mark" aria-hidden="true">{isUnpaidMorningHalf(code)?'½ У':'1'}</span>
+              <span className="sr-only">{isUnpaidMorningHalf(code)?'Половина утренней смены.':'Целая смена.'} </span><small className="roster-hours">{kitchenShiftHours(code)}</small><small className="roster-pay-note">{unpaidShiftLabel}</small>
             </td>;
             return <td key={date}>{code?<><span className="roster-mark">{code}</span>{area==='kitchen'&&kitchenShiftHours(code)&&<small className="roster-hours">{kitchenShiftHours(code)}</small>}</>:
               <span className="roster-off" aria-label="Нет отметки">—</span>}</td>;
@@ -77,23 +77,22 @@ function PublishedTable({rows,week,today,area,branch,label}){
   </section>;
 }
 
-function KitchenColorNotice({rows,dates}){
-  const cells=useMemo(()=>unassignedKitchenCells(rows,dates),[rows,dates]);
-  if(!cells.length)return null;
-  const [first,...rest]=cells;
-  const reference=cell=><>Строка {cell.line} · <time dateTime={cell.day}>{titleDay(cell.day,{day:'numeric',month:'long'})}</time></>;
-  return <aside className="schedule-color-notice" aria-label="Смены без точки">
-    <h3>Смены без точки</h3>
-    <p>На листе «Кухня» укажите цвет текста отметки, чтобы назначить точку.</p>
-    <div className="schedule-color-reference">{reference(first)}</div>
-    {rest.length>0&&<details><summary>Остальные ячейки ({rest.length})</summary>
-      <ul>{rest.map(cell=><li key={cell.day+'/'+cell.line}>{reference(cell)}</li>)}</ul>
-    </details>}
-    <ul className="schedule-color-legend" aria-label="Цвет текста для каждой точки">
-      <li>40 лет Октября — красный</li><li>Кирова — фиолетовый</li>
-      <li>Ессентуки — синий</li><li>Заготовочный цех — коричневый</li>
-    </ul>
-  </aside>;
+const reviewLabels={missing_color:'Не указан цвет точки',unmapped_color:'Неизвестный цвет точки',mixed_color:'Несколько цветов в отметке',
+  conflicting_location:'Цвет и обозначение точки расходятся',unrecognized_mark:'Неизвестное обозначение смены',
+  unsupported_employee:'Проверьте имя сотрудника',ambiguous_employee:'Совпадают имена сотрудников',duplicate_slot:'Две записи на одну смену'};
+
+function ScheduleReview({issues,rows,week,manage,person}){
+  const legacy=unassignedKitchenCells(rows,week.dates).filter(cell=>!issues.some(issue=>issue.day===cell.day&&Number(issue.cell.match(/\d+$/)?.[0])===cell.line));
+  const items=[...issues,...legacy.map(cell=>{
+    const row=rows.find(row=>row.branch==='kitchen_unassigned'&&row.line===cell.line&&row.day===cell.day);
+    return {...cell,sheet:'Кухня',name:row?.name,code:row?.code,reason:'missing_color'};
+  })].filter(item=>!person||item.name===person);
+  return <aside className="schedule-review panel" aria-label="Требует уточнения"><h3>Требует уточнения</h3>
+    {items.length?<ul>{items.map(item=><li key={[item.sheet,item.cell||item.line,item.day,item.reason].join('/')}>
+      <strong><time dateTime={item.day}>{titleDay(item.day,{day:'numeric',month:'short'})}</time>{item.name&&' · '+item.name}</strong>
+      <span>{reviewLabels[item.reason]}{item.code&&' · '+item.code}</span>
+      {manage&&<small>{item.sheet} · {item.cell||'Строка '+item.line}</small>}
+    </li>)}</ul>:<p>За выбранный период спорных отметок нет.</p>}</aside>;
 }
 
 function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerName,permitted}){
@@ -141,8 +140,11 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   const result=response?.path===path?response.data:null;
   const {week,rows=[],publication}=result||{};
   const known=departmentBranches[area];
-  const names=[...new Set(rows.filter(row=>branch==='all'||row.branch===branch||
-    branch==='pyatigorsk'&&['kirova','oktyabrya'].includes(row.branch)).map(row=>row.name))].sort((a,b)=>a.localeCompare(b,'ru'));
+  const review=(result?.review||[]).filter(issue=>area!=='bar'||branch==='all'||
+    (branch==='essentuki'?issue.sheet==='Бар Ессы':issue.sheet==='Бар'));
+  const matching=rows.filter(row=>branch==='all'||row.branch===branch||
+    branch==='pyatigorsk'&&['kirova','oktyabrya'].includes(row.branch));
+  const names=[...new Set([...matching.map(row=>row.name),...review.map(issue=>issue.name).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'ru'));
   const filtered=person?rows.filter(row=>row.name===person):rows;
   const withRows=new Set(filtered.map(row=>row.branch));
   const points=['all',...known.filter(id=>id!=='kitchen_unassigned'||withRows.has(id)||id===branch),
@@ -188,10 +190,11 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
       {sync==='unavailable'&&<p className="schedule-message" role="status">Связь с источником временно недоступна.{publication?' Показан последний сохранённый график.':''}</p>}
       {scopedError&&<FormError message={scopedError}/>}
       {!result&&!scopedError&&<p className="schedule-message" role="status">Загружаем график…</p>}
-      {manageKitchen&&area==='kitchen'&&week&&withRows.has('kitchen_unassigned')&&
-        <KitchenColorNotice key={week.dates[0]} rows={rows} dates={week.dates}/>}
-      {result&&(visible.length?visible.map(id=><PublishedTable key={id} rows={filtered} week={week} today={today} area={area}
-        branch={id} label={schedulePointLabel(id,locations)}/>):<p className="schedule-message">{person?'У выбранного сотрудника нет смен за этот период.':publication?'За этот период в таблице нет назначений.':'Опубликованный график пока недоступен.'}</p>)}
+      {result&&<div className="schedule-columns"><div className="schedule-tables">
+        {visible.filter(id=>id!=='kitchen_unassigned').map(id=><PublishedTable key={id} rows={filtered} week={week} today={today} area={area}
+          branch={id} label={schedulePointLabel(id,locations)}/>)}
+        {!visible.length&&<p className="schedule-message">{person?'У выбранного сотрудника нет смен за этот период.':publication?'За этот период в таблице нет назначений.':'Опубликованный график пока недоступен.'}</p>}
+      </div><ScheduleReview issues={review} rows={rows} week={week} manage={manageKitchen} person={person}/></div>}
     </>:<p className="schedule-message" role="status">Для этой точки график из Google Таблиц пока не подключён.</p>}
   </>;
 }

@@ -469,7 +469,7 @@ test('role functions and custom leadership are owner-controlled and applied to r
   await ok('worker','topic/pin',{topic_id:'bar',enabled:true});
   assert.equal((await request('worker','role',{id:'peer',role:'manager'})).status,403);
   assert.equal((await request('worker','entry/begin',{...training,kind:'invoices'})).status,403);
-  assert.equal((await request('worker','entry/begin',{...training,kind:'content'})).status,403);
+  assert.equal((await request('worker','entry/begin',{...training,kind:'content'})).status,400);
 });
 
 test('only leadership broadcasts reach Home and the read-only announcements mirror, across cities and retries',async t=>{

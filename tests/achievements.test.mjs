@@ -122,7 +122,7 @@ test('archive and lesson progress count completed publications once including ol
   const {db,request,ok,work}=await service(t);
   const today=cafeDay(),photo=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOU8GhiYGBgYmBgYGBgAAAKWADmTDgpwAAAAABJRU5ErkJggg==','base64');
   const files=['Лист 1','Лист 2'].map(name=>({id:crypto.randomUUID(),name:name+'.png',mime:'image/png',size:photo.length}));
-  const invoice={id:crypto.randomUUID(),kind:'invoices',branch:'kirova',area:'',day:today,title:'Поставка',body:'',files};
+  const invoice={id:crypto.randomUUID(),kind:'invoices',payment:'unpaid',branch:'kirova',area:'',day:today,title:'Поставка',body:'',files};
   await ok('cook','entry/begin',invoice);
   await ok('cook','entry/upload?id='+files[0].id,photo,'PUT');
   assert.equal((await request('cook','entry/publish',{id:invoice.id})).status,409);

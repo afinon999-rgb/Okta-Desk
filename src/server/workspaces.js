@@ -104,7 +104,7 @@ export async function chooseFormat(db,viewer,b,first){
   }
   return {format};
 }
-export function locationsFor(db,workspace){return list(locationRows(db,workspace));}
+export function locationsFor(db,workspace,includeInternal=false){return list(locationRows(db,workspace,includeInternal));}
 export function locationRows(db,workspace,includeTaskLocations=false){
   return db.prepare('SELECT id,city,place,address,map,phone'+(includeTaskLocations?',tasks_only':'')+' FROM venues WHERE workspace=?'+
     (includeTaskLocations?'':' AND tasks_only=0')+' ORDER BY tasks_only,rowid').bind(workspace);

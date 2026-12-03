@@ -11,7 +11,7 @@ import { database } from '../scripts/local-db.mjs';
 import { localBucket } from '../scripts/local-bucket.mjs';
 import { sha256 } from '../src/server/common.js';
 import { cafeDay,dayDelta } from '../src/shared.js';
-import {trainingVideoLimit,videoLimit,photoLimit} from '../src/collections.js';
+import {trainingVideoLimit,photoLimit} from '../src/collections.js';
 
 const today=cafeDay(),origin='https://okta-board.test';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOU8GhiYGBgYmBgYGBgAAAKWADmTDgpwAAAAABJRU5ErkJggg==','base64');
@@ -39,7 +39,7 @@ async function fixture(t){
   const api=(user,route,b)=>ok(user,'/api/'+route,b===undefined?{}:{json:b});
   const post=(user,route,b)=>request(user,'/api/'+route,{json:b});
   const upload=(user,file,bytes)=>request(user,'/api/entry/upload?id='+file.id,{method:'PUT',raw:bytes});
-  const begin=(kind,fields={},files=[])=>({id:id(),kind,area:'bar',branch:'kirova',day:today,title:'Запись',body:'Текст',...fields,files});
+  const begin=(kind,fields={},files=[])=>({id:id(),kind,...(kind==='invoices'&&{payment:'paid'}),area:'bar',branch:'kirova',day:today,title:'Запись',body:'Текст',...fields,files});
   const file=(name='photo.png',mime='image/png',bytes=png)=>({id:id(),name,mime,size:bytes.length});
   const mcp=(user,method,params={})=>ok(user,'/mcp',{json:{jsonrpc:'2.0',id:1,method,params}});
   return {DB,env,request,ok,api,post,upload,begin,file,mcp};
@@ -89,7 +89,7 @@ test('a 170 MiB training video can be uploaded, published and played; other coll
   const video={...file('lesson.mp4','video/mp4'),size:trainingVideoLimit};
   for(const [kind,mime,name,size] of [
     ['training','video/mp4','lesson.mp4',trainingVideoLimit+1],
-    ['content','video/mp4','clip.mp4',videoLimit+1],
+    ['invoices','application/pdf','invoice.pdf',photoLimit+1],
     ['training','image/png','photo.png',photoLimit+1],
     ['training','application/pdf','notes.pdf',photoLimit+1]
   ]){
@@ -122,14 +122,16 @@ test('a 170 MiB training video can be uploaded, published and played; other coll
   assert.equal(range.headers.get('Content-Range'),`bytes ${video.size-8}-${video.size-1}/${video.size}`);
   assert.deepEqual(new Uint8Array(await range.arrayBuffer()),new Uint8Array(8));
 });
-test('content city and café filters compose and pagination retains tied timestamps',async t=>{
-  const {DB,api,begin,file,upload}=await fixture(t);
-  for(const branch of ['kirova','oktyabrya','essentuki','yam']){
-    const f=file(),row=begin('content',{branch},[f]);await api('owner','entry/begin',row);await upload('owner',f,png);await api('owner','entry/publish',{id:row.id});
-  }
-  assert.equal((await api('staff','entries?kind=content&city=pyatigorsk')).entries.length,2);
-  assert.deepEqual((await api('staff','entries?kind=content&city=pyatigorsk&branch=oktyabrya')).entries.map(e=>e.branch),['oktyabrya']);
-  assert.equal((await api('staff','entries?kind=content&city=moscow')).entries[0].branch,'yam');
+test('retired collections cannot be read, created or served by ID; lesson pagination retains tied timestamps',async t=>{
+  const {DB,api,post,request,begin,file,upload}=await fixture(t);
+  const old=begin('content'),photo=file();await api('owner','state');
+  assert.equal((await post('owner','entry/begin',{...old,files:[photo]})).status,400);
+  await DB.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace) VALUES(?,'content','','kirova',?,'Архив','','owner',1,'ready','old','brew')").bind(old.id,today).run();
+  await DB.prepare("INSERT INTO board_uploads(id,entry_id,position,name,mime,size,object_key) VALUES(?,?,0,'qa.png','image/png',1,'old-qa')").bind(photo.id,old.id).run();
+  assert.equal((await request('staff','/api/entries?kind=content&city=pyatigorsk')).status,400);
+  assert.equal((await request('owner','/api/attachment?id='+photo.id)).status,404);
+  assert.equal((await upload('owner',photo,png)).status,404);
+  assert.equal((await post('owner','entry/publish',{id:old.id})).status,404);
   for(let i=0;i<30;i++){const row=begin('training');await api('owner','entry/begin',row);await api('owner','entry/publish',{id:row.id});}
   await DB.prepare("UPDATE board_entries SET created_at=? WHERE kind='training'").bind(Date.now()).run();
   const one=await api('staff','entries?kind=training'),two=await api('staff','entries?kind=training&cursor='+one.cursor);
@@ -368,4 +370,34 @@ test('one quarantined object blocks staff downloads, preview, publishing, comple
   assert((await mcp('owner','tools/call',{name:'read_image',arguments:{file_id:second.id}})).result.isError);
   assert.equal((await bot()).status,415);
   assert.equal((await request('staff','/api/attachment?id='+f.id+'&download=1')).status,200);
+});
+
+test('invoice payment and location must be specified, old documents have unknown payment',async t=>{
+  const {DB,request,api,post,begin,file,upload}=await fixture(t);
+  const scan=file(),row=begin('invoices',{branch:'essentuki',payment:'unpaid'},[scan]);
+  for(const payload of [{...row,payment:null},{...row,payment:'maybe'},{...row,branch:''}]){
+    assert.equal((await post('staff','entry/begin',payload)).status,400);
+  }
+  await api('staff','entry/begin',row);await upload('staff',scan,png);await api('staff','entry/publish',{id:row.id});
+  const find=async()=>(await api('staff','invoice-archive?branch=essentuki')).entries[0];
+  assert.equal((await find()).payment,'unpaid');
+  await DB.prepare("UPDATE board_entries SET area='' WHERE id=?").bind(row.id).run();
+  assert.equal((await find()).payment,null);
+  assert.equal((await request(null,'/api/invoice-archive?branch=essentuki')).status,401);
+});
+
+test('writeoff journal validates amount, unit, product and point, and retries cannot double count',async t=>{
+  const {request,api,post}=await fixture(t);
+  const row={id:id(),item:'Учебный продукт',quantity:'0,125',unit:'kg',branch:'internal:prep-kitchen'};
+  for(const change of [{item:' '},{branch:''},{branch:'unknown'},{quantity:'0'},{quantity:'-1'},{quantity:'1e2'},{quantity:'0.0001'},{unit:'unknown'}]){
+    assert.equal((await post('staff','writeoffs',{...row,...change})).status,400);
+  }
+  await Promise.all([api('staff','writeoffs',row),api('staff','writeoffs',row)]);
+  assert.equal((await post('staff','writeoffs',{...row,quantity:'2'})).status,409);
+  const journal=await api('other','writeoffs?branch=internal:prep-kitchen');
+  assert.deepEqual(journal.entries.map(r=>[r.id,r.quantity,r.unit,r.item]),[[row.id,'0.125','kg',row.item]]);
+  assert.deepEqual((await api('staff','writeoffs?branch=essentuki')).entries,[]);
+  assert.equal((await request(null,'/api/writeoffs?branch=internal:prep-kitchen')).status,401);
+  await api('owner','role',{id:'other',role:'other'});
+  assert.equal((await post('other','writeoffs',{...row,id:id()})).status,403);
 });

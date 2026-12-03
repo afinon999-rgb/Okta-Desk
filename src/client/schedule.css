@@ -74,3 +74,14 @@
 }
 
 .schedule-place .desk-select{flex:1;min-width:0;width:100%}.schedule-place .desk-select>svg{right:9px;left:auto;z-index:0}
+
+.schedule-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;align-items:start}
+.schedule-tables{min-width:0}
+.schedule-review{padding:1rem;min-width:0}
+.schedule-review h3,.schedule-review p{margin:0}
+.schedule-review p,.schedule-review small{color:var(--muted)}
+.schedule-review p{margin-top:.45rem}
+.schedule-review ul{padding:0;margin:.5rem 0 0;list-style:none}
+.schedule-review li{display:grid;gap:.22rem;padding:.65rem 0;overflow-wrap:anywhere}
+.schedule-review li+li{border-top:1px solid var(--line)}
+@media(min-width:900px){.schedule-columns{grid-template-columns:minmax(0,1fr) minmax(12rem,23%)}}

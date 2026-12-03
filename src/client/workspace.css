@@ -639,3 +639,18 @@
   .board-identity .board-wordmark { font-size: clamp(1.06rem, 6vw, 1.27rem) }
   .board-actions .icon-button,.board-actions .account-button { width: 44px }
 }
+
+.desk-task-tabs{width:fit-content;max-width:100%}
+.desk-task-tabs button{min-width:0;white-space:normal;line-height:1.2}
+.writeoff-fields,.writeoff-journal{display:grid;gap:1rem}
+.writeoff-fields{border:0;padding:0;min-width:0;margin:0}
+.writeoff-measure{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.65rem}
+.writeoff-journal{padding:1rem}
+.writeoff-journal>.field{width:min(100%,24rem)}
+.writeoff-list{list-style:none;padding:0;margin:0}
+.writeoff-list li{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.8rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.writeoff-list li small{display:block;color:var(--muted)}
+.writeoff-list li b{font-variant-numeric:tabular-nums;flex:none}
+.invoice-payment[data-payment]{font-weight:650;color:var(--ink)}
+.invoice-payment[data-payment=unpaid]{text-decoration:underline;text-underline-offset:.18em}
+@media(max-width:550px){.desk-task-tabs{width:100%}.desk-task-tabs button{flex:1 1 0;flex-direction:column;min-height:48px;gap:3px;padding:.3rem}.writeoff-measure{grid-template-columns:repeat(2,minmax(0,1fr))}}

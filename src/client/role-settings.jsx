@@ -12,7 +12,7 @@ import {goto} from './navigation.js';
 const groups=[
   ['Чаты и главная',['topics.create','topics.pin','messages.pin','news.publish','topics.move']],
   ['Работа смены',['tasks.manage','schedule.manage','materials.manage','training.publish']],
-  ['Файлы и публикации',['content.publish','invoices.upload','entries.moderate','files.download']]
+  ['Файлы и публикации',['invoices.upload','entries.moderate','files.download']]
 ];
 const managementGroup=['Модерация команды',moderationPermissions];
 function RoleEditor({role,creating,close,saved}){

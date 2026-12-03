@@ -4,7 +4,7 @@ import {scheduleRecipeArea} from '../roles.js';
 const barBranches=['kirova','oktyabrya','essentuki'];
 export const kitchenColors={
   oktyabrya:{name:'красный',value:'#ff0000'},kirova:{name:'фиолетовый',value:'#9900ff'},
-  essentuki:{name:'синий',value:'#0000ff'},'internal:prep-kitchen':{name:'коричневый',value:'#783f04'}
+  essentuki:{name:'синий',value:'#0000ff'},'internal:prep-kitchen':{name:'золотистый',value:'#783f04'}
 };
 export const departmentBranches={
   kitchen:[...barBranches,'internal:prep-kitchen','kitchen_unassigned'],
