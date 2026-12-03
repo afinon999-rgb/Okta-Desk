@@ -52,9 +52,14 @@ export function finishAppleChatDocument(hash,parent){
 export function watchAppleChatSwipe(hash){
   if(!appleTouchBrowser())return;
   const listeners=new AbortController(),passive={capture:true,passive:true,signal:listeners.signal};
-  let start=null,claimed=false;
-  const clear=()=>{start=null;claimed=false;};
+  let start=null,claimed=false,pending;
+  const clear=()=>{clearTimeout(pending);start=null;claimed=false;};
   const stop=()=>{clear();listeners.abort();};
+  function backIfStillInThread(){
+    if(window.location.hash!==hash||document.hidden)return;
+    stop();
+    window.history.back();
+  }
   window.addEventListener('touchstart',e=>{
     clear();
     const touch=e.touches[0];
@@ -68,20 +73,29 @@ export function watchAppleChatSwipe(hash){
     if(e.touches.length!==1||start.id!==touch.identifier){clear();return;}
     const dx=touch.clientX-start.x,dy=Math.abs(touch.clientY-start.y);
     if(dx< -5||(dy>10&&dy>=dx)){clear();return;}
-    if(!e.cancelable){clear();return;}
+    if(!e.cancelable){claimed=false;return;}
     if(dx<14||dx<dy*2)return;
     e.preventDefault();claimed=e.defaultPrevented;
   },{...passive,passive:false});
   window.addEventListener('touchend',e=>{
     const touch=e.changedTouches[0];
-    const complete=claimed&&start&&!e.touches.length&&touch.identifier===start.id&&
+    const complete=start&&!e.touches.length&&touch?.identifier===start.id&&
+      (window.visualViewport?.scale??1)<=1.01&&
       touch.clientX-start.x>=Math.min(100,window.innerWidth*.25)&&
       touch.clientX-start.x>2*Math.abs(touch.clientY-start.y);
+    const handled=claimed;
     clear();
     if(complete&&window.location.hash===hash){
-      stop();window.history.back();
+      if(handled)backIfStillInThread();
+      // Safari can send only the final position, or an uncancelable move.
+      // Let its own back transition finish first. Navigation cancels this timer.
+      else pending=setTimeout(backIfStillInThread,600);
     }
   },passive);
+  window.addEventListener('popstate',clear,passive);
+  window.addEventListener('hashchange',clear,passive);
+  window.addEventListener('pagehide',stop,passive);
+  window.addEventListener('visibilitychange',clear,passive);
   window.addEventListener('touchcancel',clear,passive);
   window.addEventListener('resize',clear,passive);
   window.addEventListener('orientationchange',clear,passive);

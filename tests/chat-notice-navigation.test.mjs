@@ -17,7 +17,8 @@ function browser(t,hash,pathname='/',userActivation,userAgent=''){
     forward(){if(index+1<stack.length){index++;win.dispatchEvent(new Event('hashchange'));}}
   };
   t.mock.getter(globalThis,'navigator',()=>({serviceWorker:worker,userActivation,userAgent}));
-  globalThis.window=win;t.after(()=>{delete globalThis.window;});
+  globalThis.window=win;globalThis.document={hidden:false};
+  t.after(()=>{delete globalThis.window;delete globalThis.document;});
   return {win,worker,stack};
 }
 
