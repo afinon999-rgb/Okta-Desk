@@ -65,7 +65,9 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
         note.fill("Черновик")
         inside(note, top, height)
         submit = page.get_by_role("button", name="Отправить заявку")
-        screen.evaluate("(el) => { el.scrollTop = el.scrollHeight; }")
+        scroller = screen.locator(".email-scroll")
+        scroller.evaluate("(el) => { el.scrollTop = el.scrollHeight; }")
+        assert scroller.evaluate("el => el.scrollTop > 0") and screen.evaluate("el => el.scrollTop === 0")
         inside(submit, top, height)
         # The OS can pan again without changing the keyboard height.
         page.evaluate(KEYBOARD, [top + 16, height])

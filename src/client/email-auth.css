@@ -1,7 +1,11 @@
 .email-screen {
-  display:flex; flex-direction:column; align-items:center; width:100%;
-  overflow:auto; overscroll-behavior:contain; padding:max(22px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));
+  width:100%; overflow:clip;
   background:var(--canvas); color:var(--ink);
+}
+.email-scroll {
+  display:flex; flex-direction:column; align-items:center;
+  width:100%; height:100%; overflow:auto; overscroll-behavior:contain; scroll-padding-block:10px;
+  padding:max(22px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));
 }
 .email-sheet {flex:none; width:min(100%,438px); margin:auto; padding:clamp(21px,4.8vw,36px); border:1px solid var(--line); border-radius:18px; background:var(--paper)}
 .email-brand {font:500 clamp(1.8rem,4vw,2.25rem)/1.12 var(--display); letter-spacing:-.025em; color:var(--brand); margin-bottom:24px}
