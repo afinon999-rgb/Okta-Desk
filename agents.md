@@ -197,14 +197,14 @@
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Создавать и открывать виртуальное устройство в одном каталоге SDK</code> [e0972b4a](https://github.com/afinon999-rgb/Okta-Desk/commit/e0972b4a7e35c82cd1e10fc55d81a0a820827656)
+- 04.12.2026 · <code>Указать установленный Android SDK для повторной проверки готового архива</code> [b76e7cf3](https://github.com/afinon999-rgb/Okta-Desk/commit/b76e7cf311591ff2e8ce488a0e19a5fd8127716b)
 - 04.12.2026 · <code>Синхронно переключать фон и значок нижней вкладки</code> [33a70310](https://github.com/afinon999-rgb/Okta-Desk/commit/33a70310dabd8026a2287028618705fa55215650)
 - 04.12.2026 · <code>Добавить фото списаний, календарные сроки хранения и учёт объёма</code> [88535322](https://github.com/afinon999-rgb/Okta-Desk/commit/88535322c0e685eedfa6d258ba8bc858338f15bb)
 - 03.12.2026 · <code>Подтвердить выпуск рабочих прав API и обновлений Android на REG.RU</code> [0e8fb92f](https://github.com/afinon999-rgb/Okta-Desk/commit/0e8fb92f2e5539e0b3f5f009019454cc2d9653f2)
 - 03.12.2026 · <code>Добавить явные права рабочих API-ботов и проверку версии Android</code> [5d91abf9](https://github.com/afinon999-rgb/Okta-Desk/commit/5d91abf9ad2c14ffdd0b891d976633d20e2ce2c1)
 - 03.12.2026 · <code>Подтвердить установку web-v66 на REG.RU и проверку мобильного графика</code> [a0ea0772](https://github.com/afinon999-rgb/Okta-Desk/commit/a0ea07722c2fec1f52f58b9bb79893d184c3b008)
 - 03.12.2026 · <code>Учесть регистр заголовка в Safari и ограничение скачивания библиотек Android</code> [0c4ed6c4](https://github.com/afinon999-rgb/Okta-Desk/commit/0c4ed6c402841ad86760e8beb411a78e3bb99b16)
-- 03.12.2026 · <code>Вернуть свайпы по содержимому и открыть смены за две недели в обе стороны</code> [e1ede2f4](https://github.com/afinon999-rgb/Okta-Desk/commit/e1ede2f4e26a4d302e3c229e7090cffaf000c20d)
-- 03.12.2026 · <code>Подтвердить web-v65 на REG.RU и результаты мобильной проверки</code> [ff142dc3](https://github.com/afinon999-rgb/Okta-Desk/commit/ff142dc3cd5ee6416252d91f0ad9dd79557eabad)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

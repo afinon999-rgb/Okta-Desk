@@ -333,6 +333,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;48 from afinon999-rgb/qa/android-sdk-path</code> [1537e020](https://github.com/afinon999-rgb/Okta-Desk/commit/1537e020ec389beda15dfa6af49a990e974b07cb)
+- 04.12.2026 · <code>Создавать и открывать виртуальное устройство в одном каталоге SDK</code> [e0972b4a](https://github.com/afinon999-rgb/Okta-Desk/commit/e0972b4a7e35c82cd1e10fc55d81a0a820827656)
+- 04.12.2026 · <code>Указать установленный Android SDK для повторной проверки готового архива</code> [b76e7cf3](https://github.com/afinon999-rgb/Okta-Desk/commit/b76e7cf311591ff2e8ce488a0e19a5fd8127716b)
 - 04.12.2026 · <code>Merge pull request &#35;47 from afinon999-rgb/fix/nav-active-indicator</code> [9d58ceb4](https://github.com/afinon999-rgb/Okta-Desk/commit/9d58ceb410636aec0d22d748b3cfe3c33b5b9606)
 - 04.12.2026 · <code>Синхронно переключать фон и значок нижней вкладки</code> [33a70310](https://github.com/afinon999-rgb/Okta-Desk/commit/33a70310dabd8026a2287028618705fa55215650)
 - 04.12.2026 · <code>Merge pull request &#35;46 from afinon999-rgb/feat/writeoff-photos-retention</code> [24b1bfd6](https://github.com/afinon999-rgb/Okta-Desk/commit/24b1bfd6c6aba663a8d4c36b398d1735dac0bbb0)
@@ -350,9 +353,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;37 from afinon999-rgb/docs/confirm-web-v65</code> [36606a1f](https://github.com/afinon999-rgb/Okta-Desk/commit/36606a1f06e78a6f02081954ef25e6789f2e016e)
 - 03.12.2026 · <code>Подтвердить web-v65 на REG.RU и результаты мобильной проверки</code> [ff142dc3](https://github.com/afinon999-rgb/Okta-Desk/commit/ff142dc3cd5ee6416252d91f0ad9dd79557eabad)
 - 03.12.2026 · <code>Merge pull request &#35;36 from afinon999-rgb/fix/safari-chat-edge-return</code> [26968cb6](https://github.com/afinon999-rgb/Okta-Desk/commit/26968cb6cb10c8ba2d8aed2e7f35becb3049624b)
-- 03.12.2026 · <code>Вернуть список чатов при редких событиях свайпа в Safari</code> [4705cc7b](https://github.com/afinon999-rgb/Okta-Desk/commit/4705cc7b84ca5de790dcb1a8637e71cdb230766c)
-- 03.12.2026 · <code>Merge pull request &#35;35 from afinon999-rgb/test/isolate-apple-diary</code> [2f87332a](https://github.com/afinon999-rgb/Okta-Desk/commit/2f87332a5dc37f1fda2f1c268ab1684b8c5a210a)
-- 03.12.2026 · <code>Изолировать пользователей дневника и чата в проверке Safari</code> [25fa1457](https://github.com/afinon999-rgb/Okta-Desk/commit/25fa145700b6ed0f3e054792edeaac30cd4ee5e1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
