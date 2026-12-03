@@ -1,4 +1,5 @@
 """Run the same staff UI on WebKit, Chromium and a folding viewport with a live draft."""
+from datetime import date, timedelta
 import hashlib
 import json
 import os
@@ -12,6 +13,33 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 shared = runpy.run_path(str(ROOT / "scripts/check-workspace-ui.py"))
 registration = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))["verify"]
+
+
+def check_roster_period(browser, origin):
+    with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        refreshes = []
+        page.on("request", lambda req: refreshes.append(req.url) if "/api/schedule/check" in req.url else None)
+        page.goto(origin + "/#materials/schedule/kitchen")
+        for area in ["Кухня", "Бар"]:
+            page.get_by_role("group", name="Направление графика").get_by_role("button", name=area).click()
+            table = page.get_by_role("region", name=area + " · Кирова", exact=True)
+            headers = table.locator("thead time")
+            headers.nth(28).wait_for(state="attached")
+            today = date.fromisoformat(table.locator('time[aria-current="date"]').get_attribute("datetime"))
+            expected = [(today + timedelta(days=n)).isoformat() for n in range(-14, 15)]
+            assert headers.evaluate_all("els => els.map(el => el.dateTime)") == expected
+            assert table.locator(".roster-mark").all_text_contents() == (["У"] if area == "Бар" else ["1"]) * 3
+            page.wait_for_function("""label => {
+              const box=document.querySelector('[role=region][aria-label="'+label+'"]');
+              if (!box) return false;
+              const selected=box.querySelector('th[data-selected]').getBoundingClientRect();
+              const left=box.querySelector('thead th').getBoundingClientRect().right;
+              const right=box.getBoundingClientRect().right;
+              return Math.abs(selected.left+selected.right-left-right)<8 &&
+                box.scrollLeft>0 && box.scrollLeft+box.clientWidth<box.scrollWidth;
+            }""", arg=area + " · Кирова")
+        assert not refreshes, refreshes
 
 
 def other_sections(page):
@@ -334,7 +362,7 @@ def main():
     expected = json.loads((ROOT / "dist/client/desk-version.json").read_text())["build"]
     cases = {"chromium": [(280, 653), (344, 882), (673, 841), (884, 1104), (915, 412), (1440, 900)],
              "webkit": [(375, 667), (393, 852), (430, 932), (852, 393), (820, 1180)]}
-    with shared["staff_preview"]() as origin, shared["staff_preview"](as_owner=False) as guest, sync_playwright() as pw:
+    with shared["staff_preview"](with_roster=True) as origin, shared["staff_preview"](as_owner=False) as guest, sync_playwright() as pw:
         request = pw.request.new_context()
         try:
             pending = keyboard["apply_fixture"](request, guest)
@@ -346,6 +374,7 @@ def main():
                       else os.getenv("WEBKIT_PATH"))
             browser = browser_type.launch(executable_path=binary)
             try:
+                check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.
                 with browser.new_context(viewport={"width": 1366, "height": 900}, locale="ru-RU") as desktop:
                     page = desktop.new_page()

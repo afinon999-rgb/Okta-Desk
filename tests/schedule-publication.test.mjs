@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
-import {isPublicationName,projectionStatus,projectionWindow,publishProjection,publishedSchedule,publishedSummary} from '../src/server/schedule-projection.js';
+import {isPublicationName,projectionStatus,projectionWindow,rosterWindow,publishProjection,publishedSchedule,publishedSummary} from '../src/server/schedule-projection.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 import {dayDelta} from '../src/shared.js';
 
@@ -20,17 +20,20 @@ test('a reviewed single-digit employee suffix is retained while phone numbers, i
   assert.deepEqual(rows.map(row=>row.name),names);
 });
 
-test('published months use Moscow midnight, a clamped exclusive calendar end and the current day on every read',async t=>{
+test('published months use Moscow midnight, a clamped exclusive calendar end and a rolling fortnight of history on every read',async t=>{
   assert.deepEqual(projectionWindow(Date.parse('2026-11-29T21:00Z')),{from:'2026-11-30',toExclusive:'2027-02-28'});
   assert.deepEqual(projectionWindow(Date.parse('2023-11-30T01:00Z')),{from:'2023-11-30',toExclusive:'2024-02-29'});
+  assert.deepEqual(rosterWindow(Date.parse('2026-12-31T21:00Z')),{from:'2026-12-18',toExclusive:'2027-04-01'});
+  assert.equal(rosterWindow(Date.parse('2024-03-13T21:00Z')).from,'2024-02-29');
   const db=open(t);
   const first=await publishProjection(db,{expectedRevision:0,rows:[mark(),mark({day:dayDelta(date,1),branch:'essentuki',area:'kitchen',code:'0,5в'})]},now);
   assert.equal(first.revision,1);assert.equal(first.count,2);
   const tomorrow=now+86400000;
-  assert.deepEqual((await publishedSummary(db,tomorrow)).branches,['essentuki']);
+  assert.deepEqual((await publishedSummary(db,tomorrow)).branches,['kirova','essentuki']);
   const member=await publishedSchedule(db,manager,{branch:'essentuki',from:date,to:dayDelta(date,6)},tomorrow);
   assert.deepEqual(member.rows.map(x=>({...x})),[mark({day:dayDelta(date,1),branch:'essentuki',area:'kitchen',code:'0,5в'})]);
-  assert.equal(member.publication.from,dayDelta(date,1));assert.equal((await publishedSchedule(db,manager,{branch:'kirova',from:date,to:date},tomorrow)).rows.length,0);
+  assert.equal(member.publication.from,dayDelta(date,-13));
+  assert.equal((await publishedSchedule(db,manager,{branch:'kirova',from:date,to:date},tomorrow)).rows.length,1);
   assert.equal(await publishedSummary(db,now+100*86400000),null);
 });
 
@@ -38,7 +41,7 @@ test('only strictly whitelisted display values can replace the snapshot; empty, 
   const db=open(t),rows=[mark(),mark({branch:'oktyabrya',area:'kitchen',code:'1'})];
   const previous=await publishProjection(db,{expectedRevision:0,rows},now);
   const attempt=(changed,extra={})=>publishProjection(db,{expectedRevision:1,rows:changed,...extra},now);
-  const bounds=projectionWindow(now);
+  const bounds=rosterWindow(now);
   for(const change of [{branch:'yam'},{branch:'pyatigorsk'},{area:'service'},{code:'ВО ПРИЧИНА'},{code:'Р',area:'kitchen'},
     {name:'person@example.test'},{name:'Тест (замена)'},{note:'Текст'},{member_id:'x'},{sourceRow:1},{day:bounds.toExclusive},{day:dayDelta(bounds.from,-1)},{code:'У\n'}]){
     await assert.rejects(attempt([mark(change)]),{status:422});
@@ -137,12 +140,14 @@ test('kitchen and bar sheets respect the three-month boundaries and cannot expos
   const data=[mark(),mark({branch:'essentuki'}),mark({branch:'oktyabrya'}),mark({name:'Повар',area:'kitchen',code:'1'}),mark({name:'Повар',area:'kitchen',code:'0,5',branch:'kitchen_unassigned',line:12})];
   await publishProjection(db,{expectedRevision:0,rows:data},now);
   const readSheet=(p,v=manager,n=now)=>publishedSchedule(db,v,p,n);
-  const first=await readSheet({sheet:'kitchen',day:'2025-11-21'});
-  assert.equal(first.week.day,date);assert.equal(first.week.min,date);assert.ok(first.week.dates.every(day=>day>=date));
+  const earliest=await readSheet({sheet:'kitchen',day:'2025-11-21'});
+  assert.equal(earliest.week.day,dayDelta(date,-14));assert.equal(earliest.week.min,earliest.week.day);
+  assert.ok(earliest.week.dates.every(day=>day>=earliest.week.min));
+  const first=await readSheet({sheet:'kitchen',day:date});
   assert.equal(first.rows.length,2);assert.deepEqual(first.rows.map(x=>x.area),['kitchen','kitchen']);
   const last=await readSheet({sheet:'kitchen',day:'2028-11-21'});
   assert.equal(last.week.day,'2027-02-20');assert.equal(last.week.dates.at(-1),'2027-02-20');assert.deepEqual(last.rows,[]);
-  const expired=await readSheet({sheet:'kitchen',day:date},manager,now+86400000);
+  const expired=await readSheet({sheet:'kitchen',day:date},manager,now+15*86400000);
   assert.deepEqual(expired.rows,[]);assert.equal(expired.publication,null);
   assert.equal((await readSheet({sheet:'pyatigorsk',day:date})).rows.length,2);
   assert.equal((await readSheet({sheet:'essentuki',day:date})).rows.length,1);
@@ -163,6 +168,32 @@ test('kitchen and bar sheets respect the three-month boundaries and cannot expos
     const bad=mark({branch,line:branch==='kirova'?0:'old',area:'kitchen',code:'1'});
     await assert.rejects(publishProjection(db,{expectedRevision:1,rows:[bad]},now),{status:422});
   }
+});
+
+
+test('both department calendars include each of the 29 dates around the selected Moscow day',async t=>{
+  const db=open(t),before=dayDelta(date,-14),after=dayDelta(date,14),outside=dayDelta(date,15);
+  const rows=[before,date,after,outside].flatMap(day=>[mark({day}),mark({day,area:'kitchen',code:'1'})]);
+  await publishProjection(db,{expectedRevision:0,rows},now);
+  const dates=Array.from({length:29},(_,i)=>dayDelta(date,i-14));
+  for(const sheet of ['kitchen','bar']){
+    const read=(extra={})=>publishedSchedule(db,manager,{sheet,day:date,period:'around',...extra},now);
+    const result=await read();
+    assert.deepEqual(result.week.dates,dates);
+    assert.deepEqual(result.rows.map(row=>[row.area,row.day]),[before,date,after].map(day=>[sheet,day]));
+    const shifted=await read({day:dayDelta(date,29)});
+    assert.equal(shifted.week.dates[0],outside);
+    assert.deepEqual(shifted.rows.map(row=>row.day),[outside]);
+    const end=await read({day:'2099-12-31'});
+    assert.equal(end.week.dates.at(-1),end.week.max);
+    await assert.rejects(read({weeks:'2'}),{status:400});
+    await assert.rejects(read({period:'unknown'}),{status:400});
+    for(const weeks of ['1','2']){
+      const shorter=await publishedSchedule(db,manager,{sheet,day:date,weeks},now);
+      assert.equal(shorter.week.dates.length,Number(weeks)*7);
+    }
+  }
+  await assert.rejects(publishedSchedule(db,{...manager,role:'cook'},{sheet:'bar',day:date,period:'around'},now),{status:403});
 });
 
 test('approved unpaid morning code reaches the kitchen roster while unrelated payment annotations are rejected',async t=>{

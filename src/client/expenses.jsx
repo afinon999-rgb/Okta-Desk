@@ -306,7 +306,7 @@ export default function Expenses({viewer,onActivity}){
       <button className="button secondary" disabled={responding} onClick={()=>respond(invitation,'decline')}>Отклонить</button></div>
     </section>)}
     {books&&books.wallets.length===0&&books.invitations.length===0&&<Empty icon={Wallet} title="Общих расходов пока нет">Здесь появятся приглашения к совместному учёту.</Empty>}
-    {books?.wallets.length>0&&<div className="expense-wallets" role="group" aria-label="Выбор расходов">
+    {books?.wallets.length>0&&<div className="expense-wallets" data-swipe-tabs role="group" aria-label="Выбор расходов">
       {books.wallets.map(w=><button type="button" key={w.id} aria-pressed={w.id===walletId} onClick={()=>{setWalletId(w.id);setManage(false);}}>
         {w.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>}<span>{walletTitle(w)}</span>
       </button>)}

@@ -19,7 +19,7 @@ ANDROID_AGENT = ("Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 "
 
 
 @contextlib.contextmanager
-def staff_preview(as_owner=True, clock_file=None):
+def staff_preview(as_owner=True, clock_file=None, with_roster=False):
     with tempfile.TemporaryDirectory(prefix="okta-desk-ui-") as runtime:
         command = ["node", "scripts/preview.mjs", "--host", "127.0.0.1",
                    "--port", "0", "--runtime-dir", runtime]
@@ -48,6 +48,17 @@ def staff_preview(as_owner=True, clock_file=None):
                              headers={"Content-Type": "application/json", "Origin": origin})
                 reply = connection.getresponse()
                 assert reply.status == 200 and json.load(reply)["format"] == "brew"
+            if with_roster:
+                subprocess.run(["node", "--input-type=module", "-e", """
+                    import {database} from './scripts/local-db.mjs';
+                    import {cafeDay,dayDelta} from './src/shared.js';
+                    import {publishProjection} from './src/server/schedule-projection.js';
+                    const db=database(process.argv[1]);
+                    const rows=[-14,0,14].flatMap(offset=>['bar','kitchen'].map(area=>({
+                      branch:'kirova',day:dayDelta(cafeDay(),offset),area,code:area==='bar'?'У':'1',name:'Тестовая Смена'
+                    })));
+                    try { await publishProjection(db,{expectedRevision:0,rows}); } finally { db.close(); }
+                """, str(Path(runtime) / "preview.sqlite")], cwd=ROOT, check=True)
             yield origin
         finally:
             process.terminate()
@@ -297,8 +308,6 @@ def touch_section_tabs(browser, origin):
         selected("Задачи смены")
         heading = page.locator("main h1").first.bounding_box()
         move(180, heading["y"] + heading["height"] / 2, -85, 1)
-        selected("Задачи смены")
-        swipe(-85)
         selected("Мои записи")
         swipe(-85)
         selected("Мои расходы")
@@ -348,14 +357,16 @@ def touch_section_tabs(browser, origin):
         page.goto(origin + "/#materials")
         nav = page.get_by_role("navigation", name="Разделы материалов")
         selected("Техкарты и инструкции")
-        swipe(-85)
+        swipe_content(page.locator("main h1").first, -85)
         selected("Обучение")
         swipe(-85)
         selected("График смен")
         direction = page.get_by_role("group", name="Направление графика")
-        area = direction.get_by_role("button", pressed=True).inner_text()
+        direction.get_by_role("button", name="Кухня").click()
         swipe_content(direction, -85)
-        assert direction.get_by_role("button", pressed=True).inner_text() == area
+        direction.get_by_role("button", name="Бар", pressed=True).wait_for()
+        swipe_content(direction, 85)
+        direction.get_by_role("button", name="Кухня", pressed=True).wait_for()
         selected("График смен")
         swipe(85)
         selected("Обучение")
@@ -363,17 +374,22 @@ def touch_section_tabs(browser, origin):
         nav = page.get_by_role("navigation", name="Виды переписок")
         nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for()
         regions = page.get_by_role("navigation", name="Регионы чата")
-        region = regions.get_by_role("button", pressed=True).inner_text()
+        regions.get_by_role("button").first.click()
         swipe_content(regions, -85)
-        assert regions.get_by_role("button", pressed=True).inner_text() == region
+        regions.locator('button:nth-child(2)[aria-pressed="true"]').wait_for()
+        swipe_content(regions, 85)
+        regions.locator('button:first-child[aria-pressed="true"]').wait_for()
         row = page.locator(".chat-list-row:visible").first
         swipe_content(row, -85)
         nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for()
         for label, direction in [("Чат руководства", -85), ("Личные", -85), ("Чат руководства", 85), ("Общие чаты", 85)]:
-            swipe(direction)
+            if label == "Личные":
+                swipe_content(page.locator("main h1").first, direction)
+            else:
+                swipe(direction)
             nav.get_by_role("button", name=label, pressed=True).wait_for(timeout=5000)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-    print("Swipes on diary, material and chat tab headers work in both directions; content, edges and scrolling keep their own gestures", flush=True)
+    print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
 def main():

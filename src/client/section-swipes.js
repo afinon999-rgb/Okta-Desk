@@ -1,15 +1,24 @@
-// Use the same buttons as a tap so routing and role-specific tabs stay in sync.
-const scopeSelector='main,dialog,[role="dialog"]';
+// Use the same buttons as a tap so routing, roles and nested tabs stay in sync.
+const scopeSelector='[data-swipe-scope],main,dialog,[role="dialog"]';
 const tabSelector='[data-swipe-tabs]';
 const passive={passive:true,capture:true},active={passive:false,capture:true};
 const controls=group=>Array.from(group.children).filter(el=>el.matches('button:enabled')&&el.getClientRects().length);
 const selected=el=>el.matches('[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]');
 
 function tabGroup(target){
+  if(target.closest('input,textarea,select,[contenteditable="true"],video,audio,[role="slider"],.thread'))return;
   const strip=target.closest(tabSelector);
-  if(!strip||window.getSelection()?.type==='Range')return;
-  if(strip.closest(scopeSelector)?.querySelector('[data-swipe-draft="true"]'))return;
-  return strip;
+  if(!strip&&target.closest('a,button,form,summary,[role="button"],.thread-open'))return;
+  const scope=target.closest(scopeSelector);
+  if(scope?.querySelector('[data-swipe-draft="true"]'))return;
+  // A swipe on an overflowing tab strip selects its neighbour; tables and other
+  // horizontal scrollers outside the strip retain their own gestures.
+  if(strip)return strip;
+  if(!scope||window.getSelection()?.type==='Range')return;
+  for(let el=target;el&&el!==scope;el=el.parentElement){
+    if(el.scrollWidth>el.clientWidth+2&&/auto|scroll/.test(getComputedStyle(el).overflowX))return;
+  }
+  return Array.from(scope.querySelectorAll(tabSelector)).find(group=>group.closest(scopeSelector)===scope&&controls(group).length>1);
 }
 export function watchSectionSwipes(){
   let gesture;

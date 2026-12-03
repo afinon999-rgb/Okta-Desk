@@ -159,3 +159,25 @@ test('all three sheets refresh together and retain standalone kitchen rows witho
   assert.equal((await read('kitchen')).find(x=>x.line===4).code,'1');
   assert.equal((await projectionStatus(db)).revision,2);
 });
+
+
+test('historical workbook cells enter both private schedules only after an explicit refresh',async t=>{
+  const {makeRosterWorkbook}=await import('./fixtures/roster-xlsx.mjs');
+  const {publishedSchedule}=await import('../src/server/schedule-projection.js');
+  const env=fixture(t),day=cafeDay(),first=dayDelta(day,-14);
+  const viewer={staff_access:true,active_format:'brew',role:'manager'};
+  let reads=0;
+  t.mock.method(globalThis,'fetch',async()=>{reads++;return new Response(makeRosterWorkbook(first));});
+  const read=sheet=>publishedSchedule(env.DB,viewer,{sheet,day,period:'around'});
+  assert.deepEqual((await read('kitchen')).rows,[]);
+  assert.deepEqual((await read('bar')).rows,[]);
+  assert.equal(reads,0);
+  await empty(await refreshConfiguredSchedule(env),204);
+  for(const sheet of ['kitchen','bar']){
+    const schedule=await read(sheet);
+    assert.equal(schedule.week.dates[0],first);
+    assert.ok(schedule.rows.length>0&&schedule.rows.every(row=>row.day===first&&row.area===sheet));
+  }
+  assert.equal(reads,1);
+  assert.equal(await env.DB.prepare('SELECT COUNT(*) AS n FROM schedule_staff_export').first('n'),0);
+});

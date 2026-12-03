@@ -106,10 +106,18 @@ final class KeyboardTests: XCTestCase {
                 return bounds.width > 145 && bounds.height > 20 && direct.isHittable && now - since >= 1.2
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 25), .completed, safari.debugDescription)
+            if towardRight {
+                let heading = form.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Чат")).firstMatch
+                XCTAssertTrue(heading.waitForExistence(timeout: 12), safari.debugDescription)
+                let x = max(bounds.minX + 40, heading.frame.minX + 16)
+                let y = heading.frame.midY
+                point(x: x, y: y).press(forDuration: 0.05, thenDragTo: point(x: x + 110, y: y))
+                return
+            }
             let distance = min(85, bounds.width * 0.28)
             let left = point(x: bounds.midX - distance, y: bounds.midY)
             let right = point(x: bounds.midX + distance, y: bounds.midY)
-            (towardRight ? left : right).press(forDuration: 0.05, thenDragTo: towardRight ? right : left)
+            right.press(forDuration: 0.05, thenDragTo: left)
         }
         swipe(towardRight: true)
         XCTAssertTrue(common.waitForExistence(timeout: 12), safari.debugDescription)

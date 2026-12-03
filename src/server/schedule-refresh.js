@@ -1,7 +1,7 @@
 import {requestBodyIsEmpty} from './common.js';
 import {cafeDay,dayDelta,taskUnix} from '../shared.js';
 import {parseRosterProjection} from './roster-xlsx.js';
-import {projectionStatus,projectionWindow,publishProjection} from './schedule-projection.js';
+import {projectionStatus,rosterWindow,publishProjection} from './schedule-projection.js';
 import {refreshStaffScheduleExport} from './schedule-staff-export.js';
 
 const maxBytes=5*1024*1024,timeoutMs=18000;
@@ -96,13 +96,13 @@ export async function refreshConfiguredSchedule(env){
       return reply(previous==='failed'?503:previous==='running'?202:204);
     }
     token=lease;
-    const {from,toExclusive}=projectionWindow(begin);
+    const {from,toExclusive}=rosterWindow(begin);
     const previous=await projectionStatus(env.DB,begin);
     const bytes=await readWorkbook(sourceExport(env.OKTA_OWNER_SCHEDULE_URL),fetch);
     const {rows,diagnostics}=parseRosterProjection(bytes,from,toExclusive);
     if(!Array.isArray(rows)||!rows.length)fail();
     const commit=Date.now();
-    if(projectionWindow(commit).from!==from || commit>=begin+leaseMs)fail();
+    if(rosterWindow(commit).from!==from || commit>=begin+leaseMs)fail();
     await publishProjection(env.DB,{expectedRevision:previous.revision,rows},commit,{refreshLease:lease,review:diagnostics.review});
     published=true;
     await refreshStaffScheduleExport(env.DB,commit,{refreshLease:lease});

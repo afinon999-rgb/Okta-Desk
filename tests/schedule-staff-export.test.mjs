@@ -3,7 +3,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {database} from '../scripts/local-db.mjs';
 import {seed} from '../src/server/seed.js';
-import {projectionWindow,publishProjection} from '../src/server/schedule-projection.js';
+import {publishedSchedule,projectionWindow,publishProjection} from '../src/server/schedule-projection.js';
 import {refreshStaffScheduleExport} from '../src/server/schedule-staff-export.js';
 
 const now=Date.parse('2026-11-20T21:01:00Z');
@@ -136,4 +136,21 @@ test('expired or replaced refresh leases cannot update or acknowledge an existin
   }};
   await assert.rejects(guarded(takeover),{status:409});
   assert.equal((await meta(db)).revision,prior.revision);assert.deepEqual(await read(db),before);
+});
+
+
+test('a saved forward-only publication remains usable during upgrade and reports its true coverage',async t=>{
+  const {db,refresh}=await fixture(t);
+  await publishProjection(db,{expectedRevision:0,rows:[sourceRow]},now);
+  const data=await db.prepare('SELECT rosters FROM schedule_publication WHERE id=1').first('rosters');
+  const digest=createHash('sha256').update([from,toExclusive,data].join('\n')).digest('hex');
+  await db.prepare('UPDATE schedule_publication SET first_day=?,digest=? WHERE id=1').bind(from,digest).run();
+  const viewer={role:'manager',active_format:'brew',staff_access:true};
+  const result=await publishedSchedule(db,viewer,{sheet:'bar',day:from,period:'around'},now);
+  assert.equal(result.week.dates.length,29);
+  assert.ok(result.week.dates[0]<result.publication.from);
+  assert.equal(result.publication.from,from);
+  assert.equal(result.rows.length,1);
+  assert.equal((await refresh()).row_count,1);
+  assert.equal((await read(db))[0].day,from);
 });
