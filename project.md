@@ -257,6 +257,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;26 from afinon999-rgb/docs/production-web59</code> [f17c4be7](https://github.com/afinon999-rgb/Okta-Desk/commit/f17c4be77f091b1c17c88fc74fd1af683b4e00ad)
+- 03.12.2026 · <code>Зафиксировать выпуск web-v59 и проверки рабочего сайта</code> [5c43374e](https://github.com/afinon999-rgb/Okta-Desk/commit/5c43374e8b0e2015fe336b185ffb7184356789ed)
 - 03.12.2026 · <code>Merge pull request &#35;25 from afinon999-rgb/fix/ios-zero-viewport</code> [1a57de1f](https://github.com/afinon999-rgb/Okta-Desk/commit/1a57de1fc14dee3dd68e695c9b5a2aa64b0077f9)
 - 03.12.2026 · <code>Восстановить высоту экрана после затянувшегося открытия клавиатуры</code> [1959da56](https://github.com/afinon999-rgb/Okta-Desk/commit/1959da5636731bf84830b282c15fdf8eec22ff62)
 - 03.12.2026 · <code>Merge pull request &#35;24 from afinon999-rgb/fix/ios-registration-paint</code> [78847585](https://github.com/afinon999-rgb/Okta-Desk/commit/78847585b01e5e2fbdd0644517082d251e657813)
@@ -275,8 +277,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [9cec1270](https://github.com/afinon999-rgb/Okta-Desk/commit/9cec12703fae658da3253043cd64357d0f3f1230)
 - 03.12.2026 · <code>Merge pull request &#35;18 from afinon999-rgb/feat/catalog-chat-read</code> [d8412fa3](https://github.com/afinon999-rgb/Okta-Desk/commit/d8412fa3a325fb390879143cb6007e8c630f5f7c)
 - 03.12.2026 · <code>Записать полную проверку web-v56 и работу приложения в простое</code> [c52c8c69](https://github.com/afinon999-rgb/Okta-Desk/commit/c52c8c69b16177009a8b1103532ec5b4ea596236)
-- 03.12.2026 · <code>Улучшить поиск техкарт, запись голосовых и отметки прочтения</code> [dc7d276f](https://github.com/afinon999-rgb/Okta-Desk/commit/dc7d276f0422244c963a4582ee316f6a33bf5dc4)
-- 03.12.2026 · <code>Merge pull request &#35;16 from afinon999-rgb/docs/production-web56</code> [bd8c1053](https://github.com/afinon999-rgb/Okta-Desk/commit/bd8c10534469a4c2174ae1b4973c2f85577558e1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
