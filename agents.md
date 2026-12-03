@@ -193,6 +193,7 @@
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Добавить фото списаний, календарные сроки хранения и учёт объёма</code> [88535322](https://github.com/afinon999-rgb/Okta-Desk/commit/88535322c0e685eedfa6d258ba8bc858338f15bb)
 - 03.12.2026 · <code>Подтвердить выпуск рабочих прав API и обновлений Android на REG.RU</code> [0e8fb92f](https://github.com/afinon999-rgb/Okta-Desk/commit/0e8fb92f2e5539e0b3f5f009019454cc2d9653f2)
 - 03.12.2026 · <code>Добавить явные права рабочих API-ботов и проверку версии Android</code> [5d91abf9](https://github.com/afinon999-rgb/Okta-Desk/commit/5d91abf9ad2c14ffdd0b891d976633d20e2ce2c1)
 - 03.12.2026 · <code>Подтвердить установку web-v66 на REG.RU и проверку мобильного графика</code> [a0ea0772](https://github.com/afinon999-rgb/Okta-Desk/commit/a0ea07722c2fec1f52f58b9bb79893d184c3b008)
@@ -200,7 +201,6 @@
 - 03.12.2026 · <code>Вернуть свайпы по содержимому и открыть смены за две недели в обе стороны</code> [e1ede2f4](https://github.com/afinon999-rgb/Okta-Desk/commit/e1ede2f4e26a4d302e3c229e7090cffaf000c20d)
 - 03.12.2026 · <code>Подтвердить web-v65 на REG.RU и результаты мобильной проверки</code> [ff142dc3](https://github.com/afinon999-rgb/Okta-Desk/commit/ff142dc3cd5ee6416252d91f0ad9dd79557eabad)
 - 03.12.2026 · <code>Вернуть список чатов при редких событиях свайпа в Safari</code> [4705cc7b](https://github.com/afinon999-rgb/Okta-Desk/commit/4705cc7b84ca5de790dcb1a8637e71cdb230766c)
-- 03.12.2026 · <code>Изолировать пользователей дневника и чата в проверке Safari</code> [25fa1457](https://github.com/afinon999-rgb/Okta-Desk/commit/25fa145700b6ed0f3e054792edeaac30cd4ee5e1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

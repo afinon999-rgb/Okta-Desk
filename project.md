@@ -329,6 +329,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;46 from afinon999-rgb/feat/writeoff-photos-retention</code> [24b1bfd6](https://github.com/afinon999-rgb/Okta-Desk/commit/24b1bfd6c6aba663a8d4c36b398d1735dac0bbb0)
+- 04.12.2026 · <code>Добавить фото списаний, календарные сроки хранения и учёт объёма</code> [88535322](https://github.com/afinon999-rgb/Okta-Desk/commit/88535322c0e685eedfa6d258ba8bc858338f15bb)
 - 03.12.2026 · <code>Merge pull request &#35;44 from afinon999-rgb/docs/confirm-web-v67</code> [b3aa8685](https://github.com/afinon999-rgb/Okta-Desk/commit/b3aa868582aa5391f5c81cca99fed938c2390e4a)
 - 03.12.2026 · <code>Подтвердить выпуск рабочих прав API и обновлений Android на REG.RU</code> [0e8fb92f](https://github.com/afinon999-rgb/Okta-Desk/commit/0e8fb92f2e5539e0b3f5f009019454cc2d9653f2)
 - 03.12.2026 · <code>Merge pull request &#35;43 from afinon999-rgb/feat/bot-reader-android-update</code> [02c577dd](https://github.com/afinon999-rgb/Okta-Desk/commit/02c577ddb23990362de92b99f4154c64c2100b72)
@@ -347,8 +349,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Изолировать пользователей дневника и чата в проверке Safari</code> [25fa1457](https://github.com/afinon999-rgb/Okta-Desk/commit/25fa145700b6ed0f3e054792edeaac30cd4ee5e1)
 - 03.12.2026 · <code>Merge pull request &#35;34 from afinon999-rgb/feat/tab-headers-prep-label</code> [02de4f12](https://github.com/afinon999-rgb/Okta-Desk/commit/02de4f12c6afd86cd97858077f126cd2928a3bf4)
 - 03.12.2026 · <code>Показывать ЗЦ и переключать вкладки свайпом по названиям</code> [610748da](https://github.com/afinon999-rgb/Okta-Desk/commit/610748dafbf408bfabc1ef5ea82e6e09ac353066)
-- 03.12.2026 · <code>Merge pull request &#35;32 from afinon999-rgb/feat/staff-expenses-diary-icons</code> [f1d5bad8](https://github.com/afinon999-rgb/Okta-Desk/commit/f1d5bad835af98e62994aafb35fc378632e18345)
-- 03.12.2026 · <code>Открыть личные и общие расходы всем сотрудникам и вернуть значки дневника</code> [087868ce](https://github.com/afinon999-rgb/Okta-Desk/commit/087868ce0c99a555396bc9315820b60c23bfe747)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
