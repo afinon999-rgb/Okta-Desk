@@ -173,6 +173,7 @@
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Открыть личные и общие расходы всем сотрудникам и вернуть значки дневника</code> [087868ce](https://github.com/afinon999-rgb/Okta-Desk/commit/087868ce0c99a555396bc9315820b60c23bfe747)
 - 03.12.2026 · <code>Подтвердить публикацию web-v61 на REG.RU</code> [56d1e0e2](https://github.com/afinon999-rgb/Okta-Desk/commit/56d1e0e2aacc41c07d6dd5d6974e8586f6f3249e)
 - 03.12.2026 · <code>Обрабатывать завершённый свайп Safari при редких событиях касания</code> [81d5507a](https://github.com/afinon999-rgb/Okta-Desk/commit/81d5507abb56042c0ec0a4dbb2815574481a8239)
 - 03.12.2026 · <code>Находить переключатель чата по его имени в системном Safari</code> [636a97f3](https://github.com/afinon999-rgb/Okta-Desk/commit/636a97f33f0f06151927097acbed6d129cace7d3)
@@ -180,7 +181,6 @@
 - 03.12.2026 · <code>Зафиксировать выпуск web-v59 и проверки рабочего сайта</code> [5c43374e](https://github.com/afinon999-rgb/Okta-Desk/commit/5c43374e8b0e2015fe336b185ffb7184356789ed)
 - 03.12.2026 · <code>Восстановить высоту экрана после затянувшегося открытия клавиатуры</code> [1959da56](https://github.com/afinon999-rgb/Okta-Desk/commit/1959da5636731bf84830b282c15fdf8eec22ff62)
 - 03.12.2026 · <code>Сохранить отрисовку формы при прокрутке с клавиатурой Safari</code> [c8f23193](https://github.com/afinon999-rgb/Okta-Desk/commit/c8f231935189722671801b719d09b1cf129d261b)
-- 03.12.2026 · <code>Исправить кухонный график, собрать дневник и добавить учёт списаний</code> [f46841bc](https://github.com/afinon999-rgb/Okta-Desk/commit/f46841bc5fb41790d16831e37d72f23cf451f35f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
