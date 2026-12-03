@@ -56,6 +56,11 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - name: Использовать сверенные зависимости Android
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-twa-maven-v1-${{ hashFiles('android/twa/libraries.lock.json') }}
       - name: Подготовить Android SDK, Chromium и WebKit
         run: |
           set -euo pipefail
