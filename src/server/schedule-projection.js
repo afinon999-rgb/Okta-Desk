@@ -1,7 +1,7 @@
 import {cafeDay,dayDelta,validDay} from '../shared.js';
 import {scheduleRecipeArea} from '../roles.js';
 import {check,json,sha256} from './common.js';
-import {unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
+import {rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
 
 // Only source columns and marks reviewed for employee display belong in this projection.
 export const publicationBranches=Object.freeze(['kirova','oktyabrya','essentuki']);
@@ -41,13 +41,17 @@ export function projectionWindow(now=Date.now()){
   lastOfTargetMonth.setUTCDate(Math.min(date,lastOfTargetMonth.getUTCDate()));
   return {from,toExclusive:lastOfTargetMonth.toISOString().slice(0,10)};
 }
+export function rosterWindow(now=Date.now()){
+  const {from,toExclusive}=projectionWindow(now);
+  return {from:dayDelta(from,-rosterHistoryDays),toExclusive};
+}
 function metadata(row,now){
-  if(!row)return {revision:0,digest:null,count:0,...projectionWindow(now),imported_at:null};
+  if(!row)return {revision:0,digest:null,count:0,...rosterWindow(now),imported_at:null};
   return {revision:row.revision,digest:row.digest,count:row.entry_count,from:row.first_day,toExclusive:row.end_day,imported_at:row.imported_at};
 }
 function visiblePublication(row,now){
   if(!row)return null;
-  const window=projectionWindow(now);
+  const window=rosterWindow(now);
   const from=row.first_day>window.from?row.first_day:window.from;
   const toExclusive=row.end_day<window.toExclusive?row.end_day:window.toExclusive;
   if(from>=toExclusive)return null;
@@ -87,10 +91,10 @@ function cleanRows(entries,bounds){
 export async function publishProjection(db,input,now=Date.now(),{refreshLease,review}={}){
   check(exactKeys(input,['expectedRevision','rows'])&&Number.isSafeInteger(input.expectedRevision)&&input.expectedRevision>=0,
     'Передайте текущую ревизию и записи графика.',422);
-  const {from,toExclusive}=projectionWindow(now);
+  const {from,toExclusive}=rosterWindow(now);
   const rows=cleanRows(input.rows,{from,toExclusive});
   // A cell key is the reviewed venue, date and department/name. Grouped storage
-  // allows the authenticated weekly view to select only the chosen venue and days.
+  // allows the authenticated schedule view to select only the chosen venue and days.
   const calendar={},branchEnds={};
   for(const {day,branch,area,code,name,line} of rows){
     const days=calendar[branch]??={};
@@ -146,14 +150,20 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
   const permitted=requireScheduleReader(viewer);
   const scope=Object.hasOwn(sheetScopes,params.sheet)?sheetScopes[params.sheet]:null;
   let {branch,area,from,to}=params,week;
-  const window=projectionWindow(now);
+  const window=rosterWindow(now);
   if(params.sheet!==undefined){
     check(scope&&validDay(params.day)&&branch===undefined&&area===undefined,'Выберите лист и день графика.');
     const min=window.from,max=dayDelta(window.toExclusive,-1);
     const day=params.day<min?min:params.day>max?max:params.day;
     check(params.weeks===undefined||['1','2'].includes(params.weeks),'Выберите одну или две недели.');
-    const firstWeek=weekDates(day);
-    const windowDays=params.weeks==='2'?[...firstWeek,...firstWeek.map(date=>dayDelta(date,7))]:firstWeek;
+    check(params.period===undefined||params.period==='around'&&params.weeks===undefined,'Выберите один период графика.');
+    let windowDays;
+    if(params.period==='around'){
+      windowDays=Array.from({length:2*rosterHistoryDays+1},(_,i)=>dayDelta(day,i-rosterHistoryDays));
+    }else{
+      const firstWeek=weekDates(day);
+      windowDays=params.weeks==='2'?[...firstWeek,...firstWeek.map(date=>dayDelta(date,7))]:firstWeek;
+    }
     const dates=windowDays.filter(date=>date>=min&&date<=max);
     week={day,min,max,dates};
     from=dates[0];to=dates.at(-1);area=scope.area;

@@ -1,6 +1,6 @@
 import {check,sha256} from './common.js';
 import {brewMember} from './conversations.js';
-import {isPublicationCode,isPublicationName,projectionWindow,publicationBranches,kitchenUnassigned,prepKitchen,reviewedLocation} from './schedule-projection.js';
+import {isPublicationCode,isPublicationName,projectionWindow,rosterWindow,publicationBranches,kitchenUnassigned,prepKitchen,reviewedLocation} from './schedule-projection.js';
 import {shiftCapacity} from '../schedule-rules.js';
 import {validDay} from '../shared.js';
 
@@ -75,8 +75,9 @@ export async function refreshStaffScheduleExport(db,now=Date.now(),{lastKnown=fa
   const prior=previous.results[0],source=published.results[0],localJson=desk.results[0].rows_json;
   check(source&&source.revision>0&&Number.isSafeInteger(source.imported_at),'Нужна проверенная публикация графика.',409);
   const original=projectionWindow(source.imported_at);
-  check(source.first_day===original.from&&source.end_day===original.toExclusive&&
-    (lastKnown?source.first_day<=bounds.from:source.first_day===bounds.from),'Нужна актуальная публикация графика.',409);
+  const knownStart=source.first_day===original.from||source.first_day===rosterWindow(source.imported_at).from;
+  check(knownStart&&source.end_day===original.toExclusive&&
+    (lastKnown?original.from<=bounds.from:original.from===bounds.from),'Нужна актуальная публикация графика.',409);
   check(await sha256(source.first_day+'\n'+source.end_day+'\n'+source.rosters)===source.digest,'Проверьте целостность публикации графика.',409);
   const rows=exportRows(source,JSON.parse(localJson),bounds);
   // Public format: sha256 of compact UTF-8 JSON [first_day, end_day, ordered tuple rows].

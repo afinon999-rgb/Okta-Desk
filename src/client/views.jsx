@@ -124,10 +124,10 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
     <Select aria-label="Раздел материалов" value={area} onChange={e=>change({area:e.target.value})}><option value="*">Все разделы</option>
       {Object.entries(areas).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></div>
     {showRegions&&<RecipeDirectory viewer={data.viewer} query={query} area={area}/>}
-    <section className="staff-documents" ref={documentsRef} aria-labelledby="staff-documents-title">
+    <section className="staff-documents" data-swipe-scope ref={documentsRef} aria-labelledby="staff-documents-title">
       <h2 id="staff-documents-title">Инструкции и чек-листы</h2>
       <div className="staff-document-controls">
-        <div className="staff-document-switch" role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>
+        <div className="staff-document-switch" data-swipe-tabs role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>
           <button type="button" key={kind} aria-pressed={documentKind===kind} onClick={()=>gotoMaterialLibrary(kind)}>{item.label}</button>)}</div>
         {createDocument&&<button type="button" className="text-button staff-document-create" data-kind={documentKind} onClick={()=>createDocument(documentKind,area)}>
           <Plus size={16} aria-hidden="true"/><span>{section.create}</span></button>}

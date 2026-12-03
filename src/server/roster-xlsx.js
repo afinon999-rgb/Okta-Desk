@@ -1,5 +1,5 @@
 import {rosterArchive} from './roster-archive.js';
-import {unpaidFullCode,unpaidMorningHalfCode} from '../schedule-rules.js';
+import {rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode} from '../schedule-rules.js';
 import {isPublicationCode,isPublicationName,kitchenUnassigned,prepKitchen} from './schedule-projection.js';
 
 const days = ['вс','пн','вт','ср','чт','пт','сб'];
@@ -292,7 +292,7 @@ function parseSheet(grid, sheet, palette, from, until, diagnostics) {
 
 export function parseRosterProjection(buffer, fromDay, toExclusive) {
   const from = parseDay(fromDay), until = parseDay(toExclusive);
-  if (until <= from || until-from > 94*dayMs) formatError();
+  if (until <= from || until-from > (94+rosterHistoryDays)*dayMs) formatError();
   const read = rosterArchive(buffer);
   const rels = elements(read('xl/_rels/workbook.xml.rels'),'Relationship');
   const book = elements(read('xl/workbook.xml'),'sheet');
