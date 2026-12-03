@@ -163,6 +163,7 @@
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Восстановить высоту экрана после затянувшегося открытия клавиатуры</code> [1959da56](https://github.com/afinon999-rgb/Okta-Desk/commit/1959da5636731bf84830b282c15fdf8eec22ff62)
 - 03.12.2026 · <code>Сохранить отрисовку формы при прокрутке с клавиатурой Safari</code> [c8f23193](https://github.com/afinon999-rgb/Okta-Desk/commit/c8f231935189722671801b719d09b1cf129d261b)
 - 03.12.2026 · <code>Исправить кухонный график, собрать дневник и добавить учёт списаний</code> [f46841bc](https://github.com/afinon999-rgb/Okta-Desk/commit/f46841bc5fb41790d16831e37d72f23cf451f35f)
 - 03.12.2026 · <code>Зафиксировать рабочий web-v57 и проверку чата, техкарт и формы</code> [d0fd7b8f](https://github.com/afinon999-rgb/Okta-Desk/commit/d0fd7b8f0b49af766303f6ddd4a877880143ebea)
@@ -170,7 +171,6 @@
 - 03.12.2026 · <code>Проверить итоговый код каталога, голосовых сообщений и квитанций</code> [9b160bc3](https://github.com/afinon999-rgb/Okta-Desk/commit/9b160bc3ec01cd82873ea103690053bc25a10d61)
 - 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [998bf530](https://github.com/afinon999-rgb/Okta-Desk/commit/998bf530081778927e1e6cca5270a10451ece7ea)
 - 03.12.2026 · <code>Сохранить голосовое при появлении обновления приложения</code> [a9648c81](https://github.com/afinon999-rgb/Okta-Desk/commit/a9648c81d53cf5e8f5c66bd4ce07fc1adb96b9eb)
-- 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [9cec1270](https://github.com/afinon999-rgb/Okta-Desk/commit/9cec12703fae658da3253043cd64357d0f3f1230)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

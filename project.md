@@ -249,6 +249,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;25 from afinon999-rgb/fix/ios-zero-viewport</code> [1a57de1f](https://github.com/afinon999-rgb/Okta-Desk/commit/1a57de1fc14dee3dd68e695c9b5a2aa64b0077f9)
+- 03.12.2026 · <code>Восстановить высоту экрана после затянувшегося открытия клавиатуры</code> [1959da56](https://github.com/afinon999-rgb/Okta-Desk/commit/1959da5636731bf84830b282c15fdf8eec22ff62)
 - 03.12.2026 · <code>Merge pull request &#35;24 from afinon999-rgb/fix/ios-registration-paint</code> [78847585](https://github.com/afinon999-rgb/Okta-Desk/commit/78847585b01e5e2fbdd0644517082d251e657813)
 - 03.12.2026 · <code>Сохранить отрисовку формы при прокрутке с клавиатурой Safari</code> [c8f23193](https://github.com/afinon999-rgb/Okta-Desk/commit/c8f231935189722671801b719d09b1cf129d261b)
 - 03.12.2026 · <code>Merge pull request &#35;23 from afinon999-rgb/fix/kitchen-roster-review</code> [fe877125](https://github.com/afinon999-rgb/Okta-Desk/commit/fe877125228372e233ecddba617a1a50654f583c)
@@ -267,8 +269,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Записать полную проверку web-v56 и работу приложения в простое</code> [c52c8c69](https://github.com/afinon999-rgb/Okta-Desk/commit/c52c8c69b16177009a8b1103532ec5b4ea596236)
 - 03.12.2026 · <code>Улучшить поиск техкарт, запись голосовых и отметки прочтения</code> [dc7d276f](https://github.com/afinon999-rgb/Okta-Desk/commit/dc7d276f0422244c963a4582ee316f6a33bf5dc4)
 - 03.12.2026 · <code>Merge pull request &#35;16 from afinon999-rgb/docs/production-web56</code> [bd8c1053](https://github.com/afinon999-rgb/Okta-Desk/commit/bd8c10534469a4c2174ae1b4973c2f85577558e1)
-- 03.12.2026 · <code>Зафиксировать рабочий web-v56 и результат проверки бота</code> [c3ea7a67](https://github.com/afinon999-rgb/Okta-Desk/commit/c3ea7a67103031a5c696a22f8e1fd9e4ea8173c6)
-- 03.12.2026 · <code>Merge pull request &#35;14 from afinon999-rgb/perf/manual-google-reads</code> [4ca3272b](https://github.com/afinon999-rgb/Okta-Desk/commit/4ca3272b8e233c91b80b67f6cdf9b673a6bd36db)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
