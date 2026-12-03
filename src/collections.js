@@ -29,8 +29,9 @@ export function fileType(name,type) {
   return Object.values(extensions).includes(declared) ? declared : extensions[(name||'').toLowerCase().split('.').pop()] || '';
 }
 export function allowedFile(kind,type) {
+  if(kind==='writeoff')return ['image/jpeg','image/png','image/webp'].includes(type);
   return Object.values(extensions).includes(type) && (type.startsWith('image/') ||
-    (kind!=='invoices' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && type==='application/pdf'));
+    (kind==='training' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && type==='application/pdf'));
 }
 export const botReaderScopes=['chat.lead.read','recipes.read','guides.read','checklists.read','writeoffs.read'];
 export function workScopeAvailable(code,format,channel){

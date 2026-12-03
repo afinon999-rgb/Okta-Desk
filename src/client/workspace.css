@@ -652,9 +652,27 @@
 .writeoff-journal{padding:1rem}
 .writeoff-journal>.field{width:min(100%,24rem)}
 .writeoff-list{list-style:none;padding:0;margin:0}
-.writeoff-list li{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.8rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.writeoff-list li{display:grid;min-width:0;gap:.24rem;padding:.8rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .writeoff-list li small{display:block;color:var(--muted)}
-.writeoff-list li b{font-variant-numeric:tabular-nums;flex:none}
+.writeoff-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.writeoff-row-head b{font-variant-numeric:tabular-nums;max-width:100%}
+.writeoff-reason{white-space:pre-wrap}
+.writeoff-list .attachment{max-width:min(100%,32rem);margin:0}
+.writeoff-photo-field,.writeoff-selected{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;min-width:0}
+.writeoff-photo-field small,.writeoff-selected span{color:var(--muted);overflow-wrap:anywhere}
+.writeoff-selected{flex-wrap:nowrap;max-width:100%}
+.writeoff-selected .icon-button,.writeoff-photo-toggle,.writeoff-photo-field .file-pick{min-height:44px}
+.writeoff-selected .icon-button{width:44px}
+.writeoff-photo-toggle{justify-self:start;gap:.45rem}
+.writeoff-measure{align-items:end}
+.writeoff-measure input,.writeoff-measure button[role=combobox]{min-height:44px}
 .invoice-payment[data-payment]{font-weight:650;color:var(--ink)}
 .invoice-payment[data-payment=unpaid]{text-decoration:underline;text-underline-offset:.18em}
 @media(max-width:550px){.desk-task-tabs{width:100%}.desk-task-tabs button{flex:1 1 0;flex-direction:column;min-height:48px;gap:3px;padding:.3rem}.writeoff-measure{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.storage-usage{display:grid;gap:1rem}
+.storage-usage progress{width:100%;height:.65rem;accent-color:var(--brand)}
+.storage-usage dl{display:grid;gap:.45rem;margin:0}
+.storage-usage dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:.8rem}
+.storage-usage dd{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap}
+.storage-usage small{color:var(--muted)}

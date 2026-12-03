@@ -2,27 +2,36 @@ import {inventoryUnits} from '../collections.js';
 import {canParticipate} from '../roles.js';
 import {cafeDay} from '../shared.js';
 import {check,list,str} from './common.js';
-import {uuid} from './media.js';
+import {attachFiles,beginEntry,normalizeAttachments,uuid} from './media.js';
 
 function requireLocation(viewer,branch){
   check(viewer.locations.some(place=>place.id===branch),'Выберите точку списания.');
 }
 
-export async function saveWriteoff(db,viewer,input,now=Date.now()){
+export async function saveWriteoff(env,viewer,input,now=Date.now()){
   check(canParticipate(viewer),'Для вашей должности доступен только просмотр.',403);
+  const db=env.DB;
   const id=uuid(input.id),item=str(input.item,160),{branch,unit}=input;
   requireLocation(viewer,branch);
   check(typeof unit==='string'&&Object.hasOwn(inventoryUnits,unit),'Выберите единицу измерения.');
   const raw=str(input.quantity,20).replace(',','.');
   check(/^\d{1,9}(?:\.\d{1,3})?$/.test(raw)&&Number(raw)>0,'Введите положительный вес или количество до трёх знаков после запятой.');
-  const quantity=String(Number(raw)),body=JSON.stringify({quantity,unit});
+  const quantity=String(Number(raw)),reason=str(input.reason,500,false);
+  const body=JSON.stringify({quantity,unit,...(reason&&{reason})});
+  if(input.photo!=null){
+    const files=normalizeAttachments('writeoff',[input.photo]);
+    // The automatic business day is not part of a user's request. A retry across
+    // midnight must keep the original draft and its already uploaded photo.
+    const draft=await db.prepare("SELECT day FROM board_entries WHERE id=? AND kind='writeoff' AND author=? AND workspace=?").bind(id,viewer.id,viewer.active_format).first();
+    return beginEntry({id,kind:'writeoff',area:'',branch,day:draft?.day||cafeDay(now),title:item,body,files},env,viewer);
+  }
   // Journal entries use the existing indexed, workspace-scoped board storage.
   // The item is its title. Its structured measurement belongs to this entry only.
   const [insert,stored]=await db.batch([
     db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
        VALUES(?,'writeoff','',?,?,?,?,?,?,'ready','',?) ON CONFLICT(id) DO NOTHING`)
       .bind(id,branch,cafeDay(now),item,body,viewer.id,now,viewer.active_format),
-    db.prepare("SELECT id FROM board_entries WHERE id=? AND kind='writeoff' AND author=? AND workspace=? AND branch=? AND title=? AND body=?")
+    db.prepare("SELECT id FROM board_entries WHERE id=? AND kind='writeoff' AND status='ready' AND signature='' AND author=? AND workspace=? AND branch=? AND title=? AND body=?")
       .bind(id,viewer.id,viewer.active_format,branch,item,body)
   ]);
   check(insert.meta.changes||stored.results.length,'Эта запись уже сохранена с другими данными.',409);
@@ -40,9 +49,10 @@ export async function listWriteoffs(db,viewer,params){
     page=' AND (e.created_at,e.id)<(?,?)';args.push(Number(stamp),uuid(id));
   }
   const found=await list(db.prepare(`SELECT e.id,e.branch,e.day,e.title AS item,e.body->>'$.quantity' AS quantity,
-    e.body->>'$.unit' AS unit,e.created_at,m.name AS author_name FROM board_entries e JOIN members m ON m.id=e.author
+    e.body->>'$.unit' AS unit,e.body->>'$.reason' AS reason,e.created_at,m.name AS author_name FROM board_entries e JOIN members m ON m.id=e.author
     WHERE e.kind='writeoff' AND e.status='ready' AND e.workspace=? AND e.branch=?${page}
     ORDER BY e.created_at DESC,e.id DESC LIMIT 25`).bind(...args));
   const entries=found.slice(0,24),last=entries.at(-1);
+  await attachFiles(db,entries);
   return {entries,cursor:found.length>entries.length?last.created_at+'.'+last.id:null};
 }

@@ -45,7 +45,7 @@ async function fixture(t){
   return {DB,env,request,ok,api,post,upload,begin,file,mcp};
 }
 test('multi-photo invoices are visible only after publication, survive retries, and separate branches and days',async t=>{
-  const {request,api,post,upload,begin,file}=await fixture(t),a=file(),b=file('page2.png'),entry=begin('invoices',{},[a,b]);
+  const {DB,request,api,post,upload,begin,file}=await fixture(t),a=file(),b=file('page2.png'),entry=begin('invoices',{},[a,b]);
   await api('staff','entry/begin',entry);
   assert.equal((await post('staff','entry/publish',{id:entry.id})).status,409);
   assert.equal((await api('owner','entries?kind=invoices&branch=kirova&day='+today)).entries.length,0);
@@ -65,6 +65,9 @@ test('multi-photo invoices are visible only after publication, survive retries, 
   assert.equal((await request(null,'/api/attachment?id='+a.id)).status,401);
   assert.equal((await post('other','entry/remove',{id:entry.id})).status,403);
   await api('staff','entry/remove',{id:entry.id});assert.equal((await request('staff','/api/attachment?id='+a.id)).status,404);
+  await api('staff','entry/remove',{id:entry.id});
+  assert.equal((await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(entry.id).first()).status,'withdrawn');
+  assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM board_uploads WHERE entry_id=? AND object_key IS NOT NULL').bind(entry.id).first()).n,2);
 });
 test('training accepts role-scoped text and video, rejects mismatched bytes, and serves seekable media',async t=>{
   const {api,post,request,upload,begin,file}=await fixture(t),video=file('урок.mp4','video/mp4',mp4);
@@ -468,4 +471,42 @@ test('owners can update a working API token in place; group readers are disclose
   assert(!(await api('owner','thread?id='+lead.id)).moderation.bot_reader);
   await api('owner','grants/revoke',{id:grant.id});
   assert.equal((await call('guide_list')).status,401);
+});
+
+test('writeoff photos and reasons remain optional, retryable and private until publication',async t=>{
+  const {DB,request,post,api,upload,file}=await fixture(t);
+  const photo=file(),row={id:id(),branch:'internal:prep-kitchen',item:'Учебный продукт',quantity:'1,5',unit:'kg',reason:'Повреждена упаковка',photo};
+  assert.equal((await post('staff','writeoffs',{...row,reason:'x'.repeat(501)})).status,400);
+  assert.equal((await post('staff','writeoffs',{...row,photo:file('scan.pdf','application/pdf',pdfFile)})).status,415);
+  assert.equal((await post('staff','writeoffs',{...row,photo:{...photo,size:photoLimit+1}})).status,413);
+  const draft=await api('staff','writeoffs',row);
+  assert.equal(draft.ready,false);
+  assert.equal((await api('other','writeoffs?branch=internal:prep-kitchen')).entries.length,0);
+  assert.equal((await post('staff','entry/publish',{id:row.id})).status,409);
+  assert.equal((await upload('other',photo,png)).status,404);
+  assert.equal((await upload('staff',photo,Buffer.alloc(png.length))).status,415);
+  assert.equal((await upload('staff',photo,png)).status,200);
+  assert.equal((await request('staff','/api/attachment?id='+photo.id)).status,404);
+  assert.deepEqual((await api('staff','writeoffs',row)).uploaded,[photo.id]);
+  assert.equal((await post('staff','writeoffs',{...row,photo:undefined})).status,409);
+  await Promise.all([api('staff','entry/publish',{id:row.id}),api('staff','entry/publish',{id:row.id})]);
+  assert.equal((await api('staff','writeoffs',row)).ready,true);
+  const entry=(await api('other','writeoffs?branch=internal:prep-kitchen')).entries[0];
+  assert.equal(entry.reason,row.reason);assert.equal(entry.files.length,1);assert.equal(entry.files[0].id,photo.id);
+  assert.deepEqual(Buffer.from(await (await request('other','/api/media-preview?id='+photo.id)).arrayBuffer()),png);
+  assert.equal((await request(null,'/api/media-preview?id='+photo.id)).status,401);
+  assert.equal((await post('staff','writeoffs',{...row,reason:'Другая причина'})).status,409);
+  for(const scopes of [['writeoffs.read'],['invoices.read']]){
+    const grant={id:id(),name:'Тестовый бот',channel:'api',scopes,days:7};
+    await api('owner','grants/request',grant);
+    const token='okb_'+(scopes[0]==='writeoffs.read'?'41':'42').repeat(32);
+    await api('owner','grants/claim',{id:grant.id,digest:await sha256(token)});
+    const result=await request(null,'/api/assistant/file?id='+photo.id,{headers:{'X-Okta-Token':token}});
+    assert.equal(result.status,scopes[0]==='writeoffs.read'?200:403);
+  }
+  assert.equal((await request('staff','/api/storage/usage')).status,403);
+  assert.equal((await request(null,'/api/storage/usage')).status,401);
+  const usage=await api('owner','storage/usage');
+  assert.equal(usage.groups.writeoffs,png.length);assert.equal(usage.used,png.length);assert.equal(usage.warning,false);
+  assert.equal(await DB.prepare('SELECT COUNT(*) FROM board_entries WHERE id=?').bind(row.id).first('COUNT(*)'),1);
 });

@@ -1,28 +1,51 @@
 import React,{useRef,useState} from 'react';
-import {ClipboardMinus,Plus} from 'lucide-react';
-import {branchLabel,inventoryUnits} from '../collections.js';
+import {Camera,ClipboardMinus,Plus,X} from 'lucide-react';
+import {branchLabel,bytesLabel,inventoryUnits,photoLimit} from '../collections.js';
 import {canParticipate} from '../roles.js';
 import {titleDay} from '../shared.js';
-import {api,Dialog,Empty,Field,FormError,Select} from './ui.jsx';
-import {useCollectionListing} from './collections.jsx';
+import {api,Dialog,Empty,Field,FormError,IconButton,Select} from './ui.jsx';
+import {prepareWriteoffPhoto} from './writeoff-photo.js';
+import {Attachment,upload,useCollectionListing} from './collections.jsx';
 
-function WriteoffForm({locations,close,saved}){
-  const [branch,setBranch]=useState(''),[item,setItem]=useState(''),[quantity,setQuantity]=useState(''),[unit,setUnit]=useState('');
+function WriteoffForm({locations,initialBranch,close,saved}){
+  const [branch,setBranch]=useState(initialBranch),[item,setItem]=useState(''),[quantity,setQuantity]=useState(''),[unit,setUnit]=useState('');
+  const [reason,setReason]=useState(''),[photo,setPhoto]=useState(null),[progress,setProgress]=useState(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const pending=useRef(false),attempt=useRef();
+  const [preparing,setPreparing]=useState(false);
+  const selection=useRef(0);
+  async function selectPhoto(event){
+    const original=event.target.files?.[0];event.target.value='';
+    if(!original)return;
+    const generation=++selection.current;
+    setPreparing(true);setError('');setPhoto(null);
+    try{
+      const {file,mime}=await prepareWriteoffPhoto(original);
+      if(generation===selection.current)setPhoto({file,metadata:{id:crypto.randomUUID(),name:file.name,mime,size:file.size}});
+    }catch(e){if(generation===selection.current)setError(e.message);}
+    finally{if(generation===selection.current)setPreparing(false);}
+  }
   async function submit(event){
     event.preventDefault();
-    if(pending.current)return;
-    const fields={branch,item:item.trim(),quantity:quantity.trim(),unit};
+    if(pending.current||preparing)return;
+    const fields={branch,item:item.trim(),quantity:quantity.trim(),unit,reason:reason.trim(),photo:photo?.metadata};
     if(!fields.item||!branch||!unit||!/^\d{1,9}(?:[.,]\d{1,3})?$/.test(fields.quantity)||Number(fields.quantity.replace(',','.'))<=0){
       setError('Выберите точку и единицу, укажите продукт и положительный вес или количество.');return;
     }
     const key=JSON.stringify(fields);
     if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()};
-    pending.current=true;setBusy(true);setError('');
-    try{await api('writeoffs',{...fields,id:attempt.current.id});saved(branch);}
-    catch(e){setError(e.message);}
-    finally{pending.current=false;setBusy(false);}
+    pending.current=true;setBusy(true);setError('');setProgress(null);
+    try{
+      const started=await api('writeoffs',{...fields,id:attempt.current.id});
+      if(photo&&!started.ready){
+        if(!started.uploaded.includes(photo.metadata.id)){
+          setProgress(0);await upload(photo.metadata.id,photo.file,n=>setProgress(Math.round(n*100/photo.file.size)));
+        }
+        await api('entry/publish',{id:started.id});
+      }
+      saved(branch);
+    }catch(e){setError(e.message);}
+    finally{pending.current=false;setBusy(false);setProgress(null);}
   }
   return <Dialog title="Новое списание" onClose={()=>{if(!pending.current)close();}}>
     <form className="form" onSubmit={submit}><fieldset disabled={busy} className="writeoff-fields">
@@ -33,8 +56,25 @@ function WriteoffForm({locations,close,saved}){
       <div className="writeoff-measure"><Field label="Вес или количество" requiredMark><input required inputMode="decimal" maxLength={20} value={quantity} onChange={e=>setQuantity(e.target.value)} placeholder="0,5"/></Field>
       <Field label="Единица" requiredMark><Select aria-label="Единица" required value={unit} onChange={e=>setUnit(e.target.value)}><option value="">Выберите</option>
         {Object.entries(inventoryUnits).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field></div>
-    </fieldset><FormError message={error}/><button type="submit" className="button primary" disabled={busy}>{busy?'Сохраняем…':'Сохранить списание'}</button></form>
+      <Field label="Причина (необязательно)"><textarea rows={2} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></Field>
+      <div className="writeoff-photo-field">
+        <label className="button secondary file-pick"><Camera size={18}/>{photo?'Заменить фото':'Добавить фото'}<input type="file" accept="image/*" aria-label="Фото списания" onChange={selectPhoto}/></label>
+        {photo?<div className="writeoff-selected"><span>{photo.file.name} · {bytesLabel(photo.file.size)}</span><IconButton icon={X} label="Убрать фото" onClick={()=>setPhoto(null)}/></div>:
+          <small role="status">{preparing?'Подготавливаем фото…':'Необязательно, до '+bytesLabel(photoLimit)}</small>}
+      </div>
+    </fieldset>{progress!==null&&<div className="upload-progress" role="status"><span>Загрузка фото · {progress}%</span><progress max={100} value={progress}/></div>}
+    <FormError message={error}/><button type="submit" className="button primary" disabled={busy||preparing}>{busy?'Сохраняем…':'Сохранить списание'}</button></form>
   </Dialog>;
+}
+
+function WriteoffRow({entry,viewer}){
+  const [showPhoto,setShowPhoto]=useState(false),file=entry.files?.[0];
+  return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b></div>
+    <small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · {entry.author_name}</small>
+    {entry.reason&&<p className="writeoff-reason">{entry.reason}</p>}
+    {file&&<><button className="text-button writeoff-photo-toggle" aria-expanded={showPhoto} onClick={()=>setShowPhoto(!showPhoto)}><Camera size={17}/>{showPhoto?'Скрыть фото':'Посмотреть фото'}</button>
+      {showPhoto&&<Attachment file={file} kind="writeoff" viewer={viewer}/>}</>}
+  </li>;
 }
 
 export default function Writeoffs({viewer}){
@@ -54,12 +94,9 @@ export default function Writeoffs({viewer}){
       {error&&<div role="alert"><FormError message={error}/><button className="text-button" onClick={reload}>Повторить</button></div>}
       {branch&&!current&&!error&&<p role="status">Загружаем списания…</p>}
       {branch&&current?.entries.length===0&&<Empty icon={ClipboardMinus} title="На этой точке пока нет списаний"/>}
-      {branch&&current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><li key={entry.id}>
-        <div><strong>{entry.item}</strong><small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · {entry.author_name}</small></div>
-        <b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b>
-      </li>)}</ul>}
+      {branch&&current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer}/>)}</ul>}
       {branch&&current?.cursor&&<button className="button secondary" onClick={more} disabled={moreBusy}>Показать ещё</button>}
     </section>
-    {form&&<WriteoffForm locations={locations} close={()=>setForm(false)} saved={saved}/>}
+    {form&&<WriteoffForm locations={locations} initialBranch={branch} close={()=>setForm(false)} saved={saved}/>}
   </>;
 }

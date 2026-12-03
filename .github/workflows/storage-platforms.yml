@@ -1,0 +1,101 @@
+name: Проверить вложения на компьютере и Android
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Успешная сборка проверяемой ревизии main
+        required: true
+      platform:
+        description: Какие проверки запустить
+        type: choice
+        options: [all, windows, mac, android]
+        default: all
+permissions:
+  contents: read
+  actions: read
+jobs:
+  platforms:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platform == 'all' && '["windows","mac","android"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.platform == 'windows' && 'windows-2025' || matrix.platform == 'mac' && 'macos-15-intel' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      RUN_ID: ${{ inputs.run_id }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Получить проверенную сборку этой ревизии
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          gh api "$endpoint" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+             .head_sha==$sha and .head_branch=="main" and .head_repository.full_name==$repo and
+             .path==".github/workflows/verify-candidate.yml" and .conclusion=="success"' >/dev/null
+          gh api "$endpoint/artifacts" > artifacts.json
+          id=$(jq -er --arg sha "$GITHUB_SHA" '[.artifacts[]|select(.expired==false and .workflow_run.head_sha==$sha and (.name|startswith("okta-desk-web")))]|max_by(.id).id' artifacts.json)
+          [[ "$id" =~ ^[0-9]+$ ]]
+          digest=$(jq -er --argjson id "$id" '.artifacts[]|select(.id==$id)|.digest' artifacts.json)
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > candidate.zip
+          python - "$digest" <<'PY'
+          import hashlib,json,pathlib,sys,tarfile,zipfile
+          with open('candidate.zip','rb') as f:
+              assert 'sha256:'+hashlib.sha256(f.read()).hexdigest()==sys.argv[1]
+          with zipfile.ZipFile('candidate.zip') as archive:
+              kit,=[name for name in archive.namelist() if name.endswith('.tar.gz')]
+              with archive.open(kit) as source,tarfile.open(fileobj=source,mode='r:gz') as package:
+                  target=pathlib.Path('dist/server/index.js')
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(package.extractfile(target.as_posix()).read())
+                  descriptor=archive.read('desk-version.json')
+                  assert package.extractfile('dist/client/desk-version.json').read()==descriptor
+                  pathlib.Path('platform-build.txt').write_text(json.loads(descriptor)['build'])
+          PY
+      - name: Подготовить браузер
+        run: |
+          python -m venv .checks
+          if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
+          "$py" -m pip --disable-pip-version-check install 'playwright==1.62.0'
+          if [[ "$PLATFORM" == mac ]]; then "$py" -m playwright install webkit; fi
+      - name: Запустить тестовое устройство с Android
+        if: matrix.platform == 'android'
+        run: |
+          set -euo pipefail
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$sdk/sdkmanager" "system-images;android-34;google_apis_playstore;x86_64" emulator platform-tools
+          echo no | "$sdk/avdmanager" create avd --name desk-test --package 'system-images;android-34;google_apis_playstore;x86_64'
+          "$ANDROID_HOME/emulator/emulator" -avd desk-test -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/desk-emulator.log" 2>&1 &
+          adb wait-for-device
+          for i in {1..120}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          adb install android/artifacts/Okta-Desk-1.7.1.apk
+          current=$(jq -r .file android/release.json)
+          adb install -r -g "android/artifacts/$current"
+          adb shell dumpsys package ru.oktabrew.desk > "$RUNNER_TEMP/desk-version"
+          grep -F "versionCode=$(jq .versionCode android/release.json) " "$RUNNER_TEMP/desk-version"
+          adb shell am start -W -n ru.oktabrew.desk/.DeskActivity
+      - name: Загрузить фото и проверить журнал и объём
+        run: |
+          set -euo pipefail
+          if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
+          "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"

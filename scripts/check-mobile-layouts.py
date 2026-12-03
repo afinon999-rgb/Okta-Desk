@@ -81,8 +81,25 @@ def other_sections(page):
             dialog.get_by_label("Вес или количество").fill("1,25")
             dialog.get_by_role("combobox", name="Единица").click()
             page.get_by_role("option", name="кг", exact=True).click()
+            assert not dialog.get_by_label("Причина (необязательно)").get_attribute("required")
+            dialog.get_by_label("Причина (необязательно)").fill("Повреждена упаковка")
+            dialog.get_by_label("Фото списания").set_input_files(str(ROOT / "public/desk-favicon-32.png"))
+            dialog.get_by_role("button", name="Убрать фото").wait_for()
+            measure = dialog.locator(".writeoff-measure")
+            tops = measure.locator("input,button[role=combobox]").evaluate_all("els => els.map(el => el.getBoundingClientRect().top)")
+            assert len(tops) == 2 and max(tops)-min(tops) <= 2, tops
+            photos = []
+            page.on("request", lambda req: photos.append(req.url) if "/api/attachment?" in req.url or "/api/media-preview?" in req.url else None)
             dialog.get_by_role("button", name="Сохранить списание").click()
             main.get_by_text("1,25 кг", exact=True).first.wait_for()
+            row = main.locator(".writeoff-list > li").first
+            row.get_by_text("Повреждена упаковка").wait_for()
+            assert not photos, photos
+            row.get_by_role("button", name="Посмотреть фото").click()
+            img = row.locator("img")
+            img.wait_for()
+            assert img.evaluate("img => img.decode().then(() => img.naturalWidth === 32)")
+            row.get_by_role("button", name="Скрыть фото").click()
         elif path == "achievements":
             main.locator(".achievements").wait_for()
         elif path == "poker":

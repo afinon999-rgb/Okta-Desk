@@ -15,7 +15,7 @@ function inlineRequest(req,mime) {
 export async function staffAttachment(req,env,id,viewer,preview){
   const f=await attachmentRecord(env.DB,id,viewer.active_format);
   if(preview)inlineRequest(req,f.mime);
-  else check(f.kind==='invoices'?canDownloadWorkFiles(viewer):canDo(viewer,'files.download'),'Скачивание оригинала закрыто для вашей роли.',403);
+  else check(f.kind!=='training'?canDownloadWorkFiles(viewer):canDo(viewer,'files.download'),'Скачивание оригинала закрыто для вашей роли.',403);
   const response=await serveUpload(req,env,id,viewer.active_format,f);
   if(preview){
     response.headers.set('Cross-Origin-Resource-Policy','same-origin');

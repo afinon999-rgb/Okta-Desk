@@ -1,0 +1,56 @@
+import {list} from './common.js';
+import {sweepVoiceObjects} from './voice-cleanup.js';
+
+const day=86400000,batchSize=100;
+// Clamp each record's own anniversary at the end of a short month, in Moscow.
+// The first comparison is a cheap lower bound before applying calendar arithmetic.
+function due(column,months){
+  return `${column}<=? AND unixepoch(${column}/1000.0,'unixepoch','+3 hours','+${months} months','floor','-3 hours','subsec')<=?`;
+}
+const journalDue=due('created_at',3),chatDue=due('created_at',8);
+const trackedJournal="((kind='writeoff' AND status='ready') OR (kind='invoices' AND status='withdrawn'))";
+const ids='SELECT value FROM json_each(?)';
+
+export async function expireJournalData(env,now=Date.now()){
+  const db=env.DB;
+  const [journal,messages]=await Promise.all([
+    list(db.prepare(`SELECT id FROM board_entries WHERE ${trackedJournal} AND ${journalDue} ORDER BY created_at,id LIMIT ?`)
+      .bind(now-88*day,now/1000,batchSize)),
+    // The news feed also points at messages. A published bulletin owns its file.
+    list(db.prepare(`SELECT seq FROM messages WHERE lead_broadcast=0 AND ${chatDue} ORDER BY seq LIMIT ?`)
+      .bind(now-239*day,now/1000,batchSize))
+  ]);
+  if(!journal.length&&!messages.length)return false;
+  const statements=[];
+  function queueFiles(subquery,args){
+    statements.push(db.prepare('INSERT OR IGNORE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+subquery+')').bind(...args),
+      db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+subquery+')').bind(...args));
+  }
+  if(journal.length){
+    const args=[JSON.stringify(journal.map(r=>r.id)),now-88*day,now/1000];
+    const records=`SELECT id FROM board_entries WHERE id IN (${ids}) AND ${trackedJournal} AND ${journalDue}`;
+    queueFiles(`SELECT object_key FROM board_uploads WHERE entry_id IN (${records}) AND object_key IS NOT NULL`,args);
+    statements.push(db.prepare('DELETE FROM board_entries WHERE id IN ('+records+')').bind(...args));
+  }
+  if(messages.length){
+    const args=[JSON.stringify(messages.map(r=>r.seq)),now-239*day,now/1000];
+    const records=`SELECT seq FROM messages WHERE seq IN (${ids}) AND lead_broadcast=0 AND ${chatDue}`;
+    queueFiles('SELECT object_key FROM chat_files WHERE message_seq IN ('+records+')',args);
+    // Deleting direct_voice_notes already queues their objects via the database trigger.
+    statements.push(db.prepare('DELETE FROM messages WHERE seq IN ('+records+')').bind(...args));
+  }
+  // The intent and relational records commit together. Failed S3 deletes stay queued.
+  await db.batch(statements);
+  await sweepVoiceObjects(env);
+  return journal.length===batchSize||messages.length===batchSize;
+}
+
+const nextCheck=new WeakMap();
+export async function maintainJournalData(env,now=Date.now()){
+  if(now<(nextCheck.get(env.DB)||0))return;
+  nextCheck.set(env.DB,Infinity);
+  try{
+    const more=await expireJournalData(env,now);
+    nextCheck.set(env.DB,now+(more?60000:6*60*60000));
+  }catch(error){nextCheck.delete(env.DB);throw error;}
+}

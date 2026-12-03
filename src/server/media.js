@@ -10,6 +10,9 @@ export function uuid(value) {
   return value.toLowerCase();
 }
 function canPublish(viewer,kind,area){
+  if(kind==='writeoff'){
+    check(canParticipate(viewer),'Для вашей должности доступен только просмотр.',403);return;
+  }
   const key={training:'training.publish',invoices:'invoices.upload'}[kind];
   check(canDo(viewer,key,kind==='training'?area:undefined),'Публикация в этом разделе закрыта для вашей роли.',403);
 }
@@ -26,7 +29,12 @@ function normalized(b,viewer) {
   const title=str(b.title,120,kind==='training'), body=str(b.body,16000,false);
   check(Array.isArray(b.files)&&b.files.length<=maxFiles,'Можно добавить до восьми файлов.');
   check(!b.files.length||kind==='invoices'||isLeader(viewer),'Сотрудники могут загружать файлы в чатах и накладных.',403);
-  const files=b.files.map((f,position)=>{
+  const files=normalizeAttachments(kind,b.files);
+  check(kind==='training' ? body||files.length : files.length>0, kind==='training'?'Напишите текст урока или добавьте файл.':'Добавьте хотя бы один файл.');
+  return {id,kind,area,branch,day,title,body,files};
+}
+export function normalizeAttachments(kind,input){
+  const files=input.map((f,position)=>{
     check(f && typeof f==='object','Проверьте вложения.');
     validateFileDeclaration(f.name,f.mime);
     check(allowedFile(kind,f.mime),'Этот формат файла не поддерживается.',415);
@@ -34,11 +42,10 @@ function normalized(b,viewer) {
     return {id:uuid(f.id),name:str(f.name,200),mime:f.mime,size:f.size,position};
   });
   check(new Set(files.map(f=>f.id)).size===files.length,'Файл указан дважды.');
-  check(kind==='training' ? body||files.length : files.length>0, kind==='training'?'Напишите текст урока или добавьте файл.':'Добавьте хотя бы один файл.');
-  return {id,kind,area,branch,day,title,body,files};
+  return files;
 }
-async function begin(b,env,v) {
-  const value=normalized(b,v);
+export async function beginEntry(value,env,v) {
+  await clearDiscarded(env).catch(()=>{});
   const {id,kind,area,branch,day,title,body,files}=value;
   check(!files.length||env.BUCKET,'Файловое хранилище временно недоступно.',503);
   const signature=await sha256(JSON.stringify(value)), db=env.DB;
@@ -48,7 +55,7 @@ async function begin(b,env,v) {
     .bind(f.id,id,f.position,f.name,f.mime,f.size,id,v.id,signature,v.active_format));
   const results=await db.batch([insert,...add,db.prepare('SELECT author,signature,status,workspace FROM board_entries WHERE id=?').bind(id),db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id)]);
   const row=results.at(-2).results[0], uploads=results.at(-1).results;
-  check(row?.author===v.id && row.workspace===v.active_format && row.signature===signature && row.status!=='discarded' && uploads.length===files.length,'Эта загрузка изменилась. Откройте новую форму.',409);
+  check(row?.author===v.id && row.workspace===v.active_format && row.signature===signature && ['draft','ready'].includes(row.status) && uploads.length===files.length,'Эта загрузка изменилась. Откройте новую форму.',409);
   for(const f of uploads)if(f.object_key)await inspectObject(env,{...f,kind,workspace:v.active_format});
   return {id,ready:row.status==='ready',uploaded:uploads.filter(f=>f.object_key).map(f=>f.id)};
 }
@@ -64,17 +71,17 @@ async function clearDiscarded(env) {
 }
 export async function collectionChange(action,b,env,v) {
   if(action==='begin'){
-    await clearDiscarded(env).catch(()=>{});
-    return begin(b,env,v);
+    return beginEntry(normalized(b,v),env,v);
   }
   const id=uuid(b.id), db=env.DB;
   const entry=await db.prepare('SELECT author,status,kind,area FROM board_entries WHERE id=? AND workspace=?').bind(id,v.active_format).first();
-  check(entry&&Object.hasOwn(sections,entry.kind),'Запись не найдена.',404);
+  check(entry&&(Object.hasOwn(sections,entry.kind)||entry.kind==='writeoff'&&action==='publish'),'Запись не найдена.',404);
   if(action==='publish'){
+    check(['draft','ready'].includes(entry.status),'Эта запись больше недоступна.',409);
     check(entry.author===v.id,'Нет доступа к этой загрузке.',403);
     canPublish(v,entry.kind,entry.area);
     if(entry.kind==='invoices'&&entry.status==='draft')check(Object.hasOwn(invoicePayments,entry.area),'Для этой загрузки укажите оплату в новой форме.',409);
-    if(entry.kind!=='invoices'&&!isLeader(v))check(!await db.prepare('SELECT 1 FROM board_uploads WHERE entry_id=? LIMIT 1').bind(id).first(),'Публикация вложений доступна руководству.',403);
+    if(entry.kind==='training'&&!isLeader(v))check(!await db.prepare('SELECT 1 FROM board_uploads WHERE entry_id=? LIMIT 1').bind(id).first(),'Публикация вложений доступна руководству.',403);
     const files=await list(db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id));
     for(const f of files){
       check(f.object_key,'Дождитесь загрузки всех файлов.',409);
@@ -87,7 +94,8 @@ export async function collectionChange(action,b,env,v) {
   }
   if(action==='remove'){
     check(entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||entry.kind==='training'&&canDo(v,'training.publish',entry.area),'Удалить запись может автор или руководитель.',403);
-    await db.prepare("UPDATE board_entries SET status='discarded' WHERE id=?").bind(id).run();
+    await db.prepare(`UPDATE board_entries SET status=CASE
+      WHEN kind='invoices' AND status IN ('ready','withdrawn','expired') THEN 'withdrawn' ELSE 'discarded' END WHERE id=?`).bind(id).run();
     await clearDiscarded(env).catch(()=>{});
     return {id};
   }
@@ -96,9 +104,9 @@ export async function collectionChange(action,b,env,v) {
 export async function uploadFile(req,env,v,id) {
   const db=env.DB,bucket=env.BUCKET;check(bucket,'Файловое хранилище недоступно.',503);
   const f=await db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(uuid(id),v.active_format).first();
-  check(f&&Object.hasOwn(sections,f.kind)&&f.author===v.id&&f.status!=='discarded','Файл недоступен.',404);
+  check(f&&(Object.hasOwn(sections,f.kind)||f.kind==='writeoff')&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
   canPublish(v,f.kind,f.area);
-  check(f.kind==='invoices'||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
+  check(f.kind!=='training'||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
   if(f.object_key){await inspectObject(env,{...f,workspace:v.active_format});return {id:f.id};}
   check(f.status==='draft'&&req.body,'Загрузка уже закрыта.',409);
   check(!req.headers.has('Content-Length')||Number(req.headers.get('Content-Length'))===f.size,'Размер файла изменился.',400);
@@ -169,7 +177,7 @@ export async function attachFiles(db,entries) {
   for(const entry of entries)entry.files=uploads.filter(f=>f.entry_id===entry.id);
 }
 export async function attachmentRecord(db,id,workspace) {
-  const file=await db.prepare("SELECT f.*,e.kind,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND e.kind IN ('training','invoices') AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
+  const file=await db.prepare("SELECT f.*,e.kind,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND e.kind IN ('training','invoices','writeoff') AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
   check(file,'Файл не найден.',404);return file;
 }
 export function rangeFor(header,size) {
