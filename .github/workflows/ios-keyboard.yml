@@ -82,6 +82,7 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:4866/open-chat -o /dev/null
+          curl -fsS http://127.0.0.1:4867/diary-control -o /dev/null
           curl -fsS http://127.0.0.1:4865/register/ -o /dev/null
           # A running simulator can still be launching WebKit. Wait for the actual form
           # to report its first paint before starting the keyboard and navigation scenarios.

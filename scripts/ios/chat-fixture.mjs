@@ -1,5 +1,6 @@
 // Serve the built Safari test client with two synthetic employees and one real private thread.
 import http from 'node:http';
+import {randomUUID} from 'node:crypto';
 import {mkdtempSync,rmSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -37,32 +38,37 @@ const room=await seed(peer,'direct',{person_id:reader});
 const message=await seed(peer,'message',{topic_id:room.id,body:'Проверка возврата из уведомления',token:crypto.randomUUID()});
 const notification='/#topics/'+encodeURIComponent(room.id)+'?view=direct&message='+message.seq;
 
-const server=http.createServer(async(req,res)=>{
-  try{
-    const url=new URL(req.url,origin);
-    if(req.headers.host!==new URL(origin).host||url.origin!==origin){res.writeHead(400).end();return;}
-    const destinations={'/open-chat':notification,'/chat-list-control':'/?qa=normal-chat#topics?view=direct','/diary-control':'/?qa=diary#tasks'};
-    if(Object.hasOwn(destinations,url.pathname)){
-      const diary=url.pathname==='/diary-control';
-      res.writeHead(302,{Location:destinations[url.pathname],'Cache-Control':'no-store',
-        'Set-Cookie':'qa_diary='+(diary?'1':'0')+'; Path=/; HttpOnly; SameSite=Lax'}).end();return;
+// Keep Safari's simultaneously open tabs on independent sessions and origins.
+function serveMember(port,member,destinations){
+  const origin='http://127.0.0.1:'+port;
+  const server=http.createServer(async(req,res)=>{
+    try{
+      const url=new URL(req.url,origin);
+      if(req.headers.host!==new URL(origin).host||url.origin!==origin){res.writeHead(400).end();return;}
+      if(Object.hasOwn(destinations,url.pathname)){
+        const target=new URL(destinations[url.pathname],origin);
+        target.searchParams.set('fixture',randomUUID());
+        res.writeHead(302,{Location:target.pathname+target.search+target.hash,'Cache-Control':'no-store'}).end();return;
+      }
+      let result;
+      if(url.pathname.startsWith('/api/')){
+        const headers=identity(member);
+        for(const key of ['content-type','origin','x-okta-account','range','if-none-match'])if(req.headers[key])headers.set(key,req.headers[key]);
+        const input=['GET','HEAD'].includes(req.method)?{}:{body:Readable.toWeb(req),duplex:'half'};
+        result=await handleApi(new Request(url,{headers,method:req.method,...input}),env);
+      }else{
+        if(!['GET','HEAD'].includes(req.method)){res.writeHead(405).end();return;}
+        result=await fetch(assets+url.pathname+url.search,{method:req.method,redirect:'manual'});
+      }
+      res.writeHead(result.status,{'Content-Type':result.headers.get('content-type')||'application/octet-stream','Cache-Control':'no-store'});
+      if(result.body)await pipeline(Readable.fromWeb(result.body),res);else res.end();
+    }catch(error){
+      if(!res.headersSent)res.writeHead(500);
+      if(!res.destroyed)res.end();
+      if(error.code!=='ERR_STREAM_PREMATURE_CLOSE')console.error(error);
     }
-    let result;
-    if(url.pathname.startsWith('/api/')){
-      const headers=identity((req.headers.cookie||'').split(/;\s*/).includes('qa_diary=1')?diaryLead:reader);
-      for(const key of ['content-type','origin','x-okta-account','range','if-none-match'])if(req.headers[key])headers.set(key,req.headers[key]);
-      const input=['GET','HEAD'].includes(req.method)?{}:{body:Readable.toWeb(req),duplex:'half'};
-      result=await handleApi(new Request(url,{headers,method:req.method,...input}),env);
-    }else{
-      if(!['GET','HEAD'].includes(req.method)){res.writeHead(405).end();return;}
-      result=await fetch(assets+url.pathname+url.search,{method:req.method,redirect:'manual'});
-    }
-    res.writeHead(result.status,{'Content-Type':result.headers.get('content-type')||'application/octet-stream','Cache-Control':'no-store'});
-    if(result.body)await pipeline(Readable.fromWeb(result.body),res);else res.end();
-  }catch(error){
-    if(!res.headersSent)res.writeHead(500);
-    if(!res.destroyed)res.end();
-    if(error.code!=='ERR_STREAM_PREMATURE_CLOSE')console.error(error);
-  }
-});
-server.listen(4866,'127.0.0.1',()=>console.log('Safari chat fixture ready '+notification));
+  });
+  server.listen(port,'127.0.0.1');
+}
+serveMember(4866,reader,{'/open-chat':notification,'/chat-list-control':'/?qa=normal-chat#topics?view=direct'});
+serveMember(4867,diaryLead,{'/diary-control':'/?qa=diary#tasks'});
