@@ -183,6 +183,7 @@
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Вернуть свайпы по содержимому и открыть смены за две недели в обе стороны</code> [e1ede2f4](https://github.com/afinon999-rgb/Okta-Desk/commit/e1ede2f4e26a4d302e3c229e7090cffaf000c20d)
 - 03.12.2026 · <code>Подтвердить web-v65 на REG.RU и результаты мобильной проверки</code> [ff142dc3](https://github.com/afinon999-rgb/Okta-Desk/commit/ff142dc3cd5ee6416252d91f0ad9dd79557eabad)
 - 03.12.2026 · <code>Вернуть список чатов при редких событиях свайпа в Safari</code> [4705cc7b](https://github.com/afinon999-rgb/Okta-Desk/commit/4705cc7b84ca5de790dcb1a8637e71cdb230766c)
 - 03.12.2026 · <code>Изолировать пользователей дневника и чата в проверке Safari</code> [25fa1457](https://github.com/afinon999-rgb/Okta-Desk/commit/25fa145700b6ed0f3e054792edeaac30cd4ee5e1)
@@ -190,7 +191,6 @@
 - 03.12.2026 · <code>Открыть личные и общие расходы всем сотрудникам и вернуть значки дневника</code> [087868ce](https://github.com/afinon999-rgb/Okta-Desk/commit/087868ce0c99a555396bc9315820b60c23bfe747)
 - 03.12.2026 · <code>Подтвердить публикацию web-v61 на REG.RU</code> [56d1e0e2](https://github.com/afinon999-rgb/Okta-Desk/commit/56d1e0e2aacc41c07d6dd5d6974e8586f6f3249e)
 - 03.12.2026 · <code>Обрабатывать завершённый свайп Safari при редких событиях касания</code> [81d5507a](https://github.com/afinon999-rgb/Okta-Desk/commit/81d5507abb56042c0ec0a4dbb2815574481a8239)
-- 03.12.2026 · <code>Находить переключатель чата по его имени в системном Safari</code> [636a97f3](https://github.com/afinon999-rgb/Okta-Desk/commit/636a97f33f0f06151927097acbed6d129cace7d3)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

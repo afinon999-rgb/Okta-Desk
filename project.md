@@ -303,6 +303,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;39 from afinon999-rgb/fix/section-swipes-roster-period</code> [eb7c6f74](https://github.com/afinon999-rgb/Okta-Desk/commit/eb7c6f74e615756d1c59bdd46b84f56adba041b4)
+- 03.12.2026 · <code>Вернуть свайпы по содержимому и открыть смены за две недели в обе стороны</code> [e1ede2f4](https://github.com/afinon999-rgb/Okta-Desk/commit/e1ede2f4e26a4d302e3c229e7090cffaf000c20d)
 - 03.12.2026 · <code>Merge pull request &#35;37 from afinon999-rgb/docs/confirm-web-v65</code> [36606a1f](https://github.com/afinon999-rgb/Okta-Desk/commit/36606a1f06e78a6f02081954ef25e6789f2e016e)
 - 03.12.2026 · <code>Подтвердить web-v65 на REG.RU и результаты мобильной проверки</code> [ff142dc3](https://github.com/afinon999-rgb/Okta-Desk/commit/ff142dc3cd5ee6416252d91f0ad9dd79557eabad)
 - 03.12.2026 · <code>Merge pull request &#35;36 from afinon999-rgb/fix/safari-chat-edge-return</code> [26968cb6](https://github.com/afinon999-rgb/Okta-Desk/commit/26968cb6cb10c8ba2d8aed2e7f35becb3049624b)
@@ -321,8 +323,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;28 from afinon999-rgb/fix/ios-tab-gesture-check</code> [310b6cdd](https://github.com/afinon999-rgb/Okta-Desk/commit/310b6cdd39bda28c4c83b9827e68d98781981073)
 - 03.12.2026 · <code>Находить переключатель чата по его имени в системном Safari</code> [636a97f3](https://github.com/afinon999-rgb/Okta-Desk/commit/636a97f33f0f06151927097acbed6d129cace7d3)
 - 03.12.2026 · <code>Merge pull request &#35;27 from afinon999-rgb/feat/section-swipes-expenses-replies</code> [4b17d6af](https://github.com/afinon999-rgb/Okta-Desk/commit/4b17d6af0939fc470bc46697f835388e92e1309a)
-- 03.12.2026 · <code>Переключать вкладки свайпом и показывать сотруднику ответы владельца</code> [09202494](https://github.com/afinon999-rgb/Okta-Desk/commit/09202494da1ff0c0ae670def37ccf66437c78c69)
-- 03.12.2026 · <code>Merge pull request &#35;26 from afinon999-rgb/docs/production-web59</code> [f17c4be7](https://github.com/afinon999-rgb/Okta-Desk/commit/f17c4be77f091b1c17c88fc74fd1af683b4e00ad)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
