@@ -245,6 +245,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;23 from afinon999-rgb/fix/kitchen-roster-review</code> [fe877125](https://github.com/afinon999-rgb/Okta-Desk/commit/fe877125228372e233ecddba617a1a50654f583c)
+- 03.12.2026 · <code>Исправить кухонный график, собрать дневник и добавить учёт списаний</code> [f46841bc](https://github.com/afinon999-rgb/Okta-Desk/commit/f46841bc5fb41790d16831e37d72f23cf451f35f)
 - 03.12.2026 · <code>Merge pull request &#35;22 from afinon999-rgb/docs/production-web57</code> [f1b23496](https://github.com/afinon999-rgb/Okta-Desk/commit/f1b23496d4bd27669ad164a7480a3ed31416c28d)
 - 03.12.2026 · <code>Зафиксировать рабочий web-v57 и проверку чата, техкарт и формы</code> [d0fd7b8f](https://github.com/afinon999-rgb/Okta-Desk/commit/d0fd7b8f0b49af766303f6ddd4a877880143ebea)
 - 03.12.2026 · <code>Merge pull request &#35;21 from afinon999-rgb/fix/ipad-registration-dismiss</code> [3b742bce](https://github.com/afinon999-rgb/Okta-Desk/commit/3b742bcec9d49e61c0452cdc97b5be8bcb8deff0)
@@ -263,8 +265,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;14 from afinon999-rgb/perf/manual-google-reads</code> [4ca3272b](https://github.com/afinon999-rgb/Okta-Desk/commit/4ca3272b8e233c91b80b67f6cdf9b673a6bd36db)
 - 03.12.2026 · <code>Сократить чтения S3 при просмотре сохранённых техкарт</code> [b97385d5](https://github.com/afinon999-rgb/Okta-Desk/commit/b97385d594986a0b020911b5483b13cd018f8564)
 - 03.12.2026 · <code>Merge pull request &#35;13 from afinon999-rgb/docs/verified-kitchen55</code> [5b6f8ae0](https://github.com/afinon999-rgb/Okta-Desk/commit/5b6f8ae03eac8dc2da043fcf43afaa83ed4424ff)
-- 03.12.2026 · <code>Зафиксировать рабочий web-v55 и сохранение ответов бота</code> [ea54704d](https://github.com/afinon999-rgb/Okta-Desk/commit/ea54704dbcd0953e865553a4823724ee0566548a)
-- 02.12.2026 · <code>Зафиксировать проверку web-v54 и ответы сотрудникам (&#35;12)</code> [fbdcc3f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fbdcc3f86756ef49562f93d9d710da0a6d2e9ffc)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
