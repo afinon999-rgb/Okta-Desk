@@ -263,6 +263,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;29 from afinon999-rgb/fix/webkit-tab-gesture</code> [6a5f06c7](https://github.com/afinon999-rgb/Okta-Desk/commit/6a5f06c774376918a361ad0412951b704b817e67)
+- 03.12.2026 · <code>Обрабатывать завершённый свайп Safari при редких событиях касания</code> [81d5507a](https://github.com/afinon999-rgb/Okta-Desk/commit/81d5507abb56042c0ec0a4dbb2815574481a8239)
 - 03.12.2026 · <code>Merge pull request &#35;28 from afinon999-rgb/fix/ios-tab-gesture-check</code> [310b6cdd](https://github.com/afinon999-rgb/Okta-Desk/commit/310b6cdd39bda28c4c83b9827e68d98781981073)
 - 03.12.2026 · <code>Находить переключатель чата по его имени в системном Safari</code> [636a97f3](https://github.com/afinon999-rgb/Okta-Desk/commit/636a97f33f0f06151927097acbed6d129cace7d3)
 - 03.12.2026 · <code>Merge pull request &#35;27 from afinon999-rgb/feat/section-swipes-expenses-replies</code> [4b17d6af](https://github.com/afinon999-rgb/Okta-Desk/commit/4b17d6af0939fc470bc46697f835388e92e1309a)
@@ -281,8 +283,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Закрывать клавиатуру iPad касанием фона формы и сохранять введённый текст</code> [deb5bece](https://github.com/afinon999-rgb/Okta-Desk/commit/deb5bece671c285a218d3f9926faa560b89f6181)
 - 03.12.2026 · <code>Зафиксировать проверку обновления и режима простоя (&#35;19)</code> [fad31f01](https://github.com/afinon999-rgb/Okta-Desk/commit/fad31f013845676bcaa6af375b226bcc6902207b)
 - 03.12.2026 · <code>Проверить итоговый код каталога, голосовых сообщений и квитанций</code> [9b160bc3](https://github.com/afinon999-rgb/Okta-Desk/commit/9b160bc3ec01cd82873ea103690053bc25a10d61)
-- 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [998bf530](https://github.com/afinon999-rgb/Okta-Desk/commit/998bf530081778927e1e6cca5270a10451ece7ea)
-- 03.12.2026 · <code>Merge pull request &#35;20 from afinon999-rgb/fix/keep-active-recording</code> [30f977fb](https://github.com/afinon999-rgb/Okta-Desk/commit/30f977fb57ca2a2c10c15eeb64668c98ba4b8033)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
