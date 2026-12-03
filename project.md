@@ -271,6 +271,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;30 from afinon999-rgb/docs/confirm-web-v61</code> [972e04dd](https://github.com/afinon999-rgb/Okta-Desk/commit/972e04dd820af0098e204638f204019b6fb72182)
+- 03.12.2026 · <code>Уточнить путь к расходам в дневнике</code> [9fc449b7](https://github.com/afinon999-rgb/Okta-Desk/commit/9fc449b743ec5d484679eae2c61bca352fc33233)
+- 03.12.2026 · <code>Подтвердить публикацию web-v61 на REG.RU</code> [56d1e0e2](https://github.com/afinon999-rgb/Okta-Desk/commit/56d1e0e2aacc41c07d6dd5d6974e8586f6f3249e)
 - 03.12.2026 · <code>Merge pull request &#35;29 from afinon999-rgb/fix/webkit-tab-gesture</code> [6a5f06c7](https://github.com/afinon999-rgb/Okta-Desk/commit/6a5f06c774376918a361ad0412951b704b817e67)
 - 03.12.2026 · <code>Обрабатывать завершённый свайп Safari при редких событиях касания</code> [81d5507a](https://github.com/afinon999-rgb/Okta-Desk/commit/81d5507abb56042c0ec0a4dbb2815574481a8239)
 - 03.12.2026 · <code>Merge pull request &#35;28 from afinon999-rgb/fix/ios-tab-gesture-check</code> [310b6cdd](https://github.com/afinon999-rgb/Okta-Desk/commit/310b6cdd39bda28c4c83b9827e68d98781981073)
@@ -288,9 +291,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;22 from afinon999-rgb/docs/production-web57</code> [f1b23496](https://github.com/afinon999-rgb/Okta-Desk/commit/f1b23496d4bd27669ad164a7480a3ed31416c28d)
 - 03.12.2026 · <code>Зафиксировать рабочий web-v57 и проверку чата, техкарт и формы</code> [d0fd7b8f](https://github.com/afinon999-rgb/Okta-Desk/commit/d0fd7b8f0b49af766303f6ddd4a877880143ebea)
 - 03.12.2026 · <code>Merge pull request &#35;21 from afinon999-rgb/fix/ipad-registration-dismiss</code> [3b742bce](https://github.com/afinon999-rgb/Okta-Desk/commit/3b742bcec9d49e61c0452cdc97b5be8bcb8deff0)
-- 03.12.2026 · <code>Закрывать клавиатуру iPad касанием фона формы и сохранять введённый текст</code> [deb5bece](https://github.com/afinon999-rgb/Okta-Desk/commit/deb5bece671c285a218d3f9926faa560b89f6181)
-- 03.12.2026 · <code>Зафиксировать проверку обновления и режима простоя (&#35;19)</code> [fad31f01](https://github.com/afinon999-rgb/Okta-Desk/commit/fad31f013845676bcaa6af375b226bcc6902207b)
-- 03.12.2026 · <code>Проверить итоговый код каталога, голосовых сообщений и квитанций</code> [9b160bc3](https://github.com/afinon999-rgb/Okta-Desk/commit/9b160bc3ec01cd82873ea103690053bc25a10d61)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
