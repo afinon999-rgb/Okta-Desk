@@ -32,7 +32,7 @@ final class OpenRegistration: UIResponder, UIApplicationDelegate {
         let address: String
         if args.contains("--chat-notification") { address = "http://127.0.0.1:4866/open-chat" }
         else if args.contains("--chat-navigation-control") { address = "http://127.0.0.1:4866/chat-list-control" }
-        else if args.contains("--diary") { address = "http://127.0.0.1:4866/diary-control" }
+        else if args.contains("--diary") { address = "http://127.0.0.1:4867/diary-control" }
         else { address = "http://127.0.0.1:4865/register/" }
         UIApplication.shared.open(URL(string: address)!)
     }
