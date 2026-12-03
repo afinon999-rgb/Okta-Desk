@@ -178,15 +178,23 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
     WHERE r.id=2 AND issue.value->>'$.area'=? AND issue.value->>'$.day' BETWEEN ? AND ?
     AND (? IN ('kitchen','bar') OR issue.value->>'$.sheet'=?)
     ORDER BY issue.value->>'$.day',issue.value->>'$.cell'`).bind(area,from,to,params.sheet,params.sheet==='essentuki'?'Бар Ессы':'Бар'):null;
-  const [snapshot,entries,issues]=await db.batch([readMetadata(db),
-    db.prepare(`SELECT days.key AS day, station.value AS branch,json_extract(entry.value,'$.area') AS area,
-      json_extract(entry.value,'$.code') AS code,json_extract(entry.value,'$.name') AS name,json_extract(entry.value,'$.line') AS line
-      FROM schedule_publication p JOIN json_each(?) station JOIN json_each(p.rosters,'$.'||station.value) days JOIN json_each(days.value) entry
-      WHERE p.id=1 AND days.key BETWEEN ? AND ? AND days.key>=? AND days.key<?
-      AND (? IS NULL OR json_extract(entry.value,'$.area')=?) ORDER BY days.key,branch,area,name`)
-      .bind(JSON.stringify(scope?scope.branches:[branch]),from,to,window.from,window.toExclusive,area??null,area??null),...(reviewQuery?[reviewQuery]:[])
+  const [snapshot,days,issues]=await db.batch([readMetadata(db),
+    db.prepare(`SELECT days.key AS day,station.key AS branch,days.value AS shifts
+      FROM schedule_publication p JOIN json_each(p.rosters) station JOIN json_each(station.value) days
+      WHERE p.id=1 AND station.key IN (SELECT value FROM json_each(?))
+      AND days.key BETWEEN ? AND ? AND days.key>=? AND days.key<? ORDER BY days.key,station.key`)
+      .bind(JSON.stringify(scope?scope.branches:[branch]),from,to,window.from,window.toExclusive),...(reviewQuery?[reviewQuery]:[])
   ]);
-  return {publication:visiblePublication(snapshot.results[0],now),rows:entries.results.map(({line,...row})=>line?{...row,line}:row),...(week&&{week,review:issues.results.map(r=>JSON.parse(r.detail))})};
+  // The publisher stores each day's shifts in department/name order.
+  const rows=[];
+  for(const {day,branch,shifts} of days.results){
+    for(const entry of JSON.parse(shifts)){
+      if(area&&entry.area!==area)continue;
+      const {code,name,line}=entry;
+      rows.push({day,branch,area:entry.area,code,name,...line&&{line}});
+    }
+  }
+  return {publication:visiblePublication(snapshot.results[0],now),rows,...(week&&{week,review:issues.results.map(r=>JSON.parse(r.detail))})};
 }
 async function readImportBody(req){
   check(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()==='application/json','Требуется JSON.',415);

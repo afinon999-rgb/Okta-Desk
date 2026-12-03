@@ -8,12 +8,12 @@ export function sessionHeaders(){
   return {...workspace&&{'X-Okta-Format':workspace},...account&&{'X-Okta-Account':account}};
 }
 
-async function requestJson(path,data,previous){
+async function requestJson(path,data,previous,signal){
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const headers=path.split('?')[0]==='state'?{}:sessionHeaders();
   if(previous?.etag)headers['If-None-Match']=previous.etag;
   if(data&&!multipart)headers['Content-Type']='application/json';
-  const options={cache:'no-store',credentials:'same-origin',headers};
+  const options={cache:'no-store',credentials:'same-origin',headers,...signal&&{signal}};
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
   let response;
   try{response=await fetch('/api/'+path,options);}
@@ -27,6 +27,6 @@ async function requestJson(path,data,previous){
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
 }
 
-export const api=(path,data)=>requestJson(path,data);
+export const api=(path,data,signal)=>requestJson(path,data,undefined,signal);
 // The caller retains its own page only for the lifetime of the open conversation.
 export const revalidatePage=(path,previous)=>requestJson(path,undefined,previous||null);

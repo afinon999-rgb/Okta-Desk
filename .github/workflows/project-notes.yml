@@ -21,7 +21,7 @@ jobs:
           gh api --paginate "repos/$GH_REPO/pulls/$PR_NUMBER/files?per_page=100" --jq '.[] | [.status, .filename, (.previous_filename // "")] | @tsv' > "$changes"
           paths=$(mktemp)
           awk -F '\t' '{ print $2; if ($3 != "") print $3 }' "$changes" > "$paths"
-          if grep -Eq '^(src/|db/|drizzle/|android/|ios/|public/|design/|\.openai/|scripts/|deploy/|package(-lock)?\.json$|drizzle\.config\.js$|\.codex/|\.github/workflows/|\.github/copilot-instructions\.md$)' "$paths"; then
+          if grep -Evq '^(agents\.md|project\.md)$' "$paths"; then
             for doc in agents.md project.md; do
               awk -F '\t' -v doc="$doc" '$1 != "removed" && $2 == doc {found=1} END {exit !found}' "$changes" || {
                 echo "Обновите $doc и укажите результаты или условия продолжения работы."

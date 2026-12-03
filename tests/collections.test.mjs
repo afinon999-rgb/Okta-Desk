@@ -162,6 +162,9 @@ test('only the owner manages and claims grants including legacy requests; scoped
   await api('owner','grants/approve',{id:grant.id,scopes:['chat.read','chat.write']});
   assert.equal((await post('staff','grants/claim',{id:grant.id,digest})).status,403);
   await api('owner','grants/claim',{id:grant.id,digest});await api('owner','grants/claim',{id:grant.id,digest});
+  const discovery=await request(null,'/api/assistant/run',{headers:{'X-Okta-Token':token}});
+  assert.equal(discovery.status,200);
+  assert.match((await discovery.json()).instructions,/agents\.md.*project\.md/);
   const listed=await api('owner','grants');assert(!JSON.stringify(listed).includes(digest));assert(!JSON.stringify(listed).includes(token));
   assert.equal((await DB.prepare('SELECT digest FROM assistant_grants WHERE id=?').bind(grant.id).first()).digest,digest);
   assert.equal((await call('shift_summary')).status,403);
@@ -189,6 +192,7 @@ test('only the owner manages and claims grants including legacy requests; scoped
 });
 test('MCP publishes tool discovery and honors distinct per-account approvals and expiry',async t=>{
   const {DB,api,post,mcp,begin,file,upload}=await fixture(t);
+  assert.match((await mcp(null,'initialize')).result.instructions,/agents\.md.*project\.md/);
   assert((await mcp(null,'server/discover')).result.supportedVersions.length);
   assert((await mcp(null,'tools/list')).result.tools.some(x=>x.name==='read_image'));
   const call=(user,name,args)=>mcp(user,'tools/call',{name,arguments:args});
