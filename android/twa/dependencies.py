@@ -5,6 +5,9 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
+from email.utils import parsedate_to_datetime
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 from zipfile import ZipFile
@@ -13,6 +16,27 @@ from xml.sax.saxutils import escape
 DIRECTORY = Path(__file__).resolve().parent
 TRUSTED_HOSTS = {'dl.google.com', 'repo.maven.apache.org'}
 MAX_ARTIFACT = 10 * 1024 * 1024
+
+
+def download(url, name):
+    for attempt in range(3):
+        try:
+            with urlopen(url, timeout=40) as response:
+                if urlsplit(response.url).scheme != 'https' or urlsplit(response.url).hostname not in TRUSTED_HOSTS:
+                    raise ValueError('Unexpected redirect downloading '+name)
+                return response.read(MAX_ARTIFACT + 1)
+        except HTTPError as error:
+            if error.code != 429 or attempt == 2:
+                raise
+            delay = 15 * (attempt + 1)
+            retry_after = error.headers.get('Retry-After')
+            if retry_after:
+                delay = int(retry_after) if retry_after.isdecimal() else parsedate_to_datetime(retry_after).timestamp() - time.time()
+            if delay > 180:
+                raise
+            error.close()
+            print(f'{name}: HTTP 429; waiting {max(1, delay):.0f}s', file=sys.stderr)
+            time.sleep(max(1, delay))
 
 
 def artifact(url, expected, cache):
@@ -25,10 +49,7 @@ def artifact(url, expected, cache):
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
             raise ValueError('Cached Maven input failed integrity check: '+name)
         return path
-    with urlopen(url, timeout=40) as response:
-        if urlsplit(response.url).scheme != 'https' or urlsplit(response.url).hostname not in TRUSTED_HOSTS:
-            raise ValueError('Unexpected redirect downloading '+name)
-        data = response.read(MAX_ARTIFACT + 1)
+    data = download(url, name)
     if len(data) > MAX_ARTIFACT or hashlib.sha256(data).hexdigest() != expected:
         raise ValueError('Maven input failed integrity check: '+name)
     # Concurrent release/rebuild jobs can populate the same cache safely.

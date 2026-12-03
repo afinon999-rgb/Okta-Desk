@@ -107,7 +107,7 @@ final class KeyboardTests: XCTestCase {
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 25), .completed, safari.debugDescription)
             if towardRight {
-                let heading = form.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Чат")).firstMatch
+                let heading = form.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Чат")).firstMatch
                 XCTAssertTrue(heading.waitForExistence(timeout: 12), safari.debugDescription)
                 let x = max(bounds.minX + 40, heading.frame.minX + 16)
                 let y = heading.frame.midY
