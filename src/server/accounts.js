@@ -59,7 +59,7 @@ function reassign(db,id,former,now){
     db.prepare('DELETE FROM schedule_assignments WHERE member_id=? AND '+upcoming).bind(id,day,day,time),
     move('schedule_assignments','member_id'),
     db.prepare(`UPDATE board_entries SET status='discarded',title='',body='',signature=''
-      WHERE author=? AND status<>'ready'`).bind(id),
+      WHERE author=? AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
     db.prepare(`UPDATE board_uploads SET name='Файл' WHERE entry_id IN(SELECT id FROM board_entries WHERE author=? AND status='discarded')`).bind(id),
     move('board_entries','author'),
     db.prepare('DELETE FROM assistant_grants WHERE requested_by=? OR approved_by=?').bind(id,id),

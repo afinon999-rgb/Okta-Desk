@@ -4,7 +4,7 @@ import {isNewsDesk} from '../broadcast.js';
 import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-options.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Search, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet } from 'lucide-react';
+import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Search, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive } from 'lucide-react';
 import { cafeDay,titleDay,onDay,recipeSections } from '../shared.js';
 import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,MenuChoice } from './ui.jsx';
 // Keep the shared stylesheet order while loading staff views on demand.
@@ -68,6 +68,7 @@ const RecipeCatalog=deferredPage(()=>import('./recipe-catalog.jsx'),recipeStyle)
 const StaffSchedule=deferredPage(()=>import('./schedule.jsx'),scheduleStyle);
 const Achievements=deferredPage(()=>import('./achievements.jsx'),awardsStyle);
 const EmailLoginSettings=deferredPage(()=>import('./mail-delivery.jsx'),null,'EmailLoginSettings');
+const StorageUsage=deferredPage(()=>import('./storage-usage.jsx'));
 const FestTeamSettings=deferredPage(()=>import('./role-settings.jsx'),null,'FestTeamSettings');
 const TeamSettings=deferredPage(()=>import('./role-settings.jsx'),null,'TeamSettings');
 const CollectionsPage=deferredPage(()=>import('./collections.jsx'),null,'CollectionsPage');
@@ -298,7 +299,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const canTopic=canDo(viewer,'topics.create');
  const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canDo(viewer,'materials.manage',dialog?.item?.area));
  const dialogName=mayOpenForm?(dialog?.type||(requestedRoute.name==='letters'?'letters':'')||((route.name==='tasks'&&route.id&&task)?'taskDetail':'')):'';
- const dialogTitles={emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',search:'Поиск по кофейне',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления',chatSettings:'Уведомления чата'};
+ const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',search:'Поиск по кофейне',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления',chatSettings:'Уведомления чата'};
  const openTopic=route.name==='topics' && [...(data?.topics||[]),...(data?.rooms||[])].some(topic=>topic.id===route.id);
  const threadVisible=openTopic&&data?.day===day&&data?.region===region;
  const activitySeen=useRef(null),missingTarget=useRef('');
@@ -371,13 +372,15 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const reportCount=viewer.is_owner?(activity.feed.open_reports||0):0;
  const noteCount=isLeader(viewer)?(activity.feed.due_notes||0):0;
  const replyCount=viewer.is_owner?0:personalLetters.unread;
- const notificationCount=activity.feed.total+securityCount+reportCount+noteCount+replyCount;
- const deskNotices=<>{replyCount>0&&<MenuChoice icon={MailPlus} title={'Ответы владельца · '+replyCount} onClick={openMail}/>}
+ const storageWarning=viewer.is_owner&&activity.feed.storage_warning;
+ const storageChoice=viewer.is_owner&&<MenuChoice icon={HardDrive} title="Хранилище приложения" onClick={()=>show('storage')}/>;
+ const notificationCount=activity.feed.total+securityCount+reportCount+noteCount+replyCount+Number(Boolean(storageWarning));
+ const deskNotices=<>{storageWarning&&<MenuChoice icon={HardDrive} title="Вложения заняли 80% запланированного места" onClick={()=>show('storage')}/>}{replyCount>0&&<MenuChoice icon={MailPlus} title={'Ответы владельца · '+replyCount} onClick={openMail}/>}
    {reportCount>0&&<MenuChoice icon={CircleHelp} title={'Новые обращения · '+reportCount} onClick={()=>selectPage('support')}/>}
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
  const deskPage=route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
- const bellButton=<IconButton className="bell-button" icon={securityCount?BellRing:Bell} label={'Уведомления'+(activity.feed.total?' · новых сообщений '+activity.feed.total:'')+(securityCount?' · предупреждений безопасности '+securityCount:'')+(reportCount?' · новых обращений '+reportCount:'')+(noteCount?' · личных напоминаний '+noteCount:'')+(replyCount?' · ответов владельца '+replyCount:'')}
+ const bellButton=<IconButton className="bell-button" icon={securityCount?BellRing:Bell} label={'Уведомления'+(activity.feed.total?' · новых сообщений '+activity.feed.total:'')+(securityCount?' · предупреждений безопасности '+securityCount:'')+(reportCount?' · новых обращений '+reportCount:'')+(noteCount?' · личных напоминаний '+noteCount:'')+(replyCount?' · ответов владельца '+replyCount:'')+(storageWarning?' · заканчивается место для файлов':'')}
    onClick={()=>{activity.hide();show('bell');}}>
    {notificationCount>0&&<span className="activity-count" aria-hidden="true">{notificationCount>99?'99+':notificationCount}</span>}</IconButton>;
  const securityInbox=viewer.is_owner&&<PageContent><SecurityAlerts key={viewer.id+'/'+viewer.active_format} unread={securityCount} refresh={activity.refresh}/></PageContent>;
@@ -391,7 +394,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {isLeader(viewer)&&dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionPushSetting push={push} sound={sound}/></Dialog>}
      {dialogName==='directory'&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<Dialog title="Сотрудники" onClose={close}><FestDirectory viewer={viewer}/></Dialog>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<Dialog title={dialogTitles.emailLogin} onClose={close}><PageContent><EmailLoginSettings viewer={viewer}/></PageContent></Dialog>}
-     {dialogName==='format'&&Boolean(viewer.is_owner||viewer.dual_access)&&<Dialog title="Настройки" onClose={close}><div className="detail-stack">{viewer.is_owner&&<MenuChoice icon={Users} title="Сотрудники и роли" onClick={()=>selectPage('team')}/>}{viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" onClick={()=>selectPage('assistants')}/>}<FormatChoice viewer={viewer} onSaved={formatChanged}/></div></Dialog>}</>;
+     {dialogName==='storage'&&viewer.is_owner&&<Dialog title="Хранилище приложения" onClose={close}><PageContent><StorageUsage/></PageContent></Dialog>}
+     {dialogName==='format'&&Boolean(viewer.is_owner||viewer.dual_access)&&<Dialog title="Настройки" onClose={close}><div className="detail-stack">{viewer.is_owner&&<MenuChoice icon={Users} title="Сотрудники и роли" onClick={()=>selectPage('team')}/>}{viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" onClick={()=>selectPage('assistants')}/>}{storageChoice}<FormatChoice viewer={viewer} onSaved={formatChanged}/></div></Dialog>}</>;
  }
  return <div className={'app-shell'+(overview?' home-screen':'')+(route.name==='topics'?' chat-screen':'')+(threadVisible?' thread-open':'')}>
    <a className="skip-link" href="#main-workspace" onClick={event=>{event.preventDefault();document.getElementById('main-workspace')?.focus();}}>К содержанию</a>
@@ -432,6 +436,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            <MenuChoice icon={BellRing} title="Уведомления и напоминания" sub="Сообщения, @упоминания и задачи" onClick={()=>show('alarm')}/>
            <InstallOptions android={androidPackage}/>
            <AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh} showEnrollment={false}/>
+           {storageChoice}
            {viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" sub="Подключения и права доступа" onClick={()=>goto('assistants')}/>}
          </section>}
          {route.name==='training'&&<CollectionsPage key={route.name} route={route} viewer={viewer} today={today} notify={notify} materialTabs={<MaterialTabs viewer={viewer} training/>}/>}
@@ -467,6 +472,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='editProfile'&&<ProfileForm viewer={viewer} onSaved={r=>saved('profile',r)}/>}
      {dialogName==='search'&&<SearchAll data={data} close={()=>setDialog(null)}/>}
      {dialogName==='taskDetail'&&task&&<TaskDetail t={task} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
+     {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}
      {dialogName==='chatSettings'&&<MentionPushSetting push={push} sound={sound}/>}
      {dialogName==='alarm'&&<><MentionPushSetting push={push} sound={sound}/><AlarmSettings alarm={alarm}/></>}
      {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}<button className="button secondary" onClick={()=>show('alarm')}><Settings2 size={16}/>Настроить сигнал</button></div>}

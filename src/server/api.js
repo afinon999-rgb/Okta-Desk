@@ -1,3 +1,4 @@
+import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic} from './conversations.js';
 import {reportFeedback,listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
@@ -98,6 +99,7 @@ export async function handleApi(req,env,ctx){
     if(action==='mobile/home'){check(req.method==='GET','Метод недоступен.',405);return json(await mobileHome(db,v));}
     v.region=pick(url.searchParams.get('region')||req.headers.get('X-Okta-Region')||'kmv',chatRegions);
     if(!(req.method==='POST'&&['format/choose','staff/contact'].includes(action))&&action!=='state'){requireStaff(v);requireFormat(v,req);}
+    if(action==='storage/usage'){check(req.method==='GET','Метод недоступен.',405);return json(await storageUsage(db,v,{manual:true}));}
     if(action==='chat-file'||action==='invoice-download')check(canDownloadWorkFiles(v),'Скачивание файлов закрыто для вашей должности.',403);
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
@@ -147,7 +149,7 @@ export async function handleApi(req,env,ctx){
       const raw=await req.text();check(raw.length<1950000,'Файл слишком большой.',413);
       let b;try{b=JSON.parse(raw);}catch{throw new ApiError(400,'Не удалось прочитать форму.');}
       check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте форму.');
-      if(action==='writeoffs')return json(await saveWriteoff(db,v,b));
+      if(action==='writeoffs')return json(await saveWriteoff(env,v,b));
       if(action==='expenses')return json(await writeExpense(db,v,b));
       if(action==='direct/hide')return json(await hideDirect(db,v,b));
       if(action==='topic/remove')return json(await removeTopic(env,v,b,ctx));
@@ -232,8 +234,8 @@ export async function handleApi(req,env,ctx){
     if(action==='push/config')return json(pushConfig(env));
     if(action==='security/alerts')return json(await securityPage(db,v,url.searchParams.get('before')));
     if(action==='activity'){
-      const [mentions,unreadLetters,unreadSecurity,openReports,dueNotes]=await Promise.all([v.active_format==='brew'?mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'):{total:0,items:[],cursor:null},v.is_owner?countUnreadLetters(db).first('unread'):null,v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,isLeader(v)?dueNoteCount(db,v):null]);
-      return json({...mentions,...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports}:{})});
+      const [mentions,unreadLetters,unreadSecurity,openReports,dueNotes,storage]=await Promise.all([v.active_format==='brew'?mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'):{total:0,items:[],cursor:null},v.is_owner?countUnreadLetters(db).first('unread'):null,v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null]);
+      return json({...mentions,...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
     if(action==='writeoffs')return json(await listWriteoffs(db,v,url.searchParams));

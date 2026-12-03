@@ -137,7 +137,7 @@ const operations=[
   op('read_image',null,'Посмотреть загруженное изображение JPEG, PNG, GIF или WebP до 4 МБ с правом чтения его раздела.',{file_id:string},['file_id'])
 ];
 export const assistantTools=operations.filter(tool=>!botReaderScopes.includes(tool.scope)).map(({scope,...item})=>item);
-const scopeForKind={training:'training.read',invoices:'invoices.read'};
+const scopeForKind={training:'training.read',invoices:'invoices.read',writeoff:'writeoffs.read'};
 function requireFileScope(g,kind){
   check(Object.hasOwn(scopeForKind,kind),'Нет доступа к этому разделу файлов.',403);
   permission(g,scopeForKind[kind]);

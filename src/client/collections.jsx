@@ -12,7 +12,7 @@ const labels={
   invoices:{add:'Загрузить накладную'}
 };
 const branchName=b=>[branchLabel(b.id,[b]),b.address].filter(Boolean).join(' · ');
-function upload(id,file,onProgress) {
+export function upload(id,file,onProgress) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
     req.open('PUT','/api/entry/upload?id='+encodeURIComponent(id));
@@ -106,7 +106,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     </form></Dialog>;
 }
 export function Attachment({file,invoice=false,viewer=null,kind}) {
-  const original=invoice?canDownloadWorkFiles(viewer):canDo(viewer,'files.download');
+  const original=invoice||kind==='writeoff'?canDownloadWorkFiles(viewer):canDo(viewer,'files.download');
   const [failed,setFailed]=useState(false),src=(original?'/api/attachment?id=':'/api/media-preview?id=')+encodeURIComponent(file.id);
   const image=file.mime.startsWith('image/'),video=file.mime.startsWith('video/');
   const Icon=image?ImageIcon:video?Film:FileText;
@@ -161,7 +161,7 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
     catch(e){setError(e.message);setBusy(false);}
   }
   return <Dialog title="Удалить запись?" onClose={()=>{if(!busy)close();}}><div className="detail-stack">
-    <p>Запись и прикреплённые файлы будут удалены из раздела «{sections[entry.kind]}».</p><FormError message={error}/>
+    <p>{entry.kind==='invoices'?'Накладная исчезнет из журнала. Файлы будут храниться три месяца со дня загрузки.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
     <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button>
     <button className="button danger-bg" disabled={busy} onClick={remove}>{busy?'Удаляем…':'Удалить'}</button></div></div></Dialog>;
 }
