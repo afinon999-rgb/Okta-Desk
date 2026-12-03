@@ -15,7 +15,7 @@ permissions:
   actions: read
 jobs:
   platforms:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/qa/')
     strategy:
       fail-fast: false
       matrix:
@@ -44,11 +44,18 @@ jobs:
           set -euo pipefail
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
-          gh api "$endpoint" | jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+          source="$GITHUB_SHA"
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            source=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+            [[ "$source" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags --depth=1 origin "$source"
+            git -c core.autocrlf=false diff --exit-code "$source" HEAD -- . ':(exclude).github/workflows/storage-platforms.yml' ':(exclude)agents.md' ':(exclude)project.md'
+          fi
+          gh api "$endpoint" | jq -e --arg sha "$source" --arg repo "$GITHUB_REPOSITORY" '
              .head_sha==$sha and .head_branch=="main" and .head_repository.full_name==$repo and
              .path==".github/workflows/verify-candidate.yml" and .conclusion=="success"' >/dev/null
           gh api "$endpoint/artifacts" > artifacts.json
-          id=$(jq -er --arg sha "$GITHUB_SHA" '[.artifacts[]|select(.expired==false and .workflow_run.head_sha==$sha and (.name|startswith("okta-desk-web")))]|max_by(.id).id' artifacts.json)
+          id=$(jq -er --arg sha "$source" '[.artifacts[]|select(.expired==false and .workflow_run.head_sha==$sha and (.name|startswith("okta-desk-web")))]|max_by(.id).id' artifacts.json)
           [[ "$id" =~ ^[0-9]+$ ]]
           digest=$(jq -er --argjson id "$id" '.artifacts[]|select(.id==$id)|.digest' artifacts.json)
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > candidate.zip
@@ -77,11 +84,23 @@ jobs:
         run: |
           set -euo pipefail
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          export ANDROID_USER_HOME="$RUNNER_TEMP/desk-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           "$sdk/sdkmanager" "system-images;android-34;google_apis_playstore;x86_64" emulator platform-tools
-          echo no | "$sdk/avdmanager" create avd --name desk-test --package 'system-images;android-34;google_apis_playstore;x86_64'
-          "$ANDROID_HOME/emulator/emulator" -avd desk-test -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/desk-emulator.log" 2>&1 &
-          adb wait-for-device
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          adb version
+          echo no | "$sdk/avdmanager" create avd --name desk-test --path "$ANDROID_AVD_HOME/desk-test.avd" --package 'system-images;android-34;google_apis_playstore;x86_64'
+          test -s "$ANDROID_AVD_HOME/desk-test.avd/config.ini"
+          if [[ ! -s "$ANDROID_AVD_HOME/desk-test.ini" ]]; then
+            printf '%s\n' 'avd.ini.encoding=UTF-8' "path=$ANDROID_AVD_HOME/desk-test.avd" 'target=android-34' > "$ANDROID_AVD_HOME/desk-test.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx desk-test
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd desk-test -no-window -no-snapshot -no-audio -no-boot-anim -memory 2048 -partition-size 2048 -gpu swiftshader_indirect > "$RUNNER_TEMP/desk-emulator.log" 2>&1 &
+          timeout 90 adb wait-for-device || { tail -60 "$RUNNER_TEMP/desk-emulator.log"; exit 1; }
           for i in {1..120}; do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
             sleep 2
