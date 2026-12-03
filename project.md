@@ -263,6 +263,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 03.12.2026 · <code>Merge pull request &#35;28 from afinon999-rgb/fix/ios-tab-gesture-check</code> [310b6cdd](https://github.com/afinon999-rgb/Okta-Desk/commit/310b6cdd39bda28c4c83b9827e68d98781981073)
+- 03.12.2026 · <code>Находить переключатель чата по его имени в системном Safari</code> [636a97f3](https://github.com/afinon999-rgb/Okta-Desk/commit/636a97f33f0f06151927097acbed6d129cace7d3)
 - 03.12.2026 · <code>Merge pull request &#35;27 from afinon999-rgb/feat/section-swipes-expenses-replies</code> [4b17d6af](https://github.com/afinon999-rgb/Okta-Desk/commit/4b17d6af0939fc470bc46697f835388e92e1309a)
 - 03.12.2026 · <code>Переключать вкладки свайпом и показывать сотруднику ответы владельца</code> [09202494](https://github.com/afinon999-rgb/Okta-Desk/commit/09202494da1ff0c0ae670def37ccf66437c78c69)
 - 03.12.2026 · <code>Merge pull request &#35;26 from afinon999-rgb/docs/production-web59</code> [f17c4be7](https://github.com/afinon999-rgb/Okta-Desk/commit/f17c4be77f091b1c17c88fc74fd1af683b4e00ad)
@@ -281,8 +283,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Проверить итоговый код каталога, голосовых сообщений и квитанций</code> [9b160bc3](https://github.com/afinon999-rgb/Okta-Desk/commit/9b160bc3ec01cd82873ea103690053bc25a10d61)
 - 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [998bf530](https://github.com/afinon999-rgb/Okta-Desk/commit/998bf530081778927e1e6cca5270a10451ece7ea)
 - 03.12.2026 · <code>Merge pull request &#35;20 from afinon999-rgb/fix/keep-active-recording</code> [30f977fb](https://github.com/afinon999-rgb/Okta-Desk/commit/30f977fb57ca2a2c10c15eeb64668c98ba4b8033)
-- 03.12.2026 · <code>Сохранить голосовое при появлении обновления приложения</code> [a9648c81](https://github.com/afinon999-rgb/Okta-Desk/commit/a9648c81d53cf5e8f5c66bd4ce07fc1adb96b9eb)
-- 03.12.2026 · <code>Merge remote-tracking branch 'origin/main' into docs/verify-application-and-idle</code> [9cec1270](https://github.com/afinon999-rgb/Okta-Desk/commit/9cec12703fae658da3253043cd64357d0f3f1230)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
