@@ -4,6 +4,7 @@ import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
 import {expenseLedger} from '../src/server/expenses.js';
 import {parseExpenseMessage,suggestExpenseCategory} from '../src/expense-categories.js';
+import {defaultRoles} from '../src/roles.js';
 import {approveFixture,registrationDetails} from './registration-fixture.mjs';
 
 const id=()=>crypto.randomUUID();
@@ -64,27 +65,31 @@ test('personal and joint chat ledgers require consent and protect every page and
   const wallets=(await ok('owner','expenses')).wallets, personal=wallets.find(w=>w.scope==='personal').id, shared=wallets.find(w=>w.scope==='shared').id;
   const month='2026-11',ledger=wallet=>'expenses/ledger?month='+month+'&wallet='+encodeURIComponent(wallet);
   const note=(wallet,text,day='2026-11-15')=>({action:'add',wallet,id:id(),text,day});
-  assert.deepEqual((await ok('outsider','expenses')).wallets,[]);
+  assert.equal((await ok('outsider','expenses')).wallets[0].id,'personal:outsider');
   assert.equal((await request(null,'expenses')).status,401);
   assert.equal((await request('pending','expenses')).status,403);
-  assert.equal((await ok('outsider','state')).viewer.expense_access,false);
+  assert.equal((await ok('outsider','state')).viewer.expense_access,true);
   await ok('owner','expenses',note(personal,'лекарства 125 ₽'));
   await ok('owner','expenses',note(shared,'кофе 100,50 ₽'));
   await ok('owner','expenses',note(shared,'АЗС 999','2026-12-01'));
   const invite={action:'invite',id:id(),member_id:'peer'};
   assert.equal((await request('owner','expenses',{...invite,member_id:'pending'})).status,404);
-  assert.equal((await request('outsider','expenses',invite)).status,403);
   const search=await ok('owner','expenses/people?q='+encodeURIComponent('ирина'));
   assert.deepEqual(search.items,[{id:'peer',name:'Ирина Петрова'}]);
-  assert.equal((await request('peer','expenses/people?q=ow')).status,403);
+  assert.deepEqual((await ok('peer','expenses/people?q=ow')).items,[{id:'owner',name:'owner'}]);
   await Promise.all([ok('owner','expenses',invite),ok('owner','expenses',invite)]);
+  assert.equal((await request('outsider','expenses',{action:'revoke',id:invite.id})).status,404);
   assert.equal((await ok('peer','state')).viewer.expense_access,true);
-  const inbox=await ok('peer','expenses');assert.equal(inbox.wallets.length,0); assert.equal(inbox.invitations[0].id,invite.id);
+  const inbox=await ok('peer','expenses');
+  assert.equal(inbox.wallets[0].id,'personal:peer');
+  assert.ok(!inbox.wallets.some(w=>w.id===shared));
+  assert.equal(inbox.invitations[0].id,invite.id);
+  assert.equal(inbox.invitations[0].wallet_id,shared);
   assert.equal((await request('peer',ledger(shared))).status,404);assert.equal((await request('peer','expenses',note(shared,'кафе 80'))).status,404);
   assert.equal((await request('outsider','expenses',{action:'accept',id:invite.id})).status,404);
   await ok('peer','expenses',{action:'accept',id:invite.id});
   const joint=(await ok('peer','expenses')).wallets;
-  assert.equal(joint.length,1);assert.equal(joint[0].id,shared);assert.equal(joint[0].can_manage,false);
+  assert.equal(joint.find(w=>w.id===shared).can_manage,false);assert.equal(joint[0].id,'personal:peer');
   const mine=note(shared,'Продукты 0,10');const changed={...mine,category:'home'};
   await Promise.all([ok('peer','expenses',mine),ok('peer','expenses',mine)]);
   assert.equal((await request('peer','expenses',changed)).status,409);
@@ -105,13 +110,81 @@ test('personal and joint chat ledgers require consent and protect every page and
   await ok('owner','expenses',revoke);await ok('owner','expenses',revoke);
   assert.equal((await request('peer','expenses',mine)).status,404);
   assert.equal((await request('peer',ledger(shared))).status,404);
-  assert.equal((await ok('peer','state')).viewer.expense_access,false);
+  assert.equal((await ok('peer','state')).viewer.expense_access,true);
   assert.equal((await request('peer','expenses',{action:'accept',id:invite.id})).status,409);
   assert.equal((await request('owner','expenses',invite)).status,409);
   const again={...invite,id:id()};await ok('owner','expenses',again);
   await ok('peer','expenses',{action:'decline',id:again.id});
   assert.equal((await request('owner','expenses',invite)).status,409);
-  assert.deepEqual((await ok('peer','expenses')),{wallets:[],invitations:[]});
+  const afterDecline=await ok('peer','expenses');
+  assert.deepEqual(afterDecline.invitations,[]);assert.ok(!afterDecline.wallets.some(w=>w.id===shared));
+});
+
+test('every approved staff role can manage its own expenses in either format without an invitation',async t=>{
+  const {db,ok,request}=await fixture(t);
+  const ledger=user=>'expenses/ledger?month=2026-12&wallet=personal:'+user;
+  for (const [user,other] of [['peer','outsider'],['outsider','peer']]) {
+    const entry={action:'add',id:id(),wallet:'personal:'+user,day:'2026-12-03',text:'Автобус 90 ₽'};
+    await ok(user,'expenses',entry);
+    await ok(user,'expenses',entry);
+    for (const role of [...Object.keys(defaultRoles),'custom-role']) {
+      await db.prepare('UPDATE members SET role=?,role_confirmed=1 WHERE id=?').bind(role,user).run();
+      assert.equal((await ok(user,'state')).viewer.expense_access,true,role);
+      assert.equal((await ok(user,'expenses')).wallets[0].id,entry.wallet,role);
+      await ok(user,'expenses',entry);
+      assert.equal((await ok(user,ledger(user))).total_kopecks,9000,role);
+    }
+    for (const foreign of [other,'owner']) {
+      assert.equal((await request(foreign,ledger(user)+'&before=999')).status,404);
+      assert.equal((await request(foreign,'expenses',{...entry,id:id()})).status,404);
+    }
+  }
+  await db.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='peer'").run();
+  assert.equal((await ok('peer','state')).viewer.expense_access,false);
+  assert.equal((await request('peer',ledger('peer'))).status,403);
+  assert.equal((await request('pending',ledger('pending'))).status,403);
+  for (const role of ['assistant','removed']) {
+    await db.prepare('UPDATE members SET role=? WHERE id=?').bind(role,'outsider').run();
+    assert.equal((await ok('outsider','state')).viewer.expense_access,false);
+    assert.equal((await request('outsider','expenses')).status,403);
+  }
+});
+
+test('employees invite, accept and revoke only for their own shared budgets',async t=>{
+  const {db,ok,request}=await fixture(t);
+  const ledger=wallet=>'expenses/ledger?month=2026-12&wallet='+wallet;
+  const post=wallet=>({action:'add',id:id(),wallet,day:'2026-12-03',text:'Автобус 70 ₽'});
+  const invitations={};
+  for (const host of ['peer','owner']) {
+    const mine=(await ok(host,'expenses')).wallets;
+    assert.deepEqual(mine.map(w=>[w.id,w.can_manage]),[['personal:'+host,true],['shared:'+host,true]]);
+    invitations[host]={action:'invite',id:id(),member_id:'outsider'};
+    await ok(host,'expenses',invitations[host]);
+    await ok(host,'expenses',post('shared:'+host));
+    assert.equal((await request('outsider',ledger('shared:'+host))).status,404);
+    await ok('outsider','expenses',{action:'accept',id:invitations[host].id});
+    await ok('outsider','expenses',post('shared:'+host));
+    assert.equal((await ok(host,ledger('shared:'+host))).total_kopecks,14000);
+  }
+  const joined=await ok('outsider','expenses');
+  assert.deepEqual(joined.wallets.filter(w=>!w.can_manage).map(w=>w.id).sort(),['shared:owner','shared:peer']);
+  const revoke={action:'revoke',id:invitations.peer.id};
+  for (const third of ['outsider','owner']) {
+    assert.equal((await request(third,'expenses',revoke)).status,404);
+    assert.equal((await request(third,ledger('personal:peer'))).status,404);
+  }
+  await ok('peer','expenses',revoke);
+  assert.equal((await request('outsider',ledger('shared:peer'))).status,404);
+  assert.equal((await request('outsider','expenses',post('shared:peer'))).status,404);
+  assert.equal((await ok('outsider',ledger('shared:owner'))).total_kopecks,14000);
+  assert.equal((await ok('peer',ledger('shared:peer'))).total_kopecks,14000);
+
+  const again={action:'invite',id:id(),member_id:'outsider'};
+  await ok('peer','expenses',again);
+  await db.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='peer'").run();
+  assert.deepEqual((await ok('outsider','expenses')).invitations,[]);
+  assert.equal((await request('outsider','expenses',{action:'accept',id:again.id})).status,404);
+  assert.equal((await request('peer','expenses',post('shared:peer'))).status,403);
 });
 
 test('closed reports, pagination and retry isolation survive consent changes and account deletion',async t=>{

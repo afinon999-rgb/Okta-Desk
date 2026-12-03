@@ -112,7 +112,7 @@ function PeopleDialog({members,close,onChanged}){
   return <Dialog title="Участники общих расходов" onClose={()=>{if(!busy)close();}}>
     <div className="expense-people">
       <p className="muted">После принятия приглашения участник увидит все общие траты и сможет добавлять свои. Личные расходы доступны только вам.</p>
-      <Field label="Найти сотрудника"><span className="expense-search"><Search size={17} aria-hidden="true"/><input type="search" value={query} disabled={busy} placeholder="Введите имя или фамилию" onChange={e=>{setQuery(e.target.value);setSelection(null);setError('');setNotice('');}}/></span></Field>
+      <Field label="Найти сотрудника"><span className="expense-search"><Search size={17} aria-hidden="true"/><input type="search" value={query} disabled={busy} placeholder="Имя, фамилия или точная почта" onChange={e=>{setQuery(e.target.value);setSelection(null);setError('');setNotice('');}}/></span></Field>
       {!selection&&text.length>=2&&<div className="expense-search-results" aria-label="Найденные сотрудники">
         {results?.error?<FormError message={results.error}/>:!results?<p role="status">Поиск…</p>:
           results.items.length===0?<p role="status">Никого не нашли</p>:results.items.map(person=>{
@@ -257,13 +257,14 @@ export default function Expenses({viewer,onActivity}){
   const [books,setBooks]=useState(null),[walletId,setWalletId]=useState(''),[month,setMonth]=useState(()=>cafeDay().slice(0,7));
   const [manage,setManage]=useState(false),[error,setError]=useState(''),[responding,setResponding]=useState(false);
   const current=useRef(0),lock=useRef(false);
-  const load=useCallback(async()=>{
+  const load=useCallback(async(preferredWallet)=>{
     const id=++current.current;
     try{
       const data=await api('expenses');
       if(current.current!==id)return;
       setBooks(data);setError('');
-      setWalletId(old=>data.wallets.some(wallet=>wallet.id===old)?old:data.wallets[0]?.id||'');
+      setWalletId(old=>data.wallets.find(wallet=>wallet.id===preferredWallet)?.id
+        ?? data.wallets.find(wallet=>wallet.id===old)?.id ?? data.wallets[0]?.id ?? '');
     }catch(e){if(current.current===id){setBooks(null);setError(e.message);}}
   },[]);
   useEffect(()=>{
@@ -285,7 +286,7 @@ export default function Expenses({viewer,onActivity}){
   async function respond(invitation,answer){
     if(lock.current)return;
     lock.current=true;setResponding(true);setError('');
-    try{await api('expenses',{action:answer,id:invitation.id});await load();onActivity?.();}
+    try{await api('expenses',{action:answer,id:invitation.id});await load(answer==='accept'?invitation.wallet_id:undefined);onActivity?.();}
     catch(e){setError(e.message);}
     finally{lock.current=false;setResponding(false);}
   }
@@ -293,7 +294,9 @@ export default function Expenses({viewer,onActivity}){
   const ownShared=books?.wallets.find(w=>w.scope==='shared'&&w.can_manage);
   return <div className="expenses-page">
     <header className="page-heading expense-heading"><h2>Мои расходы</h2>
-      {ownShared&&<button className="button secondary" onClick={()=>{setWalletId(ownShared.id);setManage(true);}}><UserPlus size={17}/>Участники</button>}
+      {ownShared&&wallet?.can_manage&&<button className="button secondary" onClick={()=>{setWalletId(ownShared.id);setManage(true);}}>
+        <UserPlus size={17}/>{wallet.scope==='personal'?'Пригласить коллегу':'Участники'}
+      </button>}
     </header>
     <FormError message={error}/>{error&&<button className="text-button" onClick={load}>Обновить раздел</button>}
     {!books&&!error&&<p role="status" className="muted">Загрузка…</p>}

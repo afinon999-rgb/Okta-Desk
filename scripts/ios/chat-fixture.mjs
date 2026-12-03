@@ -26,12 +26,13 @@ async function seed(id,route,body){
   if(!res.ok)throw Error('Safari chat fixture: '+route+' '+res.status+' '+await res.text());
   return res.json();
 }
-const reader='ios-reader',peer='ios-peer';
-for(const [id,name] of [[reader,'Иван Тестовый'],[peer,'Мария Тестовая']]){
+const reader='ios-reader',peer='ios-peer',diaryLead='ios-diary-lead';
+for(const [id,name] of [[reader,'Иван Тестовый'],[peer,'Мария Тестовая'],[diaryLead,'Руководитель Смены']]){
   await seed(id,'format/choose',{...registrationDetails(id+'@desk.test'),format:'brew',role:'barista'});
   await approveFixture(db,id);
   await db.prepare('UPDATE members SET name=? WHERE id=?').bind(name,id).run();
 }
+await db.prepare("UPDATE members SET role='barChef' WHERE id=?").bind(diaryLead).run();
 const room=await seed(peer,'direct',{person_id:reader});
 const message=await seed(peer,'message',{topic_id:room.id,body:'Проверка возврата из уведомления',token:crypto.randomUUID()});
 const notification='/#topics/'+encodeURIComponent(room.id)+'?view=direct&message='+message.seq;
@@ -40,12 +41,15 @@ const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,origin);
     if(req.headers.host!==new URL(origin).host||url.origin!==origin){res.writeHead(400).end();return;}
-    if(url.pathname==='/open-chat'||url.pathname==='/chat-list-control'){
-      res.writeHead(302,{Location:url.pathname==='/open-chat'?notification:'/?qa=normal-chat#topics?view=direct','Cache-Control':'no-store'}).end();return;
+    const destinations={'/open-chat':notification,'/chat-list-control':'/?qa=normal-chat#topics?view=direct','/diary-control':'/?qa=diary#tasks'};
+    if(Object.hasOwn(destinations,url.pathname)){
+      const diary=url.pathname==='/diary-control';
+      res.writeHead(302,{Location:destinations[url.pathname],'Cache-Control':'no-store',
+        'Set-Cookie':'qa_diary='+(diary?'1':'0')+'; Path=/; HttpOnly; SameSite=Lax'}).end();return;
     }
     let result;
     if(url.pathname.startsWith('/api/')){
-      const headers=identity(reader);
+      const headers=identity((req.headers.cookie||'').split(/;\s*/).includes('qa_diary=1')?diaryLead:reader);
       for(const key of ['content-type','origin','x-okta-account','range','if-none-match'])if(req.headers[key])headers.set(key,req.headers[key]);
       const input=['GET','HEAD'].includes(req.method)?{}:{body:Readable.toWeb(req),duplex:'half'};
       result=await handleApi(new Request(url,{headers,method:req.method,...input}),env);

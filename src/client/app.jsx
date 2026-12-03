@@ -174,7 +174,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const activity=useActivity(viewer?.staff_access?viewer:null,sound.play);
  const push=useMentionPush(viewer?.staff_access?viewer:null);
  const participantId=viewer?.staff_access&&viewer.active_format==='brew'?viewer.id:'';
- const hasExpenses=Boolean(viewer?.is_owner||viewer?.expense_access);
+ const hasExpenses=Boolean(viewer?.expense_access);
  const route=requestedRoute.name==='expenses'&&viewer&&!hasExpenses?{name:'more',id:'',day:''}:(requestedRoute.name==='letters'||requestedRoute.name==='notebook'&&viewer&&!isLeader(viewer))?{name:'overview',id:'',day:''}:requestedRoute.name==='assistants'&&!viewer?.is_owner ? {name:'settings',id:'',day:''} : requestedRoute;
  const branch=useTaskVenue(viewer,route,board?.tasks),data=React.useMemo(()=>atVenue(board,branch),[board,branch]);
  const waitingForTaskVenue=useRef(false);
