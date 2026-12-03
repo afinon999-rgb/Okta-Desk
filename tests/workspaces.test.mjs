@@ -134,6 +134,10 @@ test('private letters omit account and workspace, only owner reads the inbox and
   assert.equal((await ok('another','letters/mine',{keys:[{id:letter,key}]})).items[0].last_side,'owner');
   await ok('another','letters/reply',{id:letter,key,body:'Дополнение',token:id(),side:'owner'});
   assert.equal((await ok('owner','letters/read',{id:letter,inbox:true})).messages.at(-1).side,'employee');
+  const mine=(await ok('barista','letters/mine',{keys:[{id:letter,key}]})).items[0];
+  assert.equal(mine.last_owner_seq,thread.messages[1].seq);
+  assert(mine.last_seq>mine.last_owner_seq);
+  assert.deepEqual((await ok('another','letters/mine',{keys:[{id:letter,key:'0'.repeat(64)}]})).items,[]);
   const fields=JSON.stringify([inbox,thread,await DB.prepare('SELECT * FROM owner_letters').all(),await DB.prepare('SELECT * FROM owner_letter_messages').all()]);
   for(const secret of [key,'barista','manager@test.cafe','home_format','member_id','workspace','author_id'])assert(!fields.includes(secret),secret);
 });

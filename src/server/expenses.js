@@ -125,7 +125,8 @@ async function addExpense(db,v,b) {
   if (b.text!==undefined) check(b.description===undefined && b.amount_kopecks===undefined,'Передайте либо строку расхода, либо заполненную форму.');
   const description = str(fields.description,240), amount = fields.amount_kopecks;
   check(Number.isSafeInteger(amount) && amount>0 && amount<=maxExpenseKopecks,'Введите положительную сумму с точностью до копейки.');
-  const category = b.category===undefined || b.category==='auto' ? suggestExpenseCategory(description) : pick(b.category,expenseCategories);
+  const automatic = b.category===undefined || b.category==='auto';
+  const category = automatic ? suggestExpenseCategory(description) : pick(b.category,expenseCategories);
   const day = b.day ?? cafeDay();
   check(validDay(day),'Проверьте дату расхода.');
   const [access,,saved] = await db.batch([
@@ -138,7 +139,7 @@ async function addExpense(db,v,b) {
   ]);
   check(access.results[0].allowed,'Счёт не найден.',404);
   const row=saved.results[0];
-  check(row && row.day===day && row.amount_kopecks===amount && row.description===description && row.category===category,
+  check(row && row.day===day && row.amount_kopecks===amount && row.description===description && (automatic || row.category===category),
     'Этот расход уже записан с другими данными. Обновите список.',409);
 }
 

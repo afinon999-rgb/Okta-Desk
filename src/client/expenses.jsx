@@ -39,14 +39,14 @@ function MonthControl({month,setMonth}){
 function ExpenseEditor({wallet,month,draft,close,saved}){
   const today=cafeDay();
   const [day,setDay]=useState(today.startsWith(month)?today:month+'-01');
-  const [amount,setAmount]=useState(draft?.amount_kopecks?String(draft.amount_kopecks/100).replace('.',','):''),[description,setDescription]=useState(draft?.description||''),[category,setCategory]=useState('auto');
+  const [amount,setAmount]=useState(draft?.amount_kopecks?String(draft.amount_kopecks/100).replace('.',','):''),[description,setDescription]=useState(draft?.description||''),[category,setCategory]=useState(null);
   const [id]=useState(()=>crypto.randomUUID());
   const suggestion=suggestExpenseCategory(description);
   const form=useSubmit(()=>{
     const kopecks=parseAmount(amount);
     if(!kopecks)throw Error('Введите сумму больше нуля в рублях, например 249,90.');
     if(kopecks>maxExpenseKopecks)throw Error('Максимальная сумма покупки '+money(maxExpenseKopecks)+'.');
-    return api('expenses',{action:'add',id,wallet:wallet.id,amount_kopecks:kopecks,description:description.trim(),category,day});
+    return api('expenses',{action:'add',id,wallet:wallet.id,amount_kopecks:kopecks,description:description.trim(),category:category??'auto',day});
   },()=>saved(day));
   return <Dialog title="Новый расход" onClose={()=>{if(!form.busy)close();}}>
     <form className="form expense-form" onSubmit={form.submit}>
@@ -55,11 +55,11 @@ function ExpenseEditor({wallet,month,draft,close,saved}){
       <Field label="На что потратили" requiredMark><input name="description" placeholder="Например, кофе в пекарне" maxLength={240} required value={description} onChange={e=>setDescription(e.target.value)}/></Field>
       <div className="expense-form-grid">
         <DateInput name="day" label="Дата покупки" required requiredMark value={day} onChange={setDay}/>
-        <Field label="Категория"><Select name="category" value={category} onChange={e=>setCategory(e.target.value)}>
-          <option value="auto">Авто{description.trim()?' · '+expenseCategories[suggestion]:''}</option>
+        <Field label="Категория"><Select name="category" value={category??suggestion} onChange={e=>setCategory(e.target.value)}>
           {Object.entries(expenseCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}
         </Select></Field>
       </div>
+      {category!==null&&<button type="button" className="text-button" onClick={()=>setCategory(null)}>Определить по описанию</button>}
       <FormError message={form.error}/>
       <SaveButton busy={form.busy} disabled={!description.trim()||!amount.trim()}>Добавить расход</SaveButton>
     </form>
@@ -142,7 +142,7 @@ function ExpenseComposer({wallet,day,openEditor,added}){
     if(!requestId.current)requestId.current=crypto.randomUUID();
     return api('expenses',{action:'add',wallet:wallet.id,id:requestId.current,text:text.trim(),day});
   },()=>{setText('');requestId.current=null;added();});
-  return <form className="expense-composer" onSubmit={form.submit}>
+  return <form className="expense-composer" data-swipe-draft={Boolean(text.trim())} onSubmit={form.submit}>
     <label htmlFor="expense-message">Записать покупку</label>
     <div className="expense-message-input"><input id="expense-message" value={text} maxLength={280} autoComplete="off" placeholder="Аптека 850 ₽" disabled={form.busy}
       onChange={e=>{setText(e.target.value);requestId.current=null;}} aria-describedby="expense-preview"/>
@@ -303,7 +303,7 @@ export default function Expenses({viewer,onActivity}){
       <button className="button secondary" disabled={responding} onClick={()=>respond(invitation,'decline')}>Отклонить</button></div>
     </section>)}
     {books&&books.wallets.length===0&&books.invitations.length===0&&<Empty icon={Wallet} title="Общих расходов пока нет">Здесь появятся приглашения к совместному учёту.</Empty>}
-    {books?.wallets.length>0&&<div className="expense-wallets" role="group" aria-label="Выбор расходов">
+    {books?.wallets.length>0&&<div className="expense-wallets" data-swipe-tabs role="group" aria-label="Выбор расходов">
       {books.wallets.map(w=><button type="button" key={w.id} aria-pressed={w.id===walletId} onClick={()=>{setWalletId(w.id);setManage(false);}}>
         {w.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>}<span>{walletTitle(w)}</span>
       </button>)}

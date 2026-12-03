@@ -7,6 +7,13 @@ import {parseExpenseMessage,suggestExpenseCategory} from '../src/expense-categor
 import {approveFixture,registrationDetails} from './registration-fixture.mjs';
 
 const id=()=>crypto.randomUUID();
+test('fare and taxi select transport while private car expenses remain distinct',()=>{
+  for(const description of ['Такси до кафе','Проезд в аптеку','На автобусе','Проездной на метро','Оплата троллейбуса','Яндекс Go']) {
+    assert.equal(suggestExpenseCategory(description),'transport',description);
+    assert.equal(parseExpenseMessage(description+' 250 ₽').category,'transport',description);
+  }
+  for(const description of ['Бензин','Парковка автомобиля','Шиномонтаж']) assert.equal(suggestExpenseCategory(description),'car',description);
+});
 async function fixture(t) {
   const db=database(),env={DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'};
   t.after(()=>db.close());
@@ -24,6 +31,20 @@ async function fixture(t) {
   }
   return {db,request,ok};
 }
+
+test('automatic retries preserve earlier selections without changing personal or shared totals',async t=>{
+  const {ok,request,db}=await fixture(t);
+  for(const w of (await ok('owner','expenses')).wallets){
+    const entry={action:'add',id:id(),wallet:w.id,text:'Такси до кафе 150 ₽',day:'2026-11-15'};
+    await ok('owner','expenses',entry);
+    const ledger='expenses/ledger?month=2026-11&wallet='+encodeURIComponent(w.id);
+    assert.deepEqual((await ok('owner',ledger)).categories,[{category:'transport',amount_kopecks:15000}]);
+    await db.prepare("UPDATE expense_entries SET category='cafe' WHERE id=?").bind(entry.id).run();
+    await ok('owner','expenses',entry);
+    assert.deepEqual((await ok('owner',ledger)).categories,[{category:'cafe',amount_kopecks:15000}]);
+    assert.equal((await request('owner','expenses',{...entry,category:'car'})).status,409);
+  }
+});
 
 test('Russian expense messages use integer kopecks and reject ambiguous input',()=>{
   for(const [text,amount,category] of [

@@ -58,20 +58,24 @@ test('approved employees in both formats read private saved recipes offline, gue
   for(const user of [{}, {...staff,staff_access:false}, {...staff,role:'assistant'}])await assert.rejects(driveCatalog(bucket,user,'kmv'),{status:403});
   await assert.rejects(connectionInfo(bucket,staff),{status:403});
   await assert.rejects(refreshDrive(bucket,staff,'kitchen'),{status:409});
-  assert.equal((await driveSearch(bucket,staff,new URLSearchParams({search:'0,25',area:'kitchen'}))).regions.kmv.total,1);
+  assert.equal((await driveSearch(bucket,staff,new URLSearchParams({search:'0,25',area:'kitchen'}))).regions.kmv.total,0);
   assert.equal(net.mock.callCount(),0);
 });
-test('catalog search matches unordered words, ingredients and ё across permitted sources without contacting Google',async t=>{
+test('catalog search matches only titles, including unordered words and ё across permitted sources without contacting Google',async t=>{
   const dir=await mkdtemp(path.join(tmpdir(),'desk-drive-search-'));t.after(()=>rm(dir,{recursive:true,force:true}));
   const bucket=localBucket(dir),data=kit();
-  data.sources.kitchen.cards=Array.from({length:7},(_,i)=>({section:'Меню',title:'Тёплый обед '+i,lines:['Шафран']}));
-  data.sources.kmv.cards=[{section:'Напитки',title:'Тёплый чай',lines:['Шафран']}];
+  data.sources.kitchen.cards=Array.from({length:7},(_,i)=>({section:'Меню',title:'Тёплый обед дня '+i,lines:['Шафран']}));
+  data.sources.kmv.cards=[{section:'Напитки',title:'Тёплый чай дня',lines:['Шафран']}];
   await connectDrive(bucket,owner,data);
   const network=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected network request');});
-  const query=new URLSearchParams({search:'ШАФРАН тепл'});
+  const query=new URLSearchParams({search:'ДНЯ тепл'});
   const {sections}=await driveSearch(bucket,owner,query,true);
   assert.equal(sections.kitchen.total,7);assert.equal(sections.kitchen.matches.length,5);
-  assert.equal(sections.kmv.matches[0].title,'Тёплый чай');assert.equal(sections.moscow.total,0);
+  for(const search of ['шафран','напитки','меню','тепл шафран']){
+    const result=await driveSearch(bucket,owner,new URLSearchParams({search}),true);
+    assert(Object.values(result.sections).every(section=>section.total===0),search);
+  }
+  assert.equal(sections.kmv.matches[0].title,'Тёплый чай дня');assert.equal(sections.moscow.total,0);
   assert.equal((await driveSearch(bucket,{...staff,role:'cook'},query,true)).sections.kmv.total,0);
   for(const viewer of [staff,{...staff,role:'manager'},{...owner,is_owner:false}]){
     await assert.rejects(connectionInfo(bucket,viewer),{status:403});
