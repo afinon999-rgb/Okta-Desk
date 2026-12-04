@@ -253,6 +253,7 @@
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Зафиксировать проверку и передачу web-v73 на REG.RU</code> [cf56e7c7](https://github.com/afinon999-rgb/Okta-Desk/commit/cf56e7c7c805fae74151279f2f3ed983a083e5e6)
 - 04.12.2026 · <code>Обработать обращения по графику, чату, складам и покеру</code> [2e4bcc49](https://github.com/afinon999-rgb/Okta-Desk/commit/2e4bcc4996230eb826c9be4520e7953dc5c8fce1)
 - 04.12.2026 · <code>Подтвердить рабочий плагин ОктаДеск и доступ из российских сетей</code> [723806ee](https://github.com/afinon999-rgb/Okta-Desk/commit/723806ee11ea5fdd23ed851afa1821bd0a7691b1)
 - 04.12.2026 · <code>Подтвердить web-v72 на REG.RU и повторять прерванную проверку APK</code> [94c54bf5](https://github.com/afinon999-rgb/Okta-Desk/commit/94c54bf52002e07642e7a16750e4cb1ffabc1545)
@@ -260,7 +261,6 @@
 - 04.12.2026 · <code>Проверять видимую строку чата при системном касании Safari</code> [a078274b](https://github.com/afinon999-rgb/Okta-Desk/commit/a078274b2ee7b812a20bf5cc6514b3703aa42146)
 - 04.12.2026 · <code>Открывать вкладки при касании без click в Safari</code> [d956470f](https://github.com/afinon999-rgb/Okta-Desk/commit/d956470faf55da1f5d31722b0bbd41d18149d7ec)
 - 04.12.2026 · <code>Use native timing-safe comparison for credentials and test existing recovery codes</code> [83443462](https://github.com/afinon999-rgb/Okta-Desk/commit/8344346239b28ffdee316950d161eb697fa75082)
-- 04.12.2026 · <code>Capture XCTest diagnostics from both streams and record verified release evidence</code> [740c9ef1](https://github.com/afinon999-rgb/Okta-Desk/commit/740c9ef1a1b30584ee1ca169c8f9406d29233d8a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
