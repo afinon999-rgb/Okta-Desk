@@ -389,6 +389,16 @@ def touch_section_tabs(browser, origin):
         swipe_content(regions, 85)
         regions.locator('button:first-child[aria-pressed="true"]').wait_for()
         row = page.locator(".chat-list-row:visible").first
+        row.scroll_into_view_if_needed()
+        held = row.bounding_box()
+        device.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [
+            {"x": held["x"] + held["width"] / 2, "y": held["y"] + held["height"] / 2}]})
+        menu = page.get_by_role("dialog")
+        menu.wait_for(timeout=3000)
+        device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        menu.get_by_role("button", name=re.compile("уведомления")).wait_for(timeout=3000)
+        menu.get_by_role("button", name="Закрыть", exact=True).tap()
+        menu.wait_for(state="hidden")
         swipe_content(row, -85)
         nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for()
         for label, direction in [("Чат руководства", -85), ("Личные", -85), ("Чат руководства", 85), ("Общие чаты", 85)]:

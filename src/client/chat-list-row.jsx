@@ -40,6 +40,12 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
     if (event.touches.length!==1 || !sameFinger(event.touches[0])) tap.current=null;
   }
   function finishTap(event) {
+    // Releasing a held row must not generate a mouse press on the new dialog.
+    if (suppress.current) {
+      if (event.cancelable) event.preventDefault();
+      tap.current=null;
+      return;
+    }
     // Safari can deliver a stationary touch to the button without synthesizing click.
     const finger=event.changedTouches[0];
     const completed=!event.touches.length && !event.defaultPrevented && event.cancelable &&
