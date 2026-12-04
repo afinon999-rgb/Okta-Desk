@@ -227,14 +227,14 @@
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Record the completed iPad checks and the remaining iPhone verification</code> [5e2fe4af](https://github.com/afinon999-rgb/Okta-Desk/commit/5e2fe4afe25d10f2a3f4af3bf4fffcfc9d23ef89)
+- 04.12.2026 · <code>Open Safari through the fixture's accessible button</code> [366f3bd3](https://github.com/afinon999-rgb/Okta-Desk/commit/366f3bd3ffd78b6a79d289048f2a3891facb7ba5)
+- 04.12.2026 · <code>Observe trusted diary taps and cold Safari startup on iPad</code> [0972cae1](https://github.com/afinon999-rgb/Okta-Desk/commit/0972cae1cd77a70d0c589a1a6f15955d9aeaaa3c)
+- 04.12.2026 · <code>Track the named registration viewport in native Safari</code> [7ecb27ef](https://github.com/afinon999-rgb/Okta-Desk/commit/7ecb27ef47c45a4adabc4cb7117d3d4ed1c0c4a6)
 - 04.12.2026 · <code>Record the verified production version and quarantined candidate</code> [c87ff31b](https://github.com/afinon999-rgb/Okta-Desk/commit/c87ff31b48e8d5022b5f339904dc02d2b4597888)
 - 04.12.2026 · <code>Preserve ClamAV findings and identify the checked server bundle</code> [59cd29ce](https://github.com/afinon999-rgb/Okta-Desk/commit/59cd29cec6b75bcca74223053d646172425b7092)
 - 04.12.2026 · <code>Разделить права материалов, обновить вкладки и подключить MCP к REG.RU</code> [95e64acb](https://github.com/afinon999-rgb/Okta-Desk/commit/95e64acbc35abcaacc07fbc34613fe139b7e671c)
 - 04.12.2026 · <code>Подтвердить материалы, чаты, ЗП и выпуск web-v70 на REG.RU</code> [d7c5e7d6](https://github.com/afinon999-rgb/Okta-Desk/commit/d7c5e7d6bf17c55d5a1a97ef3a8c33b3bb7be5c2)
-- 04.12.2026 · <code>Сохранять меню темы открытым при отпускании пальца</code> [d18b50c2](https://github.com/afinon999-rgb/Okta-Desk/commit/d18b50c2555af82836a08aa856edd38d58faaf46)
-- 04.12.2026 · <code>Добавить рабочие материалы, управление чатами и недельную ЗП</code> [ba2f92e5](https://github.com/afinon999-rgb/Okta-Desk/commit/ba2f92e5d721c81aea156e8f12bb84745f8319e2)
-- 04.12.2026 · <code>Подтвердить рабочий график и выпуск web-v69 на REG.RU</code> [aebd42c1](https://github.com/afinon999-rgb/Okta-Desk/commit/aebd42c129e1f441251831e737e5a54fdaac39c1)
-- 04.12.2026 · <code>Восстановить загрузку графика смен и закрепить правила работы бота</code> [4430a8a2](https://github.com/afinon999-rgb/Okta-Desk/commit/4430a8a2a938a11d9dd610bd96dca397684ab14a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
