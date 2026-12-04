@@ -209,6 +209,7 @@
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Добавить рабочие материалы, управление чатами и недельную ЗП</code> [ba2f92e5](https://github.com/afinon999-rgb/Okta-Desk/commit/ba2f92e5d721c81aea156e8f12bb84745f8319e2)
 - 04.12.2026 · <code>Подтвердить рабочий график и выпуск web-v69 на REG.RU</code> [aebd42c1](https://github.com/afinon999-rgb/Okta-Desk/commit/aebd42c129e1f441251831e737e5a54fdaac39c1)
 - 04.12.2026 · <code>Восстановить загрузку графика смен и закрепить правила работы бота</code> [4430a8a2](https://github.com/afinon999-rgb/Okta-Desk/commit/4430a8a2a938a11d9dd610bd96dca397684ab14a)
 - 04.12.2026 · <code>Подтвердить выпуск фото списаний и сроков хранения на REG.RU</code> [270b118e](https://github.com/afinon999-rgb/Okta-Desk/commit/270b118ea11a91700f144a904acd29f1295f80dd)
@@ -216,7 +217,6 @@
 - 04.12.2026 · <code>Указать установленный Android SDK для повторной проверки готового архива</code> [b76e7cf3](https://github.com/afinon999-rgb/Okta-Desk/commit/b76e7cf311591ff2e8ce488a0e19a5fd8127716b)
 - 04.12.2026 · <code>Синхронно переключать фон и значок нижней вкладки</code> [33a70310](https://github.com/afinon999-rgb/Okta-Desk/commit/33a70310dabd8026a2287028618705fa55215650)
 - 04.12.2026 · <code>Добавить фото списаний, календарные сроки хранения и учёт объёма</code> [88535322](https://github.com/afinon999-rgb/Okta-Desk/commit/88535322c0e685eedfa6d258ba8bc858338f15bb)
-- 03.12.2026 · <code>Подтвердить выпуск рабочих прав API и обновлений Android на REG.RU</code> [0e8fb92f](https://github.com/afinon999-rgb/Okta-Desk/commit/0e8fb92f2e5539e0b3f5f009019454cc2d9653f2)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
