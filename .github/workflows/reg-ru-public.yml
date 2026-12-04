@@ -14,7 +14,7 @@ permissions:
 jobs:
   public-address:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - name: Проверить сайт кофейни и CMS
         shell: bash
@@ -89,7 +89,7 @@ jobs:
           sum=$(jq -er 'select(.scan.detections == 0 and .scan.sha256 == .sha256) | .sha256' "$RUNNER_TEMP/approved.json")
           gh api "repos/$GH_REPO/contents/android/quarantine.json?ref=$GITHUB_SHA" --jq .content | base64 -d | jq -e --arg sha "$sum" 'index($sha) == null' >/dev/null
           cd "$RUNNER_TEMP"
-          curl --fail --silent --show-error --max-time 25 --proto '=https' -D apk-headers -o public.apk https://desk.oktabrew.ru/download/android/latest.apk
+          curl --fail --silent --show-error --connect-timeout 10 --max-time 75 --retry 1 --retry-delay 1 --proto '=https' -D apk-headers -o public.apk https://desk.oktabrew.ru/download/android/latest.apk
           grep -qi '^content-type: application/vnd.android.package-archive' apk-headers
           [[ "$(stat -c %s public.apk)" == "$(jq -er .size approved.json)" ]]
           printf '%s  public.apk\n' "$sum" | sha256sum --check --status

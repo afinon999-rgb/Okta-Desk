@@ -31,9 +31,12 @@ final class OpenRegistration: UIResponder, UIApplicationDelegate {
         let args = ProcessInfo.processInfo.arguments
         let address: String
         if args.contains("--chat-notification") { address = "http://127.0.0.1:4866/open-chat" }
-        else if args.contains("--chat-navigation-control") { address = "http://127.0.0.1:4866/chat-list-control" }
+        else if args.contains("--chat-tabs-control") { address = "http://127.0.0.1:4866/chat-list-control" }
+        else if args.contains("--chat-navigation-control") { address = "http://127.0.0.1:4868/chat-list-control" }
         else if args.contains("--diary") { address = "http://127.0.0.1:4867/diary-control" }
         else { address = "http://127.0.0.1:4865/register/" }
-        UIApplication.shared.open(URL(string: address)!)
+        var request = URLComponents(string: address)!
+        request.queryItems = [URLQueryItem(name: "launch", value: UUID().uuidString)]
+        UIApplication.shared.open(request.url!)
     }
 }

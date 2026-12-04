@@ -35,24 +35,41 @@ if (fixture === 'diary') {
 if (fixture === 'normal-chat' || fixture === 'diary') {
   // Mark the real control on the test screen. Safari can briefly report accessibility
   // rectangles at half the painted scale after switching back from the launcher.
-  const style = document.createElement('style');
-  style.textContent = `
-    [data-qa-tap-target] {position:relative}
-    [data-qa-tap-target]::after {
-      content:'';pointer-events:none;position:absolute;z-index:5;left:50%;top:50%;
-      width:12px;height:12px;margin:0;transform:translate(-50%,-50%);background:rgb(251,8,207);
-      border:0;border-radius:0;opacity:1;
-    }
-    [data-qa-tap-target="row"]::after {left:33%}
-  `;
-  document.head.append(style);
+  const targetMark = document.createElement('span');
+  targetMark.setAttribute('aria-hidden', 'true');
+  targetMark.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;width:24px;height:12px;transform:translate(-50%,-50%);background:linear-gradient(to right,#fb08cf 50%,#09ebb4 50%)';
+  document.body.append(targetMark);
+  const targetStatus = document.createElement('p');
+  targetStatus.style.cssText = 'position:fixed;top:0;left:0;font:8px sans-serif;pointer-events:none;margin:0';
+  document.body.append(targetStatus);
+  const isChat = fixture === 'normal-chat';
+  const selector = isChat ? 'button.chat-list-row' : 'nav[aria-label="Разделы дневника"] button';
   function markTarget() {
-    const target = fixture === 'normal-chat'
-      ? [...document.querySelectorAll('button.chat-list-row')].find(row => row.textContent.includes('Мария Тестовая'))
-      : [...document.querySelectorAll('nav[aria-label="Разделы дневника"] button')].find(tab => tab.textContent === 'Мои расходы');
-    if (target) target.dataset.qaTapTarget = fixture === 'diary' ? 'tab' : 'row';
+    // The target may move after the notification banner or the chat chunk arrives.
+    // Paint in the document overlay so a button's platform appearance cannot hide the mark.
+    let diagnostic = 'missing';
+    for (const button of document.querySelectorAll(selector)) {
+      if (isChat ? !button.textContent.includes('Мария Тестовая') : button.textContent !== 'Мои расходы') continue;
+      const rect = button.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const x = rect.left + rect.width * (isChat ? 1/3 : 1/2), y = rect.top + rect.height/2;
+      const underneath = document.elementFromPoint(x,y);
+      diagnostic = [Math.round(x), Math.round(y), underneath?.tagName ?? 'outside'].join(' ');
+      if (!button.contains(underneath)) continue;
+      targetMark.style.left = x+'px';
+      targetMark.style.top = y+'px';
+      targetMark.style.visibility = 'visible';
+      targetStatus.textContent = 'QA target visible ' + diagnostic;
+      return;
+    }
+    targetMark.style.visibility = 'hidden';
+    targetStatus.textContent = 'QA target unavailable ' + diagnostic;
   }
   new MutationObserver(markTarget).observe(document.getElementById('root'), {childList:true,subtree:true});
+  new ResizeObserver(markTarget).observe(document.getElementById('root'));
+  window.addEventListener('scroll', markTarget, true);
+  window.addEventListener('resize', markTarget);
+  document.fonts.ready.then(markTarget);
   markTarget();
   const input = document.createElement('p');
   input.style.cssText = 'position:fixed;bottom:0;left:0;max-width:100%;overflow:hidden;white-space:nowrap;pointer-events:none;margin:0';
