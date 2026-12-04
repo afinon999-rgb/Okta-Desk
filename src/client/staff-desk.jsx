@@ -7,7 +7,8 @@ import {DateInput} from './date-input.jsx';
 import {cafeDay,taskUnix} from '../shared.js';
 import {formats} from '../collections.js';
 import {canHandleReports} from '../roles.js';
-import {reportImageLimit,reportStatuses,screenshotNames} from '../support.js';
+import {reportImageLimit,reportStatuses} from '../support.js';
+import {prepareCameraPhoto} from './camera-photo.js';
 
 function useList(path,cursorKey,nextKey){
   const [state,setState]=useState({}),generation=useRef(0);
@@ -29,42 +30,78 @@ function ListFooter({page}){
 }
 function NewReport({close,saved}){
   const [id]=useState(()=>crypto.randomUUID()),[description,setDescription]=useState(''),[file,setFile]=useState(null),[fileError,setFileError]=useState('');
-  const fileInput=useRef(null),[preview,setPreview]=useState('');
+  const selection=useRef(0),[preparing,setPreparing]=useState(false),[preview,setPreview]=useState('');
+  useEffect(()=>()=>{selection.current++;},[]);
   useEffect(()=>{if(!file){setPreview('');return;}const url=URL.createObjectURL(file);setPreview(url);return ()=>URL.revokeObjectURL(url);},[file]);
   const {busy,error,submit}=useSubmit(async()=>{
     if(fileError)throw Error(fileError);
+    if(preparing)throw Error('Дождитесь подготовки фото.');
     const form=new FormData();form.set('id',id);form.set('description',description.trim());if(file)form.set('file',file);
     return api('support',form);
   },saved);
-  function choose(attachment){
-    setFileError('');setFile(null);if(!attachment)return;
-    if(!Object.hasOwn(screenshotNames,attachment.type)||attachment.size===0||attachment.size>reportImageLimit){
-      setFileError('Выберите PNG, JPEG или WebP размером до 4 МБ.');fileInput.current.value='';return;
+  async function choose(attachment){
+    const turn=++selection.current;
+    setFileError('');setFile(null);setPreparing(Boolean(attachment));
+    if(!attachment)return;
+    try{
+      const prepared=await prepareCameraPhoto(attachment,reportImageLimit);
+      if(selection.current===turn)setFile(prepared.file);
+    }catch(error){
+      if(selection.current===turn)setFileError(error.message);
+    }finally{
+      if(selection.current===turn)setPreparing(false);
     }
-    setFile(attachment);
   }
   return <Dialog title="Сообщить о проблеме" onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
     <label className="field"><span>Что произошло?</span><textarea required rows={4} maxLength={3000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Что вы делали и что увидели на экране?"/></label>
-    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file?'Заменить скриншот':'Приложить скриншот'}<small>По желанию · PNG, JPEG, WebP до 4 МБ</small></span><input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Скриншот" onChange={e=>choose(e.target.files[0])}/></label>
-      {file&&<IconButton icon={X} label="Убрать скриншот" onClick={()=>{fileInput.current.value='';choose(null);}}/>}</div>
+    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file?'Заменить скриншот':'Приложить скриншот или фото'}<small>Исходное изображение до 20 МБ</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={busy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
+      {(file||fileError||preparing)&&<IconButton icon={X} label="Убрать скриншот" disabled={busy} onClick={()=>choose(null)}/>}</div>
+    {preparing&&<p role="status">Подготавливаем фото…</p>}
     {file&&preview&&<img className="desk-screenshot" alt="Выбранный скриншот" src={preview}/>}
     <p className="muted">Обращение получат владелец и технический специалист.</p>
-    <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||Boolean(fileError)}>Отправить обращение</SaveButton>
+    <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||Boolean(fileError)}>Отправить обращение</SaveButton>
   </form></Dialog>;
 }
-function ReportFeedback({item,saved}){
-  const [needsWork,setNeedsWork]=useState(false),[note,setNote]=useState('');
-  const {busy,error,submit}=useSubmit(()=>api('support/feedback',{id:item.id,version:item.version,accepted:!needsWork,feedback:note}),saved);
-  return <form className="form" onSubmit={submit}><strong>Как работает исправление?</strong>
+function ReportFeedback({item,saved,reopen=false,cancel}){
+  const [needsWork,setNeedsWork]=useState(reopen),[note,setNote]=useState('');
+  const {busy,error,submit}=useSubmit(()=>api('support/feedback',{id:item.id,version:item.version,accepted:!needsWork,feedback:note,...reopen&&{reopen}}),saved);
+  return <form className="form" onSubmit={submit}><strong>{reopen?'Почему нужно вернуть обращение в работу?':'Как работает исправление?'}</strong>
     {needsWork&&<label className="field"><span>Что ещё нужно исправить?</span><textarea required maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/></label>}
     <FormError message={error}/><div className="button-row">
-      <button className="button primary" disabled={busy||needsWork&&!note.trim()}>{needsWork?'Отправить замечание':'Всё работает — закрыть обращение'}</button>
-      <button type="button" className="button secondary" disabled={busy} onClick={()=>setNeedsWork(!needsWork)}>{needsWork?'Назад':'Проблема осталась'}</button>
+      <button className="button primary" disabled={busy||needsWork&&!note.trim()}>{reopen?'Отправить на доработку':needsWork?'Отправить замечание':'Всё работает — закрыть обращение'}</button>
+      <button type="button" className="button secondary" disabled={busy} onClick={reopen?cancel:()=>setNeedsWork(!needsWork)}>{needsWork?'Назад':'Проблема осталась'}</button>
     </div></form>;
+}
+function ReportConversation({id}){
+  const page=useList('support/messages?id='+encodeURIComponent(id),'before','before');
+  const [draft,setDraft]=useState('');
+  const pending=useRef(null),history=useRef(null);
+  const {busy,error,submit}=useSubmit(()=>{
+    const body=draft.trim();
+    if(pending.current?.body!==body)pending.current={body,token:crypto.randomUUID()};
+    return api('support/messages',{id,...pending.current});
+  },async()=>{setDraft('');pending.current=null;await page.load();});
+  const messages=[...page.items].sort((a,b)=>a.seq-b.seq);
+  const latest=messages.at(-1)?.seq;
+  useEffect(()=>{
+    if(history.current)history.current.scrollTop=history.current.scrollHeight;
+  },[latest]);
+  return <section className="desk-conversation" aria-label="Переписка по обращению">
+    <header className="section-heading"><h3>Переписка</h3><IconButton icon={RefreshCw} label="Обновить переписку" disabled={page.busy} onClick={()=>page.load()}/></header>
+    <ListFooter page={page}/>
+    {messages.length>0&&<ol ref={history} aria-label="Сообщения по обращению">{messages.map(message=><li key={message.seq} className={message.own?'own':''}>
+      <small>{message.own?'Вы':message.side==='author'?'Автор обращения':'Специалист'} · <MetaTime at={message.created_at}/></small>
+      <p className="desk-verbatim">{message.body}</p>
+    </li>)}</ol>}
+    <form className="form" onSubmit={submit}>
+      <label className="field"><span>Сообщение по обращению</span><textarea rows={2} maxLength={2000} value={draft} disabled={busy} onChange={event=>setDraft(event.target.value)} required/></label>
+      <FormError message={error}/><SaveButton busy={busy} disabled={!draft.trim()}>Отправить сообщение</SaveButton>
+    </form>
+  </section>;
 }
 function ReportDetail({item,viewer,close,saved}){
   const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false);
-  const [confirm,setConfirm]=useState(false);
+  const [confirm,setConfirm]=useState(false),[reopen,setReopen]=useState(false);
   const {busy,error,submit}=useSubmit(()=>api('support/update',{id:item.id,version:item.version,status,response,request_confirmation:confirm&&status==='in_progress'}),saved);
   return <Dialog title={'Обращение №'+item.seq} onClose={()=>{if(!busy)close();}}><div className="staff-desk-form">
     <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span><p className="desk-verbatim">{item.description}</p>
@@ -76,6 +113,10 @@ function ReportDetail({item,viewer,close,saved}){
       <FormError message={error}/><SaveButton busy={busy}>Сохранить</SaveButton></form>:item.response&&<div className="desk-response"><strong>Ответ специалиста</strong><p className="desk-verbatim">{item.response}</p></div>}
     {Boolean(item.own_report)&&item.verification==='waiting'&&<ReportFeedback item={item} saved={saved}/>}
     {item.verification==='confirmed'&&<p role="status">Автор подтвердил исправление.</p>}
+    {Boolean(item.own_report)&&item.status==='resolved'&&(reopen?
+      <ReportFeedback item={item} saved={saved} reopen cancel={()=>setReopen(false)}/>:
+      <button type="button" className="button secondary" onClick={()=>setReopen(true)}>Вернуть обращение в работу</button>)}
+    <ReportConversation id={item.id}/>
   </div></Dialog>;
 }
 export function Support({viewer,onActivity}){

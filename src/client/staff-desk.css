@@ -217,6 +217,33 @@
   margin-top: 6px;
 }
 
+.desk-conversation {
+  border-top: 1px solid var(--line-light);
+  padding-top: 12px;
+}
+.desk-conversation ol {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  max-height: 18rem;
+  overflow: auto;
+}
+.desk-conversation li {
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 10px 12px;
+  max-width: 90%;
+  justify-self: start;
+  overflow-wrap: anywhere;
+}
+.desk-conversation li.own {
+  background: var(--soft);
+  justify-self: end;
+}
+.desk-conversation li small { color: var(--muted); }
+.desk-conversation li p { margin: 4px 0 0; }
+
 @media (max-width: 370px) {
   .desk-datetime {
     grid-template-columns: 1fr;

@@ -11,7 +11,8 @@
 .chat-screen .room-results {padding:3px 5px}
 .room-results .topic-row.chat-list-row {
   display:flex;align-items:center;gap:11px;position:relative;width:100%;min-height:66px;
-  padding:9px 11px;margin:0;border:0;border-radius:12px;text-align:left;background:var(--paper);color:var(--ink)
+  padding:9px 11px;margin:0;border:0;border-radius:12px;text-align:left;background:var(--paper);color:var(--ink);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 }
 .chat-list-row+.chat-list-row::before {
   content:"";position:absolute;inset:0 11px auto 64px;border-top:1px solid var(--line-light)

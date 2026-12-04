@@ -1,0 +1,47 @@
+import {canDo} from '../roles.js';
+import {weekDates} from '../schedule-rules.js';
+import {validDay} from '../shared.js';
+import {workAreas} from '../collections.js';
+import {check,list,pick,str} from './common.js';
+import {uuid} from './media.js';
+import {requireScheduleReader} from './schedule-projection.js';
+
+const approvedStaff=`m.role NOT IN ('assistant','removed')
+  AND (m.home_format='brew' OR m.dual_access=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id))
+  AND EXISTS(SELECT 1 FROM staff_registration s WHERE s.member_id=m.id AND s.approval_status='approved')`;
+
+export async function scheduleExtraHours(db,viewer,input,write=false){
+  const area=pick(input.area,workAreas),permitted=requireScheduleReader(viewer);
+  check(!permitted||area===permitted,'Нет доступа к графику этого направления.',403);
+  const {day}=input;
+  check(validDay(day),'Выберите день графика.');
+  const manage=canDo(viewer,'schedule.manage',area);
+  if(write){
+    check(manage,'Дополнительные часы вносит руководитель направления.',403);
+    const member=str(input.member_id,120),writeId=uuid(input.write_id),{version,minutes}=input;
+    check(Number.isSafeInteger(minutes)&&minutes>=0&&minutes<=1440,'Укажите от 0 до 24 часов.');
+    check(Number.isSafeInteger(version)&&version>=0,'Обновите дополнительные часы.');
+    const key=[viewer.active_format,area,day,member];
+    check(await db.prepare('SELECT 1 FROM members m WHERE m.id=? AND '+approvedStaff).bind(member).first(),'Сотрудник недоступен.',404);
+    const [change,stored]=await db.batch([
+      db.prepare(`INSERT INTO schedule_extra_hours(workspace,area,day,member_id,minutes,version,write_id)
+        SELECT ?,?,?,?,?,1,? FROM members m WHERE m.id=? AND `+approvedStaff+`
+        AND (?=0 OR EXISTS(SELECT 1 FROM schedule_extra_hours WHERE workspace=? AND area=? AND day=? AND member_id=?))
+        ON CONFLICT(workspace,area,day,member_id) DO UPDATE SET minutes=excluded.minutes,
+          version=schedule_extra_hours.version+1,write_id=excluded.write_id
+        WHERE schedule_extra_hours.version=? AND schedule_extra_hours.write_id<>excluded.write_id`)
+        .bind(...key,minutes,writeId,member,version,...key,version),
+      db.prepare('SELECT minutes,version,write_id FROM schedule_extra_hours WHERE workspace=? AND area=? AND day=? AND member_id=?').bind(...key)
+    ]);
+    const saved=stored.results[0];
+    check(change.meta.changes||saved?.version===version+1&&saved.write_id===writeId&&saved.minutes===minutes,
+      'Дополнительные часы изменились. Обновите список.',409);
+    return {version:saved.version};
+  }
+  const dates=weekDates(day);
+  const items=await list(db.prepare(`SELECT h.day,h.member_id,h.minutes,h.version,m.name FROM schedule_extra_hours h
+    JOIN members m ON m.id=h.member_id WHERE h.workspace=? AND h.area=? AND h.day BETWEEN ? AND ?
+    AND (${manage?'1=1':'h.member_id=?'}) ORDER BY m.name,h.day`).bind(viewer.active_format,area,dates[0],dates.at(-1),...(manage?[]:[viewer.id])));
+  const people=manage?await list(db.prepare('SELECT id,name FROM members m WHERE '+approvedStaff+' ORDER BY name,id')):[];
+  return {items,people,manage};
+}

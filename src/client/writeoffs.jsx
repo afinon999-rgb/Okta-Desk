@@ -4,7 +4,7 @@ import {branchLabel,bytesLabel,inventoryUnits,photoLimit} from '../collections.j
 import {canParticipate} from '../roles.js';
 import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,Select} from './ui.jsx';
-import {prepareWriteoffPhoto} from './writeoff-photo.js';
+import {prepareCameraPhoto} from './camera-photo.js';
 import {Attachment,upload,useCollectionListing} from './collections.jsx';
 
 function WriteoffForm({locations,initialBranch,close,saved}){
@@ -20,7 +20,7 @@ function WriteoffForm({locations,initialBranch,close,saved}){
     const generation=++selection.current;
     setPreparing(true);setError('');setPhoto(null);
     try{
-      const {file,mime}=await prepareWriteoffPhoto(original);
+      const {file,mime}=await prepareCameraPhoto(original);
       if(generation===selection.current)setPhoto({file,metadata:{id:crypto.randomUUID(),name:file.name,mime,size:file.size}});
     }catch(e){if(generation===selection.current)setError(e.message);}
     finally{if(generation===selection.current)setPreparing(false);}

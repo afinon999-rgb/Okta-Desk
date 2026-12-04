@@ -10,6 +10,14 @@ export const supportReports=sqliteTable('support_reports',{
   object_key:text().unique(),mime:text(),size:integer(),digest:text()
 },t=>[index('support_author').on(t.author,t.seq),index('support_workspace').on(t.workspace,t.seq),index('support_queue').on(t.status,t.seq)]);
 
+export const supportReportMessages=sqliteTable('support_report_messages',{
+  seq:integer().primaryKey({autoIncrement:true}),
+  token:text().notNull().unique(),
+  report_id:text().notNull().references(()=>supportReports.id,{onDelete:'cascade'}),
+  author:text().references(()=>members.id,{onDelete:'set null'}),
+  side:text().notNull(),body:text().notNull(),created_at:integer().notNull()
+},t=>[index('support_report_message_page').on(t.report_id,t.seq)]);
+
 export const personalNotes=sqliteTable('personal_notes',{
   id:text().primaryKey(),author:text().notNull().references(()=>members.id,{onDelete:'cascade'}),body:text().notNull(),
   due_at:integer(),done:integer().notNull().default(0),next_push:integer(),version:integer().notNull().default(1),created_at:integer().notNull(),updated_at:integer().notNull()

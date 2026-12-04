@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ChevronRight,Coins,History,Info,LogOut,Spade,Trophy,Users} from 'lucide-react';
-import {api,Dialog,FormError,IconButton} from './ui.jsx';
+import {Dialog,FormError,IconButton} from './ui.jsx';
+import {apiWithTimeout} from './api.js';
 import {plural,pokerDealerAway} from '../shared.js';
 
 const chips=new Intl.NumberFormat('ru-RU');
@@ -44,11 +45,12 @@ function usePoker(tableId){
     setNetworkError('');
   },[]);
   useEffect(()=>{
-    let timer,inFlight=false,failures=0;
+    let timer,request,failures=0;
+    let active=true;
     alive.current=true;
     const path='poker'+(tableId?'?table='+tableId:'');
     function schedule(){
-      if(!alive.current)return;
+      if(!active)return;
       window.clearTimeout(timer);
       const now=Date.now()+offset.current,windowInfo=dealerWindow.current;
       const delay=windowInfo&&now>=windowInfo.breakAt&&now<windowInfo.resumesAt?
@@ -56,20 +58,21 @@ function usePoker(tableId){
       if(!document.hidden)timer=window.setTimeout(poll,delay);
     }
     async function poll(){
-      if(!alive.current||document.hidden||inFlight)return;
+      if(!active||document.hidden||request)return;
       if(writing.current){schedule();return;}
-      const current=generation.current,sent=Date.now();inFlight=true;
+      const current=generation.current,sent=Date.now();
+      request=apiWithTimeout(path,undefined,8000);
       try {
-        const next=await api(path);
-        if(alive.current&&current===generation.current){accept(next,sent);failures=0;}
+        const next=await request.result;
+        if(active&&current===generation.current){accept(next,sent);failures=0;}
       }catch(e){
-        if(alive.current&&current===generation.current){setNetworkError(e.message);failures++;}
-      }finally{inFlight=false;schedule();}
+        if(active&&current===generation.current){setNetworkError(e.message);failures++;}
+      }finally{request=null;schedule();}
     }
     function wake(){window.clearTimeout(timer);if(!document.hidden)poll();}
     refresh.current=wake;wake();
     document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);
-    return ()=>{alive.current=false;generation.current++;window.clearTimeout(timer);refresh.current=null;
+    return ()=>{active=false;alive.current=false;generation.current++;window.clearTimeout(timer);request?.abort();refresh.current=null;
       document.removeEventListener('visibilitychange',wake);window.removeEventListener('online',wake);};
   },[tableId,accept]);
   // An open table also closes on time when the next poll is delayed or offline.
@@ -86,19 +89,19 @@ function usePoker(tableId){
     if(payload.command==='act'&&state?.table?.deadline&&Date.now()+offset.current>=state.table.deadline){
       setActionError('Время хода истекло. Обновляем стол.');refresh.current?.();return false;
     }
-    const signature=JSON.stringify(payload),previous=uncertain.current;
+    const target=payload.table??tableId;
+    const signature=JSON.stringify({...payload,table:target}),previous=uncertain.current;
     const requestId=previous?.signature===signature?previous.requestId:crypto.randomUUID();
     uncertain.current={signature,requestId};
     generation.current++;writing.current=true;setBusy(true);setActionError('');
     const sent=Date.now();
     try{
-      const target=payload.table??tableId;
-      const next=await api('poker',{...payload,table:target,requestId});
+      const next=await apiWithTimeout('poker',{...payload,table:target,requestId},8000).result;
       if(!alive.current)return false;
       uncertain.current=null;
       if(target===tableId)accept(next,sent);
       return true;
-    }catch(e){if(alive.current){if(e.status)uncertain.current=null;setActionError(e.message);}return false;}
+    }catch(e){if(alive.current){if(e.status>=400&&e.status<500)uncertain.current=null;setActionError(e.message);}return false;}
     finally{writing.current=false;if(alive.current){setBusy(false);refresh.current?.();}}
   }
   return {state,networkError,actionError,busy,command,refresh:()=>refresh.current?.(),offset:offset.current};

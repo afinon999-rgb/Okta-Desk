@@ -95,9 +95,13 @@ test('technical API token can read screenshots and respond only to its assigned 
   const raw='okb_'+createHash('sha256').update(id()).digest('hex'),headers={'X-Okta-Token':raw};
   await ok('owner','grants/claim',{id:grantId,digest:createHash('sha256').update(raw).digest('hex')});
   const run=(tool,args={})=>request(null,'assistant/run',{tool,arguments:args},headers);
-  assert.deepEqual((await ok(null,'assistant/run',undefined,headers)).tools.map(x=>x.name).sort(),['support_reports','support_screenshot','support_update']);
+  assert.deepEqual((await ok(null,'assistant/run',undefined,headers)).tools.map(x=>x.name).sort(),
+    ['support_messages','support_post_message','support_reports','support_screenshot','support_update']);
   let response=await run('support_reports');assert.equal(response.status,200);assert.deepEqual((await response.json()).items.map(i=>i.id),[ticket]);
   response=await run('support_screenshot',{id:ticket});assert.equal(response.status,200);assert.equal((await response.json()).image.data,sample.toString('base64'));
+  response=await run('support_post_message',{id:ticket,token:id(),body:'Уточнение специалиста'});assert.equal(response.status,200);
+  response=await run('support_messages',{id:ticket});assert.equal(response.status,200);
+  assert.equal((await response.json()).items[0].body,'Уточнение специалиста');
   response=await run('support_update',{id:ticket,version:1,status:'in_progress',response:'Проверьте исправление в приложении.',request_confirmation:true});assert.equal(response.status,200);
   assert.equal((await run('support_update',{id:ticket,version:2,status:'resolved',response:'Исправление проверено'})).status,409);
   assert.equal((await request(null,'support/feedback',{id:ticket,version:2,accepted:true},headers)).status,403);
@@ -108,6 +112,107 @@ test('technical API token can read screenshots and respond only to its assigned 
   await db.prepare("UPDATE members SET role='cook' WHERE id='tech'").run();assert.equal((await run('support_reports')).status,403);
   await db.prepare("UPDATE members SET role='techSpecialist' WHERE id='tech'").run();
   await ok('owner','grants/revoke',{id:grantId});assert.equal((await run('support_reports')).status,401);
+});
+
+test('report conversations stay with the author and assigned format, and the author can reopen a confirmed report',async t=>{
+  const {ok,request}=await fixture(t);
+  for(const [author,specialist,outsider] of [['other','tech','tech2'],['fest','tech2','tech']]){
+    const ticket=id(),messages='support/messages?id='+ticket;
+    await ok(author,'support',form(ticket,'Синтетическое обращение',null));
+    const post={id:ticket,token:id(),body:'Дополнительные сведения'};
+    assert.equal((await request(outsider,messages)).status,404);
+    assert.equal((await request(outsider,'support/messages',post)).status,404);
+    assert.deepEqual(await ok(author,'support/messages',post),await ok(author,'support/messages',post));
+    assert.equal((await request(author,'support/messages',{...post,body:'Изменённый текст'})).status,409);
+    await ok(specialist,'support/messages',{id:ticket,token:id(),body:'Уточнение'});
+    const view=await ok(author,messages);
+    assert.deepEqual(view.items.map(item=>[item.side,item.own,item.body]),[
+      ['author',1,post.body],['specialist',0,'Уточнение']
+    ]);
+    const review={id:ticket,version:1,response:'Исправление готово',status:'in_progress',request_confirmation:true};
+    await ok(specialist,'support/update',review);
+    await ok(author,'support/feedback',{id:ticket,version:2,accepted:true});
+    const reopen={id:ticket,version:3,reopen:true,accepted:false,feedback:'Проблема повторилась'};
+    assert.equal((await request(specialist,'support/feedback',reopen)).status,404);
+    assert.deepEqual(await ok(author,'support/feedback',reopen),await ok(author,'support/feedback',reopen));
+    const row=(await ok(author,'support')).items.find(item=>item.id===ticket);
+    assert.equal(row.status,'in_progress');
+    assert.equal(row.verification,'needs_work');
+    assert.equal((await ok(author,messages)).items.length,2);
+  }
+});
+
+test('dish stock is location-specific, only the owner can count it, and retried breakage is applied once',async t=>{
+  const {ok,request}=await fixture(t);
+  const previous={id:id(),kind:'breakage',branch:'kirova',title:'Чашка эспрессо',quantity:1};
+  await ok('peer','work-materials',previous);
+  const count={...previous,id:id(),set_stock:true,quantity:12,version:0,broken:0};
+  assert.equal((await request('lead','work-materials',count)).status,403);
+  assert.equal((await request('owner','work-materials',{...count,branch:'internal:prep-kitchen'})).status,400);
+  await ok('owner','work-materials',count);
+  await ok('owner','work-materials',{...count,branch:'oktyabrya',id:id(),quantity:18});
+  const remaining=async()=>Object.fromEntries((await ok('peer','work-materials?kind=breakage')).stock.map(row=>[row.branch,row.quantity-row.broken]));
+  assert.deepEqual(await remaining(),{kirova:12,oktyabrya:18});
+  const breakage={...previous,id:id(),title:'ЧАШКА  эспрессо',quantity:3};
+  await Promise.all([ok('peer','work-materials',breakage),ok('peer','work-materials',breakage)]);
+  assert.deepEqual(await remaining(),{kirova:9,oktyabrya:18});
+  const recount={...count,id:id(),quantity:15,version:1,broken:3};
+  assert.equal((await request('owner','work-materials',{...recount,broken:0})).status,409);
+  await ok('owner','work-materials',recount);
+  await ok('owner','work-materials',{id:breakage.id,kind:'breakage',remove:true});
+  assert.deepEqual(await remaining(),{kirova:15,oktyabrya:18});
+  const current={...previous,id:id(),quantity:2};
+  await ok('peer','work-materials',current);
+  assert.deepEqual(await remaining(),{kirova:13,oktyabrya:18});
+  await ok('owner','work-materials',{id:current.id,kind:'breakage',remove:true});
+  assert.deepEqual(await remaining(),{kirova:15,oktyabrya:18});
+});
+
+test('warehouse links are separate and only the owner can bind Google Sheets',async t=>{
+  const {ok,request}=await fixture(t);
+  const initial=(await ok('lead','warehouses')).items;
+  assert.deepEqual(initial.map(item=>[item.id,item.url]),[['prep',''],['training',''],['domodedovo','']]);
+  const sheet={id:'prep',url:'https://docs.google.com/spreadsheets/d/example/edit#gid=42',version:0};
+  assert.equal((await request('peer','warehouses')).status,403);
+  assert.equal((await request('lead','warehouses',sheet)).status,403);
+  assert.equal((await request('owner','warehouses',{...sheet,url:'https://not-google.example/spreadsheets/d/example/edit'})).status,400);
+  assert.deepEqual(await ok('owner','warehouses',sheet),await ok('owner','warehouses',sheet));
+  assert.equal((await request('owner','warehouses',{...sheet,url:''})).status,409);
+  const links=(await ok('lead','warehouses')).items;
+  assert.deepEqual(links.map(item=>item.url),[sheet.url,'','']);
+});
+
+test('weekly extra hours respect the selected direction and each recipient without modifying the published schedule',async t=>{
+  const {ok,request,db}=await fixture(t);
+  const write={area:'kitchen',day:'2026-12-04',member_id:'peer',minutes:90,version:0,write_id:id()};
+  assert.equal((await request('peer','schedule/extra-hours',write)).status,403);
+  assert.equal((await request('lead','schedule/extra-hours',{...write,member_id:'fest'})).status,404);
+  await ok('lead','schedule/extra-hours',write);
+  assert.deepEqual(await ok('lead','schedule/extra-hours',write),{version:1});
+  assert.equal((await request('lead','schedule/extra-hours',{...write,write_id:id()})).status,409);
+  await ok('lead','schedule/extra-hours',{...write,day:'2026-12-03',minutes:45,write_id:id()});
+  await ok('lead','schedule/extra-hours',{...write,day:'2026-12-05',minutes:120,write_id:id()});
+  const week='schedule/extra-hours?area=kitchen&day=2026-12-04';
+  assert.deepEqual((await ok('peer',week)).items.map(item=>item.minutes),[45,90]);
+  assert.equal((await ok('peer','schedule/extra-hours?area=kitchen&day=2026-12-05')).items[0].minutes,120);
+  assert.equal((await request('peer','schedule/extra-hours?area=bar&day=2026-12-04')).status,403);
+  assert.equal((await ok('lead','schedule/extra-hours?area=bar&day=2026-12-04')).items.length,0);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM schedule_publication').first('n'),0);
+});
+
+test('leaders can make personal assignments across departments while ordinary recipients stay scoped',async t=>{
+  const {ok,request}=await fixture(t);
+  await ok('owner','role',{id:'tech',role:'barChef'});
+  await ok('owner','role',{id:'lead',role:'kitchenChef'});
+  const task={branch:'kirova',title:'Проверить поставку',details:'',area:'kitchen',audience:'everyone',
+    person_id:'tech',time:'09:00',start_date:'2026-12-04',repeat_mode:'once'};
+  const saved=await ok('lead','task',{...task,id:id()});
+  const assigned=(await ok('tech','state?day=2026-12-04&branch=kirova')).tasks.find(item=>item.id===saved.id);
+  assert.equal(assigned.person_id,'tech');
+  await ok('tech','task',{...task,id:id(),area:'bar',person_id:'lead'});
+  await ok('lead','task',{...task,id:id(),person_id:'owner'});
+  assert.equal((await request('tech','task',{...task,id:id(),area:'bar',person_id:'peer'})).status,403);
+  assert.equal((await request('lead','task',{...task,id:id(),area:'bar'})).status,403);
 });
 test('leadership notes are personal across reads, changes, completion and timed reminders',async t=>{
   const {db,env,ok,request}=await fixture(t),note=id(),origin='https://desk.test';

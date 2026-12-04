@@ -26,6 +26,18 @@
 .schedule-view-filters {display:flex;flex-wrap:wrap;gap:8px 16px;margin-block:8px}
 .schedule-view-filters label {display:grid;gap:3px;max-width:100%;font-size:.875rem}
 .roster-hours {display:block;font-size:.68rem;line-height:1.25;font-variant-numeric:tabular-nums}
+.roster-row-handle {
+  display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:36px;
+  padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);
+  touch-action:none;user-select:none;-webkit-touch-callout:none;cursor:grab;
+}
+.roster-row-handle:active {cursor:grabbing}
+.schedule-table tr[data-roster-dragging] th {color:var(--brand)}
+.schedule-table tr[data-roster-drop] th {box-shadow:inset 0 2px var(--brand)}
+.schedule-extra-hours {display:grid;gap:8px;padding:14px}
+.schedule-extra-hours h3,.schedule-extra-hours p {margin:0}
+.schedule-extra-hours li {padding-block:3px}
+.schedule-extra-hours li button {margin-inline-start:.5rem}
 .schedule-location-color {display:inline-block;width:.75em;height:.75em;border-radius:50%;border:1px solid currentColor}
 .schedule-table {table-layout:fixed;width:100%;min-width:36.5rem;border-spacing:0;border-collapse:separate;font-variant-numeric:tabular-nums}
 .schedule-table td,.schedule-table th {position:relative;border-inline-end:1px solid var(--line-light);border-block-end:1px solid var(--line-light);text-align:center;padding:0;height:44px}

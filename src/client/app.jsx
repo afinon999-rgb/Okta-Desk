@@ -4,7 +4,7 @@ import {isNewsDesk} from '../broadcast.js';
 import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-options.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Search, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote } from 'lucide-react';
+import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Search, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote, Warehouse } from 'lucide-react';
 import { cafeDay,titleDay,onDay,recipeSections } from '../shared.js';
 import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,MenuChoice } from './ui.jsx';
 // Keep the shared stylesheet order while loading staff views on demand.
@@ -74,6 +74,7 @@ const TeamSettings=deferredPage(()=>import('./role-settings.jsx'),null,'TeamSett
 const CollectionsPage=deferredPage(()=>import('./collections.jsx'),null,'CollectionsPage');
 const Payroll=deferredPage(()=>import('./payroll.jsx'),null);
 const WorkMaterials=deferredPage(()=>import('./work-materials.jsx'),null);
+const Warehouses=deferredPage(()=>import('./warehouses.jsx'),null);
 const Writeoffs=deferredPage(()=>import('./writeoffs.jsx'),null);
 const InvoiceArchive=deferredPage(()=>import('./invoices.jsx'),null,'InvoiceArchive');
 const Assistants=deferredPage(()=>import('./assistants.jsx'),null,'Assistants');
@@ -94,6 +95,7 @@ const pages={
  schedule:{name:'График смен',mobile:'График',icon:CalendarDays},
  training:{name:'Обучение',mobile:'Обучение',icon:GraduationCap,detail:'Уроки кухни и бара'},
  duties:{name:'Должностные',icon:BriefcaseBusiness},breakage:{name:'Бой посуды',icon:WineOff},payroll:{name:'ЗП',icon:Banknote,detail:'Смены и начисления за неделю'},
+ warehouses:{name:'Склад',icon:Warehouse,detail:'Таблицы учёта по складам'},
  writeoffs:{name:'Списания',icon:ClipboardMinus,detail:'Продукты и количество по точкам'},
  invoices:{name:'Накладные',mobile:'Накладные',icon:ReceiptText,detail:'Архив документов по кофейням'},
  settings:{name:'Настройки',mobile:'Настройки',icon:Settings2,detail:'Профиль и напоминания'},
@@ -101,7 +103,7 @@ const pages={
 };
 const primaryPages=['overview','topics','materials','tasks','more'];
 const shortcuts=['invoices','writeoffs'];
-const extraPages=[...shortcuts,'payroll','addresses','achievements','poker','support','settings'];
+const extraPages=[...shortcuts,'warehouses','payroll','addresses','achievements','poker','support','settings'];
 function MaterialTabs({viewer,active='materials'}){
  const hasLibrary=materialAreas(viewer,'recipes').length||materialAreas(viewer,'training').length;
  const tabs=[...(hasLibrary?[['materials','ТК и Обучение',BookOpen]]:[]),['documents','Инструкции и чек-листы',ListChecks],
@@ -124,7 +126,7 @@ function TaskTabs({active,viewer,hasExpenses}){
  </nav>;
 }
 function WorkspaceLinks({compact=false,viewer}){
- const keys=compact?shortcuts:extraPages.filter(key=>key!=='payroll'||isLeader(viewer));
+ const keys=compact?shortcuts:extraPages.filter(key=>!['payroll','warehouses'].includes(key)||isLeader(viewer));
  return <nav className={compact?'workspace-shortcuts':'workspace-links'} aria-label={compact?'Разделы смены':'Рабочие разделы'}>
    {keys.map(key=>{const page=pages[key];return <button key={key} onClick={()=>goto(key)}><span className="work-link-icon"><page.icon size={compact?19:22}/></span>
      <span><strong>{page.name}</strong>{!compact&&<small>{page.detail}</small>}</span></button>;})}
@@ -453,6 +455,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          </section>}
          {trainingPage&&(canReadTraining?<CollectionsPage key={[viewer.id,viewer.profile?.version].join('/')} route={route} viewer={viewer} today={today} notify={notify} materialTabs={<><MaterialTabs viewer={viewer}/><LearningTabs viewer={viewer} active="training"/></>}/>:<><MaterialTabs viewer={viewer}/><Empty title="Для вашей роли обучение недоступно"/></>)}
          {route.name==='payroll'&&<Payroll viewer={viewer}/>}
+         {route.name==='warehouses'&&(isLeader(viewer)?<Warehouses viewer={viewer}/>:<Empty title="Склады доступны руководству"/>)}
          {['duties','breakage'].includes(route.name)&&<><MaterialTabs viewer={viewer} active={route.name}/><WorkMaterials key={route.name} kind={route.name} viewer={viewer}/></>}
          {route.name==='writeoffs'&&<Writeoffs viewer={viewer}/>}
          {route.name==='invoices'&&<InvoiceArchive key={route.id} route={route} viewer={viewer} today={today} notify={notify}/>}

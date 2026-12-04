@@ -260,6 +260,13 @@
       "when": 1796237714421,
       "tag": "0036_poker_period_and_staff_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1796414747796,
+      "tag": "0037_support_and_work_updates",
+      "breakpoints": true
     }
   ]
 }

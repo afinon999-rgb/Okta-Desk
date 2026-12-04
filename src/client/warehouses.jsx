@@ -1,0 +1,41 @@
+import React,{useEffect,useState} from 'react';
+import {ExternalLink} from 'lucide-react';
+import {isDeskAndroid} from './android-notice-setup.jsx';
+import {api,Dialog,Field,FormError,SaveButton,useSubmit} from './ui.jsx';
+
+function EditLink({item,close,saved}){
+  const [url,setUrl]=useState(item.url);
+  const {busy,error,submit}=useSubmit(()=>api('warehouses',{id:item.id,version:item.version,url}),saved);
+  return <Dialog title={item.name} onClose={()=>{if(!busy)close();}}>
+    <form className="form" onSubmit={submit}>
+      <Field label="Ссылка на Google Таблицу"><input type="url" maxLength={1500} value={url} onChange={e=>setUrl(e.target.value)}/></Field>
+      <FormError message={error}/><SaveButton busy={busy}>Сохранить ссылку</SaveButton>
+    </form>
+  </Dialog>;
+}
+
+export default function Warehouses({viewer}){
+  const [items,setItems]=useState(null),[error,setError]=useState(''),[edit,setEdit]=useState(null),[refresh,setRefresh]=useState(0);
+  useEffect(()=>{
+    let active=true;
+    setError('');
+    api('warehouses').then(result=>{if(active)setItems(result.items);}).catch(error=>{if(active)setError(error.message);});
+    return ()=>{active=false;};
+  },[refresh]);
+  function saved(changed){
+    setItems(rows=>rows.map(item=>item.id===changed.id?{...item,...changed}:item));
+    setEdit(null);
+  }
+  return <section aria-label="Склады">
+    {error&&<><FormError message={error}/><button className="text-button" onClick={()=>setRefresh(n=>n+1)}>Повторить</button></>}
+    {!items&&!error&&<p role="status">Загружаем склады…</p>}
+    {items&&<div className="panel ops-records">{items.map(item=><article key={item.id}>
+      <strong>{item.name}</strong><small>{item.city}</small>
+      <div className="button-row">
+        {item.url?<a className="button secondary" href={item.url} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer"><ExternalLink size={16}/>Открыть таблицу</a>:<span className="muted">Таблица не привязана</span>}
+        {viewer.is_owner&&<button type="button" className="text-button" onClick={()=>setEdit(item)}>{item.url?'Изменить ссылку':'Привязать таблицу'}</button>}
+      </div>
+    </article>)}</div>}
+    {edit&&<EditLink item={edit} close={()=>setEdit(null)} saved={saved}/>}
+  </section>;
+}

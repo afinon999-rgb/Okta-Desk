@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as work:
     contract = {p.relative_to(runtime).as_posix():digest(p) for p in runtime.rglob('*') if p.is_file()}
     config = base/'contract.json'
     config.write_text(json.dumps(contract))
-    for stage in ('0034', '0035', '0036'):
+    for stage in ('0034', '0035', '0036', '0037'):
         change = ops['MIGRATIONS'][stage]
 
         def apply_stage():
@@ -67,7 +67,9 @@ with tempfile.TemporaryDirectory() as work:
     with sqlite3.connect(data/'desk.sqlite') as db:
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
         assert db.execute('SELECT count(*) FROM poker_calendar WHERE activated_on=date(\'now\',\'+3 hours\') AND reset_on=\'\'').fetchone() == (1,)
-        assert db.execute('SELECT verification,feedback FROM support_reports').fetchall() == [('none','')]
+        assert db.execute('SELECT description,verification,feedback FROM support_reports').fetchall() == [('Пример','none','')]
+        for table in ('support_report_messages', 'schedule_extra_hours', 'dish_stocks', 'warehouse_links'):
+            assert db.execute('SELECT COUNT(*) FROM '+table).fetchone() == (0,)
         assert db.execute('SELECT balance FROM poker_wallets').fetchall() == [(125,)]
         assert db.execute("SELECT title,department_access FROM topics WHERE department_access IS NOT NULL OR id='preserved' ORDER BY id").fetchall() == [('Окта бар','bar'),('Окта повара','kitchen'),('Обычная тема',None)]
     assert digest(runtime/'dist/reg-ru/s3.mjs') == digest(root/'dist/reg-ru/s3.mjs')
