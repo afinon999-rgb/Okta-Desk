@@ -1,6 +1,6 @@
 import {inspectObject,openInspectedObject,forgetInspections} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
-import {canDo,isLeader,canParticipate} from '../roles.js';
+import {canDo,isLeader,canParticipate,materialAreas} from '../roles.js';
 import { validDay } from '../shared.js';
 import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile } from '../collections.js';
 import { ApiError,check,str,pick,list,sha256 } from './common.js';
@@ -13,6 +13,7 @@ function canPublish(viewer,kind,area){
   if(kind==='writeoff'){
     check(canParticipate(viewer),'Для вашей должности доступен только просмотр.',403);return;
   }
+  if(kind==='training')check(materialAreas(viewer,'training').includes(area),'Уроки этого направления закрыты для вашей роли.',403);
   const key={training:'training.publish',invoices:'invoices.upload'}[kind];
   check(canDo(viewer,key,kind==='training'?area:undefined),'Публикация в этом разделе закрыта для вашей роли.',403);
 }
@@ -153,6 +154,11 @@ export async function uploadFile(req,env,v,id) {
 export async function collectionQuery(db,params,v) {
   const branches=v.locations;
   const kind=pick(params.kind,sections), conditions=["e.status='ready'",'e.kind=?','e.workspace=?'], args=[kind,v.active_format];
+  if(kind==='training'){
+    const allowed=materialAreas(v,'training');
+    check(!params.area||allowed.includes(params.area),'Уроки этого направления закрыты для вашей роли.',403);
+    conditions.push('e.area IN (SELECT value FROM json_each(?))');args.push(JSON.stringify(allowed));
+  }
   if(params.area){check(kind==='training','Неверный раздел.');conditions.push('e.area=?');args.push(pick(params.area,workAreas));}
   check(!params.city,'Неверный фильтр раздела.');
   if(params.branch||kind==='invoices'){check(kind!=='training'&&branches.some(b=>b.id===params.branch),'Выберите кофейню.');conditions.push('e.branch=?');args.push(params.branch);}
@@ -180,7 +186,7 @@ export async function attachFiles(db,entries) {
   for(const entry of entries)entry.files=uploads.filter(f=>f.entry_id===entry.id);
 }
 export async function attachmentRecord(db,id,workspace) {
-  const file=await db.prepare("SELECT f.*,e.kind,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND e.kind IN ('training','invoices','writeoff') AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
+  const file=await db.prepare("SELECT f.*,e.kind,e.area,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND e.kind IN ('training','invoices','writeoff') AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
   check(file,'Файл не найден.',404);return file;
 }
 export function rangeFor(header,size) {

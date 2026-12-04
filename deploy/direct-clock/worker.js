@@ -1,5 +1,5 @@
 // This worker has no staff credentials or access to the application's database.
-const dispatchUrl='https://smena-coffee-team.afinon999.chatgpt.site/api/direct/dispatch';
+const dispatchUrl='https://desk.oktabrew.ru/api/direct/dispatch';
 
 export async function tick(send=fetch){
   const response=await send(dispatchUrl,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(15000)});

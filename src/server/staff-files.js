@@ -1,5 +1,5 @@
 import {checkedMaterial,inspectObject,openInspectedObject} from './inspected-files.js';
-import {canDo,canDownloadWorkFiles} from '../roles.js';
+import {canDo,canDownloadWorkFiles,materialAreas} from '../roles.js';
 import {ApiError,check,json} from './common.js';
 import {maxScanPixels,scanPreview} from './scan-preview.js';
 import {attachmentRecord,serveUpload} from './media.js';
@@ -14,6 +14,7 @@ function inlineRequest(req,mime) {
 }
 export async function staffAttachment(req,env,id,viewer,preview){
   const f=await attachmentRecord(env.DB,id,viewer.active_format);
+  if(f.kind==='training')check(materialAreas(viewer,'training').includes(f.area),'Уроки этого направления закрыты для вашей роли.',403);
   if(preview)inlineRequest(req,f.mime);
   else check(f.kind!=='training'?canDownloadWorkFiles(viewer):canDo(viewer,'files.download'),'Скачивание оригинала закрыто для вашей роли.',403);
   const response=await serveUpload(req,env,id,viewer.active_format,f);
@@ -56,6 +57,7 @@ export async function documentPage(env,viewer,params){
   }else{
     check(['training','invoices'].includes(source),'Неверный раздел.');
     const f=await attachmentRecord(env.DB,id,viewer.active_format);
+    if(f.kind==='training')check(materialAreas(viewer,'training').includes(f.area),'Уроки этого направления закрыты для вашей роли.',403);
     check(f.kind===source&&f.mime==='application/pdf','Документ не найден.',404);
     check(env.BUCKET,'Файловое хранилище недоступно.',503);
     const object=await openInspectedObject(env.BUCKET,await inspectObject(env,f));

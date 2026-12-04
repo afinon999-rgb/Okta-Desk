@@ -1,6 +1,6 @@
 import {check,str,sha256} from './common.js';
 import {recipeSlots,sourceLocation,kitchenSheets,readerKey,readGoogleCards} from './google-recipes.js';
-import {scheduleRecipeArea} from '../roles.js';
+import {recipeDepartment} from '../roles.js';
 import {validRecipeAnchor} from '../recipe-source.js';
 import {recipeCardId,recipeSearchWords,recipeSearchIndex} from '../shared.js';
 
@@ -83,11 +83,11 @@ async function saveCatalog(bucket,value,previous){
   state.catalog=value;state.etag=written?.etag;state.until=Date.now()+catalogCacheMs;
 }
 function requireStaff(viewer){
-  check(viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&viewer.role!=='assistant'&&scheduleRecipeArea(viewer)!=='none','Нет доступа к техкартам.',403);
+  check(viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&viewer.role!=='assistant'&&recipeDepartment(viewer)!=='none','Нет доступа к техкартам.',403);
 }
 function requireOwner(viewer){requireStaff(viewer);check(viewer.is_owner,'Подключение источников доступно владельцу.',403);}
 function canReadSlot(viewer,slot){
-  const area=scheduleRecipeArea(viewer);
+  const area=recipeDepartment(viewer);
   return !area||area===(slot==='kitchen'?'kitchen':'bar');
 }
 function scopedSlots(zone){check(zone==='moscow'||zone==='kmv','Выберите регион техкарт.');return [zone,'kitchen'];}

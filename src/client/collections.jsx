@@ -2,7 +2,7 @@ import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,Download,FileText,Film,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,isLeader,canParticipate,canDownloadWorkFiles} from '../roles.js';
+import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas} from '../roles.js';
 import { allowedFile,branchLabel,bytesLabel,invoicePayments,collectionFileLimit,fileType,maxFiles,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { goto } from './navigation.js';
@@ -31,7 +31,7 @@ export function upload(id,file,onProgress) {
 }
 export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const training=kind==='training',invoice=kind==='invoices';
-  const choices=Object.entries(workAreas).filter(([key])=>canDo(viewer,'training.publish',key));
+  const choices=Object.entries(workAreas).filter(([key])=>materialAreas(viewer,'training').includes(key)&&canDo(viewer,'training.publish',key));
   const [department,setDepartment]=useState(choices.some(([id])=>id===area)?area:choices[0]?.[0]||'bar');
   const points=viewer.locations||[];
   const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
@@ -168,18 +168,20 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
 
 export function CollectionsPage({route,viewer,today,notify,materialTabs}) {
   const kind='training',meta=labels.training;
-  const area=Object.hasOwn(workAreas,route.id)?route.id:'';
+  const allowed=materialAreas(viewer,'training');
+  const area=allowed.includes(route.id)?route.id:allowed.length===1?allowed[0]:'';
+  const choices=[...(allowed.length>1?[['','Все уроки']]:[]),...allowed.map(id=>[id,workAreas[id]])];
   const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null);
   const query=new URLSearchParams({kind,...area&&{area}}).toString();
   const {current,error,moreBusy,more,reload}=useCollectionListing('entries?'+query);
-  const canAdd=Object.keys(workAreas).some(a=>canDo(viewer,'training.publish',a));
+  const canAdd=allowed.some(a=>canDo(viewer,'training.publish',a));
   function saved(payload){
     setForm(false);goto(kind,payload.area);reload();notify('Урок опубликован');
   }
   return <>
     <div className="page-heading section-heading"><h1>Материалы</h1>{canAdd&&<button className="button primary" onClick={()=>setForm(true)}><Plus size={17}/>{meta.add}</button>}</div>
     {materialTabs}
-    <Filters label="Направление обучения" value={area} setValue={v=>goto(kind,v)} items={Object.entries({'':'Все уроки',...workAreas})}/>
+    <Filters label="Направление обучения" value={area} setValue={v=>goto(kind,v)} items={choices}/>
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button className="text-button" onClick={reload}>Повторить</button></div>}
     {!current&&!error&&<p className="list-loading" role="status">Загружаем записи…</p>}
     {current&&<div className="collection-grid">{current.entries.length?current.entries.map(e=><Entry key={e.id} entry={e} viewer={viewer} remove={setDeleting}/>) :
