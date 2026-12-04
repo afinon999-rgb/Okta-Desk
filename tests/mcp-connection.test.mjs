@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {database} from '../scripts/local-db.mjs';
 import {approveFixture} from './registration-fixture.mjs';
 import {createSession} from '../src/server/local-auth.js';
-import {handleMcp} from '../src/server/assistant.js';
+import {changeGrant,handleMcp} from '../src/server/assistant.js';
 import {mcpOAuth} from '../src/server/mcp-oauth.js';
 import {areaAudience,assigned,taskRecipient} from '../src/shared.js';
 import {defaultRoles} from '../src/roles.js';
@@ -19,7 +19,7 @@ test('direct MCP uses the local account and its revocable grant through authoriz
   }
   const cookie=(await createSession(DB,'reader',1)).split(';')[0],peer=(await createSession(DB,'peer',1)).split(';')[0];
   const grant=crypto.randomUUID();
-  await DB.prepare("INSERT INTO assistant_grants(id,name,channel,requested_by,scopes,days,status,created_at,approved_by,expires_at,workspace) VALUES(?,'Test','mcp','reader',?,7,'active',1,'owner',?,'brew')").bind(grant,JSON.stringify(['tasks.read']),Date.now()+86400000).run();
+  await changeGrant('request',{id:grant,name:'Test',days:7,channel:'mcp',account:'reader',scopes:['shift.read']},DB,{id:'owner',is_owner:true,active_format:'brew'});
   const post=(path,body,headers={})=>mcpOAuth(new Request(origin+path,{method:'POST',headers,body}),env);
   const rpc=(method,params={},token)=>handleMcp(new Request(resource,{method:'POST',headers:{'Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})}),env);
   const anon=await rpc('tools/call',{name:'coffeehouses',arguments:{}});
@@ -51,6 +51,11 @@ test('direct MCP uses the local account and its revocable grant through authoriz
   const tokens=await results.find(r=>r.ok).json(),call=token=>rpc('tools/call',{name:'coffeehouses',arguments:{}},token);
   const list=await (await rpc('tools/list',{},tokens.access_token)).json();
   assert.ok(list.result.tools.some(t=>t.name==='coffeehouses'));assert.ok(!list.result.tools.some(t=>t.name==='post_message'));
+  assert.ok(list.result.tools.some(t=>t.name==='shift_summary'));
+  const shifts=await (await rpc('tools/call',{name:'shift_summary',arguments:{day:'2026-12-04'}},tokens.access_token)).json();
+  const summary=JSON.parse(shifts.result.content[0].text);
+  assert.equal(summary.day,'2026-12-04');
+  assert.ok(Array.isArray(summary.tasks));
   const read=await (await call(tokens.access_token)).json();
   assert.ok(JSON.parse(read.result.content[0].text).branches.length);
   const refresh={grant_type:'refresh_token',client_id:client,resource,refresh_token:tokens.refresh_token};

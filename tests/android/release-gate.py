@@ -1,5 +1,6 @@
 import runpy
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -19,6 +20,16 @@ gate["check_scan"](good_scan, [apk, member])
 blocked("check_scan", good_scan.replace("classes.dex: OK", ""), [apk, member])
 blocked("check_scan", good_scan.replace("Infected files: 0", "Infected files: 1"), [apk, member])
 blocked("check_scan", good_scan + "\nWARNING: incomplete", [apk, member])
+
+finding = "example.js: Test-Signature FOUND"
+failed_scan = subprocess.CompletedProcess(["clamscan"], 1, finding + "\n" + "clean.js: OK\n" * 300, "scan stopped")
+with patch.object(subprocess, "run", return_value=failed_scan):
+    try:
+        gate["command"](["clamscan", "example.js"])
+    except ValueError as error:
+        assert finding in str(error) and "scan stopped" in str(error)
+    else:
+        raise AssertionError("Scanner findings must block packaging")
 
 badging = "package: name='ru.oktabrew.desk'\nuses-permission: name='android.permission.INTERNET'"
 tree = "  E: uses-permission (line=4)\n  E: application (line=5)"

@@ -44,6 +44,8 @@ def inspect_bundle(output, apk, kit, sums):
                     with path.open("xb") as file:
                         file.write(archive.read(member))
                     files.append(path)
+        print(f"REG.RU SHA-256 {kit_hash}  {kit.name}", flush=True)
+        print(f"REG.RU SHA-256 {digest(app / 'dist/server/index.js')}  dist/server/index.js", flush=True)
         scanner["scan"]([apk, kit, *files])
         shutil.copyfile(app / "dist/client/desk-version.json", output / "desk-version.json")
         return kit_hash, digest(app / "dist/reg-ru/okta-publisher.pyz")
