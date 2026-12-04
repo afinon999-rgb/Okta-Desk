@@ -5,7 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {localBucket} from '../scripts/local-bucket.mjs';
-import {botRecipes,driveCatalog,driveSearch,connectDrive,connectionInfo,refreshDrive} from '../src/server/drive-catalog.js';
+import {botRecipes,driveCatalog,driveSearch,connectDrive,archivedSource,connectionInfo,refreshDrive} from '../src/server/drive-catalog.js';
 import {documentCards,spreadsheetCards,sourceLocation,kitchenSheetCards,kitchenSheets} from '../src/server/google-recipes.js';
 import {recipeSourceUrl} from '../src/recipe-source.js';
 import {parseRoute} from '../src/client/navigation.js';
@@ -292,4 +292,19 @@ test('API recipes list titles and page saved content without leaking Google conf
   assert.equal(last.next,null);
   assert(!JSON.stringify([first,page]).includes('docs.google.com'));
   await assert.rejects(botRecipes(bucket,{section:'kitchen',id:args.id},true),{status:404});
+});
+
+test('changed source content is saved before replacement and its private archive is available only to the owner',async t=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'desk-drive-history-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  const bucket=localBucket(dir),data=kit();
+  await connectDrive(bucket,owner,data);
+  const next=structuredClone(data);next.sources.kmv.checkedAt=2;next.sources.kmv.cards[0].title='Другая карточка';
+  await connectDrive(bucket,owner,next);
+  let {history}=await connectionInfo(bucket,owner);
+  assert.equal(history.length,1);const {id}=history[0];
+  assert.deepEqual(await (await archivedSource(bucket,owner,id)).json(),data.sources.kmv);
+  await assert.rejects(archivedSource(bucket,staff,id),{status:403});
+  assert(!('history' in (await driveCatalog(bucket,staff,'kmv'))));
+  next.sources.kmv.checkedAt=3;await connectDrive(bucket,owner,next);
+  assert.equal((await connectionInfo(bucket,owner)).history.length,1);
 });

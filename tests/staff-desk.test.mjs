@@ -191,3 +191,72 @@ test('screenshots are collected after a revoked upload even if the first cleanup
   assert.equal(await db.prepare('SELECT collect_after FROM voice_object_cleanup WHERE object_key=?').bind(uploaded).first('collect_after'),0);
   store.delete=remove;await sweepVoiceObjects(env);assert.equal(await store.head(uploaded),null);
 });
+
+test('work materials keep published records, validate breakage and restrict deletion to the owner',async t=>{
+  const {request,ok,db}=await fixture(t);
+  const duties={id:id(),kind:'duties',title:'Открытие смены',duties:'Проверить рабочее место'};
+  const broken={id:id(),kind:'breakage',branch:'kirova',title:'Чашка',quantity:2};
+  assert.equal((await request('peer','work-materials',duties)).status,403);
+  await ok('lead','work-materials',duties);await ok('lead','work-materials',duties);
+  assert.equal((await ok('peer','work-materials?kind=duties')).entries[0].body,duties.duties);
+  for(const extra of [{quantity:0},{quantity:0.5},{branch:'missing'}])assert.equal((await request('peer','work-materials',{...broken,...extra})).status,400);
+  await ok('peer','work-materials',broken);
+  const records=await ok('lead','work-materials?kind=breakage');assert.equal(records.entries[0].author_name,'Иванова Мария Сергеевна');
+  for(const [entry,actor] of [[duties,'lead'],[broken,'peer']]){
+    const remove={id:entry.id,kind:entry.kind,remove:true};
+    assert.equal((await request(actor,'work-materials',remove)).status,403);await ok('owner','work-materials',remove);
+    assert.equal((await ok(actor,'work-materials?kind='+entry.kind)).entries.length,0);
+  }
+  assert.equal((await request('pending','work-materials?kind=duties')).status,403);
+  const lesson={id:id(),kind:'training',day:'2026-12-04',area:'bar',title:'Открытие',body:'Дежурная проверка',files:[]};
+  await ok('lead','entry/begin',lesson);await ok('lead','entry/publish',{id:lesson.id});
+  assert.equal((await request('lead','entry/remove',{id:lesson.id})).status,403);
+  assert.equal((await db.prepare('SELECT status FROM board_entries WHERE id=?').bind(lesson.id).first()).status,'ready');
+  await ok('owner','entry/remove',{id:lesson.id});
+  const guide={id:id(),area:'all',kind:'guide',title:'Инструкция',steps:'Пример'};
+  await ok('lead','material',guide);
+  assert.equal((await request('lead','material/remove',{id:guide.id,version:1})).status,403);
+  assert.equal((await request('owner','material/remove',{id:guide.id,version:9})).status,409);
+  await ok('owner','material/remove',{id:guide.id,version:1});
+  assert.equal((await db.prepare('SELECT 1 FROM materials WHERE id=?').bind(guide.id).first()),null);
+});
+
+test('bot mentions and replies follow the room grant; personal pin and mute affect only that user',async t=>{
+  const {request,ok,db}=await fixture(t);
+  const grant=id(),token='okb_'+Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
+  const digest=createHash('sha256').update(token).digest('hex');
+  await ok('owner','grants/request',{id:grant,name:'Помощник',channel:'api',days:7,account:'lead',scopes:['chat.write','chat.read','chat.lead.read']});
+  await ok('owner','grants/claim',{id:grant,digest});
+  const bot=(tool,args)=>request(null,'assistant/run',{tool,arguments:args},{'X-Okta-Token':token});
+  const room=(await ok('lead','topic',{id:id(),kind:'lead',title:'Планирование',area:'all'})).id;
+  const thread=await ok('lead','thread?id='+room);
+  const identity=thread.moderation.bots[0];assert.equal(identity.id,'assistant/'+grant);
+  const post=await bot('post_message',{topic:room,text:'План готов',request_id:id()});assert.equal(post.status,200);
+  const seq=(await post.json()).seq;
+  const message={topic_id:room,token:id(),reply_to:seq,body:'@'+identity.name+' принято',mentions:[{id:identity.id,label:identity.name,start:0}]};
+  const staffReply=await ok('lead','message',message);assert.equal((await ok('lead','message',message)).seq,staffReply.seq);
+  const messages=(await (await bot('lead_messages',{topic:room})).json()).messages;
+  assert.equal(messages.at(-1).reply_to,seq);assert.equal(messages.at(-1).mentioned_me,true);
+  assert.deepEqual(messages.at(-1).mentions,message.mentions);
+  const plain={topic:'bar',text:'Общий чат',request_id:id()};
+  assert.equal((await bot('post_message',plain)).status,200);
+  const wrong={...message,topic_id:'bar',token:id()};assert.equal((await request('lead','message',wrong)).status,404);
+  await ok('peer','topic/preference',{topic:'bar',flag:'pinned',enabled:true});
+  await ok('peer','topic/preference',{topic:'bar',flag:'muted',enabled:true});
+  const list=(await ok('peer','state')).topics;assert.equal(list[0].id,'bar');assert.equal(list[0].muted,true);
+  assert.equal((await ok('lead','state')).topics.find(t=>t.id==='bar').personal_pinned,false);
+  const seq2=(await ok('lead','message',{topic_id:'bar',token:id(),body:'Обновление'})).seq;
+  assert.equal(await db.prepare('SELECT 1 FROM message_mentions WHERE message_seq=? AND member_id=?').bind(seq2,'peer').first(),null);
+  await ok('peer','topic/preference',{topic:'bar',flag:'muted',enabled:false});
+  const seq3=(await ok('lead','message',{topic_id:'bar',token:id(),body:'Ещё одно'})).seq;
+  assert(await db.prepare('SELECT 1 FROM message_mentions WHERE message_seq=? AND member_id=?').bind(seq3,'peer').first());
+  await ok('owner','grants/revoke',{id:grant});
+  assert.equal((await request('lead','message',{...message,token:id()})).status,400);
+  assert.equal((await request('peer','topic/removal?id='+room)).status,403);
+  const info=await ok('lead','topic/removal?id='+room);await ok('lead','topic/remove',{id:room,confirm:room,through_seq:info.through_seq});
+  assert.equal((await request('lead','thread?id='+room)).status,404);
+  assert.equal((await request('peer','topic/archive-news',{id:'announcements',archived:true})).status,403);
+  await ok('lead','topic/archive-news',{id:'announcements',archived:true});
+  assert.equal((await ok('peer','state')).topics.find(t=>t.id==='announcements').archived,true);
+  await ok('lead','topic/archive-news',{id:'announcements',archived:false});
+});

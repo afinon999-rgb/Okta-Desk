@@ -1,6 +1,8 @@
+import {deviceTransfer,deliveryRequests} from './device-files.js';
+import {roomBots,replyColumns,replyJoin} from './bot-chat.js';
 import {storageUsage} from './storage-usage.js';
-import {driveCatalog,driveSearch,connectionInfo,connectDrive,refreshDrive} from './drive-catalog.js';
-import {hideDirect,removalInfo,removeTopic} from './conversations.js';
+import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
+import {hideDirect,removalInfo,removeTopic,archiveNewsTopic} from './conversations.js';
 import {reportFeedback,listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
@@ -19,11 +21,14 @@ import { inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
 import { seed } from './seed.js';
 import { calendarFile } from './calendar.js';
 import { ApiError,check,json,str,pick,sha256 } from './common.js';
-import { memberFor,state,requireRow,requireTopic,mutate } from './team-data.js';
+import { memberFor,removeMaterial,state,requireRow,requireTopic,mutate } from './team-data.js';
 import {taskComments} from './task-comments.js';
 import {staffAttachment,materialFile,documentPage} from './staff-files.js';
 import { collectionQuery,collectionChange,uploadFile } from './media.js';
 import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess,chatBotReaderStatement } from './assistant.js';
+import {payrollReport,salaryRates} from './payroll.js';
+import {setTopicPreference} from './chat-preferences.js';
+import {workMaterials} from './work-materials.js';
 import {listWriteoffs,saveWriteoff} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
@@ -84,7 +89,7 @@ export async function handleApi(req,env,ctx){
     if(req.method==='POST'){
       const origin=req.headers.get('Origin');
       check(!origin||origin===url.origin,'Откройте приложение заново.',403);
-      check(req.headers.get('Content-Type')?.split(';')[0]===(['chat-file-message','voice-message','support'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
+      check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','support'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
     const needsSeed=!withoutSeed.has(action)&&!action.startsWith('account/');
     const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
@@ -99,6 +104,7 @@ export async function handleApi(req,env,ctx){
     if(action==='mobile/home'){check(req.method==='GET','Метод недоступен.',405);return json(await mobileHome(db,v));}
     v.region=pick(url.searchParams.get('region')||req.headers.get('X-Okta-Region')||'kmv',chatRegions);
     if(!(req.method==='POST'&&['format/choose','staff/contact'].includes(action))&&action!=='state'){requireStaff(v);requireFormat(v,req);}
+    if(action.startsWith('direct-file/'))return await deviceTransfer(req,db,v,url);
     if(action==='storage/usage'){check(req.method==='GET','Метод недоступен.',405);return json(await storageUsage(db,v,{manual:true}));}
     if(action==='chat-file'||action==='invoice-download')check(canDownloadWorkFiles(v),'Скачивание файлов закрыто для вашей должности.',403);
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
@@ -142,16 +148,22 @@ export async function handleApi(req,env,ctx){
     if(action==='poker')return await pokerService(req,env,v);
     if(v.active_format==='brew'&&v.staff_access){
       if(needsSeed&&!seeded)await seed(db);
-      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin'||action==='writeoffs')v.locations=await locationsFor(db,v.active_format,action==='writeoffs');
+      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin'||action==='writeoffs'||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','work-materials'].includes(action));
     }
     if(req.method==='POST'){
       check(Number(req.headers.get('Content-Length')??0)<1950000,'Файл слишком большой.',413);
       const raw=await req.text();check(raw.length<1950000,'Файл слишком большой.',413);
       let b;try{b=JSON.parse(raw);}catch{throw new ApiError(400,'Не удалось прочитать форму.');}
       check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте форму.');
+      if(action==='payroll')return json(await payrollReport(db,v,b.week,b));
+      if(action==='payroll/rates')return json(await salaryRates(db,v,b.role,b));
+      if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams,b));
+      if(action==='material/remove')return json(await removeMaterial(db,v,b));
       if(action==='writeoffs')return json(await saveWriteoff(env,v,b));
       if(action==='expenses')return json(await writeExpense(db,v,b));
       if(action==='direct/hide')return json(await hideDirect(db,v,b));
+      if(action==='topic/preference')return json(await setTopicPreference(db,v,b));
+      if(action==='topic/archive-news')return json(await archiveNewsTopic(db,v,b));
       if(action==='topic/remove')return json(await removeTopic(env,v,b,ctx));
       if(action==='support/feedback')return json(await reportFeedback(db,v,b));
       if(action==='support/update')return json(await updateReport(db,v,b));
@@ -210,6 +222,7 @@ export async function handleApi(req,env,ctx){
     if(action==='home-materials')return json(await homeMaterials(db,v));
     if(action==='recipes/drive'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams,true));
     if(action==='recipes/drive')return json(await driveCatalog(env.BUCKET,v,url.searchParams.get('zone'),url.searchParams.get('section')));
+    if(action==='recipes/connect'&&url.searchParams.has('version'))return await archivedSource(env.BUCKET,v,url.searchParams.get('version'));
     if(action==='recipes/connect')return json(await connectionInfo(env.BUCKET,v));
     if(action==='recipes'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams));
     if(action==='recipes')return json(await readRecipeCatalog(db,v,url.searchParams));
@@ -235,9 +248,12 @@ export async function handleApi(req,env,ctx){
     if(action==='security/alerts')return json(await securityPage(db,v,url.searchParams.get('before')));
     if(action==='activity'){
       const [mentions,unreadLetters,unreadSecurity,openReports,dueNotes,storage]=await Promise.all([v.active_format==='brew'?mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'):{total:0,items:[],cursor:null},v.is_owner?countUnreadLetters(db).first('unread'):null,v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null]);
-      return json({...mentions,...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
+      return json({...mentions,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
+    if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));
+    if(action==='payroll/rates')return json(await salaryRates(db,v,url.searchParams.get('role')));
+    if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams));
     if(action==='writeoffs')return json(await listWriteoffs(db,v,url.searchParams));
     if(action==='invoice-folders')return json(await invoiceFolders(db,v));
     if(action==='invoice-archive')return json(await invoiceArchive(db,Object.fromEntries(url.searchParams),v));
@@ -258,10 +274,10 @@ export async function handleApi(req,env,ctx){
       const around=url.searchParams.get('around');
       const view=roomMessageView(topic);
       const direct=topic.kind==='direct';
-      const voiceColumns=direct?",CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
-      const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "
-        +(direct?'LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq ':'')+"WHERE m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))"+view.filter;
-      const select="SELECT m.*,p.name,p.role,f.name AS file_name,f.size AS file_size"+voiceColumns+scope;
+      const voiceColumns=direct?",device.title device_name,device.body device_json,CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
+      const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "+replyJoin
+        +(direct?"LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq LEFT JOIN board_entries device ON device.id='device-file:'||m.token AND device.kind='device-file' ":'')+"WHERE m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))"+view.filter;
+      const select="SELECT m.*,p.name,p.role,f.name AS file_name,f.size AS file_size"+voiceColumns+replyColumns+scope;
       const args=[view.id,topic.region,v.region];
       const pages=[];
       if(around!==null){
@@ -272,16 +288,16 @@ export async function handleApi(req,env,ctx){
       const botScope=topic.kind==='lead'?'chat.lead.read':topic.kind==='topic'&&!topic.department_access?'chat.read':null;
       const extras=direct?[]:[
         activeMuteStatement(db,v.id,topic,v.region),
-        ...(botScope?[chatBotReaderStatement(db,v.active_format,botScope)]:[]),
+        ...(botScope?[roomBots(db,v.active_format,topic.id)]:[]),
         db.prepare('SELECT region,MAX(through_seq) AS seq FROM regional_reads WHERE topic_id=? AND member_id<>? GROUP BY region').bind(view.id,v.id)
       ];
       const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...extras]);
       const header={pinned:pin.results[0]||null,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
-        moderation:{...(botScope&&results[pages.length+1].results[0]?.enabled&&{bot_reader:true}),can_manage:canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
+        moderation:{...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
       const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
       const shared=Math.max(others.kmv||0,others.domodedovo||0);
       function pageRows(result){
-        if(direct)return result.results.map(({voice_json,...row})=>voice_json?{...row,voice_note:JSON.parse(voice_json)}:row);
+        if(direct)return result.results.map(({voice_json,device_json,device_name,...row})=>({...row,...voice_json&&{voice_note:JSON.parse(voice_json)},...device_json&&{device_file:{name:device_name,...JSON.parse(device_json)}}}));
         return result.results.map(row=>{
           if(row.author!==v.id)return row;
           const regional=topic.region==='both'?row.region:topic.region;

@@ -1,3 +1,4 @@
+import {applyPreferences,topicPreferencesStatement} from './chat-preferences.js';
 import {homeNotes,homeTasks} from './overview-personal.js';
 import {canUseExpenses} from './expenses.js';
 import {profileWorkplaces} from '../internal-workplaces.js';
@@ -122,6 +123,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
       FROM members JOIN staff_registration r ON r.member_id=members.id AND r.approval_status='approved'
       WHERE role<>'assistant' AND home_format IS NOT NULL AND (?=1 OR ${memberInWorkspace}) ORDER BY name COLLATE NOCASE`).bind(viewer.is_owner?1:0,fmt),
     rooms:privateRoomsStatement(db,viewer,materialCardsOnly),
+    personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
     orders:topicOrdersStatement(db,fmt,region,isLeader(viewer)),
     news:newsStatement(db,fmt,null,3),
     roles:roleRows(db),
@@ -156,9 +158,9 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     if(completedDay===alarmDay)alarmCompletions.push(done);
   }
   const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
-  const topics=orderedTopics(rows.topics,orders.topic);
+  const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
-  const rooms=leadership.concat(rows.rooms.filter(room=>room.kind==='direct'));
+  const rooms=applyPreferences(leadership,rows.personalTopicPrefs).concat(applyPreferences(rows.rooms.filter(room=>room.kind==='direct'),rows.personalTopicPrefs));
   const sheet=scheduleRecipeArea(viewer)?undefined:scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
   return {viewer:{...viewer,expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
@@ -190,6 +192,21 @@ async function makeFile(file){
   await checkedMaterial(name,file.type,bytes);
   return {name,type:file.type,bytes:bytes.buffer};
 }
+export async function removeMaterial(db,v,b){
+  check(v.is_owner,'Удалять материалы может только владелец.',403);
+  const id=str(b.id,90);
+  check(Number.isSafeInteger(b.version)&&b.version>0,'Откройте материал заново.');
+  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?)";
+  const args=[id,v.active_format,b.version,v.id];
+  const touched=await db.batch([
+    db.prepare("UPDATE home_material_selections SET selection=(SELECT json_group_array(json(CASE WHEN json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+") THEN NULL ELSE value END)) FROM json_each(selection)),version=version+1 WHERE EXISTS(SELECT 1 FROM json_each(selection) WHERE json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+"))").bind(...args,...args),
+    db.prepare('UPDATE messages SET material_id=NULL WHERE material_id IN ('+material+')').bind(...args),
+    db.prepare('UPDATE tasks SET material_id=NULL WHERE material_id IN ('+material+')').bind(...args),
+    db.prepare('DELETE FROM materials WHERE id IN ('+material+')').bind(...args)
+  ]);
+  check(touched.at(-1).meta.changes,'Материал уже изменился. Откройте его заново.',409);
+  return {id};
+}
 async function saveMaterial(db,v,b){
   const area=pick(b.area,areas),kind=pick(b.kind,kinds);requireMaterialWriter(v,area);
   const id=b.edit?str(b.id,90):token(b.id);
@@ -198,6 +215,7 @@ async function saveMaterial(db,v,b){
   check(kind!=='recipe' && old?.kind!=='recipe','Загрузка техкарт в приложение закрыта.',410);
   const title=str(b.title,100),summary=str(b.summary,360,false),ingredients=str(b.ingredients,6500,false),steps=str(b.steps,14000,false),portion=str(b.yield_text,110,false);
   const file=b.file?await makeFile(b.file):null, remove=b.removeFile===true;
+  if(old?.file_name&&(remove||file))check(v.is_owner,'Заменять или удалять имеющееся вложение может только владелец.',403);
   check(steps||ingredients||file||old?.file_name&&!remove,'Добавьте текст или прикрепите файл.');
   if(old?.file_name&&!file&&!remove){
     const retained=await db.prepare('SELECT contents FROM files WHERE material_id=?').bind(old.id).first('contents');
@@ -314,7 +332,7 @@ async function mutate(action,b,db,v,chatFile=null){
     }
     const body=str(b.body,4000,false);check(body||b.material_id||chatFile,'Напишите сообщение или прикрепите файл.');
     if(b.material_id)await requireRow(db,'materials',b.material_id,v.active_format);
-    return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile);
+    return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile,null,b.reply_to??null);
   }
   if(action==='read'){
     const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');

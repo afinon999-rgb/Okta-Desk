@@ -1,4 +1,5 @@
-import React,{useCallback,useRef,useSyncExternalStore} from 'react';
+import {ChatTopicMenu} from './chat-topic-menu.jsx';
+import React,{useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react';
 import {Pin} from 'lucide-react';
 import {areas,cafeDay} from '../shared.js';
 import {announcementRoom} from '../broadcast.js';
@@ -11,9 +12,19 @@ const clock=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',tim
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'Europe/Moscow'});
 const fullDate=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'});
 
-export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active}) {
+export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh}) {
   const tap=useRef(null);
-  const open=()=>goto('topics',topic.id);
+  const [menu,setMenu]=useState(false);
+  const press=useRef(null),suppress=useRef(false);
+  function stopPress(){clearTimeout(press.current?.timer);press.current=null;}
+  useEffect(()=>stopPress,[]);
+  function showMenu(){stopPress();tap.current=null;suppress.current=true;setMenu(true);}
+  function startPress(e){
+    suppress.current=false;if(e.pointerType==='mouse'||!e.isPrimary)return;
+    stopPress();press.current={x:e.clientX,y:e.clientY,timer:setTimeout(showMenu,550)};
+  }
+  function movePress(e){if(press.current&&Math.hypot(e.clientX-press.current.x,e.clientY-press.current.y)>8)stopPress();}
+  const open=()=>{if(!menu&&!suppress.current)goto('topics',topic.id);};
   function startTap(event) {
     tap.current=null;
     if (!appleTouchBrowser() || event.touches.length!==1) return;
@@ -46,9 +57,9 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
   const direct=topic.kind==='direct', unread=Number(topic.unread)||0;
   const stamp=topic.last_at;
   const summary=topic.last_body||topic.description||(direct?'Личная переписка':areas[topic.area]);
-  return <button type="button" className={'topic-row chat-list-row'+(active?' active':'')} aria-current={active?'page':undefined}
+  return <><button type="button" aria-haspopup="dialog" onPointerDown={startPress} onPointerMove={movePress} onPointerUp={stopPress} onPointerCancel={stopPress} onPointerLeave={stopPress} onKeyDown={e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();showMenu();}}} className={'topic-row chat-list-row'+(active?' active':'')} aria-current={active?'page':undefined}
     onClick={open} onTouchStart={startTap} onTouchMove={moveTap} onTouchEnd={finishTap}
-    onTouchCancel={()=>{tap.current=null;}} onContextMenu={()=>{tap.current=null;}}>
+    onTouchCancel={()=>{tap.current=null;}} onContextMenu={e=>{e.preventDefault();showMenu();}}>
     {direct?<Avatar name={topic.title}/>:<TopicIcon topic={topic}/>}
     <span className="chat-list-lines">
       <span className="chat-list-line">
@@ -59,9 +70,9 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
       </span>
       <span className="chat-list-line">
         <span className="chat-list-preview">{draft?<><em className="draft-label">Черновик</em> · {draft}</>:summary}</span>
-        {!!topic.pinned&&<Pin className="chat-list-pin" size={13} role="img" aria-label="Закреплено"/>}
+        {(topic.personal_pinned||!!topic.pinned)&&<Pin className="chat-list-pin" size={13} role="img" aria-label="Закреплено"/>}
         {unread>0&&<span className="unread" aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</span>}
       </span>
     </span>
-  </button>;
+  </button>{menu&&<ChatTopicMenu viewer={actor} topic={topic} region={region} refresh={refresh} close={()=>{setMenu(false);suppress.current=false;}}/>}</>;
 });

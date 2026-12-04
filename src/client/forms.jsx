@@ -77,8 +77,8 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
     <div className={initialKind?'':'form-grid'}>{!initialKind&&<Field label="Тип материала"><Select {...f('kind')}>{options(availableKinds)}</Select></Field>}<Field label="Раздел"><Select {...f('area')}>{options(allowed)}</Select></Field></div>
     <Field label="Краткое описание"><input {...f('summary')} maxLength={360} placeholder="Что сотрудник найдёт в карточке"/></Field>
     <Field label={v.kind==='checklist'?'Пункты чек-листа':'Содержание'}><textarea {...f('steps')} rows={5} maxLength={14000} placeholder={v.kind==='checklist'?'Каждый пункт с новой строки':'Каждый шаг с новой строки'}/></Field>
-    {isLeader(viewer)&&<Field label="Фото или PDF"><input type="file" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,.pdf" onChange={e=>{setFile(e.target.files[0]||null);setRemove(false);}}/></Field>}
-    {isLeader(viewer)&&card?.file_name&&!remove&&!file&&<div className="file-line"><Paperclip size={15}/>{card.file_name}<IconButton label="Убрать вложение" icon={X} onClick={()=>setRemove(true)}/></div>}
+    {isLeader(viewer)&&(!card?.file_name||viewer.is_owner)&&<Field label="Фото или PDF"><input type="file" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,.pdf" onChange={e=>{setFile(e.target.files[0]||null);setRemove(false);}}/></Field>}
+    {viewer.is_owner&&card?.file_name&&!remove&&!file&&<div className="file-line"><Paperclip size={15}/>{card.file_name}<IconButton label="Убрать вложение" icon={X} onClick={()=>setRemove(true)}/></div>}
     <FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{card?'Сохранить изменения':'Добавить материал'}</SaveButton></div></form>;
 }
 export function TaskForm({data,task,day,onSaved,initialTime,branch}){

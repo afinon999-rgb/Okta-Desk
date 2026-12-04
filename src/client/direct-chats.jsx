@@ -25,7 +25,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
         <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
       </button>}
     </div>
-    <div className="room-results">{rooms.map(r=><ChatListRow key={r.id} topic={r} viewer={data.viewer.id} region="global" active={r.id===selected}/>)}
+    <div className="room-results">{rooms.map(r=><ChatListRow key={r.id} topic={r} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
     {picking&&canParticipate(data.viewer)&&<Dialog title="Написать коллеге" onClose={()=>{if(!busy)setPicking(false);}}><SearchBox initialFocus value={find} onChange={setFind} placeholder="Имя или роль сотрудника"/>

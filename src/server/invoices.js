@@ -58,7 +58,7 @@ export async function invoiceArchive(db,params,v) {
     check(!rest.length&&validDay(day)&&/^\d{10,16}$/.test(stamp),'Неизвестная страница.');
     page+=' AND (e.day,e.created_at,e.id)<(?,?,?)';pageArgs.push(day,Number(stamp),uuid(id));
   }
-  const rows=db.prepare("SELECT e.id,e.kind,CASE WHEN e.area IN ('paid','unpaid') THEN e.area END AS payment,e.branch,e.day,e.title,e.body,e.author,e.created_at,m.name AS author_name FROM board_entries e JOIN members m ON m.id=e.author WHERE "+page+' ORDER BY e.day DESC,e.created_at DESC,e.id DESC LIMIT 25').bind(...pageArgs);
+  const rows=db.prepare("SELECT e.id,e.kind,CASE WHEN e.area IN ('paid','unpaid') THEN e.area END AS payment,e.branch,e.day,e.title,e.body,e.author,e.created_at,COALESCE(NULLIF(trim(r.full_name),''),m.name) AS author_name FROM board_entries e JOIN members m ON m.id=e.author LEFT JOIN staff_registration r ON r.member_id=m.id WHERE "+page+' ORDER BY e.day DESC,e.created_at DESC,e.id DESC LIMIT 25').bind(...pageArgs);
   const summary=db.prepare('SELECT COUNT(DISTINCT e.id) AS documents,COUNT(f.id) AS files,COALESCE(SUM(f.size),0) AS bytes FROM board_entries e'+joinFiles+'WHERE '+where+fileFormat('f',params.format)).bind(...args);
   const batch=await db.batch(params.cursor?[rows]:[rows,summary]);
   const found=batch[0].results,entries=found.slice(0,24);

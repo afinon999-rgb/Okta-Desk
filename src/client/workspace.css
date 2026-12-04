@@ -676,3 +676,17 @@
 .storage-usage dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:.8rem}
 .storage-usage dd{margin:0;font-variant-numeric:tabular-nums;white-space:nowrap}
 .storage-usage small{color:var(--muted)}
+
+.ops-material-tabs {display:flex;flex-wrap:wrap;gap:.35rem}
+.ops-material-tabs>button {flex:1 1 auto;min-height:44px;white-space:normal}
+.ops-materials,.ops-records {display:grid;gap:.65rem;min-width:0}
+.ops-materials .section-heading {display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.ops-records {gap:0;padding:.3rem 1rem}
+.ops-records article {padding:.8rem 0;overflow-wrap:anywhere}
+.ops-records article+article {border-top:1px solid var(--line)}
+.ops-records article>small,.ops-records footer {display:block;margin-top:.35rem}
+.ops-records footer {display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.ops-duties {white-space:pre-wrap;line-height:1.55}
+.ops-pay-form {display:grid;gap:.7rem;padding-top:.6rem;min-width:0}
+.ops-records details>small {display:block;margin-block:.35rem}
+.ops-topic-menu button {display:flex;align-items:center;gap:.7rem;text-align:left;min-height:44px;padding:.6rem .85rem}

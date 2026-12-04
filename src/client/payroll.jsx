@@ -1,0 +1,73 @@
+import React,{useEffect,useState} from 'react';
+import {Banknote,CalendarDays,MessageSquarePlus,Save} from 'lucide-react';
+import {rosterReviewLabels} from '../schedule-rules.js';
+import {branchLabel,cities} from '../collections.js';
+import {defaultRoles,isLeader} from '../roles.js';
+import {dayDelta,cafeDay,titleDay} from '../shared.js';
+import {api,Dialog,Empty,Field,FormError,Select} from './ui.jsx';
+
+const money=cents=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(cents/100);
+const date=day=>titleDay(day,{day:'numeric',month:'short',year:'numeric'});
+const departments={bar:'Бар',kitchen:'Кухня'};
+const fields={base:'За смену',morning:'Утро',evening:'Вечер'};
+function defaultStart(){const today=cafeDay(),daysSinceSaturday=(new Date(today+'T12:00:00Z').getUTCDay()+1)%7;return dayDelta(today,-(daysSinceSaturday||7));}
+export function RoleRates({role}){
+  const [open,setOpen]=useState(false),[city,setCity]=useState('pyatigorsk'),[day,setDay]=useState(defaultStart);
+  const [rates,setRates]=useState(null),[values,setValues]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
+  useEffect(()=>{if(!open)return;let active=true;setRates(null);
+    api('payroll/rates?role='+encodeURIComponent(role.id)).then(r=>{if(active)setRates(r.rates);}).catch(e=>{if(active)setError(e.message);});
+    return ()=>{active=false;};
+  },[role.id,open,revision]);
+  const exact=rates?.find(x=>x.city===city&&x.day===day);
+  useEffect(()=>{setValues(Object.fromEntries(Object.keys(fields).map(k=>[k,exact?.values[k]==null?'':String(exact.values[k]/100)])));},[exact,day,city]);
+  async function save(){
+    if(busy||!rates)return;setBusy(true);setError('');
+    try{await api('payroll/rates',{role:role.id,city,day,...values,previous:exact?.body});setRevision(n=>n+1);}
+    catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  return <fieldset className="permission-group"><legend>Ставка за смену</legend><button type="button" className="text-button" aria-expanded={open} onClick={()=>setOpen(!open)}><Banknote size={17}/>{open?'Свернуть':'Ставки по городам'}</button>
+    {open&&<div className="ops-pay-form"><Field label="Город"><Select value={city} onChange={e=>setCity(e.target.value)}>{Object.entries(cities).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field>
+      <Field label="Действует с"><input type="date" value={day} onChange={e=>setDay(e.target.value)}/></Field>
+      {Object.entries(fields).map(([key,label])=><Field key={key} label={label+', ₽'}><input inputMode="decimal" maxLength={11} value={values[key]||''} onChange={e=>setValues(v=>({...v,[key]:e.target.value}))}/></Field>)}
+      <small>Если утро или вечер оплачиваются по общей ставке, заполните только «За смену».</small>
+      <button type="button" className="button secondary" disabled={busy||!rates||!day} onClick={save}><Save size={16}/>Сохранить ставку</button>
+      {rates?.filter(r=>r.city===city).map(r=><small key={r.day}>С {date(r.day)} · {Object.entries(r.values).filter(([,n])=>n!=null).map(([k,n])=>fields[k]+' '+money(n)).join(' · ')}</small>)}
+      <FormError message={error}/></div>}</fieldset>;
+}
+export default function Payroll({viewer}){
+  const [week,setWeek]=useState(''),[data,setData]=useState(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+  const [comment,setComment]=useState(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[fault,setFault]=useState('');
+  const allowed=isLeader(viewer);
+  useEffect(()=>{let active=true;if(!allowed)return;setError('');setData(null);
+    api('payroll?week='+week).then(r=>{if(active)setData(r);}).catch(e=>{if(active)setError(e.message);});
+    return ()=>{active=false;};
+  },[week,revision,allowed]);
+  const report=data?.report,period=report?.start;
+  async function mutate(input){
+    if(busy)return;setBusy(true);setFault('');
+    try{await api('payroll',{...input,week:period});setComment(null);setRevision(n=>n+1);}
+    catch(e){setFault(e.message);}finally{setBusy(false);}
+  }
+  if(!allowed)return <Empty icon={Banknote} title="Раздел доступен руководству"/>;
+  return <section className="ops-materials" aria-label="Заработная плата"><p className="muted"><CalendarDays size={16}/> Суббота — пятница. Отчёт формируется в субботу в 15:00 МСК.</p>
+    {error&&<div role="alert"><FormError message={error}/><button className="text-button" onClick={()=>setRevision(n=>n+1)}>Повторить</button></div>}
+    {!data&&!error&&<p role="status">Загружаем отчёт…</p>}
+    {data&&!report&&<Empty icon={CalendarDays} title="За закрытую неделю пока нет сохранённого графика"/>}
+    {report&&<><Field label="Неделя"><Select value={period} onChange={e=>setWeek(e.target.value)}>{data.weeks.map(w=><option key={w.day} value={w.day}>{date(w.day)} — {date(dayDelta(w.day,6))}</option>)}</Select></Field>
+      <div className="panel ops-records">{report.employees.length===0&&!report.unmatched.length&&<p>Смен в этой неделе нет.</p>}
+      {report.employees.map(person=><article key={person.id}><h3>{person.name}</h3><p>Бар · {person.bar} &nbsp; Кухня · {person.kitchen}{person.unpaid>0&&' · Не оплачивается '+person.unpaid}</p>
+        <strong>{person.pending.length&&!person.lines.some(row=>row.paid!=null)?'Сумма ожидает уточнения':(person.pending.length?'По рассчитанным сменам · ':'')+money(person.total)}</strong>
+        <details><summary>Смены и расчёт</summary>{person.lines.map((row,i)=><p key={i}>{date(row.day)} · {departments[row.area]} · {branchLabel(row.branch)} · {row.code} · {defaultRoles[row.role]?.title||'Назначенная должность'} · {row.paid==null?'Ставка не указана':money(row.paid)}</p>)}
+          {person.pending.map((p,i)=><small key={i}>{p}</small>)}</details>
+        {report.comments.filter(c=>c.person===person.id).map((c,i)=><p key={i}>{c.author} · {c.text}</p>)}
+        <button className="text-button" onClick={()=>{setComment({person:person.id,name:person.name,id:crypto.randomUUID()});setText('');setFault('');}}><MessageSquarePlus size={16}/>Комментарий</button></article>)}</div>
+      {(report.unmatched.length>0||report.review.length>0)&&<section className="panel ops-records"><h3>Требует уточнения</h3>
+        {report.unmatched.map(item=><article key={JSON.stringify([item.area,item.branch,item.line,item.name])}><Field label={item.name+' · '+departments[item.area]+' · '+branchLabel(item.branch)+(item.line?' · строка '+item.line:'')}><Select value="" disabled={busy} onChange={e=>{if(e.target.value)mutate({action:'alias',...item,person:e.target.value});}}>
+          <option value="">Сопоставить по ФИО</option>{data.people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field><small>{item.shifts.map(s=>date(s.day)+' · '+s.code).join(' / ')}</small></article>)}
+        {report.review.map((r,i)=><small key={i}>{r.day} · {r.name||r.cell} · {rosterReviewLabels[r.reason]||r.reason}</small>)}</section>}
+      {!comment&&<FormError message={fault}/>}</>}
+    {comment&&<Dialog title={'Комментарий · '+comment.name} onClose={()=>{if(!busy)setComment(null);}}><form className="form" onSubmit={e=>{e.preventDefault();mutate({action:'comment',id:comment.id,person:comment.person,comment:text});}}>
+      <Field label="Комментарий к расчёту"><textarea required rows={4} maxLength={1400} value={text} onChange={e=>setText(e.target.value)}/></Field>
+      <small>Комментарий, в том числе о штрафе, не меняет сумму начисления.</small><FormError message={fault}/><button className="button primary" disabled={busy}>Сохранить</button></form></Dialog>}
+  </section>;
+}

@@ -29,7 +29,7 @@ export async function chatFileMessage(req,env,v,id){
   const topic=await accessibleTopic(env.DB,id,v);
   await assertChatCanPost(env.DB,v.id,topic,v.region);
   checkNewsWriter(topic,v);
-  check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
+  if(topic.kind!=='direct')check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
   const length=Number(req.headers.get('Content-Length')||maxBody);
   check(Number.isSafeInteger(length)&&length>0&&length<=maxBody,'Файл больше 15 МБ.',413);
   return withFileBudget(length*3+1024*1024,()=>saveFileMessage(req,env,v,topic,length));
@@ -47,6 +47,10 @@ async function saveFileMessage(req,env,v,topic,length){
   const message={...values,topic_id:topic.id,token:token(values.token)};
   const bytes=await file.arrayBuffer();
   const digest=await inspectBytes(name,file.type||'application/octet-stream',bytes);
+  if(topic.kind==='direct'){
+    check(values.delivery==='device','Обновите приложение для передачи личного файла с устройства.',409);
+    return mutate('message',message,env.DB,v,{device:true,name,size:file.size,mime:type,digest});
+  }
   const key='chat/'+crypto.randomUUID();
   let keep=false;
   try{

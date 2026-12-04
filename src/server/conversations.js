@@ -1,3 +1,4 @@
+import {notificationAllowed} from './chat-preferences.js';
 import {check,sha256,str} from './common.js';
 import {newsDesk,announcementRoom} from '../broadcast.js';
 import {blockedBulletinWrite} from './security-alerts.js';
@@ -52,7 +53,15 @@ export async function hideDirect(db,v,b){
 
 const removableTopic=`FROM topics t JOIN members p ON p.id=?
   WHERE t.id=? AND t.workspace=p.active_format AND p.active_format='brew' AND ${brewMember} AND ${leading}
-  AND t.kind IN ('topic','department') AND t.official=0 AND t.id<>'${announcementRoom}' AND t.region IN ('both',?)`;
+  AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}') AND (t.kind='lead' OR t.region IN ('both',?))`;
+export async function archiveNewsTopic(db,v,b){
+  check(isLeader(v),'Убирать темы из списка может руководство.',403);
+  check([newsDesk,announcementRoom].includes(b.id)&&typeof b.archived==='boolean','Выберите системную тему.');
+  const allowed=`EXISTS(SELECT 1 FROM members p WHERE p.id=? AND p.active_format='brew' AND ${brewMember} AND ${leading})`;
+  const key='archive-news-topic/'+b.id;
+  await db.prepare(b.archived?'INSERT OR IGNORE INTO settings(id) SELECT ? WHERE '+allowed:'DELETE FROM settings WHERE id=? AND '+allowed).bind(key,v.id).run();
+  return {id:b.id,archived:b.archived};
+}
 export async function removalInfo(db,v,id){
   check(isLeader(v),'Удаление темы доступно руководству.',403);
   const row=await db.prepare(`SELECT t.id,t.title,t.region,(SELECT COUNT(*) FROM messages WHERE topic_id=t.id) AS count,
@@ -74,6 +83,7 @@ export async function removeTopic(env,v,b,ctx){
       AND COALESCE((SELECT MAX(seq) FROM messages WHERE topic_id=t.id),0)=?)`).bind(v.id,id,v.region,b.through_seq),
     db.prepare('INSERT OR IGNORE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+files+')').bind(id,...args),
     db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+files+')').bind(id,...args),
+    db.prepare("DELETE FROM board_entries WHERE kind IN ('chat-reply','device-file') AND branch=? AND "+removed).bind(id,...args),
     ...['chat_pins','chat_mutes','regional_reads','reads','messages'].map(table=>
       db.prepare('DELETE FROM '+table+' WHERE topic_id=? AND '+removed).bind(id,...args))
   ]);
@@ -101,7 +111,7 @@ export async function accessibleTopic(db,id,v,withReceipt=false){
   return t.kind==='department'?{...t,kind:'topic'}:t;
 }
 export function lastBodySql(short){
-  const body="COALESCE(NULLIF(last.body,''),f.name,last.body)";
+  const body="COALESCE(NULLIF(last.body,''),f.name,(SELECT title FROM board_entries WHERE id='device-file:'||last.token),last.body)";
   return short?'substr('+body+',1,180)':body;
 }
 export function privateRoomsStatement(db,v,short=false){
@@ -127,5 +137,5 @@ export function recipientStatement(db,token,kind){
   return db.prepare(`INSERT OR IGNORE INTO message_mentions(message_seq,member_id,kind)
     SELECT m.seq,p.id,CASE WHEN EXISTS(SELECT 1 FROM json_each(m.mentions) s WHERE json_extract(s.value,'$.id')=p.id) THEN 'mention' ELSE 'message' END
     FROM messages m JOIN topics t ON t.id=m.topic_id ${recipients} WHERE m.token=? AND changes()=1
-    AND p.id<>m.author AND ${brewMember} AND ${roomAccess}`).bind(token);
+    AND p.id<>m.author AND ${notificationAllowed('p.id','t.id')} AND ${brewMember} AND ${roomAccess}`).bind(token);
 }

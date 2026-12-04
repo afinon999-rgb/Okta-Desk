@@ -1,4 +1,4 @@
-import {check,str} from './common.js';
+import {check,str,sha256} from './common.js';
 import {recipeSlots,sourceLocation,kitchenSheets,readerKey,readGoogleCards} from './google-recipes.js';
 import {scheduleRecipeArea} from '../roles.js';
 import {validRecipeAnchor} from '../recipe-source.js';
@@ -59,7 +59,25 @@ function serialize(bucket,job){
   state.tail=next.catch(()=>{});
   return next;
 }
-async function saveCatalog(bucket,value){
+// A manual Google refresh may replace a recipe or remove a row. Keep an owner-readable
+// copy of the previous source before replacing the active catalog.
+const uuidPart=hex=>[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-');
+const revisionKey=id=>'files/'+uuidPart(id.slice(0,32))+'/'+uuidPart(id.slice(32));
+async function saveCatalog(bucket,value,previous){
+  const history=[...(previous.history||[])];
+  for(const [slot,old] of Object.entries(previous.sources)){
+    const current=value.sources[slot];
+    if(current===old)continue;
+    const content=source=>JSON.stringify([slot,source?.url,source?.sheets,source?.cards]);
+    const oldText=content(old);
+    if(oldText===content(current))continue;
+    const id=await sha256(oldText);
+    if(!history.some(row=>row.id===id)){
+      await putObject(bucket,revisionKey(id),old);
+      history.unshift({id,slot,checkedAt:old.checkedAt,count:old.cards.length});
+    }
+  }
+  if(history.length)value.history=history;
   const written=await putObject(bucket,catalogKey,value);
   const state=store(bucket);
   state.catalog=value;state.etag=written?.etag;state.until=Date.now()+catalogCacheMs;
@@ -160,7 +178,16 @@ export async function connectionInfo(bucket,viewer){
   requireOwner(viewer);
   const [data,reader]=await Promise.all([catalog(bucket),readCredentials(bucket)]);
   const counts=Object.fromEntries(Object.entries(data.sources).map(([slot,source])=>[slot,source.cards.length]));
-  return {sources:Object.keys(data.sources),counts,reader:reader?.client_email||''};
+  return {sources:Object.keys(data.sources),counts,reader:reader?.client_email||'',...(data.history?.length&&{history:data.history})};
+}
+export async function archivedSource(bucket,viewer,id){
+  requireOwner(viewer);
+  const item=(await catalog(bucket)).history?.find(row=>row.id===id);
+  check(item,'Версия техкарт не найдена.',404);
+  const object=await bucket.get(revisionKey(id));
+  check(object,'Архив техкарт недоступен.',503);
+  return new Response(object.body,{headers:{'Content-Type':'application/json','Cache-Control':'private, no-store',
+    'X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename="recipes-'+item.slot+'-'+item.checkedAt+'.json"'}});
 }
 export async function connectDrive(bucket,viewer,body){
   requireOwner(viewer);store(bucket);
@@ -184,7 +211,7 @@ export async function connectDrive(bucket,viewer,body){
       if(oldSource?.url===next.url&&((oldSource.sheets&&!next.sheets)||oldSource.checkedAt>next.checkedAt||
         (oldSource.checkedAt===next.checkedAt&&(!next.sheets||oldSource.sheets))))sources[slot]=oldSource;
     }
-    await saveCatalog(bucket,{sources});
+    await saveCatalog(bucket,{sources},old);
   });
   return {connected:true};
 }
@@ -205,7 +232,7 @@ export async function refreshDrive(bucket,viewer,slot,fetcher=fetch){
       check(previous?.url===initial.url&&previous.checkedAt===initial.checkedAt&&
         JSON.stringify(previous.sheets)===JSON.stringify(initial.sheets),'Источник изменился. Откройте раздел заново.',409);
       const source={url:initial.url,cards,checkedAt:Date.now(),...(fresh.sheets&&{sheets:fresh.sheets})};
-      await saveCatalog(bucket,{sources:{...current.sources,[slot]:source}});
+      await saveCatalog(bucket,{sources:{...current.sources,[slot]:source}},current);
       return {slot,...source};
     });
   })();

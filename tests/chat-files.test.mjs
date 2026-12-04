@@ -16,7 +16,7 @@ test('file sends are atomic and retryable; downloads follow current thread membe
   function request(user,route,body,method,extra={}){
     const headers=new Headers(extra);
     if(user){headers.set('oai-authenticated-user-id',user);headers.set('oai-authenticated-user-email',user+'@desk.test');}
-    if(body&&!(body instanceof FormData)){headers.set('Content-Type','application/json');body=JSON.stringify(body);}
+    if(body&&!(body instanceof FormData)&&!(body instanceof Uint8Array)){headers.set('Content-Type','application/json');body=JSON.stringify(body);}
     return handleApi(new Request('https://desk.test/api/'+route,{headers,method:method||(body?'POST':'GET'),body}),env);
   }
   async function json(...args){
@@ -75,10 +75,39 @@ test('file sends are atomic and retryable; downloads follow current thread membe
   assert.equal((await send('alice','bar',payload,contents,'Смена.pdf','kmv',{'Content-Length':'30'})).status,413);
   assert.equal((await send('alice','bar',payload,contents,'Смена.pdf','kmv',{Origin:'https://other.test'})).status,403);
   const direct=await json('alice','direct',{person_id:'ben'});
-  const dm=await post('alice',direct.id,{...payload,token:crypto.randomUUID()});
-  assert.equal((await request('ben','chat-file?message='+dm.seq+'&region=domodedovo')).status,200);
-  assert.equal((await request('owner','chat-file?message='+dm.seq)).status,404);
+  const message={...payload,token:crypto.randomUUID(),delivery:'device'};
+  assert.equal((await send('alice',direct.id,payload)).status,409);
+  const dm=await post('alice',direct.id,message);
+  assert.equal((await post('alice',direct.id,message)).seq,dm.seq);
+  const manifest=(await json('ben','thread?id='+direct.id)).messages[0].device_file;
+  assert.equal(manifest.name,'Смена.pdf');assert.equal(manifest.size,Buffer.byteLength(contents));
+  assert.match(manifest.digest,/^[a-f0-9]{64}$/);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,2);
+  assert.equal((await request('ben','chat-file?message='+dm.seq)).status,404);
+  assert.equal((await request('owner','direct-file/request?seq='+dm.seq,{})).status,404);
   assert.equal((await send('chef',direct.id)).status,404);
+  const {id:offer}=await json('ben','direct-file/request?seq='+dm.seq,{});
+  const receiving=request('ben','direct-file/receive?id='+offer);
+  let offered=false;
+  for(let n=0;n<8&&!offered;n++){
+    offered=(await json('alice','activity?chat=all')).device_requests.some(x=>x.id===offer&&x.token===message.token);
+    if(!offered)await new Promise(done=>setTimeout(done,5));
+  }
+  assert(offered);
+  assert.deepEqual((await json('owner','activity')).device_requests,[]);
+  const binary={'Content-Type':'application/octet-stream'};
+  assert.equal((await request('chef','direct-file/provide?id='+offer,Buffer.from(contents),'POST',binary)).status,403);
+  assert.equal((await request('alice','direct-file/provide?id='+offer,Buffer.from(contents),'POST',binary)).status,200);
+  const received=await receiving;assert.equal(received.status,200,await received.clone().text());
+  assert.match(received.headers.get('Cache-Control'),/no-store/);assert.equal(await received.text(),contents);
+  assert.equal((await request('ben','direct-file/receive?id='+offer)).status,404);
+  // Earlier private attachments remain readable only to the participants.
+  const legacy=await json('alice','message',{token:crypto.randomUUID(),topic_id:direct.id,body:'Документ из предыдущей версии'});
+  const old=table.results[0],legacyKey='chat/'+crypto.randomUUID();
+  await env.BUCKET.put(legacyKey,Buffer.from(contents));
+  await db.prepare('INSERT INTO chat_files(message_seq,object_key,name,size,digest) VALUES(?,?,?,?,?)').bind(legacy.seq,legacyKey,old.name,old.size,old.digest).run();
+  assert.equal((await request('ben','chat-file?message='+legacy.seq)).status,200);
+  assert.equal((await request('owner','chat-file?message='+legacy.seq)).status,404);
   const leadership=await json('chef','topic',{id:crypto.randomUUID(),kind:'lead',title:'Сверка поставок',area:'bar'});
   assert.equal((await send('alice',leadership.id)).status,404);
   const lead=await post('chef',leadership.id,{...payload,token:crypto.randomUUID()});
