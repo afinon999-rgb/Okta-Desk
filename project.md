@@ -387,6 +387,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;62 from afinon999-rgb/fix/ios-ax-startup</code> [0a79480d](https://github.com/afinon999-rgb/Okta-Desk/commit/0a79480d9bb1b2b0cc66c397f7c3714bf4778fcb)
+- 04.12.2026 · <code>Capture XCTest diagnostics from both streams and record verified release evidence</code> [740c9ef1](https://github.com/afinon999-rgb/Okta-Desk/commit/740c9ef1a1b30584ee1ca169c8f9406d29233d8a)
+- 04.12.2026 · <code>Recover Safari when the simulator accessibility daemon fails to start</code> [2ac65995](https://github.com/afinon999-rgb/Okta-Desk/commit/2ac65995d17e30b1de5696cac182127ffaf4c5aa)
 - 04.12.2026 · <code>Merge pull request &#35;61 from afinon999-rgb/fix/ios-registration-landmark</code> [b57dc3c8](https://github.com/afinon999-rgb/Okta-Desk/commit/b57dc3c80e01e042ea4ba645c445a8e1a1a5b1f6)
 - 04.12.2026 · <code>Record the completed iPad checks and the remaining iPhone verification</code> [5e2fe4af](https://github.com/afinon999-rgb/Okta-Desk/commit/5e2fe4afe25d10f2a3f4af3bf4fffcfc9d23ef89)
 - 04.12.2026 · <code>Open Safari through the fixture's accessible button</code> [366f3bd3](https://github.com/afinon999-rgb/Okta-Desk/commit/366f3bd3ffd78b6a79d289048f2a3891facb7ba5)
@@ -404,9 +407,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Merge pull request &#35;55 from afinon999-rgb/fix/topic-menu-mobile-release</code> [4e954559](https://github.com/afinon999-rgb/Okta-Desk/commit/4e954559729d9fa90950faf92e6a7c97297c3939)
 - 04.12.2026 · <code>Сохранять меню темы открытым при отпускании пальца</code> [d18b50c2](https://github.com/afinon999-rgb/Okta-Desk/commit/d18b50c2555af82836a08aa856edd38d58faaf46)
 - 04.12.2026 · <code>Merge pull request &#35;54 from afinon999-rgb/feature/materials-chat-payroll</code> [aed31336](https://github.com/afinon999-rgb/Okta-Desk/commit/aed31336935a0b01081af2663f3ad6759ec83799)
-- 04.12.2026 · <code>Добавить рабочие материалы, управление чатами и недельную ЗП</code> [ba2f92e5](https://github.com/afinon999-rgb/Okta-Desk/commit/ba2f92e5d721c81aea156e8f12bb84745f8319e2)
-- 04.12.2026 · <code>Merge pull request &#35;52 from afinon999-rgb/docs/confirm-roster-web-v69</code> [6d614eb5](https://github.com/afinon999-rgb/Okta-Desk/commit/6d614eb57b3b007da093438894bdf9cfb019d662)
-- 04.12.2026 · <code>Подтвердить рабочий график и выпуск web-v69 на REG.RU</code> [aebd42c1](https://github.com/afinon999-rgb/Okta-Desk/commit/aebd42c129e1f441251831e737e5a54fdaac39c1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
