@@ -10,7 +10,7 @@ xcode=(xcodebuild -project "$output/keyboard-test/Keyboard.xcodeproj" -scheme Ke
   -derivedDataPath "$output/keyboard-derived" -resultBundlePath "$bundle")
 
 status=0
-"${xcode[@]}" test | tee "$log" || status=$?
+"${xcode[@]}" test 2>&1 | tee "$log" || status=$?
 # Apple occasionally fails to start the accessibility daemon before the first
 # test. Restart the simulator once in that case, using the same compiled tests.
 if (( status != 0 )) &&
@@ -23,7 +23,7 @@ if (( status != 0 )) &&
   xcrun simctl shutdown "$udid"
   xcrun simctl bootstatus "$udid" -b
   status=0
-  "${xcode[@]}" test-without-building | tee "$log" || status=$?
+  "${xcode[@]}" test-without-building 2>&1 | tee "$log" || status=$?
 fi
 
 viewport_status=0
