@@ -411,6 +411,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;66 from afinon999-rgb/docs/verify-ru-mcp-web72</code> [ecdd1ec1](https://github.com/afinon999-rgb/Okta-Desk/commit/ecdd1ec1b11155934e2cb9a2411e17f856b31c2e)
+- 04.12.2026 · <code>Подтвердить рабочий плагин ОктаДеск и доступ из российских сетей</code> [723806ee](https://github.com/afinon999-rgb/Okta-Desk/commit/723806ee11ea5fdd23ed851afa1821bd0a7691b1)
 - 04.12.2026 · <code>Merge pull request &#35;65 from afinon999-rgb/qa/safari-painted-chat-web72</code> [6076b0f9](https://github.com/afinon999-rgb/Okta-Desk/commit/6076b0f9539e3455aff7bb2502030fd4efb75565)
 - 04.12.2026 · <code>Подтвердить web-v72 на REG.RU и повторять прерванную проверку APK</code> [94c54bf5](https://github.com/afinon999-rgb/Okta-Desk/commit/94c54bf52002e07642e7a16750e4cb1ffabc1545)
 - 04.12.2026 · <code>Изолировать обычный вход в чат от оставленной вкладки симулятора</code> [dba6dff3](https://github.com/afinon999-rgb/Okta-Desk/commit/dba6dff39ea2c194212fe170f088627100f4c495)
@@ -429,8 +431,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Record the native keyboard measurements for both devices</code> [5eaebbc2](https://github.com/afinon999-rgb/Okta-Desk/commit/5eaebbc2db128a9f88ecba3f9d869cd465ac669e)
 - 04.12.2026 · <code>Track the named registration viewport in native Safari</code> [7ecb27ef](https://github.com/afinon999-rgb/Okta-Desk/commit/7ecb27ef47c45a4adabc4cb7117d3d4ed1c0c4a6)
 - 04.12.2026 · <code>Merge pull request &#35;60 from afinon999-rgb/docs/materials-release-status</code> [6b9a0fff](https://github.com/afinon999-rgb/Okta-Desk/commit/6b9a0fff99d3e4233a57bcf902babd7aa6602e6e)
-- 04.12.2026 · <code>Record the verified production version and quarantined candidate</code> [c87ff31b](https://github.com/afinon999-rgb/Okta-Desk/commit/c87ff31b48e8d5022b5f339904dc02d2b4597888)
-- 04.12.2026 · <code>Merge pull request &#35;59 from afinon999-rgb/fix/release-scan-diagnostics</code> [2d0ce18b](https://github.com/afinon999-rgb/Okta-Desk/commit/2d0ce18bff26dcf20f73af26fbdf29a4fbb3110f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
