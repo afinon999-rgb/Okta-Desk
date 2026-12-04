@@ -14,9 +14,9 @@ final class KeyboardTests: XCTestCase {
         let launcher = XCUIApplication()
         if let argument = argument { launcher.launchArguments.append(argument) }
         launcher.launch()
-        let open = launcher.buttons["open-test-page"]
-        XCTAssertTrue(open.waitForExistence(timeout: 45), launcher.debugDescription)
-        open.tap()
+        // The fixture has one button constrained to the window center. A real tap
+        // opens Safari without requesting the launcher's cold accessibility tree.
+        launcher.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 60), safari.debugDescription)
     }
 
@@ -54,6 +54,36 @@ final class KeyboardTests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end)
     }
 
+    private func tapAfterLayoutSettles(_ element: XCUIElement, horizontalFraction: CGFloat) {
+        var bounds = CGRect.null
+        var since: TimeInterval = 0
+        let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let current = element.exists && element.isHittable
+                ? element.frame.intersection(self.web.frame).intersection(self.safari.frame) : .null
+            let now = ProcessInfo.processInfo.systemUptime
+            if current != bounds { bounds = current; since = now }
+            return !bounds.isEmpty && now - since >= 1.2
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 30), .completed, safari.debugDescription)
+        point(x: bounds.minX + bounds.width * horizontalFraction, y: bounds.midY).tap()
+    }
+
+    private func openByNativeTap(_ element: XCUIElement, from source: XCUIElement, expecting destination: XCUIElement, horizontalFraction: CGFloat) {
+        let input = webLabel("label BEGINSWITH %@", "QA input ")
+        XCTAssertTrue(input.waitForExistence(timeout: 20), safari.debugDescription)
+        let initial = input.label
+        XCTAssertTrue(initial.hasSuffix(" idle"), initial)
+        tapAfterLayoutSettles(element, horizontalFraction: horizontalFraction)
+        // Safari may use the first tap only to activate a newly opened tab. Repeat
+        // solely if the original document is still in place and received no input.
+        if !destination.waitForExistence(timeout: 4) && source.exists && input.exists && input.label == initial {
+            print("OKTA_NATIVE_TAP page received no input: \(initial)")
+            tapAfterLayoutSettles(element, horizontalFraction: horizontalFraction)
+        }
+        XCTAssertTrue(destination.waitForExistence(timeout: 20), safari.debugDescription)
+        if input.exists { print("OKTA_NATIVE_TAP \(input.label)") }
+    }
+
     func testSystemSwipeControlAfterTappingChatLink() throws {
         continueAfterFailure = false
         let input = webLabel("label BEGINSWITH %@", "QA input ")
@@ -70,32 +100,7 @@ final class KeyboardTests: XCTestCase {
             return label.hasSuffix(" idle") && label != previousInput
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 60), .completed, safari.debugDescription)
-        let initial = input.label
-        func tapVisibleRow() {
-            // The notification offer appearing above the list moves the row by its own height.
-            var bounds = CGRect.null
-            var since: TimeInterval = 0
-            let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                let current = row.exists && row.isHittable
-                    ? row.frame.intersection(self.web.frame).intersection(self.safari.frame) : .null
-                let now = ProcessInfo.processInfo.systemUptime
-                if current != bounds { bounds = current; since = now }
-                return !bounds.isEmpty && now - since >= 1.2
-            }, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 30), .completed, safari.debugDescription)
-            let x = bounds.minX + bounds.width * 0.33
-            print("OKTA_CHAT_TAP native x=\(x) y=\(bounds.midY) row=\(row.frame)")
-            point(x: x, y: bounds.midY).tap()
-        }
-        tapVisibleRow()
-        if !thread.waitForExistence(timeout: 4) && folder.exists && input.exists && input.label == initial {
-            // Safari's first native tap can activate the tab without dispatching any input.
-            // Retry only for that same untouched document. A delivered or misdirected tap must fail.
-            print("OKTA_CHAT_TAP page received no input: \(initial)")
-            tapVisibleRow()
-        }
-        XCTAssertTrue(thread.waitForExistence(timeout: 12), safari.debugDescription)
-        if input.exists { print("OKTA_CHAT_TAP \(input.label)") }
+        openByNativeTap(row, from: folder, expecting: thread, horizontalFraction: 0.33)
         swipeBackFromEdge()
         XCTAssertTrue(folder.waitForExistence(timeout: 12),
                       safari.debugDescription)
@@ -107,7 +112,9 @@ final class KeyboardTests: XCTestCase {
         let folder = webLabel("label == %@", "QA route #topics?view=direct")
         let common = webLabel("label == %@", "QA route #topics")
         let tabs = webLabel("label BEGINSWITH %@", "Виды переписок")
-        XCTAssertTrue(folder.waitForExistence(timeout: 45), safari.debugDescription)
+        // On a cold simulator the real page can still be loading after Safari
+        // comes to the foreground. Start the gesture only on the requested route.
+        XCTAssertTrue(folder.waitForExistence(timeout: 90), safari.debugDescription)
         func swipe(towardRight: Bool) {
             // Safari exposes aria-pressed buttons as switches in its native accessibility tree.
             XCTAssertTrue(tabs.waitForExistence(timeout: 25), safari.debugDescription)
@@ -163,9 +170,10 @@ final class KeyboardTests: XCTestCase {
         for label in ["Задачи смены", "Мои записи", "Мои расходы"] {
             let tab = tabs.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
             XCTAssertTrue(tab.isHittable, label)
-            if label == "Мои расходы" { tab.tap() }
         }
-        XCTAssertTrue(web.buttons["Добавить расход"].waitForExistence(timeout: 20), safari.debugDescription)
+        let expenses = tabs.buttons["Мои расходы"]
+        let tasks = webLabel("label == %@", "QA route #tasks")
+        openByNativeTap(expenses, from: tasks, expecting: web.buttons["Добавить расход"], horizontalFraction: 0.5)
     }
 
     func testRegistrationWithSystemKeyboard() throws {

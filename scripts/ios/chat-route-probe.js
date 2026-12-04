@@ -9,8 +9,9 @@ window.addEventListener('hashchange', reportRoute);
 window.addEventListener('popstate', reportRoute);
 reportRoute();
 
+const fixture = new URLSearchParams(location.search).get('qa');
 // Report painted icon geometry from the real Safari page. Decorative SVGs are hidden from VoiceOver.
-if (new URLSearchParams(location.search).get('qa') === 'diary') {
+if (fixture === 'diary') {
   const status = document.createElement('p');
   status.style.cssText = 'position:fixed;bottom:0;left:0;pointer-events:none;margin:0';
   document.body.append(status);
@@ -30,10 +31,11 @@ if (new URLSearchParams(location.search).get('qa') === 'diary') {
   reportDiary();
 }
 
-// Only the ordinary-entry test has to prove that a native tap reached this document.
-if (new URLSearchParams(location.search).get('qa') === 'normal-chat') {
+// Observe trusted input in a newly opened tab without touching it from the test.
+if (fixture === 'normal-chat' || fixture === 'diary') {
   const input = document.createElement('p');
   input.style.cssText = 'position:fixed;bottom:0;left:0;max-width:100%;overflow:hidden;white-space:nowrap;pointer-events:none;margin:0';
+  if (fixture === 'diary') input.style.bottom = '1.5rem';
   document.body.append(input);
   const prefix = 'QA input ' + performance.timeOrigin.toFixed(0) + ' ';
   input.textContent = prefix + 'idle';
