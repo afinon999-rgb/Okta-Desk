@@ -389,6 +389,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;63 from afinon999-rgb/fix/native-credential-comparison</code> [8b788b54](https://github.com/afinon999-rgb/Okta-Desk/commit/8b788b54ddf51af0d8233da6283ef3a607f0381c)
+- 04.12.2026 · <code>Use native timing-safe comparison for credentials and test existing recovery codes</code> [83443462](https://github.com/afinon999-rgb/Okta-Desk/commit/8344346239b28ffdee316950d161eb697fa75082)
 - 04.12.2026 · <code>Merge pull request &#35;62 from afinon999-rgb/fix/ios-ax-startup</code> [0a79480d](https://github.com/afinon999-rgb/Okta-Desk/commit/0a79480d9bb1b2b0cc66c397f7c3714bf4778fcb)
 - 04.12.2026 · <code>Capture XCTest diagnostics from both streams and record verified release evidence</code> [740c9ef1](https://github.com/afinon999-rgb/Okta-Desk/commit/740c9ef1a1b30584ee1ca169c8f9406d29233d8a)
 - 04.12.2026 · <code>Recover Safari when the simulator accessibility daemon fails to start</code> [2ac65995](https://github.com/afinon999-rgb/Okta-Desk/commit/2ac65995d17e30b1de5696cac182127ffaf4c5aa)
@@ -407,8 +409,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Merge pull request &#35;56 from afinon999-rgb/docs/confirm-materials-payroll-web-v70</code> [9620fa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/9620fa8ff41038b3c73096c3cf341276950e539c)
 - 04.12.2026 · <code>Подтвердить материалы, чаты, ЗП и выпуск web-v70 на REG.RU</code> [d7c5e7d6](https://github.com/afinon999-rgb/Okta-Desk/commit/d7c5e7d6bf17c55d5a1a97ef3a8c33b3bb7be5c2)
 - 04.12.2026 · <code>Merge pull request &#35;55 from afinon999-rgb/fix/topic-menu-mobile-release</code> [4e954559](https://github.com/afinon999-rgb/Okta-Desk/commit/4e954559729d9fa90950faf92e6a7c97297c3939)
-- 04.12.2026 · <code>Сохранять меню темы открытым при отпускании пальца</code> [d18b50c2](https://github.com/afinon999-rgb/Okta-Desk/commit/d18b50c2555af82836a08aa856edd38d58faaf46)
-- 04.12.2026 · <code>Merge pull request &#35;54 from afinon999-rgb/feature/materials-chat-payroll</code> [aed31336](https://github.com/afinon999-rgb/Okta-Desk/commit/aed31336935a0b01081af2663f3ad6759ec83799)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

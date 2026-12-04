@@ -235,6 +235,7 @@
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Use native timing-safe comparison for credentials and test existing recovery codes</code> [83443462](https://github.com/afinon999-rgb/Okta-Desk/commit/8344346239b28ffdee316950d161eb697fa75082)
 - 04.12.2026 · <code>Capture XCTest diagnostics from both streams and record verified release evidence</code> [740c9ef1](https://github.com/afinon999-rgb/Okta-Desk/commit/740c9ef1a1b30584ee1ca169c8f9406d29233d8a)
 - 04.12.2026 · <code>Recover Safari when the simulator accessibility daemon fails to start</code> [2ac65995](https://github.com/afinon999-rgb/Okta-Desk/commit/2ac65995d17e30b1de5696cac182127ffaf4c5aa)
 - 04.12.2026 · <code>Record the completed iPad checks and the remaining iPhone verification</code> [5e2fe4af](https://github.com/afinon999-rgb/Okta-Desk/commit/5e2fe4afe25d10f2a3f4af3bf4fffcfc9d23ef89)
@@ -242,7 +243,6 @@
 - 04.12.2026 · <code>Observe trusted diary taps and cold Safari startup on iPad</code> [0972cae1](https://github.com/afinon999-rgb/Okta-Desk/commit/0972cae1cd77a70d0c589a1a6f15955d9aeaaa3c)
 - 04.12.2026 · <code>Track the named registration viewport in native Safari</code> [7ecb27ef](https://github.com/afinon999-rgb/Okta-Desk/commit/7ecb27ef47c45a4adabc4cb7117d3d4ed1c0c4a6)
 - 04.12.2026 · <code>Record the verified production version and quarantined candidate</code> [c87ff31b](https://github.com/afinon999-rgb/Okta-Desk/commit/c87ff31b48e8d5022b5f339904dc02d2b4597888)
-- 04.12.2026 · <code>Preserve ClamAV findings and identify the checked server bundle</code> [59cd29ce](https://github.com/afinon999-rgb/Okta-Desk/commit/59cd29cec6b75bcca74223053d646172425b7092)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
