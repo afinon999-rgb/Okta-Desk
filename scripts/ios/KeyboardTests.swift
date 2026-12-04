@@ -60,31 +60,66 @@ final class KeyboardTests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end)
     }
 
-    private func tapAfterLayoutSettles(_ element: XCUIElement, horizontalFraction: CGFloat) {
-        var bounds = CGRect.null
-        var since: TimeInterval = 0
-        let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            let current = element.exists && element.isHittable
-                ? element.frame.intersection(self.web.frame).intersection(self.safari.frame) : .null
-            let now = ProcessInfo.processInfo.systemUptime
-            if current != bounds { bounds = current; since = now }
-            return !bounds.isEmpty && now - since >= 1.2
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 30), .completed, safari.debugDescription)
-        point(x: bounds.minX + bounds.width * horizontalFraction, y: bounds.midY).tap()
+    private func paintedTapPoint() -> CGPoint? {
+        let screen = safari.frame
+        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        // Half resolution still gives six solid pixels across the fixture's 12-point mark.
+        let width = Int(screen.width / 2), height = Int(screen.height / 2)
+        guard width > 0 && height > 0 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let rendered = pixels.withUnsafeMutableBytes { memory -> Bool in
+            let format = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+            guard let context = CGContext(data: memory.baseAddress, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4, space: colorSpace, bitmapInfo: format) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
+            return true
+        }
+        guard rendered else { return nil }
+        var left = width, right = -1, top = height, bottom = -1
+        for y in 0..<height {
+            for x in 0..<width {
+                let i = (y * width + x) * 4
+                if pixels[i] >= 242 && pixels[i + 1] <= 18 && (195...218).contains(Int(pixels[i + 2])) {
+                    left = min(left, x); right = max(right, x)
+                    top = min(top, y); bottom = max(bottom, y)
+                }
+            }
+        }
+        guard (4...8).contains(right - left + 1), (4...8).contains(bottom - top + 1) else { return nil }
+        return CGPoint(x: screen.minX + CGFloat(left + right + 1) * screen.width / CGFloat(2 * width),
+                       y: screen.minY + CGFloat(top + bottom + 1) * screen.height / CGFloat(2 * height))
     }
 
-    private func openByNativeTap(_ element: XCUIElement, from source: XCUIElement, expecting destination: XCUIElement, horizontalFraction: CGFloat) {
+    private func tapAfterLayoutSettles(_ element: XCUIElement) {
+        var previous: CGPoint?
+        let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard element.exists && element.isHittable, let current = self.paintedTapPoint() else {
+                previous = nil
+                return false
+            }
+            defer { previous = current }
+            guard let last = previous else { return false }
+            return abs(last.x-current.x) < 2 && abs(last.y-current.y) < 2
+        }, object: nil)
+        guard XCTWaiter.wait(for: [stable], timeout: 45) == .completed, let target = previous else {
+            return XCTFail("Missing stable painted target for the native tap")
+        }
+        print("OKTA_PAINTED_TAP \(target)")
+        point(x: target.x, y: target.y).tap()
+    }
+
+    private func openByNativeTap(_ element: XCUIElement, from source: XCUIElement, expecting destination: XCUIElement) {
         let input = webLabel("label BEGINSWITH %@", "QA input ")
         XCTAssertTrue(input.waitForExistence(timeout: 20), safari.debugDescription)
         let initial = input.label
         XCTAssertTrue(initial.hasSuffix(" idle"), initial)
-        tapAfterLayoutSettles(element, horizontalFraction: horizontalFraction)
+        tapAfterLayoutSettles(element)
         // Safari may use the first tap only to activate a newly opened tab. Repeat
         // solely if the original document is still in place and received no input.
         if !destination.waitForExistence(timeout: 4) && source.exists && input.exists && input.label == initial {
             print("OKTA_NATIVE_TAP page received no input: \(initial)")
-            tapAfterLayoutSettles(element, horizontalFraction: horizontalFraction)
+            tapAfterLayoutSettles(element)
         }
         XCTAssertTrue(destination.waitForExistence(timeout: 20), safari.debugDescription)
         if input.exists { print("OKTA_NATIVE_TAP \(input.label)") }
@@ -106,7 +141,7 @@ final class KeyboardTests: XCTestCase {
             return label.hasSuffix(" idle") && label != previousInput
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 60), .completed, safari.debugDescription)
-        openByNativeTap(row, from: folder, expecting: thread, horizontalFraction: 0.33)
+        openByNativeTap(row, from: folder, expecting: thread)
         swipeBackFromEdge()
         XCTAssertTrue(folder.waitForExistence(timeout: 12),
                       safari.debugDescription)
@@ -179,7 +214,7 @@ final class KeyboardTests: XCTestCase {
         }
         let expenses = tabs.buttons["Мои расходы"]
         let tasks = webLabel("label == %@", "QA route #tasks")
-        openByNativeTap(expenses, from: tasks, expecting: web.buttons["Добавить расход"], horizontalFraction: 0.5)
+        openByNativeTap(expenses, from: tasks, expecting: web.buttons["Добавить расход"])
     }
 
     func testRegistrationWithSystemKeyboard() throws {
