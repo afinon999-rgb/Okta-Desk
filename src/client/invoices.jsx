@@ -41,7 +41,7 @@ function InvoiceRow({entry,viewer,remove,format}){
     <div className="archive-document-head">
       <button className="document-toggle" aria-expanded={open} aria-controls={'files-'+entry.id} onClick={()=>setOpen(!open)}>
         <span className="document-icon"><Icon size={19}/></span>
-        <span><strong>{title}</strong><small className="invoice-payment" data-payment={entry.payment||undefined}>{invoicePayments[entry.payment]||'Оплата не указана'}</small><small>{single?first.mime==='application/pdf'?'PDF':'Фото':filesLabel(files.length)} · {entry.author_name}</small></span>
+        <span><strong>{title}</strong><small className="invoice-payment" data-payment={entry.payment||undefined}>{invoicePayments[entry.payment]||'Оплата не указана'}</small><small>{single?first.mime==='application/pdf'?'PDF':'Фото':filesLabel(files.length)}</small><small>Внёс: {entry.author_name}</small></span>
         <ChevronDown className={'document-chevron'+(open?' open':'')} size={16}/>
       </button>
       {first&&canDownloadWorkFiles(viewer)&&<a className="archive-download" href={link} download={single?first.name:true} aria-label={'Скачать '+title+(single?'':' в ZIP')}><Download size={16}/>{single?'Скачать':'Скачать ZIP'}</a>}

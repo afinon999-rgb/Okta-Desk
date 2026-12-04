@@ -4,7 +4,7 @@ import {isNewsDesk} from '../broadcast.js';
 import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-options.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Search, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive } from 'lucide-react';
+import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Search, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote } from 'lucide-react';
 import { cafeDay,titleDay,onDay,recipeSections } from '../shared.js';
 import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,MenuChoice } from './ui.jsx';
 // Keep the shared stylesheet order while loading staff views on demand.
@@ -72,6 +72,8 @@ const StorageUsage=deferredPage(()=>import('./storage-usage.jsx'));
 const FestTeamSettings=deferredPage(()=>import('./role-settings.jsx'),null,'FestTeamSettings');
 const TeamSettings=deferredPage(()=>import('./role-settings.jsx'),null,'TeamSettings');
 const CollectionsPage=deferredPage(()=>import('./collections.jsx'),null,'CollectionsPage');
+const Payroll=deferredPage(()=>import('./payroll.jsx'),null);
+const WorkMaterials=deferredPage(()=>import('./work-materials.jsx'),null);
 const Writeoffs=deferredPage(()=>import('./writeoffs.jsx'),null);
 const InvoiceArchive=deferredPage(()=>import('./invoices.jsx'),null,'InvoiceArchive');
 const Assistants=deferredPage(()=>import('./assistants.jsx'),null,'Assistants');
@@ -91,6 +93,7 @@ const pages={
  more:{name:'Разделы',mobile:'Разделы',icon:Grid2x2},
  schedule:{name:'График смен',mobile:'График',icon:CalendarDays},
  training:{name:'Обучение',mobile:'Обучение',icon:GraduationCap,detail:'Уроки кухни и бара'},
+ duties:{name:'Должностные',icon:BriefcaseBusiness},breakage:{name:'Бой посуды',icon:WineOff},payroll:{name:'ЗП',icon:Banknote,detail:'Смены и начисления за неделю'},
  writeoffs:{name:'Списания',icon:ClipboardMinus,detail:'Продукты и количество по точкам'},
  invoices:{name:'Накладные',mobile:'Накладные',icon:ReceiptText,detail:'Архив документов по кофейням'},
  settings:{name:'Настройки',mobile:'Настройки',icon:Settings2,detail:'Профиль и напоминания'},
@@ -98,13 +101,13 @@ const pages={
 };
 const primaryPages=['overview','topics','materials','tasks','more'];
 const shortcuts=['invoices','writeoffs'];
-const extraPages=[...shortcuts,'addresses','achievements','poker','support','settings'];
-function MaterialTabs({viewer,training=false,schedule=false}){
+const extraPages=[...shortcuts,'payroll','addresses','achievements','poker','support','settings'];
+function MaterialTabs({viewer,training=false,schedule=false,active=training?'training':schedule?'schedule':'materials'}){
  const hasDepartment=scheduleRecipeArea(viewer)!=='none';
- return <nav className="material-tabs" data-swipe-tabs aria-label="Разделы материалов">
-   <button aria-current={training||schedule?undefined:'page'} onClick={()=>goto('materials')}><BookOpen size={17}/>{hasDepartment?'Техкарты и инструкции':'Инструкции и чек-листы'}</button>
-   <button aria-current={training?'page':undefined} onClick={()=>goto('training')}><GraduationCap size={18}/>Обучение</button>
-   {hasDepartment&&<button aria-current={schedule?'page':undefined} onClick={()=>goto('schedule')}><CalendarDays size={17}/>График смен</button>}
+ const tabs=[['materials',hasDepartment?'Техкарты и инструкции':'Инструкции и чек-листы',BookOpen],['training','Обучение',GraduationCap],
+   ['duties','Должностные',BriefcaseBusiness],...(hasDepartment?[['schedule','График смен',CalendarDays]]:[]),['breakage','Бой посуды',WineOff]];
+ return <nav className="material-tabs ops-material-tabs" data-swipe-tabs aria-label="Разделы материалов">
+   {tabs.map(([id,label,Icon])=><button key={id} aria-current={id===active?'page':undefined} onClick={()=>goto(id)}><Icon size={17} aria-hidden="true"/>{label}</button>)}
  </nav>;
 }
 function TaskTabs({active,viewer,hasExpenses}){
@@ -114,8 +117,8 @@ function TaskTabs({active,viewer,hasExpenses}){
    {tabs.map(([id,label,Icon])=><button type="button" key={id} aria-current={active===id?'page':undefined} onClick={()=>goto(id)}><Icon size={17} aria-hidden="true"/>{label}</button>)}
  </nav>;
 }
-function WorkspaceLinks({compact=false}){
- const keys=compact?shortcuts:extraPages;
+function WorkspaceLinks({compact=false,viewer}){
+ const keys=compact?shortcuts:extraPages.filter(key=>key!=='payroll'||isLeader(viewer));
  return <nav className={compact?'workspace-shortcuts':'workspace-links'} aria-label={compact?'Разделы смены':'Рабочие разделы'}>
    {keys.map(key=>{const page=pages[key];return <button key={key} onClick={()=>goto(key)}><span className="work-link-icon"><page.icon size={compact?19:22}/></span>
      <span><strong>{page.name}</strong>{!compact&&<small>{page.detail}</small>}</span></button>;})}
@@ -331,8 +334,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    materials:canMaterial&&['Добавить материал',()=>show('materialForm')],tasks:canTask&&branch&&['Добавить задачу',startTask],
    overview:(canTopic||canTask||canMaterial)&&['Создать',()=>show('create')]}[route.name];
  const selectPage=key=>{setDialog(null);goto(key);};
- const selectedNav=['notebook','expenses'].includes(route.name)?'tasks':['schedule','training','recipes'].includes(route.name)?'materials':extraPages.includes(route.name)||['assistants','team'].includes(route.name)?'more':route.name;
- const customHeading=['recipes','training','invoices','assistants','writeoffs'].includes(route.name);
+ const selectedNav=['notebook','expenses'].includes(route.name)?'tasks':['schedule','training','recipes','duties','breakage'].includes(route.name)?'materials':extraPages.includes(route.name)||['assistants','team'].includes(route.name)?'more':route.name;
+ const customHeading=['recipes','training','invoices','assistants','writeoffs','duties','breakage'].includes(route.name);
  const navButton = ([key,page]) => <button key={key} className={'nav-link '+(selectedNav===key?'active':'')}
    aria-current={selectedNav===key?'page':undefined} onClick={()=>selectPage(key)}>
    <page.icon size={17}/><span>{page.mobile}</span>{key==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}
@@ -426,8 +429,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {data&&data.day===day&&data.region===region&&<PageContent key={'content/'+route.name}>
          {['tasks','notebook','expenses'].includes(route.name)&&<TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/>}{deskPage}
          {route.name==='achievements'&&<Achievements data={data} viewer={viewer}/>}
-         {route.name==='overview'&&<><Overview data={data} day={day} onToggle={toggle} openTask={openTask} pending={pending}/><WorkspaceLinks compact/>{!viewer.is_owner&&<div className="overview-mail">{mailButton}</div>}</>}
-         {route.name==='more'&&<WorkspaceLinks/>}
+         {route.name==='overview'&&<><Overview data={data} day={day} onToggle={toggle} openTask={openTask} pending={pending}/><WorkspaceLinks compact viewer={viewer}/>{!viewer.is_owner&&<div className="overview-mail">{mailButton}</div>}</>}
+         {route.name==='more'&&<WorkspaceLinks viewer={viewer}/>}
          {route.name==='settings'&&<section className="panel settings-list">
            <MenuChoice icon={NotebookPen} title="Профиль" sub={viewer.is_owner?'Владелец · '+viewer.account_email:viewer.name} onClick={()=>show('profile')}/>
            {canEnrollEmail&&<MenuChoice icon={MailPlus} title="Вход по электронной почте" sub="Подключить пароль к своему аккаунту" onClick={()=>show('emailLogin')}/>}
@@ -440,6 +443,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            {viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" sub="Подключения и права доступа" onClick={()=>goto('assistants')}/>}
          </section>}
          {route.name==='training'&&<CollectionsPage key={route.name} route={route} viewer={viewer} today={today} notify={notify} materialTabs={<MaterialTabs viewer={viewer} training/>}/>}
+         {route.name==='payroll'&&<Payroll viewer={viewer}/>}
+         {['duties','breakage'].includes(route.name)&&<><MaterialTabs viewer={viewer} active={route.name}/><WorkMaterials key={route.name} kind={route.name} viewer={viewer}/></>}
          {route.name==='writeoffs'&&<Writeoffs viewer={viewer}/>}
          {route.name==='invoices'&&<InvoiceArchive key={route.id} route={route} viewer={viewer} today={today} notify={notify}/>}
          {route.name==='assistants'&&viewer.is_owner&&<Assistants viewer={viewer} members={data.members} notify={notify}/>}
@@ -450,7 +455,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            />}
          {route.name==='materials'&&!route.id&&<Materials data={data} initialKind={route.libraryKind} createDocument={canMaterial?(initialKind,initialArea)=>setDialog({type:'materialForm',initialKind,initialArea}):null} filters={materialFilters} setFilters={setMaterialFilters} select={c=>goto('materials',c.id)}/>}
          {route.name==='materials'&&route.id&&data.material_cards_only&&!fault&&<p className="muted" role="status">Загружаем материал…</p>}
-         {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} data={data} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
+         {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} data={data} onRemoved={async()=>{await refresh();returnFromDetail('materials');}} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
          {route.name==='tasks'&&<><VenuePicker locations={viewer.task_locations||viewer.locations} workplaces={viewer.workplaces} branch={branch} choose={chooseVenue}/>{branch&&data.task_branch!==branch&&<p role="status">Загружаем задачи точки…</p>}{branch&&data.task_branch===branch&&<Tasks addToShift={canTask?time=>setDialog({type:'taskForm',initialTime:time}):null} data={data} filters={taskFilters} setFilters={setTaskFilters} pending={pending} day={day} setDay={d=>gotoTasks(branch,'',d)} openTask={openTask} onToggle={toggle} settings={()=>show('alarm')}/>} {route.id&&!task&&data.task_branch===(branch||null)&&<p className="note">Напоминание недоступно или удалено.</p>}</>}
          {route.name==='addresses'&&<Coffeehouses viewer={viewer} refresh={refresh}/>}
          {route.name==='team'&&<button className="archive-back" onClick={()=>goto('settings')}><ChevronLeft size={17}/>Настройки</button>}

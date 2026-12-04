@@ -49,7 +49,7 @@ export async function listWriteoffs(db,viewer,params){
     page=' AND (e.created_at,e.id)<(?,?)';args.push(Number(stamp),uuid(id));
   }
   const found=await list(db.prepare(`SELECT e.id,e.branch,e.day,e.title AS item,e.body->>'$.quantity' AS quantity,
-    e.body->>'$.unit' AS unit,e.body->>'$.reason' AS reason,e.created_at,m.name AS author_name FROM board_entries e JOIN members m ON m.id=e.author
+    e.body->>'$.unit' AS unit,e.body->>'$.reason' AS reason,e.created_at,COALESCE(NULLIF(trim(r.full_name),''),m.name) AS author_name FROM board_entries e JOIN members m ON m.id=e.author LEFT JOIN staff_registration r ON r.member_id=m.id
     WHERE e.kind='writeoff' AND e.status='ready' AND e.workspace=? AND e.branch=?${page}
     ORDER BY e.created_at DESC,e.id DESC LIMIT 25`).bind(...args));
   const entries=found.slice(0,24),last=entries.at(-1);

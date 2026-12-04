@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AtSign,X,MessageCircle} from 'lucide-react';
 import {api,MetaTime,IconButton} from './ui.jsx';
+import {offerLocalFile} from './device-files.js';
 import {chatRegions} from '../collections.js';
 import {announcementRoom} from '../broadcast.js';
 import {pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
@@ -39,6 +40,18 @@ export function useActivity(viewer,ring){
     navigator.serviceWorker?.addEventListener('message',onPush);
     return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();window.removeEventListener('online',wake);window.removeEventListener('focus',wake);};
   },[account,refresh]);
+  const transfers=useRef(new Map()),offers=state?.account===account?state.device_requests:null;
+  useEffect(()=>()=>{for(const request of transfers.current.values())request.abort();transfers.current.clear();},[account]);
+  useEffect(()=>{
+    for(const offer of offers||[]){
+      if(transfers.current.has(offer.id))continue;
+      const request=new AbortController();
+      transfers.current.set(offer.id,request);
+      offerLocalFile(viewer.id,offer,request.signal).catch(()=>{}).finally(()=>{
+        if(transfers.current.get(offer.id)===request)transfers.current.delete(offer.id);
+      });
+    }
+  },[account,viewer?.id,offers]);
   return {feed:state?.account===account?state:empty,banner:banner?.account===account?banner:null,hide:()=>setBanner(null),refresh,error};
 }
 function contextFor(item){

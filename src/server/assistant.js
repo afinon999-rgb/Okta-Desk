@@ -1,3 +1,4 @@
+import {approvedGrant,replyJoin,replyColumns,recordReply,botMessagePage} from './bot-chat.js';
 import {listWriteoffs} from './writeoffs.js';
 import {botRecipes} from './drive-catalog.js';
 import {botMaterialFile} from './staff-files.js';
@@ -22,7 +23,6 @@ import { seed } from './seed.js';
 
 const dayMs=86400000;
 const approvedAccount=column=>`EXISTS(SELECT 1 FROM staff_registration staff WHERE staff.member_id=${column} AND staff.approval_status='approved')`;
-const approvedGrant=alias=>approvedAccount(alias+'.approved_by')+' AND '+approvedAccount(alias+'.requested_by');
 const publicFields='g.id,g.name,g.channel,g.requested_by,g.scopes,g.days,g.status,g.created_at,g.approved_by,g.expires_at,g.last_used_at,g.last_action,m.name requester';
 const supportGrant=scopes=>scopes.some(scope=>scope.startsWith('support.'));
 const projectInstructions=[
@@ -135,7 +135,7 @@ const operations=[
   op('guide_list','guides.read','Рабочие инструкции и их содержание.',{after:string}),
   op('checklist_list','checklists.read','Рабочие чек-листы и их пункты.',{after:string}),
   op('writeoff_list','writeoffs.read','Журнал списаний выбранной точки, в том числе ЗЦ.',{branch:string,cursor:string},['branch']),
-  op('post_message','chat.write','Написать сообщение от имени помощника в рабочую тему.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},text:string,request_id:key},['topic','text','request_id']),
+  op('post_message','chat.write','Написать сообщение от имени помощника в рабочую тему.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},text:string,reply_to:{type:'integer',minimum:1},request_id:key},['topic','text','request_id']),
   op('create_reminder','tasks.write','Создать однократную задачу для смены на выбранной точке. Время московское.',{branch:string,title:string,details:string,area:{type:'string',enum:Object.keys(areas)},day:date,time:string,request_id:key},['branch','title','day','time','request_id']),
   op('training_list','training.read','Учебные материалы кухни и бара.',{area:{type:'string',enum:Object.keys(workAreas)},cursor:string}),
   op('invoice_list','invoices.read','Накладные конкретной кофейни за один день.',{branch:string,day:date,cursor:string},['branch','day']),
@@ -180,15 +180,22 @@ async function writeAction(name,b,db,g,notify) {
   const member=db.prepare("INSERT OR IGNORE INTO members(id,name,role,joined_at) SELECT ?,?,'assistant',? WHERE "+liveGrant).bind(author,'🤖 '+g.name,now,g.id,now,g.scopes);
   if(name==='post_message'){
     const topic=str(b.topic,100),body=str(b.text,4000),region=pick(b.region||'kmv',chatRegions);
-    const room=await db.prepare("SELECT id,kind,region,official FROM topics WHERE id=? AND kind='topic' AND department_access IS NULL AND workspace=? AND region IN ('both',?)").bind(topic,g.workspace,region).first();
-    check(room,'Тема не найдена.',404);check(room.id!==announcementRoom&&!room.official,'Для объявлений требуется публикация руководителем.',403);
+    const room=await db.prepare("SELECT id,kind,region,official FROM topics WHERE id=? AND workspace=? AND (kind='lead' OR kind='topic' AND department_access IS NULL AND region IN ('both',?))").bind(topic,g.workspace,region).first();
+    check(room&&room.id!==newsDesk&&(room.kind!=='lead'||JSON.parse(g.scopes).includes('chat.lead.read')),'Тема не найдена.',404);
+    check(room.id!==announcementRoom&&!room.official,'Для объявлений требуется публикация руководителем.',403);
+    if(room.kind==='lead')permission(g,'chat.lead.read');
+    const scopeRegion=room.kind==='lead'?'global':region;
+    const parent=b.reply_to??null;
+    if(parent!==null)check(Number.isSafeInteger(parent)&&parent>0,'Выберите сообщение для ответа.');
     const [,insert]=await db.batch([member,db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,created_at,region)
-      SELECT ?,t.id,?,?,?,? FROM topics t WHERE t.id=? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.official=0
-      AND t.region IN ('both',?) AND ${liveGrant} AND ${mayPostSql('?','?')}`)
-      .bind(id,author,body,now,region,topic,g.workspace,region,g.id,now,g.scopes,g.requested_by,region),recipientStatement(db,id)]);
-    const row=await db.prepare('SELECT seq,topic_id,body FROM messages WHERE token=?').bind(id).first();
+      SELECT ?,t.id,?,?,?,? FROM topics t WHERE t.id=? AND t.workspace=? AND (t.kind='lead' OR t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?)) AND t.official=0
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM messages o WHERE o.topic_id=t.id AND o.seq=? AND o.region IN ('both',?)))
+      AND ${liveGrant} AND ${mayPostSql('?','?')}`)
+      .bind(id,author,body,now,scopeRegion,topic,g.workspace,region,parent,parent,scopeRegion,g.id,now,g.scopes,g.requested_by,scopeRegion),
+      ...(parent!==null?[recordReply(db,id,parent)]:[]),recipientStatement(db,id)]);
+    const row=await db.prepare('SELECT m.seq,m.topic_id,m.region,m.body,original.seq reply_to FROM messages m '+replyJoin+' WHERE m.token=?').bind(id).first();
     if(!row)await assertChatCanPost(db,g.requested_by,room,region);
-    check(row&&row.topic_id===topic&&row.body===body,'Проверьте разрешение и идентификатор операции.',409);
+    check(row&&row.topic_id===topic&&row.region===scopeRegion&&row.body===body&&(row.reply_to??null)===parent,'Проверьте разрешение и идентификатор операции.',409);
     if(insert.meta.changes===1)await notify(row.seq);return {seq:row.seq,topic};
   }
   const branch=await requireVenue(db,g.workspace,b.branch,true);
@@ -261,11 +268,11 @@ async function run(name,b,env,g,notify) {
     const room=await db.prepare("SELECT id,kind FROM topics WHERE workspace=? AND kind='lead' AND id=?").bind(g.workspace,str(b.topic,100)).first();
     check(room,'Тема руководства не найдена.',404);
     const view=roomMessageView(room);
-    const rows=await list(db.prepare(`SELECT m.seq,p.name,m.body,m.material_id,m.created_at FROM messages m
+    const rows=await list(db.prepare(`SELECT m.seq,p.name,m.body,m.material_id,m.created_at,m.mentions${replyColumns} FROM messages m ${replyJoin}
       JOIN topics t ON t.id=m.topic_id JOIN members p ON p.id=m.author
       WHERE t.workspace=? AND t.id=? AND (t.kind='lead' OR t.id=?) AND m.seq<?`+view.filter+' ORDER BY m.seq DESC LIMIT 51')
       .bind(g.workspace,view.id,announcementRoom,before));
-    const messages=rows.slice(0,50).reverse();
+    const messages=botMessagePage(rows,g.id);
     return {messages,before:rows.length>50?messages[0].seq:null,more:rows.length>50};
   }
   if(name==='chat_topics'){
@@ -279,8 +286,8 @@ async function run(name,b,env,g,notify) {
   }
   if(name==='chat_messages'){
     const before=b.before??Number.MAX_SAFE_INTEGER;check(Number.isSafeInteger(before)&&before>0,'Неизвестная страница.');
-    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at FROM messages m JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
-    return {messages:items.slice(0,50).reverse(),more:items.length>50};
+    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at,m.mentions"+replyColumns+" FROM messages m "+replyJoin+" JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
+    return {messages:botMessagePage(items,g.id),more:items.length>50};
   }
   if(name==='create_reminder'||name==='post_message')return writeAction(name,b,db,g,notify);
   const kind={training_list:'training',invoice_list:'invoices'}[name];

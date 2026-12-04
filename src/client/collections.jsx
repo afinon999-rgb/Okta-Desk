@@ -126,7 +126,7 @@ function Entry({entry,viewer,remove}) {
   return <article className="panel collection-entry"><header><div><div className="entry-context">
     {workAreas[entry.area]}</div>
     <h2>{title}</h2><small>{entry.author_name} · <MetaTime at={entry.created_at}/></small></div>
-    {(entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate')||(kind==='training'&&canDo(viewer,'training.publish',entry.area)))&&
+    {(kind==='training'?viewer.is_owner:entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate'))&&
       <IconButton icon={Trash2} label={'Удалить запись «'+title+'»'} onClick={()=>remove(entry)}/>}</header>
     {long?<details className="entry-reading"><summary>Читать полностью</summary><p>{entry.body}</p></details>:entry.body&&<p className="entry-body">{entry.body}</p>}
     {!!files.length&&<div className="attachment-grid">{files.map(file=><Attachment key={file.id} file={file} viewer={viewer} kind={kind}/>)}</div>}

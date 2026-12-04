@@ -1,3 +1,4 @@
+import {payrollTick} from './payroll.js';
 import {maintainJournalData} from './journal-retention.js';
 import {retireLocalRecipes} from './retire-recipes.js';
 import {scheduledTick,runMaintenance,runNativeClock} from './scheduled-direct.js';
@@ -20,6 +21,7 @@ export default {async scheduled(_,env,ctx){
   await retireLocalRecipes(env.DB);
   const origin=env.OKTA_PUBLIC_ORIGIN||'https://smena-coffee-team.afinon999.chatgpt.site';
   ctx.waitUntil(maintainJournalData(env));
+  ctx.waitUntil(payrollTick(env.DB));
   ctx.waitUntil(runNativeClock(env,origin,ctx).then(()=>{
     if(!clockObserved){clockObserved=true;console.info('Okta-Desk direct delivery timer is active');}
   }));

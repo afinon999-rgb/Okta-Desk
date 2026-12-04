@@ -1,0 +1,30 @@
+import React,{useState} from 'react';
+import {Bell,BellOff,Pin,PinOff,Trash2} from 'lucide-react';
+import {api,Dialog,FormError} from './ui.jsx';
+import {ChatRemoval} from './chat-removal.jsx';
+import {isLeader} from '../roles.js';
+import {announcementRoom,newsDesk} from '../broadcast.js';
+export function ChatTopicMenu({topic,viewer,region,refresh,close}){
+  const [remove,setRemove]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function change(flag,enabled){
+    if(busy)return;setBusy(true);setError('');
+    try{await api('topic/preference?region='+(region==='global'?'kmv':region),{topic:topic.id,flag,enabled});await refresh();close();}
+    catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  const system=[announcementRoom,newsDesk].includes(topic.id);
+  async function archive(){
+    if(busy)return;setBusy(true);setError('');
+    try{await api('topic/archive-news',{id:topic.id,archived:!topic.archived});await refresh();close();}
+    catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  if(remove&&system)return <Dialog title={topic.archived?'Вернуть тему в чаты?':'Убрать тему из списка чатов команды?'} onClose={close}>
+    <p>Новости по-прежнему будут доступны на главной. Руководитель может вернуть тему в список.</p><FormError message={error}/>
+    <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button><button className="button primary" disabled={busy} onClick={archive}>{topic.archived?'Вернуть':'Убрать тему'}</button></div></Dialog>;
+  if(remove)return <ChatRemoval topic={topic} region={region==='global'?'kmv':region} through={topic.last_seq||0} onClose={close} onDone={()=>{close();refresh();}}/>;
+  const PinIcon=topic.personal_pinned?PinOff:Pin, BellIcon=topic.muted?Bell:BellOff;
+  return <Dialog title={topic.title} onClose={close}><div className="menu-list ops-topic-menu">
+    <button type="button" disabled={busy} onClick={()=>change('pinned',!topic.personal_pinned)}><PinIcon size={18}/>{topic.personal_pinned?'Открепить у меня':'Закрепить у меня'}</button>
+    <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить уведомления':'Выключить уведомления'}</button>
+    {(topic.kind==='direct'||isLeader(viewer))&&<button type="button" className="danger" onClick={()=>setRemove(true)}><Trash2 size={18}/>{topic.kind==='direct'?'Скрыть у меня':system?(topic.archived?'Вернуть тему в чаты':'Убрать тему из списка команды'):'Удалить тему'}</button>}
+    <FormError message={error}/></div></Dialog>;
+}

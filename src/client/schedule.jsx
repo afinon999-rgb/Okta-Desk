@@ -1,3 +1,4 @@
+import {rosterReviewLabels as reviewLabels} from '../schedule-rules.js';
 import {DateInput} from './date-input.jsx';
 import React,{memo,useEffect,useMemo,useRef,useState} from 'react';
 import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,MapPin,RefreshCw} from 'lucide-react';
@@ -81,9 +82,7 @@ const PublishedTable=memo(function PublishedTable({rows,week,today,area,branch,l
   </section>;
 });
 
-const reviewLabels={missing_color:'Не указан цвет точки',unmapped_color:'Неизвестный цвет точки',mixed_color:'Несколько цветов в отметке',
-  conflicting_location:'Цвет и обозначение точки расходятся',unrecognized_mark:'Неизвестное обозначение смены',
-  unsupported_employee:'Проверьте имя сотрудника',ambiguous_employee:'Совпадают имена сотрудников',duplicate_slot:'Две записи на одну смену'};
+
 
 function ScheduleReview({issues,rows,week,manage,person}){
   const legacy=unassignedKitchenCells(rows,week.dates).filter(cell=>!issues.some(issue=>issue.day===cell.day&&Number(issue.cell.match(/\d+$/)?.[0])===cell.line));

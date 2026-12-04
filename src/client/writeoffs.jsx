@@ -70,7 +70,7 @@ function WriteoffForm({locations,initialBranch,close,saved}){
 function WriteoffRow({entry,viewer}){
   const [showPhoto,setShowPhoto]=useState(false),file=entry.files?.[0];
   return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b></div>
-    <small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · {entry.author_name}</small>
+    <small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · Внёс: {entry.author_name}</small>
     {entry.reason&&<p className="writeoff-reason">{entry.reason}</p>}
     {file&&<><button className="text-button writeoff-photo-toggle" aria-expanded={showPhoto} onClick={()=>setShowPhoto(!showPhoto)}><Camera size={17}/>{showPhoto?'Скрыть фото':'Посмотреть фото'}</button>
       {showPhoto&&<Attachment file={file} kind="writeoff" viewer={viewer}/>}</>}

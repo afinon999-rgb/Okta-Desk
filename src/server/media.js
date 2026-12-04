@@ -93,9 +93,12 @@ export async function collectionChange(action,b,env,v) {
     return {id};
   }
   if(action==='remove'){
-    check(entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||entry.kind==='training'&&canDo(v,'training.publish',entry.area),'Удалить запись может автор или руководитель.',403);
-    await db.prepare(`UPDATE board_entries SET status=CASE
-      WHEN kind='invoices' AND status IN ('ready','withdrawn','expired') THEN 'withdrawn' ELSE 'discarded' END WHERE id=?`).bind(id).run();
+    const protectedLesson=entry.kind==='training'&&entry.status!=='draft';
+    check(protectedLesson?v.is_owner:entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||v.is_owner,
+      protectedLesson?'Удалять обучение может только владелец.':'Удалить запись может автор или руководитель.',403);
+    const removed=await db.prepare(`UPDATE board_entries SET status=CASE
+      WHEN kind='invoices' AND status IN ('ready','withdrawn','expired') THEN 'withdrawn' ELSE 'discarded' END WHERE id=? AND (kind<>'training' OR status='draft' OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?))`).bind(id,v.id).run();
+    check(removed.meta.changes,'Удалять опубликованный урок может только владелец.',403);
     await clearDiscarded(env).catch(()=>{});
     return {id};
   }

@@ -1,3 +1,4 @@
+import {RoleRates} from './payroll.jsx';
 import {OwnerProfile} from './owner-profile.jsx';
 import {RemoveAccount} from './account-controls.jsx';
 import {StaffApplications} from './staff-applications.jsx';
@@ -35,7 +36,7 @@ function RoleEditor({role,creating,close,saved}){
       {(lead?[...groups,managementGroup]:groups).map(([label,keys])=><fieldset className="permission-group" key={label}><legend>{label}</legend>
         {keys.filter(key=>lead||!leadershipPermissions.includes(key)).map(key=><label key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>setSelected(previous=>e.target.checked?[...previous,key]:previous.filter(k=>k!==key))}/><span>{roleFunctions[key]}</span></label>)}
       </fieldset>)}
-      <FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
+      {!creating&&<RoleRates role={role}/>}<FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
     </form></Dialog>;
 }
 export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify,applicationsOpen}){

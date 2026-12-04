@@ -1,7 +1,7 @@
 import { validDay,recipeSections } from '../shared.js';
 import {finishAppleChatDocument,openAppleChatDocument,watchAppleChatSwipe} from './apple-chat-back.js';
 
-const sections = new Set(['overview', 'topics', 'materials', 'tasks', 'team', 'more', 'training', 'writeoffs', 'invoices', 'settings', 'assistants','addresses','letters','achievements','poker','schedule','support','notebook','expenses']);
+const sections = new Set(['overview', 'topics', 'materials', 'tasks', 'team', 'more', 'training', 'writeoffs', 'invoices', 'settings', 'assistants','addresses','letters','achievements','poker','schedule','support','notebook','expenses','duties','breakage','payroll']);
 
 export function parseRoute(hash = window.location.hash) {
   const [path, query] = hash.slice(1).split('?');
@@ -14,7 +14,7 @@ export function parseRoute(hash = window.location.hash) {
     if(['moscow','kmv'].includes(route.region)&&(/^kitchen-\d+(?:-\d+)?$/.test(route.id)||(!route.id&&route.area==='kitchen')))route.region='kitchen';
     return route;
   }
-  if (name === 'materials' && ['training','schedule'].includes(rawId)) { name = rawId; rawId = nestedId; }
+  if (name === 'materials' && ['training','schedule','duties','breakage'].includes(rawId)) { name = rawId; rawId = nestedId; }
   if (name === 'settings' && rawId === 'team') { name = 'team'; rawId = nestedId==='applications'?'applications':''; }
   if (name === 'settings' && rawId === 'assistants') { name = 'assistants'; rawId = ''; }
   let id = '';
@@ -56,7 +56,7 @@ function routeHash(page, id, day, region, message) {
     return '#topics'+(id?'/'+encodeURIComponent(id):'')+(params.toString()?'?'+params:'');
   }
   if(page==='tasks')return taskHash(id,day,window.location.hash.startsWith('#tasks')?parseRoute().branch:'');
-  if (page === 'training' || page === 'schedule') page = 'materials/'+page;
+  if (['training','schedule','duties','breakage'].includes(page)) page = 'materials/'+page;
   if (page === 'assistants') page = 'settings/assistants';
   return '#' + page + (id ? '/' + encodeURIComponent(id) : '') + (day ? '?day=' + encodeURIComponent(day) : '');
 }

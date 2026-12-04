@@ -7,7 +7,7 @@ export const signupRoles = {
 export const otherRoleHint='Стартовый доступ — просмотр. Владелец может назначить другую должность.';
 export const ownerTitle='Владелец кофейни';
 const appointedRoles = {
-  courier:'Доставщик',
+  courier:'Доставщик',waiter:'Официант',
   barTrainer:'Тренер бара',
   kitchenTrainer:'Тренер кухни',
   prepCook:'Заготовщик',
@@ -27,12 +27,12 @@ export const roleFunctions = {
   'files.download':'Скачивать оригиналы из материалов и обучения',
   'training.publish':'Публиковать обучение',
   'invoices.upload':'Загружать накладные',
-  'entries.moderate':'Удалять чужие уроки и накладные'
+  'entries.moderate':'Удалять чужие накладные'
 };
 export const leadRoles=['manager','barChef','kitchenChef'];
 const titles={manager:'Руководитель кофейни',barChef:'Шеф бара',kitchenChef:'Шеф кухни',...signupRoles,...appointedRoles,member:'Сотрудник'};
 const departments={
-  barChef:'bar',barista:'bar',barTrainer:'bar',
+  barChef:'bar',barista:'bar',waiter:'bar',barTrainer:'bar',
   kitchenChef:'kitchen',cook:'kitchen',kitchenTrainer:'kitchen',prepCook:'kitchen',
   utility:'service'
 };

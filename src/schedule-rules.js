@@ -28,3 +28,7 @@ export function employeeHue(id){
   for(const char of id)hash=Math.imul(hash^char.codePointAt(0),16777619);
   return (hash>>>0)%3600/10;
 }
+
+export const rosterReviewLabels={missing_color:'Не указан цвет точки',unmapped_color:'Неизвестный цвет точки',mixed_color:'Несколько цветов в отметке',
+  conflicting_location:'Цвет и обозначение точки расходятся',unrecognized_mark:'Неизвестное обозначение смены',
+  unsupported_employee:'Проверьте имя сотрудника',ambiguous_employee:'Совпадают имена сотрудников',duplicate_slot:'Две записи на одну смену'};

@@ -11,7 +11,7 @@ import {HomeNotes,HomeTasks} from './home-personal.jsx';
 import {TaskComments} from './task-comments.jsx';
 import {NewsPanel} from './news.jsx';
 import {OverviewMaterials} from './overview-materials.jsx';
-import { Area,Avatar,Empty,Filters,IconButton,SectionTitle,MetaTime,taskTarget,kindIcon,Select } from './ui.jsx';
+import { api,Dialog,FormError,Area,Avatar,Empty,Filters,IconButton,SectionTitle,MetaTime,taskTarget,kindIcon,Select } from './ui.jsx';
 import { goto, gotoRecipes, gotoMaterialLibrary, returnFromDetail, materialReturnLabel } from './navigation.js';
 import { formats,branchLabel } from '../collections.js';
 
@@ -136,7 +136,13 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
     </section>
     {others.length>0&&(filtered?files:<details className="material-files-fold" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}><summary>Другие материалы</summary>{files}</details>)}</>;
 }
-export function MaterialDetail({card,data,edit}){
+export function MaterialDetail({card,data,edit,onRemoved}){
+  const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  async function remove(){
+    if(busy)return;setBusy(true);setError('');
+    try{await api('material/remove',{id:card.id,version:card.version});await onRemoved();}
+    catch(e){setError(e.message);setBusy(false);}
+  }
   const lines=(s)=>s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean), I=kindIcon[card.kind];
   const image=card.file_type?.startsWith('image/')?'/api/material-preview?id='+encodeURIComponent(card.id):card.photo;
   return <div className="material-detail"><button className="back" onClick={()=>returnFromDetail('materials')}><ChevronLeft size={17}/>{materialReturnLabel()}</button>
@@ -149,7 +155,9 @@ export function MaterialDetail({card,data,edit}){
       {card.file_name&&canDo(data.viewer,'files.download')&&<p><a className="button secondary" href={'/api/file?id='+encodeURIComponent(card.id)} target="_blank" rel="noreferrer"><Paperclip size={16}/>{card.file_name}</a></p>}
       {card.file_type?.startsWith('image/')&&!canDo(data.viewer,'files.download')&&<InlinePhoto src={image} name={card.file_name} buttonLabel="Посмотреть фото"/>}
       {card.file_type==='application/pdf'&&!canDo(data.viewer,'files.download')&&<DocumentReader source="material" id={card.id} name={card.file_name}/>}
-      {canDo(data.viewer,'materials.manage',card.area)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}</div></article></div>;
+      {canDo(data.viewer,'materials.manage',card.area)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}
+      {data.viewer.is_owner&&['guide','checklist'].includes(card.kind)&&<button className="text-button danger" onClick={()=>setConfirm(true)}><Trash2 size={16}/>Удалить материал</button>}
+      {confirm&&<Dialog title="Удалить материал?" onClose={()=>{if(!busy)setConfirm(false);}}><p>{card.title}</p><FormError message={error}/><div className="button-row"><button className="button secondary" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button><button className="button danger" disabled={busy} onClick={remove}>Удалить</button></div></Dialog>}</div></article></div>;
 }
 function WeekPicker({day,setDay}){
   const weekday=(new Date(day+'T12:00:00Z').getUTCDay()+6)%7;

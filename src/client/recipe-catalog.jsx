@@ -30,6 +30,7 @@ function OwnerConnection({onSave}){
     {info&&<p role="status">Источников подключено: {info.sources.length} из 3. {info.reader?'Аккаунт чтения: '+info.reader:'Аккаунт для обновления пока не подключён.'}</p>}
     {info?.sources.length>0&&<dl className="recipe-saved-counts">{Object.entries(recipeSections).filter(([id])=>info.counts?.[id]!==undefined).map(([id,name])=>
       <div key={id}><dt>{name}</dt><dd>{info.counts[id]}</dd></div>)}</dl>}
+    {info?.history?.length>0&&<details><summary>Архив версий техкарт</summary>{info.history.map(item=><p key={item.id}><a download href={'/api/recipes/connect?version='+item.id}>{recipeSections[item.slot]} · {checkedDate.format(item.checkedAt)} · {item.count} карточек</a></p>)}</details>}
     <p>Загрузите закрытый файл техкарт. Для обновления из Google загрузите JSON-ключ сервисного аккаунта с правом читателя этих трёх файлов.</p>
     <label className="recipe-import"><FileUp size={18}/>{busy?'Сохраняем…':'Выбрать файл подключения'}<input type="file" accept=".json,application/json" disabled={busy} onChange={select}/></label>
     {error&&<FormError message={error}/>}
