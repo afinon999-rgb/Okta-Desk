@@ -3,7 +3,7 @@ import {roomBots,replyColumns,replyJoin} from './bot-chat.js';
 import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic,archiveNewsTopic} from './conversations.js';
-import {reportFeedback,listReports,createReport,updateReport,reportImage,openReportCount} from './support.js';
+import {reportFeedback,listReports,createReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
 import {scheduledList,scheduleDirect,cancelDirect,catchUpScheduled} from './scheduled-direct.js';
@@ -29,6 +29,7 @@ import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess,chatBotRe
 import {payrollReport,salaryRates} from './payroll.js';
 import {setTopicPreference} from './chat-preferences.js';
 import {workMaterials} from './work-materials.js';
+import {warehouseLinks} from './warehouses.js';
 import {listWriteoffs,saveWriteoff} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
@@ -38,6 +39,7 @@ import {playVoiceNote,sendVoiceNote} from './voice-notes.js';
 import {canModerateTopic,activeMuteStatement,moderationRoster,setChatMute} from './chat-moderation.js';
 import {pokerService} from '../poker-service.js';
 import {readSchedule,saveSchedule} from './schedule.js';
+import {scheduleExtraHours} from './schedule-extra-hours.js';
 import {publishedSchedule,publishedSummary,projectionStatus,requireScheduleReader,scheduleImport} from './schedule-projection.js';
 import {refreshConfiguredSchedule} from './schedule-refresh.js';
 import {achievementPage,changeAchievement} from '../achievements.js';
@@ -49,7 +51,8 @@ import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,readMention,notificationTarget} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
-const withoutSeed=new Set([...expenseRoutes,'support','support/image','support/update','support/feedback','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
+const supportRoutes=['support','support/image','support/update','support/feedback','support/messages'];
+const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
 const staffActions=new Set(['direct','message','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -110,7 +113,7 @@ export async function handleApi(req,env,ctx){
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
     }
-    if(v.active_format==='fest')check([...expenseRoutes,'recipes/drive','recipes/connect','recipes/refresh','support','support/update','support/feedback','support/image','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(v.active_format==='fest')check([...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
@@ -148,7 +151,7 @@ export async function handleApi(req,env,ctx){
     if(action==='poker')return await pokerService(req,env,v);
     if(v.active_format==='brew'&&v.staff_access){
       if(needsSeed&&!seeded)await seed(db);
-      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin'||action==='writeoffs'||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','work-materials'].includes(action));
+      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin'||action==='writeoffs'||action==='work-materials')v.locations=await locationsFor(db,v.active_format,action==='writeoffs');
     }
     if(req.method==='POST'){
       check(Number(req.headers.get('Content-Length')??0)<1950000,'Файл слишком большой.',413);
@@ -158,6 +161,8 @@ export async function handleApi(req,env,ctx){
       if(action==='payroll')return json(await payrollReport(db,v,b.week,b));
       if(action==='payroll/rates')return json(await salaryRates(db,v,b.role,b));
       if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams,b));
+      if(action==='warehouses')return json(await warehouseLinks(db,v,b));
+      if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,b,true));
       if(action==='material/remove')return json(await removeMaterial(db,v,b));
       if(action==='writeoffs')return json(await saveWriteoff(env,v,b));
       if(action==='expenses')return json(await writeExpense(db,v,b));
@@ -167,6 +172,7 @@ export async function handleApi(req,env,ctx){
       if(action==='topic/remove')return json(await removeTopic(env,v,b,ctx));
       if(action==='support/feedback')return json(await reportFeedback(db,v,b));
       if(action==='support/update')return json(await updateReport(db,v,b));
+      if(action==='support/messages')return json(await reportMessages(db,v,b,true));
       if(action==='notebook')return json(await writeNote(db,v,b));
       if(action==='direct/scheduled')return json(await scheduleDirect(db,v,b));
       if(action==='direct/scheduled/cancel')return json(await cancelDirect(db,v,b));
@@ -234,6 +240,7 @@ export async function handleApi(req,env,ctx){
       return json({status});
     }
     if(action==='schedule/published')return json(await publishedSchedule(db,v,Object.fromEntries(url.searchParams)));
+    if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,Object.fromEntries(url.searchParams)));
     if(action==='schedule'){
       const options=Object.fromEntries(url.searchParams);
       const [schedule,publication]=await Promise.all([readSchedule(db,v,options),
@@ -254,6 +261,8 @@ export async function handleApi(req,env,ctx){
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));
     if(action==='payroll/rates')return json(await salaryRates(db,v,url.searchParams.get('role')));
     if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams));
+    if(action==='warehouses')return json(await warehouseLinks(db,v));
+    if(action==='support/messages')return json(await reportMessages(db,v,Object.fromEntries(url.searchParams)));
     if(action==='writeoffs')return json(await listWriteoffs(db,v,url.searchParams));
     if(action==='invoice-folders')return json(await invoiceFolders(db,v));
     if(action==='invoice-archive')return json(await invoiceArchive(db,Object.fromEntries(url.searchParams),v));

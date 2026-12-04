@@ -88,5 +88,9 @@ export function canDo(person,key,area){
   if(!profile.lead&&leadershipPermissions.includes(key))return false;
   return profile.permissions.includes(key)&&(!area||profile.area==='all'||profile.area===area||profile.area==='kitchen'&&area==='service');
 }
+export function canAssignTaskTo(viewer,area,recipientIsLeader){
+  return canDo(viewer,'tasks.manage',area)||
+    Boolean(recipientIsLeader&&isLeader(viewer)&&canDo(viewer,'tasks.manage'));
+}
 export const canDownloadWorkFiles=person=>canParticipate(person)||canDo(person,'files.download');
 export const roleName=person=>person?.is_owner?ownerTitle:(person?.role_label||roleProfile(person).title);

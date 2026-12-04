@@ -1,7 +1,7 @@
 import {cafeDay,dayDelta,validDay} from '../shared.js';
 import {scheduleRecipeArea} from '../roles.js';
 import {check,json,sha256} from './common.js';
-import {rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
+import {centeredRosterPeriods,rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
 
 // Only source columns and marks reviewed for employee display belong in this projection.
 export const publicationBranches=Object.freeze(['kirova','oktyabrya','essentuki']);
@@ -156,10 +156,11 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
     const min=window.from,max=dayDelta(window.toExclusive,-1);
     const day=params.day<min?min:params.day>max?max:params.day;
     check(params.weeks===undefined||['1','2'].includes(params.weeks),'Выберите одну или две недели.');
-    check(params.period===undefined||params.period==='around'&&params.weeks===undefined,'Выберите один период графика.');
+    check(params.period===undefined||Object.hasOwn(centeredRosterPeriods,params.period)&&params.weeks===undefined,'Выберите один период графика.');
     let windowDays;
-    if(params.period==='around'){
-      windowDays=Array.from({length:2*rosterHistoryDays+1},(_,i)=>dayDelta(day,i-rosterHistoryDays));
+    if(params.period!==undefined){
+      const days=centeredRosterPeriods[params.period];
+      windowDays=Array.from({length:2*days+1},(_,i)=>dayDelta(day,i-days));
     }else{
       const firstWeek=weekDates(day);
       windowDays=params.weeks==='2'?[...firstWeek,...firstWeek.map(date=>dayDelta(date,7))]:firstWeek;

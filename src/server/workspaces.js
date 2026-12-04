@@ -9,6 +9,14 @@ export function requireFormat(viewer,req){
   const expected=req.headers.get('X-Okta-Format')||new URL(req.url).searchParams.get('workspace');
   check(!expected||expected===viewer.active_format,'Рабочий формат изменился. Обновите экран.',409);
 }
+export function googleSheetUrl(value){
+  if(typeof value!=='string'||!value)return;
+  let url;
+  try{url=new URL(value);}catch{return;}
+  if(url.origin!=='https://docs.google.com'||url.username||url.password)return;
+  const sheetPath=/^\/spreadsheets\/d\/(?:[A-Za-z0-9_-]+\/(?:edit|view|preview|pubhtml)|e\/[A-Za-z0-9_-]+\/pubhtml)$/;
+  if(sheetPath.test(url.pathname))return url.href;
+}
 export async function workplaceOptions(db,format){
   pick(format,formats);
   let rows=await list(db.prepare('SELECT id,place,address FROM venues WHERE workspace=? AND tasks_only=0 ORDER BY rowid').bind(format));

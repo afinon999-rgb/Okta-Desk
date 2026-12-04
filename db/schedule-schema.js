@@ -32,3 +32,9 @@ export const scheduleAssignments=sqliteTable('schedule_assignments',{
   foreignKey({columns:[table.branch,table.day,table.shift,table.area],
     foreignColumns:[scheduleShifts.branch,scheduleShifts.day,scheduleShifts.shift,scheduleShifts.area]}).onDelete('cascade'),
   index('schedule_assignments_venue_day').on(table.branch,table.day,table.shift,table.area)]);
+
+export const scheduleExtraHours=sqliteTable('schedule_extra_hours',{
+  workspace:text().notNull(),area:text().notNull(),day:text().notNull(),
+  member_id:text().notNull().references(()=>members.id,{onDelete:'cascade'}),
+  minutes:integer().notNull(),version:integer().notNull(),write_id:text().notNull()
+},t=>[primaryKey({columns:[t.workspace,t.area,t.day,t.member_id]})]);

@@ -1,7 +1,7 @@
 import {areaAudience} from '../shared.js';
 import {DateInput} from './date-input.jsx';
 import {branchLabel,fileType,photoLimit} from '../collections.js';
-import {canDo,defaultRoles,isLeader} from '../roles.js';
+import {canAssignTaskTo,canDo,defaultRoles,isLeader} from '../roles.js';
 import {shifts,shiftForTime} from '../shared.js';
 import React,{useRef,useState} from 'react';
 import { Paperclip, X, Trash2 } from 'lucide-react';
@@ -86,7 +86,7 @@ export function TaskForm({data,task,day,onSaved,initialTime,branch}){
   const viewer=data.viewer,allowed=editAreas(viewer,'tasks.manage');
   const [v,f,set]=useEditor(task?{...task,branch:task.branch||branch||''}:{branch:branch||'',title:'',details:'',area:Object.keys(allowed)[0],start_date:day||cafeDay(),time:initialTime||'09:00',audience:'everyone',repeat_mode:'once',material_id:''});
   const [id]=useState(()=>task?.id||uid()),[who,setWho]=useState(task?.person_id?'person:'+task.person_id:task?.audience||'everyone');
-  const staff=data.members.filter(p=>(p.home_format==='brew'||p.dual_access||p.is_owner)&&canDo(viewer,'tasks.manage',p.role_area||'all'));
+  const staff=data.members.filter(p=>(p.home_format==='brew'||p.dual_access||p.is_owner)&&canAssignTaskTo(viewer,p.role_area||'all',p.is_lead));
   const roleList=Object.values(data.role_catalog||defaultRoles).filter(r=>canDo(viewer,'tasks.manage',r.area)).map(r=>[r.id,r.title]);
   const {busy,error,submit}=useSubmit(()=>api('task',{...v,id,edit:!!task,audience:who.startsWith('person:')?'everyone':who,person_id:who.startsWith('person:')?who.slice(7):null}),onSaved);
   const currentShift=shiftForTime(v.time);

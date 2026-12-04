@@ -1,20 +1,24 @@
 import {rosterReviewLabels as reviewLabels} from '../schedule-rules.js';
 import {DateInput} from './date-input.jsx';
 import React,{memo,useEffect,useMemo,useRef,useState} from 'react';
-import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,MapPin,RefreshCw} from 'lucide-react';
+import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,GripVertical,MapPin,RefreshCw} from 'lucide-react';
 import {areas,dayDelta,titleDay} from '../shared.js';
 import {canDo,scheduleRecipeArea} from '../roles.js';
-import {rosterHistoryDays,employeeHue,isUnpaidMorningHalf,isUnpaidKitchenShift,kitchenShiftHours,unpaidShiftLabel} from '../schedule-rules.js';
-import {FormError,IconButton,Select,api} from './ui.jsx';
+import {centeredRosterPeriods,employeeHue,isUnpaidMorningHalf,isUnpaidKitchenShift,kitchenShiftHours,unpaidShiftLabel,weekDates} from '../schedule-rules.js';
+import {FormError,IconButton,Select} from './ui.jsx';
+import {apiWithTimeout} from './api.js';
 import {gotoSchedule} from './navigation.js';
 import {isDeskAndroid} from './android-notice-setup.jsx';
 import {departmentBranches,kitchenColors,publishedPeople,schedulePointLabel,scheduleRoute,scheduleSelection,unassignedKitchenCells} from './schedule-publication.js';
+import ScheduleExtraHours from './schedule-extra-hours.jsx';
+import {rosterRowKey,useScheduleRowOrder} from './schedule-row-order.js';
 
 function WeekPicker({day,today,dates,choose,period,min='2000-01-01',max='2099-12-31'}){
   const first=dates[0],last=dates.at(-1);
   const range=titleDay(first,{day:'numeric',...(first.slice(0,7)!==last.slice(0,7)&&{month:'short'})})
     +' – '+titleDay(last,{day:'numeric',month:'short',year:'numeric'});
-  const step=period==='around'?2*rosterHistoryDays+1:Number(period)*7;
+  const days=centeredRosterPeriods[period];
+  const step=days?2*days+1:Number(period)*7;
   function stepPeriod(n){
     const next=dayDelta(day,n);
     choose(next<min?min:next>max?max:next);
@@ -51,13 +55,14 @@ function WeekHeader({dates,activeDay,today}){
 }
 
 const importedAt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
-const PublishedTable=memo(function PublishedTable({rows,week,today,area,branch,label,publication}){
+const PublishedTable=memo(function PublishedTable({rows,week,today,area,branch,label,publication,viewerId}){
   const people=useMemo(()=>publishedPeople(rows,branch,area,week.dates),[rows,branch,area,week.dates]);
   const unpaidDays=useMemo(()=>new Set(area==='kitchen'?week.dates.filter(day=>
     people.some(([,cells])=>isUnpaidKitchenShift(cells.get(day)))):[]),[area,people,week.dates]);
   const hasUnpaid=unpaidDays.size>0;
   const width=8+week.dates.length*4.1+unpaidDays.size*3;
   const scroll=useScrollToDay(week.day,week.dates[0]);
+  const order=useScheduleRowOrder(people,'okta-schedule-order/'+viewerId+'/'+area+'/'+branch,scroll);
   return <section className="schedule-point-table">
     <h3>{area==='kitchen'&&kitchenColors[branch]&&<span className="schedule-location-color" style={{backgroundColor:kitchenColors[branch].value}} role="img" aria-label={'Цвет точки: '+kitchenColors[branch].name}/>} {label}</h3>
     {people.some(([,cells])=>[...cells.values()].some(isUnpaidMorningHalf))&&<p className="schedule-mark-key"><strong>½ У</strong> — половина утренней смены</p>}
@@ -66,8 +71,16 @@ const PublishedTable=memo(function PublishedTable({rows,week,today,area,branch,l
         <caption className="sr-only">{areas[area]} · {label}</caption>
         {hasUnpaid&&<colgroup><col/>{week.dates.map(day=><col key={day} className={unpaidDays.has(day)?'schedule-note-column':undefined}/>)}</colgroup>}
         <WeekHeader dates={week.dates} activeDay={week.day} today={today}/>
-        <tbody>{people.map(([name,cells,line])=><tr key={name+(line?'#'+line:'')} style={{'--employee-hue':employeeHue(name)}}>
-          <th scope="row"><span className="roster-chip">{name}</span>{line&&<small className="schedule-line">Строка {line}</small>}</th>
+        <tbody>{order.rows.map(row=>{
+          const [name,cells,line]=row,key=rosterRowKey(row);
+          return <tr key={key} style={{'--employee-hue':employeeHue(name)}} data-roster-row={key}
+            data-roster-dragging={order.drag?.key===key||undefined} data-roster-drop={order.drag?.target===key||undefined}>
+          <th scope="row">{order.rows.length>1&&<button type="button" className="roster-row-handle" aria-label={'Переместить '+name+(line?', строка '+line:'')}
+            title="Удерживайте и перетащите. С клавиатуры используйте стрелки вверх и вниз."
+            onPointerDown={event=>order.start(event,key)} onPointerMove={order.track} onPointerUp={order.finish}
+            onPointerCancel={order.cancel} onLostPointerCapture={order.cancel} onContextMenu={event=>event.preventDefault()}
+            onKeyDown={event=>order.keyMove(event,key)}><GripVertical size={17} aria-hidden="true"/></button>}
+            <span className="roster-chip">{name}</span>{line&&<small className="schedule-line">Строка {line}</small>}</th>
           {week.dates.map(date=>{
             const code=cells.get(date);
             if(unpaidDays.has(date)&&isUnpaidKitchenShift(code))return <td key={date}>
@@ -76,7 +89,7 @@ const PublishedTable=memo(function PublishedTable({rows,week,today,area,branch,l
             </td>;
             return <td key={date}>{code?<><span className="roster-mark">{code}</span>{area==='kitchen'&&kitchenShiftHours(code)&&<small className="roster-hours">{kitchenShiftHours(code)}</small>}</>:
               <span className="roster-off" aria-label={publication&&(date<publication.from||date>=publication.toExclusive)?'Нет данных в сохранённом графике':'Нет отметки'}>—</span>}</td>;
-          })}</tr>)}</tbody>
+          })}</tr>;})}</tbody>
       </table>
     </div>
   </section>;
@@ -98,30 +111,19 @@ function ScheduleReview({issues,rows,week,manage,person}){
     </li>)}</ul>:<p>За выбранный период спорных отметок нет.</p>}</aside>;
 }
 
-function scheduleRequest(path,data,timeoutMs=12000){
-  const controller=new AbortController();
-  let timedOut=false;
-  const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
-  const result=api(path,data,controller.signal).catch(error=>{
-    if(timedOut)throw new Error('Сервер долго отвечает. Попробуйте ещё раз.');
-    throw error;
-  }).finally(()=>clearTimeout(timer));
-  return {result,abort:()=>controller.abort()};
-}
-
-function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerName,permitted}){
+function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerId,viewerName,permitted}){
   const [period,setPeriod]=useState('around'),[filter,setFilter]=useState(null);
   const place=scheduleRoute(area,branch),person=filter?.place===place?filter.name:'';
   const known=departmentBranches[area];
   const connected=branch==='all'||branch==='pyatigorsk'||known.includes(branch);
-  const path='schedule/published?'+new URLSearchParams({sheet:area,day,...(period==='around'?{period}:{weeks:period})});
+  const path='schedule/published?'+new URLSearchParams({sheet:area,day,...(Object.hasOwn(centeredRosterPeriods,period)?{period}:{weeks:period})});
   const [response,setResponse]=useState(null),[error,setError]=useState(null);
   const [generation,setGeneration]=useState(0),[sync,setSync]=useState('');
   const pending=useRef(false);
   useEffect(()=>{
     if(!connected)return;
     let current=true;
-    const request=scheduleRequest(path);
+    const request=apiWithTimeout(path);
     setError(null);
     request.result.then(data=>{if(current)setResponse({path,data});})
       .catch(e=>{
@@ -138,7 +140,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
     let active=true,timer,request;
     async function checkSaved(){
       try{
-        request=scheduleRequest('schedule/check');
+        request=apiWithTimeout('schedule/check');
         const result=await request.result;
         if(!active)return;
         if(result.status==='checking'){timer=setTimeout(checkSaved,2000);return;}
@@ -154,7 +156,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
     pending.current=true;
     setSync('loading');
     try{
-      const checked=await scheduleRequest('schedule/check',{manual:true},120000).result;
+      const checked=await apiWithTimeout('schedule/check',{manual:true},120000).result;
       setSync(checked.status);
       setGeneration(n=>n+1);
     }catch(e){
@@ -183,6 +185,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
     gotoSchedule(scheduleRoute(next,keep?branch:'all'),day);
   }
   const scopedError=error?.path===path?error.message:'';
+  const extraDay=week?.day||day,extraDates=weekDates(extraDay);
   return <>
     <div className="schedule-filters">
       <div className="schedule-segments" data-swipe-tabs role="group" aria-label="Направление графика">
@@ -197,7 +200,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
       </label>
     </div>
     {connected?<><div className="schedule-view-filters">
-      <label>Период<Select value={period} onChange={event=>setPeriod(event.target.value)}><option value="around">2 недели до и после</option><option value="1">Одна неделя</option><option value="2">Две недели</option></Select></label>
+      <label>Период<Select value={period} onChange={event=>setPeriod(event.target.value)}><option value="around">2 недели до и после</option><option value="around-week">1 неделя до и после</option><option value="1">Одна неделя</option><option value="2">Две недели</option></Select></label>
       <label>Сотрудник<Select value={person} onChange={event=>setFilter({place,name:event.target.value})}><option value="">Все сотрудники</option>
         {(person&&!names.includes(person)?[person,...names]:names).map(name=><option key={name} value={name}>{name===viewerName?'Мои смены · '+name:name}</option>)}</Select></label>
     </div>{week&&<WeekPicker {...week} period={period} today={today} choose={date=>gotoSchedule(scheduleRoute(area,branch),date)}/>}
@@ -216,11 +219,12 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
       {scopedError&&<><FormError message={scopedError}/>{error.retry&&<button type="button" className="button secondary" onClick={()=>setGeneration(n=>n+1)}>Повторить загрузку</button>}</>}
       {!result&&!scopedError&&<p className="schedule-message" role="status">Загружаем график…</p>}
       {result&&<div className="schedule-columns"><div className="schedule-tables">
-        {visible.filter(id=>id!=='kitchen_unassigned').map(id=><PublishedTable key={id} rows={filtered} week={week} today={today} area={area}
-          branch={id} label={schedulePointLabel(id,locations)} publication={publication}/>)}
+        {visible.filter(id=>id!=='kitchen_unassigned').map(id=><PublishedTable key={area+'/'+id} rows={filtered} week={week} today={today} area={area}
+          branch={id} label={schedulePointLabel(id,locations)} publication={publication} viewerId={viewerId}/>)}
         {!visible.length&&<p className="schedule-message">{person?'У выбранного сотрудника нет смен за этот период.':publication?'За этот период в таблице нет назначений.':'Опубликованный график пока недоступен.'}</p>}
       </div><ScheduleReview issues={review} rows={rows} week={week} manage={manageKitchen} person={person}/></div>}
     </>:<p className="schedule-message" role="status">Для этой точки график из Google Таблиц пока не подключён.</p>}
+    <ScheduleExtraHours key={area+'/'+extraDates[0]} area={area} day={extraDay} dates={extraDates}/>
   </>;
 }
 
@@ -234,6 +238,6 @@ export default function StaffSchedule({viewer,route,today}){
   if(!selection)return <p className="schedule-message" role="status">Для вашей должности график смен недоступен.</p>;
   const permitted=scheduleRecipeArea(viewer);
   return <div className="staff-schedule"><PublishedSheets key={viewer.id+'/'+(permitted||'all')} {...selection} permitted={permitted}
-    day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url} viewerName={viewer.name}
+    day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url} viewerId={viewer.id} viewerName={viewer.name}
     manageKitchen={canDo(viewer,'schedule.manage')}/></div>;
 }

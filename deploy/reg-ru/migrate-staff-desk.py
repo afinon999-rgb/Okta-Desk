@@ -77,7 +77,19 @@ PERIOD = Migration(PERIOD_SQL, CHATS.files[JOURNAL], CHATS.previous_server, {
     'SELECT activated_on,reset_on FROM poker_calendar WHERE id=1',
     'SELECT verification,feedback FROM support_reports LIMIT 0',
 ), 'OKTA_DESK_POKER_FEEDBACK_SCHEMA_READY')
-MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS, '0036': PERIOD}
+WORK_SQL = 'drizzle/0037_support_and_work_updates.sql'
+WORK = Migration(WORK_SQL, PERIOD.files[JOURNAL], PERIOD.previous_server, {
+    WORK_SQL: '005dc3c4d1c4e8cdbdbe384351708c288775c61f3593e8cb1223eefddbfb2595',
+    'drizzle/meta/0037_snapshot.json': 'c4ccbdb187fffa38854abb7a396fcad6b5b8a34437bad9c36a791f95c683fd05',
+    JOURNAL: '397f8437fb808a54d4632397eabf1350defe0956f37726bd07768177021277b2',
+}, 'before-support-and-work-0037.sqlite', (
+    'SELECT report_id,author,body FROM support_report_messages LIMIT 0',
+    'SELECT workspace,area,day,member_id,minutes FROM schedule_extra_hours LIMIT 0',
+    'SELECT workspace,branch,item_key,count_id,quantity FROM dish_stocks LIMIT 0',
+    'SELECT dish_count_id FROM board_entries LIMIT 0',
+    'SELECT id,url,version FROM warehouse_links LIMIT 0',
+), 'OKTA_DESK_SUPPORT_WORK_SCHEMA_READY')
+MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS, '0036': PERIOD, '0037': WORK}
 SETTINGS = Path('/etc/okta-desk/runtime.env')
 DESK = Path('/srv/okta-desk')
 PUBLISH = Path('/srv/okta-desk-publish')

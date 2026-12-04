@@ -28,5 +28,15 @@ async function requestJson(path,data,previous,signal){
 }
 
 export const api=(path,data,signal)=>requestJson(path,data,undefined,signal);
+export function apiWithTimeout(path,data,timeoutMs=12000){
+  const controller=new AbortController();
+  let timedOut=false;
+  const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
+  const result=api(path,data,controller.signal).catch(error=>{
+    if(timedOut)throw new Error('Сервер долго отвечает. Попробуйте ещё раз.');
+    throw error;
+  }).finally(()=>clearTimeout(timer));
+  return {result,abort:()=>controller.abort()};
+}
 // The caller retains its own page only for the lifetime of the open conversation.
 export const revalidatePage=(path,previous)=>requestJson(path,undefined,previous||null);

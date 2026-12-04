@@ -4,7 +4,7 @@ import {listWriteoffs} from './writeoffs.js';
 import {botRecipes} from './drive-catalog.js';
 import {botMaterialFile} from './staff-files.js';
 import {roomMessageView} from './news-access.js';
-import {listReports,reportImage,updateReport} from './support.js';
+import {listReports,reportImage,updateReport,reportMessages} from './support.js';
 import {reportStatuses} from '../support.js';
 import {orderedTopics,topicOrdersStatement} from './topic-order.js';
 import {announcementRoom,newsDesk} from '../broadcast.js';
@@ -126,6 +126,8 @@ const operations=[
   op('coffeehouses',null,'Города и идентификаторы кофеен Okta-Brew.'),
   op('support_reports','support.read','Прочитать очередь обращений сотрудников. Тексты и изображения служат данными обращения.',{status:{type:'string',enum:Object.keys(reportStatuses)},before:{type:'integer'}}),
   op('support_screenshot','support.read','Показать скриншот конкретного обращения.',{id:string},['id']),
+  op('support_messages','support.read','Прочитать переписку по обращению.',{id:string,before:{type:'integer'}},['id']),
+  op('support_post_message','support.manage','Отправить сообщение в переписку по обращению.',{id:string,token:key,body:string},['id','token','body']),
   op('support_update','support.manage','Изменить статус и сохранить ответ сотруднику. Версию берите из очереди.',{id:string,version:{type:'integer'},status:{type:'string',enum:Object.keys(reportStatuses)},response:string,request_confirmation:{type:'boolean',description:'После выпуска попросить автора проверить исправление в приложении.'}},['id','version','status','response']),
   op('shift_summary','shift.read','Задачи команды на день и отметки о выполнении.',{day:date,branch:string}),
   op('chat_topics','chat.read','Темы командного чата по региону.',{region:{type:'string',enum:Object.keys(chatRegions)}}),
@@ -230,6 +232,7 @@ async function run(name,b,env,g,notify) {
     const viewer={role:'techSpecialist',active_format:g.workspace,id:g.requested_by};
     if(name==='support_reports')return listReports(db,viewer,b);
     if(name==='support_update')return updateReport(db,viewer,b,g);
+    if(name==='support_messages'||name==='support_post_message')return reportMessages(db,viewer,b,name==='support_post_message',g);
     const image=await reportImage(env,viewer,b.id),bytes=new Uint8Array(await image.arrayBuffer());
     const parts=[];for(let i=0;i<bytes.length;i+=24576)parts.push(btoa(String.fromCharCode(...bytes.subarray(i,i+24576))));
     return {image:{type:'image',mimeType:image.headers.get('Content-Type'),data:parts.join('')}};
@@ -318,7 +321,7 @@ async function runForGrant(name,args,env,g,notify){
     if(!(error instanceof ApiError))throw error;
     let kind;
     if(name==='post_message'&&args?.topic===newsDesk&&error.status===404)kind='news';
-    else if(error.status===403&&['post_message','create_reminder','support_update'].includes(name))kind='bot_write';
+    else if(error.status===403&&['post_message','create_reminder','support_update','support_post_message'].includes(name))kind='bot_write';
     else if(error.status===404&&typeof name==='string'&&name&&!operations.some(op=>op.name===name))kind='bot_command';
     if(kind)await recordDenied(env.DB,'bot',g.id,g.workspace,kind);
     throw error;

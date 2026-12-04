@@ -2,6 +2,7 @@ import {dayDelta,shifts,validDay} from './shared.js';
 
 export const shiftCapacity=4;
 export const rosterHistoryDays=14;
+export const centeredRosterPeriods={around:rosterHistoryDays,'around-week':7};
 export const unpaidMorningHalfCode='0.5УНЕОПЛ';
 export const unpaidFullCode='1НЕОПЛ';
 export const isUnpaidKitchenShift=code=>isUnpaidMorningHalf(code)||String(code).toUpperCase()===unpaidFullCode;

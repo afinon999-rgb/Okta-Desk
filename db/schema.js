@@ -78,9 +78,18 @@ export const boardEntries = sqliteTable('board_entries', {
   workspace:text().notNull().default('brew'),
   id:text().primaryKey(), kind:text().notNull(), area:text().notNull(), branch:text().notNull(), day:text().notNull(),
   title:text().notNull(), body:text().notNull(), author:text().notNull().references(()=>members.id),
-  created_at:integer().notNull(), status:text().notNull(), signature:text().notNull()
+  created_at:integer().notNull(), status:text().notNull(), signature:text().notNull(),
+  dish_count_id:text()
 }, t=>[index('entries_browse').on(t.kind,t.status,t.created_at,t.id),index('entries_branch_day').on(t.kind,t.branch,t.day,t.status),
-  index('entries_author_work').on(t.author,t.workspace,t.status,t.kind)]);
+  index('entries_author_work').on(t.author,t.workspace,t.status,t.kind),index('entries_dish_count').on(t.dish_count_id)]);
+export const dishStocks=sqliteTable('dish_stocks',{
+  workspace:text().notNull(),branch:text().notNull(),item_key:text().notNull(),title:text().notNull(),
+  count_id:text().notNull().unique(),quantity:integer().notNull(),version:integer().notNull()
+},t=>[primaryKey({columns:[t.workspace,t.branch,t.item_key]})]);
+
+export const warehouseLinks=sqliteTable('warehouse_links',{
+  id:text().primaryKey(),url:text().notNull(),version:integer().notNull()
+});
 export const boardUploads = sqliteTable('board_uploads', {
   id:text().primaryKey(), entry_id:text().notNull().references(()=>boardEntries.id,{onDelete:'cascade'}),
   position:integer().notNull(), name:text().notNull(), mime:text().notNull(), size:integer().notNull(), object_key:text()
@@ -130,7 +139,7 @@ export const chatPins=sqliteTable('chat_pins',{
 
 export {employmentStarts,staffMerits} from './achievements-schema.js';
 export {pokerCalendar,pokerTables,pokerWallets,pokerCommands,pokerAchievementDays} from './poker-schema.js';
-export {scheduleShifts,scheduleAssignments,schedulePublication,scheduleStaffExport,scheduleStaffExportMeta} from './schedule-schema.js';
+export {scheduleShifts,scheduleAssignments,schedulePublication,scheduleStaffExport,scheduleStaffExportMeta,scheduleExtraHours} from './schedule-schema.js';
 export {scheduleRefreshJob} from './schedule-refresh-schema.js';
 export {chatFiles} from './chat-file-schema.js';
 export {fileInspections} from './file-inspection-schema.js';
@@ -155,5 +164,5 @@ export const homeMaterialSelections=sqliteTable('home_material_selections',{
   workspace:text().primaryKey(),selection:text().notNull(),version:integer().notNull()
 });
 export {directVoiceNotes,voiceObjectCleanup,scheduledDirectMessages} from './direct-message-schema.js';
-export {supportReports,personalNotes} from './staff-desk.js';
+export {supportReports,supportReportMessages,personalNotes} from './staff-desk.js';
 export {expenseEntries,expenseMemberships} from './expense-ledger.js';

@@ -181,6 +181,9 @@ test('both department calendars include each of the 29 dates around the selected
     const result=await read();
     assert.deepEqual(result.week.dates,dates);
     assert.deepEqual(result.rows.map(row=>[row.area,row.day]),[before,date,after].map(day=>[sheet,day]));
+    const centeredWeek=await read({period:'around-week'});
+    assert.deepEqual(centeredWeek.week.dates,dates.slice(7,22));
+    assert.deepEqual(centeredWeek.rows.map(row=>row.day),[date]);
     const shifted=await read({day:dayDelta(date,29)});
     assert.equal(shifted.week.dates[0],outside);
     assert.deepEqual(shifted.rows.map(row=>row.day),[outside]);

@@ -3,13 +3,13 @@ import {homeNotes,homeTasks} from './overview-personal.js';
 import {canUseExpenses} from './expenses.js';
 import {profileWorkplaces} from '../internal-workplaces.js';
 import {orderedTopics,saveTopicOrder,topicOrdersStatement} from './topic-order.js';
-import {locationRows,saveWorkplace} from './workspaces.js';
+import {googleSheetUrl,locationRows,saveWorkplace} from './workspaces.js';
 import {applicationSummaryStatement} from './staff-approval.js';
 import {removedIdentity} from './accounts.js';
 import {currentSession,hasLocalSessionCookie,localSessionDigest,normalizeEmail,sessionJoins} from './local-auth.js';
 import {checkedMaterial} from './inspected-files.js';
 import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
-import {canDo,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
+import {canAssignTaskTo,canDo,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
 import {findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
 import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
 import { chatRegions } from '../collections.js';
@@ -84,14 +84,6 @@ async function memberFor(req,env,withSeedStatus=false){
     ...((needsRegistration||pendingLocal||owner)?{account_email:email}:{})};
 }
 const memberInWorkspace="(home_format=? OR dual_access=1 OR EXISTS(SELECT 1 FROM settings s WHERE s.id='owner/'||members.id))";
-function scheduleSheetUrl(value){
-  if(typeof value!=='string'||!value)return;
-  let url;
-  try{url=new URL(value);}catch{return;}
-  if(url.origin!=='https://docs.google.com'||url.username||url.password)return;
-  const sheetPath=/^\/spreadsheets\/d\/(?:[A-Za-z0-9_-]+\/(?:edit|view|preview|pubhtml)|e\/[A-Za-z0-9_-]+\/pubhtml)$/;
-  if(sheetPath.test(url.pathname))return url.href;
-}
 async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,includePins=true,alarmDay=null,materialCardsOnly=false,overview=false){
   const db=env.DB,fmt=viewer.active_format;
   if(fmt!=='brew'||!viewer.staff_access){
@@ -161,7 +153,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
   const rooms=applyPreferences(leadership,rows.personalTopicPrefs).concat(applyPreferences(rows.rooms.filter(room=>room.kind==='direct'),rows.personalTopicPrefs));
-  const sheet=scheduleRecipeArea(viewer)?undefined:scheduleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
+  const sheet=scheduleRecipeArea(viewer)?undefined:googleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
   return {viewer:{...viewer,expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
     ...(viewer.is_owner?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{}),...(scoped?{task_branch:branch}:{}),
@@ -173,7 +165,8 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
 }
 async function requireRow(db,table,id,workspace,msg='Запись недоступна.'){
   const match=table==='members'?memberInWorkspace+" AND EXISTS(SELECT 1 FROM staff_registration r WHERE r.member_id=members.id AND r.approval_status='approved')":'workspace=?';
-  const obj=await db.prepare('SELECT * FROM '+table+' WHERE id=? AND '+match).bind(str(id,120),workspace).first();
+  const fields=table==='members'?"*, EXISTS(SELECT 1 FROM settings WHERE id='owner/'||members.id) AS is_owner":'*';
+  const obj=await db.prepare('SELECT '+fields+' FROM '+table+' WHERE id=? AND '+match).bind(str(id,120),workspace).first();
   check(obj,msg,404);return obj;
 }
 const requireTopic=accessibleTopic;
@@ -255,7 +248,8 @@ async function saveTask(db,v,b){
   if(audience!=='everyone')check(Object.hasOwn(catalog,audience),'Выберите роль сотрудника.');
   if(b.person_id){
     const person=await requireRow(db,'members',b.person_id,v.active_format,'Сотрудник не найден.');
-    check(canDo(v,'tasks.manage',catalog[person.role]?.area||'all'),'Можно назначать только сотрудникам своего направления.',403);
+    const profile=catalog[person.role]||defaultRoles.member;
+    check(canAssignTaskTo(v,profile.area,person.is_owner||profile.lead),'Выберите руководителя или сотрудника своего направления.',403);
   }else if(audience!=='everyone')check(canDo(v,'tasks.manage',catalog[audience].area),'Выберите роль своего направления.',403);
   if(b.material_id)await requireRow(db,'materials',b.material_id,v.active_format,'Материал не найден.');
   const date=b.start_date,time=b.time,repeat=pick(b.repeat_mode,repeats);
