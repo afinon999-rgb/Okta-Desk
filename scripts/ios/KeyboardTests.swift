@@ -64,8 +64,8 @@ final class KeyboardTests: XCTestCase {
         let screen = safari.frame
         guard let image = XCUIScreen.main.screenshot().image.cgImage,
               let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
-        // Half resolution still gives six solid pixels across the fixture's 12-point mark.
-        let width = Int(screen.width / 2), height = Int(screen.height / 2)
+        // Work in logical screen points regardless of the simulator's display or web zoom.
+        let width = Int(screen.width), height = Int(screen.height)
         guard width > 0 && height > 0 else { return nil }
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let rendered = pixels.withUnsafeMutableBytes { memory -> Bool in
@@ -76,34 +76,53 @@ final class KeyboardTests: XCTestCase {
             return true
         }
         guard rendered else { return nil }
-        var left = width, right = -1, top = height, bottom = -1
+        // Locate adjacent pink and green runs on the same scanline. Other pink
+        // text or avatars elsewhere on the chat screen do not change the result.
+        func pink(_ i: Int) -> Bool {
+            pixels[i] >= 232 && pixels[i+1] <= 40 && (178...230).contains(Int(pixels[i+2]))
+        }
+        func green(_ i: Int) -> Bool {
+            pixels[i] <= 48 && pixels[i+1] >= 206 && (155...206).contains(Int(pixels[i+2]))
+        }
+        var seams = [CGPoint]()
         for y in 0..<height {
-            for x in 0..<width {
-                let i = (y * width + x) * 4
-                if pixels[i] >= 242 && pixels[i + 1] <= 18 && (195...218).contains(Int(pixels[i + 2])) {
-                    left = min(left, x); right = max(right, x)
-                    top = min(top, y); bottom = max(bottom, y)
+            var x = 0
+            while x < width {
+                if !pink((y*width+x)*4) { x += 1; continue }
+                let start = x
+                while x < width && pink((y*width+x)*4) { x += 1 }
+                let seam = x
+                guard (2...40).contains(seam-start) else { continue }
+                var next = x
+                while next < min(width,seam+3) && !green((y*width+next)*4) { next += 1 }
+                let beginGreen = next
+                while next < width && green((y*width+next)*4) { next += 1 }
+                if (2...40).contains(next-beginGreen) && abs(next-beginGreen-(seam-start)) <= 3 {
+                    seams.append(CGPoint(x: CGFloat(seam), y: CGFloat(y)))
                 }
             }
         }
-        guard (4...8).contains(right - left + 1), (4...8).contains(bottom - top + 1) else { return nil }
-        return CGPoint(x: screen.minX + CGFloat(left + right + 1) * screen.width / CGFloat(2 * width),
-                       y: screen.minY + CGFloat(top + bottom + 1) * screen.height / CGFloat(2 * height))
+        guard let first = seams.first, let last = seams.last, seams.count >= 2,
+              last.y-first.y < 42, seams.allSatisfy({ abs($0.x-first.x) < 3 }) else { return nil }
+        return CGPoint(x: screen.minX + first.x, y: screen.minY + (first.y+last.y+1)/2)
     }
 
     private func tapAfterLayoutSettles(_ element: XCUIElement) {
+        let diagnostic = webLabel("label BEGINSWITH %@", "QA target ")
         var previous: CGPoint?
         let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            guard element.exists && element.isHittable, let current = self.paintedTapPoint() else {
-                previous = nil
-                return false
-            }
+            guard element.exists, diagnostic.exists, diagnostic.label.hasPrefix("QA target visible "),
+                  let current = self.paintedTapPoint() else { previous = nil; return false }
             defer { previous = current }
             guard let last = previous else { return false }
             return abs(last.x-current.x) < 2 && abs(last.y-current.y) < 2
         }, object: nil)
         guard XCTWaiter.wait(for: [stable], timeout: 45) == .completed, let target = previous else {
-            return XCTFail("Missing stable painted target for the native tap")
+            let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            capture.name = "missing-native-tap"
+            capture.lifetime = .keepAlways
+            add(capture)
+            return XCTFail("Missing stable painted target. DOM \(diagnostic.exists ? diagnostic.label : "no marker"), AX \(element.debugDescription)")
         }
         print("OKTA_PAINTED_TAP \(target)")
         point(x: target.x, y: target.y).tap()
