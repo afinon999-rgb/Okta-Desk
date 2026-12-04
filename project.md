@@ -377,6 +377,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;60 from afinon999-rgb/docs/materials-release-status</code> [6b9a0fff](https://github.com/afinon999-rgb/Okta-Desk/commit/6b9a0fff99d3e4233a57bcf902babd7aa6602e6e)
+- 04.12.2026 · <code>Record the verified production version and quarantined candidate</code> [c87ff31b](https://github.com/afinon999-rgb/Okta-Desk/commit/c87ff31b48e8d5022b5f339904dc02d2b4597888)
 - 04.12.2026 · <code>Merge pull request &#35;59 from afinon999-rgb/fix/release-scan-diagnostics</code> [2d0ce18b](https://github.com/afinon999-rgb/Okta-Desk/commit/2d0ce18bff26dcf20f73af26fbdf29a4fbb3110f)
 - 04.12.2026 · <code>Preserve ClamAV findings and identify the checked server bundle</code> [59cd29ce](https://github.com/afinon999-rgb/Okta-Desk/commit/59cd29cec6b75bcca74223053d646172425b7092)
 - 04.12.2026 · <code>Merge pull request &#35;58 from afinon999-rgb/feat/materials-visibility-and-diary</code> [8f239a55](https://github.com/afinon999-rgb/Okta-Desk/commit/8f239a55d108237c791d9737c954a105604c03de)
@@ -395,8 +397,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Подтвердить выпуск фото списаний и сроков хранения на REG.RU</code> [270b118e](https://github.com/afinon999-rgb/Okta-Desk/commit/270b118ea11a91700f144a904acd29f1295f80dd)
 - 04.12.2026 · <code>Merge pull request &#35;48 from afinon999-rgb/qa/android-sdk-path</code> [1537e020](https://github.com/afinon999-rgb/Okta-Desk/commit/1537e020ec389beda15dfa6af49a990e974b07cb)
 - 04.12.2026 · <code>Создавать и открывать виртуальное устройство в одном каталоге SDK</code> [e0972b4a](https://github.com/afinon999-rgb/Okta-Desk/commit/e0972b4a7e35c82cd1e10fc55d81a0a820827656)
-- 04.12.2026 · <code>Указать установленный Android SDK для повторной проверки готового архива</code> [b76e7cf3](https://github.com/afinon999-rgb/Okta-Desk/commit/b76e7cf311591ff2e8ce488a0e19a5fd8127716b)
-- 04.12.2026 · <code>Merge pull request &#35;47 from afinon999-rgb/fix/nav-active-indicator</code> [9d58ceb4](https://github.com/afinon999-rgb/Okta-Desk/commit/9d58ceb410636aec0d22d748b3cfe3c33b5b9606)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
