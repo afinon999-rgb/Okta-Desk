@@ -407,6 +407,10 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;65 from afinon999-rgb/qa/safari-painted-chat-web72</code> [6076b0f9](https://github.com/afinon999-rgb/Okta-Desk/commit/6076b0f9539e3455aff7bb2502030fd4efb75565)
+- 04.12.2026 · <code>Подтвердить web-v72 на REG.RU и повторять прерванную проверку APK</code> [94c54bf5](https://github.com/afinon999-rgb/Okta-Desk/commit/94c54bf52002e07642e7a16750e4cb1ffabc1545)
+- 04.12.2026 · <code>Изолировать обычный вход в чат от оставленной вкладки симулятора</code> [dba6dff3](https://github.com/afinon999-rgb/Okta-Desk/commit/dba6dff39ea2c194212fe170f088627100f4c495)
+- 04.12.2026 · <code>Проверять видимую строку чата при системном касании Safari</code> [a078274b](https://github.com/afinon999-rgb/Okta-Desk/commit/a078274b2ee7b812a20bf5cc6514b3703aa42146)
 - 04.12.2026 · <code>Merge pull request &#35;64 from afinon999-rgb/fix/native-ipad-tab-taps</code> [86507c40](https://github.com/afinon999-rgb/Okta-Desk/commit/86507c40041d6a41bb5d505912399ab7cc6e290a)
 - 04.12.2026 · <code>Открывать вкладки при касании без click в Safari</code> [d956470f](https://github.com/afinon999-rgb/Okta-Desk/commit/d956470faf55da1f5d31722b0bbd41d18149d7ec)
 - 04.12.2026 · <code>Merge pull request &#35;63 from afinon999-rgb/fix/native-credential-comparison</code> [8b788b54](https://github.com/afinon999-rgb/Okta-Desk/commit/8b788b54ddf51af0d8233da6283ef3a607f0381c)
@@ -423,10 +427,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Merge pull request &#35;60 from afinon999-rgb/docs/materials-release-status</code> [6b9a0fff](https://github.com/afinon999-rgb/Okta-Desk/commit/6b9a0fff99d3e4233a57bcf902babd7aa6602e6e)
 - 04.12.2026 · <code>Record the verified production version and quarantined candidate</code> [c87ff31b](https://github.com/afinon999-rgb/Okta-Desk/commit/c87ff31b48e8d5022b5f339904dc02d2b4597888)
 - 04.12.2026 · <code>Merge pull request &#35;59 from afinon999-rgb/fix/release-scan-diagnostics</code> [2d0ce18b](https://github.com/afinon999-rgb/Okta-Desk/commit/2d0ce18bff26dcf20f73af26fbdf29a4fbb3110f)
-- 04.12.2026 · <code>Preserve ClamAV findings and identify the checked server bundle</code> [59cd29ce](https://github.com/afinon999-rgb/Okta-Desk/commit/59cd29cec6b75bcca74223053d646172425b7092)
-- 04.12.2026 · <code>Merge pull request &#35;58 from afinon999-rgb/feat/materials-visibility-and-diary</code> [8f239a55](https://github.com/afinon999-rgb/Okta-Desk/commit/8f239a55d108237c791d9737c954a105604c03de)
-- 04.12.2026 · <code>Разделить права материалов, обновить вкладки и подключить MCP к REG.RU</code> [95e64acb](https://github.com/afinon999-rgb/Okta-Desk/commit/95e64acbc35abcaacc07fbc34613fe139b7e671c)
-- 04.12.2026 · <code>Merge pull request &#35;56 from afinon999-rgb/docs/confirm-materials-payroll-web-v70</code> [9620fa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/9620fa8ff41038b3c73096c3cf341276950e539c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
