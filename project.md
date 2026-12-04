@@ -351,6 +351,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;52 from afinon999-rgb/docs/confirm-roster-web-v69</code> [6d614eb5](https://github.com/afinon999-rgb/Okta-Desk/commit/6d614eb57b3b007da093438894bdf9cfb019d662)
+- 04.12.2026 · <code>Подтвердить рабочий график и выпуск web-v69 на REG.RU</code> [aebd42c1](https://github.com/afinon999-rgb/Okta-Desk/commit/aebd42c129e1f441251831e737e5a54fdaac39c1)
 - 04.12.2026 · <code>Merge pull request &#35;51 from afinon999-rgb/fix/roster-production-readiness</code> [e81e5c25](https://github.com/afinon999-rgb/Okta-Desk/commit/e81e5c25d518eef0758c60b78ebb2c2bec3209de)
 - 04.12.2026 · <code>Восстановить загрузку графика смен и закрепить правила работы бота</code> [4430a8a2](https://github.com/afinon999-rgb/Okta-Desk/commit/4430a8a2a938a11d9dd610bd96dca397684ab14a)
 - 04.12.2026 · <code>Merge pull request &#35;49 from afinon999-rgb/docs/confirm-web-v68</code> [9c559d64](https://github.com/afinon999-rgb/Okta-Desk/commit/9c559d64820b617e01768fa0f1e5aa2ca9d4fff1)
@@ -369,8 +371,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;41 from afinon999-rgb/docs/confirm-web-v66</code> [21d4a949](https://github.com/afinon999-rgb/Okta-Desk/commit/21d4a949757d2c97232d16f261a5f5c0cee5daa7)
 - 03.12.2026 · <code>Подтвердить установку web-v66 на REG.RU и проверку мобильного графика</code> [a0ea0772](https://github.com/afinon999-rgb/Okta-Desk/commit/a0ea07722c2fec1f52f58b9bb79893d184c3b008)
 - 03.12.2026 · <code>Merge pull request &#35;40 from afinon999-rgb/fix/native-chat-swipe-check</code> [fbcd14ad](https://github.com/afinon999-rgb/Okta-Desk/commit/fbcd14adc0ba9aca0326774f41c3852dcc5a134a)
-- 03.12.2026 · <code>Учесть регистр заголовка в Safari и ограничение скачивания библиотек Android</code> [0c4ed6c4](https://github.com/afinon999-rgb/Okta-Desk/commit/0c4ed6c402841ad86760e8beb411a78e3bb99b16)
-- 03.12.2026 · <code>Merge pull request &#35;39 from afinon999-rgb/fix/section-swipes-roster-period</code> [eb7c6f74](https://github.com/afinon999-rgb/Okta-Desk/commit/eb7c6f74e615756d1c59bdd46b84f56adba041b4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
