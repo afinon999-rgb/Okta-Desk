@@ -239,6 +239,7 @@
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Открывать вкладки при касании без click в Safari</code> [d956470f](https://github.com/afinon999-rgb/Okta-Desk/commit/d956470faf55da1f5d31722b0bbd41d18149d7ec)
 - 04.12.2026 · <code>Use native timing-safe comparison for credentials and test existing recovery codes</code> [83443462](https://github.com/afinon999-rgb/Okta-Desk/commit/8344346239b28ffdee316950d161eb697fa75082)
 - 04.12.2026 · <code>Capture XCTest diagnostics from both streams and record verified release evidence</code> [740c9ef1](https://github.com/afinon999-rgb/Okta-Desk/commit/740c9ef1a1b30584ee1ca169c8f9406d29233d8a)
 - 04.12.2026 · <code>Recover Safari when the simulator accessibility daemon fails to start</code> [2ac65995](https://github.com/afinon999-rgb/Okta-Desk/commit/2ac65995d17e30b1de5696cac182127ffaf4c5aa)
@@ -246,7 +247,6 @@
 - 04.12.2026 · <code>Open Safari through the fixture's accessible button</code> [366f3bd3](https://github.com/afinon999-rgb/Okta-Desk/commit/366f3bd3ffd78b6a79d289048f2a3891facb7ba5)
 - 04.12.2026 · <code>Observe trusted diary taps and cold Safari startup on iPad</code> [0972cae1](https://github.com/afinon999-rgb/Okta-Desk/commit/0972cae1cd77a70d0c589a1a6f15955d9aeaaa3c)
 - 04.12.2026 · <code>Track the named registration viewport in native Safari</code> [7ecb27ef](https://github.com/afinon999-rgb/Okta-Desk/commit/7ecb27ef47c45a4adabc4cb7117d3d4ed1c0c4a6)
-- 04.12.2026 · <code>Record the verified production version and quarantined candidate</code> [c87ff31b](https://github.com/afinon999-rgb/Okta-Desk/commit/c87ff31b48e8d5022b5f339904dc02d2b4597888)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

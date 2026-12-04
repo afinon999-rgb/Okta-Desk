@@ -393,6 +393,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;64 from afinon999-rgb/fix/native-ipad-tab-taps</code> [86507c40](https://github.com/afinon999-rgb/Okta-Desk/commit/86507c40041d6a41bb5d505912399ab7cc6e290a)
+- 04.12.2026 · <code>Открывать вкладки при касании без click в Safari</code> [d956470f](https://github.com/afinon999-rgb/Okta-Desk/commit/d956470faf55da1f5d31722b0bbd41d18149d7ec)
 - 04.12.2026 · <code>Merge pull request &#35;63 from afinon999-rgb/fix/native-credential-comparison</code> [8b788b54](https://github.com/afinon999-rgb/Okta-Desk/commit/8b788b54ddf51af0d8233da6283ef3a607f0381c)
 - 04.12.2026 · <code>Use native timing-safe comparison for credentials and test existing recovery codes</code> [83443462](https://github.com/afinon999-rgb/Okta-Desk/commit/8344346239b28ffdee316950d161eb697fa75082)
 - 04.12.2026 · <code>Merge pull request &#35;62 from afinon999-rgb/fix/ios-ax-startup</code> [0a79480d](https://github.com/afinon999-rgb/Okta-Desk/commit/0a79480d9bb1b2b0cc66c397f7c3714bf4778fcb)
@@ -411,8 +413,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Merge pull request &#35;58 from afinon999-rgb/feat/materials-visibility-and-diary</code> [8f239a55](https://github.com/afinon999-rgb/Okta-Desk/commit/8f239a55d108237c791d9737c954a105604c03de)
 - 04.12.2026 · <code>Разделить права материалов, обновить вкладки и подключить MCP к REG.RU</code> [95e64acb](https://github.com/afinon999-rgb/Okta-Desk/commit/95e64acbc35abcaacc07fbc34613fe139b7e671c)
 - 04.12.2026 · <code>Merge pull request &#35;56 from afinon999-rgb/docs/confirm-materials-payroll-web-v70</code> [9620fa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/9620fa8ff41038b3c73096c3cf341276950e539c)
-- 04.12.2026 · <code>Подтвердить материалы, чаты, ЗП и выпуск web-v70 на REG.RU</code> [d7c5e7d6](https://github.com/afinon999-rgb/Okta-Desk/commit/d7c5e7d6bf17c55d5a1a97ef3a8c33b3bb7be5c2)
-- 04.12.2026 · <code>Merge pull request &#35;55 from afinon999-rgb/fix/topic-menu-mobile-release</code> [4e954559](https://github.com/afinon999-rgb/Okta-Desk/commit/4e954559729d9fa90950faf92e6a7c97297c3939)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
