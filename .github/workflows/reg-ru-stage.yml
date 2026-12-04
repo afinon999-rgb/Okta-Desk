@@ -122,7 +122,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --proto '=https' --max-time 20 "$origin/desk-version.json" -o okta-live.json
           cmp okta-browser-build.json okta-live.json
-          curl --fail --silent --show-error --proto '=https' --max-time 30 "$origin/download/android/latest.apk" -o okta-live.apk
+          curl --fail --silent --show-error --proto '=https' --connect-timeout 10 --max-time 75 --retry 1 --retry-delay 1 "$origin/download/android/latest.apk" -o okta-live.apk
           sum=$(jq -er .sha256 okta-release.json)
           printf '%s  okta-live.apk\n' "$sum" | sha256sum -c --status
           [[ "$(curl -sS --proto '=https' --max-time 15 -o /dev/null -w '%{http_code}' "$origin/api/state")" == 401 ]]
