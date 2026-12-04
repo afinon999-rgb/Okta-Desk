@@ -5,14 +5,23 @@ final class KeyboardTests: XCTestCase {
     let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     var web: XCUIElement { safari.webViews.firstMatch }
     var keyboard: XCUIElement { safari.keyboards.firstMatch }
-    var form: XCUIElement { web.otherElements.matching(NSPredicate(format: "label == %@", "main")).firstMatch }
+    var mainLandmark: XCUIElement { web.otherElements.matching(NSPredicate(format: "label == %@", "main")).firstMatch }
+    private var registrationForm: XCUIElement {
+        safari.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "QA registration viewport")).firstMatch
+    }
 
     private func openFixture(_ argument: String? = nil) {
         let launcher = XCUIApplication()
         if let argument = argument { launcher.launchArguments.append(argument) }
         launcher.launch()
         let open = launcher.buttons["open-test-page"]
-        XCTAssertTrue(open.waitForExistence(timeout: 45), launcher.debugDescription)
+        // A newly booted simulator can be slow to supply its first accessibility
+        // snapshot. Use the actual button in the host window once it is ready.
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard let button = try? open.snapshot() else { return false }
+            return button.isEnabled && !button.frame.isEmpty
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 90), .completed, "Missing Safari launcher button")
         open.tap()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 60), safari.debugDescription)
     }
@@ -22,10 +31,24 @@ final class KeyboardTests: XCTestCase {
         web.descendants(matching: .any).matching(NSPredicate(format: match, value)).firstMatch
     }
 
+    private func registrationFrame() -> CGRect {
+        // Safari can replace its WebView accessibility node while the page settles.
+        // Take the bounds from one snapshot of the named registration landmark.
+        let landmark = registrationForm
+        var bounds = CGRect.zero
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard let snapshot = try? landmark.snapshot(), !snapshot.frame.isEmpty else { return false }
+            bounds = snapshot.frame
+            return true
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 15), .completed, "Missing native registration bounds")
+        return bounds
+    }
+
     private var usableFrame: CGRect {
         // Safari counts its address bar and input accessories in web.frame on iPhone.
         // Its accessibility frame for the <main> landmark is where a swipe can reach the page.
-        let panel = form.frame.intersection(web.frame)
+        let panel = registrationFrame().intersection(web.frame)
         let bottom = keyboard.exists ? min(panel.maxY, keyboard.frame.minY) : panel.maxY
         return CGRect(x: panel.minX, y: panel.minY, width: panel.width, height: max(0, bottom-panel.minY))
     }
@@ -35,6 +58,36 @@ final class KeyboardTests: XCTestCase {
         let start = point(x: screen.minX + 1, y: web.frame.midY)
         let end = point(x: screen.midX + screen.width * 0.25, y: web.frame.midY)
         start.press(forDuration: 0.05, thenDragTo: end)
+    }
+
+    private func tapAfterLayoutSettles(_ element: XCUIElement, horizontalFraction: CGFloat) {
+        var bounds = CGRect.null
+        var since: TimeInterval = 0
+        let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let current = element.exists && element.isHittable
+                ? element.frame.intersection(self.web.frame).intersection(self.safari.frame) : .null
+            let now = ProcessInfo.processInfo.systemUptime
+            if current != bounds { bounds = current; since = now }
+            return !bounds.isEmpty && now - since >= 1.2
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 30), .completed, safari.debugDescription)
+        point(x: bounds.minX + bounds.width * horizontalFraction, y: bounds.midY).tap()
+    }
+
+    private func openByNativeTap(_ element: XCUIElement, from source: XCUIElement, expecting destination: XCUIElement, horizontalFraction: CGFloat) {
+        let input = webLabel("label BEGINSWITH %@", "QA input ")
+        XCTAssertTrue(input.waitForExistence(timeout: 20), safari.debugDescription)
+        let initial = input.label
+        XCTAssertTrue(initial.hasSuffix(" idle"), initial)
+        tapAfterLayoutSettles(element, horizontalFraction: horizontalFraction)
+        // Safari may use the first tap only to activate a newly opened tab. Repeat
+        // solely if the original document is still in place and received no input.
+        if !destination.waitForExistence(timeout: 4) && source.exists && input.exists && input.label == initial {
+            print("OKTA_NATIVE_TAP page received no input: \(initial)")
+            tapAfterLayoutSettles(element, horizontalFraction: horizontalFraction)
+        }
+        XCTAssertTrue(destination.waitForExistence(timeout: 20), safari.debugDescription)
+        if input.exists { print("OKTA_NATIVE_TAP \(input.label)") }
     }
 
     func testSystemSwipeControlAfterTappingChatLink() throws {
@@ -53,32 +106,7 @@ final class KeyboardTests: XCTestCase {
             return label.hasSuffix(" idle") && label != previousInput
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 60), .completed, safari.debugDescription)
-        let initial = input.label
-        func tapVisibleRow() {
-            // The notification offer appearing above the list moves the row by its own height.
-            var bounds = CGRect.null
-            var since: TimeInterval = 0
-            let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                let current = row.exists && row.isHittable
-                    ? row.frame.intersection(self.web.frame).intersection(self.safari.frame) : .null
-                let now = ProcessInfo.processInfo.systemUptime
-                if current != bounds { bounds = current; since = now }
-                return !bounds.isEmpty && now - since >= 1.2
-            }, object: nil)
-            XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 30), .completed, safari.debugDescription)
-            let x = bounds.minX + bounds.width * 0.33
-            print("OKTA_CHAT_TAP native x=\(x) y=\(bounds.midY) row=\(row.frame)")
-            point(x: x, y: bounds.midY).tap()
-        }
-        tapVisibleRow()
-        if !thread.waitForExistence(timeout: 4) && folder.exists && input.exists && input.label == initial {
-            // Safari's first native tap can activate the tab without dispatching any input.
-            // Retry only for that same untouched document. A delivered or misdirected tap must fail.
-            print("OKTA_CHAT_TAP page received no input: \(initial)")
-            tapVisibleRow()
-        }
-        XCTAssertTrue(thread.waitForExistence(timeout: 12), safari.debugDescription)
-        if input.exists { print("OKTA_CHAT_TAP \(input.label)") }
+        openByNativeTap(row, from: folder, expecting: thread, horizontalFraction: 0.33)
         swipeBackFromEdge()
         XCTAssertTrue(folder.waitForExistence(timeout: 12),
                       safari.debugDescription)
@@ -90,7 +118,9 @@ final class KeyboardTests: XCTestCase {
         let folder = webLabel("label == %@", "QA route #topics?view=direct")
         let common = webLabel("label == %@", "QA route #topics")
         let tabs = webLabel("label BEGINSWITH %@", "Виды переписок")
-        XCTAssertTrue(folder.waitForExistence(timeout: 45), safari.debugDescription)
+        // On a cold simulator the real page can still be loading after Safari
+        // comes to the foreground. Start the gesture only on the requested route.
+        XCTAssertTrue(folder.waitForExistence(timeout: 90), safari.debugDescription)
         func swipe(towardRight: Bool) {
             // Safari exposes aria-pressed buttons as switches in its native accessibility tree.
             XCTAssertTrue(tabs.waitForExistence(timeout: 25), safari.debugDescription)
@@ -107,7 +137,7 @@ final class KeyboardTests: XCTestCase {
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 25), .completed, safari.debugDescription)
             if towardRight {
-                let heading = form.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Чат")).firstMatch
+                let heading = mainLandmark.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Чат")).firstMatch
                 XCTAssertTrue(heading.waitForExistence(timeout: 12), safari.debugDescription)
                 let x = max(bounds.minX + 40, heading.frame.minX + 16)
                 let y = heading.frame.midY
@@ -146,9 +176,10 @@ final class KeyboardTests: XCTestCase {
         for label in ["Задачи смены", "Мои записи", "Мои расходы"] {
             let tab = tabs.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
             XCTAssertTrue(tab.isHittable, label)
-            if label == "Мои расходы" { tab.tap() }
         }
-        XCTAssertTrue(web.buttons["Добавить расход"].waitForExistence(timeout: 20), safari.debugDescription)
+        let expenses = tabs.buttons["Мои расходы"]
+        let tasks = webLabel("label == %@", "QA route #tasks")
+        openByNativeTap(expenses, from: tasks, expecting: web.buttons["Добавить расход"], horizontalFraction: 0.5)
     }
 
     func testRegistrationWithSystemKeyboard() throws {
@@ -162,7 +193,7 @@ final class KeyboardTests: XCTestCase {
             }
         }
         XCTAssertTrue(email.waitForExistence(timeout: 60), safari.debugDescription)
-        XCTAssertTrue(form.exists)
+        XCTAssertTrue(registrationForm.waitForExistence(timeout: 20), "Registration landmark did not appear")
         let note = web.textViews.firstMatch
         let available = usableFrame.height
         dismissSafariTip()
@@ -209,7 +240,7 @@ final class KeyboardTests: XCTestCase {
         if done.exists && done.isHittable { done.tap() }
         // Finish editing on the form itself. The outer margin stays visible as the
         // keyboard animates, even when the previously focused field has moved.
-        let surface = form.frame.intersection(web.frame)
+        let surface = registrationFrame().intersection(web.frame)
         point(x: surface.minX + 12, y: surface.minY + min(80, surface.height / 2)).tap()
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
         XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 12), .completed, safari.debugDescription)
@@ -251,6 +282,7 @@ final class KeyboardTests: XCTestCase {
     }
 
     private func assertPaintedSurface(name: String) {
+        let nativeBounds = registrationFrame()
         let screenshot = XCUIScreen.main.screenshot()
         let capturedAt = Int64(Date().timeIntervalSince1970 * 1_000)
         let evidence = XCTAttachment(screenshot: screenshot)
@@ -259,7 +291,7 @@ final class KeyboardTests: XCTestCase {
         add(evidence)
         guard let image = screenshot.image.cgImage else { return XCTFail("Missing screen image") }
         let scale = CGFloat(image.width) / safari.frame.width
-        let column = CGRect(x: round((form.frame.minX + 4) * scale), y: 0, width: 1, height: CGFloat(image.height))
+        let column = CGRect(x: round((nativeBounds.minX + 4) * scale), y: 0, width: 1, height: CGFloat(image.height))
         guard let strip = image.cropping(to: column), let rgb = CGColorSpace(name: CGColorSpace.sRGB) else {
             return XCTFail("Cannot read the painted edge of the form")
         }
@@ -282,10 +314,10 @@ final class KeyboardTests: XCTestCase {
             } else { length = 0 }
         }
         let top = CGFloat(start) / scale, height = CGFloat(longest) / scale
-        print("OKTA_PAINT \(name) top=\(top) height=\(height) at=\(capturedAt) native=\(form.frame)")
+        print("OKTA_PAINT \(name) top=\(top) height=\(height) at=\(capturedAt) native=\(nativeBounds)")
         XCTAssertGreaterThan(height, 90, "The registration surface is missing from the screenshot")
-        XCTAssertEqual(top, form.frame.minY, accuracy: 3, "The top of the form is clipped")
-        XCTAssertEqual(height, form.frame.height, accuracy: 3, "The form is partly hidden")
+        XCTAssertEqual(top, nativeBounds.minY, accuracy: 3, "The top of the form is clipped")
+        XCTAssertEqual(height, nativeBounds.height, accuracy: 3, "The form is partly hidden")
     }
 
     private func point(x: CGFloat, y: CGFloat) -> XCUICoordinate {

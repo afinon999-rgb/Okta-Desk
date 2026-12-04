@@ -16,6 +16,7 @@ function sample() {
     if (!form.hasAttribute('data-native-viewport-probe')) {
         const scroller = form.querySelector('.email-scroll');
         const padding = parseFloat(getComputedStyle(scroller).paddingLeft);
+        form.setAttribute('aria-label', 'QA registration viewport');
         form.style.boxSizing = 'border-box';
         form.style.borderLeft = '8px solid rgb(17,237,105)';
         scroller.style.paddingLeft = Math.max(0, padding - 8) + 'px';
