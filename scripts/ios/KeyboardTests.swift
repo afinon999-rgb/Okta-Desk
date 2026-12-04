@@ -147,7 +147,11 @@ final class KeyboardTests: XCTestCase {
     func testSystemSwipeControlAfterTappingChatLink() throws {
         continueAfterFailure = false
         let input = webLabel("label BEGINSWITH %@", "QA input ")
-        let previousInput = safari.state == .runningForeground && input.exists ? input.label : nil
+        // A normal app launch begins in a foreground Safari window. An iPad
+        // simulator can retain a blank compositor surface when the helper reopens
+        // the same background tab used by the earlier swipe scenario. The DOM
+        // and accessibility tree alone cannot distinguish that from a painted page.
+        if safari.state != .notRunning { safari.terminate() }
         openFixture("--chat-navigation-control")
         let list = webLabel("label BEGINSWITH %@", "Личные переписки")
         let row = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
@@ -157,7 +161,7 @@ final class KeyboardTests: XCTestCase {
         let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             guard input.exists && folder.exists else { return false }
             let label = input.label
-            return label.hasSuffix(" idle") && label != previousInput
+            return label.hasSuffix(" idle")
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [loaded], timeout: 60), .completed, safari.debugDescription)
         openByNativeTap(row, from: folder, expecting: thread)
@@ -168,7 +172,7 @@ final class KeyboardTests: XCTestCase {
 
     func testSectionTabsSwipeBothDirections() throws {
         continueAfterFailure = false
-        openFixture("--chat-navigation-control")
+        openFixture("--chat-tabs-control")
         let folder = webLabel("label == %@", "QA route #topics?view=direct")
         let common = webLabel("label == %@", "QA route #topics")
         let tabs = webLabel("label BEGINSWITH %@", "Виды переписок")

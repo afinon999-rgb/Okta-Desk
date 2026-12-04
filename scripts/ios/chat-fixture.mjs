@@ -72,3 +72,4 @@ function serveMember(port,member,destinations){
 }
 serveMember(4866,reader,{'/open-chat':notification,'/chat-list-control':'/?qa=normal-chat#topics?view=direct'});
 serveMember(4867,diaryLead,{'/diary-control':'/?qa=diary#tasks'});
+serveMember(4868,reader,{'/chat-list-control':'/?qa=normal-chat#topics?view=direct'});
