@@ -9,6 +9,14 @@ on:
         options:
           - macos-15
           - macos-15-intel
+      device:
+        description: Модель для проверки в системном Safari
+        type: choice
+        default: both
+        options:
+          - both
+          - iPhone
+          - iPad
 concurrency:
   group: ios-safari-${{ github.ref }}
   cancel-in-progress: true
@@ -21,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [iPhone, iPad]
+        device: ${{ fromJSON(inputs.device == 'iPhone' && '["iPhone"]' || inputs.device == 'iPad' && '["iPad"]' || '["iPhone","iPad"]') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -96,13 +104,7 @@ jobs:
           done
           # A new Safari profile can require its introduction to be dismissed by XCTest.
           if test ! -s "$RUNNER_TEMP/geometry.jsonl"; then echo 'Waiting for first Safari form inside XCTest'; fi
-          xcode_status=0
-          xcodebuild -project "$RUNNER_TEMP/keyboard-test/Keyboard.xcodeproj" -scheme Keyboard \
-            -destination "platform=iOS Simulator,id=$udid" -parallel-testing-enabled NO \
-            -derivedDataPath "$RUNNER_TEMP/keyboard-derived" -resultBundlePath "$RUNNER_TEMP/keyboard.xcresult" test \
-            | tee "$RUNNER_TEMP/keyboard-xcode.log" || xcode_status=$?
-          python3 scripts/ios/viewport-server.py verify "$RUNNER_TEMP/geometry.jsonl" "$RUNNER_TEMP/keyboard-xcode.log"
-          exit "$xcode_status"
+          bash scripts/ios/run-keyboard-tests.sh
       - name: Извлечь снимки неудавшейся проверки
         if: failure()
         run: |
