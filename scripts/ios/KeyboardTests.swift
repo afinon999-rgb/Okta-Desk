@@ -14,9 +14,15 @@ final class KeyboardTests: XCTestCase {
         let launcher = XCUIApplication()
         if let argument = argument { launcher.launchArguments.append(argument) }
         launcher.launch()
-        // The fixture has one button constrained to the window center. A real tap
-        // opens Safari without requesting the launcher's cold accessibility tree.
-        launcher.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let open = launcher.buttons["open-test-page"]
+        // A newly booted simulator can be slow to supply its first accessibility
+        // snapshot. Use the actual button in the host window once it is ready.
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard let button = try? open.snapshot() else { return false }
+            return button.isEnabled && !button.frame.isEmpty
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 90), .completed, "Missing Safari launcher button")
+        open.tap()
         XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 60), safari.debugDescription)
     }
 
