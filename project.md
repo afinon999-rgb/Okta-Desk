@@ -429,6 +429,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;70 from afinon999-rgb/docs/web73-live-confirmed</code> [5fdeadf8](https://github.com/afinon999-rgb/Okta-Desk/commit/5fdeadf8e374d1f8f543f0a3630c683254f1c675)
+- 05.12.2026 · <code>Подтвердить web-v73 на REG.RU и передачу обращений авторам</code> [d51dfa83](https://github.com/afinon999-rgb/Okta-Desk/commit/d51dfa836af41f61c77291ae1741782276b0bcbd)
 - 05.12.2026 · <code>Записать результаты проверки и передачу web-v73</code> [fa7d1848](https://github.com/afinon999-rgb/Okta-Desk/commit/fa7d18483f91327b65a1fc3387291d5dbac0b2d0)
 - 05.12.2026 · <code>Зафиксировать проверку и передачу web-v73 на REG.RU</code> [cf56e7c7](https://github.com/afinon999-rgb/Okta-Desk/commit/cf56e7c7c805fae74151279f2f3ed983a083e5e6)
 - 05.12.2026 · <code>Включить исправления очереди обращений в кандидат web-v73</code> [c2e6e94a](https://github.com/afinon999-rgb/Okta-Desk/commit/c2e6e94aef604e99f7517cd90bde7ab4ddd75804)
@@ -447,8 +449,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Capture XCTest diagnostics from both streams and record verified release evidence</code> [740c9ef1](https://github.com/afinon999-rgb/Okta-Desk/commit/740c9ef1a1b30584ee1ca169c8f9406d29233d8a)
 - 04.12.2026 · <code>Recover Safari when the simulator accessibility daemon fails to start</code> [2ac65995](https://github.com/afinon999-rgb/Okta-Desk/commit/2ac65995d17e30b1de5696cac182127ffaf4c5aa)
 - 04.12.2026 · <code>Merge pull request &#35;61 from afinon999-rgb/fix/ios-registration-landmark</code> [b57dc3c8](https://github.com/afinon999-rgb/Okta-Desk/commit/b57dc3c80e01e042ea4ba645c445a8e1a1a5b1f6)
-- 04.12.2026 · <code>Record the completed iPad checks and the remaining iPhone verification</code> [5e2fe4af](https://github.com/afinon999-rgb/Okta-Desk/commit/5e2fe4afe25d10f2a3f4af3bf4fffcfc9d23ef89)
-- 04.12.2026 · <code>Open Safari through the fixture's accessible button</code> [366f3bd3](https://github.com/afinon999-rgb/Okta-Desk/commit/366f3bd3ffd78b6a79d289048f2a3891facb7ba5)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
