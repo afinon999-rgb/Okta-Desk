@@ -421,6 +421,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Включить исправления очереди обращений в кандидат web-v73</code> [c2e6e94a](https://github.com/afinon999-rgb/Okta-Desk/commit/c2e6e94aef604e99f7517cd90bde7ab4ddd75804)
+- 04.12.2026 · <code>Обработать обращения по графику, чату, складам и покеру</code> [2e4bcc49](https://github.com/afinon999-rgb/Okta-Desk/commit/2e4bcc4996230eb826c9be4520e7953dc5c8fce1)
 - 04.12.2026 · <code>Merge pull request &#35;66 from afinon999-rgb/docs/verify-ru-mcp-web72</code> [ecdd1ec1](https://github.com/afinon999-rgb/Okta-Desk/commit/ecdd1ec1b11155934e2cb9a2411e17f856b31c2e)
 - 04.12.2026 · <code>Подтвердить рабочий плагин ОктаДеск и доступ из российских сетей</code> [723806ee](https://github.com/afinon999-rgb/Okta-Desk/commit/723806ee11ea5fdd23ed851afa1821bd0a7691b1)
 - 04.12.2026 · <code>Merge pull request &#35;65 from afinon999-rgb/qa/safari-painted-chat-web72</code> [6076b0f9](https://github.com/afinon999-rgb/Okta-Desk/commit/6076b0f9539e3455aff7bb2502030fd4efb75565)
@@ -439,8 +441,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Open Safari through the fixture's accessible button</code> [366f3bd3](https://github.com/afinon999-rgb/Okta-Desk/commit/366f3bd3ffd78b6a79d289048f2a3891facb7ba5)
 - 04.12.2026 · <code>Observe trusted diary taps and cold Safari startup on iPad</code> [0972cae1](https://github.com/afinon999-rgb/Okta-Desk/commit/0972cae1cd77a70d0c589a1a6f15955d9aeaaa3c)
 - 04.12.2026 · <code>Record the native keyboard measurements for both devices</code> [5eaebbc2](https://github.com/afinon999-rgb/Okta-Desk/commit/5eaebbc2db128a9f88ecba3f9d869cd465ac669e)
-- 04.12.2026 · <code>Track the named registration viewport in native Safari</code> [7ecb27ef](https://github.com/afinon999-rgb/Okta-Desk/commit/7ecb27ef47c45a4adabc4cb7117d3d4ed1c0c4a6)
-- 04.12.2026 · <code>Merge pull request &#35;60 from afinon999-rgb/docs/materials-release-status</code> [6b9a0fff](https://github.com/afinon999-rgb/Okta-Desk/commit/6b9a0fff99d3e4233a57bcf902babd7aa6602e6e)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
