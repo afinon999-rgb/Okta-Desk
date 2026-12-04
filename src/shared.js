@@ -16,6 +16,12 @@ export function recipeSearchIndex(cards){
 }
 export const kinds = { recipe: 'Техкарта', checklist: 'Чек-лист', guide: 'Инструкция', note: 'Заметка' };
 export const repeats = { once: 'Однократно', daily: 'Каждый день', weekdays: 'По будням' };
+export const areaAudience={all:'Вся команда',bar:'Все сотрудники бара',kitchen:'Все сотрудники кухни',service:'Все сотрудники хозяйства'};
+export function taskRecipient(task,members,roles){
+  if(task.person_id)return members.find(person=>person.id===task.person_id)?.name||'Назначенный сотрудник';
+  if(task.audience==='everyone')return areaAudience[task.area]||'Все сотрудники раздела';
+  return roles[task.audience]?.title||'Назначенная роль';
+}
 export function assigned(task, member) {
   if (task.person_id) return task.person_id === member.id;
   if (task.audience !== 'everyone') return task.audience === member.role;

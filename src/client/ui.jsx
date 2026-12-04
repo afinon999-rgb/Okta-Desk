@@ -1,3 +1,4 @@
+import {taskRecipient} from '../shared.js';
 import React,{useEffect,useRef,useState} from 'react';
 import { BookOpen, Check, X, ClipboardCheck, FileText, StickyNote, Pin, Inbox, LoaderCircle } from 'lucide-react';
 import {defaultRoles} from '../roles.js';
@@ -22,7 +23,7 @@ export function EmojiChoices({selected,onPick,label}){
     </div>
   </div>;
 }
-export function Area({code}){return <span className={'area-tag '+code}>{areas[code]||code}</span>;}
+export function Area({code,label}){return <span className={'area-tag '+code}>{label&&label+' · '}{areas[code]||code}</span>;}
 export function Avatar({name,small=false}){return <span className={'avatar'+(small?' small':'')} aria-hidden="true">{(name||'С').trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]).join('').toUpperCase()}</span>;}
 export function IconButton({icon:Icon,label,className='',children,...rest}){return <button type="button" aria-label={label} title={label} className={'icon-button '+className} {...rest}><Icon size={19} aria-hidden="true"/>{children}</button>;}
 export function Empty({icon:Icon=Inbox,title,children,action}){return <div className="empty"><span className="empty-icon"><Icon size={25}/></span><h3>{title}</h3>{children&&<p>{children}</p>}{action}</div>;}
@@ -54,7 +55,7 @@ export function SaveButton({busy,disabled,children}){return <button className="b
 export function Filters({value,setValue,items,label='Фильтр по разделу'}){return <div className="filters" data-swipe-tabs role="group" aria-label={label}>{items.map(([key,name])=><button key={key} aria-pressed={value===key} className={value===key?'selected':''} onClick={()=>setValue(key)}>{name}</button>)}</div>;}
 const metaDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
 export function MetaTime({at}){if(!at)return null;return <time dateTime={new Date(at).toISOString()}>{metaDate.format(at)}</time>;}
-export function taskTarget(t,data){return t.person_id?(data.members.find(x=>x.id===t.person_id)?.name||'Сотрудник'):t.audience==='everyone'?(t.area==='all'?'Вся команда':areas[t.area]):(data.role_catalog||defaultRoles)[t.audience]?.title||'Сотрудник';}
+export function taskTarget(t,data){return taskRecipient(t,data.members,data.role_catalog||defaultRoles);}
 export {api,revalidatePage,sessionHeaders,setClientWorkspace} from './api.js';
 export function useSubmit(save,onSuccess){
   const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);

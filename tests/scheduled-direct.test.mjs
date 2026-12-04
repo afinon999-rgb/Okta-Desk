@@ -143,10 +143,10 @@ test('hosted maintenance can deliver using the existing hourly wake-up, with bot
 
 });
 
-test('the companion clock submits a bodyless request to the fixed Site and reports unsuccessful replies',async()=>{
+test('the companion clock submits a bodyless request to the current REG.RU address and reports unsuccessful replies',async()=>{
   const {tick}=await import('../deploy/direct-clock/worker.js');
   await tick(async(url,options)=>{
-    assert.equal(url,'https://smena-coffee-team.afinon999.chatgpt.site/api/direct/dispatch');
+    assert.equal(url,'https://desk.oktabrew.ru/api/direct/dispatch');
     assert.equal(options.method,'POST');assert.equal(options.redirect,'manual');
     assert.equal(options.body,undefined);assert.equal(options.headers,undefined);
     return new Response(null,{status:204});

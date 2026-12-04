@@ -64,6 +64,22 @@ export function staffDepartment(person){
 }
 // null allows both departments. A role with no department has no access to either.
 export const scheduleRecipeArea=person=>isLeader(person)?null:(staffDepartment(person)||'none');
+const materialDepartments=['bar','kitchen'];
+export const materialSections=['recipes','training'];
+export const materialReadKeys=materialSections.flatMap(kind=>materialDepartments.map(area=>kind+'.'+area));
+export function materialAreas(person,kind){
+  if(!person||!materialSections.includes(kind))return [];
+  if(person.is_owner)return materialDepartments;
+  const configured=roleProfile(person).material_reads;
+  if(configured)return materialDepartments.filter(area=>configured.includes(kind+'.'+area));
+  if(kind==='training')return materialDepartments;
+  const department=scheduleRecipeArea(person);
+  return materialDepartments.filter(area=>!department||department===area);
+}
+export function recipeDepartment(person){
+  const areas=materialAreas(person,'recipes');
+  return areas.length===2?null:areas[0]||'none';
+}
 export function canDo(person,key,area){
   if(!person)return false;
   if(person.is_owner)return true;

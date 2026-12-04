@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {BookOpen,FileText,ListChecks,SlidersHorizontal} from 'lucide-react';
 import {kinds} from '../shared.js';
-import {canDo,scheduleRecipeArea} from '../roles.js';
+import {canDo} from '../roles.js';
 import {api,Dialog,SectionTitle} from './ui.jsx';
 import {PageContent,deferredPage} from './deferred-page.jsx';
 import {goto,gotoMaterialLibrary} from './navigation.js';
@@ -33,7 +33,7 @@ export function OverviewMaterials({data}){
   const cards=result?.cards||[];
   const editable=cards.some(card=>canDo(viewer,'materials.manage',card.area));
   return <section className="panel shifts-library">
-    <SectionTitle icon={BookOpen} title={scheduleRecipeArea(viewer)==='none'?'Инструкции и чек-листы':'Техкарты и инструкции'} actionText="Все материалы" action={()=>goto('materials')}/>
+    <SectionTitle icon={BookOpen} title="Материалы смены" actionText="Все материалы" action={()=>goto('materials')}/>
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button type="button" className="text-button" onClick={load}>Повторить</button></div>}
     {!result&&!error&&<p className="home-material-status" role="status">Загружаем подборку…</p>}
     <div className="home-material-cards">{cards.map(card=>{

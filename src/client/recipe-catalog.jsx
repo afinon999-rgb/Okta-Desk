@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {BookOpen,ChevronLeft,Coffee,ExternalLink,FileUp,RefreshCw,Search,Utensils} from 'lucide-react';
-import {scheduleRecipeArea} from '../roles.js';
+import {recipeDepartment} from '../roles.js';
 import {recipeSourceUrl} from '../recipe-source.js';
 import {recipeSections,recipeCardId,recipeSearchWords,recipeSearchIndex} from '../shared.js';
 import {api,Empty,FormError,IconButton,Select} from './ui.jsx';
@@ -91,7 +91,7 @@ function RecipeSource({source,query,openId,onUpdate}){
   </section>;
 }
 export default function RecipeCatalog({route,viewer}){
-  const permitted=scheduleRecipeArea(viewer);
+  const permitted=recipeDepartment(viewer);
   if(permitted==='none')return <Empty icon={BookOpen} title="Для вашей должности техкарты недоступны" action={<button className="text-button" onClick={()=>goto(viewer.active_format==='fest'?'overview':'materials')}>Назад</button>}/>;
   return <RecipeCatalogView key={[viewer.id,viewer.active_format,viewer.is_owner,permitted,route.region||''].join('/')} route={route} viewer={viewer}/>;
 }

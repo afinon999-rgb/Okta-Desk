@@ -514,3 +514,31 @@ test('writeoff photos and reasons remain optional, retryable and private until p
   assert.equal(usage.groups.writeoffs,png.length);assert.equal(usage.used,png.length);assert.equal(usage.warning,false);
   assert.equal(await DB.prepare('SELECT COUNT(*) FROM board_entries WHERE id=?').bind(row.id).first('COUNT(*)'),1);
 });
+
+test('owner can set independent read access for recipes and teaching, including direct attachment paths',async t=>{
+  const {request,api,post,begin,file,upload}=await fixture(t);
+  const old=(await api('barista','state')).viewer.profile;
+  const picture=file(),pdfBytes=pdfFile(),pdf=file('lesson.pdf','application/pdf',pdfBytes);
+  const bar=begin('training',{area:'bar'},[]),kitchen=begin('training',{area:'kitchen'},[picture,pdf]);
+  for(const entry of [bar,kitchen]){
+    await api('owner','entry/begin',entry);
+    if(entry===kitchen){await upload('owner',picture,png);await upload('owner',pdf,pdfBytes);}
+    await api('owner','entry/publish',{id:entry.id});
+  }
+  const access={...old,material_reads:['recipes.kitchen','training.bar']};
+  assert.equal((await post('barista','role/profile',access)).status,403);
+  const saved=await api('owner','role/profile',access);
+  assert.deepEqual((await api('barista','state')).viewer.profile.material_reads,access.material_reads);
+  assert.deepEqual((await api('barista','entries?kind=training')).entries.map(row=>row.id),[bar.id]);
+  assert.equal((await request('barista','/api/entries?kind=training&area=kitchen')).status,403);
+  assert.equal((await request('barista','/api/recipes/drive?section=kmv')).status,403);
+  assert.equal((await request('barista','/api/recipes/drive?section=kitchen')).status,200);
+  assert.equal((await request('barista','/api/media-preview?id='+picture.id)).status,403);
+  assert.equal((await request('barista','/api/document-page?source=training&id='+pdf.id)).status,403);
+  const legacySave=await api('owner','role/profile',{...old,version:saved.version});
+  assert.deepEqual((await api('barista','state')).viewer.profile.material_reads,access.material_reads);
+  await api('owner','role/profile',{...old,material_reads:[],version:legacySave.version});
+  assert.deepEqual((await api('barista','entries?kind=training')).entries,[]);
+  assert.equal((await request('barista','/api/recipes/drive?section=kitchen')).status,403);
+  assert.equal((await request('owner','/api/recipes/drive?section=kitchen')).status,200);
+});

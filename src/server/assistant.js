@@ -1,3 +1,4 @@
+import {mcpChallenge,oauthGrant} from './mcp-oauth.js';
 import {approvedGrant,replyJoin,replyColumns,recordReply,botMessagePage} from './bot-chat.js';
 import {listWriteoffs} from './writeoffs.js';
 import {botRecipes} from './drive-catalog.js';
@@ -9,6 +10,7 @@ import {orderedTopics,topicOrdersStatement} from './topic-order.js';
 import {announcementRoom,newsDesk} from '../broadcast.js';
 import {deniedChange,recordDenied} from './security-alerts.js';
 import {inspectObject,openInspectedObject} from './inspected-files.js';
+import {materialAreas} from '../roles.js';
 import {findRole} from './role-profiles.js';
 import {recipientStatement} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
@@ -143,6 +145,15 @@ const operations=[
 ];
 export const assistantTools=operations.filter(tool=>!botReaderScopes.includes(tool.scope)).map(({scope,...item})=>item);
 const scopeForKind={training:'training.read',invoices:'invoices.read',writeoff:'writeoffs.read'};
+function grantTools(g){
+  const granted=JSON.parse(g.scopes),support=supportGrant(granted);
+  return operations.filter(tool=>{
+    if(support)return tool.name.startsWith('support_')&&granted.includes(tool.scope);
+    if(botReaderScopes.includes(tool.scope)&&!workScopeAvailable(tool.scope,g.workspace,g.channel))return false;
+    if(tool.name==='read_image')return Object.values(scopeForKind).some(s=>granted.includes(s));
+    return !tool.scope||granted.includes(tool.scope);
+  }).map(({scope,...tool})=>tool);
+}
 function requireFileScope(g,kind){
   check(Object.hasOwn(scopeForKind,kind),'Нет доступа к этому разделу файлов.',403);
   permission(g,scopeForKind[kind]);
@@ -226,6 +237,10 @@ async function run(name,b,env,g,notify) {
   if(name==='read_image'){
     check(Object.values(scopeForKind).some(s=>JSON.parse(g.scopes).includes(s)),'Не выдан доступ к файлам.',403);
     const f=await attachmentRecord(db,b.file_id,g.workspace);requireFileScope(g,f.kind);
+    if(g.channel==='mcp'&&f.kind==='training'){
+      const person={role:g.member_role,profile:await findRole(db,g.member_role),is_owner:g.nativeOwner};
+      check(materialAreas(person,'training').includes(f.area),'Уроки этого направления закрыты для вашей роли.',403);
+    }
     if(g.channel==='mcp'&&f.kind!=='invoices'&&!g.nativeOwner)check((await findRole(db,g.member_role))?.lead,'Выгрузка оригиналов доступна руководству.',403);
     await mark(db,g,name);
     check(['image/jpeg','image/png','image/gif','image/webp'].includes(f.mime)&&f.size<=4*1024*1024,'Встроенный просмотр поддерживает фото JPEG, PNG, GIF и WebP до 4 МБ. Оригинал доступен через файловый API.',415);
@@ -291,7 +306,9 @@ async function run(name,b,env,g,notify) {
   }
   if(name==='create_reminder'||name==='post_message')return writeAction(name,b,db,g,notify);
   const kind={training_list:'training',invoice_list:'invoices'}[name];
-  const result=await collectionQuery(db,{...b,kind},{active_format:g.workspace,locations:await locationsFor(db,g.workspace)});
+  const viewer={active_format:g.workspace,locations:await locationsFor(db,g.workspace)};
+  if(kind==='training'&&g.channel==='mcp')Object.assign(viewer,{role:g.member_role,profile:await findRole(db,g.member_role),is_owner:g.nativeOwner});
+  const result=await collectionQuery(db,{...b,kind},viewer);
   for(const entry of result.entries)for(const file of entry.files)file.download_path='/api/assistant/file?id='+file.id;
   return result;
 }
@@ -338,12 +355,7 @@ export async function externalAssistant(req,env,ctx) {
   if(req.method==='GET'){
     const granted=JSON.parse(g.scopes),support=supportGrant(granted);
     if(support)await requireSupportAccount(env.DB,g.requested_by,g.workspace);
-    const available=operations.filter(tool=>{
-      if(support)return tool.name.startsWith('support_')&&granted.includes(tool.scope);
-      if(botReaderScopes.includes(tool.scope)&&!workScopeAvailable(tool.scope,g.workspace,g.channel))return false;
-      if(tool.name==='read_image')return Object.values(scopeForKind).some(s=>granted.includes(s));
-      return !tool.scope||granted.includes(tool.scope);
-    }).map(({scope,...tool})=>tool);
+    const available=grantTools(g);
     return json({name:g.name,expires_at:g.expires_at,instructions:projectInstructions,tools:available});
   }
   check(req.method==='POST','Нужен POST.',405);
@@ -352,6 +364,10 @@ export async function externalAssistant(req,env,ctx) {
 export async function handleMcp(req,env,ctx) {
   let id=null;
   try{
+    const origin=new URL(req.url).origin,canonical=Boolean(env.OKTA_PUBLIC_ORIGIN);
+    if(canonical&&origin!==env.OKTA_PUBLIC_ORIGIN)return json({error:'Неизвестный адрес сервера.'},404);
+    const grant=canonical?await oauthGrant(req,env):null;
+    if(canonical&&!grant)return mcpChallenge(origin);
     check(req.method==='POST','Нужен POST.',405);
     const message=await readBody(req);check(message?.jsonrpc==='2.0','Ожидается JSON-RPC 2.0.');
     id=message.id??null;
@@ -361,10 +377,13 @@ export async function handleMcp(req,env,ctx) {
     if(message.method==='server/discover')result={supportedVersions:[protocol],capabilities,serverInfo};
     else if(message.method==='initialize')result={protocolVersion:['2025-03-26','2025-06-18','2025-11-25',protocol].includes(message.params?.protocolVersion)?message.params.protocolVersion:protocol,capabilities,serverInfo,instructions:projectInstructions};
     else if(message.method==='ping')result={};
-    else if(message.method==='tools/list')result={tools:assistantTools};
+    else if(message.method==='tools/list'){
+      if(!canonical)result={tools:assistantTools};
+      else result={tools:grantTools(grant).map(tool=>({...tool,securitySchemes:[{type:'oauth2',scopes:['desk.access']}]}))};
+    }
     else if(message.method==='tools/call'){
       try{
-        const g=await byIdentity(req,env),output=await runForGrant(message.params?.name,message.params?.arguments||{},env,g,seq=>queueChatPush(env,new URL(req.url).origin,seq,ctx));
+        const g=grant||await byIdentity(req,env),output=await runForGrant(message.params?.name,message.params?.arguments||{},env,g,seq=>queueChatPush(env,new URL(req.url).origin,seq,ctx));
         result={content:output.image?[output.image]:[{type:'text',text:JSON.stringify(output)}]};
       }catch(e){result={isError:true,content:[{type:'text',text:e instanceof ApiError?e.message:'Не удалось выполнить действие.'}]};}
     }else return json({jsonrpc:'2.0',id,error:{code:-32601,message:'Method not found'}});

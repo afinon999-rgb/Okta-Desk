@@ -128,7 +128,8 @@ export function Assistants({viewer,members,notify}) {
         {['active','approved','pending'].includes(g.status)&&<button className="text-button danger" onClick={()=>setModal({type:'revoke',grant:g})}>{g.status==='pending'?'Отозвать запрос':'Отозвать доступ'}</button>}</div>
     </article>)}</section>}
     <details className="integration-guide panel"><summary>Как подключить помощника</summary>
-      <h3>ChatGPT и Codex</h3><p>Выберите сотрудника при выдаче доступа. Он сможет подключить Okta-Desk под этим аккаунтом в ChatGPT или Codex. Один аккаунт использует одно активное разрешение MCP.</p>
+      <h3>ChatGPT и Codex</h3><p>Выберите сотрудника при выдаче доступа. В настройках подключения ChatGPT или Codex укажите адрес ниже и выберите OAuth. Войдите в Okta-Desk под выбранным аккаунтом и подтвердите показанные права.</p>
+      <code className="endpoint">https://desk.oktabrew.ru/mcp</code>
       <h3>Внешний бот</h3><p>После выдачи доступа нажмите «Получить токен». Сохраните его в секретах сервера бота. Сервер передаёт токен в заголовке <code>X-Okta-Token</code>. Права действуют в выбранном рабочем формате. Доступ к чату руководства выдаётся отдельно.</p>
       <p><code>GET</code> по адресу ниже возвращает список разрешённых инструментов. Для вызова отправьте туда <code>POST</code> с типом <code>application/json</code>.</p>
       <code className="endpoint">{location.origin}/api/assistant/run</code>

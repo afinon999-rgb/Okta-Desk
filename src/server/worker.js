@@ -2,6 +2,7 @@ import {payrollTick} from './payroll.js';
 import {maintainJournalData} from './journal-retention.js';
 import {retireLocalRecipes} from './retire-recipes.js';
 import {scheduledTick,runMaintenance,runNativeClock} from './scheduled-direct.js';
+import {mcpOAuth} from './mcp-oauth.js';
 import { handleMcp } from './assistant.js';
 import assets from 'virtual:coffee-assets';
 import release from 'virtual:android-installer';
@@ -19,7 +20,7 @@ function assetCacheControl(path){
 let clockObserved=false;
 export default {async scheduled(_,env,ctx){
   await retireLocalRecipes(env.DB);
-  const origin=env.OKTA_PUBLIC_ORIGIN||'https://smena-coffee-team.afinon999.chatgpt.site';
+  const origin=env.OKTA_PUBLIC_ORIGIN||'https://desk.oktabrew.ru';
   ctx.waitUntil(maintainJournalData(env));
   ctx.waitUntil(payrollTick(env.DB));
   ctx.waitUntil(runNativeClock(env,origin,ctx).then(()=>{
@@ -27,6 +28,7 @@ export default {async scheduled(_,env,ctx){
   }));
 },async fetch(request,env,ctx){
   const url=new URL(request.url);
+  if(url.pathname.startsWith('/oauth/')||url.pathname.startsWith('/.well-known/oauth-'))return mcpOAuth(request,env);
   if (env.DB && (url.pathname.startsWith('/api/') || url.pathname === '/mcp')) await retireLocalRecipes(env.DB);
   if(url.pathname==='/api/direct/dispatch')return scheduledTick(request,env,ctx);
   if(url.pathname==='/mcp')return handleMcp(request,env,ctx);

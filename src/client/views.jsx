@@ -1,11 +1,11 @@
 import {DateInput} from './date-input.jsx';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useState} from 'react';
 import {useRecipeSearch} from './recipe-search.js';
 import {workplaceDescription} from '../internal-workplaces.js';
 import { MessageSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
 import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay,recipeSections } from '../shared.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,canParticipate,isLeader,roleName,scheduleRecipeArea} from '../roles.js';
+import {canDo,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {HomeNotes,HomeTasks} from './home-personal.jsx';
 import {TaskComments} from './task-comments.jsx';
@@ -38,7 +38,7 @@ export function TaskList({tasks,data,day,onToggle,openTask,scheduled=false,pendi
         </button>}
       <button className="task-text" onClick={()=>openTask(task,day)}>
         <span className="task-copy"><strong>{task.title}</strong><span className="task-meta">
-          <Area code={task.area}/>{scheduled ? repeats[task.repeat_mode] : done ? 'Выполнил(а) '+done.name : taskTarget(task,data)}
+          <Area code={task.area} label="Раздел"/><span>Кому · {taskTarget(task,data)}</span>{scheduled&&<span>{repeats[task.repeat_mode]}</span>}{done&&<span>Выполнил(а) {done.name}</span>}
         </span></span><span className="time-chip">{task.time}</span>
       </button>
     </div>;
@@ -56,7 +56,7 @@ export function Overview({data,day,onToggle,openTask,pending}) {
 
 export function RecipeDirectory({viewer,query='',area='*',except=null}){
   const searching=Boolean(query.trim());
-  const permitted=scheduleRecipeArea(viewer);
+  const permitted=recipeDepartment(viewer);
   const icons={kitchen:Utensils,moscow:Building2,kmv:Mountain};
   const entries=Object.entries(recipeSections).filter(([id])=>{
     const department=id==='kitchen'?'kitchen':'bar';
@@ -103,33 +103,31 @@ function MaterialFiles({cards,select}){
 }
 export function Materials({data,select,filters,setFilters,createDocument,initialKind}) {
   const [expanded,setExpanded]=useState(false);
-  const documentsRef=useRef(null);
   const {area,query} = filters;
   const documentKind=initialKind||'guide';
   const section=staffDocuments[documentKind];
-  useEffect(()=>{if(initialKind)documentsRef.current?.scrollIntoView?.({block:'nearest'});},[initialKind]);
   const change = values=>setFilters(current=>({...current,...values}));
-  const showRegions=data.viewer.active_format==='brew'&&scheduleRecipeArea(data.viewer)!=='none';
+  const showRegions=data.viewer.active_format==='brew'&&recipeDepartment(data.viewer)!=='none';
   const searching=Boolean(query.trim()), filtered=searching||area!=='*';
+  if(!initialKind)return <><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти по названию блюда или напитка"/>
+    {showRegions&&<RecipeDirectory viewer={data.viewer} query={query}/>}
+    {showRegions&&data.viewer.is_owner&&<button type="button" className="text-button" onClick={()=>gotoRecipes()}>Подключение Google Диска</button>}</>;
   const found=data.materials.filter(card=>{
-    if(card.sample)return false;
-    if(showRegions&&card.kind==='recipe'&&card.recipe_region&&!searching)return false;
-    if(area!=='*'&&card.area!==area)return false;
-    return !searching||qFilter(card.kind==='recipe'?card.title:[card.title,card.summary,card.ingredients,card.steps].join(' '),query);
+    if(card.sample||card.kind==='recipe')return false;
+    if(area!=='*'&&card.area!==area&&card.area!=='all')return false;
+    return !searching||qFilter([card.title,card.summary,card.steps].join(' '),query);
   });
   const documents=found.filter(card=>card.kind===documentKind);
   const others=found.filter(card=>!Object.hasOwn(staffDocuments,card.kind));
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
-  return <><div className="view-tools"><SearchBox value={query} onChange={query=>change({query})} placeholder={showRegions?'Найти техкарту или инструкцию':'Найти материал'}/>
-    <Select aria-label="Раздел материалов" value={area} onChange={e=>change({area:e.target.value})}><option value="*">Все разделы</option>
-      {Object.entries(areas).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></div>
-    {showRegions&&<RecipeDirectory viewer={data.viewer} query={query} area={area}/>}
-    <section className="staff-documents" data-swipe-scope ref={documentsRef} aria-labelledby="staff-documents-title">
-      <h2 id="staff-documents-title">Инструкции и чек-листы</h2>
+  return <><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти инструкцию или чек-лист"/>
+    <section className="staff-documents" data-swipe-scope aria-label="Инструкции и чек-листы">
+      <Filters label="Направление документов" value={area} setValue={area=>change({area})}
+        items={[['*','Все'],['bar','Бар'],['kitchen','Кухня'],...(data.materials.some(card=>card.area==='service'&&!card.sample)?[['service','Хозяйство']]:[])]}/>
       <div className="staff-document-controls">
         <div className="staff-document-switch" data-swipe-tabs role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>
           <button type="button" key={kind} aria-pressed={documentKind===kind} onClick={()=>gotoMaterialLibrary(kind)}>{item.label}</button>)}</div>
-        {createDocument&&<button type="button" className="text-button staff-document-create" data-kind={documentKind} onClick={()=>createDocument(documentKind,area)}>
+        {createDocument&&(area==='*'||canDo(data.viewer,'materials.manage',area))&&<button type="button" className="text-button staff-document-create" data-kind={documentKind} onClick={()=>createDocument(documentKind,area)}>
           <Plus size={16} aria-hidden="true"/><span>{section.create}</span></button>}
       </div>
       {documents.length?<MaterialFiles cards={documents} select={select}/>:<p className="staff-documents-empty">{filtered?'По выбранным условиям ничего не найдено':section.empty}</p>}
@@ -200,7 +198,7 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
   const ms=taskUnix(calendarDay,t.time), google=new URL('https://calendar.google.com/calendar/render');
   const venue=(data.viewer.task_locations||data.viewer.locations)?.find(p=>p.id===t.branch);
   google.search=new URLSearchParams({action:'TEMPLATE',text:t.title,details:t.details,...venue&&{location:[venue.place,venue.address].filter(Boolean).join(', ')},dates:stamp(ms)+'/'+stamp(ms+900000),ctz:'Europe/Moscow',...(t.repeat_mode!=='once'?{recur:'RRULE:'+(t.repeat_mode==='daily'?'FREQ=DAILY':'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR')}:{})}).toString();
-  return <div className="detail-stack"><div className="doc-tags"><span className="task-venue-tag">{branchLabel(t.branch)}</span><Area code={t.area}/>{!!t.sample&&<span className="sample-tag">Пример задания</span>}</div><h3 className="task-detail-title">{t.title}</h3>
+  return <div className="detail-stack"><div className="doc-tags"><span className="task-venue-tag">{branchLabel(t.branch)}</span><Area code={t.area} label="Раздел"/>{!!t.sample&&<span className="sample-tag">Пример задания</span>}</div><h3 className="task-detail-title">{t.title}</h3>
     <div className="facts"><div><Clock3/><span>Время</span><strong>{t.time} МСК · {shiftForTime(t.time)?.label||'Вне смен'}</strong></div><div><CalendarDays/><span>Расписание</span><strong>{repeats[t.repeat_mode]} · {titleDay(calendarDay,{day:'numeric',month:'short'})}</strong></div><div><Users/><span>Для кого</span><strong>{taskTarget(t,data)}</strong></div></div>
     {t.details&&<p className="body-text">{t.details}</p>}{card&&<button className="linked-card" onClick={()=>goto('materials',card.id)}><BookOpen size={20}/><span><small>Материал к задаче</small><strong>{card.title}</strong></span></button>}
     {t.id==='handoff'&&<button className="button secondary" onClick={()=>goto('topics','handover')}><MessageSquare size={16}/>Открыть передачу смены</button>}

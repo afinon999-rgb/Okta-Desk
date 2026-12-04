@@ -1,10 +1,10 @@
 import {useEffect,useState} from 'react';
 import {api} from './api.js';
-import {scheduleRecipeArea} from '../roles.js';
+import {recipeDepartment} from '../roles.js';
 
 export function useRecipeSearch(viewer,query,area='*',enabled=true){
   const [result,setResult]=useState(null);
-  const permitted=scheduleRecipeArea(viewer);
+  const permitted=recipeDepartment(viewer);
   const path=enabled&&permitted!=='none'&&(query.trim()||area!=='*')?'recipes/drive?'+new URLSearchParams({search:query.trim().slice(0,150),area}):'';
   const key=[viewer.id,viewer.active_format,permitted,path].join('/');
   useEffect(()=>{

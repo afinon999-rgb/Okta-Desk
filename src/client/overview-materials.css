@@ -20,3 +20,7 @@
   .home-material-card {border:0;border-top:1px solid var(--line-light);border-radius:0;background:transparent;min-height:58px;padding:.5rem 0}
   .home-library-tools {border-top:1px solid var(--line-light);margin:.1rem .9rem .25rem}
 }
+
+.learning-tabs{display:flex;gap:.4rem;margin-block:.6rem 1rem}
+.learning-tabs button{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px}
+.staff-documents>.filters{margin-bottom:.75rem}

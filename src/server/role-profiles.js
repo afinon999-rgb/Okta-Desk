@@ -1,5 +1,5 @@
 import {areas} from '../shared.js';
-import {defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation} from '../roles.js';
+import {defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys} from '../roles.js';
 import {check,changes,list,pick,str} from './common.js';
 
 export function unpackRole(row){
@@ -14,7 +14,8 @@ export function unpackRole(row){
     if(defaultModerationPermission(key,row.id,row.lead)&&!stored.includes(key)&&!stored.includes('!'+key))permissions.push(key);
   }
   const participates=defaultParticipation(row.id)?!stored.includes('!'+participationKey):stored.includes(participationKey);
-  return {...profile,lead:Boolean(row.lead),permissions,participates};
+  const material_reads=stored.includes('material-reads.v1')?materialReadKeys.filter(key=>stored.includes('read.'+key)):null;
+  return {...profile,lead:Boolean(row.lead),permissions,participates,...(material_reads&&{material_reads})};
 }
 // Read the actor's current role in the same SQL statement that publishes a message.
 export function participationSql(memberId){
@@ -41,6 +42,8 @@ export async function saveRoleProfile(db,viewer,b){
   check(typeof b.lead==='boolean'&&Number.isSafeInteger(b.version)&&b.version>=0,'Откройте настройки роли заново.');
   check(Array.isArray(b.permissions)&&b.permissions.length<=Object.keys(roleFunctions).length&&b.permissions.every(key=>typeof key==='string'&&Object.hasOwn(roleFunctions,key)),'Неизвестная функция роли.');
   const catalog=await roleCatalog(db),current=catalog[id],permissions=[...new Set(b.permissions)].sort();
+  check(b.material_reads===undefined||Array.isArray(b.material_reads)&&b.material_reads.every(key=>materialReadKeys.includes(key))&&b.material_reads.length<=materialReadKeys.length,'Проверьте направления просмотра материалов.');
+  const reads=b.material_reads===undefined?current?.material_reads:materialReadKeys.filter(key=>b.material_reads.includes(key));
   check(b.participates===undefined||typeof b.participates==='boolean','Проверьте режим участия сотрудника.');
   const participates=b.participates??current?.participates??defaultParticipation(id);
   check(b.lead||!permissions.includes('topics.create'),'Создавать темы могут только руководящие роли.');
@@ -54,10 +57,11 @@ export async function saveRoleProfile(db,viewer,b){
   check(!Object.values(catalog).some(role=>role.id!==id&&comparable(role.title)===comparable(title)),'Такое название роли уже есть.',409);
   const version=current?.version||0;
   if(version!==b.version){
-    if(version===b.version+1&&current.title===title&&current.area===area&&current.lead===b.lead&&current.participates===participates&&JSON.stringify([...current.permissions].sort())===JSON.stringify(permissions))return {id,version};
+    if(version===b.version+1&&current.title===title&&current.area===area&&current.lead===b.lead&&current.participates===participates&&JSON.stringify(current.material_reads)===JSON.stringify(reads)&&JSON.stringify([...current.permissions].sort())===JSON.stringify(permissions))return {id,version};
     check(false,'Настройки изменились. Откройте роль заново.',409);
   }
   const stored=[...permissions];
+  if(reads)stored.push('material-reads.v1',...reads.map(key=>'read.'+key));
   if(participates!==defaultParticipation(id))stored.push((participates?'':'!')+participationKey);
   if(b.lead){
     for(const key of ['schedule.manage','files.download',...moderationPermissions])if(!permissions.includes(key))stored.push('!'+key);

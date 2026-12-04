@@ -187,7 +187,7 @@ def staff_desk(page, label):
     row.get_by_text("Решено", exact=True).wait_for()
     page.evaluate("location.hash = 'tasks'")
     diary = page.get_by_role("navigation", name="Разделы дневника")
-    assert diary.get_by_role("button").all_text_contents() == ["Задачи смены", "Мои записи", "Мои расходы"]
+    assert diary.get_by_role("button").all_text_contents() == ["Мои записи", "Задачи смены", "Мои расходы"]
     for button in diary.get_by_role("button").all():
         icon = button.locator("svg")
         assert icon.is_visible() and icon.bounding_box()["width"] >= 16, (label, button.text_content())

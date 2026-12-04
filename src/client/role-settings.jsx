@@ -5,7 +5,7 @@ import {StaffApplications} from './staff-applications.jsx';
 import React,{useState} from 'react';
 import {BriefcaseBusiness,ChevronRight,Plus,ShieldCheck} from 'lucide-react';
 import {areas} from '../shared.js';
-import {defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultParticipation} from '../roles.js';
+import {defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultParticipation,materialAreas,materialSections} from '../roles.js';
 import {api,Dialog,Field,Filters,FormError,SaveButton,Select,useSubmit} from './ui.jsx';
 import {Team} from './views.jsx';
 import {goto} from './navigation.js';
@@ -19,8 +19,10 @@ const managementGroup=['Модерация команды',moderationPermissions
 function RoleEditor({role,creating,close,saved}){
   const [title,setTitle]=useState(role.title),[area,setArea]=useState(role.area),[lead,setLead]=useState(role.lead);
   const [selected,setSelected]=useState(role.permissions);
+  const [configuredReads,setConfiguredReads]=useState(role.material_reads);
+  const effectiveReads=configuredReads??materialSections.flatMap(kind=>materialAreas({role:role.id,profile:{...role,area,lead}},kind).map(department=>kind+'.'+department));
   const [participates,setParticipates]=useState(role.participates??defaultParticipation(role.id));
-  const {busy,error,submit}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,participates,version:role.version}),saved);
+  const {busy,error,submit}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,participates,material_reads:configuredReads,version:role.version}),saved);
   return <Dialog title={creating?'Новая роль':'Настройки роли'} onClose={()=>{if(!busy)close();}}>
     <form className="form role-editor" onSubmit={submit}>
       <Field label="Название роли"><input required maxLength={64} value={title} readOnly={Object.hasOwn(signupRoles,role.id)} placeholder="Например, старший смены" onChange={e=>setTitle(e.target.value)}/></Field>
@@ -32,6 +34,12 @@ function RoleEditor({role,creating,close,saved}){
       <p className="role-help">{Object.hasOwn(signupRoles,role.id)?'Эту роль сотрудник может выбрать при регистрации.':'Эту роль назначает владелец.'} Направление определяет, какими задачами, техкартами и уроками можно управлять.</p>
       <fieldset className="permission-group"><legend>Базовый доступ</legend>
         <label><input type="checkbox" checked={participates} onChange={e=>setParticipates(e.target.checked)}/><span>Писать в чатах, отмечать задачи, скачивать вложения чатов и накладных и играть в покер</span></label>
+      </fieldset>
+      <fieldset className="permission-group"><legend>Просмотр материалов</legend>
+        {materialSections.map(kind=>['bar','kitchen'].map(department=>{
+          const key=kind+'.'+department;
+          return <label key={key}><input type="checkbox" checked={effectiveReads.includes(key)} onChange={e=>setConfiguredReads(e.target.checked?[...effectiveReads,key]:effectiveReads.filter(value=>value!==key))}/><span>{kind==='recipes'?'Техкарты':'Обучение'} · {areas[department]}</span></label>;
+        }))}
       </fieldset>
       {(lead?[...groups,managementGroup]:groups).map(([label,keys])=><fieldset className="permission-group" key={label}><legend>{label}</legend>
         {keys.filter(key=>lead||!leadershipPermissions.includes(key)).map(key=><label key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>setSelected(previous=>e.target.checked?[...previous,key]:previous.filter(k=>k!==key))}/><span>{roleFunctions[key]}</span></label>)}

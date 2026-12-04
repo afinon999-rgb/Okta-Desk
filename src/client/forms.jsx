@@ -1,3 +1,4 @@
+import {areaAudience} from '../shared.js';
 import {DateInput} from './date-input.jsx';
 import {branchLabel,fileType,photoLimit} from '../collections.js';
 import {canDo,defaultRoles,isLeader} from '../roles.js';
@@ -97,7 +98,7 @@ export function TaskForm({data,task,day,onSaved,initialTime,branch}){
       <strong>{shift.label}</strong><small>{shift.start}–{shift.end}</small></button>)}</div>
     <div className="form-grid"><DateInput label="Дата" value={v.start_date} onChange={start_date=>set(current=>({...current,start_date}))} required min="2000-01-01" max="2099-12-31"/><Field label="Время, МСК"><input type="time" {...f('time')} required/></Field></div>
     {!currentShift&&<small className="muted">Задача появится в группе «Вне смен».</small>}
-    <div className="form-grid"><Field label="Раздел"><Select {...f('area')}>{options(allowed)}</Select></Field><Field label="Кому назначить"><Select value={who} onChange={e=>setWho(e.target.value)}><option value="everyone">Всем в разделе</option><optgroup label="По роли">{roleList.map(([r,n])=><option value={r} key={r}>{n}</option>)}</optgroup>{staff.length>0&&<optgroup label="Сотрудники">{staff.map(x=><option value={'person:'+x.id} key={x.id}>{x.name}</option>)}</optgroup>}</Select></Field></div>
+    <div className="form-grid"><Field label="Раздел"><Select {...f('area')}>{options(allowed)}</Select></Field><Field label="Кому назначить"><Select value={who} onChange={e=>setWho(e.target.value)}><option value="everyone">{areaAudience[v.area]}</option><optgroup label="По роли">{roleList.map(([r,n])=><option value={r} key={r}>{n}</option>)}</optgroup>{staff.length>0&&<optgroup label="Сотрудники">{staff.map(x=><option value={'person:'+x.id} key={x.id}>{x.name}</option>)}</optgroup>}</Select></Field></div>
     <details className="task-options" open={task?.details||task?.material_id||task&&task.repeat_mode!=='once'?true:undefined}><summary>Повторение, материал и подробности</summary><div className="form">
       <Field label="Повторение"><Select {...f('repeat_mode')}>{options(repeats)}</Select></Field>
       <Field label="Инструкция или техкарта"><Select {...f('material_id')}><option value="">Без материала</option>{data.materials.map(x=><option key={x.id} value={x.id}>{x.title}</option>)}</Select></Field>
