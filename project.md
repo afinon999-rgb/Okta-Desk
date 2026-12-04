@@ -365,6 +365,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;56 from afinon999-rgb/docs/confirm-materials-payroll-web-v70</code> [9620fa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/9620fa8ff41038b3c73096c3cf341276950e539c)
+- 04.12.2026 · <code>Подтвердить материалы, чаты, ЗП и выпуск web-v70 на REG.RU</code> [d7c5e7d6](https://github.com/afinon999-rgb/Okta-Desk/commit/d7c5e7d6bf17c55d5a1a97ef3a8c33b3bb7be5c2)
 - 04.12.2026 · <code>Merge pull request &#35;55 from afinon999-rgb/fix/topic-menu-mobile-release</code> [4e954559](https://github.com/afinon999-rgb/Okta-Desk/commit/4e954559729d9fa90950faf92e6a7c97297c3939)
 - 04.12.2026 · <code>Сохранять меню темы открытым при отпускании пальца</code> [d18b50c2](https://github.com/afinon999-rgb/Okta-Desk/commit/d18b50c2555af82836a08aa856edd38d58faaf46)
 - 04.12.2026 · <code>Merge pull request &#35;54 from afinon999-rgb/feature/materials-chat-payroll</code> [aed31336](https://github.com/afinon999-rgb/Okta-Desk/commit/aed31336935a0b01081af2663f3ad6759ec83799)
@@ -383,8 +385,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Merge pull request &#35;46 from afinon999-rgb/feat/writeoff-photos-retention</code> [24b1bfd6](https://github.com/afinon999-rgb/Okta-Desk/commit/24b1bfd6c6aba663a8d4c36b398d1735dac0bbb0)
 - 04.12.2026 · <code>Добавить фото списаний, календарные сроки хранения и учёт объёма</code> [88535322](https://github.com/afinon999-rgb/Okta-Desk/commit/88535322c0e685eedfa6d258ba8bc858338f15bb)
 - 03.12.2026 · <code>Merge pull request &#35;44 from afinon999-rgb/docs/confirm-web-v67</code> [b3aa8685](https://github.com/afinon999-rgb/Okta-Desk/commit/b3aa868582aa5391f5c81cca99fed938c2390e4a)
-- 03.12.2026 · <code>Подтвердить выпуск рабочих прав API и обновлений Android на REG.RU</code> [0e8fb92f](https://github.com/afinon999-rgb/Okta-Desk/commit/0e8fb92f2e5539e0b3f5f009019454cc2d9653f2)
-- 03.12.2026 · <code>Merge pull request &#35;43 from afinon999-rgb/feat/bot-reader-android-update</code> [02c577dd](https://github.com/afinon999-rgb/Okta-Desk/commit/02c577ddb23990362de92b99f4154c64c2100b72)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

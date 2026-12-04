@@ -211,6 +211,7 @@
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Подтвердить материалы, чаты, ЗП и выпуск web-v70 на REG.RU</code> [d7c5e7d6](https://github.com/afinon999-rgb/Okta-Desk/commit/d7c5e7d6bf17c55d5a1a97ef3a8c33b3bb7be5c2)
 - 04.12.2026 · <code>Сохранять меню темы открытым при отпускании пальца</code> [d18b50c2](https://github.com/afinon999-rgb/Okta-Desk/commit/d18b50c2555af82836a08aa856edd38d58faaf46)
 - 04.12.2026 · <code>Добавить рабочие материалы, управление чатами и недельную ЗП</code> [ba2f92e5](https://github.com/afinon999-rgb/Okta-Desk/commit/ba2f92e5d721c81aea156e8f12bb84745f8319e2)
 - 04.12.2026 · <code>Подтвердить рабочий график и выпуск web-v69 на REG.RU</code> [aebd42c1](https://github.com/afinon999-rgb/Okta-Desk/commit/aebd42c129e1f441251831e737e5a54fdaac39c1)
@@ -218,7 +219,6 @@
 - 04.12.2026 · <code>Подтвердить выпуск фото списаний и сроков хранения на REG.RU</code> [270b118e](https://github.com/afinon999-rgb/Okta-Desk/commit/270b118ea11a91700f144a904acd29f1295f80dd)
 - 04.12.2026 · <code>Создавать и открывать виртуальное устройство в одном каталоге SDK</code> [e0972b4a](https://github.com/afinon999-rgb/Okta-Desk/commit/e0972b4a7e35c82cd1e10fc55d81a0a820827656)
 - 04.12.2026 · <code>Указать установленный Android SDK для повторной проверки готового архива</code> [b76e7cf3](https://github.com/afinon999-rgb/Okta-Desk/commit/b76e7cf311591ff2e8ce488a0e19a5fd8127716b)
-- 04.12.2026 · <code>Синхронно переключать фон и значок нижней вкладки</code> [33a70310](https://github.com/afinon999-rgb/Okta-Desk/commit/33a70310dabd8026a2287028618705fa55215650)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
