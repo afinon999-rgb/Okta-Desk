@@ -25,6 +25,24 @@ async function fixture(t){
   return {DB,env,native,req,ok,add,ticket,issue,getCode,recover};
 }
 
+test('web-v70 passwords and previously issued one-use recovery codes remain valid',async t=>{
+  const {DB,add,req,ok,recover}=await fixture(t);
+  const id='legacy-staff',email=id+'@recovery.test';
+  await add(id);
+  // Generated for this synthetic account by the published web-v70 credential handlers.
+  const hash='pbkdf2-sha512-3x100000-v1$FtmPtsOm38lpu9ks7fBMr18270xGF6S3UNE-S4y5C44$HtbCakGxamY98AQpN1ZGERNmsFiv-v92n5-73wNIBQY';
+  const stored='854e3d97cdb9aae540617c67595187a8$2995bf8c219a69e0b0937eec39921057c0f044322bc6aa7e5453a8c572e7a5e2';
+  const code='BB34-F7ED-BB84-2F71-3024-C6BF-757C-D38A';
+  await DB.prepare('UPDATE local_accounts SET password_hash=?, recovery_code_hash=? WHERE member_id=?')
+    .bind(hash,stored,id).run();
+  assert.equal((await req('auth/login',{email,password:nextPassword})).status,401);
+  await ok('auth/login',{email,password});
+  assert.equal((await recover(id,'0'.repeat(32))).status,400);
+  assert.equal((await recover(id,code)).status,200);
+  assert.equal((await recover(id,code)).status,400);
+  await ok('auth/login',{email,password:nextPassword});
+});
+
 test('backup code is only displayed once, reissue supersedes it; recovery revokes every old session/link without logging in or changing approval',async t=>{
   const {DB,add,native,ticket,getCode,recover,ok,req}=await fixture(t);
   await add('owner');await add('barista');

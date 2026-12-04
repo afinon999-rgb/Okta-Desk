@@ -1,6 +1,7 @@
 import {check,json,sha256} from './common.js';
-import {activeCredentialSession,checkAuthRate,credentialSessionDigest,hashPassword,matchesPassword,normalizeEmail,readAuthBody,revokePriorCredentials} from './local-auth.js';
+import {activeCredentialSession,checkAuthRate,credentialSessionDigest,equalCredentialBytes,hashPassword,matchesPassword,normalizeEmail,readAuthBody,revokePriorCredentials} from './local-auth.js';
 
+const utf8=new TextEncoder();
 const invalid='Адрес или резервный код неверен. Проверьте данные или запросите помощь владельца.';
 const randomHex=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
 const digestCode=(id,version,owner,salt,code)=>sha256(JSON.stringify(['okta-desk:password-recovery:v1',id,version,owner,salt,code]));
@@ -8,12 +9,6 @@ function formattedCode(value){
   if(typeof value!=='string'||value.length>96)return '';
   const code=value.replace(/[\s-]/g,'');
   return /^[A-Fa-f0-9]{32}$/.test(code)?code.toUpperCase():'';
-}
-function sameDigest(left,right){
-  if(right.length!==left.length)return false;
-  let difference=0;
-  for(let i=0;i<left.length;i++)difference|=left.charCodeAt(i)^right.charCodeAt(i);
-  return difference===0;
 }
 export async function issuePersonalRecoveryCode(req,env,viewer){
   const b=await readAuthBody(req,2048),db=env.DB,id=viewer.id;
@@ -54,7 +49,7 @@ export async function recoverWithCode(req,env){
   const [salt,expected]=/^[a-f0-9]{32}\$[a-f0-9]{64}$/.test(a?.recovery_code_hash||'')
     ?a.recovery_code_hash.split('$'):['0'.repeat(32),'0'.repeat(64)];
   const actual=await digestCode(a?.member_id||'',a?.version||0,owner,salt,code);
-  check(sameDigest(actual,expected)&&a&&email&&code,invalid);
+  check(equalCredentialBytes(utf8.encode(actual),utf8.encode(expected))&&a&&email&&code,invalid);
   const newHash=await hashPassword(b.new_password),id=a.member_id,version=a.version+1;
   // Consume exactly the issued code before revoking prior devices and mail links.
   // Reissue, account deletion or a concurrent reset makes this write a no-op.

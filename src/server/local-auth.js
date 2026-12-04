@@ -42,14 +42,20 @@ export async function hashPassword(password){
   const salt=crypto.getRandomValues(new Uint8Array(32));
   return kdfTag+'$'+encode(salt)+'$'+encode(await derive(password,salt));
 }
+export function equalCredentialBytes(left,right){
+  if(left.byteLength!==right.byteLength)return false;
+  if(typeof crypto.subtle.timingSafeEqual==='function')return crypto.subtle.timingSafeEqual(left,right);
+  // The REG.RU adapter and local tests run on Node 24. Workers supplies the Web Crypto extension above.
+  return globalThis.process.getBuiltinModule('node:crypto').timingSafeEqual(left,right);
+}
 export async function matchesPassword(password,stored){
   const valid=validPassword(password);
   const [tag,salt,digest]=String(stored).split('$');
   const supported=tag===kdfTag&&tokenShape(salt)&&tokenShape(digest);
   const actual=await derive(valid?password:'invalid credential attempt',decode(supported?salt:emptyHash));
   const expected=decode(supported?digest:emptyHash);
-  let diff=0;for(let i=0;i<32;i++)diff|=actual[i]^expected[i];
-  return valid&&supported&&diff===0;
+  const matches=equalCredentialBytes(actual,expected);
+  return valid&&supported&&matches;
 }
 
 export async function hasLocalLogin(db,memberId){
