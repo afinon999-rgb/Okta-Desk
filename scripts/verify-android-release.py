@@ -42,7 +42,14 @@ def command(args, timeout=180):
     result = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=timeout,
                             env=dict(os.environ, LC_ALL="C"))
     if result.returncode or result.stderr.strip():
-        raise ValueError(f"{Path(args[0]).name} failed: {(result.stderr or result.stdout)[-2000:]}")
+        tool = Path(args[0]).name
+        detail = (result.stderr or result.stdout)[-2000:]
+        if tool == "clamscan":
+            # The summary and hundreds of OK lines can push actual findings out of the tail.
+            findings = [line for line in result.stdout.splitlines() if line.endswith(" FOUND")]
+            if findings:
+                detail = "\n".join(findings) + "\n" + detail
+        raise ValueError(f"{tool} failed: {detail}")
     return result.stdout
 
 
