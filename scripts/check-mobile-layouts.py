@@ -237,18 +237,14 @@ def fest_desk(page):
     page.locator(".page-overview").wait_for()
 
 
-def apple_chat_tap(page, origin):
-    page.goto(origin + "/#topics")
-    row = page.locator(".room-results .chat-list-row:visible").first
-    row.scroll_into_view_if_needed()
-    initial = page.evaluate("location.hash")
-    row.evaluate("""row => {
+def apple_tap_without_click(control):
+    control.evaluate("""control => {
         function touch(type, fingers, changed) {
             const event = new Event(type, {bubbles:true, cancelable:true});
             Object.assign(event, {touches:fingers, changedTouches:changed});
-            row.dispatchEvent(event);
+            control.dispatchEvent(event);
         }
-        const bounds = row.getBoundingClientRect();
+        const bounds = control.getBoundingClientRect();
         const point = {identifier:1, clientX:bounds.left+bounds.width/2, clientY:bounds.top+bounds.height/2};
         const dragged = {...point, clientY:point.clientY+25};
         const other = {...point, identifier:2};
@@ -261,11 +257,32 @@ def apple_chat_tap(page, origin):
         touch('touchstart',[point],[point]);
         touch('touchcancel',[],[point]);
         touch('touchend',[],[point]);
-        if (location.hash !== before) throw Error('A scroll, pinch or cancelled tap opened a chat');
+        if (location.hash !== before) throw Error('A scroll, pinch or cancelled tap changed the active route');
         // Reproduce mobile Safari delivering a complete touch with no subsequent click.
         touch('touchstart',[point],[point]);
         touch('touchend',[],[point]);
     }""")
+
+
+
+def apple_diary_tap(page, origin):
+    page.goto(origin + "/#tasks")
+    tabs = page.get_by_role("navigation", name="Разделы дневника")
+    expenses = tabs.get_by_role("button", name="Мои расходы", exact=True)
+    expenses.scroll_into_view_if_needed()
+    apple_tap_without_click(expenses)
+    page.get_by_role("button", name="Добавить расход", exact=True).wait_for()
+    page.go_back()
+    page.wait_for_function("location.hash === '#tasks'")
+    print("WebKit: stationary touch without click opened expenses once")
+
+
+def apple_chat_tap(page, origin):
+    page.goto(origin + "/#topics")
+    row = page.locator(".room-results .chat-list-row:visible").first
+    row.scroll_into_view_if_needed()
+    initial = page.evaluate("location.hash")
+    apple_tap_without_click(row)
     page.wait_for_function("location.hash.startsWith('#topics/')")
     page.go_back()
     page.wait_for_function("initial => location.hash === initial", arg=initial)
@@ -455,6 +472,8 @@ def main():
                             staff_desk(page, f'{engine}-{width}')
                         if width in (344, 375):
                             fest_desk(page)
+                        if engine == "webkit" and width in (375, 820):
+                            apple_diary_tap(page, origin)
                         if engine == "webkit" and width == 375:
                             apple_chat_tap(page, origin)
                         assert not errors, errors

@@ -33,6 +33,27 @@ if (fixture === 'diary') {
 
 // Observe trusted input in a newly opened tab without touching it from the test.
 if (fixture === 'normal-chat' || fixture === 'diary') {
+  // Mark the real control on the test screen. Safari can briefly report accessibility
+  // rectangles at half the painted scale after switching back from the launcher.
+  const style = document.createElement('style');
+  style.textContent = `
+    [data-qa-tap-target] {position:relative}
+    [data-qa-tap-target]::after {
+      content:'';pointer-events:none;position:absolute;z-index:5;left:50%;top:50%;
+      width:12px;height:12px;margin:0;transform:translate(-50%,-50%);background:rgb(251,8,207);
+      border:0;border-radius:0;opacity:1;
+    }
+    [data-qa-tap-target="row"]::after {left:33%}
+  `;
+  document.head.append(style);
+  function markTarget() {
+    const target = fixture === 'normal-chat'
+      ? [...document.querySelectorAll('button.chat-list-row')].find(row => row.textContent.includes('Мария Тестовая'))
+      : [...document.querySelectorAll('nav[aria-label="Разделы дневника"] button')].find(tab => tab.textContent === 'Мои расходы');
+    if (target) target.dataset.qaTapTarget = fixture === 'diary' ? 'tab' : 'row';
+  }
+  new MutationObserver(markTarget).observe(document.getElementById('root'), {childList:true,subtree:true});
+  markTarget();
   const input = document.createElement('p');
   input.style.cssText = 'position:fixed;bottom:0;left:0;max-width:100%;overflow:hidden;white-space:nowrap;pointer-events:none;margin:0';
   if (fixture === 'diary') input.style.bottom = '1.5rem';

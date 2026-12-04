@@ -1,3 +1,5 @@
+import {appleTouchBrowser} from './apple-chat-back.js';
+
 // Use the same buttons as a tap so routing, roles and nested tabs stay in sync.
 const scopeSelector='[data-swipe-scope],main,dialog,[role="dialog"]';
 const tabSelector='[data-swipe-tabs]';
@@ -33,19 +35,24 @@ export function watchSectionSwipes(){
   function start(event){
     reset();
     const touch=event.touches[0];
-    if(event.touches.length!==1||touch.clientX<28||touch.clientX>innerWidth-28||window.visualViewport?.scale>1.02)return;
+    if(event.touches.length!==1||window.visualViewport?.scale>1.02)return;
     const group=event.target.closest&&tabGroup(event.target);
     if(!group)return;
     const tabs=controls(group),current=tabs.find(selected);
     if(tabs.length<2||!current)return;
-    gesture={group,current,x:touch.clientX,y:touch.clientY,id:touch.identifier,scrollY:window.scrollY};
+    const button=appleTouchBrowser()&&event.target.closest('button:enabled');
+    const tapped=button&&button.parentElement===group?button:null;
+    const edge=touch.clientX<28||touch.clientX>innerWidth-28;
+    if(edge&&!tapped)return;
+    gesture={group,current,tapped,edge,started:event.timeStamp,x:touch.clientX,y:touch.clientY,id:touch.identifier,scrollY:window.scrollY};
     document.addEventListener('touchmove',move,active);
   }
   function move(event){
     const touch=event.touches[0];
     if(!gesture||event.touches.length!==1||touch.identifier!==gesture.id)return reset();
     const dx=touch.clientX-gesture.x,dy=Math.abs(touch.clientY-gesture.y);
-    if(dy>10&&dy*1.35>=Math.abs(dx))return reset();
+    if(Math.hypot(dx,dy)>8)gesture.tapped=null;
+    if((gesture.edge&&!gesture.tapped)||(dy>10&&dy*1.35>=Math.abs(dx)))return reset();
     if(Math.abs(dx)<12||Math.abs(dx)<dy*1.75)return;
     if(!next(dx))return reset();
     if(event.cancelable)event.preventDefault();
@@ -58,7 +65,13 @@ export function watchSectionSwipes(){
     // Safari can deliver a full horizontal drag with only its start and end
     // available to the page, or with a non-cancelable move.
     const group=gesture.group;
-    const button=Math.abs(dx)>=48&&Math.abs(dx)>dy*1.75&&next(dx);
+    // Safari sometimes ends a stationary touch without generating a click.
+    // Use the ordinary button action once. Scrolls, long presses and pinches stay native.
+    const tapped=gesture.tapped;
+    const tap=tapped&&!tapped.disabled&&!event.defaultPrevented&&event.cancelable&&
+      Math.hypot(dx,dy)<=8&&event.timeStamp-gesture.started<550&&
+      tapped.contains(document.elementFromPoint(touch.clientX,touch.clientY));
+    const button=tap?tapped:!gesture.edge&&Math.abs(dx)>=48&&Math.abs(dx)>dy*1.75&&next(dx);
     reset();
     if(!button)return;
     if(event.cancelable)event.preventDefault();
