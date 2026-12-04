@@ -361,6 +361,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 04.12.2026 · <code>Merge pull request &#35;55 from afinon999-rgb/fix/topic-menu-mobile-release</code> [4e954559](https://github.com/afinon999-rgb/Okta-Desk/commit/4e954559729d9fa90950faf92e6a7c97297c3939)
+- 04.12.2026 · <code>Сохранять меню темы открытым при отпускании пальца</code> [d18b50c2](https://github.com/afinon999-rgb/Okta-Desk/commit/d18b50c2555af82836a08aa856edd38d58faaf46)
 - 04.12.2026 · <code>Merge pull request &#35;54 from afinon999-rgb/feature/materials-chat-payroll</code> [aed31336](https://github.com/afinon999-rgb/Okta-Desk/commit/aed31336935a0b01081af2663f3ad6759ec83799)
 - 04.12.2026 · <code>Добавить рабочие материалы, управление чатами и недельную ЗП</code> [ba2f92e5](https://github.com/afinon999-rgb/Okta-Desk/commit/ba2f92e5d721c81aea156e8f12bb84745f8319e2)
 - 04.12.2026 · <code>Merge pull request &#35;52 from afinon999-rgb/docs/confirm-roster-web-v69</code> [6d614eb5](https://github.com/afinon999-rgb/Okta-Desk/commit/6d614eb57b3b007da093438894bdf9cfb019d662)
@@ -379,8 +381,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 03.12.2026 · <code>Merge pull request &#35;44 from afinon999-rgb/docs/confirm-web-v67</code> [b3aa8685](https://github.com/afinon999-rgb/Okta-Desk/commit/b3aa868582aa5391f5c81cca99fed938c2390e4a)
 - 03.12.2026 · <code>Подтвердить выпуск рабочих прав API и обновлений Android на REG.RU</code> [0e8fb92f](https://github.com/afinon999-rgb/Okta-Desk/commit/0e8fb92f2e5539e0b3f5f009019454cc2d9653f2)
 - 03.12.2026 · <code>Merge pull request &#35;43 from afinon999-rgb/feat/bot-reader-android-update</code> [02c577dd](https://github.com/afinon999-rgb/Okta-Desk/commit/02c577ddb23990362de92b99f4154c64c2100b72)
-- 03.12.2026 · <code>Добавить явные права рабочих API-ботов и проверку версии Android</code> [5d91abf9](https://github.com/afinon999-rgb/Okta-Desk/commit/5d91abf9ad2c14ffdd0b891d976633d20e2ce2c1)
-- 03.12.2026 · <code>Merge pull request &#35;41 from afinon999-rgb/docs/confirm-web-v66</code> [21d4a949](https://github.com/afinon999-rgb/Okta-Desk/commit/21d4a949757d2c97232d16f261a5f5c0cee5daa7)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
