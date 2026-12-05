@@ -295,6 +295,7 @@
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Разрешить управляющим и шефам вводить начальный остаток посуды</code> [8289bc0a](https://github.com/afinon999-rgb/Okta-Desk/commit/8289bc0abb02a73c4503a224e706146a09f7ce11)
 - 05.12.2026 · <code>Зафиксировать выпуск web-v76 и итог проверки обращений</code> [a06dd6e0](https://github.com/afinon999-rgb/Okta-Desk/commit/a06dd6e0fd56e461097b46cb166956770b25dca0)
 - 05.12.2026 · <code>Разрешить пересылку сообщений и файлов между группами Окта-Брю</code> [5472bbdf](https://github.com/afinon999-rgb/Okta-Desk/commit/5472bbdf826087740e7851b4ecdd56db344ca485)
 - 05.12.2026 · <code>Подтвердить web-v75 на REG.RU и передачу исправлений авторам</code> [19f81187](https://github.com/afinon999-rgb/Okta-Desk/commit/19f811877df71d6ad88617931188d047e5deb8d4)
@@ -302,7 +303,6 @@
 - 05.12.2026 · <code>Исправить вложения обращений, меню тем и перетаскивание имён в графике</code> [5593827e](https://github.com/afinon999-rgb/Okta-Desk/commit/5593827e70a42e31f9f3182d48c7f25dfba5ad96)
 - 05.12.2026 · <code>Подтвердить выпуск web-v74 и проверку API-токенов на REG.RU</code> [e2bec313](https://github.com/afinon999-rgb/Okta-Desk/commit/e2bec3130113a03a5959afb7690818b8d6a3b796)
 - 05.12.2026 · <code>Разрешить владельцу повторно открывать API-токены ботов и управлять сроком</code> [0d78b265](https://github.com/afinon999-rgb/Okta-Desk/commit/0d78b265580289f5aa73c947995cb8aaa75ba487)
-- 05.12.2026 · <code>Проверять только активный формат Окта-Брю по умолчанию</code> [c0e8fac6](https://github.com/afinon999-rgb/Okta-Desk/commit/c0e8fac638b1ce1ee27124398e3c07131cb2ecd8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
