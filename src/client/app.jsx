@@ -394,8 +394,14 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
  const deskPage=route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
- const bellButton=<IconButton className="bell-button" icon={securityCount?BellRing:Bell} label={'Уведомления'+(activity.feed.total?' · новых сообщений '+activity.feed.total:'')+(securityCount?' · предупреждений безопасности '+securityCount:'')+(reportCount?' · новых обращений '+reportCount:'')+(noteCount?' · личных напоминаний '+noteCount:'')+(replyCount?' · ответов владельца '+replyCount:'')+(storageWarning?' · заканчивается место для файлов':'')}
-   onClick={()=>{activity.hide();show('bell');}}>
+ const notificationSummary=[
+   activity.feed.total&&'новых сообщений '+activity.feed.total,securityCount&&'предупреждений безопасности '+securityCount,
+   reportCount&&'новых обращений '+reportCount,noteCount&&'личных напоминаний '+noteCount,
+   replyCount&&'ответов владельца '+replyCount,storageWarning&&'заканчивается место для файлов'
+ ].filter(Boolean).join(' · ');
+ const openNotifications=()=>{activity.hide();show('bell');};
+ const bellButton=<IconButton className="bell-button" icon={securityCount?BellRing:Bell} label={notificationSummary?'Уведомления · '+notificationSummary:'Уведомления'}
+   onClick={openNotifications}>
    {notificationCount>0&&<span className="activity-count" aria-hidden="true">{notificationCount>99?'99+':notificationCount}</span>}</IconButton>;
  const securityInbox=viewer.is_owner&&<PageContent><SecurityAlerts key={viewer.id+'/'+viewer.active_format} unread={securityCount} refresh={activity.refresh}/></PageContent>;
  const nativeUpdate=<AndroidPackageUpdate android={androidPackage}/>;
@@ -416,7 +422,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    <header className="board-header"><div className="board-header-inner"><div className="board-identity"><Brand/><FormatLabel viewer={viewer} open={()=>show('format')}/></div>
      <nav className="desktop-nav" aria-label="Основное меню">{primaryPages.map(key=>navButton([key,pages[key]]))}</nav>
      <div className="board-actions"><IconButton icon={Search} label="Поиск по кофейне" onClick={()=>show('search')}/>
-       {bellButton}
+       {hasExpenses&&<IconButton icon={Wallet} label="Открыть мои расходы" aria-current={route.name==='expenses'?'page':undefined} onClick={()=>selectPage('expenses')}/>}
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar name={viewer.name}/></button>}
      </div></div></header>
@@ -447,7 +453,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            {canEnrollEmail&&<MenuChoice icon={MailPlus} title="Вход по электронной почте" sub="Подключить пароль к своему аккаунту" onClick={()=>show('emailLogin')}/>}
            <MenuChoice icon={Users} title="Сотрудники и роли" sub="Команда и права сотрудников" onClick={()=>goto('team')}/>
            {Boolean(viewer.dual_access||viewer.is_owner)&&<MenuChoice icon={Layers} title="Рабочий формат" sub={formats[viewer.active_format]} onClick={()=>show('format')}/>}
-           <MenuChoice icon={BellRing} title="Уведомления и напоминания" sub="Сообщения, @упоминания и задачи" onClick={()=>show('alarm')}/>
+           <MenuChoice icon={securityCount?BellRing:Bell} title="Уведомления" sub={notificationSummary||'Новых уведомлений нет'} onClick={openNotifications}/>
+           <MenuChoice icon={Clock3} title="Звук и напоминания" sub="Сообщения, @упоминания и задачи" onClick={()=>show('alarm')}/>
            <InstallOptions android={androidPackage}/>
            <AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh} showEnrollment={false}/>
            {storageChoice}
