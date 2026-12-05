@@ -526,6 +526,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;90 from afinon999-rgb/feat/brew-manual-payroll</code> [52485799](https://github.com/afinon999-rgb/Okta-Desk/commit/524857995bda39a12392d323e0637eb5c2cef8a3)
+- 05.12.2026 · <code>Добавить в ЗП смены и премии вне графика и вернуть кошелёк в верхнюю панель</code> [c77f8ace](https://github.com/afinon999-rgb/Okta-Desk/commit/c77f8ace45793355d63df1a2d4047dd529b0a315)
 - 05.12.2026 · <code>Merge pull request &#35;89 from afinon999-rgb/feat/brew-compatible-release</code> [02fee944](https://github.com/afinon999-rgb/Okta-Desk/commit/02fee944b8bde162467a9b52620df8029e66c9ff)
 - 05.12.2026 · <code>Проверить отзыв членства через штатный запрос аккаунта</code> [a93a7dbc](https://github.com/afinon999-rgb/Okta-Desk/commit/a93a7dbcdf1e062432ba38030a17b00ef82a8ca6)
 - 05.12.2026 · <code>Разместить группы и второй график на действующей схеме Окта-Брю</code> [8047cc10](https://github.com/afinon999-rgb/Okta-Desk/commit/8047cc106f4bf29092b6234852354292d2fe38ca)
@@ -544,8 +546,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Зафиксировать выпуск web-v76 и итог проверки обращений</code> [a06dd6e0](https://github.com/afinon999-rgb/Okta-Desk/commit/a06dd6e0fd56e461097b46cb166956770b25dca0)
 - 05.12.2026 · <code>Merge pull request &#35;80 from afinon999-rgb/feat/brew-group-message-forward</code> [7968f260](https://github.com/afinon999-rgb/Okta-Desk/commit/7968f2600b5852fcd0176350a17cd68002088050)
 - 05.12.2026 · <code>Разрешить пересылку сообщений и файлов между группами Окта-Брю</code> [5472bbdf](https://github.com/afinon999-rgb/Okta-Desk/commit/5472bbdf826087740e7851b4ecdd56db344ca485)
-- 05.12.2026 · <code>Merge pull request &#35;78 from afinon999-rgb/docs/web75-brew-live</code> [30f562bd](https://github.com/afinon999-rgb/Okta-Desk/commit/30f562bd3a60b925af59346ff1ca9c193c4ec054)
-- 05.12.2026 · <code>Подтвердить web-v75 на REG.RU и передачу исправлений авторам</code> [19f81187](https://github.com/afinon999-rgb/Okta-Desk/commit/19f811877df71d6ad88617931188d047e5deb8d4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
