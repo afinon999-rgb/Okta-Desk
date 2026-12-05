@@ -447,6 +447,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;74 from afinon999-rgb/feat/manage-bot-api-tokens</code> [184c93ea](https://github.com/afinon999-rgb/Okta-Desk/commit/184c93ea88f186e6d61a4b544311c2c0676dd2eb)
+- 05.12.2026 · <code>Разрешить владельцу повторно открывать API-токены ботов и управлять сроком</code> [0d78b265](https://github.com/afinon999-rgb/Okta-Desk/commit/0d78b265580289f5aa73c947995cb8aaa75ba487)
 - 05.12.2026 · <code>Merge pull request &#35;73 from afinon999-rgb/fix/support-check-active-format</code> [776b010d](https://github.com/afinon999-rgb/Okta-Desk/commit/776b010de3da4c6973b8b11566bc1f5e674536a9)
 - 05.12.2026 · <code>Проверять только активный формат Окта-Брю по умолчанию</code> [c0e8fac6](https://github.com/afinon999-rgb/Okta-Desk/commit/c0e8fac638b1ce1ee27124398e3c07131cb2ecd8)
 - 05.12.2026 · <code>Merge pull request &#35;72 from afinon999-rgb/ops/support-access-check</code> [67dd4ed2](https://github.com/afinon999-rgb/Okta-Desk/commit/67dd4ed297c672504c21d62f0b93d33125f2ffe0)
@@ -465,8 +467,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Проверять видимую строку чата при системном касании Safari</code> [a078274b](https://github.com/afinon999-rgb/Okta-Desk/commit/a078274b2ee7b812a20bf5cc6514b3703aa42146)
 - 04.12.2026 · <code>Merge pull request &#35;64 from afinon999-rgb/fix/native-ipad-tab-taps</code> [86507c40](https://github.com/afinon999-rgb/Okta-Desk/commit/86507c40041d6a41bb5d505912399ab7cc6e290a)
 - 04.12.2026 · <code>Открывать вкладки при касании без click в Safari</code> [d956470f](https://github.com/afinon999-rgb/Okta-Desk/commit/d956470faf55da1f5d31722b0bbd41d18149d7ec)
-- 04.12.2026 · <code>Merge pull request &#35;63 from afinon999-rgb/fix/native-credential-comparison</code> [8b788b54](https://github.com/afinon999-rgb/Okta-Desk/commit/8b788b54ddf51af0d8233da6283ef3a607f0381c)
-- 04.12.2026 · <code>Use native timing-safe comparison for credentials and test existing recovery codes</code> [83443462](https://github.com/afinon999-rgb/Okta-Desk/commit/8344346239b28ffdee316950d161eb697fa75082)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
