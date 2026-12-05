@@ -531,6 +531,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;91 from afinon999-rgb/test/brew-safari-input</code> [7569b6ad](https://github.com/afinon999-rgb/Okta-Desk/commit/7569b6ad45c5de685e48e766622257a0d047008e)
+- 05.12.2026 · <code>Дождаться ввода в почту до перехода к примечанию на iPad</code> [b7c9a220](https://github.com/afinon999-rgb/Okta-Desk/commit/b7c9a220bdd3d64c328fa9c2ef040ad2616e89a7)
 - 05.12.2026 · <code>Merge pull request &#35;90 from afinon999-rgb/feat/brew-manual-payroll</code> [52485799](https://github.com/afinon999-rgb/Okta-Desk/commit/524857995bda39a12392d323e0637eb5c2cef8a3)
 - 05.12.2026 · <code>Добавить в ЗП смены и премии вне графика и вернуть кошелёк в верхнюю панель</code> [c77f8ace](https://github.com/afinon999-rgb/Okta-Desk/commit/c77f8ace45793355d63df1a2d4047dd529b0a315)
 - 05.12.2026 · <code>Merge pull request &#35;89 from afinon999-rgb/feat/brew-compatible-release</code> [02fee944](https://github.com/afinon999-rgb/Okta-Desk/commit/02fee944b8bde162467a9b52620df8029e66c9ff)
@@ -549,8 +551,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Разрешить управляющим и шефам вводить начальный остаток посуды</code> [8289bc0a](https://github.com/afinon999-rgb/Okta-Desk/commit/8289bc0abb02a73c4503a224e706146a09f7ce11)
 - 05.12.2026 · <code>Merge pull request &#35;81 from afinon999-rgb/docs/web76-brew-production</code> [b2946af8](https://github.com/afinon999-rgb/Okta-Desk/commit/b2946af855909a8728a0f6b5a65f749bc1b37632)
 - 05.12.2026 · <code>Зафиксировать выпуск web-v76 и итог проверки обращений</code> [a06dd6e0](https://github.com/afinon999-rgb/Okta-Desk/commit/a06dd6e0fd56e461097b46cb166956770b25dca0)
-- 05.12.2026 · <code>Merge pull request &#35;80 from afinon999-rgb/feat/brew-group-message-forward</code> [7968f260](https://github.com/afinon999-rgb/Okta-Desk/commit/7968f2600b5852fcd0176350a17cd68002088050)
-- 05.12.2026 · <code>Разрешить пересылку сообщений и файлов между группами Окта-Брю</code> [5472bbdf](https://github.com/afinon999-rgb/Okta-Desk/commit/5472bbdf826087740e7851b4ecdd56db344ca485)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
