@@ -41,7 +41,7 @@ class SupportAccessCheck(unittest.TestCase):
         secrets = {'OKTA_SUPPORT_BREW_TOKEN': 'sample-brew-key', 'OKTA_SUPPORT_FEST_TOKEN': 'sample-fest-key'}
         output = io.StringIO()
         with patch.dict(os.environ, secrets, clear=True), patch.object(check, 'request_api', fake_api), contextlib.redirect_stdout(output):
-            self.assertEqual(check.main(), 1)
+            self.assertEqual(check.main(include_fest=True), 1)
         self.assertIn('Окта-Брю — «Новое» 2, «В работе» 0. Права на ответы выданы.', output.getvalue())
         self.assertIn('Окта-Фест — «Новое» 0, «В работе» 0. Права на ответы отсутствуют.', output.getvalue())
         self.assertIn(('brew', 'new', 30), reads)
@@ -52,6 +52,27 @@ class SupportAccessCheck(unittest.TestCase):
         def request(payload=None):
             return catalog() if payload is None else {'items': [], 'before': None}
         self.assertEqual(check.inspect_access(request, 'fest'), (0, 0, True))
+
+    def test_default_checks_only_brew_even_with_an_unused_fest_binding(self):
+        for fest_value in (None, 'unused-fest', 'sample-brew'):
+            secrets = {'OKTA_SUPPORT_BREW_TOKEN': 'sample-brew'}
+            if fest_value:
+                secrets['OKTA_SUPPORT_FEST_TOKEN'] = fest_value
+            with self.subTest(fest_value=fest_value), patch.dict(os.environ, secrets, clear=True):
+                with patch.object(check, 'request_api') as api, contextlib.redirect_stdout(io.StringIO()) as output:
+                    empty = {'items': [], 'before': None}
+                    api.side_effect = [catalog(), empty, empty]
+                    self.assertEqual(check.main(), 0)
+                    self.assertEqual([call.args[1] for call in api.call_args_list], ['sample-brew'] * 3)
+                    self.assertNotIn('Фест', output.getvalue())
+
+    def test_missing_brew_binding_mentions_only_brew_by_default(self):
+        with patch.dict(os.environ, {'OKTA_SUPPORT_FEST_TOKEN': 'unused-fest'}, clear=True):
+            with patch.object(check, 'request_api') as api, contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(check.main(), 1)
+                self.assertIn('OKTA_SUPPORT_BREW_TOKEN', output.getvalue())
+                self.assertNotIn('Фест', output.getvalue())
+                api.assert_not_called()
 
     def test_rejects_mixed_formats_and_repeated_pages(self):
         row = {'id': 'example', 'workspace': 'fest', 'status': 'new'}
@@ -66,7 +87,7 @@ class SupportAccessCheck(unittest.TestCase):
         for values in [{}, {'OKTA_SUPPORT_BREW_TOKEN': 'same', 'OKTA_SUPPORT_FEST_TOKEN': 'same'}]:
             with self.subTest(values=bool(values)), patch.dict(os.environ, values, clear=True):
                 with patch.object(check, 'request_api') as api, contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(check.main(), 1)
+                    self.assertEqual(check.main(include_fest=True), 1)
                     api.assert_not_called()
 
     def test_server_errors_only_report_status(self):

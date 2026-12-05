@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Проверить доступ к обращениям, вывести численность очередей по форматам."""
+"""Проверить доступ к обращениям Окта-Брю и посчитать открытые обращения."""
 
+import argparse
 import json
 import os
 import sys
@@ -10,10 +11,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
 ENDPOINT = 'https://desk.oktabrew.ru/api/assistant/run'
-FORMATS = (
-    ('brew', 'Окта-Брю', 'OKTA_SUPPORT_BREW_TOKEN'),
-    ('fest', 'Окта-Фест', 'OKTA_SUPPORT_FEST_TOKEN'),
-)
+BREW = ('brew', 'Окта-Брю', 'OKTA_SUPPORT_BREW_TOKEN')
+FEST = ('fest', 'Окта-Фест', 'OKTA_SUPPORT_FEST_TOKEN')
 READ_TOOLS = {'support_reports', 'support_messages', 'support_screenshot'}
 WRITE_TOOLS = {'support_post_message', 'support_update'}
 
@@ -75,17 +74,18 @@ def inspect_access(request, workspace):
     return new, in_progress, WRITE_TOOLS.issubset(names)
 
 
-def main():
-    provided = [os.environ[variable] for _, _, variable in FORMATS if os.environ.get(variable)]
+def main(*, include_fest=False):
+    formats = (BREW, FEST) if include_fest else (BREW,)
+    provided = [os.environ[variable] for _, _, variable in formats if os.environ.get(variable)]
     if len(set(provided)) != len(provided):
         print('Для двух форматов подключён один токен. Укажите отдельный токен каждого формата.')
         return 1
     opener = build_opener(NoRedirect())
     ok = True
-    for workspace, label, variable in FORMATS:
+    for workspace, label, variable in formats:
         token = os.environ.get(variable)
         if not token:
-            print(f'{label} — подключите секрет {variable}.')
+            print(f'{label} — в текущей среде не задана переменная {variable}.')
             ok = False
             continue
         try:
@@ -108,4 +108,6 @@ def main():
 
 
 if __name__ == '__main__':
-    sys.exit(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--include-fest', action='store_true', help='дополнительно проверить Окта-Фест')
+    sys.exit(main(include_fest=parser.parse_args().include_fest))
