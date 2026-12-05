@@ -20,15 +20,20 @@ def serve(directory, report):
         protocol_version = "HTTP/1.1"
 
         def do_GET(self):
-            query = re.fullmatch(r"/__draft_ready\?after=(\d{10,16})", self.path)
+            query = re.fullmatch(r"/__input_ready\?field=(email|note)&after=(\d{10,16})", self.path)
             if not query:
                 return super().do_GET()
-            after = int(query[1])
+            field, after = query[1], int(query[2])
+
+            def input_arrived():
+                if latest.get("focus") != field or latest["session"] + latest["at"] < after:
+                    return False
+                if field == "email":
+                    return latest["emailComplete"] and latest["trustedEmailInputs"] > 0
+                return latest["complete"] and latest["noteLength"] == 5 and latest["trustedNoteInputs"] > 0
+
             with changed:
-                ready = changed.wait_for(lambda: latest.get("complete") and latest["focus"] == "note"
-                                         and latest["session"] + latest["at"] >= after
-                                         and latest["noteLength"] == 5 and latest["trustedNoteInputs"] > 0,
-                                         timeout=85)
+                ready = changed.wait_for(input_arrived, timeout=85)
             self.send_response(204 if ready else 408)
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", "0")
@@ -77,6 +82,7 @@ def verify(report, native_log):
         if phase != "closed":
             assert row["focus"] == phase, f"Unexpected focus at {phase} screenshot"
             assert row["height"] < original - 90, f"Keyboard did not open for {phase}"
+        assert row["emailComplete"] and row["trustedEmailInputs"] > 0, "The email did not survive the field switch"
         if phase in ("note", "closed"):
             assert row["complete"] and row["noteLength"] == 5 and row["trustedNoteInputs"] > 0, "The typed draft was lost"
         if phase == "note":
