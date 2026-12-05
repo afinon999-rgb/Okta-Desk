@@ -17,7 +17,9 @@ export const topicAccess=`((t.kind='topic' AND t.department_access IS NULL) OR (
   ${leading} OR t.department_access=${memberArea}
   OR (t.department_access='kitchen' AND p.role='utility' AND ${memberArea}='service'))))`;
 export const roomView="CASE WHEN t.kind='department' THEN 'topic' WHEN t.kind='private_group' THEN 'direct' ELSE t.kind END";
-export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM private_group_members g WHERE g.topic_id=t.id AND g.member_id=p.id)) OR (t.kind='lead' AND ${leading}))`;
+// Settings markers use a hex member prefix, so the primary key covers membership checks and account removal.
+export const privateGroupKey=(member,topic)=>"'private-group/'||hex("+member+")||'/'||"+topic;
+export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='lead' AND ${leading}))`;
 export const effectiveRegion="CASE WHEN t.kind NOT IN ('topic','department') THEN 'global' WHEN t.region='both' THEN m.region ELSE t.region END";
 const peerName="(SELECT name FROM members WHERE id=CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END)";
 export const roomName="CASE WHEN t.kind='direct' THEN "+peerName+" ELSE t.title END";
@@ -116,7 +118,7 @@ export function lastBodySql(short){
 }
 export function privateRoomsStatement(db,v,short=false){
   return db.prepare(`SELECT t.id,t.kind,t.region,t.area,t.emoji,t.description,${roomName} AS title,
-    CASE WHEN t.kind='private_group' THEN (SELECT json_group_array(g.member_id) FROM private_group_members g WHERE g.topic_id=t.id) END group_members,
+    CASE WHEN t.kind='private_group' THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id=${privateGroupKey('g.id','t.id')}) END group_members,
     CASE WHEN t.kind='private_group' THEN t.author END group_creator,
     CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END AS peer_id,
     ${lastBodySql(short)} AS last_body,last.created_at AS last_at,last.seq AS last_seq,

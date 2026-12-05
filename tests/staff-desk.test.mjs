@@ -442,7 +442,7 @@ test('bot mentions and replies follow the room grant; personal pin and mute affe
 });
 
 test('private groups isolate the roster and messages and allow the creator to invite another colleague',async t=>{
-  const {ok,request}=await fixture(t);
+  const {ok,request,db}=await fixture(t);
   const payload={id:id(),title:'Новая группа',members:['lead']};
   const group=await ok('peer','direct/group',payload);
   assert.deepEqual(group,await ok('peer','direct/group',payload));
@@ -460,6 +460,12 @@ test('private groups isolate the roster and messages and allow the creator to in
   const readOnly=await ok('other','direct/group',{...payload,id:id()});
   assert.equal((await request('other','message',{token:id(),topic_id:readOnly.id,body:'Текст'})).status,403);
   assert.equal((await request('pending','direct/group',{...payload,id:id()})).status,403);
+  const count=async member=>db.prepare("SELECT COUNT(*) n FROM settings WHERE id>='private-group/'||hex(?)||'/' AND id<'private-group/'||hex(?)||'0'").bind(member,member).first('n');
+  assert.equal(await count('other'),1);
+  const own=await request('other','account/delete',{id:'other',confirm:true});
+  assert.equal(own.status,200,await own.clone().text());
+  assert.equal(await count('other'),0);
+  assert((await count('lead'))>=1);
 });
 test('receipts, breakage and batch initial inventory survive replay without partial writes',async t=>{
   const {ok,request}=await fixture(t),route='work-materials';

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {database} from '../scripts/local-db.mjs';
 import {cafeDay,dayDelta,taskUnix} from '../src/shared.js';
-import {scheduleRefresh,refreshConfiguredSchedule} from '../src/server/schedule-refresh.js';
+import {scheduleRefresh,refreshConfiguredSchedule,domodedovoSource} from '../src/server/schedule-refresh.js';
 import {projectionStatus,projectionWindow,publishProjection} from '../src/server/schedule-projection.js';
 
 const origin='https://desk.test',route='/api/schedule/refresh';
@@ -187,7 +187,14 @@ test('both regional sources commit together and an outage preserves both schedul
   const {makeRosterWorkbook}=await import('./fixtures/roster-xlsx.mjs');
   const sunday='2026-12-06';t.mock.method(Date,'now',()=>Date.parse(sunday+'T09:00:00Z'));
   const regional='https://docs.google.com/spreadsheets/d/SYNTHETIC_DOMODEDOVO_TEST/edit';
-  await db.prepare("INSERT INTO schedule_sources VALUES('yam',?,1)").bind(regional).run();
+  const owner={id:'owner',staff_access:true,active_format:'brew',is_owner:true};
+  await db.batch([db.prepare("INSERT INTO members(id,name,role,joined_at) VALUES('owner','Учебный владелец','manager',1)"),
+    db.prepare("INSERT INTO settings(id) VALUES('owner/owner')")]);
+  assert.deepEqual(await domodedovoSource(db,owner),{url:'',version:0});
+  assert.equal((await domodedovoSource(db,owner,{url:regional,version:0})).version,1);
+  assert.equal((await domodedovoSource(db,owner,{url:regional,version:0})).version,1);
+  await assert.rejects(domodedovoSource(db,owner,{url:regional.replace('TEST','OTHER'),version:0}),{status:409});
+  await assert.rejects(domodedovoSource(db,{...owner,is_owner:false}),{status:403});
   const book=makeRosterWorkbook(sunday);
   let regionOnline=true;
   t.mock.method(globalThis,'fetch',async url=>{

@@ -36,13 +36,6 @@ export const topics = sqliteTable('topics', {
   pinned: integer().notNull().default(0), created_at: integer().notNull(), author: text(),
   official: integer().notNull().default(0)
 },t=>[uniqueIndex('topic_direct_pair').on(t.workspace,t.peer_a,t.peer_b)]);
-export const privateGroupMembers=sqliteTable('private_group_members',{
-  topic_id:text().notNull().references(()=>topics.id,{onDelete:'cascade'}),
-  member_id:text().notNull().references(()=>members.id,{onDelete:'cascade'})
-},t=>[primaryKey({columns:[t.topic_id,t.member_id]}),index('private_groups_by_member').on(t.member_id,t.topic_id)]);
-export const scheduleSources=sqliteTable('schedule_sources',{
-  branch:text().primaryKey(),url:text().notNull(),version:integer().notNull()
-});
 export const messages = sqliteTable('messages', {
   region:text().notNull().default('both'),
   seq: integer().primaryKey({autoIncrement:true}), token: text().notNull().unique(),
