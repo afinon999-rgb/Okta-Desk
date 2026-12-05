@@ -462,7 +462,7 @@ test('private groups isolate the roster and messages and allow the creator to in
   assert.equal((await request('pending','direct/group',{...payload,id:id()})).status,403);
   const count=async member=>db.prepare("SELECT COUNT(*) n FROM settings WHERE id>='private-group/'||hex(?)||'/' AND id<'private-group/'||hex(?)||'0'").bind(member,member).first('n');
   assert.equal(await count('other'),1);
-  const own=await request('other','account/delete',{id:'other',confirm:true});
+  const own=await request('other','account/delete',{id:'other',confirm:true},{Origin:'https://desk.test'});
   assert.equal(own.status,200,await own.clone().text());
   assert.equal(await count('other'),0);
   assert((await count('lead'))>=1);
