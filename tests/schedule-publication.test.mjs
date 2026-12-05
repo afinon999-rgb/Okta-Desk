@@ -201,7 +201,7 @@ test('both department calendars include each of the 29 dates around the selected
 
 test('approved unpaid morning code reaches the kitchen roster while unrelated payment annotations are rejected',async t=>{
   const db=open(t),row=mark({area:'kitchen',code:'0.5унеопл'});
-  await publishProjection(db,{expectedRevision:0,rows:[row]},now);
+  await publishProjection(db,{expectedRevision:0,rows:[{...row,code:'0.5у неопл '}]},now);
   const roster=await publishedSchedule(db,manager,{sheet:'kitchen',day:date},now);
   assert.deepEqual(roster.rows.map(r=>({...r})),[row]);
   for(const change of [{area:'bar'},{code:'0.5внеопл'},{code:'0.5у 500'},{code:'неопл'},{rate:500},{note:'Оплата'}]){

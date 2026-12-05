@@ -27,10 +27,12 @@
 .schedule-view-filters label {display:grid;gap:3px;max-width:100%;font-size:.875rem}
 .roster-hours {display:block;font-size:.68rem;line-height:1.25;font-variant-numeric:tabular-nums}
 .roster-row-handle {
-  display:inline-grid;place-items:center;vertical-align:middle;min-width:32px;min-height:36px;
+  display:flex;align-items:center;gap:3px;width:100%;min-height:36px;text-align:start;font:inherit;
   padding:0;border:0;border-radius:6px;background:transparent;color:var(--muted);
-  touch-action:none;user-select:none;-webkit-touch-callout:none;cursor:grab;
+  touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:grab;
 }
+.roster-row-handle svg {flex:none}
+.roster-row-handle>span {min-width:0}
 .roster-row-handle:active {cursor:grabbing}
 .schedule-table tr[data-roster-dragging] th {color:var(--brand)}
 .schedule-table tr[data-roster-drop] th {box-shadow:inset 0 2px var(--brand)}
@@ -39,13 +41,13 @@
 .schedule-extra-hours li {padding-block:3px}
 .schedule-extra-hours li button {margin-inline-start:.5rem}
 .schedule-location-color {display:inline-block;width:.75em;height:.75em;border-radius:50%;border:1px solid currentColor}
-.schedule-table {table-layout:fixed;width:100%;min-width:36.5rem;border-spacing:0;border-collapse:separate;font-variant-numeric:tabular-nums}
+.schedule-table {--roster-name-width:min(40vw,clamp(8.5rem,21vw,14rem));table-layout:fixed;width:100%;min-width:36.5rem;border-spacing:0;border-collapse:separate;font-variant-numeric:tabular-nums}
 .schedule-table td,.schedule-table th {position:relative;border-inline-end:1px solid var(--line-light);border-block-end:1px solid var(--line-light);text-align:center;padding:0;height:44px}
 .schedule-table tr>:last-child {border-inline-end:0}
 .schedule-table tbody:last-child tr:last-child>* {border-block-end:0}
-.schedule-table tr>:first-child {position:sticky;left:0;z-index:1;text-align:left;overflow-wrap:anywhere;border-inline-end:1px solid var(--line);background:var(--paper);padding:4px 7px}
+.schedule-table tr>:first-child {position:sticky;left:0;z-index:1;text-align:left;overflow-wrap:anywhere;border-inline-end:1px solid var(--line);background:color-mix(in srgb,var(--paper) 92%,#808080);box-shadow:3px 0 6px -3px #58616c66;padding:4px 7px}
 .schedule-table thead th {background:var(--surface);font-size:.875rem;font-weight:600}
-.schedule-table thead th:first-child {width:clamp(7rem,18vw,12rem);background:var(--surface)}
+.schedule-table thead th:first-child {width:var(--roster-name-width);background:color-mix(in srgb,var(--surface) 92%,#808080)}
 .schedule-table thead time {display:inline-flex;flex-direction:column;align-items:center;min-width:2.25rem;border-radius:6px;margin:3px;padding:2px 4px;line-height:1.15;font-size:.875rem;color:var(--muted)}
 .schedule-table thead time strong {font-size:1rem;color:var(--ink)}
 .schedule-table thead th[data-selected] time {background:var(--soft)}
@@ -69,7 +71,6 @@
 .schedule-mark-key {margin:.2rem 0 .45rem;color:var(--muted);font-size:.875rem;line-height:1.4}
 .schedule-mark-key strong {color:var(--ink);white-space:nowrap}
 .schedule-note-column {width:min(7.1rem,58vw)}
-.schedule-table.has-pay-note thead th:first-child {width:min(34vw,clamp(7rem,18vw,12rem))}
 .roster-pay-note {display:block;color:var(--ink);font-size:.8125rem;font-weight:550;line-height:1.25;margin:.15rem .15rem .25rem;overflow-wrap:anywhere}
 .schedule-line {display:block;margin-top:2px;color:var(--muted);font-size:.8rem;font-weight:400}
 @media(prefers-color-scheme:dark){

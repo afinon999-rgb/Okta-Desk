@@ -5,6 +5,12 @@ export const rosterHistoryDays=14;
 export const centeredRosterPeriods={around:rosterHistoryDays,'around-week':7};
 export const unpaidMorningHalfCode='0.5УНЕОПЛ';
 export const unpaidFullCode='1НЕОПЛ';
+// Only spacing around the agreed unpaid shift tokens may vary in the source workbook.
+export function compactUnpaidKitchenCode(mark){
+  if(typeof mark!=='string'||mark.length>32)return mark;
+  return mark.replace(/^[ \u00a0\u202f]*(0[.,]5[ \u00a0\u202f]*у|1)[ \u00a0\u202f]*(неопл)[ \u00a0\u202f]*$/iu,
+    (_,shift,unpaid)=>shift.replace(/[ \u00a0\u202f]+/g,'')+unpaid);
+}
 export const isUnpaidKitchenShift=code=>isUnpaidMorningHalf(code)||String(code).toUpperCase()===unpaidFullCode;
 export const unpaidShiftLabel='Не оплачивается';
 export const isUnpaidMorningHalf=code=>typeof code==='string'&&code.toUpperCase().replace(',','.')===unpaidMorningHalfCode;

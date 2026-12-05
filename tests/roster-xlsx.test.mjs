@@ -100,11 +100,14 @@ test('unlabelled Saturdays after an established weekly totals block keep their d
 test('only the reviewed unpaid morning half is projected from literal kitchen shift cells',()=>{
   const bytes=makeRosterWorkbook(start,{
     bar:{staff:[['Участник Б',['0.5унеопл']]]},
-    kitchen:{staff:[['Участник К',['0.5унеопл','0,5УНЕОПЛ','0.5внеопл','0.5у 500','неопл','0.5у'],1]]}
+    kitchen:{staff:[['Участник К',['0.5унеопл','0,5УНЕОПЛ','0.5внеопл','0.5у 500','неопл','0.5у','0,5у неопл ','0.5 У\u00a0неопл'],1],['Участник Д',['1 НЕОПЛ '],1]]}
   });
   const {assignments,diagnostics}=parseRosterProjection(bytes,start,end);
-  assert.deepEqual(assignments.filter(a=>a.department==='kitchen').map(a=>[a.mark,a.shift,a.duration]),
-    [['0.5унеопл','half',0.5],['0,5УНЕОПЛ','half',0.5],['0.5у','half',0.5]]);
+  assert.deepEqual(assignments.filter(a=>a.employee==='Участник К').map(a=>[a.mark,a.shift,a.duration]),
+    [['0.5унеопл','half',0.5],['0,5УНЕОПЛ','half',0.5],['0.5у','half',0.5],
+      ['0,5унеопл','half',0.5],['0.5Унеопл','half',0.5]]);
+  const full=assignments.find(a=>a.employee==='Участник Д');
+  assert.deepEqual([full.mark,full.shift,full.duration],['1НЕОПЛ','full',1]);
   assert.equal(diagnostics.excluded.filter(e=>e.reason==='unrecognized_mark').length,4);
   assert.ok(!JSON.stringify(diagnostics).includes('500'));
 });

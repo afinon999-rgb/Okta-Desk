@@ -44,7 +44,7 @@ function NewReport({close,saved}){
     setFileError('');setFile(null);setPreparing(Boolean(attachment));
     if(!attachment)return;
     try{
-      const prepared=await prepareCameraPhoto(attachment,reportImageLimit);
+      const prepared=await prepareCameraPhoto(attachment,reportImageLimit,{normalize:true});
       if(selection.current===turn)setFile(prepared.file);
     }catch(error){
       if(selection.current===turn)setFileError(error.message);
@@ -52,9 +52,17 @@ function NewReport({close,saved}){
       if(selection.current===turn)setPreparing(false);
     }
   }
-  return <Dialog title="Сообщить о проблеме" onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
+  function pasteImage(event){
+    const clipboard=event.clipboardData;
+    const image=Array.from(clipboard?.files||[]).find(file=>file.type.startsWith('image/'))||
+      Array.from(clipboard?.items||[]).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();
+    if(!image||busy)return;
+    event.preventDefault();
+    choose(image);
+  }
+  return <Dialog title="Сообщить о проблеме" onPaste={pasteImage} onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
     <label className="field"><span>Что произошло?</span><textarea required rows={4} maxLength={3000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Что вы делали и что увидели на экране?"/></label>
-    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file?'Заменить скриншот':'Приложить скриншот или фото'}<small>Исходное изображение до 20 МБ</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={busy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
+    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file?'Заменить скриншот':'Приложить скриншот или фото'}<small>До 20 МБ · можно вставить из буфера обмена</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={busy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
       {(file||fileError||preparing)&&<IconButton icon={X} label="Убрать скриншот" disabled={busy} onClick={()=>choose(null)}/>}</div>
     {preparing&&<p role="status">Подготавливаем фото…</p>}
     {file&&preview&&<img className="desk-screenshot" alt="Выбранный скриншот" src={preview}/>}
@@ -102,16 +110,20 @@ function ReportConversation({id}){
 function ReportDetail({item,viewer,close,saved}){
   const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false);
   const [confirm,setConfirm]=useState(false),[reopen,setReopen]=useState(false);
-  const {busy,error,submit}=useSubmit(()=>api('support/update',{id:item.id,version:item.version,status,response,request_confirmation:confirm&&status==='in_progress'}),saved);
+  const pending=['waiting','needs_work'].includes(item.verification);
+  const ownerOverride=Boolean(viewer.is_owner)&&pending&&status!=='in_progress'&&status!==item.status;
+  const {busy,error,submit}=useSubmit(()=>api('support/update',{id:item.id,version:item.version,status,response,
+    request_confirmation:confirm&&status==='in_progress',...(ownerOverride&&{owner_override:true})}),saved);
   return <Dialog title={'Обращение №'+item.seq} onClose={()=>{if(!busy)close();}}><div className="staff-desk-form">
     <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span><p className="desk-verbatim">{item.description}</p>
     {Boolean(item.has_image)&&<>{image?<img className="desk-screenshot" alt={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
     {item.feedback&&<div className="desk-response"><strong>Последнее замечание сотрудника</strong><p className="desk-verbatim">{item.feedback}</p></div>}
-    {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key} disabled={key==='resolved'&&['waiting','needs_work'].includes(item.verification)}>{title}</option>)}</Select></label>
+    {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key} disabled={!viewer.is_owner&&pending&&key!=='in_progress'&&key!==item.status}>{title}</option>)}</Select></label>
+      {ownerOverride&&<p className="muted">{status==='resolved'?'Вы закрываете обращение вручную. Автор сможет вернуть его в работу.':'После сохранения обращение вернётся в очередь новых.'}</p>}
       <label className="field"><span>Ответ сотруднику</span><textarea rows={3} maxLength={2000} value={response} onChange={e=>setResponse(e.target.value)}/></label>
       {status==='in_progress'&&<label><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Попросить автора проверить исправление</label>}
       <FormError message={error}/><SaveButton busy={busy}>Сохранить</SaveButton></form>:item.response&&<div className="desk-response"><strong>Ответ специалиста</strong><p className="desk-verbatim">{item.response}</p></div>}
-    {Boolean(item.own_report)&&item.verification==='waiting'&&<ReportFeedback item={item} saved={saved}/>}
+    {Boolean(item.own_report)&&item.status==='in_progress'&&item.verification==='waiting'&&<ReportFeedback item={item} saved={saved}/>}
     {item.verification==='confirmed'&&<p role="status">Автор подтвердил исправление.</p>}
     {Boolean(item.own_report)&&item.status==='resolved'&&(reopen?
       <ReportFeedback item={item} saved={saved} reopen cancel={()=>setReopen(false)}/>:
