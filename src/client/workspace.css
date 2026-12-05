@@ -404,7 +404,8 @@
 @media(max-width:460px){
   .material-tabs:not(.desk-task-tabs) {display:grid;grid-template-columns:1.2fr 1fr 1fr}
   .material-tabs:not(.desk-task-tabs) button {min-width:0;min-height:44px;padding:5px 3px;line-height:1.2}
-  .material-tabs:not(.desk-task-tabs) button svg {display:none}
+  .material-tabs:not(.desk-task-tabs) button {flex-direction:column;gap:4px}
+  .material-tabs:not(.desk-task-tabs) button svg {display:block;flex:none;width:18px;height:18px}
 }
 
 .inline-photo-thumb {display:block;width:100%;padding:0;border:0;background:transparent}
@@ -690,3 +691,26 @@
 .ops-pay-form {display:grid;gap:.7rem;padding-top:.6rem;min-width:0}
 .ops-records details>small {display:block;margin-block:.35rem}
 .ops-topic-menu button {display:flex;align-items:center;gap:.7rem;text-align:left;min-height:44px;padding:.6rem .85rem}
+
+.warehouse-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:14px}
+.warehouse-card {min-width:0;padding:20px;display:grid;align-content:start;gap:8px}
+.warehouse-card>svg {color:var(--brand)}
+.warehouse-card h3 {margin:4px 0 0}
+.warehouse-card .button-row {margin-top:8px;align-items:flex-start}
+.warehouse-city {display:flex;align-items:center;gap:5px;color:var(--muted);font-size:.875rem}
+.material-editor {display:grid;gap:8px;min-width:0}
+.material-editor>label {font-weight:600}
+.material-format,.lesson-table-editor .button-row {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.material-format select,.material-format button,.lesson-table-editor button {min-height:40px;padding:4px 9px;border:1px solid var(--control-edge);border-radius:8px;background:var(--paper);color:var(--ink)}
+.material-format button[aria-pressed=true] {background:var(--soft);color:var(--brand)}
+.material-prose {line-height:1.55;overflow-wrap:anywhere;min-width:0;color:var(--ink)}
+.material-paragraph {white-space:pre-wrap}
+.material-preview {padding:10px;border-inline-start:3px solid var(--line)}
+.text-size-small {font-size:.875em}.text-size-large {font-size:1.2em}.text-size-heading {font-size:1.4em}
+.text-color-red {color:light-dark(#a22631,#ff9da5)}.text-color-green {color:light-dark(#17673e,#85dfa9)}
+.text-color-blue {color:light-dark(#205aa2,#9cc8ff)}.text-color-purple {color:light-dark(#70309b,#ddb0ff)}
+.material-table-scroll {overflow:auto;max-width:100%;margin-block:8px}
+.material-table-scroll table {border-collapse:collapse;min-width:100%}
+.material-table-scroll :is(td,th) {border:1px solid var(--control-edge);padding:6px 9px;text-align:start;white-space:pre-wrap}
+.material-table-scroll th {background:var(--soft)}
+.lesson-table-editor input {min-width:7rem}

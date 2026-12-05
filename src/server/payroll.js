@@ -57,12 +57,13 @@ async function saveWeek(db,week,now){
   const cityByBranch=new Map(venues.map(row=>[row.id,row.city])),emptyAliases=new Map();
   const rows=[];
   for(const [branch,days] of Object.entries(JSON.parse(source.rosters))){
+    if(branch==='yam')continue; // This source was approved for the schedule display only.
     for(const [day,entries] of Object.entries(days))if(day>=week.start&&day<=week.end)for(const item of entries){
       const person=findPerson(week.start,{...item,branch},people,emptyAliases);
       rows.push({day,branch,city:cityByBranch.get(branch)||'',...item,...person&&{person}});
     }
   }
-  const review=source.review?JSON.parse(source.review).filter(item=>item.day>=week.start&&item.day<=week.end):[];
+  const review=source.review?JSON.parse(source.review).filter(item=>item.branch!=='yam'&&item.day>=week.start&&item.day<=week.end):[];
   await insertRecord(db,{id,kind:'payroll-week',day:week.start,body:{end:week.end,revision:source.revision,rows,review},author:owner.id,now}).run();
   return true;
 }

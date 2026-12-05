@@ -1,3 +1,4 @@
+import {savePrivateGroup} from './private-groups.js';
 import {applyPreferences,topicPreferencesStatement} from './chat-preferences.js';
 import {homeNotes,homeTasks} from './overview-personal.js';
 import {canUseExpenses} from './expenses.js';
@@ -19,7 +20,7 @@ import {ApiError,check,list,changes,str,pick,token} from './common.js';
 import {announcementRoom} from '../broadcast.js';
 import {roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
-import {materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
+import {materialBody,materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage} from './mentions.js';
 import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,topicAccess} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
@@ -152,7 +153,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
   const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
-  const rooms=applyPreferences(leadership,rows.personalTopicPrefs).concat(applyPreferences(rows.rooms.filter(room=>room.kind==='direct'),rows.personalTopicPrefs));
+  const rooms=applyPreferences(leadership,rows.personalTopicPrefs).concat(applyPreferences(rows.rooms.filter(room=>room.kind==='direct'||room.kind==='private_group').map(room=>room.kind==='private_group'?{...room,group_members:JSON.parse(room.group_members)}:room),rows.personalTopicPrefs));
   const sheet=scheduleRecipeArea(viewer)?undefined:googleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
   return {viewer:{...viewer,expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
@@ -195,6 +196,7 @@ export async function removeMaterial(db,v,b){
     db.prepare("UPDATE home_material_selections SET selection=(SELECT json_group_array(json(CASE WHEN json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+") THEN NULL ELSE value END)) FROM json_each(selection)),version=version+1 WHERE EXISTS(SELECT 1 FROM json_each(selection) WHERE json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+"))").bind(...args,...args),
     db.prepare('UPDATE messages SET material_id=NULL WHERE material_id IN ('+material+')').bind(...args),
     db.prepare('UPDATE tasks SET material_id=NULL WHERE material_id IN ('+material+')').bind(...args),
+    db.prepare("UPDATE board_entries SET status='discarded' WHERE kind='guide-media' AND workspace=? AND branch IN ("+material+")").bind(v.active_format,...args),
     db.prepare('DELETE FROM materials WHERE id IN ('+material+')').bind(...args)
   ]);
   check(touched.at(-1).meta.changes,'Материал уже изменился. Откройте его заново.',409);
@@ -206,7 +208,7 @@ async function saveMaterial(db,v,b){
   const old=b.edit?await requireRow(db,'materials',id,v.active_format):null;
   if(old)requireMaterialWriter(v,old.area);
   check(kind!=='recipe' && old?.kind!=='recipe','Загрузка техкарт в приложение закрыта.',410);
-  const title=str(b.title,100),summary=str(b.summary,360,false),ingredients=str(b.ingredients,6500,false),steps=str(b.steps,14000,false),portion=str(b.yield_text,110,false);
+  const title=str(b.title,100),summary=str(b.summary,360,false),ingredients=str(b.ingredients,6500,false),steps=materialBody(b.steps,14000),portion=str(b.yield_text,110,false);
   const file=b.file?await makeFile(b.file):null, remove=b.removeFile===true;
   if(old?.file_name&&(remove||file))check(v.is_owner,'Заменять или удалять имеющееся вложение может только владелец.',403);
   check(steps||ingredients||file||old?.file_name&&!remove,'Добавьте текст или прикрепите файл.');
@@ -277,6 +279,7 @@ async function mutate(action,b,db,v,chatFile=null){
   if(action==='role')return assignRole(db,v,b);
   if(action==='role/profile')return saveRoleProfile(db,v,b);
   if(['topic/pin','message/pin','message/news'].includes(action))return setChatMark(db,v,action,b);
+  if(action==='direct/group'||action==='direct/group-invite')return savePrivateGroup(db,v,b,action==='direct/group-invite');
   if(action==='direct')return openDirect(db,v,b.person_id);
   if(action==='topic'){
     const denied='Создавать темы могут руководители с правом на создание тем.';

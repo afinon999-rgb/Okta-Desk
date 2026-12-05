@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {ExternalLink} from 'lucide-react';
+import {ExternalLink,MapPin,Warehouse} from 'lucide-react';
 import {isDeskAndroid} from './android-notice-setup.jsx';
 import {api,Dialog,Field,FormError,SaveButton,useSubmit} from './ui.jsx';
 
@@ -14,12 +14,12 @@ function EditLink({item,close,saved}){
   </Dialog>;
 }
 
-export default function Warehouses({viewer}){
-  const [items,setItems]=useState(null),[error,setError]=useState(''),[edit,setEdit]=useState(null),[refresh,setRefresh]=useState(0);
+export default function Warehouses(){
+  const [editable,setEditable]=useState(false),[items,setItems]=useState(null),[error,setError]=useState(''),[edit,setEdit]=useState(null),[refresh,setRefresh]=useState(0);
   useEffect(()=>{
     let active=true;
     setError('');
-    api('warehouses').then(result=>{if(active)setItems(result.items);}).catch(error=>{if(active)setError(error.message);});
+    api('warehouses').then(result=>{if(active){setItems(result.items);setEditable(result.editable);}}).catch(error=>{if(active)setError(error.message);});
     return ()=>{active=false;};
   },[refresh]);
   function saved(changed){
@@ -29,11 +29,11 @@ export default function Warehouses({viewer}){
   return <section aria-label="Склады">
     {error&&<><FormError message={error}/><button className="text-button" onClick={()=>setRefresh(n=>n+1)}>Повторить</button></>}
     {!items&&!error&&<p role="status">Загружаем склады…</p>}
-    {items&&<div className="panel ops-records">{items.map(item=><article key={item.id}>
-      <strong>{item.name}</strong><small>{item.city}</small>
+    {items&&<div className="warehouse-grid">{items.map(item=><article className="panel warehouse-card" key={item.id}><Warehouse size={24} aria-hidden="true"/>
+      <h3>{item.name}</h3><span className="warehouse-city"><MapPin size={14} aria-hidden="true"/>{item.city}</span>
       <div className="button-row">
         {item.url?<a className="button secondary" href={item.url} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer"><ExternalLink size={16}/>Открыть таблицу</a>:<span className="muted">Таблица не привязана</span>}
-        {viewer.is_owner&&<button type="button" className="text-button" onClick={()=>setEdit(item)}>{item.url?'Изменить ссылку':'Привязать таблицу'}</button>}
+        {editable&&<button type="button" className="text-button" onClick={()=>setEdit(item)}>{item.url?'Изменить ссылку':'Привязать таблицу'}</button>}
       </div>
     </article>)}</div>}
     {edit&&<EditLink item={edit} close={()=>setEdit(null)} saved={saved}/>}

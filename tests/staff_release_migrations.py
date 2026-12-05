@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as work:
     contract = {p.relative_to(runtime).as_posix():digest(p) for p in runtime.rglob('*') if p.is_file()}
     config = base/'contract.json'
     config.write_text(json.dumps(contract))
-    for stage in ('0034', '0035', '0036', '0037'):
+    for stage in ('0034', '0035', '0036', '0037', '0038'):
         change = ops['MIGRATIONS'][stage]
 
         def apply_stage():
@@ -68,7 +68,7 @@ with tempfile.TemporaryDirectory() as work:
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
         assert db.execute('SELECT count(*) FROM poker_calendar WHERE activated_on=date(\'now\',\'+3 hours\') AND reset_on=\'\'').fetchone() == (1,)
         assert db.execute('SELECT description,verification,feedback FROM support_reports').fetchall() == [('Пример','none','')]
-        for table in ('support_report_messages', 'schedule_extra_hours', 'dish_stocks', 'warehouse_links'):
+        for table in ('support_report_messages', 'schedule_extra_hours', 'dish_stocks', 'warehouse_links', 'private_group_members', 'schedule_sources'):
             assert db.execute('SELECT COUNT(*) FROM '+table).fetchone() == (0,)
         assert db.execute('SELECT balance FROM poker_wallets').fetchall() == [(125,)]
         assert db.execute("SELECT title,department_access FROM topics WHERE department_access IS NOT NULL OR id='preserved' ORDER BY id").fetchall() == [('Окта бар','bar'),('Окта повара','kitchen'),('Обычная тема',None)]

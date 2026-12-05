@@ -1,3 +1,4 @@
+import {MaterialTextEditor} from './material-text.jsx';
 import {areaAudience} from '../shared.js';
 import {DateInput} from './date-input.jsx';
 import {branchLabel,fileType,photoLimit} from '../collections.js';
@@ -71,13 +72,13 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
   const availableKinds=Object.fromEntries(Object.entries(kinds).filter(([key])=>key!=='recipe'));
   const kind=Object.hasOwn(availableKinds,initialKind)?initialKind:'guide';
   const area=Object.hasOwn(allowed,initialArea)?initialArea:Object.keys(allowed)[0];
-  const [v,f]=useEditor(card||{title:'',summary:'',area,kind,steps:''}),[id]=useState(()=>card?.id||uid());
+  const [v,f,setValues]=useEditor(card||{title:'',summary:'',area,kind,steps:''}),[id]=useState(()=>card?.id||uid());
   const [file,setFile]=useState(null),[remove,setRemove]=useState(false);
   const {busy,error,submit}=useSubmit(async()=>api('material',{...v,id,edit:!!card,file:await readAttachment(file),removeFile:remove}),onSaved);
   return <form onSubmit={submit} className="form"><Field label="Название"><input {...f('title')} required maxLength={100} placeholder={v.kind==='guide'?'Например, настройка помола':v.kind==='checklist'?'Например, закрытие кухни':'Название материала'}/></Field>
     <div className={initialKind?'':'form-grid'}>{!initialKind&&<Field label="Тип материала"><Select {...f('kind')}>{options(availableKinds)}</Select></Field>}<Field label="Раздел"><Select {...f('area')}>{options(allowed)}</Select></Field></div>
     <Field label="Краткое описание"><input {...f('summary')} maxLength={360} placeholder="Что сотрудник найдёт в карточке"/></Field>
-    <Field label={v.kind==='checklist'?'Пункты чек-листа':'Содержание'}><textarea {...f('steps')} rows={5} maxLength={14000} placeholder={v.kind==='checklist'?'Каждый пункт с новой строки':'Каждый шаг с новой строки'}/></Field>
+    <MaterialTextEditor label={v.kind==='checklist'?'Пункты чек-листа':'Содержание'} value={v.steps} onChange={steps=>setValues(prev=>({...prev,steps}))} maxLength={14000}/>
     {isLeader(viewer)&&(!card?.file_name||viewer.is_owner)&&<Field label="Фото или PDF"><input type="file" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,.pdf" onChange={e=>{setFile(e.target.files[0]||null);setRemove(false);}}/></Field>}
     {viewer.is_owner&&card?.file_name&&!remove&&!file&&<div className="file-line"><Paperclip size={15}/>{card.file_name}<IconButton label="Убрать вложение" icon={X} onClick={()=>setRemove(true)}/></div>}
     <FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{card?'Сохранить изменения':'Добавить материал'}</SaveButton></div></form>;

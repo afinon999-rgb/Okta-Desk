@@ -1,5 +1,6 @@
 import {canDo,defaultRoles,roleProfile} from '../roles.js';
-import {check} from './common.js';
+import {validMaterialText} from '../material-text.js';
+import {check,str} from './common.js';
 import {brewMember} from './conversations.js';
 
 const denied='Материалы может менять руководство с правом редактирования в этом отделе.';
@@ -24,4 +25,10 @@ export async function recheckMaterialWriter(db,viewer){
   const account=await db.prepare('SELECT '+materialWriterWhere+' AS active FROM members WHERE id=?').bind(...materialWriterArgs(viewer),viewer.id).first();
   check(account,'Сотрудник не найден.',404);
   check(account.active,denied,403);
+}
+
+export function materialBody(value,limit,allowTable=false){
+  const body=str(value,100000,false);
+  check(validMaterialText(body,limit,allowTable),'Проверьте объём текста и оформление материала.');
+  return body;
 }

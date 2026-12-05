@@ -1,3 +1,5 @@
+import {GuideMedia} from './guide-media.jsx';
+import {MaterialText} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useEffect,useState} from 'react';
 import {useRecipeSearch} from './recipe-search.js';
@@ -149,10 +151,11 @@ export function MaterialDetail({card,data,edit,onRemoved}){
       <div className="document-body">{!!card.sample&&<div className="note"><FileText size={17}/><span>Образец для заполнения. Шеф может адаптировать его под рецептуру и стандарты кофейни.</span></div>}
       {card.kind==='recipe'&&card.yield_text&&<div className="portion"><span>Выход</span><strong>{card.yield_text}</strong></div>}
       {card.kind==='recipe'&&card.ingredients&&<section><h2>Ингредиенты</h2><ul className="ingredient-list">{lines(card.ingredients).map((s,i)=><li key={i}>{s}</li>)}</ul></section>}
-      {card.steps&&<section><h2>{card.kind==='recipe'?'Приготовление и подача':card.kind==='checklist'?'Порядок действий':'Содержание'}</h2><ol className="instructions">{lines(card.steps).map((s,i)=><li key={i}>{s}</li>)}</ol></section>}
+      {card.steps&&<section><h2>{card.kind==='recipe'?'Приготовление и подача':card.kind==='checklist'?'Порядок действий':'Содержание'}</h2>{card.kind==='recipe'?<ol className="instructions">{lines(card.steps).map((s,i)=><li key={i}>{s}</li>)}</ol>:<MaterialText value={card.steps}/>}</section>}
       {card.file_name&&canDo(data.viewer,'files.download')&&<p><a className="button secondary" href={'/api/file?id='+encodeURIComponent(card.id)} target="_blank" rel="noreferrer"><Paperclip size={16}/>{card.file_name}</a></p>}
       {card.file_type?.startsWith('image/')&&!canDo(data.viewer,'files.download')&&<InlinePhoto src={image} name={card.file_name} buttonLabel="Посмотреть фото"/>}
       {card.file_type==='application/pdf'&&!canDo(data.viewer,'files.download')&&<DocumentReader source="material" id={card.id} name={card.file_name}/>}
+      {card.kind==='guide'&&<GuideMedia key={card.id} viewer={data.viewer} card={card}/>}
       {canDo(data.viewer,'materials.manage',card.area)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}
       {data.viewer.is_owner&&['guide','checklist'].includes(card.kind)&&<button className="text-button danger" onClick={()=>setConfirm(true)}><Trash2 size={16}/>Удалить материал</button>}
       {confirm&&<Dialog title="Удалить материал?" onClose={()=>{if(!busy)setConfirm(false);}}><p>{card.title}</p><FormError message={error}/><div className="button-row"><button className="button secondary" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button><button className="button danger" disabled={busy} onClick={remove}>Удалить</button></div></Dialog>}</div></article></div>;

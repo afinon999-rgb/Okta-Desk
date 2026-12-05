@@ -218,14 +218,24 @@
 }
 
 .desk-conversation {
-  border-top: 1px solid var(--line-light);
-  padding-top: 12px;
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  padding: clamp(12px, 3vw, 20px);
+  border: 1px solid var(--control-edge);
+  border-radius: 16px;
+  background: var(--paper);
 }
+.desk-conversation > .section-heading {margin: 0; border-bottom: 1px solid var(--line); padding-bottom: 8px}
+.desk-conversation > form {margin: 0; padding-top: 10px; border-top: 1px solid var(--line)}
+.desk-conversation textarea {min-width: 0; width: 100%}
+.desk-conversation > form > button {justify-self: end}
 .desk-conversation ol {
   display: grid;
   gap: 8px;
   list-style: none;
   padding: 0;
+  margin: 0;
   max-height: 18rem;
   overflow: auto;
 }

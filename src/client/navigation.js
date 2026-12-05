@@ -24,7 +24,7 @@ export function parseRoute(hash = window.location.hash) {
   if(name==='materials'&&!id&&['guide','checklist'].includes(params.get('kind')))route.libraryKind=params.get('kind');
   if(name==='tasks')route.branch=params.get('branch')||'';
   if (name === 'topics') {
-    route.view=id.startsWith('dm:')?'direct':id.startsWith('lead:')||!id&&params.get('view')==='lead'?'lead':params.get('view')==='direct'?'direct':'topic';
+    route.view=(id.startsWith('dm:')||id.startsWith('dmgroup:'))?'direct':id.startsWith('lead:')||!id&&params.get('view')==='lead'?'lead':params.get('view')==='direct'?'direct':'topic';
     route.region=params.get('region')==='domodedovo'?'domodedovo':'kmv';
     const seq=Number(params.get('message'));if(Number.isSafeInteger(seq)&&seq>0&&id)route.message=seq;
   }
@@ -49,7 +49,7 @@ function routeHash(page, id, day, region, message) {
   if(page==='topics'){
     const selected=region||currentChatRegion();
     const params=new URLSearchParams();
-    if(id.startsWith('dm:'))params.set('view','direct');
+    if((id.startsWith('dm:')||id.startsWith('dmgroup:')))params.set('view','direct');
     else if(id.startsWith('lead:'))params.set('view','lead');
     else if(selected==='domodedovo')params.set('region',selected);
     if(id&&message)params.set('message',message);

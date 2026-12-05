@@ -13,7 +13,12 @@ export function useTopicPress(onOpen,onMenu){
     button.addEventListener('selectstart',prevent);
     return ()=>button.removeEventListener('selectstart',prevent);
   },[]);
-  function showMenu(){stopPress();tap.current=null;suppress.current=true;onMenu();}
+  function showMenu(){
+    stopPress();tap.current=null;suppress.current=true;
+    const selection=window.getSelection();
+    if(selection&&!selection.isCollapsed&&target.current?.closest('.chat-layout,.thread')?.contains(selection.anchorNode))selection.removeAllRanges();
+    onMenu();
+  }
   function startPress(e){
     suppress.current=false;if(e.pointerType==='mouse'||!e.isPrimary)return;
     stopPress();press.current={x:e.clientX,y:e.clientY,timer:setTimeout(showMenu,400)};

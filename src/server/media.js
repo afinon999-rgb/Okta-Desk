@@ -1,3 +1,4 @@
+import {materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
 import {canDo,isLeader,canParticipate,materialAreas} from '../roles.js';
@@ -10,6 +11,7 @@ export function uuid(value) {
   return value.toLowerCase();
 }
 function canPublish(viewer,kind,area){
+  if(kind==='guide-media')return requireMaterialWriter(viewer,area);
   if(kind==='writeoff'){
     check(canParticipate(viewer),'Для вашей должности доступен только просмотр.',403);return;
   }
@@ -27,7 +29,7 @@ function normalized(b,viewer) {
   const branch=kind==='training'?'':str(b.branch,50);
   check(kind==='training'||viewer.locations?.some(b=>b.id===branch),'Выберите кофейню.');
   const day=str(b.day,10);check(validDay(day),'Выберите дату.');
-  const title=str(b.title,120,kind==='training'), body=str(b.body,16000,false);
+  const title=str(b.title,120,kind==='training'), body=kind==='training'?materialBody(b.body,16000,true):str(b.body,16000,false);
   check(Array.isArray(b.files)&&b.files.length<=maxFiles,'Можно добавить до восьми файлов.');
   check(!b.files.length||kind==='invoices'||isLeader(viewer),'Сотрудники могут загружать файлы в чатах и накладных.',403);
   const files=normalizeAttachments(kind,b.files);
@@ -108,7 +110,7 @@ export async function collectionChange(action,b,env,v) {
 export async function uploadFile(req,env,v,id) {
   const db=env.DB,bucket=env.BUCKET;check(bucket,'Файловое хранилище недоступно.',503);
   const f=await db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(uuid(id),v.active_format).first();
-  check(f&&(Object.hasOwn(sections,f.kind)||f.kind==='writeoff')&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
+  check(f&&(Object.hasOwn(sections,f.kind)||['guide-media','writeoff'].includes(f.kind))&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
   canPublish(v,f.kind,f.area);
   check(f.kind!=='training'||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
   if(f.object_key){await inspectObject(env,{...f,workspace:v.active_format});return {id:f.id};}
@@ -186,7 +188,7 @@ export async function attachFiles(db,entries) {
   for(const entry of entries)entry.files=uploads.filter(f=>f.entry_id===entry.id);
 }
 export async function attachmentRecord(db,id,workspace) {
-  const file=await db.prepare("SELECT f.*,e.kind,e.area,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND e.kind IN ('training','invoices','writeoff') AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
+  const file=await db.prepare("SELECT f.*,e.kind,e.area,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND (e.kind IN ('training','invoices','writeoff') OR e.kind='guide-media' AND EXISTS(SELECT 1 FROM materials m WHERE m.id=e.branch AND m.workspace=e.workspace AND m.kind='guide')) AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
   check(file,'Файл не найден.',404);return file;
 }
 export function rangeFor(header,size) {
@@ -207,4 +209,35 @@ export async function serveUpload(req,env,id,workspace,known) {
   if(req.method==='HEAD')return new Response(null,{status:range?206:200,headers});
   const object=await openInspectedObject(env.BUCKET,verified,range);
   check(object,'Файл недоступен.',404);return new Response(object.body,{status:range?206:200,headers});
+}
+
+export async function guideMedia(env,viewer,materialId,input){
+  const db=env.DB;
+  const guide=await db.prepare("SELECT id,area FROM materials WHERE id=? AND workspace=? AND kind='guide'").bind(str(materialId,90),viewer.active_format).first();
+  check(guide,'Инструкция не найдена.',404);
+  if(!input){
+    return {files:await list(db.prepare(`SELECT f.id,f.name,f.mime,f.size FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
+      WHERE e.workspace=? AND e.kind='guide-media' AND e.branch=? AND e.status='ready' ORDER BY e.created_at,f.position`).bind(viewer.active_format,guide.id))};
+  }
+  requireMaterialWriter(viewer,guide.area);
+  const id=uuid(input.id);
+  if(input.action==='begin'){
+    check(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=maxFiles,'Выберите от одного до восьми файлов.');
+    const files=normalizeAttachments('guide-media',input.files);
+    return beginEntry({id,kind:'guide-media',area:guide.area,branch:guide.id,day:'',title:'',body:'',files},env,viewer);
+  }
+  check(input.action==='publish','Неизвестное действие.');
+  const guard=`id=? AND kind='guide-media' AND branch=? AND workspace=? AND author=? AND area=?
+    AND EXISTS(SELECT 1 FROM materials m WHERE m.id=board_entries.branch AND m.workspace=board_entries.workspace AND m.kind='guide' AND m.area=board_entries.area)
+    AND ${materialWriterWhere}`;
+  const args=[id,guide.id,viewer.active_format,viewer.id,guide.area,...materialWriterArgs(viewer)];
+  const current=await db.prepare('SELECT status FROM board_entries WHERE '+guard).bind(...args).first();
+  check(current&&['draft','ready'].includes(current.status),'Загрузка недоступна.',404);
+  const files=await list(db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id));
+  check(files.length&&files.every(f=>f.object_key),'Дождитесь загрузки всех файлов.',409);
+  for(const file of files)await inspectObject(env,{...file,workspace:viewer.active_format,kind:'guide-media'});
+  const [written,stored]=await db.batch([db.prepare("UPDATE board_entries SET status='ready' WHERE status='draft' AND "+guard).bind(...args),
+    db.prepare('SELECT status FROM board_entries WHERE '+guard).bind(...args)]);
+  check(written.meta.changes||stored.results[0]?.status==='ready','Инструкция или права изменились.',409);
+  return {id};
 }

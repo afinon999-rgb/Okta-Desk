@@ -8,6 +8,7 @@ import {goto} from './navigation.js';
 import {ChatListRow} from './chat-list-row.jsx';
 
 export function DirectChats({data,selected,refresh,lastQuery}){
+  const [group,setGroup]=useState(false);
   const [picking,setPicking]=useState(false),[query,setQuery]=useState(()=>lastQuery.current),[find,setFind]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const rooms=useMemo(()=>filterDirectChats(data.rooms,query),[data.rooms,query]);
@@ -24,12 +25,37 @@ export function DirectChats({data,selected,refresh,lastQuery}){
       {canParticipate(data.viewer)&&<button type="button" className="button secondary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
         <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
       </button>}
+      {canParticipate(data.viewer)&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}
     </div>
     <div className="room-results">{rooms.map(r=><ChatListRow key={r.id} topic={r} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
+    {group&&<GroupForm data={data} refresh={refresh} close={()=>setGroup(false)}/>}
     {picking&&canParticipate(data.viewer)&&<Dialog title="Написать коллеге" onClose={()=>{if(!busy)setPicking(false);}}><SearchBox initialFocus value={find} onChange={setFind} placeholder="Имя или роль сотрудника"/>
       <div className="person-choices">{people.map(p=><button type="button" className="topic-row" key={p.id} disabled={busy} onClick={()=>open(p)}><Avatar name={p.name}/><span className="row-copy"><strong>{p.name}</strong><small>{roleName(p)}</small></span></button>)}
         {!people.length&&<Empty icon={Users} title={find?'Сотрудник не найден':'Коллег пока нет'}>{!find&&'Здесь появятся сотрудники после первого входа в Окта-Брю.'}</Empty>}</div><FormError message={error}/></Dialog>}
   </>;
+}
+
+export function GroupForm({data,topic,refresh,close}){
+  const [title,setTitle]=useState(''),[query,setQuery]=useState(''),[members,setMembers]=useState([]);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[id]=useState(()=>crypto.randomUUID());
+  const people=data.members.filter(m=>m.id!==data.viewer.id&&m.role!=='assistant'&&(m.home_format==='brew'||m.dual_access||m.is_owner)
+    &&!topic?.group_members.includes(m.id)&&qFilter(m.name+' '+roleName(m),query));
+  async function submit(event){
+    event.preventDefault();if(busy)return;
+    setBusy(true);setError('');
+    try{
+      const result=await api(topic?'direct/group-invite':'direct/group',{id:topic?.id||id,title,members});
+      await refresh();close();goto('topics',result.id);
+    }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  return <Dialog title={topic?'Добавить участников':'Новая группа'} onClose={()=>{if(!busy)close();}}>
+    <form className="form" onSubmit={submit}>
+      {!topic&&<label>Название группы<input autoFocus required maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/></label>}
+      <SearchBox value={query} onChange={setQuery} placeholder="Найти коллегу"/>
+      <div className="person-choices">{people.map(p=><label className="group-member-choice" key={p.id}><input type="checkbox" checked={members.includes(p.id)}
+        onChange={e=>setMembers(prev=>e.target.checked?[...prev,p.id]:prev.filter(id=>id!==p.id))}/><span>{p.name}<small>{roleName(p)}</small></span></label>)}</div>
+      <FormError message={error}/><button className="button primary" disabled={busy||!members.length}>{topic?'Добавить участников':'Создать группу'} · {members.length}</button>
+    </form></Dialog>;
 }

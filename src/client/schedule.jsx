@@ -5,7 +5,7 @@ import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,GripVertical,MapPin
 import {areas,dayDelta,titleDay} from '../shared.js';
 import {canDo,scheduleRecipeArea} from '../roles.js';
 import {centeredRosterPeriods,employeeHue,isUnpaidMorningHalf,isUnpaidKitchenShift,kitchenShiftHours,unpaidShiftLabel,weekDates} from '../schedule-rules.js';
-import {FormError,IconButton,Select} from './ui.jsx';
+import {api,Dialog,FormError,IconButton,Select} from './ui.jsx';
 import {apiWithTimeout} from './api.js';
 import {gotoSchedule} from './navigation.js';
 import {isDeskAndroid} from './android-notice-setup.jsx';
@@ -167,8 +167,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
 
   const result=response?.path===path?response.data:null;
   const {week,rows=[],publication}=result||{};
-  const review=(result?.review||[]).filter(issue=>area!=='bar'||branch==='all'||
-    (branch==='essentuki'?issue.sheet==='Бар Ессы':issue.sheet==='Бар'));
+  const review=(result?.review||[]).filter(issue=>branch==='all'||(issue.branch?issue.branch===branch:branch!=='yam'&&(area!=='bar'||(branch==='essentuki'?issue.sheet==='Бар Ессы':issue.sheet==='Бар'))));
   const matching=rows.filter(row=>branch==='all'||row.branch===branch||
     branch==='pyatigorsk'&&['kirova','oktyabrya'].includes(row.branch));
   const names=[...new Set([...matching.map(row=>row.name),...review.map(issue=>issue.name).filter(Boolean)])].sort((a,b)=>a.localeCompare(b,'ru'));
@@ -230,6 +229,23 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   </>;
 }
 
+function RegionalSource(){
+  const [opened,setOpened]=useState(false),[current,setCurrent]=useState(null),[url,setUrl]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  async function open(){
+    setOpened(true);setError('');setBusy(true);
+    try{const source=await api('schedule/source');setCurrent(source);setUrl(source.url);}
+    catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  async function save(e){
+    e.preventDefault();if(!current||busy)return;setBusy(true);setError('');
+    try{await api('schedule/source',{url,version:current.version});setOpened(false);}
+    catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  return <><button type="button" className="text-button" onClick={open}>Источник графика Домодедово</button>
+    {opened&&<Dialog title="Источник графика Домодедово" onClose={()=>{if(!busy)setOpened(false);}}>
+      <form className="form" onSubmit={save}><label>Google Таблица с листами «Бар» и «Кухня»<input required type="url" maxLength={1500} value={url} onChange={e=>setUrl(e.target.value)}/></label>
+      <FormError message={error}/><button className="button primary" disabled={!current||busy}>Сохранить источник</button></form></Dialog>}</>;
+}
 export default function StaffSchedule({viewer,route,today}){
   const locations=viewer.locations||[];
   let previous='';
@@ -241,5 +257,5 @@ export default function StaffSchedule({viewer,route,today}){
   const permitted=scheduleRecipeArea(viewer);
   return <div className="staff-schedule"><PublishedSheets key={viewer.id+'/'+(permitted||'all')} {...selection} permitted={permitted}
     day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url} viewerId={viewer.id} viewerName={viewer.name}
-    manageKitchen={canDo(viewer,'schedule.manage')}/></div>;
+    manageKitchen={canDo(viewer,'schedule.manage')}/>{viewer.is_owner&&<RegionalSource/>}</div>;
 }
