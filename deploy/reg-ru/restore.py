@@ -62,6 +62,12 @@ def restore(source, objects, destination, new_origin=False):
                 copy.execute('DELETE FROM local_auth_tokens')
             copy.commit()
             files = {}
+            for (marker,) in copy.execute("SELECT id FROM settings WHERE id GLOB 'bot-wrap-v1/*'"):
+                fingerprint = marker.split('/',1)[1]
+                if not re.fullmatch(r'[0-9a-f]{64}', fingerprint):
+                    raise ValueError('Invalid bot key reference')
+                locator = '-'.join([fingerprint[:8],fingerprint[8:12],'0'+fingerprint[13:16],fingerprint[16:20],fingerprint[20:32]])
+                files['files/735fef69-9045-0000-8000-19c519f180ac/'+locator] = ('bot-key',32,fingerprint)
             for kind,key,size,checksum in copy.execute(
                 """SELECT 'chat',object_key,size,digest FROM chat_files
                    UNION ALL SELECT 'board',object_key,size,NULL FROM board_uploads WHERE object_key IS NOT NULL

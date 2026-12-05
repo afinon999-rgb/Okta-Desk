@@ -468,6 +468,7 @@ def working_bot_permissions(browser, origin):
         page.get_by_role("button", name="Выдать доступ", exact=True).click()
         dialog = page.get_by_role("dialog")
         dialog.get_by_label("Имя помощника").fill("Тест рабочего токена")
+        dialog.get_by_role("combobox", name="Срок действия, Бессрочно").wait_for()
         dialog.get_by_label("Читать темы и сообщения руководства").check()
         dialog.get_by_role("button", name="Выдать доступ").click()
         card = page.locator(".grant-card").filter(has_text="Тест рабочего токена")
@@ -478,7 +479,21 @@ def working_bot_permissions(browser, origin):
         dialog.get_by_role("button", name="Сохранить права").click()
         card.get_by_text(re.compile("Читать чек-листы")).wait_for()
         assert "Читать темы и сообщения руководства" not in card.inner_text()
-    print("Owner grants and changes individual bot read permissions in the mobile form", flush=True)
+        card.get_by_role("button", name="Получить токен").click()
+        field = dialog.get_by_role("textbox", name="Токен бота")
+        token = field.input_value()
+        assert re.fullmatch(r"okb_[a-f0-9]{64}", token)
+        dialog.get_by_role("button", name="Готово").click()
+        page.reload()
+        card.get_by_role("button", name="Показать токен").click()
+        assert field.input_value() == token
+        dialog.get_by_role("button", name="Готово").click()
+        card.get_by_role("button", name="Отозвать доступ").click()
+        dialog.get_by_role("button", name="Отозвать", exact=True).click()
+        card.get_by_role("button", name="Удалить токен").click()
+        dialog.get_by_role("button", name="Удалить", exact=True).click()
+        card.wait_for(state="detached")
+    print("Owner issued, reopened, revoked and deleted a bot token in the mobile form", flush=True)
 
 
 def main():

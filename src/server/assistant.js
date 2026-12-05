@@ -1,4 +1,5 @@
 import {mcpChallenge,oauthGrant} from './mcp-oauth.js';
+import {ownerBotToken} from './bot-token-vault.js';
 import {approvedGrant,replyJoin,replyColumns,recordReply,botMessagePage} from './bot-chat.js';
 import {listWriteoffs} from './writeoffs.js';
 import {botRecipes} from './drive-catalog.js';
@@ -24,8 +25,11 @@ import { locationsFor } from './workspaces.js';
 import { seed } from './seed.js';
 
 const dayMs=86400000;
+// Keep the same indexed timestamp checks in every REST, chat and support operation.
+const noExpiry=253402300799999;
+const grantExpiry=(now,days)=>days===0?noExpiry:now+days*dayMs;
 const approvedAccount=column=>`EXISTS(SELECT 1 FROM staff_registration staff WHERE staff.member_id=${column} AND staff.approval_status='approved')`;
-const publicFields='g.id,g.name,g.channel,g.requested_by,g.scopes,g.days,g.status,g.created_at,g.approved_by,g.expires_at,g.last_used_at,g.last_action,m.name requester';
+const publicFields="g.id,g.name,g.channel,g.requested_by,g.scopes,g.days,g.status,g.created_at,g.approved_by,g.expires_at,g.last_used_at,g.last_action,m.name requester,substr(g.digest,65,4)=':v1:' token_saved";
 const supportGrant=scopes=>scopes.some(scope=>scope.startsWith('support.'));
 const projectInstructions=[
   'Перед началом каждого поручения и при возобновлении работы получите SHA текущей main репозитория https://github.com/afinon999-rgb/Okta-Desk.',
@@ -56,12 +60,12 @@ export async function listGrants(db,viewer) {
   const items=await list(db.prepare("SELECT "+publicFields+" FROM assistant_grants g JOIN members m ON m.id=g.requested_by WHERE g.workspace=? ORDER BY (g.status='pending') DESC,g.created_at DESC").bind(viewer.active_format));
   return {items:items.map(g=>({...g,scopes:JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)),status:g.expires_at&&g.expires_at<=Date.now()&&['active','approved'].includes(g.status)?'expired':g.status}))};
 }
-export async function changeGrant(action,b,db,v) {
+export async function changeGrant(action,b,db,v,bucket) {
   check(v.is_owner,'Настройки доступны только главному администратору.',403);
   const id=uuid(b.id),now=Date.now();
   if(action==='request'){
     const scopes=JSON.stringify(selectedScopes(b.scopes)),name=str(b.name,64),days=Number(b.days);
-    const channel=pick(b.channel,{api:1,mcp:1});check([7,30,90].includes(days),'Выберите срок разрешения.');
+    const channel=pick(b.channel,{api:1,mcp:1});check([7,30,90].includes(days)||channel==='api'&&b.days===0,'Выберите срок разрешения.');
     const singleNative=channel==='mcp',status=singleNative?'active':'approved';
     const support=supportGrant(JSON.parse(scopes));
     const account=(singleNative||support)&&b.account?str(b.account,256):v.id;
@@ -69,7 +73,7 @@ export async function changeGrant(action,b,db,v) {
     if(support)await requireSupportAccount(db,account,v.active_format);
     if(account!==v.id)check(await db.prepare("SELECT id FROM members WHERE id=? AND role<>'assistant' AND (home_format=? OR dual_access=1) AND "+approvedAccount('members.id')).bind(account,v.active_format).first(),'Сотрудник не найден.',404);
     await db.prepare("INSERT INTO assistant_grants(id,name,channel,requested_by,scopes,days,status,created_at,approved_by,expires_at,workspace) SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE ?=0 OR NOT EXISTS(SELECT 1 FROM assistant_grants WHERE requested_by=? AND channel='mcp' AND status='active' AND expires_at>?) ON CONFLICT(id) DO NOTHING")
-      .bind(id,name,channel,account,scopes,days,status,now,v.id,now+days*dayMs,v.active_format,singleNative?1:0,account,now).run();
+      .bind(id,name,channel,account,scopes,days,status,now,v.id,grantExpiry(now,days),v.active_format,singleNative?1:0,account,now).run();
     const own=await db.prepare('SELECT * FROM assistant_grants WHERE id=? AND workspace=?').bind(id,v.active_format).first();
     check(own,'Для этого аккаунта уже действует MCP. Сначала отзовите прежний доступ.',409);
     check(own.workspace===v.active_format&&own.requested_by===account&&own.channel===channel&&own.name===name&&own.days===days&&own.scopes===scopes,'Запрос уже изменился.',409);
@@ -77,6 +81,19 @@ export async function changeGrant(action,b,db,v) {
   }
   const g=await db.prepare('SELECT * FROM assistant_grants WHERE id=? AND workspace=?').bind(id,v.active_format).first();
   check(g,'Запрос не найден.',404);
+  if(['issue','reveal','save','replace'].includes(action))return ownerBotToken(action,b,db,bucket,g);
+  if(action==='unlimit'){
+    const changed=await db.prepare("UPDATE assistant_grants SET days=0,expires_at=? WHERE id=? AND workspace=? AND channel='api' AND status IN ('approved','active') AND expires_at>?")
+      .bind(noExpiry,id,v.active_format,now).run();
+    check(changed.meta.changes,'Можно изменить срок только действующего доступа.',409);
+    return {id};
+  }
+  if(action==='delete'){
+    const removed=await db.prepare("DELETE FROM assistant_grants WHERE id=? AND workspace=? AND channel='api' AND (status IN ('revoked','rejected','expired') OR status IN ('approved','active') AND expires_at<=?)")
+      .bind(id,v.active_format,now).run();
+    check(removed.meta.changes,'Удалить можно только недействительный токен.',409);
+    return {id};
+  }
   if(action==='permissions'){
     const previous=JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)).sort();
     const next=selectedScopes(b.scopes);
@@ -98,16 +115,16 @@ export async function changeGrant(action,b,db,v) {
     if(g.status!=='pending'){check(['active','approved'].includes(g.status),'Запрос уже закрыт.',409);return {id};}
     // One active native connection per Sites identity. Each REST bot has its own independent token.
     const result=await db.prepare("UPDATE assistant_grants SET status=?,approved_by=?,scopes=?,expires_at=? WHERE id=? AND status='pending' AND (channel='api' OR NOT EXISTS(SELECT 1 FROM assistant_grants other WHERE other.requested_by=? AND other.channel='mcp' AND other.status='active' AND other.expires_at>?))")
-      .bind(g.channel==='api'?'approved':'active',v.id,JSON.stringify(scopes),now+g.days*dayMs,id,g.requested_by,now).run();
+      .bind(g.channel==='api'?'approved':'active',v.id,JSON.stringify(scopes),grantExpiry(now,g.days),id,g.requested_by,now).run();
     check(result.meta.changes,'Для этого сотрудника уже включён MCP. Сначала отзовите прежний доступ.',409);
     return {id};
   }
   if(action==='claim'){
     check(g.channel==='api','Для этого подключения токен не требуется.');
     check(/^[0-9a-f]{64}$/.test(b.digest||''),'Не удалось создать токен.');
-    const update=await db.prepare("UPDATE assistant_grants SET status='active',digest=? WHERE id=? AND status='approved' AND expires_at>?").bind(b.digest,id,now).run();
+    const update=await db.prepare("UPDATE assistant_grants SET status='active',digest=? WHERE id=? AND status='approved' AND expires_at>? AND NOT EXISTS(SELECT 1 FROM assistant_grants other WHERE other.id<>? AND other.digest>=? AND other.digest<?)").bind(b.digest,id,now,id,b.digest,b.digest+';').run();
     if(!update.meta.changes){
-      const matched=await db.prepare("SELECT id FROM assistant_grants WHERE id=? AND digest=? AND status='active' AND expires_at>?").bind(id,b.digest,Date.now()).first();
+      const matched=await db.prepare("SELECT id FROM assistant_grants WHERE id=? AND digest>=? AND digest<? AND status='active' AND expires_at>?").bind(id,b.digest,b.digest+';',Date.now()).first();
       check(matched,'Токен уже получен, отозван или ожидает разрешения.',409);
     }
     return {id};
@@ -164,7 +181,9 @@ function permission(g,scope){check(!scope||JSON.parse(g.scopes).includes(scope),
 async function byToken(req,db) {
   const raw=req.headers.get('X-Okta-Token')||'';
   check(/^okb_[0-9a-f]{64}$/.test(raw),'Требуется токен Okta-Desk.',401);
-  const g=await db.prepare("SELECT g.* FROM assistant_grants g WHERE g.channel='api' AND g.digest=? AND g.status='active' AND g.expires_at>? AND "+approvedGrant('g')).bind(await sha256(raw),Date.now()).first();
+  const digest=await sha256(raw);
+  // Both the legacy verifier and its sealed variant lie in this one indexed range.
+  const g=await db.prepare("SELECT g.* FROM assistant_grants g WHERE g.channel='api' AND g.digest>=? AND g.digest<? AND g.status='active' AND g.expires_at>? AND "+approvedGrant('g')).bind(digest,digest+';',Date.now()).first();
   check(g,'Токен недействителен, отозван или просрочен.',401);
   return g;
 }

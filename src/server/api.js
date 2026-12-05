@@ -215,7 +215,7 @@ export async function handleApi(req,env,ctx){
       if(action.startsWith('letters/'))return json(await letters(action.slice(8),b,db,v));
       if(action==='task/comments')return json(await taskComments(db,v,b,true));
       if(action.startsWith('entry/'))return json(await collectionChange(action.slice(6),b,env,v));
-      if(action.startsWith('grants/'))return json(await changeGrant(action.slice(7),b,db,v));
+      if(action.startsWith('grants/'))return json(await changeGrant(action.slice(7),b,db,v,env.BUCKET));
       return json(await mutate(action,b,db,v));
     }
     if(action==='attachment'||action==='media-preview')return await staffAttachment(req,env,url.searchParams.get('id'),v,action==='media-preview');
