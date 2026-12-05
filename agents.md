@@ -287,6 +287,7 @@
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Разрешить пересылку сообщений и файлов между группами Окта-Брю</code> [5472bbdf](https://github.com/afinon999-rgb/Okta-Desk/commit/5472bbdf826087740e7851b4ecdd56db344ca485)
 - 05.12.2026 · <code>Подтвердить web-v75 на REG.RU и передачу исправлений авторам</code> [19f81187](https://github.com/afinon999-rgb/Okta-Desk/commit/19f811877df71d6ad88617931188d047e5deb8d4)
 - 05.12.2026 · <code>Распознавать разделённые пробелом отметки неоплачиваемых смен</code> [9b4a318e](https://github.com/afinon999-rgb/Okta-Desk/commit/9b4a318eea95f81921135344f6a9d9b88b156d86)
 - 05.12.2026 · <code>Исправить вложения обращений, меню тем и перетаскивание имён в графике</code> [5593827e](https://github.com/afinon999-rgb/Okta-Desk/commit/5593827e70a42e31f9f3182d48c7f25dfba5ad96)
@@ -294,7 +295,6 @@
 - 05.12.2026 · <code>Разрешить владельцу повторно открывать API-токены ботов и управлять сроком</code> [0d78b265](https://github.com/afinon999-rgb/Okta-Desk/commit/0d78b265580289f5aa73c947995cb8aaa75ba487)
 - 05.12.2026 · <code>Проверять только активный формат Окта-Брю по умолчанию</code> [c0e8fac6](https://github.com/afinon999-rgb/Okta-Desk/commit/c0e8fac638b1ce1ee27124398e3c07131cb2ecd8)
 - 05.12.2026 · <code>Проверять доступ бота к обеим очередям обращений</code> [d4870bfc](https://github.com/afinon999-rgb/Okta-Desk/commit/d4870bfc5f349bdd3c4a7b41bc6a2d3295e79b9b)
-- 05.12.2026 · <code>Подтвердить web-v73 на REG.RU и передачу обращений авторам</code> [d51dfa83](https://github.com/afinon999-rgb/Okta-Desk/commit/d51dfa836af41f61c77291ae1741782276b0bcbd)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
