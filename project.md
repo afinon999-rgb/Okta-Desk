@@ -440,6 +440,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;72 from afinon999-rgb/ops/support-access-check</code> [67dd4ed2](https://github.com/afinon999-rgb/Okta-Desk/commit/67dd4ed297c672504c21d62f0b93d33125f2ffe0)
+- 05.12.2026 · <code>Проверять доступ бота к обеим очередям обращений</code> [d4870bfc](https://github.com/afinon999-rgb/Okta-Desk/commit/d4870bfc5f349bdd3c4a7b41bc6a2d3295e79b9b)
 - 05.12.2026 · <code>Merge pull request &#35;70 from afinon999-rgb/docs/web73-live-confirmed</code> [5fdeadf8](https://github.com/afinon999-rgb/Okta-Desk/commit/5fdeadf8e374d1f8f543f0a3630c683254f1c675)
 - 05.12.2026 · <code>Подтвердить web-v73 на REG.RU и передачу обращений авторам</code> [d51dfa83](https://github.com/afinon999-rgb/Okta-Desk/commit/d51dfa836af41f61c77291ae1741782276b0bcbd)
 - 05.12.2026 · <code>Записать результаты проверки и передачу web-v73</code> [fa7d1848](https://github.com/afinon999-rgb/Okta-Desk/commit/fa7d18483f91327b65a1fc3387291d5dbac0b2d0)
@@ -458,8 +460,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Use native timing-safe comparison for credentials and test existing recovery codes</code> [83443462](https://github.com/afinon999-rgb/Okta-Desk/commit/8344346239b28ffdee316950d161eb697fa75082)
 - 04.12.2026 · <code>Merge pull request &#35;62 from afinon999-rgb/fix/ios-ax-startup</code> [0a79480d](https://github.com/afinon999-rgb/Okta-Desk/commit/0a79480d9bb1b2b0cc66c397f7c3714bf4778fcb)
 - 04.12.2026 · <code>Capture XCTest diagnostics from both streams and record verified release evidence</code> [740c9ef1](https://github.com/afinon999-rgb/Okta-Desk/commit/740c9ef1a1b30584ee1ca169c8f9406d29233d8a)
-- 04.12.2026 · <code>Recover Safari when the simulator accessibility daemon fails to start</code> [2ac65995](https://github.com/afinon999-rgb/Okta-Desk/commit/2ac65995d17e30b1de5696cac182127ffaf4c5aa)
-- 04.12.2026 · <code>Merge pull request &#35;61 from afinon999-rgb/fix/ios-registration-landmark</code> [b57dc3c8](https://github.com/afinon999-rgb/Okta-Desk/commit/b57dc3c80e01e042ea4ba645c445a8e1a1a5b1f6)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

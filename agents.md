@@ -259,6 +259,7 @@
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Проверять доступ бота к обеим очередям обращений</code> [d4870bfc](https://github.com/afinon999-rgb/Okta-Desk/commit/d4870bfc5f349bdd3c4a7b41bc6a2d3295e79b9b)
 - 05.12.2026 · <code>Подтвердить web-v73 на REG.RU и передачу обращений авторам</code> [d51dfa83](https://github.com/afinon999-rgb/Okta-Desk/commit/d51dfa836af41f61c77291ae1741782276b0bcbd)
 - 05.12.2026 · <code>Зафиксировать проверку и передачу web-v73 на REG.RU</code> [cf56e7c7](https://github.com/afinon999-rgb/Okta-Desk/commit/cf56e7c7c805fae74151279f2f3ed983a083e5e6)
 - 04.12.2026 · <code>Обработать обращения по графику, чату, складам и покеру</code> [2e4bcc49](https://github.com/afinon999-rgb/Okta-Desk/commit/2e4bcc4996230eb826c9be4520e7953dc5c8fce1)
@@ -266,7 +267,6 @@
 - 04.12.2026 · <code>Подтвердить web-v72 на REG.RU и повторять прерванную проверку APK</code> [94c54bf5](https://github.com/afinon999-rgb/Okta-Desk/commit/94c54bf52002e07642e7a16750e4cb1ffabc1545)
 - 04.12.2026 · <code>Изолировать обычный вход в чат от оставленной вкладки симулятора</code> [dba6dff3](https://github.com/afinon999-rgb/Okta-Desk/commit/dba6dff39ea2c194212fe170f088627100f4c495)
 - 04.12.2026 · <code>Проверять видимую строку чата при системном касании Safari</code> [a078274b](https://github.com/afinon999-rgb/Okta-Desk/commit/a078274b2ee7b812a20bf5cc6514b3703aa42146)
-- 04.12.2026 · <code>Открывать вкладки при касании без click в Safari</code> [d956470f](https://github.com/afinon999-rgb/Okta-Desk/commit/d956470faf55da1f5d31722b0bbd41d18149d7ec)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
