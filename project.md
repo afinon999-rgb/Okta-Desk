@@ -517,6 +517,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;89 from afinon999-rgb/feat/brew-compatible-release</code> [02fee944](https://github.com/afinon999-rgb/Okta-Desk/commit/02fee944b8bde162467a9b52620df8029e66c9ff)
+- 05.12.2026 · <code>Проверить отзыв членства через штатный запрос аккаунта</code> [a93a7dbc](https://github.com/afinon999-rgb/Okta-Desk/commit/a93a7dbcdf1e062432ba38030a17b00ef82a8ca6)
+- 05.12.2026 · <code>Разместить группы и второй график на действующей схеме Окта-Брю</code> [8047cc10](https://github.com/afinon999-rgb/Okta-Desk/commit/8047cc106f4bf29092b6234852354292d2fe38ca)
 - 05.12.2026 · <code>Окта-Брю — расходы и уведомления (&#35;87)</code> [b104279b](https://github.com/afinon999-rgb/Okta-Desk/commit/b104279b8784ad971887504d7676725ec364535c)
 - 05.12.2026 · <code>Записать проверки переходов в расходы и уведомления</code> [2449e778](https://github.com/afinon999-rgb/Okta-Desk/commit/2449e778d237437771f08e1c9e98ea557aed8d77)
 - 05.12.2026 · <code>Открывать расходы кошельком и показывать уведомления в настройках</code> [18408c5d](https://github.com/afinon999-rgb/Okta-Desk/commit/18408c5de9c828555c0131fab0184ee647f7d9e8)
@@ -534,9 +537,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Разрешить пересылку сообщений и файлов между группами Окта-Брю</code> [5472bbdf](https://github.com/afinon999-rgb/Okta-Desk/commit/5472bbdf826087740e7851b4ecdd56db344ca485)
 - 05.12.2026 · <code>Merge pull request &#35;78 from afinon999-rgb/docs/web75-brew-live</code> [30f562bd](https://github.com/afinon999-rgb/Okta-Desk/commit/30f562bd3a60b925af59346ff1ca9c193c4ec054)
 - 05.12.2026 · <code>Подтвердить web-v75 на REG.RU и передачу исправлений авторам</code> [19f81187](https://github.com/afinon999-rgb/Okta-Desk/commit/19f811877df71d6ad88617931188d047e5deb8d4)
-- 05.12.2026 · <code>Merge pull request &#35;77 from afinon999-rgb/fix/brew-support-followups-web75</code> [e2d0bb37](https://github.com/afinon999-rgb/Okta-Desk/commit/e2d0bb37eb7f2ad056d55108a5aea2381f644113)
-- 05.12.2026 · <code>Распознавать разделённые пробелом отметки неоплачиваемых смен</code> [9b4a318e](https://github.com/afinon999-rgb/Okta-Desk/commit/9b4a318eea95f81921135344f6a9d9b88b156d86)
-- 05.12.2026 · <code>Исправить вложения обращений, меню тем и перетаскивание имён в графике</code> [5593827e](https://github.com/afinon999-rgb/Okta-Desk/commit/5593827e70a42e31f9f3182d48c7f25dfba5ad96)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
