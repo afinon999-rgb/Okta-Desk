@@ -1,4 +1,4 @@
-import {canParticipate,isLeader} from '../roles.js';
+import {canEnterInitialDishStock,canParticipate,isLeader,roleProfile} from '../roles.js';
 import {cafeDay} from '../shared.js';
 import {check,str} from './common.js';
 import {uuid} from './media.js';
@@ -9,25 +9,36 @@ const reportedBreakage=`(SELECT COALESCE(SUM(CAST(e.body AS INTEGER)),0) FROM bo
   WHERE e.dish_count_id=dish_stocks.count_id AND e.kind='breakage' AND e.status='ready')`;
 
 async function setDishStock(db,viewer,{id,branch,title,quantity,version,broken}){
-  check(viewer.is_owner,'Остатки посуды меняет владелец.',403);
+  check(canEnterInitialDishStock(viewer),'Для вашей роли ввод начальных остатков закрыт.',403);
   check(Number.isSafeInteger(quantity)&&quantity>=0&&quantity<=100000,'Укажите остаток целыми штуками.');
   check(Number.isSafeInteger(version)&&version>=0&&Number.isSafeInteger(broken)&&broken>=0,'Обновите остатки по точке.');
+  check(version===0||viewer.is_owner,'Уже внесённый остаток может изменить только владелец.',403);
   const key=dishKey(title),workspace=viewer.active_format;
+  // Match the authenticated role and its revision again when the count is written.
+  const authority=viewer.is_owner
+    ? "EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)"
+    : 'm.role=? AND COALESCE(r.version,0)=?';
+  const actor=`SELECT m.id FROM members m JOIN staff_registration s ON s.member_id=m.id
+    LEFT JOIN role_profiles r ON r.id=m.role WHERE m.id=? AND m.active_format=?
+    AND s.approval_status='approved' AND ${authority}`;
+  const actorArgs=viewer.is_owner?[viewer.id,workspace]:[viewer.id,workspace,viewer.role,roleProfile(viewer).version];
   const [change,stored]=await db.batch([
     db.prepare(`INSERT INTO dish_stocks(workspace,branch,item_key,title,count_id,quantity,version)
-      SELECT ?,?,?,?,?,?,1 WHERE EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?)
+      SELECT ?,?,?,?,?,?,1 WHERE EXISTS(${actor})
       AND (?=0 OR EXISTS(SELECT 1 FROM dish_stocks WHERE workspace=? AND branch=? AND item_key=?))
       AND NOT EXISTS(SELECT 1 FROM dish_stocks WHERE count_id=?)
       AND NOT EXISTS(SELECT 1 FROM board_entries WHERE dish_count_id=?)
       ON CONFLICT(workspace,branch,item_key) DO UPDATE SET count_id=excluded.count_id,
         title=excluded.title,quantity=excluded.quantity,version=dish_stocks.version+1
-      WHERE dish_stocks.version=? AND `+reportedBreakage+'=?')
-      .bind(workspace,branch,key,title,id,quantity,viewer.id,version,workspace,branch,key,id,id,version,broken),
-    db.prepare('SELECT count_id,quantity,version FROM dish_stocks WHERE workspace=? AND branch=? AND item_key=?').bind(workspace,branch,key)
+      WHERE ?=1 AND dish_stocks.version=? AND `+reportedBreakage+'=?')
+      .bind(workspace,branch,key,title,id,quantity,...actorArgs,version,workspace,branch,key,id,id,Number(viewer.is_owner),version,broken),
+    db.prepare(`SELECT stock.count_id,stock.quantity,stock.version FROM (${actor}) actor
+      LEFT JOIN dish_stocks stock ON stock.workspace=? AND stock.branch=? AND stock.item_key=?`).bind(...actorArgs,workspace,branch,key)
   ]);
   const saved=stored.results[0];
-  check(change.meta.changes||saved?.count_id===id&&saved.version===version+1&&saved.quantity===quantity,
-    'Остаток изменился. Обновите записи по точке.',409);
+  check(saved,'Права или рабочий формат изменились. Обновите раздел.',403);
+  check(change.meta.changes||saved.count_id===id&&saved.version===version+1&&saved.quantity===quantity,
+    version===0&&saved.count_id?'Начальный остаток для этой посуды уже указан на выбранной точке.':'Остаток изменился. Обновите записи по точке.',409);
   return {id};
 }
 

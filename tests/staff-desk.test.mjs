@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import {database} from '../scripts/local-db.mjs';
 import {localBucket} from '../scripts/local-bucket.mjs';
 import {handleApi} from '../src/server/api.js';
+import {workMaterials} from '../src/server/work-materials.js';
 import {sweepVoiceObjects} from '../src/server/voice-cleanup.js';
 import {dispatchNoteReminders} from '../src/server/personal-notes.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
@@ -147,14 +148,14 @@ test('report conversations stay with the author and assigned format, and the aut
   }
 });
 
-test('dish stock is location-specific, only the owner can count it, and retried breakage is applied once',async t=>{
+test('opening dish stock is location-specific and retried breakage is applied once',async t=>{
   const {ok,request}=await fixture(t);
   const previous={id:id(),kind:'breakage',branch:'kirova',title:'Чашка эспрессо',quantity:1};
   await ok('peer','work-materials',previous);
   const count={...previous,id:id(),set_stock:true,quantity:12,version:0,broken:0};
-  assert.equal((await request('lead','work-materials',count)).status,403);
+  assert.equal((await request('peer','work-materials',count)).status,403);
   assert.equal((await request('owner','work-materials',{...count,branch:'internal:prep-kitchen'})).status,400);
-  await ok('owner','work-materials',count);
+  await ok('lead','work-materials',count);
   await ok('owner','work-materials',{...count,branch:'oktyabrya',id:id(),quantity:18});
   const remaining=async()=>Object.fromEntries((await ok('peer','work-materials?kind=breakage')).stock.map(row=>[row.branch,row.quantity-row.broken]));
   assert.deepEqual(await remaining(),{kirova:12,oktyabrya:18});
@@ -171,6 +172,46 @@ test('dish stock is location-specific, only the owner can count it, and retried 
   assert.deepEqual(await remaining(),{kirova:13,oktyabrya:18});
   await ok('owner','work-materials',{id:current.id,kind:'breakage',remove:true});
   assert.deepEqual(await remaining(),{kirova:15,oktyabrya:18});
+});
+
+test('managers and both chefs can enter opening dish stock once per item and location while the owner controls corrections',async t=>{
+  const {ok,request,db}=await fixture(t);
+  const stock=()=>ok('peer','work-materials?kind=breakage');
+  const count={id:id(),kind:'breakage',set_stock:true,branch:'kirova',title:'Тестовая тарелка',quantity:0,version:0,broken:0};
+  for(const [role,title] of [['manager','Тарелка'],['barChef','Кофейная пара'],['kitchenChef','Соусник']]){
+    await ok('owner','role',{id:'lead',role});
+    const opening={...count,id:id(),title,quantity:8};
+    await ok('lead','work-materials',opening);
+    await ok('lead','work-materials',opening);
+    assert.equal((await request('lead','work-materials',{...opening,id:id(),title:' '+title.toUpperCase()+' ',quantity:100})).status,409);
+    const correction={...opening,id:id(),quantity:9,version:1};
+    assert.equal((await request('lead','work-materials',correction)).status,403);
+    const entry={id:id(),kind:'breakage',branch:'kirova',title,quantity:2};
+    await ok('peer','work-materials',entry);
+    assert.equal((await request('lead','work-materials',{id:entry.id,kind:'breakage',remove:true})).status,403);
+    const row=(await stock()).stock.find(item=>item.branch==='kirova'&&item.title===title);
+    assert.equal(row.quantity-row.broken,6);assert.equal(row.version,1);
+    await ok('owner','work-materials',{...correction,broken:2});
+    await ok('lead','work-materials',{...opening,id:id(),branch:'oktyabrya',quantity:0});
+  }
+  const concurrent=await Promise.all([10,20].map(quantity=>request('lead','work-materials',{...count,id:id(),quantity})));
+  assert.deepEqual(concurrent.map(response=>response.status).sort(),[200,409]);
+  assert.equal((await stock()).stock.filter(item=>item.title===count.title).length,1);
+  assert.equal((await request('lead','work-materials',{...count,branch:'internal:prep-kitchen'})).status,400);
+  assert.equal((await request('fest','work-materials',count)).status,403);
+  assert.equal((await request('pending','work-materials',count)).status,403);
+  const readOnly={id:'barChef',title:'Шеф бара',area:'bar',lead:true,permissions:[],participates:false,version:0};
+  await ok('owner','role',{id:'lead',role:'barChef'});
+  const {viewer:beforeChange}=await ok('lead','state');
+  await ok('owner','role/profile',readOnly);
+  const newDish={...count,id:id(),title:'Новая чашка'};
+  await assert.rejects(workMaterials(db,beforeChange,new URLSearchParams(),newDish),{status:403});
+  assert.equal((await request('lead','work-materials',newDish)).status,403);
+  const custom='custom:'+id();
+  await ok('owner','role/profile',{id:custom,title:'Наставник смены',area:'all',lead:true,permissions:[],version:0});
+  await ok('owner','role',{id:'lead',role:custom});
+  assert.equal((await request('lead','work-materials',{...count,id:id(),title:'Новая чашка',is_owner:true,role:'manager'})).status,403);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM dish_stocks WHERE title='Новая чашка'").first('n'),0);
 });
 
 test('warehouse links are separate and only the owner can bind Google Sheets',async t=>{
