@@ -125,5 +125,22 @@ with tempfile.TemporaryDirectory() as directory:
         except ValueError:
             assert not (temp/'restored').exists()
     object_file.write_bytes(shot)
+    wrapping = os.urandom(32)
+    fingerprint = hash_data(wrapping)
+    locator = '-'.join([fingerprint[:8],fingerprint[8:12],'0'+fingerprint[13:16],fingerprint[16:20],fingerprint[20:32]])
+    wrapping_file = objects/'files/735fef69-9045-0000-8000-19c519f180ac'/locator
+    with sqlite3.connect(data/'desk.sqlite') as db:
+        db.execute('INSERT INTO settings(id) VALUES(?)', ('bot-wrap-v1/'+fingerprint,))
+    wrapping_file.parent.mkdir(parents=True)
+    for candidate in (None, b'x'*32):
+        if candidate:
+            wrapping_file.write_bytes(candidate)
+        try:
+            restore(data/'desk.sqlite', objects, temp/'restored')
+            raise AssertionError('missing or damaged bot wrapping key accepted')
+        except ValueError:
+            assert not (temp/'restored').exists()
+    wrapping_file.write_bytes(wrapping)
     restore(data/'desk.sqlite', objects, temp/'restored')
+    assert (temp/'restored/objects'/wrapping_file.relative_to(objects)).read_bytes() == wrapping
     assert (temp/'restored/objects'/key).read_bytes() == shot

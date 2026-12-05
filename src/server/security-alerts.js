@@ -7,6 +7,7 @@ const writeKinds={
   role:'roles','role/profile':'roles','staff/decision':'accounts','staff/email-decision':'accounts',
   'staff/email-link':'accounts','staff/email-dismiss':'accounts','account/delete':'accounts','account/staff-profile':'accounts',
   'grants/request':'assistants','grants/approve':'assistants','grants/reject':'assistants','grants/claim':'assistants','grants/revoke':'assistants',
+  'grants/issue':'assistants','grants/reveal':'assistants','grants/save':'assistants','grants/replace':'assistants','grants/unlimit':'assistants','grants/delete':'assistants',
   topic:'topics','topic/order':'topics','topic/move':'topics','topic/pin':'topics','chat/moderation':'moderation',
   'message/news':'news',venue:'venues','schedule/save':'schedule',material:'materials','recipes/edit':'materials',
   'achievements/award':'achievements','achievements/start':'achievements',task:'tasks',removeTask:'tasks',

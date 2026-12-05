@@ -44,6 +44,88 @@ async function fixture(t){
   const mcp=(user,method,params={})=>ok(user,'/mcp',{json:{jsonrpc:'2.0',id:1,method,params}});
   return {DB,env,request,ok,api,post,upload,begin,file,mcp};
 }
+test('owner can reopen an unlimited bot key, with independent storage, scoped access and safe deletion',async t=>{
+  const {DB,env,api,post,request}=await fixture(t);
+  const grant={id:id(),channel:'api',name:'Тестовый помощник',days:0,scopes:['chat.read']};
+  await api('owner','grants/request',grant);
+  const [first,other]=await Promise.all([post('owner','grants/issue',grant),post('owner','grants/issue',grant)]);
+  assert([200,409].includes(first.status)&&[200,409].includes(other.status));
+  const issued=[first,other].find(response=>response.status===200);assert(issued);
+  const token=(await issued.json()).token;
+  assert(/^okb_[a-f0-9]{64}$/.test(token));
+  assert.equal(issued.headers.get('Cache-Control'),'no-store');
+  const call=()=>request(null,'/api/assistant/run',{headers:{'X-Okta-Token':token}});
+  const opened=()=>api('owner','grants/reveal',{id:grant.id});
+  assert((await opened()).token===token);
+  assert((await api('owner','grants/issue',grant)).token===token);
+  assert.equal((await call()).status,200);
+  const list=await api('owner','grants'),entry=list.items.find(g=>g.id===grant.id);
+  assert(entry.token_saved&&entry.days===0&&entry.status==='active');
+  assert(!JSON.stringify(list).includes(token)&&!JSON.stringify(list).includes(await sha256(token)));
+  const stored=await DB.prepare('SELECT digest FROM assistant_grants WHERE id=?').bind(grant.id).first('digest');
+  assert(stored.startsWith(await sha256(token)+':v1:')&&!stored.includes(token.slice(4)));
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM settings WHERE id GLOB 'bot-wrap-v1/*'").first('n'),1);
+  for(const action of ['issue','reveal','replace','save','unlimit','delete']){
+    assert.equal((await post('staff','grants/'+action,grant)).status,403);
+  }
+  assert.equal((await request(null,'/api/grants/reveal',{json:{id:grant.id},headers:{'X-Okta-Token':token}})).status,403);
+  await api('owner','format/switch',{format:'fest'});
+  assert.equal((await post('owner','grants/reveal',grant)).status,404);
+  assert.equal((await post('owner','grants/delete',grant)).status,404);
+  await api('owner','format/switch',{format:'brew'});
+  const bucket=env.BUCKET;
+  env.BUCKET={...bucket,get:async()=>null};
+  assert.equal((await post('owner','grants/reveal',grant)).status,503);
+  assert.equal((await call()).status,200);
+  env.BUCKET=bucket;
+  assert((await opened()).token===token);
+  const duplicate={...grant,id:id()};await api('owner','grants/request',duplicate);
+  assert.equal((await post('owner','grants/claim',{id:duplicate.id,digest:await sha256(token)})).status,409);
+  assert.equal((await post('owner','grants/delete',grant)).status,409);
+  await api('owner','grants/revoke',grant);
+  assert.equal((await call()).status,401);
+  for(const action of ['reveal','unlimit','replace'])assert.equal((await post('owner','grants/'+action,grant)).status,409);
+  assert.equal(await DB.prepare('SELECT digest FROM assistant_grants WHERE id=?').bind(grant.id).first('digest'),null);
+  await api('owner','grants/delete',grant);
+  assert(!(await api('owner','grants')).items.some(g=>g.id===grant.id));
+});
+
+test('legacy API keys can be kept or explicitly replaced, finite terms and MCP stay scoped',async t=>{
+  const {DB,env,api,request,post}=await fixture(t);
+  const grant={id:id(),channel:'api',name:'Прежний ключ',days:7,scopes:['support.read','support.manage']};
+  const raw='okb_'+id().replaceAll('-','')+id().replaceAll('-','');
+  const run=token=>request(null,'/api/assistant/run',{headers:{'X-Okta-Token':token}});
+  await api('owner','grants/request',grant);
+  await api('owner','grants/claim',{id:grant.id,digest:await sha256(raw)});
+  assert.equal((await post('owner','grants/reveal',grant)).status,409);
+  await api('owner','grants/unlimit',grant);
+  assert.equal((await run(raw)).status,200);
+  assert.equal((await post('owner','grants/save',{id:grant.id,token:'okb_'+'0'.repeat(64)})).status,409);
+  assert((await api('owner','grants/save',{id:grant.id,token:raw})).token===raw);
+  assert((await api('owner','grants/reveal',grant)).token===raw);
+  assert.equal((await run(raw)).status,200);
+  await api('owner','format/switch',{format:'fest'});
+  const old='okb_'+id().replaceAll('-','')+id().replaceAll('-',''),fest={...grant,id:id()};
+  await api('owner','grants/request',fest);
+  await api('owner','grants/claim',{id:fest.id,digest:await sha256(old)});
+  assert.equal((await post('owner','grants/replace',fest)).status,400);
+  const bucket=env.BUCKET;env.BUCKET={...bucket,get:async()=>{throw Error('offline');}};
+  assert.equal((await post('owner','grants/replace',{...fest,confirm:true})).status,503);
+  assert.equal((await run(old)).status,200);
+  env.BUCKET=bucket;
+  const next=(await api('owner','grants/replace',{...fest,confirm:true})).token;
+  assert(next!==old&&(await api('owner','grants/replace',{...fest,confirm:true})).token===next);
+  assert.equal((await run(old)).status,401);assert.equal((await run(next)).status,200);
+  assert.equal((await post('owner','grants/request',{...grant,id:id(),channel:'mcp',days:0})).status,400);
+  const native={...fest,id:id(),channel:'mcp'};await api('owner','grants/request',native);
+  for(const action of ['unlimit','issue','delete','reveal'])assert.equal((await post('owner','grants/'+action,native)).status,409);
+  await DB.prepare('UPDATE assistant_grants SET expires_at=? WHERE id=?').bind(Date.now()-1,fest.id).run();
+  assert((await api('owner','grants')).items.some(g=>g.id===fest.id&&g.status==='expired'));
+  for(const action of ['reveal','unlimit','replace'])assert.equal((await post('owner','grants/'+action,fest)).status,409);
+  assert.equal((await run(next)).status,401);await api('owner','grants/delete',fest);
+  await api('owner','format/switch',{format:'brew'});
+  assert((await api('owner','grants/reveal',grant)).token===raw);
+});
 test('multi-photo invoices are visible only after publication, survive retries, and separate branches and days',async t=>{
   const {DB,request,api,post,upload,begin,file}=await fixture(t),a=file(),b=file('page2.png'),entry=begin('invoices',{},[a,b]);
   await api('staff','entry/begin',entry);
