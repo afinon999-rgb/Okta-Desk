@@ -89,7 +89,16 @@ WORK = Migration(WORK_SQL, PERIOD.files[JOURNAL], PERIOD.previous_server, {
     'SELECT dish_count_id FROM board_entries LIMIT 0',
     'SELECT id,url,version FROM warehouse_links LIMIT 0',
 ), 'OKTA_DESK_SUPPORT_WORK_SCHEMA_READY')
-MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS, '0036': PERIOD, '0037': WORK}
+GROUPS_SQL = 'drizzle/0038_private_groups_and_schedule_sources.sql'
+GROUPS = Migration(GROUPS_SQL, WORK.files[JOURNAL], WORK.previous_server, {
+    GROUPS_SQL: 'd386508ef8a3ddf4f6c476492845f418b0da57125e47a835c55a68e25853dcde',
+    'drizzle/meta/0038_snapshot.json': '768b57f0204a435acf77113dab236298135ac96ebd348f5474f75e727ef1fb58',
+    JOURNAL: '4ded4a12efdde02bb26fce0f8494cf014665e6f49719c57942dfdb9431d4dc19',
+}, 'before-private-groups-and-sources-0038.sqlite', (
+    'SELECT topic_id,member_id FROM private_group_members LIMIT 0',
+    'SELECT branch,url,version FROM schedule_sources LIMIT 0',
+), 'OKTA_DESK_GROUP_SCHEDULE_SCHEMA_READY')
+MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS, '0036': PERIOD, '0037': WORK, '0038': GROUPS}
 SETTINGS = Path('/etc/okta-desk/runtime.env')
 DESK = Path('/srv/okta-desk')
 PUBLISH = Path('/srv/okta-desk-publish')

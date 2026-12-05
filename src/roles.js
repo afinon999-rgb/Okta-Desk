@@ -29,6 +29,8 @@ export const roleFunctions = {
   'invoices.upload':'Загружать накладные',
   'entries.moderate':'Удалять чужие накладные'
 };
+export const roleDisplayGroups={top:'Топ-руководство',lead:'Руководство',staff:'Сотрудники'};
+export const roleDisplayGroup=role=>role?.display_group||(role?.lead?'lead':'staff');
 export const leadRoles=['manager','barChef','kitchenChef'];
 const titles={manager:'Руководитель кофейни',barChef:'Шеф бара',kitchenChef:'Шеф кухни',...signupRoles,...appointedRoles,member:'Сотрудник'};
 const departments={
@@ -41,7 +43,8 @@ export const participationKey='team.participate';
 export const defaultParticipation=id=>!['other','techSpecialist'].includes(id);
 export const canHandleReports=person=>Boolean(person?.is_owner||person?.role==='techSpecialist');
 export const canParticipate=person=>Boolean(person&&(person.is_owner||(person.profile?.participates??defaultParticipation(person.role))));
-export const canEnterInitialDishStock=person=>Boolean(person?.is_owner||(leadRoles.includes(person?.role)&&canParticipate(person)));
+export const canManageStock=person=>Boolean(person?.is_owner||(leadRoles.includes(person?.role)&&canParticipate(person)));
+export const canEnterInitialDishStock=canManageStock;
 const chief=[...staff,'topics.create','chat.mute','topics.pin','messages.pin','news.publish','tasks.manage','schedule.manage','materials.manage','training.publish','files.download'];
 export const moderationPermissions=['chat.mute','accounts.remove'];
 export const leadershipPermissions=['topics.create','schedule.manage','materials.manage','news.publish','files.download',...moderationPermissions];

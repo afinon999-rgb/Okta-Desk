@@ -4,7 +4,7 @@ import {check,json,sha256} from './common.js';
 import {centeredRosterPeriods,compactUnpaidKitchenCode,rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
 
 // Only source columns and marks reviewed for employee display belong in this projection.
-export const publicationBranches=Object.freeze(['kirova','oktyabrya','essentuki']);
+export const publicationBranches=Object.freeze(['kirova','oktyabrya','essentuki','yam']);
 // An unassigned row belongs to the kitchen sheet but carries no verified café.
 export const kitchenUnassigned='kitchen_unassigned',prepKitchen='internal:prep-kitchen';
 export const reviewedLocation=(branch,area)=>publicationBranches.includes(branch)||(area==='kitchen'&&(branch===kitchenUnassigned||branch===prepKitchen));

@@ -25,6 +25,6 @@ export function ChatTopicMenu({topic,viewer,region,refresh,close}){
   return <Dialog title={topic.title} onClose={close}><div className="menu-list ops-topic-menu">
     <button type="button" disabled={busy} onClick={()=>change('pinned',!topic.personal_pinned)}><PinIcon size={18}/>{topic.personal_pinned?'Открепить у меня':'Закрепить у меня'}</button>
     <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить уведомления':'Выключить уведомления'}</button>
-    {(topic.kind==='direct'||isLeader(viewer))&&<button type="button" className="danger" onClick={()=>setRemove(true)}><Trash2 size={18}/>{topic.kind==='direct'?'Скрыть у меня':system?(topic.archived?'Вернуть тему в чаты':'Убрать тему из списка команды'):'Удалить тему'}</button>}
+    {(topic.kind==='direct'||topic.kind!=='private_group'&&isLeader(viewer))&&<button type="button" className="danger" onClick={()=>setRemove(true)}><Trash2 size={18}/>{topic.kind==='direct'?'Скрыть у меня':system?(topic.archived?'Вернуть тему в чаты':'Убрать тему из списка команды'):'Удалить тему'}</button>}
     <FormError message={error}/></div></Dialog>;
 }

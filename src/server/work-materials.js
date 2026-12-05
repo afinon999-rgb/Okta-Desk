@@ -1,4 +1,5 @@
-import {canEnterInitialDishStock,canParticipate,isLeader,roleProfile} from '../roles.js';
+import {materialBody} from './material-access.js';
+import {canEnterInitialDishStock,isLeader,roleProfile} from '../roles.js';
 import {cafeDay} from '../shared.js';
 import {check,str} from './common.js';
 import {uuid} from './media.js';
@@ -8,20 +9,51 @@ const dishKey=title=>title.normalize('NFC').replace(/\s+/gu,' ').toLowerCase();
 const reportedBreakage=`(SELECT COALESCE(SUM(CAST(e.body AS INTEGER)),0) FROM board_entries e
   WHERE e.dish_count_id=dish_stocks.count_id AND e.kind='breakage' AND e.status='ready')`;
 
-async function setDishStock(db,viewer,{id,branch,title,quantity,version,broken}){
+const receivedStock=reportedBreakage.replace("e.kind='breakage'","e.kind='dish-receipt'");
+
+function stockActor(viewer){
+  const clause=viewer.is_owner?"EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)":'m.role=? AND COALESCE(r.version,0)=?';
+  return {sql:`SELECT m.id FROM members m JOIN staff_registration s ON s.member_id=m.id
+    LEFT JOIN role_profiles r ON r.id=m.role WHERE m.id=? AND m.active_format=?
+    AND s.approval_status='approved' AND ${clause}`,
+    args:[viewer.id,viewer.active_format,...viewer.is_owner?[]:[viewer.role,roleProfile(viewer).version]]};
+}
+async function stockMovement(db,viewer,{id,branch,receipt,items}){
+  check(canEnterInitialDishStock(viewer),'Для вашей роли управление запасами закрыто.',403);
+  check(Array.isArray(items)&&items.length>0&&items.length<=60,'Добавьте от одной до 60 позиций.');
+  const rows=items.map((item,index)=>{
+    const title=str(item?.title,160),quantity=item.quantity;
+    check(Number.isSafeInteger(quantity)&&quantity>=(receipt?1:0)&&quantity<=100000,'Проверьте количество каждой позиции.');
+    return {title,key:dishKey(title),quantity,count:id+':'+index};
+  });
+  check(new Set(rows.map(r=>r.key)).size===rows.length,'Объедините повторяющиеся позиции.');
+  check(!receipt||rows.length===1,'Выберите одну позицию для прихода.');
+  const {sql,args}=stockActor(viewer),payload=JSON.stringify(rows),workspace=viewer.active_format;
+  const kind=receipt?'dish-receipt':'dish-opening',first=rows[0],now=Date.now();
+  const free=receipt?'':` AND NOT EXISTS(SELECT 1 FROM json_each(?) j JOIN dish_stocks d
+    ON d.workspace=? AND d.branch=? AND d.item_key=j.value->>'key')`;
+  const writes=[];
+  if(receipt)writes.push(db.prepare(`INSERT INTO dish_stocks(workspace,branch,item_key,title,count_id,quantity,version)
+    SELECT ?,?,?,?,?,0,1 WHERE EXISTS(${sql}) AND NOT EXISTS(SELECT 1 FROM board_entries WHERE id=?)
+    ON CONFLICT(workspace,branch,item_key) DO NOTHING`).bind(workspace,branch,first.key,first.title,first.count,...args,id));
+  writes.push(db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace,dish_count_id)
+    SELECT ?,?,'',?,?,?,?,?,?,'ready',?,?,(SELECT count_id FROM dish_stocks WHERE workspace=? AND branch=? AND item_key=?)
+    WHERE EXISTS(${sql})${free} ON CONFLICT(id) DO NOTHING`).bind(id,kind,branch,cafeDay(now),first.title,String(first.quantity),viewer.id,now,payload,workspace,workspace,branch,first.key,...args,...receipt?[]:[payload,workspace,branch]));
+  if(!receipt)writes.push(db.prepare(`INSERT INTO dish_stocks(workspace,branch,item_key,title,count_id,quantity,version)
+    SELECT ?,?,value->>'key',value->>'title',value->>'count',value->>'quantity',1 FROM json_each(?) WHERE changes()=1`).bind(workspace,branch,payload));
+  const result=await db.batch([...writes,db.prepare(sql).bind(...args),db.prepare(`SELECT 1 FROM board_entries WHERE id=? AND kind=? AND author=? AND workspace=? AND branch=? AND signature=?`).bind(id,kind,viewer.id,workspace,branch,payload)]);
+  check(result.at(-2).results.length,'Права изменились. Обновите раздел.',403);
+  check(result.at(-1).results.length,'Одна из позиций уже внесена или запрос изменился. Обновите остатки.',409);
+  return {id};
+}
+
+async function setDishStock(db,viewer,{id,branch,title,quantity,version,broken,received=0}){
   check(canEnterInitialDishStock(viewer),'Для вашей роли ввод начальных остатков закрыт.',403);
   check(Number.isSafeInteger(quantity)&&quantity>=0&&quantity<=100000,'Укажите остаток целыми штуками.');
   check(Number.isSafeInteger(version)&&version>=0&&Number.isSafeInteger(broken)&&broken>=0,'Обновите остатки по точке.');
   check(version===0||viewer.is_owner,'Уже внесённый остаток может изменить только владелец.',403);
   const key=dishKey(title),workspace=viewer.active_format;
-  // Match the authenticated role and its revision again when the count is written.
-  const authority=viewer.is_owner
-    ? "EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)"
-    : 'm.role=? AND COALESCE(r.version,0)=?';
-  const actor=`SELECT m.id FROM members m JOIN staff_registration s ON s.member_id=m.id
-    LEFT JOIN role_profiles r ON r.id=m.role WHERE m.id=? AND m.active_format=?
-    AND s.approval_status='approved' AND ${authority}`;
-  const actorArgs=viewer.is_owner?[viewer.id,workspace]:[viewer.id,workspace,viewer.role,roleProfile(viewer).version];
+  const {sql:actor,args:actorArgs}=stockActor(viewer);
   const [change,stored]=await db.batch([
     db.prepare(`INSERT INTO dish_stocks(workspace,branch,item_key,title,count_id,quantity,version)
       SELECT ?,?,?,?,?,?,1 WHERE EXISTS(${actor})
@@ -30,8 +62,8 @@ async function setDishStock(db,viewer,{id,branch,title,quantity,version,broken})
       AND NOT EXISTS(SELECT 1 FROM board_entries WHERE dish_count_id=?)
       ON CONFLICT(workspace,branch,item_key) DO UPDATE SET count_id=excluded.count_id,
         title=excluded.title,quantity=excluded.quantity,version=dish_stocks.version+1
-      WHERE ?=1 AND dish_stocks.version=? AND `+reportedBreakage+'=?')
-      .bind(workspace,branch,key,title,id,quantity,...actorArgs,version,workspace,branch,key,id,id,Number(viewer.is_owner),version,broken),
+      WHERE ?=1 AND dish_stocks.version=? AND `+reportedBreakage+'=? AND '+receivedStock+'=?')
+      .bind(workspace,branch,key,title,id,quantity,...actorArgs,version,workspace,branch,key,id,id,Number(viewer.is_owner),version,broken,received),
     db.prepare(`SELECT stock.count_id,stock.quantity,stock.version FROM (${actor}) actor
       LEFT JOIN dish_stocks stock ON stock.workspace=? AND stock.branch=? AND stock.item_key=?`).bind(...actorArgs,workspace,branch,key)
   ]);
@@ -47,19 +79,19 @@ export async function workMaterials(db,viewer,params,input){
   check(kinds.has(kind),'Выберите раздел материалов.');
   if(!input){
     const after=params.get('cursor');
-    let filter='',args=[kind,viewer.active_format];
+    let filter='',args=[kind,kind==='breakage'?'dish-receipt':kind,viewer.active_format];
     if(after){
       const [time,id,extra]=after.split('.');
       check(!extra&&/^\d{10,16}$/.test(time),'Обновите список.');
       filter=' AND (e.created_at,e.id)<(?,?)';args.push(Number(time),uuid(id));
     }
-    const listing=db.prepare(`SELECT e.id,e.branch,e.title,e.body,e.day,e.created_at,
+    const listing=db.prepare(`SELECT e.id,e.kind,e.branch,e.title,e.body,e.day,e.created_at,
       COALESCE(NULLIF(trim(s.full_name),''),m.name) author_name FROM board_entries e
       JOIN members m ON m.id=e.author LEFT JOIN staff_registration s ON s.member_id=m.id
-      WHERE e.kind=? AND e.workspace=? AND e.status='ready'${filter}
+      WHERE e.kind IN (?,?) AND e.workspace=? AND e.status='ready'${filter}
       ORDER BY e.created_at DESC,e.id DESC LIMIT 31`).bind(...args);
     const queries=[listing];
-    if(kind==='breakage'&&!after)queries.push(db.prepare(`SELECT branch,item_key,title,quantity,version,${reportedBreakage} AS broken
+    if(kind==='breakage'&&!after)queries.push(db.prepare(`SELECT branch,item_key,title,quantity+${receivedStock} AS quantity,${receivedStock} AS received,version,${reportedBreakage} AS broken
       FROM dish_stocks WHERE workspace=? ORDER BY title`).bind(viewer.active_format));
     const [page,stock]=await db.batch(queries);
     const rows=page.results;
@@ -74,7 +106,12 @@ export async function workMaterials(db,viewer,params,input){
     check(result.meta.changes,'Запись не найдена.',404);
     return {id};
   }
-  check(kind==='duties'?isLeader(viewer):canParticipate(viewer),'Недостаточно прав для добавления.',403);
+  check(kind==='duties'?isLeader(viewer):viewer.staff_access,'Недостаточно прав для добавления.',403);
+  if(kind==='breakage'&&(input.items!==undefined||input.receipt===true)){
+    const branch=str(input.branch,100);
+    check(viewer.locations.some(p=>p.id===branch),'Выберите точку.');
+    return stockMovement(db,viewer,{id,branch,receipt:input.receipt===true,items:input.items??[{title:input.title,quantity:input.quantity}]});
+  }
   const title=str(input.title,160);
   let branch='',body;
   if(kind==='breakage'){
@@ -84,7 +121,7 @@ export async function workMaterials(db,viewer,params,input){
     check(Number.isSafeInteger(input.quantity)&&input.quantity>0&&input.quantity<=100000,'Укажите количество целыми штуками.');
     body=String(input.quantity);
   }else{
-    body=str(input.duties,10000);
+    body=materialBody(input.duties,10000);check(body,'Укажите обязанности.');
   }
   const now=Date.now();
   const [insert,existing]=await db.batch([

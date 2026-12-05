@@ -1,7 +1,7 @@
 import {branchLabel} from '../collections.js';
 import {scheduleRecipeArea} from '../roles.js';
 
-const barBranches=['kirova','oktyabrya','essentuki'];
+const barBranches=['kirova','oktyabrya','essentuki','yam'];
 export const kitchenColors={
   oktyabrya:{name:'красный',value:'#ff0000'},kirova:{name:'фиолетовый',value:'#9900ff'},
   essentuki:{name:'синий',value:'#0000ff'},'internal:prep-kitchen':{name:'золотистый',value:'#783f04'}

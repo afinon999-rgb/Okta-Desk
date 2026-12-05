@@ -181,3 +181,24 @@ test('historical workbook cells enter both private schedules only after an expli
   assert.equal(reads,1);
   assert.equal(await env.DB.prepare('SELECT COUNT(*) AS n FROM schedule_staff_export').first('n'),0);
 });
+
+test('both regional sources commit together and an outage preserves both schedules',async t=>{
+  const env=fixture(t),db=env.DB;
+  const {makeRosterWorkbook}=await import('./fixtures/roster-xlsx.mjs');
+  const sunday='2026-12-06';t.mock.method(Date,'now',()=>Date.parse(sunday+'T09:00:00Z'));
+  const regional='https://docs.google.com/spreadsheets/d/SYNTHETIC_DOMODEDOVO_TEST/edit';
+  await db.prepare("INSERT INTO schedule_sources VALUES('yam',?,1)").bind(regional).run();
+  const book=makeRosterWorkbook(sunday);
+  let regionOnline=true;
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.includes('SYNTHETIC_DOMODEDOVO_TEST')&&!regionOnline)return new Response(null,{status:503});
+    return new Response(book);
+  });
+  await empty(await refreshConfiguredSchedule(env),204);
+  const stored=()=>db.prepare('SELECT revision,digest,rosters FROM schedule_publication WHERE id=1').first();
+  const first=await stored(),entries=JSON.parse(first.rosters);
+  assert.deepEqual(entries.yam[sunday].map(x=>x.area).sort(),['bar','kitchen']);
+  assert(Object.hasOwn(entries,'oktyabrya'));assert(Object.hasOwn(entries,'essentuki'));
+  regionOnline=false;await db.prepare('UPDATE schedule_refresh_job SET retry_after=0').run();
+  await empty(await refreshConfiguredSchedule(env),503);assert.deepEqual(await stored(),first);
+});

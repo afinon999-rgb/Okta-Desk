@@ -19,7 +19,7 @@ export const photoLimit = 20*1024*1024, videoLimit = 80*1024*1024, maxFiles = 8;
 export const trainingVideoLimit = 170*1024*1024;
 export function collectionFileLimit(kind,mime){
   if(!mime.startsWith('video/'))return photoLimit;
-  return kind==='training'?trainingVideoLimit:videoLimit;
+  return ['training','guide-media'].includes(kind)?trainingVideoLimit:videoLimit;
 }
 const extensions = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf'};
 export function fileType(name,type) {
@@ -29,6 +29,7 @@ export function fileType(name,type) {
   return Object.values(extensions).includes(declared) ? declared : extensions[(name||'').toLowerCase().split('.').pop()] || '';
 }
 export function allowedFile(kind,type) {
+  if(kind==='guide-media')return Object.values(extensions).includes(type)&&(type.startsWith('image/')||type.startsWith('video/'));
   if(kind==='writeoff')return ['image/jpeg','image/png','image/webp'].includes(type);
   return Object.values(extensions).includes(type) && (type.startsWith('image/') ||
     (kind==='training' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && type==='application/pdf'));

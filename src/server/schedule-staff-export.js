@@ -4,7 +4,8 @@ import {isPublicationCode,isPublicationName,projectionWindow,rosterWindow,public
 import {shiftCapacity} from '../schedule-rules.js';
 import {validDay} from '../shared.js';
 
-const branchList=JSON.stringify(publicationBranches);
+const staffSheetBranches=publicationBranches.filter(branch=>branch!=='yam');
+const branchList=JSON.stringify(staffSheetBranches);
 const maxDeskRows=93*publicationBranches.length*shiftCapacity*3;
 const rowsPerWrite=384;
 const metaFields='revision,digest,first_day,end_day,row_count';
@@ -45,7 +46,7 @@ function exportRows(publication,local,bounds){
         if(!mapped||line!==undefined)check(area==='kitchen'&&Number.isInteger(line)&&line>=1&&line<=10000,'Проверьте строку кухни.',409);
         check(reviewedLocation(branch,area)&&isPublicationCode(area,code)&&isPublicationName(name),'Проверьте содержимое опубликованного графика.',409);
         sourceCount++;
-        if(mapped&&day>=bounds.from&&day<bounds.toExclusive){
+        if(mapped&&branch!=='yam'&&day>=bounds.from&&day<bounds.toExclusive){
           const display=name.normalize('NFC')+(line?' (строка '+line+')':'');
           rows.push([day,branch,'google',area,code,display]);
         }

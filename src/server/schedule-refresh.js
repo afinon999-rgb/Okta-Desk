@@ -1,5 +1,6 @@
-import {requestBodyIsEmpty} from './common.js';
+import {check,requestBodyIsEmpty} from './common.js';
 import {cafeDay,dayDelta,taskUnix} from '../shared.js';
+import {googleSheetUrl} from './workspaces.js';
 import {parseRosterProjection} from './roster-xlsx.js';
 import {projectionStatus,rosterWindow,publishProjection} from './schedule-projection.js';
 import {refreshStaffScheduleExport} from './schedule-staff-export.js';
@@ -24,6 +25,28 @@ function sourceExport(value){
     endpoint.searchParams.set('resourcekey',resourceKey);
   }
   return endpoint;
+}
+export async function domodedovoSource(db,viewer,input){
+  check(viewer.staff_access&&viewer.active_format==='brew'&&viewer.is_owner,'Источник графика подключает владелец.',403);
+  const read=db.prepare("SELECT url,version FROM schedule_sources WHERE branch='yam'");
+  if(!input)return await read.first()||{url:'',version:0};
+  const url=googleSheetUrl(input.url);
+  check(url&&url.length<=1500,'Укажите ссылку на исходную Google Таблицу.');
+  try{sourceExport(url);}catch{check(false,'Укажите ссылку на исходную Google Таблицу.');}
+  const version=input.version;
+  check(Number.isSafeInteger(version)&&version>=0,'Обновите настройки источника.');
+  const [write,,current]=await db.batch([
+    db.prepare(`INSERT INTO schedule_sources(branch,url,version)
+      SELECT 'yam',?,1 WHERE EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) AND
+      (?=0 OR EXISTS(SELECT 1 FROM schedule_sources WHERE branch='yam' AND version=?))
+      ON CONFLICT(branch) DO UPDATE SET url=excluded.url,version=version+1 WHERE version=?`)
+      .bind(url,viewer.id,version,version,version),
+    db.prepare("UPDATE schedule_refresh_job SET token='',lease_until=0,retry_after=0 WHERE id=1 AND changes()=1"),
+    read
+  ]);
+  const saved=current.results[0];
+  check(write.meta.changes||saved?.url===url&&saved.version===version+1,'Источник изменился. Откройте настройки заново.',409);
+  return saved;
 }
 function allowedRedirect(url,source){
   if(url.protocol!=='https:'||url.username||url.password||url.port)return false;
@@ -98,12 +121,18 @@ export async function refreshConfiguredSchedule(env){
     token=lease;
     const {from,toExclusive}=rosterWindow(begin);
     const previous=await projectionStatus(env.DB,begin);
-    const bytes=await readWorkbook(sourceExport(env.OKTA_OWNER_SCHEDULE_URL),fetch);
-    const {rows,diagnostics}=parseRosterProjection(bytes,from,toExclusive);
-    if(!Array.isArray(rows)||!rows.length)fail();
+    const extra=await env.DB.prepare("SELECT url FROM schedule_sources WHERE branch='yam'").first('url');
+    const sources=[[env.OKTA_OWNER_SCHEDULE_URL,null],...(extra?[[extra,'yam']]:[])];
+    const rows=[],review=[];
+    for(const [url,branch] of sources){
+      const bytes=await readWorkbook(sourceExport(url),fetch);
+      const parsed=parseRosterProjection(bytes,from,toExclusive,branch);
+      if(!parsed.rows.length)fail();
+      rows.push(...parsed.rows);review.push(...parsed.diagnostics.review);
+    }
     const commit=Date.now();
     if(rosterWindow(commit).from!==from || commit>=begin+leaseMs)fail();
-    await publishProjection(env.DB,{expectedRevision:previous.revision,rows},commit,{refreshLease:lease,review:diagnostics.review});
+    await publishProjection(env.DB,{expectedRevision:previous.revision,rows},commit,{refreshLease:lease,review});
     published=true;
     await refreshStaffScheduleExport(env.DB,commit,{refreshLease:lease});
     const complete=await env.DB.prepare(`UPDATE schedule_refresh_job SET token='',status='ready',lease_until=0,retry_after=?

@@ -16,7 +16,7 @@ export async function staffAttachment(req,env,id,viewer,preview){
   const f=await attachmentRecord(env.DB,id,viewer.active_format);
   if(f.kind==='training')check(materialAreas(viewer,'training').includes(f.area),'Уроки этого направления закрыты для вашей роли.',403);
   if(preview)inlineRequest(req,f.mime);
-  else check(f.kind!=='training'?canDownloadWorkFiles(viewer):canDo(viewer,'files.download'),'Скачивание оригинала закрыто для вашей роли.',403);
+  else check(!['training','guide-media'].includes(f.kind)?canDownloadWorkFiles(viewer):canDo(viewer,'files.download'),'Скачивание оригинала закрыто для вашей роли.',403);
   const response=await serveUpload(req,env,id,viewer.active_format,f);
   if(preview){
     response.headers.set('Cross-Origin-Resource-Policy','same-origin');

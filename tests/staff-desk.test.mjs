@@ -214,13 +214,18 @@ test('managers and both chefs can enter opening dish stock once per item and loc
   assert.equal(await db.prepare("SELECT COUNT(*) n FROM dish_stocks WHERE title='Новая чашка'").first('n'),0);
 });
 
-test('warehouse links are separate and only the owner can bind Google Sheets',async t=>{
+test('warehouse links have independent versions, staff previews and role-limited editing',async t=>{
   const {ok,request}=await fixture(t);
   const initial=(await ok('lead','warehouses')).items;
   assert.deepEqual(initial.map(item=>[item.id,item.url]),[['prep',''],['training',''],['domodedovo','']]);
   const sheet={id:'prep',url:'https://docs.google.com/spreadsheets/d/example/edit#gid=42',version:0};
-  assert.equal((await request('peer','warehouses')).status,403);
-  assert.equal((await request('lead','warehouses',sheet)).status,403);
+  assert.equal((await ok('peer','warehouses')).editable,false);
+  assert.equal((await request('pending','warehouses')).status,403);
+  assert.equal((await request('fest','warehouses')).status,403);
+  assert.equal((await request('peer','warehouses',sheet)).status,403);
+  await ok('lead','warehouses',sheet);
+  const preview=await ok('peer','warehouses');
+  assert.equal(preview.items[0].url,sheet.url.replace('/edit','/preview'));
   assert.equal((await request('owner','warehouses',{...sheet,url:'https://not-google.example/spreadsheets/d/example/edit'})).status,400);
   assert.deepEqual(await ok('owner','warehouses',sheet),await ok('owner','warehouses',sheet));
   assert.equal((await request('owner','warehouses',{...sheet,url:''})).status,409);
@@ -434,4 +439,106 @@ test('bot mentions and replies follow the room grant; personal pin and mute affe
   await ok('lead','topic/archive-news',{id:'announcements',archived:true});
   assert.equal((await ok('peer','state')).topics.find(t=>t.id==='announcements').archived,true);
   await ok('lead','topic/archive-news',{id:'announcements',archived:false});
+});
+
+test('private groups isolate the roster and messages and allow the creator to invite another colleague',async t=>{
+  const {ok,request}=await fixture(t);
+  const payload={id:id(),title:'Новая группа',members:['lead']};
+  const group=await ok('peer','direct/group',payload);
+  assert.deepEqual(group,await ok('peer','direct/group',payload));
+  const room=async actor=>(await ok(actor,'state')).rooms.find(r=>r.id===group.id);
+  assert.deepEqual(new Set((await room('lead')).group_members),new Set(['lead','peer']));
+  assert.equal(await room('owner'),undefined);
+  assert.equal((await request('owner','thread?id='+group.id)).status,404);
+  assert.equal((await request('lead','direct/group-invite',{id:group.id,members:['owner']})).status,403);
+  const sent=await ok('peer','message',{token:id(),topic_id:group.id,body:'Обсудим смену'});
+  const feed=await ok('lead','thread?id='+group.id);
+  assert(feed.messages.some(m=>m.seq===sent.seq));
+  await ok('peer','direct/group-invite',{id:group.id,members:['owner']});
+  assert((await room('owner')).group_members.includes('owner'));
+  assert.equal((await request('peer','direct/group',{...payload,id:id(),members:['fest']})).status,409);
+  const readOnly=await ok('other','direct/group',{...payload,id:id()});
+  assert.equal((await request('other','message',{token:id(),topic_id:readOnly.id,body:'Текст'})).status,403);
+  assert.equal((await request('pending','direct/group',{...payload,id:id()})).status,403);
+});
+test('receipts, breakage and batch initial inventory survive replay without partial writes',async t=>{
+  const {ok,request}=await fixture(t),route='work-materials';
+  const base={kind:'breakage',branch:'kirova'};
+  const initial={...base,id:id(),items:[{title:'Чашка',quantity:12},{title:'Блюдце',quantity:5}]};
+  await ok('lead',route,initial);await ok('lead',route,initial);
+  const collision={...initial,id:id(),items:[{title:'Блюдце',quantity:8},{title:'Кружка',quantity:4}]};
+  assert.equal((await request('lead',route,collision)).status,409);
+  const receipt={...base,receipt:true,id:id(),title:'Чашка',quantity:4};
+  assert.equal((await request('peer',route,receipt)).status,403);
+  await Promise.all([ok('lead',route,receipt),ok('lead',route,receipt)]);
+  await ok('other',route,{...base,id:id(),title:'Чашка',quantity:1});
+  const result=await ok('peer',route+'?kind=breakage');
+  assert.equal(result.stock.find(r=>r.title==='Чашка').quantity,16);
+  assert.equal(result.stock.find(r=>r.title==='Чашка').broken,1);
+  assert.equal(result.stock.some(r=>r.title==='Кружка'),false);
+  assert.equal(result.entries.filter(r=>r.kind==='dish-receipt').length,1);
+  const stale={...base,id:id(),set_stock:true,version:1,broken:1,received:0,title:'Чашка',quantity:2};
+  assert.equal((await request('owner',route,stale)).status,409);
+});
+test('private schedule source accepts versioned owner updates and retains the exact link only for that owner',async t=>{
+  const {ok,request}=await fixture(t);
+  const a={url:'https://docs.google.com/spreadsheets/d/synthetic-regional-schedule/edit',version:0};
+  assert.equal((await request('lead','schedule/source')).status,403);
+  assert.equal((await request('peer','schedule/source',a)).status,403);
+  assert.deepEqual(await ok('owner','schedule/source'),{url:'',version:0});
+  assert.equal((await ok('owner','schedule/source',a)).version,1);
+  assert.deepEqual(await ok('owner','schedule/source',a),await ok('owner','schedule/source'));
+  assert.equal((await request('owner','schedule/source',{...a,url:a.url.replace('regional','different')})).status,409);
+});
+test('approved department leaders attach inspected photos to a published guide and a removed guide stops serving them',async t=>{
+  const {ok,request,env}=await fixture(t);
+  await ok('owner','role',{id:'lead',role:'barChef'});
+  const g=await ok('lead','material',{id:id(),title:'Уход за стойкой',summary:'',area:'bar',kind:'guide',steps:'Очистить поверхность'});
+  const f=id(),e=id(),begin={id:e,material:g.id,action:'begin',files:[{id:f,name:'example.png',mime:'image/png',size:sample.length}]};
+  const media='material/media?id='+g.id;
+  assert.equal((await request('peer','material/media',begin)).status,403);
+  await ok('lead','material/media',begin);
+  const headers={'oai-authenticated-user-id':'lead','oai-authenticated-user-email':'lead@desk.test','content-type':'application/octet-stream'};
+  const upload=await handleApi(new Request('https://desk.test/api/entry/upload?id='+f,{method:'PUT',headers,body:sample}),env);
+  assert.equal(upload.status,200,await upload.clone().text());
+  assert.equal((await ok('peer',media)).files.length,0);
+  await ok('lead','material/media',{id:e,material:g.id,action:'publish'});
+  assert.equal((await ok('peer',media)).files[0].id,f);
+  assert.equal((await request('peer','media-preview?id='+f)).status,200);
+  assert.equal((await request('peer','attachment?id='+f)).status,403);
+  await ok('owner','material/remove',{id:g.id,version:1});
+  assert.equal((await request('peer','media-preview?id='+f)).status,404);
+});
+test('a manager and each department chef can publish photos and videos in lessons and guides',async t=>{
+  const {ok,request,env}=await fixture(t);
+  const {mp4}=await import('./media-samples.mjs');
+  const headers={'oai-authenticated-user-id':'lead','oai-authenticated-user-email':'lead@desk.test','content-type':'application/octet-stream'};
+  for(const [role,area] of [['manager','bar'],['barChef','bar'],['kitchenChef','kitchen']]){
+    await ok('owner','role',{id:'lead',role});
+    const guide=await ok('lead','material',{id:id(),title:'Инструкция по смене',summary:'',area,kind:'guide',steps:'Сверьте материалы'});
+    for(const kind of ['training','guide']){
+      const entry=id(),files=[{id:id(),name:'sample.png',mime:'image/png',size:sample.length},{id:id(),name:'sample.mp4',mime:'video/mp4',size:mp4.length}];
+      if(kind==='guide')await ok('lead','material/media',{id:entry,material:guide.id,action:'begin',files});
+      else await ok('lead','entry/begin',{id:entry,kind,area,day:'2026-12-05',title:'Материалы смены',body:'',files});
+      for(const [index,file] of files.entries()){
+        const response=await handleApi(new Request('https://desk.test/api/entry/upload?id='+file.id,{method:'PUT',headers,body:index===0?sample:mp4}),env);
+        assert.equal(response.status,200,await response.clone().text());
+      }
+      if(kind==='guide')await ok('lead','material/media',{id:entry,material:guide.id,action:'publish'});
+      else await ok('lead','entry/publish',{id:entry});
+      for(const file of files)assert.equal((await request('peer','media-preview?id='+file.id)).status,200);
+    }
+  }
+});
+test('a job display group changes only its label and existing clients retain the classification',async t=>{
+  const {ok,request}=await fixture(t);
+  const role=(await ok('owner','state')).role_catalog.cook;
+  const saved=await ok('owner','role/profile',{...role,display_group:'top'});
+  const next=(await ok('owner','state')).role_catalog.cook;
+  assert.equal(next.display_group,'top');assert.equal(next.lead,false);
+  assert.deepEqual(next.permissions.sort(),role.permissions.sort());
+  assert.equal((await request('peer','warehouses',{id:'prep',version:0,url:''})).status,403);
+  const {display_group,...legacy}=next;
+  await ok('owner','role/profile',{...legacy,version:saved.version});
+  assert.equal((await ok('owner','state')).role_catalog.cook.display_group,'top');
 });

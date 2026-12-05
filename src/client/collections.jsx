@@ -1,3 +1,4 @@
+import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,Download,FileText,Film,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
@@ -23,7 +24,7 @@ export function upload(id,file,onProgress) {
       if(req.status>=200&&req.status<300){onProgress(file.size);resolve();return;}
       let message='Загрузка не удалась. Попробуйте ещё раз.';
       try{message=JSON.parse(req.responseText).error||message;}catch{}
-      reject(new Error(message));
+      reject(Object.assign(new Error(message),{status:req.status}));
     };
     req.onerror=req.onabort=()=>reject(new Error('Связь прервалась. Нажмите «Повторить загрузку».'));
     req.send(file);
@@ -37,6 +38,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
   const [date,setDate]=useState(day),[title,setTitle]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null);
+  const [rejectedPdf,setRejectedPdf]=useState(null);
   const lock=useRef(false),attempt=useRef(null),mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   function addFiles(event) {
@@ -52,6 +54,18 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
       });
       setFiles(old=>[...old,...valid]);setError('');
     }catch(e){setError(e.message);}
+  }
+  async function convert(){
+    const item=files.find(f=>f.key===rejectedPdf);
+    if(!item||lock.current)return;
+    lock.current=true;setBusy(true);setError('');
+    try{
+      const {makeLessonPdf}=await import('./lesson-pdf.js');
+      const copy=await makeLessonPdf(item.file,collectionFileLimit(kind,item.mime),(page,total)=>setProgress({text:'Подготовка страниц · '+page+' / '+total,value:100*page/total}));
+      setFiles(old=>old.map(f=>f.key===item.key?{...f,key:crypto.randomUUID(),file:copy}:f));
+      attempt.current=null;setRejectedPdf(null);
+    }catch(e){setError(e.message||'Не удалось прочитать PDF. Приложите ссылку на оригинал.');}
+    finally{lock.current=false;setBusy(false);setProgress(null);}
   }
   async function submit(event) {
     event.preventDefault();if(lock.current)return;
@@ -74,7 +88,9 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
           const id=payload.files[i].id;
           if(!started.uploaded.includes(id)){
             const report=n=>setProgress({text:'Файл '+(i+1)+' из '+files.length+' · '+item.file.name,value:Math.round(100*(sent+n)/total)});
-            report(0);await upload(id,item.file,report);
+            report(0);
+            try{await upload(id,item.file,report);}
+            catch(e){if(training&&e.status===415&&item.mime==='application/pdf')setRejectedPdf(item.key);throw e;}
           }
           sent+=item.file.size;
         }
@@ -95,13 +111,15 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
       {invoice&&<DateInput label="День накладной" required min="2000-01-01" max="2099-12-31" value={date} onChange={setDate}/>}
       <Field label={training?'Название урока':'Поставщик и номер накладной (необязательно)'}>
         <input required={training} maxLength={120} placeholder={invoice?'Например, Молочная ферма № 127':undefined} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
-      <Field label={training?'Текст урока':'Комментарий (необязательно)'}><textarea rows={training?5:2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>
+      {training?<MaterialTextEditor label="Текст урока" withTable value={body} maxLength={16000} onChange={setBody}/>:<Field label="Комментарий (необязательно)"><textarea rows={2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>}
       {(invoice||isLeader(viewer))&&<><div className="file-picks"><label className="button secondary file-pick"><Paperclip size={17}/>Выбрать файлы<input type="file" multiple accept={accept} aria-label="Выбрать файлы" onChange={addFiles}/></label>
         {invoice&&<label className="button secondary file-pick"><Camera size={17}/>Снять фото<input type="file" accept="image/*" capture="environment" onChange={addFiles} aria-label="Снять фото накладной"/></label>}</div>
       <p className="upload-help">{invoice?'Фото или PDF, до 8 файлов по 20 МБ.':`До 8 файлов. ${training?'Фото и PDF':'Фото'} по 20 МБ, видео до ${bytesLabel(collectionFileLimit(kind,'video/mp4'))}.`}</p></>}
       {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>setFiles(old=>old.filter(f=>f.key!==item.key))}/></li>)}</ul>}
     </fieldset>
     {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
+    {rejectedPdf&&files.some(f=>f.key===rejectedPdf)&&<div className="form"><p>Можно сохранить страницы PDF как изображения. В такой копии сохраняется внешний вид страниц, поиск по тексту и ссылки доступны в оригинале.</p>
+      <button type="button" className="button secondary" onClick={convert} disabled={busy}>Подготовить копию PDF</button></div>}
     <FormError message={error}/><button className="button primary" disabled={busy}>{busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}</button>
     </form></Dialog>;
 }
@@ -123,12 +141,13 @@ function Entry({entry,viewer,remove}) {
   const {kind,files}=entry;
   const title=entry.title;
   const long=entry.body.length>480;
+  const content=kind==='training'?<MaterialText value={entry.body}/>:<p className="entry-body">{entry.body}</p>;
   return <article className="panel collection-entry"><header><div><div className="entry-context">
     {workAreas[entry.area]}</div>
     <h2>{title}</h2><small>{entry.author_name} · <MetaTime at={entry.created_at}/></small></div>
     {(kind==='training'?viewer.is_owner:entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate'))&&
       <IconButton icon={Trash2} label={'Удалить запись «'+title+'»'} onClick={()=>remove(entry)}/>}</header>
-    {long?<details className="entry-reading"><summary>Читать полностью</summary><p>{entry.body}</p></details>:entry.body&&<p className="entry-body">{entry.body}</p>}
+    {long?<details className="entry-reading"><summary>Читать полностью</summary>{content}</details>:entry.body&&content}
     {!!files.length&&<div className="attachment-grid">{files.map(file=><Attachment key={file.id} file={file} viewer={viewer} kind={kind}/>)}</div>}
   </article>;
 }

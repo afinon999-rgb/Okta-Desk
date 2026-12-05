@@ -42,7 +42,7 @@ test('only strictly whitelisted display values can replace the snapshot; empty, 
   const previous=await publishProjection(db,{expectedRevision:0,rows},now);
   const attempt=(changed,extra={})=>publishProjection(db,{expectedRevision:1,rows:changed,...extra},now);
   const bounds=rosterWindow(now);
-  for(const change of [{branch:'yam'},{branch:'pyatigorsk'},{area:'service'},{code:'ВО ПРИЧИНА'},{code:'Р',area:'kitchen'},
+  for(const change of [{branch:'unknown'},{branch:'pyatigorsk'},{area:'service'},{code:'ВО ПРИЧИНА'},{code:'Р',area:'kitchen'},
     {name:'person@example.test'},{name:'Тест (замена)'},{note:'Текст'},{member_id:'x'},{sourceRow:1},{day:bounds.toExclusive},{day:dayDelta(bounds.from,-1)},{code:'У\n'}]){
     await assert.rejects(attempt([mark(change)]),{status:422});
   }
@@ -116,7 +116,7 @@ test('HTTP import metadata and writes require the private integration key; appro
   assert.equal(await DB.prepare('SELECT id FROM schedule_refresh_job').first(),null);
   assert.equal((await (await call('line','schedule/check',{manual:true})).json()).status,'unavailable');
   assert.equal((await call('line','schedule/import',input)).status,401);
-  assert.equal((await call('line',path.replace('kirova','yam'))).status,400);
+  assert.equal((await call('line',path.replace('kirova','unknown'))).status,400);
   assert.equal((await call('line',path+'&area=kitchen')).status,403);
   const week=await (await call('line','schedule?branch=kirova&day='+date+'&view=week&model=duration')).json();
   assert.equal(week.publication.revision,1);assert.equal(week.days.find(d=>d.day===date).first.bar.length,0);

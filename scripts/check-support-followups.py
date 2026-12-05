@@ -124,6 +124,57 @@ def hold_title(page, context, origin):
             page.locator(".thread-head h2").wait_for()
 
 
+def private_group_conversation(page, origin, title, touch_device=None):
+    page.goto(origin + "/#topics")
+    page.get_by_role("button", name="Личные", exact=True).click()
+    page.get_by_role("button", name="Новая группа", exact=True).click()
+    form = page.get_by_role("dialog", name="Новая группа")
+    form.get_by_label("Название группы").fill(title)
+    form.get_by_role("checkbox", name=re.compile("Коллега Альфа")).check()
+    form.get_by_role("button", name=re.compile("Создать группу")).click()
+    page.locator(".thread-head").get_by_role("heading", name=title).wait_for()
+    page.get_by_role("button", name="Параметры чата").click()
+    details = page.get_by_role("dialog", name=title)
+    expect(details.get_by_role("listitem").filter(has_text="Коллега Альфа")).to_be_visible()
+    expect(details.get_by_role("listitem").filter(has_text="Коллега Бета")).to_have_count(0)
+    details.get_by_role("button", name="Добавить участников").click()
+    invites = page.get_by_role("dialog", name="Добавить участников")
+    invites.get_by_role("checkbox", name=re.compile("Коллега Бета")).check()
+    invites.get_by_role("button", name=re.compile("Добавить участников")).click()
+    expect(invites).to_have_count(0)
+    page.reload()
+    page.get_by_role("button", name="Параметры чата").click()
+    expect(details.get_by_role("listitem").filter(has_text="Коллега Бета")).to_be_visible()
+    details.get_by_role("button", name="Закрыть", exact=True).click()
+    composer = page.locator(".composer textarea")
+    body = "Передаём смену вместе"
+    composer.fill(body)
+    page.locator(".composer button[type=submit]").click()
+    message = page.locator(".message").filter(has_text=body)
+    actions = page.get_by_role("dialog", name="Действия с сообщением")
+    if touch_device:
+        text = message.locator(".bubble-copy p")
+        text.scroll_into_view_if_needed()
+        x, y = center(text)
+        touch_device.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        try:
+            actions.wait_for(timeout=2500)
+        finally:
+            touch_device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        assert page.evaluate("document.getSelection().toString()") == ""
+    else:
+        message.get_by_role("button", name="Действия с сообщением").click()
+    actions.get_by_role("button", name="Выделить текст").click()
+    selection = actions.get_by_role("textbox", name="Текст для выделения и копирования")
+    expect(selection).to_have_value(body)
+    assert selection.evaluate("e=>e.selectionEnd-e.selectionStart") == len(body)
+    actions.get_by_role("button", name="Закрыть", exact=True).click()
+    composer.fill("Черновик")
+    composer.focus()
+    composer.press("ControlOrMeta+a")
+    assert composer.evaluate("e=>e.selectionEnd-e.selectionStart") == len("Черновик")
+
+
 def forward_group_message(page, origin):
     page.goto(origin + "/#topics/dept%3Abrew%3Akitchen")
     text = "Проверка пересылки из кухни"
@@ -154,5 +205,7 @@ def verify(browser, origin, agent):
         forward_group_message(page, origin)
     with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                              user_agent=agent) as context:
-        hold_title(context.new_page(), context, origin)
+        page = context.new_page()
+        hold_title(page, context, origin)
+        private_group_conversation(page, origin, "Проверка состава группы", context.new_cdp_session(page))
     print("Support image file and paste, manual owner status, desktop roster group message forwarding and touch on both chat titles passed", flush=True)

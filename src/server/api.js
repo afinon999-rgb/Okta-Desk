@@ -1,3 +1,4 @@
+import {guideMedia} from './media.js';
 import {deviceTransfer,deliveryRequests} from './device-files.js';
 import {forwardJoin,forwardMessage,forwardTargets} from './chat-forward.js';
 import {roomBots,replyColumns,replyJoin} from './bot-chat.js';
@@ -42,7 +43,7 @@ import {pokerService} from '../poker-service.js';
 import {readSchedule,saveSchedule} from './schedule.js';
 import {scheduleExtraHours} from './schedule-extra-hours.js';
 import {publishedSchedule,publishedSummary,projectionStatus,requireScheduleReader,scheduleImport} from './schedule-projection.js';
-import {refreshConfiguredSchedule} from './schedule-refresh.js';
+import {domodedovoSource,refreshConfiguredSchedule} from './schedule-refresh.js';
 import {achievementPage,changeAchievement} from '../achievements.js';
 import { chatRegions } from '../collections.js';
 import {canParticipate,canDownloadWorkFiles,isLeader} from '../roles.js';
@@ -53,7 +54,7 @@ import {mentionFeed,readMention,notificationTarget} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/image','support/update','support/feedback','support/messages'];
-const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
+const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
 const staffActions=new Set(['direct','message','chat/forward','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -169,6 +170,7 @@ export async function handleApi(req,env,ctx){
       if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams,b));
       if(action==='warehouses')return json(await warehouseLinks(db,v,b));
       if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,b,true));
+      if(action==='material/media')return json(await guideMedia(env,v,b.material,b));
       if(action==='material/remove')return json(await removeMaterial(db,v,b));
       if(action==='writeoffs')return json(await saveWriteoff(env,v,b));
       if(action==='expenses')return json(await writeExpense(db,v,b));
@@ -203,6 +205,7 @@ export async function handleApi(req,env,ctx){
         if(deliver)await queueChatPush(env,url.origin,result.seq,ctx);
         return json(result);
       }
+      if(action==='schedule/source')return json(await domodedovoSource(db,v,b));
       if(action==='schedule/check'){
         requireScheduleReader(v);
         const manual=b.manual===true&&Object.keys(b).length===1;
@@ -245,6 +248,8 @@ export async function handleApi(req,env,ctx){
       const status=job?.status==='running'&&job.lease_until>Date.now()?'checking':job?.status==='ready'?'ready':'unavailable';
       return json({status});
     }
+    if(action==='material/media')return json(await guideMedia(env,v,url.searchParams.get('id')));
+    if(action==='schedule/source')return json(await domodedovoSource(db,v));
     if(action==='schedule/published')return json(await publishedSchedule(db,v,Object.fromEntries(url.searchParams)));
     if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,Object.fromEntries(url.searchParams)));
     if(action==='schedule'){

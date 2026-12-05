@@ -1,3 +1,4 @@
+import {plainMaterialText} from '../material-text.js';
 import {mcpChallenge,oauthGrant} from './mcp-oauth.js';
 import {ownerBotToken} from './bot-token-vault.js';
 import {approvedGrant,replyJoin,replyColumns,recordReply,botMessagePage} from './bot-chat.js';
@@ -289,7 +290,7 @@ async function run(name,b,env,g,notify) {
     const kind=name==='guide_list'?'guide':'checklist',after=str(b.after,120,false);
     const rows=await list(db.prepare(`SELECT id,title,area,summary,steps,file_name,file_type FROM materials
       WHERE workspace=? AND kind=? AND id>? ORDER BY id LIMIT 21`).bind(g.workspace,kind,after));
-    const items=rows.slice(0,20).map(row=>({...row,...(row.file_type&&{download_path:'/api/assistant/material-file?id='+encodeURIComponent(row.id)})}));
+    const items=rows.slice(0,20).map(row=>({...row,steps:plainMaterialText(row.steps),...(row.file_type&&{download_path:'/api/assistant/material-file?id='+encodeURIComponent(row.id)})}));
     return {items,after:rows.length>items.length?items.at(-1).id:null};
   }
   if(name==='lead_topics'){
@@ -331,6 +332,7 @@ async function run(name,b,env,g,notify) {
   const viewer={active_format:g.workspace,locations:await locationsFor(db,g.workspace)};
   if(kind==='training'&&g.channel==='mcp')Object.assign(viewer,{role:g.member_role,profile:await findRole(db,g.member_role),is_owner:g.nativeOwner});
   const result=await collectionQuery(db,{...b,kind},viewer);
+  if(kind==='training')for(const entry of result.entries)entry.body=plainMaterialText(entry.body);
   for(const entry of result.entries)for(const file of entry.files)file.download_path='/api/assistant/file?id='+file.id;
   return result;
 }

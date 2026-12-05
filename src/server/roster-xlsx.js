@@ -200,13 +200,48 @@ function calendar(grid, header, from, until) {
   });
 }
 
-function outcome(cell, color, sheet, department) {
+// The Domodedovo workbook uses seven date columns and two (kitchen) or three
+// (bar) weekly totals. Only columns with both a date and a matching weekday publish.
+function domodedovoCalendar(grid,header,from,until,department){
+  const numbers=grid.get(header-1),weekdays=grid.get(header);
+  if(!numbers||!weekdays)formatError();
+  const width=department==='bar'?10:9,slots=[],labels=[];
+  for(const [col,cell] of numbers){
+    if(col<2)continue;
+    const week=Math.floor((col-2)/width),offset=(col-2)%width,day=Number(word(cell));
+    if(offset<7&&days.indexOf(word(weekdays.get(col)))===offset&&Number.isInteger(day)&&day>0&&day<=31)
+      slots.push({col,delta:week*7+offset,day});
+  }
+  for(const row of [header-2,header-1,header])for(const [col,cell] of grid.get(row)||[]){
+    const label=monthLabel(cell);
+    if(label)labels.push({...label,delta:Math.max(0,Math.floor((col-2)/width))*7});
+  }
+  if(slots.length<3||!labels.length)formatError();
+  const anchor=slots[0],years=new Date(from).getUTCFullYear(),possible=[];
+  for(let year=years-5;year<=years+2;year++)for(let month=0;month<12;month++){
+    const start=Date.UTC(year,month,anchor.day)-anchor.delta*dayMs;
+    if(new Date(start).getUTCDay()!==0)continue;
+    if(!labels.every(label=>[0,6].some(offset=>{
+      const date=new Date(start+(label.delta+offset)*dayMs);
+      return date.getUTCMonth()===label.month&&(label.year===null||date.getUTCFullYear()===label.year);
+    })))continue;
+    const consistent=slots.filter(s=>new Date(start+s.delta*dayMs).getUTCDate()===s.day);
+    if(consistent.length<Math.ceil(slots.length*.85))continue;
+    const within=consistent.map(s=>({column:s.col,stamp:start+s.delta*dayMs})).filter(s=>s.stamp>=from&&s.stamp<until);
+    if(within.length)possible.push(within);
+  }
+  if(possible.length>1)formatError();
+  return (possible[0]||[]).map(s=>({column:s.column,date:new Date(s.stamp).toISOString().slice(0,10)}));
+}
+
+function outcome(cell, color, sheet, department,branch) {
   const value=cell.part.value.trim();
   const mark=department==='kitchen'?compactUnpaidKitchenCode(value):value;
   const code = mark.toUpperCase().replace(/ *\+ */g,'+').replace(',','.');
   if (/^(?:-|0(?:\.0)?|✖️?)$/.test(code)) return {};
   const shift = kinds[department][code === '1.0' ? '1' : code];
   if (!shift || !isPublicationCode(department,mark)) return {reason:'unrecognized_mark'};
+  if(branch==='yam')return {venue:branch,shift,mark};
   if (sheet === 'Бар Ессы') return {venue:'essentuki', shift, mark};
   const kitchen = department==='kitchen';
   const base = color.cellColor(cell.style,kitchen);
@@ -226,18 +261,18 @@ function outcome(cell, color, sheet, department) {
 
 function flagReview(diagnostics,source,day,reason,name,mark){
   const area=sheetAreas[source.sheet];
-  diagnostics.review.push({sheet:source.sheet,cell:source.cell,day,area,reason,
+  diagnostics.review.push({sheet:source.sheet,cell:source.cell,day,area,reason,...source.branch&&{branch:source.branch},
     ...(isPublicationName(name)&&{name}),...(isPublicationCode(area,mark)&&{code:mark})});
 }
 
-function parseSheet(grid, sheet, palette, from, until, diagnostics) {
+function parseSheet(grid, sheet, palette, from, until, diagnostics,branch) {
   const department = sheetAreas[sheet];
   const headers = [...grid].filter(([,cells]) => [...cells.values()].filter(c => days.includes(word(c))).length >= 3).map(([row]) => row).sort((a,b) => a-b);
   if (!headers.length) formatError();
   const result = [];
   const lastRow=Math.max(...grid.keys());
   for (const [index,header] of headers.entries()) {
-    const current = calendar(grid, header, from, until);
+    const current = branch==='yam'?domodedovoCalendar(grid,header,from,until,department):calendar(grid,header,from,until);
     if (!current.length) continue;
     const identities = new Map();
     const section = [];
@@ -251,7 +286,7 @@ function parseSheet(grid, sheet, palette, from, until, diagnostics) {
       // Kitchen teams can be separated by blank rows inside a dated block. A row
       // with other literal values, a footer or the next calendar still ends it.
       if (!employee) {
-        if (department==='kitchen'&&!cells)continue;
+        if(branch==='yam'||department==='kitchen'&&!cells)continue;
         if (started || row > header+1) break;
         continue;
       }
@@ -261,8 +296,8 @@ function parseSheet(grid, sheet, palette, from, until, diagnostics) {
       for (const {column,date} of current) {
         const cell = cells.get(column);
         if (!cell) continue;
-        const item = outcome(cell,palette,sheet,department);
-        const source = {sheet,cell:cell.cell};
+        const item = outcome(cell,palette,sheet,department,branch);
+        const source = {sheet,cell:cell.cell,...branch&&{branch}};
         if (item.reason) {
           diagnostics.excluded.push({source,...item});
           flagReview(diagnostics,source,date,item.reason,employee,cell.part.value.trim());
@@ -291,7 +326,7 @@ function parseSheet(grid, sheet, palette, from, until, diagnostics) {
   return result;
 }
 
-export function parseRosterProjection(buffer, fromDay, toExclusive) {
+export function parseRosterProjection(buffer, fromDay, toExclusive,branch=null) {
   const from = parseDay(fromDay), until = parseDay(toExclusive);
   if (until <= from || until-from > (94+rosterHistoryDays)*dayMs) formatError();
   const read = rosterArchive(buffer);
@@ -301,7 +336,7 @@ export function parseRosterProjection(buffer, fromDay, toExclusive) {
   const palette = fontPalette(read('xl/styles.xml'),read('xl/theme/theme1.xml',1024*1024,{optional:true}));
   const diagnostics = {excluded:[],review:[]};
   const candidates = [];
-  for (const sheet of Object.keys(sheetAreas)) {
+  for (const sheet of branch==='yam'?['Бар','Кухня']:Object.keys(sheetAreas)) {
     const matching = book.filter(item => item.attr.name === sheet);
     if (matching.length !== 1) formatError();
     const matches = rels.filter(rel => rel.attr.Id === matching[0].attr['r:id']);
@@ -310,7 +345,7 @@ export function parseRosterProjection(buffer, fromDay, toExclusive) {
     if (!/^(?:\/xl\/)?worksheets\/sheet\d+\.xml$/.test(path)) formatError();
     const file = path.startsWith('/') ? path.slice(1) : 'xl/'+path;
     const grid = readRows(read(file,18*1024*1024,{worksheet:true}),shared);
-    candidates.push(...parseSheet(grid,sheet,palette,from,until,diagnostics));
+    candidates.push(...parseSheet(grid,sheet,palette,from,until,diagnostics,branch));
   }
   const keyOf = a => [a.date,a.venue,a.department,a.employee.toLowerCase().replaceAll('ё','е'),a.line||''].join('|');
   const counts = new Map();

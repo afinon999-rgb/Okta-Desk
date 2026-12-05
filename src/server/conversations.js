@@ -16,8 +16,8 @@ const memberArea=`COALESCE((SELECT area FROM role_profiles WHERE id=p.role), CAS
 export const topicAccess=`((t.kind='topic' AND t.department_access IS NULL) OR (t.department_access IN ('bar','kitchen') AND (
   ${leading} OR t.department_access=${memberArea}
   OR (t.department_access='kitchen' AND p.role='utility' AND ${memberArea}='service'))))`;
-export const roomView="CASE WHEN t.kind='department' THEN 'topic' ELSE t.kind END";
-export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='lead' AND ${leading}))`;
+export const roomView="CASE WHEN t.kind='department' THEN 'topic' WHEN t.kind='private_group' THEN 'direct' ELSE t.kind END";
+export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM private_group_members g WHERE g.topic_id=t.id AND g.member_id=p.id)) OR (t.kind='lead' AND ${leading}))`;
 export const effectiveRegion="CASE WHEN t.kind NOT IN ('topic','department') THEN 'global' WHEN t.region='both' THEN m.region ELSE t.region END";
 const peerName="(SELECT name FROM members WHERE id=CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END)";
 export const roomName="CASE WHEN t.kind='direct' THEN "+peerName+" ELSE t.title END";
@@ -116,6 +116,8 @@ export function lastBodySql(short){
 }
 export function privateRoomsStatement(db,v,short=false){
   return db.prepare(`SELECT t.id,t.kind,t.region,t.area,t.emoji,t.description,${roomName} AS title,
+    CASE WHEN t.kind='private_group' THEN (SELECT json_group_array(g.member_id) FROM private_group_members g WHERE g.topic_id=t.id) END group_members,
+    CASE WHEN t.kind='private_group' THEN t.author END group_creator,
     CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END AS peer_id,
     ${lastBodySql(short)} AS last_body,last.created_at AS last_at,last.seq AS last_seq,
     (SELECT COUNT(*) FROM messages m WHERE ${listedMessage} AND m.author<>p.id AND m.seq>COALESCE(receipt.through_seq,0)) AS unread
@@ -124,10 +126,10 @@ export function privateRoomsStatement(db,v,short=false){
     LEFT JOIN messages last ON last.seq=(SELECT m.seq FROM messages m WHERE ${listedMessage} ORDER BY m.seq DESC LIMIT 1)
     LEFT JOIN chat_files f ON f.message_seq=last.seq
     LEFT JOIN direct_room_hides hidden ON hidden.topic_id=t.id AND hidden.member_id=p.id
-    WHERE t.workspace=? AND t.kind IN ('lead','direct') AND ${roomAccess}
+    WHERE t.workspace=? AND t.kind IN ('lead','direct','private_group') AND ${roomAccess}
     AND (hidden.through_seq IS NULL OR last.seq>hidden.through_seq)
     AND (t.kind<>'direct' OR last.seq IS NOT NULL OR EXISTS(SELECT 1 FROM regional_reads WHERE topic_id=t.id AND member_id=p.id))
-    ORDER BY CASE WHEN t.kind='direct' THEN COALESCE(last.created_at,t.created_at) END DESC,CASE WHEN t.kind='direct' THEN t.id END,t.rowid`).bind(v.id,v.active_format);
+    ORDER BY CASE WHEN t.kind IN ('direct','private_group') THEN COALESCE(last.created_at,t.created_at) END DESC,CASE WHEN t.kind='direct' THEN t.id END,t.rowid`).bind(v.id,v.active_format);
 }
 // Follows the message INSERT in the same batch. A retried token cannot create alerts.
 export function recipientStatement(db,token,kind){

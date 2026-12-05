@@ -10,10 +10,10 @@ export function TopicIcon({topic,size='normal'}){
   return <span className={'icon-tile topic-emoji '+size} aria-hidden="true">{topicEmoji(topic)}</span>;
 }
 export function EmojiChoices({selected,onPick,label}){
-  const [group,setGroup]=useState(()=>selected&&!emojiGroups.feelings.some(([symbol])=>symbol===selected)?'shift':'feelings');
+  const [group,setGroup]=useState(()=>Object.keys(emojiGroups).find(key=>emojiGroups[key].some(([symbol])=>symbol===selected))||'feelings');
   return <div className="emoji-picker" data-swipe-scope role="group" aria-label={label}>
     <div className="emoji-groups" data-swipe-tabs role="group" aria-label="Категории эмодзи">
-      {Object.entries({feelings:'Эмоции',shift:'Для смены'}).map(([id,title])=>
+      {Object.entries({feelings:'Эмоции',shift:'Для смены',cafe:'Кофейня'}).map(([id,title])=>
         <button key={id} type="button" aria-pressed={group===id} onClick={()=>setGroup(id)}>{title}</button>)}
     </div>
     <div className="emoji-choices">

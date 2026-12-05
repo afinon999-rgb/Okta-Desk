@@ -126,7 +126,7 @@ function TaskTabs({active,viewer,hasExpenses}){
  </nav>;
 }
 function WorkspaceLinks({compact=false,viewer}){
- const keys=compact?shortcuts:extraPages.filter(key=>!['payroll','warehouses'].includes(key)||isLeader(viewer));
+ const keys=compact?shortcuts:extraPages.filter(key=>(key!=='payroll'||isLeader(viewer))&&(key!=='warehouses'||viewer.active_format==='brew'));
  return <nav className={compact?'workspace-shortcuts':'workspace-links'} aria-label={compact?'Разделы смены':'Рабочие разделы'}>
    {keys.map(key=>{const page=pages[key];return <button key={key} onClick={()=>goto(key)}><span className="work-link-icon"><page.icon size={compact?19:22}/></span>
      <span><strong>{page.name}</strong>{!compact&&<small>{page.detail}</small>}</span></button>;})}
@@ -455,7 +455,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          </section>}
          {trainingPage&&(canReadTraining?<CollectionsPage key={[viewer.id,viewer.profile?.version].join('/')} route={route} viewer={viewer} today={today} notify={notify} materialTabs={<><MaterialTabs viewer={viewer}/><LearningTabs viewer={viewer} active="training"/></>}/>:<><MaterialTabs viewer={viewer}/><Empty title="Для вашей роли обучение недоступно"/></>)}
          {route.name==='payroll'&&<Payroll viewer={viewer}/>}
-         {route.name==='warehouses'&&(isLeader(viewer)?<Warehouses viewer={viewer}/>:<Empty title="Склады доступны руководству"/>)}
+         {route.name==='warehouses'&&viewer.active_format==='brew'&&<Warehouses/>}
          {['duties','breakage'].includes(route.name)&&<><MaterialTabs viewer={viewer} active={route.name}/><WorkMaterials key={route.name} kind={route.name} viewer={viewer}/></>}
          {route.name==='writeoffs'&&<Writeoffs viewer={viewer}/>}
          {route.name==='invoices'&&<InvoiceArchive key={route.id} route={route} viewer={viewer} today={today} notify={notify}/>}
