@@ -2,7 +2,12 @@
 const session = performance.timeOrigin;
 let previous = '';
 let trustedNoteInputs = 0;
+let trustedEmailInputs = 0;
 document.addEventListener('input', event => {
+    if (event.isTrusted && event.target instanceof HTMLInputElement && event.target.name === 'email') {
+        trustedEmailInputs++;
+        sample();
+    }
     if (event.isTrusted && event.target instanceof HTMLTextAreaElement && event.target.name === 'note') {
         trustedNoteInputs++;
         sample();
@@ -27,7 +32,9 @@ function sample() {
     const note = form.querySelector('textarea[name="note"]');
     const noteLength = note?.value.length || 0;
     const complete = note?.value.toLowerCase() === 'draft' && trustedNoteInputs > 0;
-    const geometry = {session, noteLength, complete, trustedNoteInputs, focus: document.activeElement.name || '',
+    const email = form.querySelector('input[name="email"]');
+    const emailComplete = email?.value === 'test@example.test' && trustedEmailInputs > 0;
+    const geometry = {session, noteLength, complete, trustedNoteInputs, emailComplete, trustedEmailInputs, focus: document.activeElement.name || '',
         top: view.offsetTop, height: view.height, cssTop: parseFloat(getComputedStyle(form).top),
         formTop: rect.top, formBottom: rect.bottom, docTop: document.documentElement.getBoundingClientRect().top,
         pageTop: view.pageTop, scrollY: window.scrollY};

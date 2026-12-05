@@ -216,9 +216,9 @@ final class KeyboardTests: XCTestCase {
     func testSystemSwipeFromColdChatNotification() throws {
         continueAfterFailure = false
         openFixture("--chat-notification")
-        let thread = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
+        let thread = safari.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
                                                                          "QA route #topics/dm", "message=")).firstMatch
-        XCTAssertTrue(thread.waitForExistence(timeout: 30), safari.debugDescription)
+        XCTAssertTrue(thread.waitForExistence(timeout: 60), safari.debugDescription)
         XCTAssertTrue(webLabel("label == %@", "Проверка возврата из уведомления").waitForExistence(timeout: 15),
                       safari.debugDescription)
         swipeBackFromEdge()
@@ -238,6 +238,21 @@ final class KeyboardTests: XCTestCase {
         let expenses = tabs.buttons["Мои расходы"]
         let tasks = webLabel("label == %@", "QA route #tasks")
         openByNativeTap(expenses, from: tasks, expecting: web.buttons["Добавить расход"])
+    }
+
+    // The host can finish typing before WebKit delivers the last trusted input event.
+    // Wait on the loopback probe before tapping the next field.
+    private func waitForNativeInput(_ field: String, after start: Int64) {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:4865/__input_ready?field=\(field)&after=\(start)")!)
+        request.timeoutInterval = 95
+        let received = expectation(description: "The active registration form received native input in \(field)")
+        let observation = URLSession.shared.dataTask(with: request) { _, response, error in
+            XCTAssertNil(error)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+            received.fulfill()
+        }
+        observation.resume()
+        wait(for: [received], timeout: 100)
     }
 
     func testRegistrationWithSystemKeyboard() throws {
@@ -264,7 +279,9 @@ final class KeyboardTests: XCTestCase {
             point(x: email.frame.midX, y: email.frame.midY).tap()
         }
         XCTAssertTrue(keyboard.waitForExistence(timeout: 12), safari.debugDescription)
+        let beforeEmail = Int64(Date().timeIntervalSince1970 * 1000)
         email.typeText("test@example.test")
+        waitForNativeInput("email", after: beforeEmail)
         assertVisibleAboveKeyboard(email, name: "email")
 
         reveal(note)
@@ -276,18 +293,7 @@ final class KeyboardTests: XCTestCase {
         let beforeTyping = Int64(Date().timeIntervalSince1970 * 1000)
         safari.typeText("draft")
         XCTAssertTrue(keyboard.exists, "The software keyboard closed during input")
-        // Reading the iPhone's accessibility tree during input can stall the WebContent
-        // process. Wait for the page's actual trusted input events on the loopback fixture.
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:4865/__draft_ready?after=\(beforeTyping)")!)
-        request.timeoutInterval = 95
-        let received = expectation(description: "The active registration form received the full native draft")
-        let observation = URLSession.shared.dataTask(with: request) { _, response, error in
-            XCTAssertNil(error)
-            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
-            received.fulfill()
-        }
-        observation.resume()
-        wait(for: [received], timeout: 100)
+        waitForNativeInput("note", after: beforeTyping)
         XCTAssertTrue(keyboard.exists)
         assertVisibleAboveKeyboard(note, name: "note")
         let withKeyboard = usableFrame.height
