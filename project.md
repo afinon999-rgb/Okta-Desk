@@ -489,6 +489,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;83 from afinon999-rgb/docs/web77-dish-stock-live</code> [34f7b5b5](https://github.com/afinon999-rgb/Okta-Desk/commit/34f7b5b5f23326b9315f0250a4a3872fcd5d4483)
+- 05.12.2026 · <code>Зафиксировать выпуск web-v77 на REG.RU</code> [1e97be0f](https://github.com/afinon999-rgb/Okta-Desk/commit/1e97be0f806bae40e2aad15ed33d46e60acabd8b)
 - 05.12.2026 · <code>Merge pull request &#35;82 from afinon999-rgb/feat/dish-opening-stock-roles</code> [654263d1](https://github.com/afinon999-rgb/Okta-Desk/commit/654263d1757d943e7f90d04d5db7b8e40fde3cc9)
 - 05.12.2026 · <code>Разрешить управляющим и шефам вводить начальный остаток посуды</code> [8289bc0a](https://github.com/afinon999-rgb/Okta-Desk/commit/8289bc0abb02a73c4503a224e706146a09f7ce11)
 - 05.12.2026 · <code>Merge pull request &#35;81 from afinon999-rgb/docs/web76-brew-production</code> [b2946af8](https://github.com/afinon999-rgb/Okta-Desk/commit/b2946af855909a8728a0f6b5a65f749bc1b37632)
@@ -507,8 +509,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Merge pull request &#35;73 from afinon999-rgb/fix/support-check-active-format</code> [776b010d](https://github.com/afinon999-rgb/Okta-Desk/commit/776b010de3da4c6973b8b11566bc1f5e674536a9)
 - 05.12.2026 · <code>Проверять только активный формат Окта-Брю по умолчанию</code> [c0e8fac6](https://github.com/afinon999-rgb/Okta-Desk/commit/c0e8fac638b1ce1ee27124398e3c07131cb2ecd8)
 - 05.12.2026 · <code>Merge pull request &#35;72 from afinon999-rgb/ops/support-access-check</code> [67dd4ed2](https://github.com/afinon999-rgb/Okta-Desk/commit/67dd4ed297c672504c21d62f0b93d33125f2ffe0)
-- 05.12.2026 · <code>Проверять доступ бота к обеим очередям обращений</code> [d4870bfc](https://github.com/afinon999-rgb/Okta-Desk/commit/d4870bfc5f349bdd3c4a7b41bc6a2d3295e79b9b)
-- 05.12.2026 · <code>Merge pull request &#35;70 from afinon999-rgb/docs/web73-live-confirmed</code> [5fdeadf8](https://github.com/afinon999-rgb/Okta-Desk/commit/5fdeadf8e374d1f8f543f0a3630c683254f1c675)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
