@@ -512,6 +512,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Окта-Брю — расходы и уведомления (&#35;87)</code> [b104279b](https://github.com/afinon999-rgb/Okta-Desk/commit/b104279b8784ad971887504d7676725ec364535c)
+- 05.12.2026 · <code>Записать проверки переходов в расходы и уведомления</code> [2449e778](https://github.com/afinon999-rgb/Okta-Desk/commit/2449e778d237437771f08e1c9e98ea557aed8d77)
+- 05.12.2026 · <code>Открывать расходы кошельком и показывать уведомления в настройках</code> [18408c5d](https://github.com/afinon999-rgb/Okta-Desk/commit/18408c5de9c828555c0131fab0184ee647f7d9e8)
 - 05.12.2026 · <code>Окта-Брю — обращения, личные группы, материалы и график (&#35;85)</code> [e198426c](https://github.com/afinon999-rgb/Okta-Desk/commit/e198426c0df574b26d1c5bd267e125f31d96884e)
 - 05.12.2026 · <code>Записать результаты проверки миграции на схеме web-v77</code> [7903fc79](https://github.com/afinon999-rgb/Okta-Desk/commit/7903fc79968ae29a0a39f08cb559520d79d5f203)
 - 05.12.2026 · <code>Проверить удержание, состав групп и материалы руководителей</code> [d419f3a7](https://github.com/afinon999-rgb/Okta-Desk/commit/d419f3a79f20c194c294b3b6c3d4a6611ebc9168)
@@ -529,9 +532,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Merge pull request &#35;77 from afinon999-rgb/fix/brew-support-followups-web75</code> [e2d0bb37](https://github.com/afinon999-rgb/Okta-Desk/commit/e2d0bb37eb7f2ad056d55108a5aea2381f644113)
 - 05.12.2026 · <code>Распознавать разделённые пробелом отметки неоплачиваемых смен</code> [9b4a318e](https://github.com/afinon999-rgb/Okta-Desk/commit/9b4a318eea95f81921135344f6a9d9b88b156d86)
 - 05.12.2026 · <code>Исправить вложения обращений, меню тем и перетаскивание имён в графике</code> [5593827e](https://github.com/afinon999-rgb/Okta-Desk/commit/5593827e70a42e31f9f3182d48c7f25dfba5ad96)
-- 05.12.2026 · <code>Merge pull request &#35;75 from afinon999-rgb/docs/web74-bot-keys-live</code> [8fcaba52](https://github.com/afinon999-rgb/Okta-Desk/commit/8fcaba525e526e5e713bda02ef221b9e5ea11de5)
-- 05.12.2026 · <code>Подтвердить выпуск web-v74 и проверку API-токенов на REG.RU</code> [e2bec313](https://github.com/afinon999-rgb/Okta-Desk/commit/e2bec3130113a03a5959afb7690818b8d6a3b796)
-- 05.12.2026 · <code>Merge pull request &#35;74 from afinon999-rgb/feat/manage-bot-api-tokens</code> [184c93ea](https://github.com/afinon999-rgb/Okta-Desk/commit/184c93ea88f186e6d61a4b544311c2c0676dd2eb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
