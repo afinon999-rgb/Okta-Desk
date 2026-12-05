@@ -83,7 +83,7 @@ export async function removeTopic(env,v,b,ctx){
       AND COALESCE((SELECT MAX(seq) FROM messages WHERE topic_id=t.id),0)=?)`).bind(v.id,id,v.region,b.through_seq),
     db.prepare('INSERT OR IGNORE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+files+')').bind(id,...args),
     db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+files+')').bind(id,...args),
-    db.prepare("DELETE FROM board_entries WHERE kind IN ('chat-reply','device-file') AND branch=? AND "+removed).bind(id,...args),
+    db.prepare("DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file') AND branch=? AND "+removed).bind(id,...args),
     ...['chat_pins','chat_mutes','regional_reads','reads','messages'].map(table=>
       db.prepare('DELETE FROM '+table+' WHERE topic_id=? AND '+removed).bind(id,...args))
   ]);

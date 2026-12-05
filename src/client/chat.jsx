@@ -13,6 +13,8 @@ import {ListOrdered} from 'lucide-react';
 import {TopicOrderDialog} from './topic-order.jsx';
 import {DirectChats} from './direct-chats.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
+import {Forward} from 'lucide-react';
+import {ForwardMessage} from './forward-message.jsx';
 import {ChatTopicMenu} from './chat-topic-menu.jsx';
 import {useTopicPress} from './topic-press.js';
 import {DeviceAttachment} from './device-attachment.jsx';
@@ -47,6 +49,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
       {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small name={m.name}/>}</span>}
       <div className="bubble">
         {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}
+        {m.forwarded&&<small className="forwarded-label"><Forward size={14} aria-hidden="true"/>Пересланное сообщение</small>}
         {m.reply_to&&<blockquote className="ops-reply"><strong>{m.reply_name}</strong> {m.reply_quote}</blockquote>}
         <div className="bubble-line">
           {(m.body||card||m.file_name||m.device_file||m.voice_note)&&<div className="bubble-copy">
@@ -83,6 +86,7 @@ const MessageList=React.memo(function MessageList({messages,ranges,older,loadEar
 });
 function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
+  const [forwarding,setForwarding]=useState(null);
   const [directTool,setDirectTool]=useState(null),[reply,setReply]=useState(null);
   const [removing,setRemoving]=useState(false),[topicMenu,setTopicMenu]=useState(false);
   const openTopicMenu=()=>setTopicMenu(true);
@@ -96,6 +100,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
   const [moderation,setModeration]=useState(null),[manageMutes,setManageMutes]=useState(false);
   const selfMute=moderation?.self;
   const participates=canParticipate(data.viewer);
+  const canForward=participates&&!personal;
   const canPinMessage=personal?participates:canDo(data.viewer,'messages.pin');
   const publishing=isNewsDesk(topic),mirror=topic.id===announcementRoom;
   const readOnly=!participates||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
@@ -193,7 +198,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       if([401,403,404].includes(e.status)){
         accessVersion.current++;reads.invalidate();latestPage.current=null;
         acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
-        setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setModeration(null);setManageMutes(false);setRanges([]);
+        setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setModeration(null);setManageMutes(false);setRanges([]);
       }
     }
   },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
@@ -348,9 +353,13 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
     {pinned&&<button className="thread-pin" type="button" onClick={()=>{if(anchor===pinned.seq)document.getElementById('chat-msg-'+pinned.seq)?.scrollIntoView?.({block:'center'});else goto('topics',topic.id,'',data.region,pinned.seq);}}><Pin size={16}/>
       <span><strong>Закреплённое сообщение</strong><small>{pinned.body||pinned.file_name||pinned.material_title||'Прикреплённый материал'}</small></span></button>}
     {!actionMessage&&<FormError message={markError}/>}
+    {forwarding&&<ForwardMessage message={forwarding} region={data.region} account={data.viewer.id} onClose={()=>setForwarding(null)} onSent={(result,region)=>{
+      setForwarding(null);goto('topics',result.id,'',region,result.seq);refreshActivity?.();
+    }}/>}
     {actionMessage&&<Dialog title="Действия с сообщением" onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
       <p className="message-quote">{actionMessage.body||actionMessage.file_name||data.materials.find(c=>c.id===actionMessage.material_id)?.title||'Прикреплённый материал'}</p>
       <div className="message-actions">
+        {canForward&&<button type="button" disabled={markBusy} onClick={()=>{setActionMessage(null);setForwarding(actionMessage);}}><Forward size={18}/>Переслать</button>}
         {canPinMessage&&<button disabled={markBusy} onClick={()=>mark('message/pin',pinned?.seq!==actionMessage.seq,actionMessage)}><Pin size={18}/>{pinned?.seq===actionMessage.seq?'Открепить сообщение':'Закрепить сообщение'}</button>}
       </div><FormError message={markError}/></Dialog>}
     <div className="feed-stage"><div ref={feed} className="message-feed" onScroll={e=>{
@@ -362,7 +371,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':'Здесь появятся сообщения руководства.'}</Empty>}
       <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region}
-        personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage} openMenu={openMessageMenu} onReply={!readOnly?m=>{setReply(m);composerText.current?.focus();}:null}/>
+        personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage||canForward} openMenu={openMessageMenu} onReply={!readOnly?m=>{setReply(m);composerText.current?.focus();}:null}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>
