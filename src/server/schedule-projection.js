@@ -1,7 +1,7 @@
 import {cafeDay,dayDelta,validDay} from '../shared.js';
 import {scheduleRecipeArea} from '../roles.js';
 import {check,json,sha256} from './common.js';
-import {centeredRosterPeriods,rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
+import {centeredRosterPeriods,compactUnpaidKitchenCode,rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
 
 // Only source columns and marks reviewed for employee display belong in this projection.
 export const publicationBranches=Object.freeze(['kirova','oktyabrya','essentuki']);
@@ -74,7 +74,8 @@ function cleanRows(entries,bounds){
     const hasLine=entry?.area==='kitchen'&&(unassigned||Object.hasOwn(entry,'line'));
     const keys=['branch','area','day','code','name',...(hasLine?['line']:[])];
     check(exactKeys(entry,keys),'В записи графика есть неизвестные или пропущенные поля.',422);
-    const {branch,area,day,code,name,line}=entry;
+    const {branch,area,day,name,line}=entry;
+    const code=area==='kitchen'?compactUnpaidKitchenCode(entry.code):entry.code;
     if(hasLine)check(Number.isInteger(line)&&line>=1&&line<=10000,'Укажите строку кухонного графика.',422);
     check(typeof area==='string'&&Object.hasOwn(codes,area)&&reviewedLocation(branch,area),'Укажите разрешённую точку и направление.',422);
     check(validDay(day)&&day>=bounds.from&&day<bounds.toExclusive,'Дата находится вне трёхмесячного окна публикации.',422);

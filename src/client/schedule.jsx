@@ -179,6 +179,8 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   if(branch==='pyatigorsk')points.splice(1,0,branch);
   const visible=known.filter(id=>withRows.has(id)&&(branch==='all'||id===branch||
     (branch==='pyatigorsk'&&(id==='kirova'||id==='oktyabrya'))));
+  const assigned=visible.filter(id=>id!=='kitchen_unassigned');
+  const needsReview=visible.includes('kitchen_unassigned')||review.some(item=>!person||item.name===person);
   function chooseArea(next){
     if(next===area)return;
     const keep=branch==='all'||departmentBranches[next].includes(branch)||locations.some(place=>place.id===branch);
@@ -219,9 +221,9 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
       {scopedError&&<><FormError message={scopedError}/>{error.retry&&<button type="button" className="button secondary" onClick={()=>setGeneration(n=>n+1)}>Повторить загрузку</button>}</>}
       {!result&&!scopedError&&<p className="schedule-message" role="status">Загружаем график…</p>}
       {result&&<div className="schedule-columns"><div className="schedule-tables">
-        {visible.filter(id=>id!=='kitchen_unassigned').map(id=><PublishedTable key={area+'/'+id} rows={filtered} week={week} today={today} area={area}
+        {assigned.map(id=><PublishedTable key={area+'/'+id} rows={filtered} week={week} today={today} area={area}
           branch={id} label={schedulePointLabel(id,locations)} publication={publication} viewerId={viewerId}/>)}
-        {!visible.length&&<p className="schedule-message">{person?'У выбранного сотрудника нет смен за этот период.':publication?'За этот период в таблице нет назначений.':'Опубликованный график пока недоступен.'}</p>}
+        {!assigned.length&&<p className="schedule-message">{needsReview?'Отметки за этот период есть в разделе «Требует уточнения».':person?'У выбранного сотрудника нет смен за этот период.':publication?'За этот период в таблице нет назначений.':'Опубликованный график пока недоступен.'}</p>}
       </div><ScheduleReview issues={review} rows={rows} week={week} manage={manageKitchen} person={person}/></div>}
     </>:<p className="schedule-message" role="status">Для этой точки график из Google Таблиц пока не подключён.</p>}
     <ScheduleExtraHours key={area+'/'+extraDates[0]} area={area} day={extraDay} dates={extraDates}/>

@@ -1,5 +1,5 @@
 import {rosterArchive} from './roster-archive.js';
-import {rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode} from '../schedule-rules.js';
+import {compactUnpaidKitchenCode,rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode} from '../schedule-rules.js';
 import {isPublicationCode,isPublicationName,kitchenUnassigned,prepKitchen} from './schedule-projection.js';
 
 const days = ['вс','пн','вт','ср','чт','пт','сб'];
@@ -201,7 +201,8 @@ function calendar(grid, header, from, until) {
 }
 
 function outcome(cell, color, sheet, department) {
-  const mark = cell.part.value.trim();
+  const value=cell.part.value.trim();
+  const mark=department==='kitchen'?compactUnpaidKitchenCode(value):value;
   const code = mark.toUpperCase().replace(/ *\+ */g,'+').replace(',','.');
   if (/^(?:-|0(?:\.0)?|✖️?)$/.test(code)) return {};
   const shift = kinds[department][code === '1.0' ? '1' : code];
