@@ -441,6 +441,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;73 from afinon999-rgb/fix/support-check-active-format</code> [776b010d](https://github.com/afinon999-rgb/Okta-Desk/commit/776b010de3da4c6973b8b11566bc1f5e674536a9)
+- 05.12.2026 · <code>Проверять только активный формат Окта-Брю по умолчанию</code> [c0e8fac6](https://github.com/afinon999-rgb/Okta-Desk/commit/c0e8fac638b1ce1ee27124398e3c07131cb2ecd8)
 - 05.12.2026 · <code>Merge pull request &#35;72 from afinon999-rgb/ops/support-access-check</code> [67dd4ed2](https://github.com/afinon999-rgb/Okta-Desk/commit/67dd4ed297c672504c21d62f0b93d33125f2ffe0)
 - 05.12.2026 · <code>Проверять доступ бота к обеим очередям обращений</code> [d4870bfc](https://github.com/afinon999-rgb/Okta-Desk/commit/d4870bfc5f349bdd3c4a7b41bc6a2d3295e79b9b)
 - 05.12.2026 · <code>Merge pull request &#35;70 from afinon999-rgb/docs/web73-live-confirmed</code> [5fdeadf8](https://github.com/afinon999-rgb/Okta-Desk/commit/5fdeadf8e374d1f8f543f0a3630c683254f1c675)
@@ -459,8 +461,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Открывать вкладки при касании без click в Safari</code> [d956470f](https://github.com/afinon999-rgb/Okta-Desk/commit/d956470faf55da1f5d31722b0bbd41d18149d7ec)
 - 04.12.2026 · <code>Merge pull request &#35;63 from afinon999-rgb/fix/native-credential-comparison</code> [8b788b54](https://github.com/afinon999-rgb/Okta-Desk/commit/8b788b54ddf51af0d8233da6283ef3a607f0381c)
 - 04.12.2026 · <code>Use native timing-safe comparison for credentials and test existing recovery codes</code> [83443462](https://github.com/afinon999-rgb/Okta-Desk/commit/8344346239b28ffdee316950d161eb697fa75082)
-- 04.12.2026 · <code>Merge pull request &#35;62 from afinon999-rgb/fix/ios-ax-startup</code> [0a79480d](https://github.com/afinon999-rgb/Okta-Desk/commit/0a79480d9bb1b2b0cc66c397f7c3714bf4778fcb)
-- 04.12.2026 · <code>Capture XCTest diagnostics from both streams and record verified release evidence</code> [740c9ef1](https://github.com/afinon999-rgb/Okta-Desk/commit/740c9ef1a1b30584ee1ca169c8f9406d29233d8a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
