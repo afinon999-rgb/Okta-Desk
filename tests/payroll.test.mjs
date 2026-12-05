@@ -56,3 +56,51 @@ test('saved roster yields one weekly report, missing pay stays pending and rates
   assert.deepEqual((await read()).employees,report.employees);
   assert.equal((await db.prepare("SELECT count(*) n FROM board_entries WHERE kind='payroll-week' AND day=?").bind(start).first()).n,1);
 });
+
+test('owner can keep a manual week for unscheduled staff and named people alongside a later schedule',async t=>{
+  const db=database();t.after(()=>db.close());await seed(db);
+  for(const [id,role] of [['owner','manager'],['no-shifts','cook']]){
+    await db.prepare("INSERT INTO members(id,name,role,role_confirmed,home_format,active_format,joined_at) VALUES(?,?,?,1,'brew','brew',1)").bind(id,id,role).run();
+    await approveFixture(db,id);
+    await db.prepare('UPDATE staff_registration SET full_name=? WHERE member_id=?').bind('Учебный '+id,id).run();
+  }
+  await db.prepare("INSERT INTO settings VALUES('owner/owner')").run();
+  const owner={id:'owner',role:'manager',is_owner:true,is_lead:true,active_format:'brew'};
+  const noWrite={...owner,is_owner:false};
+  const command=(input,v=owner)=>payrollReport(db,v,start,input,cutoff);
+  let result=await command(null);assert.equal(result.report.revision,null);
+  assert(result.manualPeople.some(p=>p.id==='no-shifts'));
+  await assert.rejects(command({action:'add-person',person:'no-shifts'},noWrite),{status:403});
+  await assert.rejects(command({action:'add-person',person:'no-shifts'},{...owner,id:'no-shifts'}),{status:409});
+  await command({action:'add-person',person:'no-shifts'});
+  const named=await command({action:'add-person',name:'Учебный  вне графика'});
+  assert.equal((await command({action:'add-person',name:'Учебный вне графика'})).person,named.person);
+  const shift={action:'manual-shift',id:crypto.randomUUID(),date:start,person:named.person,branch:'kirova',area:'bar',units:0.5,amount:'1200,55'};
+  const bonus={action:'bonus',id:crypto.randomUUID(),date:start,person:named.person,amount:'250',note:'Учебная премия'};
+  await Promise.all([command(shift),command(shift)]);
+  await command(bonus);await command(bonus);
+  await assert.rejects(command({...shift,amount:'1201'}),{status:409});
+  for(const bad of [{...shift,branch:'unknown'},{...shift,units:2},{...bonus,amount:'0'},{...bonus,amount:'-1'},{...bonus,date:'2026-12-10'}]){
+    await assert.rejects(command({...bad,id:crypto.randomUUID()}),{status:400});
+  }
+  result=await command(null);
+  const external=result.report.employees.find(p=>p.id===named.person);
+  assert.equal(external.total,145055);assert.equal(external.bonuses,25000);assert.equal(external.bar,0.5);assert.equal(external.manual.length,2);
+  assert.equal(result.report.employees.find(p=>p.id==='no-shifts').total,0);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM members WHERE id LIKE 'outside:%'").first('n'),0);
+  assert.equal(await db.prepare('SELECT count(*) n FROM schedule_shifts').first('n'),0);
+  await command({action:'comment',id:crypto.randomUUID(),person:named.person,comment:'Учебная запись'});
+  await assert.rejects(command({action:'void-manual',id:bonus.id},noWrite),{status:403});
+  await command({action:'void-manual',id:bonus.id});await command({action:'void-manual',id:bonus.id});
+  const registered={...bonus,id:crypto.randomUUID(),person:'no-shifts',amount:'100'};
+  await command(registered);
+  const due=await command(null);assert.equal(due.report.employees.find(p=>p.id===named.person).total,120055);
+  assert.equal(due.report.employees.find(p=>p.id===named.person).manual.filter(r=>r.status==='withdrawn').length,1);
+  assert.equal(due.report.comments.length,1);
+  await publishProjection(db,{rows:[{day:start,name:'Учебный no-shifts',area:'bar',code:'У',branch:'kirova'}],expectedRevision:0},cutoff);
+  const merged=(await payrollReport(db,owner,start,null,cutoff+65000)).report;
+  const person=merged.employees.find(p=>p.id==='no-shifts');
+  assert.equal(merged.revision,1);assert.equal(person.bar,1);assert.equal(person.total,10000);
+  assert.equal(merged.employees.find(p=>p.id===named.person).total,120055);
+  assert.deepEqual((await command(null,noWrite)).manualPeople,[]);
+});

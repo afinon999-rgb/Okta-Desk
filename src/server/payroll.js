@@ -5,6 +5,7 @@ import {isUnpaidKitchenShift} from '../schedule-rules.js';
 import {check,list,str} from './common.js';
 import {roleCatalog} from './role-profiles.js';
 import {uuid} from './media.js';
+import {addManualTotals,manualActions,manualPayrollRows,rublesToCents,saveManualPayroll} from './payroll-manual.js';
 
 const dayMs=86400000, nextCheck=new WeakMap(), running=new WeakMap();
 const normalize=value=>String(value||'').normalize('NFKC').trim().toLocaleLowerCase('ru').replaceAll('ё','е').split(/\s+/u).sort().join(' ');
@@ -88,19 +89,12 @@ export async function payrollTick(db,now=Date.now()){
   try{return await job;}finally{running.delete(db);}
 }
 const ratesQuery="SELECT title role,branch city,day,body FROM board_entries WHERE workspace='brew' AND kind='payroll-rate' AND status='ready'";
-function parseAmount(value){
-  if(value===''||value==null)return null;
-  const text=String(value).replace(',','.');
-  check(/^\d{1,7}(?:\.\d{1,2})?$/.test(text),'Введите ставку в рублях, до двух знаков после запятой.');
-  const [rub,coins='']=text.split('.');
-  return Number(rub)*100+Number(coins.padEnd(2,'0'));
-}
 export async function salaryRates(db,v,role,input){
   check(v.is_owner,'Ставки настраивает владелец.',403);
   check(Object.hasOwn(await roleCatalog(db),role),'Должность не найдена.',404);
   if(!input)return {rates:(await list(db.prepare(ratesQuery+' AND title=? ORDER BY day DESC,branch').bind(role))).map(r=>({...r,values:JSON.parse(r.body)}))};
   const {city,day}=input;check(Object.hasOwn(cities,city)&&validDay(day),'Укажите город и дату начала действия.');
-  const values={base:parseAmount(input.base),morning:parseAmount(input.morning),evening:parseAmount(input.evening)};
+  const values={base:rublesToCents(input.base),morning:rublesToCents(input.morning),evening:rublesToCents(input.evening)};
   check(Object.values(values).some(n=>n!==null),'Введите хотя бы одну ставку.');
   const id='payrate:'+role+':'+city+':'+day,now=Date.now();
   const old=await db.prepare('SELECT body FROM board_entries WHERE id=?').bind(id).first();
@@ -119,13 +113,17 @@ export async function salaryRates(db,v,role,input){
 export async function payrollReport(db,v,week,input,now=Date.now()){
   check(isLeader(v),'Раздел ЗП доступен руководству.',403);
   await payrollTick(db,now);
-  const weeks=await list(db.prepare("SELECT day FROM board_entries WHERE kind='payroll-week' AND workspace='brew' AND status='ready' ORDER BY day DESC"));
+  const weeks=await list(db.prepare("SELECT DISTINCT day FROM board_entries WHERE kind IN ('payroll-week','payroll-manual') AND workspace='brew' AND status IN ('ready','withdrawn') ORDER BY day DESC"));
   const start=week||weeks[0]?.day;
   if(!start&&!input)return {weeks:[],report:null};
-  check(validDay(start)&&weeks.some(w=>w.day===start),'Выберите сформированную неделю.');
+  check(validDay(start)&&new Date(start+'T12:00:00Z').getUTCDay()===6,'Выберите неделю с субботы по пятницу.');
+  if(!weeks.some(w=>w.day===start))weeks.push({day:start});
+  weeks.sort((a,b)=>b.day.localeCompare(a.day));
   const base=await db.prepare("SELECT body FROM board_entries WHERE id=? AND kind='payroll-week'").bind('payweek:brew:'+start).first();
-  const source=JSON.parse(base.body);
+  const source=base?JSON.parse(base.body):{end:dayDelta(start,6),revision:null,rows:[],review:[]};
+  const manual=await manualPayrollRows(db,start);
   if(input){
+    if(manualActions.has(input.action))return saveManualPayroll(db,v,start,source.end,input,await directory(db),manual,now);
     if(input.action==='alias'){
       const id=str(input.person,200),target=source.rows.find(r=>r.area===input.area&&r.name===input.name&&r.branch===input.branch&&(r.line||0)===(input.line||0));
       check(target,'Этой строки нет в отчёте.');
@@ -139,7 +137,7 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
     check(input.action==='comment','Неизвестное действие.');
     const employee=str(input.person,200),comment=str(input.comment,1400),id=uuid(input.id);
     const people=await directory(db),links=await aliases(db,start);
-    check(source.rows.some(r=>(r.person||findPerson(start,r,people,links))?.id===employee),'Сотрудника нет в отчёте.');
+    check(source.rows.some(r=>(r.person||findPerson(start,r,people,links))?.id===employee)||manual.some(row=>row.person===employee&&row.status==='ready'),'Сотрудника нет в отчёте.');
     const [saved,existing]=await db.batch([insertRecord(db,{id,kind:'payroll-comment',day:start,title:employee,body:comment,author:v.id,now}),
       db.prepare("SELECT id FROM board_entries WHERE id=? AND kind='payroll-comment' AND day=? AND title=? AND body=? AND author=?").bind(id,start,employee,JSON.stringify(comment),v.id)]);
     check(saved.meta.changes||existing.results.length,'Комментарий уже сохранён с другими данными.',409);return {id};
@@ -149,6 +147,10 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
       JOIN members m ON m.id=e.author LEFT JOIN staff_registration s ON s.member_id=m.id
       WHERE e.kind='payroll-comment' AND e.workspace='brew' AND e.day=? ORDER BY e.created_at,e.id`).bind(start))]);
   const grouped=new Map(),unknown=new Map();
+  function groupFor(id,name){
+    if(!grouped.has(id))grouped.set(id,{id,name,bar:0,kitchen:0,unpaid:0,total:0,pending:[],lines:[]});
+    return grouped.get(id);
+  }
   for(const row of source.rows){
     const person=row.person||findPerson(start,row,people,links);
     if(!person){
@@ -157,8 +159,7 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
       unknown.get(key).shifts.push({day:row.day,code:row.code});
       continue;
     }
-    const group=grouped.get(person.id)||{id:person.id,name:person.full_name,bar:0,kitchen:0,unpaid:0,total:0,pending:[],lines:[]};
-    grouped.set(person.id,group);
+    const group=groupFor(person.id,person.full_name);
     const legs=payLegs(row,person.role,row.city);
     if(!legs.length){group.pending.push(row.day+' · '+row.code+' · Требует уточнения');continue;}
     for(const leg of legs){
@@ -173,7 +174,15 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
       group.lines.push({day:row.day,area:row.area,code:row.code,branch:row.branch,role:leg.role,period:leg.period,units,paid});
     }
   }
+  addManualTotals(manual,groupFor);
   const unmatched=[...unknown.values()];
+  const peopleList=people.map(({id,full_name})=>({id,name:full_name}));
+  const manualPeople=new Map();
+  if(v.is_owner){
+    for(const entry of manual)if(entry.status==='ready')manualPeople.set(entry.person,{id:entry.person,name:entry.name});
+    for(const person of peopleList)manualPeople.set(person.id,person);
+  }
+
   return {weeks,report:{start,end:source.end,revision:source.revision,employees:[...grouped.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru')),
-    unmatched,review:source.review,comments},people:unmatched.length?people.map(({id,full_name})=>({id,name:full_name})):[]};
+    unmatched,review:source.review,comments},manualPeople:[...manualPeople.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru')),people:unmatched.length?peopleList:[]};
 }

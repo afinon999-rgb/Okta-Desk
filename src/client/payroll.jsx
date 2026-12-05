@@ -1,10 +1,12 @@
 import React,{useEffect,useState} from 'react';
-import {Banknote,CalendarDays,MessageSquarePlus,Save} from 'lucide-react';
+import {Banknote,CalendarDays,CalendarPlus,MessageSquarePlus,Save,UserPlus} from 'lucide-react';
 import {rosterReviewLabels} from '../schedule-rules.js';
 import {branchLabel,cities} from '../collections.js';
 import {defaultRoles,isLeader} from '../roles.js';
-import {dayDelta,cafeDay,titleDay} from '../shared.js';
+import {dayDelta,cafeDay,titleDay,validDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,Select} from './ui.jsx';
+
+import PayrollEntry from './payroll-entry.jsx';
 
 const money=cents=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(cents/100);
 const date=day=>titleDay(day,{day:'numeric',month:'short',year:'numeric'});
@@ -37,7 +39,9 @@ export function RoleRates({role}){
 export default function Payroll({viewer}){
   const [week,setWeek]=useState(''),[data,setData]=useState(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
   const [comment,setComment]=useState(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[fault,setFault]=useState('');
-  const allowed=isLeader(viewer);
+  const [draft,setDraft]=useState(null),[chosenDay,setChosenDay]=useState(cafeDay);
+  const allowed=isLeader(viewer),canWrite=viewer.is_owner&&viewer.active_format==='brew';
+  function begin(action){setFault('');setDraft({action,id:crypto.randomUUID()});}
   useEffect(()=>{let active=true;if(!allowed)return;setError('');setData(null);
     api('payroll?week='+week).then(r=>{if(active)setData(r);}).catch(e=>{if(active)setError(e.message);});
     return ()=>{active=false;};
@@ -45,27 +49,42 @@ export default function Payroll({viewer}){
   const report=data?.report,period=report?.start;
   async function mutate(input){
     if(busy)return;setBusy(true);setFault('');
-    try{await api('payroll',{...input,week:period});setComment(null);setRevision(n=>n+1);}
+    try{await api('payroll',{...input,week:period});setComment(null);setDraft(null);setRevision(n=>n+1);}
     catch(e){setFault(e.message);}finally{setBusy(false);}
   }
   if(!allowed)return <Empty icon={Banknote} title="Раздел доступен руководству"/>;
   return <section className="ops-materials" aria-label="Заработная плата"><p className="muted"><CalendarDays size={16}/> Суббота — пятница. Отчёт формируется в субботу в 15:00 МСК.</p>
+    {canWrite&&<details><summary>Открыть другую неделю</summary><div className="ops-pay-form">
+      <Field label="Дата нужной недели"><input type="date" value={chosenDay} onChange={e=>setChosenDay(e.target.value)}/></Field>
+      <button type="button" className="button secondary" disabled={!validDay(chosenDay)} onClick={()=>{
+        const offset=(new Date(chosenDay+'T12:00:00Z').getUTCDay()+1)%7;setWeek(dayDelta(chosenDay,-offset));
+      }}>Открыть неделю</button></div></details>}
     {error&&<div role="alert"><FormError message={error}/><button className="text-button" onClick={()=>setRevision(n=>n+1)}>Повторить</button></div>}
     {!data&&!error&&<p role="status">Загружаем отчёт…</p>}
     {data&&!report&&<Empty icon={CalendarDays} title="За закрытую неделю пока нет сохранённого графика"/>}
     {report&&<><Field label="Неделя"><Select value={period} onChange={e=>setWeek(e.target.value)}>{data.weeks.map(w=><option key={w.day} value={w.day}>{date(w.day)} — {date(dayDelta(w.day,6))}</option>)}</Select></Field>
+      {report.revision===null&&<p className="muted">График за эту неделю ещё не попал в ведомость.</p>}
+      {canWrite&&<div className="form-actions"><button type="button" className="button secondary" onClick={()=>begin('add-person')}><UserPlus size={16}/>Добавить человека</button>
+        <button type="button" className="button secondary" onClick={()=>begin('manual-shift')}><CalendarPlus size={16}/>Добавить смену</button>
+        <button type="button" className="button secondary" onClick={()=>begin('bonus')}><Banknote size={16}/>Начислить премию</button></div>}
       <div className="panel ops-records">{report.employees.length===0&&!report.unmatched.length&&<p>Смен в этой неделе нет.</p>}
       {report.employees.map(person=><article key={person.id}><h3>{person.name}</h3><p>Бар · {person.bar} &nbsp; Кухня · {person.kitchen}{person.unpaid>0&&' · Не оплачивается '+person.unpaid}</p>
-        <strong>{person.pending.length&&!person.lines.some(row=>row.paid!=null)?'Сумма ожидает уточнения':(person.pending.length?'По рассчитанным сменам · ':'')+money(person.total)}</strong>
+        <strong>{person.pending.length&&!person.lines.some(row=>row.paid!=null)&&!person.manual?.some(row=>row.status==='ready')?'Сумма ожидает уточнения':(person.pending.length?'По рассчитанным начислениям · ':'')+money(person.total)}</strong>
         <details><summary>Смены и расчёт</summary>{person.lines.map((row,i)=><p key={i}>{date(row.day)} · {departments[row.area]} · {branchLabel(row.branch)} · {row.code} · {defaultRoles[row.role]?.title||'Назначенная должность'} · {row.paid==null?'Ставка не указана':money(row.paid)}</p>)}
           {person.pending.map((p,i)=><small key={i}>{p}</small>)}</details>
+        {person.bonuses>0&&<p>В том числе премии · {money(person.bonuses)}</p>}
+        {person.manual?.map(entry=><div key={entry.id}><p>{date(entry.date)} · {entry.action==='bonus'?'Премия':'Ручная смена · '+departments[entry.area]+' · '+branchLabel(entry.branch)+' · '+entry.units}
+          {' · '+money(entry.paid)}{entry.status==='withdrawn'&&' · Отменено'}</p><small>{entry.author}{entry.note&&' · '+entry.note}</small>
+          {canWrite&&entry.status==='ready'&&<button type="button" className="text-button" onClick={()=>{setFault('');setDraft({action:'void-manual',id:entry.id.slice('pay-event:'.length),summary:person.name+' · '+date(entry.date)+' · '+money(entry.paid)});}}>Отменить запись</button>}</div>)}
         {report.comments.filter(c=>c.person===person.id).map((c,i)=><p key={i}>{c.author} · {c.text}</p>)}
         <button className="text-button" onClick={()=>{setComment({person:person.id,name:person.name,id:crypto.randomUUID()});setText('');setFault('');}}><MessageSquarePlus size={16}/>Комментарий</button></article>)}</div>
       {(report.unmatched.length>0||report.review.length>0)&&<section className="panel ops-records"><h3>Требует уточнения</h3>
         {report.unmatched.map(item=><article key={JSON.stringify([item.area,item.branch,item.line,item.name])}><Field label={item.name+' · '+departments[item.area]+' · '+branchLabel(item.branch)+(item.line?' · строка '+item.line:'')}><Select value="" disabled={busy} onChange={e=>{if(e.target.value)mutate({action:'alias',...item,person:e.target.value});}}>
           <option value="">Сопоставить по ФИО</option>{data.people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field><small>{item.shifts.map(s=>date(s.day)+' · '+s.code).join(' / ')}</small></article>)}
         {report.review.map((r,i)=><small key={i}>{r.day} · {r.name||r.cell} · {rosterReviewLabels[r.reason]||r.reason}</small>)}</section>}
-      {!comment&&<FormError message={fault}/>}</>}
+      {!comment&&!draft&&<FormError message={fault}/>}</>}
+    {draft&&report&&<PayrollEntry key={draft.id} draft={draft} report={report} people={data.manualPeople} locations={viewer.locations||[]}
+      busy={busy} fault={fault} save={mutate} close={()=>{if(!busy)setDraft(null);}}/>}
     {comment&&<Dialog title={'Комментарий · '+comment.name} onClose={()=>{if(!busy)setComment(null);}}><form className="form" onSubmit={e=>{e.preventDefault();mutate({action:'comment',id:comment.id,person:comment.person,comment:text});}}>
       <Field label="Комментарий к расчёту"><textarea required rows={4} maxLength={1400} value={text} onChange={e=>setText(e.target.value)}/></Field>
       <small>Комментарий, в том числе о штрафе, не меняет сумму начисления.</small><FormError message={fault}/><button className="button primary" disabled={busy}>Сохранить</button></form></Dialog>}
