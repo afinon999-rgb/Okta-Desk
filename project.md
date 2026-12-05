@@ -449,6 +449,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;75 from afinon999-rgb/docs/web74-bot-keys-live</code> [8fcaba52](https://github.com/afinon999-rgb/Okta-Desk/commit/8fcaba525e526e5e713bda02ef221b9e5ea11de5)
+- 05.12.2026 · <code>Подтвердить выпуск web-v74 и проверку API-токенов на REG.RU</code> [e2bec313](https://github.com/afinon999-rgb/Okta-Desk/commit/e2bec3130113a03a5959afb7690818b8d6a3b796)
 - 05.12.2026 · <code>Merge pull request &#35;74 from afinon999-rgb/feat/manage-bot-api-tokens</code> [184c93ea](https://github.com/afinon999-rgb/Okta-Desk/commit/184c93ea88f186e6d61a4b544311c2c0676dd2eb)
 - 05.12.2026 · <code>Разрешить владельцу повторно открывать API-токены ботов и управлять сроком</code> [0d78b265](https://github.com/afinon999-rgb/Okta-Desk/commit/0d78b265580289f5aa73c947995cb8aaa75ba487)
 - 05.12.2026 · <code>Merge pull request &#35;73 from afinon999-rgb/fix/support-check-active-format</code> [776b010d](https://github.com/afinon999-rgb/Okta-Desk/commit/776b010de3da4c6973b8b11566bc1f5e674536a9)
@@ -467,8 +469,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Подтвердить web-v72 на REG.RU и повторять прерванную проверку APK</code> [94c54bf5](https://github.com/afinon999-rgb/Okta-Desk/commit/94c54bf52002e07642e7a16750e4cb1ffabc1545)
 - 04.12.2026 · <code>Изолировать обычный вход в чат от оставленной вкладки симулятора</code> [dba6dff3](https://github.com/afinon999-rgb/Okta-Desk/commit/dba6dff39ea2c194212fe170f088627100f4c495)
 - 04.12.2026 · <code>Проверять видимую строку чата при системном касании Safari</code> [a078274b](https://github.com/afinon999-rgb/Okta-Desk/commit/a078274b2ee7b812a20bf5cc6514b3703aa42146)
-- 04.12.2026 · <code>Merge pull request &#35;64 from afinon999-rgb/fix/native-ipad-tab-taps</code> [86507c40](https://github.com/afinon999-rgb/Okta-Desk/commit/86507c40041d6a41bb5d505912399ab7cc6e290a)
-- 04.12.2026 · <code>Открывать вкладки при касании без click в Safari</code> [d956470f](https://github.com/afinon999-rgb/Okta-Desk/commit/d956470faf55da1f5d31722b0bbd41d18149d7ec)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
