@@ -1,7 +1,7 @@
 import React,{useRef,useState} from 'react';
 import {BriefcaseBusiness,Plus,Trash2,WineOff} from 'lucide-react';
 import {branchLabel} from '../collections.js';
-import {canParticipate,isLeader} from '../roles.js';
+import {canEnterInitialDishStock,canParticipate,isLeader} from '../roles.js';
 import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,Select} from './ui.jsx';
 import {useCollectionListing} from './collections.jsx';
@@ -43,7 +43,7 @@ export default function WorkMaterials({kind,viewer}){
             <span>{item.title} · {item.quantity-item.broken} шт.</span>
             {viewer.is_owner&&<button type="button" className="text-button" onClick={()=>count(place.id,item)}>Изменить остаток</button>}
           </div>)}
-          {viewer.is_owner&&<button type="button" className="text-button" onClick={()=>count(place.id)}>Указать начальный остаток</button>}
+          {canEnterInitialDishStock(viewer)&&<button type="button" className="text-button" onClick={()=>count(place.id)}>Указать начальный остаток</button>}
         </details>;
       })}
     </section>}
