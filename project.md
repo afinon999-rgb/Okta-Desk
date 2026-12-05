@@ -479,6 +479,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;81 from afinon999-rgb/docs/web76-brew-production</code> [b2946af8](https://github.com/afinon999-rgb/Okta-Desk/commit/b2946af855909a8728a0f6b5a65f749bc1b37632)
+- 05.12.2026 · <code>Зафиксировать выпуск web-v76 и итог проверки обращений</code> [a06dd6e0](https://github.com/afinon999-rgb/Okta-Desk/commit/a06dd6e0fd56e461097b46cb166956770b25dca0)
 - 05.12.2026 · <code>Merge pull request &#35;80 from afinon999-rgb/feat/brew-group-message-forward</code> [7968f260](https://github.com/afinon999-rgb/Okta-Desk/commit/7968f2600b5852fcd0176350a17cd68002088050)
 - 05.12.2026 · <code>Разрешить пересылку сообщений и файлов между группами Окта-Брю</code> [5472bbdf](https://github.com/afinon999-rgb/Okta-Desk/commit/5472bbdf826087740e7851b4ecdd56db344ca485)
 - 05.12.2026 · <code>Merge pull request &#35;78 from afinon999-rgb/docs/web75-brew-live</code> [30f562bd](https://github.com/afinon999-rgb/Okta-Desk/commit/30f562bd3a60b925af59346ff1ca9c193c4ec054)
@@ -497,8 +499,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Merge pull request &#35;70 from afinon999-rgb/docs/web73-live-confirmed</code> [5fdeadf8](https://github.com/afinon999-rgb/Okta-Desk/commit/5fdeadf8e374d1f8f543f0a3630c683254f1c675)
 - 05.12.2026 · <code>Подтвердить web-v73 на REG.RU и передачу обращений авторам</code> [d51dfa83](https://github.com/afinon999-rgb/Okta-Desk/commit/d51dfa836af41f61c77291ae1741782276b0bcbd)
 - 05.12.2026 · <code>Записать результаты проверки и передачу web-v73</code> [fa7d1848](https://github.com/afinon999-rgb/Okta-Desk/commit/fa7d18483f91327b65a1fc3387291d5dbac0b2d0)
-- 05.12.2026 · <code>Зафиксировать проверку и передачу web-v73 на REG.RU</code> [cf56e7c7](https://github.com/afinon999-rgb/Okta-Desk/commit/cf56e7c7c805fae74151279f2f3ed983a083e5e6)
-- 05.12.2026 · <code>Включить исправления очереди обращений в кандидат web-v73</code> [c2e6e94a](https://github.com/afinon999-rgb/Okta-Desk/commit/c2e6e94aef604e99f7517cd90bde7ab4ddd75804)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
