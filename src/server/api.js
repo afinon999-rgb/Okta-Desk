@@ -1,4 +1,5 @@
 import {deviceTransfer,deliveryRequests} from './device-files.js';
+import {forwardJoin,forwardMessage,forwardTargets} from './chat-forward.js';
 import {roomBots,replyColumns,replyJoin} from './bot-chat.js';
 import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
@@ -53,7 +54,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/image','support/update','support/feedback','support/messages'];
 const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
-const staffActions=new Set(['direct','message','chat-file-message','voice-message','done','task/comments']);
+const staffActions=new Set(['direct','message','chat/forward','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
   // The exact page includes current names, pins, mute state and receipts. Recheck
@@ -158,6 +159,11 @@ export async function handleApi(req,env,ctx){
       const raw=await req.text();check(raw.length<1950000,'Файл слишком большой.',413);
       let b;try{b=JSON.parse(raw);}catch{throw new ApiError(400,'Не удалось прочитать форму.');}
       check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте форму.');
+      if(action==='chat/forward'){
+        const {deliver,...result}=await forwardMessage(env,v,b);
+        if(deliver)await queueChatPush(env,url.origin,result.seq,ctx);
+        return json(result);
+      }
       if(action==='payroll')return json(await payrollReport(db,v,b.week,b));
       if(action==='payroll/rates')return json(await salaryRates(db,v,b.role,b));
       if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams,b));
@@ -276,6 +282,7 @@ export async function handleApi(req,env,ctx){
         url.searchParams.get('task_id'),url.searchParams.get('home_pins')!=='0',alarmDay,url.searchParams.get('materials')==='cards',url.searchParams.get('home')==='1'));
     }
     if(action==='news')return json(await newsPage(db,v.active_format,url.searchParams.get('before')));
+    if(action==='chat/forward-targets')return json(await forwardTargets(db,v,Number(url.searchParams.get('source'))));
     if(action==='chat/moderation')return json(await moderationRoster(db,v,url.searchParams.get('topic_id')));
     if(action==='thread'){
       const id=str(url.searchParams.get('id'),100);const topic=await requireTopic(db,id,v,true);
@@ -284,9 +291,9 @@ export async function handleApi(req,env,ctx){
       const view=roomMessageView(topic);
       const direct=topic.kind==='direct';
       const voiceColumns=direct?",device.title device_name,device.body device_json,CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
-      const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "+replyJoin
+      const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "+replyJoin+(direct?'':forwardJoin)
         +(direct?"LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq LEFT JOIN board_entries device ON device.id='device-file:'||m.token AND device.kind='device-file' ":'')+"WHERE m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))"+view.filter;
-      const select="SELECT m.*,p.name,p.role,f.name AS file_name,f.size AS file_size"+voiceColumns+replyColumns+scope;
+      const select="SELECT m.*,p.name,p.role,f.name AS file_name,f.size AS file_size"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded")+scope;
       const args=[view.id,topic.region,v.region];
       const pages=[];
       if(around!==null){
@@ -307,7 +314,8 @@ export async function handleApi(req,env,ctx){
       const shared=Math.max(others.kmv||0,others.domodedovo||0);
       function pageRows(result){
         if(direct)return result.results.map(({voice_json,device_json,device_name,...row})=>({...row,...voice_json&&{voice_note:JSON.parse(voice_json)},...device_json&&{device_file:{name:device_name,...JSON.parse(device_json)}}}));
-        return result.results.map(row=>{
+        return result.results.map(({forwarded,...row})=>{
+          if(forwarded)row.forwarded=true;
           if(row.author!==v.id)return row;
           const regional=topic.region==='both'?row.region:topic.region;
           const scope=topic.department_access||topic.kind==='lead'?'global':regional;

@@ -124,13 +124,35 @@ def hold_title(page, context, origin):
             page.locator(".thread-head h2").wait_for()
 
 
+def forward_group_message(page, origin):
+    page.goto(origin + "/#topics/dept%3Abrew%3Akitchen")
+    text = "Проверка пересылки из кухни"
+    page.locator(".composer textarea").fill(text)
+    page.locator(".composer button[type=submit]").click()
+    message = page.locator(".message").filter(has_text=text)
+    message.get_by_role("button", name="Действия с сообщением").click()
+    page.get_by_role("button", name="Переслать", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Переслать сообщение")
+    expect(dialog.get_by_role("button", name="Переслать", exact=True)).to_be_disabled()
+    dialog.get_by_role("combobox", name=re.compile("В какую группу")).click()
+    page.get_by_role("option", name="Передача смены · Домодедово", exact=True).click()
+    expect(dialog.get_by_text("Участники выбранной группы увидят копию сообщения и его вложений.")).to_be_visible()
+    dialog.get_by_role("button", name="Переслать", exact=True).click()
+    page.wait_for_url(re.compile(r".*#topics/handover.*region=domodedovo.*message="))
+    expect(message.get_by_text("Пересланное сообщение", exact=True)).to_be_visible()
+    page.reload()
+    expect(message).to_have_count(1)
+    expect(message.get_by_text("Пересланное сообщение", exact=True)).to_be_visible()
+
+
 def verify(browser, origin, agent):
     with browser.new_context(permissions=["clipboard-read", "clipboard-write"]) as context:
         page = context.new_page()
         attachments(page, origin)
         owner_status(page)
         roster(page, origin)
+        forward_group_message(page, origin)
     with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                              user_agent=agent) as context:
         hold_title(context.new_page(), context, origin)
-    print("Support image file and paste, manual owner status, desktop roster and touch on both chat titles passed", flush=True)
+    print("Support image file and paste, manual owner status, desktop roster group message forwarding and touch on both chat titles passed", flush=True)
