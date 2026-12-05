@@ -1,3 +1,4 @@
+import {roleDisplayGroup,roleDisplayGroups} from '../roles.js';
 import {RoleRates} from './payroll.jsx';
 import {OwnerProfile} from './owner-profile.jsx';
 import {RemoveAccount} from './account-controls.jsx';
@@ -16,13 +17,14 @@ const groups=[
   ['Файлы и публикации',['invoices.upload','entries.moderate','files.download']]
 ];
 const managementGroup=['Модерация команды',moderationPermissions];
-function RoleEditor({role,creating,close,saved}){
+function RoleEditor({role,creating,showGroups,close,saved}){
   const [title,setTitle]=useState(role.title),[area,setArea]=useState(role.area),[lead,setLead]=useState(role.lead);
+  const [displayGroup,setDisplayGroup]=useState(role.display_group||'');
   const [selected,setSelected]=useState(role.permissions);
   const [configuredReads,setConfiguredReads]=useState(role.material_reads);
   const effectiveReads=configuredReads??materialSections.flatMap(kind=>materialAreas({role:role.id,profile:{...role,area,lead}},kind).map(department=>kind+'.'+department));
   const [participates,setParticipates]=useState(role.participates??defaultParticipation(role.id));
-  const {busy,error,submit}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,participates,material_reads:configuredReads,version:role.version}),saved);
+  const {busy,error,submit}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,participates,...showGroups&&displayGroup&&{display_group:displayGroup},material_reads:configuredReads,version:role.version}),saved);
   return <Dialog title={creating?'Новая роль':'Настройки роли'} onClose={()=>{if(!busy)close();}}>
     <form className="form role-editor" onSubmit={submit}>
       <Field label="Название роли"><input required maxLength={64} value={title} readOnly={Object.hasOwn(signupRoles,role.id)} placeholder="Например, старший смены" onChange={e=>setTitle(e.target.value)}/></Field>
@@ -32,6 +34,8 @@ function RoleEditor({role,creating,close,saved}){
       }}><option value="staff">Сотрудник</option><option value="lead">Руководство · доступ к чату руководства</option></Select></Field>}
       <Field label="Рабочее направление"><Select value={area} onChange={e=>setArea(e.target.value)}>{Object.entries(areas).map(([id,name])=><option key={id} value={id}>{id==='all'?'Все направления':name}</option>)}</Select></Field>
       <p className="role-help">{Object.hasOwn(signupRoles,role.id)?'Эту роль сотрудник может выбрать при регистрации.':'Эту роль назначает владелец.'} Направление определяет, какими задачами, техкартами и уроками можно управлять.</p>
+      {showGroups&&<Field label="Группа должности в списке"><Select value={displayGroup||roleDisplayGroup({lead})} onChange={e=>setDisplayGroup(e.target.value)}>
+        {Object.entries(roleDisplayGroups).map(([id,name])=><option key={id} value={id}>{name}</option>)}</Select></Field>}
       <fieldset className="permission-group"><legend>Базовый доступ</legend>
         <label><input type="checkbox" checked={participates} onChange={e=>setParticipates(e.target.checked)}/><span>Писать в чатах, отмечать задачи, скачивать вложения чатов и накладных и играть в покер</span></label>
       </fieldset>
@@ -50,6 +54,7 @@ function RoleEditor({role,creating,close,saved}){
 export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify,applicationsOpen}){
   const [section,setSection]=useState('staff'),[editing,setEditing]=useState(null);
   const catalog=data.role_catalog||defaultRoles,canEdit=data.viewer.is_owner;
+  const showGroups=data.viewer.active_format==='brew';
   const tab=canEdit&&applicationsOpen?'applications':section;
   function selectTab(next){
     if(next==='applications'){goto('team','applications');return;}
@@ -60,11 +65,12 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
   return <>{canEdit&&<Filters label="Управление командой" value={tab} setValue={selectTab} items={[['staff','Сотрудники'],['roles','Права ролей'],['applications','Заявки']]}/>}
     {tab==='staff'||!canEdit?<Team data={data} editRole={editRole} removeAccount={removeAccount} profile={profile}/>:tab==='applications'?<StaffApplications viewer={data.viewer} refresh={refresh} pendingCount={data.pending_applications} contactAt={data.application_contact_at}/>:<section className="panel role-list">
       <header><h2>Права ролей</h2><button className="button primary" onClick={create}><Plus size={17}/>Создать роль</button></header>
-      <div className="role-row"><span className="icon-tile all"><ShieldCheck size={19} aria-hidden="true"/></span><span className="row-copy"><strong>{ownerTitle}</strong><small>Ваш аккаунт · Полный доступ к управлению обоими форматами</small></span></div>
-      {Object.values(catalog).map(role=>{const Icon=role.lead?ShieldCheck:BriefcaseBusiness;return <button className="role-row" key={role.id} onClick={()=>setEditing(role)}>
+      {showGroups&&<h3>Владелец</h3>}<div className="role-row"><span className="icon-tile all"><ShieldCheck size={19} aria-hidden="true"/></span><span className="row-copy"><strong>{ownerTitle}</strong><small>Ваш аккаунт · Полный доступ к управлению обоими форматами</small></span></div>
+      {(showGroups?Object.entries(roleDisplayGroups):[['','']]).map(([id,name])=><section key={id} className="role-display-group">{name&&<h3>{name}</h3>}
+      {Object.values(catalog).filter(role=>!showGroups||roleDisplayGroup(role)===id).map(role=>{const Icon=role.lead?ShieldCheck:BriefcaseBusiness;return <button className="role-row" key={role.id} onClick={()=>setEditing(role)}>
         <span className="icon-tile all"><Icon size={19}/></span><span className="row-copy"><strong>{role.title}</strong><small>{role.lead?'Руководство':Object.hasOwn(signupRoles,role.id)?'Выбор при регистрации':'Назначает владелец'} · {role.area==='all'?'Все направления':areas[role.area]} · Включено функций — {role.permissions.length}</small></span><ChevronRight size={17}/>
-      </button>;})}</section>}
-    {canEdit&&editing&&<RoleEditor key={editing.id} role={editing} creating={!!editing.creating} close={()=>setEditing(null)}
+      </button>;})}</section>)}</section>}
+    {canEdit&&editing&&<RoleEditor key={editing.id} role={editing} showGroups={showGroups} creating={!!editing.creating} close={()=>setEditing(null)}
       saved={async()=>{await refresh();setEditing(null);notify(editing.creating?'Роль создана':'Функции роли сохранены');}}/>}
   </>;
 }

@@ -429,3 +429,11 @@
 .group-member-choice {display:flex;align-items:center;gap:12px;padding:8px;min-height:44px}
 .group-member-choice input {width:20px;height:20px}
 .group-member-choice small {display:block;color:var(--muted)}
+.chat-screen .direct-list .chat-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.chat-screen .direct-list .chat-tools>.search-box {grid-column:1/-1;width:100%;min-width:0}
+.chat-screen .direct-list .chat-tools>button {min-width:0;padding-inline:6px;white-space:normal}
+@media (pointer:coarse) {
+  body:has(.ops-topic-menu),body:has(.ops-topic-menu) :not(input,textarea,[contenteditable=true]) {
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none
+  }
+}

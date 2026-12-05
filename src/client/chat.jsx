@@ -37,14 +37,16 @@ function sameGroup(first,second){
   return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
 }
 const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply}){
-  const hold=useRef(null);
+  const hold=useRef(null),held=useRef(false);
   function cancelHold(){clearTimeout(hold.current?.timer);hold.current=null;}
   useEffect(()=>cancelHold,[]);
+  function showHeldMessage(){cancelHold();held.current=true;openMenu(m);}
   function startHold(event){
+    held.current=false;
     if(event.pointerType==='mouse'||!event.isPrimary||event.target.closest('button,a,input,video,audio'))return;
     if(!m.body&&!allowMenu)return;
     cancelHold();
-    hold.current={x:event.clientX,y:event.clientY,timer:setTimeout(()=>{cancelHold();openMenu(m);},450)};
+    hold.current={x:event.clientX,y:event.clientY,timer:setTimeout(showHeldMessage,450)};
   }
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id);
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
@@ -58,7 +60,8 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
       {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small name={m.name}/>}</span>}
       <div className="bubble" onPointerDown={startHold} onPointerMove={e=>{if(hold.current&&Math.hypot(e.clientX-hold.current.x,e.clientY-hold.current.y)>8)cancelHold();}}
         onPointerUp={cancelHold} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
-        onContextMenu={e=>{if(window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();cancelHold();openMenu(m);}}}>
+        onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}
+        onContextMenu={e=>{if(window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();showHeldMessage();}}}>
         {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}
         {m.forwarded&&<small className="forwarded-label"><Forward size={14} aria-hidden="true"/>Пересланное сообщение</small>}
         {m.reply_to&&<blockquote className="ops-reply"><strong>{m.reply_name}</strong> {m.reply_quote}</blockquote>}
@@ -352,7 +355,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
     {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
       <p className="thread-description">{topic.description||subtitle}</p>
       {group&&<><ul>{data.members.filter(m=>topic.group_members.includes(m.id)).map(m=><li key={m.id}>{m.name}</li>)}</ul>
-      {topic.group_creator===data.viewer.id&&participates&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}</>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
+      {topic.group_creator===data.viewer.id&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}</>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
         <button type="button" onClick={()=>{setDetails(false);settings();}}><BellRing size={18}/>Уведомления чата</button>
         {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
         {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}

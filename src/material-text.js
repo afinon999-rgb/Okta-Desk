@@ -56,3 +56,8 @@ export function runSlice(runs,start,end){
     return to>from?[{...run,text:run.text.slice(from,to)}]:[];
   });
 }
+
+export function plainMaterialText(value){
+  const doc=readMaterialText(value);
+  return [doc.runs.map(r=>r.text).join(''),...doc.table.map(row=>row.join(' · ')),doc.link].filter(Boolean).join('\n');
+}

@@ -29,6 +29,8 @@ export const roleFunctions = {
   'invoices.upload':'Загружать накладные',
   'entries.moderate':'Удалять чужие накладные'
 };
+export const roleDisplayGroups={top:'Топ-руководство',lead:'Руководство',staff:'Сотрудники'};
+export const roleDisplayGroup=role=>role?.display_group||(role?.lead?'lead':'staff');
 export const leadRoles=['manager','barChef','kitchenChef'];
 const titles={manager:'Руководитель кофейни',barChef:'Шеф бара',kitchenChef:'Шеф кухни',...signupRoles,...appointedRoles,member:'Сотрудник'};
 const departments={

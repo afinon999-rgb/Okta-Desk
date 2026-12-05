@@ -25,7 +25,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
       {canParticipate(data.viewer)&&<button type="button" className="button secondary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
         <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
       </button>}
-      {canParticipate(data.viewer)&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}
+      {data.viewer.staff_access&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}
     </div>
     <div className="room-results">{rooms.map(r=><ChatListRow key={r.id} topic={r} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
@@ -41,13 +41,15 @@ export function GroupForm({data,topic,refresh,close}){
   const [title,setTitle]=useState(''),[query,setQuery]=useState(''),[members,setMembers]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[id]=useState(()=>crypto.randomUUID());
   const people=data.members.filter(m=>m.id!==data.viewer.id&&m.role!=='assistant'&&(m.home_format==='brew'||m.dual_access||m.is_owner)
-    &&!topic?.group_members.includes(m.id)&&qFilter(m.name+' '+roleName(m),query));
+    &&!topic?.group_members?.includes(m.id)&&qFilter(m.name+' '+roleName(m),query));
   async function submit(event){
     event.preventDefault();if(busy)return;
     setBusy(true);setError('');
     try{
       const result=await api(topic?'direct/group-invite':'direct/group',{id:topic?.id||id,title,members});
-      await refresh();close();goto('topics',result.id);
+      const fresh=await refresh();
+      if(!fresh)throw Error('Не удалось обновить список переписок. Попробуйте ещё раз.');
+      close();goto('topics',result.id);
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <Dialog title={topic?'Добавить участников':'Новая группа'} onClose={()=>{if(!busy)close();}}>
@@ -55,7 +57,7 @@ export function GroupForm({data,topic,refresh,close}){
       {!topic&&<label>Название группы<input autoFocus required maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/></label>}
       <SearchBox value={query} onChange={setQuery} placeholder="Найти коллегу"/>
       <div className="person-choices">{people.map(p=><label className="group-member-choice" key={p.id}><input type="checkbox" checked={members.includes(p.id)}
-        onChange={e=>setMembers(prev=>e.target.checked?[...prev,p.id]:prev.filter(id=>id!==p.id))}/><span>{p.name}<small>{roleName(p)}</small></span></label>)}</div>
+        onChange={e=>{const checked=e.target.checked;setMembers(prev=>checked?[...prev,p.id]:prev.filter(id=>id!==p.id));}}/><span>{p.name}<small>{roleName(p)}</small></span></label>)}</div>
       <FormError message={error}/><button className="button primary" disabled={busy||!members.length}>{topic?'Добавить участников':'Создать группу'} · {members.length}</button>
     </form></Dialog>;
 }

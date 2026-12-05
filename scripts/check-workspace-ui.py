@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 
@@ -20,7 +21,7 @@ ANDROID_AGENT = ("Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 "
 
 
 @contextlib.contextmanager
-def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",)):
+def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",), chat_colleagues=False):
     with tempfile.TemporaryDirectory(prefix="okta-desk-ui-") as runtime:
         command = ["node", "scripts/preview.mjs", "--host", "127.0.0.1",
                    "--port", "0", "--runtime-dir", runtime]
@@ -49,6 +50,13 @@ def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_name
                              headers={"Content-Type": "application/json", "Origin": origin})
                 reply = connection.getresponse()
                 assert reply.status == 200 and json.load(reply)["format"] == "brew"
+            if chat_colleagues:
+                with contextlib.closing(sqlite3.connect(Path(runtime) / "preview.sqlite")) as db, db:
+                    for member_id, name in (("chat-alpha", "Коллега Альфа"), ("chat-beta", "Коллега Бета")):
+                        db.execute("""INSERT INTO members(id,name,role,joined_at,home_format,active_format,role_confirmed)
+                                      VALUES(?,?,'barista',1,'brew','brew',1)""", (member_id, name))
+                        db.execute("""INSERT INTO staff_registration(member_id,email,full_name,birth_date,gender,approval_status)
+                                      VALUES(?,?,?,'2000-01-01','male','approved')""", (member_id, member_id+"@example.test", name))
             if with_roster:
                 subprocess.run(["node", "--input-type=module", "-e", """
                     import {database} from './scripts/local-db.mjs';
@@ -504,7 +512,7 @@ def main():
         browser = playwright.chromium.launch(executable_path=executable)
         try:
             followups = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))
-            with staff_preview(with_roster=True, roster_names=("Альфа", "Бета")) as support_origin:
+            with staff_preview(with_roster=True, roster_names=("Альфа", "Бета"), chat_colleagues=True) as support_origin:
                 followups["verify"](browser, support_origin, ANDROID_AGENT)
             android_package_offers(browser, origin)
             working_bot_permissions(browser, origin)

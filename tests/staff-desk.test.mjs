@@ -457,6 +457,9 @@ test('private groups isolate the roster and messages and allow the creator to in
   await ok('peer','direct/group-invite',{id:group.id,members:['owner']});
   assert((await room('owner')).group_members.includes('owner'));
   assert.equal((await request('peer','direct/group',{...payload,id:id(),members:['fest']})).status,409);
+  const readOnly=await ok('other','direct/group',{...payload,id:id()});
+  assert.equal((await request('other','message',{token:id(),topic_id:readOnly.id,body:'Текст'})).status,403);
+  assert.equal((await request('pending','direct/group',{...payload,id:id()})).status,403);
 });
 test('receipts, breakage and batch initial inventory survive replay without partial writes',async t=>{
   const {ok,request}=await fixture(t),route='work-materials';
@@ -505,4 +508,37 @@ test('approved department leaders attach inspected photos to a published guide a
   assert.equal((await request('peer','attachment?id='+f)).status,403);
   await ok('owner','material/remove',{id:g.id,version:1});
   assert.equal((await request('peer','media-preview?id='+f)).status,404);
+});
+test('a manager and each department chef can publish photos and videos in lessons and guides',async t=>{
+  const {ok,request,env}=await fixture(t);
+  const {mp4}=await import('./media-samples.mjs');
+  const headers={'oai-authenticated-user-id':'lead','oai-authenticated-user-email':'lead@desk.test','content-type':'application/octet-stream'};
+  for(const [role,area] of [['manager','bar'],['barChef','bar'],['kitchenChef','kitchen']]){
+    await ok('owner','role',{id:'lead',role});
+    const guide=await ok('lead','material',{id:id(),title:'Инструкция по смене',summary:'',area,kind:'guide',steps:'Сверьте материалы'});
+    for(const kind of ['training','guide']){
+      const entry=id(),files=[{id:id(),name:'sample.png',mime:'image/png',size:sample.length},{id:id(),name:'sample.mp4',mime:'video/mp4',size:mp4.length}];
+      if(kind==='guide')await ok('lead','material/media',{id:entry,material:guide.id,action:'begin',files});
+      else await ok('lead','entry/begin',{id:entry,kind,area,day:'2026-12-05',title:'Материалы смены',body:'',files});
+      for(const [index,file] of files.entries()){
+        const response=await handleApi(new Request('https://desk.test/api/entry/upload?id='+file.id,{method:'PUT',headers,body:index===0?sample:mp4}),env);
+        assert.equal(response.status,200,await response.clone().text());
+      }
+      if(kind==='guide')await ok('lead','material/media',{id:entry,material:guide.id,action:'publish'});
+      else await ok('lead','entry/publish',{id:entry});
+      for(const file of files)assert.equal((await request('peer','media-preview?id='+file.id)).status,200);
+    }
+  }
+});
+test('a job display group changes only its label and existing clients retain the classification',async t=>{
+  const {ok,request}=await fixture(t);
+  const role=(await ok('owner','state')).role_catalog.cook;
+  const saved=await ok('owner','role/profile',{...role,display_group:'top'});
+  const next=(await ok('owner','state')).role_catalog.cook;
+  assert.equal(next.display_group,'top');assert.equal(next.lead,false);
+  assert.deepEqual(next.permissions.sort(),role.permissions.sort());
+  assert.equal((await request('peer','warehouses',{id:'prep',version:0,url:''})).status,403);
+  const {display_group,...legacy}=next;
+  await ok('owner','role/profile',{...legacy,version:saved.version});
+  assert.equal((await ok('owner','state')).role_catalog.cook.display_group,'top');
 });

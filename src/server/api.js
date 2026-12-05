@@ -55,7 +55,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/image','support/update','support/feedback','support/messages'];
 const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
-const staffActions=new Set(['direct','direct/group','direct/group-invite','message','chat/forward','chat-file-message','voice-message','done','task/comments']);
+const staffActions=new Set(['direct','message','chat/forward','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
   // The exact page includes current names, pins, mute state and receipts. Recheck

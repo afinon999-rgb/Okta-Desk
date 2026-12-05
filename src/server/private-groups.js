@@ -1,9 +1,9 @@
-import {canParticipate,roleProfile} from '../roles.js';
+import {roleProfile} from '../roles.js';
 import {brewMember} from './conversations.js';
 import {check,str,token} from './common.js';
 
 export async function savePrivateGroup(db,viewer,input,invite=false){
-  check(viewer.active_format==='brew'&&viewer.staff_access&&canParticipate(viewer),'Для вашей должности создание групп закрыто.',403);
+  check(viewer.active_format==='brew'&&viewer.staff_access,'Для вашей должности создание групп закрыто.',403);
   const title=invite?'':str(input.title,80);
   const id=invite?str(input.id,100):'dmgroup:'+token(input.id);
   check(Array.isArray(input.members)&&input.members.length>0&&input.members.length<=100,'Выберите от одного до 100 коллег.');
