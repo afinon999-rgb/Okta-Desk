@@ -459,6 +459,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 05.12.2026 · <code>Merge pull request &#35;77 from afinon999-rgb/fix/brew-support-followups-web75</code> [e2d0bb37](https://github.com/afinon999-rgb/Okta-Desk/commit/e2d0bb37eb7f2ad056d55108a5aea2381f644113)
+- 05.12.2026 · <code>Распознавать разделённые пробелом отметки неоплачиваемых смен</code> [9b4a318e](https://github.com/afinon999-rgb/Okta-Desk/commit/9b4a318eea95f81921135344f6a9d9b88b156d86)
+- 05.12.2026 · <code>Исправить вложения обращений, меню тем и перетаскивание имён в графике</code> [5593827e](https://github.com/afinon999-rgb/Okta-Desk/commit/5593827e70a42e31f9f3182d48c7f25dfba5ad96)
 - 05.12.2026 · <code>Merge pull request &#35;75 from afinon999-rgb/docs/web74-bot-keys-live</code> [8fcaba52](https://github.com/afinon999-rgb/Okta-Desk/commit/8fcaba525e526e5e713bda02ef221b9e5ea11de5)
 - 05.12.2026 · <code>Подтвердить выпуск web-v74 и проверку API-токенов на REG.RU</code> [e2bec313](https://github.com/afinon999-rgb/Okta-Desk/commit/e2bec3130113a03a5959afb7690818b8d6a3b796)
 - 05.12.2026 · <code>Merge pull request &#35;74 from afinon999-rgb/feat/manage-bot-api-tokens</code> [184c93ea](https://github.com/afinon999-rgb/Okta-Desk/commit/184c93ea88f186e6d61a4b544311c2c0676dd2eb)
@@ -476,9 +479,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 04.12.2026 · <code>Merge pull request &#35;66 from afinon999-rgb/docs/verify-ru-mcp-web72</code> [ecdd1ec1](https://github.com/afinon999-rgb/Okta-Desk/commit/ecdd1ec1b11155934e2cb9a2411e17f856b31c2e)
 - 04.12.2026 · <code>Подтвердить рабочий плагин ОктаДеск и доступ из российских сетей</code> [723806ee](https://github.com/afinon999-rgb/Okta-Desk/commit/723806ee11ea5fdd23ed851afa1821bd0a7691b1)
 - 04.12.2026 · <code>Merge pull request &#35;65 from afinon999-rgb/qa/safari-painted-chat-web72</code> [6076b0f9](https://github.com/afinon999-rgb/Okta-Desk/commit/6076b0f9539e3455aff7bb2502030fd4efb75565)
-- 04.12.2026 · <code>Подтвердить web-v72 на REG.RU и повторять прерванную проверку APK</code> [94c54bf5](https://github.com/afinon999-rgb/Okta-Desk/commit/94c54bf52002e07642e7a16750e4cb1ffabc1545)
-- 04.12.2026 · <code>Изолировать обычный вход в чат от оставленной вкладки симулятора</code> [dba6dff3](https://github.com/afinon999-rgb/Okta-Desk/commit/dba6dff39ea2c194212fe170f088627100f4c495)
-- 04.12.2026 · <code>Проверять видимую строку чата при системном касании Safari</code> [a078274b](https://github.com/afinon999-rgb/Okta-Desk/commit/a078274b2ee7b812a20bf5cc6514b3703aa42146)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
