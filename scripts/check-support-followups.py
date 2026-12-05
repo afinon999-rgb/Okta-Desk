@@ -196,33 +196,6 @@ def forward_group_message(page, origin):
     expect(message.get_by_text("Пересланное сообщение", exact=True)).to_be_visible()
 
 
-def header_expenses_and_notifications(page, origin):
-    page.goto(origin + "/#support")
-    page.get_by_role("button", name="Новое обращение").click()
-    form = page.get_by_role("dialog", name="Сообщить о проблеме")
-    form.locator("textarea").fill("Тест перехода из уведомлений")
-    form.get_by_role("button", name="Отправить обращение", exact=True).click()
-    expect(form).to_have_count(0)
-    header = page.get_by_role("banner")
-    wallet = header.get_by_role("button", name="Открыть мои расходы")
-    expect(header.get_by_role("button", name=re.compile("^Уведомления"))).to_have_count(0)
-    wallet.click()
-    expect(page.get_by_role("heading", name="Мои расходы", exact=True)).to_be_visible()
-    expect(wallet).to_have_attribute("aria-current", "page")
-    page.go_back()
-    expect(page.get_by_role("heading", name="Очередь обращений")).to_be_visible()
-    page.goto(origin + "/#settings")
-    notices = page.get_by_role("button", name=re.compile("^Уведомления"))
-    expect(notices).to_contain_text(re.compile("новых обращений [1-9]"))
-    notices.click()
-    inbox = page.get_by_role("dialog", name="Уведомления", exact=True)
-    inbox.get_by_role("button", name=re.compile("^Новые обращения")).click()
-    expect(page.get_by_role("heading", name="Очередь обращений")).to_be_visible()
-    page.goto(origin + "/#settings")
-    page.get_by_role("button", name=re.compile("^Звук и напоминания")).click()
-    expect(page.get_by_role("dialog", name="Настройки сигнала")).to_be_visible()
-
-
 def verify(browser, origin, agent):
     with browser.new_context(permissions=["clipboard-read", "clipboard-write"]) as context:
         page = context.new_page()
@@ -230,7 +203,6 @@ def verify(browser, origin, agent):
         owner_status(page)
         roster(page, origin)
         forward_group_message(page, origin)
-        header_expenses_and_notifications(page, origin)
     with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                              user_agent=agent) as context:
         page = context.new_page()

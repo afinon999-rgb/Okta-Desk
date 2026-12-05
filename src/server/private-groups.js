@@ -1,5 +1,5 @@
 import {roleProfile} from '../roles.js';
-import {brewMember} from './conversations.js';
+import {brewMember,privateGroupKey} from './conversations.js';
 import {check,str,token} from './common.js';
 
 export async function savePrivateGroup(db,viewer,input,invite=false){
@@ -18,15 +18,15 @@ export async function savePrivateGroup(db,viewer,input,invite=false){
   const checked=`EXISTS(${actor}) AND (SELECT COUNT(*) FROM (${eligible}))=?`;
   const scope=[...actorArgs,roster,members.length];
   const owner="SELECT 1 FROM topics WHERE id=? AND workspace='brew' AND kind='private_group' AND author=?";
-  const changes=invite?[db.prepare(`INSERT OR IGNORE INTO private_group_members(topic_id,member_id)
-    SELECT ?,value FROM json_each(?) WHERE EXISTS(${owner}) AND ${checked}`).bind(id,roster,id,viewer.id,...scope)]:
+  const markers=`INSERT OR IGNORE INTO settings(id) SELECT ${privateGroupKey('requested.value','?')} FROM json_each(?) requested`;
+  const changes=invite?[db.prepare(markers+` WHERE EXISTS(${owner}) AND ${checked}`).bind(id,roster,id,viewer.id,...scope)]:
     [db.prepare(`INSERT INTO topics(id,title,description,area,emoji,author,created_at,workspace,region,kind)
       SELECT ?,?,'','all','👥',?,?,'brew','global','private_group' WHERE ${checked} ON CONFLICT(id) DO NOTHING`)
       .bind(id,title,viewer.id,Date.now(),...scope),
-    db.prepare('INSERT INTO private_group_members(topic_id,member_id) SELECT ?,value FROM json_each(?) WHERE changes()=1').bind(id,roster)];
+    db.prepare(markers+' WHERE changes()=1').bind(id,roster)];
   const result=await db.batch([...changes,db.prepare(`SELECT 1 WHERE ${checked}`).bind(...scope),
     db.prepare(owner+(invite?'':' AND title=?')).bind(id,viewer.id,...invite?[]:[title]),
-    db.prepare('SELECT COUNT(*) n FROM private_group_members WHERE topic_id=? AND member_id IN (SELECT value FROM json_each(?))').bind(id,roster)]);
+    db.prepare(`SELECT COUNT(*) n FROM json_each(?) requested JOIN settings marker ON marker.id=${privateGroupKey('requested.value','?')}`).bind(roster,id)]);
   check(result.at(-3).results.length,'Участник недоступен. Обновите список сотрудников.',409);
   check(result.at(-2).results.length&&result.at(-1).results[0].n===members.length,'Группа недоступна или её состав изменился.',invite?403:409);
   return {id,kind:'private_group'};

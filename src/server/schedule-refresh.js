@@ -26,9 +26,11 @@ function sourceExport(value){
   }
   return endpoint;
 }
+const sourceFilter="id='schedule-source:brew:yam' AND kind='schedule-source' AND workspace='brew' AND status='ready'";
+const regionalSource=`SELECT json_extract(body,'$.url') url,json_extract(body,'$.version') version FROM board_entries WHERE ${sourceFilter}`;
 export async function domodedovoSource(db,viewer,input){
   check(viewer.staff_access&&viewer.active_format==='brew'&&viewer.is_owner,'Источник графика подключает владелец.',403);
-  const read=db.prepare("SELECT url,version FROM schedule_sources WHERE branch='yam'");
+  const read=db.prepare(regionalSource);
   if(!input)return await read.first()||{url:'',version:0};
   const url=googleSheetUrl(input.url);
   check(url&&url.length<=1500,'Укажите ссылку на исходную Google Таблицу.');
@@ -36,11 +38,13 @@ export async function domodedovoSource(db,viewer,input){
   const version=input.version;
   check(Number.isSafeInteger(version)&&version>=0,'Обновите настройки источника.');
   const [write,,current]=await db.batch([
-    db.prepare(`INSERT INTO schedule_sources(branch,url,version)
-      SELECT 'yam',?,1 WHERE EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) AND
-      (?=0 OR EXISTS(SELECT 1 FROM schedule_sources WHERE branch='yam' AND version=?))
-      ON CONFLICT(branch) DO UPDATE SET url=excluded.url,version=version+1 WHERE version=?`)
-      .bind(url,viewer.id,version,version,version),
+    db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
+      SELECT 'schedule-source:brew:yam','schedule-source','','yam','','',json_object('url',?,'version',1),?,?, 'ready','','brew'
+      WHERE EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) AND
+        (?=0 OR EXISTS(SELECT 1 FROM (${regionalSource}) current WHERE current.version=?))
+      ON CONFLICT(id) DO UPDATE SET body=json_set(excluded.body,'$.version',json_extract(board_entries.body,'$.version')+1),
+        author=excluded.author,created_at=excluded.created_at WHERE ${sourceFilter} AND json_extract(board_entries.body,'$.version')=?`)
+      .bind(url,viewer.id,Date.now(),viewer.id,version,version,version),
     db.prepare("UPDATE schedule_refresh_job SET token='',lease_until=0,retry_after=0 WHERE id=1 AND changes()=1"),
     read
   ]);
@@ -121,7 +125,7 @@ export async function refreshConfiguredSchedule(env){
     token=lease;
     const {from,toExclusive}=rosterWindow(begin);
     const previous=await projectionStatus(env.DB,begin);
-    const extra=await env.DB.prepare("SELECT url FROM schedule_sources WHERE branch='yam'").first('url');
+    const extra=await env.DB.prepare(regionalSource).first('url');
     const sources=[[env.OKTA_OWNER_SCHEDULE_URL,null],...(extra?[[extra,'yam']]:[])];
     const rows=[],review=[];
     for(const [url,branch] of sources){
