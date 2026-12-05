@@ -85,6 +85,10 @@ test('a report reaches the owner, checks screenshot bytes, and isolates the auth
   const key=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key');
   await env.BUCKET.put(key,Buffer.from('different'));assert.notEqual((await request('other',where)).status,200);
 });
+test('support access checker counts both queues without exposing ticket data or sending replies',()=>{
+  execFileSync('python3',['-B',fileURLToPath(new URL('./support_access_check.py',import.meta.url))],{stdio:'pipe'});
+});
+
 test('technical API token can read screenshots and respond only to its assigned queue and can be revoked',async t=>{
   const {ok,request,db}=await fixture(t),ticket=id(),grantId=id();
   await ok('other','support',form(ticket));await ok('fest','support',form(id(),'Второй формат',null));
