@@ -20,7 +20,7 @@ ANDROID_AGENT = ("Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 "
 
 
 @contextlib.contextmanager
-def staff_preview(as_owner=True, clock_file=None, with_roster=False):
+def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",)):
     with tempfile.TemporaryDirectory(prefix="okta-desk-ui-") as runtime:
         command = ["node", "scripts/preview.mjs", "--host", "127.0.0.1",
                    "--port", "0", "--runtime-dir", runtime]
@@ -55,11 +55,11 @@ def staff_preview(as_owner=True, clock_file=None, with_roster=False):
                     import {cafeDay,dayDelta} from './src/shared.js';
                     import {publishProjection} from './src/server/schedule-projection.js';
                     const db=database(process.argv[1]);
-                    const rows=[-14,0,14].flatMap(offset=>['bar','kitchen'].map(area=>({
-                      branch:'kirova',day:dayDelta(cafeDay(),offset),area,code:area==='bar'?'У':'1',name:'Тестовая Смена'
-                    })));
+                    const rows=JSON.parse(process.argv[2]).flatMap(name=>[-14,0,14].flatMap(offset=>['bar','kitchen'].map(area=>({
+                      branch:'kirova',day:dayDelta(cafeDay(),offset),area,code:area==='bar'?'У':'1',name
+                    }))));
                     try { await publishProjection(db,{expectedRevision:0,rows}); } finally { db.close(); }
-                """, str(Path(runtime) / "preview.sqlite")], cwd=ROOT, check=True)
+                """, str(Path(runtime) / "preview.sqlite"), json.dumps(roster_names)], cwd=ROOT, check=True)
             yield origin
         finally:
             process.terminate()
@@ -503,6 +503,9 @@ def main():
     with staff_preview() as origin, sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=executable)
         try:
+            followups = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))
+            with staff_preview(with_roster=True, roster_names=("Альфа", "Бета")) as support_origin:
+                followups["verify"](browser, support_origin, ANDROID_AGENT)
             android_package_offers(browser, origin)
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)

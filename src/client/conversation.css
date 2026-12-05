@@ -14,6 +14,13 @@
   padding:9px 11px;margin:0;border:0;border-radius:12px;text-align:left;background:var(--paper);color:var(--ink);
   -webkit-user-select:none;user-select:none;-webkit-touch-callout:none
 }
+.topic-press-target,.topic-press-target *,.dialog:has(.ops-topic-menu) .dialog-head {
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none
+}
+.topic-press-target {position:relative;touch-action:manipulation}
+.topic-press-target>* {pointer-events:none}
+.topic-press-target::after {content:"";position:absolute;inset:0}
+.thread-topic-title {display:block;max-width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-list-row+.chat-list-row::before {
   content:"";position:absolute;inset:0 11px auto 64px;border-top:1px solid var(--line-light)
 }

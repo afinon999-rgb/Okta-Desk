@@ -1,0 +1,136 @@
+"""Exercise the actual support, roster and chat UI with an isolated account."""
+import base64
+import re
+import struct
+import zlib
+
+from playwright.sync_api import expect
+
+
+def screenshot():
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+
+    # ImageMagick's virtual-page chunk is valid device metadata, unnecessary for a stored screenshot.
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 24, 16, 8, 2, 0, 0, 0))
+            + chunk(b"vpAg", struct.pack(">IIB", 24, 16, 0))
+            + chunk(b"IDAT", zlib.compress((b"\0" + b"\x16\x4c\x84" * 24) * 16)) + chunk(b"IEND", b""))
+
+
+def attachments(page, origin, clipboard=True):
+    page.goto(origin + "/#support")
+    payload = screenshot()
+    for method in (["file", "paste"] if clipboard else ["file"]):
+        page.get_by_role("button", name="Новое обращение").click()
+        dialog = page.get_by_role("dialog", name="Сообщить о проблеме")
+        subject = "Проверка изображения " + method
+        if method == "paste":
+            # Use the system clipboard shortcut with the dialog itself focused immediately after opening.
+            page.evaluate("""async payload => {
+              const bytes=Uint8Array.from(atob(payload), c=>c.charCodeAt(0));
+              await navigator.clipboard.write([new ClipboardItem({'image/png':new Blob([bytes],{type:'image/png'})})]);
+            }""", base64.b64encode(payload).decode("ascii"))
+            page.keyboard.press("Control+v")
+        else:
+            dialog.get_by_label("Скриншот", exact=True).set_input_files({
+                "name": "screen.png", "mimeType": "image/png", "buffer": payload})
+        dialog.get_by_alt_text("Выбранный скриншот").wait_for(timeout=5000)
+        dialog.get_by_role("textbox", name="Что произошло?").fill(subject)
+        with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/support")) as sent:
+            dialog.get_by_role("button", name="Отправить обращение").click()
+        assert sent.value.status == 200, (method, sent.value.status, sent.value.text())
+        record = page.locator("button.desk-record").filter(has_text=subject)
+        record.click()
+        detail = page.get_by_role("dialog", name=re.compile("Обращение №"))
+        with page.expect_response(lambda r: "/api/support/image?" in r.url) as received:
+            detail.get_by_role("button", name="Посмотреть скриншот").click()
+        assert received.value.status == 200 and b"vpAg" not in received.value.body()
+        picture = detail.get_by_alt_text(re.compile("Скриншот к обращению"))
+        assert picture.evaluate("""async img => {
+          await img.decode();const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+          ctx.drawImage(img,0,0);return [img.naturalWidth,img.naturalHeight,...ctx.getImageData(0,0,1,1).data]
+        }""") == [24, 16, 22, 76, 132, 255]
+        detail.get_by_role("button", name="Закрыть", exact=True).click()
+
+
+def owner_status(page):
+    row = page.locator("button.desk-record").filter(has_text="Проверка изображения file")
+    detail = page.get_by_role("dialog", name=re.compile("Обращение №"))
+    for status in ["В работе", "Решено", "Новое"]:
+        row.click()
+        detail.get_by_role("combobox", name=re.compile("^Статус")).click()
+        page.get_by_role("option", name=status, exact=True).click()
+        if status == "В работе":
+            detail.get_by_label("Ответ сотруднику", exact=True).fill("Проверьте результат.")
+            detail.get_by_label("Попросить автора проверить исправление").check()
+        detail.get_by_role("button", name="Сохранить", exact=True).click()
+        expect(row.get_by_text("Ждёт вашей проверки" if status == "В работе" else status, exact=True)).to_be_visible()
+        if status == "Решено":
+            row.click()
+            expect(detail.get_by_text("Автор подтвердил исправление.")).to_have_count(0)
+            expect(detail.get_by_role("button", name="Вернуть обращение в работу")).to_be_visible()
+            detail.get_by_role("button", name="Закрыть", exact=True).click()
+
+
+def center(locator):
+    box = locator.bounding_box()
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+def roster(page, origin):
+    page.goto(origin + "/#materials/schedule/kitchen")
+    table = page.get_by_role("region", name="Кухня · Кирова", exact=True)
+    names = table.locator("tbody .roster-chip")
+    expect(names).to_have_text(["Альфа", "Бета"])
+    table.locator("tbody").scroll_into_view_if_needed()
+    start, end = center(names.first), center(names.last)
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=4)
+    page.mouse.up()
+    expect(names).to_have_text(["Бета", "Альфа"])
+    page.reload()
+    expect(names).to_have_text(["Бета", "Альфа"])
+    table.get_by_role("button", name="Переместить Бета").press("ArrowDown")
+    expect(names).to_have_text(["Альфа", "Бета"])
+    header = table.locator('tbody th').first
+    style = header.evaluate("""el=>{const s=getComputedStyle(el);return [el.offsetWidth,s.position,s.boxShadow]}""")
+    assert style[0] >= 136 and style[1] == "sticky" and style[2] != "none", style
+
+
+def hold_title(page, context, origin):
+    page.goto(origin + "/#topics")
+    row = page.locator(".room-results .chat-list-row:visible").first
+    device = context.new_cdp_session(page)
+    for title in [row.locator(".chat-list-title"), page.locator(".thread-head h2")]:
+        title.scroll_into_view_if_needed()
+        x, y = title.evaluate("""el=>{
+          const text=document.createTreeWalker(el,NodeFilter.SHOW_TEXT).nextNode(), range=document.createRange();
+          range.setStart(text,0);range.setEnd(text,1);
+          const box=range.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2];
+        }""")
+        device.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        menu = page.get_by_role("dialog")
+        try:
+            menu.get_by_role("button", name=re.compile("уведомления")).wait_for(timeout=2500)
+            # Keep the finger down past the mobile browser's system selection delay.
+            page.wait_for_timeout(500)
+        finally:
+            device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        assert page.evaluate("document.getSelection().toString()") == ""
+        menu.get_by_role("button", name="Закрыть", exact=True).tap()
+        if row.is_visible():
+            row.tap()
+            page.locator(".thread-head h2").wait_for()
+
+
+def verify(browser, origin, agent):
+    with browser.new_context(permissions=["clipboard-read", "clipboard-write"]) as context:
+        page = context.new_page()
+        attachments(page, origin)
+        owner_status(page)
+        roster(page, origin)
+    with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
+                             user_agent=agent) as context:
+        hold_title(context.new_page(), context, origin)
+    print("Support image file and paste, manual owner status, desktop roster and touch on both chat titles passed", flush=True)

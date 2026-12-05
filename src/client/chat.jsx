@@ -13,6 +13,8 @@ import {ListOrdered} from 'lucide-react';
 import {TopicOrderDialog} from './topic-order.jsx';
 import {DirectChats} from './direct-chats.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
+import {ChatTopicMenu} from './chat-topic-menu.jsx';
+import {useTopicPress} from './topic-press.js';
 import {DeviceAttachment} from './device-attachment.jsx';
 import {saveLocalFile} from './device-files.js';
 import {ImagePlus} from 'lucide-react';
@@ -82,7 +84,9 @@ const MessageList=React.memo(function MessageList({messages,ranges,older,loadEar
 function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [directTool,setDirectTool]=useState(null),[reply,setReply]=useState(null);
-  const [removing,setRemoving]=useState(false);
+  const [removing,setRemoving]=useState(false),[topicMenu,setTopicMenu]=useState(false);
+  const openTopicMenu=()=>setTopicMenu(true);
+  const titlePress=useTopicPress(openTopicMenu,openTopicMenu);
   const regular=topic.kind==='topic',personal=topic.kind==='direct';
   const [peerReadThrough,setPeerReadThrough]=useState(0);
   const [pinned,setPinned]=useState(null),[actionMessage,setActionMessage]=useState(null),[markBusy,setMarkBusy]=useState(false),[markError,setMarkError]=useState('');
@@ -320,10 +324,11 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
   const today=cafeDay();
   const openMessageMenu=useCallback(message=>{setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={backToChatList}/>
-    {personal?<Avatar name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2>{topic.title}</h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+    {personal?<Avatar name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
+    {topicMenu&&<ChatTopicMenu topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
       <p className="thread-description">{topic.description||subtitle}</p>{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">

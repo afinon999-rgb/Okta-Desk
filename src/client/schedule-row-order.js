@@ -42,6 +42,13 @@ export function useScheduleRowOrder(people,storageKey,table){
     const press={id:event.pointerId,key,x:event.clientX,y:event.clientY,target:key,active:false};
     pointer.current=press;
     event.currentTarget.setPointerCapture(event.pointerId);
+    if(event.pointerType==='mouse'){
+      event.preventDefault();
+      event.currentTarget.focus({preventScroll:true});
+      press.active=true;
+      setDrag({key,target:key});
+      return;
+    }
     press.timer=setTimeout(()=>{
       if(pointer.current!==press)return;
       press.active=true;

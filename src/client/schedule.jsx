@@ -60,27 +60,27 @@ const PublishedTable=memo(function PublishedTable({rows,week,today,area,branch,l
   const unpaidDays=useMemo(()=>new Set(area==='kitchen'?week.dates.filter(day=>
     people.some(([,cells])=>isUnpaidKitchenShift(cells.get(day)))):[]),[area,people,week.dates]);
   const hasUnpaid=unpaidDays.size>0;
-  const width=8+week.dates.length*4.1+unpaidDays.size*3;
+  const shiftWidth=week.dates.length*4.1+unpaidDays.size*3;
   const scroll=useScrollToDay(week.day,week.dates[0]);
   const order=useScheduleRowOrder(people,'okta-schedule-order/'+viewerId+'/'+area+'/'+branch,scroll);
   return <section className="schedule-point-table">
     <h3>{area==='kitchen'&&kitchenColors[branch]&&<span className="schedule-location-color" style={{backgroundColor:kitchenColors[branch].value}} role="img" aria-label={'Цвет точки: '+kitchenColors[branch].name}/>} {label}</h3>
     {people.some(([,cells])=>[...cells.values()].some(isUnpaidMorningHalf))&&<p className="schedule-mark-key"><strong>½ У</strong> — половина утренней смены</p>}
     <div className="schedule-sheet" role="region" aria-label={areas[area]+' · '+label} tabIndex={0} ref={scroll}>
-      <table className={'schedule-table schedule-published'+(hasUnpaid?' has-pay-note':'')} style={{minWidth:width+'rem'}}>
+      <table className={'schedule-table schedule-published'+(hasUnpaid?' has-pay-note':'')} style={{minWidth:'calc(var(--roster-name-width) + '+shiftWidth+'rem)'}}>
         <caption className="sr-only">{areas[area]} · {label}</caption>
         {hasUnpaid&&<colgroup><col/>{week.dates.map(day=><col key={day} className={unpaidDays.has(day)?'schedule-note-column':undefined}/>)}</colgroup>}
         <WeekHeader dates={week.dates} activeDay={week.day} today={today}/>
         <tbody>{order.rows.map(row=>{
           const [name,cells,line]=row,key=rosterRowKey(row);
+          const label=<><span className="roster-chip">{name}</span>{line&&<small className="schedule-line">Строка {line}</small>}</>;
           return <tr key={key} style={{'--employee-hue':employeeHue(name)}} data-roster-row={key}
             data-roster-dragging={order.drag?.key===key||undefined} data-roster-drop={order.drag?.target===key||undefined}>
-          <th scope="row">{order.rows.length>1&&<button type="button" className="roster-row-handle" aria-label={'Переместить '+name+(line?', строка '+line:'')}
+          <th scope="row">{order.rows.length>1?<button type="button" className="roster-row-handle" aria-label={'Переместить '+name+(line?', строка '+line:'')}
             title="Удерживайте и перетащите. С клавиатуры используйте стрелки вверх и вниз."
             onPointerDown={event=>order.start(event,key)} onPointerMove={order.track} onPointerUp={order.finish}
             onPointerCancel={order.cancel} onLostPointerCapture={order.cancel} onContextMenu={event=>event.preventDefault()}
-            onKeyDown={event=>order.keyMove(event,key)}><GripVertical size={17} aria-hidden="true"/></button>}
-            <span className="roster-chip">{name}</span>{line&&<small className="schedule-line">Строка {line}</small>}</th>
+            onKeyDown={event=>order.keyMove(event,key)}><GripVertical size={17} aria-hidden="true"/><span>{label}</span></button>:label}</th>
           {week.dates.map(date=>{
             const code=cells.get(date);
             if(unpaidDays.has(date)&&isUnpaidKitchenShift(code))return <td key={date}>

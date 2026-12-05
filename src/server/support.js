@@ -133,20 +133,27 @@ export async function reportImage(env,viewer,id,head=false){
 export async function updateReport(db,viewer,b,grant){
   check(canHandleReports(viewer),'Обращения обрабатывают владелец и технический специалист.',403);
   const id=uuid(b.id),status=pick(b.status,reportStatuses),reply=str(b.response,2000,false);
-  const confirm=b.request_confirmation===true;
+  const confirm=b.request_confirmation===true,override=b.owner_override===true;
+  check(b.owner_override===undefined||typeof b.owner_override==='boolean','Проверьте ручную смену статуса.');
+  check(!override||viewer.is_owner&&!grant,'Изменить статус вручную может только владелец.',403);
   check(b.request_confirmation===undefined||typeof b.request_confirmation==='boolean','Проверьте запрос подтверждения.');
   check(!confirm||status==='in_progress'&&reply,'Для проверки сотрудником оставьте ответ и статус «В работе».');
   check(Number.isSafeInteger(b.version)&&b.version>=1,'Обновите обращение.');
   const {where,args}=access(viewer);
   const guard=grant?requireManageGrant:'';
   const result=await db.prepare(`UPDATE support_reports AS r SET status=?,response=?,
-    verification=CASE WHEN ?=1 THEN 'waiting' WHEN verification='confirmed' AND ?<>'resolved' THEN 'none' ELSE verification END,
-    version=version+1,updated_at=? WHERE r.id=? AND r.version=? AND (?<>'resolved' OR verification IN ('none','confirmed')) AND `+where+guard)
-    .bind(status,reply,Number(confirm),status,Date.now(),id,b.version,status,...args,...(grant?[grant.id,Date.now()]:[])).run();
+    verification=CASE WHEN ?=1 THEN 'waiting'
+      WHEN ?=1 AND ?<>'in_progress' AND verification IN ('waiting','needs_work') THEN 'none'
+      WHEN verification='confirmed' AND ?<>'resolved' THEN 'none' ELSE verification END,
+    version=version+1,updated_at=? WHERE r.id=? AND r.version=? AND
+    (?=1 OR ?='in_progress' OR ?=r.status OR verification IN ('none','confirmed')) AND `+where+guard)
+    .bind(status,reply,Number(confirm),Number(override),status,status,Date.now(),id,b.version,Number(override),status,status,...args,...(grant?[grant.id,Date.now()]:[])).run();
   if(!changes(result)){
     const current=await db.prepare('SELECT r.status,r.response,r.version,r.verification FROM support_reports r WHERE r.id=? AND '+where).bind(id,...args).first();
     check(current,'Обращение недоступно.',404);
-    check(status!=='resolved'||!['waiting','needs_work'].includes(current.verification),'Для закрытия нужно подтверждение автора обращения.',409);
+    const underReview=['waiting','needs_work'].includes(current.verification);
+    check(!underReview||override||status==='in_progress'||status===current.status,
+      'Идёт проверка автором. Сменить этот статус вручную может владелец.',409);
     check(current.version===b.version+1&&current.status===status&&current.response===reply&&(!confirm||current.verification==='waiting'),'Обращение уже изменилось. Обновите список.',409);
   }
   return {id,version:b.version+1};

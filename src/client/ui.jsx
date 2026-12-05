@@ -31,7 +31,7 @@ export {Select} from './choice-field.jsx';
 export function SectionTitle({icon:Icon,title,action,actionText}){return <div className="section-title"><div>{Icon&&<Icon size={20} strokeWidth={1.8}/>}<h2>{title}</h2></div>{action&&<button className="text-button" onClick={action}>{actionText}</button>}</div>;}
 export function RequiredMark(){return <span className="required-mark" aria-hidden="true">*</span>;}
 export function Field({label,children,wide=false,requiredMark=false}){return <label className={'field'+(wide?' wide':'')}><span>{label}{requiredMark&&<RequiredMark/>}</span>{children}</label>;}
-export function Dialog({title,onClose,children,wide=false}){
+export function Dialog({title,onClose,children,wide=false,onPaste}){
   const panel=useRef(),close=useRef(onClose);close.current=onClose;
   useEffect(()=>{
     const focused=document.activeElement, previous=document.body.style.overflow;
@@ -49,7 +49,7 @@ export function Dialog({title,onClose,children,wide=false}){
     document.addEventListener('keydown',key);
     return ()=>{document.removeEventListener('keydown',key);document.body.style.overflow=previous;if(focused?.isConnected)focused.focus({preventScroll:true});};
   },[]);
-  return <div className="scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><section className={'dialog'+(wide?' wide-dialog':'')} ref={panel} tabIndex={-1} aria-modal="true" role="dialog" aria-labelledby="dialog-title"><div className="dialog-head"><h2 id="dialog-title">{title}</h2><IconButton icon={X} label="Закрыть" onClick={onClose}/></div>{children}</section></div>;
+  return <div className="scrim" onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><section className={'dialog'+(wide?' wide-dialog':'')} ref={panel} onPaste={onPaste} tabIndex={-1} aria-modal="true" role="dialog" aria-labelledby="dialog-title"><div className="dialog-head"><h2 id="dialog-title">{title}</h2><IconButton icon={X} label="Закрыть" onClick={onClose}/></div>{children}</section></div>;
 }
 export function SaveButton({busy,disabled,children}){return <button className="button primary" disabled={busy||disabled}>{busy?<LoaderCircle className="spin" size={17} aria-hidden="true"/>:<Check size={17} aria-hidden="true"/>} {children}</button>;}
 export function Filters({value,setValue,items,label='Фильтр по разделу'}){return <div className="filters" data-swipe-tabs role="group" aria-label={label}>{items.map(([key,name])=><button key={key} aria-pressed={value===key} className={value===key?'selected':''} onClick={()=>setValue(key)}>{name}</button>)}</div>;}

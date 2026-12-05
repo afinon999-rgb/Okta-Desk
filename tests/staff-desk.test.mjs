@@ -108,6 +108,7 @@ test('technical API token can read screenshots and respond only to its assigned 
   assert.equal((await response.json()).items[0].body,'Уточнение специалиста');
   response=await run('support_update',{id:ticket,version:1,status:'in_progress',response:'Проверьте исправление в приложении.',request_confirmation:true});assert.equal(response.status,200);
   assert.equal((await run('support_update',{id:ticket,version:2,status:'resolved',response:'Исправление проверено'})).status,409);
+  assert.equal((await run('support_update',{id:ticket,version:2,status:'resolved',response:'Ответ',owner_override:true})).status,403);
   assert.equal((await request(null,'support/feedback',{id:ticket,version:2,accepted:true},headers)).status,403);
   await ok('other','support/feedback',{id:ticket,version:2,accepted:true});
   for(const tool of ['coffeehouses','chat_messages','read_image','create_reminder'])assert.equal((await run(tool)).status,403);
@@ -271,6 +272,30 @@ test('only the author of the current answer can confirm a repair or return it fo
     const finished=(await ok(specialist,'support')).items.find(item=>item.id===ticket);
     assert.equal(finished.status,'resolved');assert.equal(finished.verification,'confirmed');assert.equal(finished.own_report,0);
   }
+});
+
+test('manual owner decisions keep author feedback and never attest for the author',async t=>{
+  const {ok,request}=await fixture(t),ticket=id();
+  await ok('other','support',form(ticket,'Синтетическое обращение',null));
+  const review={id:ticket,version:1,response:'Проверьте исправление.',status:'in_progress',request_confirmation:true};
+  await ok('tech','support/update',review);
+  const close={id:ticket,version:2,response:review.response,status:'resolved',owner_override:true};
+  for(const actor of ['other','tech','tech2'])assert.equal((await request(actor,'support/update',close)).status,403);
+  assert.equal((await request('owner','support/update',{...close,owner_override:false})).status,409);
+  assert.equal((await request('owner','support/update',{...close,owner_override:'true'})).status,400);
+  const row=async()=>(await ok('other','support')).items.find(item=>item.id===ticket);
+  assert.deepEqual(await ok('owner','support/update',close),await ok('owner','support/update',close));
+  assert.equal((await row()).verification,'none');
+  const feedback='Нужна повторная проверка.';
+  await ok('other','support/feedback',{id:ticket,version:3,reopen:true,accepted:false,feedback});
+  assert.equal((await request('owner','support/update',close)).status,409);
+  assert.equal((await request('tech','support/update',{...close,version:4,status:'new',owner_override:false})).status,409);
+  await ok('owner','support/update',{...close,version:4,status:'new'});
+  const reopened=await row();
+  assert.equal(reopened.status,'new');assert.equal(reopened.verification,'none');assert.equal(reopened.feedback,feedback);
+  await ok('tech','support/update',{...review,version:5});
+  await ok('other','support/feedback',{id:ticket,version:6,accepted:true});
+  assert.equal((await row()).verification,'confirmed');
 });
 
 test('the reviewed REG.RU migration preserves staff and rollback data across retries',()=>{
