@@ -237,7 +237,16 @@ final class KeyboardTests: XCTestCase {
         }
         let expenses = tabs.buttons["Мои расходы"]
         let tasks = webLabel("label == %@", "QA route #tasks")
-        openByNativeTap(expenses, from: tasks, expecting: web.buttons["Добавить расход"])
+        let expensesRoute = webLabel("label == %@", "QA route #expenses")
+        openByNativeTap(expenses, from: tasks, expecting: expensesRoute)
+        XCTAssertTrue(
+            webLabel("label == %@", "Чат личных расходов").waitForExistence(timeout: 20),
+            safari.debugDescription
+        )
+        XCTAssertTrue(
+            web.buttons["Отправить расход"].waitForExistence(timeout: 20),
+            safari.debugDescription
+        )
     }
 
     // The host can finish typing before WebKit delivers the last trusted input event.
