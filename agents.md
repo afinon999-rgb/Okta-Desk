@@ -345,14 +345,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 07.12.2026 · <code>Стабилизировать выбор примечания в Safari после прокрутки</code> [f2faacff](https://github.com/afinon999-rgb/Okta-Desk/commit/f2faacffb2c2ab2d4437a62f1da5ece94d3a6fc5)
+- 07.12.2026 · <code>Повторить регистрацию при системном сбое снимка Safari</code> [2adab1b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2adab1b1de185f78062e3e86d76ec02a866e6632)
+- 07.12.2026 · <code>Исправить материалы, чат, расходы и покер по обращениям</code> [91ed38b5](https://github.com/afinon999-rgb/Okta-Desk/commit/91ed38b54dc5aa36f810b63fe4dc1145c1d4bf86)
 - 05.12.2026 · <code>Записать результаты публикации и проверки очереди Окта-Брю</code> [811988a6](https://github.com/afinon999-rgb/Okta-Desk/commit/811988a6fa443144cba8de5380270ec49db19153)
 - 05.12.2026 · <code>Дождаться ввода в почту до перехода к примечанию на iPad</code> [b7c9a220](https://github.com/afinon999-rgb/Okta-Desk/commit/b7c9a220bdd3d64c328fa9c2ef040ad2616e89a7)
 - 05.12.2026 · <code>Добавить в ЗП смены и премии вне графика и вернуть кошелёк в верхнюю панель</code> [c77f8ace](https://github.com/afinon999-rgb/Okta-Desk/commit/c77f8ace45793355d63df1a2d4047dd529b0a315)
 - 05.12.2026 · <code>Разместить группы и второй график на действующей схеме Окта-Брю</code> [8047cc10](https://github.com/afinon999-rgb/Okta-Desk/commit/8047cc106f4bf29092b6234852354292d2fe38ca)
 - 05.12.2026 · <code>Открывать расходы кошельком и показывать уведомления в настройках</code> [18408c5d](https://github.com/afinon999-rgb/Okta-Desk/commit/18408c5de9c828555c0131fab0184ee647f7d9e8)
-- 05.12.2026 · <code>Проверить удержание, состав групп и материалы руководителей</code> [d419f3a7](https://github.com/afinon999-rgb/Okta-Desk/commit/d419f3a79f20c194c294b3b6c3d4a6611ebc9168)
-- 05.12.2026 · <code>Prepare Brew support fixes for materials, chat, stock and schedules</code> [d4f75730](https://github.com/afinon999-rgb/Okta-Desk/commit/d4f757306a85771fa6ac1b4a2e28acc6223ba7f9)
-- 05.12.2026 · <code>Зафиксировать выпуск web-v77 на REG.RU</code> [1e97be0f](https://github.com/afinon999-rgb/Okta-Desk/commit/1e97be0f806bae40e2aad15ed33d46e60acabd8b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

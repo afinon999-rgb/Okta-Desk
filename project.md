@@ -549,6 +549,11 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 07.12.2026 · <code>Merge pull request &#35;93 from afinon999-rgb/kimi/support-release-82</code> [e891bda2](https://github.com/afinon999-rgb/Okta-Desk/commit/e891bda21fde656270811d480768a3c3ca5b5c18)
+- 07.12.2026 · <code>Стабилизировать выбор примечания в Safari после прокрутки</code> [f2faacff](https://github.com/afinon999-rgb/Okta-Desk/commit/f2faacffb2c2ab2d4437a62f1da5ece94d3a6fc5)
+- 07.12.2026 · <code>Повторить регистрацию при системном сбое снимка Safari</code> [2adab1b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2adab1b1de185f78062e3e86d76ec02a866e6632)
+- 07.12.2026 · <code>Обновить проверку расходов в системном Safari</code> [9a7801fe](https://github.com/afinon999-rgb/Okta-Desk/commit/9a7801fe3fa4410d25dacaeef8c7b1610f10d885)
+- 07.12.2026 · <code>Исправить материалы, чат, расходы и покер по обращениям</code> [91ed38b5](https://github.com/afinon999-rgb/Okta-Desk/commit/91ed38b54dc5aa36f810b63fe4dc1145c1d4bf86)
 - 05.12.2026 · <code>Merge pull request &#35;92 from afinon999-rgb/docs/brew-publication-record</code> [dd00ae2a](https://github.com/afinon999-rgb/Okta-Desk/commit/dd00ae2ad1c0df390eb44c8b6015461124bf1b5e)
 - 05.12.2026 · <code>Записать результаты публикации и проверки очереди Окта-Брю</code> [811988a6](https://github.com/afinon999-rgb/Okta-Desk/commit/811988a6fa443144cba8de5380270ec49db19153)
 - 05.12.2026 · <code>Merge pull request &#35;91 from afinon999-rgb/test/brew-safari-input</code> [7569b6ad](https://github.com/afinon999-rgb/Okta-Desk/commit/7569b6ad45c5de685e48e766622257a0d047008e)
@@ -564,11 +569,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Окта-Брю — обращения, личные группы, материалы и график (&#35;85)</code> [e198426c](https://github.com/afinon999-rgb/Okta-Desk/commit/e198426c0df574b26d1c5bd267e125f31d96884e)
 - 05.12.2026 · <code>Записать результаты проверки миграции на схеме web-v77</code> [7903fc79](https://github.com/afinon999-rgb/Okta-Desk/commit/7903fc79968ae29a0a39f08cb559520d79d5f203)
 - 05.12.2026 · <code>Проверить удержание, состав групп и материалы руководителей</code> [d419f3a7](https://github.com/afinon999-rgb/Okta-Desk/commit/d419f3a79f20c194c294b3b6c3d4a6611ebc9168)
-- 05.12.2026 · <code>Prepare Brew support fixes for materials, chat, stock and schedules</code> [d4f75730](https://github.com/afinon999-rgb/Okta-Desk/commit/d4f757306a85771fa6ac1b4a2e28acc6223ba7f9)
-- 05.12.2026 · <code>Merge pull request &#35;83 from afinon999-rgb/docs/web77-dish-stock-live</code> [34f7b5b5](https://github.com/afinon999-rgb/Okta-Desk/commit/34f7b5b5f23326b9315f0250a4a3872fcd5d4483)
-- 05.12.2026 · <code>Зафиксировать выпуск web-v77 на REG.RU</code> [1e97be0f](https://github.com/afinon999-rgb/Okta-Desk/commit/1e97be0f806bae40e2aad15ed33d46e60acabd8b)
-- 05.12.2026 · <code>Merge pull request &#35;82 from afinon999-rgb/feat/dish-opening-stock-roles</code> [654263d1](https://github.com/afinon999-rgb/Okta-Desk/commit/654263d1757d943e7f90d04d5db7b8e40fde3cc9)
-- 05.12.2026 · <code>Разрешить управляющим и шефам вводить начальный остаток посуды</code> [8289bc0a](https://github.com/afinon999-rgb/Okta-Desk/commit/8289bc0abb02a73c4503a224e706146a09f7ce11)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
