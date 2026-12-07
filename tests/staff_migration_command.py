@@ -43,6 +43,23 @@ def exercise(temp, schema):
     assert command.isascii() and command.startswith("@'\n") and 'StrictHostKeyChecking=yes' in command
     assert "tr -d '\\r' | bash" in command.splitlines()[-1]
 
+    # GNU tar 1.34 writes octal zeroes in regular-file device fields, while
+    # GNU tar 1.35 writes NULs. Both exact receipts must work on either runner.
+    original = candidate.read_bytes()
+    for device_field in (b'0000000\0', b'\0' * 8):
+        data = bytearray(original)
+        with tarfile.open(candidate) as archive:
+            for entry in archive:
+                start = entry.offset
+                data[start+329:start+337] = device_field
+                data[start+337:start+345] = device_field
+                data[start+148:start+156] = b'        '
+                digest = sum(data[start:start+512])
+                data[start+148:start+156] = f'{digest:06o}\0 '.encode('ascii')
+        alternate_receipt = hashlib.sha256(data).hexdigest()
+        alternate = operator['owner_command'](source, alternate_receipt, schema)
+        assert alternate.isascii() and alternate.startswith("@'\n")
+
     # Run the generated shell in a sandbox. Substitute only the incoming path and the final admin process.
     shell = '\n'.join(command.splitlines()[1:-1]).replace('/srv/okta-desk-upload/incoming/candidate.tar', str(candidate))
     fake = work/'python3'
