@@ -42,20 +42,22 @@ def owner_command(directory, receipt, schema='0032'):
                 entry.size = (directory/name).stat().st_size
                 with (directory/name).open('rb') as file:
                     archive.addfile(entry, file)
-        # GNU tar writes zero-filled device numbers even for regular files;
-        # Python leaves those fields empty. Normalize them and their checksums.
-        data = bytearray(bundle.read_bytes())
-        with tarfile.open(bundle) as archive:
-            for entry in archive:
-                start = entry.offset
-                data[start+329:start+337] = b'0000000\0'
-                data[start+337:start+345] = b'0000000\0'
-                data[start+148:start+156] = b'        '
-                digest = sum(data[start:start+512])
-                data[start+148:start+156] = f'{digest:06o}\0 '.encode('ascii')
-        bundle.write_bytes(data)
+        # GNU tar 1.35 and Python leave device numbers NUL-filled for regular
+        # files; GNU tar 1.34 writes zero-filled octal fields. Accept either
+        # exact receipt for the same three files, rejecting every other change.
         if checksum(bundle) != receipt:
-            raise ValueError('Подтверждение VPS относится к другому комплекту.')
+            data = bytearray(bundle.read_bytes())
+            with tarfile.open(bundle) as archive:
+                for entry in archive:
+                    start = entry.offset
+                    data[start+329:start+337] = b'0000000\0'
+                    data[start+337:start+345] = b'0000000\0'
+                    data[start+148:start+156] = b'        '
+                    digest = sum(data[start:start+512])
+                    data[start+148:start+156] = f'{digest:06o}\0 '.encode('ascii')
+            bundle.write_bytes(data)
+            if checksum(bundle) != receipt:
+                raise ValueError('Подтверждение VPS относится к другому комплекту.')
 
     with tarfile.open(directory/kit_name, 'r:gz') as kit:
         contents = kit.getmembers()
