@@ -6,6 +6,7 @@ export const signupRoles = {
 };
 export const otherRoleHint='Стартовый доступ — просмотр. Владелец может назначить другую должность.';
 export const ownerTitle='Владелец кофейни';
+export const ownerRoleId='owner';
 const appointedRoles = {
   courier:'Доставщик',waiter:'Официант',
   barTrainer:'Тренер бара',

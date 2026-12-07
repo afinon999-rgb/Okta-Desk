@@ -24,9 +24,30 @@ export function shareSnapshot(previous,next){
   return unchanged?previous:next;
 }
 
+// The bounds describe only the interval checked by the server. An exhaustive
+// older page starts at zero; a partial page starts at its first returned row.
+export function threadPageBounds(page,before,anchor){
+  return {
+    from:page.more?(page.messages[0]?.seq??0):0,
+    to:before?before-1:anchor?(page.messages.at(-1)?.seq??0):Number.MAX_SAFE_INTEGER
+  };
+}
+
 // The server returns unique message IDs in ascending order. Only the section
 // touched by a page needs comparing, even when many older pages are open.
-export function mergeMessages(previous,page){
+export function mergeMessages(previous,page,from,to){
+  if(from!==undefined&&to!==undefined){
+    const before=previous.filter(row=>row.seq<from),middle=previous.filter(row=>row.seq>=from&&row.seq<=to),after=previous.filter(row=>row.seq>to);
+    const section=[];let index=0;
+    for(const row of page){
+      while(index<middle.length&&middle[index].seq<row.seq)index++;
+      const old=middle[index];
+      if(old?.seq===row.seq){section.push(shareSnapshot(old,row));index++;}
+      else section.push(row);
+    }
+    const merged=before.concat(section,after);
+    return merged.length===previous.length&&merged.every((row,index)=>row===previous[index])?previous:merged;
+  }
   if(!page.length)return previous;
   let start=0,high=previous.length;
   while(start<high){

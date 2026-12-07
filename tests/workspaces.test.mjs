@@ -6,7 +6,7 @@ import {handleApi} from '../src/server/api.js';
 import {draftKey} from '../src/client/drafts.js';
 import {parseRoute} from '../src/client/navigation.js';
 import {allTopics,filterTopics} from '../src/topics.js';
-import {canDo,ownerTitle,roleFunctions,roleName} from '../src/roles.js';
+import {canDo,ownerRoleId,ownerTitle,roleFunctions,roleName} from '../src/roles.js';
 import {randomBytes} from 'node:crypto';
 
 function fixture(t){
@@ -893,12 +893,15 @@ test('an owner can grant and revoke partner ownership without demoting the prima
     dual_access:Boolean(person.dual_access),owner_note:person.owner_note||'',...extra});
   const applicant=(await read('owner','partner')).person;
   assert.equal(applicant.can_manage_owner,true);
+  const applicantPage=await read('owner','partner');
+  assert.equal(applicantPage.roles[0].id,ownerRoleId);assert.equal(applicantPage.roles[0].title,ownerTitle);
+  assert(applicantPage.roles.length>1);
   assert.equal((await request('staff',endpoint,payload(applicant,{owner_access:true}))).status,403);
   const grant=payload(applicant,{owner_access:true});
   await ok('owner',endpoint,grant);
   const promoted=await read('owner','partner');
   assert.equal(promoted.person.is_owner,true);assert.equal(promoted.person.dual_access,1);
-  assert.equal(promoted.roles.length,0);
+  assert.equal(promoted.person.role,applicant.role);assert.equal(promoted.roles[0].id,ownerRoleId);assert(promoted.roles.length>1);
   assert.equal((await ok('partner','state')).viewer.is_owner,true);
   assert.equal((await ok('partner','account/owner-directory')).members.find(p=>p.id==='partner').role_label,ownerTitle);
   assert.equal((await request('owner',endpoint,grant)).status,409);

@@ -2,14 +2,14 @@ import {readDateText} from './date-value.js';
 import {DateInput} from './date-input.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {formats} from '../collections.js';
-import {ownerTitle} from '../roles.js';
+import {ownerRoleId,ownerTitle} from '../roles.js';
 import {genders} from '../registration.js';
 import {cafeDay} from '../shared.js';
 import {api,Field,FormError,SaveButton,Select,useSubmit} from './ui.jsx';
 import {WorkplaceField,workplaceValues} from './workplace.jsx';
 
 function ProfileFields({person,roles,onSaved,reload}){
-  const form=useRef(null);
+  const form=useRef(null),[selectedRole,setSelectedRole]=useState(person.is_owner?ownerRoleId:person.role);
   const {busy,error,submit}=useSubmit(()=>{
     const fields=new FormData(form.current);
     const values={...Object.fromEntries(fields),birth_date:readDateText(fields.get('birth_date')||'')};
@@ -20,7 +20,10 @@ function ProfileFields({person,roles,onSaved,reload}){
       else {delete values.workplace;delete values.workplaces;}
     }
     if(person.can_assign)values.dual_access=values.dual_access==='on';
-    if(person.can_manage_owner)values.owner_access=values.owner_access==='on';
+    if(person.can_manage_owner){
+      values.owner_access=values.role===ownerRoleId;
+      if(values.owner_access)values.role=person.role;
+    }
     return api('account/staff-profile',{...values,id:person.id,revision:person.revision});
   },onSaved);
   return <form ref={form} className="form owner-profile-form" onSubmit={submit}>
@@ -33,14 +36,12 @@ function ProfileFields({person,roles,onSaved,reload}){
         {Object.entries(genders).map(([id,title])=><option key={id} value={id}>{title}</option>)}</Select></Field>
     </div>
     <WorkplaceField format={person.home_format} initial={person.workplace||''} initialPlaces={person.workplaces} required={Boolean(person.workplace)}/>
-    {person.can_manage_owner&&<label className="dual-check owner-access-check"><input type="checkbox" name="owner_access" defaultChecked={Boolean(person.is_owner)}/>
-      <span>Роль «Владелец»<small className="muted">Полный доступ к управлению Окта-Брю и Окта-Фест, анкетам и правам команды.</small></span></label>}
-    {person.is_owner&&<Field label="Роль"><input readOnly value={ownerTitle}/></Field>}
-    {person.can_assign&&!person.is_owner&&<fieldset className="profile-permissions"><legend>Должность и доступ</legend>
-      <Field label="Роль сотрудника"><Select name="role" required defaultValue={person.role}>{roles.map(role=>
+    {person.is_owner&&!person.can_assign&&<Field label="Роль сотрудника"><input readOnly value={ownerTitle}/></Field>}
+    {person.can_assign&&<fieldset className="profile-permissions"><legend>Должность и доступ</legend>
+      <Field label="Роль сотрудника"><Select name="role" required value={selectedRole} onChange={event=>setSelectedRole(event.target.value)}>{roles.map(role=>
         <option key={role.id} value={role.id}>{role.title}</option>)}</Select></Field>
-      <label className="dual-check"><input type="checkbox" name="dual_access" defaultChecked={Boolean(person.dual_access)}/>
-        <span>Доступ к Окта-Брю и Окта-Фест</span></label>
+      <label className="dual-check"><input type="checkbox" name="dual_access" defaultChecked={Boolean(person.dual_access)} disabled={selectedRole===ownerRoleId}/>
+        <span>Доступ к Окта-Брю и Окта-Фест{selectedRole===ownerRoleId&&<small className="muted">Владельцу доступны оба формата.</small>}</span></label>
     </fieldset>}
     <Field label="Заметка владельца"><textarea name="owner_note" rows={3} maxLength={1500} defaultValue={person.owner_note||''}/>
       <small className="muted">Видна только вам.</small></Field>

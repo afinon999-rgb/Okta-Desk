@@ -1,5 +1,5 @@
 import {profileWorkplaces} from '../internal-workplaces.js';
-import {ownerTitle} from '../roles.js';
+import {ownerRoleId,ownerTitle} from '../roles.js';
 import {genders,normalizeName,validBirthDate,validFullName} from '../registration.js';
 import {check,list,sha256,str} from './common.js';
 import {findRole,roleCatalog} from './role-profiles.js';
@@ -33,7 +33,8 @@ async function readPerson(env,viewer,id){
 }
 export async function ownerProfile(env,viewer,id){
   const {snapshot,is_owner,primary,...person}=await readPerson(env,viewer,id);
-  const roles=person.can_assign&&!is_owner?Object.values(await roleCatalog(env.DB)).map(({id,title})=>({id,title})):[];
+  const roles=person.can_assign?Object.values(await roleCatalog(env.DB)).map(({id,title})=>({id,title})):[];
+  if(person.can_manage_owner)roles.unshift({id:ownerRoleId,title:ownerTitle});
   return {person:{...profileWorkplaces(person),is_owner:Boolean(is_owner),dual_access:is_owner?1:person.dual_access},roles};
 }
 
@@ -49,13 +50,14 @@ export async function saveOwnerProfile(env,viewer,b){
   check(validBirthDate(b.birth_date),'Укажите существующую дату рождения в прошлом или сегодня.');
   check(typeof b.gender==='string'&&Object.hasOwn(genders,b.gender),'Выберите значение в поле «Пол».');
   check(b.owner_access===undefined||typeof b.owner_access==='boolean','Проверьте доступ владельца.');
-  const owner=b.owner_access===undefined?Boolean(current.is_owner):b.owner_access;
+  check(b.role!==ownerRoleId||current.can_manage_owner,'Выберите существующую должность.');
+  const owner=b.role===ownerRoleId||(b.owner_access===undefined?Boolean(current.is_owner):b.owner_access);
   check(owner||!current.primary,'Основной аккаунт владельца нельзя лишить этой роли.',409);
   let place=current.workplace,placeName=current.workplace_name,extra=current.extra_workplaces;
   if(b.workplaces!==undefined||b.workplace!==undefined&&b.workplace!==place){
     ({workplace:place,workplace_name:placeName,extra}=await validateWorkplaces(env.DB,current.home_format,b,profileWorkplaces(current).workplaces));
   }
-  const role=b.role===undefined?current.role:str(b.role,90);
+  const role=b.role===ownerRoleId||b.role===undefined?current.role:str(b.role,90);
   if(role!==current.role)check(await findRole(env.DB,role),'Выберите существующую должность.');
   check(b.dual_access===undefined||typeof b.dual_access==='boolean','Проверьте доступ к форматам.');
   const dual=owner?1:b.dual_access===undefined?current.dual_access:Number(b.dual_access);

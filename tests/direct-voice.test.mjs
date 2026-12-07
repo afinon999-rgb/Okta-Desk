@@ -158,3 +158,19 @@ test('a slow object write that outlives its reservation remains collectable afte
   env.BUCKET.delete=remove;await sweepVoiceObjects(env);
   assert.equal((await readdir(path.join(folder,'chat'))).length,0);
 });
+
+test('deleting a voice message revokes playback for both participants and collects its bytes',async t=>{
+  const {db,folder,dm,request,ok,send}=await fixture(t);
+  const sent=await (await send('alice',dm)).json(),url='voice-note?message='+sent.seq;
+  assert.equal((await request('ben',url)).status,200);
+  assert.equal((await request('ben','message/delete',{topic_id:dm,seq:sent.seq})).status,403);
+  const payload={topic_id:dm,seq:sent.seq};
+  assert.deepEqual(await ok('alice','message/delete',payload),{seq:sent.seq});
+  assert.deepEqual(await ok('alice','message/delete',payload),{seq:sent.seq});
+  assert.equal((await request('ben',url)).status,404);
+  assert(!(await ok('ben','thread?id='+dm)).messages.some(message=>message.seq===sent.seq));
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM direct_voice_notes WHERE message_seq=?').bind(sent.seq).first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM message_mentions WHERE message_seq=?').bind(sent.seq).first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+});
