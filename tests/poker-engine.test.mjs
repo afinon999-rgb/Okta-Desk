@@ -36,6 +36,14 @@ test('deals without replacement to ten; uses seat order and heads-up blind/first
   assert.throws(()=>createHand(players(...Array(11).fill(10)),0));assert.throws(()=>createHand(players(12,13),8));
 });
 
+test('custom blind levels set the initial pot and the minimum wager on every later street',()=>{
+  const h=createHand(players(1000,1000),0,0,80);
+  assert.deepEqual(h.blinds,{small:40,big:80,smallSeat:0,bigSeat:1});assert.equal(h.pot,120);assert.equal(h.minRaise,80);
+  move(h,'call');move(h,'check');assert.equal(h.street,'flop');assert.equal(h.minRaise,80);assert.equal(options(h).minRaiseTo,80);
+  move(h,'raise',80);move(h,'call');assert.equal(h.street,'turn');assert.equal(h.minRaise,80);assert.equal(options(h).minRaiseTo,80);
+  for(const invalid of [0,1,3,20.5,NaN,Infinity])assert.throws(()=>createHand(players(100,100),0,0,invalid));
+});
+
 test('evaluates best five, all categories, ace-low straights, hidden full houses and flush kickers',()=>{
   const score=s=>evaluateSeven(s.split(' ')).value;
   const ordered=['Ac Ks 9c 7h 5d 4s 2d','Ac As Jh 9d 7c 4s 2h','Ac As Jh Jd 7c 4s 2h',

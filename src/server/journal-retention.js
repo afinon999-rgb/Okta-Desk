@@ -13,14 +13,17 @@ const ids='SELECT value FROM json_each(?)';
 
 export async function expireJournalData(env,now=Date.now()){
   const db=env.DB;
-  const [journal,messages]=await Promise.all([
+  const [journal,messages,letters]=await Promise.all([
     list(db.prepare(`SELECT id FROM board_entries WHERE ${trackedJournal} AND ${journalDue} ORDER BY created_at,id LIMIT ?`)
       .bind(now-88*day,now/1000,batchSize)),
     // The news feed also points at messages. A published bulletin owns its file.
     list(db.prepare(`SELECT seq FROM messages WHERE lead_broadcast=0 AND ${chatDue} ORDER BY seq LIMIT ?`)
-      .bind(now-239*day,now/1000,batchSize))
+      .bind(now-239*day,now/1000,batchSize)),
+    list(db.prepare(`SELECT l.id FROM owner_letters l
+      WHERE COALESCE((SELECT MAX(m.created_at) FROM owner_letter_messages m WHERE m.letter_id=l.id),l.created_at)<=?
+      ORDER BY l.created_at,l.id LIMIT ?`).bind(now-21*day,batchSize))
   ]);
-  if(!journal.length&&!messages.length)return false;
+  if(!journal.length&&!messages.length&&!letters.length)return false;
   const statements=[];
   function queueFiles(subquery,args){
     statements.push(db.prepare('INSERT OR IGNORE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+subquery+')').bind(...args),
@@ -40,10 +43,15 @@ export async function expireJournalData(env,now=Date.now()){
     for(const prefix of ['device-file:','chat-reply:','chat-forward:'])statements.push(db.prepare('DELETE FROM board_entries WHERE id IN (SELECT ?||token FROM messages WHERE seq IN ('+records+'))').bind(prefix,...args));
     statements.push(db.prepare('DELETE FROM messages WHERE seq IN ('+records+')').bind(...args));
   }
+  if(letters.length){
+    const args=[JSON.stringify(letters.map(r=>r.id)),now-21*day];
+    statements.push(db.prepare(`DELETE FROM owner_letters WHERE id IN (${ids})
+      AND COALESCE((SELECT MAX(m.created_at) FROM owner_letter_messages m WHERE m.letter_id=owner_letters.id),created_at)<=?`).bind(...args));
+  }
   // The intent and relational records commit together. Failed S3 deletes stay queued.
   await db.batch(statements);
-  await sweepVoiceObjects(env);
-  return journal.length===batchSize||messages.length===batchSize;
+  if(journal.length||messages.length)await sweepVoiceObjects(env);
+  return journal.length===batchSize||messages.length===batchSize||letters.length===batchSize;
 }
 
 const nextCheck=new WeakMap();

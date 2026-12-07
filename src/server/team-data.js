@@ -21,7 +21,7 @@ import {announcementRoom} from '../broadcast.js';
 import {roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {materialBody,materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
-import {saveChatMessage} from './mentions.js';
+import {saveChatMessage,editChatMessage} from './mentions.js';
 import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,topicAccess} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
@@ -40,7 +40,7 @@ async function memberFor(req,env,withSeedStatus=false){
     EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) AS owner_marker,
     CASE WHEN rp.id IS NOT NULL THEN json_object('id',rp.id,'title',rp.title,'area',rp.area,'lead',rp.lead,
       'permissions',rp.permissions,'version',rp.version) END role_record
-    ${withSeedStatus?",(SELECT COUNT(*)=2 FROM settings WHERE id IN ('workspaces-v1','brew-news-v1')) AS workspace_seeded":''}
+    ${withSeedStatus?",(SELECT COUNT(*)=2 FROM settings WHERE id IN ('workspaces-v1','brew-news-v1')) AND EXISTS(SELECT 1 FROM topics WHERE id='okta-cooks') AS workspace_seeded":''}
     ${source} LEFT JOIN staff_registration reg ON reg.member_id=members.id LEFT JOIN role_profiles rp ON rp.id=members.role
     WHERE ${local?currentSession:'members.id=?'}`).bind(...(local?[digest,Date.now()]:[nativeId]));
   let person=await member.first();
@@ -49,7 +49,7 @@ async function memberFor(req,env,withSeedStatus=false){
   check(email,signIn,401);
   check(!expected||expected===id,changed,409);
   const ownerEmail=!!env.TEAM_OWNER_EMAIL&&email===env.TEAM_OWNER_EMAIL.trim().toLowerCase();
-  const owner=ownerEmail&&(!local||Boolean(person?.owner_marker));
+  const owner=Boolean(person?.owner_marker)||ownerEmail&&!local;
   if(!person){
     let name=req.headers.get('oai-authenticated-user-full-name')??'';
     if(req.headers.get('oai-authenticated-user-full-name-encoding')==='percent-encoded-utf-8'){try{name=decodeURIComponent(name);}catch{name='';}}
@@ -319,6 +319,10 @@ async function mutate(action,b,db,v,chatFile=null){
     check(current.kind==='topic'&&current.region!=='both','Эта тема доступна в обеих вкладках.',409);
     await db.prepare('UPDATE topics SET region=? WHERE id=? AND workspace=? AND region=?').bind(region,current.id,v.active_format,current.region).run();
     return {id:current.id,region};
+  }
+  if(action==='message/edit'){
+    const thread=await requireTopic(db,b.topic_id,v);
+    return editChatMessage(db,v,thread,b);
   }
   if(action==='message'){
     const thread=await requireTopic(db,b.topic_id,v);

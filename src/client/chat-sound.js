@@ -12,7 +12,7 @@ function chime(ctx){
 }
 
 export function useChatSound(viewer){
-  const key=viewer?.active_format==='brew'?'okta-chat-sound/'+viewer.id:'';
+  const key=viewer?.id&&['brew','fest'].includes(viewer.active_format)?'okta-chat-sound/'+viewer.id:'';
   const [enabled,setEnabled]=useState(true),audio=useRef(null),allow=useRef(false);
   const unlock=useCallback(async()=>{
     const Audio=window.AudioContext||window.webkitAudioContext;
@@ -46,11 +46,12 @@ export function useChatSound(viewer){
       const ctx=audio.current;audio.current=null;ctx?.close?.().catch(()=>{});
     };
   },[key,unlock]);
-  const play=useCallback(seq=>{
+  const play=useCallback((seq,channel='chat')=>{
     if(!key||!allow.current||document.hidden)return;
-    try{if(Number(localStorage.getItem(key+'/last'))>=seq)return;}catch{}
+    const marker=key+(channel==='chat'?'/last':'/last-'+channel);
+    try{if(Number(localStorage.getItem(marker))>=seq)return;}catch{}
     if(chime(audio.current)){
-      try{localStorage.setItem(key+'/last',String(seq));}catch{}
+      try{localStorage.setItem(marker,String(seq));}catch{}
     }
   },[key]);
   function toggle(){

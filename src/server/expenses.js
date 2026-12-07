@@ -8,6 +8,12 @@ const approvedPeople = ' FROM members m JOIN staff_registration r ON r.member_id
 const activeMember = 'EXISTS(SELECT 1'+approvedPeople+' WHERE m.id=? AND '+approved+')';
 const memberStatuses = "('pending','accepted')";
 const limit = 50;
+const revisionSql = alias=>`COALESCE((SELECT MAX(CAST(substr(s.id,18,16) AS INTEGER)) FROM settings s
+  WHERE substr(s.id,-37)='/'||${alias}.id),0)`;
+const revisionMarker = (id,revision)=>'expense-revision/'+revision+'/'+id;
+const entryMarkerCleanup = (db,id,keep=null)=>db.prepare(`DELETE FROM settings WHERE substr(id,-37)='/'||?
+  AND id LIKE 'expense-revision/%' AND (? IS NULL OR id<>?) AND (? IS NULL OR EXISTS(SELECT 1 FROM settings WHERE id=?))`)
+  .bind(id,keep,keep,keep,keep);
 
 export function canUseExpenses(viewer) {
   return Boolean(viewer.staff_access && viewer.role !== 'assistant' && viewer.role !== 'removed');
@@ -90,7 +96,7 @@ export async function expenseLedger(db,v,params,now=Date.now()) {
   // An ACL change and all ledger reads are ordered by the same DB snapshot.
   const queries = [
     db.prepare('SELECT ('+wallet.predicate+') allowed').bind(...wallet.args),
-    db.prepare(`SELECT e.seq,e.id,e.day,e.description,e.amount_kopecks,e.category,
+    db.prepare(`SELECT e.seq,e.id,e.day,e.description,e.amount_kopecks,e.category,e.author,${revisionSql('e')} revision,
       COALESCE(m.name,'Удалённый участник') author_name FROM expense_entries e LEFT JOIN members m ON m.id=e.author
       WHERE e.owner_id=? AND e.scope=? AND e.day>=? AND e.day<? AND e.seq<? AND ${wallet.predicate}
       ORDER BY e.seq DESC LIMIT ?`).bind(wallet.owner,wallet.scope,...bounds,before,...wallet.args,limit+1)
@@ -139,6 +145,50 @@ async function addExpense(db,v,b) {
     'Этот расход уже записан с другими данными. Обновите список.',409);
 }
 
+async function editableEntry(db,v,b) {
+  const wallet=walletAccess(v,b.wallet),id=uuid(b.id);
+  const row=await db.prepare(`SELECT e.*,${revisionSql('e')} revision FROM expense_entries e
+    WHERE e.id=? AND e.owner_id=? AND e.scope=? AND ${wallet.predicate}`).bind(id,wallet.owner,wallet.scope,...wallet.args).first();
+  check(row,'Расход не найден.',404);
+  check(row.author===v.id,'Изменять и удалять расход может только его автор.',403);
+  check(Number.isSafeInteger(b.revision)&&b.revision>=0&&b.revision===row.revision,'Расход уже изменился. Обновите список.',409);
+  return {wallet,id,row};
+}
+
+async function editExpense(db,v,b) {
+  const {wallet,id,row}=await editableEntry(db,v,b);
+  const fields=b.text===undefined?b:parseExpenseMessage(b.text);
+  check(fields,'Укажите одну сумму в рублях и описание. Например, «Аптека 850 ₽».');
+  if(b.text!==undefined)check(b.description===undefined&&b.amount_kopecks===undefined,'Передайте либо строку расхода, либо заполненную форму.');
+  const description=str(fields.description,240),amount=fields.amount_kopecks;
+  check(Number.isSafeInteger(amount)&&amount>0&&amount<=maxExpenseKopecks,'Введите положительную сумму с точностью до копейки.');
+  const automatic=b.category===undefined||b.category==='auto';
+  const category=automatic?suggestExpenseCategory(description):pick(b.category,expenseCategories);
+  const day=b.day??row.day;check(validDay(day),'Проверьте дату расхода.');
+  const revision=Math.max(Date.now(),row.revision+1),marker=revisionMarker(id,revision);
+  const statements=[
+    db.prepare(`UPDATE expense_entries SET amount_kopecks=?,description=?,category=?,day=?
+      WHERE id=? AND author=? AND owner_id=? AND scope=? AND ${wallet.predicate} AND ${revisionSql('expense_entries')}=?`)
+      .bind(amount,description,category,day,id,v.id,wallet.owner,wallet.scope,...wallet.args,row.revision),
+    db.prepare('INSERT INTO settings(id) SELECT ? WHERE changes()=1').bind(marker),
+    entryMarkerCleanup(db,id,marker)
+  ];
+  const [updated]=await db.batch(statements);
+  check(updated.meta.changes===1,'Расход уже изменился. Обновите список.',409);
+}
+
+async function deleteExpense(db,v,b) {
+  const {wallet,id,row}=await editableEntry(db,v,b);
+  const [removed]=await db.batch([
+    db.prepare(`DELETE FROM expense_entries WHERE id=? AND author=? AND owner_id=? AND scope=?
+      AND ${wallet.predicate} AND ${revisionSql('expense_entries')}=?`)
+      .bind(id,v.id,wallet.owner,wallet.scope,...wallet.args,row.revision),
+    db.prepare(`DELETE FROM settings WHERE substr(id,-37)='/'||? AND id LIKE 'expense-revision/%'
+      AND NOT EXISTS(SELECT 1 FROM expense_entries WHERE id=?)`).bind(id,id)
+  ]);
+  check(removed.meta.changes===1,'Расход уже изменился. Обновите список.',409);
+}
+
 async function invite(db,v,b) {
   const member = str(b.member_id,240), id = uuid(b.id);
   check(member!==v.id,'Вы уже владелец этого счёта.');
@@ -169,6 +219,8 @@ async function decide(db,v,b) {
 export async function writeExpense(db,v,b) {
   checkStaff(v);
   if (b.action==='add') await addExpense(db,v,b);
+  else if (b.action==='edit') await editExpense(db,v,b);
+  else if (b.action==='delete') await deleteExpense(db,v,b);
   else if (b.action==='invite') await invite(db,v,b);
   else if (['accept','decline','revoke'].includes(b.action)) await decide(db,v,b);
   else check(false,'Неизвестное действие.');

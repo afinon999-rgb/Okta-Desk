@@ -12,6 +12,32 @@ self.addEventListener('pushsubscriptionchange',event=>{
         previous:event.oldSubscription.toJSON(),subscription:subscription.toJSON()})});
   })().catch(()=>{}));
 });
+function notificationMatchesRoute(notification,path){
+  const stored=notification.data?.path;if(typeof stored!=='string'||typeof path!=='string')return false;
+  try{
+    const target=new URL(stored,self.location.origin),viewed=new URL(path,self.location.origin);
+    if(target.origin!==viewed.origin)return false;
+    const hash=target.hash.split('?')[0],current=viewed.hash.split('?')[0];
+    if(hash.startsWith('#tasks/'))return current===hash;
+    return ['#support','#notebook','#settings/team/applications','#poker'].includes(hash)&&current===hash;
+  }catch{return false;}
+}
+self.addEventListener('message',event=>{
+  const message=event.data;
+  event.waitUntil((async()=>{
+    const notifications=await self.registration.getNotifications();
+    if(message?.kind==='okta-chat-read'&&typeof message.room==='string'&&Number.isSafeInteger(message.seq)){
+      for(const notification of notifications){
+        const data=notification.data;
+        if(data?.kind==='okta-chat'&&data.room===message.room&&Number(data.seq)<=message.seq)notification.close();
+      }
+      return;
+    }
+    if(message?.kind==='okta-route-viewed'){
+      for(const notification of notifications)if(notificationMatchesRoute(notification,message.path))notification.close();
+    }
+  })().catch(()=>{}));
+});
 function openChatInClient(client,dest){
   if(typeof MessageChannel==='undefined'||dest.pathname!=='/'||!dest.hash.startsWith('#topics/'))return false;
   const channel=new MessageChannel();
@@ -55,6 +81,8 @@ function notificationFor(message){
   if(message?.kind==='application'&&message.path==='/#settings/team/applications'){
     return {title:'Новая заявка в Okta-Desk',body:'Откройте список заявок на доступ.',tag:'okta-applications',event:{kind:'okta-application'}};
   }
+  if(message?.kind==='poker-invite'&&Number.isInteger(message.table)&&message.table>=1&&message.table<=3&&message.path==='/#poker?table='+message.table)
+    return {title:'Приглашение в покер',body:'Коллега приглашает вас за стол '+message.table+'.',tag:'okta-poker-invite-'+message.table,event:{kind:'okta-poker-invite',table:message.table}};
   if(message?.kind==='test'&&message.path==='/#topics'){
     return {title:'Проверка уведомлений Okta-Desk',body:'Этот телефон получает уведомления от Okta-Desk.',tag:'okta-push-test',event:{kind:'okta-push-test'}};
   }
@@ -79,7 +107,8 @@ self.addEventListener('push',event=>{
     if(!isTest)tellWindows();
     // Hidden/closed apps use the system notification sound; visible apps play their own short chime.
     await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent,
-      icon:'/app-192.png?v=ink',badge:'/desk-badge-96.png?v=ink',renotify:message.kind==='application'||isTest,data:{path:message.path}});
+      icon:'/app-192.png?v=ink',badge:'/desk-badge-96.png?v=ink',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
+      data:{path:message.path,kind:notice.event.kind,room:notice.event.room,seq:notice.event.seq}});
     if(isTest)tellWindows();
   })());
 });

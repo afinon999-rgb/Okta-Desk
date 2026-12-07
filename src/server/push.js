@@ -89,6 +89,14 @@ async function ownerNotice(env,origin,message,send=fetch){
 export function deliverApplicationNotice(env,origin,send=fetch){
   return ownerNotice(env,origin,{kind:'application',path:applicationPath},send);
 }
+export async function deliverPokerInvite(env,origin,viewer,table,send=fetch){
+  if(!pushConfig(env).enabled)return false;
+  const devices=await list(env.DB.prepare(`SELECT d.* FROM mention_push_devices d
+    JOIN members p ON p.id=d.member_id JOIN staff_registration r ON r.member_id=p.id
+    WHERE d.member_id<>? AND p.role NOT IN ('assistant','removed') AND p.home_format IN ('brew','fest')
+    AND r.approval_status='approved'`).bind(viewer.id));
+  return deliverToDevices(env,origin,devices,()=>({kind:'poker-invite',path:'/#poker?table='+table,table}),send);
+}
 export function queueReportNotice(env,origin,ctx){
   return queueDelivery(ownerNotice(env,origin,{kind:'support',path:'/#support'}),ctx);
 }

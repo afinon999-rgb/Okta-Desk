@@ -1,13 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateFileDeclaration,validateStoredFile} from '../src/server/file-safety.js';
+import {zipSync,strToU8} from 'fflate';
 import {mp4,pdfObjects,pdfFile} from './media-samples.mjs';
 
 const rejected=fn=>assert.throws(fn,e=>e.status===415);
 test('upload declarations require a known extension, a compatible MIME and a plain filename',()=>{
   assert.equal(validateFileDeclaration('Сентябрь.Отчёт.PDF','application/octet-stream'),'application/pdf');
   assert.equal(validateFileDeclaration('Напоминания.txt','text/plain; charset=UTF-8'),'text/plain');
-  for(const [name,type] of [['file.jpg','text/html'],['icons.svg','image/svg+xml'],['book.xlsx','application/octet-stream'],
+  assert.equal(validateFileDeclaration('Таблица.xlsx','application/zip'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  for(const [name,type] of [['file.jpg','text/html'],['icons.svg','image/svg+xml'],['book.xls','application/octet-stream'],
     ['file.pdf.exe','application/pdf'],['nested/file.pdf','application/pdf'],['file.pdf ','application/pdf'],['unsafe\u202ename.jpg','image/jpeg']])
     rejected(()=>validateFileDeclaration(name,type));
 });
@@ -33,6 +35,46 @@ test('valid static classic-xref PDF passes; ambiguous revisions and non-passive 
   rejected(()=>scan(Buffer.concat([sample,Buffer.from('trailing bytes')])));
   rejected(()=>scan(Buffer.from(sample.toString().replace(/startxref\n\d+/,'startxref\n13'))));
   rejected(()=>scan(Buffer.from('%PDF-1.7\nNotes\n%%EOF')));
+});
+
+const wordType='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const excelType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+function officePackage(kind,changes={}){
+  const word=kind==='word',main=word?'word/document.xml':'xl/workbook.xml',mime=word?wordType:excelType;
+  const parts={
+    '[Content_Types].xml':`<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/${main}" ContentType="${mime}.main+xml"/>${word?'':'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}</Types>`,
+    '_rels/.rels':`<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="${main}"/></Relationships>`,
+    [main]:word?'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Инструкция</w:t></w:r></w:p></w:body></w:document>':
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Остатки" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    ...(!word&&{'xl/worksheets/sheet1.xml':'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Молоко</t></is></c><c r="B1"><v>12</v></c></row></sheetData></worksheet>'})
+  };
+  for(const [name,value] of Object.entries(changes)){
+    if(value===null)delete parts[name];else parts[name]=value;
+  }
+  return zipSync(Object.fromEntries(Object.entries(parts).map(([name,value])=>[name,typeof value==='string'?strToU8(value):value])),{level:6});
+}
+test('DOCX and XLSX pass as bounded passive OOXML, including generic browser MIME declarations',()=>{
+  for(const [kind,name,mime] of [['word','Инструкция.docx',wordType],['excel','Остатки.xlsx',excelType]]){
+    const sample=officePackage(kind);
+    assert.equal(validateStoredFile(name,mime,sample,'training'),mime);
+    assert.equal(validateStoredFile(name,'application/octet-stream',sample,'invoices'),mime);
+    assert.equal(validateStoredFile(name,'application/zip',sample,'training'),mime);
+    rejected(()=>validateStoredFile(name,mime,sample.subarray(0,sample.length-10),'training'));
+    rejected(()=>validateStoredFile(name,mime,Buffer.concat([sample,Buffer.from('tail')]),'training'));
+  }
+});
+test('OOXML rejects active content, dangerous links, external formulas, traversal and checksum damage',()=>{
+  rejected(()=>validateStoredFile('bad.docx',wordType,officePackage('word',{'word/vbaProject.bin':Buffer.from('macro')}),'training'));
+  rejected(()=>validateStoredFile('bad.docx',wordType,officePackage('word',{'word/document.xml':'<!DOCTYPE w:document [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><w:document xmlns:w="urn:w"><w:body>&xxe;</w:body></w:document>'}),'training'));
+  rejected(()=>validateStoredFile('bad.docx',wordType,officePackage('word',{'word/document.xml':'<w:document xmlns:w="urn:w"><w:body><w:fldSimple w:instr=" DDEAUTO cmd /c calc "/></w:body></w:document>'}),'training'));
+  rejected(()=>validateStoredFile('bad.docx',wordType,officePackage('word',{'word/_rels/document.xml.rels':'<Relationships><Relationship Id="r" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="https://evil.test/x" TargetMode="Extern&#97;l"/></Relationships>'}),'training'));
+  rejected(()=>validateStoredFile('bad.docx',wordType,officePackage('word',{'word/_rels/document.xml.rels':'<Relationships><Relationship Id="r" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="javascript:alert(1)" TargetMode="External"/></Relationships>'}),'training'));
+  rejected(()=>validateStoredFile('bad.docx',wordType,officePackage('word',{'../outside.xml':'<x/>'}),'training'));
+  rejected(()=>validateStoredFile('bad.xlsx',excelType,officePackage('excel',{'xl/worksheets/sheet1.xml':'<worksheet><sheetData><row><c><f>WEBSERVICE("https://evil.test")</f></c></row></sheetData></worksheet>'}),'training'));
+  rejected(()=>validateStoredFile('bad.xlsx',excelType,officePackage('excel',{'xl/worksheets/sheet1.xml':'<worksheet><sheetData><row><c><f>[other.xlsx]Sheet1!A1</f></c></row></sheetData></worksheet>'}),'training'));
+  const damaged=Buffer.from(officePackage('word')),central=damaged.indexOf(Buffer.from([0x50,0x4b,0x01,0x02]));
+  assert(central>0);damaged.writeUInt32LE((damaged.readUInt32LE(central+16)^1)>>>0,central+16);
+  rejected(()=>validateStoredFile('bad.docx',wordType,damaged,'training'));
 });
 
 test('photos and videos have matching headers and framed content, not just an extension or leading magic',()=>{

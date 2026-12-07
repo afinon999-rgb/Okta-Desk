@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
-import {pushDevice,deliverMentions,deliverApplicationNotice,dispatchTaskAssignments} from '../src/server/push.js';
+import {pushDevice,deliverMentions,deliverApplicationNotice,deliverPokerInvite,dispatchTaskAssignments} from '../src/server/push.js';
 
 function signingKeys(){
   const curve=createECDH('prime256v1');curve.generateKeys();
@@ -343,4 +343,24 @@ test('private note deadlines and problem reports reach only the intended opted-i
   await DB.prepare("UPDATE personal_notes SET next_push=? WHERE id=?").bind(now,id).run();
   await DB.prepare("UPDATE members SET role='barista' WHERE id='shiftlead'").run();
   await dispatchNoteReminders(env,origin,now+2000);assert.equal(received.length,2);
+});
+
+
+test('poker invitations reach approved Brew and Fest devices, excluding the sender and ineligible staff',async t=>{
+  const {DB,env,origin,received,staff}=pushFixture(t);
+  for(const id of ['sender','brew','fest','pending','assistant','removed'])await staff(id);
+  await DB.prepare("UPDATE members SET home_format='fest',active_format='fest' WHERE id='fest'").run();
+  await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='pending'").run();
+  await DB.prepare("UPDATE members SET role='assistant' WHERE id='assistant'").run();
+  await DB.prepare("UPDATE members SET role='removed' WHERE id='removed'").run();
+  await DB.prepare("INSERT INTO members(id,name,role,role_confirmed,home_format,active_format,joined_at) VALUES('offline','offline','barista',1,'brew','brew',1)").run();
+  await approveFixture(DB,'offline');
+
+  assert.equal(await deliverPokerInvite(env,origin,{id:'sender'},2),true);
+  assert.deepEqual(received.map(({id,...notice})=>({id,...notice})).sort((a,b)=>a.id.localeCompare(b.id)),[
+    {id:'brew',kind:'poker-invite',path:'/#poker?table=2',table:2},
+    {id:'fest',kind:'poker-invite',path:'/#poker?table=2',table:2}
+  ]);
+  assert.equal(await deliverPokerInvite({...env,OKTA_PUSH_PRIVATE_KEY:''},origin,{id:'sender'},2),false);
+  assert.equal(received.length,2);
 });

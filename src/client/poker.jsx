@@ -1,7 +1,8 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ChevronRight,Coins,History,Info,LogOut,Spade,Trophy,Users} from 'lucide-react';
+import {ArrowLeft,ChevronRight,Coins,History,Info,LogOut,Spade,Trophy,UserPlus,Users} from 'lucide-react';
 import {Dialog,FormError,IconButton} from './ui.jsx';
 import {apiWithTimeout} from './api.js';
+import {parseRoute} from './navigation.js';
 import {plural,pokerDealerAway} from '../shared.js';
 
 const chips=new Intl.NumberFormat('ru-RU');
@@ -37,8 +38,8 @@ function usePoker(tableId){
     setState(previous=>{
       if(previous&&previous.paused===next.paused&&previous.breakAt===next.breakAt&&previous.wallet===next.wallet&&previous.lastDailyDay===next.lastDailyDay&&previous.myTable===next.myTable&&previous.myPracticeTable===next.myPracticeTable){
         if(next.paused)return previous;
-        if(next.table&&previous.table?.revision===next.table.revision&&previous.table.practice===next.table.practice&&previous.table.practiceAvailable===next.table.practiceAvailable)return previous;
-        if(!next.table&&previous.tables?.length===next.tables.length&&previous.tables.every((t,i)=>t.seated===next.tables[i].seated&&t.phase===next.tables[i].phase&&t.practiceAvailable===next.tables[i].practiceAvailable))return previous;
+        if(next.table&&previous.table?.revision===next.table.revision&&previous.table.practice===next.table.practice&&previous.table.practiceAvailable===next.table.practiceAvailable&&previous.table.blinds?.join('/')===next.table.blinds?.join('/'))return previous;
+        if(!next.table&&previous.ratingPeriod===next.ratingPeriod&&JSON.stringify(previous.rating)===JSON.stringify(next.rating)&&previous.tables?.length===next.tables.length&&previous.tables.every((t,i)=>t.seated===next.tables[i].seated&&t.phase===next.tables[i].phase&&t.practiceAvailable===next.tables[i].practiceAvailable))return previous;
       }
       return next;
     });
@@ -118,7 +119,7 @@ function GameRules({onClose}){
     <p>15-го и 30-го числа каждого месяца в 00:00 по Москве игровой баланс и фишки за столами обнуляются. В феврале второй сброс проходит в последний день месяца. В день сброса начисления нет. В остальные дни начисляется по 1 500 фишек, включая пропущенные дни текущего периода после первого входа. За стол можно взять до 1 500 фишек.</p>
     <p>Накануне сброса в 23:45 по Москве игровые столы и тренировка закрываются до полуночи.</p>
     <p>Для тренировки осьминог сыграет с вами один на один. Каждый начинает с 1 500 учебных фишек. Ваш обычный баланс сохраняется. Тренировка заканчивается, когда один из игроков теряет все учебные фишки или коллега садится за этот стол.</p>
-    <p>Раздача начинается от двух игроков. Каждый получает две закрытые карты. На стол по очереди выходят три карты флопа, тёрн и ривер. Блайнды — 10 и 20 фишек.</p>
+    <p>Раздача начинается от двух игроков. Каждый получает две закрытые карты. На стол по очереди выходят три карты флопа, тёрн и ривер. В обычной игре блайнды начинаются с 40 и 80 фишек. Каждые пять минут большой блайнд растёт: 80, 160, 320, 640, затем 1 000; малый равен половине. Новый уровень действует со следующей раздачи. В тренировке блайнды остаются 10 и 20.</p>
     <p>На ход даётся 17 секунд. Можно пропустить ход без ставки, уравнять, повысить или сбросить карты. По таймеру дилер делает чек, если это возможно, иначе пас. После 90 секунд отсутствия ваше место освобождается, когда раздача завершена.</p>
     <p>Банк забирает последний оставшийся игрок или лучшая комбинация из пяти карт при вскрытии. При равенстве комбинаций банк делится.</p>
     <p><strong>Комбинации по возрастанию</strong><br/>Старшая карта, пара, две пары, тройка, стрит, флеш, фулл-хаус, каре, стрит-флеш. Старший стрит-флеш — роял-флеш.</p>
@@ -153,6 +154,13 @@ function PokerLobby({state,open,showRules,command,busy}){
           <span className="pk-capacity" aria-label={'Игроков '+t.seated+' из 10'}><Users size={15}/>{t.seated}/10</span><ChevronRight size={17}/>
         </button>;
       })}
+      <div className="pk-rating"><header><Trophy size={17}/><strong>Рейтинг периода</strong><small>Победы · чистый результат</small></header>
+        {state.rating?.length?<ol>{state.rating.map(player=><li key={player.id} className={player.own?'mine':''}>
+          <span className="pk-rating-place">{player.rank}</span><strong>{player.own?'Вы':player.name}</strong>
+          <span>{player.wins} {plural(player.wins,['победа','победы','побед'])}</span>
+          <b className={player.netChips<0?'negative':''}>{player.netChips>0?'+':''}{format(player.netChips)}</b>
+        </li>)}</ol>:<p>Первые результаты появятся после завершения раздач.</p>}
+      </div>
     </section>
   </div>;
 }
@@ -444,6 +452,7 @@ function PokerTable({state,viewer,command,busy,offset,back,showRules}){
       {table.practiceAvailable&&!practice&&<button type="button" className="pk-start-practice" disabled={busy} onClick={()=>command({command:'practice'})}>
         <span><strong>Сыграть с осьминогом</strong><small>На учебные фишки</small></span><ChevronRight size={17}/>
       </button>}
+      {mine&&!me.leaving&&!practice&&<button type="button" className="button secondary pk-invite" disabled={busy} onClick={()=>command({command:'invite'})}><UserPlus size={16}/>Пригласить</button>}
       {practice?<><p className="pk-session-note">Если за стол сядет коллега, тренировка завершится.</p><button type="button" className="pk-exit" disabled={busy} onClick={()=>command({command:'stopPractice'})}><LogOut size={15}/>Завершить тренировку</button></>:
         mine&&!me.leaving&&<button type="button" className="pk-exit" disabled={busy} onClick={()=>setDialog('leave')}><LogOut size={15}/>Встать из-за стола</button>}
     </section></div>
@@ -469,6 +478,6 @@ function GameSession({tableId,viewer,open}){
   </div>;
 }
 export default function Poker({viewer}){
-  const [tableId,open]=useState(null);
+  const [tableId,open]=useState(()=>parseRoute().table??null);
   return <GameSession key={tableId||'lobby'} tableId={tableId} viewer={viewer} open={open}/>;
 }

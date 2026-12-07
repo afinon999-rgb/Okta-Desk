@@ -20,6 +20,7 @@ function ProfileFields({person,roles,onSaved,reload}){
       else {delete values.workplace;delete values.workplaces;}
     }
     if(person.can_assign)values.dual_access=values.dual_access==='on';
+    if(person.can_manage_owner)values.owner_access=values.owner_access==='on';
     return api('account/staff-profile',{...values,id:person.id,revision:person.revision});
   },onSaved);
   return <form ref={form} className="form owner-profile-form" onSubmit={submit}>
@@ -32,8 +33,10 @@ function ProfileFields({person,roles,onSaved,reload}){
         {Object.entries(genders).map(([id,title])=><option key={id} value={id}>{title}</option>)}</Select></Field>
     </div>
     <WorkplaceField format={person.home_format} initial={person.workplace||''} initialPlaces={person.workplaces} required={Boolean(person.workplace)}/>
-    {person.is_owner&&<Field label="Роль"><input readOnly value={ownerTitle}/><small className="muted">Полный доступ к управлению Окта-Брю и Окта-Фест.</small></Field>}
-    {person.can_assign&&<fieldset className="profile-permissions"><legend>Должность и доступ</legend>
+    {person.can_manage_owner&&<label className="dual-check owner-access-check"><input type="checkbox" name="owner_access" defaultChecked={Boolean(person.is_owner)}/>
+      <span>Роль «Владелец»<small className="muted">Полный доступ к управлению Окта-Брю и Окта-Фест, анкетам и правам команды.</small></span></label>}
+    {person.is_owner&&<Field label="Роль"><input readOnly value={ownerTitle}/></Field>}
+    {person.can_assign&&!person.is_owner&&<fieldset className="profile-permissions"><legend>Должность и доступ</legend>
       <Field label="Роль сотрудника"><Select name="role" required defaultValue={person.role}>{roles.map(role=>
         <option key={role.id} value={role.id}>{role.title}</option>)}</Select></Field>
       <label className="dual-check"><input type="checkbox" name="dual_access" defaultChecked={Boolean(person.dual_access)}/>

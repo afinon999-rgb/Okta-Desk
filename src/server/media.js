@@ -204,7 +204,7 @@ export async function serveUpload(req,env,id,workspace,known) {
   const header=req.headers.get('Range'),range=header?rangeFor(header,f.size):null;
   if(header&&!range)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+f.size,'Cache-Control':'no-store'}});
   const headers={'Content-Type':f.mime,'Content-Length':String(range?.length||f.size),'Accept-Ranges':'bytes','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
-    'Content-Disposition':(new URL(req.url).searchParams.has('download')?'attachment':'inline')+"; filename*=UTF-8''"+encodeURIComponent(f.name).replace(/'/g,'%27')};
+    'Content-Disposition':(new URL(req.url).searchParams.has('download')||f.mime.startsWith('application/vnd.openxmlformats-officedocument.')?'attachment':'inline')+"; filename*=UTF-8''"+encodeURIComponent(f.name).replace(/'/g,'%27')};
   if(range)headers['Content-Range']='bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+f.size;
   if(req.method==='HEAD')return new Response(null,{status:range?206:200,headers});
   const object=await openInspectedObject(env.BUCKET,verified,range);

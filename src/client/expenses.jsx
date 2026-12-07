@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,CarFront,Check,Coffee,House,LockKeyhole,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,UserPlus,Users,Wallet,X} from 'lucide-react';
+import {ArrowLeft,ArrowRight,CarFront,Check,Coffee,House,LockKeyhole,Pencil,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,Trash2,UserPlus,Users,Wallet,X} from 'lucide-react';
 import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
 import {cafeDay,titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,SaveButton,Select,useSubmit} from './ui.jsx';
@@ -36,19 +36,21 @@ function MonthControl({month,setMonth}){
   </div>;
 }
 
-function ExpenseEditor({wallet,month,draft,close,saved}){
+function ExpenseEditor({wallet,month,draft,entry,close,saved}){
   const today=cafeDay();
-  const [day,setDay]=useState(today.startsWith(month)?today:month+'-01');
-  const [amount,setAmount]=useState(draft?.amount_kopecks?String(draft.amount_kopecks/100).replace('.',','):''),[description,setDescription]=useState(draft?.description||''),[category,setCategory]=useState(null);
+  const [day,setDay]=useState(entry?.day||(today.startsWith(month)?today:month+'-01'));
+  const [amount,setAmount]=useState((entry||draft)?.amount_kopecks?String((entry||draft).amount_kopecks/100).replace('.',','):'');
+  const [description,setDescription]=useState((entry||draft)?.description||''),[category,setCategory]=useState(entry?.category??null);
   const [id]=useState(()=>crypto.randomUUID());
   const suggestion=suggestExpenseCategory(description);
   const form=useSubmit(()=>{
     const kopecks=parseAmount(amount);
     if(!kopecks)throw Error('Введите сумму больше нуля в рублях, например 249,90.');
     if(kopecks>maxExpenseKopecks)throw Error('Максимальная сумма покупки '+money(maxExpenseKopecks)+'.');
-    return api('expenses',{action:'add',id,wallet:wallet.id,amount_kopecks:kopecks,description:description.trim(),category:category??'auto',day});
+    return api('expenses',{action:entry?'edit':'add',id:entry?.id||id,wallet:wallet.id,amount_kopecks:kopecks,
+      description:description.trim(),category:category??'auto',day,...(entry?{revision:entry.revision}:{})});
   },()=>saved(day));
-  return <Dialog title="Новый расход" onClose={()=>{if(!form.busy)close();}}>
+  return <Dialog title={entry?'Изменить расход':'Новый расход'} onClose={()=>{if(!form.busy)close();}}>
     <form className="form expense-form" onSubmit={form.submit}>
       <p className="expense-destination">{wallet.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>} {walletTitle(wallet)}</p>
       <Field label="Сумма, ₽" requiredMark><input name="amount" type="text" inputMode="decimal" autoComplete="off" placeholder="0,00" maxLength={18} required value={amount} onChange={e=>setAmount(e.target.value)}/></Field>
@@ -61,7 +63,7 @@ function ExpenseEditor({wallet,month,draft,close,saved}){
       </div>
       {category!==null&&<button type="button" className="text-button" onClick={()=>setCategory(null)}>Определить по описанию</button>}
       <FormError message={form.error}/>
-      <SaveButton busy={form.busy} disabled={!description.trim()||!amount.trim()}>Добавить расход</SaveButton>
+      <SaveButton busy={form.busy} disabled={!description.trim()||!amount.trim()}>{entry?'Сохранить изменения':'Добавить расход'}</SaveButton>
     </form>
   </Dialog>;
 }
@@ -164,8 +166,20 @@ function MonthReceipt({summary}){
   </details>;
 }
 
-function Ledger({wallet,month,setMonth,manage,closeManage,removed}){
-  const [page,setPage]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[editor,setEditor]=useState(null);
+function DeleteExpense({wallet,entry,close,deleted}){
+  const form=useSubmit(()=>api('expenses',{action:'delete',wallet:wallet.id,id:entry.id,revision:entry.revision}),deleted);
+  return <Dialog title="Удалить расход?" onClose={()=>{if(!form.busy)close();}}>
+    <div className="detail-stack"><p>{entry.description} · {money(entry.amount_kopecks)}</p>
+      <FormError message={form.error}/><div className="button-row">
+        <button className="button secondary" disabled={form.busy} onClick={close}>Отмена</button>
+        <button className="button danger-bg" disabled={form.busy} onClick={form.submit}>{form.busy?'Удаляем…':'Удалить'}</button>
+      </div>
+    </div>
+  </Dialog>;
+}
+
+function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId}){
+  const [page,setPage]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[editor,setEditor]=useState(null),[deleting,setDeleting]=useState(null);
   const [composerVersion,setComposerVersion]=useState(0);
   const sequence=useRef(0),pending=useRef(false),pageRef=useRef(null),scroll=useRef(null),position=useRef(null);
   const shared=wallet.scope==='shared';
@@ -215,7 +229,7 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed}){
   },[page,shared]);
 
   function saved(day,clearComposer=false){
-    setEditor(null);
+    setEditor(null);pageRef.current=null;
     if(clearComposer)setComposerVersion(value=>value+1);
     if(day.slice(0,7)!==month)setMonth(day.slice(0,7));
     else load();
@@ -230,24 +244,28 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed}){
     {page&&<>
       <SpendingBreakdown data={page} closed={closed}/>
       {shared&&page.closed_month&&page.closed_month.month!==month&&<MonthReceipt summary={page.closed_month}/>}
-      <section className={'expense-history panel'+(shared?' expense-chat':'')}>
-        <div className="expense-history-head"><h2>{shared?'Чат общих расходов':'Покупки'}</h2>
-          {(!shared||month!==currentMonth)&&<button className="button primary" onClick={()=>setEditor({})}><Plus size={16}/>Добавить расход</button>}
+      <section className="expense-history panel expense-chat">
+        <div className="expense-history-head"><h2>{shared?'Чат общих расходов':'Чат личных расходов'}</h2>
+          {month!==currentMonth&&<button className="button primary" onClick={()=>setEditor({})}><Plus size={16}/>Добавить расход</button>}
         </div>
         {!page.items.length?<Empty icon={ReceiptText} title="Покупок за месяц пока нет"/>:
-          <div className="expense-entries" ref={scroll} tabIndex={shared?0:undefined} aria-label={shared?'История общих покупок':undefined}>
-            {shared&&page.next_before!=null&&more()}
-            <ul>{(shared?[...page.items].reverse():page.items).map(item=><li key={item.id}>
+          <div className="expense-entries" ref={scroll} tabIndex={0} aria-label={shared?'История общих покупок':'История личных покупок'}>
+            {page.next_before!=null&&more()}
+            <ul>{[...page.items].reverse().map(item=><li key={item.id}>
               <CategoryIcon category={item.category}/><div className="expense-entry-copy">
                 {shared&&<strong className="expense-author">{item.author_name}</strong>}
                 <span className="expense-entry-title">{item.description}</span><small><time dateTime={item.day}>{titleDay(item.day,shortDay)}</time> · {expenseCategories[item.category]}</small>
               </div><b>{money(item.amount_kopecks)}</b>
+              {item.author===viewerId&&<div className="expense-entry-actions">
+                <IconButton icon={Pencil} label={'Изменить расход · '+item.description} onClick={()=>setEditor({entry:item})}/>
+                <IconButton icon={Trash2} label={'Удалить расход · '+item.description} onClick={()=>setDeleting(item)}/>
+              </div>}
             </li>)}</ul>
-            {!shared&&page.next_before!=null&&more()}
           </div>}
-        {shared&&month===currentMonth&&<ExpenseComposer key={composerVersion} wallet={wallet} day={today} openEditor={draft=>setEditor({draft})} added={()=>saved(today)}/>}
+        {month===currentMonth&&<ExpenseComposer key={composerVersion} wallet={wallet} day={today} openEditor={draft=>setEditor({draft})} added={()=>saved(today)}/>}
       </section>
-      {editor&&<ExpenseEditor wallet={wallet} month={month} draft={editor.draft} close={()=>setEditor(null)} saved={day=>saved(day,true)}/>}
+      {editor&&<ExpenseEditor wallet={wallet} month={month} draft={editor.draft} entry={editor.entry} close={()=>setEditor(null)} saved={day=>saved(day,true)}/>}
+      {deleting&&<DeleteExpense wallet={wallet} entry={deleting} close={()=>setDeleting(null)} deleted={()=>{setDeleting(null);pageRef.current=null;load();}}/>}
       {manage&&shared&&wallet.can_manage&&<PeopleDialog members={page.members} close={closeManage} onChanged={()=>load()}/>}
     </>}
   </>;
@@ -311,6 +329,6 @@ export default function Expenses({viewer,onActivity}){
         {w.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>}<span>{walletTitle(w)}</span>
       </button>)}
     </div>}
-    {wallet&&<Ledger key={wallet.id+'/'+month} wallet={wallet} month={month} setMonth={setMonth} manage={manage} closeManage={closeManage} removed={load}/>}
+    {wallet&&<Ledger key={wallet.id+'/'+month} wallet={wallet} month={month} setMonth={setMonth} manage={manage} closeManage={closeManage} removed={load} viewerId={viewer.id}/>}
   </div>;
 }

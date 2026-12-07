@@ -216,7 +216,7 @@ export function Team({data,editRole,profile,removeAccount}){
   const members=data.members.filter(m=>qFilter(m.name+' '+roleName(m)+' '+(m.workplace_name?workplaceDescription(m):''),q));
   return <div className="team-roster team-directory"><div className="view-tools">
     <SearchBox value={q} onChange={setQ} placeholder="Сотрудник, должность или точка"/></div>
-    <section className="panel"><SectionTitle icon={Users} title="Сотрудники"/>
+    <section className="panel"><SectionTitle icon={Users} title={'Сотрудники · '+data.members.length}/>
       {members.map(m=><div key={m.id} className="member-row"><Avatar name={m.name}/><span className="row-copy">
         <strong>{m.name}{m.id===data.viewer.id&&<small className="inline-hint">Вы</small>}</strong><small>{roleName(m)} · {m.dual_access||m.is_owner?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
         {!data.viewer.is_owner&&m.id===data.viewer.id?<IconButton icon={Pencil} label="Открыть профиль" onClick={profile}/>:

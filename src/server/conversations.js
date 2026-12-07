@@ -113,7 +113,8 @@ export async function accessibleTopic(db,id,v,withReceipt=false){
   return t.kind==='department'?{...t,kind:'topic'}:t;
 }
 export function lastBodySql(short){
-  const body="COALESCE(NULLIF(last.body,''),f.name,(SELECT title FROM board_entries WHERE id='device-file:'||last.token),last.body)";
+  const original="COALESCE(NULLIF(last.body,''),f.name,(SELECT title FROM board_entries WHERE id='device-file:'||last.token),last.body)";
+  const body="CASE WHEN last.body LIKE '[[sticker:%]]' THEN 'Стикер' ELSE "+original+' END';
   return short?'substr('+body+',1,180)':body;
 }
 export function privateRoomsStatement(db,v,short=false){

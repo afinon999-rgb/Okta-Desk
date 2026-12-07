@@ -187,6 +187,51 @@ test('employees invite, accept and revoke only for their own shared budgets',asy
   assert.equal((await request('peer','expenses',post('shared:peer'))).status,403);
 });
 
+test('authors can edit and delete expenses with atomic revisions without changing other entries',async t=>{
+  const {db,ok,request}=await fixture(t);
+  const shared='shared:owner',ledger=month=>'expenses/ledger?month='+month+'&wallet='+encodeURIComponent(shared);
+  const invite={action:'invite',id:id(),member_id:'peer'};
+  await ok('owner','expenses',invite);await ok('peer','expenses',{action:'accept',id:invite.id});
+  const ownerEntry={action:'add',id:id(),wallet:shared,day:'2026-11-15',text:'Кофе 100 ₽'};
+  const peerEntry={action:'add',id:id(),wallet:shared,day:'2026-11-16',text:'Продукты 80 ₽'};
+  await ok('owner','expenses',ownerEntry);await ok('peer','expenses',peerEntry);
+  let page=await ok('owner',ledger('2026-11'));
+  const owned=page.items.find(item=>item.id===ownerEntry.id),foreign=page.items.find(item=>item.id===peerEntry.id);
+  assert.equal(owned.revision,0);assert.equal(owned.author,'owner');assert.equal(foreign.author,'peer');
+  assert.equal((await request('peer','expenses',{action:'edit',id:owned.id,wallet:shared,revision:0,text:'Чужой расход 1 ₽'})).status,403);
+  assert.equal((await request('peer','expenses',{action:'delete',id:owned.id,wallet:shared,revision:0})).status,403);
+  assert.equal((await request('owner','expenses',{action:'edit',id:owned.id,wallet:shared,revision:'0',text:'Аптека 240 ₽'})).status,409);
+  await ok('owner','expenses',{action:'edit',id:owned.id,wallet:shared,revision:0,day:'2026-12-02',text:'Аптека 240 ₽'});
+  page=await ok('owner',ledger('2026-12'));
+  const edited=page.items.find(item=>item.id===owned.id);
+  assert.equal(edited.amount_kopecks,24000);assert.equal(edited.description,'Аптека');assert.equal(edited.category,'pharmacy');
+  assert.ok(edited.revision>0);assert.equal(page.total_kopecks,24000);
+  assert.equal((await ok('owner',ledger('2026-11'))).total_kopecks,8000);
+  assert.equal((await request('owner','expenses',{action:'edit',id:owned.id,wallet:shared,revision:0,text:'Кофе 120 ₽'})).status,409);
+  assert.equal((await db.prepare("SELECT COUNT(*) count FROM settings WHERE id LIKE 'expense-revision/%'").first()).count,1);
+  assert.equal((await request('owner','expenses',{action:'delete',id:owned.id,wallet:shared,revision:0})).status,409);
+  await ok('owner','expenses',{action:'delete',id:owned.id,wallet:shared,revision:edited.revision});
+  assert.equal((await ok('owner',ledger('2026-12'))).total_kopecks,0);
+  assert.equal((await db.prepare("SELECT COUNT(*) count FROM settings WHERE id LIKE 'expense-revision/%'").first()).count,0);
+  await ok('peer','expenses',{action:'edit',id:peerEntry.id,wallet:shared,revision:0,text:'Продукты 90 ₽'});
+  await ok('owner','expenses',{action:'revoke',id:invite.id});
+  assert.equal((await request('peer','expenses',{action:'delete',id:peerEntry.id,wallet:shared,revision:0})).status,404);
+  assert.equal((await ok('owner',ledger('2026-11'))).total_kopecks,9000);
+});
+
+test('simultaneous edits of one expense allow only one revision',async t=>{
+  const {ok,request}=await fixture(t);
+  const entry={action:'add',id:id(),wallet:'personal:owner',day:'2026-11-15',text:'Кофе 100 ₽'};
+  await ok('owner','expenses',entry);
+  const results=await Promise.all([
+    request('owner','expenses',{action:'edit',id:entry.id,wallet:entry.wallet,revision:0,text:'Чай 110 ₽'}),
+    request('owner','expenses',{action:'edit',id:entry.id,wallet:entry.wallet,revision:0,text:'Какао 120 ₽'})
+  ]);
+  assert.deepEqual(results.map(result=>result.status).sort(),[200,409]);
+  const page=await ok('owner','expenses/ledger?month=2026-11&wallet=personal%3Aowner');
+  assert.equal(page.items.length,1);assert.ok([11000,12000].includes(page.total_kopecks));assert.ok(page.items[0].revision>0);
+});
+
 test('closed reports, pagination and retry isolation survive consent changes and account deletion',async t=>{
   const {ok,request,db}=await fixture(t);
   const wallet=(await ok('owner','expenses')).wallets.find(w=>w.scope==='shared').id;

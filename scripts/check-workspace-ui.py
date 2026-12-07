@@ -1,6 +1,7 @@
 """Compare core staff workflows in web and Android layouts using an isolated database."""
+import base64
 import contextlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import http.client
 import json
@@ -18,10 +19,52 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID_AGENT = ("Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 "
                  "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
+OFFICE_FIXTURES = {
+    "passive.docx": (
+        "UEsDBBQAAAAIAPtFh12T+DSMdwAAAJcAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbD2OQQ7CMAwE"
+        "v1L1ikg+kPbCHTjwAStxkKXYjpxQ4Pc0QupxtTujDY9vxbaG24ZmlHC6g/UrMC6zf6slnzS+GKW7"
+        "D5d5uqj0PQxomaHWQhE6qfhNktOKsq+yGkNvZ82ZIh78sFXTiK2RPLm4o2EgOQ29X4P///kBUEsD"
+        "BBQAAAAIAPtFh13YjCufeAAAAK0AAAALAAAAX3JlbHMvLnJlbHNdjjEOwyAQBL9i8QCfkyJFZFyl"
+        "cRvlAwgOg2Q4dFyU5PehcGG7nNVqdscnrkYi5RpiqdMBu9lpxbO7qO71K6hVECl3gGoDJlN7Kpi/"
+        "afXEyUhDXoC8jxYfZN8Js8B1GG7A+4VTo5kNLyhafYgduC3um1bBNMLx3R9QSwMEFAAAAAgA+0WH"
+        "XYPvTkVSAAAAawAAABEAAAB3b3JkL2RvY3VtZW50LnhtbLMpt0rJTy7NTc0rUajIzckrtiq3VSot"
+        "yrMqV7IDyiXlp1SC6AIQUQQiSuwuTLmw78Kui80X9lzYemHvxSYbfZAoiAQqAJJAtUASohPIgBlv"
+        "BwBQSwECFAAUAAAACAD7RYddk/g0jHcAAACXAAAAEwAAAAAAAAAAAAAAAAAAAAAAW0NvbnRlbnRf"
+        "VHlwZXNdLnhtbFBLAQIUABQAAAAIAPtFh13YjCufeAAAAK0AAAALAAAAAAAAAAAAAAAAAKgAAABf"
+        "cmVscy8ucmVsc1BLAQIUABQAAAAIAPtFh12D705FUgAAAGsAAAARAAAAAAAAAAAAAAAAAEkBAAB3"
+        "b3JkL2RvY3VtZW50LnhtbFBLBQYAAAAAAwADALkAAADKAQAAAAA="
+    ),
+    "passive.xlsx": (
+        "UEsDBBQAAAAIAPtFh13kL9i7iQAAABcBAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbK2QOw7CMBBE"
+        "rxK5RdiiT2jogYILLPZaWLG91noJ4fYkRlBSUU0zn6fpL8+Cdd+fJmQODrszsBwh4aDMHM2DeLwS"
+        "jXpOUXUHyoJZ1sigoJQYLEigbKbsNBXMi8sTJ5C6Je+DRUf2npaIroURXL0hSoq6qU4Q8mYtNj/3"
+        "m7maJrs/g3z7Pxzm/ccLUEsDBBQAAAAIAPtFh13YiHWFeQAAAKsAAAALAAAAX3JlbHMvLnJlbHNd"
+        "jkEOwiAQRa/ScIBOdeHClK7cdGu8ANKhkAJDhjHW28vSunzJz/tvvGM0EihXH0qdDtjNi1Y8LyfV"
+        "PT4FtfIi5QpQrcdkak8F856iI05GGvIK5FyweCP7SpgFzsNwAf59+Fs0s+EVRas9wpt4exJtfZMq"
+        "mEY4tn0BUEsDBBQAAAAIAPtFh13iZnXNNwAAAEoAAAAPAAAAeGwvd29ya2Jvb2sueG1ssynPL8pO"
+        "ys/PtrMpzkhNLSmG0gp5ibmptkoXZl/YcbHxYpOSAljUM8VWyVBJ385GH6ZYH64fAFBLAwQUAAAA"
+        "CAD7RYddEZJGuzIAAABJAAAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQxLnhtbLMpzy/KLs5ITS2x"
+        "swFTLokliXY2RfnldjbJdjZldoZGNvpldjb6QI4+WFQfSZk+QjcAUEsBAhQAFAAAAAgA+0WHXeQv"
+        "2LuJAAAAFwEAABMAAAAAAAAAAAAAAAAAAAAAAFtDb250ZW50X1R5cGVzXS54bWxQSwECFAAUAAAA"
+        "CAD7RYdd2Ih1hXkAAACrAAAACwAAAAAAAAAAAAAAAAC6AAAAX3JlbHMvLnJlbHNQSwECFAAUAAAA"
+        "CAD7RYdd4mZ1zTcAAABKAAAADwAAAAAAAAAAAAAAAABcAQAAeGwvd29ya2Jvb2sueG1sUEsBAhQA"
+        "FAAAAAgA+0WHXRGSRrsyAAAASQAAABgAAAAAAAAAAAAAAAAAwAEAAHhsL3dvcmtzaGVldHMvc2hl"
+        "ZXQxLnhtbFBLBQYAAAAABAAEAP0AAAAoAgAAAAA="
+    ),
+}
 
 
 @contextlib.contextmanager
-def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",), chat_colleagues=False):
+def office_fixtures():
+    with tempfile.TemporaryDirectory(prefix="okta-office-fixtures-") as directory:
+        root = Path(directory)
+        for name, encoded in OFFICE_FIXTURES.items():
+            (root / name).write_bytes(base64.b64decode(encoded, validate=True))
+        yield root
+
+
+@contextlib.contextmanager
+def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",), chat_colleagues=False, prepare=None):
     with tempfile.TemporaryDirectory(prefix="okta-desk-ui-") as runtime:
         command = ["node", "scripts/preview.mjs", "--host", "127.0.0.1",
                    "--port", "0", "--runtime-dir", runtime]
@@ -68,6 +111,8 @@ def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_name
                     }))));
                     try { await publishProjection(db,{expectedRevision:0,rows}); } finally { db.close(); }
                 """, str(Path(runtime) / "preview.sqlite"), json.dumps(roster_names)], cwd=ROOT, check=True)
+            if prepare:
+                prepare(Path(runtime) / "preview.sqlite")
             yield origin
         finally:
             process.terminate()
@@ -144,6 +189,27 @@ def workspace(page, origin, android_code=None):
     library.get_by_role("button", name="Обучение", exact=True).click()
     page.get_by_role("group", name="Направление обучения").get_by_role("button", name="Кухня").click()
     assert page.url.endswith("#materials/training/kitchen")
+    page.get_by_role("button", name="Добавить урок", exact=True).click()
+    lesson = page.get_by_role("dialog", name="Добавить урок")
+    lesson_title = f"Проверка документов {page.viewport_size['width']} {android_code or 'web'}"
+    lesson.get_by_label("Название урока").fill(lesson_title)
+    picker = lesson.get_by_label("Выбрать файлы")
+    assert ".docx" in picker.get_attribute("accept") and ".xlsx" in picker.get_attribute("accept")
+    with office_fixtures() as fixtures:
+        picker.set_input_files([
+            str(fixtures / "passive.docx"),
+            str(fixtures / "passive.xlsx"),
+        ])
+        lesson.get_by_text("Фото, PDF, DOCX и XLSX", exact=False).wait_for()
+        lesson.get_by_role("button", name="Опубликовать урок", exact=True).click()
+        created_lesson = page.locator("article.collection-entry").filter(
+            has=page.get_by_role("heading", name=lesson_title, exact=True))
+        created_lesson.wait_for()
+        created_lesson.get_by_role("link", name="Скачать Word DOCX", exact=True).wait_for()
+        with page.expect_download() as downloaded:
+            created_lesson.get_by_role("link", name="Скачать Excel XLSX", exact=True).click()
+        assert downloaded.value.suggested_filename == "passive.xlsx"
+        capture("Документы в обучении", created_lesson)
     sections.get_by_role("button", name="Инструкции и чек-листы").click()
     direction = page.get_by_role("group", name="Направление документов")
     for department in ["Бар", "Кухня"]:
@@ -196,6 +262,61 @@ def workspace(page, origin, android_code=None):
     assert sorted(sent.value.request.post_data_json["scopes"]) == ["support.manage", "support.read"]
     grant.wait_for(state="hidden")
     return dimensions
+
+
+def verify_poker_invite_route(browser, android_code):
+    def seed_rating(database):
+        day = datetime.now(timezone(timedelta(hours=3))).date().isoformat()
+        with contextlib.closing(sqlite3.connect(database)) as db, db:
+            for member_id in ("preview-manager", "chat-alpha", "chat-beta"):
+                db.execute("""INSERT OR IGNORE INTO poker_wallets(member_id,balance,daily_day)
+                              VALUES(?,1500,?)""", (member_id, day))
+            db.executemany("INSERT INTO poker_achievement_days(member_id,day,wins,net_chips) VALUES(?,?,?,?)", [
+                ("preview-manager", day, 2, -40),
+                ("chat-alpha", day, 4, 160),
+                ("chat-beta", day, 4, 320),
+            ])
+
+    with staff_preview(chat_colleagues=True, prepare=seed_rating) as origin, browser.new_context(
+            user_agent=ANDROID_AGENT if android_code else None,
+            viewport={"width": 390 if android_code else 1024, "height": 844},
+            is_mobile=bool(android_code), has_touch=bool(android_code), locale="ru-RU") as context:
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        query = f"?desk_android={android_code}" if android_code else ""
+        page.goto(origin + "/" + query + "#poker?table=2")
+        page.get_by_role("region", name="Стол 2", exact=True).wait_for()
+        offer = page.get_by_role("button", name="Не сейчас", exact=True)
+        if offer.is_visible():
+            offer.click()
+        assert page.locator(".pk-invite").count() == 0
+        page.get_by_role("button", name="Правила покера", exact=True).click()
+        rules = page.get_by_role("dialog", name="Как играть", exact=True)
+        rules.get_by_text(re.compile("блайнды начинаются с 40 и 80")).wait_for()
+        rules.get_by_text(re.compile("В тренировке блайнды остаются 10 и 20")).wait_for()
+        rules.get_by_role("button", name="Закрыть", exact=True).click()
+        page.locator(".pk-join").click()
+        page.get_by_text("Блайнды 40 / 80", exact=True).wait_for()
+        invite = page.get_by_role("button", name="Пригласить", exact=True)
+        invite.wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        # The isolated preview intentionally has no Web Push keys. A provider
+        # failure must remain visible instead of looking like a successful invite.
+        invite.click()
+        page.get_by_text("Системные уведомления недоступны.", exact=True).wait_for()
+        page.get_by_role("region", name="Стол 2", exact=True).wait_for()
+        page.get_by_role("button", name="Все столы", exact=True).click()
+        page.get_by_role("region", name="Игровые столы", exact=True).wait_for()
+        rating = page.locator(".pk-rating li")
+        assert rating.count() == 3
+        assert "Коллега Бета" in rating.nth(0).inner_text() and "+320" in rating.nth(0).inner_text()
+        assert "Коллега Альфа" in rating.nth(1).inner_text() and "+160" in rating.nth(1).inner_text()
+        mine = page.locator(".pk-rating li.mine")
+        assert mine.count() == 1 and "Вы" in mine.inner_text() and "-40" in mine.inner_text()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert not errors, errors
+    print(f"{'Android' if android_code else 'Web'}: poker route, 40/80 blinds, rules, rating and seated-only invitation controls pass", flush=True)
 
 
 def verify_poker_midnight(browser, android_code):
@@ -338,7 +459,7 @@ def touch_section_tabs(browser, origin):
         selected("Задачи смены")
         swipe(-85)
         selected("Мои расходы")
-        page.get_by_role("button", name="Добавить расход", exact=True).click()
+        page.get_by_role("button", name="Подробно", exact=True).click()
         dialog = page.get_by_role("dialog", name="Новый расход")
         description = dialog.locator('input[name="description"]')
         category = dialog.locator('select[name="category"]')
@@ -539,6 +660,7 @@ def main():
                 print(f"{width} px {theme}: registration, {len(web)} workspace controls and transitions match")
             assert fingerprints == {json.loads((ROOT / "dist/client/desk-version.json").read_text())["build"]}
             for platform in (None, code):
+                verify_poker_invite_route(browser, platform)
                 verify_poker_midnight(browser, platform)
         finally:
             browser.close()

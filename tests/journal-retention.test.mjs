@@ -55,3 +55,21 @@ test('owner attachment warning uses decimal GB, counts all workspaces and caches
   assert.equal(current.warning,true);assert.equal(current.groups.invoices,current.used);
   await assert.rejects(storageUsage(db,{is_owner:false,staff_access:true}),/владельцу/);
 });
+
+
+test('anonymous owner threads expire three weeks after their latest message, not their creation',async t=>{
+  const db=database();t.after(()=>db.close());
+  const now=Date.parse('2026-12-28T12:00:00Z'),day=86400000;
+  for(const id of ['inactive','active','empty']){
+    await db.prepare('INSERT INTO owner_letters(id,digest,subject,created_at) VALUES(?,?,?,?)').bind(id,id+'-digest',id,now-60*day).run();
+  }
+  await db.prepare("INSERT INTO owner_letter_messages(token,letter_id,side,body,created_at) VALUES('old','inactive','employee','old',?)").bind(now-22*day).run();
+  await db.prepare("INSERT INTO owner_letter_messages(token,letter_id,side,body,created_at) VALUES('new','active','owner','new',?)").bind(now-20*day).run();
+  assert.equal(await expireJournalData({DB:db},now),false);
+  assert.deepEqual((await db.prepare('SELECT id FROM owner_letters ORDER BY id').all()).results.map(row=>row.id),['active']);
+  assert.deepEqual((await db.prepare('SELECT token FROM owner_letter_messages').all()).results.map(row=>row.token),['new']);
+  await expireJournalData({DB:db},now+day-1);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM owner_letters WHERE id='active'").first('n'),1);
+  await expireJournalData({DB:db},now+day+1);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM owner_letters WHERE id='active'").first('n'),0);
+});

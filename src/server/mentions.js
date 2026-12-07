@@ -90,6 +90,35 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
 
 }
 
+export async function editChatMessage(db,v,topic,b){
+  checkNewsWriter(topic,v);
+  const publishing=isNewsDesk(topic),storageId=publishing?announcementRoom:topic.id;
+  const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
+  const original=await db.prepare('SELECT author,created_at FROM messages WHERE seq=? AND topic_id=?').bind(seq,storageId).first();
+  check(original,'Сообщение не найдено.',404);
+  check(original.author===v.id,'Изменять можно только свои сообщения.',403);
+  const now=Date.now();check(now-original.created_at<=120000,'Редактировать сообщение можно в течение двух минут после отправки.',410);
+  const body=(typeof b.body==='string'?b.body:'').trim();check(body&&body.length<=4000,'Введите текст сообщения.');
+  const spans=mentionSpans(body,b.mentions??[]),encoded=JSON.stringify(spans),ids=[...new Set(spans.map(s=>s.id))];
+  if(ids.length){
+    const people=await list(db.prepare(`SELECT p.id,p.name FROM members p JOIN topics t ON t.id=?
+      WHERE p.id IN (SELECT value FROM json_each(?)) AND p.role<>'assistant' AND p.id<>? AND ${brewMember} AND ${roomAccess}`).bind(storageId,JSON.stringify(ids),v.id));
+    const bots=ids.some(id=>id.startsWith('assistant/'))?await list(roomBots(db,v.active_format,topic.id)):[];
+    const names=new Map([...people,...bots].map(p=>[p.id,p.name]));
+    check(spans.every(s=>names.get(s.id)===s.label),'Состав команды или имя изменились. Выберите сотрудника ещё раз.');
+  }
+  const marker='message-edit/'+seq+'/'+now;
+  const [updated]=await db.batch([
+    db.prepare('UPDATE messages SET body=?,mentions=? WHERE seq=? AND topic_id=? AND author=? AND created_at>=?')
+      .bind(body,encoded,seq,storageId,v.id,now-120000),
+    db.prepare('INSERT INTO settings(id) SELECT ? WHERE changes()=1').bind(marker),
+    db.prepare("UPDATE message_mentions SET kind='mention',read_at=NULL WHERE message_seq=? AND kind='message' AND EXISTS(SELECT 1 FROM json_each(?) s WHERE json_extract(s.value,'$.id')=member_id)").bind(seq,encoded),
+    db.prepare("DELETE FROM settings WHERE id LIKE 'message-edit/'||?||'/%' AND id<>? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(seq,marker,marker)
+  ]);
+  check(updated.meta.changes===1,'Время редактирования истекло. Обновите чат.',410);
+  return {seq,edited_at:now};
+}
+
 const notificationJoins=` FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
   WHERE p.id=? AND t.workspace=? AND ${roomAccess}`;
 const notificationFields=`SELECT m.seq,substr(COALESCE(NULLIF(m.body,''),(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq),m.body),1,240) AS body,m.created_at,t.id AS topic_id,${roomName} AS topic,

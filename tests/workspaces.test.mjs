@@ -807,8 +807,8 @@ test('each department group spans both regions, limits notifications, pins and m
   await ok('owner','role',{id:'chef',role:'barChef'});
   const kitchen='dept:brew:kitchen',bar='dept:brew:bar';
   const rooms=async who=>(await ok(who,'state')).topics.filter(s=>s.department_access).map(s=>s.id).sort();
-  for(const who of ['chef','owner'])assert.deepEqual(await rooms(who),[bar,kitchen]);
-  for(const who of ['cook','utility'])assert.deepEqual(await rooms(who),[kitchen]);
+  for(const who of ['chef','owner'])assert.deepEqual(await rooms(who),[bar,kitchen,'okta-cooks']);
+  for(const who of ['cook','utility'])assert.deepEqual(await rooms(who),[kitchen,'okta-cooks']);
   assert.deepEqual(await rooms('bar'),[bar]);assert.deepEqual(await rooms('outside'),[]);
   assert((await ok('bar','state')).topics.some(s=>s.id==='kitchen'));
   await ok('owner','topic/pin',{topic_id:kitchen,enabled:true});
@@ -865,4 +865,52 @@ test('a leader confirms the current history before permanently removing a group 
   await sweepVoiceObjects(env);assert.deepEqual(removed,[key]);
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup').first('n'),0);
   assert.equal((await request('manager','topic/removal?id=announcements')).status,404);
+});
+
+
+test('existing installations receive the cooks room with department access and the staff total refreshes',async t=>{
+  const {DB,ok,choose}=fixture(t);
+  await choose('owner');await choose('cook','brew','cook');await choose('barista','brew','barista');
+  await DB.prepare("INSERT OR IGNORE INTO settings(id) VALUES('workspaces-v1'),('brew-news-v1')").run();
+  const owner=await ok('owner','state');
+  assert.equal(owner.members.length,3);
+  const room=owner.topics.find(topic=>topic.id==='okta-cooks');
+  assert.equal(room.title,'Окта повара');assert.equal(room.department_access,'kitchen');
+  assert((await ok('cook','state')).topics.some(topic=>topic.id==='okta-cooks'));
+  assert(!(await ok('barista','state')).topics.some(topic=>topic.id==='okta-cooks'));
+  await choose('new-cook','brew','cook');
+  assert.equal((await ok('owner','state')).members.length,4);
+});
+
+
+test('an owner can grant and revoke partner ownership without demoting the primary or last owner',async t=>{
+  const {DB,request,ok,choose}=fixture(t);
+  for(const user of ['owner','partner','staff'])await choose(user);
+  await ok('owner','state');
+  const endpoint='account/staff-profile',read=(who,id)=>ok(who,endpoint+'?id='+id);
+  const payload=(person,extra={})=>({id:person.id,revision:person.revision,name:person.name,full_name:person.full_name,
+    birth_date:person.birth_date,gender:person.gender,workplace:person.workplace,role:person.role,
+    dual_access:Boolean(person.dual_access),owner_note:person.owner_note||'',...extra});
+  const applicant=(await read('owner','partner')).person;
+  assert.equal(applicant.can_manage_owner,true);
+  assert.equal((await request('staff',endpoint,payload(applicant,{owner_access:true}))).status,403);
+  const grant=payload(applicant,{owner_access:true});
+  await ok('owner',endpoint,grant);
+  const promoted=await read('owner','partner');
+  assert.equal(promoted.person.is_owner,true);assert.equal(promoted.person.dual_access,1);
+  assert.equal(promoted.roles.length,0);
+  assert.equal((await ok('partner','state')).viewer.is_owner,true);
+  assert.equal((await ok('partner','account/owner-directory')).members.find(p=>p.id==='partner').role_label,ownerTitle);
+  assert.equal((await request('owner',endpoint,grant)).status,409);
+  const primary=(await read('owner','owner')).person;
+  assert.equal(primary.can_manage_owner,false);
+  assert.equal((await request('owner',endpoint,payload(primary,{owner_access:false}))).status,400);
+  await ok('owner',endpoint,payload((await read('owner','partner')).person,{owner_access:false,dual_access:false}));
+  assert.equal((await ok('partner','state')).viewer.is_owner,false);
+  await ok('owner',endpoint,payload((await read('owner','partner')).person,{owner_access:true}));
+  await DB.prepare("DELETE FROM settings WHERE id='owner/owner'").run();
+  const last=(await read('partner','partner')).person;
+  assert.equal((await request('partner',endpoint,payload(last,{owner_access:false}))).status,409);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM settings WHERE id='owner/partner'").first('n'),1);
+  assert.equal((await ok('partner','state')).viewer.is_owner,true);
 });

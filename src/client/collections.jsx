@@ -4,7 +4,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,Download,FileText,Film,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas} from '../roles.js';
-import { allowedFile,branchLabel,bytesLabel,invoicePayments,collectionFileLimit,fileType,maxFiles,sections,workAreas } from '../collections.js';
+import { allowedFile,branchLabel,bytesLabel,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { goto } from './navigation.js';
 
@@ -101,7 +101,8 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     finally{lock.current=false;setBusy(false);}
   }
   const photoAccept='.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif';
-  const accept=photoAccept+(invoice?',.pdf':',.mp4,.mov,.m4v,.webm'+(training?',.pdf':''));
+  const officeAccept='.docx,.xlsx';
+  const accept=photoAccept+(invoice?',.pdf,'+officeAccept:',.mp4,.mov,.m4v,.webm'+(training?',.pdf,'+officeAccept:''));
   return <Dialog title={labels[kind].add} onClose={()=>{if(!lock.current)close();}} wide>
     <form className="form upload-form" onSubmit={submit}><fieldset disabled={busy}>
       {training?<Field label="Направление"><Select value={department} onChange={e=>setDepartment(e.target.value)}>{choices.map(([k,n])=><option key={k} value={k}>{n}</option>)}</Select></Field>:
@@ -114,7 +115,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
       {training?<MaterialTextEditor label="Текст урока" withTable value={body} maxLength={16000} onChange={setBody}/>:<Field label="Комментарий (необязательно)"><textarea rows={2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>}
       {(invoice||isLeader(viewer))&&<><div className="file-picks"><label className="button secondary file-pick"><Paperclip size={17}/>Выбрать файлы<input type="file" multiple accept={accept} aria-label="Выбрать файлы" onChange={addFiles}/></label>
         {invoice&&<label className="button secondary file-pick"><Camera size={17}/>Снять фото<input type="file" accept="image/*" capture="environment" onChange={addFiles} aria-label="Снять фото накладной"/></label>}</div>
-      <p className="upload-help">{invoice?'Фото или PDF, до 8 файлов по 20 МБ.':`До 8 файлов. ${training?'Фото и PDF':'Фото'} по 20 МБ, видео до ${bytesLabel(collectionFileLimit(kind,'video/mp4'))}.`}</p></>}
+      <p className="upload-help">{invoice?'Фото, PDF, Word DOCX или Excel XLSX — до 8 файлов по 20 МБ.':`До 8 файлов. ${training?'Фото, PDF, DOCX и XLSX':'Фото'} по 20 МБ, видео до ${bytesLabel(collectionFileLimit(kind,'video/mp4'))}.`}</p></>}
       {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>setFiles(old=>old.filter(f=>f.key!==item.key))}/></li>)}</ul>}
     </fieldset>
     {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
@@ -126,15 +127,17 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
 export function Attachment({file,invoice=false,viewer=null,kind}) {
   const original=invoice||kind==='writeoff'?canDownloadWorkFiles(viewer):canDo(viewer,'files.download');
   const [failed,setFailed]=useState(false),src=(original?'/api/attachment?id=':'/api/media-preview?id=')+encodeURIComponent(file.id);
-  const image=file.mime.startsWith('image/'),video=file.mime.startsWith('video/');
+  const image=file.mime.startsWith('image/'),video=file.mime.startsWith('video/'),office=officeTypes.includes(file.mime);
   const Icon=image?ImageIcon:video?Film:FileText;
   return <figure className={'attachment'+(invoice?' invoice-photo':'')}>
-    {!original&&file.mime==='application/pdf'?<DocumentReader id={file.id} name={file.name} source={invoice?'invoices':kind}/>:!original&&failed?<p>Просмотр этого формата на устройстве недоступен.</p>:
+    {office?original?<a className="attachment-open" href={src+'&download=1'} download={file.name}><Icon size={24}/>Скачать {file.mime.endsWith('.document')?'Word DOCX':'Excel XLSX'}</a>:
+      <p className="attachment-open"><Icon size={24}/>Документ доступен для скачивания руководителю.</p>:
+      !original&&file.mime==='application/pdf'?<DocumentReader id={file.id} name={file.name} source={invoice?'invoices':kind}/>:!original&&failed?<p>Просмотр этого формата на устройстве недоступен.</p>:
       !original&&image?<InlinePhoto src={src} name={file.name} onError={()=>setFailed(true)}/>:image&&!failed?<a href={src} target="_blank" rel="noreferrer" aria-label={'Открыть '+file.name}><img loading="lazy" alt={file.name} src={src} onError={()=>setFailed(true)}/></a>:
       video&&!failed?<video controls onContextMenu={original?undefined:e=>e.preventDefault()} controlsList={original?undefined:"nodownload"} playsInline preload="metadata" aria-label={file.name} src={src} onError={()=>setFailed(true)}/>:
       <a className="attachment-open" href={src} target="_blank" rel="noreferrer"><Icon size={24}/>{failed?'Открыть оригинал':'Открыть PDF'}</a>}
     <figcaption><span>{file.name}<small>{bytesLabel(file.size)}</small></span>
-      {original&&<a href={src+'&download=1'} download={file.name} aria-label={'Скачать '+file.name}><Download size={17}/>{invoice&&'Скачать'}</a>}</figcaption>
+      {original&&!office&&<a href={src+'&download=1'} download={file.name} aria-label={'Скачать '+file.name}><Download size={17}/>{invoice&&'Скачать'}</a>}</figcaption>
   </figure>;
 }
 function Entry({entry,viewer,remove}) {

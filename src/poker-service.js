@@ -3,8 +3,15 @@ import { createHand, act, archiveHand, leaveHand, legalActions, timeout, TURN_MS
 
 import {startPractice,advancePractice,practiceDue,playPractice} from './poker-practice.js';
 import {lastPokerReset,pokerDealerWindow,resetPokerPeriod} from './poker-period.js';
+import {deliverPokerInvite} from './server/push.js';
 
 const dailyChips=1500, idleLimit=90000, heartbeat=35000, intermission=4500;
+const blindInterval=5*60000, bigBlindLevels=[80,160,320,640,1000];
+export function pokerBlinds(state,now){
+  const elapsed=Number.isSafeInteger(state.blindEpoch)?Math.max(0,now-state.blindEpoch):0;
+  const level=Math.min(bigBlindLevels.length-1,Math.floor(elapsed/blindInterval));
+  const big=bigBlindLevels[level];return [big/2,big];
+}
 const sqlWallet='SELECT balance,daily_day,table_id FROM poker_wallets WHERE member_id=?';
 const response=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 class GameError extends Error {
@@ -13,7 +20,7 @@ class GameError extends Error {
 const requireGame=(condition,message,status)=>{if(!condition)throw new GameError(message,status);};
 
 async function ensureTables(db){
-  const initial=JSON.stringify({seats:[],hand:null,handId:null,revision:0,button:-1,nextAt:null});
+  const initial=JSON.stringify({seats:[],hand:null,handId:null,revision:0,button:-1,nextAt:null,blindEpoch:null});
   await db.prepare('INSERT OR IGNORE INTO poker_tables(id,state) VALUES(1,?),(2,?),(3,?)').bind(initial,initial,initial).run();
 }
 async function walletForDay(db,id,now,wallet){
@@ -38,6 +45,14 @@ async function walletForDay(db,id,now,wallet){
   return wallet;
 }
 const baseView=(wallet,now)=>({wallet:wallet.balance,lastDailyDay:wallet.daily_day,myTable:wallet.table_id,serverNow:now,...pokerDealerWindow(now)});
+async function pokerRating(db,viewer,now){
+  const period=lastPokerReset(cafeDay(now));
+  const {results}=await db.prepare(`SELECT m.id,m.name,SUM(a.wins) AS wins,SUM(a.net_chips) AS net_chips
+    FROM poker_achievement_days a JOIN members m ON m.id=a.member_id
+    WHERE a.day>=? AND m.role NOT IN ('assistant','removed')
+    GROUP BY m.id,m.name ORDER BY wins DESC,net_chips DESC,m.name COLLATE NOCASE,m.id LIMIT 20`).bind(period).all();
+  return {period,entries:results.map((row,index)=>({rank:index+1,id:row.id,name:row.name,wins:row.wins,netChips:row.net_chips,own:row.id===viewer.id}))};
+}
 function publicActions(hand){
   return (hand?.actions??[]).map(({seq,street,seat,action,amount,total,allIn,wager,reason,at})=>{
     // Old logs cannot reliably distinguish a full blind paid with the last
@@ -56,7 +71,7 @@ function archivedPayouts(hand,memberId){
     return {seat,amount,rank,name:player?.name??'',...(player?.id===memberId&&{own:true})};
   });
 }
-function view(id,state,memberId,practiceElsewhere){
+function view(id,state,memberId,practiceElsewhere,now){
   const training=state.practice?.ownerId===memberId?state.practice:null;
   const hand=training?.hand??state.hand,seats=training?hand.players:state.seats;
   const practiceAvailable=!practiceElsewhere&&!state.hand&&(!state.practice||!!training)&&
@@ -75,7 +90,8 @@ function view(id,state,memberId,practiceElsewhere){
   const previous=training?training.previousHand:finishedPractice??state.previousHand;
   return {id,practice:!!training,practiceAvailable,revision:state.revision,phase:hand?.street??'waiting',handId:training?.handId??state.handId,board:hand?.board??[],pot:hand?.pot??0,
     dealerSeat:hand?.dealerSeat??null,smallSeat:hand?.blinds?.smallSeat??null,bigSeat:hand?.blinds?.bigSeat??null,
-    actorSeat:hand?.actorSeat??null,bet:hand?.bet??0,turnMs:TURN_MS,deadline:complete?(training?.nextAt??state.nextAt):(hand?.deadline??null),blinds:[10,20],
+    actorSeat:hand?.actorSeat??null,bet:hand?.bet??0,turnMs:TURN_MS,deadline:complete?(training?.nextAt??state.nextAt):(hand?.deadline??null),
+    blinds:training?[SMALL_BLIND,BIG_BLIND]:hand?[hand.blinds.small,hand.blinds.big]:pokerBlinds(state,now),
     actions:publicActions(hand),
     previousHand:previous?{handId:previous.handId,outcome:previous.outcome,winningHands:previous.outcome==='uncontested'?[]:previous.winningHands??[],actions:publicActions(previous),payouts:archivedPayouts(previous,memberId)}:null,
     ...(finishedPractice&&{practiceFinished:true}),
@@ -127,7 +143,9 @@ function collect(state,effects,now){
       const big=ordered.find(s=>s.seat>state.lastBigSeat)??ordered[0];
       state.button=ordered.find(s=>s!==big).seat;
     }else state.button=(ordered.find(s=>s.seat>state.button)??ordered[0]).seat;
-    state.hand=createHand(ordered.map(({id,seat,stack})=>({id,seat,stack})),state.button,now);
+    state.blindEpoch??=now;
+    const [,bigBlind]=pokerBlinds(state,now);
+    state.hand=createHand(ordered.map(({id,seat,stack})=>({id,seat,stack})),state.button,now,bigBlind);
     for(const p of state.hand.players)p.name=ordered.find(s=>s.id===p.id).name;
     state.handId=crypto.randomUUID();
     // Two very short stacks can go all-in posting the blinds.
@@ -342,7 +360,7 @@ async function update(db,id,viewer,cmd,now){
       if(cmd&&expired&&!receipt)continue;
     }
     if(error)throw error;
-    return viewer?{...baseView(wallet,now),table:view(id,state,viewer.id,row.practice_elsewhere)}:null;
+    return viewer?{...baseView(wallet,now),table:view(id,state,viewer.id,row.practice_elsewhere,now)}:null;
   }
   throw new GameError('Состояние стола изменилось. Повторите запрос.',409);
 }
@@ -363,7 +381,7 @@ async function commandBody(req){
   const bytes=new Uint8Array(length);let offset=0;
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
   let b;try{b=JSON.parse(new TextDecoder().decode(bytes));}catch{throw new GameError('Некорректный JSON.');}
-  requireGame(b&&['join','leave','act','practice','stopPractice'].includes(b.command),'Неизвестное действие.');
+  requireGame(b&&['join','leave','act','practice','stopPractice','invite'].includes(b.command),'Неизвестное действие.');
   requireGame(typeof b.requestId==='string'&&/^[A-Za-z0-9_-]{8,80}$/.test(b.requestId),'Некорректный идентификатор запроса.');
   if(b.command==='act'){
     requireGame(typeof b.handId==='string'&&b.handId.length<=80&&Number.isSafeInteger(b.revision)&&b.revision>=0,'Не указана текущая раздача.');
@@ -373,7 +391,32 @@ async function commandBody(req){
   requireGame(Number.isInteger(b.table)&&b.table>=1&&b.table<=3,'Такого стола нет.',404);
   return b;
 }
-export async function pokerService(req,env,viewer,now=Date.now()){
+async function invite(env,db,id,viewer,cmd,now,origin,send){
+  const previous=await db.prepare('SELECT table_id FROM poker_commands WHERE member_id=? AND request_id=?').bind(viewer.id,cmd.requestId).first();
+  if(previous)requireGame(previous.table_id===id,'Такой запрос уже был обработан за другим столом.',409);
+  const result=await update(db,id,viewer,null,now);
+  if(previous)return {...result,invited:true};
+  requireGame(result.myTable===id,'Сначала сядьте за этот стол.',403);
+  const marker='poker-invite/'+viewer.id+'/'+Math.floor(now/60000);
+  const claim=await db.prepare('INSERT OR IGNORE INTO poker_commands(member_id,request_id,table_id,created_at) VALUES(?,?,?,?)')
+    .bind(viewer.id,cmd.requestId,id,now).run();
+  if(!claim.meta.changes)return {...result,invited:true};
+  let rate=null;
+  try{
+    [,rate]=await db.batch([
+      db.prepare('DELETE FROM settings WHERE id LIKE ? AND id<>?').bind('poker-invite/'+viewer.id+'/%',marker),
+      db.prepare('INSERT OR IGNORE INTO settings(id) VALUES(?)').bind(marker)
+    ]);
+    requireGame(rate.meta.changes===1,'Приглашение уже отправлено. Повторите через минуту.',429);
+    requireGame(await deliverPokerInvite(env,origin,viewer,id,send),'Системные уведомления недоступны.',503);
+    return {...result,invited:true};
+  }catch(error){
+    const cleanup=[db.prepare('DELETE FROM poker_commands WHERE member_id=? AND request_id=?').bind(viewer.id,cmd.requestId)];
+    if(rate?.meta.changes===1)cleanup.push(db.prepare('DELETE FROM settings WHERE id=?').bind(marker));
+    await db.batch(cleanup);throw error;
+  }
+}
+export async function pokerService(req,env,viewer,now=Date.now(),send=fetch){
   try{
     requireGame(viewer?.id&&viewer.staff_access&&['brew','fest'].includes(viewer.active_format)&&!['assistant','removed'].includes(viewer.role),'Игра доступна одобренным сотрудникам.',403);
     requireGame(['GET','POST'].includes(req.method),'Метод не поддерживается.',405);
@@ -387,6 +430,7 @@ export async function pokerService(req,env,viewer,now=Date.now()){
     const cmd=req.method==='POST'?await commandBody(req):null;
     const id=cmd?.table??(param?Number(param):null), db=env.DB;
     await resetPokerPeriod(db,now);
+    if(cmd?.command==='invite')return response(await invite(env,db,id,viewer,cmd,now,new URL(req.url).origin,send));
     if(id)return response(await update(db,id,viewer,cmd,now));
     const listing=db.prepare(`SELECT id,seated,phase,pot,due_at,
       json_extract(state,'$.practice.ownerId') AS instructor_for FROM poker_tables ORDER BY id`);
@@ -399,7 +443,8 @@ export async function pokerService(req,env,viewer,now=Date.now()){
       [{results:tables},wallet]=await Promise.all([listing.all(),db.prepare(sqlWallet).bind(viewer.id).first()]);
     }
     const myPracticeTable=tables.find(t=>t.instructor_for===viewer.id)?.id??null;
-    return response({...baseView(wallet,now),myPracticeTable,tables:tables.map(({id,seated,phase,pot,instructor_for})=>({
+    const rating=await pokerRating(db,viewer,now);
+    return response({...baseView(wallet,now),myPracticeTable,ratingPeriod:rating.period,rating:rating.entries,tables:tables.map(({id,seated,phase,pot,instructor_for})=>({
       id,seated,phase,pot,practiceAvailable:phase==='waiting'&&(!instructor_for||instructor_for===viewer.id)&&
         (!myPracticeTable||myPracticeTable===id)&&(seated===0||seated===1&&wallet.table_id===id)
     }))});

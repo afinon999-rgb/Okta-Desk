@@ -155,10 +155,10 @@
 .expense-invite h2 { font-size: 1.08rem; }
 .expense-entries { padding: 0 clamp(14px,3vw,24px); }
 .expense-chat .expense-entries {
-  max-height: min(62svh,480px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  /* The ledger belongs to the page scroll. A nested, contained scroll trapped
+     touch gestures on phones and prevented reaching the composer and footer. */
+  overflow: visible;
+  overscroll-behavior: auto;
 }
 .expense-entries li {
   display: flex;
@@ -184,6 +184,9 @@
   max-width: 43%;
   overflow-wrap: anywhere;
 }
+.expense-entry-actions { display: flex; flex: none; gap: 2px; }
+.expense-entry-actions .icon-button { width: 38px; height: 38px; color: var(--muted); }
+.expense-entry-actions .icon-button:last-child:hover { color: var(--danger-ink); }
 .expense-more { min-height: 44px; }
 .expense-composer {
   display: grid;

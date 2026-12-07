@@ -36,7 +36,10 @@ export function useActivity(viewer,ring){
     const visible=()=>{if(!document.hidden)started.current=Date.now();};
     document.addEventListener('visibilitychange',visible);
     const stop=pollWhileVisible(6000,wake,hide);window.addEventListener('online',wake);window.addEventListener('focus',wake);
-    const onPush=e=>{if(['okta-chat','okta-mention','okta-personal-note','okta-support'].includes(e.data?.kind)&&!document.hidden)refresh();};
+    const onPush=e=>{
+      if(e.data?.kind==='okta-poker-invite'){if(!document.hidden)ring(Date.now(),'poker');return;}
+      if(['okta-chat','okta-mention','okta-personal-note','okta-support'].includes(e.data?.kind)&&!document.hidden)refresh();
+    };
     navigator.serviceWorker?.addEventListener('message',onPush);
     return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();window.removeEventListener('online',wake);window.removeEventListener('focus',wake);};
   },[account,refresh]);

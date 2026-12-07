@@ -23,6 +23,9 @@ export function parseRoute(hash = window.location.hash) {
   const route = {name: sections.has(name) ? name : 'overview', id, day: validDay(day) ? day : ''};
   if(name==='materials'&&!id&&['guide','checklist'].includes(params.get('kind')))route.libraryKind=params.get('kind');
   if(name==='tasks')route.branch=params.get('branch')||'';
+  if(name==='poker'){
+    const table=Number(params.get('table'));if(Number.isInteger(table)&&table>=1&&table<=3)route.table=table;
+  }
   if (name === 'topics') {
     route.view=(id.startsWith('dm:')||id.startsWith('dmgroup:'))?'direct':id.startsWith('lead:')||!id&&params.get('view')==='lead'?'lead':params.get('view')==='direct'?'direct':'topic';
     route.region=params.get('region')==='domodedovo'?'domodedovo':'kmv';

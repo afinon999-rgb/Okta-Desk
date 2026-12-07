@@ -234,7 +234,8 @@ def verify(input_paths):
             permissions = check_manifest(badging, tree)
             if path.name == current:
                 require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected current client permissions")
-                command([sys.executable, str(ROOT / "scripts/verify-android-source.py"), str(snapshot)])
+                # R8 can exceed the default command timeout on constrained release runners.
+                command([sys.executable, str(ROOT / "scripts/verify-android-source.py"), str(snapshot)], timeout=600)
             elif path.name == "Okta-Desk-1.7.1.apk":
                 require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected archived 1.7.1 permissions")
             elif path.name == "Okta-Desk-1.6.0.apk":
