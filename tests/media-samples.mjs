@@ -1,4 +1,17 @@
 import {readFileSync} from 'node:fs';
+import {zipSync,strToU8} from 'fflate';
+export const wordType='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const excelType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export function officeFile(kind='word'){
+  const word=kind==='word',main=word?'word/document.xml':'xl/workbook.xml',mime=word?wordType:excelType;
+  const parts={
+    '[Content_Types].xml':`<Types><Override PartName="/${main}" ContentType="${mime}.main+xml"/>${word?'':'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}</Types>`,
+    '_rels/.rels':`<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="${main}"/></Relationships>`,
+    [main]:word?'<w:document xmlns:w="urn:w"><w:body><w:p><w:r><w:t>Документ</w:t></w:r></w:p></w:body></w:document>':'<workbook><sheets><sheet name="Лист" sheetId="1"/></sheets></workbook>',
+    ...(!word&&{'xl/worksheets/sheet1.xml':'<worksheet><sheetData><row><c><v>12</v></c></row></sheetData></worksheet>'})
+  };
+  return zipSync(Object.fromEntries(Object.entries(parts).map(([name,value])=>[name,strToU8(value)])));
+}
 export const mp4=readFileSync(new URL('./fixtures/blue-frame.mp4',import.meta.url));
 export function pdfFile(label='Coffee recipe'){
   const content='BT /F1 18 Tf 40 40 Td ('+label+') Tj ET';

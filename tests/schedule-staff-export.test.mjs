@@ -124,9 +124,9 @@ test('expired or replaced refresh leases cannot update or acknowledge an existin
   const prior=await refresh(),before=await read(db);
   const token=crypto.randomUUID();
   const guarded=database=>refreshStaffScheduleExport(database,now,{lastKnown:true,refreshLease:token});
-  await db.prepare("INSERT INTO schedule_refresh_job VALUES(1,?,'running',?,0)").bind(token,Date.now()-1000).run();
+  await db.prepare("INSERT INTO schedule_refresh_job VALUES(1,?,'running',?,0)").bind(token,now-1000).run();
   await assert.rejects(guarded(db),{status:409});
-  await db.prepare('UPDATE schedule_refresh_job SET lease_until=?').bind(Date.now()+60000).run();
+  await db.prepare('UPDATE schedule_refresh_job SET lease_until=?').bind(now+60000).run();
   assert.equal((await guarded(db)).changed,false);
   await member('extra','Новый Бариста');await assign('extra','bar','second');
   let batches=0;

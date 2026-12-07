@@ -126,3 +126,26 @@ test('a device close request in a fresh standalone window consumes only the firs
   win.dispatchEvent(new Event('click'));
   assert.equal(watcher.destroyed,true);assert.equal(win.location.hash,'#topics/lead%3Abrew%3Atest?view=lead&message=14');
 });
+
+
+test('service worker closes notifications only after their chat or section is viewed',async()=>{
+  const handlers={},closed=[];
+  const notices=[
+    {data:{kind:'okta-chat',room:'handover',seq:10,path:'/#topics/handover?region=kmv'},close(){closed.push('old');}},
+    {data:{kind:'okta-chat',room:'handover',seq:12,path:'/#topics/handover?region=kmv'},close(){closed.push('new');}},
+    {data:{kind:'okta-chat',room:'other',seq:8,path:'/#topics/other?region=kmv'},close(){closed.push('other');}},
+    {data:{path:'/#support'},close(){closed.push('support');}},
+    {data:{path:'/#tasks/task-1?day=2026-12-07'},close(){closed.push('task');}},
+    {data:{path:'/#poker?table=2'},close(){closed.push('poker');}}
+  ];
+  const self={location:{origin:'https://desk.test'},addEventListener:(kind,fn)=>handlers[kind]=fn,
+    registration:{getNotifications:async()=>notices},clients:{matchAll:async()=>[]}};
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,MessageChannel,setTimeout,clearTimeout});
+  async function message(data){let pending;handlers.message({data,waitUntil(p){pending=p;}});await pending;}
+  await message({kind:'okta-chat-read',room:'handover',seq:10});
+  assert.deepEqual(closed,['old']);
+  await message({kind:'okta-route-viewed',path:'/#support'});assert.deepEqual(closed,['old','support']);
+  await message({kind:'okta-route-viewed',path:'/#tasks/task-2?day=2026-12-07'});assert.deepEqual(closed,['old','support']);
+  await message({kind:'okta-route-viewed',path:'/#tasks/task-1?day=2026-12-08'});assert.deepEqual(closed,['old','support','task']);
+  await message({kind:'okta-route-viewed',path:'/#poker?table=1'});assert.deepEqual(closed,['old','support','task','poker']);
+});

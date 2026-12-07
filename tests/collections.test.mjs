@@ -1,4 +1,4 @@
-import {mp4,pdfFile} from './media-samples.mjs';
+import {mp4,pdfFile,officeFile,wordType,excelType} from './media-samples.mjs';
 import test from 'node:test';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 import assert from 'node:assert/strict';
@@ -169,6 +169,33 @@ test('training accepts role-scoped text and video, rejects mismatched bytes, and
   assert.deepEqual((await api('barista','entries?kind=training&area=kitchen')).entries.map(x=>x.id),[text.id]);
   assert.equal((await post('staff','entry/begin',begin('invoices',{},[video]))).status,415);
 });
+test('DOCX and XLSX upload directly, publish atomically and download as inert attachments with existing ACLs',async t=>{
+  const {api,post,request,upload,begin,file}=await fixture(t);
+  const doc=officeFile('word'),sheet=officeFile('excel');
+  const word=file('Инструкция.docx',wordType,doc),excel=file('Остатки.xlsx',excelType,sheet);
+  const lesson=begin('training',{},[word,excel]);
+  await api('owner','entry/begin',lesson);
+  assert.equal((await upload('owner',word,doc)).status,200);assert.equal((await upload('owner',excel,sheet)).status,200);
+  await api('owner','entry/publish',{id:lesson.id});
+  const listed=await api('staff','entries?kind=training&area=bar');
+  assert.deepEqual(listed.entries[0].files.map(f=>f.mime),[wordType,excelType]);
+  for(const [item,bytes] of [[word,doc],[excel,sheet]]){
+    assert.equal((await request('staff','/api/attachment?id='+item.id)).status,403);
+    const response=await request('owner','/api/attachment?id='+item.id);
+    assert.equal(response.status,200);assert.match(response.headers.get('Content-Disposition'),/^attachment/);
+    assert.match(response.headers.get('Content-Disposition'),/filename\*=UTF-8''/);assert.deepEqual(Buffer.from(await response.arrayBuffer()),Buffer.from(bytes));
+    const range=await request('owner','/api/attachment?id='+item.id,{headers:{Range:'bytes=0-1'}});
+    assert.equal(range.status,206);assert.equal(await range.text(),'PK');
+  }
+  const invoice=begin('invoices',{},[file('Счёт.xlsx',excelType,sheet)]);
+  await api('staff','entry/begin',invoice);assert.equal((await upload('staff',invoice.files[0],sheet)).status,200);
+  await api('staff','entry/publish',{id:invoice.id});
+  assert.equal((await request('other','/api/attachment?id='+invoice.files[0].id+'&download=1')).status,200);
+  const damagedBytes=Buffer.alloc(doc.length),damaged=begin('training',{},[file('broken.docx',wordType,damagedBytes)]);
+  await api('owner','entry/begin',damaged);assert.equal((await upload('owner',damaged.files[0],damagedBytes)).status,415);
+  assert.equal((await post('owner','entry/publish',{id:damaged.id})).status,409);
+  assert(!(await api('staff','entries?kind=training&area=bar')).entries.some(entry=>entry.id===damaged.id));
+});
 test('a 170 MiB training video can be uploaded, published and played; other collection limits stay scoped',async t=>{
   const {request,api,post,begin,file}=await fixture(t);
   const video={...file('lesson.mp4','video/mp4'),size:trainingVideoLimit};
@@ -261,8 +288,8 @@ test('only the owner manages and claims grants including legacy requests; scoped
   const chosen=original.toReversed();
   await api('owner','topic/order?region=kmv',{kind:'topic',version:0,ids:chosen});
   const botOrder=async region=>(await (await call('chat_topics',{region})).json()).topics.map(t=>t.id);
-  assert.deepEqual(await botOrder('kmv'),chosen.filter(id=>!id.startsWith('dept:')));
-  assert.deepEqual(await botOrder('domodedovo'),original.filter(id=>!id.startsWith('dept:')));
+  assert.deepEqual(await botOrder('kmv'),chosen.filter(id=>!id.startsWith('dept:')&&id!=='okta-cooks'));
+  assert.deepEqual(await botOrder('domodedovo'),original.filter(id=>!id.startsWith('dept:')&&id!=='okta-cooks'));
   assert.equal((await call('post_message',{...text,topic:'dept:brew:bar',request_id:id()})).status,404);
   const leaders=(await api('owner','state')).rooms.filter(r=>r.kind==='lead');
   for(const room of [dm,...leaders]){

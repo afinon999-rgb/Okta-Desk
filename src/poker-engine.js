@@ -245,7 +245,7 @@ function advance(hand, afterSeat, now, preserveTurn = false) {
   }
   dealStreet(hand);
   hand.bet = 0;
-  hand.minRaise = BIG_BLIND;
+  hand.minRaise = hand.blinds.big;
   for (const p of hand.players) {
     p.streetBet = 0;
     p.actedAt = null;
@@ -254,7 +254,8 @@ function advance(hand, afterSeat, now, preserveTurn = false) {
   hand.deadline = now + TURN_MS;
 }
 
-export function createHand(players, dealerSeat, now = Date.now()) {
+export function createHand(players, dealerSeat, now = Date.now(), bigBlind = BIG_BLIND) {
+  if (!Number.isSafeInteger(bigBlind) || bigBlind < 2 || bigBlind % 2) throw Error('Неверный размер блайндов.');
   if (!Array.isArray(players) || players.length < 2 || players.length > 10 ||
       !players.some(p => p.seat === dealerSeat) || new Set(players.map(p => p.seat)).size !== players.length ||
       new Set(players.map(p => p.id)).size !== players.length ||
@@ -267,12 +268,13 @@ export function createHand(players, dealerSeat, now = Date.now()) {
   for (let pass = 0; pass < 2; pass++) for (const p of order) p.hole.push(deck.pop());
   const small = seats.length === 2 ? seats.find(p => p.seat === dealerSeat) : order[0];
   const big = clockwise(seats, small.seat)[0];
+  const smallBlind = bigBlind / 2;
   const hand = {street:'preflop', players:seats, deck, board:[], dealerSeat,
-    blinds:{smallSeat:small.seat, bigSeat:big.seat, small:SMALL_BLIND, big:BIG_BLIND}, actorSeat:null, deadline:null,
-    bet:BIG_BLIND, minRaise:BIG_BLIND, pot:0, showdown:false, payouts:[], turnMs:TURN_MS, actions:[]};
-  pay(hand, small, Math.min(small.stack, SMALL_BLIND));
+    blinds:{smallSeat:small.seat, bigSeat:big.seat, small:smallBlind, big:bigBlind}, actorSeat:null, deadline:null,
+    bet:bigBlind, minRaise:bigBlind, pot:0, showdown:false, payouts:[], turnMs:TURN_MS, actions:[]};
+  pay(hand, small, Math.min(small.stack, smallBlind));
   recordAction(hand, small, 'smallBlind', small.streetBet, 'blind', now);
-  pay(hand, big, Math.min(big.stack, BIG_BLIND));
+  pay(hand, big, Math.min(big.stack, bigBlind));
   recordAction(hand, big, 'bigBlind', big.streetBet, 'blind', now);
   advance(hand, big.seat, now);
   return hand;

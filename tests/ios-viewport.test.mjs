@@ -16,6 +16,7 @@ test('Safari screenshots use the latest DOM state at capture even if another tab
   function sample(at, focus, height, formBottom = height) {
     const complete = at >= 85000;
     return { session, at, focus, top: 0, cssTop: 0, height, formTop: 0, formBottom,
+      emailComplete: at >= 50000, trustedEmailInputs: at >= 50000 ? 1 : 0,
       noteLength: complete ? 5 : 0, complete, trustedNoteInputs: complete ? 5 : 0 };
   }
   const rows = [

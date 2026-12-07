@@ -25,7 +25,7 @@ const localSnapshot=`SELECT json_group_array(json_array(day,branch,area,code,nam
 )`;
 const readMeta=db=>db.prepare('SELECT '+metaFields+' FROM schedule_staff_export_meta WHERE id=1');
 const heldLease=`SELECT 1 FROM schedule_refresh_job WHERE id=1 AND status='running' AND token=?
-  AND lease_until>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)`;
+  AND lease_until>?`;
 const compareRows=(a,b)=>{
   for(let i=0;i<a.length;i++){if(a[i]!==b[i])return a[i]<b[i]?-1:1;}
   return 0;
@@ -85,10 +85,10 @@ export async function refreshStaffScheduleExport(db,now=Date.now(),{lastKnown=fa
   const digest=await sha256(JSON.stringify([bounds.from,bounds.toExclusive,rows]));
   const size=stored.results[0];
   const leaseGuard=refreshLease===undefined?'':' AND EXISTS('+heldLease+')';
-  const leaseArgs=refreshLease===undefined?[]:[refreshLease];
+  const leaseArgs=refreshLease===undefined?[]:[refreshLease,now];
   const shapeMatches=size.n===rows.length&&(!size.n||size.first===1&&size.last===rows.length);
   if(prior?.digest===digest&&prior.row_count===rows.length&&shapeMatches){
-    if(leaseGuard)check(await db.prepare(heldLease).bind(refreshLease).first(),'Срок обновления графика истёк.',409);
+    if(leaseGuard)check(await db.prepare(heldLease).bind(refreshLease,now).first(),'Срок обновления графика истёк.',409);
     return {...prior,changed:false};
   }
   const revision=(prior?.revision||0)+1;
@@ -110,7 +110,7 @@ export async function refreshStaffScheduleExport(db,now=Date.now(),{lastKnown=fa
       FROM json_each(?) item WHERE changes()>0`).bind(start,JSON.stringify(rows.slice(start,start+rowsPerWrite))));
   }
   commit.push(db.prepare('DELETE FROM schedule_staff_export WHERE changes()>0 AND (row_no<1 OR row_no>?)').bind(rows.length));
-  const results=await db.batch([...commit,readMeta(db),...(leaseGuard?[db.prepare(heldLease).bind(refreshLease)]:[])]);
+  const results=await db.batch([...commit,readMeta(db),...(leaseGuard?[db.prepare(heldLease).bind(refreshLease,now)]:[])]);
   if(leaseGuard)check(results.at(-1).results.length===1,'Срок обновления графика истёк.',409);
   const claim=results[0],current=results[commit.length].results[0];
   check(current?.digest===digest&&current.revision>=revision,'График изменился во время синхронизации. Повторите обновление.',409);

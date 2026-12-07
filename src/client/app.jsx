@@ -272,6 +272,10 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      window.removeEventListener('pagehide',lock);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',wake);requests.invalidate();};
  },[refresh,requests,cover]);
  useEffect(()=>{document.title=(!viewer||viewer.needs_registration?'Регистрация':!viewer.staff_access?'Заявка на доступ':androidNoticeEntry(window.location)?'Уведомления на Android':viewer.active_format==='fest'?'Окта-Фест':pages[route.name]?.name||'Главная')+' · Okta-Desk';},[route.name,viewer?.active_format,viewer?.needs_registration,viewer?.staff_access]);
+ useEffect(()=>{
+   if(!viewer?.staff_access)return;
+   navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-route-viewed',path:window.location.pathname+window.location.hash})).catch(()=>{});
+ },[route.name,route.id,route.day,viewer?.staff_access]);
  useEffect(()=>{const key=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('[role=dialog]')){e.preventDefault();setDialog({type:'search'});}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
  function openTask(t,d=day){gotoTasks(t.branch||branch,t.id,d);}
  function chooseVenue(id){
@@ -309,6 +313,12 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    notify(({topic:'Тема создана',material:'Материал сохранён',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
  const unread=data&&[...data.topics,...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
+ useEffect(()=>{
+   try{
+     const update=unread>0?navigator.setAppBadge?.(unread):navigator.clearAppBadge?.();
+     update?.catch(()=>{});
+   }catch{/* Badging is optional and differs between browsers and Android launchers. */}
+ },[unread,viewer?.id]);
  const dayTasks=data?.tasks.filter(t=>onDay(t,day)&&!data.completions.some(c=>c.task_id===t.id))||[];
  const canTopic=canDo(viewer,'topics.create');
  const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canDo(viewer,'materials.manage',dialog?.item?.area));

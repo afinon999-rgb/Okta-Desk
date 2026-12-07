@@ -60,7 +60,7 @@ TASKS = Migration(TASK_SQL, EXPENSES.files[JOURNAL], EXPENSES.previous_server, {
 ), 'OKTA_DESK_TASK_SCHEMA_READY')
 CHAT_SQL = 'drizzle/0035_department_chats.sql'
 CHATS = Migration(CHAT_SQL, TASKS.files[JOURNAL], TASKS.previous_server, {
-    'dist/reg-ru/s3.mjs': 'edde58f1d657f63b9c8f32c5fab75a20a2b178180d19603ed74872ae19945b63',
+    'dist/reg-ru/s3.mjs': '2ffee413a514c74a0931554b33022cdb41982f800967dde302e1778828a5b60b',
     CHAT_SQL: 'fb8754bed7bf117a885a5a41131b53a8ea6628f4b6c37d4a1c5096fc4473ffec',
     'drizzle/meta/0035_snapshot.json': '1a82c7ad14236ce769a55315395760d6a78235f74f00b325513accf5aae2a3fd',
     JOURNAL: 'fcc33e111043a8b0273402ac4ff019b9a545680c60b245815d0f2e2fdd91ccfb',

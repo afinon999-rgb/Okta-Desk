@@ -1,19 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {createECDH} from 'node:crypto';
 import {database} from '../scripts/local-db.mjs';
-import {pokerService,pokerRemovalStatements} from '../src/poker-service.js';
+import {pokerService,pokerRemovalStatements,pokerBlinds} from '../src/poker-service.js';
 import {lastPokerReset,pokerDealerWindow,resetPokerPeriod} from '../src/poker-period.js';
+import {cafeDay} from '../src/shared.js';
+import {approveFixture} from './registration-fixture.mjs';
 
 const origin='https://cafe.test',night=Date.parse('2026-11-20T20:59:40Z');
-async function game(t,count=3){
+async function game(t,count=3,extraEnv={}){
   const db=database();t.after(()=>db.close());
   await db.prepare("UPDATE poker_calendar SET activated_on='2026-12-01'").run();
   const people=Array.from({length:count},(_,i)=>({id:'p'+i,name:'Игрок '+(i+1),active_format:'brew',staff_access:true,role:'barista'}));
   await db.batch(people.map(p=>db.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format) VALUES(?,?,?,?,'brew','brew')").bind(p.id,p.name,p.role,night)));
-  async function request(i,now,cmd=null,id=null){
+  async function request(i,now,cmd=null,id=null,send=fetch){
     const url=origin+'/api/poker'+(id===null?'':'?table='+id);
     const req=new Request(url,cmd?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(cmd)}:{});
-    const result=await pokerService(req,{DB:db},people[i],now);
+    const result=await pokerService(req,{DB:db,...extraEnv},people[i],now,send);
     return {status:result.status,...await result.json()};
   }
   const send=(i,now,cmd)=>request(i,now,{requestId:crypto.randomUUID(),table:1,...cmd});
@@ -233,7 +236,7 @@ test('a colleague gets a real opponent immediately even after training all-in; c
   const [allin,arrival]=await Promise.all([send(0,night+1,{command:'act',action:'allin',revision:solo.revision,handId:solo.handId}),send(1,night+1,{command:'join'})]);
   assert([200,409].includes(allin.status));assert.equal(arrival.status,200);
   const live=await request(0,night+2,null,1);
-  assert(!live.table.practice);assert.equal(live.table.phase,'preflop');assert.equal(live.table.pot,30);
+  assert(!live.table.practice);assert.equal(live.table.phase,'preflop');assert.equal(live.table.pot,120);assert.deepEqual(live.table.blinds,[40,80]);
   assert.deepEqual(live.table.players.map(p=>p.id),['p0','p1']);assert(live.table.players.every(p=>p.stack+p.streetBet===1500));
   assert.notEqual(live.table.handId,solo.handId);
   assert.equal((await send(0,night+3,{command:'act',action:'allin',revision:solo.revision,handId:solo.handId})).status,409);
@@ -251,12 +254,12 @@ test('inactive solo practice frees the table and does not prevent later practice
 test('one committed action survives simultaneous retries and reconnect; only public history follows a completed live hand',async t=>{
   const {request,send,db}=await game(t);
   await send(0,night,{command:'join'});const first=(await send(1,night,{command:'join'})).table;
-  const cmd={command:'act',action:'raise',amount:60,revision:first.revision,handId:first.handId};
+  const cmd={command:'act',action:'raise',amount:160,revision:first.revision,handId:first.handId};
   const requestId=crypto.randomUUID();
   const result=await Promise.all([send(0,night+1,{...cmd,requestId}),send(0,night+1,{...cmd,requestId})]);
   for(const r of result){
     assert.equal(r.status,200);assert.equal(r.table.actions.length,3);
-    assert.deepEqual(r.table.actions.at(-1),{seq:3,street:'preflop',seat:0,name:'Игрок 1',action:'raise',amount:50,total:60,allIn:false,wager:'raise',reason:'turn',at:night+1});
+    assert.deepEqual(r.table.actions.at(-1),{seq:3,street:'preflop',seat:0,name:'Игрок 1',action:'raise',amount:120,total:160,allIn:false,wager:'raise',reason:'turn',at:night+1});
   }
   assert.equal((await send(0,night+2,cmd)).status,409);
   const watch=(await request(2,night+2,null,1)).table;
@@ -425,10 +428,10 @@ test('live net wins settle once alongside the pot, excluding uncalled bets, wall
   await db.prepare('DROP TRIGGER fail_merits').run();
   const attempts=await Promise.all([request(1,night+5,fold),request(1,night+5,fold)]);
   assert.ok(attempts.every(a=>a.status===200&&a.table.phase==='complete'));
-  assert.equal(attempts[0].table.payouts[0].amount,40);
+  assert.equal(attempts[0].table.payouts[0].amount,160);
   const result=[
-    {member_id:'p0',day:'2026-11-20',wins:1,net_chips:20},
-    {member_id:'p1',day:'2026-11-20',wins:0,net_chips:-20}
+    {member_id:'p0',day:'2026-11-20',wins:1,net_chips:80},
+    {member_id:'p1',day:'2026-11-20',wins:0,net_chips:-80}
   ];
   assert.deepEqual(await rows(),result);
   await send(0,night+6,{command:'leave'});await send(1,night+7,{command:'leave'});
@@ -448,7 +451,7 @@ test('an expired hand uses the actual turn deadline when collected after Moscow 
   assert.ok(reads.every(r=>r.table.phase==='complete'));
   const {results}=await db.prepare('SELECT day,wins,net_chips FROM poker_achievement_days ORDER BY net_chips').all();
   assert.deepEqual(results.map(row=>({...row})),[
-    {day:'2026-11-20',wins:0,net_chips:-10},{day:'2026-11-20',wins:1,net_chips:10}
+    {day:'2026-11-20',wins:0,net_chips:-40},{day:'2026-11-20',wins:1,net_chips:40}
   ]);
 });
 
@@ -539,4 +542,152 @@ test('a spectator sees the board-playing split and never the folded hand, live o
   await db.prepare('UPDATE poker_tables SET state=? WHERE id=1').bind(JSON.stringify(compact)).run();
   const old=(await request(3,done.deadline+3,null,1)).table.previousHand;
   assert.deepEqual(old.winningHands,[]);assert.equal(old.payouts.length,2);
+});
+
+
+function invitePushKeys(){
+  const curve=createECDH('prime256v1');curve.generateKeys();
+  const scalar=Buffer.from(curve.getPrivateKey().toString('hex').padStart(64,'0'),'hex');
+  return {OKTA_PUSH_PUBLIC_KEY:curve.getPublicKey().toString('base64url'),OKTA_PUSH_PRIVATE_KEY:scalar.toString('base64url')};
+}
+async function inviteDevice(db,id){
+  await approveFixture(db,id);
+  const client=createECDH('prime256v1');client.generateKeys();
+  const endpoint='https://fcm.googleapis.com/fcm/send/'+id;
+  await db.prepare('INSERT INTO mention_push_devices(endpoint,p256dh,auth,member_id,all_messages) VALUES(?,?,?,?,0)')
+    .bind(endpoint,client.getPublicKey().toString('base64url'),Buffer.alloc(16,7).toString('base64url'),id).run();
+  return endpoint;
+}
+const inviteCommand=(requestId,table=1)=>({command:'invite',table,requestId});
+
+test('live blinds rise every five minutes only between hands while training stays at 10/20',async t=>{
+  const epoch=Date.parse('2026-11-20T12:00:00Z');
+  assert.deepEqual([0,1,2,3,4,5,20].map(step=>pokerBlinds({blindEpoch:epoch},epoch+step*300000)),[
+    [40,80],[80,160],[160,320],[320,640],[500,1000],[500,1000],[500,1000]
+  ]);
+  assert.deepEqual(pokerBlinds({},epoch),[40,80]);
+  const {db,request,send}=await game(t);
+  await send(0,night,{command:'join'});const first=(await send(1,night,{command:'join'})).table;
+  assert.deepEqual(first.blinds,[40,80]);assert.equal(first.pot,120);
+  const stored=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  assert.equal(stored.blindEpoch,night);
+  const boundary=night+300000;
+  stored.hand.deadline=boundary+17000;
+  await db.prepare("UPDATE poker_tables SET state=?,due_at=? WHERE id=1").bind(JSON.stringify(stored),stored.hand.deadline).run();
+  const unchanged=(await request(0,boundary,null,1)).table;
+  assert.equal(unchanged.handId,first.handId);assert.deepEqual(unchanged.blinds,[40,80]);
+  const completed=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  completed.hand.street='complete';completed.hand.finishedAt=boundary;completed.nextAt=boundary+1;
+  await db.prepare('UPDATE poker_tables SET state=?,due_at=? WHERE id=1').bind(JSON.stringify(completed),completed.nextAt).run();
+  const next=(await request(0,boundary+1,null,1)).table;
+  assert.notEqual(next.handId,first.handId);assert.deepEqual(next.blinds,[80,160]);
+  const still=JSON.parse(await db.prepare('SELECT state FROM poker_tables WHERE id=1').first('state'));
+  assert.equal(still.blindEpoch,night);
+  const practice=(await send(2,boundary+2,{command:'practice',table:2})).table;
+  assert(practice.practice);assert.deepEqual(practice.blinds,[10,20]);
+});
+
+test('lobby rating covers only the current period, orders deterministically and marks the viewer',async t=>{
+  const {db,request}=await game(t,5);
+  for(let i=0;i<5;i++)await request(i,night);
+  await db.prepare("UPDATE members SET role='assistant' WHERE id='p3'").run();
+  await db.prepare("UPDATE members SET role='removed' WHERE id='p4'").run();
+  const period=lastPokerReset(cafeDay(night));
+  const previous=db.prepare('INSERT INTO poker_achievement_days(member_id,day,wins,net_chips) VALUES(?,?,?,?)');
+  await db.batch([
+    previous.bind('p0',period,2,100),previous.bind('p1',period,2,200),previous.bind('p2',period,3,-50),
+    previous.bind('p0','2026-11-01',99,9999),previous.bind('p3',period,99,9999),previous.bind('p4',period,99,9999)
+  ]);
+  await db.batch(['q0','q1'].flatMap(id=>[
+    db.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format) VALUES(?,'Игрок 2','barista',?,'brew','brew')").bind(id,night),
+    db.prepare("INSERT INTO poker_wallets(member_id,balance,daily_day) VALUES(?,1500,'2026-11-20')").bind(id),
+    previous.bind(id,period,2,200)
+  ]));
+  const lobby=await request(0,night);
+  assert.equal(lobby.ratingPeriod,period);
+  assert.deepEqual(lobby.rating.map(({id,wins,netChips,own,rank})=>({id,wins,netChips,own,rank})),[
+    {id:'p2',wins:3,netChips:-50,own:false,rank:1},
+    {id:'p1',wins:2,netChips:200,own:false,rank:2},
+    {id:'q0',wins:2,netChips:200,own:false,rank:3},
+    {id:'q1',wins:2,netChips:200,own:false,rank:4},
+    {id:'p0',wins:2,netChips:100,own:true,rank:5}
+  ]);
+});
+
+test('lobby rating is capped at twenty ranked rows',async t=>{
+  const {db,request}=await game(t,1);
+  const period=lastPokerReset(cafeDay(night));
+  const rows=[];
+  for(let i=0;i<25;i++){
+    const id='q'+String(i).padStart(2,'0');
+    rows.push(db.prepare("INSERT INTO members(id,name,role,joined_at,home_format,active_format) VALUES(?,?,'barista',?,'brew','brew')").bind(id,'Участник '+id,night));
+    rows.push(db.prepare("INSERT INTO poker_wallets(member_id,balance,daily_day) VALUES(?,1500,'2026-11-20')").bind(id));
+    rows.push(db.prepare('INSERT INTO poker_achievement_days(member_id,day,wins,net_chips) VALUES(?,?,?,?)').bind(id,period,1,25-i));
+  }
+  await db.batch(rows);
+  const lobby=await request(0,night);
+  assert.equal(lobby.rating.length,20);assert.deepEqual(lobby.rating.map(p=>p.rank),Array.from({length:20},(_,i)=>i+1));
+  assert.equal(lobby.rating[0].id,'q00');assert.equal(lobby.rating.at(-1).id,'q19');
+});
+
+test('poker invites are seated-only, idempotent, rate limited and do not move chips or game state',async t=>{
+  const {db,request,send,total}=await game(t,2,invitePushKeys());
+  await send(0,night,{command:'join'});
+  const endpoint=await inviteDevice(db,'p1');
+  let calls=0;
+  const transport=async url=>{calls++;assert.equal(url,endpoint);return new Response(null,{status:201});};
+  const requestId=crypto.randomUUID();
+  const outsider=await request(1,night,inviteCommand(crypto.randomUUID()),1,transport);
+  assert.equal(outsider.status,403);assert.equal(calls,0);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM poker_commands').first('n'),1); // the join receipt
+
+  const before=await db.prepare('SELECT state,version FROM poker_tables WHERE id=1').first();
+  const first=await request(0,night,inviteCommand(requestId),1,transport);
+  assert.equal(first.status,200);assert.equal(first.invited,true);assert.equal(calls,1);
+  assert.deepEqual(await db.prepare('SELECT state,version FROM poker_tables WHERE id=1').first(),before);
+  assert.equal(await total(),3000);
+
+  const retry=await request(0,night,inviteCommand(requestId),1,transport);
+  assert.equal(retry.status,200);assert.equal(retry.invited,true);assert.equal(calls,1);
+  const conflict=await request(0,night,inviteCommand(requestId,2),1,transport);
+  assert.equal(conflict.status,409);assert.equal(calls,1);
+
+  const limitedId=crypto.randomUUID();
+  const limited=await request(0,night,inviteCommand(limitedId),1,transport);
+  assert.equal(limited.status,429);assert.equal(calls,1);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM poker_commands WHERE request_id=?').bind(limitedId).first('n'),0);
+  const nextMinute=await request(0,night+60000,inviteCommand(limitedId),1,transport);
+  assert.equal(nextMinute.status,200);assert.equal(calls,2);
+  assert.equal((await request(0,night+60000,inviteCommand(requestId),1,transport)).status,200);
+  assert.equal(calls,2);
+});
+
+test('a failed poker push releases its receipt and minute marker so the same request can be retried',async t=>{
+  const {db,request,send,total}=await game(t,2,invitePushKeys());
+  await send(0,night,{command:'join'});await inviteDevice(db,'p1');
+  let status=503,calls=0;
+  const transport=async()=>{calls++;return new Response(null,{status});};
+  const requestId=crypto.randomUUID(),before=await db.prepare('SELECT state,version FROM poker_tables WHERE id=1').first();
+  const failed=await request(0,night,inviteCommand(requestId),1,transport);
+  assert.equal(failed.status,503);assert.equal(calls,2);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM poker_commands WHERE request_id=?').bind(requestId).first('n'),0);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM settings WHERE id LIKE 'poker-invite/%'").first('n'),0);
+  assert.deepEqual(await db.prepare('SELECT state,version FROM poker_tables WHERE id=1').first(),before);
+  assert.equal(await total(),1500);
+
+  status=201;
+  const recovered=await request(0,night,inviteCommand(requestId),1,transport);
+  assert.equal(recovered.status,200);assert.equal(calls,3);
+  assert.equal((await request(0,night,inviteCommand(requestId),1,transport)).status,200);
+  assert.equal(calls,3);
+});
+
+test('poker invite reports disabled push configuration without retaining a successful receipt',async t=>{
+  const {db,request,send}=await game(t,2);
+  await send(0,night,{command:'join'});
+  const requestId=crypto.randomUUID();
+  const result=await request(0,night,inviteCommand(requestId),1);
+  assert.equal(result.status,503);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM poker_commands WHERE request_id=?').bind(requestId).first('n'),0);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM settings WHERE id LIKE 'poker-invite/%'").first('n'),0);
 });

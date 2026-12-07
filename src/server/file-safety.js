@@ -1,9 +1,11 @@
 import {ApiError} from './common.js';
+import {validateOoxml} from './ooxml.js';
 import {collectionFileLimit} from '../collections.js';
 
 const formats={
   jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',avif:'image/avif',heic:'image/heic',heif:'image/heif',
-  mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf',txt:'text/plain',csv:'text/csv'
+  mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf',txt:'text/plain',csv:'text/csv',
+  docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 };
 function invalid(){throw new ApiError(415,'Файл повреждён или содержит неподдерживаемые элементы. Сохраните его в обычном формате и попробуйте ещё раз.');}
 function requireValid(value){if(!value)invalid();}
@@ -14,7 +16,7 @@ export function validateFileDeclaration(name,mime){
   if(!type)throw new ApiError(415,'Этот формат файла не поддерживается.');
   requireValid(mime==null||typeof mime==='string');
   const declared=(mime||'application/octet-stream').split(';')[0].trim().toLowerCase();
-  requireValid(declared===type||declared==='application/octet-stream'||declared==='image/jpg'&&type==='image/jpeg'||type==='text/csv'&&['application/csv','text/plain','application/vnd.ms-excel'].includes(declared));
+  requireValid(declared===type||declared==='application/octet-stream'||type.startsWith('application/vnd.openxmlformats-officedocument.')&&declared==='application/zip'||declared==='image/jpg'&&type==='image/jpeg'||type==='text/csv'&&['application/csv','text/plain','application/vnd.ms-excel'].includes(declared));
   return type;
 }
 const ascii=(bytes,pos,end)=>String.fromCharCode(...bytes.subarray(pos,end));
@@ -411,6 +413,9 @@ export function validateStoredFile(name,mime,bytes,kind){
     case 'video/webm':webm(b);break;
     case 'text/plain':plainText(b);break;
     case 'text/csv':csv(b);break;
+    case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
+      try{validateOoxml(b,type);}catch{invalid();}break;
     default:isoMedia(b,type);
   }return type;
 }

@@ -21,7 +21,8 @@ export function collectionFileLimit(kind,mime){
   if(!mime.startsWith('video/'))return photoLimit;
   return ['training','guide-media'].includes(kind)?trainingVideoLimit:videoLimit;
 }
-const extensions = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf'};
+const extensions = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
+export const officeTypes=[extensions.docx,extensions.xlsx];
 export function fileType(name,type) {
   const declared = (type||'').toLowerCase().split(';')[0];
   if (declared==='image/jpg') return 'image/jpeg';
@@ -32,7 +33,7 @@ export function allowedFile(kind,type) {
   if(kind==='guide-media')return Object.values(extensions).includes(type)&&(type.startsWith('image/')||type.startsWith('video/'));
   if(kind==='writeoff')return ['image/jpeg','image/png','image/webp'].includes(type);
   return Object.values(extensions).includes(type) && (type.startsWith('image/') ||
-    (kind==='training' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && type==='application/pdf'));
+    (kind==='training' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && (type==='application/pdf'||officeTypes.includes(type))));
 }
 export const botReaderScopes=['chat.lead.read','recipes.read','guides.read','checklists.read','writeoffs.read'];
 export function workScopeAvailable(code,format,channel){

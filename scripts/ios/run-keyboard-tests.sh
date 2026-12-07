@@ -26,6 +26,28 @@ if (( status != 0 )) &&
   "${xcode[@]}" test-without-building 2>&1 | tee "$log" || status=$?
 fi
 
+# A screenshot request can time out inside XCTest while Safari and the form are
+# still operational. Recover only a suite where that infrastructure issue was
+# the sole failure, then run the complete registration scenario again. No
+# assertion is skipped: the retry must capture and verify all three viewports.
+if (( status != 0 )) &&
+   grep -Fq 'Failed to get screenshot: Timed out while requesting screenshot.' "$log" &&
+   grep -Fq "testRegistrationWithSystemKeyboard]' failed" "$log" &&
+   grep -Fq 'Executed 5 tests, with 1 failure (0 unexpected)' "$log" &&
+   [[ $(grep -Ec 'Test Case .* passed \(' "$log") == 4 ]] &&
+   [[ $(grep -Ec 'Test Case .* failed \(' "$log") == 1 ]]; then
+  echo 'XCTest screenshot service timed out once. The other four tests passed; restarting the simulator and rerunning registration completely.'
+  grep -E 'Test Case .* passed \(' "$log"
+  mv "$log" "$output/keyboard-before-screenshot-retry.log"
+  if [[ -d "$bundle" ]]; then mv "$bundle" "$output/keyboard-before-screenshot-retry.xcresult"; fi
+  xcrun simctl shutdown "$udid"
+  xcrun simctl bootstatus "$udid" -b
+  status=0
+  "${xcode[@]}" test-without-building \
+    -only-testing:KeyboardTests/KeyboardTests/testRegistrationWithSystemKeyboard \
+    2>&1 | tee "$log" || status=$?
+fi
+
 viewport_status=0
 python3 scripts/ios/viewport-server.py verify "$output/geometry.jsonl" "$log" || viewport_status=$?
 if (( status != 0 )); then exit "$status"; fi

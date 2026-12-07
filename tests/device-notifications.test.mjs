@@ -77,3 +77,22 @@ test('re-enrollment rotates an obsolete browser key, keeps existing valid subscr
     events.length=0;await enableDevice({pushManager:manager},config,'all',request,()=>false);assert.deepEqual(events,[]);
   }
 });
+
+
+test('poker pushes carry only the table deep link, ring visibly in-app and use the system sound when hidden',async()=>{
+  const path='/#poker?table=3',message={kind:'poker-invite',path,table:3};
+  for(const states of [[],['hidden'],['visible']]){
+    const client=worker(states);await client.push(message);
+    assert.equal(client.displayed.length,1);
+    const notice=client.displayed[0];
+    assert.equal(notice.title,'Приглашение в покер');
+    assert.equal(notice.body,'Коллега приглашает вас за стол 3.');
+    assert.equal(notice.tag,'okta-poker-invite-3');assert.equal(notice.renotify,true);
+    assert.equal(notice.silent,states.includes('visible'));assert.equal(notice.data.path,path);
+    assert.deepEqual(client.posted.map(event=>({...event})),states.length?[{kind:'okta-poker-invite',table:3}]:[]);
+    assert(!('author' in notice)&&!('body' in message));
+    await client.click(path);assert.deepEqual(client.opened,['https://desk.test'+path]);
+  }
+  const invalid=worker([]);assert.equal(invalid.push({...message,path:'/#poker?table=2'}),undefined);
+  assert.equal(invalid.displayed.length,0);
+});
