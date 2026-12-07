@@ -295,6 +295,14 @@ final class KeyboardTests: XCTestCase {
 
         reveal(note)
         note.tap()
+        // A touch immediately after scrolling can only stop the remaining momentum.
+        // Repeat one native tap at the settled field coordinates, as for the email
+        // field above. The complete typing, geometry and painted-surface checks
+        // below still have to pass; a wrong focus target cannot satisfy them.
+        if !keyboard.waitForExistence(timeout: 4) {
+            reveal(note)
+            point(x: note.frame.midX, y: note.frame.midY).tap()
+        }
         XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "The system keyboard disappeared when the note was selected")
         // Keep the focus established by the employee's tap. Typing on the app sends native
         // key events to the foreground Safari field without asking XCTest to tap it again.
