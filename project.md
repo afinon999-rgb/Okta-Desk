@@ -551,6 +551,8 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 07.12.2026 · <code>Исправить проверку квитанции GNU tar для web-v82 (&#35;94)</code> [1e5c836e](https://github.com/afinon999-rgb/Okta-Desk/commit/1e5c836ef920196e67abf70bfbb2da6755ea562d)
+- 07.12.2026 · <code>Принять квитанции GNU tar 1.34 и 1.35</code> [3c824803](https://github.com/afinon999-rgb/Okta-Desk/commit/3c824803a2db9b798f4c9f5d1f68c801cba5a911)
 - 07.12.2026 · <code>Merge pull request &#35;93 from afinon999-rgb/kimi/support-release-82</code> [e891bda2](https://github.com/afinon999-rgb/Okta-Desk/commit/e891bda21fde656270811d480768a3c3ca5b5c18)
 - 07.12.2026 · <code>Стабилизировать выбор примечания в Safari после прокрутки</code> [f2faacff](https://github.com/afinon999-rgb/Okta-Desk/commit/f2faacffb2c2ab2d4437a62f1da5ece94d3a6fc5)
 - 07.12.2026 · <code>Повторить регистрацию при системном сбое снимка Safari</code> [2adab1b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2adab1b1de185f78062e3e86d76ec02a866e6632)
@@ -569,8 +571,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Записать проверки переходов в расходы и уведомления</code> [2449e778](https://github.com/afinon999-rgb/Okta-Desk/commit/2449e778d237437771f08e1c9e98ea557aed8d77)
 - 05.12.2026 · <code>Открывать расходы кошельком и показывать уведомления в настройках</code> [18408c5d](https://github.com/afinon999-rgb/Okta-Desk/commit/18408c5de9c828555c0131fab0184ee647f7d9e8)
 - 05.12.2026 · <code>Окта-Брю — обращения, личные группы, материалы и график (&#35;85)</code> [e198426c](https://github.com/afinon999-rgb/Okta-Desk/commit/e198426c0df574b26d1c5bd267e125f31d96884e)
-- 05.12.2026 · <code>Записать результаты проверки миграции на схеме web-v77</code> [7903fc79](https://github.com/afinon999-rgb/Okta-Desk/commit/7903fc79968ae29a0a39f08cb559520d79d5f203)
-- 05.12.2026 · <code>Проверить удержание, состав групп и материалы руководителей</code> [d419f3a7](https://github.com/afinon999-rgb/Okta-Desk/commit/d419f3a79f20c194c294b3b6c3d4a6611ebc9168)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

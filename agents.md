@@ -347,6 +347,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 07.12.2026 · <code>Принять квитанции GNU tar 1.34 и 1.35</code> [3c824803](https://github.com/afinon999-rgb/Okta-Desk/commit/3c824803a2db9b798f4c9f5d1f68c801cba5a911)
 - 07.12.2026 · <code>Стабилизировать выбор примечания в Safari после прокрутки</code> [f2faacff](https://github.com/afinon999-rgb/Okta-Desk/commit/f2faacffb2c2ab2d4437a62f1da5ece94d3a6fc5)
 - 07.12.2026 · <code>Повторить регистрацию при системном сбое снимка Safari</code> [2adab1b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2adab1b1de185f78062e3e86d76ec02a866e6632)
 - 07.12.2026 · <code>Исправить материалы, чат, расходы и покер по обращениям</code> [91ed38b5](https://github.com/afinon999-rgb/Okta-Desk/commit/91ed38b54dc5aa36f810b63fe4dc1145c1d4bf86)
@@ -354,7 +355,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 05.12.2026 · <code>Дождаться ввода в почту до перехода к примечанию на iPad</code> [b7c9a220](https://github.com/afinon999-rgb/Okta-Desk/commit/b7c9a220bdd3d64c328fa9c2ef040ad2616e89a7)
 - 05.12.2026 · <code>Добавить в ЗП смены и премии вне графика и вернуть кошелёк в верхнюю панель</code> [c77f8ace](https://github.com/afinon999-rgb/Okta-Desk/commit/c77f8ace45793355d63df1a2d4047dd529b0a315)
 - 05.12.2026 · <code>Разместить группы и второй график на действующей схеме Окта-Брю</code> [8047cc10](https://github.com/afinon999-rgb/Okta-Desk/commit/8047cc106f4bf29092b6234852354292d2fe38ca)
-- 05.12.2026 · <code>Открывать расходы кошельком и показывать уведомления в настройках</code> [18408c5d](https://github.com/afinon999-rgb/Okta-Desk/commit/18408c5de9c828555c0131fab0184ee647f7d9e8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
