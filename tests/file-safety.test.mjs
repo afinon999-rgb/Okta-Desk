@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateFileDeclaration,validateStoredFile} from '../src/server/file-safety.js';
 import {zipSync,strToU8} from 'fflate';
-import {mp4,pdfObjects,pdfFile} from './media-samples.mjs';
+import {mp4,pdfObjects,pdfFile,pdfObjectStreams,pdfOutlinedFile} from './media-samples.mjs';
 
 const rejected=fn=>assert.throws(fn,e=>e.status===415);
 test('upload declarations require a known extension, a compatible MIME and a plain filename',()=>{
@@ -35,6 +35,16 @@ test('valid static classic-xref PDF passes; ambiguous revisions and non-passive 
   rejected(()=>scan(Buffer.concat([sample,Buffer.from('trailing bytes')])));
   rejected(()=>scan(Buffer.from(sample.toString().replace(/startxref\n\d+/,'startxref\n13'))));
   rejected(()=>scan(Buffer.from('%PDF-1.7\nNotes\n%%EOF')));
+});
+
+test('passive object/xref streams and an empty outline pass; malformed indexes and active compressed objects do not',()=>{
+  assert.equal(validateStoredFile('modern.pdf','application/pdf',pdfObjectStreams(),'training'),'application/pdf');
+  assert.equal(validateStoredFile('predictor.pdf','application/pdf',pdfObjectStreams({predictor:true}),'training'),'application/pdf');
+  assert.equal(validateStoredFile('outline.pdf','application/pdf',pdfOutlinedFile(),'training'),'application/pdf');
+  rejected(()=>validateStoredFile('bad-xref.pdf','application/pdf',pdfObjectStreams({corrupt:true}),'training'));
+  rejected(()=>validateStoredFile('active.pdf','application/pdf',pdfObjectStreams({catalog:' /OpenAction 5 0 R'}),'training'));
+  const trailing=Buffer.concat([pdfObjectStreams(),Buffer.from('trailing')]);
+  rejected(()=>validateStoredFile('trailing.pdf','application/pdf',trailing,'training'));
 });
 
 const wordType='application/vnd.openxmlformats-officedocument.wordprocessingml.document';

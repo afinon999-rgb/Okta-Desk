@@ -12,6 +12,7 @@ import { localBucket } from '../scripts/local-bucket.mjs';
 import { sha256 } from '../src/server/common.js';
 import { cafeDay,dayDelta } from '../src/shared.js';
 import {trainingVideoLimit,photoLimit} from '../src/collections.js';
+import {readMaterialText,writeMaterialText} from '../src/material-text.js';
 
 const today=cafeDay(),origin='https://okta-board.test';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOU8GhiYGBgYmBgYGBgAAAKWADmTDgpwAAAAABJRU5ErkJggg==','base64');
@@ -167,21 +168,27 @@ test('training accepts role-scoped text and video, rejects mismatched bytes, and
   assert.equal((await request('barista','/api/media-preview?id='+video.id,{method:'HEAD'})).headers.get('Content-Type'),'video/mp4');
   const text=begin('training',{area:'kitchen',body:'Правила подачи'});await api('owner','entry/begin',text);await api('owner','entry/publish',{id:text.id});
   assert.deepEqual((await api('barista','entries?kind=training&area=kitchen')).entries.map(x=>x.id),[text.id]);
+  const cells=[['Товар','Количество'],['Молоко','2']];
+  const table=begin('training',{area:'kitchen',body:writeMaterialText(readMaterialText('Учёт продуктов').runs,cells)});
+  await api('owner','entry/begin',table);await api('owner','entry/publish',{id:table.id});
+  const withTable=(await api('barista','entries?kind=training&area=kitchen')).entries.find(row=>row.id===table.id);
+  assert.deepEqual(readMaterialText(withTable.body).table,cells);
   assert.equal((await post('staff','entry/begin',begin('invoices',{},[video]))).status,415);
 });
 test('DOCX and XLSX upload directly, publish atomically and download as inert attachments with existing ACLs',async t=>{
   const {api,post,request,upload,begin,file}=await fixture(t);
   const doc=officeFile('word'),sheet=officeFile('excel');
+  await api('manager','state');await api('owner','role',{id:'manager',role:'manager'});
   const word=file('Инструкция.docx',wordType,doc),excel=file('Остатки.xlsx',excelType,sheet);
   const lesson=begin('training',{},[word,excel]);
-  await api('owner','entry/begin',lesson);
-  assert.equal((await upload('owner',word,doc)).status,200);assert.equal((await upload('owner',excel,sheet)).status,200);
-  await api('owner','entry/publish',{id:lesson.id});
+  await api('manager','entry/begin',lesson);
+  assert.equal((await upload('manager',word,doc)).status,200);assert.equal((await upload('manager',excel,sheet)).status,200);
+  await api('manager','entry/publish',{id:lesson.id});
   const listed=await api('staff','entries?kind=training&area=bar');
   assert.deepEqual(listed.entries[0].files.map(f=>f.mime),[wordType,excelType]);
   for(const [item,bytes] of [[word,doc],[excel,sheet]]){
     assert.equal((await request('staff','/api/attachment?id='+item.id)).status,403);
-    const response=await request('owner','/api/attachment?id='+item.id);
+    const response=await request('manager','/api/attachment?id='+item.id);
     assert.equal(response.status,200);assert.match(response.headers.get('Content-Disposition'),/^attachment/);
     assert.match(response.headers.get('Content-Disposition'),/filename\*=UTF-8''/);assert.deepEqual(Buffer.from(await response.arrayBuffer()),Buffer.from(bytes));
     const range=await request('owner','/api/attachment?id='+item.id,{headers:{Range:'bytes=0-1'}});

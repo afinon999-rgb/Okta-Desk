@@ -38,7 +38,6 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
   const [date,setDate]=useState(day),[title,setTitle]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null);
-  const [rejectedPdf,setRejectedPdf]=useState(null);
   const lock=useRef(false),attempt=useRef(null),mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   function addFiles(event) {
@@ -55,49 +54,52 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
       setFiles(old=>[...old,...valid]);setError('');
     }catch(e){setError(e.message);}
   }
-  async function convert(){
-    const item=files.find(f=>f.key===rejectedPdf);
-    if(!item||lock.current)return;
-    lock.current=true;setBusy(true);setError('');
-    try{
-      const {makeLessonPdf}=await import('./lesson-pdf.js');
-      const copy=await makeLessonPdf(item.file,collectionFileLimit(kind,item.mime),(page,total)=>setProgress({text:'Подготовка страниц · '+page+' / '+total,value:100*page/total}));
-      setFiles(old=>old.map(f=>f.key===item.key?{...f,key:crypto.randomUUID(),file:copy}:f));
-      attempt.current=null;setRejectedPdf(null);
-    }catch(e){setError(e.message||'Не удалось прочитать PDF. Приложите ссылку на оригинал.');}
-    finally{lock.current=false;setBusy(false);setProgress(null);}
+  async function visualCopy(item){
+    const {makeLessonPdf}=await import('./lesson-pdf.js');
+    const copy=await makeLessonPdf(item.file,collectionFileLimit(kind,item.mime),(page,total)=>setProgress({text:'Подготовка безопасной копии PDF · страница '+page+' / '+total,value:100*page/total}));
+    return {...item,key:crypto.randomUUID(),file:copy,prepared:true};
   }
   async function submit(event) {
     event.preventDefault();if(lock.current)return;
     if(!files.length&&(!training||!body.trim())){setError(training?'Добавьте текст урока или файл.':'Прикрепите файл.');return;}
     lock.current=true;setBusy(true);setError('');
+    let working=files.slice(),prepared=0;
     try{
       const fields={kind,area:department,branch:location,day:date,title,body,...(invoice&&{payment})};
-      const fingerprint=JSON.stringify([fields,files.map(f=>f.key)]);
-      if(attempt.current?.fingerprint!==fingerprint){
-        const manifest=files.map(({file,mime})=>({id:crypto.randomUUID(),name:file.name,mime,size:file.size}));
-        attempt.current={fingerprint,payload:{...fields,id:crypto.randomUUID(),files:manifest}};
-      }
-      const {payload}=attempt.current;
-      const total=files.reduce((sum,x)=>sum+x.file.size,0);
-      setProgress({text:'Подготовка записи…',value:0});
-      const started=await api('entry/begin',payload);
-      if(!started.ready){
-        let sent=0;
-        for(const [i,item] of files.entries()){
-          const id=payload.files[i].id;
-          if(!started.uploaded.includes(id)){
-            const report=n=>setProgress({text:'Файл '+(i+1)+' из '+files.length+' · '+item.file.name,value:Math.round(100*(sent+n)/total)});
-            report(0);
-            try{await upload(id,item.file,report);}
-            catch(e){if(training&&e.status===415&&item.mime==='application/pdf')setRejectedPdf(item.key);throw e;}
-          }
-          sent+=item.file.size;
+      uploadLoop:for(;;){
+        const fingerprint=JSON.stringify([fields,working.map(f=>f.key)]);
+        if(attempt.current?.fingerprint!==fingerprint){
+          const manifest=working.map(({file,mime})=>({id:crypto.randomUUID(),name:file.name,mime,size:file.size}));
+          attempt.current={fingerprint,payload:{...fields,id:crypto.randomUUID(),files:manifest}};
         }
-        setProgress({text:'Сохраняем запись…',value:100});await api('entry/publish',{id:payload.id});
+        const {payload}=attempt.current,total=working.reduce((sum,x)=>sum+x.file.size,0);
+        setProgress({text:'Подготовка записи…',value:0});
+        const started=await api('entry/begin',payload);
+        if(!started.ready){
+          let sent=0,restart=false;
+          for(const [i,item] of working.entries()){
+            const id=payload.files[i].id;
+            if(!started.uploaded.includes(id)){
+              const report=n=>setProgress({text:'Файл '+(i+1)+' из '+working.length+' · '+item.file.name,value:Math.round(100*(sent+n)/total)});
+              report(0);
+              try{await upload(id,item.file,report);}
+              catch(e){
+                if(training&&e.status===415&&item.mime==='application/pdf'&&!item.prepared){
+                  const copy=await visualCopy(item);working=working.map(f=>f.key===item.key?copy:f);setFiles(working);
+                  attempt.current=null;prepared++;restart=true;break;
+                }
+                throw e;
+              }
+            }
+            sent+=item.file.size;
+          }
+          if(restart)continue uploadLoop;
+          setProgress({text:'Сохраняем запись…',value:100});await api('entry/publish',{id:payload.id});
+        }
+        if(mounted.current)onSaved(payload,prepared?'Урок опубликован. Неподдерживаемый PDF сохранён как визуальная копия.':undefined);
+        break;
       }
-      if(mounted.current)onSaved(payload);
-    }catch(e){setError(e.message);setProgress(null);}
+    }catch(e){setError(e.message||'Не удалось прочитать PDF. Приложите ссылку на оригинал.');setProgress(null);}
     finally{lock.current=false;setBusy(false);}
   }
   const photoAccept='.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif';
@@ -119,8 +121,6 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
       {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>setFiles(old=>old.filter(f=>f.key!==item.key))}/></li>)}</ul>}
     </fieldset>
     {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
-    {rejectedPdf&&files.some(f=>f.key===rejectedPdf)&&<div className="form"><p>Можно сохранить страницы PDF как изображения. В такой копии сохраняется внешний вид страниц, поиск по тексту и ссылки доступны в оригинале.</p>
-      <button type="button" className="button secondary" onClick={convert} disabled={busy}>Подготовить копию PDF</button></div>}
     <FormError message={error}/><button className="button primary" disabled={busy}>{busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}</button>
     </form></Dialog>;
 }
@@ -197,8 +197,8 @@ export function CollectionsPage({route,viewer,today,notify,materialTabs}) {
   const query=new URLSearchParams({kind,...area&&{area}}).toString();
   const {current,error,moreBusy,more,reload}=useCollectionListing('entries?'+query);
   const canAdd=allowed.some(a=>canDo(viewer,'training.publish',a));
-  function saved(payload){
-    setForm(false);goto(kind,payload.area);reload();notify('Урок опубликован');
+  function saved(payload,message){
+    setForm(false);goto(kind,payload.area);reload();notify(message||'Урок опубликован');
   }
   return <>
     <div className="page-heading section-heading"><h1>Материалы</h1>{canAdd&&<button className="button primary" onClick={()=>setForm(true)}><Plus size={17}/>{meta.add}</button>}</div>

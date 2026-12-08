@@ -6,7 +6,7 @@ import {THREAT_INDEX_REVISION,matchesThreatHash} from './threat-hashes.js';
 import {validateFileDeclaration,validateStoredFile} from './file-safety.js';
 
 // Bump whenever validation changes. Old attestations must never skip a newer inspection.
-const policy='structural-2/'+THREAT_INDEX_REVISION;
+const policy='structural-3/'+THREAT_INDEX_REVISION;
 const mib=1024*1024,scanBudget=85*mib;
 let reserved=0;
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');

@@ -1,5 +1,6 @@
 import {ApiError} from './common.js';
 import {validateOoxml} from './ooxml.js';
+import {Unzlib} from 'fflate';
 import {collectionFileLimit} from '../collections.js';
 
 const formats={
@@ -193,10 +194,11 @@ function webm(b){
   walk(0,b.length,0,0);requireValid(doc&&segment&&tracks&&video&&codec&&cluster&&media);
 }
 
-// Accept a passive, classic-xref subset. Never repair malformed PDFs or interpret
-// object streams, chained revisions, external resources, forms, actions or attachments.
+// Accept passive documents with either classic cross-reference tables or bounded
+// Flate object/xref streams. Never repair malformed PDFs or interpret chained
+// revisions, external resources, forms, actions or attachments.
 const pdfKeys=new Set((
-  'Type Subtype Version Pages PageLayout PageMode Lang Name Trans '+
+  'Type Subtype Version Pages PageLayout PageMode Lang Name Trans Outlines '+
   'Kids Count Parent MediaBox CropBox BleedBox TrimBox ArtBox Rotate UserUnit Resources Contents Group '+
   'ProcSet Font XObject ExtGState ColorSpace Pattern Shading Properties '+
   'Length Length1 Length2 Length3 Filter DecodeParms Predictor Colors BitsPerComponent Columns EarlyChange '+
@@ -208,25 +210,39 @@ const pdfKeys=new Set((
   'Supplement CIDToGIDMap CIDSet DW W DW2 W2 '+
   'Alternate N Range WhitePoint BlackPoint Gamma FunctionType Domain C0 C1 Bounds Encode Size BitsPerSample '+
   'ShadingType Coords Function Extend Background PatternType PaintType TilingType XStep YStep '+
-  'Title Author Subject Keywords Creator Producer CreationDate ModDate Trapped Root Info ID'
+  'Title Author Subject Keywords Creator Producer CreationDate ModDate Trapped Root Info ID First Index'
 ).split(' '));
-const objectTypes=new Set('Catalog Pages Page Font XObject ExtGState FontDescriptor Group Pattern Shading Encoding CMap'.split(' '));
+const objectTypes=new Set('Catalog Pages Page Font XObject ExtGState FontDescriptor Group Pattern Shading Encoding CMap ObjStm XRef'.split(' '));
 const subTypes=new Set('Image Form Type0 Type1 TrueType MMType1 CIDFontType0 CIDFontType2 OpenType Type1C CIDFontType0C'.split(' '));
 const pdfFilters=new Set('ASCIIHexDecode ASCII85Decode FlateDecode DCTDecode RunLengthDecode'.split(' '));
 const resourceKeys=new Set('Font XObject ExtGState ColorSpace Pattern Shading Properties'.split(' '));
 const blockedNames=new Set(('JS JavaScript Action Launch OpenAction AA A URI SubmitForm ImportData GoToR GoToE Next RichMedia '+
   'EmbeddedFile EmbeddedFiles Filespec FileSpec EF AF Collection AcroForm XFA Annots Annot Widget Screen Sound Movie Rendition '+
-  'ObjStm XRef XRefStm Encrypt Crypt Prev F FFilter FDecodeParms Metadata XML Reference Ref JBIG2Decode').split(' '));
+  'XRefStm Encrypt Crypt Prev F FFilter FDecodeParms Metadata XML Reference Ref JBIG2Decode').split(' '));
 const pdfWhite=n=>n===9||n===10||n===12||n===13||n===32;
 const pdfDelimiter=n=>pdfWhite(n)||n===undefined||[40,41,60,62,91,93,123,125,47,37].includes(n);
 const hex=c=>c>=48&&c<=57?c-48:c>=65&&c<=70?c-55:c>=97&&c<=102?c-87:-1;
 
-function pdf(b){
-  requireValid(/^%PDF-(1\.[0-7]|2\.0)[\r\n]/.test(ascii(b,0,9)));
-  const tail=/startxref[\x09\x0a\x0c\x0d ]+(\d{1,9})[\x09\x0a\x0c\x0d ]+%%EOF[\x09\x0a\x0c\x0d ]*$/.exec(ascii(b,Math.max(0,b.length-128),b.length));
+function inflatePdf(data,maxSize){
+  const parts=[];let size=0,finished=false;
+  try{
+    const stream=new Unzlib((part,final)=>{
+      size+=part.byteLength;requireValid(size<=maxSize);parts.push(part);finished=final;
+    });
+    stream.push(data,true);
+  }catch(error){if(error instanceof ApiError)throw error;invalid();}
+  requireValid(finished);
+  const result=new Uint8Array(size);let offset=0;
+  for(const part of parts){result.set(part,offset);offset+=part.byteLength;}
+  return result;
+}
+
+function pdf(input){
+  requireValid(/^%PDF-(1\.[0-7]|2\.0)[\r\n]/.test(ascii(input,0,9)));
+  const tail=/startxref[\x09\x0a\x0c\x0d ]+(\d{1,9})[\x09\x0a\x0c\x0d ]+%%EOF[\x09\x0a\x0c\x0d ]*$/.exec(ascii(input,Math.max(0,input.length-128),input.length));
   requireValid(tail);const xref=Number(tail[1]);
-  let p=xref,limit=b.length,budget=400000;
-  const entries=new Map(),summaries=new Map();
+  let b=input,p=xref,limit=b.length,budget=400000,xrefId=null,forwardReferences=false;
+  const entries=new Map(),compressed=new Map(),objects=new Map(),summaries=new Map();let inflatedTotal=0;
   function space(){
     while(p<limit){
       if(pdfWhite(b[p])){p++;continue;}
@@ -240,18 +256,6 @@ function pdf(b){
     requireValid(p>from&&--budget>0);return ascii(b,from,p);
   }
   function integer(){const text=word();requireValid(/^\d{1,10}$/.test(text));return Number(text);}
-  requireValid(xref>8&&xref<b.length&&at(b,p,'xref')&&word()==='xref');
-  while(true){
-    space();if(at(b,p,'trailer'))break;
-    const start=integer(),count=integer();
-    requireValid(count>0&&start+count<=40000);
-    for(let i=0;i<count;i++){
-      const offset=integer(),gen=integer(),flag=word();
-      requireValid(flag==='f'||flag==='n');
-      if(flag==='n'){const id=start+i;requireValid(id>0&&offset>8&&offset<xref&&!entries.has(id));entries.set(id,{id,offset,gen});}
-    }
-  }
-  requireValid(word()==='trailer'&&entries.size>0);
   function name(){
     requireValid(b[p++]===47);let result='';
     while(p<limit&&!pdfDelimiter(b[p])){
@@ -303,24 +307,152 @@ function pdf(b){
       if(b[p]>=48&&b[p]<=57){
         const g=word();space();
         if(/^\d{1,5}$/.test(g)&&b[p]===82&&pdfDelimiter(b[p+1])){
-          p++;requireValid(entries.get(num)?.gen===Number(g));return {ref:num};
+          p++;requireValid(forwardReferences&&Number(g)===0||entries.get(num)?.gen===Number(g));return {ref:num};
         }
       }
     }p=after;return num;
   }
-  const trailer=value();requireValid(trailer instanceof Map&&[...trailer.keys()].every(k=>['Root','Info','Size','ID'].includes(k))&&trailer.get('Root')?.ref&&Number.isSafeInteger(trailer.get('Size')));
+  function addEntry(row){
+    requireValid(row.id>0&&row.id<40000&&!entries.has(row.id));entries.set(row.id,row);
+    if(row.stream!==undefined){
+      const group=compressed.get(row.stream)||[];requireValid(group.length<4096);
+      group.push(row);compressed.set(row.stream,group);
+    }
+  }
+  function addDirect(id,offset,gen){
+    requireValid(offset>8&&(offset<xref||offset===xref&&id===xrefId));addEntry({id,offset,gen});
+  }
+  function decodedStream(dict,data,maxSize){
+    const filter=dict.get('Filter');requireValid(filter===undefined||filter==='/FlateDecode');
+    const bytes=filter?inflatePdf(data,maxSize):data;
+    requireValid(bytes.byteLength<=maxSize);return bytes;
+  }
+  function xrefRows(dict,data){
+    const width=dict.get('W'),size=dict.get('Size');
+    requireValid(Array.isArray(width)&&width.length===3&&width.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=8)&&width.some(Boolean));
+    requireValid(Number.isSafeInteger(size)&&size>0&&size<=40000);
+    const columns=width.reduce((sum,n)=>sum+n,0),params=dict.get('DecodeParms');
+    requireValid(params===undefined||params instanceof Map);
+    const predictor=params?.get('Predictor')??1,colors=params?.get('Colors')??1,bits=params?.get('BitsPerComponent')??8,declaredColumns=params?.get('Columns')??columns;
+    requireValid(colors===1&&bits===8&&declaredColumns===columns&&(predictor===1||predictor>=10&&predictor<=15));
+    let rows;
+    if(predictor===1){requireValid(data.byteLength%columns===0);rows=data;}
+    else{
+      const stride=columns+1;requireValid(data.byteLength%stride===0);rows=new Uint8Array(data.byteLength/stride*columns);
+      for(let row=0,src=0,dst=0;src<data.byteLength;row++){
+        const filter=data[src++];requireValid(filter<=4);
+        for(let column=0;column<columns;column++,dst++){
+          const left=column?rows[dst-1]:0,up=row?rows[dst-columns]:0,upperLeft=row&&column?rows[dst-columns-1]:0;
+          let delta=0;
+          if(filter===1)delta=left;else if(filter===2)delta=up;else if(filter===3)delta=Math.floor((left+up)/2);
+          else if(filter===4){
+            const estimate=left+up-upperLeft,a=Math.abs(estimate-left),b=Math.abs(estimate-up),c=Math.abs(estimate-upperLeft);
+            delta=a<=b&&a<=c?left:b<=c?up:upperLeft;
+          }
+          rows[dst]=(data[src++]+delta)&255;
+        }
+      }
+    }
+    const index=dict.get('Index')??[0,size];
+    requireValid(Array.isArray(index)&&index.length>0&&index.length%2===0&&index.every(n=>Number.isSafeInteger(n)&&n>=0));
+    const ranges=[];let expectedRows=0;
+    for(let i=0;i<index.length;i+=2){
+      const start=index[i],count=index[i+1];requireValid(start+count<=size&&count>0);ranges.push([start,count]);expectedRows+=count;
+    }
+    requireValid(expectedRows===rows.byteLength/columns&&expectedRows<=40000);
+    let cursor=0;
+    function field(row){
+      let value=0;for(let i=0;i<width[row];i++)value=value*256+rows[cursor++];
+      requireValid(Number.isSafeInteger(value));return value;
+    }
+    for(const [start,count] of ranges)for(let i=0;i<count;i++){
+      const id=start+i,type=width[0]?field(0):1,second=field(1),third=field(2);
+      if(type===0)continue;
+      if(type===1)addDirect(id,second,third);
+      else{
+        // The second field is the object-stream ID; the third is the object index.
+        requireValid(type===2&&second>0&&second!==id&&Number.isSafeInteger(third)&&third>=0);
+        addEntry({id,stream:second,position:third,gen:0});
+      }
+    }
+    requireValid(cursor===rows.byteLength);
+  }
+  let trailer;
+  if(at(b,p,'xref')){
+    requireValid(word()==='xref');
+    while(true){
+      space();if(at(b,p,'trailer'))break;
+      const start=integer(),count=integer();requireValid(count>0&&start+count<=40000);
+      for(let i=0;i<count;i++){
+        const offset=integer(),gen=integer(),flag=word();requireValid(flag==='f'||flag==='n');
+        if(flag==='n')addDirect(start+i,offset,gen);
+      }
+    }
+    requireValid(word()==='trailer'&&entries.size>0);trailer=value();
+    requireValid([...trailer.keys()].every(k=>['Root','Info','Size','ID'].includes(k)));
+  }else{
+    xrefId=integer();requireValid(xrefId>0&&integer()===0&&word()==='obj');
+    forwardReferences=true;trailer=value();forwardReferences=false;
+    requireValid(trailer instanceof Map&&trailer.get('Type')==='/XRef');
+    requireValid([...trailer.keys()].every(k=>['Root','Info','Size','ID','Type','W','Index','Filter','DecodeParms','Length'].includes(k)));
+    const length=trailer.get('Length');requireValid(Number.isSafeInteger(length)&&length>=0);
+    space();requireValid(at(b,p,'stream')&&word()==='stream');if(b[p]===13)p++;requireValid(b[p++]===10);
+    requireValid(p+length<=b.length);const encoded=b.subarray(p,p+length);p+=length;
+    requireValid(word()==='endstream'&&word()==='endobj');
+    const bytes=decodedStream(trailer,encoded,8*1024*1024);inflatedTotal+=bytes.byteLength;
+    xrefRows(trailer,bytes);
+  }
+  requireValid(trailer instanceof Map&&trailer.get('Root')?.ref&&Number.isSafeInteger(trailer.get('Size'))&&entries.has(trailer.get('Root').ref));
   requireValid(word()==='startxref'&&integer()===xref);
   while(p<limit&&pdfWhite(b[p]))p++;requireValid(at(b,p,'%%EOF'));p+=5;while(p<limit&&pdfWhite(b[p]))p++;requireValid(p===limit);
-  const sorted=[...entries.values()].sort((a,d)=>a.offset-d.offset);
-  p=0;limit=sorted[0].offset;space();requireValid(p===limit);
+  const sorted=[...entries.values()].filter(row=>row.offset!==undefined&&row.offset!==xref).sort((a,d)=>a.offset-d.offset);
+  requireValid(sorted.length);p=0;limit=sorted[0].offset;space();requireValid(p===limit);
+  function withSource(next,start,end,operation){
+    const previous={b,p,limit};b=next;p=start;limit=end;
+    try{return operation();}finally{b=previous.b;p=previous.p;limit=previous.limit;}
+  }
   function lengthOf(v){
     if(Number.isSafeInteger(v))return v;
-    const row=entries.get(v?.ref);requireValid(row);
-    const was=p,oldLimit=limit;p=row.offset;limit=Math.min(xref,p+128);
-    requireValid(integer()===row.id&&integer()===row.gen&&word()==='obj');const n=integer();
-    requireValid(word()==='endobj');p=was;limit=oldLimit;return n;
+    const row=entries.get(v?.ref);requireValid(row?.offset!==undefined&&row.offset!==xref);
+    return withSource(b,row.offset,Math.min(xref,row.offset+128),()=>{
+      requireValid(integer()===row.id&&integer()===row.gen&&word()==='obj');const n=integer();
+      requireValid(word()==='endobj');return n;
+    });
   }
   let pages=0;
+  function remember(id,obj){
+    requireValid(!objects.has(id));objects.set(id,obj);
+    if(obj instanceof Map){
+      const type=obj.get('Type');if(type==='/Page')pages++;
+      if(type==='/Catalog'||type==='/Pages')summaries.set(id,{type,pages:obj.get('Pages')?.ref});
+    }
+  }
+  function objectStream(row,dict,encoded){
+    const count=dict.get('N'),first=dict.get('First');
+    requireValid(Number.isSafeInteger(count)&&count>0&&count<=4096&&Number.isSafeInteger(first)&&first>0);
+    requireValid(dict.get('DecodeParms')===undefined);
+    const expected=compressed.get(row.id);requireValid(expected?.length===count);
+    const ordered=Array(count);
+    for(const entry of expected){
+      requireValid(entry.position<count&&!ordered[entry.position]);ordered[entry.position]=entry;
+    }
+    const bytes=decodedStream(dict,encoded,16*1024*1024);inflatedTotal+=bytes.byteLength;
+    requireValid(inflatedTotal<=64*1024*1024&&first<bytes.byteLength);
+    const pairs=withSource(bytes,0,first,()=>{
+      const result=[];
+      for(let i=0;i<count;i++)result.push([integer(),integer()]);
+      space();requireValid(p===first);return result;
+    });
+    for(let i=0;i<count;i++){
+      const [id,offset]=pairs[i],entry=ordered[i],start=first+offset,end=i+1<count?first+pairs[i+1][1]:bytes.byteLength;
+      requireValid(id===entry.id&&offset>=0&&start>=first&&start<end&&end<=bytes.byteLength);
+      withSource(bytes,start,end,()=>{
+        const embedded=value();space();requireValid(p===limit);
+        requireValid(!(embedded instanceof Map)||!['/ObjStm','/XRef'].includes(embedded.get('Type')));
+        remember(id,embedded);
+      });
+    }
+  }
   for(let i=0;i<sorted.length;i++){
     const row=sorted[i];p=row.offset;limit=sorted[i+1]?.offset??xref;
     requireValid(integer()===row.id&&integer()===row.gen&&word()==='obj');
@@ -329,21 +461,24 @@ function pdf(b){
       const width=obj.get('Width'),height=obj.get('Height');
       requireValid(Number.isSafeInteger(width)&&Number.isSafeInteger(height));dimensions(width,height);
     }
+    let stream=null;
     if(at(b,p,'stream')){
       requireValid(obj instanceof Map&&obj.has('Length')&&word()==='stream');
       if(b[p]===13)p++;requireValid(b[p++]===10);
-      const n=lengthOf(obj.get('Length'));requireValid(n>=0&&p+n<=limit);p+=n;
+      const n=lengthOf(obj.get('Length'));requireValid(n>=0&&p+n<=limit);stream=b.subarray(p,p+n);p+=n;
       requireValid(word()==='endstream');
     }
     requireValid(word()==='endobj');space();requireValid(p===limit);
-    if(obj instanceof Map){
-      const type=obj.get('Type');
-      if(type==='/Page')pages++;
-      if(type==='/Catalog'||type==='/Pages')summaries.set(row.id,{type,pages:obj.get('Pages')?.ref});
-    }
+    const type=obj instanceof Map?obj.get('Type'):null;
+    requireValid(type!=='/XRef');
+    if(type==='/ObjStm'){requireValid(stream);objectStream(row,obj,stream);}else remember(row.id,obj);
   }
-  const catalog=summaries.get(trailer.get('Root').ref);
+  for(const row of entries.values())requireValid(row.stream===undefined||objects.has(row.id));
+  const catalog=summaries.get(trailer.get('Root').ref),root=objects.get(trailer.get('Root').ref);
   requireValid(pages>0&&catalog?.type==='/Catalog'&&summaries.get(catalog.pages)?.type==='/Pages');
+  if(root?.get('Outlines')){
+    const outlines=objects.get(root.get('Outlines').ref);requireValid(outlines instanceof Map&&outlines.size===0);
+  }
 }
 
 function textContent(b){
