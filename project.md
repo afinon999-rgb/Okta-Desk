@@ -561,6 +561,9 @@ Linux-служба запускает очередь раз в минуту. Д�
 
 <!-- okta-git-log:start -->
 
+- 08.12.2026 · <code>Merge pull request &#35;95 from afinon999-rgb/kimi/support-stage-83</code> [71ea13a1](https://github.com/afinon999-rgb/Okta-Desk/commit/71ea13a1e01c070a503f62730445d04137313e16)
+- 08.12.2026 · <code>Исправить восстановление страницы после клавиатуры iPad</code> [8a6c3f48](https://github.com/afinon999-rgb/Okta-Desk/commit/8a6c3f48b7a18a70cd18cbdac1ce67b17d3123b6)
+- 08.12.2026 · <code>Исправить удаление сообщений, роли и мобильный масштаб</code> [856d4707](https://github.com/afinon999-rgb/Okta-Desk/commit/856d470796550672c3f135412ae65272c553652f)
 - 07.12.2026 · <code>Исправить проверку квитанции GNU tar для web-v82 (&#35;94)</code> [1e5c836e](https://github.com/afinon999-rgb/Okta-Desk/commit/1e5c836ef920196e67abf70bfbb2da6755ea562d)
 - 07.12.2026 · <code>Принять квитанции GNU tar 1.34 и 1.35</code> [3c824803](https://github.com/afinon999-rgb/Okta-Desk/commit/3c824803a2db9b798f4c9f5d1f68c801cba5a911)
 - 07.12.2026 · <code>Merge pull request &#35;93 from afinon999-rgb/kimi/support-release-82</code> [e891bda2](https://github.com/afinon999-rgb/Okta-Desk/commit/e891bda21fde656270811d480768a3c3ca5b5c18)
@@ -578,9 +581,6 @@ Linux-служба запускает очередь раз в минуту. Д�
 - 05.12.2026 · <code>Проверить отзыв членства через штатный запрос аккаунта</code> [a93a7dbc](https://github.com/afinon999-rgb/Okta-Desk/commit/a93a7dbcdf1e062432ba38030a17b00ef82a8ca6)
 - 05.12.2026 · <code>Разместить группы и второй график на действующей схеме Окта-Брю</code> [8047cc10](https://github.com/afinon999-rgb/Okta-Desk/commit/8047cc106f4bf29092b6234852354292d2fe38ca)
 - 05.12.2026 · <code>Окта-Брю — расходы и уведомления (&#35;87)</code> [b104279b](https://github.com/afinon999-rgb/Okta-Desk/commit/b104279b8784ad971887504d7676725ec364535c)
-- 05.12.2026 · <code>Записать проверки переходов в расходы и уведомления</code> [2449e778](https://github.com/afinon999-rgb/Okta-Desk/commit/2449e778d237437771f08e1c9e98ea557aed8d77)
-- 05.12.2026 · <code>Открывать расходы кошельком и показывать уведомления в настройках</code> [18408c5d](https://github.com/afinon999-rgb/Okta-Desk/commit/18408c5de9c828555c0131fab0184ee647f7d9e8)
-- 05.12.2026 · <code>Окта-Брю — обращения, личные группы, материалы и график (&#35;85)</code> [e198426c](https://github.com/afinon999-rgb/Okta-Desk/commit/e198426c0df574b26d1c5bd267e125f31d96884e)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
