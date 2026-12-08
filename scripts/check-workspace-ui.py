@@ -54,12 +54,35 @@ OFFICE_FIXTURES = {
 }
 
 
+def unsupported_passive_pdf():
+    """A readable PDF whose empty name tree intentionally requires a visual copy."""
+    content = "BT /F1 18 Tf 40 40 Td (Fallback PDF) Tj ET"
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R /Names << >> >>",
+        "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+    ]
+    document = "%PDF-1.4\n"
+    offsets = []
+    for number, value in enumerate(objects, 1):
+        offsets.append(len(document.encode()))
+        document += f"{number} 0 obj\n{value}\nendobj\n"
+    xref = len(document.encode())
+    document += "xref\n0 6\n0000000000 65535 f \n"
+    document += "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+    document += f"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    return document.encode()
+
+
 @contextlib.contextmanager
 def office_fixtures():
     with tempfile.TemporaryDirectory(prefix="okta-office-fixtures-") as directory:
         root = Path(directory)
         for name, encoded in OFFICE_FIXTURES.items():
             (root / name).write_bytes(base64.b64decode(encoded, validate=True))
+        (root / "fallback.pdf").write_bytes(unsupported_passive_pdf())
         yield root
 
 
@@ -193,12 +216,16 @@ def workspace(page, origin, android_code=None):
     lesson = page.get_by_role("dialog", name="Добавить урок")
     lesson_title = f"Проверка документов {page.viewport_size['width']} {android_code or 'web'}"
     lesson.get_by_label("Название урока").fill(lesson_title)
+    lesson.get_by_role("button", name="Добавить таблицу", exact=True).click()
+    for row, column, value in ((1, 1, "Товар"), (1, 2, "Количество"), (2, 1, "Чашка"), (2, 2, "2")):
+        lesson.get_by_label(f"Строка {row}, столбец {column}", exact=True).fill(value)
     picker = lesson.get_by_label("Выбрать файлы")
     assert ".docx" in picker.get_attribute("accept") and ".xlsx" in picker.get_attribute("accept")
     with office_fixtures() as fixtures:
         picker.set_input_files([
             str(fixtures / "passive.docx"),
             str(fixtures / "passive.xlsx"),
+            str(fixtures / "fallback.pdf"),
         ])
         lesson.get_by_text("Фото, PDF, DOCX и XLSX", exact=False).wait_for()
         lesson.get_by_role("button", name="Опубликовать урок", exact=True).click()
@@ -206,6 +233,9 @@ def workspace(page, origin, android_code=None):
             has=page.get_by_role("heading", name=lesson_title, exact=True))
         created_lesson.wait_for()
         created_lesson.get_by_role("link", name="Скачать Word DOCX", exact=True).wait_for()
+        created_lesson.get_by_text("fallback — копия.pdf", exact=False).wait_for()
+        created_lesson.get_by_role("link", name="Открыть PDF", exact=True).wait_for()
+        assert created_lesson.get_by_role("table", name="Таблица материала").get_by_role("columnheader").all_text_contents() == ["Товар", "Количество"]
         with page.expect_download() as downloaded:
             created_lesson.get_by_role("link", name="Скачать Excel XLSX", exact=True).click()
         assert downloaded.value.suggested_filename == "passive.xlsx"

@@ -10,7 +10,7 @@ import {localBucket} from '../scripts/local-bucket.mjs';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 import {cafeDay} from '../src/shared.js';
 const uuid=()=>crypto.randomUUID();
-import {mp4,pdfFile,pdfObjects} from './media-samples.mjs';
+import {mp4,pdfFile,pdfObjects,pdfObjectStreams} from './media-samples.mjs';
 function scannedPdf(){
   const w=1600,h=1200,raw=Buffer.alloc(w*h*3);
   // Two wide bands ensure this is a real scan and reveal incorrect pixel order/rotation.
@@ -82,6 +82,15 @@ test('ordinary staff read documents and play lessons in-app, without original-fi
   assert.equal((await request('staff','media-preview?id='+uploaded.files[0].id)).status,403);
   const manual=await request('staff','document-page?source=training&id='+uploaded.files[0].id);
   assert.deepEqual(await manual.json(),{page:1,pages:1,text:'Coffee recipe'});
+  const modernBytes=pdfObjectStreams({predictor:true}),modern=entry('training');
+  modern.files=[{id:uuid(),name:'modern.pdf',mime:'application/pdf',size:modernBytes.length}];
+  await add('owner',modern,modernBytes);
+  const resumed=await(await post('owner','entry/begin',modern)).json();
+  assert.equal(resumed.ready,true);assert.deepEqual(resumed.uploaded,[modern.files[0].id]);
+  assert.equal((await post('owner','entry/publish',{id:modern.id})).status,200);
+  const modernRead=await request('staff','document-page?source=training&id='+modern.files[0].id);
+  assert.equal(modernRead.status,200,await modernRead.clone().text());
+  assert.deepEqual(await modernRead.json(),{page:1,pages:1,text:'Modern lesson'});
   const invoice=entry('invoices');invoice.payment='paid';invoice.files=[{id:uuid(),name:'invoice.pdf',mime:'application/pdf',size:pdf.length}];
   await add('staff',invoice,pdf);
   assert.deepEqual(Buffer.from(await(await request('staff','attachment?id='+invoice.files[0].id+'&download=1')).arrayBuffer()),pdf);
