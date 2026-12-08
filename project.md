@@ -573,6 +573,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 08.12.2026 · <code>Merge pull request &#35;96 from afinon999-rgb/kimi/docs-web83-production</code> [1866a1a3](https://github.com/afinon999-rgb/Okta-Desk/commit/1866a1a387a1c395e3bccf87af0d97996ea7a15a)
+- 08.12.2026 · <code>Зафиксировать публикацию web-v83 и проверку обращений</code> [8f7e9794](https://github.com/afinon999-rgb/Okta-Desk/commit/8f7e9794ad7b99e58d82a51cc6f6c5fca0454498)
 - 08.12.2026 · <code>Merge pull request &#35;95 from afinon999-rgb/kimi/support-stage-83</code> [71ea13a1](https://github.com/afinon999-rgb/Okta-Desk/commit/71ea13a1e01c070a503f62730445d04137313e16)
 - 08.12.2026 · <code>Исправить восстановление страницы после клавиатуры iPad</code> [8a6c3f48](https://github.com/afinon999-rgb/Okta-Desk/commit/8a6c3f48b7a18a70cd18cbdac1ce67b17d3123b6)
 - 08.12.2026 · <code>Исправить удаление сообщений, роли и мобильный масштаб</code> [856d4707](https://github.com/afinon999-rgb/Okta-Desk/commit/856d470796550672c3f135412ae65272c553652f)
@@ -591,8 +593,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 05.12.2026 · <code>Добавить в ЗП смены и премии вне графика и вернуть кошелёк в верхнюю панель</code> [c77f8ace](https://github.com/afinon999-rgb/Okta-Desk/commit/c77f8ace45793355d63df1a2d4047dd529b0a315)
 - 05.12.2026 · <code>Merge pull request &#35;89 from afinon999-rgb/feat/brew-compatible-release</code> [02fee944](https://github.com/afinon999-rgb/Okta-Desk/commit/02fee944b8bde162467a9b52620df8029e66c9ff)
 - 05.12.2026 · <code>Проверить отзыв членства через штатный запрос аккаунта</code> [a93a7dbc](https://github.com/afinon999-rgb/Okta-Desk/commit/a93a7dbcdf1e062432ba38030a17b00ef82a8ca6)
-- 05.12.2026 · <code>Разместить группы и второй график на действующей схеме Окта-Брю</code> [8047cc10](https://github.com/afinon999-rgb/Okta-Desk/commit/8047cc106f4bf29092b6234852354292d2fe38ca)
-- 05.12.2026 · <code>Окта-Брю — расходы и уведомления (&#35;87)</code> [b104279b](https://github.com/afinon999-rgb/Okta-Desk/commit/b104279b8784ad971887504d7676725ec364535c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
