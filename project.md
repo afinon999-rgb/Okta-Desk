@@ -581,6 +581,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 08.12.2026 · <code>Исправить загрузку современных PDF в обучении (&#35;97)</code> [2947df16](https://github.com/afinon999-rgb/Okta-Desk/commit/2947df163759e8eefef73b5f43a82e615c53e2b7)
+- 08.12.2026 · <code>Исправить загрузку современных PDF в обучении</code> [d53c57c8](https://github.com/afinon999-rgb/Okta-Desk/commit/d53c57c8661acec985630eaa52f16157d4a34688)
 - 08.12.2026 · <code>Merge pull request &#35;96 from afinon999-rgb/kimi/docs-web83-production</code> [1866a1a3](https://github.com/afinon999-rgb/Okta-Desk/commit/1866a1a387a1c395e3bccf87af0d97996ea7a15a)
 - 08.12.2026 · <code>Зафиксировать публикацию web-v83 и проверку обращений</code> [8f7e9794](https://github.com/afinon999-rgb/Okta-Desk/commit/8f7e9794ad7b99e58d82a51cc6f6c5fca0454498)
 - 08.12.2026 · <code>Merge pull request &#35;95 from afinon999-rgb/kimi/support-stage-83</code> [71ea13a1](https://github.com/afinon999-rgb/Okta-Desk/commit/71ea13a1e01c070a503f62730445d04137313e16)
@@ -599,8 +601,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 05.12.2026 · <code>Дождаться ввода в почту до перехода к примечанию на iPad</code> [b7c9a220](https://github.com/afinon999-rgb/Okta-Desk/commit/b7c9a220bdd3d64c328fa9c2ef040ad2616e89a7)
 - 05.12.2026 · <code>Merge pull request &#35;90 from afinon999-rgb/feat/brew-manual-payroll</code> [52485799](https://github.com/afinon999-rgb/Okta-Desk/commit/524857995bda39a12392d323e0637eb5c2cef8a3)
 - 05.12.2026 · <code>Добавить в ЗП смены и премии вне графика и вернуть кошелёк в верхнюю панель</code> [c77f8ace](https://github.com/afinon999-rgb/Okta-Desk/commit/c77f8ace45793355d63df1a2d4047dd529b0a315)
-- 05.12.2026 · <code>Merge pull request &#35;89 from afinon999-rgb/feat/brew-compatible-release</code> [02fee944](https://github.com/afinon999-rgb/Okta-Desk/commit/02fee944b8bde162467a9b52620df8029e66c9ff)
-- 05.12.2026 · <code>Проверить отзыв членства через штатный запрос аккаунта</code> [a93a7dbc](https://github.com/afinon999-rgb/Okta-Desk/commit/a93a7dbcdf1e062432ba38030a17b00ef82a8ca6)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
