@@ -379,6 +379,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 08.12.2026 · <code>Зафиксировать публикацию web-v84 и проверку PDF</code> [4383a37f](https://github.com/afinon999-rgb/Okta-Desk/commit/4383a37fc37bec585eeb3ca394cd3082986deda9)
 - 08.12.2026 · <code>Сжимать статические JS и CSS на REG.RU</code> [b3942cd8](https://github.com/afinon999-rgb/Okta-Desk/commit/b3942cd8c725aab1e7391af4dba9400cdfd2e10c)
 - 08.12.2026 · <code>Исправить загрузку современных PDF в обучении</code> [d53c57c8](https://github.com/afinon999-rgb/Okta-Desk/commit/d53c57c8661acec985630eaa52f16157d4a34688)
 - 08.12.2026 · <code>Зафиксировать публикацию web-v83 и проверку обращений</code> [8f7e9794](https://github.com/afinon999-rgb/Okta-Desk/commit/8f7e9794ad7b99e58d82a51cc6f6c5fca0454498)
@@ -386,7 +387,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 08.12.2026 · <code>Исправить удаление сообщений, роли и мобильный масштаб</code> [856d4707](https://github.com/afinon999-rgb/Okta-Desk/commit/856d470796550672c3f135412ae65272c553652f)
 - 07.12.2026 · <code>Принять квитанции GNU tar 1.34 и 1.35</code> [3c824803](https://github.com/afinon999-rgb/Okta-Desk/commit/3c824803a2db9b798f4c9f5d1f68c801cba5a911)
 - 07.12.2026 · <code>Стабилизировать выбор примечания в Safari после прокрутки</code> [f2faacff](https://github.com/afinon999-rgb/Okta-Desk/commit/f2faacffb2c2ab2d4437a62f1da5ece94d3a6fc5)
-- 07.12.2026 · <code>Повторить регистрацию при системном сбое снимка Safari</code> [2adab1b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2adab1b1de185f78062e3e86d76ec02a866e6632)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
