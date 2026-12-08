@@ -16,6 +16,14 @@ server {
         client_max_body_size 170m;
         proxy_pass http://127.0.0.1:4186;
     }
+    # Compress only immutable static text. Keep API, HTML and uploads on the existing path.
+    location ^~ /assets/ {
+        proxy_pass http://127.0.0.1:4186;
+        gzip on;
+        gzip_vary on;
+        gzip_min_length 1024;
+        gzip_types text/css application/javascript text/javascript;
+    }
     location / {
         proxy_pass http://127.0.0.1:4186;
     }
