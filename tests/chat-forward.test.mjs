@@ -106,3 +106,19 @@ test('a membership change during file copying prevents delivery and cleans the u
   assert.equal((await readdir(path.join(folder,'chat'))).length,1);
   assert.equal(await db.prepare("SELECT count(*) n FROM board_entries WHERE kind='chat-forward'").first('n'),0);
 });
+
+test('deleting an attachment revokes downloads and removes only its stored object',async t=>{
+  const {db,folder,request,ok,file,thread}=await board(t);
+  const original=await file();
+  assert.equal((await request('pastry','chat-file?region=domodedovo&message='+original.seq)).status,200);
+  assert.equal((await request('owner','chat-file?region=domodedovo&message='+original.seq)).status,200);
+  assert.equal((await request('barista','message/delete',{topic_id:kitchen,seq:original.seq})).status,404);
+  const payload={topic_id:kitchen,seq:original.seq};
+  assert.deepEqual(await ok('pastry','message/delete',payload),{seq:original.seq});
+  assert.deepEqual(await ok('pastry','message/delete',payload),{seq:original.seq});
+  assert.equal((await request('owner','chat-file?region=domodedovo&message='+original.seq)).status,404);
+  assert(!(await thread('pastry',kitchen)).messages.some(message=>message.seq===original.seq));
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM chat_files WHERE message_seq=?').bind(original.seq).first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+});

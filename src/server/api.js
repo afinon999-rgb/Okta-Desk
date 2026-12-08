@@ -50,12 +50,12 @@ import {canParticipate,canDownloadWorkFiles,isLeader} from '../roles.js';
 import { internalWorkplaces } from '../internal-workplaces.js';
 import { requireFormat,chooseFormat,locationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
-import {mentionFeed,readMention,notificationTarget} from './mentions.js';
+import {mentionFeed,readMention,notificationTarget,deleteChatMessage} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/image','support/update','support/feedback','support/messages'];
 const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
-const staffActions=new Set(['direct','message','message/edit','chat/forward','chat-file-message','voice-message','done','task/comments']);
+const staffActions=new Set(['direct','message','message/edit','message/delete','chat/forward','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
   // The exact page includes current names, pins, mute state and receipts. Recheck
@@ -200,6 +200,10 @@ export async function handleApi(req,env,ctx){
       if(action==='recipes/connect')return json(await connectDrive(env.BUCKET,v,b));
       if(action==='recipes/refresh')return json(await refreshDrive(env.BUCKET,v,b.slot));
       if(action==='recipes/edit')return json(await editRecipe(db,v,b));
+      if(action==='message/delete'){
+        const thread=await requireTopic(db,b.topic_id,v);
+        return json(await deleteChatMessage(env,v,thread,b,ctx));
+      }
       if(action==='message'){
         const {deliver,...result}=await mutate(action,b,db,v);
         if(deliver)await queueChatPush(env,url.origin,result.seq,ctx);

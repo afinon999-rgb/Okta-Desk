@@ -55,3 +55,33 @@ test('message edits reject invalid bodies and cannot bypass chat access',async t
   assert.equal((await request('pastry','message/edit',{topic_id:'dept:brew:kitchen',seq:sent.seq,body:'@owner',mentions:[{id:'owner',label:'owner',start:99}]})).status,400);
   assert.equal((await ok('pastry','thread?region=kmv&id=dept%3Abrew%3Akitchen')).messages.find(m=>m.seq===sent.seq).body,'Кухня');
 });
+
+test('authors delete their own messages for two minutes with retries, pin, reply and mention cleanup',async t=>{
+  const {db,request,ok}=await fixture(t);
+  const sent=await ok('pastry','message',{topic_id:'handover',token:crypto.randomUUID(),body:'@owner, удалим это',mentions:[{id:'owner',label:'owner',start:0}]});
+  const replyToken=crypto.randomUUID();
+  const reply=await ok('owner','message',{topic_id:'handover',token:replyToken,body:'Ответ остаётся',mentions:[],reply_to:sent.seq});
+  await ok('owner','message/pin',{topic_id:'handover',seq:sent.seq,enabled:true});
+  assert.equal((await request('barista','message/delete',{topic_id:'handover',seq:sent.seq})).status,403);
+  const payload={topic_id:'handover',seq:sent.seq};
+  assert.deepEqual(await ok('pastry','message/delete',payload),{seq:sent.seq});
+  assert.deepEqual(await ok('pastry','message/delete',payload),{seq:sent.seq});
+  assert.equal((await request('barista','message/delete',payload)).status,404);
+  const page=await ok('owner','thread?region=kmv&id=handover');
+  assert(!page.messages.some(message=>message.seq===sent.seq));assert.equal(page.pinned,null);
+  const retained=page.messages.find(message=>message.seq===reply.seq);assert.equal(retained.body,'Ответ остаётся');assert.equal(retained.reply_to,null);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM message_mentions WHERE message_seq=?').bind(sent.seq).first('n'),0);
+  assert(!(await ok('owner','activity?chat=all')).items.some(item=>item.seq===sent.seq));
+  const replyMarkers=(await db.prepare("SELECT id,branch,body FROM board_entries WHERE kind='chat-reply' AND (id='chat-reply:'||? OR body=?)").bind(replyToken,String(sent.seq)).all()).results;
+  assert.deepEqual(replyMarkers,[]);
+
+  const late=await ok('pastry','message',{topic_id:'handover',token:crypto.randomUUID(),body:'Слишком поздно',mentions:[]});
+  await db.prepare('UPDATE messages SET created_at=? WHERE seq=?').bind(Date.now()-120001,late.seq).run();
+  assert.equal((await request('pastry','message/delete',{topic_id:'handover',seq:late.seq})).status,410);
+  assert((await ok('pastry','thread?region=kmv&id=handover')).messages.some(message=>message.seq===late.seq));
+
+  const news=await ok('owner','message',{topic_id:'lead:brew:news',token:crypto.randomUUID(),body:'Удаляемая новость',mentions:[]});
+  await ok('owner','message/delete',{topic_id:'lead:brew:news',seq:news.seq});
+  assert(!(await ok('barista','thread?region=kmv&id=announcements')).messages.some(message=>message.seq===news.seq));
+});
+

@@ -13,7 +13,7 @@ import {ListOrdered} from 'lucide-react';
 import {TopicOrderDialog} from './topic-order.jsx';
 import {DirectChats,GroupForm} from './direct-chats.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
-import {Copy,Forward,TextCursorInput,Pencil} from 'lucide-react';
+import {Copy,Forward,TextCursorInput,Pencil,Trash2} from 'lucide-react';
 import {ForwardMessage} from './forward-message.jsx';
 import {ChatTopicMenu} from './chat-topic-menu.jsx';
 import {useTopicPress} from './topic-press.js';
@@ -29,7 +29,7 @@ import {MentionBody,useMentionComposer} from './mention-composer.jsx';
 import { draftKey, editDraft, readDraft, watchDraft, prepareSend, finishSend } from './drafts.js';
 import { allTopics, filterTopics, emojiMessageSize } from '../topics.js';
 import {stickers,stickerBody,stickerMessage,messageLabel} from '../stickers.js';
-import {pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges} from './refresh.js';
+import {pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
 const VoiceRecorder=React.lazy(()=>import('./direct-voice.jsx'));
 const ScheduledDirect=React.lazy(()=>import('./direct-scheduled.jsx'));
 const time=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'});
@@ -133,7 +133,7 @@ function EditMessage({message,region,close,saved}){
 function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [selectingText,setSelectingText]=useState(false);
-  const [forwarding,setForwarding]=useState(null),[editing,setEditing]=useState(null);
+  const [forwarding,setForwarding]=useState(null),[editing,setEditing]=useState(null),[deleting,setDeleting]=useState(null);
   const [directTool,setDirectTool]=useState(null),[reply,setReply]=useState(null);
   const [removing,setRemoving]=useState(false),[topicMenu,setTopicMenu]=useState(false);
   const openTopicMenu=()=>setTopicMenu(true);
@@ -167,6 +167,16 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
     if(moveBusy)return;setMoveBusy(true);setMoveError('');
     try{await api('topic/move?region='+data.region,{id:topic.id,region:otherRegion});setMoving(false);goto('topics',topic.id,'',otherRegion);}
     catch(e){setMoveError(e.message);}finally{setMoveBusy(false);}
+  }
+  async function removeMessage(){
+    if(!deleting||markBusy)return;setMarkBusy(true);setMarkError('');
+    const seq=deleting.seq;
+    try{
+      await api('message/delete?region='+data.region,{topic_id:deleting.topic_id,seq});
+      setDeleting(null);setMessages(previous=>previous.filter(message=>message.seq!==seq));
+      setPinned(previous=>previous?.seq===seq?null:previous);latestPage.current=null;reads.invalidate();
+      await load();refresh();refreshActivity?.();
+    }catch(e){setMarkError(e.message);}finally{setMarkBusy(false);}
   }
   const [panel,setPanel]=useState(null),[details,setDetails]=useState(false),[away,setAway]=useState(false);
   const composer=useRef(null),composerText=useRef(null),filePicker=useRef(null);
@@ -229,9 +239,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
         if(!r.moderation?.can_manage)setManageMutes(false);
       }
       if(page!==previous){
-        setRanges(previous=>mergeThreadRanges(previous,r,before));
+        setRanges(previous=>!before&&!anchor&&!r.messages.length?[]:mergeThreadRanges(previous,r,before));
         const place=before&&feed.current?{height:feed.current.scrollHeight,top:feed.current.scrollTop}:null;
-        setMessages(previous=>mergeMessages(previous,r.messages));setLoaded(true);
+        const {from,to}=threadPageBounds(r,before,anchor);
+        setMessages(previous=>mergeMessages(previous,r.messages,from,to));setLoaded(true);
         const scroll=!!place||(anchor?!focused.current:seq>lastVisibleSeq.current);
         if(!before)lastVisibleSeq.current=Math.max(lastVisibleSeq.current,seq);
         if(scroll)requestAnimationFrame(()=>{if(!feed.current)return;if(place)feed.current.scrollTop=place.top+feed.current.scrollHeight-place.height;else if(anchor&&!focused.current){const el=document.getElementById('chat-msg-'+anchor);if(el){el.scrollIntoView?.({block:'center'});focused.current=true;}}
@@ -246,7 +257,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       if([401,403,404].includes(e.status)){
         accessVersion.current++;reads.invalidate();latestPage.current=null;
         acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
-        setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setModeration(null);setManageMutes(false);setRanges([]);
+        setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setDeleting(null);setModeration(null);setManageMutes(false);setRanges([]);
       }
     }
   },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
@@ -419,6 +430,11 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
       setForwarding(null);goto('topics',result.id,'',region,result.seq);refreshActivity?.();
     }}/>}
     {editing&&<EditMessage message={editing} region={data.region} close={()=>setEditing(null)} saved={async()=>{setEditing(null);await load();refresh();}}/>}
+    {deleting&&<Dialog title="Удалить сообщение?" onClose={()=>{if(!markBusy)setDeleting(null);}}>
+      <p>{deleting.file_name||deleting.voice_note?'Сообщение и его вложение будут удалены для всех участников. Отменить это действие нельзя.':'Сообщение будет удалено для всех участников. Отменить это действие нельзя.'}</p>
+      <FormError message={markError}/><div className="button-row"><button type="button" className="button secondary" disabled={markBusy} onClick={()=>setDeleting(null)}>Отмена</button>
+        <button type="button" className="button primary" disabled={markBusy} onClick={removeMessage}>{markBusy?'Удаляем…':'Удалить'}</button></div>
+    </Dialog>}
     {actionMessage&&<Dialog title="Действия с сообщением" onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
       {selectingText?<textarea aria-label="Текст для выделения и копирования" readOnly autoFocus rows={5} value={actionMessage.body} onFocus={e=>e.target.select()}/>:<p className="message-quote">{messageLabel(actionMessage.body)||actionMessage.file_name||data.materials.find(c=>c.id===actionMessage.material_id)?.title||'Прикреплённый материал'}</p>}
       <div className="message-actions">
@@ -428,6 +444,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner})
         }}><Copy size={18}/>Скопировать текст</button>
         <button type="button" onClick={()=>setSelectingText(true)}><TextCursorInput size={18}/>Выделить текст</button></>}
         {actionMessage.author===data.viewer.id&&actionMessage.body&&!actionMessage.voice_note&&!stickerMessage(actionMessage.body)&&Date.now()-actionMessage.created_at<=120000&&<button type="button" disabled={markBusy} onClick={()=>{setEditing(actionMessage);setActionMessage(null);}}><Pencil size={18}/>Изменить сообщение</button>}
+        {actionMessage.author===data.viewer.id&&Date.now()-actionMessage.created_at<=120000&&<button type="button" className="danger" disabled={markBusy} onClick={()=>{setDeleting(actionMessage);setActionMessage(null);setMarkError('');}}><Trash2 size={18}/>Удалить сообщение</button>}
         {canForward&&<button type="button" disabled={markBusy} onClick={()=>{setActionMessage(null);setForwarding(actionMessage);}}><Forward size={18}/>Переслать</button>}
         {canPinMessage&&<button disabled={markBusy} onClick={()=>mark('message/pin',pinned?.seq!==actionMessage.seq,actionMessage)}><Pin size={18}/>{pinned?.seq===actionMessage.seq?'Открепить сообщение':'Закрепить сообщение'}</button>}
       </div><FormError message={markError}/></Dialog>}

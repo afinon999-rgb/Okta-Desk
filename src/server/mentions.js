@@ -8,6 +8,7 @@ import {roleProfile} from '../roles.js';
 import {brewMember,roomAccess,roomView,effectiveRegion,roomName,recipientStatement} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
+import {sweepVoiceObjects} from './voice-cleanup.js';
 
 function mentionSpans(body,raw){
   check(Array.isArray(raw)&&raw.length<=40,'В сообщении можно отметить до 40 раз.');
@@ -117,6 +118,41 @@ export async function editChatMessage(db,v,topic,b){
   ]);
   check(updated.meta.changes===1,'Время редактирования истекло. Обновите чат.',410);
   return {seq,edited_at:now};
+}
+
+export async function deleteChatMessage(env,v,topic,b,ctx){
+  checkNewsWriter(topic,v);
+  const db=env.DB,publishing=isNewsDesk(topic),storageId=publishing?announcementRoom:topic.id;
+  const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
+  const marker='message-delete/'+seq+'/'+v.id;
+  const original=await db.prepare('SELECT author,created_at,token FROM messages WHERE seq=? AND topic_id=?').bind(seq,storageId).first();
+  async function cleanup(){
+    const pending=sweepVoiceObjects(env).catch(()=>{});
+    if(ctx?.waitUntil)ctx.waitUntil(pending);else await pending;
+  }
+  if(!original){
+    check(await db.prepare('SELECT 1 FROM settings WHERE id=?').bind(marker).first(),'Сообщение не найдено.',404);
+    await cleanup();return {seq};
+  }
+  check(original.author===v.id,'Удалять можно только свои сообщения.',403);
+  const now=Date.now();check(now-original.created_at<=120000,'Удалить сообщение можно в течение двух минут после отправки.',410);
+  const marked='EXISTS(SELECT 1 FROM settings WHERE id=?)';
+  const [,,,,removed]=await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO settings(id) SELECT ? WHERE EXISTS(
+      SELECT 1 FROM messages WHERE seq=? AND topic_id=? AND author=? AND created_at>=?)`)
+      .bind(marker,seq,storageId,v.id,now-120000),
+    db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM chat_files WHERE message_seq=? AND '+marked).bind(seq,marker),
+    db.prepare('DELETE FROM file_inspections WHERE object_key IN (SELECT object_key FROM chat_files WHERE message_seq=?) AND '+marked).bind(seq,marker),
+    db.prepare(`DELETE FROM board_entries WHERE ${marked} AND (id IN ('chat-reply:'||?,'chat-forward:'||?,'device-file:'||?)
+      OR (kind='chat-reply' AND branch=? AND body=?))`)
+      .bind(marker,original.token,original.token,original.token,storageId,String(seq)),
+    db.prepare('DELETE FROM messages WHERE seq=? AND topic_id=? AND author=? AND '+marked).bind(seq,storageId,v.id,marker)
+  ]);
+  if(!removed.meta.changes){
+    const gone=await db.prepare('SELECT 1 FROM settings WHERE id=? AND NOT EXISTS(SELECT 1 FROM messages WHERE seq=? AND topic_id=?)').bind(marker,seq,storageId).first();
+    check(gone,'Время удаления истекло. Обновите чат.',410);
+  }
+  await cleanup();return {seq};
 }
 
 const notificationJoins=` FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id

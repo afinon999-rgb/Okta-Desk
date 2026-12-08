@@ -435,7 +435,7 @@
 .chat-screen :is(input,textarea),.dialog textarea { -webkit-user-select:text;user-select:text }
 @media (pointer:coarse) {
   .chat-screen .message-feed,.chat-screen .chat-placeholder,.dialog:has(.message-quote) { -webkit-user-select:none;user-select:none;-webkit-touch-callout:none }
-  .chat-screen .bubble {touch-action:pan-y pinch-zoom}
+  .chat-screen .bubble {touch-action:pan-y}
 }
 .group-member-choice {display:flex;align-items:center;gap:12px;padding:8px;min-height:44px}
 .group-member-choice input {width:20px;height:20px}

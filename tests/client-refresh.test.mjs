@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,pollWhileVisible} from '../src/client/refresh.js';
+import {refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds,pollWhileVisible} from '../src/client/refresh.js';
 
 test('passive reads share the current request, post-write refresh and background privacy lock supersede prior reads',async()=>{
   const group=refreshRequests(),holds=[],received=[];
@@ -51,6 +51,24 @@ test('interleaved thread pages retain edits and identity outside the changed sec
   assert.equal(merged[0],old[0]);
   assert.equal(merged[2],old[1]);
   assert.equal(merged.at(-1),old.at(-1));
+});
+
+test('bounded thread pages remove deleted messages, including an empty latest page',()=>{
+  const old=[1,2,3,4].map(seq=>({seq,body:String(seq)}));
+  const latest=mergeMessages(old,[old[0],old[2],old[3]],0,Number.MAX_SAFE_INTEGER);
+  assert.deepEqual(latest.map(row=>row.seq),[1,3,4]);assert.equal(latest[0],old[0]);assert.equal(latest[1],old[2]);
+  assert.deepEqual(mergeMessages(old,[],0,Number.MAX_SAFE_INTEGER),[]);
+  const tail=mergeMessages(old,[old[2],{seq:5,body:'five'}],3,Number.MAX_SAFE_INTEGER);
+  assert.deepEqual(tail.map(row=>row.seq),[1,2,3,5]);assert.equal(tail[0],old[0]);assert.equal(tail[1],old[1]);
+  assert.equal(mergeMessages(latest,structuredClone(latest),0,Number.MAX_SAFE_INTEGER),latest);
+  const olderPage={messages:[old[1],old[2]],more:false},olderBounds=threadPageBounds(olderPage,4,false);
+  assert.deepEqual(olderBounds,{from:0,to:3});
+  const older=mergeMessages(old,olderPage.messages,olderBounds.from,olderBounds.to);
+  assert.deepEqual(older.map(row=>row.seq),[2,3,4]);
+  const emptyBounds=threadPageBounds({messages:[],more:false},4,false);
+  assert.deepEqual(mergeMessages(old,[],emptyBounds.from,emptyBounds.to).map(row=>row.seq),[4]);
+  assert.deepEqual(threadPageBounds({messages:[old[2],old[3]],more:true},5,false),{from:3,to:4});
+  assert.deepEqual(threadPageBounds({messages:[old[1],old[2]],more:true},0,2),{from:2,to:3});
 });
 
 test('visible polling pauses timers while hidden, resumes immediately and cleans up listeners',t=>{

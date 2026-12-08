@@ -1,4 +1,5 @@
 import {watchSectionSwipes} from './section-swipes.js';
+import {watchZoomPrevention} from './zoom-prevention.js';
 import {trustedTabCode} from './android-client.js';
 import {isNewsDesk} from '../broadcast.js';
 import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-options.jsx';
@@ -181,6 +182,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const boundAccount=useRef(null),boundFormat=useRef(null),toastTimer=useRef(),togglePending=useRef(new Set());
  const viewer=board?.viewer;
  useEffect(watchSectionSwipes,[]);
+ useEffect(watchZoomPrevention,[]);
  const personalLetters=useMyLetters(viewer?.staff_access?viewer.id:null);
  const sound=useChatSound(viewer?.staff_access?viewer:null);
  const activity=useActivity(viewer?.staff_access?viewer:null,sound.play);

@@ -119,4 +119,7 @@ test('file sends are atomic and retryable; downloads follow current thread membe
   await json('alice','message',{...plain,topic_id:'bar'});
   assert.equal((await send('alice','bar',plain)).status,409);
   assert.equal((await readdir(path.join(folder,'chat'))).length,4); // public, broadcast, direct and leadership
+  await json('alice','message/delete',{topic_id:direct.id,seq:dm.seq});
+  assert.equal((await request('ben','direct-file/request?seq='+dm.seq,{})).status,404);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM board_entries WHERE id='device-file:'||?").bind(message.token).first('n'),0);
 });
