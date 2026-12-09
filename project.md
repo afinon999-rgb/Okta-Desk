@@ -599,6 +599,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 09.12.2026 · <code>Обработать обращения без смены Android APK (&#35;100)</code> [fb4ae519](https://github.com/afinon999-rgb/Okta-Desk/commit/fb4ae51922bb2316600bb93e4ca43722762a186b)
+- 09.12.2026 · <code>Обработать обращения без смены Android APK</code> [e6b20948](https://github.com/afinon999-rgb/Okta-Desk/commit/e6b209481de9de3e201aff4471f714a142fa142f)
 - 08.12.2026 · <code>Зафиксировать production web-v84 (&#35;99)</code> [c0608b86](https://github.com/afinon999-rgb/Okta-Desk/commit/c0608b86b4a91b5bf45bbfe56cb70480ae5d6cf3)
 - 08.12.2026 · <code>Зафиксировать публикацию web-v84 и проверку PDF</code> [4383a37f](https://github.com/afinon999-rgb/Okta-Desk/commit/4383a37fc37bec585eeb3ca394cd3082986deda9)
 - 08.12.2026 · <code>Сохранить проверенный gzip для статики (&#35;98)</code> [d1d2dd41](https://github.com/afinon999-rgb/Okta-Desk/commit/d1d2dd419cced5ad345dbfb9cd1d99df3abd9f94)
@@ -617,8 +619,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 07.12.2026 · <code>Повторить регистрацию при системном сбое снимка Safari</code> [2adab1b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2adab1b1de185f78062e3e86d76ec02a866e6632)
 - 07.12.2026 · <code>Обновить проверку расходов в системном Safari</code> [9a7801fe](https://github.com/afinon999-rgb/Okta-Desk/commit/9a7801fe3fa4410d25dacaeef8c7b1610f10d885)
 - 07.12.2026 · <code>Исправить материалы, чат, расходы и покер по обращениям</code> [91ed38b5](https://github.com/afinon999-rgb/Okta-Desk/commit/91ed38b54dc5aa36f810b63fe4dc1145c1d4bf86)
-- 05.12.2026 · <code>Merge pull request &#35;92 from afinon999-rgb/docs/brew-publication-record</code> [dd00ae2a](https://github.com/afinon999-rgb/Okta-Desk/commit/dd00ae2ad1c0df390eb44c8b6015461124bf1b5e)
-- 05.12.2026 · <code>Записать результаты публикации и проверки очереди Окта-Брю</code> [811988a6](https://github.com/afinon999-rgb/Okta-Desk/commit/811988a6fa443144cba8de5380270ec49db19153)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
