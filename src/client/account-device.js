@@ -30,14 +30,17 @@ export async function stopDevicePush(viewer,removeSubscription,serviceWorker,lim
     const registration=await serviceWorker.getRegistration();
     if(!registration)return true;
     if(!active)return false;
-    Promise.resolve().then(()=>registration.getNotifications?.()).then(notices=>{if(active)notices?.forEach(notice=>notice.close());}).catch(()=>{});
+    const notifications=Promise.resolve().then(()=>registration.getNotifications?.()).then(notices=>{
+      if(active)notices?.forEach(notice=>notice.close());
+    }).catch(()=>{});
     const sub=await registration.pushManager?.getSubscription();
-    if(!sub)return true;
+    if(!sub){await notifications;return true;}
     if(!active)return false;
     const local=Promise.resolve().then(async()=>{if(!await sub.unsubscribe())throw Error();});
     const actions=[local];
     if(viewer.staff_access&&removeSubscription)actions.push(Promise.resolve().then(()=>removeSubscription(sub.toJSON())));
     await Promise.any(actions);
+    await notifications;
     return true;
   }
   try{
