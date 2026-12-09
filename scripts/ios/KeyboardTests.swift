@@ -324,7 +324,8 @@ final class KeyboardTests: XCTestCase {
         let surface = registrationFrame().intersection(web.frame)
         point(x: surface.minX + 12, y: surface.minY + min(80, surface.height / 2)).tap()
         let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: keyboard)
-        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 12), .completed, safari.debugDescription)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 12), .completed,
+            "The system keyboard did not dismiss after Hide Keyboard. \(safari.debugDescription)")
         XCTAssertEqual(email.value as? String, "test@example.test")
         let settledNote = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             (note.value as? String)?.lowercased() == "draft"
