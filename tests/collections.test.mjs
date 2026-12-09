@@ -177,7 +177,7 @@ test('training accepts role-scoped text and video, rejects mismatched bytes, and
 });
 test('DOCX and XLSX upload directly, publish atomically and download as inert attachments with existing ACLs',async t=>{
   const {api,post,request,upload,begin,file}=await fixture(t);
-  const doc=officeFile('word'),sheet=officeFile('excel');
+  const doc=officeFile('word',true),sheet=officeFile('excel',true);
   await api('manager','state');await api('owner','role',{id:'manager',role:'manager'});
   const word=file('Инструкция.docx',wordType,doc),excel=file('Остатки.xlsx',excelType,sheet);
   const lesson=begin('training',{},[word,excel]);

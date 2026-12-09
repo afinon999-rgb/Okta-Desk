@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {validateFileDeclaration,validateStoredFile} from '../src/server/file-safety.js';
 import {zipSync,strToU8} from 'fflate';
-import {mp4,pdfObjects,pdfFile,pdfObjectStreams,pdfOutlinedFile} from './media-samples.mjs';
+import {mp4,pdfObjects,pdfFile,pdfObjectStreams,pdfOutlinedFile,officeFile} from './media-samples.mjs';
 
 const rejected=fn=>assert.throws(fn,e=>e.status===415);
 test('upload declarations require a known extension, a compatible MIME and a plain filename',()=>{
@@ -71,6 +71,19 @@ test('DOCX and XLSX pass as bounded passive OOXML, including generic browser MIM
     assert.equal(validateStoredFile(name,'application/zip',sample,'training'),mime);
     rejected(()=>validateStoredFile(name,mime,sample.subarray(0,sample.length-10),'training'));
     rejected(()=>validateStoredFile(name,mime,Buffer.concat([sample,Buffer.from('tail')]),'training'));
+  }
+});
+test('signed ZIP data descriptors from common Office writers pass with independent CRC and size checks',()=>{
+  for(const [kind,name,mime] of [['word','Инструкция.docx',wordType],['excel','Остатки.xlsx',excelType]]){
+    const sample=officeFile(kind,true);
+    assert.equal(validateStoredFile(name,mime,sample,'training'),mime);
+    const descriptor=sample.indexOf(Buffer.from([0x50,0x4b,0x07,0x08]));assert(descriptor>0);
+    for(const offset of [4,8,12]){
+      const damaged=Buffer.from(sample);damaged.writeUInt32LE((damaged.readUInt32LE(descriptor+offset)^1)>>>0,descriptor+offset);
+      rejected(()=>validateStoredFile(name,mime,damaged,'training'));
+    }
+    const localSize=Buffer.from(sample);localSize.writeUInt32LE(1,22);
+    rejected(()=>validateStoredFile(name,mime,localSize,'training'));
   }
 });
 test('OOXML rejects active content, dangerous links, external formulas, traversal and checksum damage',()=>{
