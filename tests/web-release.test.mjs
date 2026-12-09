@@ -32,6 +32,7 @@ test('deployed descriptor agrees with all HTML entrances and the emitted assets 
   const url='/desk-version.json',response=await get(url);
   assert.equal(response.status,200);assert.match(response.headers.get('Content-Type'),/^application\/json/);
   assert.equal(response.headers.get('Cache-Control'),'no-store');assert.equal(response.headers.get('Set-Cookie'),null);
+  assert.equal(response.headers.get('Strict-Transport-Security'),'max-age=31536000');
   const descriptor=await response.text(),{build}=JSON.parse(descriptor);
   assert.deepEqual(JSON.parse(descriptor),{build});assert.match(build,/^[a-f0-9]{64}$/);
   for(const entry of ['/','/index.html','/register','/recover/']){

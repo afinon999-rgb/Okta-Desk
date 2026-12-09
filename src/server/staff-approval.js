@@ -1,4 +1,4 @@
-import {check,list,str} from './common.js';
+import {check,list,str,sha256} from './common.js';
 import {roleCatalog,findRole} from './role-profiles.js';
 import {internalWorkplaces,profileWorkplaces} from '../internal-workplaces.js';
 
@@ -23,6 +23,11 @@ export async function contactOwner(db,viewer,b){
 const queueFrom=`FROM staff_registration r JOIN members m ON m.id=r.member_id`;
 const reviewable=`m.home_format IS NOT NULL AND m.role<>'assistant' AND m.id<>?
   AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)`;
+const applicationSnapshot="json_array(r.approval_status,m.home_format,m.role,m.dual_access,COALESCE(r.approved_format,''),COALESCE(r.approved_role,''))";
+const applicationRecord=`SELECT r.approval_status,r.contacted_at,r.approved_format,r.approved_role,r.mailbox_code,
+  m.home_format,m.role,m.dual_access,r.workplace,r.workplace_name,r.extra_workplaces,${applicationSnapshot} snapshot
+  ${queueFrom}`;
+async function applicationRevision(row){return row?sha256(row.snapshot):null;}
 export function pendingApplicationsSummary(db,ownerId){return applicationSummaryStatement(db,ownerId).first();}
 export function applicationSummaryStatement(db,ownerId){
   return db.prepare(`SELECT count(*)+(SELECT COUNT(*) FROM email_access_requests WHERE status='pending') pending_applications,
@@ -32,13 +37,51 @@ export function applicationSummaryStatement(db,ownerId){
 
 export async function staffApplications(db,viewer){
   check(viewer.is_owner,'Заявки доступны только владельцу.',403);
-  const [rows,catalog,email_requests]=await Promise.all([list(db.prepare(`SELECT m.id,r.full_name,r.email,r.workplace,r.workplace_name,r.extra_workplaces,m.home_format,m.role,r.approval_status AS status,
-    r.contact_note,r.contacted_at,r.mailbox_code,r.mailbox_verified_at,CASE WHEN r.mailbox_code IS NULL THEN 'sites' ELSE 'email' END source ${queueFrom} WHERE ${reviewable} AND r.approval_status IN ('pending','declined')
+  const [rows,catalog,email_requests]=await Promise.all([list(db.prepare(`SELECT m.id,r.full_name,r.email,r.workplace,r.workplace_name,r.extra_workplaces,m.home_format,m.role,m.dual_access,r.approval_status AS status,
+    r.contact_note,r.contacted_at,r.mailbox_code,r.mailbox_verified_at,r.approved_format,r.approved_role,${applicationSnapshot} snapshot,
+    CASE WHEN r.mailbox_code IS NULL THEN 'sites' ELSE 'email' END source ${queueFrom} WHERE ${reviewable} AND r.approval_status IN ('pending','declined')
     ORDER BY r.contacted_at DESC,r.rowid DESC`).bind(viewer.id)),roleCatalog(db),list(db.prepare(`SELECT q.member_id AS id,r.full_name,
     q.email,q.purpose,q.status,q.expires_at FROM email_access_requests q JOIN staff_registration r ON r.member_id=q.member_id
     ORDER BY q.requested_at DESC`))]);
   const roles=Object.fromEntries(Object.values(catalog).map(r=>[r.id,r.title]));
-  return {applications:rows.map(entry=>({...profileWorkplaces(entry),role_label:roles[entry.role]||'Сотрудник'})),roles,email_requests};
+  const applications=await Promise.all(rows.map(async entry=>{
+    const revision=await applicationRevision(entry),{snapshot,approved_format,approved_role,...fields}=entry;
+    return {...profileWorkplaces(fields),role_label:roles[entry.role]||'Сотрудник',revision};
+  }));
+  return {applications,roles,email_requests};
+}
+
+export async function editApplication(db,viewer,b){
+  check(viewer.is_owner,'Заявки исправляет только владелец.',403);
+  check(Object.keys(b).every(key=>['id','revision','format','role'].includes(key)),'Передайте только исправление доступа.');
+  const id=str(b.id,120),format=b.format,role=b.role;
+  check(id!==viewer.id,'Аккаунт владельца защищён.',403);
+  check(['brew','fest','both'].includes(format),'Выберите формат доступа сотрудника.');
+  check(typeof role==='string'&&role.length<=90&&await findRole(db,role),'Выберите существующую должность.');
+  check(typeof b.revision==='string'&&/^[a-f0-9]{64}$/.test(b.revision),'Откройте актуальную заявку.',409);
+  const record=db.prepare(`${applicationRecord} WHERE ${reviewable} AND m.id=?`).bind(viewer.id,id);
+  const row=await record.first(),stale='Заявка уже изменилась. Откройте актуальную версию.';
+  check(row,'Заявка недоступна.',404);
+  check(['pending','declined'].includes(row.approval_status),'Решение уже принято. Изменяйте доступ в анкете сотрудника.',409);
+  const home=format==='both'?row.home_format:format,dual=Number(format==='both');
+  const matches=current=>current&&['pending','declined'].includes(current.approval_status)&&current.home_format===home&&current.role===role&&
+    Number(current.dual_access)===dual&&current.approved_format===format&&current.approved_role===role;
+  if(matches(row))return {id,status:row.approval_status,revision:await applicationRevision(row)};
+  check(await applicationRevision(row)===b.revision,stale,409);
+  const switchFormat=format!=='both'&&format!==row.home_format;
+  const shared=switchFormat?profileWorkplaces(row).workplaces.filter(place=>internalWorkplaces.some(internal=>internal.id===place.id)):[];
+  const resetWorkplace=switchFormat?'workplace=?,workplace_name=?,extra_workplaces=?,':'';
+  const workplaceParams=switchFormat?[shared[0]?.id??null,shared[0]?.name??null,JSON.stringify(shared.slice(1))]:[];
+  const workplaceGuard=switchFormat?' AND workplace IS ? AND extra_workplaces=?':'';
+  const save=db.prepare(`UPDATE staff_registration SET approved_format=?,approved_role=?,${resetWorkplace} reclaim_at=NULL
+    WHERE member_id=? AND approval_status=? AND approved_format IS ? AND approved_role IS ?`+workplaceGuard)
+    .bind(format,role,...workplaceParams,id,row.approval_status,row.approved_format,row.approved_role,...(switchFormat?[row.workplace,row.extra_workplaces]:[]));
+  await db.batch([save,db.prepare(`UPDATE members SET home_format=?,active_format=?,dual_access=?,role=?
+    WHERE id=? AND changes()=1 AND home_format=? AND role=? AND dual_access=?`)
+    .bind(home,home,dual,role,id,row.home_format,row.role,row.dual_access)]);
+  const saved=await record.first();
+  check(matches(saved),stale,409);
+  return {id,status:saved.approval_status,revision:await applicationRevision(saved)};
 }
 
 export async function decideApplication(db,viewer,b,emailDecision=false){

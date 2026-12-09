@@ -36,7 +36,7 @@ import {EmailEntry} from './email-entry.jsx';
 import {androidNoticeEntry} from './email-session.js';
 import {AndroidNoticePage} from './android-notice-page.jsx';
 import {UpdateNotice} from './update-notice.jsx';
-import {AccountActions,AccountIdentity,FestDirectory,ProfileButton,RemoveAccount} from './account-controls.jsx';
+import {AccountActions,AccountIdentity,FestDirectory,ProfileButton,ProfilePhoto,RemoveAccount} from './account-controls.jsx';
 import './style.css';
 import './choice-field.css';
 import './board.css';
@@ -315,12 +315,16 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    notify(({topic:'Тема создана',material:'Материал сохранён',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
  const unread=data&&[...data.topics,...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
+ const launcherUnread=viewer?.staff_access?Number(activity.feed.launcher_unread||0):0;
  useEffect(()=>{
    try{
-     const update=unread>0?navigator.setAppBadge?.(unread):navigator.clearAppBadge?.();
+     const update=launcherUnread>0?navigator.setAppBadge?.(launcherUnread):navigator.clearAppBadge?.();
      update?.catch(()=>{});
    }catch{/* Badging is optional and differs between browsers and Android launchers. */}
- },[unread,viewer?.id]);
+   return()=>{
+     try{const update=navigator.clearAppBadge?.();update?.catch(()=>{});}catch{/* Optional browser API. */}
+   };
+ },[launcherUnread,viewer?.id,viewer?.active_format,viewer?.staff_access]);
  const dayTasks=data?.tasks.filter(t=>onDay(t,day)&&!data.completions.some(c=>c.task_id===t.id))||[];
  const canTopic=canDo(viewer,'topics.create');
  const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canDo(viewer,'materials.manage',dialog?.item?.area));
@@ -436,7 +440,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      <div className="board-actions"><IconButton icon={Search} label="Поиск по кофейне" onClick={()=>show('search')}/>
        {hasExpenses&&<IconButton icon={Wallet} label="Открыть мои расходы" aria-current={route.name==='expenses'?'page':undefined} onClick={()=>selectPage('expenses')}/>}
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
-       {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar name={viewer.name}/></button>}
+       {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
      <main id="main-workspace" tabIndex={-1} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
        {route.name==='overview'&&<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>}
@@ -512,7 +516,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='chatSettings'&&<MentionPushSetting push={push} sound={sound}/>}
      {dialogName==='alarm'&&<><MentionPushSetting push={push} sound={sound}/><AlarmSettings alarm={alarm}/></>}
      {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}<button className="button secondary" onClick={()=>show('alarm')}><Settings2 size={16}/>Настроить сигнал</button></div>}
-     {dialogName==='profile'&&<div className="detail-stack"><AccountIdentity viewer={viewer}/>{!viewer.is_owner&&mailButton}<MenuChoice icon={NotebookPen} title="Редактировать профиль" onClick={()=>viewer.is_owner?show('role',viewer):show('editProfile')}/><MenuChoice icon={Settings2} title="Настройки" onClick={()=>selectPage('settings')}/>{accountActions}</div>}
+     {dialogName==='profile'&&<div className="detail-stack"><AccountIdentity viewer={viewer}/><ProfilePhoto viewer={viewer} refresh={refresh}/>{!viewer.is_owner&&mailButton}<MenuChoice icon={NotebookPen} title="Редактировать профиль" onClick={()=>viewer.is_owner?show('role',viewer):show('editProfile')}/><MenuChoice icon={Settings2} title="Настройки" onClick={()=>selectPage('settings')}/>{accountActions}</div>}
      {dialogName==='delete'&&<div className="detail-stack"><p>Задание «{dialog.item.title}», его расписание и отметки выполнения будут удалены.</p><FormError message={deleteError}/><div className="button-row"><button className="button secondary" disabled={busyDelete} onClick={close}>Отмена</button><button className="button danger-bg" disabled={busyDelete} onClick={async()=>{setBusyDelete(true);try{await api('removeTask',{id:dialog.item.id,version:dialog.item.version});await refresh();setDialog(null);goto('tasks','',day);notify('Напоминание удалено');}catch(e){setDeleteError(e.message);}finally{setBusyDelete(false);}}}>Удалить</button></div></div>}
      </PageContent>
    </Dialog>}

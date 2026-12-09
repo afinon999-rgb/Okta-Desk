@@ -48,7 +48,8 @@ export default {async scheduled(_,env,ctx){
   if(!asset)return new Response('Страница не найдена',{status:404});
   const type=path.split('.').at(-1),headers={'Content-Type':types[type]||'application/octet-stream',
     'Cache-Control':assetCacheControl(path),
-    'ETag':asset.tag,'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin'};
+    'ETag':asset.tag,'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin',
+    'Strict-Transport-Security':'max-age=31536000'};
   if(path==='/sw.js')headers['Service-Worker-Allowed']='/';
   const matches=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim().replace(/^W\//,'')===asset.tag||value.trim()==='*');
   if(matches)return new Response(null,{status:304,headers});

@@ -34,8 +34,9 @@ export const topics = sqliteTable('topics', {
   emoji: text(),
   id: text().primaryKey(), title: text().notNull(), description: text().notNull(), area: text().notNull(),
   pinned: integer().notNull().default(0), created_at: integer().notNull(), author: text(),
-  official: integer().notNull().default(0)
-},t=>[uniqueIndex('topic_direct_pair').on(t.workspace,t.peer_a,t.peer_b)]);
+  official: integer().notNull().default(0),
+  parent_id:text().references(()=>topics.id)
+},t=>[uniqueIndex('topic_direct_pair').on(t.workspace,t.peer_a,t.peer_b),index('group_topics_parent').on(t.parent_id)]);
 export const messages = sqliteTable('messages', {
   region:text().notNull().default('both'),
   seq: integer().primaryKey({autoIncrement:true}), token: text().notNull().unique(),

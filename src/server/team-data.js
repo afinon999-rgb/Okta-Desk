@@ -1,4 +1,5 @@
 import {savePrivateGroup} from './private-groups.js';
+import {groupTopicOrdersStatement,saveGroupTopic,saveGroupTopicOrder,setGroupTopicPin} from './group-topics.js';
 import {applyPreferences,topicPreferencesStatement} from './chat-preferences.js';
 import {homeNotes,homeTasks} from './overview-personal.js';
 import {canUseExpenses} from './expenses.js';
@@ -16,12 +17,13 @@ import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bull
 import { chatRegions } from '../collections.js';
 import { topicEmoji, validTopicEmoji } from '../topics.js';
 
-import {ApiError,check,list,changes,str,pick,token} from './common.js';
+import {ApiError,avatarField,check,list,changes,str,pick,token} from './common.js';
 import {announcementRoom} from '../broadcast.js';
 import {roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {materialBody,materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
+import {requireCustomSticker} from './sticker-access.js';
 import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,topicAccess} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
@@ -35,7 +37,8 @@ async function memberFor(req,env,withSeedStatus=false){
   if(!local)check(!expected||expected===nativeId,changed,409);
   const source=local?sessionJoins:'FROM members LEFT JOIN local_accounts a ON a.member_id=members.id';
   const member=env.DB.prepare(`SELECT members.id,members.name,members.role,members.joined_at,members.home_format,members.active_format,
-    members.dual_access,members.role_confirmed,reg.workplace,reg.workplace_name,reg.extra_workplaces,reg.mailbox_code,reg.reclaim_at,a.email login_email,
+    members.dual_access,members.role_confirmed,${avatarField('members.id')} avatar_version,${avatarField('members.id','profile',true)} avatar_revision,
+    reg.workplace,reg.workplace_name,reg.extra_workplaces,reg.mailbox_code,reg.reclaim_at,a.email login_email,
     a.member_id IS NOT NULL email_login_enabled,reg.approval_status AS staff_approval,reg.contacted_at IS NOT NULL AS staff_contacted,
     EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) AS owner_marker,
     CASE WHEN rp.id IS NOT NULL THEN json_object('id',rp.id,'title',rp.title,'area',rp.area,'lead',rp.lead,
@@ -112,12 +115,14 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
       .bind(region,viewer.id,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
     materials:db.prepare('SELECT '+(materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
     members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${viewer.is_owner?',r.workplace,r.workplace_name,r.extra_workplaces':''},
-      EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner
+      EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner,
+      ${avatarField('members.id')} avatar_version,${avatarField('members.id','profile',true)} avatar_revision
       FROM members JOIN staff_registration r ON r.member_id=members.id AND r.approval_status='approved'
       WHERE role<>'assistant' AND home_format IS NOT NULL AND (?=1 OR ${memberInWorkspace}) ORDER BY name COLLATE NOCASE`).bind(viewer.is_owner?1:0,fmt),
     rooms:privateRoomsStatement(db,viewer,materialCardsOnly),
     personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
     orders:topicOrdersStatement(db,fmt,region,isLeader(viewer)),
+    groupOrders:groupTopicOrdersStatement(db,viewer),
     news:newsStatement(db,fmt,null,3),
     roles:roleRows(db),
     locations:locationRows(db,fmt,true)
@@ -151,9 +156,17 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     if(completedDay===alarmDay)alarmCompletions.push(done);
   }
   const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
+  const groupOrders=Object.fromEntries(rows.groupOrders.map(order=>[order.kind,order]));
   const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
-  const rooms=applyPreferences(leadership,rows.personalTopicPrefs).concat(applyPreferences(rows.rooms.filter(room=>room.kind==='direct'||room.kind==='private_group').map(room=>room.kind==='private_group'?{...room,group_members:JSON.parse(room.group_members)}:room),rows.personalTopicPrefs));
+  const parseGroup=room=>({...room,group_members:JSON.parse(room.group_members)});
+  const parents=rows.rooms.filter(room=>room.kind==='direct'||room.kind==='private_group').map(room=>room.kind==='private_group'?{...parseGroup(room),group_order_version:groupOrders['group:'+room.id]?.version||0}:room);
+  const children=rows.rooms.filter(room=>room.kind==='group_topic').map(parseGroup);
+  const nested=parents.filter(room=>room.kind==='private_group').flatMap(parent=>{
+    const arranged=applyPreferences(orderedTopics(children.filter(room=>room.parent_id===parent.id),groupOrders['group:'+parent.id]),rows.personalTopicPrefs);
+    return arranged.sort((a,b)=>Number(b.personal_pinned)-Number(a.personal_pinned)||Number(b.pinned)-Number(a.pinned));
+  });
+  const rooms=applyPreferences(leadership,rows.personalTopicPrefs).concat(applyPreferences(parents,rows.personalTopicPrefs),nested);
   const sheet=scheduleRecipeArea(viewer)?undefined:googleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
   return {viewer:{...viewer,expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
@@ -279,6 +292,9 @@ async function mutate(action,b,db,v,chatFile=null){
   if(action==='role')return assignRole(db,v,b);
   if(action==='role/profile')return saveRoleProfile(db,v,b);
   if(['topic/pin','message/pin','message/news'].includes(action))return setChatMark(db,v,action,b);
+  if(action==='group-topic')return saveGroupTopic(db,v,b);
+  if(action==='group-topic/pin')return setGroupTopicPin(db,v,b);
+  if(action==='group-topic/order')return saveGroupTopicOrder(db,v,b);
   if(action==='direct/group'||action==='direct/group-invite')return savePrivateGroup(db,v,b,action==='direct/group-invite');
   if(action==='direct')return openDirect(db,v,b.person_id);
   if(action==='topic'){
@@ -322,6 +338,7 @@ async function mutate(action,b,db,v,chatFile=null){
   }
   if(action==='message/edit'){
     const thread=await requireTopic(db,b.topic_id,v);
+    await requireCustomSticker(db,v,b.body);
     return editChatMessage(db,v,thread,b);
   }
   if(action==='message'){
@@ -332,6 +349,7 @@ async function mutate(action,b,db,v,chatFile=null){
       check(await db.prepare('SELECT p.id FROM members p WHERE p.id=? AND '+brewMember).bind(peer).first(),'Собеседнику больше недоступен Окта-Брю.',403);
     }
     const body=str(b.body,4000,false);check(body||b.material_id||chatFile,'Напишите сообщение или прикрепите файл.');
+    await requireCustomSticker(db,v,body,false,b.token,thread.id);
     if(b.material_id)await requireRow(db,'materials',b.material_id,v.active_format);
     return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile,null,b.reply_to??null);
   }
@@ -349,9 +367,10 @@ async function mutate(action,b,db,v,chatFile=null){
     await db.batch([
       markRead(view.id,region),
       ...(topic.id===announcementRoom?[markRead(announcementRoom,'global')]:[]),
-      db.prepare(`UPDATE message_mentions SET read_at=? WHERE member_id=? AND kind='message' AND read_at IS NULL
-        AND message_seq<=(${visible}) AND EXISTS (SELECT 1 FROM messages m WHERE m.seq=message_mentions.message_seq
-          AND m.topic_id=?${view.filter} AND (?<>'both' OR m.region IN ('both',?)))`).bind(Date.now(),v.id,...args,view.id,topic.region,region)
+      db.prepare(`UPDATE message_mentions SET read_at=? WHERE member_id=? AND read_at IS NULL AND message_seq<=?
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.seq=message_mentions.message_seq
+          AND m.topic_id=?${view.filter} AND (?<>'both' OR m.region IN ('both',?)))
+        AND EXISTS (${visible})`).bind(Date.now(),v.id,seq,view.id,topic.region,region,...args)
     ]);return {};
   }
   if(action==='material')return saveMaterial(db,v,b);

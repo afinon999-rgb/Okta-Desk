@@ -217,7 +217,7 @@ export function Team({data,editRole,profile,removeAccount}){
   return <div className="team-roster team-directory"><div className="view-tools">
     <SearchBox value={q} onChange={setQ} placeholder="Сотрудник, должность или точка"/></div>
     <section className="panel"><SectionTitle icon={Users} title={'Сотрудники · '+data.members.length}/>
-      {members.map(m=><div key={m.id} className="member-row"><Avatar name={m.name}/><span className="row-copy">
+      {members.map(m=><div key={m.id} className="member-row"><Avatar id={m.id} version={m.avatar_version} name={m.name}/><span className="row-copy">
         <strong>{m.name}{m.id===data.viewer.id&&<small className="inline-hint">Вы</small>}</strong><small>{roleName(m)} · {m.dual_access||m.is_owner?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
         {!data.viewer.is_owner&&m.id===data.viewer.id?<IconButton icon={Pencil} label="Открыть профиль" onClick={profile}/>:
           <div className="member-controls">{data.viewer.is_owner&&<IconButton icon={Pencil} label={'Редактировать профиль · '+m.name} onClick={()=>editRole(m)}/>}{m.id!==data.viewer.id&&canRemoveMember(data.viewer,m)&&<IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>removeAccount(m)}/>}</div>}</div>)}

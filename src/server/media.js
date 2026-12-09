@@ -1,10 +1,14 @@
 import {materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
-import {inspectObject,openInspectedObject,forgetInspections} from './inspected-files.js';
+import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
 import {canDo,isLeader,canParticipate,materialAreas} from '../roles.js';
 import { validDay } from '../shared.js';
-import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile } from '../collections.js';
-import { ApiError,check,str,pick,list,sha256 } from './common.js';
+import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile,avatarImageLimit } from '../collections.js';
+import {screenshotNames} from '../support.js';
+import {accessibleTopic} from './conversations.js';
+import {sweepVoiceObjects} from './voice-cleanup.js';
+import {multipart} from './chat-files.js';
+import { ApiError,check,changes,str,pick,list,sha256 } from './common.js';
 
 export function uuid(value) {
   check(typeof value==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value),'Неизвестный идентификатор.');
@@ -240,4 +244,128 @@ export async function guideMedia(env,viewer,materialId,input){
     db.prepare('SELECT status FROM board_entries WHERE '+guard).bind(...args)]);
   check(written.meta.changes||stored.results[0]?.status==='ready','Инструкция или права изменились.',409);
   return {id};
+}
+
+const avatarEntry=(kind,target)=>'avatar:'+kind+':'+target;
+async function avatarTarget(db,v,kind,id){
+  check(v.staff_access,'Аватары доступны сотрудникам.',403);
+  if(kind==='profile')return {target:v.id,entry:avatarEntry(kind,v.id),entryKind:'profile-avatar',guard:'1=1',args:[]};
+  const topic=await accessibleTopic(db,str(id,100),v);
+  check(topic.kind==='private_group'&&topic.author===v.id,'Фотографию личной группы меняет её создатель.',403);
+  return {target:topic.id,entry:avatarEntry(kind,topic.id),entryKind:'group-avatar',
+    guard:"EXISTS(SELECT 1 FROM topics t WHERE t.id=? AND t.workspace='brew' AND t.kind='private_group' AND t.author=?)",args:[topic.id,v.id]};
+}
+const readAvatar=(db,entry,entryKind)=>db.prepare(`SELECT e.id,e.author,e.title storage_id,e.created_at version,e.signature digest,e.workspace,
+  u.id upload_id,u.object_key,u.mime,u.size,u.name FROM board_entries e
+  LEFT JOIN board_uploads u ON u.entry_id=e.id AND u.position=0 WHERE e.id=? AND e.kind=? AND e.status='ready'`).bind(entry,entryKind).first();
+async function storeAvatar(env,v,target,version,file,remove){
+  const db=env.DB,current=await readAvatar(db,target.entry,target.entryKind);
+  check(!current||current.author===v.id&&current.storage_id,'Аватар изменился. Обновите страницу.',409);
+  const currentVersion=Number(current?.version||0);
+  const same=row=>file?row?.object_key&&row.digest===file.digest:remove?row&&!row.object_key:false;
+  if(same(current)&&(currentVersion===version||currentVersion===version+1))return {version:currentVersion};
+  if(remove&&!current){check(version===0,'Аватар уже изменился. Обновите страницу.',409);return {version:0};}
+  check(currentVersion===version,'Аватар уже изменился. Обновите страницу.',409);
+  let storageId=current?.storage_id;
+  if(!storageId){
+    const hash=await sha256('okta-desk:avatar-storage:'+target.entry);
+    storageId=hash.slice(0,8)+'-'+hash.slice(8,12)+'-'+hash.slice(12,16)+'-'+hash.slice(16,20)+'-'+hash.slice(20,32);
+  }
+  const key=file?'files/'+storageId+'/'+crypto.randomUUID():null;
+  let keep=false;
+  try{
+    if(file){
+      check(env.BUCKET,'Хранилище фотографий временно недоступно.',503);
+      await db.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(key,Date.now()+3600000).run();
+      const stored=await env.BUCKET.put(key,file.bytes,{httpMetadata:{contentType:file.mime}});
+      check(stored?.size===file.bytes.byteLength&&stored.version&&stored.etag,'Не удалось сохранить фотографию целиком.',503);
+    }
+    const digest=file?.digest||'',nextVersion=version+1;
+    const entryWrite=current?db.prepare(`UPDATE board_entries SET created_at=created_at+1,signature=?
+      WHERE id=? AND kind=? AND author=? AND created_at=? AND ${target.guard}
+      AND EXISTS(SELECT 1 FROM board_uploads u WHERE u.entry_id=board_entries.id AND u.position=0)`)
+      .bind(digest,target.entry,target.entryKind,v.id,version,...target.args):
+      db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
+        SELECT ?,?,'all',?,'',?,'',?,1,'ready',?,? WHERE ${target.guard} ON CONFLICT(id) DO NOTHING`)
+        .bind(target.entry,target.entryKind,target.target,storageId,v.id,digest,v.active_format,...target.args);
+    const uploadWrite=file?(current?db.prepare(`UPDATE board_uploads SET object_key=?,mime=?,size=?,name=?
+        WHERE entry_id=? AND position=0 AND object_key IS ? AND EXISTS(SELECT 1 FROM board_entries e WHERE e.id=? AND e.created_at=? AND e.signature=?)`)
+        .bind(key,file.mime,file.bytes.byteLength,file.name,target.entry,current.object_key,target.entry,nextVersion,digest):
+      db.prepare(`INSERT INTO board_uploads(id,entry_id,position,name,mime,size,object_key)
+        SELECT ?,?,0,?,?,?,? WHERE EXISTS(SELECT 1 FROM board_entries e WHERE e.id=? AND e.created_at=1 AND e.signature=?)
+        ON CONFLICT(id) DO NOTHING`)
+        .bind(storageId,target.entry,file.name,file.mime,file.bytes.byteLength,key,target.entry,digest)):
+      db.prepare(`UPDATE board_uploads SET object_key=NULL WHERE entry_id=? AND position=0
+        AND EXISTS(SELECT 1 FROM board_entries e WHERE e.id=? AND e.created_at=? AND e.signature='')`)
+        .bind(target.entry,target.entry,nextVersion);
+    const statements=[entryWrite,uploadWrite];
+    if(current?.object_key){
+      statements.push(db.prepare(`INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT ?,0
+        WHERE EXISTS(SELECT 1 FROM board_entries e WHERE e.id=? AND e.created_at=?)`).bind(current.object_key,target.entry,nextVersion));
+      statements.push(db.prepare(`DELETE FROM file_inspections WHERE object_key=? AND EXISTS
+        (SELECT 1 FROM board_entries e WHERE e.id=? AND e.created_at=?)`).bind(current.object_key,target.entry,nextVersion));
+    }
+    if(file)statements.push(db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM board_uploads WHERE entry_id=? AND object_key=?)').bind(key,target.entry,key));
+    const [written]=await db.batch(statements);
+    const stored=await readAvatar(db,target.entry,target.entryKind);
+    if(!changes(written)){
+      check(stored&&same(stored)&&[version,version+1].includes(Number(stored.version)),'Аватар уже изменился. Обновите страницу.',409);
+      keep=Boolean(key&&stored.object_key===key);return {version:Number(stored.version)};
+    }
+    check(stored&&Number(stored.version)===nextVersion&&(file?stored.object_key===key:!stored.object_key),'Не удалось подтвердить сохранение аватара.',503);
+    keep=Boolean(key&&stored.object_key===key);
+    if(current?.object_key)await sweepVoiceObjects(env).catch(()=>{});
+    return {version:nextVersion};
+  }finally{
+    if(key&&!keep)try{
+      await db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT ?,0 WHERE NOT EXISTS(SELECT 1 FROM board_uploads WHERE object_key=?)').bind(key,key).run();
+      await sweepVoiceObjects(env);
+    }catch{console.warn('Pending avatar cleanup');}
+  }
+}
+export async function saveAvatar(req,env,v){
+  const limit=avatarImageLimit+65536,declared=req.headers.get('Content-Length');
+  if(declared!==null)check(Number.isSafeInteger(Number(declared))&&Number(declared)>0&&Number(declared)<=limit,'Фотография должна быть до 1 МБ.',413);
+  return withFileBudget((declared===null?limit:Number(declared))*3+1048576,async()=>{
+    const form=await multipart(req,limit);
+    check([...form.keys()].every(key=>['kind','id','version','file','remove'].includes(key)),'Проверьте данные фотографии.');
+    const kind=form.get('kind');check(kind==='profile'||kind==='group','Неизвестный тип аватара.');
+    const targetId=form.get('id');check(kind==='group'||targetId===null||targetId===v.id,'Менять можно только свою фотографию.',403);
+    const target=await avatarTarget(env.DB,v,kind,targetId);
+    const raw=form.get('version');check(typeof raw==='string'&&/^\d{1,15}$/.test(raw),'Обновите фотографию.');
+    const version=Number(raw);check(Number.isSafeInteger(version)&&version>=0,'Обновите фотографию.');
+    const remove=form.get('remove');check(remove===null||remove==='1','Проверьте удаление фотографии.');
+    const files=form.getAll('file');check(files.length<=1,'Можно выбрать одну фотографию.');
+    check(!(files.length&&remove==='1'),'Замените фотографию или удалите её — одновременно нельзя.');
+    check(files.length||remove==='1','Выберите новую фотографию.');
+    if(!files.length)return storeAvatar(env,v,target,version,null,true);
+    const file=files[0];check(typeof file?.arrayBuffer==='function'&&Object.hasOwn(screenshotNames,file.type),'Выберите изображение PNG, JPEG или WebP.',415);
+    check(file.size>0&&file.size<=avatarImageLimit,'Фотография должна быть до 1 МБ.',413);
+    const bytes=await file.arrayBuffer(),digest=await inspectBytes(screenshotNames[file.type],file.type,bytes,undefined,'avatar');
+    return storeAvatar(env,v,target,version,{bytes,mime:file.type,digest,name:screenshotNames[file.type]},false);
+  });
+}
+export async function serveAvatar(env,v,kind,id,head=false){
+  check(v.staff_access,'Фотография недоступна.',403);
+  check(kind==='profile'||kind==='group','Фотография недоступна.',404);
+  const target=str(id,200);let workspace=v.active_format;
+  if(kind==='group'){
+    const topic=await accessibleTopic(env.DB,target,v);check(topic.kind==='private_group','Фотография недоступна.',404);workspace='brew';
+  }else{
+    const visible=await env.DB.prepare(`SELECT 1 FROM members m JOIN staff_registration r ON r.member_id=m.id AND r.approval_status='approved'
+      WHERE m.id=? AND m.home_format IS NOT NULL AND m.role NOT IN ('assistant','removed')
+      AND (?=1 OR m.home_format=? OR m.dual_access=1 OR EXISTS(SELECT 1 FROM settings s WHERE s.id='owner/'||m.id))`)
+      .bind(target,Number(v.is_owner),v.active_format).first();
+    check(visible,'Фотография недоступна.',404);
+  }
+  const entry=avatarEntry(kind,target),row=await env.DB.prepare(`SELECT e.title id,e.workspace,e.signature digest,u.object_key,u.mime,u.size,u.name
+    FROM board_entries e JOIN board_uploads u ON u.entry_id=e.id AND u.position=0
+    WHERE e.id=? AND e.kind=? AND e.status='ready' AND u.object_key IS NOT NULL`).bind(entry,kind+'-avatar').first();
+  check(row,'Фотография недоступна.',404);
+  const snap=await inspectObject(env,{...row,kind:'avatar'});
+  const headers={'Content-Type':row.mime,'Content-Length':String(row.size),'Cache-Control':'private, no-store',
+    'X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"};
+  if(head)return new Response(null,{headers});
+  const object=await openInspectedObject(env.BUCKET,snap);check(object,'Фотография недоступна.',404);
+  return new Response(object.body,{headers});
 }

@@ -32,7 +32,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
     {group&&<GroupForm data={data} refresh={refresh} close={()=>setGroup(false)}/>}
     {picking&&canParticipate(data.viewer)&&<Dialog title="Написать коллеге" onClose={()=>{if(!busy)setPicking(false);}}><SearchBox initialFocus value={find} onChange={setFind} placeholder="Имя или роль сотрудника"/>
-      <div className="person-choices">{people.map(p=><button type="button" className="topic-row" key={p.id} disabled={busy} onClick={()=>open(p)}><Avatar name={p.name}/><span className="row-copy"><strong>{p.name}</strong><small>{roleName(p)}</small></span></button>)}
+      <div className="person-choices">{people.map(p=><button type="button" className="topic-row" key={p.id} disabled={busy} onClick={()=>open(p)}><Avatar id={p.id} version={p.avatar_version} name={p.name}/><span className="row-copy"><strong>{p.name}</strong><small>{roleName(p)}</small></span></button>)}
         {!people.length&&<Empty icon={Users} title={find?'Сотрудник не найден':'Коллег пока нет'}>{!find&&'Здесь появятся сотрудники после первого входа в Окта-Брю.'}</Empty>}</div><FormError message={error}/></Dialog>}
   </>;
 }
@@ -57,7 +57,7 @@ export function GroupForm({data,topic,refresh,close}){
       {!topic&&<label>Название группы<input autoFocus required maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/></label>}
       <SearchBox value={query} onChange={setQuery} placeholder="Найти коллегу"/>
       <div className="person-choices">{people.map(p=><label className="group-member-choice" key={p.id}><input type="checkbox" checked={members.includes(p.id)}
-        onChange={e=>{const checked=e.target.checked;setMembers(prev=>checked?[...prev,p.id]:prev.filter(id=>id!==p.id));}}/><span>{p.name}<small>{roleName(p)}</small></span></label>)}</div>
+        onChange={e=>{const checked=e.target.checked;setMembers(prev=>checked?[...prev,p.id]:prev.filter(id=>id!==p.id));}}/><Avatar small id={p.id} version={p.avatar_version} name={p.name}/><span>{p.name}<small>{roleName(p)}</small></span></label>)}</div>
       <FormError message={error}/><button className="button primary" disabled={busy||!members.length}>{topic?'Добавить участников':'Создать группу'} · {members.length}</button>
     </form></Dialog>;
 }

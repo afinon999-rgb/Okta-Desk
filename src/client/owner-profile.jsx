@@ -5,7 +5,7 @@ import {formats} from '../collections.js';
 import {ownerRoleId,ownerTitle} from '../roles.js';
 import {genders} from '../registration.js';
 import {cafeDay} from '../shared.js';
-import {api,Field,FormError,SaveButton,Select,useSubmit} from './ui.jsx';
+import {api,Avatar,Field,FormError,SaveButton,Select,useSubmit} from './ui.jsx';
 import {WorkplaceField,workplaceValues} from './workplace.jsx';
 
 function ProfileFields({person,roles,onSaved,reload}){
@@ -27,7 +27,7 @@ function ProfileFields({person,roles,onSaved,reload}){
     return api('account/staff-profile',{...values,id:person.id,revision:person.revision});
   },onSaved);
   return <form ref={form} className="form owner-profile-form" onSubmit={submit}>
-    <div className="profile-login"><strong>{person.email}</strong><small>Почта для входа · {formats[person.home_format]}</small></div>
+    <div className="profile-line"><Avatar id={person.id} version={person.avatar_version} name={person.name}/><div className="profile-login"><strong>{person.email}</strong><small>Почта для входа · {formats[person.home_format]}</small></div></div>
     <Field label="Фамилия, имя и отчество"><input name="full_name" required maxLength={120} defaultValue={person.full_name}/></Field>
     <Field label="Имя в команде"><input name="name" required maxLength={80} defaultValue={person.name}/></Field>
     <div className="registration-pair">

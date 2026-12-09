@@ -18,6 +18,15 @@ export async function sha256(text) {
 }
 export { ApiError,check,json,list,changes,str,pick,token };
 
+// Avatar metadata lives in the existing private board storage, so adding photos
+// does not require a production schema migration. Targets and kinds are internal SQL.
+export function avatarField(target,kind='profile',revision=false){
+  if(!['profile','group'].includes(kind))throw Error('Unknown avatar kind');
+  return `(SELECT ${revision?'e.created_at':'CASE WHEN u.object_key IS NOT NULL THEN e.created_at END'}
+    FROM board_entries e LEFT JOIN board_uploads u ON u.entry_id=e.id AND u.position=0
+    WHERE e.id='avatar:${kind}:'||(${target}) AND e.kind='${kind}-avatar' AND e.status='ready')`;
+}
+
 export async function requestBodyIsEmpty(request){
   if(Number(request.headers.get('Content-Length'))>0)return false;
   if(!request.body)return true;

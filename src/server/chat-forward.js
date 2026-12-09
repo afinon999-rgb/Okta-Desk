@@ -7,9 +7,10 @@ import {participationSql} from './role-profiles.js';
 import {checkNewsWriter} from './news-access.js';
 import {inspectObject,openInspectedObject} from './inspected-files.js';
 import {saveChatMessage} from './mentions.js';
+import {requireCustomSticker} from './sticker-access.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 
-const group="t.kind IN ('topic','department','lead','private_group')";
+const group="t.kind IN ('topic','department','lead','private_group','group_topic')";
 const readable=`t.workspace='brew' AND p.active_format=t.workspace AND ${brewMember} AND ${group} AND ${roomAccess}`;
 const sourceScope=` FROM messages m JOIN topics t ON t.id=m.topic_id JOIN members p ON p.id=?
   LEFT JOIN chat_files f ON f.message_seq=m.seq WHERE m.seq=? AND ${readable}`;
@@ -45,7 +46,7 @@ export async function forwardMessage(env,v,b){
   const db=env.DB,tokenId=token(b.token),seq=b.source;
   check(Number.isSafeInteger(seq)&&seq>0,'Выберите сообщение для пересылки.');
   const topic=await accessibleTopic(db,b.topic_id,v);
-  check(['topic','lead','private_group'].includes(topic.kind),'Выберите группу для пересылки.');
+  check(['topic','lead','private_group','group_topic'].includes(topic.kind),'Выберите группу для пересылки.');
   checkNewsWriter(topic,v);
   const publishing=isNewsDesk(topic),storageId=publishing?announcementRoom:topic.id;
   const previous=await db.prepare('SELECT m.seq,m.topic_id,m.author,m.region,m.lead_broadcast,CAST(fw.body AS INTEGER) source FROM messages m'+forwardJoin+' WHERE m.token=?').bind(tokenId).first();
@@ -58,6 +59,7 @@ export async function forwardMessage(env,v,b){
   await assertChatCanPost(db,v.id,topic,v.region);
   const source=await readSource(db,v,seq);
   check(source.topic_id!==storageId,'Выберите другую группу.');
+  await requireCustomSticker(db,v,source.body,true);
   const save=file=>saveChatMessage(db,v,topic,tokenId,source.body,source.material_id,[],file,null,null,seq);
   if(!source.object_key)return save(null);
 

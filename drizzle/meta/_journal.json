@@ -267,6 +267,13 @@
       "when": 1796414747796,
       "tag": "0037_support_and_work_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1796767637624,
+      "tag": "0038_group_topics",
+      "breakpoints": true
     }
   ]
 }

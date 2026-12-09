@@ -27,7 +27,7 @@ export function parseRoute(hash = window.location.hash) {
     const table=Number(params.get('table'));if(Number.isInteger(table)&&table>=1&&table<=3)route.table=table;
   }
   if (name === 'topics') {
-    route.view=(id.startsWith('dm:')||id.startsWith('dmgroup:'))?'direct':id.startsWith('lead:')||!id&&params.get('view')==='lead'?'lead':params.get('view')==='direct'?'direct':'topic';
+    route.view=(id.startsWith('dm:')||(id.startsWith('dmgroup:')||id.startsWith('gtopic:')))?'direct':id.startsWith('lead:')||!id&&params.get('view')==='lead'?'lead':params.get('view')==='direct'?'direct':'topic';
     route.region=params.get('region')==='domodedovo'?'domodedovo':'kmv';
     const seq=Number(params.get('message'));if(Number.isSafeInteger(seq)&&seq>0&&id)route.message=seq;
   }
@@ -52,7 +52,7 @@ function routeHash(page, id, day, region, message) {
   if(page==='topics'){
     const selected=region||currentChatRegion();
     const params=new URLSearchParams();
-    if((id.startsWith('dm:')||id.startsWith('dmgroup:')))params.set('view','direct');
+    if((id.startsWith('dm:')||(id.startsWith('dmgroup:')||id.startsWith('gtopic:'))))params.set('view','direct');
     else if(id.startsWith('lead:'))params.set('view','lead');
     else if(selected==='domodedovo')params.set('region',selected);
     if(id&&message)params.set('message',message);

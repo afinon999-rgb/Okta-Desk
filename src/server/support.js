@@ -120,6 +120,68 @@ export async function createReport(req,env,viewer){
     return saveReport(env,viewer,id,description,{mime,bytes,digest});
   });
 }
+async function saveReportEdit(env,viewer,id,version,description,file,removeImage){
+  const db=env.DB,own='id=? AND author=? AND workspace=?',ownArgs=[id,viewer.id,viewer.active_format];
+  const current=await db.prepare('SELECT * FROM support_reports WHERE '+own).bind(...ownArgs).first();
+  check(current,'Обращение недоступно.',404);
+  check(Number.isSafeInteger(version)&&version>=1,'Обновите обращение.');
+  const matches=row=>row?.version===version+1&&row.description===description&&
+    (file?row.digest===file.digest:removeImage?row.object_key===null:true);
+  if(matches(current))return {id,version:current.version};
+  check(current.version===version,'Обращение уже изменилось. Откройте его заново.',409);
+  const key=file?'files/'+id+'/'+crypto.randomUUID():null;
+  const objectKey=file?key:removeImage?null:current.object_key;
+  const mime=file?file.mime:removeImage?null:current.mime,size=file?file.bytes.byteLength:removeImage?null:current.size;
+  const digest=file?file.digest:removeImage?null:current.digest;
+  let committed=false;
+  try{
+    if(file){
+      check(env.BUCKET,'Хранилище скриншотов временно недоступно.',503);
+      await db.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(key,Date.now()+3600000).run();
+      const obj=await env.BUCKET.put(key,file.bytes,{httpMetadata:{contentType:mime}});
+      check(obj?.size===size&&obj.version&&obj.etag,'Не удалось сохранить скриншот целиком.',503);
+    }
+    const statements=[db.prepare(`UPDATE support_reports SET description=?,object_key=?,mime=?,size=?,digest=?,
+      version=version+1,updated_at=? WHERE ${own} AND version=?`)
+      .bind(description,objectKey,mime,size,digest,Date.now(),...ownArgs,version)];
+    if(current.object_key&&current.object_key!==objectKey)statements.push(db.prepare(`INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after)
+      SELECT ?,0 WHERE changes()=1 AND EXISTS(SELECT 1 FROM support_reports WHERE id=? AND version=? AND object_key IS ?)`)
+      .bind(current.object_key,id,version+1,objectKey));
+    if(file)statements.push(db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM support_reports WHERE object_key=?)').bind(key,key));
+    const [updated]=await db.batch(statements);committed=Boolean(changes(updated));
+    if(!committed){
+      const stored=await db.prepare('SELECT * FROM support_reports WHERE '+own).bind(...ownArgs).first();
+      check(matches(stored),'Обращение уже изменилось. Откройте его заново.',409);
+      return {id,version:stored.version};
+    }
+    if(current.object_key&&current.object_key!==objectKey)await sweepVoiceObjects(env).catch(()=>{});
+    return {id,version:version+1};
+  }finally{
+    if(key&&!committed)try{
+      await db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT ?,0 WHERE NOT EXISTS(SELECT 1 FROM support_reports WHERE object_key=?)').bind(key,key).run();
+      await sweepVoiceObjects(env);
+    }catch{console.warn('Pending screenshot cleanup');}
+  }
+}
+
+export async function editReport(req,env,viewer){
+  const limit=reportImageLimit+65536,declared=req.headers.get('Content-Length');
+  if(declared!==null)check(Number.isSafeInteger(Number(declared))&&Number(declared)>0&&Number(declared)<=limit,'Скриншот должен быть до 4 МБ.',413);
+  return withFileBudget((declared===null?limit:Number(declared))*3+1048576,async()=>{
+    const form=await multipart(req,limit),id=uuid(form.get('id')),description=str(form.get('description'),3000);
+    check([...form.keys()].every(key=>['id','version','description','file','remove_image'].includes(key)),'Проверьте данные обращения.');
+    const rawVersion=form.get('version');check(typeof rawVersion==='string'&&/^\d{1,15}$/.test(rawVersion),'Обновите обращение.');
+    const removeImage=form.get('remove_image');check(removeImage===null||removeImage==='1','Проверьте удаление скриншота.');
+    const files=form.getAll('file');check(files.length<=1,'Можно приложить один скриншот.');
+    check(!(files.length&&removeImage==='1'),'Замените скриншот или удалите его — одновременно нельзя.',400);
+    if(!files.length)return saveReportEdit(env,viewer,id,Number(rawVersion),description,null,removeImage==='1');
+    const file=files[0];check(typeof file?.arrayBuffer==='function'&&Object.hasOwn(screenshotNames,file.type),'Выберите изображение PNG, JPEG или WebP.',415);
+    check(file.size>0&&file.size<=reportImageLimit,'Скриншот должен быть до 4 МБ.',413);
+    const bytes=await file.arrayBuffer(),mime=file.type,digest=await inspectBytes(screenshotNames[mime],mime,bytes);
+    return saveReportEdit(env,viewer,id,Number(rawVersion),description,{mime,bytes,digest},false);
+  });
+}
+
 export async function reportImage(env,viewer,id,head=false){
   const {where,args}=access(viewer);
   const row=await env.DB.prepare('SELECT r.id,r.workspace,r.object_key,r.mime,r.size,r.digest FROM support_reports r WHERE r.id=? AND '+where)

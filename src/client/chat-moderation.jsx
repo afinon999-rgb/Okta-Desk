@@ -75,7 +75,7 @@ export function ChatModeration({topic, region, scope, onClose}) {
       <p className="moderation-scope">{scope}</p>
       {member ? <>
         <button type="button" className="text-button moderation-back" disabled={busy} onClick={() => { setError(''); setSelected(''); }}><ChevronLeft size={17}/>К списку сотрудников</button>
-        <div className="moderation-person"><Avatar name={member.name}/><div><h3 tabIndex={-1} ref={heading}>{member.name}</h3><small>{member.role_label}</small></div></div>
+        <div className="moderation-person"><Avatar id={member.id} version={member.avatar_version} name={member.name}/><div><h3 tabIndex={-1} ref={heading}>{member.name}</h3><small>{member.role_label}</small></div></div>
         <p className="moderation-status" role="status">{muteLabel(member.mute)}</p>
         <Field label={member.mute ? 'Изменить срок ограничения' : 'Ограничить отправку в этом чате'}><Select disabled={busy} value={duration} onChange={event => setDuration(event.target.value)}>
           <option value="hour">На 1 час</option><option value="day">На 24 часа</option><option value="unlimited">До отмены</option>
@@ -89,7 +89,7 @@ export function ChatModeration({topic, region, scope, onClose}) {
         {members && <div className="moderation-list" ref={list}>
           {filtered.map(person => <button type="button" key={person.id} data-member={person.id} onClick={() => {
             lastSelected.current = person.id; setSelected(person.id); setDuration('hour'); setError('');
-          }}><Avatar small name={person.name}/><span><strong>{person.name}</strong><small>{person.role_label}{person.mute && <> · {muteLabel(person.mute)}</>}</small></span><ChevronRight size={17} aria-hidden="true"/></button>)}
+          }}><Avatar small id={person.id} version={person.avatar_version} name={person.name}/><span><strong>{person.name}</strong><small>{person.role_label}{person.mute && <> · {muteLabel(person.mute)}</>}</small></span><ChevronRight size={17} aria-hidden="true"/></button>)}
         </div>}
         {!members && !error && <p className="muted" role="status">Загружаем сотрудников…</p>}
         {members && !filtered.length && <p className="muted" role="status">{query ? 'Сотрудники не найдены.' : 'В этом чате нет сотрудников, для которых вы можете изменить доступ.'}</p>}

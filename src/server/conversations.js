@@ -1,5 +1,5 @@
 import {notificationAllowed} from './chat-preferences.js';
-import {check,sha256,str} from './common.js';
+import {avatarField,check,sha256,str} from './common.js';
 import {newsDesk,announcementRoom} from '../broadcast.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {defaultRoles,isLeader,leadRoles} from '../roles.js';
@@ -16,10 +16,15 @@ const memberArea=`COALESCE((SELECT area FROM role_profiles WHERE id=p.role), CAS
 export const topicAccess=`((t.kind='topic' AND t.department_access IS NULL) OR (t.department_access IN ('bar','kitchen') AND (
   ${leading} OR t.department_access=${memberArea}
   OR (t.department_access='kitchen' AND p.role='utility' AND ${memberArea}='service'))))`;
-export const roomView="CASE WHEN t.kind='department' THEN 'topic' WHEN t.kind='private_group' THEN 'direct' ELSE t.kind END";
+export const roomView="CASE WHEN t.kind='department' THEN 'topic' WHEN t.kind IN ('private_group','group_topic') THEN 'direct' ELSE t.kind END";
 // Settings markers use a hex member prefix, so the primary key covers membership checks and account removal.
 export const privateGroupKey=(member,topic)=>"'private-group/'||hex("+member+")||'/'||"+topic;
-export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='lead' AND ${leading}))`;
+export const groupRoomId="CASE WHEN t.kind='group_topic' THEN t.parent_id ELSE t.id END";
+export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='group_topic' AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.workspace=t.workspace AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))) OR (t.kind='lead' AND ${leading}))`;
+// The Android launcher badge follows active system notifications, so push delivery,
+// reconciliation and the browser badge must use exactly the same priority scope.
+// Aliases n, m, t and p are supplied by each notification query.
+export const launcherNotification=`(n.kind='mention' OR t.kind='direct' OR (m.topic_id='${announcementRoom}' AND m.lead_broadcast=1))`;
 export const effectiveRegion="CASE WHEN t.kind NOT IN ('topic','department') THEN 'global' WHEN t.region='both' THEN m.region ELSE t.region END";
 const peerName="(SELECT name FROM members WHERE id=CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END)";
 export const roomName="CASE WHEN t.kind='direct' THEN "+peerName+" ELSE t.title END";
@@ -54,8 +59,25 @@ export async function hideDirect(db,v,b){
 }
 
 const removableTopic=`FROM topics t JOIN members p ON p.id=?
-  WHERE t.id=? AND t.workspace=p.active_format AND p.active_format='brew' AND ${brewMember} AND ${leading}
-  AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}') AND (t.kind='lead' OR t.region IN ('both',?))`;
+  WHERE t.id=? AND t.workspace=p.active_format AND p.active_format='brew' AND ${brewMember}
+  AND ((${leading} AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}')
+    AND (t.kind='lead' OR t.region IN ('both',?))) OR (t.kind='private_group' AND t.author=p.id)
+    OR (t.kind='group_topic' AND (t.author=p.id OR EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
+      AND parent.kind='private_group' AND parent.author=p.id)) AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
+      AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))))`;
+// The root's current kind determines whether this is one topic or a whole group.
+// After the UPDATE, removed children remain reachable by parent_id for the same atomic cleanup batch.
+const removalIds=`SELECT child.id FROM topics child JOIN topics root ON root.id=?
+  WHERE child.workspace=root.workspace AND (child.id=root.id OR root.kind='private_group' AND child.kind='group_topic' AND child.parent_id=root.id
+    OR root.kind='removed' AND child.kind='removed' AND child.parent_id=root.id)`;
+async function requireRemovalAccess(db,v,id){
+  if(isLeader(v))return;
+  const own=await db.prepare(`SELECT 1 FROM topics t JOIN members p ON p.id=?
+    WHERE t.id=? AND t.workspace=p.active_format AND p.active_format='brew' AND ${brewMember}
+      AND (t.author=p.id AND t.kind IN ('private_group','group_topic','removed') OR t.kind='group_topic' AND EXISTS(
+        SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.kind='private_group' AND parent.author=p.id))`).bind(v.id,id).first();
+  check(own,'Удаление доступно руководству, создателю группы или автору вложенной темы.',403);
+}
 export async function archiveNewsTopic(db,v,b){
   check(isLeader(v),'Убирать темы из списка может руководство.',403);
   check([newsDesk,announcementRoom].includes(b.id)&&typeof b.archived==='boolean','Выберите системную тему.');
@@ -65,32 +87,44 @@ export async function archiveNewsTopic(db,v,b){
   return {id:b.id,archived:b.archived};
 }
 export async function removalInfo(db,v,id){
-  check(isLeader(v),'Удаление темы доступно руководству.',403);
-  const row=await db.prepare(`SELECT t.id,t.title,t.region,(SELECT COUNT(*) FROM messages WHERE topic_id=t.id) AS count,
-    COALESCE((SELECT MAX(seq) FROM messages WHERE topic_id=t.id),0) AS through_seq ${removableTopic}`)
-    .bind(v.id,str(id,100),v.region).first();
+  id=str(id,100);await requireRemovalAccess(db,v,id);
+  const row=await db.prepare(`SELECT t.id,t.kind,t.title,t.region,
+    (SELECT COUNT(*) FROM messages WHERE topic_id IN (${removalIds})) AS count,
+    COALESCE((SELECT MAX(seq) FROM messages WHERE topic_id IN (${removalIds})),0) AS through_seq,
+    (SELECT COUNT(*) FROM topics child WHERE child.parent_id=t.id AND child.kind='group_topic') AS nested_count ${removableTopic}`)
+    .bind(id,id,v.id,id,v.region).first();
   check(row,'Тема недоступна для удаления.',404);return row;
 }
 export async function removeTopic(env,v,b,ctx){
   const id=str(b.id,100),db=env.DB;
-  check(isLeader(v),'Удаление темы доступно руководству.',403);
+  await requireRemovalAccess(db,v,id);
   check(b.confirm===id&&Number.isSafeInteger(b.through_seq)&&b.through_seq>=0,'Подтвердите удаление темы.');
-  // Keep the ID reserved so a retried creation cannot bring back a deleted topic.
+  // Keep every ID reserved so a retried creation cannot bring back a deleted room.
   const removed="EXISTS(SELECT 1 FROM topics WHERE id=? AND workspace=? AND kind='removed')";
-  const args=[id,v.active_format];
-  const files='SELECT f.object_key FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE m.topic_id=? AND '+removed;
+  const args=[id,v.active_format],scopeArgs=[id,...args];
+  const files=`SELECT f.object_key FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE m.topic_id IN (${removalIds}) AND ${removed}`;
+  const avatarEntry='avatar:group:'+id;
+  const avatarFiles="SELECT u.object_key FROM board_uploads u JOIN board_entries e ON e.id=u.entry_id WHERE e.id=? AND e.kind='group-avatar' AND u.object_key IS NOT NULL AND "+removed;
   const [changed]=await db.batch([
     db.prepare(`UPDATE topics SET kind='removed',title='',description='',area='all',emoji=NULL,department_access=NULL,
-      author=NULL,created_at=0,pinned=0 WHERE id IN (SELECT t.id ${removableTopic}
-      AND COALESCE((SELECT MAX(seq) FROM messages WHERE topic_id=t.id),0)=?)`).bind(v.id,id,v.region,b.through_seq),
-    db.prepare('INSERT OR IGNORE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+files+')').bind(id,...args),
-    db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+files+')').bind(id,...args),
-    db.prepare("DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file') AND branch=? AND "+removed).bind(id,...args),
+      author=CASE WHEN kind IN ('private_group','group_topic') THEN author ELSE NULL END,created_at=0,pinned=0
+      WHERE id IN (${removalIds}) AND EXISTS(SELECT 1 ${removableTopic})
+        AND COALESCE((SELECT MAX(seq) FROM messages WHERE topic_id IN (${removalIds})),0)=?`)
+      .bind(id,v.id,id,v.region,id,b.through_seq),
+    db.prepare('INSERT OR IGNORE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+files+')').bind(...scopeArgs),
+    db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+files+')').bind(...scopeArgs),
+    db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+avatarFiles+')').bind(avatarEntry,...args),
+    db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+avatarFiles+')').bind(avatarEntry,...args),
+    db.prepare("DELETE FROM board_entries WHERE id=? AND kind='group-avatar' AND "+removed).bind(avatarEntry,...args),
+    db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file') AND branch IN (${removalIds}) AND `+removed).bind(...scopeArgs),
+    db.prepare("DELETE FROM settings WHERE id LIKE 'private-group/%' AND substr(id,-?)=? AND "+removed)
+      .bind(String(id).length+1,'/'+id,...args),
+    db.prepare("DELETE FROM chat_topic_orders WHERE workspace=? AND kind='group:'||? AND "+removed).bind(v.active_format,id,...args),
     ...['chat_pins','chat_mutes','regional_reads','reads','messages'].map(table=>
-      db.prepare('DELETE FROM '+table+' WHERE topic_id=? AND '+removed).bind(id,...args))
+      db.prepare(`DELETE FROM ${table} WHERE topic_id IN (${removalIds}) AND `+removed).bind(...scopeArgs))
   ]);
   if(!changed.meta.changes){
-    if(await db.prepare("SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace=p.active_format AND t.kind='removed' AND "+brewMember+' AND '+leading).bind(v.id,id).first())return {id};
+    if(await db.prepare("SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace=p.active_format AND t.kind='removed' AND "+brewMember+' AND ('+leading+' OR t.author=p.id OR EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.author=p.id))').bind(v.id,id).first())return {id};
     await removalInfo(db,v,id);
     check(false,'В теме появились новые сообщения. Проверьте их перед удалением.',409);
   }
@@ -118,9 +152,13 @@ export function lastBodySql(short){
   return short?'substr('+body+',1,180)':body;
 }
 export function privateRoomsStatement(db,v,short=false){
-  return db.prepare(`SELECT t.id,t.kind,t.region,t.area,t.emoji,t.description,${roomName} AS title,
-    CASE WHEN t.kind='private_group' THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id=${privateGroupKey('g.id','t.id')}) END group_members,
-    CASE WHEN t.kind='private_group' THEN t.author END group_creator,
+  return db.prepare(`SELECT t.id,t.kind,t.region,t.area,t.emoji,t.description,t.pinned,t.parent_id,t.created_at,${roomName} AS title,
+    CASE WHEN t.kind IN ('private_group','group_topic') THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id=${privateGroupKey('g.id',groupRoomId)}) END group_members,
+    CASE WHEN t.kind='private_group' THEN t.author WHEN t.kind='group_topic' THEN (SELECT author FROM topics parent WHERE parent.id=t.parent_id) END group_creator,
+    CASE WHEN t.kind='group_topic' THEN t.author END topic_creator,
+    CASE WHEN t.kind='group_topic' THEN (SELECT title FROM topics parent WHERE parent.id=t.parent_id) END parent_title,
+    ${avatarField(groupRoomId,'group')} avatar_version,${avatarField(groupRoomId,'group',true)} avatar_revision,
+    ${avatarField("CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END")} peer_avatar_version,
     CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END AS peer_id,
     ${lastBodySql(short)} AS last_body,last.created_at AS last_at,last.seq AS last_seq,
     (SELECT COUNT(*) FROM messages m WHERE ${listedMessage} AND m.author<>p.id AND m.seq>COALESCE(receipt.through_seq,0)) AS unread
@@ -129,10 +167,10 @@ export function privateRoomsStatement(db,v,short=false){
     LEFT JOIN messages last ON last.seq=(SELECT m.seq FROM messages m WHERE ${listedMessage} ORDER BY m.seq DESC LIMIT 1)
     LEFT JOIN chat_files f ON f.message_seq=last.seq
     LEFT JOIN direct_room_hides hidden ON hidden.topic_id=t.id AND hidden.member_id=p.id
-    WHERE t.workspace=? AND t.kind IN ('lead','direct','private_group') AND ${roomAccess}
+    WHERE t.workspace=? AND t.kind IN ('lead','direct','private_group','group_topic') AND ${roomAccess}
     AND (hidden.through_seq IS NULL OR last.seq>hidden.through_seq)
     AND (t.kind<>'direct' OR last.seq IS NOT NULL OR EXISTS(SELECT 1 FROM regional_reads WHERE topic_id=t.id AND member_id=p.id))
-    ORDER BY CASE WHEN t.kind IN ('direct','private_group') THEN COALESCE(last.created_at,t.created_at) END DESC,CASE WHEN t.kind='direct' THEN t.id END,t.rowid`).bind(v.id,v.active_format);
+    ORDER BY CASE WHEN t.kind IN ('direct','private_group','group_topic') THEN COALESCE(last.created_at,t.created_at) END DESC,CASE WHEN t.kind='direct' THEN t.id END,t.rowid`).bind(v.id,v.active_format);
 }
 // Follows the message INSERT in the same batch. A retried token cannot create alerts.
 export function recipientStatement(db,token,kind){
