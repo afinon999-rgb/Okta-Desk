@@ -1,11 +1,11 @@
 import {forwardJoin,recordForward,writeForwardGuard} from './chat-forward.js';
 import {storeDeviceManifest} from './device-files.js';
 import {roomBots,readableBot,replyJoin,recordReply} from './bot-chat.js';
-import {check,list} from './common.js';
+import {check,list,str} from './common.js';
 import {checkNewsWriter} from './news-access.js';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {roleProfile} from '../roles.js';
-import {brewMember,roomAccess,roomView,effectiveRegion,roomName,recipientStatement} from './conversations.js';
+import {brewMember,roomAccess,roomView,effectiveRegion,roomName,recipientStatement,launcherNotification} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
@@ -83,7 +83,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
     recipientStatement(db,token,topic.kind),
     ...(source!==null&&file?[db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM chat_files WHERE object_key=?)').bind(file.key,file.key)]:[]),
     ...(voice?[db.prepare(`DELETE FROM voice_object_cleanup WHERE object_key=?
-      AND EXISTS(SELECT 1 FROM direct_voice_notes WHERE object_key=?)`).bind(voice.key,voice.key)]:[])
+      AND EXISTS(SELECT 1 FROM direct_voice_notes WHERE object_key=?)`).bind(voice.key,voice.key)]:[]),
   ]);
   const saved=await lookup();
   if(!saved)await assertChatCanPost(db,v.id,topic,v.region);
@@ -178,6 +178,37 @@ export async function mentionFeed(db,v,before,all=false){
   ]);
   const rows=page.results;
   return {total:count.results[0].total,items:rows.slice(0,30),cursor:rows.length>30?rows[29].seq:null,...(latest?{latest:latest.results[0]||null}:{})};
+}
+
+export async function launcherBadge(db,v){
+  // A direct message with an @mention is still one launcher item. Ordinary
+  // topics and private groups intentionally do not affect the launcher badge.
+  const row=await db.prepare(`SELECT COUNT(DISTINCT m.seq) AS total${notificationJoins}
+    AND n.read_at IS NULL AND ${launcherNotification}`)
+    .bind(v.id,v.active_format).first();
+  return Number(row?.total||0);
+}
+
+// Reconcile only notifications already shown by this device's service worker.
+// Returning array indexes avoids exposing message text or room membership. A failed
+// request is fail-open in the client: no notification is closed without this answer.
+export async function reconcileChatNotifications(db,v,b){
+  check(Object.keys(b).length===1&&Array.isArray(b.notifications)&&b.notifications.length<=100,'Обновите список уведомлений.');
+  const notifications=b.notifications.map(item=>{
+    check(item&&typeof item==='object'&&!Array.isArray(item)&&Object.keys(item).every(key=>['seq','room'].includes(key)),'Проверьте уведомление.');
+    check(Number.isSafeInteger(item.seq)&&item.seq>0,'Проверьте уведомление.');
+    const room=str(item.room,100);
+    return {seq:item.seq,room};
+  });
+  if(!notifications.length)return {keep:[]};
+  const rows=await list(db.prepare(`SELECT requested.key AS id FROM json_each(?) requested
+    JOIN messages m ON m.seq=CAST(json_extract(requested.value,'$.seq') AS INTEGER)
+    JOIN message_mentions n ON n.message_seq=m.seq JOIN members p ON p.id=n.member_id
+    JOIN topics t ON t.id=m.topic_id
+    WHERE p.id=? AND t.workspace=? AND t.id=json_extract(requested.value,'$.room')
+      AND n.read_at IS NULL AND ${roomAccess} AND ${launcherNotification} ORDER BY requested.key`)
+    .bind(JSON.stringify(notifications),v.id,v.active_format));
+  return {keep:rows.map(row=>Number(row.id))};
 }
 
 export async function readMention(db,v,b){

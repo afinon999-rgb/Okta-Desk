@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as work:
     contract = {p.relative_to(runtime).as_posix():digest(p) for p in runtime.rglob('*') if p.is_file()}
     config = base/'contract.json'
     config.write_text(json.dumps(contract))
-    for stage in ('0034', '0035', '0036', '0037'):
+    for stage in ('0034', '0035', '0036', '0037', '0038'):
         change = ops['MIGRATIONS'][stage]
 
         def apply_stage():
@@ -62,6 +62,16 @@ with tempfile.TemporaryDirectory() as work:
             assert db.execute('PRAGMA quick_check').fetchall() == [('ok',)]
             assert db.execute('SELECT body FROM messages').fetchall() == [('Синтетическое сообщение',)]
             assert db.execute('SELECT COUNT(*) FROM _local_migrations').fetchone()[0] == int(stage)
+        if stage == '0038':
+            with sqlite3.connect(data/'desk.sqlite') as db:
+                db.execute('PRAGMA foreign_keys=ON')
+                db.execute("INSERT INTO topics(id,title,description,area,created_at,parent_id) VALUES('nested','Вложенная тема','','kitchen',2,'preserved')")
+                try:
+                    db.execute("INSERT INTO topics(id,title,description,area,created_at,parent_id) VALUES('orphan','Ошибка','','kitchen',3,'missing')")
+                except sqlite3.IntegrityError:
+                    pass
+                else:
+                    raise AssertionError('orphan group topic accepted')
         apply_stage()
         assert digest(backup) == before
     with sqlite3.connect(data/'desk.sqlite') as db:
@@ -72,4 +82,7 @@ with tempfile.TemporaryDirectory() as work:
             assert db.execute('SELECT COUNT(*) FROM '+table).fetchone() == (0,)
         assert db.execute('SELECT balance FROM poker_wallets').fetchall() == [(125,)]
         assert db.execute("SELECT title,department_access FROM topics WHERE department_access IS NOT NULL OR id='preserved' ORDER BY id").fetchall() == [('Окта бар','bar'),('Окта повара','kitchen'),('Обычная тема',None)]
+        assert db.execute("SELECT parent_id FROM topics WHERE id='preserved'").fetchone() == (None,)
+        assert db.execute("SELECT parent_id FROM topics WHERE id='nested'").fetchone() == ('preserved',)
+        assert db.execute("SELECT name FROM pragma_index_info('group_topics_parent')").fetchall() == [('parent_id',)]
     assert digest(runtime/'dist/reg-ru/s3.mjs') == digest(root/'dist/reg-ru/s3.mjs')

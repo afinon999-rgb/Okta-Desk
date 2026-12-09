@@ -1,20 +1,27 @@
 """Exercise the actual support, roster and chat UI with an isolated account."""
 import base64
+import hashlib
+import json
+from pathlib import Path
 import re
+import sqlite3
 import struct
+import time
+import uuid
 import zlib
 
 from playwright.sync_api import expect
 
 
-def screenshot():
+def screenshot(color=(22, 76, 132)):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
     # ImageMagick's virtual-page chunk is valid device metadata, unnecessary for a stored screenshot.
+    pixel = bytes(color)
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 24, 16, 8, 2, 0, 0, 0))
             + chunk(b"vpAg", struct.pack(">IIB", 24, 16, 0))
-            + chunk(b"IDAT", zlib.compress((b"\0" + b"\x16\x4c\x84" * 24) * 16)) + chunk(b"IEND", b""))
+            + chunk(b"IDAT", zlib.compress((b"\0" + pixel * 24) * 16)) + chunk(b"IEND", b""))
 
 
 def attachments(page, origin, clipboard=True):
@@ -51,6 +58,121 @@ def attachments(page, origin, clipboard=True):
           ctx.drawImage(img,0,0);return [img.naturalWidth,img.naturalHeight,...ctx.getImageData(0,0,1,1).data]
         }""") == [24, 16, 22, 76, 132, 255]
         detail.get_by_role("button", name="Закрыть", exact=True).click()
+
+
+def edit_report(page, origin):
+    page.goto(origin + "/#support")
+    original = "Проверка изображения paste"
+    updated = original + " — уточнено автором"
+    row = page.locator("button.desk-record").filter(has_text=original)
+    row.click()
+    detail = page.get_by_role("dialog", name=re.compile("Обращение №"))
+    detail.get_by_role("button", name="Редактировать обращение", exact=True).click()
+    editor = page.get_by_role("dialog", name="Редактировать обращение", exact=True)
+    expect(editor.get_by_role("textbox", name="Что произошло?")).to_have_value(original)
+    current = editor.get_by_alt_text("Текущий скриншот", exact=True)
+    current.wait_for()
+    assert current.evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
+    editor.get_by_role("textbox", name="Что произошло?").fill(updated)
+    editor.get_by_label("Скриншот", exact=True).set_input_files({
+        "name": "replacement.png", "mimeType": "image/png", "buffer": screenshot()})
+    editor.get_by_alt_text("Выбранный скриншот", exact=True).wait_for()
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/support/edit")) as replaced:
+        editor.get_by_role("button", name="Сохранить изменения", exact=True).click()
+    assert replaced.value.status == 200, replaced.value.text()
+    expect(page.get_by_role("status").filter(has_text="Обращение обновлено")).to_be_visible()
+    row = page.locator("button.desk-record").filter(has_text=updated)
+    expect(row.get_by_label("Со скриншотом", exact=True)).to_be_visible()
+    row.click()
+    detail.get_by_role("button", name="Редактировать обращение", exact=True).click()
+    editor.get_by_role("button", name="Убрать скриншот", exact=True).click()
+    expect(editor.get_by_text("Скриншот будет удалён.", exact=False)).to_be_visible()
+    editor.get_by_role("button", name="Оставить прежний", exact=True).click()
+    editor.get_by_alt_text("Текущий скриншот", exact=True).wait_for()
+    editor.get_by_role("button", name="Убрать скриншот", exact=True).click()
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/support/edit")) as removed:
+        editor.get_by_role("button", name="Сохранить изменения", exact=True).click()
+    assert removed.value.status == 200, removed.value.text()
+    row = page.locator("button.desk-record").filter(has_text=updated)
+    expect(row.get_by_label("Со скриншотом", exact=True)).to_have_count(0)
+    row.click()
+    expect(detail.get_by_role("button", name="Посмотреть скриншот")).to_have_count(0)
+    expect(detail.get_by_text(updated, exact=True)).to_be_visible()
+    detail.get_by_role("button", name="Закрыть", exact=True).click()
+
+
+def profile_avatar(page, origin):
+    page.goto(origin + "/#support")
+    page.get_by_role("button", name=re.compile("^Профиль ·")).click()
+    dialog = page.get_by_role("dialog", name="Профиль", exact=True)
+    dialog.get_by_role("button", name="Добавить фотографию", exact=True).click()
+    form = dialog.locator('form[aria-label="Фотография профиля"]')
+    form.get_by_label("Выбрать фотографию профиля", exact=True).set_input_files({
+        "name": "profile.png", "mimeType": "image/png", "buffer": screenshot()})
+    preview = form.locator(".avatar-editor-preview img")
+    preview.wait_for()
+    assert preview.evaluate("img => img.decode().then(() => img.src.startsWith('blob:') && img.naturalWidth === 24)")
+
+    # The server commits first, but the browser loses the response. The exact retry must not add a revision.
+    committed = []
+    def lose_response(route):
+        response = route.fetch()
+        assert response.status == 200, response.text()
+        committed.append(response.json())
+        route.abort("failed")
+    page.route("**/api/avatar", lose_response)
+    form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
+    expect(form.get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+    page.unroute("**/api/avatar", lose_response)
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as retried:
+        form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
+    assert retried.value.status == 200 and retried.value.json() == committed[0]
+    expect(form).to_have_count(0)
+    image = dialog.locator(".profile-line .avatar img")
+    image.wait_for()
+    assert image.evaluate("img => img.decode().then(() => new URL(img.src).searchParams.get('v'))") == "1"
+
+    # A committed replacement with a failed screen refresh remains retryable at the new revision.
+    dialog.get_by_role("button", name="Изменить фотографию", exact=True).click()
+    form = dialog.locator('form[aria-label="Фотография профиля"]')
+    form.get_by_label("Выбрать фотографию профиля", exact=True).set_input_files({
+        "name": "replacement.png", "mimeType": "image/png", "buffer": screenshot((132, 76, 22))})
+    def fail_refresh(route):
+        route.fulfill(status=503, content_type="application/json", body='{"error":"Проверка обновления экрана"}')
+    page.route("**/api/state?**", fail_refresh, times=1)
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as replaced:
+        form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
+    assert replaced.value.status == 200 and replaced.value.json()["version"] == 2
+    expect(form.get_by_role("alert")).to_contain_text("Фотография сохранена, но экран не обновился")
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as refreshed:
+        form.get_by_role("button", name="Проверить и обновить", exact=True).click()
+    assert refreshed.value.status == 200 and refreshed.value.json()["version"] == 2
+    expect(form).to_have_count(0)
+
+    # A broken authorized image falls back to initials without leaving a broken-image icon.
+    def missing_image(route):
+        route.fulfill(status=404, content_type="application/json", body='{"error":"Нет изображения"}')
+    page.route("**/api/avatar/profile?**", missing_image)
+    page.reload()
+    page.get_by_role("button", name=re.compile("^Профиль ·")).click()
+    expect(dialog.locator(".profile-line .avatar img")).to_have_count(0)
+    displayed_name = dialog.locator(".profile-line strong").inner_text()
+    initials = "".join(part[0] for part in displayed_name.split()[:2]).upper()
+    expect(dialog.locator(".profile-line .avatar")).to_have_text(initials)
+    page.unroute("**/api/avatar/profile?**", missing_image)
+    dialog.get_by_role("button", name="Изменить фотографию", exact=True).click()
+    form = dialog.locator('form[aria-label="Фотография профиля"]')
+    form.get_by_role("button", name="Удалить фотографию", exact=True).click()
+    expect(form.get_by_text("После сохранения вместо фотографии будут показаны инициалы.")).to_be_visible()
+    form.get_by_role("button", name="Оставить фотографию", exact=True).click()
+    expect(form.get_by_text("После сохранения вместо фотографии будут показаны инициалы.")).to_have_count(0)
+    form.get_by_role("button", name="Удалить фотографию", exact=True).click()
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as removed:
+        form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
+    assert removed.value.status == 200 and removed.value.json()["version"] == 3
+    expect(dialog.locator(".profile-line .avatar img")).to_have_count(0)
+    dialog.get_by_role("button", name="Добавить фотографию", exact=True).wait_for()
+    dialog.get_by_role("button", name="Закрыть", exact=True).click()
 
 
 def owner_status(page):
@@ -174,6 +296,142 @@ def private_group_conversation(page, origin, title, touch_device=None):
     composer.press("ControlOrMeta+a")
     assert composer.evaluate("e=>e.selectionEnd-e.selectionStart") == len("Черновик")
 
+    # The group creator gets the same prepared-photo flow on the narrow Android layout.
+    page.get_by_role("button", name="Параметры чата").click()
+    expect(details.locator(".group-detail-members")).to_be_visible()
+    form = details.locator('form[aria-label="Фотография группы"]')
+    form.get_by_label("Выбрать фотографию группы", exact=True).set_input_files({
+        "name": "group.png", "mimeType": "image/png", "buffer": screenshot((76, 132, 22))})
+    preview = form.locator(".avatar-editor-preview img")
+    preview.wait_for()
+    assert preview.evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as saved:
+        form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
+    assert saved.value.status == 200 and saved.value.json()["version"] == 1, saved.value.text()
+    expect(details).to_have_count(0)
+    header_image = page.locator(".thread-head > .avatar img")
+    header_image.wait_for()
+    assert header_image.evaluate("img => img.decode().then(() => new URL(img.src).searchParams.get('v'))") == "1"
+
+    def missing_group_image(route):
+        route.fulfill(status=404, content_type="application/json", body='{"error":"Нет изображения"}')
+    page.route("**/api/avatar/group?**", missing_group_image)
+    page.reload()
+    expect(page.locator(".thread-head > .avatar img")).to_have_count(0)
+    expect(page.locator(".thread-head > .avatar")).to_have_text("ПС")
+    page.unroute("**/api/avatar/group?**", missing_group_image)
+    page.reload()
+    header_image.wait_for()
+    page.get_by_role("button", name="Параметры чата").click()
+    form = details.locator('form[aria-label="Фотография группы"]')
+    form.get_by_role("button", name="Удалить фотографию", exact=True).click()
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as removed:
+        form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
+    assert removed.value.status == 200 and removed.value.json()["version"] == 2
+    expect(page.locator(".thread-head > .avatar img")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+
+def group_topics_touch(page, origin):
+    page.get_by_role("button", name="Темы группы", exact=True).tap()
+    panel = page.locator(".group-topic-list")
+    expect(panel).to_be_visible()
+    # Mobile keeps the thread mounted for state preservation, but the panel must hide it visually.
+    expect(page.locator(".thread")).to_be_hidden()
+    panel.get_by_role("button", name="Добавить тему в группу", exact=True).tap()
+    form = page.get_by_role("dialog", name="Новая тема группы", exact=True)
+    form.get_by_label("Название темы", exact=True).fill("Тема на телефоне")
+    form.get_by_label("Эмодзи темы", exact=True).fill("📱")
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic")) as created:
+        form.get_by_role("button", name="Добавить тему", exact=True).tap()
+    assert created.value.status == 200, created.value.text()
+    topic = created.value.json()["id"]
+    expect(page.locator(".thread-head h2")).to_have_text("Тема на телефоне")
+    page.locator(".composer textarea").fill("Сенсорное сообщение темы")
+    page.locator(".composer button[type=submit]").tap()
+    expect(page.locator(".message-feed").get_by_text("Сенсорное сообщение темы", exact=True)).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.get_by_role("button", name="Темы группы", exact=True).tap()
+    expect(panel).to_be_visible()
+    row = panel.locator(".chat-list-row").filter(has_text="Тема на телефоне")
+    expect(row).to_be_visible()
+    expect(row.locator(".unread")).to_have_count(0)  # own message never becomes unread
+    row.tap()
+    expect(page.locator(".thread-head h2")).to_have_text("Тема на телефоне")
+    page.reload()
+    expect(page.locator(".thread-head h2")).to_have_text("Тема на телефоне")
+    expect(page.locator(".message-feed").get_by_text("Сенсорное сообщение темы", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Темы группы", exact=True).tap()
+    panel.get_by_role("button", name="Вернуться в группу", exact=True).tap()
+    expect(page.locator(".thread-head h2")).to_have_text("Проверка состава группы")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    assert page.request.get(origin + "/api/thread?id=" + topic).status == 200
+    print("GROUP_TOPICS_TOUCH_CREATE_SEND_BACK_RELOAD_OK", flush=True)
+
+
+def custom_stickers(page, origin):
+    page.get_by_role("button", name="Отправить стикер", exact=True).click()
+    palette = page.locator("#message-stickers")
+    expect(palette.get_by_role("group", name="Стикеры Окта").locator("button")).to_have_count(6)
+    palette.get_by_label("Изображение для своего стикера", exact=True).set_input_files({
+        "name": "custom.png", "mimeType": "image/png", "buffer": screenshot((132, 22, 76))})
+    preview = palette.get_by_alt_text("Предпросмотр нового стикера")
+    preview.wait_for()
+    assert preview.evaluate("img => img.decode().then(() => img.src.startsWith('blob:') && img.naturalWidth === 24)")
+    palette.get_by_role("textbox", name="Название стикера").fill("Проверка палитры")
+    committed = []
+    def lose_upload(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        response = route.fetch()
+        assert response.status == 200, response.text()
+        committed.append(response.json())
+        route.abort("failed")
+    page.route("**/api/sticker", lose_upload)
+    palette.get_by_role("button", name="Добавить в палитру", exact=True).click()
+    expect(palette.get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+    page.unroute("**/api/sticker", lose_upload)
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/sticker")) as retried:
+        palette.get_by_role("button", name="Добавить в палитру", exact=True).click()
+    assert retried.value.status == 200 and retried.value.json() == committed[0]
+    send_custom = palette.get_by_role("button", name="Отправить свой стикер «Проверка палитры»", exact=True)
+    expect(send_custom).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+    sent = []
+    def lose_message(route):
+        if route.request.method != "POST":
+            route.continue_()
+            return
+        response = route.fetch()
+        assert response.status == 200, response.text()
+        sent.append(response.json())
+        route.abort("failed")
+    page.route("**/api/message?**", lose_message)
+    send_custom.click()
+    expect(page.locator(".composer").get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+    page.unroute("**/api/message?**", lose_message)
+    with page.expect_response(lambda r: r.request.method == "POST" and "/api/message?" in r.url) as retried_message:
+        send_custom.click()
+    assert retried_message.value.status == 200 and retried_message.value.json() == sent[0]
+    image = page.locator(".message.sticker-message .chat-sticker").last
+    image.wait_for()
+    assert image.evaluate("img => img.decode().then(() => img.naturalWidth === 24 && new URL(img.src).searchParams.has('message'))")
+    expect(page.locator(".message.sticker-message")).to_have_count(1)
+
+    page.get_by_role("button", name="Отправить стикер", exact=True).click()
+    palette.get_by_role("button", name="Удалить стикер «Проверка палитры» из палитры", exact=True).click()
+    expect(palette.get_by_role("button", name="Отправить свой стикер «Проверка палитры»", exact=True)).to_have_count(0)
+    page.reload()
+    image = page.locator(".message.sticker-message .chat-sticker").last
+    image.wait_for()
+    assert image.evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
+    expect(page.locator(".message.sticker-message")).to_have_count(1)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    print("CUSTOM_STICKERS_OK", flush=True)
+
 
 def forward_group_message(page, origin):
     page.goto(origin + "/#topics/dept%3Abrew%3Akitchen")
@@ -223,17 +481,506 @@ def header_expenses_and_notifications(page, origin):
     expect(page.get_by_role("dialog", name="Настройки сигнала")).to_be_visible()
 
 
+def choose_application_value(page, card, label, option):
+    card.get_by_role("combobox", name=re.compile("^" + label)).click()
+    page.get_by_role("option", name=option, exact=True).click()
+
+
+def application_correction(page, origin):
+    application = {
+        "email": "browser-correction@desk.test", "password": "лимонады",
+        "full_name": "Петрова Анна Сергеевна", "birth_date": "1996-02-29",
+        "gender": "female", "role": "barista", "format": "brew", "workplace": "kirova",
+        "note": "Синтетическая заявка для проверки интерфейса"
+    }
+    response = page.request.post(origin + "/api/auth/apply", data=application,
+                                 headers={"Origin": origin, "Content-Type": "application/json"})
+    assert response.status == 200, response.text()
+    page.goto(origin + "/#team/applications")
+    card = page.locator(".approval-row").filter(has_text="Петрова Анна Сергеевна")
+    card.wait_for()
+    choose_application_value(page, card, "Рабочий доступ", "Окта-Фест")
+    choose_application_value(page, card, "Назначить должность", "Повар")
+    save = card.get_by_role("button", name="Сохранить исправление", exact=True)
+    committed = []
+
+    def lose_response(route):
+        response = route.fetch()
+        assert response.status == 200, response.text()
+        committed.append(response.json())
+        route.abort("failed")
+
+    page.route("**/api/staff/application-edit", lose_response)
+    save.click()
+    expect(page.get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+    page.unroute("**/api/staff/application-edit", lose_response)
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/staff/application-edit")) as retried:
+        save.click()
+    assert retried.value.status == 200 and retried.value.json() == committed[0]
+    expect(page.get_by_role("status").filter(has_text="Исправление сохранено")).to_be_visible()
+    expect(card.get_by_role("button", name="Сохранить исправление", exact=True)).to_have_count(0)
+    expect(card.get_by_role("button", name="Отклонить", exact=True)).to_be_visible()
+    expect(card.get_by_role("button", name="Одобрить", exact=True)).to_be_visible()
+    current = page.evaluate("""async () => {
+      const r=await fetch('/api/staff/applications');const data=await r.json();
+      return data.applications.find(p=>p.full_name==='Петрова Анна Сергеевна');
+    }""")
+    assert current["status"] == "pending" and current["home_format"] == "fest" and current["role"] == "cook", current
+    changed = page.request.post(origin + "/api/staff/application-edit", data={
+        "id": current["id"], "revision": current["revision"], "format": "brew", "role": "barista"},
+        headers={"Origin": origin, "Content-Type": "application/json"})
+    assert changed.status == 200, changed.text()
+    choose_application_value(page, card, "Рабочий доступ", "Оба формата")
+    card.get_by_role("button", name="Сохранить исправление", exact=True).click()
+    expect(page.get_by_role("alert")).to_contain_text("Заявка уже изменилась")
+    stored = page.evaluate("""async () => {
+      const r=await fetch('/api/staff/applications');const data=await r.json();
+      return data.applications.filter(p=>p.full_name==='Петрова Анна Сергеевна');
+    }""")
+    assert len(stored) == 1 and stored[0]["status"] == "pending", stored
+    assert stored[0]["home_format"] == "brew" and stored[0]["role"] == "barista", stored
+    print("APPLICATION_CORRECTION_RETRY_STALE_OK", flush=True)
+
+
+def local_staff_account(browser, owner_page, origin, email, name):
+    context = browser.new_context(viewport={"width": 1000, "height": 760})
+    page = context.new_page()
+    application = {"email": email, "password": "лимонады", "full_name": name,
+                   "birth_date": "1996-02-29", "gender": "female", "role": "barista",
+                   "format": "brew", "workplace": "kirova", "note": "Синтетический аккаунт"}
+    response = owner_page.request.post(origin + "/api/auth/apply", data=application,
+                                       headers={"Origin": origin, "Content-Type": "application/json"})
+    assert response.status == 200, response.text()
+    response = page.request.post(origin + "/api/auth/login", data={"email": email, "password": "лимонады"},
+                                 headers={"Origin": origin, "Content-Type": "application/json"})
+    assert response.status == 200, response.text()
+    state = page.request.get(origin + "/api/state")
+    viewer = state.json()["viewer"]
+    assert state.status == 200 and not viewer["staff_access"], viewer
+    page.goto(origin)
+    expect(page.get_by_role("heading", name="Заявка у владельца", exact=True)).to_be_visible()
+    expect(page.get_by_label("Выбрать фотографию профиля", exact=True)).to_have_count(0)
+    approved = owner_page.request.post(origin + "/api/staff/email-decision", data={
+        "id": viewer["id"], "status": "approved", "role": "barista", "format": "brew"},
+        headers={"Origin": origin, "Content-Type": "application/json"})
+    assert approved.status == 200, approved.text()
+    page.reload()
+    expect(page.get_by_role("heading", name="Заявка у владельца", exact=True)).to_have_count(0)
+    return context, page, viewer["id"]
+
+
+def group_removal_accounts(browser, owner, origin):
+    # Chromium accepts the production Secure session cookie on this trustworthy local name.
+    origin = origin.replace("127.0.0.1", "localhost")
+    member_context, member, member_id = local_staff_account(
+        browser, owner, origin, "group-member@desk.test", "Тестова Марина Сергеевна")
+    outsider_context, outsider, outsider_id = local_staff_account(
+        browser, owner, origin, "group-outsider@desk.test", "Сидорова Ольга Сергеевна")
+    try:
+        owner.goto(origin + "/#topics")
+        owner.get_by_role("button", name="Личные", exact=True).click()
+        owner.get_by_role("button", name="Новая группа", exact=True).click()
+        form = owner.get_by_role("dialog", name="Новая группа", exact=True)
+        form.get_by_label("Название группы", exact=True).fill("Проверка удаления группы")
+        form.get_by_role("checkbox", name=re.compile("Марина Тестова")).check()
+        with owner.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/direct/group")) as created:
+            form.get_by_role("button", name=re.compile("Создать группу")).click()
+        assert created.value.status == 200, created.value.text()
+        room = created.value.json()["id"]
+        owner.locator(".composer textarea").fill("Первое сообщение группы")
+        owner.locator(".composer button[type=submit]").click()
+        expect(owner.locator(".message-feed").get_by_text("Первое сообщение группы", exact=True)).to_be_visible()
+
+        member.goto(origin + "/#topics/" + room)
+        expect(member.locator(".thread-head h2")).to_have_text("Проверка удаления группы")
+        member.get_by_role("button", name="Параметры чата", exact=True).click()
+        details = member.get_by_role("dialog", name="Проверка удаления группы", exact=True)
+        expect(details.get_by_role("button", name="Удалить группу для всех", exact=True)).to_have_count(0)
+        expect(details.get_by_role("form", name="Фотография группы", exact=True)).to_have_count(0)
+        details.get_by_role("button", name="Закрыть", exact=True).click()
+        member.locator(".composer textarea").fill("Ответ участника")
+        member.locator(".composer button[type=submit]").click()
+        expect(member.locator(".message-feed").get_by_text("Ответ участника", exact=True)).to_be_visible()
+
+        # Nested topics are real rooms: another member can follow the deep link and write.
+        topics = owner.locator(".group-topic-list")
+        expect(topics).to_be_visible()
+        topics.get_by_role("button", name="Добавить тему в группу", exact=True).click()
+        nested_form = owner.get_by_role("dialog", name="Новая тема группы", exact=True)
+        nested_form.get_by_label("Название темы", exact=True).fill("Планы смены")
+        nested_form.get_by_label("Эмодзи темы", exact=True).fill("📋")
+        with owner.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic")) as nested_created:
+            nested_form.get_by_role("button", name="Добавить тему", exact=True).click()
+        assert nested_created.value.status == 200, nested_created.value.text()
+        nested = nested_created.value.json()["id"]
+        expect(owner.locator(".thread-head h2")).to_have_text("Планы смены")
+        member.goto(origin + "/#topics/" + nested)
+        expect(member.locator(".thread-head h2")).to_have_text("Планы смены")
+        member.locator(".composer textarea").fill("Сообщение во вложенной теме")
+        member.locator(".composer button[type=submit]").click()
+        expect(member.locator(".message-feed").get_by_text("Сообщение во вложенной теме", exact=True)).to_be_visible()
+        expect(owner.locator(".message-feed").get_by_text("Сообщение во вложенной теме", exact=True)).to_be_visible(timeout=10000)
+
+        topics.get_by_role("button", name="Добавить тему в группу", exact=True).click()
+        nested_form = owner.get_by_role("dialog", name="Новая тема группы", exact=True)
+        nested_form.get_by_label("Название темы", exact=True).fill("Вопросы по группе")
+        with owner.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic")) as second_created:
+            nested_form.get_by_role("button", name="Добавить тему", exact=True).click()
+        assert second_created.value.status == 200, second_created.value.text()
+        expect(nested_form).to_have_count(0, timeout=15000)
+        second = second_created.value.json()["id"]
+        topics.get_by_role("button", name="Изменить порядок тем группы", exact=True).click()
+        order = owner.get_by_role("dialog", name="Порядок тем группы", exact=True)
+        # A newly created topic is first until the creator saves an explicit order.
+        order.get_by_role("button", name="Поднять «Планы смены»", exact=True).click()
+        with owner.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic/order")) as ordered:
+            order.get_by_role("button", name="Сохранить", exact=True).click()
+        assert ordered.value.status == 200, ordered.value.text()
+        expect(order).to_have_count(0)
+        assert topics.locator(".chat-list-title").all_text_contents() == ["Проверка удаления группы", "Планы смены", "Вопросы по группе"]
+
+        topics.get_by_role("button", name=re.compile("Вопросы по группе")).click()
+        owner.locator(".thread-topic-title").click()
+        menu = owner.get_by_role("dialog", name="Вопросы по группе", exact=True)
+        menu.get_by_role("button", name="Закрепить в группе", exact=True).click()
+        expect(menu).to_have_count(0)
+        assert topics.locator(".chat-list-title").all_text_contents() == ["Проверка удаления группы", "Вопросы по группе", "Планы смены"]
+
+        # A member who did not create this topic cannot globally pin or delete it.
+        member.goto(origin + "/#topics/" + nested)
+        member.locator(".thread-topic-title").click()
+        member_menu = member.get_by_role("dialog", name="Планы смены", exact=True)
+        expect(member_menu.get_by_role("button", name="Закрепить у меня", exact=True)).to_be_visible()
+        expect(member_menu.get_by_role("button", name="Закрепить в группе", exact=True)).to_have_count(0)
+        expect(member_menu.get_by_role("button", name="Удалить тему", exact=True)).to_have_count(0)
+        member_menu.get_by_role("button", name="Закрыть", exact=True).click()
+        assert outsider.request.get(origin + "/api/thread?id=" + nested).status == 404
+        assert outsider.request.get(origin + "/api/thread?id=" + second).status == 404
+
+        # The author deletes their own nested topic through the actual confirmation UI.
+        member.locator(".group-topic-list").get_by_role("button", name="Добавить тему в группу", exact=True).click()
+        temporary_form = member.get_by_role("dialog", name="Новая тема группы", exact=True)
+        temporary_form.get_by_label("Название темы", exact=True).fill("Временная тема")
+        with member.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic")) as temporary_created:
+            temporary_form.get_by_role("button", name="Добавить тему", exact=True).click()
+        assert temporary_created.value.status == 200, temporary_created.value.text()
+        temporary = temporary_created.value.json()["id"]
+        member.locator(".thread-topic-title").click()
+        member.get_by_role("dialog", name="Временная тема", exact=True).get_by_role("button", name="Удалить тему", exact=True).click()
+        removal = member.get_by_role("dialog", name="Удалить тему для всех?", exact=True)
+        removal.get_by_role("button", name="Удалить тему и историю", exact=True).click()
+        expect(removal).to_have_count(0)
+        expect(member.locator(".thread-head h2")).to_have_text("Проверка удаления группы")
+        assert member.request.get(origin + "/api/thread?id=" + temporary).status == 404
+        owner.goto(origin + "/#topics/" + room)
+        expect(owner.locator(".thread-head h2")).to_have_text("Проверка удаления группы")
+        print("GROUP_TOPICS_DESKTOP_ACCESS_ORDER_PIN_DELETE_OK", flush=True)
+
+        outsider.goto(origin + "/#topics/" + room)
+        expect(outsider.locator(".thread-head h2").filter(has_text="Проверка удаления группы")).to_have_count(0)
+        denied = outsider.request.get(origin + "/api/topic/removal?id=" + room)
+        assert denied.status == 403, denied.text()
+        assert member.request.get(origin + "/api/topic/removal?id=" + room).status == 403
+
+        owner.get_by_role("button", name="Параметры чата", exact=True).click()
+        details = owner.get_by_role("dialog", name="Проверка удаления группы", exact=True)
+        avatar = details.get_by_role("form", name="Фотография группы", exact=True)
+        avatar.get_by_label("Выбрать фотографию группы", exact=True).set_input_files({
+            "name": "group.png", "mimeType": "image/png", "buffer": screenshot((76, 132, 22))})
+        avatar.locator(".avatar-editor-preview img").wait_for()
+        with owner.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as saved:
+            avatar.get_by_role("button", name="Сохранить фотографию", exact=True).click()
+        assert saved.value.status == 200, saved.value.text()
+        expect(owner.locator(".thread-head > .avatar img")).to_be_visible()
+
+        owner.get_by_role("button", name="Параметры чата", exact=True).click()
+        details.get_by_role("button", name="Удалить группу для всех", exact=True).click()
+        removal = owner.get_by_role("dialog", name="Удалить личную группу?", exact=True)
+        expect(removal).to_contain_text("Сообщений для удаления — 3")
+        expect(removal).to_contain_text("вложенные темы: 2")
+        member.locator(".composer textarea").fill("Сообщение после открытия удаления")
+        member.locator(".composer button[type=submit]").click()
+        removal.get_by_role("button", name="Удалить группу и историю", exact=True).click()
+        expect(removal).to_contain_text("Сообщений для удаления — 4")
+        expect(owner.locator(".thread-head > .avatar img")).to_be_visible()
+        removal.get_by_role("button", name="Удалить группу и историю", exact=True).click()
+        expect(removal).to_have_count(0)
+        expect(owner.locator(".room-results").get_by_text("Проверка удаления группы", exact=True)).to_have_count(0)
+        avatar_response = owner.request.get(origin + "/api/avatar/group?id=" + room)
+        assert avatar_response.status == 404, avatar_response.text()
+
+        member.reload()
+        expect(member.locator(".room-results").get_by_text("Проверка удаления группы", exact=True)).to_have_count(0)
+        assert member.request.get(origin + "/api/thread?id=" + room).status == 404
+        assert member.request.get(origin + "/api/thread?id=" + nested).status == 404
+        assert member.request.get(origin + "/api/thread?id=" + second).status == 404
+        assert outsider.request.get(origin + "/api/thread?id=" + room).status == 404
+        print("GROUP_CREATOR_MEMBER_OUTSIDER_REMOVAL_OK", flush=True)
+    finally:
+        member_context.close()
+        outsider_context.close()
+
+
+def badge_room_id():
+    participants = json.dumps(["brew", "chat-alpha", "preview-manager"], separators=(",", ":"))
+    return "dm:" + hashlib.sha256(participants.encode()).hexdigest()
+
+
+def prepare_badging(database_path):
+    room = badge_room_id()
+    now = int(time.time() * 1000)
+    with sqlite3.connect(database_path) as db:
+        db.execute("""INSERT INTO topics(id,workspace,kind,region,peer_a,peer_b,title,description,area,created_at)
+                      VALUES(?,'brew','direct','global','chat-alpha','preview-manager','Личная переписка','','all',?)""", (room, now))
+        cursor = db.execute("""INSERT INTO messages(token,topic_id,author,body,created_at)
+                               VALUES('badge-browser',?,'chat-alpha','Проверка значка личного сообщения',?)""", (room, now))
+        db.execute("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(?,'preview-manager','message')", (cursor.lastrowid,))
+        db.commit()
+
+
+def badge_probe(page):
+    page.add_init_script("""
+      window.__badgeCalls=[];window.__badge=null;window.__badgePushEvents=[];window.__badgeVisibility=[document.visibilityState];
+      document.addEventListener('visibilitychange',()=>window.__badgeVisibility.push(document.visibilityState));
+      navigator.serviceWorker?.addEventListener('message',event=>window.__badgePushEvents.push(event.data));
+      Object.defineProperty(navigator,'setAppBadge',{configurable:true,value:async count=>{
+        window.__badgeCalls.push(['set',count]);window.__badge=count;
+      }});
+      Object.defineProperty(navigator,'clearAppBadge',{configurable:true,value:async()=>{
+        window.__badgeCalls.push(['clear',0]);window.__badge=0;
+      }});
+    """)
+
+
+def launcher_badge(page, origin):
+    badge_probe(page)
+    page.goto(origin)
+    page.wait_for_function("window.__badge === 1")
+    assert ["set", 1] in page.evaluate("window.__badgeCalls")
+    page.goto(origin + "/#topics/" + badge_room_id())
+    expect(page.locator(".message-feed").get_by_text("Проверка значка личного сообщения", exact=True)).to_be_visible()
+    page.wait_for_function("window.__badge === 0")
+    assert page.evaluate("window.__badgeCalls.at(-1)") == ["clear", 0]
+    feed = page.evaluate("fetch('/api/activity?chat=all').then(r=>r.json())")
+    assert feed["launcher_unread"] == 0 and feed["total"] == 0, feed
+    print("LAUNCHER_BADGE_SET_READ_CLEAR_OK", flush=True)
+
+
+def badge_account_lifecycle(browser, owner, origin):
+    origin = origin.replace("127.0.0.1", "localhost")
+    context, page, member_id = local_staff_account(
+        browser, owner, origin, "badge-member@desk.test", "Иванова Елена Сергеевна")
+    # Headless Chromium otherwise acknowledges showNotification without retaining a
+    # system record. Grant only the isolated synthetic account permission to inspect it.
+    context.grant_permissions(["notifications"], origin=origin)
+    try:
+        room = owner.request.post(origin + "/api/direct", data={"person_id": member_id},
+                                  headers={"Origin": origin, "Content-Type": "application/json"})
+        assert room.status == 200, room.text()
+        room = room.json()["id"]
+        def send(body):
+            sent = owner.request.post(origin + "/api/message", data={
+                "topic_id": room, "body": body, "token": str(uuid.uuid4())},
+                headers={"Origin": origin, "Content-Type": "application/json"})
+            assert sent.status == 200, sent.text()
+            return sent.json()["seq"]
+        send("Значок другого аккаунта")
+        badge_probe(page)
+        cdp = context.new_cdp_session(page)
+        cdp.send("ServiceWorker.enable")
+        registrations = {}
+        def registered(event):
+            for item in event.get("registrations", []): registrations[item["scopeURL"]] = item
+        cdp.on("ServiceWorker.workerRegistrationUpdated", registered)
+        page.evaluate("navigator.serviceWorker.register('/sw.js')")
+        page.reload()
+        page.wait_for_function("window.__badge === 1")
+        page.evaluate("navigator.serviceWorker.ready.then(()=>true)")
+        page.wait_for_function("window.__badge !== null")
+        registration = registrations.get(origin + "/")
+        assert registration, registrations
+        def deliver(payload):
+            seq = payload["seq"]
+            with page.expect_request(lambda request: "/api/activity?" in request.url, timeout=5000):
+                cdp.send("ServiceWorker.deliverPushMessage", {"origin":origin,
+                    "registrationId":registration["registrationId"], "data":json.dumps(payload)})
+            page.wait_for_function("seq=>window.__badgePushEvents.some(event=>event.kind==='okta-chat'&&event.seq===seq)", arg=seq)
+
+        def push(seq):
+            deliver({"kind":"message", "seq":seq, "category":"direct",
+                     "path":"/#topics/" + room + "?view=direct&message=" + str(seq)})
+
+        def shown(seq):
+            return page.evaluate("""async seq=>{
+              const registration=await navigator.serviceWorker.getRegistration();
+              const notifications=await registration.getNotifications();
+              return notifications.some(item=>['okta-chat','message','mention'].includes(item.data?.kind)&&item.data?.seq===seq);
+            }""", seq)
+
+        def wait_shown(seq, expected):
+            page.wait_for_function("""async ({seq,expected})=>{
+              const registration=await navigator.serviceWorker.getRegistration();
+              const notifications=await registration.getNotifications();
+              const found=notifications.some(item=>['okta-chat','message','mention'].includes(item.data?.kind)&&item.data?.seq===seq);
+              return found===expected;
+            }""", arg={"seq":seq,"expected":expected})
+
+        def wake_reconciliation():
+            # The push handler may still be refreshing activity. Online joins that read, so keep
+            # listening through the next six-second poll instead of depending on process timing.
+            with page.expect_response(lambda response: response.url.endswith("/api/activity/notifications"), timeout=15000) as reconciled:
+                page.evaluate("window.dispatchEvent(new Event('online'))")
+            assert reconciled.value.status == 200
+
+        # Headless Chromium can keep every tab visible. Drive only the document visibility
+        # getters to exercise the production handlers deterministically; this is not an OS-level
+        # screen-lock test and is reported as synthetic coverage.
+        page.evaluate("""
+          let hidden=false;
+          Object.defineProperty(document,'hidden',{configurable:true,get:()=>hidden});
+          Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>hidden?'hidden':'visible'});
+          window.__setBadgeTestVisibility=value=>{hidden=value;document.dispatchEvent(new Event('visibilitychange'));};
+          window.__setBadgeTestVisibility(true);
+        """)
+        send("Значок после восстановления вкладки")
+        page.wait_for_timeout(200)
+        assert page.evaluate("window.__badge") == 1
+        page.evaluate("window.__setBadgeTestVisibility(false)")
+        page.wait_for_function("window.__badgeVisibility.includes('hidden')&&document.visibilityState==='visible'")
+        page.wait_for_function("window.__badge === 2")
+        print("LAUNCHER_BADGE_SYNTHETIC_VISIBILITY_OK", flush=True)
+
+        direct_seq = send("Значок через service worker")
+        push(direct_seq)
+        page.wait_for_function("window.__badge === 3")
+        wait_shown(direct_seq, True)
+        wake_reconciliation()
+        page.goto(origin + "/#topics")
+        regions = page.get_by_role("navigation", name="Регионы чата", exact=True)
+        current = regions.locator("button[aria-pressed=true]").inner_text()
+        other = next(name for name in regions.get_by_role("button").all_inner_texts() if name != current)
+        target = regions.get_by_role("button", name=other, exact=True)
+        target.click()
+        expect(target).to_have_attribute("aria-pressed", "true")
+        page.wait_for_timeout(200)
+        assert page.evaluate("window.__badge") == 3
+
+        page.goto(origin + "/#topics/" + room)
+        expect(page.locator(".message-feed").get_by_text("Значок через service worker", exact=True)).to_be_visible()
+        page.wait_for_function("window.__badge === 0")
+        wait_shown(direct_seq, False)
+        feed = page.evaluate("fetch('/api/activity?chat=all').then(r=>r.json())")
+        assert feed["launcher_unread"] == 0 and feed["total"] == 0, feed
+        page.goto(origin + "/#topics")
+
+        # An unread direct notification survives a failed reconciliation and a successful
+        # server check. A read committed elsewhere then closes it without a local chat event.
+        remote_seq = send("Прочитано на другом устройстве")
+        push(remote_seq)
+        page.wait_for_function("window.__badge === 1")
+        wait_shown(remote_seq, True)
+        page.route("**/api/activity/notifications", lambda route: route.abort())
+        with page.expect_request(lambda request: request.url.endswith("/api/activity/notifications"), timeout=15000):
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+        page.wait_for_timeout(200)
+        assert shown(remote_seq)
+        page.unroute("**/api/activity/notifications")
+        wake_reconciliation()
+        assert shown(remote_seq)
+        read = page.request.post(origin + "/api/mentions/read", data={"seq": remote_seq},
+                                 headers={"Origin": origin, "Content-Type": "application/json"})
+        assert read.status == 200, read.text()
+        wake_reconciliation()
+        wait_shown(remote_seq, False)
+        page.wait_for_function("window.__badge === 0")
+
+        # A legacy ordinary-topic notification is closed, while its internal unread record stays.
+        ordinary = owner.request.post(origin + "/api/message", data={
+            "topic_id": "handover", "body": "Обычное сообщение темы", "token": str(uuid.uuid4())},
+            headers={"Origin": origin, "Content-Type": "application/json"})
+        assert ordinary.status == 200, ordinary.text()
+        ordinary_seq = ordinary.json()["seq"]
+        deliver({"kind":"message", "seq":ordinary_seq,
+                 "path":"/#topics/handover?region=kmv&message=" + str(ordinary_seq)})
+        wait_shown(ordinary_seq, True)
+        wake_reconciliation()
+        wait_shown(ordinary_seq, False)
+        feed = page.evaluate("fetch('/api/activity?chat=all').then(r=>r.json())")
+        assert feed["launcher_unread"] == 0 and feed["total"] >= 1, feed
+        assert page.evaluate("window.__badge") == 0
+
+        # An @mention in the same ordinary topic remains visible until its server-side read.
+        # Registration stores a display name derived from the full name; use the actual directory label.
+        member_state = page.request.get(origin + "/api/state")
+        assert member_state.status == 200, member_state.text()
+        mention_label = member_state.json()["viewer"]["name"]
+        mention_body = "@" + mention_label + " проверка приоритета"
+        mention = owner.request.post(origin + "/api/message", data={
+            "topic_id": "handover", "body": mention_body, "token": str(uuid.uuid4()),
+            "mentions": [{"id": member_id, "label": mention_label, "start": 0}]},
+            headers={"Origin": origin, "Content-Type": "application/json"})
+        assert mention.status == 200, mention.text()
+        mention_seq = mention.json()["seq"]
+        deliver({"kind":"mention", "seq":mention_seq,
+                 "path":"/#topics/handover?region=kmv&message=" + str(mention_seq)})
+        wait_shown(mention_seq, True)
+        wake_reconciliation()
+        page.wait_for_function("window.__badge === 1")
+        read = page.request.post(origin + "/api/mentions/read", data={"seq": mention_seq},
+                                 headers={"Origin": origin, "Content-Type": "application/json"})
+        assert read.status == 200, read.text()
+        wake_reconciliation()
+        wait_shown(mention_seq, False)
+        page.wait_for_function("window.__badge === 0")
+        print("LAUNCHER_NOTIFICATION_REMOTE_READ_PRIORITY_AND_FAIL_OPEN_OK", flush=True)
+
+        switch_seq = send("Значок перед сменой аккаунта")
+        push(switch_seq)
+        page.wait_for_function("window.__badge === 1")
+        wait_shown(switch_seq, True)
+
+        page.get_by_role("banner").get_by_role("button", name=re.compile("^Профиль")).click()
+        page.get_by_role("dialog", name="Профиль", exact=True).get_by_role(
+            "button", name="Сменить аккаунт", exact=True).click()
+        page.wait_for_function("window.__badge === 0")
+        wait_shown(switch_seq, False)
+        signed = page.request.post(origin + "/api/auth/login", data={
+            "email": "badge-member@desk.test", "password": "лимонады"},
+            headers={"Origin": origin, "Content-Type": "application/json"})
+        assert signed.status == 200, signed.text()
+        page.reload()
+        page.wait_for_function("window.__badge === 1")
+        page.get_by_role("banner").get_by_role("button", name=re.compile("^Профиль")).click()
+        page.get_by_role("dialog", name="Профиль", exact=True).get_by_role(
+            "button", name="Выйти из аккаунта", exact=True).click()
+        page.wait_for_function("window.__badge === 0")
+        print("LAUNCHER_BADGE_REGION_SERVICE_WORKER_ACCOUNT_OK", flush=True)
+    finally:
+        context.close()
+
+
 def verify(browser, origin, agent):
     with browser.new_context(permissions=["clipboard-read", "clipboard-write"]) as context:
         page = context.new_page()
+        profile_avatar(page, origin)
         attachments(page, origin)
+        edit_report(page, origin)
         owner_status(page)
+        application_correction(page, origin)
         roster(page, origin)
         forward_group_message(page, origin)
         header_expenses_and_notifications(page, origin)
+        group_removal_accounts(browser, page, origin)
+        badge_account_lifecycle(browser, page, origin)
+    with browser.new_context(viewport={"width": 1280, "height": 900}) as context:
+        page = context.new_page()
+        private_group_conversation(page, origin, "Проверка стикеров на компьютере")
+        custom_stickers(page, origin)
     with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                              user_agent=agent) as context:
         page = context.new_page()
         hold_title(page, context, origin)
         private_group_conversation(page, origin, "Проверка состава группы", context.new_cdp_session(page))
-    print("Support image file and paste, manual owner status, desktop roster group message forwarding and touch on both chat titles passed", flush=True)
+        group_topics_touch(page, origin)
+        custom_stickers(page, origin)
+    print("Support image file and paste, author editing, application correction, manual owner status, desktop roster group message forwarding and touch on both chat titles passed", flush=True)

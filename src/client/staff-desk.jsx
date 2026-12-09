@@ -28,21 +28,25 @@ function ListFooter({page}){
   return <><FormError message={page.error}/>{page.busy&&<p role="status" className="muted">Загрузка…</p>}
     {page.next!=null&&<button className="button secondary" disabled={page.busy} onClick={()=>page.load(page.next)}>Показать ещё</button>}</>;
 }
-function NewReport({close,saved}){
-  const [id]=useState(()=>crypto.randomUUID()),[description,setDescription]=useState(''),[file,setFile]=useState(null),[fileError,setFileError]=useState('');
+function ReportEditor({item,workspace,close,saved}){
+  const [id]=useState(()=>item?.id||crypto.randomUUID()),[description,setDescription]=useState(item?.description||'');
+  const [file,setFile]=useState(null),[fileError,setFileError]=useState(''),[removeImage,setRemoveImage]=useState(false);
   const selection=useRef(0),[preparing,setPreparing]=useState(false),[preview,setPreview]=useState('');
   useEffect(()=>()=>{selection.current++;},[]);
   useEffect(()=>{if(!file){setPreview('');return;}const url=URL.createObjectURL(file);setPreview(url);return ()=>URL.revokeObjectURL(url);},[file]);
   const {busy,error,submit}=useSubmit(async()=>{
     if(fileError)throw Error(fileError);
     if(preparing)throw Error('Дождитесь подготовки фото.');
-    const form=new FormData();form.set('id',id);form.set('description',description.trim());if(file)form.set('file',file);
-    return api('support',form);
+    const form=new FormData();form.set('id',id);form.set('description',description.trim());
+    if(item)form.set('version',String(item.version));
+    if(file)form.set('file',file);else if(removeImage)form.set('remove_image','1');
+    return api(item?'support/edit':'support',form);
   },saved);
   async function choose(attachment){
     const turn=++selection.current;
     setFileError('');setFile(null);setPreparing(Boolean(attachment));
     if(!attachment)return;
+    setRemoveImage(false);
     try{
       const prepared=await prepareCameraPhoto(attachment,reportImageLimit,{normalize:true});
       if(selection.current===turn)setFile(prepared.file);
@@ -52,22 +56,27 @@ function NewReport({close,saved}){
       if(selection.current===turn)setPreparing(false);
     }
   }
+  function clearImage(){
+    selection.current++;setFile(null);setFileError('');setPreparing(false);setRemoveImage(Boolean(item?.has_image));
+  }
   function pasteImage(event){
     const clipboard=event.clipboardData;
     const image=Array.from(clipboard?.files||[]).find(file=>file.type.startsWith('image/'))||
       Array.from(clipboard?.items||[]).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();
     if(!image||busy)return;
-    event.preventDefault();
-    choose(image);
+    event.preventDefault();choose(image);
   }
-  return <Dialog title="Сообщить о проблеме" onPaste={pasteImage} onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
+  const existingImage=Boolean(item?.has_image)&&!file&&!removeImage;
+  return <Dialog title={item?'Редактировать обращение':'Сообщить о проблеме'} onPaste={pasteImage} onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
     <label className="field"><span>Что произошло?</span><textarea required rows={4} maxLength={3000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Что вы делали и что увидели на экране?"/></label>
-    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file?'Заменить скриншот':'Приложить скриншот или фото'}<small>До 20 МБ · можно вставить из буфера обмена</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={busy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
-      {(file||fileError||preparing)&&<IconButton icon={X} label="Убрать скриншот" disabled={busy} onClick={()=>choose(null)}/>}</div>
+    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file||existingImage?'Заменить скриншот':'Приложить скриншот или фото'}<small>До 20 МБ · можно вставить из буфера обмена</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={busy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
+      {(file||existingImage||fileError||preparing)&&<IconButton icon={X} label="Убрать скриншот" disabled={busy} onClick={clearImage}/>}</div>
     {preparing&&<p role="status">Подготавливаем фото…</p>}
     {file&&preview&&<img className="desk-screenshot" alt="Выбранный скриншот" src={preview}/>}
-    <p className="muted">Обращение получат владелец и технический специалист.</p>
-    <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||Boolean(fileError)}>Отправить обращение</SaveButton>
+    {existingImage&&<img className="desk-screenshot" alt="Текущий скриншот" src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
+    {removeImage&&<p className="muted">Скриншот будет удалён. <button type="button" className="button secondary" disabled={busy} onClick={()=>setRemoveImage(false)}>Оставить прежний</button></p>}
+    <p className="muted">{item?'Статус, ответ специалиста и переписка сохранятся.':'Обращение получат владелец и технический специалист.'}</p>
+    <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||Boolean(fileError)}>{item?'Сохранить изменения':'Отправить обращение'}</SaveButton>
   </form></Dialog>;
 }
 function ReportFeedback({item,saved,reopen=false,cancel}){
@@ -109,24 +118,26 @@ function ReportConversation({id}){
 }
 function ReportDetail({item,viewer,close,saved}){
   const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false);
-  const [confirm,setConfirm]=useState(false),[reopen,setReopen]=useState(false);
+  const [confirm,setConfirm]=useState(false),[reopen,setReopen]=useState(false),[editing,setEditing]=useState(false);
   const pending=['waiting','needs_work'].includes(item.verification);
   const ownerOverride=Boolean(viewer.is_owner)&&pending&&status!=='in_progress'&&status!==item.status;
   const {busy,error,submit}=useSubmit(()=>api('support/update',{id:item.id,version:item.version,status,response,
-    request_confirmation:confirm&&status==='in_progress',...(ownerOverride&&{owner_override:true})}),saved);
+    request_confirmation:confirm&&status==='in_progress',...(ownerOverride&&{owner_override:true})}),()=>saved('response'));
+  if(editing)return <ReportEditor item={item} workspace={viewer.active_format} close={()=>setEditing(false)} saved={()=>saved('edited')}/>;
   return <Dialog title={'Обращение №'+item.seq} onClose={()=>{if(!busy)close();}}><div className="staff-desk-form">
     <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span><p className="desk-verbatim">{item.description}</p>
     {Boolean(item.has_image)&&<>{image?<img className="desk-screenshot" alt={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
     {item.feedback&&<div className="desk-response"><strong>Последнее замечание сотрудника</strong><p className="desk-verbatim">{item.feedback}</p></div>}
+    {Boolean(item.own_report)&&<button type="button" className="button secondary" onClick={()=>setEditing(true)}>Редактировать обращение</button>}
     {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key} disabled={!viewer.is_owner&&pending&&key!=='in_progress'&&key!==item.status}>{title}</option>)}</Select></label>
       {ownerOverride&&<p className="muted">{status==='resolved'?'Вы закрываете обращение вручную. Автор сможет вернуть его в работу.':'После сохранения обращение вернётся в очередь новых.'}</p>}
       <label className="field"><span>Ответ сотруднику</span><textarea rows={3} maxLength={2000} value={response} onChange={e=>setResponse(e.target.value)}/></label>
       {status==='in_progress'&&<label><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Попросить автора проверить исправление</label>}
       <FormError message={error}/><SaveButton busy={busy}>Сохранить</SaveButton></form>:item.response&&<div className="desk-response"><strong>Ответ специалиста</strong><p className="desk-verbatim">{item.response}</p></div>}
-    {Boolean(item.own_report)&&item.status==='in_progress'&&item.verification==='waiting'&&<ReportFeedback item={item} saved={saved}/>}
+    {Boolean(item.own_report)&&item.status==='in_progress'&&item.verification==='waiting'&&<ReportFeedback item={item} saved={()=>saved('response')}/>}
     {item.verification==='confirmed'&&<p role="status">Автор подтвердил исправление.</p>}
     {Boolean(item.own_report)&&item.status==='resolved'&&(reopen?
-      <ReportFeedback item={item} saved={saved} reopen cancel={()=>setReopen(false)}/>:
+      <ReportFeedback item={item} saved={()=>saved('response')} reopen cancel={()=>setReopen(false)}/>:
       <button type="button" className="button secondary" onClick={()=>setReopen(true)}>Вернуть обращение в работу</button>)}
     <ReportConversation id={item.id}/>
   </div></Dialog>;
@@ -134,7 +145,7 @@ function ReportDetail({item,viewer,close,saved}){
 export function Support({viewer,onActivity}){
   const review=canHandleReports(viewer),[filter,setFilter]=useState(''),[modal,setModal]=useState(null),[notice,setNotice]=useState('');
   const page=useList('support'+(filter?'?status='+filter:''),'before','before');
-  function saved(created){setNotice(created?'Обращение отправлено владельцу':'Ответ сохранён');setModal(null);page.load();onActivity?.();}
+  function saved(kind='response'){setNotice(kind==='created'?'Обращение отправлено владельцу':kind==='edited'?'Обращение обновлено':'Ответ сохранён');setModal(null);page.load();onActivity?.();}
   return <section className="desk-work"><div className="desk-actions"><div><h2>{review?'Очередь обращений':'Мои обращения'}</h2></div><button className="button primary" onClick={()=>{setNotice('');setModal('new');}}><Plus size={17}/>Новое обращение</button></div>
     <div className="desk-list-tools"><Filters label="Статус обращения" items={Object.entries({'':'Все',...reportStatuses})} value={filter} setValue={setFilter}/><IconButton icon={RefreshCw} label="Обновить обращения" onClick={()=>page.load()}/></div>
     {notice&&<p role="status" className="desk-notice">{notice}</p>}
@@ -142,7 +153,7 @@ export function Support({viewer,onActivity}){
       <span><small>№{item.seq} · {review?item.author_name+' · '+formats[item.workspace]:<MetaTime at={item.created_at}/>}</small><strong>{item.description}</strong>
         <span className={'desk-status '+item.status}>{item.verification==='waiting'?(item.own_report?'Ждёт вашей проверки':'На проверке у автора'):reportStatuses[item.status]}</span> {Boolean(item.has_image)&&<Paperclip size={14} aria-label="Со скриншотом"/>}</span><ChevronRight size={18}/></button></li>)}</ul>}
     {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={Inbox} title={filter?'Обращений с этим статусом нет':'Обращений пока нет'}/>}
-    <ListFooter page={page}/>{modal==='new'?<NewReport close={()=>setModal(null)} saved={()=>saved(true)}/>:modal&&<ReportDetail item={modal} viewer={viewer} close={()=>setModal(null)} saved={()=>saved(false)}/>}
+    <ListFooter page={page}/>{modal==='new'?<ReportEditor workspace={viewer.active_format} close={()=>setModal(null)} saved={()=>saved('created')}/>:modal&&<ReportDetail item={modal} viewer={viewer} close={()=>setModal(null)} saved={saved}/>}
   </section>;
 }
 function NoteEditor({item,close,saved}){

@@ -338,6 +338,39 @@ test('an ordinary topic message alerts eligible coworkers once, gives mentions p
   await ok('chef','read?region=domodedovo',{topic_id:'bar',seq:msg.seq});assert.equal((await feed('chef')).total,0);
 });
 
+test('launcher badge counts only news, direct messages and mentions, and a visible receipt clears earlier mentions',async t=>{
+  const {ok,request,choose}=fixture(t);for(const person of ['owner','worker','chef'])await choose(person);
+  const badge=async user=>(await ok(user,'activity?chat=all')).launcher_unread;
+  const mentionBody='@worker проверьте смену';
+  const mention=await ok('owner','message?region=domodedovo',{topic_id:'bar',body:mentionBody,token:id(),mentions:[{id:'worker',label:'worker',start:0}]});
+  assert.equal(await badge('worker'),1);assert.equal(await badge('chef'),0);
+
+  const group=(await ok('owner','direct/group',{id:id(),title:'Закрытая группа',members:['worker','chef']})).id;
+  await ok('owner','message',{topic_id:group,body:'Обычное сообщение группы',token:id()});
+  assert.equal(await badge('worker'),1);assert.equal(await badge('chef'),0);
+  const groupMentionBody='@worker в группе';
+  const groupMention=await ok('owner','message',{topic_id:group,body:groupMentionBody,token:id(),mentions:[{id:'worker',label:'worker',start:0}]});
+  assert.equal(await badge('worker'),2);
+
+  const dm=(await ok('owner','direct',{person_id:'worker'})).id;
+  const directBody='@worker личное сообщение';
+  const direct=await ok('owner','message',{topic_id:dm,body:directBody,token:id(),mentions:[{id:'worker',label:'worker',start:0}]});
+  assert.equal(await badge('worker'),3,'a direct @mention must not be counted twice');
+  const news=await ok('owner','message',{topic_id:'lead:brew:news',body:'Новость для всей команды',token:id()});
+  assert.equal(await badge('worker'),4);assert.equal(await badge('chef'),1);
+
+  assert.equal((await request('worker','read?region=domodedovo',{topic_id:'bar',seq:mention.seq+10000})).status,200);
+  assert.equal(await badge('worker'),4,'an invalid receipt must not clear older mentions');
+  const later=await ok('owner','message?region=domodedovo',{topic_id:'bar',body:'Последующее сообщение',token:id()});
+  await ok('worker','read?region=domodedovo',{topic_id:'bar',seq:later.seq});
+  assert.equal(await badge('worker'),3);
+  assert.equal((await ok('worker','activity')).total,2,'only the unread group mention and direct mention remain');
+  await ok('worker','read',{topic_id:group,seq:groupMention.seq});assert.equal(await badge('worker'),2);
+  await ok('worker','read',{topic_id:dm,seq:direct.seq});assert.equal(await badge('worker'),1);
+  await ok('worker','read?region=kmv',{topic_id:'announcements',seq:news.seq});assert.equal(await badge('worker'),0);
+  await ok('chef','read?region=domodedovo',{topic_id:'announcements',seq:news.seq});assert.equal(await badge('chef'),0);
+});
+
 test('registration requires a line role once and only the owner can promote an employee',async t=>{
   const {request,ok,choose,DB}=fixture(t);
   for(const role of [undefined,'manager','barChef','member','assistant','custom:unassigned','courier','barTrainer','kitchenTrainer','prepCook']){
@@ -825,6 +858,36 @@ test('each department group spans both regions, limits notifications, pins and m
   assert.deepEqual(await rooms('utility'),[bar]);
   assert(!(await ok('utility','activity?chat=all')).items.some(m=>m.seq===msg.seq));
   assert.equal((await request('utility','chat/target?seq='+msg.seq)).status,404);
+});
+
+test('only a private group creator removes its complete history, membership markers and attachments',async t=>{
+  const {ok,request,choose,env,DB}=fixture(t);
+  for(const person of ['creator','member','other'])await choose(person);
+  const created=await ok('creator','direct/group',{id:id(),title:'Личная группа',members:['member']});
+  const send=(who,body)=>ok(who,'message',{topic_id:created.id,body,token:id()});
+  const first=await send('member','Первое сообщение');
+  assert.equal((await request('other','topic/removal?id='+created.id)).status,403);
+  assert.equal((await request('member','topic/removal?id='+created.id)).status,403);
+  assert.equal((await request('other','topic/remove',{id:created.id,confirm:created.id,through_seq:first.seq})).status,403);
+  const initial=await ok('creator','topic/removal?id='+created.id);assert.equal(initial.kind,'private_group');
+  const last=await send('creator','Новое сообщение');
+  assert.equal((await request('creator','topic/remove',{id:created.id,confirm:created.id,through_seq:initial.through_seq})).status,409);
+  const key='chat/'+id();
+  await DB.prepare('INSERT INTO chat_files(message_seq,object_key,name,size,digest) VALUES(?,?,?,?,?)').bind(last.seq,key,'note.txt',4,'b'.repeat(64)).run();
+  await ok('member','read',{topic_id:created.id,seq:last.seq});
+  await DB.prepare("INSERT INTO chat_pins(topic_id,region,message_seq) VALUES(?,'global',?)").bind(created.id,last.seq).run();
+  env.BUCKET={async delete(){throw Error('offline');}};
+  const through=(await ok('creator','topic/removal?id='+created.id)).through_seq;
+  assert.equal((await request('creator','topic/remove',{id:created.id,confirm:created.id,through_seq:through})).status,200);
+  assert.equal((await request('creator','topic/remove',{id:created.id,confirm:created.id,through_seq:through})).status,200);
+  assert.equal((await request('member','thread?id='+created.id)).status,404);
+  assert(!(await ok('member','state')).rooms.some(room=>room.id===created.id));
+  assert.equal(await DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE id LIKE 'private-group/%' AND substr(id,-?)=?").bind(created.id.length+1,'/'+created.id).first('n'),0);
+  for(const table of ['messages','regional_reads','chat_pins'])assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM '+table+' WHERE topic_id=?').bind(created.id).first('n'),0);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM message_mentions WHERE message_seq IN (?,?)').bind(first.seq,last.seq).first('n'),0);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE object_key=?').bind(key).first('n'),0);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup WHERE object_key=?').bind(key).first('n'),1);
+  assert.equal((await request('creator','direct/group',{id:created.id.replace(/^dmgroup:/,''),title:'Личная группа',members:['member']})).status,409);
 });
 
 test('a leader confirms the current history before permanently removing a group and its attachments',async t=>{

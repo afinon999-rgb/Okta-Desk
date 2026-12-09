@@ -60,7 +60,7 @@ TASKS = Migration(TASK_SQL, EXPENSES.files[JOURNAL], EXPENSES.previous_server, {
 ), 'OKTA_DESK_TASK_SCHEMA_READY')
 CHAT_SQL = 'drizzle/0035_department_chats.sql'
 CHATS = Migration(CHAT_SQL, TASKS.files[JOURNAL], TASKS.previous_server, {
-    'dist/reg-ru/s3.mjs': '2ffee413a514c74a0931554b33022cdb41982f800967dde302e1778828a5b60b',
+    'dist/reg-ru/s3.mjs': '8e260c9d7533f0ca91d2ee159aadd5e07136f067e33f62d194aeebcdee9f8ff8',
     CHAT_SQL: 'fb8754bed7bf117a885a5a41131b53a8ea6628f4b6c37d4a1c5096fc4473ffec',
     'drizzle/meta/0035_snapshot.json': '1a82c7ad14236ce769a55315395760d6a78235f74f00b325513accf5aae2a3fd',
     JOURNAL: 'fcc33e111043a8b0273402ac4ff019b9a545680c60b245815d0f2e2fdd91ccfb',
@@ -89,7 +89,16 @@ WORK = Migration(WORK_SQL, PERIOD.files[JOURNAL], PERIOD.previous_server, {
     'SELECT dish_count_id FROM board_entries LIMIT 0',
     'SELECT id,url,version FROM warehouse_links LIMIT 0',
 ), 'OKTA_DESK_SUPPORT_WORK_SCHEMA_READY')
-MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS, '0036': PERIOD, '0037': WORK}
+GROUP_TOPIC_SQL = 'drizzle/0038_group_topics.sql'
+GROUP_TOPICS = Migration(GROUP_TOPIC_SQL, WORK.files[JOURNAL], WORK.previous_server, {
+    GROUP_TOPIC_SQL: '426abd7aa7d8d9e6524bbe31955745ae9bd35da63622fe76cbb0eebb3b684256',
+    'drizzle/meta/0038_snapshot.json': 'c3dc613a73340ec19cb699dda4532240cf07bab47850688641add46cf3464043',
+    JOURNAL: '47cf8a23d8f6155273afa51d5fff53a7eb564ab2f03a8658ef536f3c6d8ca5c8',
+}, 'before-group-topics-0038.sqlite', (
+    'SELECT id,parent_id FROM topics LIMIT 0',
+), 'OKTA_DESK_GROUP_TOPICS_SCHEMA_READY')
+MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS, '0036': PERIOD, '0037': WORK,
+              '0038': GROUP_TOPICS}
 SETTINGS = Path('/etc/okta-desk/runtime.env')
 DESK = Path('/srv/okta-desk')
 PUBLISH = Path('/srv/okta-desk-publish')

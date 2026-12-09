@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {ArrowLeftRight,LogOut,Trash2,UserRound} from 'lucide-react';
+import {ArrowLeftRight,ImagePlus,LogOut,Trash2,UserRound} from 'lucide-react';
 import {canRemoveMember} from '../account-rights.js';
 import {roleName} from '../roles.js';
 import {formats} from '../collections.js';
@@ -13,6 +13,7 @@ import './account-controls.css';
 import {DevicePermissionLinks} from './android-notice-setup.jsx';
 import {WorkplaceSetting} from './workplace.jsx';
 import {workplaceDescription} from '../internal-workplaces.js';
+import {AvatarEditor} from './avatar-editor.jsx';
 
 const AccountPassword=deferredPage(()=>import('./account-password.jsx'),null,'AccountPassword');
 
@@ -20,7 +21,13 @@ export function forgetAccountOnDevice(id){
   clearDeviceData(id);forgetLetterCodes(id);forgetAlarmSettings(id);
 }
 export function AccountIdentity({viewer}){
-  return <div className="profile-line"><Avatar name={viewer.name}/><div><strong>{viewer.name}</strong><small>{roleName(viewer)}{viewer.account_email?' · '+viewer.account_email:''}</small></div></div>;
+  return <div className="profile-line"><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/><div><strong>{viewer.name}</strong><small>{roleName(viewer)}{viewer.account_email?' · '+viewer.account_email:''}</small></div></div>;
+}
+export function ProfilePhoto({viewer,refresh}){
+  const [editing,setEditing]=useState(false);
+  if(!viewer.staff_access)return null;
+  if(editing)return <AvatarEditor key={viewer.id+'/'+(viewer.avatar_revision||0)} kind="profile" target={viewer} refresh={refresh} onCancel={()=>setEditing(false)} onSaved={()=>setEditing(false)}/>;
+  return <button type="button" className="button secondary" onClick={()=>setEditing(true)}><ImagePlus size={17}/>{viewer.avatar_version?'Изменить фотографию':'Добавить фотографию'}</button>;
 }
 export function RemoveAccount({viewer,person,onCancel,onRemoved}){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),lock=useRef(false);
@@ -36,7 +43,7 @@ export function RemoveAccount({viewer,person,onCancel,onRemoved}){
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
   return <section className="account-confirm" aria-label="Подтверждение удаления аккаунта">
-    <div><Avatar name={person.name}/><span><strong>{person.name}</strong><small>{roleName(person)}</small></span></div>
+    <div><Avatar id={person.id} version={person.avatar_version} name={person.name}/><span><strong>{person.name}</strong><small>{roleName(person)}</small></span></div>
     <p>Профиль и достижения будут удалены. Вход прекратится на всех устройствах. В рабочих сообщениях и документах вместо имени появится «Удалённый сотрудник».</p>
     {self&&<p>Черновики чатов и сохранённые на этом устройстве коды анонимных писем будут очищены.</p>}
     <p><strong>Восстановить этот аккаунт не получится.</strong></p>
@@ -66,7 +73,7 @@ export function AccountActions({viewer,onSignedOut,refresh,showEnrollment=true})
 export function ProfileButton({viewer,onSignedOut,refresh}){
   const [open,setOpen]=useState(false);
   return <div className="account-menu"><button className="button secondary" type="button" aria-haspopup="dialog" onClick={()=>setOpen(true)}><UserRound size={17}/>Профиль</button>
-    {open&&<Dialog title="Профиль" onClose={()=>setOpen(false)}><div className="detail-stack"><AccountIdentity viewer={viewer}/><AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/></div></Dialog>}</div>;
+    {open&&<Dialog title="Профиль" onClose={()=>setOpen(false)}><div className="detail-stack"><AccountIdentity viewer={viewer}/><ProfilePhoto viewer={viewer} refresh={refresh}/><AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/></div></Dialog>}</div>;
 }
 export function FestDirectory({viewer}){
   const [members,setMembers]=useState(null),[error,setError]=useState(''),[target,setTarget]=useState(null),[attempt,setAttempt]=useState(0),[query,setQuery]=useState('');
@@ -75,7 +82,7 @@ export function FestDirectory({viewer}){
   const visible=members?.filter(m=>canRemoveMember(viewer,m)&&(m.name+' '+(m.workplace_name?workplaceDescription(m):'')).toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')));
   return <div className="account-directory"><FormError message={error}/>{error?<button type="button" className="button secondary" onClick={()=>setAttempt(n=>n+1)}>Повторить</button>:!visible?<p role="status">Открываем список…</p>:<>
     <label className="field"><span>Найти сотрудника</span><input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
-    {visible.map(m=><div className="member-row" key={m.id}><Avatar name={m.name}/><span className="row-copy"><strong>{m.name}</strong><small>{roleName(m)} · {m.dual_access?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
+    {visible.map(m=><div className="member-row" key={m.id}><Avatar id={m.id} version={m.avatar_version} name={m.name}/><span className="row-copy"><strong>{m.name}</strong><small>{roleName(m)} · {m.dual_access?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
       <IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>setTarget(m)}/></div>)}
     {!visible.length&&<p className="muted">{query?'Совпадений нет.':'Нет доступных для удаления аккаунтов.'}</p>}</>}</div>;
 }

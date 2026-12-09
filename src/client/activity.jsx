@@ -1,22 +1,30 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {AtSign,X,MessageCircle} from 'lucide-react';
 import {api,MetaTime,IconButton} from './ui.jsx';
 import {offerLocalFile} from './device-files.js';
 import {chatRegions} from '../collections.js';
 import {announcementRoom} from '../broadcast.js';
 import {pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
+import {createChatNotificationSync} from './notification-sync.js';
 
 const empty={items:[],total:0,cursor:null,unread_letters:0};
 export function useActivity(viewer,ring){
   const account=viewer?.home_format?viewer.id+'/'+viewer.active_format:'';
   const [state,setState]=useState(null),[banner,setBanner]=useState(null),[error,setError]=useState('');
   const [requests]=useState(refreshRequests),highest=useRef(0),started=useRef(0),firstVisibleRead=useRef(true);
+  const latest=useRef(viewer);latest.current=viewer;
+  const notificationSync=useMemo(()=>createChatNotificationSync(viewer,{isCurrent:()=>{
+    const current=latest.current;
+    return Boolean(current?.staff_access&&current.active_format==='brew'&&current.id+'/'+current.active_format===account);
+  }}),[account,viewer?.staff_access]);
+  useEffect(()=>()=>notificationSync.cancel(),[notificationSync]);
   const refresh=useCallback(({join=false}={})=>requests.run(async current=>{
     if(!account)return;
     try{
       const feed=await api('activity?chat=all');
       if(!current())return;
       setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
+      void notificationSync.sync();
       const newest=feed.latest||feed.items[0];
       if(newest&&newest.seq>highest.current&&!document.hidden){
         const previous=highest.current;highest.current=newest.seq;
@@ -26,7 +34,7 @@ export function useActivity(viewer,ring){
       }else setBanner(old=>old&&feed.items.some(m=>m.seq===old.seq)?old:null);
       firstVisibleRead.current=false;
     }catch(e){if(current())setError(e.message);}
-  },join),[account,ring,requests]);
+  },join),[account,notificationSync,ring,requests]);
   useEffect(()=>{
     setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;
     if(!account)return;

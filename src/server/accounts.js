@@ -4,7 +4,7 @@ import {canRemoveMember} from '../account-rights.js';
 import {canDo,defaultRoles,isLeader} from '../roles.js';
 import {cafeDay} from '../shared.js';
 import {pokerRemovalStatements} from '../poker-service.js';
-import {ApiError,check,json,list,sha256,str} from './common.js';
+import {ApiError,avatarField,check,json,list,sha256,str} from './common.js';
 import {readAuthBody,signedOutCookie} from './local-auth.js';
 import {roleCatalog} from './role-profiles.js';
 import {requireFormat} from './workspaces.js';
@@ -14,7 +14,7 @@ const removedLabel='Удалённый сотрудник';
 const protection='У аккаунта владельца нельзя отозвать доступ. Сначала необходимо передать владение приложением.';
 // A deletion is authorized against two member snapshots. Changes to either party's role,
 // membership, approval, workspace or role profile invalidate the write in the D1 batch.
-const members=`SELECT m.id,m.name,m.role,m.home_format,m.active_format,m.dual_access,r.workplace,r.workplace_name,r.extra_workplaces,r.approval_status AS staff_approval,COALESCE(p.version,0) AS policy_version,
+const members=`SELECT m.id,m.name,m.role,m.home_format,m.active_format,m.dual_access,${avatarField('m.id')} avatar_version,r.workplace,r.workplace_name,r.extra_workplaces,r.approval_status AS staff_approval,COALESCE(p.version,0) AS policy_version,
   CASE WHEN s.id IS NOT NULL OR lower(r.email)=? THEN 1 ELSE 0 END is_owner,
   json_array(m.role,m.home_format,m.active_format,m.dual_access,r.approval_status,s.id,r.email,COALESCE(p.version,0)) snapshot
   FROM members m LEFT JOIN staff_registration r ON r.member_id=m.id
@@ -31,13 +31,15 @@ export async function removalDirectory(env,viewer){
     WHERE m.id<>? AND m.home_format IS NOT NULL AND r.approval_status='approved' ORDER BY m.name COLLATE NOCASE`)
     .bind(ownerEmail(env),viewer.id)),roleCatalog(env.DB)]);
   const entries=rows.map(r=>asMember(r,catalog)).filter(p=>canRemoveMember(viewer,p));
-  return {members:entries.map(({id,name,role,role_label,role_area,is_lead,is_owner,home_format,dual_access,workplace,workplace_name,extra_workplaces})=>
-    ({id,name,role,role_label,role_area,is_lead,is_owner,home_format,dual_access,...(viewer.is_owner?profileWorkplaces({workplace,workplace_name,extra_workplaces}):{})}))};
+  return {members:entries.map(({id,name,role,role_label,role_area,is_lead,is_owner,home_format,dual_access,avatar_version,workplace,workplace_name,extra_workplaces})=>
+    ({id,name,role,role_label,role_area,is_lead,is_owner,home_format,dual_access,avatar_version,...(viewer.is_owner?profileWorkplaces({workplace,workplace_name,extra_workplaces}):{})}))};
 }
 
 function reassign(db,id,former,now){
   const move=(table,column)=>db.prepare('UPDATE '+table+' SET '+column+'=? WHERE '+column+'=?').bind(former,id);
   const erase=table=>db.prepare('DELETE FROM '+table+' WHERE member_id=?').bind(id);
+  const avatarEntry='avatar:profile:'+id;
+  const avatarFiles="SELECT u.object_key FROM board_uploads u WHERE u.entry_id=? AND u.object_key IS NOT NULL";
   const day=cafeDay(now),time=new Date(now+3*3600000).toISOString().slice(11,16);
   // A kitchen half shift has no recorded end time. Keep today's undated-in-time
   // assignment under the former employee label; future assignments still clear.
@@ -59,6 +61,10 @@ function reassign(db,id,former,now){
       .bind(crypto.randomUUID(),id),
     db.prepare('DELETE FROM schedule_assignments WHERE member_id=? AND '+upcoming).bind(id,day,day,time),
     move('schedule_assignments','member_id'),
+    db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+avatarFiles+')').bind(avatarEntry),
+    db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+avatarFiles+')').bind(avatarEntry),
+    db.prepare("DELETE FROM board_entries WHERE id=? AND kind='profile-avatar' AND author=?").bind(avatarEntry,id),
+    db.prepare("UPDATE board_entries SET status='archived' WHERE author=? AND kind='custom-sticker' AND status='ready'").bind(id),
     db.prepare(`UPDATE board_entries SET status='discarded',title='',body='',signature=''
       WHERE author=? AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
     db.prepare(`UPDATE board_uploads SET name='Файл' WHERE entry_id IN(SELECT id FROM board_entries WHERE author=? AND status='discarded')`).bind(id),

@@ -16,6 +16,7 @@ export const workAreas = {bar:'Бар',kitchen:'Кухня'};
 export const sections = {training:'Обучение',invoices:'Накладные'};
 export const branchById = id=>branches.find(branch=>branch.id===id);
 export const photoLimit = 20*1024*1024, videoLimit = 80*1024*1024, maxFiles = 8;
+export const avatarImageLimit=1024*1024;
 export const trainingVideoLimit = 170*1024*1024;
 export function collectionFileLimit(kind,mime){
   if(!mime.startsWith('video/'))return photoLimit;

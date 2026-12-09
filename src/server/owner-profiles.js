@@ -1,7 +1,7 @@
 import {profileWorkplaces} from '../internal-workplaces.js';
 import {ownerRoleId,ownerTitle} from '../roles.js';
 import {genders,normalizeName,validBirthDate,validFullName} from '../registration.js';
-import {check,list,sha256,str} from './common.js';
+import {avatarField,check,list,sha256,str} from './common.js';
 import {findRole,roleCatalog} from './role-profiles.js';
 import {validateWorkplaces} from './workspaces.js';
 
@@ -18,14 +18,14 @@ function requireOwner(viewer){
 export async function ownerDirectory(env,viewer){
   requireOwner(viewer);
   const [members,role_catalog]=await Promise.all([list(env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
-    r.workplace_name,r.workplace,r.extra_workplaces,${ownerMarker} is_owner ${people} AND r.approval_status='approved' ORDER BY m.name COLLATE NOCASE`)),roleCatalog(env.DB)]);
+    r.workplace_name,r.workplace,r.extra_workplaces,${ownerMarker} is_owner,${avatarField('m.id')} avatar_version ${people} AND r.approval_status='approved' ORDER BY m.name COLLATE NOCASE`)),roleCatalog(env.DB)]);
   return {role_catalog,members:members.map(m=>({...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
 }
 async function readPerson(env,viewer,id){
   requireOwner(viewer);
   const row=await env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
     r.email,r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,r.approval_status,
-    ${ownerMarker} is_owner,${snapshot} snapshot ${people} AND m.id=?`).bind(str(id,200)).first();
+    ${avatarField('m.id')} avatar_version,${ownerMarker} is_owner,${snapshot} snapshot ${people} AND m.id=?`).bind(str(id,200)).first();
   check(row,'Анкета недоступна.',404);
   const primary=row.email.toLowerCase()===(env.TEAM_OWNER_EMAIL||'').trim().toLowerCase();
   const canAssign=row.approval_status==='approved'&&!primary;

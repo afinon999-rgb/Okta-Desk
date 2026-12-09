@@ -7,8 +7,13 @@ export const stickers=[
   {id:'wait',label:'Минутку',src:'/stickers/okta-wait.svg'}
 ];
 export const stickerBody=id=>`[[sticker:${id}]]`;
+export function customStickerId(body){
+  const match=/^\[\[sticker:custom:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\]\]$/i.exec(body||'');
+  return match?.[1].toLowerCase()||null;
+}
 export function stickerMessage(body){
   const match=/^\[\[sticker:([a-z-]{1,40})\]\]$/.exec(body||'');
   return match&&stickers.find(sticker=>sticker.id===match[1])||null;
 }
-export function messageLabel(body){return stickerMessage(body)?.label||body;}
+export function isStickerBody(body){return Boolean(stickerMessage(body)||customStickerId(body));}
+export function messageLabel(body){return stickerMessage(body)?.label||(customStickerId(body)?'Стикер':body);}

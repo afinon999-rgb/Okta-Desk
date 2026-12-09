@@ -1,5 +1,5 @@
 import {canDo,defaultRoles,isLeader,roleProfile} from '../roles.js';
-import {check,list,str} from './common.js';
+import {avatarField,check,list,str} from './common.js';
 import {accessibleTopic,brewMember,roomAccess} from './conversations.js';
 
 const defaults=JSON.stringify(Object.fromEntries(Object.entries(defaultRoles).map(([id,{title,lead,area}])=>[id,{title,lead,area}])));
@@ -54,7 +54,7 @@ export async function moderationRoster(db,v,id){
   const topic=await accessibleTopic(db,id,v);
   check(canModerateTopic(v,topic),'Управление ограничениями в этом чате недоступно.',403);
   const {sql,args}=eligible(v,topic);
-  const members=await list(db.prepare(`SELECT p.id,p.name,COALESCE(r.title,json_extract(d.value,'$.title'),'Сотрудник') AS role_label,
+  const members=await list(db.prepare(`SELECT p.id,p.name,${avatarField('p.id')} avatar_version,COALESCE(r.title,json_extract(d.value,'$.title'),'Сотрудник') AS role_label,
     COALESCE(mute.version,0) AS version,mute.until,(mute.version IS NOT NULL AND ${current}) AS active `+sql+
     ' ORDER BY active DESC,p.name COLLATE NOCASE,p.id').bind(...args));
   return {members:members.map(({active,until,...member})=>({...member,mute:active?{until}:null}))};

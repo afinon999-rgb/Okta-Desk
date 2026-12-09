@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
-import {stickers,stickerBody,stickerMessage} from '../src/stickers.js';
+import {stickers,stickerBody,stickerMessage,customStickerId,isStickerBody,messageLabel} from '../src/stickers.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
 test('the local sticker pack has unique safe assets and strict message tokens',()=>{
@@ -14,6 +14,9 @@ test('the local sticker pack has unique safe assets and strict message tokens',(
     assert.match(svg,/^<svg[^>]+viewBox="0 0 240 240"/);assert.doesNotMatch(svg,/<script|foreignObject|(?:href|src)=["']https?:/i);
   }
   assert.equal(stickerMessage('[[sticker:unknown]]'),null);assert.equal(stickerMessage('[[sticker:hello]] trailing'),null);
+  const custom=crypto.randomUUID(),body=stickerBody('custom:'+custom);
+  assert.equal(customStickerId(body),custom);assert.equal(customStickerId(stickerBody('hello')),null);
+  assert.equal(customStickerId(body+' trailing'),null);assert(isStickerBody(body));assert.equal(messageLabel(body),'Стикер');
 });
 
 test('a sticker is a normal authorized chat message with a readable room preview',async t=>{

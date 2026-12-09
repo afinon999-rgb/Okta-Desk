@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {api,Dialog,FormError} from './ui.jsx';
 
 export function ChatRemoval({topic,region,through,onClose,onDone}){
-  const personal=topic.kind==='direct';
+  const personal=topic.kind==='direct',group=topic.kind==='private_group',nested=topic.kind==='group_topic';
   const [info,setInfo]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,reload]=useState(0);
   const lock=useRef(false);
   useEffect(()=>{
@@ -24,15 +24,15 @@ export function ChatRemoval({topic,region,through,onClose,onDone}){
       if(!personal&&e.status===409){setInfo(null);reload(n=>n+1);}
     }finally{lock.current=false;setBusy(false);}
   }
-  return <Dialog title={personal?'Скрыть личный чат?':'Удалить тему для всех?'} onClose={()=>{if(!busy)onClose();}}>
+  return <Dialog title={personal?'Скрыть личный чат?':group?'Удалить личную группу?':'Удалить тему для всех?'} onClose={()=>{if(!busy)onClose();}}>
     <div className="detail-stack">
       {personal?<p>Чат с «{topic.title}» исчезнет из вашего списка. У собеседника переписка сохранится. Новое сообщение или повторное открытие через список коллег вернёт чат со всей историей.</p>:
-        info?<p>Тема «{info.title}» исчезнет у всех участников{info.region==='both'?' в обоих регионах':''}. Сообщений для удаления — {info.count}. Вложения также будут удалены. Отменить удаление в приложении нельзя.</p>:
-        !error&&<p role="status">Проверяем историю темы…</p>}
+        info?<p>{group?'Личная группа':nested?'Тема группы':'Тема'} «{info.title}» исчезнет у всех участников{info.region==='both'?' в обоих регионах':''}.{group&&info.nested_count>0?' Вместе с ней будут удалены вложенные темы: '+info.nested_count+'.':''} Сообщений для удаления — {info.count}. Вложения также будут удалены. Отменить удаление в приложении нельзя.</p>:
+        !error&&<p role="status">Проверяем историю {group?'группы':'темы'}…</p>}
       <FormError message={error}/>
       {!personal&&!info&&error&&<button type="button" className="text-button" onClick={()=>{setError('');reload(n=>n+1);}}>Обновить</button>}
       <div className="button-row"><button type="button" className="button secondary" disabled={busy} onClick={onClose}>Отмена</button>
-        <button type="button" className={'button '+(personal?'primary':'danger')} disabled={busy||(!personal&&!info)} onClick={submit}>{personal?'Скрыть у меня':'Удалить тему и историю'}</button>
+        <button type="button" className={'button '+(personal?'primary':'danger')} disabled={busy||(!personal&&!info)} onClick={submit}>{personal?'Скрыть у меня':group?'Удалить группу и историю':'Удалить тему и историю'}</button>
       </div>
     </div>
   </Dialog>;

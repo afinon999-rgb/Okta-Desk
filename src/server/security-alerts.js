@@ -3,8 +3,8 @@ import {ApiError,check,list} from './common.js';
 const hour=3600000;
 const oldestBucket=now=>Math.floor((now-30*24*hour)/hour);
 const writeKinds={
-  'home-materials':'materials',
-  role:'roles','role/profile':'roles','staff/decision':'accounts','staff/email-decision':'accounts',
+  'home-materials':'materials','sticker':'files',
+  role:'roles','role/profile':'roles','staff/decision':'accounts','staff/email-decision':'accounts','staff/application-edit':'accounts',
   'staff/email-link':'accounts','staff/email-dismiss':'accounts','account/delete':'accounts','account/staff-profile':'accounts',
   'grants/request':'assistants','grants/approve':'assistants','grants/reject':'assistants','grants/claim':'assistants','grants/revoke':'assistants',
   'grants/issue':'assistants','grants/reveal':'assistants','grants/save':'assistants','grants/replace':'assistants','grants/unlimit':'assistants','grants/delete':'assistants',

@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Check,Mail,Trash2,X} from 'lucide-react';
+import {Check,Mail,Save,Trash2,X} from 'lucide-react';
 import {api,Empty,Field,FormError,Select} from './ui.jsx';
 import {formats} from '../collections.js';
 import {workplaceDescription} from '../internal-workplaces.js';
@@ -10,10 +10,11 @@ import {RemoveAccount} from './account-controls.jsx';
 const filters={pending:'Новые',issued:'Подготовленные письма',declined:'Отклонённые'};
 const accessFormats={...formats,both:'Оба формата'};
 
-function Application({person,roles,busy,decide,remove,openProfile}){
+function Application({person,roles,busy,decide,correct,remove,openProfile}){
   const requestedFormat=Object.hasOwn(formats,person.home_format)?person.home_format:'';
   const requestedRole=Object.hasOwn(roles,person.role)?person.role:'';
   const [format,setFormat]=useState(requestedFormat),[role,setRole]=useState(requestedRole);
+  const corrected=format!==requestedFormat||role!==requestedRole;
   const [mailChecked,setMailChecked]=useState(false);
   const email=person.source==='email';
   return <article className="approval-row">
@@ -31,8 +32,9 @@ function Application({person,roles,busy,decide,remove,openProfile}){
           <option value="" disabled>Выберите должность</option>{Object.entries(roles).map(([id,label])=><option key={id} value={id}>{label}</option>)}
         </Select></Field>
       </div>
-      <div className="button-row"><button className="button primary" disabled={busy||!format||!role} onClick={()=>decide(person,'approved',{format,role,...email&&mailChecked&&{mailbox_confirmed:true}})}><Check size={16}/>Одобрить</button>
-        {person.status==='pending'&&<button className="button secondary" disabled={busy} onClick={()=>decide(person,'declined')}><X size={16}/>Отклонить</button>}</div>
+      <div className="button-row">{corrected&&<button type="button" className="button secondary" disabled={busy||!format||!role} onClick={()=>correct(person,{format,role})}><Save size={16}/>Сохранить исправление</button>}
+        <button type="button" className="button primary" disabled={busy||!format||!role} onClick={()=>decide(person,'approved',{format,role,...email&&mailChecked&&{mailbox_confirmed:true}})}><Check size={16}/>Одобрить</button>
+        {person.status==='pending'&&<button type="button" className="button secondary" disabled={busy} onClick={()=>decide(person,'declined')}><X size={16}/>Отклонить</button>}</div>
     </div>
     <button className="text-button" disabled={busy} onClick={()=>openProfile(person.id)}>Редактировать анкету</button>
     <button className="account-delete-link" disabled={busy} onClick={()=>remove({...person,name:person.full_name})}><Trash2 size={15}/>Удалить аккаунт</button>
@@ -74,6 +76,8 @@ export function StaffApplications({viewer,refresh,pendingCount,contactAt}){
     return action(email?'staff/email-decision':'staff/decision',{id:person.id,status:next,previous:person.status,...access},
       next==='approved'?'Доступ открыт · '+person.full_name+' · '+accessFormats[access.format]+' · '+data.roles[access.role]:'Заявка отклонена · '+person.full_name);
   }
+  const correct=(person,access)=>action('staff/application-edit',{id:person.id,revision:person.revision,...access},
+    'Исправление сохранено · '+person.full_name+' · '+accessFormats[access.format]+' · '+data.roles[access.role]);
   const issue=p=>action('staff/email-link',{id:p.id,purpose:p.purpose},'',true);
   const dismiss=p=>action('staff/email-dismiss',{id:p.id,purpose:p.purpose},'Запрос закрыт · '+p.email);
   const applications=(data?.applications||[]).filter(p=>p.status===tab);
@@ -91,6 +95,6 @@ export function StaffApplications({viewer,refresh,pendingCount,contactAt}){
     {!data&&!error&&<p role="status">Загружаем заявки…</p>}
     {data&&!applications.length&&!requests.length&&<Empty title={{declined:'Отклонённых заявок нет',issued:'Подготовленных писем нет',pending:'Новых заявок нет'}[tab]}/>}
     {requests.map(p=><EmailRequest key={p.purpose+'/'+p.id} item={p} busy={busy} issue={issue} dismiss={dismiss}/>)}
-    {applications.map(person=><Application key={person.id+'/'+(person.mailbox_code||'')} person={person} roles={data.roles} busy={busy} decide={decide} remove={setRemoving} openProfile={setProfileId}/>)}
+    {applications.map(person=><Application key={person.id+'/'+(person.mailbox_code||'')} person={person} roles={data.roles} busy={busy} decide={decide} correct={correct} remove={setRemoving} openProfile={setProfileId}/>)}
   </section>;
 }

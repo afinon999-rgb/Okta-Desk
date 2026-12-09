@@ -267,13 +267,16 @@ def apple_tap_without_click(control):
 
 def apple_diary_tap(page, origin):
     page.goto(origin + "/#tasks")
-    tabs = page.get_by_role("navigation", name="Разделы дневника")
+    tasks = page.locator("main.page-tasks")
+    tasks.wait_for()
+    tabs = tasks.get_by_role("navigation", name="Разделы дневника")
     expenses = tabs.get_by_role("button", name="Мои расходы", exact=True)
     expenses.scroll_into_view_if_needed()
     apple_tap_without_click(expenses)
     page.get_by_role("button", name="Подробно", exact=True).wait_for()
     page.go_back()
     page.wait_for_function("location.hash === '#tasks'")
+    tasks.wait_for()
     print("WebKit: stationary touch without click opened expenses once")
 
 

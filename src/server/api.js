@@ -1,11 +1,12 @@
-import {guideMedia} from './media.js';
+import {guideMedia,saveAvatar,serveAvatar} from './media.js';
+import {listCustomStickers,saveCustomSticker,removeCustomSticker,serveCustomSticker,projectCustomStickers} from './custom-stickers.js';
 import {deviceTransfer,deliveryRequests} from './device-files.js';
 import {forwardJoin,forwardMessage,forwardTargets} from './chat-forward.js';
 import {roomBots,replyColumns,replyJoin} from './bot-chat.js';
 import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic,archiveNewsTopic} from './conversations.js';
-import {reportFeedback,listReports,createReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
+import {reportFeedback,listReports,createReport,editReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
 import {scheduledList,scheduleDirect,cancelDirect,catchUpScheduled} from './scheduled-direct.js';
@@ -18,11 +19,11 @@ import {removeAccount,removalDirectory} from './accounts.js';
 import {mobileHome} from './mobile-home.js';
 import {emailPublicApi,emailStaffApi} from './email-applications.js';
 import {changePassword,hasLocalSessionCookie,localAuthEndpoint} from './local-auth.js';
-import {requireStaff,staffApplications,decideApplication,contactOwner} from './staff-approval.js';
+import {requireStaff,staffApplications,editApplication,decideApplication,contactOwner} from './staff-approval.js';
 import { inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
 import { seed } from './seed.js';
 import { calendarFile } from './calendar.js';
-import { ApiError,check,json,str,pick,sha256 } from './common.js';
+import { ApiError,avatarField,check,json,str,pick,sha256 } from './common.js';
 import { memberFor,removeMaterial,state,requireRow,requireTopic,mutate } from './team-data.js';
 import {taskComments} from './task-comments.js';
 import {staffAttachment,materialFile,documentPage} from './staff-files.js';
@@ -50,11 +51,11 @@ import {canParticipate,canDownloadWorkFiles,isLeader} from '../roles.js';
 import { internalWorkplaces } from '../internal-workplaces.js';
 import { requireFormat,chooseFormat,locationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
-import {mentionFeed,readMention,notificationTarget,deleteChatMessage} from './mentions.js';
+import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
-const supportRoutes=['support','support/image','support/update','support/feedback','support/messages'];
-const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message']);
+const supportRoutes=['support','support/edit','support/image','support/update','support/feedback','support/messages'];
+const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','chat/forward','chat-file-message','voice-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -94,7 +95,7 @@ export async function handleApi(req,env,ctx){
     if(req.method==='POST'){
       const origin=req.headers.get('Origin');
       check(!origin||origin===url.origin,'Откройте приложение заново.',403);
-      check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','support'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
+      check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','support','support/edit','avatar','sticker'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
     const needsSeed=!withoutSeed.has(action)&&!action.startsWith('account/');
     const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
@@ -115,12 +116,33 @@ export async function handleApi(req,env,ctx){
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
     }
-    if(v.active_format==='fest')check([...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(v.active_format==='fest')check([...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
       const result=await createReport(req,env,v);if(result.created)await queueReportNotice(env,url.origin,ctx);
       return json(result);
+    }
+    if(action==='support/edit'){
+      check(req.method==='POST','Метод недоступен.',405);
+      return json(await editReport(req,env,v));
+    }
+    if(action==='avatar'){
+      check(req.method==='POST','Метод недоступен.',405);
+      return json(await saveAvatar(req,env,v));
+    }
+    if(action==='stickers'){
+      check(req.method==='GET','Метод недоступен.',405);
+      return json(await listCustomStickers(db,v));
+    }
+    if(action==='sticker'){
+      if(req.method==='POST')return json(await saveCustomSticker(req,env,v));
+      check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
+      return await serveCustomSticker(env,v,url.searchParams,req.method==='HEAD');
+    }
+    if(action==='avatar/profile'||action==='avatar/group'){
+      check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
+      return await serveAvatar(env,v,action.slice(7),url.searchParams.get('id'),req.method==='HEAD');
     }
     if(action==='support/image'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
@@ -178,6 +200,7 @@ export async function handleApi(req,env,ctx){
       if(action==='topic/preference')return json(await setTopicPreference(db,v,b));
       if(action==='topic/archive-news')return json(await archiveNewsTopic(db,v,b));
       if(action==='topic/remove')return json(await removeTopic(env,v,b,ctx));
+      if(action==='sticker/remove')return json(await removeCustomSticker(db,v,b));
       if(action==='support/feedback')return json(await reportFeedback(db,v,b));
       if(action==='support/update')return json(await updateReport(db,v,b));
       if(action==='support/messages')return json(await reportMessages(db,v,b,true));
@@ -194,6 +217,7 @@ export async function handleApi(req,env,ctx){
         return json(result);
       }
       if(action==='staff/contact'){requireFormat(v,req);return json(await contactOwner(db,v,b));}
+      if(action==='staff/application-edit')return json(await editApplication(db,v,b));
       if(action==='staff/decision'||action==='staff/email-decision')return json(await decideApplication(db,v,b,action==='staff/email-decision'));
       if(['staff/email-self','staff/email-link','staff/email-dismiss'].includes(action))return json(await emailStaffApi(req,env,ctx,v,action,b));
       if(action==='chat/moderation')return json(await setChatMute(db,v,b));
@@ -221,6 +245,7 @@ export async function handleApi(req,env,ctx){
       }
       if(action==='schedule/save')return json(await saveSchedule(db,v,b));
       if(action==='achievements/award'||action==='achievements/start')return json(await changeAchievement(db,v,action,b));
+      if(action==='activity/notifications')return json(await reconcileChatNotifications(db,v,b));
       if(action==='push/device')return json(await pushDevice(db,v,b,env));
       if(action==='push/test')return json(await testPushDevice(req,env,v,b));
       if(action==='mentions/read')return json(await readMention(db,v,b));
@@ -269,8 +294,14 @@ export async function handleApi(req,env,ctx){
     if(action==='push/config')return json(pushConfig(env));
     if(action==='security/alerts')return json(await securityPage(db,v,url.searchParams.get('before')));
     if(action==='activity'){
-      const [mentions,unreadLetters,unreadSecurity,openReports,dueNotes,storage]=await Promise.all([v.active_format==='brew'?mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'):{total:0,items:[],cursor:null},v.is_owner?countUnreadLetters(db).first('unread'):null,v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null]);
-      return json({...mentions,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
+      const brew=v.active_format==='brew';
+      const [mentions,launcherUnread,unreadLetters,unreadSecurity,openReports,dueNotes,storage]=await Promise.all([
+        brew?mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'):{total:0,items:[],cursor:null},
+        brew?launcherBadge(db,v):0,v.is_owner?countUnreadLetters(db).first('unread'):null,
+        v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,
+        isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null
+      ]);
+      return json({...mentions,launcher_unread:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));
@@ -302,7 +333,7 @@ export async function handleApi(req,env,ctx){
       const voiceColumns=direct?",device.title device_name,device.body device_json,CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
       const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "+replyJoin+(direct?'':forwardJoin)
         +(direct?"LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq LEFT JOIN board_entries device ON device.id='device-file:'||m.token AND device.kind='device-file' ":'')+"WHERE m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))"+view.filter;
-      const select="SELECT m.*,p.name,p.role,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id LIKE 'message-edit/'||m.seq||'/%'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded")+scope;
+      const select="SELECT m.*,p.name,p.role,"+avatarField('p.id')+" avatar_version,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id LIKE 'message-edit/'||m.seq||'/%'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded")+scope;
       const args=[view.id,topic.region,v.region];
       const pages=[];
       if(around!==null){
@@ -335,10 +366,10 @@ export async function handleApi(req,env,ctx){
         });
       }
       const pageScope=[v.id,v.active_format,v.region,topic.id,before,around];
-      const rows=pageRows(results[0]);
+      const rows=await projectCustomStickers(db,pageRows(results[0]));
       if(around!==null){
         check(rows[0]?.seq===Number(around),'Сообщение не найдено в этой теме.',404);
-        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...pageRows(results[1])],more:rows.length>25});
+        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...await projectCustomStickers(db,pageRows(results[1]))],more:rows.length>25});
       }
       return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
     }

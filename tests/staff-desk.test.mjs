@@ -15,6 +15,7 @@ import {dispatchNoteReminders} from '../src/server/personal-notes.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
 const sample=await readFile(new URL('../public/desk-favicon-32.png',import.meta.url));
+const replacement=await readFile(new URL('../public/app-192.png',import.meta.url));
 const id=()=>crypto.randomUUID();
 async function fixture(t){
   const folder=await mkdtemp(path.join(tmpdir(),'desk-staff-')),db=database();
@@ -37,6 +38,24 @@ async function fixture(t){
 function form(ticket,description='На экране пропадает текст',image=sample,mime='image/png'){
   const data=new FormData();data.set('id',ticket);data.set('description',description);
   if(image)data.set('file',new Blob([image],{type:mime}),'screen');
+  return data;
+}
+function editForm(ticket,version,description,image=null,mime='image/png',remove=false){
+  const data=new FormData();data.set('id',ticket);data.set('version',String(version));data.set('description',description);
+  if(image)data.set('file',new Blob([image],{type:mime}),'screen');
+  if(remove)data.set('remove_image','1');
+  return data;
+}
+function customStickerForm(stickerId,label='Тестовый стикер',image=sample,mime='image/png'){
+  const data=new FormData();data.set('id',stickerId);data.set('label',label);
+  if(image)data.set('file',new Blob([image],{type:mime}),'sticker');
+  return data;
+}
+function avatarForm(kind,version,image=sample,mime='image/png',target=null,remove=false){
+  const data=new FormData();data.set('kind',kind);data.set('version',String(version));
+  if(target!==null)data.set('id',target);
+  if(image)data.set('file',new Blob([image],{type:mime}),'avatar');
+  if(remove)data.set('remove','1');
   return data;
 }
 test('both workspaces and all approved staff roles share exactly three poker tables and keep their work privileges',async t=>{
@@ -85,6 +104,56 @@ test('a report reaches the owner, checks screenshot bytes, and isolates the auth
   await ok('owner','support/update',{...review,id:second,status:'resolved'});
   const key=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key');
   await env.BUCKET.put(key,Buffer.from('different'));assert.notEqual((await request('other',where)).status,200);
+});
+test('only the author edits a report with versioned retries and complete screenshot cleanup',async t=>{
+  const {db,env,request,ok}=await fixture(t),ticket=id(),imagePath='support/image?id='+ticket;
+  await ok('other','support',form(ticket,'Исходное описание'));
+  const firstKey=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key');
+  const firstEdit=editForm(ticket,1,'Уточнённое описание');
+  assert.deepEqual(await ok('other','support/edit',firstEdit),{id:ticket,version:2});
+  assert.deepEqual(await ok('other','support/edit',editForm(ticket,1,'Уточнённое описание')),{id:ticket,version:2});
+  assert.equal((await request('other','support/edit',editForm(ticket,1,'Другой текст'))).status,409);
+  for(const actor of ['peer','tech','owner'])assert.equal((await request(actor,'support/edit',editForm(ticket,2,'Чужая правка'))).status,404);
+  assert.equal((await request('other','support/edit',{id:ticket,version:2,description:'JSON запрещён'})).status,415);
+  const review={id:ticket,version:2,status:'in_progress',response:'Проверьте исправление',request_confirmation:true};
+  await ok('tech','support/update',review);
+  await ok('other','support/edit',editForm(ticket,3,'Описание после ответа'));
+  let row=await db.prepare('SELECT * FROM support_reports WHERE id=?').bind(ticket).first();
+  assert.equal(row.version,4);assert.equal(row.status,'in_progress');assert.equal(row.verification,'waiting');assert.equal(row.response,review.response);
+  assert.equal(row.object_key,firstKey);assert.equal(await env.BUCKET.head(firstKey)!==null,true);
+
+  const replace=()=>editForm(ticket,4,'Описание после ответа',replacement);
+  assert.deepEqual(await ok('other','support/edit',replace()),{id:ticket,version:5});
+  const secondKey=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key');
+  assert.notEqual(secondKey,firstKey);assert.equal(await env.BUCKET.head(firstKey),null);assert.notEqual(await env.BUCKET.head(secondKey),null);
+  assert.deepEqual(await ok('other','support/edit',replace()),{id:ticket,version:5});
+  assert.equal(await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key'),secondKey);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);
+  let response=await request('other',imagePath);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),replacement);
+  for(const actor of ['peer','tech2'])assert.equal((await request(actor,imagePath)).status,404);
+
+  assert.equal((await request('other','support/edit',editForm(ticket,5,'Несовместимые поля',sample,'image/png',true))).status,400);
+  assert.equal((await request('other','support/edit',editForm(ticket,5,'Повреждённый файл',Buffer.from('not a png')))).status,415);
+  assert.equal((await request('other','support/edit',editForm(ticket,5,'Неподдерживаемый формат',sample,'image/gif'))).status,415);
+  assert.deepEqual(await ok('other','support/edit',editForm(ticket,5,'Без скриншота',null,'image/png',true)),{id:ticket,version:6});
+  assert.equal(await env.BUCKET.head(secondKey),null);
+  assert.deepEqual(await ok('other','support/edit',editForm(ticket,5,'Без скриншота',null,'image/png',true)),{id:ticket,version:6});
+  assert.equal((await request('other',imagePath)).status,404);
+  row=(await ok('other','support')).items.find(item=>item.id===ticket);
+  assert.equal(row.version,6);assert.equal(row.description,'Без скриншота');assert.equal(row.has_image,0);
+  assert.equal(row.status,'in_progress');assert.equal(row.verification,'waiting');
+
+  const store=env.BUCKET,put=store.put;let uploaded;
+  store.put=async(...args)=>{
+    const object=await put(...args);uploaded=args[0];
+    await db.prepare("UPDATE support_reports SET description='Параллельная правка',version=version+1 WHERE id=?").bind(ticket).run();
+    return object;
+  };
+  assert.equal((await request('other','support/edit',editForm(ticket,6,'Проигравшая правка',sample))).status,409);
+  store.put=put;
+  assert(uploaded);assert.equal(await store.head(uploaded),null);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);
+  assert.equal(await db.prepare('SELECT version FROM support_reports WHERE id=?').bind(ticket).first('version'),7);
 });
 test('support access checker counts both queues without exposing ticket data or sending replies',()=>{
   execFileSync('python3',['-B',fileURLToPath(new URL('./support_access_check.py',import.meta.url))],{stdio:'pipe'});
@@ -467,6 +536,100 @@ test('private groups isolate the roster and messages and allow the creator to in
   assert.equal(await count('other'),0);
   assert((await count('lead'))>=1);
 });
+test('profile avatars are versioned, visible only to colleagues and erased with the account',async t=>{
+  const {db,env,request,ok}=await fixture(t),entry='avatar:profile:other',path='avatar/profile?id=other';
+  assert.equal((await request('other','avatar',{kind:'profile',version:0})).status,415);
+  assert.equal((await request('other','avatar',avatarForm('profile',0,sample,'image/png','peer'))).status,403);
+  assert.equal((await request('other','avatar',avatarForm('profile',0,Buffer.from('not a png')))).status,415);
+  assert.equal((await request('other','avatar',avatarForm('profile',0,sample,'image/gif'))).status,415);
+  const initial=await Promise.all([ok('other','avatar',avatarForm('profile',0)),ok('other','avatar',avatarForm('profile',0))]);
+  assert.deepEqual(initial,[{version:1},{version:1}]);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_uploads WHERE entry_id=?').bind(entry).first('n'),1);
+  const firstKey=await db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=?').bind(entry).first('object_key');
+  assert.deepEqual(await ok('other','avatar',avatarForm('profile',0)),{version:1});
+  assert.equal(await db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=?').bind(entry).first('object_key'),firstKey);
+  for(const actor of ['other','peer','lead','owner']){
+    const res=await request(actor,path);assert.equal(res.status,200,actor+': '+await res.clone().text());
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()),sample);assert.match(res.headers.get('Cache-Control'),/no-store/);
+    const head=await request(actor,path,undefined,{},'HEAD');assert.equal(head.status,200);assert.equal(await head.text(),'');
+  }
+  for(const actor of ['fest','tech2'])assert.equal((await request(actor,path)).status,404);
+  assert.equal((await request(null,path)).status,401);assert.equal((await request('pending',path)).status,403);
+  assert.equal((await request('peer','avatar/profile?id=peer')).status,404);
+  let viewer=(await ok('other','state')).viewer;assert.equal(viewer.avatar_version,1);assert.equal(viewer.avatar_revision,1);
+  assert.equal((await ok('peer','state')).members.find(m=>m.id==='other').avatar_version,1);
+  assert.equal((await ok('owner','account/owner-directory')).members.find(m=>m.id==='other').avatar_version,1);
+  await ok('owner','role',{id:'other',role:'barista'});
+  const profileBefore=await ok('owner','account/staff-profile?id=other');assert.equal(profileBefore.person.avatar_version,1);
+  const direct=await ok('other','direct',{person_id:'peer'}),sent=await ok('other','message',{topic_id:direct.id,body:'Проверка фотографии',token:id()});
+  const room=(await ok('peer','state')).rooms.find(r=>r.id===direct.id);assert.equal(room.peer_id,'other');assert.equal(room.peer_avatar_version,1);
+  assert.equal((await ok('peer','thread?id='+direct.id)).messages.find(m=>m.seq===sent.seq).avatar_version,1);
+  assert.equal((await ok('lead','chat/moderation?topic_id=bar')).members.find(m=>m.id==='other').avatar_version,1);
+
+  const put=env.BUCKET.put.bind(env.BUCKET),keys=[];let arrivals=0,release;
+  const both=new Promise(resolve=>{release=resolve;});
+  env.BUCKET.put=async(key,...args)=>{keys.push(key);const result=await put(key,...args);if(++arrivals===2)release();await both;return result;};
+  let replaced;
+  try{replaced=await Promise.all([request('other','avatar',avatarForm('profile',1,replacement)),request('other','avatar',avatarForm('profile',1,replacement))]);}
+  finally{env.BUCKET.put=put;}
+  assert.deepEqual(replaced.map(r=>r.status),[200,200]);assert.equal(keys.length,2);
+  const secondKey=await db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=?').bind(entry).first('object_key');
+  assert(keys.includes(secondKey));assert.equal(await env.BUCKET.head(firstKey),null);
+  for(const key of keys)assert.equal(await env.BUCKET.head(key)!==null,key===secondKey);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_uploads WHERE entry_id=?').bind(entry).first('n'),1);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);
+  assert.deepEqual(await ok('other','avatar',avatarForm('profile',1,replacement)),{version:2});
+  assert.equal((await request('other','avatar',avatarForm('profile',1,sample))).status,409);
+  assert.equal((await ok('owner','account/staff-profile?id=other')).person.revision,profileBefore.person.revision);
+  let response=await request('peer',path);assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),replacement);
+
+  assert.deepEqual(await ok('other','avatar',avatarForm('profile',2,null,'image/png',null,true)),{version:3});
+  assert.deepEqual(await ok('other','avatar',avatarForm('profile',2,null,'image/png',null,true)),{version:3});
+  assert.equal(await env.BUCKET.head(secondKey),null);assert.equal((await request('peer',path)).status,404);
+  viewer=(await ok('other','state')).viewer;assert.equal(viewer.avatar_version,null);assert.equal(viewer.avatar_revision,3);
+  assert.equal((await ok('owner','account/staff-profile?id=other')).person.revision,profileBefore.person.revision);
+  assert.deepEqual(await ok('other','avatar',avatarForm('profile',3)),{version:4});
+  const finalKey=await db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=?').bind(entry).first('object_key');
+  assert.notEqual(finalKey,secondKey);assert.notEqual(await env.BUCKET.head(finalKey),null);
+  const removed=await request('other','account/delete',{id:'other',confirm:true},{Origin:'https://desk.test'});
+  assert.equal(removed.status,200,await removed.clone().text());assert.equal(await env.BUCKET.head(finalKey),null);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_entries WHERE id=?').bind(entry).first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_uploads WHERE entry_id=?').bind(entry).first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM file_inspections WHERE object_key=?').bind(finalKey).first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup WHERE object_key=?').bind(finalKey).first('n'),0);
+  assert.equal((await request('owner','account/staff-profile?id=other')).status,404);
+});
+test('only a private group creator changes its avatar and deletion preserves it on conflicts but cleans it on success',async t=>{
+  const {db,env,request,ok}=await fixture(t);
+  const created=await ok('peer','direct/group',{id:id(),title:'Группа с фотографией',members:['lead']}),entry='avatar:group:'+created.id,path='avatar/group?id='+created.id;
+  assert.equal((await request('lead','avatar',avatarForm('group',0,sample,'image/png',created.id))).status,403);
+  for(const actor of ['other','owner'])assert.equal((await request(actor,'avatar',avatarForm('group',0,sample,'image/png',created.id))).status,404);
+  assert.deepEqual(await ok('peer','avatar',avatarForm('group',0,sample,'image/png',created.id)),{version:1});
+  for(const actor of ['peer','lead'])assert.equal((await request(actor,path)).status,200);
+  for(const actor of ['other','owner'])assert.equal((await request(actor,path)).status,404);
+  for(const actor of ['peer','lead']){
+    const room=(await ok(actor,'state')).rooms.find(r=>r.id===created.id);
+    assert.equal(room.avatar_version,1);assert.equal(room.avatar_revision,1);assert.equal(room.group_creator,'peer');
+  }
+  const first=await ok('peer','message',{topic_id:created.id,body:'Первое сообщение',token:id()});
+  const removal=await ok('peer','topic/removal?id='+created.id);assert.equal(removal.through_seq,first.seq);
+  const key=await db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=?').bind(entry).first('object_key');
+  assert.notEqual(await db.prepare('SELECT 1 FROM file_inspections WHERE object_key=?').bind(key).first(),null);
+  await ok('lead','message',{topic_id:created.id,body:'Новое сообщение',token:id()});
+  assert.equal((await request('peer','topic/remove',{id:created.id,confirm:created.id,through_seq:removal.through_seq})).status,409);
+  assert.notEqual(await env.BUCKET.head(key),null);assert.notEqual(await db.prepare('SELECT 1 FROM board_entries WHERE id=?').bind(entry).first(),null);
+  assert.notEqual(await db.prepare('SELECT 1 FROM file_inspections WHERE object_key=?').bind(key).first(),null);
+  assert.equal((await ok('peer','state')).rooms.find(r=>r.id===created.id).avatar_version,1);
+  const current=await ok('peer','topic/removal?id='+created.id);
+  await ok('peer','topic/remove',{id:created.id,confirm:created.id,through_seq:current.through_seq});
+  await ok('peer','topic/remove',{id:created.id,confirm:created.id,through_seq:current.through_seq});
+  const cleanupState={entry:await db.prepare('SELECT * FROM board_entries WHERE id=?').bind(entry).first(),uploads:await db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(entry).all(),cleanup:await db.prepare('SELECT * FROM voice_object_cleanup WHERE object_key=?').bind(key).first()};
+  assert.equal(await env.BUCKET.head(key),null,JSON.stringify(cleanupState));assert.equal(cleanupState.entry,null);
+  assert.equal(cleanupState.uploads.results.length,0);
+  assert.equal(await db.prepare('SELECT 1 FROM file_inspections WHERE object_key=?').bind(key).first(),null);
+  assert.equal(await db.prepare('SELECT 1 FROM voice_object_cleanup WHERE object_key=?').bind(key).first(),null);
+  assert.equal((await request('peer',path)).status,404);assert(!(await ok('peer','state')).rooms.some(r=>r.id===created.id));
+});
 test('receipts, breakage and batch initial inventory survive replay without partial writes',async t=>{
   const {ok,request}=await fixture(t),route='work-materials';
   const base={kind:'breakage',branch:'kirova'};
@@ -547,4 +710,46 @@ test('a job display group changes only its label and existing clients retain the
   const {display_group,...legacy}=next;
   await ok('owner','role/profile',{...legacy,version:saved.version});
   assert.equal((await ok('owner','state')).role_catalog.cook.display_group,'top');
+});
+
+test('custom stickers are private uploads, idempotent messages and remain readable after palette removal',async t=>{
+  const {db,request,ok}=await fixture(t),stickerId=id(),body='[[sticker:custom:'+stickerId+']]';
+  const uploaded=await Promise.all([ok('peer','sticker',customStickerForm(stickerId)),ok('peer','sticker',customStickerForm(stickerId))]);
+  assert.deepEqual(uploaded[0],uploaded[1]);assert.equal(uploaded[0].id,stickerId);assert.match(uploaded[0].src,/^\/api\/sticker\?id=/);
+  assert.deepEqual(await ok('peer','sticker',customStickerForm(stickerId)),uploaded[0]);
+  assert.deepEqual((await ok('peer','stickers')).stickers,[uploaded[0]]);assert.deepEqual((await ok('owner','stickers')).stickers,[]);
+  assert.equal((await request('peer','sticker',customStickerForm(stickerId,'Другое'))).status,409);
+  assert.equal((await request('other','sticker',customStickerForm(id()))).status,403);
+  assert.equal((await request('peer','sticker',customStickerForm(id(),'GIF',sample,'image/gif'))).status,415);
+  assert.equal((await request('peer','sticker',customStickerForm(id(),'Повреждён',Buffer.from('not a png')))).status,415);
+  assert.equal((await request('peer','sticker',customStickerForm(id(),'Большой',new Uint8Array(1024*1024+1)))).status,413);
+  for(const [actor,status] of [[null,401],['pending',403],['owner',404]])assert.equal((await request(actor,'sticker?id='+stickerId)).status,status);
+
+  const topic=await ok('peer','direct',{person_id:'owner'}),message={topic_id:topic.id,token:id(),body,mentions:[],material_id:null};
+  assert.equal((await request('owner','message',{...message,token:id()})).status,409);
+  const sent=await ok('peer','message',message);
+  let page=await ok('owner','thread?id='+encodeURIComponent(topic.id));
+  const stored=page.messages.find(item=>item.seq===sent.seq);
+  assert.equal(stored.body,body);assert.equal(stored.sticker.label,'Тестовый стикер');assert.match(stored.sticker.src,new RegExp('message='+sent.seq));
+  const imageRoute=stored.sticker.src.slice(5),response=await request('owner',imageRoute);
+  assert.equal(response.status,200,await response.clone().text());assert.deepEqual(Buffer.from(await response.arrayBuffer()),sample);
+  const head=await request('owner',imageRoute,undefined,{},'HEAD');assert.equal(head.status,200);assert.equal(head.headers.get('Content-Length'),String(sample.length));
+  assert.equal((await request('owner','sticker?id='+stickerId)).status,404);
+  assert.equal((await request('tech',imageRoute)).status,404);
+
+  assert.deepEqual(await ok('peer','sticker/remove',{id:stickerId}),{id:stickerId,removed:true});
+  assert.deepEqual(await ok('peer','sticker/remove',{id:stickerId}),{id:stickerId,removed:true});
+  assert.deepEqual((await ok('peer','stickers')).stickers,[]);
+  assert.equal((await request('peer','message',{...message,token:id()})).status,409);
+  assert.deepEqual(await ok('peer','message',message),sent);
+  assert.equal((await request('owner',imageRoute)).status,200);
+  page=await ok('owner','thread?id='+encodeURIComponent(topic.id));
+  assert.equal(page.messages.find(item=>item.seq===sent.seq).sticker.label,'Тестовый стикер');
+
+  const extra=id();
+  await db.batch(Array.from({length:50},(_,index)=>db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
+    VALUES(?,?, 'all','','',?,'','peer',?,'ready','','brew')`).bind('sticker:limit-'+index,'custom-sticker','Заполнитель',index)));
+  assert.equal((await request('peer','sticker',customStickerForm(extra))).status,409);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_uploads WHERE id=?').bind(extra).first('n'),0);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM voice_object_cleanup WHERE object_key LIKE 'files/'||?||'/%'").bind(extra).first('n'),0);
 });

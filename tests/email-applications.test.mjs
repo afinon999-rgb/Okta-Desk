@@ -232,3 +232,42 @@ test('Sites signup accepts Other and pending messages re-check participation whe
   const page=await ok('thread?id='+topic.id,undefined,peer);
   assert.ok(!page.messages.some(m=>m.body==='Отложено до смены роли'));
 });
+
+test('owner safely corrects pending and declined application access before making a decision',async t=>{
+  const {ok,request,form,registerSites,login,DB}=fixture(t),owner=await registerSites('owner');
+  const applicant=form('correct-access@desk.test');
+  await ok('auth/apply',applicant);
+  const session=await login(applicant.email),id=(await ok('state',undefined,session)).viewer.id;
+  let row=(await ok('staff/applications',undefined,owner)).applications.find(item=>item.id===id);
+  assert.match(row.revision,/^[a-f0-9]{64}$/);
+  const correction={id,revision:row.revision,format:'both',role:'barChef'};
+  assert.equal((await request('staff/application-edit',correction,session)).status,403);
+  assert.equal((await request('staff/application-edit',{...correction,revision:'0'.repeat(64)},owner)).status,409);
+  assert.equal((await request('staff/application-edit',{...correction,role:'unknown'},owner)).status,400);
+  assert.equal((await request('staff/application-edit',{...correction,status:'approved'},owner)).status,400);
+
+  const saved=await ok('staff/application-edit',correction,owner);
+  assert.equal(saved.status,'pending');assert.notEqual(saved.revision,row.revision);
+  assert.deepEqual(await ok('staff/application-edit',correction,owner),saved);
+  let stored=await DB.prepare(`SELECT m.home_format,m.active_format,m.role,m.dual_access,r.approval_status,r.approved_format,r.approved_role
+    FROM members m JOIN staff_registration r ON r.member_id=m.id WHERE m.id=?`).bind(id).first();
+  assert.deepEqual({...stored},{home_format:'brew',active_format:'brew',role:'barChef',dual_access:1,approval_status:'pending',approved_format:'both',approved_role:'barChef'});
+  assert.equal((await ok('state',undefined,session)).viewer.staff_access,false);
+  assert.equal((await request('staff/application-edit',{...correction,format:'fest',role:'cook'},owner)).status,409);
+
+  const changed=await ok('staff/application-edit',{...correction,revision:saved.revision,format:'fest',role:'cook'},owner);
+  assert.equal(changed.status,'pending');
+  stored=await DB.prepare(`SELECT m.home_format,m.role,m.dual_access,r.workplace,r.workplace_name,r.extra_workplaces,r.approval_status
+    FROM members m JOIN staff_registration r ON r.member_id=m.id WHERE m.id=?`).bind(id).first();
+  assert.deepEqual({...stored},{home_format:'fest',role:'cook',dual_access:0,workplace:null,workplace_name:null,extra_workplaces:'[]',approval_status:'pending'});
+  await ok('staff/email-decision',{id,status:'declined'},owner);
+  row=(await ok('staff/applications',undefined,owner)).applications.find(item=>item.id===id);
+  assert.equal(row.status,'declined');assert.equal(row.home_format,'fest');assert.equal(row.role,'cook');
+  const declined=await ok('staff/application-edit',{id,revision:row.revision,format:'both',role:'barista'},owner);
+  assert.equal(declined.status,'declined');
+  await ok('staff/email-decision',{id,status:'approved',previous:'declined',format:'both',role:'barista'},owner);
+  const viewer=(await ok('state',undefined,session)).viewer;
+  assert.equal(viewer.staff_access,true);assert.equal(viewer.role,'barista');assert.equal(viewer.dual_access,1);
+  assert.equal((await request('staff/application-edit',{id,revision:declined.revision,format:'brew',role:'cook'},owner)).status,409);
+  assert.equal((await DB.prepare('SELECT role FROM members WHERE id=?').bind(id).first('role')),'barista');
+});

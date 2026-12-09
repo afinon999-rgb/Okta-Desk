@@ -115,16 +115,22 @@ test('committed direct messages and mirrored leadership news reach subscribed pe
   await deliverMentions(env,origin,published);assert.equal(received.length,3);
 });
 
-test('push for a new leadership topic opens the private room and rechecks a removed leadership role',async t=>{
-  const {env,origin,received,deliveries,staff,post}=pushFixture(t);
+test('an ordinary leadership topic keeps its in-app unread record without a push; a mention opens the room and rechecks access',async t=>{
+  const {DB,env,origin,received,deliveries,staff,post}=pushFixture(t);
   for(const id of ['chief','manager','employee'])await staff(id,'all');
   assert.equal((await post('chief','role',{id:'manager',role:'manager'})).status,200);
   const room=await post('manager','topic',{id:crypto.randomUUID(),kind:'lead',area:'all',title:'Внутренние вопросы'});
   assert.equal(room.status,200);const {id}=await room.json();
-  const message=await post('chief','message',{topic_id:id,body:'Работа смен',token:crypto.randomUUID()});
+  const ordinary=await post('chief','message',{topic_id:id,body:'Работа смен',token:crypto.randomUUID()});
+  assert.equal(ordinary.status,200);const {seq:ordinarySeq}=await ordinary.json();
+  await Promise.all(deliveries);assert.deepEqual(received,[]);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=? AND member_id='manager' AND kind='message' AND read_at IS NULL").bind(ordinarySeq).first('n'),1);
+
+  const body='Работа смен для @manager';
+  const message=await post('chief','message',{topic_id:id,body,mentions:[{id:'manager',label:'manager',start:body.indexOf('@')}],token:crypto.randomUUID()});
   assert.equal(message.status,200);const {seq}=await message.json();
   await Promise.all(deliveries);
-  assert.deepEqual(received,[{id:'manager',kind:'message',seq,path:'/#topics/'+encodeURIComponent(id)+'?view=lead&message='+seq}]);
+  assert.deepEqual(received,[{id:'manager',kind:'mention',seq,path:'/#topics/'+encodeURIComponent(id)+'?view=lead&message='+seq}]);
   assert.equal((await post('chief','role',{id:'manager',role:'barista'})).status,200);
   await deliverMentions(env,origin,seq);
   assert.equal(received.length,1);
@@ -180,12 +186,21 @@ test('an opted-in device receives an encrypted deep link. Account binding, inact
   await DB.prepare("UPDATE message_mentions SET kind='message' WHERE message_seq=1").run();
   await deliverMentions(env,'https://board.test',1,send);assert.equal(received,1);
   assert.deepEqual(await pushDevice(DB,a,{mode:'enable',scope:'all',detail:true,subscription:sub},env),{enabled:true,scope:'all'});
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,1);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=1 AND member_id='a' AND kind='message' AND read_at IS NULL").first('n'),1);
+
+  // Direct messages remain priority notifications even with an old all-message scope.
+  await DB.prepare("UPDATE topics SET kind='direct',region='global',peer_a='a',peer_b='b' WHERE id='bar'").run();
   await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
-  assert.equal(notice.kind,'message');listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
-  assert.match(shown.title,/Новое сообщение/);assert.equal(shown.silent,false);
+  assert.equal(notice.kind,'message');assert.equal(notice.category,'direct');listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
+  assert.equal(shown.title,'Личное сообщение в Okta-Desk');assert.equal(shown.silent,false);
+
+  // Ordinary leadership messages never create a launcher badge; an actual mention does.
   await DB.prepare("UPDATE topics SET kind='lead',region='global' WHERE id='bar'").run();
   await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
   await DB.prepare("UPDATE members SET role='manager' WHERE id='a'").run();
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
+  await DB.prepare("UPDATE message_mentions SET kind='mention' WHERE message_seq=1 AND member_id='a'").run();
   await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);
   assert.match(notice.path,/view=lead&message=1/);
   await DB.prepare("UPDATE members SET active_format='fest' WHERE id='a'").run();await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);

@@ -665,6 +665,10 @@ def main():
             followups = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))
             with staff_preview(with_roster=True, roster_names=("Альфа", "Бета"), chat_colleagues=True) as support_origin:
                 followups["verify"](browser, support_origin, ANDROID_AGENT)
+            with staff_preview(chat_colleagues=True, prepare=followups["prepare_badging"]) as badge_origin:
+                with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
+                                         user_agent=ANDROID_AGENT) as context:
+                    followups["launcher_badge"](context.new_page(), badge_origin)
             android_package_offers(browser, origin)
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)

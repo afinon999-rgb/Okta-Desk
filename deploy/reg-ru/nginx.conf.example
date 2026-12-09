@@ -4,6 +4,7 @@ server {
     server_name desk.oktabrew.ru;
     ssl_certificate /etc/letsencrypt/live/desk.oktabrew.ru/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/desk.oktabrew.ru/privkey.pem;
+    add_header Strict-Transport-Security "max-age=31536000" always;
     client_max_body_size 96m;
     proxy_set_header Host $host;
     proxy_set_header X-Okta-Proxy-IP $remote_addr;
