@@ -70,7 +70,10 @@ export function validateOoxml(buffer,type){
     let name;try{name=new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(offset+46,offset+46+nameLength));}catch{invalid();}
     requireValid(!/[\\:\u0000-\u001f\u007f]/.test(name)&&!name.startsWith('/')&&!name.split('/').some(part=>!part||part==='.'||part==='..'));
     const flags=u16(offset+8),method=u16(offset+10),compressed=u32(offset+20),size=u32(offset+24),local=u32(offset+42);
-    requireValid(!(flags&~0x800)&&[0,8].includes(method)&&compressed!==0xffffffff&&size!==0xffffffff&&size<=maxEntry&&local!==0xffffffff);
+    // LibreOffice and some other Office writers use a signed data descriptor
+    // (general-purpose bit 3) instead of repeating sizes in the local header.
+    // The central directory remains authoritative; the descriptor is checked below.
+    requireValid(!(flags&~0x808)&&[0,8].includes(method)&&compressed!==0xffffffff&&size!==0xffffffff&&size<=maxEntry&&local!==0xffffffff);
     const lower=name.toLowerCase();
     requireValid(!/(?:^|\/)(?:activex|embeddings|externallinks|webextensions|customui|ctrlprops)(?:\/|$)/.test(lower));
     requireValid(!/(?:^|\/)(?:vbaproject\.bin|vbadata\.xml|connections\.xml)$/.test(lower));
@@ -85,13 +88,22 @@ export function validateOoxml(buffer,type){
     const nameEnd=local+30+u16(local+26),start=nameEnd+u16(local+28);
     requireValid(nameEnd<=directory&&start+compressed<=directory);
     try{requireValid(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(local+30,nameEnd))===name);}catch{invalid();}
-    entry.start=start;entry.end=start+compressed;
+    entry.start=start;entry.end=start+compressed;entry.recordEnd=entry.end;
     requireValid(method!==0||compressed===entry.size);
+    if(flags&8){
+      // Accept only the unambiguous signed, non-Zip64 descriptor form. Require
+      // local values to be empty or identical to the central directory, then
+      // bind all three descriptor values to that same directory entry.
+      requireValid(entry.end+16<=directory&&u32(entry.end)===0x08074b50);
+      requireValid([u32(local+14),u32(local+18),u32(local+22)].every((value,index)=>value===0||value===[entry.checksum,compressed,entry.size][index]));
+      requireValid(u32(entry.end+4)===entry.checksum&&u32(entry.end+8)===compressed&&u32(entry.end+12)===entry.size);
+      entry.recordEnd=entry.end+16;
+    }
   }
   const ordered=[...entries].sort((a,b)=>a.local-b.local);
   requireValid(ordered[0].local===0);
-  for(let index=1;index<ordered.length;index++)requireValid(ordered[index-1].end===ordered[index].local);
-  requireValid(ordered.at(-1).end===directory);
+  for(let index=1;index<ordered.length;index++)requireValid(ordered[index-1].recordEnd===ordered[index].local);
+  requireValid(ordered.at(-1).recordEnd===directory);
 
   const xmlParts=new Map();let total=0,xmlTotal=0;
   for(const entry of entries){

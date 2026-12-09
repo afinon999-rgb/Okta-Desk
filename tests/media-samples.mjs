@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {zipSync,zlibSync,strToU8} from 'fflate';
 export const wordType='application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const excelType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-export function officeFile(kind='word'){
+export function officeFile(kind='word',dataDescriptor=false){
   const word=kind==='word',main=word?'word/document.xml':'xl/workbook.xml',mime=word?wordType:excelType;
   const parts={
     '[Content_Types].xml':`<Types><Override PartName="/${main}" ContentType="${mime}.main+xml"/>${word?'':'<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'}</Types>`,
@@ -10,7 +10,35 @@ export function officeFile(kind='word'){
     [main]:word?'<w:document xmlns:w="urn:w"><w:body><w:p><w:r><w:t>Документ</w:t></w:r></w:p></w:body></w:document>':'<workbook><sheets><sheet name="Лист" sheetId="1"/></sheets></workbook>',
     ...(!word&&{'xl/worksheets/sheet1.xml':'<worksheet><sheetData><row><c><v>12</v></c></row></sheetData></worksheet>'})
   };
-  return zipSync(Object.fromEntries(Object.entries(parts).map(([name,value])=>[name,strToU8(value)])));
+  const packed=zipSync(Object.fromEntries(Object.entries(parts).map(([name,value])=>[name,strToU8(value)])));
+  return dataDescriptor?withDataDescriptors(packed):packed;
+}
+// Reproduce the signed data-descriptor ZIP layout emitted by LibreOffice.
+// Central-directory metadata stays authoritative, as it is in the real files.
+export function withDataDescriptors(input){
+  const source=Buffer.from(input),view=new DataView(source.buffer,source.byteOffset,source.byteLength);
+  const u16=offset=>view.getUint16(offset,true),u32=offset=>view.getUint32(offset,true);
+  let eocd=source.length-22;while(eocd>=0&&u32(eocd)!==0x06054b50)eocd--;
+  if(eocd<0)throw Error('Missing test ZIP directory');
+  const count=u16(eocd+10),directory=u32(eocd+16),entries=[];
+  for(let index=0,offset=directory;index<count;index++){
+    const end=offset+46+u16(offset+28)+u16(offset+30)+u16(offset+32);
+    entries.push({offset,end,local:u32(offset+42),checksum:u32(offset+16),compressed:u32(offset+20),size:u32(offset+24)});offset=end;
+  }
+  entries.sort((a,b)=>a.local-b.local);
+  const records=[],central=[];let nextLocal=0;
+  for(const entry of entries){
+    const local=entry.local,nameEnd=local+30+u16(local+26),start=nameEnd+u16(local+28),end=start+entry.compressed;
+    const header=Buffer.from(source.subarray(local,start));header.writeUInt16LE(header.readUInt16LE(6)|8,6);
+    header.writeUInt32LE(0,14);header.writeUInt32LE(0,18);header.writeUInt32LE(0,22);
+    const descriptor=Buffer.alloc(16);descriptor.writeUInt32LE(0x08074b50,0);descriptor.writeUInt32LE(entry.checksum,4);
+    descriptor.writeUInt32LE(entry.compressed,8);descriptor.writeUInt32LE(entry.size,12);
+    records.push(header,source.subarray(start,end),descriptor);
+    const record=Buffer.from(source.subarray(entry.offset,entry.end));record.writeUInt16LE(record.readUInt16LE(8)|8,8);record.writeUInt32LE(nextLocal,42);central.push(record);
+    nextLocal+=header.length+entry.compressed+descriptor.length;
+  }
+  const trailer=Buffer.from(source.subarray(eocd));trailer.writeUInt32LE(nextLocal,16);
+  return Buffer.concat([...records,...central,trailer]);
 }
 export const mp4=readFileSync(new URL('./fixtures/blue-frame.mp4',import.meta.url));
 export function pdfFile(label='Coffee recipe'){

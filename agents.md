@@ -1,5 +1,13 @@
 # Выпуск Okta-Desk
 
+## Пакет №32: совместимость OOXML с LibreOffice
+
+На точном дереве `078864b92922315c8b1fe4c1dea2ec53f08af065` воспроизведён HTTP 415 для исправных synthetic DOCX и XLSX, созданных LibreOffice. Причина — general-purpose bit 3 в ZIP: такие Office-writers выносят CRC и размеры в signed data descriptor, а прежний inspector разрешал только UTF-8 flag `0x800`. В той же проверке synthetic JPEG, PNG, GIF, WebP, AVIF, MP4, MOV и WebM проходили существующий inspector; общий отказ всех фото и видео не воспроизведён.
+
+`src/server/ooxml.js` теперь допускает только сочетание UTF-8 flag и однозначного signed non-Zip64 data descriptor. Central directory остаётся авторитетным: local header обязан содержать нули либо совпадающие CRC/размеры, все три значения 16-байтового descriptor независимо сверяются с central directory, а непрерывность физических ZIP-записей учитывает descriptor. CRC фактически распакованных данных, XML/OOXML, запреты active content и внешних связей, лимиты ресурсов и fail-closed поведение сохранены.
+
+Focused-проверки текущего изменения: `tests/file-safety.test.mjs` — 9/9, включая отказы при повреждении descriptor CRC, compressed/uncompressed size и противоречащем local header; сборка и `tests/collections.test.mjs tests/reg-storage.test.mjs` — 21/21. Descriptor DOCX/XLSX прошли `begin → upload → publish → download`, ACL и Range; реальные synthetic файлы LibreOffice повторно прошли текущий inspector. Лимиты 20/170 МиБ, MIME-политика, права, клиент, SQLite 0038, S3-адаптер и подписанный APK не менялись; APK побайтно совпал с базой. Полный `release:check` обязателен на итоговом дереве после этой записи. Production, обращение №32 и исключённое №57 пока не изменялись.
+
 ## Контракт публикации web-v85 и исправительный выпуск
 
 PR #101 объединён; candidate `48266092789`, release files `48267817453`, GitHub Release `48268137469` и системный Safari `48261274795` успешны. Stage `48268390773` передал web-v85 с квитанцией `2e7998f5a06f14faaaf4a2eef0300533536e5adbb2e6406a5b7670ff3071576a`. Миграция 0038 создала проверенную копию `before-group-topics-0038.sqlite` с правами 600; production SQLite прошёл `quick_check` и foreign-key check, содержит `parent_id` и `group_topics_parent`. Publish run `48269130646` затем корректно остановился: release contract отличался ровно в `dist/reg-ru/s3.mjs` — production `2ffee413…60b`, release `8e260c9d…ff8`. Активный сайт остаётся web-v84; тег web-v85 не перезаписывать.
