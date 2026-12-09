@@ -633,6 +633,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 09.12.2026 · <code>Merge pull request &#35;103 from afinon999-rgb/kimi/support-ooxml-descriptors</code> [4ed8c247](https://github.com/afinon999-rgb/Okta-Desk/commit/4ed8c247d5af3d4289e9107552b9ca8363e463e6)
+- 09.12.2026 · <code>Исправить загрузку OOXML с data descriptors</code> [14b30360](https://github.com/afinon999-rgb/Okta-Desk/commit/14b30360c62f482e89ee2341fb0bf48faf6dffb6)
 - 09.12.2026 · <code>Merge pull request &#35;102 from afinon999-rgb/kimi/support-release-86-contract</code> [b7bdc7fe](https://github.com/afinon999-rgb/Okta-Desk/commit/b7bdc7fe1b8c557e78c7bc0c43422eb3e8184a75)
 - 09.12.2026 · <code>Завершить контракт миграции 0038</code> [1ba193f7](https://github.com/afinon999-rgb/Okta-Desk/commit/1ba193f70cfafa9f3ab01c83e1fe583adb39e379)
 - 09.12.2026 · <code>Merge pull request &#35;101 from afinon999-rgb/kimi/support-release-85-corrective</code> [7141a019](https://github.com/afinon999-rgb/Okta-Desk/commit/7141a019ad9035c11486a2ac57466fef8ff68d61)
@@ -651,8 +653,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 08.12.2026 · <code>Merge pull request &#35;95 from afinon999-rgb/kimi/support-stage-83</code> [71ea13a1](https://github.com/afinon999-rgb/Okta-Desk/commit/71ea13a1e01c070a503f62730445d04137313e16)
 - 08.12.2026 · <code>Исправить восстановление страницы после клавиатуры iPad</code> [8a6c3f48](https://github.com/afinon999-rgb/Okta-Desk/commit/8a6c3f48b7a18a70cd18cbdac1ce67b17d3123b6)
 - 08.12.2026 · <code>Исправить удаление сообщений, роли и мобильный масштаб</code> [856d4707](https://github.com/afinon999-rgb/Okta-Desk/commit/856d470796550672c3f135412ae65272c553652f)
-- 07.12.2026 · <code>Исправить проверку квитанции GNU tar для web-v82 (&#35;94)</code> [1e5c836e](https://github.com/afinon999-rgb/Okta-Desk/commit/1e5c836ef920196e67abf70bfbb2da6755ea562d)
-- 07.12.2026 · <code>Принять квитанции GNU tar 1.34 и 1.35</code> [3c824803](https://github.com/afinon999-rgb/Okta-Desk/commit/3c824803a2db9b798f4c9f5d1f68c801cba5a911)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
