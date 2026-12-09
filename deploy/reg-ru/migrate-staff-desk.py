@@ -91,6 +91,10 @@ WORK = Migration(WORK_SQL, PERIOD.files[JOURNAL], PERIOD.previous_server, {
 ), 'OKTA_DESK_SUPPORT_WORK_SCHEMA_READY')
 GROUP_TOPIC_SQL = 'drizzle/0038_group_topics.sql'
 GROUP_TOPICS = Migration(GROUP_TOPIC_SQL, WORK.files[JOURNAL], WORK.previous_server, {
+    # The adapter changed after 0035 had already been applied on production.
+    # Carry it in the latest resumable migration so the publish contract can
+    # converge without rerunning the old schema transitions.
+    'dist/reg-ru/s3.mjs': CHATS.files['dist/reg-ru/s3.mjs'],
     GROUP_TOPIC_SQL: '426abd7aa7d8d9e6524bbe31955745ae9bd35da63622fe76cbb0eebb3b684256',
     'drizzle/meta/0038_snapshot.json': 'c3dc613a73340ec19cb699dda4532240cf07bab47850688641add46cf3464043',
     JOURNAL: '47cf8a23d8f6155273afa51d5fff53a7eb564ab2f03a8658ef536f3c6d8ca5c8',
