@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import sqlite3
 import struct
 import time
@@ -11,6 +12,12 @@ import uuid
 import zlib
 
 from playwright.sync_api import expect
+
+
+choice_ui = runpy.run_path(str(Path(__file__).resolve().with_name("check-choice-ui.py")))
+watch_native_contextmenu = choice_ui["watch_native_contextmenu"]
+emit_system_contextmenu = choice_ui["emit_system_contextmenu"]
+assert_native_contextmenu = choice_ui["assert_native_contextmenu"]
 
 
 def screenshot(color=(22, 76, 132)):
@@ -231,12 +238,15 @@ def hold_title(page, context, origin):
           range.setStart(text,0);range.setEnd(text,1);
           const box=range.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2];
         }""")
+        watch_native_contextmenu(page)
         device.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         menu = page.get_by_role("dialog")
         try:
-            menu.get_by_role("button", name=re.compile("уведомления")).wait_for(timeout=2500)
-            # Keep the finger down past the mobile browser's system selection delay.
-            page.wait_for_timeout(500)
+            menu.get_by_role("button", name="Без звука", exact=True).wait_for(timeout=2500)
+            menu.get_by_text("Если вас отметят через @", exact=False).wait_for()
+            # Keep the finger down through the app's delay, then cancel the browser event.
+            emit_system_contextmenu(title)
+            assert_native_contextmenu(page)
         finally:
             device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         assert page.evaluate("document.getSelection().toString()") == ""
@@ -278,9 +288,12 @@ def private_group_conversation(page, origin, title, touch_device=None):
         text = message.locator(".bubble-copy p")
         text.scroll_into_view_if_needed()
         x, y = center(text)
+        watch_native_contextmenu(page)
         touch_device.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
         try:
             actions.wait_for(timeout=2500)
+            emit_system_contextmenu(text)
+            assert_native_contextmenu(page)
         finally:
             touch_device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         assert page.evaluate("document.getSelection().toString()") == ""
@@ -290,6 +303,15 @@ def private_group_conversation(page, origin, title, touch_device=None):
     selection = actions.get_by_role("textbox", name="Текст для выделения и копирования")
     expect(selection).to_have_value(body)
     assert selection.evaluate("e=>e.selectionEnd-e.selectionStart") == len(body)
+    assert selection.evaluate("""field => ['contextmenu','selectstart'].every(type => {
+      let reached=0;
+      const listener=()=>{reached++};
+      field.addEventListener(type,listener);
+      const event=new Event(type,{bubbles:true,cancelable:true});
+      field.dispatchEvent(event);
+      field.removeEventListener(type,listener);
+      return !event.defaultPrevented && reached===1;
+    })""")
     actions.get_by_role("button", name="Закрыть", exact=True).click()
     composer.fill("Черновик")
     composer.focus()
@@ -371,9 +393,66 @@ def group_topics_touch(page, origin):
 
 
 def custom_stickers(page, origin):
+    # An old token must remain readable even though the old palette entries are gone.
+    topic = page.evaluate("decodeURIComponent(location.hash.slice('#topics/'.length).split('?')[0])")
+    legacy = page.request.post(origin + "/api/message", data={
+        "topic_id": topic, "token": str(uuid.uuid4()), "body": "[[sticker:hello]]", "mentions": []},
+        headers={"Origin": origin, "Content-Type": "application/json"})
+    assert legacy.status == 200, legacy.text()
+    page.reload()
+    messages = page.locator(".message.sticker-message")
+    expect(messages).to_have_count(1)
+    expect(messages.first.locator(".chat-sticker")).to_have_attribute("src", "/stickers/okta-hello.svg")
+
     page.get_by_role("button", name="Отправить стикер", exact=True).click()
     palette = page.locator("#message-stickers")
-    expect(palette.get_by_role("group", name="Стикеры Окта").locator("button")).to_have_count(6)
+    popular = palette.get_by_role("group", name="Популярные стикеры")
+    expect(popular.locator("button")).to_have_count(20)
+    expect(popular.locator('img[src^="/stickers/okta-"]')).to_have_count(0)
+    images = popular.locator("img")
+    sources = images.evaluate_all("imgs => imgs.map(img => img.getAttribute('src'))")
+    assert len(set(sources)) == 20 and all(re.fullmatch(r"/stickers/vibe-\d{2}-[a-z]+\.svg", src) for src in sources)
+    assert images.evaluate_all("""async imgs => {
+      await Promise.all(imgs.map(img => img.decode()));
+      return imgs.every(img => img.naturalWidth === 160 && img.naturalHeight === 160);
+    }""")
+    columns = popular.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length")
+    assert columns == 4, columns
+
+    original_size = page.viewport_size
+    for width in sorted({original_size["width"], 280, 320, 393}):
+        page.set_viewport_size({"width": width, "height": original_size["height"]})
+        expect(palette).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), width
+        box = popular.bounding_box()
+        assert box and box["x"] >= -1 and box["x"] + box["width"] <= width + 1, (width, box)
+    page.set_viewport_size(original_size)
+
+    # Screenshot pixels prove real SVG motion, not just the presence of CSS keyframes.
+    animated = images.first
+    animated.scroll_into_view_if_needed()
+    page.emulate_media(reduced_motion="no-preference")
+    frames = []
+    for _ in range(5):
+        page.wait_for_timeout(110)
+        frames.append(animated.screenshot())
+    assert len(set(frames)) > 1, "Built-in SVG did not animate"
+    page.emulate_media(reduced_motion="reduce")
+    page.wait_for_timeout(180)
+    still = [animated.screenshot() for _ in range(2)]
+    page.wait_for_timeout(180)
+    still.append(animated.screenshot())
+    assert len(set(still)) == 1, "Reduced-motion SVG kept moving"
+    page.emulate_media(reduced_motion="no-preference")
+
+    popular.get_by_role("button", name="Отправить стикер «Смеюсь»", exact=True).click()
+    expect(palette).to_have_count(0)
+    expect(messages).to_have_count(2)
+    built_in = messages.last.locator(".chat-sticker")
+    expect(built_in).to_have_attribute("src", "/stickers/vibe-01-laugh.svg")
+    assert built_in.evaluate("img => img.decode().then(() => img.naturalWidth === 160)")
+
+    page.get_by_role("button", name="Отправить стикер", exact=True).click()
     palette.get_by_label("Изображение для своего стикера", exact=True).set_input_files({
         "name": "custom.png", "mimeType": "image/png", "buffer": screenshot((132, 22, 76))})
     preview = palette.get_by_alt_text("Предпросмотр нового стикера")
@@ -398,7 +477,6 @@ def custom_stickers(page, origin):
     assert retried.value.status == 200 and retried.value.json() == committed[0]
     send_custom = palette.get_by_role("button", name="Отправить свой стикер «Проверка палитры»", exact=True)
     expect(send_custom).to_be_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
     sent = []
     def lose_message(route):
@@ -416,21 +494,56 @@ def custom_stickers(page, origin):
     with page.expect_response(lambda r: r.request.method == "POST" and "/api/message?" in r.url) as retried_message:
         send_custom.click()
     assert retried_message.value.status == 200 and retried_message.value.json() == sent[0]
-    image = page.locator(".message.sticker-message .chat-sticker").last
-    image.wait_for()
-    assert image.evaluate("img => img.decode().then(() => img.naturalWidth === 24 && new URL(img.src).searchParams.has('message'))")
-    expect(page.locator(".message.sticker-message")).to_have_count(1)
+    expect(messages).to_have_count(3)
+    custom_image = messages.last.locator(".chat-sticker")
+    assert custom_image.evaluate("img => img.decode().then(() => img.naturalWidth === 24 && new URL(img.src).searchParams.has('message'))")
+
+    # GIF bytes must survive both browser preparation and the server/storage round trip.
+    animated_bytes = (Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "animated-sticker.gif").read_bytes()
+    page.get_by_role("button", name="Отправить стикер", exact=True).click()
+    palette.get_by_label("Изображение для своего стикера", exact=True).set_input_files({
+        "name": "animated-sticker.gif", "mimeType": "image/gif", "buffer": animated_bytes})
+    preview = palette.get_by_alt_text("Предпросмотр нового стикера")
+    preview.wait_for()
+    assert preview.evaluate("img => img.decode().then(() => img.src.startsWith('blob:') && img.naturalWidth === 28)")
+    preview_bytes = preview.evaluate("""async img => {
+      const response=await fetch(img.src);return Array.from(new Uint8Array(await response.arrayBuffer()));
+    }""")
+    assert bytes(preview_bytes) == animated_bytes
+    palette.get_by_role("textbox", name="Название стикера").fill("Движущийся стикер")
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/sticker")) as uploaded_gif:
+        palette.get_by_role("button", name="Добавить в палитру", exact=True).click()
+    assert uploaded_gif.value.status == 200, uploaded_gif.value.text()
+    palette.get_by_role("button", name="Отправить свой стикер «Движущийся стикер»", exact=True).click()
+    expect(messages).to_have_count(4)
+    gif = messages.last.locator(".chat-sticker")
+    gif.wait_for()
+    assert gif.evaluate("img => img.decode().then(() => img.naturalWidth === 28 && new URL(img.src).searchParams.has('message'))")
+    downloaded = page.request.get(origin + gif.get_attribute("src"))
+    assert downloaded.status == 200 and downloaded.headers.get("content-type") == "image/gif"
+    assert downloaded.body() == animated_bytes
+    gif_frames = []
+    for _ in range(6):
+        page.wait_for_timeout(100)
+        gif_frames.append(gif.screenshot())
+    assert len(set(gif_frames)) > 1, "Uploaded GIF was flattened to one frame"
 
     page.get_by_role("button", name="Отправить стикер", exact=True).click()
-    palette.get_by_role("button", name="Удалить стикер «Проверка палитры» из палитры", exact=True).click()
-    expect(palette.get_by_role("button", name="Отправить свой стикер «Проверка палитры»", exact=True)).to_have_count(0)
+    for label in ["Проверка палитры", "Движущийся стикер"]:
+        palette.get_by_role("button", name=f"Удалить стикер «{label}» из палитры", exact=True).click()
+        expect(palette.get_by_role("button", name=f"Отправить свой стикер «{label}»", exact=True)).to_have_count(0)
+    expect(palette.get_by_role("group", name="Мои стикеры").locator(".custom-sticker-item")).to_have_count(0)
     page.reload()
-    image = page.locator(".message.sticker-message .chat-sticker").last
-    image.wait_for()
-    assert image.evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
-    expect(page.locator(".message.sticker-message")).to_have_count(1)
+    expect(messages).to_have_count(4)
+    expect(messages.nth(0).locator(".chat-sticker")).to_have_attribute("src", "/stickers/okta-hello.svg")
+    expect(messages.nth(1).locator(".chat-sticker")).to_have_attribute("src", "/stickers/vibe-01-laugh.svg")
+    assert messages.nth(2).locator(".chat-sticker").evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
+    restored_gif = messages.nth(3).locator(".chat-sticker")
+    assert restored_gif.evaluate("img => img.decode().then(() => img.naturalWidth === 28)")
+    downloaded = page.request.get(origin + restored_gif.get_attribute("src"))
+    assert downloaded.status == 200 and downloaded.body() == animated_bytes
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-    print("CUSTOM_STICKERS_OK", flush=True)
+    print("CUSTOM_AND_ANIMATED_STICKERS_OK", flush=True)
 
 
 def forward_group_message(page, origin):
@@ -805,7 +918,7 @@ def badge_account_lifecycle(browser, owner, origin):
         # The real public/sw.js showNotification path is covered by the Node.js worker tests.
         page.evaluate("""async () => {
           const container=navigator.serviceWorker,original=container.getRegistration.bind(container);
-          const notices=new Map(),presented=new Set();let active=null,proxied=null;
+          const notices=new Map();let active=null,proxied=null;
           Object.defineProperty(container,'getRegistration',{configurable:true,value:async(...args)=>{
             const registration=await original(...args);if(!registration)return registration;
             if(active!==registration){
@@ -817,10 +930,9 @@ def badge_account_lifecycle(browser, owner, origin):
             return proxied;
           }});
           window.__badgeTestNotifications={show(data){
-            presented.add(data.seq);
             const notification={data,close(){if(notices.get(data.seq)===notification)notices.delete(data.seq);}};
             notices.set(data.seq,notification);
-          },presented(seq){return presented.has(seq);}};
+          }};
         }""")
         def deliver(payload):
             seq = payload["seq"]
@@ -853,16 +965,6 @@ def badge_account_lifecycle(browser, owner, origin):
             while shown(seq) != expected:
                 if time.monotonic() >= deadline:
                     raise AssertionError(f"Notification {seq} visibility did not become {expected}")
-                page.wait_for_timeout(25)
-
-        def wait_presented(seq):
-            # An ordinary-topic notice may be reconciled immediately after the worker
-            # presented it. Prove presentation from the fixture history; the separate
-            # close assertion below still requires the live record to be absent.
-            deadline = time.monotonic() + 15
-            while not page.evaluate("seq=>window.__badgeTestNotifications.presented(seq)", seq):
-                if time.monotonic() >= deadline:
-                    raise AssertionError(f"Notification {seq} was not presented")
                 page.wait_for_timeout(25)
 
         def close_after_wake(seq):
@@ -940,7 +1042,8 @@ def badge_account_lifecycle(browser, owner, origin):
         close_after_wake(remote_seq)
         page.wait_for_function("window.__badge === 0")
 
-        # A legacy ordinary-topic notification is closed, while its internal unread record stays.
+        # An ordinary-topic notification is audible too: reconciliation keeps it until
+        # the corresponding unread record is read, including from another device.
         ordinary = owner.request.post(origin + "/api/message", data={
             "topic_id": "handover", "body": "Обычное сообщение темы", "token": str(uuid.uuid4())},
             headers={"Origin": origin, "Content-Type": "application/json"})
@@ -948,10 +1051,16 @@ def badge_account_lifecycle(browser, owner, origin):
         ordinary_seq = ordinary.json()["seq"]
         deliver({"kind":"message", "seq":ordinary_seq,
                  "path":"/#topics/handover?region=kmv&message=" + str(ordinary_seq)})
-        wait_presented(ordinary_seq)
+        wait_shown(ordinary_seq, True)
+        wake_reconciliation()
+        assert shown(ordinary_seq)
+        page.wait_for_function("window.__badge === 1")
+        read = page.request.post(origin + "/api/mentions/read", data={"seq": ordinary_seq},
+                                 headers={"Origin": origin, "Content-Type": "application/json"})
+        assert read.status == 200, read.text()
         close_after_wake(ordinary_seq)
         feed = page.evaluate("fetch('/api/activity?chat=all').then(r=>r.json())")
-        assert feed["launcher_unread"] == 0 and feed["total"] >= 1, feed
+        assert feed["launcher_unread"] == 0 and feed["total"] == 0, feed
         assert page.evaluate("window.__badge") == 0
 
         # An @mention in the same ordinary topic remains visible until its server-side read.

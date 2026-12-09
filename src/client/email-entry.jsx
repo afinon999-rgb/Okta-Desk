@@ -6,12 +6,14 @@ import './email-auth.css';
 import {navigateTop,removalNoticeKey,sitesExitPath} from './account-device.js';
 import {forgetAccountOnDevice} from './account-controls.jsx';
 import {initialEmailEntry,leavePublicEntry,publishSessionNotice,sessionNoticeKey,signInDestination,takePasswordLink} from './email-session.js';
+import {watchLongPressGuard} from './long-press-guard.js';
 
 const EmailAccess=deferredPage(()=>import('./email-auth.jsx'),null,'EmailAccess');
 
 function publicEntry(){return initialEmailEntry(window.location,window.history);}
 export function EmailEntry({Board,shield}){
   useMobileViewport();
+  useEffect(watchLongPressGuard,[]);
   const [entry,setEntry]=useState(publicEntry),serial=useRef(0);
   const change=useCallback(next=>{
     leavePublicEntry(window.location,window.history);

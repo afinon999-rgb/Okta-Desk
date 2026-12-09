@@ -156,7 +156,7 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
 }
 
 const notificationJoins=` FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
-  WHERE p.id=? AND t.workspace=? AND ${roomAccess}`;
+  WHERE p.id=? AND t.workspace=? AND ${roomAccess} AND ${launcherNotification}`;
 const notificationFields=`SELECT m.seq,substr(COALESCE(NULLIF(m.body,''),(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq),m.body),1,240) AS body,m.created_at,t.id AS topic_id,${roomName} AS topic,
   COALESCE((SELECT name FROM members WHERE id=m.author),'Коллега') AS author,${effectiveRegion} AS region,${roomView} AS view,n.kind`;
 
@@ -181,8 +181,8 @@ export async function mentionFeed(db,v,before,all=false){
 }
 
 export async function launcherBadge(db,v){
-  // A direct message with an @mention is still one launcher item. Ordinary
-  // topics and private groups intentionally do not affect the launcher badge.
+  // Match system delivery exactly: every unmuted room plus named mentions in
+  // muted rooms. A direct @mention is still one launcher item.
   const row=await db.prepare(`SELECT COUNT(DISTINCT m.seq) AS total${notificationJoins}
     AND n.read_at IS NULL AND ${launcherNotification}`)
     .bind(v.id,v.active_format).first();

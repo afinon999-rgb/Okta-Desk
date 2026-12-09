@@ -6,7 +6,7 @@ import {StaffApplications} from './staff-applications.jsx';
 import React,{useState} from 'react';
 import {BriefcaseBusiness,ChevronRight,Plus,ShieldCheck} from 'lucide-react';
 import {areas} from '../shared.js';
-import {defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultParticipation,materialAreas,materialSections} from '../roles.js';
+import {defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultParticipation,materialAreas,materialSections,leadRoles} from '../roles.js';
 import {api,Dialog,Field,Filters,FormError,SaveButton,Select,useSubmit} from './ui.jsx';
 import {Team} from './views.jsx';
 import {goto} from './navigation.js';
@@ -33,7 +33,7 @@ function RoleEditor({role,creating,showGroups,close,saved}){
         if(!nextLead)setSelected(previous=>previous.filter(key=>!leadershipPermissions.includes(key)));
       }}><option value="staff">Сотрудник</option><option value="lead">Руководство · доступ к чату руководства</option></Select></Field>}
       <Field label="Рабочее направление"><Select value={area} onChange={e=>setArea(e.target.value)}>{Object.entries(areas).map(([id,name])=><option key={id} value={id}>{id==='all'?'Все направления':name}</option>)}</Select></Field>
-      <p className="role-help">{Object.hasOwn(signupRoles,role.id)?'Эту роль сотрудник может выбрать при регистрации.':'Эту роль назначает владелец.'} Направление определяет, какими задачами, техкартами и уроками можно управлять.</p>
+      <p className="role-help">{Object.hasOwn(signupRoles,role.id)?'Эту роль сотрудник может выбрать при регистрации.':'Эту роль назначает владелец.'} Направление определяет, какими задачами, техкартами и уроками можно управлять. Материалы и должностные редактируют только владелец, управляющий, шеф бара и шеф кухни.</p>
       {showGroups&&<Field label="Группа должности в списке"><Select value={displayGroup||roleDisplayGroup({lead})} onChange={e=>setDisplayGroup(e.target.value)}>
         {Object.entries(roleDisplayGroups).map(([id,name])=><option key={id} value={id}>{name}</option>)}</Select></Field>}
       <fieldset className="permission-group"><legend>Базовый доступ</legend>
@@ -46,7 +46,7 @@ function RoleEditor({role,creating,showGroups,close,saved}){
         }))}
       </fieldset>
       {(lead?[...groups,managementGroup]:groups).map(([label,keys])=><fieldset className="permission-group" key={label}><legend>{label}</legend>
-        {keys.filter(key=>lead||!leadershipPermissions.includes(key)).map(key=><label key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>setSelected(previous=>e.target.checked?[...previous,key]:previous.filter(k=>k!==key))}/><span>{roleFunctions[key]}</span></label>)}
+        {keys.filter(key=>(lead||!leadershipPermissions.includes(key))&&(key!=='materials.manage'||leadRoles.includes(role.id))).map(key=><label key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>setSelected(previous=>e.target.checked?[...previous,key]:previous.filter(k=>k!==key))}/><span>{roleFunctions[key]}</span></label>)}
       </fieldset>)}
       {!creating&&<RoleRates role={role}/>}<FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
     </form></Dialog>;

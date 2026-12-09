@@ -15,6 +15,7 @@ import {dispatchNoteReminders} from '../src/server/personal-notes.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
 const sample=await readFile(new URL('../public/desk-favicon-32.png',import.meta.url));
+const animatedSticker=await readFile(new URL('./fixtures/animated-sticker.gif',import.meta.url));
 const replacement=await readFile(new URL('../public/app-192.png',import.meta.url));
 const id=()=>crypto.randomUUID();
 async function fixture(t){
@@ -470,6 +471,53 @@ test('work materials keep published records, validate breakage and restrict dele
   assert.equal((await db.prepare('SELECT 1 FROM materials WHERE id=?').bind(guide.id).first()),null);
 });
 
+test('only the owner, manager and chefs write materials and duties after direct requests and access revocation',async t=>{
+  const {request,ok,db}=await fixture(t);
+  async function join(actor,role){
+    await ok(actor,'format/choose',{...registrationDetails(actor+'@desk.test'),format:'brew',role:'barista'});
+    await approveFixture(db,actor);
+    await db.prepare('UPDATE members SET role=? WHERE id=?').bind(role,actor).run();
+  }
+  await join('bar','barChef');await join('kitchen','kitchenChef');
+  const card=(area,title)=>({id:id(),area,kind:'guide',title,steps:'Синтетическая инструкция'});
+  const duty=title=>({id:id(),kind:'duties',title,duties:'Синтетические обязанности'});
+  const cards={};
+  for(const [actor,area] of [['owner','all'],['lead','all'],['bar','bar'],['kitchen','kitchen']]){
+    const draft=card(area,'Материал '+actor);cards[actor]=draft;
+    await ok(actor,'material',draft);
+    await ok(actor,'material',{...draft,edit:true,version:1,title:draft.title+' · изменён',steps:'Обновлённая инструкция'});
+    await ok(actor,'work-materials',duty('Должностная '+actor));
+  }
+  const readable=await ok('peer','state');
+  for(const draft of Object.values(cards))assert(readable.materials.some(item=>item.id===draft.id&&item.version===2));
+  assert.equal((await ok('peer','work-materials?kind=duties')).entries.length,4);
+
+  for(const [actor,area,other] of [['bar','kitchen','kitchen'],['kitchen','bar','bar']]){
+    assert.equal((await request(actor,'material',card(area,'Чужой отдел'))).status,403);
+    assert.equal((await request(actor,'material',{...cards[other],edit:true,version:2,title:'Чужая правка'})).status,403);
+  }
+  const custom='custom:'+id();
+  await join('custom','cook');
+  await ok('owner','role/profile',{id:custom,title:'Произвольное руководство',area:'all',lead:true,permissions:['materials.manage','tasks.manage'],version:0});
+  await ok('owner','role',{id:'custom',role:custom});
+  for(const actor of ['peer','other','tech','custom','pending']){
+    assert.equal((await request(actor,'material',card('all','Прямой запрос без права'))).status,403,actor);
+    assert.equal((await request(actor,'work-materials',duty('Прямой запрос без права'))).status,403,actor);
+  }
+
+  const profile=(await ok('owner','state')).role_catalog.barChef;
+  const revoked=await ok('owner','role/profile',{...profile,permissions:profile.permissions.filter(key=>key!=='materials.manage')});
+  assert.equal((await request('bar','material',card('bar','Форма после отзыва функции'))).status,403);
+  await ok('bar','work-materials',duty('Должностные не зависят от функции материалов'));
+  await ok('owner','role/profile',{...profile,version:revoked.version});
+  await ok('owner','role',{id:'bar',role:'cook'});
+  assert.equal((await request('bar','material',{...cards.bar,edit:true,version:2,title:'Старая открытая форма'})).status,403);
+  assert.equal((await request('bar','work-materials',duty('Старая открытая форма'))).status,403);
+
+  assert.equal((await request('lead','material/remove',{id:cards.lead.id,version:2})).status,403);
+  await ok('owner','material/remove',{id:cards.lead.id,version:2});
+});
+
 test('bot mentions and replies follow the room grant; personal pin and mute affect only that user',async t=>{
   const {request,ok,db}=await fixture(t);
   const grant=id(),token='okb_'+Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
@@ -496,6 +544,8 @@ test('bot mentions and replies follow the room grant; personal pin and mute affe
   assert.equal((await ok('lead','state')).topics.find(t=>t.id==='bar').personal_pinned,false);
   const seq2=(await ok('lead','message',{topic_id:'bar',token:id(),body:'Обновление'})).seq;
   assert.equal(await db.prepare('SELECT 1 FROM message_mentions WHERE message_seq=? AND member_id=?').bind(seq2,'peer').first(),null);
+  const mentioned=await ok('lead','message',{topic_id:'bar',token:id(),body:'@peer проверка',mentions:[{id:'peer',label:'peer',start:0}]});
+  assert.equal(await db.prepare('SELECT kind FROM message_mentions WHERE message_seq=? AND member_id=?').bind(mentioned.seq,'peer').first('kind'),'mention');
   await ok('peer','topic/preference',{topic:'bar',flag:'muted',enabled:false});
   const seq3=(await ok('lead','message',{topic_id:'bar',token:id(),body:'Ещё одно'})).seq;
   assert(await db.prepare('SELECT 1 FROM message_mentions WHERE message_seq=? AND member_id=?').bind(seq3,'peer').first());
@@ -752,4 +802,24 @@ test('custom stickers are private uploads, idempotent messages and remain readab
   assert.equal((await request('peer','sticker',customStickerForm(extra))).status,409);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_uploads WHERE id=?').bind(extra).first('n'),0);
   assert.equal(await db.prepare("SELECT COUNT(*) n FROM voice_object_cleanup WHERE object_key LIKE 'files/'||?||'/%'").bind(extra).first('n'),0);
+});
+
+test('an animated GIF sticker keeps its original bytes through idempotent upload, direct delivery and download',async t=>{
+  const {request,ok}=await fixture(t),stickerId=id(),body='[[sticker:custom:'+stickerId+']]';
+  const upload=()=>customStickerForm(stickerId,'Движущийся стикер',animatedSticker,'image/gif');
+  const uploaded=await Promise.all([ok('peer','sticker',upload()),ok('peer','sticker',upload())]);
+  assert.deepEqual(uploaded[0],uploaded[1]);assert.equal(uploaded[0].id,stickerId);
+  assert.deepEqual(await ok('peer','sticker',upload()),uploaded[0]);
+  assert.deepEqual((await ok('peer','stickers')).stickers,[uploaded[0]]);assert.deepEqual((await ok('owner','stickers')).stickers,[]);
+
+  const topic=await ok('peer','direct',{person_id:'owner'}),message={topic_id:topic.id,token:id(),body,mentions:[],material_id:null};
+  assert.equal((await request('owner','message',{...message,token:id()})).status,409);
+  const sent=await ok('peer','message',message);assert.deepEqual(await ok('peer','message',message),sent);
+  const stored=(await ok('owner','thread?id='+encodeURIComponent(topic.id))).messages.find(item=>item.seq===sent.seq);
+  assert.equal(stored.sticker.label,'Движущийся стикер');assert.match(stored.sticker.src,new RegExp('message='+sent.seq));
+  const imageRoute=stored.sticker.src.slice(5),response=await request('owner',imageRoute);
+  assert.equal(response.status,200,await response.clone().text());assert.equal(response.headers.get('Content-Type'),'image/gif');
+  assert.equal(response.headers.get('X-Content-Type-Options'),'nosniff');assert.deepEqual(Buffer.from(await response.arrayBuffer()),animatedSticker);
+  assert.deepEqual(Buffer.from(await (await request('peer',imageRoute)).arrayBuffer()),animatedSticker);
+  for(const [actor,status] of [[null,401],['pending',403],['tech',404],['other',404]])assert.equal((await request(actor,imageRoute)).status,status);
 });

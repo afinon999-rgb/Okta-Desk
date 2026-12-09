@@ -22,9 +22,10 @@ export const privateGroupKey=(member,topic)=>"'private-group/'||hex("+member+")|
 export const groupRoomId="CASE WHEN t.kind='group_topic' THEN t.parent_id ELSE t.id END";
 export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='group_topic' AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.workspace=t.workspace AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))) OR (t.kind='lead' AND ${leading}))`;
 // The Android launcher badge follows active system notifications, so push delivery,
-// reconciliation and the browser badge must use exactly the same priority scope.
-// Aliases n, m, t and p are supplied by each notification query.
-export const launcherNotification=`(n.kind='mention' OR t.kind='direct' OR (m.topic_id='${announcementRoom}' AND m.lead_broadcast=1))`;
+// reconciliation and the browser badge must use exactly the same audible scope.
+// Aliases n, m, t and p are supplied by each notification query. A named mention
+// remains audible even when its room is indefinitely muted for ordinary messages.
+export const launcherNotification=`(n.kind='mention' OR ${notificationAllowed('p.id','t.id')})`;
 export const effectiveRegion="CASE WHEN t.kind NOT IN ('topic','department') THEN 'global' WHEN t.region='both' THEN m.region ELSE t.region END";
 const peerName="(SELECT name FROM members WHERE id=CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END)";
 export const roomName="CASE WHEN t.kind='direct' THEN "+peerName+" ELSE t.title END";
@@ -177,8 +178,9 @@ export function recipientStatement(db,token,kind){
   const recipients=kind==='direct'
     ? "JOIN members p ON t.kind='direct' AND m.author IN (t.peer_a,t.peer_b) AND p.id=CASE WHEN m.author=t.peer_a THEN t.peer_b ELSE t.peer_a END"
     : 'CROSS JOIN members p';
+  const named="EXISTS(SELECT 1 FROM json_each(m.mentions) s WHERE json_extract(s.value,'$.id')=p.id)";
   return db.prepare(`INSERT OR IGNORE INTO message_mentions(message_seq,member_id,kind)
-    SELECT m.seq,p.id,CASE WHEN EXISTS(SELECT 1 FROM json_each(m.mentions) s WHERE json_extract(s.value,'$.id')=p.id) THEN 'mention' ELSE 'message' END
+    SELECT m.seq,p.id,CASE WHEN ${named} THEN 'mention' ELSE 'message' END
     FROM messages m JOIN topics t ON t.id=m.topic_id ${recipients} WHERE m.token=? AND changes()=1
-    AND p.id<>m.author AND ${notificationAllowed('p.id','t.id')} AND ${brewMember} AND ${roomAccess}`).bind(token);
+    AND p.id<>m.author AND (${named} OR ${notificationAllowed('p.id','t.id')}) AND ${brewMember} AND ${roomAccess}`).bind(token);
 }

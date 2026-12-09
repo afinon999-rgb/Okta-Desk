@@ -13,6 +13,26 @@ document.addEventListener('input', event => {
         sample();
     }
 }, true);
+
+// A native XCTest hold must reach the real WebKit touch handlers. Report its
+// duration separately from synthetic events; the native test also inspects the
+// screen for a selection/search callout after release or cancellation.
+let headingHold = null;
+document.addEventListener('touchstart', event => {
+    const target = event.target instanceof Element ? event.target.closest('#email-title') : null;
+    headingHold = event.isTrusted && target && event.touches.length === 1 ? {
+        session, at: performance.now(), trusted: true,
+        coarse: matchMedia('(pointer:coarse)').matches, heading: true
+    } : null;
+}, true);
+for (const type of ['touchend', 'touchcancel']) document.addEventListener(type, event => {
+    if (!headingHold) return;
+    const hold = {...headingHold, type: 'hold', phase: type, duration: performance.now()-headingHold.at,
+        prevented: event.defaultPrevented};
+    headingHold = null;
+    fetch('/__longpress', {method: 'POST', body: JSON.stringify(hold)}).catch(() => {});
+}, true);
+
 function sample() {
     const form = document.querySelector('.email-screen');
     if (!form || document.hidden) return;

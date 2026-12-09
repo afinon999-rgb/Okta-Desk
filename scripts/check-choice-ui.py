@@ -10,6 +10,77 @@ from xml.etree import ElementTree
 from playwright.sync_api import sync_playwright
 
 
+def watch_native_contextmenu(page):
+    page.evaluate("""() => {
+      window.__qaNativeContextMenu=[];
+      window.__qaNativeContextListener=event=>window.__qaNativeContextMenu.push({
+        cancelable:event.cancelable,prevented:event.defaultPrevented
+      });
+      // Registered after the application's capture guard but before React's bubble handlers.
+      document.addEventListener('contextmenu',window.__qaNativeContextListener,true);
+    }""")
+
+
+def emit_system_contextmenu(target):
+    # Headless Chromium opens the app's touch menu but does not emit Android's native
+    # contextmenu for a CDP touch. Supply that cancellable browser event separately.
+    target.evaluate("""element => element.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles:true,cancelable:true,button:2
+    }))""")
+
+
+def assert_native_contextmenu(page):
+    try:
+        page.wait_for_function("""() => window.__qaNativeContextMenu?.some(
+          event => event.cancelable && event.prevented)""", timeout=3000)
+    finally:
+        page.evaluate("""() => {
+          document.removeEventListener('contextmenu',window.__qaNativeContextListener,true);
+          delete window.__qaNativeContextListener;
+        }""")
+
+
+def long_press_guard(page, target=None):
+    """Check cancellable native events without interrupting the app's own handlers."""
+    target = target or page.locator("main h1").first
+    target.wait_for()
+    return target.evaluate("""target => {
+      const coarse=matchMedia('(pointer:coarse)').matches;
+      const body=getComputedStyle(document.body),bodySelect=body.userSelect||body.webkitUserSelect;
+      const callout=body.getPropertyValue('-webkit-touch-callout');
+      if(coarse&&(bodySelect!=='none'||(CSS.supports('-webkit-touch-callout','none')&&callout!=='none')))
+        throw Error('Coarse-pointer body selection is not disabled: '+bodySelect+' / '+callout);
+      function fire(element,type){
+        let reached=0;
+        const listener=()=>{reached++};
+        element.addEventListener(type,listener);
+        const event=new Event(type,{bubbles:true,cancelable:true});
+        element.dispatchEvent(event);
+        element.removeEventListener(type,listener);
+        return {prevented:event.defaultPrevented,reached};
+      }
+      for(const type of ['contextmenu','selectstart']){
+        const result=fire(target,type);
+        if(result.prevented!==coarse||result.reached!==1)
+          throw Error(type+' guard/propagation mismatch: '+JSON.stringify({coarse,...result}));
+      }
+      const form=target.closest('main')||document.body;
+      const input=document.querySelector('input[name="email"],.composer textarea')||document.createElement('input');
+      if(!input.isConnected)form.append(input);
+      const editable=document.createElement('div');editable.contentEditable='true';
+      const text=document.createElement('span');text.textContent='QA editable';editable.append(text);form.append(editable);
+      try{
+        for(const element of [input,text])for(const type of ['contextmenu','selectstart']){
+          const result=fire(element,type);
+          if(result.prevented||result.reached!==1)throw Error(type+' was blocked inside an editable control');
+        }
+        const inputStyle=getComputedStyle(input),inputSelect=inputStyle.userSelect||inputStyle.webkitUserSelect;
+        if(coarse&&inputSelect!=='text')throw Error('Editable text selection was not restored: '+inputSelect);
+      }finally{editable.remove();if(input!==document.querySelector('input[name="email"],.composer textarea'))input.remove();}
+      return coarse;
+    }""")
+
+
 def verify(page, origin, android_code=None):
     route = "/register" + (f"?desk_android={android_code}" if android_code else "")
     response = page.goto(origin.rstrip("/") + route, wait_until="networkidle")
@@ -39,6 +110,7 @@ def verify(page, origin, android_code=None):
         page.keyboard.press("Escape")
         assert trigger.evaluate("(el) => el === document.activeElement")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    long_press_guard(page)
     return page.locator('meta[name="okta-desk-build"]').get_attribute("content")
 
 

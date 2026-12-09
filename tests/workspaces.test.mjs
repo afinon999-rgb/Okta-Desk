@@ -338,37 +338,40 @@ test('an ordinary topic message alerts eligible coworkers once, gives mentions p
   await ok('chef','read?region=domodedovo',{topic_id:'bar',seq:msg.seq});assert.equal((await feed('chef')).total,0);
 });
 
-test('launcher badge counts only news, direct messages and mentions, and a visible receipt clears earlier mentions',async t=>{
+test('launcher badge follows all unmuted rooms and mentions, and visible receipts clear each room',async t=>{
   const {ok,request,choose}=fixture(t);for(const person of ['owner','worker','chef'])await choose(person);
   const badge=async user=>(await ok(user,'activity?chat=all')).launcher_unread;
   const mentionBody='@worker проверьте смену';
   const mention=await ok('owner','message?region=domodedovo',{topic_id:'bar',body:mentionBody,token:id(),mentions:[{id:'worker',label:'worker',start:0}]});
-  assert.equal(await badge('worker'),1);assert.equal(await badge('chef'),0);
+  assert.equal(await badge('worker'),1);assert.equal(await badge('chef'),1);
 
   const group=(await ok('owner','direct/group',{id:id(),title:'Закрытая группа',members:['worker','chef']})).id;
   await ok('owner','message',{topic_id:group,body:'Обычное сообщение группы',token:id()});
-  assert.equal(await badge('worker'),1);assert.equal(await badge('chef'),0);
+  assert.equal(await badge('worker'),2);assert.equal(await badge('chef'),2);
   const groupMentionBody='@worker в группе';
   const groupMention=await ok('owner','message',{topic_id:group,body:groupMentionBody,token:id(),mentions:[{id:'worker',label:'worker',start:0}]});
-  assert.equal(await badge('worker'),2);
+  assert.equal(await badge('worker'),3);
 
   const dm=(await ok('owner','direct',{person_id:'worker'})).id;
   const directBody='@worker личное сообщение';
   const direct=await ok('owner','message',{topic_id:dm,body:directBody,token:id(),mentions:[{id:'worker',label:'worker',start:0}]});
-  assert.equal(await badge('worker'),3,'a direct @mention must not be counted twice');
+  assert.equal(await badge('worker'),4,'a direct @mention must not be counted twice');
   const news=await ok('owner','message',{topic_id:'lead:brew:news',body:'Новость для всей команды',token:id()});
-  assert.equal(await badge('worker'),4);assert.equal(await badge('chef'),1);
+  assert.equal(await badge('worker'),5);assert.equal(await badge('chef'),4);
 
   assert.equal((await request('worker','read?region=domodedovo',{topic_id:'bar',seq:mention.seq+10000})).status,200);
-  assert.equal(await badge('worker'),4,'an invalid receipt must not clear older mentions');
+  assert.equal(await badge('worker'),5,'an invalid receipt must not clear older messages');
   const later=await ok('owner','message?region=domodedovo',{topic_id:'bar',body:'Последующее сообщение',token:id()});
   await ok('worker','read?region=domodedovo',{topic_id:'bar',seq:later.seq});
-  assert.equal(await badge('worker'),3);
+  assert.equal(await badge('worker'),4);
   assert.equal((await ok('worker','activity')).total,2,'only the unread group mention and direct mention remain');
   await ok('worker','read',{topic_id:group,seq:groupMention.seq});assert.equal(await badge('worker'),2);
   await ok('worker','read',{topic_id:dm,seq:direct.seq});assert.equal(await badge('worker'),1);
   await ok('worker','read?region=kmv',{topic_id:'announcements',seq:news.seq});assert.equal(await badge('worker'),0);
-  await ok('chef','read?region=domodedovo',{topic_id:'announcements',seq:news.seq});assert.equal(await badge('chef'),0);
+  await ok('chef','read?region=domodedovo',{topic_id:'announcements',seq:news.seq});
+  await ok('chef','read?region=domodedovo',{topic_id:'bar',seq:later.seq});
+  await ok('chef','read',{topic_id:group,seq:groupMention.seq});
+  assert.equal(await badge('chef'),0);
 });
 
 test('registration requires a line role once and only the owner can promote an employee',async t=>{
@@ -488,7 +491,8 @@ test('role functions and custom leadership are owner-controlled and applied to r
   const task={id:id(),title:'Проверить бар',branch:'kirova',area:'bar',audience:role.id,start_date:'2026-11-21',time:'10:00',repeat_mode:'once'};
   await ok('worker','task',task);
   assert.equal((await request('worker','task',{...task,id:id(),area:'kitchen'})).status,403);
-  await ok('worker','material',{id:id(),title:'Карта',area:'bar',kind:'note',steps:'Содержание'});
+  assert.equal((await request('worker','material',{id:id(),title:'Карта',area:'bar',kind:'note',steps:'Содержание'})).status,403);
+  assert.equal((await request('worker','work-materials',{id:id(),kind:'duties',title:'Старший бариста',duties:'Недоступное изменение'})).status,403);
   const training={id:id(),kind:'training',area:'bar',day:'2026-11-21',title:'Урок',body:'Инструкция',files:[]};
   await ok('worker','entry/begin',training);
   await ok('owner','role/profile',{...role,version:1,permissions:[]});

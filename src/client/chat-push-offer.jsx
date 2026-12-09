@@ -33,7 +33,7 @@ export function ChatPushOffer({id,push,settings}){
     settings();
   };
   const link=android&&androidNoticeLink();
-  return <aside className="chat-push-offer" aria-label="Уведомления о личных сообщениях и упоминаниях">
+  return <aside className="chat-push-offer" aria-label="Уведомления о сообщениях и упоминаниях">
     <BellRing size={17} aria-hidden="true"/>
     <span>Включить уведомления о сообщениях, новостях и @упоминаниях?</span>
     {link?<a className="chat-push-allow" href={link} onClick={later}>Настроить</a>:

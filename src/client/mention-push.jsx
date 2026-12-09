@@ -28,7 +28,8 @@ export function useMentionPush(viewer){
       const device=sub?await api('push/device',{mode:'status',detail:true,subscription:sub.toJSON()}):null;
       if(!current())return;
       const permission=Notification.permission,stale=Boolean(sub&&device?.enabled&&config?.enabled&&!matchesPushKey(sub,config.publicKey));
-      // Legacy "all" subscriptions remain valid, but chat delivery is priority-only.
+      // Legacy "all" and "mentions" subscriptions both remain valid. Room-level
+      // preferences now decide which ordinary messages are audible; @mentions win.
       if(device?.enabled)rememberPushScope(member,'mentions');
       setState({config,permission,stale,scope:'mentions',enabled:Boolean(device?.enabled&&permission==='granted'&&!stale),error:''});
     }catch(e){if(current())update({error:e.message});}
@@ -126,7 +127,7 @@ export function MentionPushSetting({push,sound}){
     {push.supported&&denied&&!trustedTabCode()&&<button type="button" className="text-button" aria-expanded={permissionHelp} onClick={()=>setPermissionHelp(p=>!p)}>Как разрешить</button>}</div>
     {native&&<AndroidNoticeSetup/>}
     <DevicePermissionLinks/>
-    {push.enabled&&<><p className="muted">На значке приложения: личные сообщения, новости на главной и @упоминания. Обычные сообщения групп и тем сохраняют индикаторы непрочитанного внутри чатов.</p>
+    {push.enabled&&<><p className="muted">Все доступные темы, группы и личные чаты присылают уведомления. В меню каждой переписки можно бессрочно включить «Без звука»; @упоминания всё равно придут со звуком и уведомлением.</p>
       <button className="text-button" type="button" disabled={push.busy||!push.available} onClick={push.sendTest}>Проверить доставку</button>
       {push.test&&<p role="status" className="muted">{push.test==='received'?'Устройство получило проверочное уведомление.':push.test==='accepted'?'Служба приняла уведомление. Ожидаем подтверждение устройства.':push.test==='unconfirmed'?'Подтверждение ещё не пришло. Проверьте уведомления и фоновую работу браузера в настройках телефона. Откройте Okta-Desk заново и повторите проверку.':'Отправляем проверочное уведомление…'}</p>}
       <p className="muted">Звук в фоне зависит от громкости уведомлений и режима «Не беспокоить» на телефоне.</p></>}

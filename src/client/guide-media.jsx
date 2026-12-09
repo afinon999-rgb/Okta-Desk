@@ -3,7 +3,7 @@ import {Paperclip} from 'lucide-react';
 import {api,FormError} from './ui.jsx';
 import {Attachment,upload} from './collections.jsx';
 import {allowedFile,bytesLabel,collectionFileLimit,fileType,maxFiles} from '../collections.js';
-import {canDo} from '../roles.js';
+import {canEditMaterials} from '../roles.js';
 
 export function GuideMedia({card,viewer}){
   const [files,setFiles]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,reload]=useState(0);
@@ -40,7 +40,7 @@ export function GuideMedia({card,viewer}){
   }
   return <section aria-label="Фото и видео инструкции">
     {files.length>0&&<div className="attachment-grid">{files.map(f=><Attachment key={f.id} file={f} viewer={viewer} kind="guide-media"/>)}</div>}
-    {canDo(viewer,'materials.manage',card.area)&&<label className="button secondary file-pick"><Paperclip size={16}/>Добавить фото или видео
+    {canEditMaterials(viewer,card.area)&&<label className="button secondary file-pick"><Paperclip size={16}/>Добавить фото или видео
       <input type="file" multiple accept="image/*,video/*" disabled={busy} onChange={choose}/></label>}
     {busy&&<p role="status">Загружаем файлы…</p>}<FormError message={error}/>
     {!busy&&error&&pending.current&&<button type="button" className="text-button" onClick={send}>Повторить загрузку</button>}

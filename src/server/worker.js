@@ -10,7 +10,7 @@ import {latestAndroidPath} from '../mobile-install.js';
 import {downloadInstaller,installerResponse,mobileRelease} from './installer.js';
 import {scheduleRefresh} from './schedule-refresh.js';
 import { handleApi } from './api.js';
-const types={html:'text/html; charset=utf-8',js:'application/javascript; charset=utf-8',json:'application/json; charset=utf-8',css:'text/css; charset=utf-8',webmanifest:'application/manifest+json',webp:'image/webp',png:'image/png',woff:'font/woff',woff2:'font/woff2',txt:'text/plain; charset=utf-8'};
+const types={html:'text/html; charset=utf-8',js:'application/javascript; charset=utf-8',json:'application/json; charset=utf-8',css:'text/css; charset=utf-8',webmanifest:'application/manifest+json',svg:'image/svg+xml',webp:'image/webp',png:'image/png',woff:'font/woff',woff2:'font/woff2',txt:'text/plain; charset=utf-8'};
 function assetCacheControl(path){
   if(path==='/desk-version.json')return 'no-store';
   if(path.startsWith('/assets/'))return 'private, max-age=31536000, immutable';

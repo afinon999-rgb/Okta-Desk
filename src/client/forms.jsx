@@ -2,7 +2,7 @@ import {MaterialTextEditor} from './material-text.jsx';
 import {areaAudience} from '../shared.js';
 import {DateInput} from './date-input.jsx';
 import {branchLabel,fileType,photoLimit} from '../collections.js';
-import {canAssignTaskTo,canDo,defaultRoles,isLeader} from '../roles.js';
+import {canAssignTaskTo,canDo,canEditMaterials,defaultRoles,isLeader} from '../roles.js';
 import {shifts,shiftForTime} from '../shared.js';
 import React,{useRef,useState} from 'react';
 import { Paperclip, X, Trash2 } from 'lucide-react';
@@ -68,7 +68,7 @@ async function readAttachment(file){
   return {name,type:blob.type==='image/jpg'?'image/jpeg':blob.type,data};
 }
 export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}){
-  const allowed=editAreas(viewer,'materials.manage');
+  const allowed=Object.fromEntries(Object.entries(areas).filter(([code])=>canEditMaterials(viewer,code)));
   const availableKinds=Object.fromEntries(Object.entries(kinds).filter(([key])=>key!=='recipe'));
   const kind=Object.hasOwn(availableKinds,initialKind)?initialKind:'guide';
   const area=Object.hasOwn(allowed,initialArea)?initialArea:Object.keys(allowed)[0];

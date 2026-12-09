@@ -6,7 +6,7 @@ function notice(data){return {data,closed:0,close(){this.closed++;}};}
 function registration(notices){return {getNotifications:async()=>notices.slice()};}
 const path=(room,seq)=>'/#topics/'+encodeURIComponent(room)+'?region=kmv&message='+seq;
 
-test('shown notification reconciliation keeps only server-confirmed priority IDs and preserves other notices',async()=>{
+test('shown notification reconciliation keeps only server-confirmed audible IDs and preserves other notices',async()=>{
   const direct=notice({kind:'okta-chat',seq:1,room:'dm:abc',path:path('dm:abc',1),body:'not sent'});
   const mention=notice({kind:'okta-chat',seq:2,room:'handover',path:path('handover',2)});
   const ordinary=notice({kind:'okta-chat',seq:3,room:'private',path:path('private',3)});

@@ -18,13 +18,23 @@ export function StickerPalette({onPick,disabled}){
   useEffect(()=>{load();},[load]);
   async function choose(file){
     if(!file||lock.current)return;
-    if(!['image/png','image/jpeg','image/webp'].includes(file.type)){setError('Выберите изображение PNG, JPEG или WebP.');return;}
+    if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)){setError('Выберите изображение PNG, JPEG, GIF или WebP.');return;}
     if(!file.size||file.size>photoLimit){setError('Выберите исходное изображение до '+bytesLabel(photoLimit)+'.');return;}
     const label=file.name.replace(/\.[^.]+$/,'').trim().slice(0,40)||'Мой стикер';
     lock.current=true;setBusy(true);setError('');
     try{
-      const prepared=await prepareCameraPhoto(file,avatarImageLimit,{normalize:true});
-      setDraft({file:prepared.file,id:crypto.randomUUID(),label});
+      if(file.type==='image/gif'||file.type==='image/webp'){
+        // Canvas normalization keeps only the first frame. Keep these formats intact.
+        if(file.size>avatarImageLimit)throw Error('Анимированный стикер должен быть до '+bytesLabel(avatarImageLimit)+'.');
+        const source=URL.createObjectURL(file),image=new Image();
+        try{image.src=source;await image.decode();if(!image.naturalWidth||!image.naturalHeight)throw Error();}
+        catch{throw Error('Браузер не смог открыть эту анимацию. Выберите другой GIF или WebP.');}
+        finally{URL.revokeObjectURL(source);}
+        setDraft({file,id:crypto.randomUUID(),label});
+      }else{
+        const prepared=await prepareCameraPhoto(file,avatarImageLimit,{normalize:true});
+        setDraft({file:prepared.file,id:crypto.randomUUID(),label});
+      }
     }catch(e){setError(e.message);}
     finally{lock.current=false;setBusy(false);}
   }
@@ -47,14 +57,15 @@ export function StickerPalette({onPick,disabled}){
   }
   const blocked=disabled||busy;
   return <div className="sticker-library">
-    <div className="sticker-choices" role="group" aria-label="Стикеры Окта">
-      {stickers.map(sticker=><button type="button" key={sticker.id} disabled={blocked} aria-label={'Отправить стикер «'+sticker.label+'»'} onClick={()=>onPick(sticker)}>
-        <img src={sticker.src} alt=""/><span>{sticker.label}</span>
+    <div className="sticker-section-heading"><strong>Популярные</strong><span>20 анимированных</span></div>
+    <div className="sticker-choices" role="group" aria-label="Популярные стикеры">
+      {stickers.map(sticker=><button type="button" key={sticker.id} disabled={blocked} aria-label={'Отправить стикер «'+sticker.label+'»'} title={sticker.label} onClick={()=>onPick(sticker)}>
+        <img className="sticker-art" data-sticker={sticker.id} src={sticker.src} alt="" decoding="async"/><span>{sticker.label}</span>
       </button>)}
     </div>
     <div className="custom-sticker-heading"><strong>Мои стикеры</strong><button type="button" className="text-button" disabled={blocked||items.length>=50} onClick={()=>picker.current?.click()}><ImagePlus size={16}/>Добавить</button></div>
-    <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/webp" aria-label="Изображение для своего стикера" disabled={busy} onChange={event=>{choose(event.target.files?.[0]);event.target.value='';}}/>
-    <p className="custom-sticker-hint">PNG, JPEG или WebP до 1 МБ. Удаление из палитры не меняет отправленные сообщения.</p>
+    <input ref={picker} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Изображение для своего стикера" disabled={busy} onChange={event=>{choose(event.target.files?.[0]);event.target.value='';}}/>
+    <p className="custom-sticker-hint">PNG, JPEG, GIF или WebP до 1 МБ. GIF и WebP сохраняют анимацию. Удаление из палитры не меняет отправленные сообщения.</p>
     {draft&&<div className="custom-sticker-draft">
       <img src={preview} alt="Предпросмотр нового стикера"/>
       <input aria-label="Название стикера" maxLength={40} value={draft.label} disabled={busy} onChange={event=>setDraft(current=>({...current,label:event.target.value}))}/>
@@ -66,7 +77,7 @@ export function StickerPalette({onPick,disabled}){
     <div className="sticker-choices custom-sticker-choices" role="group" aria-label="Мои стикеры">
       {items.map(item=><div className="custom-sticker-item" key={item.id}>
         <button type="button" disabled={blocked} aria-label={'Отправить свой стикер «'+item.label+'»'} onClick={()=>onPick({...item,id:'custom:'+item.id})}>
-          <img src={item.src} alt=""/><span>{item.label}</span>
+          <img src={item.src} alt="" decoding="async"/><span>{item.label}</span>
         </button>
         <IconButton className="custom-sticker-remove" icon={busy?LoaderCircle:X} label={'Удалить стикер «'+item.label+'» из палитры'} disabled={blocked} onClick={()=>remove(item)}/>
       </div>)}

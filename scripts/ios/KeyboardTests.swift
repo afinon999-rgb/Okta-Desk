@@ -144,6 +144,47 @@ final class KeyboardTests: XCTestCase {
         if input.exists { print("OKTA_NATIVE_TAP \(input.label)") }
     }
 
+    private func waitForNativeHold(after start: Int64) {
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:4865/__longpress_ready?after=\(start)")!)
+        request.timeoutInterval = 25
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let received = expectation(description: "Safari delivered the complete native long press")
+        let observation = URLSession.shared.dataTask(with: request) { _, response, error in
+            XCTAssertNil(error)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 204)
+            received.fulfill()
+        }
+        observation.resume()
+        wait(for: [received], timeout: 30)
+    }
+
+    func testSystemLongPressDoesNotOpenSelectionCallout() throws {
+        continueAfterFailure = false
+        openFixture()
+        let heading = webLabel("label == %@", "Регистрация сотрудника")
+        XCTAssertTrue(heading.waitForExistence(timeout: 60), safari.debugDescription)
+        XCTAssertTrue(registrationForm.waitForExistence(timeout: 20), "Registration landmark did not appear")
+        reveal(heading)
+        XCTAssertTrue(heading.isHittable, heading.debugDescription)
+        let started = Int64(Date().timeIntervalSince1970 * 1000)
+        heading.press(forDuration: 1.2)
+        waitForNativeHold(after: started)
+        // The simulator may use either locale. A callout is outside the page's DOM,
+        // so inspect Safari's native accessibility tree after the trusted hold.
+        for label in ["Copy", "Look Up", "Search Web", "Select", "Select All", "Share...",
+                      "Копировать", "Найти", "Поиск в интернете", "Выбрать", "Выбрать все", "Поделиться"] {
+            let item = safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+            if item.exists && item.isHittable {
+                let capture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                capture.name = "unexpected-long-press-callout"
+                capture.lifetime = .keepAlways
+                add(capture)
+                XCTFail("Native long press opened the selection/search action: \(label)")
+            }
+        }
+        print("OKTA_SAFARI_LONGPRESS: trusted hold completed without a selection/search callout")
+    }
+
     func testSystemSwipeControlAfterTappingChatLink() throws {
         continueAfterFailure = false
         let input = webLabel("label BEGINSWITH %@", "QA input ")

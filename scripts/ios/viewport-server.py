@@ -11,6 +11,7 @@ from threading import Condition
 def serve(directory, report):
     changed = Condition()
     latest = {}
+    presses = []
 
     class Server(ThreadingHTTPServer):
         # Safari can request the script modules, styles and fonts together on a cold tab.
@@ -20,6 +21,22 @@ def serve(directory, report):
         protocol_version = "HTTP/1.1"
 
         def do_GET(self):
+            hold = re.fullmatch(r"/__longpress_ready\?after=(\d{10,16})", self.path)
+            if hold:
+                after = int(hold[1])
+
+                def hold_arrived():
+                    return any(row.get("type") == "hold" and row.get("session", 0) + row.get("at", 0) >= after
+                               and row.get("trusted") and row.get("heading") and row.get("coarse")
+                               and row.get("duration", 0) >= 650 and not row.get("prevented") for row in presses)
+
+                with changed:
+                    ready = changed.wait_for(hold_arrived, timeout=20)
+                self.send_response(204 if ready else 408)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             query = re.fullmatch(r"/__input_ready\?field=(email|note)&after=(\d{10,16})", self.path)
             if not query:
                 return super().do_GET()
@@ -40,6 +57,21 @@ def serve(directory, report):
             self.end_headers()
 
         def do_POST(self):
+            if self.path == "/__longpress":
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size < 1000:
+                    self.send_error(400)
+                    return
+                data = json.loads(self.rfile.read(size))
+                with changed:
+                    presses.append(data)
+                    del presses[:-20]
+                    changed.notify_all()
+                self.send_response(204)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             if self.path != "/__keyboard_geometry":
                 self.send_error(404)
                 return
