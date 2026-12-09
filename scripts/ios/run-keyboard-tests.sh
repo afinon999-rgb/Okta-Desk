@@ -48,6 +48,34 @@ if (( status != 0 )) &&
     2>&1 | tee "$log" || status=$?
 fi
 
+# Xcode 26.3 can stop receiving animation notifications after the native Hide
+# keyboard tap even though Safari keeps both drafts and the other scenarios pass.
+# Retry only that isolated infrastructure signature. The old partial viewport
+# evidence is set aside: a fresh registration must capture and verify all three
+# phases, including a real keyboard dismissal, without weakening any assertion.
+if (( status != 0 )) &&
+   grep -Fq 'The system keyboard did not dismiss after Hide Keyboard.' "$log" &&
+   grep -Fq 'App animations complete notification not received' "$log" &&
+   grep -Fq "testRegistrationWithSystemKeyboard]' failed" "$log" &&
+   grep -Fq 'Executed 5 tests, with 1 failure (0 unexpected)' "$log" &&
+   [[ $(grep -Ec 'Test Case .* passed \(' "$log") == 4 ]] &&
+   [[ $(grep -Ec 'Test Case .* failed \(' "$log") == 1 ]]; then
+  echo 'XCTest did not observe the native keyboard dismissal. The other four tests passed; restarting the simulator and rerunning registration completely with fresh viewport evidence.'
+  grep -E 'Test Case .* passed \(' "$log"
+  mv "$log" "$output/keyboard-before-keyboard-retry.log"
+  if [[ -d "$bundle" ]]; then mv "$bundle" "$output/keyboard-before-keyboard-retry.xcresult"; fi
+  if [[ -f "$output/geometry.jsonl" ]]; then
+    mv "$output/geometry.jsonl" "$output/geometry-before-keyboard-retry.jsonl"
+  fi
+  : > "$output/geometry.jsonl"
+  xcrun simctl shutdown "$udid"
+  xcrun simctl bootstatus "$udid" -b
+  status=0
+  "${xcode[@]}" test-without-building \
+    -only-testing:KeyboardTests/KeyboardTests/testRegistrationWithSystemKeyboard \
+    2>&1 | tee "$log" || status=$?
+fi
+
 viewport_status=0
 python3 scripts/ios/viewport-server.py verify "$output/geometry.jsonl" "$log" || viewport_status=$?
 if (( status != 0 )); then exit "$status"; fi

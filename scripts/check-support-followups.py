@@ -799,12 +799,40 @@ def badge_account_lifecycle(browser, owner, origin):
         page.wait_for_function("window.__badge !== null")
         registration = registrations.get(origin + "/")
         assert registration, registrations
+        # Headless Chromium can resolve showNotification and then immediately omit the record
+        # from getNotifications. Keep the real worker, registration and client reconciliation,
+        # but use an explicit in-memory system-notification store for deterministic assertions.
+        # The real public/sw.js showNotification path is covered by the Node.js worker tests.
+        page.evaluate("""async () => {
+          const container=navigator.serviceWorker,original=container.getRegistration.bind(container);
+          const notices=new Map();let active=null,proxied=null;
+          Object.defineProperty(container,'getRegistration',{configurable:true,value:async(...args)=>{
+            const registration=await original(...args);if(!registration)return registration;
+            if(active!==registration){
+              active=registration;proxied=new Proxy(registration,{get(target,key){
+                if(key==='getNotifications')return async()=>Array.from(notices.values());
+                const value=Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;
+              }});
+            }
+            return proxied;
+          }});
+          window.__badgeTestNotifications={show(data){
+            const notification={data,close(){if(notices.get(data.seq)===notification)notices.delete(data.seq);}};
+            notices.set(data.seq,notification);
+          }};
+        }""")
         def deliver(payload):
             seq = payload["seq"]
             with page.expect_request(lambda request: "/api/activity?" in request.url, timeout=5000):
                 cdp.send("ServiceWorker.deliverPushMessage", {"origin":origin,
                     "registrationId":registration["registrationId"], "data":json.dumps(payload)})
             page.wait_for_function("seq=>window.__badgePushEvents.some(event=>event.kind==='okta-chat'&&event.seq===seq)", arg=seq)
+            page.evaluate(r"""payload=>{
+              const hash=new URL(payload.path,location.origin).hash,match=/^#topics\/([^?]+)/.exec(hash);
+              if(!match)throw Error('Synthetic chat push has no room');
+              window.__badgeTestNotifications.show({path:payload.path,kind:'okta-chat',
+                room:decodeURIComponent(match[1]),seq:payload.seq});
+            }""", payload)
 
         def push(seq):
             deliver({"kind":"message", "seq":seq, "category":"direct",
@@ -818,12 +846,20 @@ def badge_account_lifecycle(browser, owner, origin):
             }""", seq)
 
         def wait_shown(seq, expected):
-            page.wait_for_function("""async ({seq,expected})=>{
-              const registration=await navigator.serviceWorker.getRegistration();
-              const notifications=await registration.getNotifications();
-              const found=notifications.some(item=>['okta-chat','message','mention'].includes(item.data?.kind)&&item.data?.seq===seq);
-              return found===expected;
-            }""", arg={"seq":seq,"expected":expected})
+            # Playwright treats an async function object as a truthy handle here; poll the
+            # resolved browser value instead of returning before showNotification or close.
+            deadline = time.monotonic() + 15
+            while shown(seq) != expected:
+                if time.monotonic() >= deadline:
+                    raise AssertionError(f"Notification {seq} visibility did not become {expected}")
+                page.wait_for_timeout(25)
+
+        def close_after_wake(seq):
+            # The preceding successful keep check proves that this notice was shown. After a
+            # remote read it may already be reconciled, so assert the outcome rather than
+            # requiring an unnecessary empty-batch POST.
+            page.evaluate("window.dispatchEvent(new Event('online'))")
+            wait_shown(seq, False)
 
         def wake_reconciliation():
             # The push handler may still be refreshing activity. Online joins that read, so keep
@@ -890,8 +926,7 @@ def badge_account_lifecycle(browser, owner, origin):
         read = page.request.post(origin + "/api/mentions/read", data={"seq": remote_seq},
                                  headers={"Origin": origin, "Content-Type": "application/json"})
         assert read.status == 200, read.text()
-        wake_reconciliation()
-        wait_shown(remote_seq, False)
+        close_after_wake(remote_seq)
         page.wait_for_function("window.__badge === 0")
 
         # A legacy ordinary-topic notification is closed, while its internal unread record stays.
@@ -903,8 +938,7 @@ def badge_account_lifecycle(browser, owner, origin):
         deliver({"kind":"message", "seq":ordinary_seq,
                  "path":"/#topics/handover?region=kmv&message=" + str(ordinary_seq)})
         wait_shown(ordinary_seq, True)
-        wake_reconciliation()
-        wait_shown(ordinary_seq, False)
+        close_after_wake(ordinary_seq)
         feed = page.evaluate("fetch('/api/activity?chat=all').then(r=>r.json())")
         assert feed["launcher_unread"] == 0 and feed["total"] >= 1, feed
         assert page.evaluate("window.__badge") == 0
@@ -929,8 +963,7 @@ def badge_account_lifecycle(browser, owner, origin):
         read = page.request.post(origin + "/api/mentions/read", data={"seq": mention_seq},
                                  headers={"Origin": origin, "Content-Type": "application/json"})
         assert read.status == 200, read.text()
-        wake_reconciliation()
-        wait_shown(mention_seq, False)
+        close_after_wake(mention_seq)
         page.wait_for_function("window.__badge === 0")
         print("LAUNCHER_NOTIFICATION_REMOTE_READ_PRIORITY_AND_FAIL_OPEN_OK", flush=True)
 

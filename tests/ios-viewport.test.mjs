@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -51,4 +51,66 @@ test('Safari screenshots use the latest DOM state at capture even if another tab
   const untrustedDraft = verify([{ ...sample(112500, 'note', 954), trustedNoteInputs: 0 }]);
   assert.notEqual(untrustedDraft.status, 0);
   assert.match(untrustedDraft.stderr, /The typed draft was lost/);
+});
+
+function runKeyboardRunnerFixture(t, animationFailure) {
+  const dir = mkdtempSync(join(tmpdir(), 'desk-native-runner-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const bin = join(dir, 'bin'), output = join(dir, 'output');
+  mkdirSync(bin); mkdirSync(output);
+  const executable = (name, source) => {
+    const path = join(bin, name);
+    writeFileSync(path, source); chmodSync(path, 0o755);
+  };
+  executable('xcodebuild', `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "$XCODE_CALLS"
+if [[ " $* " == *" test-without-building "* ]]; then
+  echo "Test Case '-[KeyboardTests.KeyboardTests testRegistrationWithSystemKeyboard]' passed (1.000)"
+  echo 'Executed 1 test, with 0 failures (0 unexpected) in 1.000 (1.000) seconds'
+  exit 0
+fi
+${animationFailure ? "echo 'App animations complete notification not received, will attempt to continue.'" : ''}
+echo 'The system keyboard did not dismiss after Hide Keyboard.'
+echo "Test Case '-[KeyboardTests.KeyboardTests testRegistrationWithSystemKeyboard]' failed (1.000)"
+for name in testSectionTabsSwipeBothDirections testStaffDiaryShowsIconsAndOpensExpenses testSystemSwipeControlAfterTappingChatLink testSystemSwipeFromColdChatNotification; do
+  echo "Test Case '-[KeyboardTests.KeyboardTests $name]' passed (1.000)"
+done
+echo 'Executed 5 tests, with 1 failure (0 unexpected) in 5.000 (5.000) seconds'
+exit 65
+`);
+  executable('xcrun', '#!/usr/bin/env bash\nset -euo pipefail\nprintf \'%s\\n\' "$*" >> "$XCRUN_CALLS"\n');
+  executable('python3', '#!/usr/bin/env bash\nexit 0\n');
+  const xcodeCalls = join(dir, 'xcode.calls'), xcrunCalls = join(dir, 'xcrun.calls');
+  writeFileSync(join(output, 'geometry.jsonl'), 'old-partial-evidence\n');
+  const runner = fileURLToPath(new URL('../scripts/ios/run-keyboard-tests.sh', import.meta.url));
+  const cwd = fileURLToPath(new URL('..', import.meta.url));
+  const result = spawnSync('bash', [runner], { cwd, encoding: 'utf8', env: {
+    ...process.env, PATH: `${bin}:${process.env.PATH}`, RUNNER_TEMP: output,
+    OKTA_IOS_SIMULATOR_UDID: 'synthetic-simulator', XCODE_CALLS: xcodeCalls, XCRUN_CALLS: xcrunCalls,
+  } });
+  return { result, output, xcodeCalls, xcrunCalls };
+}
+
+test('Safari retries only the isolated native keyboard animation failure with fresh viewport evidence', t => {
+  const { result, output, xcodeCalls, xcrunCalls } = runKeyboardRunnerFixture(t, true);
+  assert.equal(result.status, 0, result.stderr);
+  const calls = readFileSync(xcodeCalls, 'utf8');
+  assert.match(calls, / test\n/);
+  assert.match(calls, / test-without-building /);
+  assert.equal((calls.match(/test-without-building/g) || []).length, 1);
+  assert.match(readFileSync(xcrunCalls, 'utf8'), /simctl shutdown synthetic-simulator/);
+  assert.match(readFileSync(xcrunCalls, 'utf8'), /simctl bootstatus synthetic-simulator -b/);
+  assert.equal(readFileSync(join(output, 'geometry-before-keyboard-retry.jsonl'), 'utf8'), 'old-partial-evidence\n');
+  assert.equal(readFileSync(join(output, 'geometry.jsonl'), 'utf8'), '');
+  assert.match(readFileSync(join(output, 'keyboard-before-keyboard-retry.log'), 'utf8'), /did not dismiss/);
+  assert.match(readFileSync(join(output, 'keyboard-xcode.log'), 'utf8'), /registration.*passed|testRegistrationWithSystemKeyboard.*passed/);
+});
+
+test('Safari does not retry an ordinary keyboard scenario failure', t => {
+  const { result, output, xcodeCalls } = runKeyboardRunnerFixture(t, false);
+  assert.equal(result.status, 65);
+  assert.doesNotMatch(readFileSync(xcodeCalls, 'utf8'), /test-without-building/);
+  assert.equal(readFileSync(join(output, 'geometry.jsonl'), 'utf8'), 'old-partial-evidence\n');
+  assert.equal(existsSync(join(output, 'keyboard-before-keyboard-retry.log')), false);
 });

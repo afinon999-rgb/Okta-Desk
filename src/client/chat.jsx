@@ -301,7 +301,8 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         read.current=Math.max(read.current,seq);
         navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-chat-read',room:topic.id,seq})).catch(()=>{});
         if(anchor)acknowledged.current=true;
-        refresh();refreshActivity();checkVisible.current?.();
+        // A read receipt is passive: join a post-write refresh instead of invalidating it.
+        refresh({join:true});refreshActivity();checkVisible.current?.();
       }catch{/* The next visible poll retries a receipt. */}
       finally{readBusy.current=false;}
     }

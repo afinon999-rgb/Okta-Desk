@@ -27,3 +27,16 @@ test('latest device subscription is unbound on logout, while denied, missing or 
   finish(reg);await Promise.resolve();assert.equal(unsubscribed,2);
   assert.equal(await stopDevicePush({},null,{getRegistration(){throw Error();}}),false);
 });
+
+test('logout waits for shown notification cleanup without extending the bounded stall',async()=>{
+  let release,started,closed=0;
+  const reading=new Promise(resolve=>{started=resolve;});
+  const notices=new Promise(resolve=>{release=()=>resolve([{close(){closed++;}}]);});
+  const reg={getNotifications:()=>{started();return notices;},pushManager:{getSubscription:async()=>null}};
+  const pending=stopDevicePush({staff_access:true},null,{getRegistration:async()=>reg},1000);
+  await reading;
+  assert.equal(await Promise.race([pending.then(()=> 'settled'),new Promise(resolve=>setTimeout(()=>resolve('pending'),0))]),'pending');
+  release();assert.equal(await pending,true);assert.equal(closed,1);
+  const stalled={getNotifications:()=>new Promise(()=>{}),pushManager:{getSubscription:async()=>null}};
+  assert.equal(await stopDevicePush({staff_access:true},null,{getRegistration:async()=>stalled},2),false);
+});
