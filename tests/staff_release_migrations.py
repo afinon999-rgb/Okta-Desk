@@ -54,7 +54,18 @@ with tempfile.TemporaryDirectory() as work:
         def apply_stage():
             ops['apply'](runtime, config, root, lambda sql, expected: ops['migrate_db'](data, sql, expected, change), change)
 
+        adapter = runtime/'dist/reg-ru/s3.mjs'
+        if stage == '0038':
+            # Production received 0035 before the adapter's current bytes existed.
+            # The latest migration must close that gap rather than relying on a
+            # fresh rehearsal that applied 0035 with today's adapter.
+            adapter.write_text('// Synthetic previous storage adapter')
+            config.write_text(json.dumps({**json.loads(config.read_text()),
+                                          'dist/reg-ru/s3.mjs': digest(adapter)}))
         apply_stage()
+        if stage == '0038':
+            assert digest(adapter) == digest(root/'dist/reg-ru/s3.mjs')
+            assert json.loads(config.read_text())['dist/reg-ru/s3.mjs'] == digest(adapter)
         backup = data/'backups'/change.backup
         before = digest(backup)
         assert backup.stat().st_mode & 0o777 == 0o600
@@ -72,8 +83,19 @@ with tempfile.TemporaryDirectory() as work:
                     pass
                 else:
                     raise AssertionError('orphan group topic accepted')
+            # Also reproduce the interrupted web-v85 upgrade: SQLite and its
+            # backup are already 0038, while the managed adapter and publish
+            # contract still contain the previous bytes. The resumable migration
+            # must preserve the backup and nested topic while finishing only the
+            # remaining managed files.
+            adapter.write_text('// Synthetic previous storage adapter')
+            config.write_text(json.dumps({**json.loads(config.read_text()),
+                                          'dist/reg-ru/s3.mjs': digest(adapter)}))
         apply_stage()
         assert digest(backup) == before
+        if stage == '0038':
+            assert digest(adapter) == digest(root/'dist/reg-ru/s3.mjs')
+            assert json.loads(config.read_text())['dist/reg-ru/s3.mjs'] == digest(adapter)
     with sqlite3.connect(data/'desk.sqlite') as db:
         assert db.execute('PRAGMA foreign_key_check').fetchall() == []
         assert db.execute('SELECT count(*) FROM poker_calendar WHERE activated_on=date(\'now\',\'+3 hours\') AND reset_on=\'\'').fetchone() == (1,)

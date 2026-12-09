@@ -805,7 +805,7 @@ def badge_account_lifecycle(browser, owner, origin):
         # The real public/sw.js showNotification path is covered by the Node.js worker tests.
         page.evaluate("""async () => {
           const container=navigator.serviceWorker,original=container.getRegistration.bind(container);
-          const notices=new Map();let active=null,proxied=null;
+          const notices=new Map(),presented=new Set();let active=null,proxied=null;
           Object.defineProperty(container,'getRegistration',{configurable:true,value:async(...args)=>{
             const registration=await original(...args);if(!registration)return registration;
             if(active!==registration){
@@ -817,9 +817,10 @@ def badge_account_lifecycle(browser, owner, origin):
             return proxied;
           }});
           window.__badgeTestNotifications={show(data){
+            presented.add(data.seq);
             const notification={data,close(){if(notices.get(data.seq)===notification)notices.delete(data.seq);}};
             notices.set(data.seq,notification);
-          }};
+          },presented(seq){return presented.has(seq);}};
         }""")
         def deliver(payload):
             seq = payload["seq"]
@@ -852,6 +853,16 @@ def badge_account_lifecycle(browser, owner, origin):
             while shown(seq) != expected:
                 if time.monotonic() >= deadline:
                     raise AssertionError(f"Notification {seq} visibility did not become {expected}")
+                page.wait_for_timeout(25)
+
+        def wait_presented(seq):
+            # An ordinary-topic notice may be reconciled immediately after the worker
+            # presented it. Prove presentation from the fixture history; the separate
+            # close assertion below still requires the live record to be absent.
+            deadline = time.monotonic() + 15
+            while not page.evaluate("seq=>window.__badgeTestNotifications.presented(seq)", seq):
+                if time.monotonic() >= deadline:
+                    raise AssertionError(f"Notification {seq} was not presented")
                 page.wait_for_timeout(25)
 
         def close_after_wake(seq):
@@ -937,7 +948,7 @@ def badge_account_lifecycle(browser, owner, origin):
         ordinary_seq = ordinary.json()["seq"]
         deliver({"kind":"message", "seq":ordinary_seq,
                  "path":"/#topics/handover?region=kmv&message=" + str(ordinary_seq)})
-        wait_shown(ordinary_seq, True)
+        wait_presented(ordinary_seq)
         close_after_wake(ordinary_seq)
         feed = page.evaluate("fetch('/api/activity?chat=all').then(r=>r.json())")
         assert feed["launcher_unread"] == 0 and feed["total"] >= 1, feed
