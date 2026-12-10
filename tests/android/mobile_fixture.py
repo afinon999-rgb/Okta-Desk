@@ -77,16 +77,21 @@ class Fixture(BaseHTTPRequestHandler):
         pass
 
 
+def make_server(cert, key, receipts, port):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.load_cert_chain(cert, key)
+    receipts.touch(exist_ok=False)
+    server = ThreadingHTTPServer(("127.0.0.1", port), Fixture)
+    server.receipts, server.lock = receipts, threading.Lock()
+    server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    return server
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cert", required=True, type=Path)
     parser.add_argument("--key", required=True, type=Path)
     parser.add_argument("--receipts", required=True, type=Path)
     args = parser.parse_args()
-    args.receipts.touch(exist_ok=False)
-    server = ThreadingHTTPServer(("127.0.0.1", 8443), Fixture)
-    server.receipts, server.lock = args.receipts, threading.Lock()
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    ctx.load_cert_chain(args.cert, args.key)
-    server.socket = ctx.wrap_socket(server.socket, server_side=True)
-    server.serve_forever()
+    with make_server(args.cert, args.key, args.receipts, 8443) as server:
+        server.serve_forever()

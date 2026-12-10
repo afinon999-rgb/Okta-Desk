@@ -12,10 +12,11 @@ import ssl
 import subprocess
 import sys
 import tempfile
-import time
+import threading
 import urllib.request
 
 import pexpect
+from mobile_fixture import make_server
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -114,31 +115,24 @@ def sign_versions(work, env, ca, cert_pin):
 
 
 def check_device(args, work, env, certs, signed):
-    ca, server, server_key = certs
+    ca, cert, key = certs
     receipts = work / "receipts.jsonl"
-    fixture = subprocess.Popen([sys.executable, "tests/android/mobile_fixture.py", "--cert", server, "--key", server_key,
-                                "--receipts", receipts], cwd=ROOT, env=env)
-    try:
-        context = ssl.create_default_context(cafile=str(ca))
-        for _ in range(50):
-            if fixture.poll() is not None:
-                raise RuntimeError("Cannot start the private loopback fixture")
-            try:
-                with urllib.request.urlopen("https://localhost:8443/", context=context, timeout=1) as response:
-                    if response.status == 200 and b"Android storage check" in response.read(512):
-                        break
-            except OSError:
-                time.sleep(0.1)
-        else:
-            raise RuntimeError("Private loopback fixture did not become ready")
-        result = run([sys.executable, "tests/android/mobile_upgrade.py", "--adb", args.adb, "--port", str(args.port),
-                      "--serial", args.serial, "--webview-timeout", str(args.webview_timeout),
-                      "--official", ROOT / "android/artifacts/Okta-Desk-1.8.0.apk",
-                      "--first", signed[0], "--next", signed[1], "--receipts", receipts], env)
-        return json.loads(result)
-    finally:
-        fixture.terminate()
-        fixture.wait(timeout=10)
+    with make_server(cert, key, receipts, 0) as fixture:
+        thread = threading.Thread(target=fixture.serve_forever, daemon=True)
+        thread.start()
+        try:
+            context = ssl.create_default_context(cafile=str(ca))
+            with urllib.request.urlopen(f"https://localhost:{fixture.server_port}/", context=context, timeout=5) as response:
+                if response.status != 200 or b"Android storage check" not in response.read(512):
+                    raise RuntimeError("The private loopback fixture returned a different page")
+            result = run([sys.executable, "tests/android/mobile_upgrade.py", "--adb", args.adb, "--port", str(args.port),
+                          "--serial", args.serial, "--webview-timeout", str(args.webview_timeout),
+                          "--fixture-port", str(fixture.server_port), "--official", ROOT / "android/artifacts/Okta-Desk-1.8.0.apk",
+                          "--first", signed[0], "--next", signed[1], "--receipts", receipts], env)
+            return json.loads(result)
+        finally:
+            fixture.shutdown()
+            thread.join()
 
 
 def main():

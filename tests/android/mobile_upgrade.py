@@ -29,8 +29,10 @@ def main():
     parser.add_argument("--next", type=Path, required=True)
     parser.add_argument("--receipts", type=Path, required=True)
     parser.add_argument("--webview-timeout", type=int, default=90, help="Seconds allowed for each WebView proof")
+    parser.add_argument("--fixture-port", type=int, default=8443, help="Port of this run's private loopback fixture")
     args = parser.parse_args()
     require(1 <= args.webview_timeout <= 900, "WebView deadline must be between 1 and 900 seconds")
+    require(1 <= args.fixture_port <= 65535, "Invalid loopback fixture port")
     require(re.fullmatch(r"emulator-\d+", args.serial), "Select a dedicated local test emulator")
     require(hashlib.sha256(args.official.read_bytes()).hexdigest() == OLD_SHA, "Expected the original signed 1.8.0")
     require(args.receipts.is_file() and args.receipts.stat().st_size == 0, "Start a new loopback fixture first")
@@ -70,7 +72,7 @@ def main():
     # Wi-Fi-only AOSP images do not expose the telephony service.
     if adb("shell", "service", "check", "phone").endswith(": found"):
         adb("shell", "svc", "data", "disable")
-    adb("reverse", "tcp:8443", "tcp:8443")
+    adb("reverse", "tcp:8443", f"tcp:{args.fixture_port}")
     require("Success" in adb("install", str(args.official)), "Legacy install failed")
     adb("shell", "pm", "grant", OLD, "android.permission.RECORD_AUDIO")
     old_before = state(OLD)
