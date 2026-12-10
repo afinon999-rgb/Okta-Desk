@@ -35,6 +35,14 @@ def archived_file(item):
     require(re.fullmatch(r"Okta-Desk-\d+\.\d+\.\d+\.apk", item["file"]), "Unknown archive name")
     return checked(Path("android/artifacts") / item["file"], item["sha256"])
 
+def previous_release(archive, package, version_code, withdrawn):
+    # Early archives predate the versionCode field. Keep their downloads without
+    # treating missing metadata as evidence of a compatible upgrade baseline.
+    return max((x for x in archive if x.get("packageName", LEGACY) == package
+                and type(x.get("versionCode")) is int and 0 < x["versionCode"] < version_code
+                and x["sha256"] not in withdrawn),
+               key=lambda x:x["versionCode"], default=None)
+
 def main(candidate):
     release = json.loads(Path("android/release.json").read_text())
     archive = json.loads(Path("android/archive.json").read_text())
@@ -52,9 +60,7 @@ def main(candidate):
         adb("install", checked(Path("android/artifacts/Okta-Desk-1.8.0.apk"), PREVIOUS_SHA))
         old_state = identity(LEGACY)
         require(old_state[2] == 11, "Unexpected legacy baseline")
-    previous = max((x for x in archive if x.get("packageName", LEGACY) == package
-                    and x["versionCode"] < release["versionCode"] and x["sha256"] not in withdrawn),
-                   key=lambda x:x["versionCode"], default=None)
+    previous = previous_release(archive, package, release["versionCode"], withdrawn)
     before = None
     if previous:
         adb("install", archived_file(previous))

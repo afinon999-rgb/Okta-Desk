@@ -110,3 +110,11 @@ blocked("check_mobile_domain_links", legacy_only)
 blocked("check_mobile_domain_links", [mobile_link])
 wrong = {**mobile_link, "target": {**mobile_link["target"], "sha256_cert_fingerprints": [pin, gate["SIGNER"]]}}
 blocked("check_mobile_domain_links", [*legacy_only, wrong])
+
+registry = json.loads((Path(__file__).resolve().parents[2] / "android/archive.json").read_text())
+pair = runpy.run_path(str(Path(__file__).with_name("install_release_pair.py")))
+assert pair["previous_release"](registry, gate["PACKAGE"], 11, [])["versionCode"] == 10
+previous_mobile = {"packageName": mobile, "versionCode": 12, "sha256": "a"*64}
+items = [*registry, previous_mobile, {"packageName": mobile}, {**previous_mobile, "versionCode": 14}]
+assert pair["previous_release"](items, mobile, 13, []) == previous_mobile
+assert pair["previous_release"](items, mobile, 13, ["a"*64]) is None
