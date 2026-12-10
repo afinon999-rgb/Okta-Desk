@@ -24,9 +24,9 @@ jobs:
       - name: Verify the exact signer proposal
         shell: bash
         run: |
-          printf '%s  %s\n' f61388647ed372bc425b7991aa93e2d4ac93253e252b86f4f158adcb54dda2b8 android/signer-handoff/proposal.bundle | sha256sum --check
+          printf '%s  %s\n' b465e65c6bdfe149fe6c1a7cd080cc51eaf310be675504434af91ec16e75fdc4 android/signer-handoff/proposal.bundle | sha256sum --check
           git clone --quiet --branch codex/android-signing-workflow android/signer-handoff/proposal.bundle "$RUNNER_TEMP/signer"
-          test "$(git -C "$RUNNER_TEMP/signer" rev-parse HEAD)" = 6c36e75c6b66dd87c9deba8d755b915930133a12
+          test "$(git -C "$RUNNER_TEMP/signer" rev-parse HEAD)" = 6f82cc7ac947e38ecb1150329570d0b4f27d5cef
       - name: Reuse checked Android dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
