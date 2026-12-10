@@ -808,6 +808,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;113 from afinon999-rgb/codex/docs-windows-signer-fix-20261211</code> [598157f9](https://github.com/afinon999-rgb/Okta-Desk/commit/598157f941d939c2e16f5a8d1aa4f61482af9088)
+- 11.12.2026 · <code>Указать проверенный Windows-комплект для подписи Android</code> [e6c46345](https://github.com/afinon999-rgb/Okta-Desk/commit/e6c4634587e7d57967a8e783f213df2d19aa04cc)
 - 11.12.2026 · <code>Merge pull request &#35;112 from afinon999-rgb/codex/mobile-release-verification-20261210</code> [bc10951b](https://github.com/afinon999-rgb/Okta-Desk/commit/bc10951baeada1534fecad07d46146e776c60d28)
 - 11.12.2026 · <code>Зафиксировать принятие Android-пилота и проверки двух симуляторов Safari</code> [ee592413](https://github.com/afinon999-rgb/Okta-Desk/commit/ee592413df4ba5b448d4cdda5dea8da33301d8d5)
 - 11.12.2026 · <code>Merge pull request &#35;109 from afinon999-rgb/codex/android-owner-pilot-2026-12-10</code> [ebcc7703](https://github.com/afinon999-rgb/Okta-Desk/commit/ebcc77034e7efd3fdae2a45810703f2174a629c8)
@@ -826,8 +828,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 10.12.2026 · <code>Merge pull request &#35;107 from afinon999-rgb/codex/docs-android-kimi-2026-12-10</code> [7ce36b52](https://github.com/afinon999-rgb/Okta-Desk/commit/7ce36b52390655fd2339d2f9b782263c12d3524d)
 - 10.12.2026 · <code>Передать Kimi проверенный Android APK и порядок совместной работы</code> [5185f85a](https://github.com/afinon999-rgb/Okta-Desk/commit/5185f85a5323a4c62f202318dbe07adda24a9307)
 - 10.12.2026 · <code>Merge pull request &#35;106 from afinon999-rgb/codex/docs-handoff-sync-2026-12-10</code> [85d6e390](https://github.com/afinon999-rgb/Okta-Desk/commit/85d6e3904346756d4b01dcf03882daf97789c5c0)
-- 10.12.2026 · <code>Записать в обоих журналах ссылку на PR и точку остановки</code> [7f6f7588](https://github.com/afinon999-rgb/Okta-Desk/commit/7f6f75884dd353f6752618e29fa3387ee1b95557)
-- 10.12.2026 · <code>Синхронизировать передачу Kimi → Codex</code> [33d57056](https://github.com/afinon999-rgb/Okta-Desk/commit/33d570564462c9c33ba39326b8c2ca69f727df3a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -722,6 +722,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Указать проверенный Windows-комплект для подписи Android</code> [e6c46345](https://github.com/afinon999-rgb/Okta-Desk/commit/e6c4634587e7d57967a8e783f213df2d19aa04cc)
 - 11.12.2026 · <code>Merge pull request &#35;112 from afinon999-rgb/codex/mobile-release-verification-20261210</code> [bc10951b](https://github.com/afinon999-rgb/Okta-Desk/commit/bc10951baeada1534fecad07d46146e776c60d28)
 - 11.12.2026 · <code>Зафиксировать принятие Android-пилота и проверки двух симуляторов Safari</code> [ee592413](https://github.com/afinon999-rgb/Okta-Desk/commit/ee592413df4ba5b448d4cdda5dea8da33301d8d5)
 - 11.12.2026 · <code>Merge pull request &#35;109 from afinon999-rgb/codex/android-owner-pilot-2026-12-10</code> [ebcc7703](https://github.com/afinon999-rgb/Okta-Desk/commit/ebcc77034e7efd3fdae2a45810703f2174a629c8)
@@ -729,7 +730,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 11.12.2026 · <code>Verify the owner-signed Mobile APK and its compatible update path</code> [3a63d941](https://github.com/afinon999-rgb/Okta-Desk/commit/3a63d941624d0a4c109b2b53a02e8a83b546fb3c)
 - 11.12.2026 · <code>Persist Mobile settings before Android package replacement</code> [feccb1b7](https://github.com/afinon999-rgb/Okta-Desk/commit/feccb1b796402b04bc3851fdcb2e33192f9178e6)
 - 10.12.2026 · <code>Зафиксировать итог облачной проверки Android и границу Android 15</code> [f4e3872c](https://github.com/afinon999-rgb/Okta-Desk/commit/f4e3872c73c259c6328f5ce3858255ae43afb263)
-- 10.12.2026 · <code>Передать Kimi облачную сборку и проверку обновления Android</code> [14dbbcec](https://github.com/afinon999-rgb/Okta-Desk/commit/14dbbcecb81d01a831627dc16ce9f7dda372313f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
