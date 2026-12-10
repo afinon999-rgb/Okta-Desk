@@ -704,14 +704,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;109 from afinon999-rgb/codex/android-owner-pilot-2026-12-10</code> [ebcc7703](https://github.com/afinon999-rgb/Okta-Desk/commit/ebcc77034e7efd3fdae2a45810703f2174a629c8)
+- 11.12.2026 · <code>Persist Mobile settings before Android package replacement</code> [feccb1b7](https://github.com/afinon999-rgb/Okta-Desk/commit/feccb1b796402b04bc3851fdcb2e33192f9178e6)
+- 10.12.2026 · <code>Зафиксировать итог облачной проверки Android и границу Android 15</code> [f4e3872c](https://github.com/afinon999-rgb/Okta-Desk/commit/f4e3872c73c259c6328f5ce3858255ae43afb263)
+- 10.12.2026 · <code>Передать Kimi облачную сборку и проверку обновления Android</code> [14dbbcec](https://github.com/afinon999-rgb/Okta-Desk/commit/14dbbcecb81d01a831627dc16ce9f7dda372313f)
+- 10.12.2026 · <code>Записать результаты закрытой проверки Android 9 и 15 для Kimi</code> [f8a424c2](https://github.com/afinon999-rgb/Okta-Desk/commit/f8a424c2f9b8dc05e6ab2913eb4c239883c41f00)
+- 10.12.2026 · <code>Подготовить закрытый Android-пилот с восстановлением подписи</code> [a4978299](https://github.com/afinon999-rgb/Okta-Desk/commit/a4978299db473eccffc6f40bc60f7730b8e35ece)
 - 10.12.2026 · <code>Уточнить происхождение подписи Android и порядок работы Kimi</code> [8c822414](https://github.com/afinon999-rgb/Okta-Desk/commit/8c82241436a050e87b58b869a5de6e88fd92f16b)
 - 10.12.2026 · <code>Зафиксировать непубличную сборку Android и условия прежней подписи для Kimi</code> [d87fda06](https://github.com/afinon999-rgb/Okta-Desk/commit/d87fda06e1911be2a0a4403f59179e63c326fd02)
-- 10.12.2026 · <code>Передать Kimi проверенный Android APK и порядок совместной работы</code> [5185f85a](https://github.com/afinon999-rgb/Okta-Desk/commit/5185f85a5323a4c62f202318dbe07adda24a9307)
-- 10.12.2026 · <code>Записать в обоих журналах ссылку на PR и точку остановки</code> [7f6f7588](https://github.com/afinon999-rgb/Okta-Desk/commit/7f6f75884dd353f6752618e29fa3387ee1b95557)
-- 10.12.2026 · <code>Синхронизировать передачу Kimi → Codex</code> [33d57056](https://github.com/afinon999-rgb/Okta-Desk/commit/33d570564462c9c33ba39326b8c2ca69f727df3a)
-- 10.12.2026 · <code>Исправить темы личных групповых чатов</code> [85904d15](https://github.com/afinon999-rgb/Okta-Desk/commit/85904d15fae2ace3574f8d70b0356d291e3f4ed0)
-- 10.12.2026 · <code>Обработать права, удержание, уведомления и стикеры</code> [992cc180](https://github.com/afinon999-rgb/Okta-Desk/commit/992cc180f06f208ad74a3a5d163ccbedcb6c9d64)
-- 09.12.2026 · <code>Исправить загрузку OOXML с data descriptors</code> [14b30360](https://github.com/afinon999-rgb/Okta-Desk/commit/14b30360c62f482e89ee2341fb0bf48faf6dffb6)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

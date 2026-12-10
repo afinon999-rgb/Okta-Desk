@@ -798,7 +798,15 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;109 from afinon999-rgb/codex/android-owner-pilot-2026-12-10</code> [ebcc7703](https://github.com/afinon999-rgb/Okta-Desk/commit/ebcc77034e7efd3fdae2a45810703f2174a629c8)
 - 11.12.2026 · <code>Merge pull request &#35;108 from afinon999-rgb/codex/docs-android-signing-rehearsal-2026-12-10</code> [49b6ac64](https://github.com/afinon999-rgb/Okta-Desk/commit/49b6ac640ed93f689b0d7fe45962e4514c400a90)
+- 11.12.2026 · <code>Persist Mobile settings before Android package replacement</code> [feccb1b7](https://github.com/afinon999-rgb/Okta-Desk/commit/feccb1b796402b04bc3851fdcb2e33192f9178e6)
+- 10.12.2026 · <code>Зафиксировать итог облачной проверки Android и границу Android 15</code> [f4e3872c](https://github.com/afinon999-rgb/Okta-Desk/commit/f4e3872c73c259c6328f5ce3858255ae43afb263)
+- 10.12.2026 · <code>Передать Kimi облачную сборку и проверку обновления Android</code> [14dbbcec](https://github.com/afinon999-rgb/Okta-Desk/commit/14dbbcecb81d01a831627dc16ce9f7dda372313f)
+- 10.12.2026 · <code>Разделить стенды параллельных проверок Android</code> [81439c49](https://github.com/afinon999-rgb/Okta-Desk/commit/81439c49edac14fa523f7489047dbfc318e653a1)
+- 10.12.2026 · <code>Проверять подпись Android в облаке через PKCS&#35;11</code> [6f1ea664](https://github.com/afinon999-rgb/Okta-Desk/commit/6f1ea664f4754e056c697c70a9be601156cd43a5)
+- 10.12.2026 · <code>Записать результаты закрытой проверки Android 9 и 15 для Kimi</code> [f8a424c2](https://github.com/afinon999-rgb/Okta-Desk/commit/f8a424c2f9b8dc05e6ab2913eb4c239883c41f00)
+- 10.12.2026 · <code>Подготовить закрытый Android-пилот с восстановлением подписи</code> [a4978299](https://github.com/afinon999-rgb/Okta-Desk/commit/a4978299db473eccffc6f40bc60f7730b8e35ece)
 - 10.12.2026 · <code>Уточнить происхождение подписи Android и порядок работы Kimi</code> [8c822414](https://github.com/afinon999-rgb/Okta-Desk/commit/8c82241436a050e87b58b869a5de6e88fd92f16b)
 - 10.12.2026 · <code>Зафиксировать непубличную сборку Android и условия прежней подписи для Kimi</code> [d87fda06](https://github.com/afinon999-rgb/Okta-Desk/commit/d87fda06e1911be2a0a4403f59179e63c326fd02)
 - 10.12.2026 · <code>Merge pull request &#35;107 from afinon999-rgb/codex/docs-android-kimi-2026-12-10</code> [7ce36b52](https://github.com/afinon999-rgb/Okta-Desk/commit/7ce36b52390655fd2339d2f9b782263c12d3524d)
@@ -810,14 +818,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 10.12.2026 · <code>Исправить темы личных групповых чатов</code> [85904d15](https://github.com/afinon999-rgb/Okta-Desk/commit/85904d15fae2ace3574f8d70b0356d291e3f4ed0)
 - 10.12.2026 · <code>Merge pull request &#35;104 from afinon999-rgb/kimi/material-rights-longpress-v88</code> [90184b12](https://github.com/afinon999-rgb/Okta-Desk/commit/90184b12f8fd25a6698ff1227d5440fe2651bbdd)
 - 10.12.2026 · <code>Обработать права, удержание, уведомления и стикеры</code> [992cc180](https://github.com/afinon999-rgb/Okta-Desk/commit/992cc180f06f208ad74a3a5d163ccbedcb6c9d64)
-- 09.12.2026 · <code>Merge pull request &#35;103 from afinon999-rgb/kimi/support-ooxml-descriptors</code> [4ed8c247](https://github.com/afinon999-rgb/Okta-Desk/commit/4ed8c247d5af3d4289e9107552b9ca8363e463e6)
-- 09.12.2026 · <code>Исправить загрузку OOXML с data descriptors</code> [14b30360](https://github.com/afinon999-rgb/Okta-Desk/commit/14b30360c62f482e89ee2341fb0bf48faf6dffb6)
-- 09.12.2026 · <code>Merge pull request &#35;102 from afinon999-rgb/kimi/support-release-86-contract</code> [b7bdc7fe](https://github.com/afinon999-rgb/Okta-Desk/commit/b7bdc7fe1b8c557e78c7bc0c43422eb3e8184a75)
-- 09.12.2026 · <code>Завершить контракт миграции 0038</code> [1ba193f7](https://github.com/afinon999-rgb/Okta-Desk/commit/1ba193f70cfafa9f3ab01c83e1fe583adb39e379)
-- 09.12.2026 · <code>Merge pull request &#35;101 from afinon999-rgb/kimi/support-release-85-corrective</code> [7141a019](https://github.com/afinon999-rgb/Okta-Desk/commit/7141a019ad9035c11486a2ac57466fef8ff68d61)
-- 09.12.2026 · <code>Повторить регистрацию при сбое клавиатуры XCTest</code> [ece32450](https://github.com/afinon999-rgb/Okta-Desk/commit/ece3245045ef889432a412c2165247f1a4ef1fa4)
-- 09.12.2026 · <code>Исправить проверки и гонки выпуска web-v85</code> [aa3d4db8](https://github.com/afinon999-rgb/Okta-Desk/commit/aa3d4db8e8327e0efeab9919ea587204852c2755)
-- 09.12.2026 · <code>Обработать обращения без смены Android APK (&#35;100)</code> [fb4ae519](https://github.com/afinon999-rgb/Okta-Desk/commit/fb4ae51922bb2316600bb93e4ca43722762a186b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
