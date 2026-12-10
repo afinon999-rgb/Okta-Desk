@@ -122,13 +122,20 @@ class Setup(unittest.TestCase):
                         "-d", "..", "ConnectSigner.java", "../EnrollmentProbe.java"],
                        cwd=cls.extracted, check=True)
         (cls.root / "gh-config").mkdir()
-        cls.env = {**os.environ, "ProgramFiles": str(cls.programs),
-                   "PATH": str(tools) + os.pathsep + os.environ["PATH"],
-                   "DESK_FIXTURE_REAL_GH": cls.real_gh, "GH_CONFIG_DIR": str(cls.root / "gh-config"),
-                   "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
-                   "GH_TOKEN": "fixture-must-be-removed", "GITHUB_TOKEN": "fixture-must-be-removed"}
         cls.api = ThreadingHTTPServer(("127.0.0.1", 0), Metadata)
-        cls.env["DESK_FIXTURE_URL"] = "http://127.0.0.1:" + str(cls.api.server_port)
+        loopback = "http://127.0.0.1:" + str(cls.api.server_port)
+        overrides = {"ProgramFiles": str(cls.programs),
+                     "PATH": str(tools) + os.pathsep + os.environ["PATH"],
+                     "DESK_FIXTURE_REAL_GH": cls.real_gh, "GH_CONFIG_DIR": str(cls.root / "gh-config"),
+                     "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
+                     "HTTPS_PROXY": loopback, "HTTP_PROXY": loopback,
+                     "https_proxy": loopback, "http_proxy": loopback, "DESK_FIXTURE_URL": loopback,
+                     "GH_NO_UPDATE_NOTIFIER": "1", "GH_TELEMETRY": "0",
+                     "GH_TOKEN": "fixture-must-be-removed", "GITHUB_TOKEN": "fixture-must-be-removed"}
+        # Win32 compares environment names ignoring case. Do not send both
+        # PROGRAMFILES and ProgramFiles and accidentally select the installed executable as the relay.
+        cls.env = dict(os.environ)
+        cls.env.update({key.upper() if WINDOWS else key: val for key, val in overrides.items()})
         threading.Thread(target=cls.api.serve_forever, daemon=True).start()
         cls.addClassCleanup(cls.api.server_close)
         cls.addClassCleanup(cls.api.shutdown)
@@ -139,12 +146,22 @@ class Setup(unittest.TestCase):
         self.api.state = self.state
 
     def execute(self, args):
-        return subprocess.run(args, cwd=self.extracted, env=self.env, input="\n", capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=90)
+        result = subprocess.run(args, cwd=self.extracted, env=self.env, input="\n", capture_output=True,
+                                text=True, encoding="utf-8", errors="replace", timeout=90)
+        if result.returncode:
+            result.stderr += " Fixture reads: " + repr(self.state["reads"])
+        return result
 
     def setup_kit(self):
         return self.execute(["cmd.exe", "/d", "/c", "04-Enable-Android.cmd"] if WINDOWS else
                             [self.java, "-Dfile.encoding=UTF-8", "OwnerSignerSetup.java"])
+
+    def test_installed_gh_reads_only_the_loopback_fixture(self):
+        env = {**self.env, "GH_TOKEN": "offline-placeholder"}
+        result = subprocess.run([self.real_gh, "api", self.env["DESK_FIXTURE_URL"] + "/user/memberships/orgs/Okta-Desk",
+                                 "--jq", '.state+":"+ .role'], env=env, capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 0, (result.stderr, self.state["reads"]))
+        self.assertEqual(result.stdout.strip(), "active:admin")
 
     @unittest.skipUnless(WINDOWS, "original defect is specific to Win32 argv")
     def test_previous_helper_reproduces_reported_jq_error_before_writing(self):
