@@ -748,6 +748,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 10.12.2026 · <code>Merge pull request &#35;107 from afinon999-rgb/codex/docs-android-kimi-2026-12-10</code> [7ce36b52](https://github.com/afinon999-rgb/Okta-Desk/commit/7ce36b52390655fd2339d2f9b782263c12d3524d)
+- 10.12.2026 · <code>Передать Kimi проверенный Android APK и порядок совместной работы</code> [5185f85a](https://github.com/afinon999-rgb/Okta-Desk/commit/5185f85a5323a4c62f202318dbe07adda24a9307)
 - 10.12.2026 · <code>Merge pull request &#35;106 from afinon999-rgb/codex/docs-handoff-sync-2026-12-10</code> [85d6e390](https://github.com/afinon999-rgb/Okta-Desk/commit/85d6e3904346756d4b01dcf03882daf97789c5c0)
 - 10.12.2026 · <code>Записать в обоих журналах ссылку на PR и точку остановки</code> [7f6f7588](https://github.com/afinon999-rgb/Okta-Desk/commit/7f6f75884dd353f6752618e29fa3387ee1b95557)
 - 10.12.2026 · <code>Синхронизировать передачу Kimi → Codex</code> [33d57056](https://github.com/afinon999-rgb/Okta-Desk/commit/33d570564462c9c33ba39326b8c2ca69f727df3a)
@@ -766,8 +768,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 09.12.2026 · <code>Обработать обращения без смены Android APK</code> [e6b20948](https://github.com/afinon999-rgb/Okta-Desk/commit/e6b209481de9de3e201aff4471f714a142fa142f)
 - 08.12.2026 · <code>Зафиксировать production web-v84 (&#35;99)</code> [c0608b86](https://github.com/afinon999-rgb/Okta-Desk/commit/c0608b86b4a91b5bf45bbfe56cb70480ae5d6cf3)
 - 08.12.2026 · <code>Зафиксировать публикацию web-v84 и проверку PDF</code> [4383a37f](https://github.com/afinon999-rgb/Okta-Desk/commit/4383a37fc37bec585eeb3ca394cd3082986deda9)
-- 08.12.2026 · <code>Сохранить проверенный gzip для статики (&#35;98)</code> [d1d2dd41](https://github.com/afinon999-rgb/Okta-Desk/commit/d1d2dd419cced5ad345dbfb9cd1d99df3abd9f94)
-- 08.12.2026 · <code>Сжимать статические JS и CSS на REG.RU</code> [b3942cd8](https://github.com/afinon999-rgb/Okta-Desk/commit/b3942cd8c725aab1e7391af4dba9400cdfd2e10c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
