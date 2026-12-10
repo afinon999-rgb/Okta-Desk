@@ -1,5 +1,4 @@
 """Exercise the distributed owner kit with the real gh CLI and a loopback API."""
-import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -116,9 +115,12 @@ class Setup(unittest.TestCase):
         cls.java = shutil.which("java")
         subprocess.run(["go", "build", "-o", str(tools / ("gh.exe" if WINDOWS else "gh")),
                         str(ROOT / "tests" / "ghrelay.go")], check=True)
+        # Match the shipped CMD: JDK 21 on a Windows machine with an English ANSI
+        # code page accepts these source names relative to the Unicode working directory.
+        shutil.copyfile(ROOT / "tests" / "EnrollmentProbe.java", cls.root / "EnrollmentProbe.java")
         subprocess.run([cls.java, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8",
-                        "-d", str(cls.root), str(cls.extracted / "ConnectSigner.java"),
-                        str(ROOT / "tests" / "EnrollmentProbe.java")], check=True)
+                        "-d", "..", "ConnectSigner.java", "../EnrollmentProbe.java"],
+                       cwd=cls.extracted, check=True)
         (cls.root / "gh-config").mkdir()
         cls.env = {**os.environ, "ProgramFiles": str(cls.programs),
                    "PATH": str(tools) + os.pathsep + os.environ["PATH"],
@@ -151,7 +153,7 @@ class Setup(unittest.TestCase):
         source = subprocess.check_output(["git", "show", PREVIOUS + ":owner/OwnerSignerSetup.java"], cwd=ROOT)
         (old / "OwnerSignerSetup.java").write_bytes(source)
         result = self.execute([self.java, "-Djdk.lang.Process.allowAmbiguousCommands=true",
-                               "-Dfile.encoding=UTF-8", str(old / "OwnerSignerSetup.java")])
+                               "-Dfile.encoding=UTF-8", "../old/OwnerSignerSetup.java"])
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("failed to parse jq expression", result.stderr)
         self.assertIn(".state+:+.role", result.stderr)
@@ -171,7 +173,7 @@ class Setup(unittest.TestCase):
         result = self.setup_kit()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("OKTA_MOBILE_SIGNING_FIELDS_PRESENT", result.stdout)
-        check = self.execute([self.java, "-Dfile.encoding=UTF-8", "-cp", str(self.root),
+        check = self.execute([self.java, "-Dfile.encoding=UTF-8", "-cp", "..",
                               "EnrollmentProbe", self.state["sha"], PIN])
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertIn("OKTA_WINDOWS_ENROLLMENT_PREFLIGHT_OK", check.stdout)
