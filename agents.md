@@ -674,14 +674,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 10.12.2026 · <code>Уточнить происхождение подписи Android и порядок работы Kimi</code> [8c822414](https://github.com/afinon999-rgb/Okta-Desk/commit/8c82241436a050e87b58b869a5de6e88fd92f16b)
+- 10.12.2026 · <code>Зафиксировать непубличную сборку Android и условия прежней подписи для Kimi</code> [d87fda06](https://github.com/afinon999-rgb/Okta-Desk/commit/d87fda06e1911be2a0a4403f59179e63c326fd02)
 - 10.12.2026 · <code>Передать Kimi проверенный Android APK и порядок совместной работы</code> [5185f85a](https://github.com/afinon999-rgb/Okta-Desk/commit/5185f85a5323a4c62f202318dbe07adda24a9307)
 - 10.12.2026 · <code>Записать в обоих журналах ссылку на PR и точку остановки</code> [7f6f7588](https://github.com/afinon999-rgb/Okta-Desk/commit/7f6f75884dd353f6752618e29fa3387ee1b95557)
 - 10.12.2026 · <code>Синхронизировать передачу Kimi → Codex</code> [33d57056](https://github.com/afinon999-rgb/Okta-Desk/commit/33d570564462c9c33ba39326b8c2ca69f727df3a)
 - 10.12.2026 · <code>Исправить темы личных групповых чатов</code> [85904d15](https://github.com/afinon999-rgb/Okta-Desk/commit/85904d15fae2ace3574f8d70b0356d291e3f4ed0)
 - 10.12.2026 · <code>Обработать права, удержание, уведомления и стикеры</code> [992cc180](https://github.com/afinon999-rgb/Okta-Desk/commit/992cc180f06f208ad74a3a5d163ccbedcb6c9d64)
 - 09.12.2026 · <code>Исправить загрузку OOXML с data descriptors</code> [14b30360](https://github.com/afinon999-rgb/Okta-Desk/commit/14b30360c62f482e89ee2341fb0bf48faf6dffb6)
-- 09.12.2026 · <code>Завершить контракт миграции 0038</code> [1ba193f7](https://github.com/afinon999-rgb/Okta-Desk/commit/1ba193f70cfafa9f3ab01c83e1fe583adb39e379)
-- 09.12.2026 · <code>Повторить регистрацию при сбое клавиатуры XCTest</code> [ece32450](https://github.com/afinon999-rgb/Okta-Desk/commit/ece3245045ef889432a412c2165247f1a4ef1fa4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
