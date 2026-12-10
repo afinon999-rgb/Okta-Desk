@@ -84,3 +84,37 @@ gate["check_signature"](signature)
 blocked("check_signature", signature.replace("v2 scheme", "other scheme"))
 blocked("check_signature", signature.replace(gate["SIGNER"], "0" * 64))
 blocked("check_signature", signature + "\n" + identity)
+
+mobile = gate["MOBILE"]
+pin = gate["MOBILE_SIGNER"]
+assert pin != gate["SIGNER"] and len(bytes.fromhex(pin)) == 32
+mobile_signature = signature.replace(gate["SIGNER"], pin)
+gate["check_signature"](mobile_signature, mobile)
+blocked("check_signature", signature, mobile)
+blocked("check_signature", mobile_signature)
+mobile_badging = badging.replace("ru.oktabrew.desk'", mobile + "'")
+gate["check_manifest"](mobile_badging, tree, mobile)
+blocked("check_manifest", badging, tree, mobile)
+blocked("check_manifest", mobile_badging, tree)
+assert gate["mobile_identity"]("2.0.0", 12)["file"] == "Okta-Desk-2.0.0.apk"
+for name, code in (("2.0.0", 11), ("02.0.0", 12), ("2.0", 12), ("2.0.0", True)):
+    blocked("mobile_identity", name, code)
+assert gate["ARCHIVE_HASHES"]["Okta-Desk-1.8.0.apk"] == "68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f"
+
+legacy_link = json.loads((Path(__file__).resolve().parents[2] / "public/.well-known/assetlinks.json").read_text())
+legacy_only = [link for link in legacy_link if link["target"]["package_name"] == gate["PACKAGE"]]
+mobile_link = {"relation": ["delegate_permission/common.handle_all_urls"], "target": {
+    "namespace": "android_app", "package_name": mobile, "sha256_cert_fingerprints": [pin]}}
+gate["check_mobile_domain_links"]([*legacy_only, mobile_link])
+blocked("check_mobile_domain_links", legacy_only)
+blocked("check_mobile_domain_links", [mobile_link])
+wrong = {**mobile_link, "target": {**mobile_link["target"], "sha256_cert_fingerprints": [pin, gate["SIGNER"]]}}
+blocked("check_mobile_domain_links", [*legacy_only, wrong])
+
+registry = json.loads((Path(__file__).resolve().parents[2] / "android/archive.json").read_text())
+pair = runpy.run_path(str(Path(__file__).with_name("install_release_pair.py")))
+assert pair["previous_release"](registry, gate["PACKAGE"], 11, [])["versionCode"] == 10
+previous_mobile = {"packageName": mobile, "versionCode": 12, "sha256": "a"*64}
+items = [*registry, previous_mobile, {"packageName": mobile}, {**previous_mobile, "versionCode": 14}]
+assert pair["previous_release"](items, mobile, 13, []) == previous_mobile
+assert pair["previous_release"](items, mobile, 13, ["a"*64]) is None
