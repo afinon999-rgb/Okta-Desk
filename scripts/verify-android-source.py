@@ -1,4 +1,5 @@
 """Match the executable and resources of a signed candidate to the current source."""
+import argparse
 import subprocess
 import sys
 import tempfile
@@ -21,10 +22,15 @@ def compare_contents(unsigned, signed):
                 raise ValueError(f"Signed APK differs from rebuilt source in {name}")
 
 
-def main(candidate):
+def main(candidate, mobile=None):
     with tempfile.TemporaryDirectory(prefix="desk-rebuild-") as temp:
         unsigned = Path(temp) / "unsigned.apk"
-        build = subprocess.run(["bash", PROJECT / "android/build-unsigned.sh", unsigned],
+        command = ["bash", PROJECT / "android/build-unsigned.sh", unsigned]
+        if mobile:
+            name, code = mobile
+            command = [sys.executable, PROJECT / "android/mobile/build.py",
+                       "--version-name", name, "--version-code", code, unsigned]
+        build = subprocess.run(command,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if build.returncode:
             sys.stderr.buffer.write(build.stdout)
@@ -33,6 +39,8 @@ def main(candidate):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: verify-android-source.py signed-candidate.apk")
-    main(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mobile", nargs=2, metavar=("VERSION_NAME", "VERSION_CODE"))
+    parser.add_argument("candidate", type=Path)
+    args = parser.parse_args()
+    main(args.candidate, args.mobile)

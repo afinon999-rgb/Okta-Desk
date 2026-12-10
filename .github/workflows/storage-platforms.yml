@@ -65,6 +65,15 @@ jobs:
               assert 'sha256:'+hashlib.sha256(f.read()).hexdigest()==sys.argv[1]
           with zipfile.ZipFile('candidate.zip') as archive:
               kit,=[name for name in archive.namelist() if name.endswith('.tar.gz')]
+              release=json.loads(pathlib.Path('android/release.json').read_text())
+              item,=[entry for entry in archive.infolist() if entry.filename==release['file']]
+              if item.file_size != release['size'] or not 0 < item.file_size <= 24*1024*1024:
+                  raise ValueError('Unexpected candidate APK size')
+              apk=archive.read(item)
+              if hashlib.sha256(apk).hexdigest()!=release['sha256']:
+                  raise ValueError('Candidate APK differs from the release registry')
+              pathlib.Path('dist').mkdir(exist_ok=True)
+              pathlib.Path('dist/qa-android-candidate.apk').write_bytes(apk)
               with archive.open(kit) as source,tarfile.open(fileobj=source,mode='r:gz') as package:
                   target=pathlib.Path('dist/server/index.js')
                   target.parent.mkdir(parents=True,exist_ok=True)
@@ -107,12 +116,7 @@ jobs:
           done
           [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
           adb shell input keyevent 82
-          adb install android/artifacts/Okta-Desk-1.7.1.apk
-          current=$(jq -r .file android/release.json)
-          adb install -r -g "android/artifacts/$current"
-          adb shell dumpsys package ru.oktabrew.desk > "$RUNNER_TEMP/desk-version"
-          grep -F "versionCode=$(jq .versionCode android/release.json) " "$RUNNER_TEMP/desk-version"
-          adb shell am start -W -n ru.oktabrew.desk/.DeskActivity
+          python tests/android/install_release_pair.py dist/qa-android-candidate.apk
       - name: Загрузить фото и проверить журнал и объём
         run: |
           set -euo pipefail

@@ -1,4 +1,5 @@
 """Verify the exact release packages before they are embedded in a production build."""
+import argparse
 import hashlib
 import json
 import os
@@ -14,8 +15,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "ru.oktabrew.desk"
 SIGNER = "8b811201cca6601855731f08d65c0ef71862368935beeaf41611f2b24446ea91"
+MOBILE = "ru.oktabrew.desk.mobile"
+MOBILE_SIGNER = "fe315aeb41d54d5f85c83d1208588b674bf7c0d9917abcdb25abfce89e38c5d9"
+SIGNERS = {PACKAGE: SIGNER, MOBILE: MOBILE_SIGNER}
 # Archived binaries have different source trees. Adding a historic release requires review.
 ARCHIVE_HASHES = {
+    "Okta-Desk-1.8.0.apk": "68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f",
     "Okta-Desk-1.7.1.apk": "14a4a1856b75724cef63ee1ff9cb1ef57cbeb554eca15b8544ab652d7578f1f0",
     "Okta-Desk-1.6.0.apk": "b293ee870bc81805f45b0ecf7cb5ca600734a97079eeca2d75f207f898cd23b2",
     "Okta-Desk-1.5.0.apk": "a1f6cff37998f6c81221b3e25b431fc1e93657159d0610b2256149c5f2a503ce",
@@ -58,18 +63,18 @@ def build_tool(name):
     return str(Path(directory) / name) if directory else name
 
 
-def check_signature(output):
+def check_signature(output, package=PACKAGE):
     signers = re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\S+)$", output, re.M)
-    require("Number of signers: 1" in output.splitlines() and signers == [SIGNER],
+    require("Number of signers: 1" in output.splitlines() and signers == [SIGNERS[package]],
             "Unexpected signing identity")
     for scheme in ("v1", "v2", "v3"):
         require(re.search(rf"^Verified using {scheme} scheme [^\n]+: true$", output, re.M),
                 f"Missing {scheme} signature verification")
 
 
-def check_manifest(badging, tree):
+def check_manifest(badging, tree, expected_package=PACKAGE):
     package = re.findall(r"^package: name='([^']+)'", badging, re.M)
-    require(package == [PACKAGE], "Wrong package ID")
+    require(package == [expected_package], "Wrong package ID")
     permissions = []
     for line in badging.splitlines():
         if line.startswith(("uses-permission", "uses-implied-permission")):
@@ -208,9 +213,35 @@ def scan(files):
     check_scan(report, files)
 
 
-def verify(input_paths):
+def mobile_identity(name, code):
+    require(isinstance(name, str) and re.fullmatch(r"(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}", name),
+            "Invalid Mobile versionName")
+    require(type(code) is int and 12 <= code <= 2100000000, "Invalid Mobile versionCode")
+    return {"packageName": MOBILE, "file": f"Okta-Desk-{name}.apk", "versionName": name, "versionCode": code}
+
+
+def check_mobile_domain_links(links):
+    for package, pin in SIGNERS.items():
+        relevant = [entry["target"] for entry in links
+                    if "delegate_permission/common.handle_all_urls" in entry.get("relation", [])
+                    and entry.get("target", {}).get("namespace") == "android_app"
+                    and entry["target"].get("package_name") == package]
+        pins = {value.replace(":", "").lower() for target in relevant
+                for value in target.get("sha256_cert_fingerprints", [])}
+        require(pins == {pin}, f"Incorrect domain association for {package}")
+
+
+def verify(input_paths, candidate=None):
     require(input_paths, "Supply the APKs selected for distribution")
-    current = json.loads((ROOT / "android/release.json").read_text())["file"]
+    current = candidate or json.loads((ROOT / "android/release.json").read_text())
+    if not candidate and current.get("packageName") == MOBILE:
+        check_mobile_domain_links(json.loads((ROOT / "public/.well-known/assetlinks.json").read_text()))
+    archive = json.loads((ROOT / "android/archive.json").read_text())
+    by_file = {item["file"]: item for item in archive}
+    by_file[current["file"]] = current
+    if candidate:
+        require(len(input_paths) == 1 and Path(input_paths[0]).name == candidate["file"],
+                "Expected the named Mobile APK for this version")
     artifacts, scan_files = [], []
     with tempfile.TemporaryDirectory(prefix="okta-desk-release-") as temporary:
         for index, path in enumerate(map(Path, input_paths)):
@@ -225,26 +256,41 @@ def verify(input_paths):
                 require(0 < len(content) <= 24 * MIB, "APK exceeds inspection limit")
                 dst.write(content)
             digest = hashlib.sha256(content).hexdigest()
-            if path.name != current:
+            require(path.name in by_file, "Unregistered APK")
+            item = by_file[path.name]
+            package = item.get("packageName", PACKAGE)
+            require(package in SIGNERS, "Unreviewed Android package")
+            if not candidate:
+                require(item["sha256"] == digest and item["signerSha256"] == SIGNERS[package], "Registry identity mismatch")
+            if path.name != current["file"]:
                 require(ARCHIVE_HASHES.get(path.name) == digest, "Unreviewed archived APK")
             members = unpack_for_scan(snapshot, directory / "members")
-            check_signature(command([build_tool("apksigner"), "verify", "-Werr", "--verbose", "--print-certs", str(snapshot)]))
+            check_signature(command([build_tool("apksigner"), "verify", "-Werr", "--verbose", "--print-certs", str(snapshot)]), package)
             badging = command([build_tool("aapt2"), "dump", "badging", str(snapshot)])
             tree = command([build_tool("aapt2"), "dump", "xmltree", str(snapshot), "--file", "AndroidManifest.xml"])
-            permissions = check_manifest(badging, tree)
-            if path.name == current:
+            permissions = check_manifest(badging, tree, package)
+            rebuild = [sys.executable, str(ROOT / "scripts/verify-android-source.py")]
+            if package == MOBILE:
+                identity = mobile_identity(item["versionName"], item["versionCode"])
+                require(path.name == identity["file"], "Mobile filename mismatch")
+                expected = f"package: name='{MOBILE}' versionCode='{identity['versionCode']}' versionName='{identity['versionName']}'"
+                require(any(line == expected or line.startswith(expected + " ") for line in badging.splitlines()),
+                        "Manifest differs from the requested Mobile version")
+                require("networkSecurityConfig(" not in tree, "Local rehearsal trust configuration cannot ship")
+                rebuild += ["--mobile", identity["versionName"], str(identity["versionCode"])]
+            if path.name == current["file"]:
                 require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected current client permissions")
                 # R8 can exceed the default command timeout on constrained release runners.
-                command([sys.executable, str(ROOT / "scripts/verify-android-source.py"), str(snapshot)], timeout=600)
-            elif path.name == "Okta-Desk-1.7.1.apk":
-                require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected archived 1.7.1 permissions")
+                command([*rebuild, str(snapshot)], timeout=600)
+            elif package == MOBILE or path.name in ("Okta-Desk-1.8.0.apk", "Okta-Desk-1.7.1.apk"):
+                require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected archived client permissions")
             elif path.name == "Okta-Desk-1.6.0.apk":
                 require(permissions == [INTERNET, NOTIFICATIONS], "Unexpected archived 1.6 permissions")
             else:
                 require(set(permissions) <= {INTERNET}, "Unexpected archived client permissions")
             scan_files.extend([snapshot, *members])
             artifacts.append({"file": path.name, "sha256": digest, "permissions": permissions,
-                              "packageName": PACKAGE, "signerSha256": SIGNER,
+                              "packageName": package, "signerSha256": SIGNERS[package],
                               "scannedFiles": 1 + len(members)})
         scan(scan_files)
     return {"artifacts": artifacts}
@@ -252,6 +298,14 @@ def verify(input_paths):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(verify(sys.argv[1:])))
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--mobile-candidate", nargs=2, metavar=("VERSION_NAME", "VERSION_CODE"))
+        parser.add_argument("apks", nargs="+", type=Path)
+        options = parser.parse_args()
+        candidate = None
+        if options.mobile_candidate:
+            name, code = options.mobile_candidate
+            candidate = mobile_identity(name, int(code))
+        print(json.dumps(verify(options.apks, candidate)))
     except (ValueError, KeyError, OSError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         sys.exit(f"Android release blocked: {error}")
