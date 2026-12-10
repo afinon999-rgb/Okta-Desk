@@ -1,0 +1,27 @@
+name: Verify the owner kit on Windows
+on:
+  push:
+    branches: [codex/windows-owner-helper-qa-20261211]
+  pull_request:
+    paths: ['owner/**', '.github/workflows/windows-owner-kit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  owner-kit:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Test the actual ZIP with JDK 21, cmd.exe and GitHub CLI
+        shell: pwsh
+        run: |
+          $env:PATH = (Join-Path $env:JAVA_HOME_21_X64 'bin') + ';' + $env:PATH
+          java --version
+          gh --version
+          go version
+          python owner/test_setup.py
+          exit $LASTEXITCODE

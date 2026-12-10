@@ -26,6 +26,8 @@ class OwnerSignerSetup {
     static String gh(String input, String... args) throws Exception {
         var argv = new ArrayList<String>();
         if (System.getProperty("os.name").startsWith("Windows")) {
+            // JDK 21's legacy Win32 mode drops quotes inside gh --jq arguments.
+            System.setProperty("jdk.lang.Process.allowAmbiguousCommands", "false");
             Path tool = Path.of(System.getenv("ProgramFiles"), "GitHub CLI", "gh.exe");
             require(Files.isRegularFile(tool), "Нужен установленный GitHub CLI.");
             argv.add(tool.toString());
@@ -42,7 +44,8 @@ class OwnerSignerSetup {
         }
         String output;
         try (var stdout = child.getInputStream()) { output = new String(stdout.readAllBytes(), StandardCharsets.UTF_8); }
-        if (child.waitFor() != 0) throw new IOException("GitHub не подтвердил операцию. Проверьте вход владельца в GitHub CLI.");
+        int status = child.waitFor();
+        if (status != 0) throw new IOException("GitHub CLI завершил запрос с кодом " + status + ". Причина указана в строке выше.");
         return output.strip();
     }
     static String read(String endpoint, String query) throws Exception {
@@ -99,6 +102,11 @@ class OwnerSignerSetup {
             "all(.[]; type==\"number\" and .==floor and .>0 and .!=360002955) and " +
             "((to_entries|map(.value)|unique|length)==length) then length else -1 end");
         require(List.of("0","1","2").contains(registered), "Проверьте список исполнителей. Нельзя использовать учётную запись владельца для заявки.");
+        if ("0".equals(registered)) {
+            System.out.println("OKTA_SIGNER_WAITING_FOR_REQUESTER");
+            System.out.println("Защита готова. Для первой подписи нужен подтверждённый отдельный автор заявки Codex или Kimi. Статус ведётся в задаче приложения #84.");
+            return;
+        }
         String pin = read(ENV + "/variables?per_page=100", ".variables[]|select(.name==\"OKTA_MOBILE_CERT_SHA256\")|.value");
         require(pin.isEmpty() || CERT.equalsIgnoreCase(pin), "В среде указан другой сертификат. Проверьте его с владельцем.");
         String present = read(ENV + "/secrets?per_page=100",
@@ -106,24 +114,19 @@ class OwnerSignerSetup {
         if (!CERT.equalsIgnoreCase(pin) && "true".equals(present)) {
             throw new IllegalStateException("Поля существуют без закреплённого сертификата. Нужна проверка владельца.");
         }
-        if ("0".equals(registered)) {
-            System.out.println("OKTA_SIGNER_WAITING_FOR_REQUESTER");
-            System.out.println("Защита готова. Для первой подписи нужен подтверждённый отдельный автор заявки Codex или Kimi. Статус ведётся в задаче приложения #84.");
-            return;
-        }
         if (CERT.equalsIgnoreCase(pin) && "true".equals(present)) {
             System.out.println("OKTA_MOBILE_SIGNING_FIELDS_PRESENT");
             return;
         }
-        System.out.println("Для подключения существующего ключа открыт штатный шаг 03. Введите пароль локально в окне 03, символы будут скрыты.");
+        System.out.println("Для подключения существующего ключа открыт шаг 03. Введите пароль локально в окне 03, символы будут скрыты.");
         System.out.println("Репозиторий   Okta-Desk/Okta-Desk-Android-Signer");
         System.out.println("Проверенный SHA   " + current);
         if (System.getProperty("os.name").startsWith("Windows")) {
             var connector = Path.of("ConnectSigner.java");
             require(Files.isRegularFile(connector), "Откройте комплект целиком и повторите.");
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(connector));
-            require(java.util.HexFormat.of().formatHex(digest).equals("5602cee487ffc416eacefe3ca27dd839f14e7ec1533265abf5cc92b6f58c9efb"),
-                    "Содержимое штатного помощника изменилось. Загрузите исходный комплект.");
+            require(java.util.HexFormat.of().formatHex(digest).equals("015bd95cfd324bbafeb73140378d87138d270d6865ef5d44c49d00deabb15f53"),
+                    "Файл шага 03 отличается от проверенного. Распакуйте комплект заново.");
             var java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
             var child = new ProcessBuilder(java.toString(), "-Dfile.encoding=UTF-8", connector.toString()).inheritIO().start();
             require(child.waitFor()==0, "Штатное подключение не завершено.");

@@ -28,6 +28,8 @@ public class ConnectSigner {
     private static ProcessBuilder gh(String... args) {
         List<String> cmd = new ArrayList<>();
         if (System.getProperty("os.name").startsWith("Windows")) {
+            // JDK 21's legacy Win32 mode drops quotes inside gh --jq arguments.
+            System.setProperty("jdk.lang.Process.allowAmbiguousCommands", "false");
             Path official = Path.of(System.getenv("ProgramFiles"), "GitHub CLI", "gh.exe");
             require(Files.isRegularFile(official), "Установите GitHub CLI командой winget install --id GitHub.cli --exact.");
             cmd.add(official.toString());
@@ -47,7 +49,8 @@ public class ConnectSigner {
         Process child = gh(args).start();
         child.getOutputStream().close();
         byte[] response = child.getInputStream().readAllBytes();
-        require(child.waitFor() == 0, "GitHub отклонил запрос. Проверьте вход владельца, адрес репозитория и стадию настройки.");
+        int status = child.waitFor();
+        require(status == 0, "GitHub CLI завершил запрос с кодом " + status + ". Причина указана в строке выше.");
         return new String(response, StandardCharsets.UTF_8).strip();
     }
 
@@ -60,6 +63,38 @@ public class ConnectSigner {
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         try (OutputStream stdin = child.getOutputStream()) { stdin.write(bytes); }
         require(child.waitFor() == 0, "Не записано поле " + name + ". Повторный запуск заполняет только отсутствующие поля.");
+    }
+
+    record Enrollment(String pin, Set<String> fields) {}
+
+    // The preflight uses only GitHub metadata and runs before a password is requested.
+    static Enrollment inspect(String repo, String trusted) throws Exception {
+        String api = "repos/" + repo;
+        String envPath = api + "/environments/" + ENV;
+        String login = read("api", "user", "--jq", ".login");
+        require(read("api", api, "--jq", ".permissions.admin").equals("true"), "Войдите своей учётной записью владельца подписанта.");
+        require(read("api", api, "--jq", "[.owner.type, .visibility, .default_branch] | @tsv").equals("Organization\tpublic\tmain"),
+                "Нужен отдельный публичный репозиторий вашей организации с основной веткой main.");
+        String organization = repo.substring(0, repo.indexOf('/'));
+        require(read("api", "user/memberships/orgs/" + organization, "--jq", "[.state, .role] | @tsv").equals("active\tadmin"),
+                "Подключение выполняет владелец организации подписания.");
+        require(trusted.equals(read("api", api + "/commits/main", "--jq", ".sha")), "main подписанта отличается от одобренного SHA.");
+        require(read("api", api + "/actions/workflows/sign-mobile.yml", "--jq", ".state").equals("active"),
+                "Согласованный workflow sign-mobile.yml ещё не включён.");
+        require(read("api", envPath, "--jq", ".deployment_branch_policy.custom_branch_policies").equals("true"),
+                "Ограничьте android-signing выбранной веткой main.");
+        require(read("api", "--paginate", envPath + "/deployment-branch-policies?per_page=100", "--jq",
+                ".branch_policies[] | [(.type // \"branch\"), .name] | @tsv").equals("branch\tmain"),
+                "В android-signing должна быть разрешена только ветка main.");
+        String reviewers = read("api", envPath, "--jq",
+                ".protection_rules[]? | select(.type == \"required_reviewers\") | .reviewers[]? | [.type, (.reviewer.login // .reviewer.slug // \"\")] | @tsv");
+        require(reviewers.equalsIgnoreCase("User\t" + login), "Назначьте себя единственным Required reviewer среды android-signing.");
+        String existingPin = read("api", "--paginate", envPath + "/variables?per_page=100", "--jq",
+                ".variables[] | select(.name == \"" + PIN + "\") | .value");
+        Set<String> existing = Set.copyOf(names(envPath).lines().toList());
+        require(!existingPin.isEmpty() || (!existing.contains(STORE) && !existing.contains(PASSWORD)),
+                "Найдены прежние секреты без закреплённого сертификата. Сначала сверьте их происхождение.");
+        return new Enrollment(existingPin, existing);
     }
 
     private static void run(Console console, Path root) throws Exception {
@@ -81,29 +116,9 @@ public class ConnectSigner {
             require(trusted.matches("[a-f0-9]{40}"), "Требуется полный SHA из проверки подписанта.");
             String api = "repos/" + repo;
             String envPath = api + "/environments/" + ENV;
-            String login = read("api", "user", "--jq", ".login");
-            require(read("api", api, "--jq", ".permissions.admin").equals("true"), "Войдите своей учётной записью владельца подписанта.");
-            require(read("api", api, "--jq", "[.owner.type, .visibility, .default_branch] | @tsv").equals("Organization\tpublic\tmain"),
-                    "Нужен отдельный публичный репозиторий вашей организации с основной веткой main.");
-            String organization = repo.substring(0, repo.indexOf('/'));
-            require(read("api", "user/memberships/orgs/" + organization, "--jq", "[.state, .role] | @tsv").equals("active\tadmin"),
-                    "Подключение выполняет владелец организации подписания.");
-            require(trusted.equals(read("api", api + "/commits/main", "--jq", ".sha")), "main подписанта отличается от одобренного SHA.");
-            require(read("api", api + "/actions/workflows/sign-mobile.yml", "--jq", ".state").equals("active"),
-                    "Согласованный workflow sign-mobile.yml ещё не включён.");
-            require(read("api", envPath, "--jq", ".deployment_branch_policy.custom_branch_policies").equals("true"),
-                    "Ограничьте android-signing выбранной веткой main.");
-            require(read("api", "--paginate", envPath + "/deployment-branch-policies?per_page=100", "--jq",
-                    ".branch_policies[] | [(.type // \"branch\"), .name] | @tsv").equals("branch\tmain"),
-                    "В android-signing должна быть разрешена только ветка main.");
-            String reviewers = read("api", envPath, "--jq",
-                    ".protection_rules[]? | select(.type == \"required_reviewers\") | .reviewers[]? | [.type, (.reviewer.login // .reviewer.slug // \"\")] | @tsv");
-            require(reviewers.equalsIgnoreCase("User\t" + login), "Назначьте себя единственным Required reviewer среды android-signing.");
-            String existingPin = read("api", "--paginate", envPath + "/variables?per_page=100", "--jq",
-                    ".variables[] | select(.name == \"" + PIN + "\") | .value");
-            Set<String> existing = Set.copyOf(names(envPath).lines().toList());
-            require(!existingPin.isEmpty() || (!existing.contains(STORE) && !existing.contains(PASSWORD)),
-                    "Найдены прежние секреты без закреплённого сертификата. Сначала сверьте их происхождение.");
+            Enrollment metadata = inspect(repo, trusted);
+            String existingPin = metadata.pin();
+            Set<String> existing = metadata.fields();
             pass = console.readPassword("Введите пароль своего .p12 (символы скрыты): ");
             require(pass != null && pass.length > 0, "Пустой пароль.");
             KeyStore keys = KeyStore.getInstance("PKCS12");
