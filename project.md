@@ -810,6 +810,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;114 from afinon999-rgb/codex/docs-android-protection-confirmed-20261211</code> [3a6b5f3b](https://github.com/afinon999-rgb/Okta-Desk/commit/3a6b5f3bc99d30ac273b8b74f64d8ab69f0c051c)
+- 11.12.2026 · <code>Зафиксировать завершённую защиту Android и следующий шаг для Kimi</code> [ff91a51d](https://github.com/afinon999-rgb/Okta-Desk/commit/ff91a51da65bc4f06bc9c7934273db6fc74f02a0)
 - 11.12.2026 · <code>Merge pull request &#35;113 from afinon999-rgb/codex/docs-windows-signer-fix-20261211</code> [598157f9](https://github.com/afinon999-rgb/Okta-Desk/commit/598157f941d939c2e16f5a8d1aa4f61482af9088)
 - 11.12.2026 · <code>Указать проверенный Windows-комплект для подписи Android</code> [e6c46345](https://github.com/afinon999-rgb/Okta-Desk/commit/e6c4634587e7d57967a8e783f213df2d19aa04cc)
 - 11.12.2026 · <code>Merge pull request &#35;112 from afinon999-rgb/codex/mobile-release-verification-20261210</code> [bc10951b](https://github.com/afinon999-rgb/Okta-Desk/commit/bc10951baeada1534fecad07d46146e776c60d28)
@@ -828,8 +830,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 10.12.2026 · <code>Уточнить происхождение подписи Android и порядок работы Kimi</code> [8c822414](https://github.com/afinon999-rgb/Okta-Desk/commit/8c82241436a050e87b58b869a5de6e88fd92f16b)
 - 10.12.2026 · <code>Зафиксировать непубличную сборку Android и условия прежней подписи для Kimi</code> [d87fda06](https://github.com/afinon999-rgb/Okta-Desk/commit/d87fda06e1911be2a0a4403f59179e63c326fd02)
 - 10.12.2026 · <code>Merge pull request &#35;107 from afinon999-rgb/codex/docs-android-kimi-2026-12-10</code> [7ce36b52](https://github.com/afinon999-rgb/Okta-Desk/commit/7ce36b52390655fd2339d2f9b782263c12d3524d)
-- 10.12.2026 · <code>Передать Kimi проверенный Android APK и порядок совместной работы</code> [5185f85a](https://github.com/afinon999-rgb/Okta-Desk/commit/5185f85a5323a4c62f202318dbe07adda24a9307)
-- 10.12.2026 · <code>Merge pull request &#35;106 from afinon999-rgb/codex/docs-handoff-sync-2026-12-10</code> [85d6e390](https://github.com/afinon999-rgb/Okta-Desk/commit/85d6e3904346756d4b01dcf03882daf97789c5c0)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
