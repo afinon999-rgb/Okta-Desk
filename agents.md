@@ -716,14 +716,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;112 from afinon999-rgb/codex/mobile-release-verification-20261210</code> [bc10951b](https://github.com/afinon999-rgb/Okta-Desk/commit/bc10951baeada1534fecad07d46146e776c60d28)
+- 11.12.2026 · <code>Зафиксировать принятие Android-пилота и проверки двух симуляторов Safari</code> [ee592413](https://github.com/afinon999-rgb/Okta-Desk/commit/ee592413df4ba5b448d4cdda5dea8da33301d8d5)
 - 11.12.2026 · <code>Merge pull request &#35;109 from afinon999-rgb/codex/android-owner-pilot-2026-12-10</code> [ebcc7703](https://github.com/afinon999-rgb/Okta-Desk/commit/ebcc77034e7efd3fdae2a45810703f2174a629c8)
+- 11.12.2026 · <code>Verify the legacy baseline on Android 9 and record owner setup</code> [3d2d7293](https://github.com/afinon999-rgb/Okta-Desk/commit/3d2d729367108cd3028378870fa32f6dc5fd2b34)
+- 11.12.2026 · <code>Verify the owner-signed Mobile APK and its compatible update path</code> [3a63d941](https://github.com/afinon999-rgb/Okta-Desk/commit/3a63d941624d0a4c109b2b53a02e8a83b546fb3c)
 - 11.12.2026 · <code>Persist Mobile settings before Android package replacement</code> [feccb1b7](https://github.com/afinon999-rgb/Okta-Desk/commit/feccb1b796402b04bc3851fdcb2e33192f9178e6)
 - 10.12.2026 · <code>Зафиксировать итог облачной проверки Android и границу Android 15</code> [f4e3872c](https://github.com/afinon999-rgb/Okta-Desk/commit/f4e3872c73c259c6328f5ce3858255ae43afb263)
 - 10.12.2026 · <code>Передать Kimi облачную сборку и проверку обновления Android</code> [14dbbcec](https://github.com/afinon999-rgb/Okta-Desk/commit/14dbbcecb81d01a831627dc16ce9f7dda372313f)
-- 10.12.2026 · <code>Записать результаты закрытой проверки Android 9 и 15 для Kimi</code> [f8a424c2](https://github.com/afinon999-rgb/Okta-Desk/commit/f8a424c2f9b8dc05e6ab2913eb4c239883c41f00)
-- 10.12.2026 · <code>Подготовить закрытый Android-пилот с восстановлением подписи</code> [a4978299](https://github.com/afinon999-rgb/Okta-Desk/commit/a4978299db473eccffc6f40bc60f7730b8e35ece)
-- 10.12.2026 · <code>Уточнить происхождение подписи Android и порядок работы Kimi</code> [8c822414](https://github.com/afinon999-rgb/Okta-Desk/commit/8c82241436a050e87b58b869a5de6e88fd92f16b)
-- 10.12.2026 · <code>Зафиксировать непубличную сборку Android и условия прежней подписи для Kimi</code> [d87fda06](https://github.com/afinon999-rgb/Okta-Desk/commit/d87fda06e1911be2a0a4403f59179e63c326fd02)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
