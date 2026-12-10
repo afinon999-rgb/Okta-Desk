@@ -734,6 +734,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 10.12.2026 · <code>Merge pull request &#35;106 from afinon999-rgb/codex/docs-handoff-sync-2026-12-10</code> [85d6e390](https://github.com/afinon999-rgb/Okta-Desk/commit/85d6e3904346756d4b01dcf03882daf97789c5c0)
+- 10.12.2026 · <code>Записать в обоих журналах ссылку на PR и точку остановки</code> [7f6f7588](https://github.com/afinon999-rgb/Okta-Desk/commit/7f6f75884dd353f6752618e29fa3387ee1b95557)
+- 10.12.2026 · <code>Синхронизировать передачу Kimi → Codex</code> [33d57056](https://github.com/afinon999-rgb/Okta-Desk/commit/33d570564462c9c33ba39326b8c2ca69f727df3a)
 - 10.12.2026 · <code>Merge pull request &#35;105 from afinon999-rgb/kimi/group-topics-telegram-v89</code> [ba854f6a](https://github.com/afinon999-rgb/Okta-Desk/commit/ba854f6a12395fb5d8e3915b57049def7bd9cc21)
 - 10.12.2026 · <code>Исправить темы личных групповых чатов</code> [85904d15](https://github.com/afinon999-rgb/Okta-Desk/commit/85904d15fae2ace3574f8d70b0356d291e3f4ed0)
 - 10.12.2026 · <code>Merge pull request &#35;104 from afinon999-rgb/kimi/material-rights-longpress-v88</code> [90184b12](https://github.com/afinon999-rgb/Okta-Desk/commit/90184b12f8fd25a6698ff1227d5440fe2651bbdd)
@@ -751,9 +754,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 08.12.2026 · <code>Зафиксировать публикацию web-v84 и проверку PDF</code> [4383a37f](https://github.com/afinon999-rgb/Okta-Desk/commit/4383a37fc37bec585eeb3ca394cd3082986deda9)
 - 08.12.2026 · <code>Сохранить проверенный gzip для статики (&#35;98)</code> [d1d2dd41](https://github.com/afinon999-rgb/Okta-Desk/commit/d1d2dd419cced5ad345dbfb9cd1d99df3abd9f94)
 - 08.12.2026 · <code>Сжимать статические JS и CSS на REG.RU</code> [b3942cd8](https://github.com/afinon999-rgb/Okta-Desk/commit/b3942cd8c725aab1e7391af4dba9400cdfd2e10c)
-- 08.12.2026 · <code>Исправить загрузку современных PDF в обучении (&#35;97)</code> [2947df16](https://github.com/afinon999-rgb/Okta-Desk/commit/2947df163759e8eefef73b5f43a82e615c53e2b7)
-- 08.12.2026 · <code>Исправить загрузку современных PDF в обучении</code> [d53c57c8](https://github.com/afinon999-rgb/Okta-Desk/commit/d53c57c8661acec985630eaa52f16157d4a34688)
-- 08.12.2026 · <code>Merge pull request &#35;96 from afinon999-rgb/kimi/docs-web83-production</code> [1866a1a3](https://github.com/afinon999-rgb/Okta-Desk/commit/1866a1a387a1c395e3bccf87af0d97996ea7a15a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
