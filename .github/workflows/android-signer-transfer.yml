@@ -24,9 +24,14 @@ jobs:
       - name: Verify the exact signer proposal
         shell: bash
         run: |
-          printf '%s  %s\n' b65a3712cf9fc2d59d462182230f835a58845fa1ec93df4475bf8b3ebf93feac android/signer-handoff/proposal.bundle | sha256sum --check
+          printf '%s  %s\n' a1128d350c04164938d6a138be158615ccabd376a1d95817fc9c5202a67223c4 android/signer-handoff/proposal.bundle | sha256sum --check
           git clone --quiet --branch codex/android-signing-workflow android/signer-handoff/proposal.bundle "$RUNNER_TEMP/signer"
-          test "$(git -C "$RUNNER_TEMP/signer" rev-parse HEAD)" = eac6b5424de81b366de533bbb6d01890963e9d5c
+          test "$(git -C "$RUNNER_TEMP/signer" rev-parse HEAD)" = ee6b9d60e28aa33d2fc454559a5df161ec4d3dd2
+      - name: Reuse checked Android dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-twa-maven-v1-${{ hashFiles('application/android/twa/libraries.lock.json') }}
       - name: Validate the request and transport gates
         working-directory: ${{ runner.temp }}/signer
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
@@ -35,6 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          export DESK_ANDROID_MAVEN_CACHE="$GITHUB_WORKSPACE/.sites-runtime/android-maven"
           export ANDROID_BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/35.0.0"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
           mkdir -p "$ANDROID_AVD_HOME"
