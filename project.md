@@ -641,6 +641,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 10.12.2026 · <code>Merge pull request &#35;104 from afinon999-rgb/kimi/material-rights-longpress-v88</code> [90184b12](https://github.com/afinon999-rgb/Okta-Desk/commit/90184b12f8fd25a6698ff1227d5440fe2651bbdd)
+- 10.12.2026 · <code>Обработать права, удержание, уведомления и стикеры</code> [992cc180](https://github.com/afinon999-rgb/Okta-Desk/commit/992cc180f06f208ad74a3a5d163ccbedcb6c9d64)
 - 09.12.2026 · <code>Merge pull request &#35;103 from afinon999-rgb/kimi/support-ooxml-descriptors</code> [4ed8c247](https://github.com/afinon999-rgb/Okta-Desk/commit/4ed8c247d5af3d4289e9107552b9ca8363e463e6)
 - 09.12.2026 · <code>Исправить загрузку OOXML с data descriptors</code> [14b30360](https://github.com/afinon999-rgb/Okta-Desk/commit/14b30360c62f482e89ee2341fb0bf48faf6dffb6)
 - 09.12.2026 · <code>Merge pull request &#35;102 from afinon999-rgb/kimi/support-release-86-contract</code> [b7bdc7fe](https://github.com/afinon999-rgb/Okta-Desk/commit/b7bdc7fe1b8c557e78c7bc0c43422eb3e8184a75)
@@ -659,8 +661,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 08.12.2026 · <code>Merge pull request &#35;96 from afinon999-rgb/kimi/docs-web83-production</code> [1866a1a3](https://github.com/afinon999-rgb/Okta-Desk/commit/1866a1a387a1c395e3bccf87af0d97996ea7a15a)
 - 08.12.2026 · <code>Зафиксировать публикацию web-v83 и проверку обращений</code> [8f7e9794](https://github.com/afinon999-rgb/Okta-Desk/commit/8f7e9794ad7b99e58d82a51cc6f6c5fca0454498)
 - 08.12.2026 · <code>Merge pull request &#35;95 from afinon999-rgb/kimi/support-stage-83</code> [71ea13a1](https://github.com/afinon999-rgb/Okta-Desk/commit/71ea13a1e01c070a503f62730445d04137313e16)
-- 08.12.2026 · <code>Исправить восстановление страницы после клавиатуры iPad</code> [8a6c3f48](https://github.com/afinon999-rgb/Okta-Desk/commit/8a6c3f48b7a18a70cd18cbdac1ce67b17d3123b6)
-- 08.12.2026 · <code>Исправить удаление сообщений, роли и мобильный масштаб</code> [856d4707](https://github.com/afinon999-rgb/Okta-Desk/commit/856d470796550672c3f135412ae65272c553652f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

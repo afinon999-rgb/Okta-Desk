@@ -430,6 +430,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 10.12.2026 · <code>Обработать права, удержание, уведомления и стикеры</code> [992cc180](https://github.com/afinon999-rgb/Okta-Desk/commit/992cc180f06f208ad74a3a5d163ccbedcb6c9d64)
 - 09.12.2026 · <code>Исправить загрузку OOXML с data descriptors</code> [14b30360](https://github.com/afinon999-rgb/Okta-Desk/commit/14b30360c62f482e89ee2341fb0bf48faf6dffb6)
 - 09.12.2026 · <code>Завершить контракт миграции 0038</code> [1ba193f7](https://github.com/afinon999-rgb/Okta-Desk/commit/1ba193f70cfafa9f3ab01c83e1fe583adb39e379)
 - 09.12.2026 · <code>Повторить регистрацию при сбое клавиатуры XCTest</code> [ece32450](https://github.com/afinon999-rgb/Okta-Desk/commit/ece3245045ef889432a412c2165247f1a4ef1fa4)
@@ -437,7 +438,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 09.12.2026 · <code>Обработать обращения без смены Android APK</code> [e6b20948](https://github.com/afinon999-rgb/Okta-Desk/commit/e6b209481de9de3e201aff4471f714a142fa142f)
 - 08.12.2026 · <code>Зафиксировать публикацию web-v84 и проверку PDF</code> [4383a37f](https://github.com/afinon999-rgb/Okta-Desk/commit/4383a37fc37bec585eeb3ca394cd3082986deda9)
 - 08.12.2026 · <code>Сжимать статические JS и CSS на REG.RU</code> [b3942cd8](https://github.com/afinon999-rgb/Okta-Desk/commit/b3942cd8c725aab1e7391af4dba9400cdfd2e10c)
-- 08.12.2026 · <code>Исправить загрузку современных PDF в обучении</code> [d53c57c8](https://github.com/afinon999-rgb/Okta-Desk/commit/d53c57c8661acec985630eaa52f16157d4a34688)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
