@@ -122,9 +122,14 @@ class Setup(unittest.TestCase):
                         "-d", "..", "ConnectSigner.java", "../EnrollmentProbe.java"],
                        cwd=cls.extracted, check=True)
         (cls.root / "gh-config").mkdir()
+        (cls.root / "gh-config" / "hosts.yml").write_text(
+            "github.com:\n  oauth_token: offline-placeholder\n  git_protocol: https\n  user: fixture\n",
+            encoding="utf-8")
+        cls.trace = cls.root / "relay.txt"
         cls.api = ThreadingHTTPServer(("127.0.0.1", 0), Metadata)
         loopback = "http://127.0.0.1:" + str(cls.api.server_port)
-        overrides = {"ProgramFiles": str(cls.programs),
+        overrides = {"ProgramFiles": str(cls.programs), "ProgramW6432": str(cls.programs),
+                     "ProgramFiles(x86)": str(cls.programs), "DESK_FIXTURE_TRACE": str(cls.trace),
                      "PATH": str(tools) + os.pathsep + os.environ["PATH"],
                      "DESK_FIXTURE_REAL_GH": cls.real_gh, "GH_CONFIG_DIR": str(cls.root / "gh-config"),
                      "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
@@ -144,12 +149,13 @@ class Setup(unittest.TestCase):
         self.state = {"writes": 0, "reads": [], "owner": 360002955, "role": "admin", "sha": HEAD,
                       "changed": [], "operators": {}, "pin": PIN}
         self.api.state = self.state
+        self.trace.write_text("", encoding="utf-8")
 
     def execute(self, args):
         result = subprocess.run(args, cwd=self.extracted, env=self.env, input="\n", capture_output=True,
                                 text=True, encoding="utf-8", errors="replace", timeout=90)
         if result.returncode:
-            result.stderr += " Fixture reads: " + repr(self.state["reads"])
+            result.stderr += " Fixture reads: " + repr(self.state["reads"]) + ", relay: " + self.trace.read_text()
         return result
 
     def setup_kit(self):

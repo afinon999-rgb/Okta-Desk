@@ -16,14 +16,28 @@ func main() {
 		fmt.Fprintln(os.Stderr, "expected an isolated GitHub metadata request")
 		os.Exit(2)
 	}
+	// Only public fixture endpoints reach this relay. Recording the endpoint lets
+	// the test distinguish selecting this executable from a CLI authentication error.
+	trace, err := os.OpenFile(os.Getenv("DESK_FIXTURE_TRACE"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "cannot record isolated fixture call")
+		os.Exit(2)
+	}
 	found := false
 	for i, value := range args {
+		if strings.HasPrefix(value, local+"/") {
+			fmt.Fprintln(trace, "absolute loopback")
+			found = true
+			break
+		}
 		if value == "user" || strings.HasPrefix(value, "user/") || strings.HasPrefix(value, "repos/") {
+			fmt.Fprintln(trace, value)
 			args[i] = local + "/" + value
 			found = true
 			break
 		}
 	}
+	trace.Close()
 	if !found {
 		fmt.Fprintln(os.Stderr, "missing fixture endpoint")
 		os.Exit(2)
