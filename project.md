@@ -649,6 +649,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 10.12.2026 · <code>Merge pull request &#35;105 from afinon999-rgb/kimi/group-topics-telegram-v89</code> [ba854f6a](https://github.com/afinon999-rgb/Okta-Desk/commit/ba854f6a12395fb5d8e3915b57049def7bd9cc21)
+- 10.12.2026 · <code>Исправить темы личных групповых чатов</code> [85904d15](https://github.com/afinon999-rgb/Okta-Desk/commit/85904d15fae2ace3574f8d70b0356d291e3f4ed0)
 - 10.12.2026 · <code>Merge pull request &#35;104 from afinon999-rgb/kimi/material-rights-longpress-v88</code> [90184b12](https://github.com/afinon999-rgb/Okta-Desk/commit/90184b12f8fd25a6698ff1227d5440fe2651bbdd)
 - 10.12.2026 · <code>Обработать права, удержание, уведомления и стикеры</code> [992cc180](https://github.com/afinon999-rgb/Okta-Desk/commit/992cc180f06f208ad74a3a5d163ccbedcb6c9d64)
 - 09.12.2026 · <code>Merge pull request &#35;103 from afinon999-rgb/kimi/support-ooxml-descriptors</code> [4ed8c247](https://github.com/afinon999-rgb/Okta-Desk/commit/4ed8c247d5af3d4289e9107552b9ca8363e463e6)
@@ -667,8 +669,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 08.12.2026 · <code>Исправить загрузку современных PDF в обучении (&#35;97)</code> [2947df16](https://github.com/afinon999-rgb/Okta-Desk/commit/2947df163759e8eefef73b5f43a82e615c53e2b7)
 - 08.12.2026 · <code>Исправить загрузку современных PDF в обучении</code> [d53c57c8](https://github.com/afinon999-rgb/Okta-Desk/commit/d53c57c8661acec985630eaa52f16157d4a34688)
 - 08.12.2026 · <code>Merge pull request &#35;96 from afinon999-rgb/kimi/docs-web83-production</code> [1866a1a3](https://github.com/afinon999-rgb/Okta-Desk/commit/1866a1a387a1c395e3bccf87af0d97996ea7a15a)
-- 08.12.2026 · <code>Зафиксировать публикацию web-v83 и проверку обращений</code> [8f7e9794](https://github.com/afinon999-rgb/Okta-Desk/commit/8f7e9794ad7b99e58d82a51cc6f6c5fca0454498)
-- 08.12.2026 · <code>Merge pull request &#35;95 from afinon999-rgb/kimi/support-stage-83</code> [71ea13a1](https://github.com/afinon999-rgb/Okta-Desk/commit/71ea13a1e01c070a503f62730445d04137313e16)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
