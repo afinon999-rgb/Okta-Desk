@@ -1,5 +1,8 @@
+import {readDeviceSetting,writeDeviceSetting} from './mobile-settings.js';
+import {androidChannels} from '../mobile-install.js';
+
 // The foreground and manual checks share one request. The server serves signed release metadata.
-export function watchAndroidPackage(device,installed,account,notify){
+export function watchAndroidPackage(device,installed,account,notify,channel='legacy'){
   const hour=3600000,document=device.document;
   let active=true,checkedAt=null,pending,manual=false,latest=null,deferredUntil=0;
   let message='',checking=false;
@@ -7,7 +10,7 @@ export function watchAndroidPackage(device,installed,account,notify){
   function publish(){
     if(active)notify({latest,checking,message,offered:!!latest&&latest.versionCode>installed&&deferredUntil<=now()});
   }
-  function key(){return 'okta-android-update-later/'+encodeURIComponent(account)+'/'+latest.versionCode;}
+  function key(){return 'okta-android-update-later/'+(channel==='mobile'?'mobile/':'')+encodeURIComponent(account)+'/'+latest.versionCode;}
   async function check(explicit=false){
     if(!active||(!explicit&&document.hidden))return;
     if(explicit)manual=true;
@@ -19,14 +22,14 @@ export function watchAndroidPackage(device,installed,account,notify){
     checking=explicit;message='';publish();
     const timer=device.setTimeout(()=>controller.abort(),10000);
     try{
-      const response=await device.fetch('/api/mobile/release',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+      const response=await device.fetch(androidChannels[channel].metadata,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
       if(!response.ok)throw new Error();
       const item=await response.json();
       if(!Number.isSafeInteger(item.versionCode)||item.versionCode<1||item.versionCode>2100000000||
         !/^\d+\.\d+\.\d+$/.test(item.versionName)||!/^[a-f0-9]{64}$/.test(item.sha256)||!Number.isSafeInteger(item.size)||item.size<=0)throw new Error();
       if(!latest||latest.versionCode!==item.versionCode){
         latest=item;deferredUntil=0;
-        try{deferredUntil=Number(device.localStorage.getItem(key()))||0;}catch{}
+        deferredUntil=Number(readDeviceSetting(key(),device))||0;
       }else latest=item;
       if(manual){
         if(latest.versionCode>installed)message='Доступен APK '+latest.versionName+'.';
@@ -47,7 +50,7 @@ export function watchAndroidPackage(device,installed,account,notify){
   return {check:()=>check(true),defer(){
     if(!latest)return;
     deferredUntil=now()+24*hour;
-    try{device.localStorage.setItem(key(),String(deferredUntil));}catch{}
+    writeDeviceSetting(key(),String(deferredUntil),device);
     publish();
   },stop(){
     active=false;pending?.abort();device.clearInterval(interval);

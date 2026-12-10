@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {unzipSync} from 'fflate';
+import {legacyAndroidId,mobileAndroidId} from '../src/mobile-install.js';
 
 const android='http://schemas.android.com/apk/res/android';
 const noString=0xffffffff;
@@ -56,21 +57,21 @@ function readApkVersion(bytes){
         if(name==='versionCodeMajor')versionCodeMajor=value;
         if(name==='versionName'&&format===3)versionName=strings(value);
       }
-      ensure(packageName==='ru.oktabrew.desk'&&versionCode>0&&versionCode<=2100000000&&versionCodeMajor===0&&
+      ensure([legacyAndroidId,mobileAndroidId].includes(packageName)&&versionCode>0&&versionCode<=2100000000&&versionCodeMajor===0&&
         typeof versionName==='string'&&/^\d+\.\d+\.\d+$/.test(versionName),'Unexpected Android package or version');
-      return {versionCode,versionName};
+      return {versionCode,versionName,packageName};
     }
     pos+=size;
   }
   throw new Error('APK has no compiled manifest element');
 }
-export function packageInstaller(item,bytes,signer){
+export function packageInstaller(item,bytes,signer,verifiedPackage=legacyAndroidId){
   const checksum=createHash('sha256').update(bytes).digest(),sha256=checksum.toString('hex'),size=bytes.length;
   ensure(item.sha256===sha256&&item.scan?.sha256===sha256&&item.scan.detections===0&&
     typeof signer==='string'&&/^[a-f0-9]{64}$/.test(signer)&&item.signerSha256===signer,
     'Android installer differs from the scanned release');
-  const {versionCode,versionName}=readApkVersion(bytes);
-  ensure(item.file==='Okta-Desk-'+versionName+'.apk'&&
+  const {versionCode,versionName,packageName}=readApkVersion(bytes);
+  ensure(verifiedPackage===packageName&&(item.packageName??legacyAndroidId)===packageName&&item.file==='Okta-Desk-'+versionName+'.apk'&&
     (item.versionName===undefined||item.versionName===versionName)&&(item.versionCode===undefined||item.versionCode===versionCode)&&
     (item.size===undefined||item.size===size),'Android release metadata differs from the packaged APK');
   return {file:item.file,versionCode,versionName,sha256,size,digest:checksum.toString('base64'),body:bytes.toString('base64')};

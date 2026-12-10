@@ -1,3 +1,4 @@
+import {loadLetterSettings,readDeviceSetting,writeDeviceSetting} from './mobile-settings.js';
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
 import {Mail,MailPlus} from 'lucide-react';
 import {IconButton,api} from './ui.jsx';
@@ -9,7 +10,7 @@ function notify(account){window.dispatchEvent(new CustomEvent(changed,{detail:ac
 export function forgetLetterCodes(id){receipts.delete(id);}
 export function stored(account){
   const values=new Map((receipts.get(account)||[]).map(r=>[r.id,r]));
-  let saved;try{saved=JSON.parse(localStorage.getItem(storageKey(account))||'[]');}catch{}
+  let saved;try{saved=JSON.parse(readDeviceSetting(storageKey(account))||'[]');}catch{}
   if(Array.isArray(saved))for(const r of saved){
     if(r?.id&&r?.key){
       const other=values.get(r.id);
@@ -18,13 +19,14 @@ export function stored(account){
   }
   return [...values.values()];
 }
-export function remember(account,ref){
+export async function remember(account,ref){
+  let loaded=true;
+  try{await loadLetterSettings(account);}catch{loaded=false;}
   const all=stored(account),old=all.find(r=>r.id===ref.id);
   const seen=Math.max(ref.seen||0,old?.key===ref.key?old.seen||0:0);
   const updated=[...all.filter(r=>r.id!==ref.id),{id:ref.id,key:ref.key,seen}];
   receipts.set(account,updated);
-  let persisted=true;
-  try{localStorage.setItem(storageKey(account),JSON.stringify(updated));}catch{persisted=false;}
+  const persisted=loaded&&writeDeviceSetting(storageKey(account),JSON.stringify(updated));
   if(!old||old.key!==ref.key||seen!==(old.seen||0))notify(account);
   return persisted;
 }

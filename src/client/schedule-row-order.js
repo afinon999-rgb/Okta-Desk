@@ -1,10 +1,11 @@
+import {readDeviceSetting,writeDeviceSetting} from './mobile-settings.js';
 import {useEffect,useRef,useState} from 'react';
 
 export const rosterRowKey=([name,,line])=>JSON.stringify([name,line??null]);
 
 function readOrder(key){
   try{
-    const saved=JSON.parse(localStorage.getItem(key));
+    const saved=JSON.parse(readDeviceSetting(key));
     if(Array.isArray(saved))return saved.filter(item=>typeof item==='string');
   }catch{}
   return [];
@@ -29,7 +30,7 @@ export function useScheduleRowOrder(people,storageKey,table){
     const visible=new Set(keys);
     const order=[...next,...saved.filter(key=>!visible.has(key))];
     setSaved(order);
-    try{localStorage.setItem(storageKey,JSON.stringify(order));}catch{}
+    writeDeviceSetting(storageKey,JSON.stringify(order));
   }
   function cancel(){
     clearTimeout(pointer.current?.timer);

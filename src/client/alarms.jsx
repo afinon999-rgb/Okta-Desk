@@ -1,3 +1,4 @@
+import {readDeviceSetting,writeDeviceSetting} from './mobile-settings.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BellRing, Bell, Volume2, Clock3 } from 'lucide-react';
 import {branchLabel} from '../collections.js';
@@ -6,8 +7,8 @@ import { FormError } from './ui.jsx';
 import {notificationWorker} from './push-subscription.js';
 const memory=new Map();
 export function forgetAlarmSettings(id){memory.delete('smena.alarm.'+id);memory.delete('smena.alarm.'+id+'.seen');}
-function get(k){try{return localStorage.getItem(k)??memory.get(k);}catch{return memory.get(k);}}
-function save(k,v){memory.set(k,v);try{localStorage.setItem(k,v);}catch{}}
+function get(k){return readDeviceSetting(k)??memory.get(k);}
+function save(k,v){memory.set(k,v);return writeDeviceSetting(k,v);}
 export function useAlarms(data,alert){
   const viewerId=data?.viewer?.id||'',key='smena.alarm.'+viewerId;
   const [enabled,setEnabled]=useState(false),[system,setSystem]=useState(false),audio=useRef(null);

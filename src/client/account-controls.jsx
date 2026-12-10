@@ -18,7 +18,7 @@ import {AvatarEditor} from './avatar-editor.jsx';
 const AccountPassword=deferredPage(()=>import('./account-password.jsx'),null,'AccountPassword');
 
 export function forgetAccountOnDevice(id){
-  clearDeviceData(id);forgetLetterCodes(id);forgetAlarmSettings(id);
+  forgetLetterCodes(id);forgetAlarmSettings(id);return clearDeviceData(id);
 }
 export function AccountIdentity({viewer}){
   return <div className="profile-line"><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/><div><strong>{viewer.name}</strong><small>{roleName(viewer)}{viewer.account_email?' · '+viewer.account_email:''}</small></div></div>;
@@ -37,7 +37,7 @@ export function RemoveAccount({viewer,person,onCancel,onRemoved}){
     try{
       const result=await api('account/delete',{id:person.id,confirm:true});
       if(!result.removed)throw new Error('Не удалось подтвердить удаление. Проверьте список сотрудников.');
-      forgetAccountOnDevice(person.id);broadcastRemoval(person.id);
+      await forgetAccountOnDevice(person.id);broadcastRemoval(person.id);
       if(self)void stopDevicePush(viewer,null);
       await onRemoved();
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}

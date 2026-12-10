@@ -1,3 +1,6 @@
+import {isMobileWebView,initializeMobileSettings,loadLetterSettings,mobileSaveState} from './mobile-settings.js';
+import {hasUnsentMobileDraft} from './drafts.js';
+import {updateGuard} from './web-update.js';
 import {watchSectionSwipes} from './section-swipes.js';
 import {watchZoomPrevention} from './zoom-prevention.js';
 import {trustedTabCode} from './android-client.js';
@@ -216,6 +219,11 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        cover();
        window.history.replaceState(null,'',window.location.pathname+window.location.search);
        window.location.reload();return null;
+     }
+     if(!boundAccount.current&&isMobileWebView(window)){
+       // Fetch only this authenticated account's private receipts, before rendering the mailbox.
+       try{await loadLetterSettings(r.viewer.id);}catch{}
+       if(!current())return null;
      }
      if(boundFormat.current&&boundFormat.current!==r.viewer.active_format)clearWorkspaceView();
      boundFormat.current=r.viewer.active_format;boundAccount.current=r.viewer.id;setClientWorkspace(r.viewer.active_format,r.viewer.id);
@@ -504,4 +512,11 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {toast&&<div className="toast" role="status">{toast.task?<Bell size={17}/>:<Check size={17}/>}<span>{toast.message}</span>{toast.task&&<button onClick={()=>{setDialog(null);openTask(toast.task,today);setToast(null);}}>Открыть</button>}<button aria-label="Скрыть уведомление" onClick={()=>setToast(null)}><X size={15}/></button></div>}
  </div>;
 }
-createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);
+function renderApp(){
+  createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);
+}
+if(isMobileWebView(window)){
+  const guard=updateGuard(document,{includeDialogs:false});
+  window.oktaMobileUpdateStatus=retry=>guard.editing()||hasUnsentMobileDraft()?'draft':mobileSaveState(window,retry);
+  initializeMobileSettings().catch(()=>{}).finally(renderApp);
+}else renderApp();

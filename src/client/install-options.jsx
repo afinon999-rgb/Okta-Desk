@@ -2,11 +2,18 @@ import React,{useEffect,useRef,useState} from 'react';
 import {ChevronDown,Download,RefreshCw,Smartphone} from 'lucide-react';
 import release from '../../android/release.json';
 import appleRelease from '../../ios/release.json';
-import {latestAndroidPath} from '../mobile-install.js';
+import {androidChannels,latestAndroidPath,mobileAndroidId,mobileInstallPage} from '../mobile-install.js';
 import quarantine from '../../android/quarantine.json';
 import {watchAndroidPackage} from './android-package.js';
-import {webViewCode,trustedTabCode} from './android-client.js';
+import {installedAndroidChannel,webViewCode,trustedTabCode} from './android-client.js';
 import {AppleInstallGuide,fromHomeScreen,onAppleMobile} from './apple-install.jsx';
+
+const mobilePublished=release.packageName===mobileAndroidId;
+
+function compatibleDownload(){
+  const channel=installedAndroidChannel();
+  return androidChannels[channel].download;
+}
 
 function AndroidHold(){
   return <div className="android-release"><strong>Установка и обновление для Android приостановлены</strong>
@@ -19,7 +26,9 @@ function AndroidDownload({direct=false}){
     {direct?<a className="button primary" href={href} download><Download size={18}/>Скачать APK · {release.versionName}</a>:
       <a className="menu-choice" href={href} download><span className="icon-tile all"><Download size={21}/></span>
         <span><strong>Скачать для Android</strong><small>Okta-Desk {release.versionName}</small></span></a>}
-    {(direct||/Android/i.test(navigator.userAgent))&&<p className="install-migration">Откройте скачанный файл и подтвердите установку. Если Okta-Desk уже установлен, Android предложит обновить его.</p>}
+    {(direct||/Android/i.test(navigator.userAgent))&&<p className="install-migration">{mobilePublished
+      ?'Okta-Desk Mobile устанавливается рядом с прежним Okta-Desk. Войдите в свой аккаунт. Сохраните прежнее приложение для доступа к файлам и черновикам на этом телефоне.'
+      :'Откройте скачанный файл и подтвердите установку. Если Okta-Desk уже установлен, Android предложит обновить его.'}</p>}
     <details><summary>Проверка установочного файла</summary>
       <p>{release.scan.date.split('-').reverse().join('.')} · {release.scan.engine}, база {release.scan.daily}. Сканер не обнаружил известных ему угроз в этом файле.</p>
       <p>Контрольная сумма файла (SHA-256)</p><code>{release.sha256}</code>
@@ -44,9 +53,13 @@ export function PublicInstallOptions(){
 
 export function AndroidDownloadPage(){
   useEffect(()=>{document.title='Приложение для Android · Okta-Desk';},[]);
+  const pendingMobile=window.location.pathname===mobileInstallPage&&!mobilePublished;
   return <main className="format-welcome android-download-page"><section className="format-sheet">
     <span className="login-brand">Okta-Desk</span><h1>Приложение для Android</h1>
-    {quarantine.includes(release.sha256)?<AndroidHold/>:<AndroidDownload direct/>}
+    {pendingMobile?<p role="status">Okta-Desk Mobile проходит закрытую проверку.</p>:
+      quarantine.includes(release.sha256)?<AndroidHold/>:<AndroidDownload direct/>}
+    {mobilePublished&&window.location.pathname!==mobileInstallPage&&
+      <a className="text-button" href={androidChannels.legacy.download} download>Скачать совместимый APK для прежнего Okta-Desk</a>}
     <a className="text-button" href="/">В рабочее пространство</a>
   </section></main>;
 }
@@ -57,7 +70,7 @@ export function useAndroidPackage(account){
   useEffect(()=>{
     setState(null);
     if(!account||!installed)return;
-    const watch=watchAndroidPackage(window,installed,account,next=>setState({account,...next}));
+    const watch=watchAndroidPackage(window,installed,account,next=>setState({account,...next}),installedAndroidChannel());
     controller.current=watch;
     return ()=>{watch.stop();controller.current=null;};
   },[account,installed]);
@@ -78,7 +91,8 @@ export function InstallOptions({android}){
       {embedded?<a className="menu-choice" href="/android/check-update"><span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>Версия для Android</strong><small>Проверить обновление APK</small></span></a>:
         <button type="button" className="menu-choice" disabled={android?.checking} onClick={android?.check}><span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>Проверить обновление APK</strong><small>Установленная сборка {installedCode}</small></span></button>}
       {android?.message&&<p role="status">{android.message}</p>}
-      {available&&<a className="button primary" href={latestAndroidPath} download>Скачать APK {latest.versionName}</a>}
+      {available&&<a className="button primary" href={compatibleDownload()} download>Скачать APK {latest.versionName}</a>}
+      {mobilePublished&&installedAndroidChannel()==='legacy'&&<a className="menu-choice" href="/?install=android">Установить Okta-Desk Mobile рядом</a>}
       <p className="install-migration">Интерфейс обновляется через сайт. При выходе новой сборки APK откройте скачанный файл и подтвердите обновление в Android.</p></div>;
   }
   return <AndroidDownload/>;
@@ -87,6 +101,6 @@ export function InstallOptions({android}){
 export function AndroidPackageUpdate({android}){
   if(!android?.offered||quarantine.includes(android.latest.sha256))return null;
   return <aside className="chat-push-offer" aria-label="Обновление для Android"><RefreshCw size={17} aria-hidden="true"/>
-    <span>Новый APK для Android · {android.latest.versionName}</span><a className="chat-push-allow" href={latestAndroidPath} download>Скачать APK</a>
+    <span>Новый APK для Android · {android.latest.versionName}</span><a className="chat-push-allow" href={compatibleDownload()} download>Скачать APK</a>
     <button type="button" onClick={android.defer}>Позже</button></aside>;
 }
