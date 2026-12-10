@@ -54,6 +54,53 @@ PR №104 / web-v88 затронул права материалов и долж
 
 Полная доступная история на момент аудита: `project.md` — 208 коммитов, `agents.md` — 205. Проверены точные patch трёх project-only коммитов: `2449e778d237437771f08e1c9e98ea557aed8d77`, `7903fc79968ae29a0a39f08cb559520d79d5f203`, `5eaebbc2db128a9f88ecba3f9d869cd465ac669e`. Это документационные асимметрии, не доказанная потеря кода. Полное дословное дублирование истории необязательно; актуальное состояние, ограничения и следующий шаг в обоих файлах обязаны совпадать.
 
+### Android APK
+
+**Передача Codex → Kimi, 10 декабря 2026 года.** PR #106 объединён в `85d6e3904346756d4b01dcf03882daf97789c5c0`. Project handoff прошёл на head `7f6f75884dd353f6752618e29fa3387ee1b95557`. Штатная запись истории дала `main` `f8065acf3c32ee045ecb622619f340499a64ce95`. От неё Codex подготовил эту инструкцию в ветке `codex/docs-android-kimi-2026-12-10`. Область изменений — `project.md` и `agents.md`. [Назначение и итог #106](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7590244624) · [Проверка PR](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/48572735594) · [Обновление журналов](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/48574191389)
+
+| Эталон на момент передачи | Проверенное значение |
+| --- | --- |
+| Установщик | `ru.oktabrew.desk`, `1.8.0`, `versionCode 11`, 152 671 байт, `minSdk 23`, `targetSdk 35` |
+| SHA-256 APK | `68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f` |
+| SHA-256 сертификата | `8b811201cca6601855731f08d65c0ef71862368935beeaf41611f2b24446ea91`, один подписант, схемы v1/v2/v3 прошли `apksigner verify -Werr` |
+| Веб-клиент | web-v89, `desk-version.json` содержит `c7c521f5591e9eef3b6b5f3225b6adaf9445502b0e966923d78721a58b320a2b` |
+
+**Где работать.** `android/AndroidManifest.xml`, `android/src/ru/oktabrew/desk/` и `android/res/` — нативная оболочка. `DeskActivity.java` открывает сайт в Trusted Web Activity, `DeskWebActivity.java` обслуживает резервный WebView. `DeskUpdates.java` и `src/client/android-package.js` проверяют версию в своих режимах. `src/server/installer.js` отвечает за доступ к метаданным. `android/release.json` описывает установщик, `android/artifacts/` содержит проверенные бинарные файлы. Списки архива и карантина находятся рядом. [Исходники на базовой ревизии](https://github.com/afinon999-rgb/Okta-Desk/tree/f8065acf3c32ee045ecb622619f340499a64ce95/android) · [Выпуск](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v89)
+
+**Повторить сверку.** Выполняйте из корня репозитория в Linux с Bash, Git, GitHub CLI и `apksigner` из Android Build Tools в `PATH`. Команды сравнивают сайт с историческим эталоном web-v89. Если появился новый выпуск, сначала прочитайте его манифест и результаты публикации в #84.
+
+```bash
+(
+  set -euo pipefail
+  tmp=$(mktemp -d)
+  trap 'rm -rf -- "$tmp"' EXIT
+  file=Okta-Desk-1.8.0.apk
+  curl --fail --silent --show-error --proto '=https' --max-time 75 https://desk.oktabrew.ru/download/android/latest.apk -o "$tmp/site.apk"
+  gh release download web-v89 --repo afinon999-rgb/Okta-Desk --pattern "$file" --dir "$tmp"
+  git show "f8065acf3c32ee045ecb622619f340499a64ce95:android/artifacts/$file" > "$tmp/repo.apk"
+  cmp "$tmp/site.apk" "$tmp/$file"
+  cmp "$tmp/site.apk" "$tmp/repo.apk"
+  printf '%s  %s\n' 68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f "$tmp/site.apk" | sha256sum --check
+  apksigner verify -Werr --verbose --print-certs "$tmp/site.apk" > "$tmp/signature.txt"
+  grep -Fx 'Number of signers: 1' "$tmp/signature.txt"
+  grep -Fx 'Signer #1 certificate SHA-256 digest: 8b811201cca6601855731f08d65c0ef71862368935beeaf41611f2b24446ea91' "$tmp/signature.txt"
+  for scheme in v1 v2 v3; do grep -E "^Verified using $scheme scheme .*: true$" "$tmp/signature.txt"; done
+)
+```
+
+Codex повторил сверку без сеанса сотрудника. Гостевой APK вернул HTTP 200. `/.well-known/assetlinks.json` связывает `ru.oktabrew.desk` с тем же сертификатом. `/api/mobile/release` вернул гостю штатный 401. На синтетических данных проверены сборки 10 и 11, «Позже», ручная проверка и недоступный сервер. Три проверки из команды ниже прошли на `f8065acf3c32ee045ecb622619f340499a64ce95`. Они проверяют адрес запуска в бинарном файле, механизм обновления и выпускные ограничения. На физическом устройстве в эту проверку не заходили. [Рабочая привязка домена](https://desk.oktabrew.ru/.well-known/assetlinks.json) · [Проверенный кандидат web-v89](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/48521518712)
+
+**Первый этап Kimi.** Получите свежую `main`, запишите полный SHA, прочитайте оба журнала и #84, проверьте открытые PR и назначения. До изменений укажите в #84 исполнителя, сценарий, ветку и файлы. Подготовка Android ведётся отдельно от разбора Codex по №61 и №62. Для связанных обращений перечитайте доступные очереди Окта-Брю. Если затронут общий Web-клиент, API, роли или миграция, согласуйте одного ответственного за файлы до работы. Обращение №57 о камере и видеосообщениях требует отдельного поручения. После этапа укажите SHA, PR, проверки и следующий шаг для другого исполнителя.
+
+ChatGPT, Codex и Kimi подписывают этап именем фактического исполнителя, даже если в GitHub виден один логин. Принимающий отвечает в #84 со своей веткой и исходным SHA. Окончание работы одного исполнителя и принятие другим отмечаются отдельно.
+
+1. Для автономной проверки подготовьте Node.js 24, JDK 21, Android SDK Platform 35 и Build Tools 35.0.0. Зависимости TWA закреплены в `android/twa/libraries.lock.json`. Из чистой копии выполните `npm ci --ignore-scripts`, затем `node --test tests/android-start.test.mjs tests/android-browser-update.test.mjs tests/android-security.test.mjs`. В среде SDK команда `python3 scripts/verify-android-source.py android/artifacts/Okta-Desk-1.8.0.apk` сверяет исполняемый код и ресурсы с изолированной неподписанной сборкой. Закрытый ключ для этого не нужен. [Штатная среда сборки](.github/workflows/verify-candidate.yml)
+2. Для изменения нативной оболочки сохраните `ru.oktabrew.desk`, повысьте `versionCode` относительно фактического рабочего APK и используйте прежнюю подпись. Штатный `android/build-release.sh` принимает защищённые ссылки `DESK_KEYSTORE` и `DESK_PASSWORD_FILE` на файлы в среде подписи и проверяет отпечаток. Наличие доступа к прежнему ключу в этой передаче не проверялось. Без подтверждённого подписанта остановитесь перед подписью. Поиск прежнего ключа допускается только при новых данных владельца, смена подписи — только по отдельному решению. Открытый сертификат и готовый APK достаточны для сверки и тестов.
+3. На отдельном тестовом Android с синтетическим аккаунтом проверьте первый запуск и обновление поверх действующей 1.8.0 с сохранением данных. Для будущего подписанного кандидата используйте `adb -s "$TEST_SERIAL" install -r "$CANDIDATE_APK"` только на выбранном тестовом устройстве с установленной исходной версией. При несовпадении подписи остановитесь и сохраните ошибку. Проверьте TWA и резервный WebView, «Назад» при обычном старте и из уведомления, предложение обновления для старой сборки и его отсутствие для актуальной. Запишите модель, Android, версию браузера/WebView и тип устройства. Реальную доставку push и значок проверяют отдельно на физическом телефоне.
+4. Перед выпуском на точной ревизии нужны штатные `npm run release:check`, сверка APK с исходниками и сканирование официальными базами ClamAV. Для проверки конкретного файла предусмотрен `python3 scripts/verify-android-release.py android/artifacts/<имя-выпуска>.apk`. Для общего интерфейса соблюдайте требования Safari, Chromium и WebKit из этих журналов. Публикация, включение REG.RU и сверка гостевого APK с GitHub Release выполняются штатным каналом после отдельного решения владельца. Зафиксируйте run ID, контрольные суммы и результат в #84 и обоих журналах.
+
+Kimi может продолжить от SHA `f8065acf3c32ee045ecb622619f340499a64ce95`; актуальная ветка при подготовке — `main`; что уже сделано — сверены три копии APK, подпись, домен и проверки обновления; что не проверено — физическое устройство и авторизованный процесс подписи будущего APK; следующий безопасный шаг — получить свежую `main`, взять конкретную задачу Android в #84 и воспроизвести её на изолированном стенде.
+
 ### Сверка Codex при приёме, 10 декабря 2026 года
 
 Codex прочитал на `b812a582494ff9a538e00d5bc0caab52f4189a2a` все 675 строк `project.md`, 451 строку `agents.md` и все девять исходных комментариев #84. Перед началом работы ревизия совпала с передачей Kimi, открытых PR и более позднего выпуска не было. Исполнитель этой документационной задачи — Codex, ветка `codex/docs-handoff-sync-2026-12-10`, границы — два журнала. [Аудит Kimi](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7588977727) · [Исходный Markdown](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7589304746) · [Назначение в #84](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7589696776)
