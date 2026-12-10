@@ -10,6 +10,8 @@ Codex подготовил отдельный подписант от `Okta-Desk
 
 Текущий кандидат подписанта `ee6b9d60e28aa33d2fc454559a5df161ec4d3dd2`. В первом CI до установки получен HTTP 429 от Maven Central. Для повторной проверки подключены штатный кэш приложения и сверенные по lock-файлу резервные источники библиотек. [Первый прогон](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/48644505076)
 
+Код подписанта `2208c30c523df72c40b824ee292799cae47ba35b` размещён в ветке `codex/android-signing-workflow` [форка владельца](https://github.com/afinon999-rgb/Okta-Desk-Android-Signer/tree/codex/android-signing-workflow). Перенос в целевой PR через подключение получил отказ на операции `createPullRequest`. В CI 48645727120 штатный кэш восстановился. Первый запуск WebView не отдал тестовую запись. Исправлена проверка выбора WebView в синтетическом эмуляторе. Следующий шаг — результат нового Android 15 прогона и [создание целевого PR](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/compare/main...afinon999-rgb:Okta-Desk-Android-Signer:codex/android-signing-workflow?expand=1).
+
 ### Отправная точка
 
 На момент передачи 2026-12-10 14:16 UTC подтверждена `main` `b812a582494ff9a538e00d5bc0caab52f4189a2a`, открытых PR не было. Активная выпускная цепочка завершилась на web-v89 из той же исходной ревизии. Перед каждым новым пакетом обе ИИ обязаны получить свежую `main`, записать новый SHA и повторно прочитать оба журнала, issue №84, открытые PR/issues/comments и новые releases/Actions.

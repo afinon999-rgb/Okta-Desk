@@ -24,9 +24,9 @@ jobs:
       - name: Verify the exact signer proposal
         shell: bash
         run: |
-          printf '%s  %s\n' a1128d350c04164938d6a138be158615ccabd376a1d95817fc9c5202a67223c4 android/signer-handoff/proposal.bundle | sha256sum --check
+          printf '%s  %s\n' 7667f9eb8dacd0c9e692d2b36b8bcddbf408f392bf43ae62bd4aec597f028f15 android/signer-handoff/proposal.bundle | sha256sum --check
           git clone --quiet --branch codex/android-signing-workflow android/signer-handoff/proposal.bundle "$RUNNER_TEMP/signer"
-          test "$(git -C "$RUNNER_TEMP/signer" rev-parse HEAD)" = ee6b9d60e28aa33d2fc454559a5df161ec4d3dd2
+          test "$(git -C "$RUNNER_TEMP/signer" rev-parse HEAD)" = 2208c30c523df72c40b824ee292799cae47ba35b
       - name: Reuse checked Android dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -37,27 +37,4 @@ jobs:
         run: python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Verify installation and local data on an empty Android 15 emulator
         shell: bash
-        run: |
-          set -euo pipefail
-          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
-          export DESK_ANDROID_MAVEN_CACHE="$GITHUB_WORKSPACE/.sites-runtime/android-maven"
-          export ANDROID_BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/35.0.0"
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
-          mkdir -p "$ANDROID_AVD_HOME"
-          test -c /dev/kvm
-          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' 'emulator' 'platform-tools' 'system-images;android-35;google_apis;x86_64'
-          printf 'no\n' | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name OktaClean --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
-          "$ANDROID_HOME/emulator/emulator" -avd OktaClean -port 5554 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
-          emulator_pid=$!
-          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-          adb="$ANDROID_HOME/platform-tools/adb"
-          timeout 300 "$adb" -s emulator-5554 wait-for-device
-          for i in {1..120}; do
-            if [[ $("$adb" -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi
-            sleep 2
-          done
-          if "$adb" -s emulator-5554 shell pm list packages | tr -d '\r' | grep -Fxq 'package:com.android.chrome'; then
-            "$adb" -s emulator-5554 shell pm disable-user --user 0 com.android.chrome
-          fi
-          python3 "$RUNNER_TEMP/signer/tests/rehearse.py" "$GITHUB_WORKSPACE/application" --serial emulator-5554 --adb "$adb"
+        run: bash "$RUNNER_TEMP/signer/tests/android15.sh" "$GITHUB_WORKSPACE/application"
