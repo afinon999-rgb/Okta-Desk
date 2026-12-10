@@ -28,7 +28,9 @@ def main():
     parser.add_argument("--first", type=Path, required=True)
     parser.add_argument("--next", type=Path, required=True)
     parser.add_argument("--receipts", type=Path, required=True)
+    parser.add_argument("--webview-timeout", type=int, default=90, help="Seconds allowed for each WebView proof")
     args = parser.parse_args()
+    require(1 <= args.webview_timeout <= 900, "WebView deadline must be between 1 and 900 seconds")
     require(re.fullmatch(r"emulator-\d+", args.serial), "Select a dedicated local test emulator")
     require(hashlib.sha256(args.official.read_bytes()).hexdigest() == OLD_SHA, "Expected the original signed 1.8.0")
     require(args.receipts.is_file() and args.receipts.stat().st_size == 0, "Start a new loopback fixture first")
@@ -49,7 +51,8 @@ def main():
 
     def check_fixture(version):
         adb("shell", "am", "start", "-W", "-n", NEW + "/.DeskActivity")
-        for _ in range(90):
+        deadline = time.monotonic() + args.webview_timeout
+        while time.monotonic() < deadline:
             for line in args.receipts.read_text().splitlines():
                 data = json.loads(line)
                 if data["build"] == version:

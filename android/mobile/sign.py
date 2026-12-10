@@ -1,4 +1,4 @@
-"""Sign an already reviewed Mobile APK on the owner's trusted signer. No repository code is built here."""
+"""Sign an already reviewed Mobile APK on the owner's trusted signer. The submitted Android app is never built on this host."""
 
 import argparse
 import getpass
@@ -39,24 +39,45 @@ def private_path(path):
     return resolved
 
 
+def signing_backend(args, signer_jar):
+    if args.pkcs11:
+        configured = os.environ.get("OKTA_MOBILE_PKCS11_CONFIG")
+        require(configured, "The signing host must select its own PKCS#11 configuration")
+        config = private_path(Path(configured))
+        require(config.is_file(), "Expected an installed PKCS#11 configuration outside Git")
+        if os.name == "posix":
+            for entry in (config, config.parent):
+                info = entry.stat()
+                require(info.st_uid in (0, os.geteuid()) and info.st_mode & 0o022 == 0,
+                        "The signing account or its administrator must control the PKCS#11 configuration")
+        keytool = ["-addprovider", "SunPKCS11", "-providerarg", config, "-storetype", "PKCS11", "-keystore", "NONE"]
+        launcher = Path(__file__).with_name("Pkcs11Signer.java").resolve()
+        return keytool, ["java", "-cp", signer_jar, launcher, config]
+    store = private_path(args.store)
+    return (["-storetype", "PKCS12", "-keystore", store],
+            ["java", "-jar", signer_jar, "sign", "--ks", store])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--approved-sha256", required=True, help="Independent digest of the reviewed unsigned APK")
     parser.add_argument("--cert-sha256", required=True, help="Owner's independently recorded public certificate pin")
     parser.add_argument("--version-name", required=True)
     parser.add_argument("--version-code", type=int, required=True)
-    parser.add_argument("--store", required=True, type=Path)
+    backend = parser.add_mutually_exclusive_group(required=True)
+    backend.add_argument("--store", type=Path, help="Local protected PKCS12")
+    backend.add_argument("--pkcs11", action="store_true", help="Use the token configured by the signing host")
     parser.add_argument("--rehearsal", action="store_true", help="Require a testOnly loopback fixture")
     parser.add_argument("unsigned", type=Path)
     parser.add_argument("signed", type=Path)
     args = parser.parse_args()
     require(all(re.fullmatch(r"[a-f0-9]{64}", s) for s in (args.approved_sha256, args.cert_sha256)), "Invalid SHA-256")
-    store = private_path(args.store)
     source, output = private_path(args.unsigned), private_path(args.signed)
     require(source != output and not output.exists(), "Use a new private destination")
     require(source.is_file() and source.stat().st_size <= 24 * 1024 * 1024, "Invalid APK size")
     tools = Path(os.environ["ANDROID_BUILD_TOOLS_DIR"])
-    signer = ("java", "-jar", tools / "lib/apksigner.jar")
+    signer_jar = tools / "lib/apksigner.jar"
+    key_source, sign = signing_backend(args, signer_jar)
     aapt = tools / ("aapt2.exe" if os.name == "nt" else "aapt2")
     align = tools / ("zipalign.exe" if os.name == "nt" else "zipalign")
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".desk-sign-") as directory:
@@ -94,13 +115,13 @@ def main():
             keytool_pass = ["-storepass:env", "OKTA_MOBILE_INPUT_PASSWORD"]
             signer_pass = "env:OKTA_MOBILE_INPUT_PASSWORD"
         try:
-            cert = run("keytool", "-exportcert", "-storetype", "PKCS12", "-alias", ALIAS, "-keystore", store, *keytool_pass, env=env)
+            cert = run("keytool", "-exportcert", *key_source, "-alias", ALIAS, *keytool_pass, env=env)
             require(hashlib.sha256(cert).hexdigest() == args.cert_sha256, "Keystore certificate differs from owner's pin")
-            run(*signer, "sign", "--ks", store, "--ks-key-alias", ALIAS, "--ks-pass", signer_pass,
+            run(*sign, "--ks-key-alias", ALIAS, "--ks-pass", signer_pass,
                 "--v4-signing-enabled", "false", "--out", signed, snapshot, env=env)
         finally:
             env.pop("OKTA_MOBILE_INPUT_PASSWORD", None)
-        report = run(*signer, "verify", "-Werr", "--verbose", "--print-certs", signed).decode()
+        report = run("java", "-jar", signer_jar, "verify", "-Werr", "--verbose", "--print-certs", signed).decode()
         require(re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", report, re.M) == [args.cert_sha256]
                 and "Number of signers: 1" in report.splitlines(), "Signed certificate mismatch")
         for scheme in ("v1", "v2", "v3"):
