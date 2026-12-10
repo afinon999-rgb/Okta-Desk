@@ -1,3 +1,4 @@
+import {durableTransaction,isMobileWebView,trackDeviceFile} from './mobile-settings.js';
 import {sessionHeaders} from './api.js';
 
 let connection;
@@ -20,7 +21,7 @@ async function localFile(account,token,digest,value){
   try{
     const db=await database();
     return await new Promise((resolve,reject)=>{
-      const tx=db.transaction('files',value?'readwrite':'readonly');
+      const tx=value&&isMobileWebView(globalThis.window)?durableTransaction(db,'files'):db.transaction('files',value?'readwrite':'readonly');
       const store=tx.objectStore('files'),key=[account,token,digest];
       const req=value?store.put(value,key):store.get(key);
       tx.oncomplete=()=>resolve(value||req.result||null);
@@ -33,7 +34,10 @@ async function digestOf(bytes){
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
-export async function saveLocalFile(account,token,file,digest){
+export function saveLocalFile(account,token,file,digest){
+  return trackDeviceFile(storeFile(account,token,file,digest),globalThis.window);
+}
+async function storeFile(account,token,file,digest){
   const bytes=await file.arrayBuffer();
   // WebKit also supports ArrayBuffer in private or ephemeral stores that reject a Blob.
   await localFile(account,token,digest||await digestOf(bytes),{bytes,mime:file.type});

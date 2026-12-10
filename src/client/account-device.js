@@ -1,3 +1,4 @@
+import {writeDeviceSetting} from './mobile-settings.js';
 import {forgetDrafts} from './drafts.js';
 import {forgetPushChoice,offerKey,pushScopeKey} from './chat-push-offer.js';
 
@@ -8,14 +9,13 @@ export function clearDeviceData(id,device=window){
   if(!id)return;
   forgetDrafts(id,device);
   forgetPushChoice(id);
-  try{
-    const local=device.localStorage;
-    for(const key of [offerKey(id),pushScopeKey(id),'okta-letters/'+id,'okta-chat-sound/'+id,'okta-chat-sound/'+id+'/last','smena.alarm.'+id,'smena.alarm.'+id+'.seen'])local.removeItem(key);
-  }catch{}
+  const keys=[offerKey(id),pushScopeKey(id),'okta-letters/'+id,'okta-chat-sound/'+id,'okta-chat-sound/'+id+'/last','smena.alarm.'+id,'smena.alarm.'+id+'.seen'];
+  const removals=keys.map(key=>writeDeviceSetting(key,null,device));
   try{
     const session=device.sessionStorage;
     for(const key of ['okta-task-venue/'+id,'okta-chat-alert/'+id+'/brew','okta-chat-alert/'+id+'/fest'])session.removeItem(key);
   }catch{}
+  return Promise.all(removals);
 }
 export function broadcastRemoval(id){
   try{localStorage.setItem(removalNoticeKey,id);localStorage.removeItem(removalNoticeKey);}catch{}

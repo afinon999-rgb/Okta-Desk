@@ -1,3 +1,4 @@
+import {readDeviceSetting,writeDeviceSetting} from './mobile-settings.js';
 import {androidChannels} from '../mobile-install.js';
 
 // The foreground and manual checks share one request. The server serves signed release metadata.
@@ -28,7 +29,7 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
         !/^\d+\.\d+\.\d+$/.test(item.versionName)||!/^[a-f0-9]{64}$/.test(item.sha256)||!Number.isSafeInteger(item.size)||item.size<=0)throw new Error();
       if(!latest||latest.versionCode!==item.versionCode){
         latest=item;deferredUntil=0;
-        try{deferredUntil=Number(device.localStorage.getItem(key()))||0;}catch{}
+        deferredUntil=Number(readDeviceSetting(key(),device))||0;
       }else latest=item;
       if(manual){
         if(latest.versionCode>installed)message='Доступен APK '+latest.versionName+'.';
@@ -49,7 +50,7 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
   return {check:()=>check(true),defer(){
     if(!latest)return;
     deferredUntil=now()+24*hour;
-    try{device.localStorage.setItem(key(),String(deferredUntil));}catch{}
+    writeDeviceSetting(key(),String(deferredUntil),device);
     publish();
   },stop(){
     active=false;pending?.abort();device.clearInterval(interval);

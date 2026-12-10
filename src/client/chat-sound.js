@@ -1,3 +1,4 @@
+import {readDeviceSetting,writeDeviceSetting} from './mobile-settings.js';
 import {useCallback,useEffect,useRef,useState} from 'react';
 
 function chime(ctx){
@@ -24,7 +25,7 @@ export function useChatSound(viewer){
     }catch{}
   },[]);
   useEffect(()=>{
-    let on=!!key;try{on=on&&localStorage.getItem(key)!=='off';}catch{}
+    const on=!!key&&readDeviceSetting(key)!=='off';
     allow.current=on;setEnabled(on);
     if(!key)return;
     // Touch screens grant user activation on tap completion; pointerdown alone misses that on iOS.
@@ -56,7 +57,7 @@ export function useChatSound(viewer){
   },[key]);
   function toggle(){
     allow.current=!allow.current;setEnabled(allow.current);
-    try{localStorage.setItem(key,allow.current?'on':'off');}catch{}
+    writeDeviceSetting(key,allow.current?'on':'off');
     if(allow.current)unlock();
   }
   async function test(){

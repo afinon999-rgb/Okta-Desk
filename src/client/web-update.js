@@ -93,7 +93,7 @@ export function observeWebUpdates(device,onNotice){
   };
 }
 
-export function updateGuard(doc){
+export function updateGuard(doc,{includeDialogs=true}={}){
   // React-controlled radio buttons and selects can update defaultValue as well as value.
   const touched=new WeakSet();
   const mark=({target})=>{if(target?.form)touched.add(target);};
@@ -101,7 +101,8 @@ export function updateGuard(doc){
   doc.addEventListener('input',mark,true);
   return {
     editing(){
-      if(doc.querySelector('[role="dialog"],[data-update-sensitive],.mail-delivery,.backup-code-result,form fieldset:disabled,.upload-progress'))return true;
+      if(includeDialogs&&doc.querySelector('[role="dialog"]'))return true;
+      if(doc.querySelector('[data-update-sensitive],.mail-delivery,.backup-code-result,form fieldset:disabled,.upload-progress'))return true;
       for(const field of doc.querySelectorAll('form input,form select,textarea,input[type=file],[contenteditable=true]')){
         if(field.readOnly||field.type==='hidden')continue;
         if(field.files?.length||field.isContentEditable&&field.textContent)return true;

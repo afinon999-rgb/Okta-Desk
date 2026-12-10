@@ -66,6 +66,15 @@ export function finishSend(key, token) {
   if (readDraft(key).token === token) writeDraft(key, empty);
 }
 
+export function hasUnsentMobileDraft(device=window){
+  for(const draft of cache.values())if(draft.text||draft.material||draft.file||draft.fileHint)return true;
+  try{
+    const storage=device.sessionStorage;
+    for(let i=0;i<storage.length;i++)if(storage.key(i)?.startsWith('okta-board.draft.'))return true;
+  }catch{}
+  return false;
+}
+
 export function hasPendingDraftFile(){
   for(const draft of cache.values())if(draft.file)return true;
   return false;

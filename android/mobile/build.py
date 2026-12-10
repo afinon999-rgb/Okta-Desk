@@ -76,13 +76,18 @@ def prepare(source, version_name, version_code, test_ca):
     rules.write_text(edit_once(rules.read_text(), LEGACY + ".**", MOBILE + ".**"))
     java = source / "src" / Path(*MOBILE.split("."))
     java.mkdir(parents=True)
+    shutil.copyfile(ANDROID / "mobile/MobileUpdateGuard.java", java / "MobileUpdateGuard.java")
     replacements = {
         "CameraFiles": [(LEGACY + ".capture", MOBILE + ".capture")],
         "DeskPermissionSettings": [('"oktadesk".equals', '"oktadeskmobile".equals')],
         "DeskNet": [('"/api/mobile/release"', '"/api/mobile/release/mobile"')],
         "DeskActivity": [('"/?install=android"', '"/android-mobile/install"'),
                          ('.appendQueryParameter("desk_android"', '.appendQueryParameter("desk_package", "mobile").appendQueryParameter("desk_android"')],
-        "DeskWebActivity": [('"/?install=android"', '"/android-mobile/install"'),
+        "DeskWebActivity": [('private WebView web;', 'private WebView web;\n    private final MobileUpdateGuard installerGuard = new MobileUpdateGuard();'),
+                            ('super.onDestroy();', 'installerGuard.cancel();\n        super.onDestroy();'),
+                            ('onPageStarted(WebView view, String url, Bitmap icon) {', 'onPageStarted(WebView view, String url, Bitmap icon) {\n                installerGuard.cancel();'),
+                            ('openBrowserPage(DeskNet.ORIGIN + "/?install=android");', 'installerGuard.open(this, web, () -> openBrowserPage(DeskNet.ORIGIN + "/?install=android"));'),
+                            ('"/?install=android"', '"/android-mobile/install"'),
                             ('return "/api/install/android".equals(path)', 'return "/android-mobile/install".equals(path) || "/download/android/mobile.apk".equals(path) || "/api/install/android".equals(path)'),
                             ('+ " OktaDesk/"', '+ " OktaDeskMobile OktaDesk/"')],
     }

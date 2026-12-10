@@ -91,7 +91,7 @@ def main():
     require(state(OLD) == old_before, "Legacy package state changed")
     print(json.dumps({"android":adb("shell", "getprop", "ro.build.version.release"), "legacyVersion":11,
                       "mobileVersions":[12,13], "legacyRetained":True, "inPlaceMobileUpdate":True,
-                      "localStorageRetained":True, "indexedDbRetained":True}))
+                      "committedPreferenceRetained":True, "indexedDbRetained":True}))
 
 
 if __name__ == "__main__":

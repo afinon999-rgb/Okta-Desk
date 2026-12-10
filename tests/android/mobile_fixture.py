@@ -8,34 +8,41 @@ import ssl
 import threading
 
 
+CLIENT = Path(__file__).resolve().parents[2] / "src/client"
+MODULES = {"/" + name: CLIENT / name for name in
+           ("mobile-settings.js", "chat-push-offer.js", "device-files.js", "api.js")}
+
 PAGE = br"""<!doctype html><meta charset="utf-8"><title>Android storage check</title>
-<p id="result">Checking synthetic data</p><script>
+<p id="result">Checking synthetic data</p><script type="module">
+import {initializeMobileSettings, mobileSaveState} from '/mobile-settings.js';
+import {rememberPushScope, savedPushScope} from '/chat-push-offer.js';
+import {saveLocalFile, readLocalFile} from '/device-files.js';
 (async () => {
   const match = /OktaDesk\/(\d+)/.exec(navigator.userAgent);
   const build = match ? Number(match[1]) : 0;
   if (build !== 12 && build !== 13) throw Error('Expected the pilot WebView');
+  await initializeMobileSettings();
+  const account = 'synthetic-staff', other = 'synthetic-other-staff', file = 'fixture.pdf';
+  const attachment = new Uint8Array([13,54,91,123]);
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',attachment)),
+    byte => byte.toString(16).padStart(2,'0')).join('');
   const key = 'desk.pilot.retention', marker = 'synthetic-order-4852';
-  const attachment = [13, 54, 91, 123];
-  if (build === 12) localStorage.setItem(key, marker);
-  const db = await new Promise((ok, fail) => {
-    const r = indexedDB.open('desk-pilot-fixture', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('files');
-    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
-  });
-  if (build === 12) await new Promise((ok, fail) => {
-    const tx = db.transaction('files','readwrite');
-    tx.objectStore('files').put(new Uint8Array(attachment), 'synthetic.pdf');
-    tx.oncomplete = ok; tx.onabort = () => fail(tx.error);
-  });
-  const bytes = await new Promise((ok, fail) => {
-    const r = db.transaction('files').objectStore('files').get('synthetic.pdf');
-    r.onsuccess = () => ok(r.result); r.onerror = () => fail(r.error);
-  });
-  db.close();
-  const report = {build, preference:localStorage.getItem(key) === marker,
-      attachment:JSON.stringify(Array.from(bytes || [])) === JSON.stringify(attachment)};
-  const reply = await fetch('/proof',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});
-  document.querySelector('#result').textContent = reply.ok ? 'Recorded' : 'Failed';
+  if (build === 12) {
+    // Keep an independent unacknowledged raw WebView write as a diagnostic control.
+    localStorage.setItem(key, marker);
+    if (!await rememberPushScope(account,'mentions')) throw Error('No durable preference receipt');
+  }
+  if (build === 12) await saveLocalFile(account,file,new Blob([attachment]),hash);
+  const blob = await readLocalFile(account,file,hash);
+  const bytes = blob && new Uint8Array(await blob.arrayBuffer());
+  const report = {build,
+    preference:savedPushScope(account)==='mentions' && savedPushScope(other)===null
+      && mobileSaveState(window)==='ready' && localStorage.getItem('okta-chat-push-scope/'+account)===null,
+    attachment:JSON.stringify(Array.from(bytes||[]))===JSON.stringify(Array.from(attachment))
+      && await readLocalFile(other,file,hash)===null,
+    rawLocalStorage:localStorage.getItem(key)===marker};
+  const reply=await fetch('/proof',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});
+  document.querySelector('#result').textContent=reply.ok?'Recorded':'Failed';
 })().catch(() => {document.querySelector('#result').textContent='Failed';});
 </script>"""
 
@@ -52,6 +59,8 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?", 1)[0] == "/":
             self.reply(200, PAGE, "text/html; charset=utf-8")
+        elif self.path in MODULES:
+            self.reply(200, MODULES[self.path].read_bytes(), "text/javascript; charset=utf-8")
         else:
             self.reply(404)
 
@@ -66,7 +75,7 @@ class Fixture(BaseHTTPRequestHandler):
             if data.get("build") not in (12, 13):
                 return self.reply(400)
             result = {"build": data["build"], "preference": data.get("preference") is True,
-                      "attachment": data.get("attachment") is True}
+                      "attachment": data.get("attachment") is True, "rawLocalStorage": data.get("rawLocalStorage") is True}
         except (ValueError, AttributeError):
             return self.reply(400)
         with self.server.lock, self.server.receipts.open("a", encoding="utf-8") as file:
