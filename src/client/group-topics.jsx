@@ -24,8 +24,8 @@ function GroupTopicForm({parent,refresh,onClose}){
     <form className="form topic-form" onSubmit={submit}>
       <p className="muted">Тема будет видна участникам группы «{parent.title}».</p>
       <div className="topic-identity">
-        <label>Эмодзи<input className="topic-symbol-input" value={emoji} onChange={e=>setEmoji(e.target.value)} onFocus={e=>e.target.select()} required maxLength={64} spellCheck={false} aria-label="Эмодзи темы"/></label>
-        <label>Название темы<input data-initial-focus="true" value={title} onChange={e=>setTitle(e.target.value)} required maxLength={80} placeholder="Например, планы на неделю"/></label>
+        <label className="field">Эмодзи<input className="topic-symbol-input" value={emoji} onChange={e=>setEmoji(e.target.value)} onFocus={e=>e.target.select()} required maxLength={64} spellCheck={false} aria-label="Эмодзи темы"/></label>
+        <label className="field">Название темы<input data-initial-focus="true" value={title} onChange={e=>setTitle(e.target.value)} required maxLength={80} placeholder="Например, планы на неделю"/></label>
       </div>
       <EmojiChoices label="Быстрый выбор эмодзи темы" selected={emoji} onPick={setEmoji}/>
       <FormError message={error}/>
@@ -84,7 +84,7 @@ export function GroupTopics({data,parent,selected,refresh,onClose}){
       {manager&&topics.length>1&&<IconButton icon={ListOrdered} label="Изменить порядок тем группы" onClick={()=>setOrdering(true)}/>}
     </div>
     <div className="room-results">
-      <ChatListRow topic={parent} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={selected===parent.id}/>
+      <ChatListRow topic={parent} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={selected===parent.id} onOpen={onClose}/>
       <div className="group-topic-divider"><span>Темы · {topics.length}</span></div>
       {topics.map(topic=><ChatListRow key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={topic.id===selected}/>)}
       {!topics.length&&<Empty icon={MessagesSquare} title="Тем пока нет" action={canParticipate(data.viewer)&&<button type="button" className="text-button" onClick={()=>setCreating(true)}>Добавить первую тему</button>}>

@@ -511,19 +511,20 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     </form>}</section>;
 }
 export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshActivity, view, settings,writeOwner }) {
-  const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null),[groupPanel,setGroupPanel]=useState(false);
+  const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null),[groupPanel,setGroupPanel]=useState('');
   const lastDirectQuery=useRef('');
   const filterCount=Number(Boolean(filters.query.trim()))+Number(filters.area!=='*')+Number(filters.unreadOnly);
   const active=view==='lead'&&!isLeader(data.viewer)?'topic':view||'topic';
   const filtersOpen=Boolean(openByFolder[active]);
   const orderScope=active+'/'+data.region+'/'+(id||'');
   useEffect(()=>{
-    const close=()=>{setOrderRoute(null);setGroupPanel(false);};
+    const close=()=>setOrderRoute(null);
     window.addEventListener('hashchange',close);
     return ()=>window.removeEventListener('hashchange',close);
   },[]);
   const room=(active==='topic'?data.topics:data.rooms).find(t=>t.id===id&&(t.kind===active||active==='direct'&&['private_group','group_topic'].includes(t.kind)));
   const groupId=room?.kind==='private_group'?room.id:room?.kind==='group_topic'?room.parent_id:'';
+  useEffect(()=>{setGroupPanel(open=>open===groupId?open:'');},[groupId]);
   const selectedGroup=active==='direct'&&groupId?data.rooms.find(t=>t.kind==='private_group'&&t.id===groupId):null;
   const privateUnread=kind=>data.rooms.filter(r=>(r.kind===kind||kind==='direct'&&['private_group','group_topic'].includes(r.kind))&&!r.archived).reduce((n,r)=>n+r.unread,0);
   const folderTopics=useMemo(()=>{
@@ -555,7 +556,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       </button>
     </div>}
     </div>
-    <div className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel&&room?.kind==='private_group'?' parent-topics-open':'')}>
+    <div className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
     {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
@@ -581,9 +582,9 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
           action={filterCount>0&&<button type="button" className="text-button" onClick={()=>setFilters(allTopics)}>Сбросить фильтры</button>}/>}
       </div>
     </aside>}
-    {selectedGroup&&<GroupTopics data={data} parent={selectedGroup} selected={room.id} refresh={refresh} onClose={()=>setGroupPanel(false)}/>}
+    {selectedGroup&&<GroupTopics data={data} parent={selectedGroup} selected={room.id} refresh={refresh} onClose={()=>setGroupPanel('')}/>}
     {room
-      ? <Thread key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(true)}/>
+      ? <Thread key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)}/>
       : <div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':id?'Тема не найдена':'Выберите тему'}>
           {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
         </Empty></div>}
