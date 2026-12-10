@@ -14,9 +14,14 @@ import sqlite3
 import subprocess
 import tempfile
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect,sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+choice_ui = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))
+long_press_guard = choice_ui["long_press_guard"]
+watch_native_contextmenu = choice_ui["watch_native_contextmenu"]
+emit_system_contextmenu = choice_ui["emit_system_contextmenu"]
+assert_native_contextmenu = choice_ui["assert_native_contextmenu"]
 ANDROID_AGENT = ("Mozilla/5.0 (Linux; Android 13; Pixel 5) AppleWebKit/537.36 "
                  "(KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36")
 OFFICE_FIXTURES = {
@@ -168,6 +173,8 @@ def workspace(page, origin, android_code=None):
         nav.get_by_role("button", name=label, exact=True).click()
 
     capture("Профиль", page.get_by_role("banner").get_by_role("button", name="Профиль · "))
+    expect(page.get_by_role("banner").get_by_role("button", name="Поиск по кофейне", exact=True)).to_have_count(0)
+    long_press_guard(page)
     panels = page.locator(".board-grid > section")
     for index, name in enumerate(("Новости", "Мои задачи", "Мои записи")):
         panel = panels.nth(index)
@@ -199,6 +206,7 @@ def workspace(page, origin, android_code=None):
     tab("Материалы")
     directory = page.get_by_role("navigation", name="Каталог техкарт")
     capture("Техкарты", directory)
+    long_press_guard(page)
     for section in ("Кухня", "Бар · Москва", "Бар · КМВ"):
         assert directory.get_by_role("button", name=section, exact=True).is_visible()
     directory.get_by_role("button", name="Кухня", exact=True).click()
@@ -453,6 +461,52 @@ def anonymous_replies(browser, origin):
     print("Anonymous owner reply received, read and remembered in the employee session", flush=True)
 
 
+def material_writer_controls(browser):
+    def seed(database):
+        with contextlib.closing(sqlite3.connect(database)) as db, db:
+            db.execute("""INSERT INTO materials(id,title,area,kind,summary,ingredients,steps,yield_text,version,updated_at,sample)
+                          VALUES('ui-material-rights','Проверочная инструкция','bar','guide','','','Проверка','',1,1,0)""")
+
+    scenarios = [
+        ("owner", "barista", True, None, True, True, True),
+        ("manager", "manager", False, None, True, True, True),
+        ("bar chef", "barChef", False, None, False, True, True),
+        ("kitchen chef", "kitchenChef", False, None, True, False, True),
+        ("custom leadership", "qa-custom-lead", False, {
+            "id": "qa-custom-lead", "title": "Проверочное руководство", "area": "all", "lead": 1,
+            "participates": True, "permissions": ["materials.manage", "training.publish", "files.download"],
+        }, False, False, False),
+    ]
+    with staff_preview(prepare=seed) as origin, browser.new_context() as fixture:
+        base = fixture.request.get(origin + "/api/state").json()["viewer"]
+        for label, role, owner, profile, kitchen_create, bar_edit, duties in scenarios:
+            with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
+                def override_state(route):
+                    response = route.fetch()
+                    payload = response.json()
+                    payload["viewer"] = {**base, "role": role, "profile": profile, "is_owner": owner}
+                    route.fulfill(response=response, json=payload)
+                page = context.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.route("**/api/state*", override_state)
+                page.goto(origin + "/#materials?kind=guide")
+                page.locator(".staff-documents").wait_for()
+                create = page.get_by_role("button", name="Создать инструкцию", exact=True)
+                assert create.count() == (0 if label == "custom leadership" else 1), label
+                page.get_by_role("group", name="Направление документов").get_by_role("button", name="Кухня", exact=True).click()
+                assert create.count() == int(kitchen_create), label + " kitchen create"
+                page.goto(origin + "/#materials/ui-material-rights")
+                page.locator(".document h1").wait_for()
+                assert page.get_by_role("button", name="Редактировать материал", exact=True).count() == int(bar_edit), label + " edit"
+                assert page.get_by_role("button", name="Удалить материал", exact=True).count() == int(owner), label + " delete"
+                page.goto(origin + "/#materials/duties")
+                page.locator(".ops-materials").wait_for()
+                assert page.get_by_role("button", name="Добавить должностную", exact=True).count() == int(duties), label + " duties"
+                assert not errors, (label, errors)
+    print("Material and duty controls: owner, manager, both chefs and custom leadership match the exact writer allowlist", flush=True)
+
+
 def touch_section_tabs(browser, origin):
     with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
         page = context.new_page()
@@ -548,6 +602,9 @@ def touch_section_tabs(browser, origin):
         selected("График смен")
         swipe(-85)
         selected("Должностные")
+        duty_heading = page.locator(".ops-materials h2")
+        duty_heading.wait_for()
+        long_press_guard(page, duty_heading)
         swipe(-85)
         selected("Бой посуды")
         swipe(85)
@@ -568,12 +625,19 @@ def touch_section_tabs(browser, origin):
         row = page.locator(".chat-list-row:visible").first
         row.scroll_into_view_if_needed()
         held = row.bounding_box()
+        watch_native_contextmenu(page)
         device.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [
             {"x": held["x"] + held["width"] / 2, "y": held["y"] + held["height"] / 2}]})
         menu = page.get_by_role("dialog")
-        menu.wait_for(timeout=3000)
-        device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-        menu.get_by_role("button", name=re.compile("уведомления")).wait_for(timeout=3000)
+        try:
+            menu.wait_for(timeout=3000)
+            menu.get_by_role("button", name="Без звука", exact=True).wait_for(timeout=3000)
+            menu.get_by_text("действует бессрочно", exact=False).wait_for()
+            emit_system_contextmenu(row)
+            assert_native_contextmenu(page)
+            assert page.evaluate("document.getSelection().toString()") == ""
+        finally:
+            device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         menu.get_by_role("button", name="Закрыть", exact=True).tap()
         menu.wait_for(state="hidden")
         swipe_content(row, -85)
@@ -672,6 +736,7 @@ def main():
             android_package_offers(browser, origin)
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)
+            material_writer_controls(browser)
             touch_section_tabs(browser, origin)
             fingerprints = set()
             for width, height, theme in [(360, 740, "dark"), (768, 1024, "light")]:

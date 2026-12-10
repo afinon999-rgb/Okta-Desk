@@ -7,7 +7,7 @@ import {workplaceDescription} from '../internal-workplaces.js';
 import { MessageSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
 import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay,recipeSections } from '../shared.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
+import {canDo,canEditMaterials,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {HomeNotes,HomeTasks} from './home-personal.jsx';
 import {TaskComments} from './task-comments.jsx';
@@ -129,7 +129,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
       <div className="staff-document-controls">
         <div className="staff-document-switch" data-swipe-tabs role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>
           <button type="button" key={kind} aria-pressed={documentKind===kind} onClick={()=>gotoMaterialLibrary(kind)}>{item.label}</button>)}</div>
-        {createDocument&&(area==='*'||canDo(data.viewer,'materials.manage',area))&&<button type="button" className="text-button staff-document-create" data-kind={documentKind} onClick={()=>createDocument(documentKind,area)}>
+        {createDocument&&(area==='*'||canEditMaterials(data.viewer,area))&&<button type="button" className="text-button staff-document-create" data-kind={documentKind} onClick={()=>createDocument(documentKind,area)}>
           <Plus size={16} aria-hidden="true"/><span>{section.create}</span></button>}
       </div>
       {documents.length?<MaterialFiles cards={documents} select={select}/>:<p className="staff-documents-empty">{filtered?'По выбранным условиям ничего не найдено':section.empty}</p>}
@@ -156,7 +156,7 @@ export function MaterialDetail({card,data,edit,onRemoved}){
       {card.file_type?.startsWith('image/')&&!canDo(data.viewer,'files.download')&&<InlinePhoto src={image} name={card.file_name} buttonLabel="Посмотреть фото"/>}
       {card.file_type==='application/pdf'&&!canDo(data.viewer,'files.download')&&<DocumentReader source="material" id={card.id} name={card.file_name}/>}
       {card.kind==='guide'&&<GuideMedia key={card.id} viewer={data.viewer} card={card}/>}
-      {canDo(data.viewer,'materials.manage',card.area)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}
+      {canEditMaterials(data.viewer,card.area)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}
       {data.viewer.is_owner&&['guide','checklist'].includes(card.kind)&&<button className="text-button danger" onClick={()=>setConfirm(true)}><Trash2 size={16}/>Удалить материал</button>}
       {confirm&&<Dialog title="Удалить материал?" onClose={()=>{if(!busy)setConfirm(false);}}><p>{card.title}</p><FormError message={error}/><div className="button-row"><button className="button secondary" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button><button className="button danger" disabled={busy} onClick={remove}>Удалить</button></div></Dialog>}</div></article></div>;
 }

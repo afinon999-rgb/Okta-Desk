@@ -115,7 +115,7 @@ test('committed direct messages and mirrored leadership news reach subscribed pe
   await deliverMentions(env,origin,published);assert.equal(received.length,3);
 });
 
-test('an ordinary leadership topic keeps its in-app unread record without a push; a mention opens the room and rechecks access',async t=>{
+test('ordinary leadership messages notify subscribed staff; indefinite mute silences them but preserves a named mention',async t=>{
   const {DB,env,origin,received,deliveries,staff,post}=pushFixture(t);
   for(const id of ['chief','manager','employee'])await staff(id,'all');
   assert.equal((await post('chief','role',{id:'manager',role:'manager'})).status,200);
@@ -123,17 +123,64 @@ test('an ordinary leadership topic keeps its in-app unread record without a push
   assert.equal(room.status,200);const {id}=await room.json();
   const ordinary=await post('chief','message',{topic_id:id,body:'Работа смен',token:crypto.randomUUID()});
   assert.equal(ordinary.status,200);const {seq:ordinarySeq}=await ordinary.json();
-  await Promise.all(deliveries);assert.deepEqual(received,[]);
+  await Promise.all(deliveries);
+  assert.deepEqual(received,[{id:'manager',kind:'message',seq:ordinarySeq,path:'/#topics/'+encodeURIComponent(id)+'?view=lead&message='+ordinarySeq}]);
   assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=? AND member_id='manager' AND kind='message' AND read_at IS NULL").bind(ordinarySeq).first('n'),1);
+
+  assert.equal((await post('manager','topic/preference',{topic:id,flag:'muted',enabled:true})).status,200);
+  const quiet=await post('chief','message',{topic_id:id,body:'Обычное сообщение без звука',token:crypto.randomUUID()});
+  assert.equal(quiet.status,200);const {seq:quietSeq}=await quiet.json();
+  await Promise.all(deliveries);assert.equal(received.length,1);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=? AND member_id='manager'").bind(quietSeq).first('n'),0);
 
   const body='Работа смен для @manager';
   const message=await post('chief','message',{topic_id:id,body,mentions:[{id:'manager',label:'manager',start:body.indexOf('@')}],token:crypto.randomUUID()});
   assert.equal(message.status,200);const {seq}=await message.json();
   await Promise.all(deliveries);
-  assert.deepEqual(received,[{id:'manager',kind:'mention',seq,path:'/#topics/'+encodeURIComponent(id)+'?view=lead&message='+seq}]);
+  assert.deepEqual(received.slice(1),[{id:'manager',kind:'mention',seq,path:'/#topics/'+encodeURIComponent(id)+'?view=lead&message='+seq}]);
   assert.equal((await post('chief','role',{id:'manager',role:'barista'})).status,200);
   await deliverMentions(env,origin,seq);
-  assert.equal(received.length,1);
+  assert.equal(received.length,2);
+});
+
+test('private groups, nested topics and direct chats keep ordinary mute and named-mention override independent',async t=>{
+  const {DB,received,deliveries,staff,post}=pushFixture(t);
+  for(const id of ['chief','peer','colleague','outsider'])await staff(id,'mentions');
+  async function send(topic_id,body,mentions){
+    const response=await post('chief','message',{topic_id,body,mentions,token:crypto.randomUUID()});
+    assert.equal(response.status,200,await response.clone().text());const {seq}=await response.json();
+    await Promise.all(deliveries);return seq;
+  }
+  const groupResponse=await post('chief','direct/group',{id:crypto.randomUUID(),title:'Смена',members:['peer','colleague']});
+  assert.equal(groupResponse.status,200);const group=await groupResponse.json();
+  const ordinary=await send(group.id,'Обычное сообщение группы');
+  assert.deepEqual(received.map(item=>item.id).sort(),['colleague','peer']);
+  assert(received.every(item=>item.kind==='message'&&item.seq===ordinary));received.length=0;
+
+  assert.equal((await post('peer','topic/preference',{topic:group.id,flag:'muted',enabled:true})).status,200);
+  const quiet=await send(group.id,'Без обычного уведомления');
+  assert.deepEqual(received.map(item=>item.id),['colleague']);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=? AND member_id='peer'").bind(quiet).first('n'),0);received.length=0;
+  const groupMention=await send(group.id,'Для @peer',[{id:'peer',label:'peer',start:4}]);
+  assert.deepEqual(received.map(item=>[item.id,item.kind]).sort(),[['colleague','message'],['peer','mention']]);
+  assert(received.every(item=>item.seq===groupMention));received.length=0;
+
+  const nestedResponse=await post('chief','group-topic',{id:crypto.randomUUID(),parent_id:group.id,title:'Вложенная тема',emoji:'📋'});
+  assert.equal(nestedResponse.status,200);const nested=await nestedResponse.json();
+  assert.equal((await post('peer','topic/preference',{topic:nested.id,flag:'muted',enabled:true})).status,200);
+  await send(nested.id,'Обычное сообщение вложенной темы');
+  assert.deepEqual(received.map(item=>item.id),['colleague']);received.length=0;
+  await send(nested.id,'@peer во вложенной теме',[{id:'peer',label:'peer',start:0}]);
+  assert.deepEqual(received.map(item=>[item.id,item.kind]).sort(),[['colleague','message'],['peer','mention']]);received.length=0;
+
+  const directResponse=await post('chief','direct',{person_id:'peer'});assert.equal(directResponse.status,200);
+  const direct=await directResponse.json();
+  assert.equal((await post('peer','topic/preference',{topic:direct.id,flag:'muted',enabled:true})).status,200);
+  const silentDirect=await send(direct.id,'Личное сообщение без звука');
+  assert.equal(received.length,0);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=? AND member_id='peer'").bind(silentDirect).first('n'),0);
+  const mentionedDirect=await send(direct.id,'Лично для @peer',[{id:'peer',label:'peer',start:10}]);
+  assert.deepEqual(received,[{id:'peer',kind:'mention',category:'direct',seq:mentionedDirect,path:'/#topics/'+encodeURIComponent(direct.id)+'?view=direct&message='+mentionedDirect}]);
 });
 
 test('delivery check accepts only the authenticated bound device and reports accepted, expired and unavailable outcomes',async t=>{
@@ -184,26 +231,26 @@ test('an opted-in device receives an encrypted deep link. Account binding, inact
   let pending;listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.data.path,notice.path);assert.match(shown.title,/упомянули/);
   await DB.prepare("UPDATE message_mentions SET kind='message' WHERE message_seq=1").run();
-  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,1);
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
   assert.deepEqual(await pushDevice(DB,a,{mode:'enable',scope:'all',detail:true,subscription:sub},env),{enabled:true,scope:'all'});
-  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,1);
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);
   assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=1 AND member_id='a' AND kind='message' AND read_at IS NULL").first('n'),1);
 
-  // Direct messages remain priority notifications even with an old all-message scope.
+  // Both legacy subscription scopes receive ordinary and direct messages.
   await DB.prepare("UPDATE topics SET kind='direct',region='global',peer_a='a',peer_b='b' WHERE id='bar'").run();
-  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,4);
   assert.equal(notice.kind,'message');assert.equal(notice.category,'direct');listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.title,'Личное сообщение в Okta-Desk');assert.equal(shown.silent,false);
 
-  // Ordinary leadership messages never create a launcher badge; an actual mention does.
+  // Ordinary leadership messages now create a launcher badge for current leaders.
   await DB.prepare("UPDATE topics SET kind='lead',region='global' WHERE id='bar'").run();
-  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,4);
   await DB.prepare("UPDATE members SET role='manager' WHERE id='a'").run();
-  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,5);
   await DB.prepare("UPDATE message_mentions SET kind='mention' WHERE message_seq=1 AND member_id='a'").run();
-  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);
+  await deliverMentions(env,'https://board.test',1,send);assert.equal(received,6);
   assert.match(notice.path,/view=lead&message=1/);
-  await DB.prepare("UPDATE members SET active_format='fest' WHERE id='a'").run();await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);
+  await DB.prepare("UPDATE members SET active_format='fest' WHERE id='a'").run();await deliverMentions(env,'https://board.test',1,send);assert.equal(received,6);
   await DB.prepare("UPDATE members SET active_format='brew' WHERE id='a'").run();
   await deliverMentions(env,'https://board.test',1,async()=>new Response('',{status:410}));
   assert.deepEqual(await act(a,'status'),{enabled:false});
@@ -264,7 +311,7 @@ test('first registration queues a private notice for opted-in current owner devi
   await register('another');await Promise.all(deliveries);assert.equal(transport.mock.callCount(),1);
 });
 
-test('named mentions in general and leadership conversations are encrypted for the intended, currently authorized recipients',async t=>{
+test('ordinary messages and named mentions are encrypted for intended, currently authorized recipients in general and leadership rooms',async t=>{
   const {DB,env,origin,received,deliveries,staff,post}=pushFixture(t);
   for(const id of ['chief','manager','peer','observer'])await staff(id,'mentions');
   assert.equal((await post('chief','role',{id:'manager',role:'manager'})).status,200);
@@ -275,13 +322,16 @@ test('named mentions in general and leadership conversations are encrypted for t
   const leadership=await write(lead,'manager');assert.equal(leadership.status,200);const {seq:leadSeq}=await leadership.json();
   const denied=await write(lead,'peer');assert.equal(denied.status,400);
   await Promise.all(deliveries);
-  assert.deepEqual(received.sort((a,b)=>a.seq-b.seq),[
-    {id:'peer',kind:'mention',seq:publicSeq,path:'/#topics/bar?region=kmv&message='+publicSeq},
+  const publicPath='/#topics/bar?region=kmv&message='+publicSeq;
+  assert.deepEqual(received.sort((a,b)=>a.seq-b.seq||a.id.localeCompare(b.id)),[
+    {id:'manager',kind:'message',seq:publicSeq,path:publicPath},
+    {id:'observer',kind:'message',seq:publicSeq,path:publicPath},
+    {id:'peer',kind:'mention',seq:publicSeq,path:publicPath},
     {id:'manager',kind:'mention',seq:leadSeq,path:'/#topics/'+encodeURIComponent(lead)+'?view=lead&message='+leadSeq}
   ]);
   await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(?,'peer','mention')").bind(leadSeq).run();
   await DB.prepare("UPDATE members SET role='barista' WHERE id='manager'").run();
-  await deliverMentions(env,origin,leadSeq);assert.equal(received.length,2);
+  await deliverMentions(env,origin,leadSeq);assert.equal(received.length,4);
 });
 
 test('browser subscription changes preserve an opt-in and its scope without recreating a removed account or taking another device',async t=>{

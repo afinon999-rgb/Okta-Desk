@@ -39,7 +39,8 @@ function descriptor(f){
     new RegExp('^files/'+uuid+'/'+uuid+'$').test(f.object_key)&&f.object_key.split('/')[1]===f.id;
   check(matchesKey,blocked,415);
   const mime=validateFileDeclaration(f.name,f.mime);
-  check(f.kind==='chat'||['support','avatar','custom-sticker'].includes(f.kind)&&['image/png','image/jpeg','image/webp'].includes(mime)||allowedFile(f.kind,mime)&&['invoices','training','guide-media','writeoff'].includes(f.kind),blocked,415);
+  const privateImage=['image/png','image/jpeg','image/webp'].includes(mime)||f.kind==='custom-sticker'&&mime==='image/gif';
+  check(f.kind==='chat'||['support','avatar','custom-sticker'].includes(f.kind)&&privateImage||allowedFile(f.kind,mime)&&['invoices','training','guide-media','writeoff'].includes(f.kind),blocked,415);
   const limit=f.kind==='support'?4*mib:['avatar','custom-sticker'].includes(f.kind)?avatarImageLimit:f.kind==='chat'?chatFileLimit:collectionFileLimit(f.kind,mime);
   check(Number.isSafeInteger(f.size)&&f.size>0&&f.size<=limit,blocked,415);
   check(typeof f.workspace==='string'&&f.workspace.length,blocked,415);

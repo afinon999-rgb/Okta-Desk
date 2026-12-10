@@ -32,7 +32,8 @@ export function ChatTopicMenu({topic,viewer,region,refresh,close}){
   return <Dialog title={topic.title} onClose={close}><div className="menu-list ops-topic-menu">
     {nested&&topic.group_creator===viewer.id&&<button type="button" disabled={busy} onClick={toggleGroupPin}><GroupPinIcon size={18}/>{topic.pinned?'Открепить в группе':'Закрепить в группе'}</button>}
     <button type="button" disabled={busy} onClick={()=>change('pinned',!topic.personal_pinned)}><PinIcon size={18}/>{topic.personal_pinned?'Открепить у меня':'Закрепить у меня'}</button>
-    <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить уведомления':'Выключить уведомления'}</button>
+    <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить звук и уведомления':'Без звука'}</button>
+    <p className="muted">Режим «Без звука» действует бессрочно для обычных сообщений. Если вас отметят через @, звук и уведомление всё равно придут.</p>
     {canRemove&&<button type="button" className="danger" onClick={()=>setRemove(true)}><Trash2 size={18}/>{topic.kind==='direct'?'Скрыть у меня':topic.kind==='private_group'?'Удалить группу':system?(topic.archived?'Вернуть тему в чаты':'Убрать тему из списка команды'):'Удалить тему'}</button>}
     <FormError message={error}/></div></Dialog>;
 }

@@ -1,4 +1,4 @@
-name: Проверить клавиатуру Safari
+name: Проверить клавиатуру и удержание Safari
 on:
   workflow_dispatch:
     inputs:
@@ -69,7 +69,7 @@ jobs:
           fi
           ruby scripts/ios/make-project.rb "$RUNNER_TEMP/keyboard-test"
           python3 scripts/ios/select-simulator.py "$RUNNER_TEMP/keyboard-test/Keyboard.xcodeproj" "$DEVICE_FAMILY" >> "$GITHUB_ENV"
-      - name: Ввести текст с экранной клавиатурой Apple
+      - name: Ввести текст и проверить удержание в Safari
         run: |
           set -euo pipefail
           udid=$OKTA_IOS_SIMULATOR_UDID

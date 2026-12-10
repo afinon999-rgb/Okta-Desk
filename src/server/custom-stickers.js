@@ -8,7 +8,7 @@ import {roomMessageView} from './news-access.js';
 import {check,changes,list,str} from './common.js';
 
 const entryId=id=>'sticker:'+id;
-const imageNames={'image/png':'sticker.png','image/jpeg':'sticker.jpg','image/webp':'sticker.webp'};
+const imageNames={'image/png':'sticker.png','image/jpeg':'sticker.jpg','image/webp':'sticker.webp','image/gif':'sticker.gif'};
 const limit=avatarImageLimit;
 function id(value){
   check(typeof value==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value),'Неизвестный стикер.');
@@ -37,7 +37,7 @@ export async function saveCustomSticker(req,env,v){
     check([...form.keys()].every(key=>['id','label','file'].includes(key)),'Проверьте данные стикера.');
     const stickerId=id(form.get('id')),label=str(form.get('label'),40,false)||'Мой стикер',files=form.getAll('file');
     check(files.length===1&&typeof files[0]?.arrayBuffer==='function','Выберите одно изображение для стикера.');
-    const file=files[0];check(Object.hasOwn(imageNames,file.type),'Выберите изображение PNG, JPEG или WebP.',415);
+    const file=files[0];check(Object.hasOwn(imageNames,file.type),'Выберите изображение PNG, JPEG, GIF или WebP.',415);
     check(file.size>0&&file.size<=limit,'Стикер должен быть до 1 МБ.',413);
     const bytes=await file.arrayBuffer(),digest=await inspectBytes(imageNames[file.type],file.type,bytes,undefined,'custom-sticker');
     const existing=await read(env.DB,stickerId);

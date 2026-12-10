@@ -2,7 +2,7 @@ import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import React,{useRef,useState} from 'react';
 import {BriefcaseBusiness,Plus,Trash2,WineOff} from 'lucide-react';
 import {branchLabel} from '../collections.js';
-import {canEnterInitialDishStock,isLeader} from '../roles.js';
+import {canEditDuties,canEnterInitialDishStock} from '../roles.js';
 import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,Select} from './ui.jsx';
 import {useCollectionListing} from './collections.jsx';
@@ -30,7 +30,7 @@ export default function WorkMaterials({kind,viewer}){
     }catch(e){setFault(e.message);}finally{lock.current=false;setBusy(false);}
   }
   return <section className="ops-materials" aria-label={heading}>
-    <header className="section-heading"><h2>{heading}</h2>{(duties?isLeader(viewer):viewer.staff_access)&&
+    <header className="section-heading"><h2>{heading}</h2>{(duties?canEditDuties(viewer):viewer.staff_access)&&
       <button className="button primary" onClick={()=>{setFault('');setForm({id:crypto.randomUUID(),title:'',duties:'',branch:'',quantity:''});}}><Plus size={17}/>{duties?'Добавить должностную':'Записать бой'}</button>}{!duties&&canEnterInitialDishStock(viewer)&&<button type="button" className="button secondary" onClick={()=>{setFault('');setForm({id:crypto.randomUUID(),receipt:true,title:'',branch:'',quantity:''});}}><Plus size={17}/>Приход</button>}</header>
     {error&&<div role="alert"><FormError message={error}/><button className="text-button" onClick={reload}>Повторить</button></div>}
     {!current&&!error&&<p role="status">Загружаем записи…</p>}

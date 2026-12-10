@@ -73,7 +73,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
           {(m.body||card||m.file_name||m.device_file||m.voice_note)&&<div className="bubble-copy">
             {personal&&m.device_file&&<DeviceAttachment message={m} account={viewerId}/>}
             {personal&&m.voice_note&&<VoicePlayback message={m} canDownload={canDownload}/>}
-            {m.body&&!m.voice_note&&(sticker?sticker.src?<img className="chat-sticker" src={sticker.src} alt={sticker.label}/>:<p>{sticker.label}</p>:<p><MentionBody message={m}/></p>)}
+            {m.body&&!m.voice_note&&(sticker?sticker.src?<img className="chat-sticker sticker-art" data-sticker={sticker.id} src={sticker.src} alt={sticker.label}/>:<p>{sticker.label}</p>:<p><MentionBody message={m}/></p>)}
             {m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
             {m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
               <Download size={18}/><span>{m.file_name}<small>Скачать · {bytesLabel(m.file_size)}</small></span></a>}

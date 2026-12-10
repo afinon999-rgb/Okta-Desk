@@ -33,6 +33,9 @@ test('deployed descriptor agrees with all HTML entrances and the emitted assets 
   assert.equal(response.status,200);assert.match(response.headers.get('Content-Type'),/^application\/json/);
   assert.equal(response.headers.get('Cache-Control'),'no-store');assert.equal(response.headers.get('Set-Cookie'),null);
   assert.equal(response.headers.get('Strict-Transport-Security'),'max-age=31536000');
+  const sticker=await get('/stickers/vibe-01-laugh.svg');
+  assert.equal(sticker.status,200);assert.equal(sticker.headers.get('Content-Type'),'image/svg+xml');
+  assert.match(await sticker.text(),/^<svg[^>]+viewBox="0 0 36 36"/);
   const descriptor=await response.text(),{build}=JSON.parse(descriptor);
   assert.deepEqual(JSON.parse(descriptor),{build});assert.match(build,/^[a-f0-9]{64}$/);
   for(const entry of ['/','/index.html','/register','/recover/']){

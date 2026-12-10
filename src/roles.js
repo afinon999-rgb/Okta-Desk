@@ -93,6 +93,11 @@ export function canDo(person,key,area){
   if(!profile.lead&&leadershipPermissions.includes(key))return false;
   return profile.permissions.includes(key)&&(!area||profile.area==='all'||profile.area===area||profile.area==='kitchen'&&area==='service');
 }
+// A custom leadership title must not turn the material permission into an extra writer role.
+export function canEditMaterials(person,area){
+  return Boolean(person&&(person.is_owner||leadRoles.includes(person.role)&&canDo(person,'materials.manage',area)));
+}
+export const canEditDuties=person=>Boolean(person&&(person.is_owner||leadRoles.includes(person.role)));
 export function canAssignTaskTo(viewer,area,recipientIsLeader){
   return canDo(viewer,'tasks.manage',area)||
     Boolean(recipientIsLeader&&isLeader(viewer)&&canDo(viewer,'tasks.manage'));

@@ -6,12 +6,20 @@ import {handleApi} from '../src/server/api.js';
 import {stickers,stickerBody,stickerMessage,customStickerId,isStickerBody,messageLabel} from '../src/stickers.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
-test('the local sticker pack has unique safe assets and strict message tokens',()=>{
-  assert.equal(new Set(stickers.map(s=>s.id)).size,stickers.length);
+test('the local sticker pack has 20 unique safe assets with responsive CSS motion and strict message tokens',()=>{
+  assert.equal(stickers.length,20);assert.equal(new Set(stickers.map(s=>s.id)).size,20);assert.equal(new Set(stickers.map(s=>s.src)).size,20);
+  const css=readFileSync(new URL('../src/client/conversation.css',import.meta.url),'utf8');
+  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.sticker-art\[data-sticker\]\{animation:none;will-change:auto\}\}/);
   for(const sticker of stickers){
+    assert.match(sticker.id,/^vibe-[a-z]+$/);assert.match(sticker.src,/^\/stickers\/vibe-\d{2}-[a-z]+\.svg$/);
+    assert(css.includes('[data-sticker="'+sticker.id+'"]'),sticker.id);
     assert.equal(stickerMessage(stickerBody(sticker.id))?.label,sticker.label);
     const svg=readFileSync(new URL('../public'+sticker.src,import.meta.url),'utf8');
-    assert.match(svg,/^<svg[^>]+viewBox="0 0 240 240"/);assert.doesNotMatch(svg,/<script|foreignObject|(?:href|src)=["']https?:/i);
+    assert.match(svg,/^<svg[^>]+width="160"[^>]+height="160"[^>]+viewBox="0 0 36 36"/);
+    assert.doesNotMatch(svg,/<(?:script|foreignObject|image|a|style)\b|\son[a-z]+\s*=|(?:href|src)=["']https?:/i);
+  }
+  for(const legacy of ['hello','thanks','done','coffee','love','wait']){
+    assert(!stickers.some(sticker=>sticker.id===legacy));assert.equal(stickerMessage(stickerBody(legacy))?.src,'/stickers/okta-'+legacy+'.svg');
   }
   assert.equal(stickerMessage('[[sticker:unknown]]'),null);assert.equal(stickerMessage('[[sticker:hello]] trailing'),null);
   const custom=crypto.randomUUID(),body=stickerBody('custom:'+custom);

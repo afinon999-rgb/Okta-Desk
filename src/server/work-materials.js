@@ -1,5 +1,5 @@
 import {materialBody} from './material-access.js';
-import {canEnterInitialDishStock,isLeader,roleProfile} from '../roles.js';
+import {canEditDuties,canEnterInitialDishStock,roleProfile} from '../roles.js';
 import {cafeDay} from '../shared.js';
 import {check,str} from './common.js';
 import {uuid} from './media.js';
@@ -106,7 +106,7 @@ export async function workMaterials(db,viewer,params,input){
     check(result.meta.changes,'Запись не найдена.',404);
     return {id};
   }
-  check(kind==='duties'?isLeader(viewer):viewer.staff_access,'Недостаточно прав для добавления.',403);
+  check(kind==='duties'?canEditDuties(viewer):viewer.staff_access,'Недостаточно прав для добавления.',403);
   if(kind==='breakage'&&(input.items!==undefined||input.receipt===true)){
     const branch=str(input.branch,100);
     check(viewer.locations.some(p=>p.id===branch),'Выберите точку.');

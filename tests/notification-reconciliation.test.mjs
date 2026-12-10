@@ -48,22 +48,22 @@ const submitted=[
   {seq:2,room:'dm:test'},       // read direct: close
   {seq:3,room:'announcements'}, // unread leadership news: keep
   {seq:4,room:'announcements'}, // read news: close
-  {seq:5,room:'handover'},      // ordinary topic: close
+  {seq:5,room:'handover'},      // unread ordinary topic: keep
   {seq:6,room:'handover'},      // unread mention: keep
-  {seq:7,room:'private'},       // ordinary private group: close
+  {seq:7,room:'private'},       // unread private group: keep
   {seq:8,room:'dm:other'},      // stale row, inaccessible room: close
   {seq:9,room:'dm:test'},       // another account's row: close
-  {seq:10,room:'announcements'},// not a leadership broadcast: close
+  {seq:10,room:'announcements'},// unmuted room record: keep
   {seq:1,room:'handover'}       // valid message, wrong room: close
 ];
 
-test('notification IDs are rechecked against read state, priority, account, format and room access without changing unread records',async t=>{
+test('notification IDs are rechecked against read state, room audibility, account, format and access without changing unread records',async t=>{
   const {DB,post}=await fixture(t);
   const count=()=>DB.prepare('SELECT COUNT(*) n FROM message_mentions').first('n');
   const before=await count();
   let response=await post('reader','activity/notifications',{notifications:submitted});
   assert.equal(response.status,200,await response.clone().text());
-  assert.deepEqual(await response.json(),{keep:[0,2,5]});assert.equal(await count(),before);
+  assert.deepEqual(await response.json(),{keep:[0,2,4,5,6,9]});assert.equal(await count(),before);
 
   response=await post('author','activity/notifications',{notifications:[submitted[0]]});
   assert.deepEqual(await response.json(),{keep:[]});
@@ -73,17 +73,22 @@ test('notification IDs are rechecked against read state, priority, account, form
   // service-worker event from the reading device is required.
   response=await post('reader','mentions/read',{seq:1});assert.equal(response.status,200);
   response=await post('reader','activity/notifications',{notifications:submitted});
-  assert.deepEqual(await response.json(),{keep:[2,5]});
+  assert.deepEqual(await response.json(),{keep:[2,4,5,6,9]});
 
   await DB.prepare("UPDATE members SET active_format='fest' WHERE id='reader'").run();
   response=await post('reader','activity/notifications',{notifications:[submitted[2]]});assert.equal(response.status,403);
   await DB.prepare("UPDATE members SET active_format='brew' WHERE id='reader'").run();
 
+  // Muting an ordinary topic closes its shown notification, while its mention stays.
+  await DB.prepare("INSERT INTO settings(id) VALUES('chat-muted/'||hex('reader')||'/handover')").run();
+  response=await post('reader','activity/notifications',{notifications:[submitted[4],submitted[5]]});
+  assert.deepEqual(await response.json(),{keep:[1]});
+
   // The browser badge and reconciliation deliberately share the same scope.
   response=await handleApi(new Request(origin+'/api/activity?chat=all',{headers:{
     'oai-authenticated-user-id':'reader','oai-authenticated-user-email':'reader@test.cafe'}}),{DB},{});
-  assert.equal(response.status,200);const feed=await response.json();assert.equal(feed.launcher_unread,2);
-  assert.equal(feed.total,5); // Priority items and ordinary room records remain in-app.
+  assert.equal(response.status,200);const feed=await response.json();assert.equal(feed.launcher_unread,4);
+  assert.equal(feed.total,4); // The muted ordinary room record leaves the audible feed; its mention remains.
 });
 
 test('notification reconciliation accepts an empty snapshot and rejects malformed or oversized batches',async t=>{

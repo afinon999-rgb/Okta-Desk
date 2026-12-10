@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {BookOpen,FileText,ListChecks,SlidersHorizontal} from 'lucide-react';
 import {kinds} from '../shared.js';
-import {canDo} from '../roles.js';
+import {canEditMaterials} from '../roles.js';
 import {api,Dialog,SectionTitle} from './ui.jsx';
 import {PageContent,deferredPage} from './deferred-page.jsx';
 import {goto,gotoMaterialLibrary} from './navigation.js';
@@ -31,7 +31,7 @@ export function OverviewMaterials({data}){
     return ()=>{request.current++;document.removeEventListener('visibilitychange',visible);};
   },[viewer.id,viewer.active_format]);
   const cards=result?.cards||[];
-  const editable=cards.some(card=>canDo(viewer,'materials.manage',card.area));
+  const editable=cards.some(card=>canEditMaterials(viewer,card.area));
   return <section className="panel shifts-library">
     <SectionTitle icon={BookOpen} title="Материалы смены" actionText="Все материалы" action={()=>goto('materials')}/>
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button type="button" className="text-button" onClick={load}>Повторить</button></div>}

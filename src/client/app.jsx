@@ -5,14 +5,13 @@ import {isNewsDesk} from '../broadcast.js';
 import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-options.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Search, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote, Warehouse } from 'lucide-react';
-import { cafeDay,titleDay,onDay,recipeSections } from '../shared.js';
+import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote, Warehouse } from 'lucide-react';
+import { cafeDay,titleDay,onDay } from '../shared.js';
 import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,MenuChoice } from './ui.jsx';
 // Keep the shared stylesheet order while loading staff views on demand.
 import './news.css';
 import './overview-materials.css';
-import {SearchBox,qFilter} from './search-box.jsx';
-import {canDo,isLeader,scheduleRecipeArea,materialAreas,recipeDepartment} from '../roles.js';
+import {canDo,canEditMaterials,isLeader,scheduleRecipeArea,materialAreas,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {deferredPage,PageContent} from './deferred-page.jsx';
 import pokerStyle from './poker.css?stylesheet';
@@ -22,7 +21,6 @@ import scheduleStyle from './schedule.css?stylesheet';
 import { allTopics, topicEmoji, filterTopics } from '../topics.js';
 import { useAlarms,AlarmSettings } from './alarms.jsx';
 import { goto,gotoTasks,gotoRecipes,gotoMaterialLibrary, installChatNoticeNavigation, openChatNotice, parseRoute, previousRoute, replaceRoute, currentChatRegion, returnFromDetail, materialReturnLabel } from './navigation.js';
-import {useRecipeSearch} from './recipe-search.js';
 import {MailButton,useMyLetters} from './letter-access.jsx';
 import {useMentionPush,MentionPushSetting} from './mention-push.jsx';
 import {ChatPushOffer} from './chat-push-offer.jsx';
@@ -135,23 +133,6 @@ function WorkspaceLinks({compact=false,viewer}){
 }
 function Brand() {
   return <button className="board-wordmark" onClick={()=>goto('overview')} aria-label="Okta-Desk · Главная">Okta-Desk</button>;
-}
-function SearchAll({data,close}){
- const [q,setQ]=useState(''),groups=[
-   ['Темы чата','topics',data.topics,MessagesSquare],['Материалы','materials',data.materials,BookOpen],['Задачи','tasks',data.tasks,ListChecks]
- ];
- const {sections:bookSearch,loading:booksLoading,error:booksError}=useRecipeSearch(data.viewer,q,'*',Boolean(data.viewer.staff_access));
- const results = groups.map(([label, page, items, Icon]) => {
-   const matches = page === 'topics'
-     ? filterTopics(items, {...allTopics, query:q})
-     : items.filter(item => qFilter(item.kind==='recipe'?item.title:item.title+' '+(item.summary||item.details||''), q));
-   return [label, page, matches.slice(0, q ? 20 : 3), Icon];
- });
- return <div className="global-search"><SearchBox initialFocus value={q} onChange={setQ} placeholder={recipeDepartment(data.viewer)==='none'?'Найти тему, материал или задачу':'Найти тему, техкарту или задачу'}/>{booksError&&<p role="alert">{booksError}</p>}{!booksLoading&&!booksError&&results.every(x=>!x[2].length)&&!Object.values(bookSearch||{}).some(row=>row.total)&&<Empty icon={Search} title="Совпадений нет"/>}
- {results.map(([label,page,items,I])=>items.length>0&&<section key={page}><h3>{label}</h3>{items.map(x=><button key={x.id} onClick={()=>{close();goto(page,x.id);}}>{page==='topics'?<span className="search-topic-emoji" aria-hidden="true">{topicEmoji(x)}</span>:<I size={17}/>}<span>{x.title}</span><Area code={x.area}/></button>)}</section>)}
- {bookSearch&&Object.entries(bookSearch).map(([region,group])=>group.total>0&&<section key={region}><h3>Техкарты · {recipeSections[region]}</h3>
-   {group.matches.map(card=><button key={card.id} onClick={()=>{close();gotoRecipes(region,card.id,{q});}}><BookOpen size={17}/><span>{card.title}{card.section&&<small>{card.section}</small>}</span></button>)}
-   {group.total>group.matches.length&&<button onClick={()=>{close();gotoRecipes(region,'',{q});}}>Все результаты · {group.total}</button>}</section>)}</div>;
 }
 function showSessionCheck(visible,error=false){
  const gate=document.getElementById('session-check');
@@ -327,9 +308,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  },[launcherUnread,viewer?.id,viewer?.active_format,viewer?.staff_access]);
  const dayTasks=data?.tasks.filter(t=>onDay(t,day)&&!data.completions.some(c=>c.task_id===t.id))||[];
  const canTopic=canDo(viewer,'topics.create');
- const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canDo(viewer,'materials.manage',dialog?.item?.area));
+ const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canEditMaterials(viewer,dialog?.item?.area));
  const dialogName=mayOpenForm?(dialog?.type||(requestedRoute.name==='letters'?'letters':'')||((route.name==='tasks'&&route.id&&task)?'taskDetail':'')):'';
- const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',search:'Поиск по кофейне',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления',chatSettings:'Уведомления чата'};
+ const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления',chatSettings:'Уведомления чата'};
  const openTopic=route.name==='topics' && [...(data?.topics||[]),...(data?.rooms||[])].some(topic=>topic.id===route.id);
  const threadVisible=openTopic&&data?.day===day&&data?.region===region;
  const activitySeen=useRef(null),missingTarget=useRef('');
@@ -356,7 +337,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    }).catch(()=>{});
    return ()=>{current=false;};
  },[viewer?.active_format,viewer?.staff_access,route.name,route.message,route.id,data?.region,region,openTopic]);
- const canTask=canDo(viewer,'tasks.manage'),canMaterial=canDo(viewer,'materials.manage');
+ const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
    tasks:canTask&&branch&&['Добавить задачу',startTask],
    overview:(canTopic||canTask||canMaterial)&&['Создать',()=>show('create')]}[route.name];
@@ -437,7 +418,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    <a className="skip-link" href="#main-workspace" onClick={event=>{event.preventDefault();document.getElementById('main-workspace')?.focus();}}>К содержанию</a>
    <header className="board-header"><div className="board-header-inner"><div className="board-identity"><Brand/><FormatLabel viewer={viewer} open={()=>show('format')}/></div>
      <nav className="desktop-nav" aria-label="Основное меню">{primaryPages.map(key=>navButton([key,pages[key]]))}</nav>
-     <div className="board-actions"><IconButton icon={Search} label="Поиск по кофейне" onClick={()=>show('search')}/>
+     <div className="board-actions">
        {hasExpenses&&<IconButton icon={Wallet} label="Открыть мои расходы" aria-current={route.name==='expenses'?'page':undefined} onClick={()=>selectPage('expenses')}/>}
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
@@ -510,7 +491,6 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='role'&&viewer.is_owner&&<OwnerProfile id={dialog.item.id} onSaved={r=>saved('role',r)}/>}
      {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Аккаунт удалён');}}/>}
      {dialogName==='editProfile'&&<ProfileForm viewer={viewer} onSaved={r=>saved('profile',r)}/>}
-     {dialogName==='search'&&<SearchAll data={data} close={()=>setDialog(null)}/>}
      {dialogName==='taskDetail'&&task&&<TaskDetail t={task} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
      {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}
      {dialogName==='chatSettings'&&<MentionPushSetting push={push} sound={sound}/>}
