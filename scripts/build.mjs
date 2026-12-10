@@ -1,4 +1,4 @@
-import {validAppleRelease} from '../src/mobile-install.js';
+import {installerHeads,legacyAndroidId,validAppleRelease} from '../src/mobile-install.js';
 import {packageInstaller} from './android-release.mjs';
 import {execFileSync} from 'node:child_process';
 import * as esbuild from 'esbuild';
@@ -31,9 +31,11 @@ if(distributable.length){
   const report=JSON.parse(execFileSync('python3',['scripts/verify-android-release.py',...paths],{encoding:'utf8',stdio:['ignore','pipe','inherit']}));
   if(!Array.isArray(report.artifacts)||report.artifacts.length!==paths.length)throw new Error('Incomplete Android verification report');
   for(const [index,item] of distributable.entries()){
-    const installer=packageInstaller(item,await readFile(paths[index]),release.signerSha256);
+    const inspected=report.artifacts[index];
+    if(!inspected.packageName||!inspected.signerSha256)throw new Error('Missing verified Android identity');
+    const installer=packageInstaller(item,await readFile(paths[index]),inspected.signerSha256,inspected.packageName);
     if(installer.sha256!==report.artifacts[index].sha256||quarantine.includes(installer.sha256))throw new Error('Android installer differs from verified bytes');
-    if(item!==release&&!(installer.versionCode<release.versionCode))throw new Error('Current Android versionCode must exceed archived releases');
+    if(item!==release&&(item.packageName??legacyAndroidId)===(release.packageName??legacyAndroidId)&&!(installer.versionCode<release.versionCode))throw new Error('Current Android versionCode must exceed archived releases in the same package');
     installers[item.file]=installer;
   }
 }
@@ -41,7 +43,7 @@ const assets=await buildClient(root,path.resolve('dist/client'));
 await esbuild.build({absWorkingDir:root,entryPoints:['src/server/worker.js'],outfile:'dist/server/index.js',bundle:true,minify:true,format:'esm',platform:'browser',target:'es2022',legalComments:'none',
  plugins:[{name:'embed-site-assets',setup(build){
   build.onResolve({filter:/^virtual:android-installer$/},()=>({path:'android-installer',namespace:'private-release'}));
-  build.onLoad({filter:/.*/,namespace:'private-release'},()=>({loader:'json',contents:JSON.stringify({current:release.file,installers})}));
+  build.onLoad({filter:/.*/,namespace:'private-release'},()=>({loader:'json',contents:JSON.stringify({current:release.file,channels:installerHeads(release,older),installers})}));
   build.onResolve({filter:/^virtual:coffee-assets$/},()=>({path:'coffee-assets',namespace:'embed'}));
   build.onLoad({filter:/.*/,namespace:'embed'},()=>({contents:JSON.stringify(assets),loader:'json'}));
  }}]});

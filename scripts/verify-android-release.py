@@ -244,6 +244,7 @@ def verify(input_paths):
                 require(set(permissions) <= {INTERNET}, "Unexpected archived client permissions")
             scan_files.extend([snapshot, *members])
             artifacts.append({"file": path.name, "sha256": digest, "permissions": permissions,
+                              "packageName": PACKAGE, "signerSha256": SIGNER,
                               "scannedFiles": 1 + len(members)})
         scan(scan_files)
     return {"artifacts": artifacts}

@@ -26,7 +26,7 @@ test('build metadata uses the packaged manifest and exact bytes, including archi
     assert(packed.versionCode<metadata.versionCode);assert.equal(packed.file,'Okta-Desk-'+packed.versionName+'.apk');
   }
   for(const update of [{versionCode:metadata.versionCode+1},{versionName:'990.9.9'},{size:apk.length+1},{sha256:'0'.repeat(64)},
-    {file:'Okta-Desk-990.9.9.apk'},{signerSha256:'0'.repeat(64)}]){
+    {file:'Okta-Desk-990.9.9.apk'},{packageName:'ru.oktabrew.desk.mobile'},{signerSha256:'0'.repeat(64)}]){
     assert.throws(()=>packageInstaller({...release,...update},apk,release.signerSha256));
   }
 });

@@ -1,21 +1,36 @@
+import {androidChannels} from '../mobile-install.js';
+
 // A launch marker affects only the presentation of device controls. All data uses normal staff authentication.
 export function webViewCode(){
   return Number(/(?:^|\s)OktaDesk\/(\d+)(?:\s|$)/.exec(navigator.userAgent)?.[1]||0);
 }
-let shellCode;
+let shellCode,shellChannel='legacy';
 export function trustedTabCode(){
   if(shellCode!==undefined)return shellCode;
   if(!/Android/i.test(navigator.userAgent)||webViewCode())return shellCode=0;
   const key='okta-android-shell';
-  const current=new URLSearchParams(window.location.search).getAll('desk_android').at(-1);
+  const query=new URLSearchParams(window.location.search);
+  const current=query.getAll('desk_android').at(-1);
+  const validLaunch=current&&/^[1-9]\d{0,5}$/.test(current);
+  if(validLaunch)shellChannel=query.getAll('desk_package').at(-1)==='mobile'?'mobile':'legacy';
   try {
-    if(current&&/^[1-9]\d{0,5}$/.test(current))sessionStorage.setItem(key,current);
+    if(validLaunch){
+      sessionStorage.setItem(key,current);
+      sessionStorage.setItem('okta-android-channel',shellChannel);
+    }else if(!current&&sessionStorage.getItem('okta-android-channel')==='mobile')shellChannel='mobile';
     shellCode=Number(current||sessionStorage.getItem(key))||0;
   }catch{shellCode=Number(current)||0;}
   return shellCode;
 }
+export function installedAndroidChannel(){
+  if(webViewCode())return /(?:^|\s)OktaDeskMobile(?:\s|$)/.test(navigator.userAgent)?'mobile':'legacy';
+  return trustedTabCode()?shellChannel:'legacy';
+}
 export function permissionLink(notifications){
-  if(trustedTabCode())return 'intent://permissions/'+(notifications?'notifications':'app')+'#Intent;scheme=oktadesk;package=ru.oktabrew.desk;end';
+  if(trustedTabCode()){
+    const channel=installedAndroidChannel(),scheme=channel==='mobile'?'oktadeskmobile':'oktadesk';
+    return 'intent://permissions/'+(notifications?'notifications':'app')+'#Intent;scheme='+scheme+';package='+androidChannels[channel].id+';end';
+  }
   if(webViewCode()>=8)return notifications?'/android/notification-settings':'/android/app-settings';
   return '';
 }

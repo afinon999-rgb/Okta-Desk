@@ -1,0 +1,141 @@
+"""Build the separate Okta-Desk Mobile unsigned APK, using the existing Android toolchain."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import ssl
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+
+
+ANDROID = Path(__file__).resolve().parents[1]
+LEGACY = "ru.oktabrew.desk"
+MOBILE = "ru.oktabrew.desk.mobile"
+XMLNS = "http://schemas.android.com/apk/res/android"
+ATTR = "{" + XMLNS + "}"
+SITE = "https://desk.oktabrew.ru"
+TEST_SITE = "https://localhost:8443"
+ET.register_namespace("android", XMLNS)
+
+
+def edit_once(text, old, new):
+    if text.count(old) != 1:
+        raise ValueError(f"Android source changed. Review the mobile variant at {old!r}.")
+    return text.replace(old, new)
+
+
+def prepare(source, version_name, version_code, test_ca):
+    for name in ("res", "twa"):
+        shutil.copytree(ANDROID / name, source / name)
+    shutil.copyfile(ANDROID / "build-unsigned.sh", source / "build-unsigned.sh")
+    manifest = ET.parse(ANDROID / "AndroidManifest.xml")
+    root = manifest.getroot()
+    if root.get("package") != LEGACY:
+        raise ValueError("Unexpected legacy package")
+    root.set("package", MOBILE)
+    root.set(ATTR + "versionCode", str(version_code))
+    root.set(ATTR + "versionName", version_name)
+    app = root.find("application")
+    provider = app.find("provider")
+    if provider.get(ATTR + "authorities") != LEGACY + ".capture":
+        raise ValueError("Review the Android content provider before building")
+    provider.set(ATTR + "authorities", MOBILE + ".capture")
+    for data in app.findall(".//intent-filter/data"):
+        if data.get(ATTR + "scheme") == "oktadesk":
+            data.set(ATTR + "scheme", "oktadeskmobile")
+    if test_ca:
+        # A rehearsal has no production link handlers, account or trust anchor.
+        activity = app.find("activity")
+        for intent in activity.findall("intent-filter"):
+            if intent.find("data") is not None:
+                activity.remove(intent)
+        app.set(ATTR + "testOnly", "true")
+        app.set(ATTR + "networkSecurityConfig", "@xml/pilot_network")
+        pem = test_ca.read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"-----BEGIN CERTIFICATE-----\s+[A-Za-z0-9+/=\s]+-----END CERTIFICATE-----", pem):
+            raise ValueError("Expected one public test CA certificate")
+        ssl.PEM_cert_to_DER_cert(pem)
+        raw = source / "res/raw"
+        raw.mkdir(exist_ok=True)
+        (raw / "pilot_ca.pem").write_text(pem + "\n", encoding="ascii")
+        xml = source / "res/xml"
+        xml.mkdir(exist_ok=True)
+        (xml / "pilot_network.xml").write_text(
+            '<network-security-config><domain-config cleartextTrafficPermitted="false">'
+            '<domain includeSubdomains="false">localhost</domain><trust-anchors>'
+            '<certificates src="@raw/pilot_ca"/></trust-anchors></domain-config></network-security-config>\n')
+    manifest.write(source / "AndroidManifest.xml", encoding="utf-8", xml_declaration=True)
+
+    values = source / "res/values/app.xml"
+    text = edit_once(values.read_text(), '>Okta-Desk<', '>Okta-Desk · Тест<' if test_ca else '>Okta-Desk Mobile<')
+    values.write_text(text.replace(SITE, TEST_SITE) if test_ca else text)
+    rules = source / "twa/keep-rules.pro"
+    rules.write_text(edit_once(rules.read_text(), LEGACY + ".**", MOBILE + ".**"))
+    java = source / "src" / Path(*MOBILE.split("."))
+    java.mkdir(parents=True)
+    replacements = {
+        "CameraFiles": [(LEGACY + ".capture", MOBILE + ".capture")],
+        "DeskPermissionSettings": [('"oktadesk".equals', '"oktadeskmobile".equals')],
+        "DeskNet": [('"/api/mobile/release"', '"/api/mobile/release/mobile"')],
+        "DeskActivity": [('"/?install=android"', '"/android-mobile/install"'),
+                         ('.appendQueryParameter("desk_android"', '.appendQueryParameter("desk_package", "mobile").appendQueryParameter("desk_android"')],
+        "DeskWebActivity": [('"/?install=android"', '"/android-mobile/install"'),
+                            ('return "/api/install/android".equals(path)', 'return "/android-mobile/install".equals(path) || "/download/android/mobile.apk".equals(path) || "/api/install/android".equals(path)'),
+                            ('+ " OktaDesk/"', '+ " OktaDeskMobile OktaDesk/"')],
+    }
+    if not test_ca:
+        # External links can reach the verified native activity on an installed phone.
+        old = '"/api/install/android".equals(path) || path.startsWith("/android/Okta-Desk-")'
+        new = ('"/android-mobile/install".equals(path) || "/download/android/mobile.apk".equals(path) || '
+               '"/download/android/latest.apk".equals(path) || ' + old)
+        replacements["DeskActivity"].append((old, new))
+        replacements["DeskWebActivity"].append(('return "/android-mobile/install".equals(path)',
+            'return "/download/android/latest.apk".equals(path) || "/android-mobile/install".equals(path)'))
+    if test_ca:
+        replacements["DeskNet"] += [('"desk.oktabrew.ru"', '"localhost"'),
+                                    ('"https://" + HOST', '"https://" + HOST + ":8443"'),
+                                    ('(uri.getPort() == -1 || uri.getPort() == 443)', 'uri.getPort() == 8443')]
+    for path in (ANDROID / "src" / Path(*LEGACY.split("."))).glob("*.java"):
+        text = edit_once(path.read_text(), "package " + LEGACY + ";", "package " + MOBILE + ";")
+        for old, new in replacements.pop(path.stem, []):
+            text = edit_once(text, old, new)
+        (java / path.name).write_text(text)
+    if replacements:
+        raise ValueError(f"Missing Android components: {', '.join(replacements)}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version-name", required=True)
+    parser.add_argument("--version-code", type=int, required=True)
+    parser.add_argument("--test-ca", type=Path, help="Build an adb-only test APK using a public loopback fixture CA")
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", args.version_name) or not 1 <= args.version_code <= 2100000000:
+        parser.error("Invalid Android version")
+    output = args.output.resolve()
+    if output.is_relative_to(ANDROID.parents[0]) or output.suffix != ".apk":
+        parser.error("Choose a private APK output path outside the repository")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="desk-mobile-") as directory:
+        source = Path(directory)
+        prepare(source, args.version_name, args.version_code, args.test_ca)
+        env = os.environ.copy()
+        env.setdefault("DESK_ANDROID_MAVEN_CACHE", str(ANDROID.parent / ".sites-runtime/android-maven"))
+        artifact = source / "unsigned.apk"
+        subprocess.run(["bash", source / "build-unsigned.sh", artifact], check=True, env=env)
+        # An interrupted build must leave a previously complete APK intact.
+        with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as target:
+            path = Path(target.name)
+        try:
+            shutil.copyfile(artifact, path)
+            os.replace(path, output)
+        finally:
+            path.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    main()

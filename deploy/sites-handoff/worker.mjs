@@ -1,15 +1,23 @@
 import {mobileRelease} from '../../src/server/installer.js';
 import release from '../../android/release.json' with {type:'json'};
+import archive from '../../android/archive.json' with {type:'json'};
+import {installerHeads,mobileAndroidId} from '../../src/mobile-install.js';
 import quarantine from '../../android/quarantine.json' with {type:'json'};
 import links from '../../public/.well-known/assetlinks.json' with {type:'json'};
 
 const previous = 'https://smena-coffee-team.afinon999.chatgpt.site';
 const current = 'https://desk.oktabrew.ru';
 const download = '/?install=android';
+const legacyFile = installerHeads(release,archive).legacy;
+const legacy = [release,...archive].find(item=>item.file===legacyFile);
+const compatible = legacy && !quarantine.includes(legacy.sha256) ? legacy : null;
+const migrationNote = release.packageName===mobileAndroidId
+  ? 'Новое приложение устанавливается рядом. Сохраните прежний Okta-Desk для доступа к локальным файлам и черновикам.'
+  : 'После установки войдите с рабочей почтой.';
 const headers = {'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
 const mobilePage = `<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><meta name="referrer" content="no-referrer"><title>Обновление · Okta-Desk</title>
 <style>*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100svh;display:grid;align-content:center;padding:22px;background:#efe8da;color:#163448;font:1rem/1.5 system-ui,sans-serif}main{width:min(100%,27rem);margin:auto;padding:clamp(20px,6vw,32px);border:1px solid #cbc5b8;border-radius:18px;background:#faf5ea}strong{color:#09538c}h1{font-size:1.55rem;line-height:1.2;margin:1rem 0 .5rem}p{margin:0 0 1.3rem}a{display:block;text-align:center;text-decoration:none;min-height:44px;padding:10px;border-radius:10px;color:#09538c;font-weight:650}.primary{background:#174c72;color:#fff;margin-bottom:4px}a:focus-visible{outline:3px solid #3e85b5;outline-offset:2px}@media(prefers-color-scheme:dark){body{background:#15232a;color:#eee8da}main{background:#21323d;border-color:#465761}strong,a{color:#a5cdeb}.primary{background:#a5cdeb;color:#162d3e}}</style>
-<main><strong>Okta-Desk</strong><h1>Обновите приложение</h1><p>Скачайте актуальный Okta-Desk для Android. После установки войдите с рабочей почтой.</p><a class="primary" href="${current}/download/android/latest.apk">Скачать обновление</a><a href="${current}/">Открыть веб-версию</a></main></html>`;
+<main><strong>Okta-Desk</strong><h1>Обновите приложение</h1><p>Скачайте актуальный Okta-Desk для Android. ${migrationNote}</p><a class="primary" href="${current}/download/android/latest.apk">Скачать обновление</a><a href="${current}/">Открыть веб-версию</a></main></html>`;
 const safeSW = "self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));";
 
 function send(request, body, type, status = 200, extra = {}) {
@@ -29,7 +37,7 @@ export default {
     if (url.origin !== previous) return new Response(null,{status:421, headers});
     const path = url.pathname;
     if (path === '/api/mobile/release') {
-      return mobileRelease(request,env,quarantine.includes(release.sha256) ? null : release);
+      return mobileRelease(request,env,compatible);
     }
     if (request.method === 'POST' && ['/api/direct/dispatch','/api/schedule/refresh'].includes(path)) {
       return new Response(null,{status:204, headers});
@@ -38,8 +46,7 @@ export default {
       return send(request,JSON.stringify({error:'Откройте Okta-Desk на desk.oktabrew.ru.'}),'application/json',410);
     }
     if (path === '/api/install/android' || /^\/android\/Okta-Desk-[0-9]+\.[0-9]+\.[0-9]+\.apk$/.test(path)) {
-      const checked = await mobileRelease(new Request(request,{method:'GET'}),env,
-        quarantine.includes(release.sha256) ? null : release);
+      const checked = await mobileRelease(new Request(request,{method:'GET'}),env,compatible);
       if (!checked.ok) return request.method === 'HEAD' ? new Response(null,{status:checked.status,headers:checked.headers}) : checked;
       return go(download);
     }

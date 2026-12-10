@@ -1,5 +1,7 @@
+import {androidChannels} from '../mobile-install.js';
+
 // The foreground and manual checks share one request. The server serves signed release metadata.
-export function watchAndroidPackage(device,installed,account,notify){
+export function watchAndroidPackage(device,installed,account,notify,channel='legacy'){
   const hour=3600000,document=device.document;
   let active=true,checkedAt=null,pending,manual=false,latest=null,deferredUntil=0;
   let message='',checking=false;
@@ -7,7 +9,7 @@ export function watchAndroidPackage(device,installed,account,notify){
   function publish(){
     if(active)notify({latest,checking,message,offered:!!latest&&latest.versionCode>installed&&deferredUntil<=now()});
   }
-  function key(){return 'okta-android-update-later/'+encodeURIComponent(account)+'/'+latest.versionCode;}
+  function key(){return 'okta-android-update-later/'+(channel==='mobile'?'mobile/':'')+encodeURIComponent(account)+'/'+latest.versionCode;}
   async function check(explicit=false){
     if(!active||(!explicit&&document.hidden))return;
     if(explicit)manual=true;
@@ -19,7 +21,7 @@ export function watchAndroidPackage(device,installed,account,notify){
     checking=explicit;message='';publish();
     const timer=device.setTimeout(()=>controller.abort(),10000);
     try{
-      const response=await device.fetch('/api/mobile/release',{credentials:'same-origin',cache:'no-store',signal:controller.signal});
+      const response=await device.fetch(androidChannels[channel].metadata,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
       if(!response.ok)throw new Error();
       const item=await response.json();
       if(!Number.isSafeInteger(item.versionCode)||item.versionCode<1||item.versionCode>2100000000||
