@@ -355,14 +355,84 @@ def private_group_conversation(page, origin, title, touch_device=None):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
 
+def group_topic_form_geometry(page, form, widths=()):
+    original = page.viewport_size
+    try:
+        for width in (*widths, original["width"]):
+            if width != page.viewport_size["width"]:
+                page.set_viewport_size({"width": width, "height": original["height"]})
+            expect(form).to_be_visible()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), width
+            labels = form.locator(".topic-identity label")
+            fields = form.locator(".topic-identity input")
+            expect(labels).to_have_count(2)
+            expect(fields).to_have_count(2)
+            boxes = []
+            for index in range(2):
+                label, field = labels.nth(index), fields.nth(index)
+                outer, inner = label.bounding_box(), field.bounding_box()
+                assert outer and inner and inner["width"] > 0 and inner["height"] >= 38, (width, index, outer, inner)
+                assert inner["x"] >= outer["x"] - 1 and inner["x"] + inner["width"] <= outer["x"] + outer["width"] + 1, (width, index, outer, inner)
+                assert inner["y"] >= outer["y"] - 1 and inner["y"] + inner["height"] <= outer["y"] + outer["height"] + 1, (width, index, outer, inner)
+                caption = label.evaluate("""el => {
+                  const range=document.createRange();range.selectNodeContents(el.firstChild);
+                  const r=range.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,bottom:r.bottom};
+                }""")
+                assert caption["bottom"] <= inner["y"] + 1, (width, index, caption, inner)
+                boxes.append(inner)
+            assert boxes[0]["x"] + boxes[0]["width"] <= boxes[1]["x"] + 1, (width, boxes)
+    finally:
+        if page.viewport_size != original:
+            page.set_viewport_size(original)
+
+
+def group_topic_rows_geometry(page, panel, minimum_height):
+    box = panel.bounding_box()
+    assert box and box["height"] >= minimum_height, box
+    results = panel.locator(".room-results")
+    available = results.bounding_box()
+    assert available and available["height"] >= minimum_height - 70, available
+    rows = panel.locator(".chat-list-row")
+    for index in range(rows.count()):
+        row = rows.nth(index)
+        row.scroll_into_view_if_needed()
+        expect(row).to_be_visible()
+        rect = row.bounding_box()
+        assert rect and rect["width"] >= 280 and rect["height"] >= 60, (index, rect)
+        assert rect["x"] >= -1 and rect["x"] + rect["width"] <= page.viewport_size["width"] + 1, (index, rect)
+        visible = row.evaluate("""row => {
+          const outer=row.parentElement.getBoundingClientRect(),r=row.getBoundingClientRect();
+          const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+          return {inside:r.y>=outer.y-1&&r.bottom<=outer.bottom+1,hit:hit===row||row.contains(hit)};
+        }""")
+        assert visible == {"inside": True, "hit": True}, (index, rect, available, visible)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+
 def group_topics_touch(page, origin):
+    state = page.request.get(origin + "/api/state")
+    assert state.status == 200, state.text()
+    parent = next(room["id"] for room in state.json()["rooms"]
+                  if room["kind"] == "private_group" and room["title"] == "Проверка состава группы")
+    for title, emoji in (("Первая тема на телефоне", "📋"), ("Вторая тема на телефоне", "❓")):
+        response = page.request.post(origin + "/api/group-topic", data={
+            "id": str(uuid.uuid4()), "parent_id": parent, "title": title, "emoji": emoji},
+            headers={"Origin": origin, "Content-Type": "application/json"})
+        assert response.status == 200, response.text()
+    page.reload()
+    expect(page.locator(".thread-head h2")).to_have_text("Проверка состава группы")
     page.get_by_role("button", name="Темы группы", exact=True).tap()
     panel = page.locator(".group-topic-list")
     expect(panel).to_be_visible()
     # Mobile keeps the thread mounted for state preservation, but the panel must hide it visually.
     expect(page.locator(".thread")).to_be_hidden()
+    assert set(panel.locator(".chat-list-title").all_text_contents()) == {
+        "Проверка состава группы", "Первая тема на телефоне", "Вторая тема на телефоне"}
+    group_topic_rows_geometry(page, panel, 650)
+
     panel.get_by_role("button", name="Добавить тему в группу", exact=True).tap()
     form = page.get_by_role("dialog", name="Новая тема группы", exact=True)
+    group_topic_form_geometry(page, form, widths=(320, 360, 393, 420))
     form.get_by_label("Название темы", exact=True).fill("Тема на телефоне")
     form.get_by_label("Эмодзи темы", exact=True).fill("📱")
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic")) as created:
@@ -374,22 +444,47 @@ def group_topics_touch(page, origin):
     page.locator(".composer button[type=submit]").tap()
     expect(page.locator(".message-feed").get_by_text("Сенсорное сообщение темы", exact=True)).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+    # The nested-topic Back control returns to the same usable list, not to a blank panel or the parent thread.
     page.get_by_role("button", name="Темы группы", exact=True).tap()
     expect(panel).to_be_visible()
-    row = panel.locator(".chat-list-row").filter(has_text="Тема на телефоне")
-    expect(row).to_be_visible()
+    expect(page.locator(".thread")).to_be_hidden()
+    assert set(panel.locator(".chat-list-title").all_text_contents()) == {
+        "Проверка состава группы", "Первая тема на телефоне", "Вторая тема на телефоне", "Тема на телефоне"}
+    group_topic_rows_geometry(page, panel, 650)
+    row = panel.locator(".chat-list-row").filter(has=page.get_by_text("Тема на телефоне", exact=True))
+    expect(row.locator(".chat-list-preview")).to_contain_text("Сенсорное сообщение темы")
     expect(row.locator(".unread")).to_have_count(0)  # own message never becomes unread
+
+    panel.get_by_role("button", name="Изменить порядок тем группы", exact=True).tap()
+    order = page.get_by_role("dialog", name="Порядок тем группы", exact=True)
+    order.get_by_role("button", name="Опустить «Тема на телефоне»", exact=True).tap()
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic/order")) as ordered:
+        order.get_by_role("button", name="Сохранить", exact=True).tap()
+    assert ordered.value.status == 200, ordered.value.text()
+    expect(order).to_have_count(0)
+    expected = ["Проверка состава группы", "Вторая тема на телефоне", "Тема на телефоне", "Первая тема на телефоне"]
+    expect(panel.locator(".chat-list-title")).to_have_text(expected)
+    group_topic_rows_geometry(page, panel, 650)
+
     row.tap()
     expect(page.locator(".thread-head h2")).to_have_text("Тема на телефоне")
     page.reload()
     expect(page.locator(".thread-head h2")).to_have_text("Тема на телефоне")
     expect(page.locator(".message-feed").get_by_text("Сенсорное сообщение темы", exact=True)).to_be_visible()
     page.get_by_role("button", name="Темы группы", exact=True).tap()
+    expect(panel).to_be_visible()
+    expect(panel.locator(".chat-list-title")).to_have_text(expected)
+    panel.locator(".chat-list-row").filter(has=page.get_by_text("Проверка состава группы", exact=True)).tap()
+    expect(page.locator(".thread-head h2")).to_have_text("Проверка состава группы")
+    expect(panel).to_be_hidden()
+    page.get_by_role("button", name="Темы группы", exact=True).tap()
+    expect(panel).to_be_visible()
     panel.get_by_role("button", name="Вернуться в группу", exact=True).tap()
     expect(page.locator(".thread-head h2")).to_have_text("Проверка состава группы")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     assert page.request.get(origin + "/api/thread?id=" + topic).status == 200
-    print("GROUP_TOPICS_TOUCH_CREATE_SEND_BACK_RELOAD_OK", flush=True)
+    print("GROUP_TOPICS_TOUCH_EXISTING_CREATE_SEND_BACK_ORDER_RELOAD_GEOMETRY_OK", flush=True)
 
 
 def custom_stickers(page, origin):
@@ -720,6 +815,7 @@ def group_removal_accounts(browser, owner, origin):
         expect(topics).to_be_visible()
         topics.get_by_role("button", name="Добавить тему в группу", exact=True).click()
         nested_form = owner.get_by_role("dialog", name="Новая тема группы", exact=True)
+        group_topic_form_geometry(owner, nested_form)
         nested_form.get_by_label("Название темы", exact=True).fill("Планы смены")
         nested_form.get_by_label("Эмодзи темы", exact=True).fill("📋")
         with owner.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic")) as nested_created:

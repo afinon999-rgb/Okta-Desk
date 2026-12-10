@@ -12,9 +12,9 @@ const clock=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',tim
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'Europe/Moscow'});
 const fullDate=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'});
 
-export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh}) {
+export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh,onOpen}) {
   const [menu,setMenu]=useState(false);
-  const press=useTopicPress(()=>goto('topics',topic.id),()=>setMenu(true));
+  const press=useTopicPress(()=>{goto('topics',topic.id);onOpen?.();},()=>setMenu(true));
   const key=draftKey(viewer,topic.id,region);
   const subscribe=useCallback(notify=>watchDraft(key,notify),[key]);
   const saved=useSyncExternalStore(subscribe,()=>readDraft(key));
