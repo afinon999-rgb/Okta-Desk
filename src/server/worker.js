@@ -6,10 +6,15 @@ import {mcpOAuth} from './mcp-oauth.js';
 import { handleMcp } from './assistant.js';
 import assets from 'virtual:coffee-assets';
 import release from 'virtual:android-installer';
-import {latestAndroidPath} from '../mobile-install.js';
+import {androidChannels,latestAndroidPath,mobileInstallPage} from '../mobile-install.js';
 import {downloadInstaller,installerResponse,mobileRelease} from './installer.js';
 import {scheduleRefresh} from './schedule-refresh.js';
 import { handleApi } from './api.js';
+const channelRoutes=new Map();
+for(const [name,channel] of Object.entries(androidChannels)){
+  channelRoutes.set(channel.metadata,{name,metadata:true});
+  channelRoutes.set(channel.download,{name,metadata:false});
+}
 const types={html:'text/html; charset=utf-8',js:'application/javascript; charset=utf-8',json:'application/json; charset=utf-8',css:'text/css; charset=utf-8',webmanifest:'application/manifest+json',svg:'image/svg+xml',webp:'image/webp',png:'image/png',woff:'font/woff',woff2:'font/woff2',txt:'text/plain; charset=utf-8'};
 function assetCacheControl(path){
   if(path==='/desk-version.json')return 'no-store';
@@ -39,12 +44,16 @@ export default {async scheduled(_,env,ctx){
     return result;
   }
   if(url.pathname===latestAndroidPath)return installerResponse(request,release.installers[release.current]);
-  if(url.pathname==='/api/mobile/release')return mobileRelease(request,env,release.installers[release.current]);
-  const file=url.pathname==='/api/install/android'?release.current:url.pathname.startsWith('/android/')?url.pathname.slice(9):'';
+  const channel=channelRoutes.get(url.pathname);
+  if(channel){
+    const installer=release.installers[release.channels[channel.name]];
+    return channel.metadata?mobileRelease(request,env,installer):installerResponse(request,installer);
+  }
+  const file=url.pathname==='/api/install/android'?release.channels.legacy:url.pathname.startsWith('/android/')?url.pathname.slice(9):'';
   if(Object.hasOwn(release.installers,file))return downloadInstaller(request,env,release.installers[file]);
   if(url.pathname.startsWith('/api/'))return handleApi(request,env,ctx);
   if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
-  const path=['/','/register','/register/','/recover','/recover/'].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
+  const path=['/','/register','/register/','/recover','/recover/',mobileInstallPage].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
   if(!asset)return new Response('Страница не найдена',{status:404});
   const type=path.split('.').at(-1),headers={'Content-Type':types[type]||'application/octet-stream',
     'Cache-Control':assetCacheControl(path),

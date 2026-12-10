@@ -28,8 +28,8 @@ function Writer({restore,account,back,open,guard}){
     try{
       const ref=restore?parseCode(code):refValue;
       if(restore)await api('letters/read',ref);
-      else{remember(account,ref);await api('letters/create',{...ref,token,subject,body});}
-      const persisted=remember(account,ref);
+      else{await remember(account,ref);await api('letters/create',{...ref,token,subject,body});}
+      const persisted=await remember(account,ref);
       open(ref,!persisted);
     }catch(e){setError(e.message);}finally{lock.current=false;guard.current=false;setBusy(false);}
   }

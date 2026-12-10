@@ -1,4 +1,5 @@
 import {passwordLengthError,validPassword} from '../password-policy.js';
+import {mobileInstallPage} from '../mobile-install.js';
 export {validPassword};
 
 const registrationPath=pathname=>pathname==='/register'||pathname==='/register/';
@@ -6,14 +7,14 @@ const recoveryPath=pathname=>pathname==='/recover'||pathname==='/recover/';
 
 // Only fixed, same-origin application destinations survive an external sign-in handoff.
 export function androidInstallEntry(location){
-  return location.pathname==='/'&&new URLSearchParams(location.search).get('install')==='android';
+  return location.pathname===mobileInstallPage||(location.pathname==='/'&&new URLSearchParams(location.search).get('install')==='android');
 }
 export const androidNoticePath='/?notifications=android';
 export function androidNoticeEntry(location){
   return location.pathname==='/'&&new URLSearchParams(location.search).get('notifications')==='android';
 }
 export function signInDestination(location){
-  if(androidInstallEntry(location))return '/?install=android';
+  if(androidInstallEntry(location))return location.pathname===mobileInstallPage?mobileInstallPage:'/?install=android';
   return androidNoticeEntry(location)?androidNoticePath:'/';
 }
 
