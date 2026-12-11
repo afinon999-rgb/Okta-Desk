@@ -653,7 +653,6 @@
 .writeoff-fields{border:0;padding:0;min-width:0;margin:0}
 .writeoff-measure{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.65rem}
 .writeoff-journal{padding:1rem}
-.writeoff-journal>.field{width:min(100%,24rem)}
 .writeoff-list{list-style:none;padding:0;margin:0}
 .writeoff-list li{display:grid;min-width:0;gap:.24rem;padding:.8rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .writeoff-list li small{display:block;color:var(--muted)}

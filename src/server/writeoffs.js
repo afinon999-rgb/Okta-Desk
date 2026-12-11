@@ -57,6 +57,13 @@ export async function removeWriteoff(env,viewer,input){
   return {id};
 }
 
+export async function writeoffFolders(db,viewer){
+  const rows=await list(db.prepare(`SELECT branch,COUNT(*) AS count,MAX(day) AS last_day FROM board_entries
+    WHERE workspace=? AND kind='writeoff' AND status='ready' GROUP BY branch`).bind(viewer.active_format));
+  const byBranch=new Map(rows.map(row=>[row.branch,row]));
+  return {folders:viewer.locations.map(({id})=>byBranch.get(id)||{branch:id,count:0,last_day:null})};
+}
+
 export async function listWriteoffs(db,viewer,params){
   const branch=params.get('branch');
   requireLocation(viewer,branch);

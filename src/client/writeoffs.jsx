@@ -1,11 +1,12 @@
 import React,{useRef,useState} from 'react';
-import {Camera,ClipboardMinus,Plus,Trash2,X} from 'lucide-react';
-import {branchLabel,bytesLabel,inventoryUnits,photoLimit} from '../collections.js';
+import {Camera,ChevronLeft,ClipboardMinus,Plus,Trash2,X} from 'lucide-react';
+import {branchLabel,bytesLabel,invoiceLocationDetail,inventoryUnits,photoLimit} from '../collections.js';
 import {canParticipate} from '../roles.js';
 import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,Select} from './ui.jsx';
+import {goto} from './navigation.js';
 import {prepareCameraPhoto} from './camera-photo.js';
-import {Attachment,DeleteEntryDialog,upload,useCollectionListing} from './collections.jsx';
+import {Attachment,BranchFolders,countLabel,DeleteEntryDialog,upload,useCollectionListing} from './collections.jsx';
 
 function WriteoffForm({locations,initialBranch,close,saved}){
   const [branch,setBranch]=useState(initialBranch),[item,setItem]=useState(''),[quantity,setQuantity]=useState(''),[unit,setUnit]=useState('');
@@ -78,28 +79,34 @@ function WriteoffRow({entry,viewer,remove}){
   </li>;
 }
 
-export default function Writeoffs({viewer}){
+export default function Writeoffs({viewer,route,notify}){
   const locations=viewer.task_locations||viewer.locations||[];
-  const [branch,setBranch]=useState(''),[form,setForm]=useState(false),[notice,setNotice]=useState('');
-  const [deleting,setDeleting]=useState(null);
-  const {current,error,moreBusy,more,reload}=useCollectionListing('writeoffs?'+new URLSearchParams({branch}),Boolean(branch));
-  const open=()=>{setNotice('');setForm(true);};
+  const branch=locations.find(place=>place.id===route.id);
+  const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null);
+  const path=branch?'writeoffs?'+new URLSearchParams({branch:branch.id}):'writeoffs?view=folders';
+  const {current,error,moreBusy,more,reload}=useCollectionListing(path);
   function saved(point){
-    setForm(false);setBranch(point);if(point===branch)reload();setNotice('Списание сохранено');
+    setForm(false);
+    if(branch?.id===point)reload();else goto('writeoffs',point);
+    notify('Списание сохранено');
   }
   return <>
-    <div className="page-heading section-heading"><h1>Списания</h1>{canParticipate(viewer)&&<button className="button primary" onClick={open}><Plus size={17}/>Добавить списание</button>}</div>
-    <section className="panel writeoff-journal" aria-label="Журнал списаний">
-      <Field label="Точка журнала"><Select aria-label="Точка журнала" value={branch} onChange={event=>{setBranch(event.target.value);setNotice('');}}>
-        <option value="">Выберите точку</option>{locations.map(place=><option key={place.id} value={place.id}>{branchLabel(place.id,locations)}</option>)}</Select></Field>
-      {notice&&<p role="status">{notice}</p>}
-      {error&&<div role="alert"><FormError message={error}/><button className="text-button" onClick={reload}>Повторить</button></div>}
-      {branch&&!current&&!error&&<p role="status">Загружаем списания…</p>}
-      {branch&&current?.entries.length===0&&<Empty icon={ClipboardMinus} title="На этой точке пока нет списаний"/>}
-      {branch&&current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} remove={setDeleting}/>)}</ul>}
-      {branch&&current?.cursor&&<button className="button secondary" onClick={more} disabled={moreBusy}>Показать ещё</button>}
-    </section>
-    {deleting&&viewer.is_owner&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff'}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();setNotice('Списание удалено');}}/>}
-    {form&&<WriteoffForm locations={locations} initialBranch={branch} close={()=>setForm(false)} saved={saved}/>}
+    {branch&&<button className="archive-back" onClick={()=>goto('writeoffs')}><ChevronLeft size={17}/>Все точки</button>}
+    <div className="page-heading section-heading archive-heading"><div><h1>Списания</h1>
+      {branch&&<p className="archive-location">{[branchLabel(branch.id,locations),invoiceLocationDetail(branch)].filter(Boolean).join(' · ')}</p>}</div>
+      {canParticipate(viewer)&&locations.length>0&&<button className="button primary" onClick={()=>setForm(true)}><Plus size={17}/>Добавить списание</button>}</div>
+    {error&&<div className="connection-error" role="alert"><FormError message={error}/><button className="text-button" onClick={reload}>Повторить</button></div>}
+    {branch?<section className="panel writeoff-journal" aria-label="Журнал списаний">
+      {!current&&!error&&<p role="status">Загружаем списания…</p>}
+      {current?.entries.length===0&&<Empty icon={ClipboardMinus} title="На этой точке пока нет списаний"/>}
+      {current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} remove={setDeleting}/>)}</ul>}
+      {current?.cursor&&<button className="button secondary" onClick={more} disabled={moreBusy}>Показать ещё</button>}
+    </section>:<>
+      <h2 className="folder-heading">Папки точек</h2>
+      {locations.length?<BranchFolders locations={locations} listing={current} open={id=>goto('writeoffs',id)}
+        formatCount={stats=>countLabel(stats.count,'списание','списания','списаний')}/>:<Empty icon={ClipboardMinus} title="Пока нет доступных точек"/>}
+    </>}
+    {deleting&&viewer.is_owner&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff'}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Списание удалено');}}/>}
+    {form&&<WriteoffForm locations={locations} initialBranch={branch?.id||''} close={()=>setForm(false)} saved={saved}/>}
   </>;
 }
