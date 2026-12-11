@@ -101,15 +101,17 @@ for name, code in (("2.0.0", 11), ("02.0.0", 12), ("2.0", 12), ("2.0.0", True)):
     blocked("mobile_identity", name, code)
 assert gate["ARCHIVE_HASHES"]["Okta-Desk-1.8.0.apk"] == "68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f"
 
-legacy_link = json.loads((Path(__file__).resolve().parents[2] / "public/.well-known/assetlinks.json").read_text())
-legacy_only = [link for link in legacy_link if link["target"]["package_name"] == gate["PACKAGE"]]
-mobile_link = {"relation": ["delegate_permission/common.handle_all_urls"], "target": {
-    "namespace": "android_app", "package_name": mobile, "sha256_cert_fingerprints": [pin]}}
-gate["check_mobile_domain_links"]([*legacy_only, mobile_link])
+links = json.loads((Path(__file__).resolve().parents[2] / "public/.well-known/assetlinks.json").read_text())
+gate["check_mobile_domain_links"](links)
+legacy_only = [link for link in links if link["target"]["package_name"] == gate["PACKAGE"]]
+mobile_link, = [link for link in links if link["target"]["package_name"] == mobile]
 blocked("check_mobile_domain_links", legacy_only)
 blocked("check_mobile_domain_links", [mobile_link])
-wrong = {**mobile_link, "target": {**mobile_link["target"], "sha256_cert_fingerprints": [pin, gate["SIGNER"]]}}
-blocked("check_mobile_domain_links", [*legacy_only, wrong])
+legacy_cert = bytes.fromhex(gate["SIGNER"]).hex(":").upper()
+mobile_cert = bytes.fromhex(pin).hex(":").upper()
+for invalid in ([pin], [legacy_cert], [mobile_cert, legacy_cert]):
+    wrong = {**mobile_link, "target": {**mobile_link["target"], "sha256_cert_fingerprints": invalid}}
+    blocked("check_mobile_domain_links", [*legacy_only, wrong])
 
 registry = json.loads((Path(__file__).resolve().parents[2] / "android/archive.json").read_text())
 pair = runpy.run_path(str(Path(__file__).with_name("install_release_pair.py")))

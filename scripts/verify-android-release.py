@@ -226,15 +226,14 @@ def check_mobile_domain_links(links):
                     if "delegate_permission/common.handle_all_urls" in entry.get("relation", [])
                     and entry.get("target", {}).get("namespace") == "android_app"
                     and entry["target"].get("package_name") == package]
-        pins = {value.replace(":", "").lower() for target in relevant
-                for value in target.get("sha256_cert_fingerprints", [])}
-        require(pins == {pin}, f"Incorrect domain association for {package}")
+        pins = {value for target in relevant for value in target.get("sha256_cert_fingerprints", [])}
+        require(pins == {bytes.fromhex(pin).hex(":").upper()}, f"Incorrect domain association for {package}")
 
 
 def verify(input_paths, candidate=None):
     require(input_paths, "Supply the APKs selected for distribution")
     current = candidate or json.loads((ROOT / "android/release.json").read_text())
-    if not candidate and current.get("packageName") == MOBILE:
+    if not candidate:
         check_mobile_domain_links(json.loads((ROOT / "public/.well-known/assetlinks.json").read_text()))
     archive = json.loads((ROOT / "android/archive.json").read_text())
     by_file = {item["file"]: item for item in archive}

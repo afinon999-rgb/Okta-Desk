@@ -53,6 +53,10 @@ test('REG.RU restores separately, verifies attachments and serves only approved 
     });req.on('error',reject);req.end(body);
   });
   assert.match((await call('/register')).bytes.toString(),/<html data-desk-email-only/);
+  const links=await call('/.well-known/assetlinks.json');
+  assert.equal(links.status,200);
+  assert.match(links.headers['content-type'],/^application\/json\b/);
+  assert.deepEqual(links.bytes,await readFile(new URL('../public/.well-known/assetlinks.json',import.meta.url)));
   assert.equal((await call('/api/state',{headers:{'oai-authenticated-user-id':'owner','oai-authenticated-user-email':owner}})).status,401);
   assert.equal((await call('/api/install/android')).status,401);
   assert.equal((await call('/',{headers:{host:'other.example.test'}})).status,400);

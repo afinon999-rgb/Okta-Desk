@@ -42,7 +42,7 @@ test('old links open fixed destinations without forwarding credentials, private 
     assert.ok(html.includes('href="https://desk.oktabrew.ru/">Открыть веб-версию'));
   }
   const links=await (await handoff.fetch(request('/.well-known/assetlinks.json'),{})).json();
-  assert.equal(links[0].target.package_name,'ru.oktabrew.desk');
+  assert.deepEqual(links.map(link => link.target.package_name), ['ru.oktabrew.desk']);
 });
 
 test('the legacy Android client discovers the signed update only in an approved session',async t => {
