@@ -940,6 +940,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;136 from afinon999-rgb/codex/wait-diary-navigation</code> [a4d151ea](https://github.com/afinon999-rgb/Okta-Desk/commit/a4d151ea0b31f23037845b2389e38c1d2484272f)
+- 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
+- 11.12.2026 · <code>Wait for diary tabs to render during mobile route checks</code> [538bbd09](https://github.com/afinon999-rgb/Okta-Desk/commit/538bbd09003b144e6f94b3dd0efae3f592180e3b)
 - 11.12.2026 · <code>Merge pull request &#35;135 from afinon999-rgb/codex/prep-kitchen-invoices</code> [ae826f5c](https://github.com/afinon999-rgb/Okta-Desk/commit/ae826f5c6a1c4440a8741c4ac7ea480961005430)
 - 11.12.2026 · <code>Add the Brew prep kitchen to invoice uploads and archives</code> [c6a329a3](https://github.com/afinon999-rgb/Okta-Desk/commit/c6a329a332debca398fa4e8a15588a35d8052c37)
 - 11.12.2026 · <code>Merge pull request &#35;134 from afinon999-rgb/codex/brew-web96-live</code> [7502985e](https://github.com/afinon999-rgb/Okta-Desk/commit/7502985e09f2ecab62f197cead38b03e56f5f633)
@@ -957,9 +960,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Add direct video notes and purge resolved Brew reports with their files</code> [4e6015bb](https://github.com/afinon999-rgb/Okta-Desk/commit/4e6015bb64b34a3798521b8b819ab8331bd0f77c)
 - 11.12.2026 · <code>Support system video capture in Mobile 2.0.1</code> [1058bbc2](https://github.com/afinon999-rgb/Okta-Desk/commit/1058bbc232a5365ea5f66a9b7c4e77af152f3902)
 - 11.12.2026 · <code>Merge pull request &#35;127 from afinon999-rgb/codex/brew-support-dec11-verification</code> [50ce333d](https://github.com/afinon999-rgb/Okta-Desk/commit/50ce333de98c6fb235a56889838a656b9cbfcf66)
-- 11.12.2026 · <code>Зафиксировать проверки восьми обращений и готовность web-v93</code> [71a0f895](https://github.com/afinon999-rgb/Okta-Desk/commit/71a0f895741c4caa7c288e02ec8a047dd9ad0413)
-- 11.12.2026 · <code>Merge pull request &#35;126 from afinon999-rgb/codex/brew-support-dec11</code> [028ebe4d](https://github.com/afinon999-rgb/Okta-Desk/commit/028ebe4d0f6f957b6a3e771c57d2f12c8e696f4b)
-- 11.12.2026 · <code>Проверить действия сотрудников и добавить многокадровую анимацию стикеров</code> [d3f539e2](https://github.com/afinon999-rgb/Okta-Desk/commit/d3f539e2e528c275e483477c8eb4e41c5edb48fb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

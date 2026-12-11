@@ -878,6 +878,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
 - 11.12.2026 · <code>Add the Brew prep kitchen to invoice uploads and archives</code> [c6a329a3](https://github.com/afinon999-rgb/Okta-Desk/commit/c6a329a332debca398fa4e8a15588a35d8052c37)
 - 11.12.2026 · <code>Record web-v96 production checks and support handoff</code> [78eb6aa0](https://github.com/afinon999-rgb/Okta-Desk/commit/78eb6aa0a5b6e2472288b849492d49ee4ad2c324)
 - 11.12.2026 · <code>Use the system camera to send reliable video notes on iPhone and iPad</code> [6513fb5c](https://github.com/afinon999-rgb/Okta-Desk/commit/6513fb5cfe1b6d643a438ba39b122198f8bd06b5)
@@ -885,7 +886,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 11.12.2026 · <code>Finalize short camera recordings before releasing tracks and accept self-contained Chromium MP4</code> [ae83cd6f](https://github.com/afinon999-rgb/Okta-Desk/commit/ae83cd6f56df0423930013b8b7fb3e626104bba9)
 - 11.12.2026 · <code>Read the duration of streamed video selected from the gallery</code> [71a2d93f](https://github.com/afinon999-rgb/Okta-Desk/commit/71a2d93f1af436a0b41fed043f9bf3396be59690)
 - 11.12.2026 · <code>Merge pull request &#35;129 from afinon999-rgb/codex/brew-circles-retention</code> [b963bcb6](https://github.com/afinon999-rgb/Okta-Desk/commit/b963bcb69d69bc9da60467beb8e15eb9eacb0d46)
-- 11.12.2026 · <code>Add direct video notes and purge resolved Brew reports with their files</code> [4e6015bb](https://github.com/afinon999-rgb/Okta-Desk/commit/4e6015bb64b34a3798521b8b819ab8331bd0f77c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
