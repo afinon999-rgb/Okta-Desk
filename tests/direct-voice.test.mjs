@@ -174,3 +174,47 @@ test('deleting a voice message revokes playback for both participants and collec
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);
   assert.equal((await readdir(path.join(folder,'chat'))).length,0);
 });
+
+test('private video notes keep circular metadata, permit ranged playback and release uncommitted objects',async t=>{
+  const {db,dm,env,folder,request,ok,form}=await fixture(t);
+  const bytes=await readFile(new URL('./fixtures/blue-frame.mp4',import.meta.url));
+  const token=crypto.randomUUID();
+  const post=(user,room,overrides={})=>request(user,'video-message?topic='+encodeURIComponent(room),
+    form({file:bytes,mime:'video/mp4',duration:'1000',token,...overrides}));
+  const [a,b]=await Promise.all([post('alice',dm),post('alice',dm)]);
+  assert.equal(a.status,200,await a.clone().text());assert.equal(b.status,200,await b.clone().text());
+  const sent=await a.json();assert.deepEqual(sent,await b.json());
+  const {seq}=sent,url='video-note?message='+seq;
+  assert.equal((await readdir(path.join(folder,'chat'))).length,1);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup').first('n'),0);
+  assert.equal((await post('alice',dm,{duration:'222'})).status,409);
+  assert.equal((await post('peer',dm)).status,404);
+  for(const user of ['owner','peer','pending',null])assert.notEqual((await request(user,url)).status,200);
+  for(const user of ['alice','ben']){
+    const row=(await ok(user,'thread?id='+dm+'&around='+seq)).messages.find(r=>r.seq===seq);
+    assert.deepEqual(row.video_note,{mime:'video/mp4',duration_ms:1000,size:bytes.length});
+    assert.equal(row.body,'Видеокружок');
+    assert(!JSON.stringify(row).includes('object_key'));assert(!JSON.stringify(row).includes('etag'));
+    const res=await request(user,url);assert.equal(res.status,200);assert.equal(res.headers.get('Content-Type'),'video/mp4');
+    assert.equal(res.headers.get('Cache-Control'),'private, no-store');assert.deepEqual(Buffer.from(await res.arrayBuffer()),bytes);
+    const part=await request(user,url,undefined,{Range:'bytes=5-22'});assert.equal(part.status,206);assert.deepEqual(Buffer.from(await part.arrayBuffer()),bytes.subarray(5,23));
+    assert.equal((await request(user,url,undefined,{Range:'bytes=9000000-'})).status,416);
+    const head=await request(user,url,undefined,{},'HEAD');assert.equal(head.status,200);assert.equal(await head.text(),'');
+  }
+  assert.equal((await post('alice',dm,{duration:'61000'})).status,400);
+  assert.equal((await post('alice',dm,{mime:'audio/mp4'})).status,415);
+  assert.equal((await post('alice',dm,{file:mp4})).status,415);
+  const webm=await readFile(new URL('./fixtures/round-stream.webm',import.meta.url));
+  const other=await post('ben',dm,{token:crypto.randomUUID(),file:webm,mime:'video/webm',duration:'1400'});
+  assert.equal(other.status,200,await other.clone().text());
+  await ok('ben','message/delete',{topic_id:dm,seq:(await other.json()).seq});
+  const long=Buffer.from(bytes);const index=long.indexOf('mvhd')+4;
+  long.writeUInt32BE(120000,index+16);
+  assert.equal((await post('alice',dm,{file:long})).status,413);
+  const group=(await ok('alice','direct/group',{id:crypto.randomUUID(),title:'Тестовая группа',members:['ben','peer']})).id;
+  assert.notEqual((await post('alice',group)).status,200);
+  await ok('alice','message/delete',{topic_id:dm,seq});
+  assert.equal((await request('ben',url)).status,404);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM board_entries WHERE kind='direct-video'").first('n'),0);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+});

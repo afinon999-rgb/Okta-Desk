@@ -21,6 +21,8 @@ import {useTopicPress} from './topic-press.js';
 import {DeviceAttachment} from './device-attachment.jsx';
 import {saveLocalFile} from './device-files.js';
 import {ImagePlus,Sticker as StickerIcon} from 'lucide-react';
+import {Video} from 'lucide-react';
+import {VideoPlayback} from './video-playback.jsx';
 import {VoicePlayback} from './voice-playback.jsx';
 import {useVoicePress} from './voice-press.js';
 import {PageContent} from './deferred-page.jsx';
@@ -33,6 +35,7 @@ import { allTopics, filterTopics, emojiMessageSize } from '../topics.js';
 import {stickerBody,stickerMessage,isStickerBody,messageLabel} from '../stickers.js';
 import {StickerArt,StickerPalette} from './custom-stickers.jsx';
 import {pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
+const VideoRecorder=React.lazy(()=>import('./direct-video.jsx'));
 const VoiceRecorder=React.lazy(()=>import('./direct-voice.jsx'));
 const ScheduledDirect=React.lazy(()=>import('./direct-scheduled.jsx'));
 const time=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'});
@@ -72,10 +75,11 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
         <div className="bubble-line">
           {(m.body||card||m.file_name||m.device_file||m.voice_note)&&<div className="bubble-copy">
             {personal&&m.device_file&&<DeviceAttachment message={m} account={viewerId}/>}
+            {personal&&m.video_note&&<VideoPlayback message={m}/>}
             {personal&&m.voice_note&&<VoicePlayback message={m} canDownload={canDownload}/>}
-            {m.body&&!m.voice_note&&(sticker?sticker.src?<StickerArt sticker={sticker} chat/>:<p>{sticker.label}</p>:<p><MentionBody message={m}/></p>)}
-            {m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
-            {m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
+            {m.body&&!m.voice_note&&!m.video_note&&(sticker?sticker.src?<StickerArt sticker={sticker} chat/>:<p>{sticker.label}</p>:<p><MentionBody message={m}/></p>)}
+            {!m.video_note&&m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
+            {!m.video_note&&m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
               <Download size={18}/><span>{m.file_name}<small>Скачать · {bytesLabel(m.file_size)}</small></span></a>}
             {card&&<button className="message-card" onClick={()=>goto('materials',card.id)}><BookOpen size={16}/>{card.title}</button>}
           </div>}
@@ -430,6 +434,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
     {topicMenu&&<ChatTopicMenu topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={topic} refresh={refresh} close={()=>setInviting(false)}/>}
+    {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder key={topic.id} topic={topic} onClose={()=>setDirectTool(null)} onSent={afterDirectSend}/></PageContent>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
     {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
@@ -465,12 +470,12 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     {actionMessage&&<Dialog title="Действия с сообщением" onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
       {selectingText?<textarea aria-label="Текст для выделения и копирования" readOnly autoFocus rows={5} value={actionMessage.body} onFocus={e=>e.target.select()}/>:<p className="message-quote">{messageLabel(actionMessage.body)||actionMessage.file_name||data.materials.find(c=>c.id===actionMessage.material_id)?.title||'Прикреплённый материал'}</p>}
       <div className="message-actions">
-        {actionMessage.body&&!actionMessage.voice_note&&!isStickerBody(actionMessage.body)&&<><button type="button" onClick={async()=>{
+        {actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body)&&<><button type="button" onClick={async()=>{
           try{await navigator.clipboard.writeText(actionMessage.body);setActionMessage(null);}
           catch{setSelectingText(true);setMarkError('Выделите нужный текст и выберите «Скопировать».');}
         }}><Copy size={18}/>Скопировать текст</button>
         <button type="button" onClick={()=>setSelectingText(true)}><TextCursorInput size={18}/>Выделить текст</button></>}
-        {actionMessage.author===data.viewer.id&&actionMessage.body&&!actionMessage.voice_note&&!isStickerBody(actionMessage.body)&&Date.now()-actionMessage.created_at<=120000&&<button type="button" disabled={markBusy} onClick={()=>{setEditing(actionMessage);setActionMessage(null);}}><Pencil size={18}/>Изменить сообщение</button>}
+        {actionMessage.author===data.viewer.id&&actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body)&&Date.now()-actionMessage.created_at<=120000&&<button type="button" disabled={markBusy} onClick={()=>{setEditing(actionMessage);setActionMessage(null);}}><Pencil size={18}/>Изменить сообщение</button>}
         {actionMessage.author===data.viewer.id&&Date.now()-actionMessage.created_at<=120000&&<button type="button" className="danger" disabled={markBusy} onClick={()=>{setDeleting(actionMessage);setActionMessage(null);setMarkError('');}}><Trash2 size={18}/>Удалить сообщение</button>}
         {canForward&&<button type="button" disabled={markBusy} onClick={()=>{setActionMessage(null);setForwarding(actionMessage);}}><Forward size={18}/>Переслать</button>}
         {canPinMessage&&<button disabled={markBusy} onClick={()=>mark('message/pin',pinned?.seq!==actionMessage.seq,actionMessage)}><Pin size={18}/>{pinned?.seq===actionMessage.seq?'Открепить сообщение':'Закрепить сообщение'}</button>}
@@ -515,6 +520,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         <button type="button" onClick={()=>{setPanel(null);setAttaching(true);requestAnimationFrame(()=>composer.current?.querySelector('#message-material')?.focus({preventScroll:true}));}}><BookOpen size={18}/>Прикрепить материал</button>
         {personal&&<>
           <button type="button" disabled={saving} onClick={()=>{voiceInput.current=null;setPanel(null);setDirectTool('voice');}}><Mic size={18}/>Голосовое сообщение</button>
+          <button type="button" disabled={saving} onClick={()=>{setPanel(null);setDirectTool('video');}}><Video size={18}/>Видеокружок</button>
           <button type="button" disabled={saving} onClick={()=>{setPanel(null);setDirectTool('scheduled');}}><Clock size={18}/>Отложенная отправка</button>
         </>}
         <button type="button" onClick={()=>{setPanel(null);mention.insertAt();}}><AtSign size={18}/>Упомянуть через @</button>

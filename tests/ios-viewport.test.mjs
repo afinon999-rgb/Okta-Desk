@@ -73,10 +73,10 @@ fi
 ${animationFailure ? "echo 'App animations complete notification not received, will attempt to continue.'" : ''}
 echo 'The system keyboard did not dismiss after Hide Keyboard.'
 echo "Test Case '-[KeyboardTests.KeyboardTests testRegistrationWithSystemKeyboard]' failed (1.000)"
-for name in testSectionTabsSwipeBothDirections testStaffDiaryShowsIconsAndOpensExpenses testSystemLongPressDoesNotOpenSelectionCallout testSystemSwipeControlAfterTappingChatLink testSystemSwipeFromColdChatNotification; do
+for name in testPrivateVideoNotePlaysAndComposerOpens testSectionTabsSwipeBothDirections testStaffDiaryShowsIconsAndOpensExpenses testSystemLongPressDoesNotOpenSelectionCallout testSystemSwipeControlAfterTappingChatLink testSystemSwipeFromColdChatNotification; do
   echo "Test Case '-[KeyboardTests.KeyboardTests $name]' passed (1.000)"
 done
-echo 'Executed 6 tests, with 1 failure (0 unexpected) in 6.000 (6.000) seconds'
+echo 'Executed 7 tests, with 1 failure (0 unexpected) in 6.000 (6.000) seconds'
 exit 65
 `);
   executable('xcrun', '#!/usr/bin/env bash\nset -euo pipefail\nprintf \'%s\\n\' "$*" >> "$XCRUN_CALLS"\n');

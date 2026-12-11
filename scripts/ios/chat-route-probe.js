@@ -101,3 +101,13 @@ if (fixture === 'normal-chat' || fixture === 'diary') {
   }
   window.addEventListener('hashchange', () => record('route'));
 }
+
+if (fixture === 'video') {
+  const decoded = document.createElement('p');
+  decoded.style.cssText = 'position:fixed;bottom:0;left:2px;pointer-events:none';
+  document.body.append(decoded);
+  document.addEventListener('playing', event => {
+    const video = event.target;
+    if (video.matches?.('.video-toggle video') && video.videoWidth > 0) decoded.textContent = 'QA decoded video';
+  }, true);
+}

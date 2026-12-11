@@ -1,7 +1,7 @@
 // Serve the built Safari test client with two synthetic employees and one real private thread.
 import http from 'node:http';
 import {randomUUID} from 'node:crypto';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {Readable} from 'node:stream';
@@ -38,6 +38,14 @@ const room=await seed(peer,'direct',{person_id:reader});
 const message=await seed(peer,'message',{topic_id:room.id,body:'Проверка возврата из уведомления',token:crypto.randomUUID()});
 const notification='/#topics/'+encodeURIComponent(room.id)+'?view=direct&message='+message.seq;
 
+const videoRoom=await seed(diaryLead,'direct',{person_id:peer});
+const fields=new FormData();
+fields.set('token',randomUUID());fields.set('duration_ms','120');
+fields.set('file',new Blob([readFileSync(new URL('../../tests/fixtures/blue-frame.mp4',import.meta.url))],{type:'video/mp4'}),'video-note.mp4');
+const clip=await handleApi(new Request(origin+'/api/video-message?topic='+encodeURIComponent(videoRoom.id),{method:'POST',headers:identity(diaryLead),body:fields}),env);
+if(!clip.ok)throw Error('Safari video fixture: '+clip.status+' '+await clip.text());
+const videoLink='/?qa=video#topics/'+encodeURIComponent(videoRoom.id)+'?view=direct&message='+(await clip.json()).seq;
+
 // Keep Safari's simultaneously open tabs on independent sessions and origins.
 function serveMember(port,member,destinations){
   const origin='http://127.0.0.1:'+port;
@@ -60,7 +68,11 @@ function serveMember(port,member,destinations){
         if(!['GET','HEAD'].includes(req.method)){res.writeHead(405).end();return;}
         result=await fetch(assets+url.pathname+url.search,{method:req.method,redirect:'manual'});
       }
-      res.writeHead(result.status,{'Content-Type':result.headers.get('content-type')||'application/octet-stream','Cache-Control':'no-store'});
+      const responseHeaders={'Content-Type':result.headers.get('content-type')||'application/octet-stream','Cache-Control':'no-store'};
+      if(url.pathname.startsWith('/api/'))for(const key of ['accept-ranges','content-range','content-length']){
+        if(result.headers.has(key))responseHeaders[key]=result.headers.get(key);
+      }
+      res.writeHead(result.status,responseHeaders);
       if(result.body)await pipeline(Readable.fromWeb(result.body),res);else res.end();
     }catch(error){
       if(!res.headersSent)res.writeHead(500);
@@ -73,3 +85,5 @@ function serveMember(port,member,destinations){
 serveMember(4866,reader,{'/open-chat':notification,'/chat-list-control':'/?qa=normal-chat#topics?view=direct'});
 serveMember(4867,diaryLead,{'/diary-control':'/?qa=diary#tasks'});
 serveMember(4868,reader,{'/chat-list-control':'/?qa=normal-chat#topics?view=direct'});
+
+serveMember(4869,peer,{'/video-control':videoLink});

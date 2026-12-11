@@ -1,3 +1,4 @@
+import {confirmedAfterPurge,pendingReportFiles} from './support-retention.js';
 import {reportFilesJson,attachmentRecord,saveReportBundle} from './support-attachments.js';
 import {canHandleReports} from '../roles.js';
 import {reportStatuses,reportImageLimit,screenshotNames} from '../support.js';
@@ -21,7 +22,8 @@ export async function listReports(db,viewer,{before,status}={}){
     (r.object_key IS NOT NULL) AS has_image,${reportFilesJson} attachments_json,coalesce(m.name,'Бывший сотрудник') AS author_name
     FROM support_reports r LEFT JOIN members m ON m.id=r.author
     WHERE ${where} AND r.seq<? ${filter?'AND r.status=?':''} ORDER BY r.seq DESC LIMIT 26`).bind(viewer.id,viewer.active_format,...args,cursor,...(filter?[filter]:[])));
-  return {items:rows.slice(0,25).map(({attachments_json,...row})=>({...row,attachments:JSON.parse(attachments_json)})),before:rows.length>25?rows[24].seq:null};
+  const cleanup=viewer.active_format==='brew'&&filter==='resolved'&&canHandleReports(viewer)?{pending_files:await pendingReportFiles(db)}:undefined;
+  return {items:rows.slice(0,25).map(({attachments_json,...row})=>({...row,attachments:JSON.parse(attachments_json)})),before:rows.length>25?rows[24].seq:null,...cleanup&&{cleanup}};
 }
 export const openReportCount=db=>db.prepare("SELECT COUNT(*) AS n FROM support_reports WHERE status='new'").first('n');
 
@@ -243,6 +245,7 @@ export async function reportFeedback(db,viewer,body){
     .bind(status,verification,Number(accepted),feedback,Date.now(),...args,version).run();
   if(!changes(updated)){
     const row=await db.prepare('SELECT verification,feedback,version FROM support_reports WHERE '+own).bind(...args).first();
+    if(!row&&accepted&&viewer.active_format==='brew'&&await confirmedAfterPurge(db,id,viewer.id,version+1))return {id,status,version:version+1};
     check(row,'Обращение недоступно.',404);
     check(row.version===version+1&&row.verification===verification&&(accepted||row.feedback===feedback),'Обращение изменилось. Заново откройте ответ специалиста.',409);
   }

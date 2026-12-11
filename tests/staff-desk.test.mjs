@@ -885,3 +885,52 @@ test('an animated GIF sticker keeps its original bytes through idempotent upload
   assert.deepEqual(Buffer.from(await (await request('peer',imageRoute)).arrayBuffer()),animatedSticker);
   for(const [actor,status] of [[null,401],['pending',403],['tech',404],['other',404]])assert.equal((await request(actor,imageRoute)).status,status);
 });
+
+test('resolved Brew cards, private correspondence and every attachment are purged, with retry after storage outage',async t=>{
+  const {purgeResolvedReports,pendingReportFiles}=await import('../src/server/support-retention.js');
+  const {db,env,ok,request}=await fixture(t),closed=id(),open=id(),fest=id();
+  const bundle=form(closed);bundle.set('operation',id());
+  bundle.append('attachment',new Blob([replacement],{type:'image/png'}),'photo.png');
+  bundle.append('attachment',new Blob([mp4],{type:'video/mp4'}),'screen.mp4');
+  await ok('other','support?media=1',bundle);await ok('other','support',form(open));await ok('fest','support',form(fest));
+  await ok('other','support/messages',{id:closed,token:id(),body:'Синтетическое уточнение'});
+  await ok('tech','support/update',{id:closed,version:1,response:'Проверьте',status:'in_progress',request_confirmation:true});
+  await ok('tech2','support/update',{id:fest,version:1,response:'Проверено',status:'resolved'});
+  assert.equal(await purgeResolvedReports(env),0);
+  const feedback={id:closed,version:2,accepted:true,feedback:''};await ok('other','support/feedback',feedback);
+  const allKeys=await db.prepare("SELECT object_key FROM support_reports WHERE id=? UNION SELECT object_key FROM board_uploads WHERE entry_id='support-attachments:'||?").bind(closed,closed).all();
+  const keys=allKeys.results.map(x=>x.object_key);assert.equal(keys.length,3);
+  assert.equal((await ok('tech','support?status=resolved')).items.length,1);
+  const broken={...env,BUCKET:{...env.BUCKET,delete:async()=>{throw Error('Synthetic outage');}}};
+  await assert.rejects(purgeResolvedReports(broken),/Synthetic outage/);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM support_report_messages WHERE report_id=?').bind(closed).first('n'),0);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM board_entries WHERE id='support-attachments:'||?").bind(closed).first('n'),0);
+  assert.equal(await pendingReportFiles(db),3);
+  assert.deepEqual((await ok('tech','support?status=resolved')).cleanup,{pending_files:3});
+  for(const key of keys)assert(await env.BUCKET.head(key));
+  const replay=await ok('other','support/feedback',feedback);assert.equal(replay.status,'resolved');
+  assert.equal((await request('peer','support/feedback',feedback)).status,404);
+  assert.equal(await purgeResolvedReports(env),0);assert.equal(await pendingReportFiles(db),0);
+  for(const key of keys)assert.equal(await env.BUCKET.head(key),null);
+  for(const keep of [open,fest]){
+    const record=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(keep).first();
+    assert(record&&await env.BUCKET.head(record.object_key));
+  }
+  assert.equal((await ok('tech2','support?status=resolved')).items.length,1);
+  assert.equal(await purgeResolvedReports(env),0);
+});
+
+test('a report reopened after cleanup selection keeps its conversation and files',async t=>{
+  const {purgeResolvedReports}=await import('../src/server/support-retention.js');
+  const {db,env,ok}=await fixture(t),ticket=id();
+  await ok('other','support',form(ticket));
+  await ok('tech','support/update',{id:ticket,version:1,response:'Проверьте',status:'in_progress',request_confirmation:true});
+  await ok('other','support/feedback',{id:ticket,version:2,accepted:true,feedback:''});
+  const scheduledDb={...db,batch:async statements=>{
+    await ok('other','support/feedback',{id:ticket,version:3,accepted:false,reopen:true,feedback:'Есть замечание'});
+    return db.batch(statements);
+  }};
+  assert.equal(await purgeResolvedReports({...env,DB:scheduledDb}),0);
+  const kept=await db.prepare('SELECT status,object_key FROM support_reports WHERE id=?').bind(ticket).first();
+  assert.equal(kept.status,'in_progress');assert(await env.BUCKET.head(kept.object_key));
+});

@@ -33,6 +33,7 @@ final class OpenRegistration: UIResponder, UIApplicationDelegate {
         if args.contains("--chat-notification") { address = "http://127.0.0.1:4866/open-chat" }
         else if args.contains("--chat-tabs-control") { address = "http://127.0.0.1:4866/chat-list-control" }
         else if args.contains("--chat-navigation-control") { address = "http://127.0.0.1:4868/chat-list-control" }
+        else if args.contains("--video-note") { address = "http://127.0.0.1:4869/video-control" }
         else if args.contains("--diary") { address = "http://127.0.0.1:4867/diary-control" }
         else { address = "http://127.0.0.1:4865/register/" }
         var request = URLComponents(string: address)!

@@ -33,13 +33,14 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
   }
   const spans=mentionSpans(body,raw), encoded=JSON.stringify(spans);
   const lookup=()=>db.prepare(`SELECT m.seq,m.author,m.topic_id,m.lead_broadcast,m.region,m.body,m.material_id,m.mentions,
-    original.seq reply_to,CAST(fw.body AS INTEGER) forward_from,COALESCE(f.name,device.title) AS file_name,COALESCE(f.digest,json_extract(device.body,'$.digest')) digest,device.id device_id,n.digest AS voice_digest,n.mime AS voice_mime,n.duration_ms
-    FROM messages m ${replyJoin} ${forwardJoin} LEFT JOIN board_entries device ON device.id='device-file:'||m.token LEFT JOIN chat_files f ON f.message_seq=m.seq LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq WHERE m.token=?`).bind(token).first();
+    original.seq reply_to,CAST(fw.body AS INTEGER) forward_from,COALESCE(f.name,device.title) AS file_name,COALESCE(f.digest,json_extract(device.body,'$.digest')) digest,device.id device_id,json_extract(video.body,'$.duration_ms') video_duration,json_extract(video.body,'$.mime') video_mime,n.digest AS voice_digest,n.mime AS voice_mime,n.duration_ms
+    FROM messages m ${replyJoin} ${forwardJoin} LEFT JOIN board_entries device ON device.id='device-file:'||m.token LEFT JOIN board_entries video ON video.id='direct-video:'||m.token LEFT JOIN chat_files f ON f.message_seq=m.seq LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq WHERE m.token=?`).bind(token).first();
   const match=row=>{
     check(row,'Переписка недоступна.',403);
     check((row.forward_from??null)===source,'Это сообщение уже отправлено с другим источником.',409);
     check(Boolean(row.device_id)===Boolean(file?.device),'Способ передачи файла изменился.',409);
     check((row.reply_to??null)===parent,'Это сообщение уже отправлено с другим ответом.',409);
+    check(row.video_duration===(file?.video?.duration_ms??null)&&row.video_mime===(file?.video?.mime??null),'Это сообщение уже отправлено с другим содержимым.',409);
     check(row.voice_digest===(voice?.digest??null)&&row.voice_mime===(voice?.mime??null)&&row.duration_ms===(voice?.duration_ms??null),
       'Это сообщение уже отправлено с другим содержимым.',409);
     check(row?.author===v.id&&row.topic_id===storageId&&Boolean(row.lead_broadcast)===publishing&&['both',region].includes(row.region)&&row.body===body&&row.material_id===material&&row.mentions===encoded&&row.digest===(file?.digest??null)&&row.file_name===(file?.name??null),'Это сообщение уже отправлено с другим содержимым.',409);
@@ -66,22 +67,24 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
       AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}
       ${source===null?'':writeForwardGuard}
       ${source!==null&&file?`AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
-      ${voice?`AND t.kind='direct' AND EXISTS(SELECT 1 FROM members p WHERE p.id=CASE WHEN t.peer_a=? THEN t.peer_b ELSE t.peer_a END AND ${brewMember})
+      ${voice||file?.video?`AND t.kind='direct' AND EXISTS(SELECT 1 FROM members p WHERE p.id=CASE WHEN t.peer_a=? THEN t.peer_b ELSE t.peer_a END AND ${brewMember})
         AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
       AND NOT EXISTS(SELECT 1 FROM json_each(?) mention WHERE NOT EXISTS(
         SELECT 1 FROM members recipient WHERE recipient.id=json_extract(mention.value,'$.id') AND recipient.role<>'assistant') AND NOT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.workspace=t.workspace AND 'assistant/'||g.id=json_extract(mention.value,'$.id') AND '🤖 '||g.name=json_extract(mention.value,'$.label') AND ${readableBot}))`)
       .bind(token,storageId,body,material,Date.now(),region,encoded,Number(publishing),v.id,topic.id,region,
-        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,...(source===null?[]:[v.id,source,storageId]),...(source!==null&&file?[file.key]:[]),...(voice?[v.id,voice.key]:[]),encoded),
+        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,...(source===null?[]:[v.id,source,storageId]),...(source!==null&&file?[file.key]:[]),...(voice||file?.video?[v.id,(voice||file).key]:[]),encoded),
     ...(file?.device?[storeDeviceManifest(db,token,file)]:[]),
     ...(file&&!file.device?[db.prepare(`INSERT INTO chat_files(message_seq,object_key,name,size,digest)
       SELECT seq,?,?,?,? FROM messages WHERE token=? AND changes()=1`).bind(file.key,file.name,file.size,file.digest,token)]:[]),
+    ...(file?.video?[db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
+      SELECT 'direct-video:'||token,'direct-video','',topic_id,'','',?,author,created_at,'ready','','brew' FROM messages WHERE token=? AND changes()=1`).bind(JSON.stringify(file.video),token)]:[]),
     ...(voice?[db.prepare(`INSERT INTO direct_voice_notes(message_seq,object_key,object_version,etag,mime,size,duration_ms,digest)
       SELECT seq,?,?,?,?,?,?,? FROM messages WHERE token=? AND changes()=1`)
       .bind(voice.key,voice.version,voice.etag,voice.mime,voice.size,voice.duration_ms,voice.digest,token)]:[]),
     ...(source===null?[]:[recordForward(db,token,source)]),
     ...(parent===null?[]:[recordReply(db,token,parent)]),
     recipientStatement(db,token,topic.kind),
-    ...(source!==null&&file?[db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM chat_files WHERE object_key=?)').bind(file.key,file.key)]:[]),
+    ...((source!==null&&file)||file?.video?[db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM chat_files WHERE object_key=?)').bind(file.key,file.key)]:[]),
     ...(voice?[db.prepare(`DELETE FROM voice_object_cleanup WHERE object_key=?
       AND EXISTS(SELECT 1 FROM direct_voice_notes WHERE object_key=?)`).bind(voice.key,voice.key)]:[]),
   ]);
@@ -143,9 +146,9 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
       .bind(marker,seq,storageId,v.id,now-120000),
     db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM chat_files WHERE message_seq=? AND '+marked).bind(seq,marker),
     db.prepare('DELETE FROM file_inspections WHERE object_key IN (SELECT object_key FROM chat_files WHERE message_seq=?) AND '+marked).bind(seq,marker),
-    db.prepare(`DELETE FROM board_entries WHERE ${marked} AND (id IN ('chat-reply:'||?,'chat-forward:'||?,'device-file:'||?)
+    db.prepare(`DELETE FROM board_entries WHERE ${marked} AND (id IN ('chat-reply:'||?,'chat-forward:'||?,'device-file:'||?,'direct-video:'||?)
       OR (kind='chat-reply' AND branch=? AND body=?))`)
-      .bind(marker,original.token,original.token,original.token,storageId,String(seq)),
+      .bind(marker,original.token,original.token,original.token,original.token,storageId,String(seq)),
     db.prepare('DELETE FROM messages WHERE seq=? AND topic_id=? AND author=? AND '+marked).bind(seq,storageId,v.id,marker)
   ]);
   if(!removed.meta.changes){
