@@ -1034,6 +1034,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [8e02aefb](https://github.com/afinon999-rgb/Okta-Desk/commit/8e02aefbf7f6fadbfa95a6d83734c7fff682d35b)
+- 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [ae9ffe17](https://github.com/afinon999-rgb/Okta-Desk/commit/ae9ffe174a490833698c717cf6382f4ab60815c3)
+- 11.12.2026 · <code>Проверять видимое раскрытое фото на экране Android</code> [d4a57699](https://github.com/afinon999-rgb/Okta-Desk/commit/d4a57699bb0eb6748044db57a96e71526483c3b3)
 - 11.12.2026 · <code>Объединить исправления по обращению №79 (&#35;145)</code> [46670e82](https://github.com/afinon999-rgb/Okta-Desk/commit/46670e8254edd773135ddaeeb6269fa3cd83f74d)
 - 11.12.2026 · <code>Учитывать тип фото, переданный галереей, и сохранять исходные вложения</code> [159997e5](https://github.com/afinon999-rgb/Okta-Desk/commit/159997e53cff6b3bebd80381ce2184d829b59ba8)
 - 11.12.2026 · <code>Разрешить владельцу удалять списания и сохранять фото накладной в JPEG (&#35;79)</code> [ac49c501](https://github.com/afinon999-rgb/Okta-Desk/commit/ac49c501aba41e4191a857a47229492654755c42)
@@ -1051,9 +1054,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Уточнить проверку служебного авторства перед отправкой в GitHub</code> [d0a2ccaf](https://github.com/afinon999-rgb/Okta-Desk/commit/d0a2ccaf32604f99592a9c70a6df726cbfb367c5)
 - 11.12.2026 · <code>Добавить контроль лимита, разрыва истории и кэша рабочего сайта</code> [e5d504ad](https://github.com/afinon999-rgb/Okta-Desk/commit/e5d504ada6c414f6cf0fcccdad2426666e115c23)
 - 11.12.2026 · <code>Проверять статус доработки и точные ответы автору на мобильных экранах</code> [07b027c4](https://github.com/afinon999-rgb/Okta-Desk/commit/07b027c461865ab26d85be37607558fcb59eb1e1)
-- 11.12.2026 · <code>Связать повторяющиеся жалобы с историей чатов, графиков и документов</code> [0cc7d62a](https://github.com/afinon999-rgb/Okta-Desk/commit/0cc7d62a09bc9aef5ea23428f00ae1a4a5ff16b5)
-- 11.12.2026 · <code>Исправить историю обращений, работу с вложениями и мобильную ведомость</code> [2a8a74b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2a8a74b167b1d9439bdd09c06e9c33a08d9fea60)
-- 11.12.2026 · <code>Merge pull request &#35;140 from afinon999-rgb/codex/web98-live-support-status</code> [7143464a](https://github.com/afinon999-rgb/Okta-Desk/commit/7143464a8effabfa29d1f9fdb0a9fc33e6e47a84)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
