@@ -64,6 +64,7 @@ function reassign(db,id,former,now){
     db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+avatarFiles+')').bind(avatarEntry),
     db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+avatarFiles+')').bind(avatarEntry),
     db.prepare("DELETE FROM board_entries WHERE id=? AND kind='profile-avatar' AND author=?").bind(avatarEntry,id),
+    db.prepare("DELETE FROM board_entries WHERE author=? AND workspace='brew' AND kind='chat-reaction'").bind(id),
     db.prepare("UPDATE board_entries SET status='archived' WHERE author=? AND kind='custom-sticker' AND status='ready'").bind(id),
     db.prepare(`UPDATE board_entries SET status='discarded',title='',body='',signature=''
       WHERE author=? AND status NOT IN ('ready','withdrawn','expired')`).bind(id),

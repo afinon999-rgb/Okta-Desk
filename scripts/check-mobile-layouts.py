@@ -445,6 +445,8 @@ def main():
                       else os.getenv("WEBKIT_PATH"))
             browser = browser_type.launch(executable_path=binary)
             try:
+                with shared["staff_preview"](with_roster=True) as roster_origin:
+                    shared["reactions_and_shared_schedule"](browser, roster_origin)
                 route_indicator(browser, origin)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.

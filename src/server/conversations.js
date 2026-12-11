@@ -117,6 +117,7 @@ export async function removeTopic(env,v,b,ctx){
     db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+avatarFiles+')').bind(avatarEntry,...args),
     db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+avatarFiles+')').bind(avatarEntry,...args),
     db.prepare("DELETE FROM board_entries WHERE id=? AND kind='group-avatar' AND "+removed).bind(avatarEntry,...args),
+    db.prepare(`DELETE FROM board_entries WHERE kind='chat-reaction' AND branch IN (SELECT CAST(seq AS TEXT) FROM messages WHERE topic_id IN (${removalIds})) AND `+removed).bind(...scopeArgs),
     db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file') AND branch IN (${removalIds}) AND `+removed).bind(...scopeArgs),
     db.prepare("DELETE FROM settings WHERE id LIKE 'private-group/%' AND substr(id,-?)=? AND "+removed)
       .bind(String(id).length+1,'/'+id,...args),

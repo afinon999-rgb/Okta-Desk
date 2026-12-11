@@ -399,29 +399,94 @@ def verify_poker_midnight(browser, android_code):
             print(f"{'Android' if android_code else 'Web'}: open game pauses at 23:45 and reopens with zero chips at Moscow midnight", flush=True)
 
 
+def approved_employee(owner, employee, origin):
+    import uuid
+    headers = {"origin": origin}
+    email = uuid.uuid4().hex + "@example.test"
+    form = {"email": email, "password": "test-letter-session", "role": "barista", "format": "brew",
+            "workplace": "kirova", "full_name": "Проверочный Сотрудник", "gender": "female", "birth_date": "1996-02-29"}
+    assert employee.request.post(origin + "/api/auth/apply", headers=headers, data=form).ok
+    login = employee.request.post(origin + "/api/auth/login", headers=headers, data={"email": email, "password": form["password"]})
+    assert login.ok
+    # Forward the HTTPS-only session cookie inside this loopback HTTP fixture.
+    session = login.headers["set-cookie"].split(";", 1)[0]
+    def local_device(context):
+        def authenticated(route):
+            response = route.fetch(headers={**route.request.headers, "cookie": session}, max_redirects=0)
+            route.fulfill(response=response)
+        context.route(origin + "/api/**", authenticated)
+    local_device(employee)
+    identity = employee.request.get(origin + "/api/state", headers={"cookie": session}).json()["viewer"]
+    assert not identity["staff_access"] and not identity["is_owner"]
+    assert owner.request.post(origin + "/api/staff/email-decision", headers=headers,
+                              data={"id": identity["id"], "status": "approved", "role": "barista", "format": "brew"}).ok
+    return local_device, form
+
+
+def reactions_and_shared_schedule(browser, origin):
+    import uuid
+    options = {"is_mobile": True, "has_touch": True, "viewport": {"width": 390, "height": 844},
+               "service_workers": "block", "locale": "ru-RU"}
+    with browser.new_context(**options) as owner, browser.new_context(**options) as employee:
+        approved_employee(owner, employee, origin)
+        manager, staff = owner.new_page(), employee.new_page()
+        for page in [manager, staff]:
+            page.set_default_timeout(15000)
+        body = {"token": str(uuid.uuid4()), "topic_id": "handover", "body": "Проверка реакции"}
+        sent = owner.request.post(origin + "/api/message?region=kmv", headers={"origin": origin}, data=body)
+        assert sent.ok, sent.text()
+        seq = sent.json()["seq"]
+        selector = f'article[data-message-seq="{seq}"]'
+        for page in [manager, staff]:
+            page.goto(origin + "/#topics/handover?region=kmv&message=" + str(seq))
+            page.locator(selector).wait_for()
+        def choose(page, name, category=None):
+            page.locator(selector).get_by_role("button", name="Действия с сообщением").click()
+            dialog = page.get_by_role("dialog", name="Действия с сообщением")
+            if category:
+                dialog.get_by_role("button", name="Другие реакции").click()
+                dialog = dialog.get_by_role("group", name="Все реакции", exact=True)
+                dialog.get_by_role("button", name=category, exact=True).click()
+            dialog.get_by_role("button", name=name, exact=True).click()
+        choose(staff, "Палец вверх")
+        staff_chip = staff.locator(selector).get_by_role("button", name="Палец вверх · 1")
+        expect(staff_chip).to_have_attribute("aria-pressed", "true")
+        manager.reload()
+        owner_chip = manager.locator(selector).get_by_role("button", name="Палец вверх · 1")
+        expect(owner_chip).to_have_attribute("aria-pressed", "false")
+        owner_chip.click()
+        expect(manager.locator(selector).get_by_role("button", name="Палец вверх · 2")).to_have_attribute("aria-pressed", "true")
+        choose(staff, "Сердце руками", "Жесты")
+        staff.reload()
+        changed = staff.locator(selector).get_by_role("button", name="Сердце руками · 1")
+        expect(changed).to_have_attribute("aria-pressed", "true")
+        expect(staff_chip).to_have_attribute("aria-pressed", "false")
+        changed.click()
+        expect(changed).to_have_count(0)
+        expect(staff_chip).to_have_attribute("aria-pressed", "false")
+        staff.goto(origin + "/#materials/schedule/bar")
+        tabs = staff.get_by_role("group", name="Направление графика")
+        bar = tabs.get_by_role("button", name="Бар", exact=True)
+        kitchen = tabs.get_by_role("button", name="Кухня", exact=True)
+        expect(bar).to_have_attribute("aria-pressed", "true")
+        expect(staff.locator("table").get_by_text("Тестовая Смена", exact=True).first).to_be_visible()
+        kitchen.click()
+        expect(kitchen).to_have_attribute("aria-pressed", "true")
+        expect(staff.locator("table").get_by_text("Тестовая Смена", exact=True).first).to_be_visible()
+        expect(staff.get_by_role("region", name="Дополнительные часы")).to_have_count(0)
+        expect(staff.get_by_role("link", name="Открыть в Google Таблицах")).to_have_count(0)
+        staff.reload()
+        expect(kitchen).to_have_attribute("aria-pressed", "true")
+        bar.click()
+        expect(staff.get_by_role("region", name="Дополнительные часы")).to_be_visible()
+    print("Two staff sessions added, replaced and removed reactions; a barista viewed both published rosters", flush=True)
+
+
 def anonymous_replies(browser, origin):
     import uuid
     subject = "Проверка ответа " + uuid.uuid4().hex[:8]
     with browser.new_context() as owner, browser.new_context(service_workers="block") as employee:
-        headers = {"origin": origin}
-        email = uuid.uuid4().hex + "@example.test"
-        form = {"email": email, "password": "test-letter-session", "role": "barista", "format": "brew",
-                "workplace": "kirova", "full_name": "Проверочный Сотрудник", "gender": "female", "birth_date": "1996-02-29"}
-        assert employee.request.post(origin + "/api/auth/apply", headers=headers, data=form).ok
-        login = employee.request.post(origin + "/api/auth/login", headers=headers, data={"email": email, "password": form["password"]})
-        assert login.ok
-        # Forward the real HTTPS-only session cookie inside this loopback HTTP fixture.
-        session = login.headers["set-cookie"].split(";", 1)[0]
-        def local_device(context):
-            def authenticated(route):
-                response = route.fetch(headers={**route.request.headers, "cookie": session}, max_redirects=0)
-                route.fulfill(response=response)
-            context.route(origin + "/api/**", authenticated)
-        local_device(employee)
-        identity = employee.request.get(origin + "/api/state", headers={"cookie": session}).json()["viewer"]
-        assert not identity["staff_access"] and not identity["is_owner"]
-        assert owner.request.post(origin + "/api/staff/email-decision", headers=headers,
-                                  data={"id": identity["id"], "status": "approved", "role": "barista", "format": "brew"}).ok
+        local_device, form = approved_employee(owner, employee, origin)
         author, manager = employee.new_page(), owner.new_page()
         author.goto(origin + "/#letters")
         form_dialog = author.get_by_role("dialog")
@@ -434,7 +499,7 @@ def anonymous_replies(browser, origin):
         inbox = manager.get_by_role("dialog")
         inbox.get_by_role("button", name=re.compile(re.escape(subject))).click()
         inbox.get_by_text("Проверка доставки", exact=True).wait_for()
-        assert form["full_name"] not in inbox.inner_text() and email not in inbox.inner_text()
+        assert form["full_name"] not in inbox.inner_text() and form["email"] not in inbox.inner_text()
         inbox.get_by_label("Ответ сотруднику", exact=True).fill("Ответ для отправителя")
         inbox.get_by_role("button", name="Отправить ответ").click()
         inbox.get_by_text("Ответ для отправителя", exact=True).wait_for()

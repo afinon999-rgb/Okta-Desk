@@ -28,7 +28,7 @@ test('schedule runs through a nested materials route; rights and approved member
   await assert.rejects(read(pending),{status:403});await assert.rejects(save(pending),{status:403});await assert.rejects(read(fest),{status:403});
   await assert.rejects(read(owner,{day:'2026-02-31'}),{status:400});await assert.rejects(read(owner,{branch:'fest-other'}),{status:400});
   const staffPage=await read(cook);assert.deepEqual(staffPage.editable,[]);assert.deepEqual(staffPage.candidates,[]);
-  assert.deepEqual(staffPage.shifts.map(s=>s.area),['kitchen','kitchen']);
+  assert.deepEqual(staffPage.shifts.map(s=>s.area),['kitchen','kitchen','bar','bar']);
   await assert.rejects(save(cook),{status:403});await save(chef,{area:'bar',shift:'first',members:[bar.id]});
   const kitchen=await read(chef);assert.deepEqual(kitchen.editable,['kitchen','bar']);assert(!kitchen.candidates.some(p=>[pending.id,fest.id].includes(p.id)));
   assert(kitchen.candidates.some(p=>p.id===bar.id));
@@ -89,10 +89,10 @@ test('the week table displays the whole roster for each department, venue and sh
   assert.deepEqual(week.editable,[]);assert.equal(week.candidates,undefined);
   assert.deepEqual(week.days.map(d=>d.day),['2026-03-28','2026-03-29','2026-03-30','2026-03-31','2026-04-01','2026-04-02',day]);
   assert.deepEqual(week.staff.kitchen.map(p=>p.id),[cook.id]);
-  assert.deepEqual(week.staff.bar,[]);
+  assert.deepEqual(week.staff.bar.map(p=>p.id),[bar.id]);
   const cell=week.days.find(row=>row.day===day);
   assert.deepEqual(cell.full.kitchen.map(p=>p.id),four);
-  assert.deepEqual(cell.first.bar,[]);
+  assert.deepEqual(cell.first.bar.map(p=>p.id),[bar.id]);
   const leadersWeek=await read(chef,{view:'week'});
   assert.deepEqual(leadersWeek.days.find(row=>row.day===day).first.bar.map(p=>p.id),[bar.id]);
   assert.deepEqual(cell.half.kitchen.map(p=>p.id),[]);

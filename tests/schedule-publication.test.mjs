@@ -100,7 +100,7 @@ test('HTTP import metadata and writes require the private integration key; appro
     for(const route of [path,'schedule/published?sheet=kitchen&day='+date,'schedule/published?sheet=bar&day='+date,
       'schedule?branch=kirova&day='+date,'schedule?branch=kirova&day='+date+'&view=week&model=duration',
       'schedule/check','recipes/drive?zone=kmv','recipes?zone=kmv','recipes?search=Пример']){
-      assert.equal((await call('unassigned',route)).status,403,role+' '+route);
+      assert.equal((await call('unassigned',route)).status,route.startsWith('schedule')?200:403,role+' '+route);
     }
     assert.equal((await call('unassigned','schedule/check',{manual:true})).status,403);
     assert.equal((await call('unassigned','recipes/refresh',{slot:'kitchen'})).status,403);
@@ -117,7 +117,7 @@ test('HTTP import metadata and writes require the private integration key; appro
   assert.equal((await (await call('line','schedule/check',{manual:true})).json()).status,'unavailable');
   assert.equal((await call('line','schedule/import',input)).status,401);
   assert.equal((await call('line',path.replace('kirova','unknown'))).status,400);
-  assert.equal((await call('line',path+'&area=kitchen')).status,403);
+  assert.equal((await call('line',path+'&area=kitchen')).status,200);
   const week=await (await call('line','schedule?branch=kirova&day='+date+'&view=week&model=duration')).json();
   assert.equal(week.publication.revision,1);assert.equal(week.days.find(d=>d.day===date).first.bar.length,0);
 });
@@ -153,10 +153,10 @@ test('kitchen and bar sheets respect the three-month boundaries and cannot expos
   assert.equal((await readSheet({sheet:'essentuki',day:date})).rows.length,1);
   const bar=await readSheet({sheet:'bar',day:date});
   const cook={...manager,role:'cook'};
-  for(const sheet of ['bar','pyatigorsk','essentuki'])await assert.rejects(readSheet({sheet,day:date},cook),{status:403});
+  for(const sheet of ['bar','pyatigorsk','essentuki'])assert.deepEqual((await readSheet({sheet,day:date},cook)).rows,(await readSheet({sheet,day:date})).rows);
   const range={branch:'kirova',from:date,to:date};
-  await assert.rejects(readSheet({...range,area:'bar'},cook),{status:403});
-  assert.deepEqual((await readSheet(range,cook)).rows.map(x=>x.area),['kitchen']);
+  assert.deepEqual((await readSheet({...range,area:'bar'},cook)).rows,[mark()]);
+  assert.deepEqual((await readSheet(range,cook)).rows.map(x=>x.area).sort(),['bar','kitchen']);
   assert.deepEqual((await readSheet({sheet:'kitchen',day:date},cook)).rows,first.rows);
   assert.deepEqual(bar.rows.map(row=>row.branch).sort(),['essentuki','kirova','oktyabrya']);
   assert.ok(bar.rows.every(row=>row.area==='bar'));
@@ -196,7 +196,7 @@ test('both department calendars include each of the 29 dates around the selected
       assert.equal(shorter.week.dates.length,Number(weeks)*7);
     }
   }
-  await assert.rejects(publishedSchedule(db,{...manager,role:'cook'},{sheet:'bar',day:date,period:'around'},now),{status:403});
+  assert((await publishedSchedule(db,{...manager,role:'cook'},{sheet:'bar',day:date,period:'around'},now)).week.dates.length>0);
 });
 
 test('approved unpaid morning code reaches the kitchen roster while unrelated payment annotations are rejected',async t=>{
@@ -208,4 +208,25 @@ test('approved unpaid morning code reaches the kitchen roster while unrelated pa
     await assert.rejects(publishProjection(db,{expectedRevision:1,rows:[{...row,...change}]},now),{status:422});
   }
   assert.equal((await projectionStatus(db,now)).revision,1);
+});
+
+test('cross-department staff can see who works and when, with payroll marks and source review kept in their original department',async t=>{
+  const db=open(t);
+  const rows=[mark({area:'kitchen',code:'1НЕОПЛ'}),mark({area:'kitchen',code:'0.5УНЕОПЛ',name:'Тестовая Б.'})];
+  const issue={day:date,area:'kitchen',name:'Тестовая А.',cell:'A2',sheet:'Кухня',reason:'missing_color'};
+  await publishProjection(db,{expectedRevision:0,rows},now,{review:[issue]});
+  const read=(role,params)=>publishedSchedule(db,{...manager,role},params,now);
+  const params={sheet:'kitchen',day:date};
+  for(const role of ['barista','courier','techSpecialist']){
+    const result=await read(role,params);
+    assert.deepEqual(result.rows.map(row=>[row.name,row.code]),[['Тестовая А.','1'],['Тестовая Б.','0.5У']]);
+    assert.deepEqual(result.review,[]);
+    const daily=await read(role,{branch:'kirova',from:date,to:date});
+    assert.deepEqual(daily.rows.map(row=>row.code),['1','0.5У']);
+  }
+  for(const role of ['cook','manager']){
+    const result=await read(role,params);
+    assert.deepEqual(result.rows.map(row=>row.code),['1НЕОПЛ','0.5УНЕОПЛ']);
+    assert.deepEqual(result.review,[issue]);
+  }
 });

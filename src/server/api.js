@@ -1,3 +1,4 @@
+import {withReactions,setReaction} from './chat-reactions.js';
 import {announcementRoom} from '../broadcast.js';
 import {guideMedia,saveAvatar,serveAvatar} from './media.js';
 import {listCustomStickers,saveCustomSticker,removeCustomSticker,serveCustomSticker,projectCustomStickers} from './custom-stickers.js';
@@ -49,7 +50,7 @@ import {publishedSchedule,publishedSummary,projectionStatus,requireScheduleReade
 import {domodedovoSource,refreshConfiguredSchedule} from './schedule-refresh.js';
 import {achievementPage,changeAchievement} from '../achievements.js';
 import { chatRegions } from '../collections.js';
-import {canParticipate,canDownloadWorkFiles,isLeader} from '../roles.js';
+import {canParticipate,canDownloadWorkFiles,isLeader,scheduleRecipeArea} from '../roles.js';
 import { internalWorkplaces } from '../internal-workplaces.js';
 import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
@@ -58,7 +59,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
 const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
-const staffActions=new Set(['direct','message','message/edit','message/delete','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
+const staffActions=new Set(['direct','message','message/edit','message/delete','message/reaction','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
   // The exact page includes current names, pins, mute state and receipts. Recheck
@@ -231,6 +232,7 @@ export async function handleApi(req,env,ctx){
       if(action==='recipes/connect')return json(await connectDrive(env.BUCKET,v,b));
       if(action==='recipes/refresh')return json(await refreshDrive(env.BUCKET,v,b.slot));
       if(action==='recipes/edit')return json(await editRecipe(db,v,b));
+      if(action==='message/reaction')return json(await setReaction(db,v,b));
       if(action==='message/delete'){
         const thread=await requireTopic(db,b.topic_id,v);
         return json(await deleteChatMessage(env,v,thread,b,ctx));
@@ -246,6 +248,7 @@ export async function handleApi(req,env,ctx){
         const manual=b.manual===true&&Object.keys(b).length===1;
         check(!url.search&&(manual||Object.keys(b).length===0),'Проверьте запрос обновления.');
         // Old tabs still check on mount and on visibility changes. Return only the saved revision.
+        if(manual)check(scheduleRecipeArea(v)!=='none','Для вашей роли доступен просмотр опубликованных смен.',403);
         const result=manual?await refreshConfiguredSchedule(env):null;
         const {revision}=await projectionStatus(db);
         return json({day:cafeDay(),status:!manual?'saved':result.status===204?'ready':result.status===202?'checking':'unavailable',revision});
@@ -375,14 +378,15 @@ export async function handleApi(req,env,ctx){
         });
       }
       const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive];
-      const rows=await projectCustomStickers(db,pageRows(results[0]));
+      const hydrate=async rows=>withReactions(db,v,await projectCustomStickers(db,pageRows(rows)));
+      const rows=await hydrate(results[0]);
       if(around!==null){
         if(rows[0]?.seq!==Number(around)&&!archive&&topic.kind==='topic'&&topic.region==='both'&&id!==announcementRoom){
           const historic=await db.prepare("SELECT seq FROM messages WHERE seq=? AND topic_id=? AND region='both'").bind(Number(around),view.id).first();
           if(historic)return await threadResponse(req,pageScope,{...header,messages:[],more:false,archive_anchor:historic.seq});
         }
         check(rows[0]?.seq===Number(around),'Сообщение не найдено в этой теме.',404);
-        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...await projectCustomStickers(db,pageRows(results[1]))],more:rows.length>25});
+        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...await hydrate(results[1])],more:rows.length>25});
       }
       return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
     }

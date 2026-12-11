@@ -1,7 +1,7 @@
 import {cafeDay,dayDelta,validDay} from '../shared.js';
-import {scheduleRecipeArea} from '../roles.js';
+import {canReadStaffSchedule,scheduleRecipeArea} from '../roles.js';
 import {check,json,sha256} from './common.js';
-import {centeredRosterPeriods,compactUnpaidKitchenCode,rosterHistoryDays,unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
+import {centeredRosterPeriods,compactUnpaidKitchenCode,rosterHistoryDays,isUnpaidKitchenShift,isUnpaidMorningHalf,unpaidFullCode,unpaidMorningHalfCode,weekDates} from '../schedule-rules.js';
 
 // Only source columns and marks reviewed for employee display belong in this projection.
 export const publicationBranches=Object.freeze(['kirova','oktyabrya','essentuki','yam']);
@@ -141,14 +141,12 @@ export async function publishProjection(db,input,now=Date.now(),{refreshLease,re
 }
 
 export function requireScheduleReader(viewer){
-  check(viewer.staff_access&&viewer.active_format==='brew'&&viewer.role!=='assistant','График доступен одобренным сотрудникам Окта-Брю.',403);
-  const permitted=scheduleRecipeArea(viewer);
-  check(permitted!=='none','Для вашей должности график смен недоступен.',403);
-  return permitted;
+  check(canReadStaffSchedule(viewer),'График доступен одобренным сотрудникам Окта-Брю.',403);
 }
 
 export async function publishedSchedule(db,viewer,params,now=Date.now()){
-  const permitted=requireScheduleReader(viewer);
+  requireScheduleReader(viewer);
+  const detailArea=scheduleRecipeArea(viewer);
   const scope=Object.hasOwn(sheetScopes,params.sheet)?sheetScopes[params.sheet]:null;
   let {branch,area,from,to}=params,week;
   const window=rosterWindow(now);
@@ -173,9 +171,8 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
     check(publicationBranches.includes(branch)&&(area===undefined||Object.hasOwn(codes,area)),'Выберите опубликованную точку и направление.');
     check(validDay(from)&&validDay(to)&&from<=to&&to<=dayDelta(from,92),'Укажите период до трёх месяцев.');
   }
-  check(!permitted||!area||area===permitted,'Нет доступа к графику этого направления.',403);
-  area=area??permitted;
-  const reviewQuery=scope?db.prepare(`SELECT issue.value AS detail FROM schedule_publication r
+  const showDetails=department=>!detailArea||detailArea===department;
+  const reviewQuery=scope&&showDetails(area)?db.prepare(`SELECT issue.value AS detail FROM schedule_publication r
     JOIN schedule_publication p ON p.id=1 AND r.digest=p.digest AND r.revision=p.revision JOIN json_each(r.rosters) issue
     WHERE r.id=2 AND issue.value->>'$.area'=? AND issue.value->>'$.day' BETWEEN ? AND ?
     AND (? IN ('kitchen','bar') OR issue.value->>'$.sheet'=?)
@@ -192,11 +189,14 @@ export async function publishedSchedule(db,viewer,params,now=Date.now()){
   for(const {day,branch,shifts} of days.results){
     for(const entry of JSON.parse(shifts)){
       if(area&&entry.area!==area)continue;
-      const {code,name,line}=entry;
+      const {name,line}=entry;
+      // Cross-department readers see the same working time without payroll marks.
+      const showPay=showDetails(entry.area)||!isUnpaidKitchenShift(entry.code);
+      const code=showPay?entry.code:isUnpaidMorningHalf(entry.code)?'0.5У':'1';
       rows.push({day,branch,area:entry.area,code,name,...line&&{line}});
     }
   }
-  return {publication:visiblePublication(snapshot.results[0],now),rows,...(week&&{week,review:issues.results.map(r=>JSON.parse(r.detail))})};
+  return {publication:visiblePublication(snapshot.results[0],now),rows,...(week&&{week,review:issues?issues.results.map(r=>JSON.parse(r.detail)):[]})};
 }
 async function readImportBody(req){
   check(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()==='application/json','Требуется JSON.',415);
