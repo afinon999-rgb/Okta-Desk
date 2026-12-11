@@ -40,7 +40,7 @@ export async function expireJournalData(env,now=Date.now()){
     const records=`SELECT seq FROM messages WHERE seq IN (${ids}) AND lead_broadcast=0 AND ${chatDue}`;
     queueFiles('SELECT object_key FROM chat_files WHERE message_seq IN ('+records+')',args);
     // Deleting direct_voice_notes already queues their objects via the database trigger.
-    for(const prefix of ['device-file:','chat-reply:','chat-forward:'])statements.push(db.prepare('DELETE FROM board_entries WHERE id IN (SELECT ?||token FROM messages WHERE seq IN ('+records+'))').bind(prefix,...args));
+    for(const prefix of ['direct-video:','device-file:','chat-reply:','chat-forward:'])statements.push(db.prepare('DELETE FROM board_entries WHERE id IN (SELECT ?||token FROM messages WHERE seq IN ('+records+'))').bind(prefix,...args));
     statements.push(db.prepare('DELETE FROM messages WHERE seq IN ('+records+')').bind(...args));
   }
   if(letters.length){

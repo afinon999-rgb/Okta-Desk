@@ -18,7 +18,7 @@ function useList(path,cursorKey,nextKey){
     try{
       const data=await api(path+(cursor===null?'':(path.includes('?')?'&':'?')+cursorKey+'='+cursor));
       if(turn!==generation.current)return;
-      setState(old=>({path,items:cursor===null?data.items:[...new Map([...old.items,...data.items].map(item=>[item.id,item])).values()],next:data[nextKey],busy:false,error:''}));
+      setState(old=>({path,items:cursor===null?data.items:[...new Map([...old.items,...data.items].map(item=>[item.id,item])).values()],next:data[nextKey],cleanup:data.cleanup,busy:false,error:''}));
     }catch(e){if(turn===generation.current)setState(old=>({...old,busy:false,error:e.message}));}
   },[path,cursorKey,nextKey]);
   useEffect(()=>{load();return ()=>{generation.current++;};},[load]);
@@ -131,6 +131,7 @@ function ReportFeedback({item,saved,reopen=false,cancel}){
   const [needsWork,setNeedsWork]=useState(reopen),[note,setNote]=useState('');
   const {busy,error,submit}=useSubmit(()=>api('support/feedback',{id:item.id,version:item.version,accepted:!needsWork,feedback:note,...reopen&&{reopen}}),saved);
   return <form className="form" onSubmit={submit}><strong>{reopen?'Почему нужно вернуть обращение в работу?':'Как работает исправление?'}</strong>
+    {!needsWork&&item.workspace==='brew'&&<p>После подтверждения обращение, переписка и все вложения будут удалены без возможности восстановления.</p>}
     {needsWork&&<label className="field"><span>Что ещё нужно исправить?</span><textarea required maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/></label>}
     <FormError message={error}/><div className="button-row">
       <button className="button primary" disabled={busy||needsWork&&!note.trim()}>{reopen?'Отправить на доработку':needsWork?'Отправить замечание':'Всё работает — закрыть обращение'}</button>
@@ -180,7 +181,8 @@ function ReportDetail({item,viewer,close,saved}){
     {item.feedback&&<div className="desk-response"><strong>Последнее замечание сотрудника</strong><p className="desk-verbatim">{item.feedback}</p></div>}
     {Boolean(item.own_report)&&<button type="button" className="button secondary" onClick={()=>setEditing(true)}>Редактировать обращение</button>}
     {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key} disabled={!viewer.is_owner&&pending&&key!=='in_progress'&&key!==item.status}>{title}</option>)}</Select></label>
-      {ownerOverride&&<p className="muted">{status==='resolved'?'Вы закрываете обращение вручную. Автор сможет вернуть его в работу.':'После сохранения обращение вернётся в очередь новых.'}</p>}
+      {status==='resolved'&&item.workspace==='brew'&&<p>При следующей очистке обращение, переписка и вложения будут удалены без возможности восстановления.</p>}
+      {ownerOverride&&!(status==='resolved'&&item.workspace==='brew')&&<p className="muted">{status==='resolved'?'Вы закрываете обращение вручную. Автор сможет вернуть его в работу.':'После сохранения обращение вернётся в очередь новых.'}</p>}
       <label className="field"><span>Ответ сотруднику</span><textarea rows={3} maxLength={2000} value={response} onChange={e=>setResponse(e.target.value)}/></label>
       {status==='in_progress'&&<label><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Попросить автора проверить исправление</label>}
       <FormError message={error}/><SaveButton busy={busy}>Сохранить</SaveButton></form>:item.response&&<div className="desk-response"><strong>Ответ специалиста</strong><p className="desk-verbatim">{item.response}</p></div>}
@@ -198,6 +200,7 @@ export function Support({viewer,onActivity}){
   function saved(kind='response'){setNotice(kind==='created'?'Обращение отправлено владельцу':kind==='edited'?'Обращение обновлено':'Ответ сохранён');setModal(null);page.load();onActivity?.();}
   return <section className="desk-work"><div className="desk-actions"><div><h2>{review?'Очередь обращений':'Мои обращения'}</h2></div><button className="button primary" onClick={()=>{setNotice('');setModal('new');}}><Plus size={17}/>Новое обращение</button></div>
     <div className="desk-list-tools"><Filters label="Статус обращения" items={Object.entries({'':'Все',...reportStatuses})} value={filter} setValue={setFilter}/><IconButton icon={RefreshCw} label="Обновить обращения" onClick={()=>page.load()}/></div>
+    {page.cleanup&&!page.busy&&!page.error&&<p className="muted" role="status">{page.cleanup.pending_files?'Вложений Окта-Брю ожидают удаления: '+page.cleanup.pending_files:page.items.some(item=>item.workspace==='brew')?'Решённые обращения Окта-Брю ожидают очистки.':'В очереди удаления вложений Окта-Брю 0 файлов.'}</p>}
     {notice&&<p role="status" className="desk-notice">{notice}</p>}
     {page.items?.length>0&&<ul className="desk-records">{page.items.map(item=><li key={item.id}><button className="desk-record" onClick={()=>setModal(item)}>
       <span><small>№{item.seq} · {review?item.author_name+' · '+formats[item.workspace]:<MetaTime at={item.created_at}/>}</small><strong>{item.description}</strong>

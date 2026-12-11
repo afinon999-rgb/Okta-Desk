@@ -509,3 +509,14 @@
 .message.sticker-message img.chat-sticker {display:block;max-width:100%;max-height:100%;width:100%;height:100%;min-height:0;object-fit:contain;object-position:center}
 
 .region-archive {display:flex;flex-direction:column;gap:.45rem;min-width:0}
+
+.round-video { display:block; width:min(204px, 100%); aspect-ratio:1; border-radius:50%; overflow:hidden; background:#25282a; object-fit:cover; }
+.video-note,.video-recorder { display:grid; gap:.55rem; justify-items:start; }
+.video-note { width:min(198px, 46vw); }
+.video-toggle { padding:0; border:0; position:relative; cursor:pointer; }
+.video-toggle video { display:block; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+.video-toggle span { display:grid; place-items:center; position:absolute; bottom:12%; left:50%; transform:translateX(-50%); width:36px; height:36px; border-radius:50%; background:#172021d9; color:white; }
+.video-recorder { justify-items:center; }
+.video-recorder p { margin:.25rem 0; }
+.video-recorder .button-row { flex-wrap:wrap; justify-content:center; }
+.live-video { transform:scaleX(-1); }

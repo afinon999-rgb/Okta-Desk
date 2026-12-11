@@ -1,3 +1,4 @@
+import {isoVideoClock,webmVideoClock} from './video-timing.js';
 import {ApiError} from './common.js';
 import {validateOoxml} from './ooxml.js';
 import {Unzlib} from 'fflate';
@@ -116,9 +117,10 @@ function webp(b){
   }
   chunks(12,b.length,false);requireValid(pixels);
 }
-function isoMedia(b,mime){
+function isoMedia(b,mime,clock){
   let nBoxes=0,brands=[],data=false,track=false,header=false,description=false,meta=false,items=false,offsets=false,primary=false;
   const nested=new Set(['moov','trak','mdia','minf','dinf','stbl','meta']);
+  if(clock)for(const id of ['mvex','moof','traf'])nested.add(id);
   function boxes(p,end,parent,depth){
     requireValid(depth<=5);
     while(p<end){
@@ -148,12 +150,13 @@ function isoMedia(b,mime){
       if(id==='iinf'&&parent==='meta'&&next-start>=6)items=true;
       if(id==='iloc'&&parent==='meta'&&next-start>=8)offsets=true;
       if(id==='pitm'&&parent==='meta'&&next-start>=6)primary=true;
+      clock?.observe(id,start,next,parent);
       if(nested.has(id)){if(id==='meta')meta=true;boxes(start+(id==='meta'?4:0),next,id,depth+1);}
       p=next;
     }
     requireValid(p===end);
   }
-  boxes(0,b.length,'',0);
+  boxes(0,b.length,'',0);clock?.finish();
   if(mime.startsWith('image/')){
     const allowed=mime==='image/avif'?['avif','avis']:['heic','heix','hevc','hevx','mif1','msf1'];
     requireValid(data&&meta&&items&&offsets&&primary&&brands.some(x=>allowed.includes(x)));
@@ -161,7 +164,7 @@ function isoMedia(b,mime){
     requireValid(data&&track&&header&&description&&(mime==='video/quicktime'?(!brands.length||brands.some(x=>['qt  ','isom','mp42'].includes(x))):brands.some(x=>/^(isom|iso[2-9]|mp4[12v]|avc1|M4V |MSNV|dash|3gp.)$/.test(x))));
   }
 }
-function webm(b){
+function webm(b,clock){
   let blocks=0,doc=false,segment=false,video=false,tracks=false,cluster=false,media=false,codec=false;
   function vint(p,identifier){
     const start=b[p];requireValid(start);let n=1,bit=128;
@@ -171,11 +174,13 @@ function webm(b){
     for(let i=1;i<n;i++){value=value*256+b[p+i];unknown=unknown&&b[p+i]===255;}
     requireValid(unknown||Number.isSafeInteger(value));return [unknown?-1:value,p+n];
   }
-  function walk(p,end,parent,depth){
+  function walk(p,end,parent,depth,unknownSize=false){
     requireValid(depth<=5);
     while(p<end){
       requireValid(++blocks<=400000);
       const [id,sizePos]=vint(p,true),[length,start]=vint(sizePos,false);
+      // A new segment-level element terminates a streaming, unknown-sized Cluster.
+      if(unknownSize&&parent===0x1f43b675&&[0x1f43b675,0x1c53bb6b,0x1254c367,0x114d9b74,0x1549a966,0x1654ae6b].includes(id))return p;
       const next=length===-1?end:start+length;requireValid(length!==-1||[0x18538067,0x1f43b675].includes(id));
       requireValid(next<=end&&(parent!==0||[0x1a45dfa3,0x18538067,0xec].includes(id)));
       requireValid(![0x1941a469,0x61a7,0x4675,0x6d80].includes(id));
@@ -186,12 +191,13 @@ function webm(b){
       if(id===0x83&&parent===0xae&&length===1&&b[start]===1)video=true;
       if(id===0x1f43b675&&parent===0x18538067)cluster=true;
       if((id===0xa3&&parent===0x1f43b675||id===0xa1&&parent===0xa0)&&length>4)media=true;
-      if([0x1a45dfa3,0x18538067,0x1654ae6b,0xae,0x1f43b675,0xa0].includes(id))walk(start,next,id,depth+1);
-      p=next;
+      clock?.observe(id,start,next,parent);
+      if((clock&&id===0x1549a966)||[0x1a45dfa3,0x18538067,0x1654ae6b,0xae,0x1f43b675,0xa0].includes(id))p=walk(start,next,id,depth+1,length===-1);
+      else p=next;
     }
-    requireValid(p===end);
+    requireValid(p===end);return p;
   }
-  walk(0,b.length,0,0);requireValid(doc&&segment&&tracks&&video&&codec&&cluster&&media);
+  walk(0,b.length,0,0);clock?.finish();requireValid(doc&&segment&&tracks&&video&&codec&&cluster&&media);
 }
 
 // Accept passive documents with either classic cross-reference tables or bounded
@@ -545,12 +551,12 @@ export function validateStoredFile(name,mime,bytes,kind){
     case 'image/png':png(b);break;
     case 'image/gif':gif(b);break;
     case 'image/webp':webp(b);break;
-    case 'video/webm':webm(b);break;
+    case 'video/webm':webm(b,kind==='direct-video'?webmVideoClock(b):null);break;
     case 'text/plain':plainText(b);break;
     case 'text/csv':csv(b);break;
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
       try{validateOoxml(b,type);}catch{invalid();}break;
-    default:isoMedia(b,type);
+    default:isoMedia(b,type,kind==='direct-video'?isoVideoClock(b):null);
   }return type;
 }

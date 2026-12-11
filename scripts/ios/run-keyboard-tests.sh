@@ -33,10 +33,10 @@ fi
 if (( status != 0 )) &&
    grep -Fq 'Failed to get screenshot: Timed out while requesting screenshot.' "$log" &&
    grep -Fq "testRegistrationWithSystemKeyboard]' failed" "$log" &&
-   grep -Fq 'Executed 6 tests, with 1 failure (0 unexpected)' "$log" &&
-   [[ $(grep -Ec 'Test Case .* passed \(' "$log") == 5 ]] &&
+   grep -Fq 'Executed 7 tests, with 1 failure (0 unexpected)' "$log" &&
+   [[ $(grep -Ec 'Test Case .* passed \(' "$log") == 6 ]] &&
    [[ $(grep -Ec 'Test Case .* failed \(' "$log") == 1 ]]; then
-  echo 'XCTest screenshot service timed out once. The other five tests passed; restarting the simulator and rerunning registration completely.'
+  echo 'XCTest screenshot service timed out once. The other six tests passed; restarting the simulator and rerunning registration completely.'
   grep -E 'Test Case .* passed \(' "$log"
   mv "$log" "$output/keyboard-before-screenshot-retry.log"
   if [[ -d "$bundle" ]]; then mv "$bundle" "$output/keyboard-before-screenshot-retry.xcresult"; fi
@@ -57,10 +57,10 @@ if (( status != 0 )) &&
    grep -Fq 'The system keyboard did not dismiss after Hide Keyboard.' "$log" &&
    grep -Fq 'App animations complete notification not received' "$log" &&
    grep -Fq "testRegistrationWithSystemKeyboard]' failed" "$log" &&
-   grep -Fq 'Executed 6 tests, with 1 failure (0 unexpected)' "$log" &&
-   [[ $(grep -Ec 'Test Case .* passed \(' "$log") == 5 ]] &&
+   grep -Fq 'Executed 7 tests, with 1 failure (0 unexpected)' "$log" &&
+   [[ $(grep -Ec 'Test Case .* passed \(' "$log") == 6 ]] &&
    [[ $(grep -Ec 'Test Case .* failed \(' "$log") == 1 ]]; then
-  echo 'XCTest did not observe the native keyboard dismissal. The other five tests passed; restarting the simulator and rerunning registration completely with fresh viewport evidence.'
+  echo 'XCTest did not observe the native keyboard dismissal. The other six tests passed; restarting the simulator and rerunning registration completely with fresh viewport evidence.'
   grep -E 'Test Case .* passed \(' "$log"
   mv "$log" "$output/keyboard-before-keyboard-retry.log"
   if [[ -d "$bundle" ]]; then mv "$bundle" "$output/keyboard-before-keyboard-retry.xcresult"; fi

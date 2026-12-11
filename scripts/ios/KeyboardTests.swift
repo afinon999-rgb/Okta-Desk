@@ -267,6 +267,22 @@ final class KeyboardTests: XCTestCase {
                       safari.debugDescription)
     }
 
+    func testPrivateVideoNotePlaysAndComposerOpens() throws {
+        openFixture("--video-note")
+        let play = web.buttons["Воспроизвести видеокружок"].firstMatch
+        XCTAssertTrue(play.waitForExistence(timeout: 45), safari.debugDescription)
+        play.tap()
+        let decoded = webLabel("label == %@", "QA decoded video")
+        XCTAssertTrue(decoded.waitForExistence(timeout: 30), safari.debugDescription)
+        let tools = web.buttons["Действия с личным сообщением"].firstMatch
+        XCTAssertTrue(tools.waitForExistence(timeout: 20))
+        tools.tap()
+        let circle = web.buttons["Видеокружок"].firstMatch
+        XCTAssertTrue(circle.waitForExistence(timeout: 20))
+        circle.tap()
+        XCTAssertTrue(web.buttons["Выбрать видео"].firstMatch.waitForExistence(timeout: 20), safari.debugDescription)
+    }
+
     func testStaffDiaryShowsIconsAndOpensExpenses() throws {
         continueAfterFailure = false
         openFixture("--diary")

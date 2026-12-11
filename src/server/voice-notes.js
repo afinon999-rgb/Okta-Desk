@@ -51,10 +51,15 @@ export async function sendVoiceNote(req,env,v,id){
     }
   });
 }
-export async function playVoiceNote(req,env,v,raw){
+export async function playVoiceNote(req,env,v,raw,video=false){
   const seq=Number(raw);
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестная запись.');
-  const note=await env.DB.prepare(`SELECT n.* FROM direct_voice_notes n JOIN messages m ON m.seq=n.message_seq
+  const source=video?`SELECT n.object_key,n.size,n.digest,json_extract(clip.body,'$.mime') mime,
+    json_extract(clip.body,'$.version') object_version,json_extract(clip.body,'$.etag') etag
+    FROM chat_files n JOIN messages m ON m.seq=n.message_seq
+    JOIN board_entries clip ON clip.id='direct-video:'||m.token AND clip.kind='direct-video' AND clip.workspace='brew'`:
+    'SELECT n.* FROM direct_voice_notes n JOIN messages m ON m.seq=n.message_seq';
+  const note=await env.DB.prepare(source+`
     JOIN topics t ON t.id=m.topic_id JOIN members p ON p.id=?
     WHERE n.message_seq=? AND t.kind='direct' AND t.workspace='brew' AND p.id IN (t.peer_a,t.peer_b)
       AND p.active_format=t.workspace AND ${brewMember}`).bind(v.id,seq).first();
