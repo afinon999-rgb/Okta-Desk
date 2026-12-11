@@ -108,26 +108,56 @@ function notificationFor(message){
   return {title,body:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.',
     tag:'okta-chat-'+message.seq,event:{kind:'okta-chat',category,room,seq:message.seq}};
 }
-async function reconcileBackgroundNotices(){
-  if(!self.registration.getNotifications)return;
-  const snapshot=(await self.registration.getNotifications()).filter(n=>n.data?.kind==='okta-chat'&&Number.isSafeInteger(n.data.seq)&&typeof n.data.room==='string');
-  for(let i=0;i<snapshot.length;i+=100){
-    const batch=snapshot.slice(i,i+100),notifications=batch.map(n=>({seq:n.data.seq,room:n.data.room}));
-    const response=await fetch('/api/activity/notifications',{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify({notifications})});
-    if(!response.ok)return;
-    const {keep}=await response.json();
-    if(!Array.isArray(keep)||keep.some(index=>!Number.isInteger(index)||index<0||index>=batch.length))return;
-    const active=new Set(keep);
-    batch.forEach((notice,index)=>{if(!active.has(index))notice.close();});
+async function reconcileBackgroundNotices(incoming){
+  if(!self.registration.getNotifications)return true;
+  const pending=incoming?{data:incoming}:null;
+  let deliver=true;
+  try{
+    const snapshot=(await self.registration.getNotifications()).filter(n=>n.data?.kind==='okta-chat'&&Number.isSafeInteger(n.data.seq)&&typeof n.data.room==='string');
+    // Include the push itself: another device may have read it before delivery.
+    if(pending)snapshot.unshift(pending);
+    const signal=typeof AbortSignal==='undefined'?undefined:AbortSignal.timeout?.(2500);
+    for(let i=0;i<snapshot.length;i+=100){
+      const batch=snapshot.slice(i,i+100),notifications=batch.map(n=>({seq:n.data.seq,room:n.data.room}));
+      const response=await fetch('/api/activity/notifications',{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({notifications}),signal});
+      if(!response.ok){
+        if(response.status===401||response.status===403)deliver=false;
+        break;
+      }
+      const {keep}=await response.json();
+      if(!Array.isArray(keep)||keep.some(index=>!Number.isInteger(index)||index<0||index>=batch.length))break;
+      const active=new Set(keep);
+      batch.forEach((notice,index)=>{
+        if(notice===pending)deliver=active.has(index);
+        else if(!active.has(index))notice.close();
+      });
+    }
+  }catch{
+    // Preserve unconfirmed notifications when the connection is unavailable.
+  }
+  return deliver;
+}
+
+async function dismissLatePush(tag){
+  // Browsers require a visible notification for Web Push. Acknowledge it silently
+  // without the message preview, then clear only this delivery from the tray.
+  await self.registration.showNotification('Okta-Desk',{tag,silent:true,data:{path:'/#topics'}});
+  for(const item of await self.registration.getNotifications({tag})){
+    if(item.tag===tag)item.close();
   }
 }
 self.addEventListener('push',event=>{
   let message;try{message=event.data?.json();}catch{return;}
   const notice=notificationFor(message);if(!notice)return;
   event.waitUntil((async()=>{
-    const cleanup=reconcileBackgroundNotices().catch(()=>{});
+    const chat=notice.event.kind==='okta-chat';
+    const cleanup=reconcileBackgroundNotices(chat?notice.event:null);
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    if(chat&&!await cleanup){
+      await dismissLatePush(notice.tag);
+      return;
+    }
     const isTest=message.kind==='test',silent=!isTest&&windows.some(w=>w.visibilityState==='visible');
     function tellWindows(){
       for(const win of windows){try{win.postMessage(notice.event);}catch{}}
