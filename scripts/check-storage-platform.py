@@ -11,6 +11,7 @@ import runpy
 import subprocess
 import time
 import urllib.request
+import uuid
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -150,6 +151,38 @@ def android_chrome_notifications():
     return {key.strip() for key in keys.splitlines() if "|com.android.chrome|" in key}
 
 
+def check_quick_reaction(page, origin, touch):
+    sent = page.request.post(origin + "/api/message?region=kmv", headers={"Origin": origin},
+                             data={"topic_id":"handover", "token":str(uuid.uuid4()), "body":"Проверочное сообщение"})
+    assert sent.ok, sent.text()
+    seq = sent.json()["seq"]
+    page.goto(origin + "/#topics/handover?region=kmv&message=" + str(seq))
+    row = page.locator(f'article[data-message-seq="{seq}"]')
+    text = row.locator(".reaction-enabled .bubble-copy p")
+    text.scroll_into_view_if_needed()
+    if touch:
+        box = text.bounding_box()
+        point = {"x":box["x"] + box["width"]/2, "y":box["y"] + box["height"]/2}
+        session = page.context.new_cdp_session(page)
+        try:
+            for _ in range(2):
+                session.send("Input.dispatchTouchEvent", {"type":"touchStart", "touchPoints":[point]})
+                session.send("Input.dispatchTouchEvent", {"type":"touchEnd", "touchPoints":[]})
+        finally:
+            session.detach()
+    else:
+        text.dblclick()
+    expect(row.get_by_role("button", name="Палец вверх · 1")).to_have_attribute("aria-pressed", "true")
+    row.get_by_role("button", name="Действия с сообщением").click()
+    page.get_by_role("dialog").get_by_role("button", name="Готово", exact=True).click()
+    page.reload()
+    selected = row.get_by_role("button", name="Готово · 1")
+    expect(selected).to_have_attribute("aria-pressed", "true")
+    selected.click()
+    expect(selected).to_have_count(0)
+    print("CHAT_QUICK_REACTION_OK", "touch" if touch else "mouse", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=["mac", "windows", "android"])
@@ -170,6 +203,7 @@ def main():
         try:
             check_page(page, origin, args.expected)
             print(args.platform, browser.version, "photo, reason, storage and geometry passed")
+            check_quick_reaction(page, origin, touch=args.platform == "android")
             if check_push:
                 system_tray = android_chrome_notifications if args.platform == "android" else None
                 followups["late_chat_push"](page, origin, system_tray)

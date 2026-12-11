@@ -528,10 +528,11 @@
 .message-reactions button[aria-pressed=true],.quick-reactions button[aria-pressed=true] {border-color:var(--blue);background:var(--soft);box-shadow:inset 0 0 0 1px var(--blue)}
 .message-reactions button:disabled {opacity:1;cursor:default}
 .message-reaction-picker {border:0;padding:0;margin:0 0 12px;min-width:0}
-.quick-reactions button {min-width:36px;min-height:40px;padding:4px;font-size:1.3rem}
+.quick-reactions button {min-width:44px;min-height:44px;padding:4px;font-size:1.3rem}
 .message-reaction-picker .emoji-picker {margin-top:8px}
 
-.bubble.reply-enabled {touch-action:pan-y pinch-zoom;translate:var(--reply-shift,0px) 0}
+.bubble.reply-enabled,.bubble.reaction-enabled {touch-action:pan-y pinch-zoom}
+.bubble.reply-enabled {translate:var(--reply-shift,0px) 0}
 .bubble.reply-ready {outline:2px solid var(--brand);outline-offset:-2px}
 .compose-video {touch-action:none}
 @media (prefers-reduced-motion:reduce){.bubble.reply-enabled {translate:none}}

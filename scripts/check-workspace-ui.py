@@ -442,6 +442,9 @@ def reactions_and_shared_schedule(browser, origin):
         manager, staff = owner.new_page(), employee.new_page()
         for page in [manager, staff]:
             page.set_default_timeout(15000)
+        neighbor = owner.request.post(origin + "/api/message?region=kmv", headers={"origin": origin},
+                                      data={"token":str(uuid.uuid4()), "topic_id":"handover", "body":"Соседнее сообщение"})
+        assert neighbor.ok, neighbor.text()
         body = {"token": str(uuid.uuid4()), "topic_id": "handover", "body": "Проверка реакции"}
         sent = owner.request.post(origin + "/api/message?region=kmv", headers={"origin": origin}, data=body)
         assert sent.ok, sent.text()
@@ -458,14 +461,30 @@ def reactions_and_shared_schedule(browser, origin):
                 dialog = dialog.get_by_role("group", name="Все реакции", exact=True)
                 dialog.get_by_role("button", name=category, exact=True).click()
             dialog.get_by_role("button", name=name, exact=True).click()
-        choose(staff, "Палец вверх")
+        # A single real tap, or two taps on different bubbles, must not submit a reaction.
+        text = staff.locator(selector + " .reaction-enabled .bubble-copy p")
+        neighbor_text = staff.locator(f'article[data-message-seq="{neighbor.json()["seq"]}"] .reaction-enabled .bubble-copy p')
+        quick_writes = []
+        staff.on("request", lambda request: quick_writes.append(request.post_data_json) if "/api/message/reaction?" in request.url else None)
+        text.tap()
+        neighbor_text.tap()
+        text.tap()
+        expect(staff.locator(selector).get_by_role("group", name="Реакции на сообщение")).to_have_count(0)
+        assert not quick_writes
+        # A second tap on the same bubble adds one reaction. A repeated pair keeps it.
+        text.tap()
         staff_chip = staff.locator(selector).get_by_role("button", name="Палец вверх · 1")
         expect(staff_chip).to_have_attribute("aria-pressed", "true")
+        text.tap()
+        text.tap()
+        assert [r["emoji"] for r in quick_writes] == ["👍"]
         manager.reload()
         owner_chip = manager.locator(selector).get_by_role("button", name="Палец вверх · 1")
         expect(owner_chip).to_have_attribute("aria-pressed", "false")
-        owner_chip.click()
+        manager.locator(selector + " .reaction-enabled .bubble-copy p").dblclick()
         expect(manager.locator(selector).get_by_role("button", name="Палец вверх · 2")).to_have_attribute("aria-pressed", "true")
+        choose(staff, "Готово")
+        expect(staff.locator(selector).get_by_role("button", name="Готово · 1")).to_have_attribute("aria-pressed", "true")
         choose(staff, "Сердце руками", "Жесты")
         staff.reload()
         changed = staff.locator(selector).get_by_role("button", name="Сердце руками · 1")
