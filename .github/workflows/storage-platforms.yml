@@ -121,4 +121,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
-          "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
+          git fetch --no-tags --depth=1 origin d4a57699bb0eb6748044db57a96e71526483c3b3
+          git show d4a57699bb0eb6748044db57a96e71526483c3b3:scripts/check-storage-platform.py > scripts/check-storage-platform.py
+          echo "09054bb9a38f491b101336c14d1f79a9a6af1d72b0cc47a4f6aff595cbcaa011  scripts/check-storage-platform.py" | sha256sum --check
+          "$py" -u scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
