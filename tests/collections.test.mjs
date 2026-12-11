@@ -352,7 +352,7 @@ test('invoice folders retain earlier photos, search across dates and names, and 
   await save('oktyabrya',today,'Молоко №27',[scan]);
   await api('staff','entry/begin',begin('invoices',{branch:'kirova'},[file()]));
   const {folders}=await api('staff','invoice-folders');
-  assert.equal(folders.length,5);assert.equal(folders.find(f=>f.branch==='yam').documents,0);
+  assert.equal(folders.length,6);assert.equal(folders.find(f=>f.branch==='yam').documents,0);
   assert.deepEqual(folders.find(f=>f.branch==='kirova'),{branch:'kirova',documents:2,files:3,last_day:today});
   const archive=async(filters={})=>api('staff','invoice-archive?'+new URLSearchParams({branch:'kirova',...filters}));
   const all=await archive();
