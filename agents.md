@@ -918,14 +918,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Уточнить проверку служебного авторства перед отправкой в GitHub</code> [d0a2ccaf](https://github.com/afinon999-rgb/Okta-Desk/commit/d0a2ccaf32604f99592a9c70a6df726cbfb367c5)
+- 11.12.2026 · <code>Исправить историю обращений, работу с вложениями и мобильную ведомость</code> [2a8a74b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2a8a74b167b1d9439bdd09c06e9c33a08d9fea60)
 - 11.12.2026 · <code>Зафиксировать выпуск web-v98 и ответы по открытым обращениям</code> [4932eeec](https://github.com/afinon999-rgb/Okta-Desk/commit/4932eeecdda03207d4e04c09789531eed122b405)
 - 11.12.2026 · <code>Добавить реакции в чатах и общий просмотр смен Окта-Брю</code> [b5e546f0](https://github.com/afinon999-rgb/Okta-Desk/commit/b5e546f0db7f05d8819796db080bd3db9e8342ec)
 - 11.12.2026 · <code>Record web-v97 production and invoice support verification</code> [64a02c32](https://github.com/afinon999-rgb/Okta-Desk/commit/64a02c3216e17665dcdcaee0ccf6fdede12f1e45)
 - 11.12.2026 · <code>Name the prep kitchen in invoice navigation</code> [5412969f](https://github.com/afinon999-rgb/Okta-Desk/commit/5412969fa5d74eb19e2488c3e5776067fdd5a302)
 - 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
 - 11.12.2026 · <code>Add the Brew prep kitchen to invoice uploads and archives</code> [c6a329a3](https://github.com/afinon999-rgb/Okta-Desk/commit/c6a329a332debca398fa4e8a15588a35d8052c37)
-- 11.12.2026 · <code>Record web-v96 production checks and support handoff</code> [78eb6aa0](https://github.com/afinon999-rgb/Okta-Desk/commit/78eb6aa0a5b6e2472288b849492d49ee4ad2c324)
-- 11.12.2026 · <code>Use the system camera to send reliable video notes on iPhone and iPad</code> [6513fb5c](https://github.com/afinon999-rgb/Okta-Desk/commit/6513fb5cfe1b6d643a438ba39b122198f8bd06b5)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

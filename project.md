@@ -976,6 +976,13 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Объединить проверенные исправления обращений и мобильной ведомости (&#35;141)</code> [a4a92d57](https://github.com/afinon999-rgb/Okta-Desk/commit/a4a92d57dd3720ef09219952cc78ed1f15c42a37)
+- 11.12.2026 · <code>Зафиксировать полную проверку сборки и мобильного интерфейса</code> [9fa68257](https://github.com/afinon999-rgb/Okta-Desk/commit/9fa6825794bdf37f0d71e8518d3d6a6ca0d74e38)
+- 11.12.2026 · <code>Уточнить проверку служебного авторства перед отправкой в GitHub</code> [d0a2ccaf](https://github.com/afinon999-rgb/Okta-Desk/commit/d0a2ccaf32604f99592a9c70a6df726cbfb367c5)
+- 11.12.2026 · <code>Добавить контроль лимита, разрыва истории и кэша рабочего сайта</code> [e5d504ad](https://github.com/afinon999-rgb/Okta-Desk/commit/e5d504ada6c414f6cf0fcccdad2426666e115c23)
+- 11.12.2026 · <code>Проверять статус доработки и точные ответы автору на мобильных экранах</code> [07b027c4](https://github.com/afinon999-rgb/Okta-Desk/commit/07b027c461865ab26d85be37607558fcb59eb1e1)
+- 11.12.2026 · <code>Связать повторяющиеся жалобы с историей чатов, графиков и документов</code> [0cc7d62a](https://github.com/afinon999-rgb/Okta-Desk/commit/0cc7d62a09bc9aef5ea23428f00ae1a4a5ff16b5)
+- 11.12.2026 · <code>Исправить историю обращений, работу с вложениями и мобильную ведомость</code> [2a8a74b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2a8a74b167b1d9439bdd09c06e9c33a08d9fea60)
 - 11.12.2026 · <code>Merge pull request &#35;140 from afinon999-rgb/codex/web98-live-support-status</code> [7143464a](https://github.com/afinon999-rgb/Okta-Desk/commit/7143464a8effabfa29d1f9fdb0a9fc33e6e47a84)
 - 11.12.2026 · <code>Зафиксировать выпуск web-v98 и ответы по открытым обращениям</code> [4932eeec](https://github.com/afinon999-rgb/Okta-Desk/commit/4932eeecdda03207d4e04c09789531eed122b405)
 - 11.12.2026 · <code>Merge pull request &#35;139 from afinon999-rgb/codex/brew-chat-reactions-shift-view</code> [3a840e86](https://github.com/afinon999-rgb/Okta-Desk/commit/3a840e860dd72de61aa6ab150ae5a40c908a34e0)
@@ -989,13 +996,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Wait for diary tabs to render during mobile route checks</code> [538bbd09](https://github.com/afinon999-rgb/Okta-Desk/commit/538bbd09003b144e6f94b3dd0efae3f592180e3b)
 - 11.12.2026 · <code>Merge pull request &#35;135 from afinon999-rgb/codex/prep-kitchen-invoices</code> [ae826f5c](https://github.com/afinon999-rgb/Okta-Desk/commit/ae826f5c6a1c4440a8741c4ac7ea480961005430)
 - 11.12.2026 · <code>Add the Brew prep kitchen to invoice uploads and archives</code> [c6a329a3](https://github.com/afinon999-rgb/Okta-Desk/commit/c6a329a332debca398fa4e8a15588a35d8052c37)
-- 11.12.2026 · <code>Merge pull request &#35;134 from afinon999-rgb/codex/brew-web96-live</code> [7502985e](https://github.com/afinon999-rgb/Okta-Desk/commit/7502985e09f2ecab62f197cead38b03e56f5f633)
-- 11.12.2026 · <code>Record web-v96 production checks and support handoff</code> [78eb6aa0](https://github.com/afinon999-rgb/Okta-Desk/commit/78eb6aa0a5b6e2472288b849492d49ee4ad2c324)
-- 11.12.2026 · <code>Merge pull request &#35;133 from afinon999-rgb/codex/ios-system-camera</code> [d29fd894](https://github.com/afinon999-rgb/Okta-Desk/commit/d29fd894ee0976031dccfe6b6dd32f36a5dbd164)
-- 11.12.2026 · <code>Use the system camera to send reliable video notes on iPhone and iPad</code> [6513fb5c](https://github.com/afinon999-rgb/Okta-Desk/commit/6513fb5cfe1b6d643a438ba39b122198f8bd06b5)
-- 11.12.2026 · <code>Merge pull request &#35;131 from afinon999-rgb/codex/safari-video-verification</code> [7a874953](https://github.com/afinon999-rgb/Okta-Desk/commit/7a874953b91aa5ede1e260fd2b992e6cfa6f51ed)
-- 11.12.2026 · <code>Read the complete local MP4 timeline for the Safari gallery preview</code> [401d41a6](https://github.com/afinon999-rgb/Okta-Desk/commit/401d41a6f5d8b55a4a6e1b6b84237ec3ac02951e)
-- 11.12.2026 · <code>Finalize short camera recordings before releasing tracks and accept self-contained Chromium MP4</code> [ae83cd6f](https://github.com/afinon999-rgb/Okta-Desk/commit/ae83cd6f56df0423930013b8b7fb3e626104bba9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
