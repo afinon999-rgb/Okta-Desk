@@ -131,7 +131,11 @@ def multi_report_and_duties(page, origin):
     dialog.get_by_label("Название должностной").fill("Тест существующей должностной")
     dialog.get_by_label("Обязанности", exact=True).fill("Исходный текст")
     dialog.get_by_role("button",name="Сохранить",exact=True).click()
-    page.get_by_role("button",name="Редактировать Тест существующей должностной").click()
+    pencil = page.get_by_role("button",name="Редактировать Тест существующей должностной")
+    assert not pencil.inner_text().strip()
+    bounds = pencil.bounding_box()
+    assert bounds["width"] >= 44 and bounds["height"] >= 44
+    pencil.click()
     dialog = page.get_by_role("dialog", name="Редактировать должностную")
     expect(dialog.get_by_label("Обязанности", exact=True)).to_have_value("Исходный текст")
     dialog.get_by_label("Обязанности", exact=True).fill("Изменения после проверки")

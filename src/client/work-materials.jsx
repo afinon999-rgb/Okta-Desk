@@ -53,9 +53,9 @@ export default function WorkMaterials({kind,viewer}){
         {duties?<details><summary><strong>{entry.title}</strong></summary><MaterialText value={entry.body}/></details>:
           <><strong>{entry.kind==='dish-receipt'?'Приход · ':'Бой · '}{entry.title} · {entry.body} шт.</strong><small>{branchLabel(entry.branch,viewer.task_locations||places)}</small></>}
         <footer><small>{entry.author_name} · {titleDay(entry.day,{day:'numeric',month:'long',year:'numeric'})}</small>
-          {duties&&canEditDuties(viewer)&&<button type="button" className="button secondary duty-edit" aria-label={'Редактировать '+entry.title}
+          {duties&&canEditDuties(viewer)&&<button type="button" className="icon-button duty-edit" title="Редактировать должностную" aria-label={'Редактировать '+entry.title}
             onClick={()=>{setFault('');setForm({id:entry.id,title:entry.title,duties:entry.body,previous:entry.revision||'',edit_id:crypto.randomUUID()});}}>
-            <Pencil size={15}/>Редактировать</button>}
+            <Pencil size={18} aria-hidden="true"/></button>}
           {viewer.is_owner&&entry.kind!=='dish-receipt'&&<button className="text-button" aria-label={'Удалить '+entry.title} onClick={()=>{setFault('');setDeleting(entry);}}><Trash2 size={16}/></button>}</footer>
       </article>)}</div>}
     {current?.cursor&&<button className="button secondary" disabled={moreBusy} onClick={more}>Показать ещё</button>}

@@ -7,7 +7,7 @@ import {trustedTabCode} from './android-client.js';
 import {enableDevice,matchesPushKey,discardSubscription,notificationWorker} from './push-subscription.js';
 import {rememberPushChoice,rememberPushScope} from './chat-push-offer.js';
 
-const initial={config:null,scope:'mentions',permission:'default',enabled:false,stale:false,error:''};
+const initial={config:null,scope:'mentions',preview:false,permission:'default',enabled:false,stale:false,error:''};
 export function useMentionPush(viewer){
   const account=viewer?.home_format?viewer.id+'/'+viewer.active_format:'';
   const member=viewer?.id;
@@ -31,7 +31,7 @@ export function useMentionPush(viewer){
       // Legacy "all" and "mentions" subscriptions both remain valid. Room-level
       // preferences now decide which ordinary messages are audible; @mentions win.
       if(device?.enabled)rememberPushScope(member,'mentions');
-      setState({config,permission,stale,scope:'mentions',enabled:Boolean(device?.enabled&&permission==='granted'&&!stale),error:''});
+      setState({config,permission,stale,preview:Boolean(device?.preview),scope:'mentions',enabled:Boolean(device?.enabled&&permission==='granted'&&!stale),error:''});
     }catch(e){if(current())update({error:e.message});}
   },[account,member,supported,update]);
   useEffect(()=>{
@@ -75,12 +75,16 @@ export function useMentionPush(viewer){
         const device=await enableDevice(reg,state.config,'mentions',api,current);
         if(current()&&device){
           if(device.enabled)rememberPushScope(member,'mentions');
-          update({enabled:device.enabled,scope:'mentions',stale:false});
+          update({enabled:device.enabled,preview:Boolean(device.preview),scope:'mentions',stale:false});
         }
       }else{
         const reg=await navigator.serviceWorker.getRegistration(),sub=await reg?.pushManager?.getSubscription();
         if(!current())return;
-        if(action==='test'){
+        if(action==='preview'){
+          if(!sub)throw Error('Сначала включите уведомления на этом устройстве.');
+          const updated=await api('push/device',{mode:'preview',enabled:!state.preview,detail:true,subscription:sub.toJSON()});
+          if(current())update({preview:Boolean(updated.preview)});
+        }else if(action==='test'){
           if(!sub||Notification.permission!=='granted'){
             update({enabled:false,permission:Notification.permission});throw Error('Включите уведомления на этом устройстве ещё раз.');
           }
@@ -113,7 +117,7 @@ export function useMentionPush(viewer){
   }
   return {...state,ownerApplications:Boolean(viewer?.is_owner),supported,available:state.config?.enabled,busy,test,
     toggle:()=>{rememberPushChoice(member,true);return act(state.enabled?'disable':'enable');},
-    enablePriority:()=>act('enable'),sendTest:()=>act('test'),check};
+    togglePreview:()=>act('preview'),enablePriority:()=>act('enable'),sendTest:()=>act('test'),check};
 }
 
 export function MentionPushSetting({push,sound}){
@@ -128,6 +132,8 @@ export function MentionPushSetting({push,sound}){
     {native&&<AndroidNoticeSetup/>}
     <DevicePermissionLinks/>
     {push.enabled&&<><p className="muted">Все доступные темы, группы и личные чаты присылают уведомления. В меню каждой переписки можно бессрочно включить «Без звука»; @упоминания всё равно придут со звуком и уведомлением.</p>
+      <label className="setting-line"><input type="checkbox" checked={Boolean(push.preview)} disabled={push.busy} onChange={push.togglePreview}/>
+        <span>Имя и текст в уведомлениях<small>На всех ваших устройствах, в том числе на экране блокировки</small></span></label>
       <button className="text-button" type="button" disabled={push.busy||!push.available} onClick={push.sendTest}>Проверить доставку</button>
       {push.test&&<p role="status" className="muted">{push.test==='received'?'Устройство получило проверочное уведомление.':push.test==='accepted'?'Служба приняла уведомление. Ожидаем подтверждение устройства.':push.test==='unconfirmed'?'Подтверждение ещё не пришло. Проверьте уведомления и фоновую работу браузера в настройках телефона. Откройте Okta-Desk заново и повторите проверку.':'Отправляем проверочное уведомление…'}</p>}
       <p className="muted">Звук в фоне зависит от громкости уведомлений и режима «Не беспокоить» на телефоне.</p></>}

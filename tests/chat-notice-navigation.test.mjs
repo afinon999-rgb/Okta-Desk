@@ -149,3 +149,20 @@ test('service worker closes notifications only after their chat or section is vi
   await message({kind:'okta-route-viewed',path:'/#tasks/task-1?day=2026-12-08'});assert.deepEqual(closed,['old','support','task']);
   await message({kind:'okta-route-viewed',path:'/#poker?table=1'});assert.deepEqual(closed,['old','support','task','poker']);
 });
+
+test('a background push removes only old Android notices the server confirms as read',async()=>{
+  const closed=[],handlers={},shown=[];
+  const notices=[10,20].map(seq=>({data:{kind:'okta-chat',room:'test',seq},close(){closed.push(seq);}}));
+  const self={registration:{getNotifications:async()=>notices,showNotification:async title=>shown.push(title)},clients:{matchAll:async()=>[]},addEventListener:(name,fn)=>handlers[name]=fn};
+  let status=503;
+  const fetch=async(url,init)=>{
+    assert.equal(url,'/api/activity/notifications');assert.equal(init.credentials,'same-origin');
+    assert.deepEqual(JSON.parse(init.body).notifications.map(n=>n.seq),[10,20]);
+    return new Response(JSON.stringify({keep:[1]}),{status});
+  };
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,URL});
+  async function push(){
+    let pending;handlers.push({data:{json:()=>({kind:'test',path:'/#topics'})},waitUntil:p=>pending=p});await pending;
+  }
+  await push();assert.deepEqual(closed,[]);status=200;await push();assert.deepEqual(closed,[10]);assert.equal(shown.length,2);
+});

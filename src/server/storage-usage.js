@@ -8,7 +8,7 @@ export async function storageUsage(db,viewer,{manual=false,now=Date.now()}={}){
   check(viewer.is_owner&&viewer.staff_access,'Объём вложений доступен владельцу.',403);
   const cached=snapshots.get(db);
   if(!manual&&cached&&now-cached.checked_at<30*60000)return cached;
-  const rows=await list(db.prepare(`SELECT CASE e.kind WHEN 'support-attachments' THEN 'support' WHEN 'invoices' THEN 'invoices' WHEN 'writeoff' THEN 'writeoffs' WHEN 'training' THEN 'training' ELSE 'other' END category,
+  const rows=await list(db.prepare(`SELECT CASE e.kind WHEN 'direct-video' THEN 'chat' WHEN 'support-attachments' THEN 'support' WHEN 'invoices' THEN 'invoices' WHEN 'writeoff' THEN 'writeoffs' WHEN 'training' THEN 'training' ELSE 'other' END category,
       SUM(f.size) bytes FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
       WHERE f.object_key IS NOT NULL GROUP BY category
     UNION ALL SELECT 'chat',SUM(size) FROM chat_files

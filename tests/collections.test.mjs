@@ -352,7 +352,7 @@ test('invoice folders retain earlier photos, search across dates and names, and 
   await save('oktyabrya',today,'Молоко №27',[scan]);
   await api('staff','entry/begin',begin('invoices',{branch:'kirova'},[file()]));
   const {folders}=await api('staff','invoice-folders');
-  assert.equal(folders.length,5);assert.equal(folders.find(f=>f.branch==='yam').documents,0);
+  assert.equal(folders.length,6);assert.equal(folders.find(f=>f.branch==='yam').documents,0);
   assert.deepEqual(folders.find(f=>f.branch==='kirova'),{branch:'kirova',documents:2,files:3,last_day:today});
   const archive=async(filters={})=>api('staff','invoice-archive?'+new URLSearchParams({branch:'kirova',...filters}));
   const all=await archive();
@@ -500,10 +500,18 @@ test('Brew prep kitchen has a separate invoice folder with original files, date 
   const branch='internal:prep-kitchen',training='internal:training-center',scan=file('поставка.png');
   const row=begin('invoices',{branch,payment:'unpaid',title:'Поставка муки'},[scan]);
   const folders=async()=>(await api('staff','invoice-folders')).folders;
-  await DB.prepare('INSERT INTO venues(id,workspace,city,place,address,tasks_only) VALUES (?,?,?,?,?,1)').bind(training,'brew','','Тренинг Центр','').run();
+  // A new installation does not yet have a tasks-only venue for this workplace.
   assert.deepEqual((await folders()).find(f=>f.branch===branch),{branch,documents:0,files:0,last_day:null});
-  assert(!(await folders()).some(f=>f.branch===training));
-  assert.equal((await post('staff','entry/begin',{...row,branch:training})).status,400);
+  assert.deepEqual((await folders()).find(f=>f.branch===training),{branch:training,documents:0,files:0,last_day:null});
+  const trainingScan=file('склад.png'),trainingRow=begin('invoices',{branch:training,payment:'paid',title:'Поставка на склад'},[trainingScan]);
+  await api('staff','entry/begin',trainingRow);
+  assert.equal((await upload('staff',trainingScan,png)).status,200);
+  await api('staff','entry/publish',{id:trainingRow.id});
+  const trainingResults=await api('other','invoice-archive?branch='+training);
+  assert.deepEqual(trainingResults.entries.map(e=>e.id),[trainingRow.id]);
+  const trainingZip=await request('staff','/api/invoice-download?branch='+training);
+  assert.match(decodeURIComponent(trainingZip.headers.get('content-disposition')),/Склад тренинг-центра/);
+  assert.deepEqual(Buffer.from(Object.values(unzipSync(new Uint8Array(await trainingZip.arrayBuffer())))[0]),png);
   const archive='invoice-archive?'+new URLSearchParams({branch,q:'мУки',from:today,to:today,format:'photo'});
   await api('staff','entry/begin',row);
   assert.equal((await upload('staff',scan,png)).status,200);
@@ -529,7 +537,7 @@ test('Brew prep kitchen has a separate invoice folder with original files, date 
     const run=(tool,args={})=>request(null,'/api/assistant/run',{headers,json:{tool,arguments:args}});
     const directory=await (await run('coffeehouses')).json();
     assert.equal(directory.branches.some(p=>p.id===branch),scope==='invoices.read');
-    assert(!directory.branches.some(p=>p.id===training));
+    assert.equal(directory.branches.some(p=>p.id===training),scope==='invoices.read');
     const invoices=await run('invoice_list',{branch,day:today});
     assert.equal(invoices.status,scope==='invoices.read'?200:403);
     if(scope==='invoices.read'){

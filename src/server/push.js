@@ -1,6 +1,7 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,list} from './common.js';
 import {brewMember,roomAccess,roomView,effectiveRegion,launcherNotification} from './conversations.js';
+import {messageLabel} from '../stickers.js';
 import {announcementRoom} from '../broadcast.js';
 import {checkAuthRate} from './local-auth.js';
 
@@ -26,7 +27,13 @@ export function pushConfig(env){
 export async function pushDevice(db,v,b,env){
   const {endpoint,p256dh,auth}=deviceInfo(b.subscription);
   const args=[endpoint,p256dh,auth];
-  if(b.mode==='status'){
+  if(b.mode==='preview'){
+    check(typeof b.enabled==='boolean','Укажите настройку показа текста.');
+    const device='EXISTS(SELECT 1 FROM mention_push_devices WHERE endpoint=? AND p256dh=? AND auth=? AND member_id=?)';
+    const statement=b.enabled?"INSERT OR IGNORE INTO settings(id) SELECT 'push-preview/'||hex(?) WHERE "+device
+      :"DELETE FROM settings WHERE id='push-preview/'||hex(?) AND "+device;
+    await db.prepare(statement).bind(v.id,...args,v.id).run();
+  }else if(b.mode==='status'){
     // The browser proves possession of both subscription keys when accounts change.
     await db.prepare('DELETE FROM mention_push_devices WHERE endpoint=? AND p256dh=? AND auth=? AND member_id<>?').bind(...args,v.id).run();
   }else if(b.mode==='remove'){
@@ -54,13 +61,20 @@ export async function pushDevice(db,v,b,env){
       p256dh=excluded.p256dh,auth=excluded.auth WHERE member_id=excluded.member_id OR (p256dh=excluded.p256dh AND auth=excluded.auth)`).bind(...args,v.id,b.scope==='all'?1:0).run();
   }
   const row=await db.prepare('SELECT all_messages FROM mention_push_devices WHERE endpoint=? AND p256dh=? AND auth=? AND member_id=?').bind(...args,v.id).first();
-  if(b.mode==='enable'||b.mode==='renew')check(row,'Обновите подписку в настройках браузера.',409);
-  return {enabled:!!row,...(row&&b.detail?{scope:row.all_messages?'all':'mentions'}:{})};
+  if(['enable','renew','preview'].includes(b.mode))check(row,'Обновите подписку в настройках браузера.',409);
+  const preview=Boolean(row&&b.detail&&await db.prepare("SELECT 1 FROM settings WHERE id='push-preview/'||hex(?)").bind(v.id).first());
+  return {enabled:!!row,...(row&&b.detail?{scope:row.all_messages?'all':'mentions'}:{}),...(preview&&{preview:true})};
 }
 
+function compactPreview(value,limit){
+  const chars=Array.from(value.replace(/\s+/gu,' ').trim());
+  return chars.length>limit?chars.slice(0,limit-1).join('')+'…':chars.join('');
+}
 export async function deliverMentions(env,origin,seq,send=fetch){
   if(!pushConfig(env).enabled)return;
   const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,${roomView} AS view,n.kind,
+    EXISTS(SELECT 1 FROM settings WHERE id='push-preview/'||hex(p.id)) AS show_preview,
+    (SELECT name FROM members WHERE id=m.author) AS sender,t.title AS room_title,substr(m.body,1,160) AS excerpt,
     CASE WHEN m.lead_broadcast=1 AND t.id=? THEN 'news' WHEN t.kind='direct' THEN 'direct' END AS category
     FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN mention_push_devices d ON d.member_id=p.id
     JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
@@ -70,7 +84,9 @@ export async function deliverMentions(env,origin,seq,send=fetch){
     const params=new URLSearchParams(d.view==='topic'?{region:d.region}:{view:d.view});params.set('message',String(seq));
     const path='/#topics/'+encodeURIComponent(d.topic_id)+'?'+params;
     // Older installed workers already understand message and mention.
-    return {kind:d.kind,...(d.category?{category:d.category}:{}),seq,path};
+    const preview=d.show_preview?{sender:compactPreview(d.sender||'Коллега',60),
+      room:d.category==='direct'?'':compactPreview(d.room_title||'Чат',60),text:compactPreview(messageLabel(d.excerpt||'')||'Вложение',120)}:null;
+    return {kind:d.kind,...(d.category?{category:d.category}:{}),seq,path,...(preview&&{preview})};
   },send);
 }
 

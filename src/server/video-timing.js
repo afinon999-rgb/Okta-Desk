@@ -4,7 +4,7 @@ import {check} from './common.js';
 // A recording stopped at the limit can finish one more audio packet or video frame.
 const maximum=videoDurationLimit+250;
 const valid=ok=>check(ok,'Не удалось проверить длительность видео. Сохраните запись как MP4 или WebM.',415);
-function within(ms){valid(Number.isFinite(ms)&&ms>=0);check(ms<=maximum,'Видеокружок длиннее одной минуты.',413);}
+function within(ms){valid(Number.isFinite(ms)&&ms>=0);check(ms<=maximum,'Видеокружок длиннее двух минут.',413);}
 
 export function isoVideoClock(bytes){
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tracks=new Map(),defaults=new Map();

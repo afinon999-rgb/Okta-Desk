@@ -148,6 +148,18 @@ function showSessionCheck(visible,error=false){
 // Keep the launch context across email sign-in redirects in the same task.
 trustedTabCode();
 installChatNoticeNavigation();
+function animateWorkspace(main){
+  if(!main?.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  return main.animate([{opacity:.84},{opacity:1}],{duration:155,easing:'ease-out'});
+}
+function localTabTransition(event){
+  const button=event.target.closest('button');
+  if(!button?.closest('[data-swipe-tabs]')||button.matches('[aria-pressed=true],[aria-selected=true],[aria-current]'))return;
+  const main=event.currentTarget,hash=window.location.hash;
+  requestAnimationFrame(()=>{
+    if(button.isConnected&&window.location.hash===hash&&button.matches('[aria-pressed=true],[aria-selected=true],[aria-current=page]'))animateWorkspace(main);
+  });
+}
 function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState('');
  const [chatFilters,setChatFilters]=useState(allTopics);
@@ -175,6 +187,13 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const participantId=viewer?.staff_access&&viewer.active_format==='brew'?viewer.id:'';
  const hasExpenses=Boolean(viewer?.expense_access);
  const route=requestedRoute.name==='expenses'&&viewer&&!hasExpenses?{name:'more',id:'',day:''}:(requestedRoute.name==='letters'||requestedRoute.name==='notebook'&&viewer&&!isLeader(viewer))?{name:'overview',id:'',day:''}:requestedRoute.name==='assistants'&&!viewer?.is_owner ? {name:'settings',id:'',day:''} : requestedRoute;
+ // Animate navigation while keeping the open page, focus and unsent drafts mounted.
+ React.useLayoutEffect(()=>{
+   const main=document.getElementById('main-workspace');
+   const transition=animateWorkspace(main);
+   return ()=>transition?.cancel();
+ },[viewer?.staff_access,route.name,route.id,route.view,route.libraryKind,route.region,route.table]);
+
  const canReadRecipes=materialAreas(viewer,'recipes').length>0,canReadTraining=materialAreas(viewer,'training').length>0;
  const documents=route.name==='materials'&&!route.id&&(route.libraryKind||!canReadRecipes&&!canReadTraining);
  const trainingPage=!documents&&(route.name==='training'||route.name==='materials'&&!route.id&&!canReadRecipes&&canReadTraining);
@@ -266,7 +285,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  useEffect(()=>{document.title=(!viewer||viewer.needs_registration?'Регистрация':!viewer.staff_access?'Заявка на доступ':androidNoticeEntry(window.location)?'Уведомления на Android':viewer.active_format==='fest'?'Окта-Фест':pages[route.name]?.name||'Главная')+' · Okta-Desk';},[route.name,viewer?.active_format,viewer?.needs_registration,viewer?.staff_access]);
  useEffect(()=>{
    if(!viewer?.staff_access)return;
-   navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-route-viewed',path:window.location.pathname+window.location.hash})).catch(()=>{});
+   navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-route-viewed',path:window.location.pathname+(new URLSearchParams(window.location.search).get('notifications')==='android'?'?notifications=android':'')+window.location.hash})).catch(()=>{});
  },[route.name,route.id,route.day,viewer?.staff_access]);
  useEffect(()=>{const key=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('[role=dialog]')){e.preventDefault();setDialog({type:'search'});}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
  function openTask(t,d=day){gotoTasks(t.branch||branch,t.id,d);}
@@ -432,7 +451,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
-     <main id="main-workspace" tabIndex={-1} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
+     <main id="main-workspace" tabIndex={-1} onClickCapture={localTabTransition} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
        {route.name==='overview'&&<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>}
        {nativeUpdate}
        {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={()=>show('chatSettings')}/>}

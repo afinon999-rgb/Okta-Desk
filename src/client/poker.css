@@ -281,3 +281,11 @@
 }
 .pk-showdown-board {display:flex;align-items:center;justify-content:space-between;gap:5px;padding:5px 0}
 .pk-showdown summary {min-height:44px;line-height:1.3;padding:12px 0;cursor:pointer;font-weight:600;color:var(--pk-blue);font-size:.87rem}
+
+.pk-chat-log {list-style:none;padding:0;margin:0;max-height:min(45dvh,28rem);overflow:auto;overscroll-behavior:contain}
+.pk-chat-log li {padding:.6rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.pk-chat-log time {font-size:.78rem;color:var(--muted)}
+.pk-chat-log p {margin:.2rem 0 0;white-space:pre-wrap}
+.pk-chat-compose {display:flex;align-items:end;gap:.45rem;margin-top:.7rem}
+.pk-chat-compose label {flex:1;min-width:0}
+.pk-chat-compose input {width:100%}

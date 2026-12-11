@@ -230,8 +230,15 @@ test('an opted-in device receives an encrypted deep link. Account binding, inact
   runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL});
   let pending;listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.data.path,notice.path);assert.match(shown.title,/упомянули/);
+  await assert.rejects(pushDevice(DB,b,{mode:'preview',enabled:true,detail:true,subscription:sub},env));
+  const preview=enabled=>pushDevice(DB,a,{mode:'preview',enabled,detail:true,subscription:sub},env);
+  assert.equal((await preview(true)).preview,true);
   await DB.prepare("UPDATE message_mentions SET kind='message' WHERE message_seq=1").run();
   await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
+  assert.deepEqual(notice.preview,{sender:'b',room:'Бар',text:'@a'});
+  listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
+  assert.equal(shown.title,'b · Бар');assert.equal(shown.body,'@a');
+  await preview(false);
   assert.deepEqual(await pushDevice(DB,a,{mode:'enable',scope:'all',detail:true,subscription:sub},env),{enabled:true,scope:'all'});
   await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);
   assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=1 AND member_id='a' AND kind='message' AND read_at IS NULL").first('n'),1);
@@ -428,4 +435,20 @@ test('poker invitations reach approved Brew and Fest devices, excluding the send
   ]);
   assert.equal(await deliverPokerInvite({...env,OKTA_PUSH_PRIVATE_KEY:''},origin,{id:'sender'},2),false);
   assert.equal(received.length,2);
+});
+
+test('Android provider renewal recreates a missing endpoint only for a granted previous subscription',async()=>{
+  const key=new Uint8Array([1,2]),previous={options:{applicationServerKey:key},toJSON:()=>({endpoint:'previous'})};
+  let handler,allowed='granted',status=200,subscribed=0,released=0,sent=0;
+  const fresh={toJSON:()=>({endpoint:'replacement'}),unsubscribe:async()=>{released++;}};
+  const manager={getSubscription:async()=>null,subscribe:async options=>{
+    assert.equal(options.userVisibleOnly,true);assert.equal(options.applicationServerKey,key);subscribed++;return fresh;
+  }};
+  const self={registration:{pushManager:manager},addEventListener:(name,fn)=>{if(name==='pushsubscriptionchange')handler=fn;}};
+  const fetch=async(path,req)=>{assert.equal(path,'/api/push/device');assert.equal(JSON.parse(req.body).mode,'renew');sent++;return new Response(null,{status});};
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,Notification:{get permission(){return allowed;}}});
+  async function change(old){let pending;handler({oldSubscription:old,waitUntil:p=>pending=p});await pending;}
+  await change(null);allowed='denied';await change(previous);assert.equal(subscribed,0);
+  allowed='granted';await change(previous);assert.equal(sent,1);assert.equal(released,0);
+  status=409;await change(previous);assert.equal(sent,2);assert.equal(released,1);
 });

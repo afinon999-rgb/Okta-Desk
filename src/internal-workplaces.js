@@ -1,7 +1,8 @@
 // These departments serve both formats and have no sales venue or cash register.
 export const prepWorkplace={id:'internal:prep-kitchen',name:'ЗЦ'};
+export const trainingWorkplace={id:'internal:training-center',name:'Тренинг Центр'};
 export const internalWorkplaces=[
-  {id:'internal:training-center',name:'Тренинг Центр'},
+  trainingWorkplace,
   prepWorkplace
 ];
 

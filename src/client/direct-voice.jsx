@@ -5,7 +5,7 @@ import {api,FormError,IconButton} from './ui.jsx';
 
 import {captureMime,fileDuration,voiceFileMime} from './voice-capture.js';
 
-export default function VoiceRecorder({topic,press,onClose,onSent}){
+export default function VoiceRecorder({topic,press,replyTo,onClose,onSent}){
   const [phase,setPhase]=useState('idle'),[elapsed,setElapsed]=useState(0),[clip,setClip]=useState(null),[error,setError]=useState('');
   const current=useRef(null),alive=useRef(false),preview=useRef(''),sending=useRef(false),picker=useRef(null),metadata=useRef(null),player=useRef(null);
   const [held,setHeld]=useState(Boolean(press?.held&&!press.result)),wave=useRef(null),stopButton=useRef(null);
@@ -134,6 +134,7 @@ export default function VoiceRecorder({topic,press,onClose,onSent}){
     if(!recorded||sending.current)return;sending.current=true;setPhase('sending');setError('');
     player.current?.pause();
     const form=new FormData();form.set('token',recorded.token);form.set('duration_ms',String(recorded.duration));
+    if(replyTo)form.set('reply_to',String(replyTo));
     form.set('file',recorded.blob,recorded.blob.type==='audio/mp4'?'voice.m4a':'voice.webm');
     try{await api('voice-message?'+new URLSearchParams({topic:topic.id}),form);if(alive.current)onSent();}
     catch(e){if(alive.current){setError(e.message);setPhase('preview');}}finally{sending.current=false;}

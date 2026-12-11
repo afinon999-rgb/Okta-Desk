@@ -1,4 +1,4 @@
-import {prepWorkplace} from './internal-workplaces.js';
+import {prepWorkplace,trainingWorkplace} from './internal-workplaces.js';
 
 export const branches = [
   {id:'essentuki',phone:'+79620090912',city:'essentuki',place:'Ессентуки',address:'ул. Кисловодская, 65Б',map:'31081200381'},
@@ -12,9 +12,12 @@ export function branchLabel(id,locations=branches){
   return shortNames[id]||locations.find(b=>b.id===id)?.address||(id?'Точка':'Без точки');
 }
 export function invoiceLocations(locations=[],workspace){
-  return locations.filter(location=>location.id===prepWorkplace.id?workspace==='brew':!location.tasks_only);
+  const eligible=locations.filter(location=>location.id!==trainingWorkplace.id&&(location.id===prepWorkplace.id?workspace==='brew':!location.tasks_only));
+  if(workspace==='brew')eligible.push({id:trainingWorkplace.id,place:trainingWorkplace.name,address:'Склад-тренинг',city:'',tasks_only:1});
+  return eligible;
 }
 export function invoiceLocationDetail(location){
+  if(location.id===trainingWorkplace.id)return 'Склад тренинг-центра';
   return location.id===prepWorkplace.id?'Заготовочный цех':location.address;
 }
 export const cities = {essentuki:'Ессентуки', pyatigorsk:'Пятигорск', moscow:'Москва'};

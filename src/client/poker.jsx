@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ChevronRight,Coins,History,Info,LogOut,Spade,Trophy,UserPlus,Users} from 'lucide-react';
+import {ArrowLeft,ChevronRight,Coins,History,Info,MessageCircle,Send,LogOut,Spade,Trophy,UserPlus,Users} from 'lucide-react';
 import {Dialog,FormError,IconButton} from './ui.jsx';
 import {apiWithTimeout} from './api.js';
 import {parseRoute} from './navigation.js';
@@ -38,7 +38,7 @@ function usePoker(tableId){
     setState(previous=>{
       if(previous&&previous.paused===next.paused&&previous.breakAt===next.breakAt&&previous.wallet===next.wallet&&previous.lastDailyDay===next.lastDailyDay&&previous.myTable===next.myTable&&previous.myPracticeTable===next.myPracticeTable){
         if(next.paused)return previous;
-        if(next.table&&previous.table?.revision===next.table.revision&&previous.table.practice===next.table.practice&&previous.table.practiceAvailable===next.table.practiceAvailable&&previous.table.blinds?.join('/')===next.table.blinds?.join('/'))return previous;
+        if(next.table&&previous.table?.id===next.table.id&&previous.table.chatVersion===next.table.chatVersion&&previous.table.revision===next.table.revision&&previous.table.practice===next.table.practice&&previous.table.practiceAvailable===next.table.practiceAvailable&&previous.table.blinds?.join('/')===next.table.blinds?.join('/'))return previous;
         if(!next.table&&previous.ratingPeriod===next.ratingPeriod&&JSON.stringify(previous.rating)===JSON.stringify(next.rating)&&previous.tables?.length===next.tables.length&&previous.tables.every((t,i)=>t.seated===next.tables[i].seated&&t.phase===next.tables[i].phase&&t.practiceAvailable===next.tables[i].practiceAvailable))return previous;
       }
       return next;
@@ -406,7 +406,34 @@ function TurnActions({table,player,command,busy}){
     </form>
   </Dialog>}</div>;
 }
-function PokerTable({state,viewer,command,busy,offset,back,showRules}){
+function TableChat({table,viewer,command,busy,error}){
+  const [open,setOpen]=useState(false),[draft,setDraft]=useState('');
+  const list=useRef(null),follow=useRef(true);
+  React.useLayoutEffect(()=>{
+    if(open&&list.current&&follow.current)list.current.scrollTop=list.current.scrollHeight;
+  },[open,table.chatVersion]);
+  async function send(event){
+    event.preventDefault();
+    if(!draft.trim()||busy)return;
+    const sent=draft;
+    if(await command({command:'chat',text:sent.trim()})){
+      setDraft(current=>current===sent?'':current);
+      follow.current=true;
+    }
+  }
+  return <><button type="button" className="button secondary pk-chat-open" onClick={()=>{follow.current=true;setOpen(true);}}><MessageCircle size={17}/>Чат стола</button>
+    {open&&<Dialog title={'Чат стола '+table.id} onClose={()=>setOpen(false)}>
+      <ol className="pk-chat-log" role="log" aria-label="Сообщения за столом" aria-live="polite" ref={list}
+        onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<48;}}>
+        {table.chat.map(m=><li key={m.author+'/'+m.id}><strong>{m.author===viewer.id?'Вы':m.name}</strong> <time dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</time><p>{m.text}</p></li>)}
+      </ol>
+      {!table.chat.length&&<p className="muted">За столом пока нет сообщений.</p>}
+      <FormError message={error}/>
+      <form className="pk-chat-compose" onSubmit={send}><label>Сообщение<input maxLength={400} value={draft} onChange={e=>setDraft(e.target.value)}/></label>
+        <button type="submit" className="icon-button" disabled={busy||!draft.trim()} aria-label="Отправить в чат стола"><Send size={18}/></button></form>
+    </Dialog>}</>;
+}
+function PokerTable({state,viewer,command,busy,error,offset,back,showRules}){
   const {table}=state,[dialog,setDialog]=useState(''),[practiceEnded,setPracticeEnded]=useState(false);
   const [historyHand,setHistoryHand]=useState(null);
   function history(handId){setHistoryHand(handId);setDialog('history');}
@@ -441,6 +468,7 @@ function PokerTable({state,viewer,command,busy,offset,back,showRules}){
         <div className="pk-stack"><small>{practice?'Учебные фишки':'Фишки за столом'}</small><strong><Coins size={19}/>{format(me.stack)}</strong></div></div></>:
         <div className="pk-stack"><small>Ваши фишки</small><strong><Coins size={19}/>{format(state.wallet)}</strong></div>}
       {practiceEnded&&<p className="pk-session-note" role="status">Тренировка завершена. {mine?'Ваше место за общим столом сохранено.':'Вы смотрите общий стол.'}</p>}
+      {Array.isArray(table.chat)&&<TableChat key={viewer.id+'/'+table.id} table={table} viewer={viewer} command={command} busy={busy} error={error}/>}
       <TurnPanel table={table} offset={offset} status={status} actor={actor} player={me} canAct={!!table.legal&&mine&&!me.leaving} command={command} busy={busy}/>
       {table.phase==='complete'&&table.showdown?.length>0&&<details className="pk-showdown"><summary>Карты на вскрытии</summary>
         <div className="pk-showdown-board"><small>Общие карты</small><div className="pk-board">{table.board.map(c=>
@@ -472,7 +500,7 @@ function GameSession({tableId,viewer,open}){
     {!game.state?.paused&&<FormError message={game.actionError}/>}
     {!game.state&&!game.networkError&&<p className="pk-loading" role="status">Открываем {tableId?'стол':'игровую комнату'}…</p>}
     {game.state?.paused&&<section className="pk-loading pk-recess" role="status"><h2>{game.state.message}</h2><p>Покер откроется в 00:00 по Москве.</p></section>}
-    {game.state&&!game.state.paused&&(tableId?<PokerTable state={game.state} viewer={viewer} command={game.command} busy={game.busy} offset={game.offset} back={()=>open(null)} showRules={()=>setRules(true)}/>:
+    {game.state&&!game.state.paused&&(tableId?<PokerTable error={game.actionError} state={game.state} viewer={viewer} command={game.command} busy={game.busy} offset={game.offset} back={()=>open(null)} showRules={()=>setRules(true)}/>:
       <PokerLobby state={game.state} open={open} showRules={()=>setRules(true)} command={game.command} busy={game.busy}/>)}
     {rules&&!game.state?.paused&&<GameRules onClose={()=>setRules(false)}/>}
   </div>;
