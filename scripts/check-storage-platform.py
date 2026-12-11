@@ -12,10 +12,25 @@ import subprocess
 import time
 import urllib.request
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 shared = runpy.run_path(str(ROOT / "scripts/check-workspace-ui.py"))
+
+
+def check_visible_photo(image, width, height):
+    image.scroll_into_view_if_needed(timeout=15000)
+    expect(image).to_be_in_viewport(timeout=15000)
+    expect(image).to_have_js_property("complete", True, timeout=20000)
+    expect(image).to_have_js_property("naturalWidth", width, timeout=20000)
+    actual = image.evaluate('''img => {
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=1;
+      const ctx=canvas.getContext("2d");
+      ctx.drawImage(img,0,0,1,1);
+      return [img.naturalHeight,ctx.getImageData(0,0,1,1).data[3]>0];
+    }''')
+    assert actual == [height, True], actual
 
 
 def check_page(page, origin, expected):
@@ -34,7 +49,8 @@ def check_page(page, origin, expected):
     dialog.get_by_role("button", name="Сохранить списание").click()
     page.get_by_text("Списание сохранено", exact=True).wait_for()
     page.get_by_role("button", name="Посмотреть фото").first.click()
-    assert page.locator(".writeoff-list img").first.evaluate("img => img.decode().then(() => img.naturalWidth===32)")
+    check_visible_photo(page.locator(".writeoff-list img").first, 32, 32)
+    print("Writeoff photo visible and decoded", flush=True)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
     assert page.locator('meta[name="okta-desk-build"]').get_attribute("content") == expected
     page.goto(origin + "/#settings")
@@ -101,13 +117,16 @@ def invoice_camera(page, origin):
     image = page.get_by_alt_text("camera (копия).jpg", exact=True)
     if not image.count():
         page.get_by_text("Проверка фото камеры", exact=True).click()
-    assert image.evaluate("async i=>{await i.decode();return [i.naturalWidth,i.naturalHeight]}") == [320,180]
+    check_visible_photo(image, 320, 180)
+    print("Invoice camera copy visible, original attachments verified in ZIP", flush=True)
 
 
 def android_browser(pw, origin):
     port = origin.rsplit(":", 1)[1]
     def adb(*args):
         return subprocess.check_output(["adb", *args], text=True, timeout=60).strip()
+    adb("shell", "svc", "power", "stayon", "true")
+    adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
     adb("reverse", "tcp:" + port, "tcp:" + port)
     adb("shell", "am", "set-debug-app", "--persistent", "com.android.chrome")
     # Chrome reads its temporary flags only for this dedicated test device.
@@ -135,6 +154,7 @@ def main():
         if args.platform == "android":
             browser = android_browser(pw, origin)
             page = browser.contexts[0].new_page()
+            page.bring_to_front()
         else:
             browser = pw.webkit.launch(executable_path=os.getenv("WEBKIT_PATH")) if args.platform == "mac" else pw.chromium.launch(channel="msedge")
             page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="ru-RU")
