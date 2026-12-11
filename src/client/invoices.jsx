@@ -1,36 +1,18 @@
 import {DateInput} from './date-input.jsx';
 import React,{useEffect,useState} from 'react';
-import { ChevronDown,ChevronLeft,ChevronRight,Download,FileText,Folder,Image as Photo,Paperclip,ReceiptText,Search,Trash2,Upload } from 'lucide-react';
+import { ChevronDown,ChevronLeft,Download,FileText,Image as Photo,Paperclip,ReceiptText,Search,Trash2,Upload } from 'lucide-react';
 import { branchLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,bytesLabel,invoiceExportLimits } from '../collections.js';
 import {canDo,canParticipate,canDownloadWorkFiles} from '../roles.js';
 import { dayDelta,titleDay } from '../shared.js';
 import { Empty,Field,Select } from './ui.jsx';
-import { Attachment,DeleteEntryDialog,EntryForm,useCollectionListing } from './collections.jsx';
+import { Attachment,BranchFolders,countLabel,DeleteEntryDialog,EntryForm,useCollectionListing } from './collections.jsx';
 import { goto,setInvoiceFilters } from './navigation.js';
 
 const periods=[['','За всё время'],['today','Сегодня'],['week','Последние 7 дней'],['month','Последние 30 дней'],['range','Выбрать даты']];
 const emptyFilters={q:'',period:'',format:'',from:'',to:''};
-const plurals=new Intl.PluralRules('ru');
-function countLabel(count,one,few,many){
-  return count+' '+({one,few}[plurals.select(count)]||many);
-}
 const documentsLabel=n=>countLabel(n,'накладная','накладные','накладных');
 const filesLabel=n=>countLabel(n,'файл','файла','файлов');
 const shortDate=day=>titleDay(day,{day:'numeric',month:'long',year:'numeric'});
-
-function Folders({listing,open,locations}){
-  return <nav className="invoice-folders" aria-label="Папки точек">
-    {locations.map(branch=>{
-      const stats=listing?.folders.find(x=>x.branch===branch.id);
-      return <button key={branch.id} className="invoice-folder panel" onClick={()=>open(branch.id)}>
-        <span className="folder-icon"><Folder size={24} strokeWidth={1.65}/></span>
-        <span className="folder-copy"><strong>{branchLabel(branch.id,locations)}</strong><span>{invoiceLocationDetail(branch)}</span>
-          {stats&&<small>{documentsLabel(stats.documents)}{stats.last_day&&' · '+titleDay(stats.last_day,{day:'numeric',month:'short',year:'numeric'})}</small>}</span>
-        <ChevronRight className="folder-chevron" size={18}/>
-      </button>;
-    })}
-  </nav>;
-}
 
 function InvoiceRow({entry,viewer,remove,format}){
   const [open,setOpen]=useState(false),files=entry.files;
@@ -136,7 +118,7 @@ export function InvoiceArchive({route,viewer,today,notify}){
     {branch?<ArchiveFolder branch={branch} route={route} viewer={viewer} today={today} notify={notify} upload={{revision,open:()=>setForm(true)}}/>:<>
       <h2 className="folder-heading">Папки точек</h2>
       {folders.error&&<div className="connection-error" role="alert">{folders.error}<button className="text-button" onClick={folders.reload}>Повторить</button></div>}
-      <Folders locations={locations} listing={folders.current} open={id=>goto('invoices',id)}/>
+      <BranchFolders locations={locations} listing={folders.current} formatCount={stats=>documentsLabel(stats.documents)} open={id=>goto('invoices',id)}/>
     </>}
     {form&&canDo(viewer,'invoices.upload')&&<EntryForm kind="invoices" viewer={viewer} day={uploadDay} close={()=>setForm(false)} onSaved={saved}/>}
   </>;

@@ -1,12 +1,13 @@
 import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import { BookOpen,Camera,Download,FileText,Film,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
+import { BookOpen,Camera,ChevronRight,Download,FileText,Film,Folder,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
 import {prepareCameraPhoto} from './camera-photo.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas} from '../roles.js';
 import { allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
+import { titleDay } from '../shared.js';
 import { goto } from './navigation.js';
 
 const labels={
@@ -14,6 +15,24 @@ const labels={
   invoices:{add:'Загрузить накладную'}
 };
 const branchName=b=>[branchLabel(b.id,[b]),invoiceLocationDetail(b)].filter(Boolean).join(' · ');
+const plurals=new Intl.PluralRules('ru');
+export function countLabel(count,one,few,many){
+  return count+' '+({one,few}[plurals.select(count)]||many);
+}
+export function BranchFolders({listing,open,locations,formatCount}){
+  return <nav className="invoice-folders" aria-label="Папки точек">
+    {locations.map(branch=>{
+      const stats=listing?.folders.find(x=>x.branch===branch.id);
+      return <button key={branch.id} type="button" className="invoice-folder panel" onClick={()=>open(branch.id)}>
+        <span className="folder-icon"><Folder size={24} strokeWidth={1.65}/></span>
+        <span className="folder-copy"><strong>{branchLabel(branch.id,locations)}</strong><span>{invoiceLocationDetail(branch)}</span>
+          {stats&&<small>{formatCount(stats)}{stats.last_day&&' · '+titleDay(stats.last_day,{day:'numeric',month:'short',year:'numeric'})}</small>}</span>
+        <ChevronRight className="folder-chevron" size={18}/>
+      </button>;
+    })}
+  </nav>;
+}
+
 export function upload(id,file,onProgress) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
