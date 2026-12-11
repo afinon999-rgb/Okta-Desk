@@ -954,6 +954,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Разрешить владельцу удалять списания и сохранять фото накладной в JPEG (&#35;79)</code> [ac49c501](https://github.com/afinon999-rgb/Okta-Desk/commit/ac49c501aba41e4191a857a47229492654755c42)
 - 11.12.2026 · <code>Записать публикации web-v99 и web-v100 и передачу обращений авторам</code> [6804c667](https://github.com/afinon999-rgb/Okta-Desk/commit/6804c667f579b2974df83f014e0077fe4f7458c2)
 - 11.12.2026 · <code>Открывать проверку свайпов вкладок непосредственно в Safari</code> [72d2fc6e](https://github.com/afinon999-rgb/Okta-Desk/commit/72d2fc6eb61e982d8bf681ca609020b9c035e5fa)
 - 11.12.2026 · <code>Проверить шесть папок накладных на чистой базе</code> [308836c3](https://github.com/afinon999-rgb/Okta-Desk/commit/308836c3b9c66858587e8acf7699697551ac4328)
@@ -961,7 +962,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 11.12.2026 · <code>Записать условие завершения проверки web-v99</code> [85e093e4](https://github.com/afinon999-rgb/Okta-Desk/commit/85e093e4b7670497a4093e5534dd0fa838bd289b)
 - 11.12.2026 · <code>Уточнить проверку служебного авторства перед отправкой в GitHub</code> [d0a2ccaf](https://github.com/afinon999-rgb/Okta-Desk/commit/d0a2ccaf32604f99592a9c70a6df726cbfb367c5)
 - 11.12.2026 · <code>Исправить историю обращений, работу с вложениями и мобильную ведомость</code> [2a8a74b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2a8a74b167b1d9439bdd09c06e9c33a08d9fea60)
-- 11.12.2026 · <code>Зафиксировать выпуск web-v98 и ответы по открытым обращениям</code> [4932eeec](https://github.com/afinon999-rgb/Okta-Desk/commit/4932eeecdda03207d4e04c09789531eed122b405)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

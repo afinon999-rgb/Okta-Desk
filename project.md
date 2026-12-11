@@ -1016,6 +1016,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Объединить исправления по обращению №79 (&#35;145)</code> [46670e82](https://github.com/afinon999-rgb/Okta-Desk/commit/46670e8254edd773135ddaeeb6269fa3cd83f74d)
+- 11.12.2026 · <code>Учитывать тип фото, переданный галереей, и сохранять исходные вложения</code> [159997e5](https://github.com/afinon999-rgb/Okta-Desk/commit/159997e53cff6b3bebd80381ce2184d829b59ba8)
+- 11.12.2026 · <code>Разрешить владельцу удалять списания и сохранять фото накладной в JPEG (&#35;79)</code> [ac49c501](https://github.com/afinon999-rgb/Okta-Desk/commit/ac49c501aba41e4191a857a47229492654755c42)
 - 11.12.2026 · <code>Объединить журналы публикации web-v99 и web-v100</code> [7aa3e605](https://github.com/afinon999-rgb/Okta-Desk/commit/7aa3e605e2d372242d6024a8c9289002031fad9c)
 - 11.12.2026 · <code>Записать публикации web-v99 и web-v100 и передачу обращений авторам</code> [6804c667](https://github.com/afinon999-rgb/Okta-Desk/commit/6804c667f579b2974df83f014e0077fe4f7458c2)
 - 11.12.2026 · <code>Открывать проверку свайпов вкладок непосредственно в Safari</code> [72d2fc6e](https://github.com/afinon999-rgb/Okta-Desk/commit/72d2fc6eb61e982d8bf681ca609020b9c035e5fa)
@@ -1033,9 +1036,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Связать повторяющиеся жалобы с историей чатов, графиков и документов</code> [0cc7d62a](https://github.com/afinon999-rgb/Okta-Desk/commit/0cc7d62a09bc9aef5ea23428f00ae1a4a5ff16b5)
 - 11.12.2026 · <code>Исправить историю обращений, работу с вложениями и мобильную ведомость</code> [2a8a74b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2a8a74b167b1d9439bdd09c06e9c33a08d9fea60)
 - 11.12.2026 · <code>Merge pull request &#35;140 from afinon999-rgb/codex/web98-live-support-status</code> [7143464a](https://github.com/afinon999-rgb/Okta-Desk/commit/7143464a8effabfa29d1f9fdb0a9fc33e6e47a84)
-- 11.12.2026 · <code>Зафиксировать выпуск web-v98 и ответы по открытым обращениям</code> [4932eeec](https://github.com/afinon999-rgb/Okta-Desk/commit/4932eeecdda03207d4e04c09789531eed122b405)
-- 11.12.2026 · <code>Merge pull request &#35;139 from afinon999-rgb/codex/brew-chat-reactions-shift-view</code> [3a840e86](https://github.com/afinon999-rgb/Okta-Desk/commit/3a840e860dd72de61aa6ab150ae5a40c908a34e0)
-- 11.12.2026 · <code>Добавить реакции в чатах и общий просмотр смен Окта-Брю</code> [b5e546f0](https://github.com/afinon999-rgb/Okta-Desk/commit/b5e546f0db7f05d8819796db080bd3db9e8342ec)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
