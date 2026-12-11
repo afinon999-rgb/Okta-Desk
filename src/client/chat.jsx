@@ -44,10 +44,10 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   const hold=useRef(null),held=useRef(false);
   function cancelHold(){clearTimeout(hold.current?.timer);hold.current=null;}
   useEffect(()=>cancelHold,[]);
-  function showHeldMessage(){cancelHold();held.current=true;openMenu(m);}
+  function showHeldMessage(){cancelHold();if(openMenu){held.current=true;openMenu(m);}}
   function startHold(event){
     held.current=false;
-    if(event.pointerType==='mouse'||!event.isPrimary||event.target.closest('button,a,input,video,audio'))return;
+    if(!openMenu||event.pointerType==='mouse'||!event.isPrimary||event.target.closest('button,a,input,video,audio'))return;
     if(!m.body&&!allowMenu)return;
     cancelHold();
     hold.current={x:event.clientX,y:event.clientY,timer:setTimeout(showHeldMessage,450)};
@@ -84,7 +84,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {mine&&<span className={'chat-receipt'+(seen?' is-read':'')} role="img" aria-label={receipt} title={receipt}>
               {seen?<><CheckCheck size={17} aria-hidden="true"/><small aria-hidden="true">Прочитано</small></>:<Check size={15} aria-hidden="true"/>}
             </span>}
-            {m.role==='assistant'&&onReply&&<button className="text-button" onClick={()=>onReply(m)}>Ответить</button>}{(allowMenu||m.body)&&<IconButton className="bubble-more" icon={Ellipsis} label="Действия с сообщением" onClick={()=>openMenu(m)}/>}
+            {m.role==='assistant'&&onReply&&<button className="text-button" onClick={()=>onReply(m)}>Ответить</button>}{openMenu&&(allowMenu||m.body)&&<IconButton className="bubble-more" icon={Ellipsis} label="Действия с сообщением" onClick={()=>openMenu(m)}/>}
           </div>
         </div>
       </div>
@@ -125,9 +125,33 @@ function EditMessage({message,region,close,saved}){
   </Dialog>;
 }
 
+function RegionalArchive({topic,data,anchor,close}){
+  const [page,setPage]=useState({messages:[],more:false}),[busy,setBusy]=useState(true),[error,setError]=useState('');
+  const active=useRef(true);
+  async function load(before){
+    setBusy(true);setError('');
+    try{
+      const query=new URLSearchParams({id:topic.id,region:data.region,history:'shared'});
+      if(before)query.set('before',before);else if(anchor)query.set('around',anchor);
+      const next=await api('thread?'+query);
+      if(active.current){
+        setPage(old=>({messages:before?[...next.messages,...old.messages]:next.messages,more:next.more}));
+        if(!before&&anchor)requestAnimationFrame(()=>document.querySelector('.region-archive #chat-msg-'+anchor)?.scrollIntoView({block:'center'}));
+      }
+    }catch(e){if(active.current)setError(e.message);}
+    finally{if(active.current)setBusy(false);}
+  }
+  useEffect(()=>{active.current=true;load();return ()=>{active.current=false;};},[topic.id,data.region,anchor]);
+  return <Dialog title="Общий архив до разделения" onClose={close}><div className="region-archive">
+    <p>Эти сообщения были общими для КМВ и Домодедово. Город отправки для них не записывался.</p>
+    <FormError message={error}/>{(page.more||error)&&<button type="button" className="button secondary" disabled={busy} onClick={()=>load(page.messages[0]?.seq)}>{error?'Повторить':'Предыдущие сообщения'}</button>}
+    {busy&&<p role="status">Загружаем сообщения…</p>}
+    {page.messages.map((m,i)=><MessageRow key={m.seq} m={m} previous={page.messages[i-1]} next={page.messages[i+1]} anchor={anchor} today={cafeDay()} yesterday={dayDelta(cafeDay(),-1)} materials={data.materials} viewerId={data.viewer.id} region={data.region} canDownload={canDownloadWorkFiles(data.viewer)}/>)}
+  </div></Dialog>;
+}
 function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,openGroupTopics}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
-  const [selectingText,setSelectingText]=useState(false);
+  const [selectingText,setSelectingText]=useState(false),[archive,setArchive]=useState(false);
   const [forwarding,setForwarding]=useState(null),[editing,setEditing]=useState(null),[deleting,setDeleting]=useState(null);
   const [directTool,setDirectTool]=useState(null),[reply,setReply]=useState(null);
   const [removing,setRemoving]=useState(false),[topicMenu,setTopicMenu]=useState(false);
@@ -227,6 +251,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       if(!available())return;
       if(!before)latestPage.current=page;
       const r=page.value,seq=r.messages.at(-1)?.seq||0;
+      if(r.archive_anchor&&!focused.current){focused.current=true;setArchive(r.archive_anchor);}
       if(revision===pinRequest.current){
         if(personal)setPeerReadThrough(r.peer_read_through||0);
         setPinned(previous=>shareSnapshot(previous,r.pinned||null));
@@ -406,8 +431,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     {topicMenu&&<ChatTopicMenu topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={topic} refresh={refresh} close={()=>setInviting(false)}/>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
+    {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
     {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
       <p className="thread-description">{topic.description||subtitle}</p>
+      {Boolean(topic.has_region_archive)&&<button className="button secondary" onClick={()=>{setDetails(false);setArchive(true);}}>Общий архив до разделения</button>}
       {group&&<>{topic.group_creator===data.viewer.id&&<AvatarEditor key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}<ul className="group-detail-members">{data.members.filter(m=>topic.group_members.includes(m.id)).map(m=><li key={m.id}><Avatar small id={m.id} version={m.avatar_version} name={m.name}/><span>{m.name}</span></li>)}</ul>
       {topic.group_creator===data.viewer.id&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}</>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
         <button type="button" onClick={()=>{setDetails(false);settings();}}><BellRing size={18}/>Уведомления чата</button>

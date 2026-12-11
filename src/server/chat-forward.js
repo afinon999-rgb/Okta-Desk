@@ -27,11 +27,11 @@ async function readSource(db,v,seq){
 
 export async function forwardTargets(db,v,seq){
   const source=await readSource(db,v,seq);
-  return list(db.prepare(`SELECT t.id,t.title,city.value region,t.kind='topic' AND t.department_access IS NULL regional
+  return list(db.prepare(`SELECT t.id,t.title,city.value region,t.kind IN ('topic','department') regional
     FROM topics t JOIN members p ON p.id=? CROSS JOIN json_each('["kmv","domodedovo"]') city
     WHERE ${readable} AND t.id NOT IN (?,?) AND (t.id<>? OR ?<>?) AND ${participationSql('p.id')}
     AND (t.id<>? AND COALESCE(t.official,0)=0 OR ?=1)
-    AND CASE WHEN t.kind='topic' AND t.department_access IS NULL THEN t.region IN ('both',city.value) ELSE city.value=? END
+    AND CASE WHEN t.kind IN ('topic','department') THEN t.region IN ('both',city.value) ELSE city.value=? END
     AND ${mayPostSql('p.id','city.value')} ORDER BY t.title COLLATE NOCASE,t.id,city.value`)
     .bind(v.id,source.topic_id,announcementRoom,newsDesk,source.topic_id,announcementRoom,newsDesk,Number(canDo(v,'news.publish')),v.region));
 }
@@ -52,7 +52,7 @@ export async function forwardMessage(env,v,b){
   const previous=await db.prepare('SELECT m.seq,m.topic_id,m.author,m.region,m.lead_broadcast,CAST(fw.body AS INTEGER) source FROM messages m'+forwardJoin+' WHERE m.token=?').bind(tokenId).first();
   if(previous){
     check(previous.source===seq&&previous.author===v.id&&previous.topic_id===storageId&&Boolean(previous.lead_broadcast)===publishing
-      &&(topic.kind!=='topic'||topic.department_access||topic.region!=='both'||['both',v.region].includes(previous.region)),
+      &&(topic.kind!=='topic'||topic.region!=='both'||['both',v.region].includes(previous.region)),
       'Это сообщение уже отправлено с другим содержимым.',409);
     return {id:topic.id,seq:previous.seq};
   }

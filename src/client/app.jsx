@@ -141,6 +141,7 @@ function showSessionCheck(visible,error=false){
  const gate=document.getElementById('session-check');
  if(!gate)return;
  document.getElementById('root').hidden=visible;gate.hidden=!visible;
+ gate.classList.toggle('has-error',error);
  gate.querySelector('[role=status]').textContent=error?'Не удалось проверить вход. Проверьте подключение к интернету.':'Проверяем вход…';
  gate.querySelector('button').hidden=!error;
 }
@@ -363,7 +364,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    await refresh();
  }
  const androidPackage=useAndroidPackage(viewer?.staff_access?viewer.id:null);
- if(!viewer)return <main className="format-welcome"><div className="format-sheet"><span className="login-brand">Okta-Desk</span>
+ if(!viewer)return <main className={'format-welcome desk-launch'+(fault?' has-error':'')}><div className="launch-content"><img width="80" height="80" src="/app-180.png" alt=""/><span className="launch-name">Okta-Desk</span><div className="launch-progress" aria-hidden="true"/>
    {fault?<><p role="alert">{fault.message}</p><button className="button secondary" onClick={refresh}>Повторить</button></>:<p role="status">Открываем ваш аккаунт…</p>}</div></main>;
  const accountActions=<AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/>;
  const profileButton=<ProfileButton viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/>;

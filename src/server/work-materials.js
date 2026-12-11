@@ -85,7 +85,7 @@ export async function workMaterials(db,viewer,params,input){
       check(!extra&&/^\d{10,16}$/.test(time),'Обновите список.');
       filter=' AND (e.created_at,e.id)<(?,?)';args.push(Number(time),uuid(id));
     }
-    const listing=db.prepare(`SELECT e.id,e.kind,e.branch,e.title,e.body,e.day,e.created_at,
+    const listing=db.prepare(`SELECT e.id,e.kind,e.branch,e.title,e.body,e.day,e.created_at,CASE WHEN e.kind='duties' THEN COALESCE(e.signature,'') END revision,
       COALESCE(NULLIF(trim(s.full_name),''),m.name) author_name FROM board_entries e
       JOIN members m ON m.id=e.author LEFT JOIN staff_registration s ON s.member_id=m.id
       WHERE e.kind IN (?,?) AND e.workspace=? AND e.status='ready'${filter}
@@ -122,6 +122,23 @@ export async function workMaterials(db,viewer,params,input){
     body=String(input.quantity);
   }else{
     body=materialBody(input.duties,10000);check(body,'Укажите обязанности.');
+    if(input.edit_id!==undefined){
+      const edit=uuid(input.edit_id),previous=input.previous;
+      check(typeof previous==='string'&&previous.length<=64,'Обновите должностную перед редактированием.');
+      const actor=stockActor(viewer);
+      const [updated,permitted,stored]=await db.batch([
+        db.prepare(`UPDATE board_entries SET title=?,body=?,signature=? WHERE id=? AND workspace=?
+          AND kind='duties' AND status='ready' AND COALESCE(signature,'')=? AND EXISTS(${actor.sql})`)
+          .bind(title,body,edit,id,viewer.active_format,previous,...actor.args),
+        db.prepare(actor.sql).bind(...actor.args),
+        db.prepare("SELECT signature,title,body FROM board_entries WHERE id=? AND workspace=? AND kind='duties' AND status='ready'").bind(id,viewer.active_format)
+      ]);
+      check(permitted.results.length,'Права изменились. Обновите раздел.',403);
+      const entry=stored.results[0];
+      check(entry,'Должностная больше не доступна.',404);
+      check(updated.meta.changes||entry.signature===edit&&entry.title===title&&entry.body===body,'Должностная уже изменилась. Откройте свежую версию.',409);
+      return {id,revision:edit};
+    }
   }
   const now=Date.now();
   const [insert,existing]=await db.batch([

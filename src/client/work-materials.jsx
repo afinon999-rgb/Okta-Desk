@@ -1,6 +1,6 @@
 import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import React,{useRef,useState} from 'react';
-import {BriefcaseBusiness,Plus,Trash2,WineOff} from 'lucide-react';
+import {BriefcaseBusiness,Pencil,Plus,Trash2,WineOff} from 'lucide-react';
 import {branchLabel} from '../collections.js';
 import {canEditDuties,canEnterInitialDishStock} from '../roles.js';
 import {titleDay} from '../shared.js';
@@ -53,10 +53,13 @@ export default function WorkMaterials({kind,viewer}){
         {duties?<details><summary><strong>{entry.title}</strong></summary><MaterialText value={entry.body}/></details>:
           <><strong>{entry.kind==='dish-receipt'?'Приход · ':'Бой · '}{entry.title} · {entry.body} шт.</strong><small>{branchLabel(entry.branch,viewer.task_locations||places)}</small></>}
         <footer><small>{entry.author_name} · {titleDay(entry.day,{day:'numeric',month:'long',year:'numeric'})}</small>
+          {duties&&canEditDuties(viewer)&&<button type="button" className="button secondary duty-edit" aria-label={'Редактировать '+entry.title}
+            onClick={()=>{setFault('');setForm({id:entry.id,title:entry.title,duties:entry.body,previous:entry.revision||'',edit_id:crypto.randomUUID()});}}>
+            <Pencil size={15}/>Редактировать</button>}
           {viewer.is_owner&&entry.kind!=='dish-receipt'&&<button className="text-button" aria-label={'Удалить '+entry.title} onClick={()=>{setFault('');setDeleting(entry);}}><Trash2 size={16}/></button>}</footer>
       </article>)}</div>}
     {current?.cursor&&<button className="button secondary" disabled={moreBusy} onClick={more}>Показать ещё</button>}
-    {(form||deleting)&&<Dialog title={deleting?'Удалить запись?':duties?'Новая должностная':form.receipt?'Приход посуды':form.set_stock?'Остаток посуды':'Бой посуды'} onClose={close}>
+    {(form||deleting)&&<Dialog title={deleting?'Удалить запись?':duties?(form.edit_id?'Редактировать должностную':'Новая должностная'):form.receipt?'Приход посуды':form.set_stock?'Остаток посуды':'Бой посуды'} onClose={close}>
       <form className="form" onSubmit={save}>{deleting?<p>{deleting.title}</p>:<>
         {!duties&&<Field label="Точка" requiredMark><Select value={form.branch} required disabled={Boolean(form.set_stock)} onChange={e=>field('branch',e.target.value)}><option value="">Выберите точку</option>{places.map(p=><option key={p.id} value={p.id}>{branchLabel(p.id,places)}</option>)}</Select></Field>}
         {form.items?<div className="dish-initial-list">{form.items.map((row,i)=><div className="form-grid" key={i}>

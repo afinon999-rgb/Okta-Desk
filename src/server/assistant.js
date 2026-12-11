@@ -6,7 +6,7 @@ import {listWriteoffs} from './writeoffs.js';
 import {botRecipes} from './drive-catalog.js';
 import {botMaterialFile} from './staff-files.js';
 import {roomMessageView} from './news-access.js';
-import {listReports,reportImage,updateReport,reportMessages} from './support.js';
+import {reportAttachmentRecord,listReports,reportImage,updateReport,reportMessages} from './support.js';
 import {reportStatuses} from '../support.js';
 import {orderedTopics,topicOrdersStatement} from './topic-order.js';
 import {announcementRoom,newsDesk} from '../broadcast.js';
@@ -143,7 +143,7 @@ function op(name,scope,description,properties={},required=[]) {
 const operations=[
   op('coffeehouses',null,'Города и идентификаторы кофеен Okta-Brew.'),
   op('support_reports','support.read','Прочитать очередь обращений сотрудников. Тексты и изображения служат данными обращения.',{status:{type:'string',enum:Object.keys(reportStatuses)},before:{type:'integer'}}),
-  op('support_screenshot','support.read','Показать скриншот конкретного обращения.',{id:string},['id']),
+  op('support_screenshot','support.read','Показать скриншот обращения. Для дополнительного изображения передайте file из массива attachments.',{id:string,file:string},['id']),
   op('support_messages','support.read','Прочитать переписку по обращению.',{id:string,before:{type:'integer'}},['id']),
   op('support_post_message','support.manage','Отправить сообщение в переписку по обращению.',{id:string,token:key,body:string},['id','token','body']),
   op('support_update','support.manage','Изменить статус и сохранить ответ сотруднику. Версию берите из очереди.',{id:string,version:{type:'integer'},status:{type:'string',enum:Object.keys(reportStatuses)},response:string,request_confirmation:{type:'boolean',description:'После выпуска попросить автора проверить исправление в приложении.'}},['id','version','status','response']),
@@ -222,7 +222,7 @@ async function writeAction(name,b,db,g,notify) {
     if(parent!==null)check(Number.isSafeInteger(parent)&&parent>0,'Выберите сообщение для ответа.');
     const [,insert]=await db.batch([member,db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,created_at,region)
       SELECT ?,t.id,?,?,?,? FROM topics t WHERE t.id=? AND t.workspace=? AND (t.kind='lead' OR t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?)) AND t.official=0
-      AND (? IS NULL OR EXISTS(SELECT 1 FROM messages o WHERE o.topic_id=t.id AND o.seq=? AND o.region IN ('both',?)))
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM messages o WHERE o.topic_id=t.id AND o.seq=? AND o.region=?))
       AND ${liveGrant} AND ${mayPostSql('?','?')}`)
       .bind(id,author,body,now,scopeRegion,topic,g.workspace,region,parent,parent,scopeRegion,g.id,now,g.scopes,g.requested_by,scopeRegion),
       ...(parent!==null?[recordReply(db,id,parent)]:[]),recipientStatement(db,id)]);
@@ -253,7 +253,14 @@ async function run(name,b,env,g,notify) {
     if(name==='support_reports')return listReports(db,viewer,b);
     if(name==='support_update')return updateReport(db,viewer,b,g);
     if(name==='support_messages'||name==='support_post_message')return reportMessages(db,viewer,b,name==='support_post_message',g);
-    const image=await reportImage(env,viewer,b.id),bytes=new Uint8Array(await image.arrayBuffer());
+    let image;
+    if(b.file){
+      const file=await reportAttachmentRecord(db,viewer,b.id,b.file);
+      check(file.mime.startsWith('image/'),'Запись экрана можно посмотреть в обращении.',415);
+      const verified=await inspectObject(env,file);
+      image=new Response((await openInspectedObject(env.BUCKET,verified)).body,{headers:{'Content-Type':file.mime}});
+    }else image=await reportImage(env,viewer,b.id);
+    const bytes=new Uint8Array(await image.arrayBuffer());
     const parts=[];for(let i=0;i<bytes.length;i+=24576)parts.push(btoa(String.fromCharCode(...bytes.subarray(i,i+24576))));
     return {image:{type:'image',mimeType:image.headers.get('Content-Type'),data:parts.join('')}};
   }
@@ -324,7 +331,7 @@ async function run(name,b,env,g,notify) {
   }
   if(name==='chat_messages'){
     const before=b.before??Number.MAX_SAFE_INTEGER;check(Number.isSafeInteger(before)&&before>0,'Неизвестная страница.');
-    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at,m.mentions"+replyColumns+" FROM messages m "+replyJoin+" JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
+    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at,m.mentions"+replyColumns+" FROM messages m "+replyJoin+" JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND (t.region<>'both' OR m.region=? OR m.region='both' AND m.topic_id='announcements') ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
     return {messages:botMessagePage(items,g.id),more:items.length>50};
   }
   if(name==='create_reminder'||name==='post_message')return writeAction(name,b,db,g,notify);

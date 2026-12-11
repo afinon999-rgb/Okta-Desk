@@ -19,7 +19,7 @@ import { topicEmoji, validTopicEmoji } from '../topics.js';
 
 import {ApiError,avatarField,check,list,changes,str,pick,token} from './common.js';
 import {announcementRoom} from '../broadcast.js';
-import {roomMessageView,checkNewsWriter} from './news-access.js';
+import {cityMessage,roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {materialBody,materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
@@ -101,15 +101,16 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   // Batch the workspace reads into a single D1 round trip and read a consistent snapshot.
   const queries={
     topics:db.prepare(`SELECT t.*,${lastBodySql(materialCardsOnly)} last_body,last.created_at last_at,
-      (SELECT COUNT(*) FROM messages WHERE topic_id=t.id AND (t.region<>'both' OR region IN ('both',?)) AND author<>?
+      (t.region='both' AND t.id<>'${announcementRoom}' AND EXISTS(SELECT 1 FROM messages historic WHERE historic.topic_id=t.id AND historic.region='both')) has_region_archive,
+      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND m.author<>?
         AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
         AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0)) unread
       FROM topics t JOIN members p ON p.id=?
       LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
-      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=CASE WHEN t.department_access IS NULL THEN ? ELSE 'global' END
+      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
       LEFT JOIN reads legacy_read ON legacy_read.topic_id=t.id AND legacy_read.member_id=?
       LEFT JOIN messages last ON last.seq=(
-        SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND (t.region<>'both' OR m.region IN ('both',?)) ORDER BY m.seq DESC LIMIT 1)
+        SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} ORDER BY m.seq DESC LIMIT 1)
       LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.workspace=? AND t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${topicAccess}
       ORDER BY t.rowid`)
       .bind(region,viewer.id,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
@@ -356,9 +357,9 @@ async function mutate(action,b,db,v,chatFile=null){
   if(action==='read'){
     const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
     const topic=await requireTopic(db,b.topic_id,v);
-    const region=topic.kind==='topic'&&!topic.department_access?v.region:'global';
+    const region=topic.kind==='topic'?v.region:'global';
     const view=roomMessageView(topic);
-    const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))${view.filter}`;
+    const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}${view.filter}`;
     const args=[seq,view.id,topic.region,region];
     const markRead=(room,scope)=>db.prepare(`INSERT INTO regional_reads(topic_id,member_id,region,through_seq)
       SELECT ?,?,?,seq FROM (${visible}) WHERE 1
@@ -369,7 +370,7 @@ async function mutate(action,b,db,v,chatFile=null){
       ...(topic.id===announcementRoom?[markRead(announcementRoom,'global')]:[]),
       db.prepare(`UPDATE message_mentions SET read_at=? WHERE member_id=? AND read_at IS NULL AND message_seq<=?
         AND EXISTS (SELECT 1 FROM messages m WHERE m.seq=message_mentions.message_seq
-          AND m.topic_id=?${view.filter} AND (?<>'both' OR m.region IN ('both',?)))
+          AND m.topic_id=?${view.filter} AND ${cityMessage()})
         AND EXISTS (${visible})`).bind(Date.now(),v.id,seq,view.id,topic.region,region,...args)
     ]);return {};
   }

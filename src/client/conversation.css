@@ -508,3 +508,19 @@
   .group-topic-tools {min-height:54px;padding:max(4px,env(safe-area-inset-top,0px)) 7px 4px 4px!important}
   .group-topic-tools .mobile-back {display:inline-grid;width:44px;height:44px;flex-basis:44px}
 }
+
+.chat-row-icon {position:relative;display:inline-flex;flex:none}
+.group-unread-dot {position:absolute;width:11px;height:11px;right:-1px;top:-1px;border-radius:50%;border:2px solid var(--paper);background:var(--brand)}
+.group-people-form {gap:16px}
+.group-people-form>.field {display:grid;gap:7px}
+.group-people-form .person-choices {min-height:0;max-height:min(37vh,19rem);overflow-y:auto;overscroll-behavior:contain}
+.group-people-form .group-member-choice {border-radius:10px;min-height:48px;cursor:pointer}
+.group-people-form .group-member-choice:has(:checked) {background:var(--soft)}
+.group-people-form .group-member-choice input {flex:none;accent-color:var(--brand)}
+.group-people-form .group-member-choice span {min-width:0;overflow-wrap:anywhere}
+.message.sticker-message .bubble {background:transparent;box-shadow:none;border:0;padding:4px;overflow:visible}
+.message.sticker-message .bubble-line {display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:4px}
+.message.sticker-message .bubble-copy {display:grid;place-items:center;width:min(44vw,11rem);height:min(44vw,11rem);padding:6px;overflow:visible}
+.message.sticker-message img.chat-sticker {display:block;max-width:100%;max-height:100%;width:100%;height:100%;min-height:0;object-fit:contain;object-position:center}
+
+.region-archive {display:flex;flex-direction:column;gap:.45rem;min-width:0}

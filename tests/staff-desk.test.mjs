@@ -6,6 +6,7 @@ import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {mp4} from './media-samples.mjs';
 import {database} from '../scripts/local-db.mjs';
 import {localBucket} from '../scripts/local-bucket.mjs';
 import {handleApi} from '../src/server/api.js';
@@ -106,6 +107,36 @@ test('a report reaches the owner, checks screenshot bytes, and isolates the auth
   const key=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key');
   await env.BUCKET.put(key,Buffer.from('different'));assert.notEqual((await request('other',where)).status,200);
 });
+test('a report accepts several checked screenshots and a seekable recording atomically, including concurrent retries',async t=>{
+  const {db,env,request,ok}=await fixture(t),ticket=id(),operation=id(),title='Тест вложений';
+  const create=(op=operation,video=mp4)=>{
+    const data=form(ticket,title);data.set('operation',op);
+    data.append('attachment',new Blob([replacement],{type:'image/png'}),'private.png');
+    data.append('attachment',new Blob([video],{type:'video/mp4'}),'screen.mp4');return data;
+  };
+  assert.equal((await request('other','support?media=1',create(operation,Buffer.from('bad')))).status,415);
+  assert(!(await ok('other','support')).items.some(r=>r.id===ticket));
+  const results=await Promise.all([ok('other','support?media=1',create()),ok('other','support?media=1',create())]);
+  assert.equal(results.filter(r=>r.created).length,1);
+  let row=(await ok('tech','support')).items.find(r=>r.id===ticket);
+  assert.equal(row.has_image,1);assert.deepEqual(row.attachments.map(f=>f.mime),['image/png','video/mp4']);
+  const [photo,video]=row.attachments;
+  const path='support/attachment?id='+ticket+'&file='+video.id;
+  for(const person of ['tech','owner','other']){
+    const served=await request(person,path,undefined,{Range:'bytes=0-15'});
+    assert.equal(served.status,206);assert.deepEqual(Buffer.from(await served.arrayBuffer()),mp4.subarray(0,16));
+  }
+  for(const person of ['peer','tech2','fest'])assert.equal((await request(person,path)).status,404);
+  assert.equal((await request('other','support?media=1',create(id()))).status,409);
+  const old=await db.prepare('SELECT object_key FROM board_uploads WHERE id=?').bind(photo.id).first('object_key');
+  const editId=id(),edit=()=>{const f=editForm(ticket,1,'Сокращено');f.set('operation',editId);f.append('remove_attachment',photo.id);return f;};
+  await ok('other','support/edit?media=1',edit());await ok('other','support/edit?media=1',edit());
+  assert.equal(await env.BUCKET.head(old),null);
+  row=(await ok('other','support')).items.find(r=>r.id===ticket);
+  assert.equal(row.version,2);assert.deepEqual(row.attachments.map(f=>f.id),[video.id]);
+  assert.equal((await request('other',path)).status,200);
+});
+
 test('only the author edits a report with versioned retries and complete screenshot cleanup',async t=>{
   const {db,env,request,ok}=await fixture(t),ticket=id(),imagePath='support/image?id='+ticket;
   await ok('other','support',form(ticket,'Исходное описание'));
@@ -491,6 +522,18 @@ test('only the owner, manager and chefs write materials and duties after direct 
   const readable=await ok('peer','state');
   for(const draft of Object.values(cards))assert(readable.materials.some(item=>item.id===draft.id&&item.version===2));
   assert.equal((await ok('peer','work-materials?kind=duties')).entries.length,4);
+  const original=(await ok('peer','work-materials?kind=duties')).entries[0];
+  let previous=original.revision;
+  for(const actor of ['owner','lead','bar','kitchen']){
+    const edit={id:original.id,kind:'duties',previous,edit_id:id(),title:'Обновление '+actor,duties:'Текст после правки'};
+    await ok(actor,'work-materials',edit);await ok(actor,'work-materials',edit);
+    assert.equal((await request(actor,'work-materials',{...edit,edit_id:id(),duties:'Старая правка'})).status,409);
+    previous=edit.edit_id;
+  }
+  const last=(await ok('peer','work-materials?kind=duties')).entries.find(r=>r.id===original.id);
+  assert.equal(last.title,'Обновление kitchen');assert.equal(last.revision,previous);assert.equal(last.author_name,original.author_name);
+  for(const actor of ['peer','other','tech'])assert.equal((await request(actor,'work-materials',{kind:'duties',id:original.id,title:'Чужое',duties:'Текст',edit_id:id(),previous})).status,403);
+
 
   for(const [actor,area,other] of [['bar','kitchen','kitchen'],['kitchen','bar','bar']]){
     assert.equal((await request(actor,'material',card(area,'Чужой отдел'))).status,403);

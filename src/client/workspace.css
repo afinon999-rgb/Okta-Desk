@@ -715,3 +715,20 @@
 .material-table-scroll th {background:var(--soft)}
 .lesson-table-editor input {min-width:7rem}
 .role-list h3 {margin:1rem 1rem .35rem;font-size:.925rem;color:var(--muted)}
+
+.format-welcome.desk-launch {
+  display:grid;place-items:center;min-height:100svh;
+  background:radial-gradient(ellipse at 50% 34%,var(--soft),transparent 58%),var(--canvas);
+}
+.launch-content {display:grid;justify-items:center;align-content:center;max-width:23rem;text-align:center;padding:24px}
+.launch-content img {display:block;border-radius:22%;box-shadow:0 12px 32px #14284929;margin-bottom:17px}
+.launch-name {font:680 clamp(1.7rem,6vw,2.25rem)/1.15 Inter,sans-serif;letter-spacing:-.055em;color:var(--ink)}
+.launch-content p {color:var(--muted);font-size:.875rem;line-height:1.55;margin:9px 0 0}
+.launch-content button {margin-top:16px}
+.launch-progress {width:64px;height:3px;margin-top:24px;border-radius:4px;background:var(--control-edge);overflow:hidden}
+.launch-progress::after {content:'';display:block;width:45%;height:100%;border-radius:inherit;background:var(--brand);animation:desk-launch-progress 1.5s ease-in-out infinite alternate}
+.desk-launch.has-error .launch-progress {display:none}
+@keyframes desk-launch-progress {to{transform:translateX(125%)}}
+@media(prefers-reduced-motion:reduce){.launch-progress::after {animation:none;width:100%}}
+
+.report-media-item,.report-media-list {display:grid;gap:.45rem;min-width:0}.report-media-item>div {display:flex;align-items:center;justify-content:space-between}.report-media-list>summary {cursor:pointer;padding:.65rem 0}.report-media-list>.desk-screenshot {margin:.5rem auto}

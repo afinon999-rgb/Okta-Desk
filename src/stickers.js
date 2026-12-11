@@ -1,27 +1,25 @@
-// Artwork: Twemoji v15.0.2, Twitter, Inc. and other contributors, CC-BY 4.0.
-// https://github.com/jdecked/twemoji · Changes: local names, dimensions and looping CSS motion.
-// Full attribution and license: public/stickers/TWEMOJI-LICENSE.txt.
+// Fluent Emoji 3D, Microsoft Corporation, MIT. See /stickers/FLUENT-LICENSE.txt.
 export const stickers=[
-  {id:'vibe-laugh',label:'Смеюсь',src:'/stickers/vibe-01-laugh.svg'},
-  {id:'vibe-fire',label:'Огонь',src:'/stickers/vibe-02-fire.svg'},
-  {id:'vibe-love',label:'Люблю',src:'/stickers/vibe-03-love.svg'},
-  {id:'vibe-like',label:'Да',src:'/stickers/vibe-04-like.svg'},
-  {id:'vibe-clap',label:'Браво',src:'/stickers/vibe-05-clap.svg'},
-  {id:'vibe-party',label:'Ура',src:'/stickers/vibe-06-party.svg'},
-  {id:'vibe-cool',label:'Круто',src:'/stickers/vibe-07-cool.svg'},
-  {id:'vibe-thinking',label:'Думаю',src:'/stickers/vibe-08-thinking.svg'},
-  {id:'vibe-cry',label:'Плачу',src:'/stickers/vibe-09-cry.svg'},
-  {id:'vibe-angry',label:'Злюсь',src:'/stickers/vibe-10-angry.svg'},
-  {id:'vibe-eyes',label:'Слежу',src:'/stickers/vibe-11-eyes.svg'},
-  {id:'vibe-wow',label:'Невероятно',src:'/stickers/vibe-12-wow.svg'},
-  {id:'vibe-rocket',label:'Вперёд',src:'/stickers/vibe-13-rocket.svg'},
-  {id:'vibe-hundred',label:'Сто процентов',src:'/stickers/vibe-14-hundred.svg'},
-  {id:'vibe-deal',label:'Договорились',src:'/stickers/vibe-15-deal.svg'},
-  {id:'vibe-thanks',label:'Спасибо',src:'/stickers/vibe-16-thanks.svg'},
-  {id:'vibe-sweet',label:'Милота',src:'/stickers/vibe-17-sweet.svg'},
-  {id:'vibe-celebrate',label:'Праздник',src:'/stickers/vibe-18-celebrate.svg'},
-  {id:'vibe-facepalm',label:'Фейспалм',src:'/stickers/vibe-19-facepalm.svg'},
-  {id:'vibe-coffee',label:'Кофе',src:'/stickers/vibe-20-coffee.svg'}
+  {id:'vibe-laugh',label:'Смеюсь',src:'/stickers/fluent-01-laugh.png'},
+  {id:'vibe-fire',label:'Огонь',src:'/stickers/fluent-02-fire.png'},
+  {id:'vibe-love',label:'Люблю',src:'/stickers/fluent-03-love.png'},
+  {id:'vibe-like',label:'Да',src:'/stickers/fluent-04-like.png'},
+  {id:'vibe-clap',label:'Браво',src:'/stickers/fluent-05-clap.png'},
+  {id:'vibe-party',label:'Ура',src:'/stickers/fluent-06-party.png'},
+  {id:'vibe-cool',label:'Круто',src:'/stickers/fluent-07-cool.png'},
+  {id:'vibe-thinking',label:'Думаю',src:'/stickers/fluent-08-thinking.png'},
+  {id:'vibe-cry',label:'Плачу',src:'/stickers/fluent-09-cry.png'},
+  {id:'vibe-angry',label:'Злюсь',src:'/stickers/fluent-10-angry.png'},
+  {id:'vibe-eyes',label:'Слежу',src:'/stickers/fluent-11-eyes.png'},
+  {id:'vibe-wow',label:'Невероятно',src:'/stickers/fluent-12-wow.png'},
+  {id:'vibe-rocket',label:'Вперёд',src:'/stickers/fluent-13-rocket.png'},
+  {id:'vibe-hundred',label:'Сто процентов',src:'/stickers/fluent-14-hundred.png'},
+  {id:'vibe-deal',label:'Договорились',src:'/stickers/fluent-15-deal.png'},
+  {id:'vibe-thanks',label:'Спасибо',src:'/stickers/fluent-16-thanks.png'},
+  {id:'vibe-sweet',label:'Милота',src:'/stickers/fluent-17-sweet.png'},
+  {id:'vibe-celebrate',label:'Праздник',src:'/stickers/fluent-18-celebrate.png'},
+  {id:'vibe-facepalm',label:'Фейспалм',src:'/stickers/fluent-19-facepalm.png'},
+  {id:'vibe-coffee',label:'Кофе',src:'/stickers/fluent-20-coffee.png'}
 ];
 // Old stickers stay renderable in existing messages, but are no longer offered in the palette.
 const legacyStickers=[

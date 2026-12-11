@@ -7,6 +7,10 @@ import {blockedBulletinWrite} from './security-alerts.js';
 export function roomMessageView(topic){
   return isNewsDesk(topic)?{id:announcementRoom,filter:' AND m.lead_broadcast=1'}:{id:topic.id,filter:''};
 }
+// A legacy message without a city belongs in the shared archive. Announcements
+// are the one city-tab room whose new and historical messages remain shared.
+export const cityMessage=(topicRegion='?')=>
+  `(${topicRegion}<>'both' OR m.region=? OR (m.region='both' AND m.topic_id='${announcementRoom}'))`;
 export function checkNewsWriter(topic,user){
   if(topic.id===announcementRoom)throw blockedBulletinWrite('Объявления доступны только для чтения. Публикуйте в теме руководства «Новости и обновления».');
   if((isNewsDesk(topic)||topic.official)&&!canDo(user,'news.publish'))

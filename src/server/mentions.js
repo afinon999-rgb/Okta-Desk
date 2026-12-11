@@ -26,10 +26,10 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
   checkNewsWriter(topic,v);
   const publishing=isNewsDesk(topic);
   const storageId=publishing?announcementRoom:topic.id;
-  const region=publishing||topic.department_access?'both':topic.kind==='topic'?v.region:'global';
+  const region=publishing?'both':topic.kind==='topic'?v.region:'global';
   if(parent!==null){
     check(Number.isSafeInteger(parent)&&parent>0,'Выберите сообщение для ответа.');
-    check(await db.prepare("SELECT 1 FROM messages WHERE seq=? AND topic_id=? AND region IN ('both',?)").bind(parent,storageId,region).first(),'Сообщение для ответа недоступно.',404);
+    check(await db.prepare("SELECT 1 FROM messages WHERE seq=? AND topic_id=? AND region=?").bind(parent,storageId,region).first(),'Сообщение для ответа недоступно.',404);
   }
   const spans=mentionSpans(body,raw), encoded=JSON.stringify(spans);
   const lookup=()=>db.prepare(`SELECT m.seq,m.author,m.topic_id,m.lead_broadcast,m.region,m.body,m.material_id,m.mentions,
@@ -62,7 +62,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
       AND ${publishing?`p.role=? AND COALESCE((SELECT version FROM role_profiles WHERE id=p.role),0)=?
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))
         AND EXISTS(SELECT 1 FROM topics dest WHERE dest.id=? AND dest.workspace=t.workspace AND dest.kind='topic' AND dest.region='both')`:'t.id<>?'}
-      AND (? IS NULL OR EXISTS(SELECT 1 FROM messages o WHERE o.seq=? AND o.topic_id=? AND o.region IN ('both',?)))
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM messages o WHERE o.seq=? AND o.topic_id=? AND o.region=?))
       AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}
       ${source===null?'':writeForwardGuard}
       ${source!==null&&file?`AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}

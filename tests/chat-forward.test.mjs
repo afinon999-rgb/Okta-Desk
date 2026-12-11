@@ -110,8 +110,9 @@ test('a membership change during file copying prevents delivery and cleans the u
 test('deleting an attachment revokes downloads and removes only its stored object',async t=>{
   const {db,folder,request,ok,file,thread}=await board(t);
   const original=await file();
-  assert.equal((await request('pastry','chat-file?region=domodedovo&message='+original.seq)).status,200);
-  assert.equal((await request('owner','chat-file?region=domodedovo&message='+original.seq)).status,200);
+  assert.equal((await request('pastry','chat-file?region=domodedovo&message='+original.seq)).status,404);
+  assert.equal((await request('owner','chat-file?region=domodedovo&message='+original.seq)).status,404);
+  for(const person of ['pastry','owner'])assert.equal((await request(person,'chat-file?region=kmv&message='+original.seq)).status,200);
   assert.equal((await request('barista','message/delete',{topic_id:kitchen,seq:original.seq})).status,404);
   const payload={topic_id:kitchen,seq:original.seq};
   assert.deepEqual(await ok('pastry','message/delete',payload),{seq:original.seq});

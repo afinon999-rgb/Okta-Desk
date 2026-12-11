@@ -1,3 +1,4 @@
+import {announcementRoom} from '../broadcast.js';
 import {guideMedia,saveAvatar,serveAvatar} from './media.js';
 import {listCustomStickers,saveCustomSticker,removeCustomSticker,serveCustomSticker,projectCustomStickers} from './custom-stickers.js';
 import {deviceTransfer,deliveryRequests} from './device-files.js';
@@ -6,7 +7,7 @@ import {roomBots,replyColumns,replyJoin} from './bot-chat.js';
 import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic,archiveNewsTopic} from './conversations.js';
-import {reportFeedback,listReports,createReport,editReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
+import {reportAttachment,reportFeedback,listReports,createReport,editReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
 import {scheduledList,scheduleDirect,cancelDirect,catchUpScheduled} from './scheduled-direct.js';
@@ -36,7 +37,7 @@ import {warehouseLinks} from './warehouses.js';
 import {listWriteoffs,saveWriteoff} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
-import {roomMessageView} from './news-access.js';
+import {cityMessage,roomMessageView} from './news-access.js';
 import {chatFileMessage,downloadChatFile} from './chat-files.js';
 import {playVoiceNote,sendVoiceNote} from './voice-notes.js';
 import {canModerateTopic,activeMuteStatement,moderationRoster,setChatMute} from './chat-moderation.js';
@@ -54,7 +55,7 @@ import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
-const supportRoutes=['support','support/edit','support/image','support/update','support/feedback','support/messages'];
+const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
 const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','chat/forward','chat-file-message','voice-message','done','task/comments']);
 
@@ -143,6 +144,10 @@ export async function handleApi(req,env,ctx){
     if(action==='avatar/profile'||action==='avatar/group'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
       return await serveAvatar(env,v,action.slice(7),url.searchParams.get('id'),req.method==='HEAD');
+    }
+    if(action==='support/attachment'){
+      check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
+      return await reportAttachment(req,env,v,url.searchParams.get('id'),url.searchParams.get('file'));
     }
     if(action==='support/image'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
@@ -329,12 +334,14 @@ export async function handleApi(req,env,ctx){
       const before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER);check(Number.isSafeInteger(before)&&before>0,'Неверная страница.');
       const around=url.searchParams.get('around');
       const view=roomMessageView(topic);
+      const archive=url.searchParams.get('history')==='shared';
+      if(archive)check(topic.kind==='topic'&&topic.region==='both'&&topic.id!==announcementRoom,'Общий архив недоступен.',404);
       const direct=topic.kind==='direct';
       const voiceColumns=direct?",device.title device_name,device.body device_json,CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
       const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "+replyJoin+(direct?'':forwardJoin)
-        +(direct?"LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq LEFT JOIN board_entries device ON device.id='device-file:'||m.token AND device.kind='device-file' ":'')+"WHERE m.topic_id=? AND (?<>'both' OR m.region IN ('both',?))"+view.filter;
+        +(direct?"LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq LEFT JOIN board_entries device ON device.id='device-file:'||m.token AND device.kind='device-file' ":'')+"WHERE m.topic_id=? AND "+(archive?"m.region='both'":cityMessage())+view.filter;
       const select="SELECT m.*,p.name,p.role,"+avatarField('p.id')+" avatar_version,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id LIKE 'message-edit/'||m.seq||'/%'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded")+scope;
-      const args=[view.id,topic.region,v.region];
+      const args=archive?[view.id]:[view.id,topic.region,v.region];
       const pages=[];
       if(around!==null){
         const seq=Number(around);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
@@ -358,16 +365,20 @@ export async function handleApi(req,env,ctx){
           if(forwarded)row.forwarded=true;
           if(row.author!==v.id)return row;
           const regional=topic.region==='both'?row.region:topic.region;
-          const scope=topic.department_access||topic.kind==='lead'?'global':regional;
+          const scope=topic.kind==='lead'?'global':regional;
           let through=scope==='both'?shared:others[scope]||0;
           // The broadcast composer and the announcement room show the same message.
           if(row.lead_broadcast)through=Math.max(through,others.global||0,row.region==='both'?shared:others[row.region]||0);
           return {...row,read_by_other:row.seq<=through};
         });
       }
-      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around];
+      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive];
       const rows=await projectCustomStickers(db,pageRows(results[0]));
       if(around!==null){
+        if(rows[0]?.seq!==Number(around)&&!archive&&topic.kind==='topic'&&topic.region==='both'&&id!==announcementRoom){
+          const historic=await db.prepare("SELECT seq FROM messages WHERE seq=? AND topic_id=? AND region='both'").bind(Number(around),view.id).first();
+          if(historic)return await threadResponse(req,pageScope,{...header,messages:[],more:false,archive_anchor:historic.seq});
+        }
         check(rows[0]?.seq===Number(around),'Сообщение не найдено в этой теме.',404);
         return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...await projectCustomStickers(db,pageRows(results[1]))],more:rows.length>25});
       }
