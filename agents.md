@@ -848,14 +848,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;129 from afinon999-rgb/codex/brew-circles-retention</code> [b963bcb6](https://github.com/afinon999-rgb/Okta-Desk/commit/b963bcb69d69bc9da60467beb8e15eb9eacb0d46)
+- 11.12.2026 · <code>Add direct video notes and purge resolved Brew reports with their files</code> [4e6015bb](https://github.com/afinon999-rgb/Okta-Desk/commit/4e6015bb64b34a3798521b8b819ab8331bd0f77c)
 - 11.12.2026 · <code>Support system video capture in Mobile 2.0.1</code> [1058bbc2](https://github.com/afinon999-rgb/Okta-Desk/commit/1058bbc232a5365ea5f66a9b7c4e77af152f3902)
 - 11.12.2026 · <code>Зафиксировать проверки восьми обращений и готовность web-v93</code> [71a0f895](https://github.com/afinon999-rgb/Okta-Desk/commit/71a0f895741c4caa7c288e02ec8a047dd9ad0413)
 - 11.12.2026 · <code>Проверить действия сотрудников и добавить многокадровую анимацию стикеров</code> [d3f539e2](https://github.com/afinon999-rgb/Okta-Desk/commit/d3f539e2e528c275e483477c8eb4e41c5edb48fb)
 - 11.12.2026 · <code>Разделить общение по городам и исправить открытые обращения Окта-Брю</code> [cf5afe83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf5afe831fd063ef6227b656a61e50a3c7f2254e)
 - 11.12.2026 · <code>Зафиксировать публикацию web-v92 для сотрудников</code> [d92fdfcf](https://github.com/afinon999-rgb/Okta-Desk/commit/d92fdfcf0b962a95d22a4c85fdf32ebef2e8e171)
 - 11.12.2026 · <code>Зафиксировать проверенный переход сотрудников и публикацию Sites</code> [5773223b](https://github.com/afinon999-rgb/Okta-Desk/commit/5773223bc05bb729c357b86de1769bba4a367f19)
-- 11.12.2026 · <code>Зафиксировать проверку web-v91, APK и порядок выпуска с Kimi</code> [c93d484b](https://github.com/afinon999-rgb/Okta-Desk/commit/c93d484b945f29d75fd98b5a49b3f9eec0d3da4b)
-- 11.12.2026 · <code>Зафиксировать выпуск Android Mobile 2.0.0 и передачу Kimi</code> [564500dd](https://github.com/afinon999-rgb/Okta-Desk/commit/564500dd60e8b2d46a6360b82cb8b8fc5ba2153e)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -908,7 +908,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;129 from afinon999-rgb/codex/brew-circles-retention</code> [b963bcb6](https://github.com/afinon999-rgb/Okta-Desk/commit/b963bcb69d69bc9da60467beb8e15eb9eacb0d46)
 - 11.12.2026 · <code>Merge pull request &#35;128 from afinon999-rgb/codex/mobile-video-capture</code> [636086eb](https://github.com/afinon999-rgb/Okta-Desk/commit/636086eb2ad8e164efa963a2df1b7040e989bb37)
+- 11.12.2026 · <code>Add direct video notes and purge resolved Brew reports with their files</code> [4e6015bb](https://github.com/afinon999-rgb/Okta-Desk/commit/4e6015bb64b34a3798521b8b819ab8331bd0f77c)
 - 11.12.2026 · <code>Support system video capture in Mobile 2.0.1</code> [1058bbc2](https://github.com/afinon999-rgb/Okta-Desk/commit/1058bbc232a5365ea5f66a9b7c4e77af152f3902)
 - 11.12.2026 · <code>Merge pull request &#35;127 from afinon999-rgb/codex/brew-support-dec11-verification</code> [50ce333d](https://github.com/afinon999-rgb/Okta-Desk/commit/50ce333de98c6fb235a56889838a656b9cbfcf66)
 - 11.12.2026 · <code>Зафиксировать проверки восьми обращений и готовность web-v93</code> [71a0f895](https://github.com/afinon999-rgb/Okta-Desk/commit/71a0f895741c4caa7c288e02ec8a047dd9ad0413)
@@ -926,8 +928,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Исправить переходы к Android и согласовать передачу кандидата от Kimi</code> [15087644](https://github.com/afinon999-rgb/Okta-Desk/commit/150876443832c98f9b285393f416cca64b42837f)
 - 11.12.2026 · <code>Merge pull request &#35;122 from afinon999-rgb/codex/handoff-public-mobile12-web91-20261211</code> [fb090d2c](https://github.com/afinon999-rgb/Okta-Desk/commit/fb090d2cd7ef9e473b68b27cbb7729007a1dd1e6)
 - 11.12.2026 · <code>Зафиксировать выпуск Android Mobile 2.0.0 и передачу Kimi</code> [564500dd](https://github.com/afinon999-rgb/Okta-Desk/commit/564500dd60e8b2d46a6360b82cb8b8fc5ba2153e)
-- 11.12.2026 · <code>Merge pull request &#35;121 from afinon999-rgb/codex/android-mobile-public-2-0-0</code> [830a1dc4](https://github.com/afinon999-rgb/Okta-Desk/commit/830a1dc437239d29a3050f1385619be1c936fab6)
-- 11.12.2026 · <code>Выдавать сотрудникам проверенный Okta-Desk Mobile 2.0.0</code> [22e1756f](https://github.com/afinon999-rgb/Okta-Desk/commit/22e1756f40de46860ec29c4af3f6e834623cf206)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
