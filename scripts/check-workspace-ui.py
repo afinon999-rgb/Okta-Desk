@@ -18,6 +18,7 @@ from playwright.sync_api import expect,sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 choice_ui = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))
+android_query = choice_ui["android_query"]
 long_press_guard = choice_ui["long_press_guard"]
 watch_native_contextmenu = choice_ui["watch_native_contextmenu"]
 emit_system_contextmenu = choice_ui["emit_system_contextmenu"]
@@ -149,7 +150,7 @@ def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_name
 
 def workspace(page, origin, android_code=None):
     dimensions = {}
-    query = f"?desk_android={android_code}" if android_code else ""
+    query = android_query(android_code)
     page.goto(origin + "/" + query, wait_until="domcontentloaded")
     page.locator(".page-overview .board-grid").wait_for()
     offer = page.get_by_role("button", name="Не сейчас", exact=True)
@@ -322,7 +323,7 @@ def verify_poker_invite_route(browser, android_code):
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        query = f"?desk_android={android_code}" if android_code else ""
+        query = android_query(android_code)
         page.goto(origin + "/" + query + "#poker?table=2")
         page.get_by_role("region", name="Стол 2", exact=True).wait_for()
         offer = page.get_by_role("button", name="Не сейчас", exact=True)
@@ -369,7 +370,7 @@ def verify_poker_midnight(browser, android_code):
                 is_mobile=bool(android_code), has_touch=bool(android_code), locale="ru-RU") as context:
             page = context.new_page()
             page.clock.install(time=datetime.fromtimestamp((pause - 90_000)/1000, tz=timezone.utc))
-            page.goto(origin + (f"/?desk_android={android_code}" if android_code else "/"))
+            page.goto(origin + "/" + android_query(android_code))
             page.locator(".board-grid").wait_for()
             page.evaluate("location.hash = 'poker'")
             page.get_by_role("region", name="Игровые столы", exact=True).wait_for()
@@ -655,11 +656,33 @@ def touch_section_tabs(browser, origin):
 def android_package_offers(browser, origin):
     release = json.loads((ROOT / "android/release.json").read_text())
     code = release["versionCode"]
+    mobile = release.get("packageName") == "ru.oktabrew.desk.mobile"
+    metadata_path = "/api/mobile/release/mobile" if mobile else "/api/mobile/release"
+    if mobile:
+        # Installed 1.8.0 opens the migration page. Cover both the trusted tab and the fallback WebView.
+        for ua, query in [(ANDROID_AGENT, "?desk_android=11"), (ANDROID_AGENT + " OktaDesk/11", "")]:
+            with browser.new_context(user_agent=ua, is_mobile=True, has_touch=True) as context:
+                page = context.new_page()
+                page.goto(f"{origin}/{query}#settings")
+                banner = page.get_by_role("complementary", name="Обновление для Android")
+                link = banner.get_by_role("link", name="Установить рядом")
+                link.wait_for()
+                assert link.get_attribute("href") == "/?install=android"
+                banner.get_by_role("button", name="Позже").click()
+                banner.wait_for(state="hidden")
+                page.reload()
+                choice = page.get_by_role("link", name="Установить Okta-Desk Mobile", exact=False)
+                choice.wait_for()
+                assert not banner.is_visible()
+                choice.click()
+                page.get_by_role("heading", name="Приложение для Android").wait_for()
+                assert page.get_by_role("link", name="Скачать APK · " + release["versionName"]).get_attribute("href") == "/download/android/latest.apk"
+                assert page.locator('a[href="/download/android/legacy.apk"]').count() == 0
     for installed in (code - 1, code):
         with browser.new_context(user_agent=ANDROID_AGENT, is_mobile=True, has_touch=True) as context:
             page = context.new_page()
-            with page.expect_response(lambda response: response.url == origin + "/api/mobile/release") as result:
-                page.goto(f"{origin}/?desk_android={installed}#settings")
+            with page.expect_response(lambda response: response.url == origin + metadata_path) as result:
+                page.goto(origin + "/" + android_query(installed) + "#settings")
             assert result.value.json()["versionCode"] == code
             banner = page.get_by_role("complementary", name="Обновление для Android")
             button = page.get_by_role("button", name=re.compile("^Проверить обновление APK"))
@@ -677,7 +700,7 @@ def android_package_offers(browser, origin):
             else:
                 page.get_by_text("Установлен актуальный APK " + release["versionName"] + f" (сборка {code}).", exact=True).wait_for()
                 assert not banner.is_visible()
-            page.route("**/api/mobile/release", lambda route: route.fulfill(status=503, body=""))
+            page.route("**" + metadata_path, lambda route: route.fulfill(status=503, body=""))
             button.click()
             page.get_by_text("Не удалось проверить APK. Попробуйте ещё раз.", exact=True).wait_for()
             assert not page.get_by_role("link", name="Скачать APK " + release["versionName"], exact=True).is_visible()

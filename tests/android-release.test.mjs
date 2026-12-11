@@ -8,13 +8,15 @@ import {database} from '../scripts/local-db.mjs';
 import {approveFixture} from './registration-fixture.mjs';
 import {createSession} from '../src/server/local-auth.js';
 import {mobileRelease} from '../src/server/installer.js';
+import {legacyAndroidId,mobileAndroidId,androidChannels} from '../src/mobile-install.js';
+import {legacyRelease,mobileReleaseEntry} from './android-registry.mjs';
 
 const root=new URL('../',import.meta.url),release=JSON.parse(await readFile(new URL('android/release.json',root)));
 const apk=await readFile(new URL('android/artifacts/'+release.file,root));
-const metadata=packageInstaller(release,apk,release.signerSha256);
+const expectedPackage=release.packageName??legacyAndroidId;
+const metadata=packageInstaller(release,apk,release.signerSha256,expectedPackage);
 const quarantine=JSON.parse(await readFile(new URL('android/quarantine.json',root)));
-const publicFields={versionCode:metadata.versionCode,versionName:metadata.versionName,
-  sha256:createHash('sha256').update(apk).digest('hex'),size:apk.length};
+const publicFields=({versionCode,versionName,sha256,size})=>({versionCode,versionName,sha256,size});
 
 test('build metadata uses the packaged manifest and exact bytes, including archived releases without newer metadata fields',async()=>{
   assert.equal(metadata.versionName,release.file.slice('Okta-Desk-'.length,-4));
@@ -22,12 +24,12 @@ test('build metadata uses the packaged manifest and exact bytes, including archi
   const archive=JSON.parse(await readFile(new URL('android/archive.json',root)));
   for(const prior of archive.filter(item=>!quarantine.includes(item.sha256))){
     const bytes=await readFile(new URL('android/artifacts/'+prior.file,root));
-    const packed=packageInstaller(prior,bytes,release.signerSha256);
-    assert(packed.versionCode<metadata.versionCode);assert.equal(packed.file,'Okta-Desk-'+packed.versionName+'.apk');
+    const packed=packageInstaller(prior,bytes,prior.signerSha256,prior.packageName??legacyAndroidId);
+    if((prior.packageName??legacyAndroidId)===expectedPackage)assert(packed.versionCode<metadata.versionCode);assert.equal(packed.file,'Okta-Desk-'+packed.versionName+'.apk');
   }
   for(const update of [{versionCode:metadata.versionCode+1},{versionName:'990.9.9'},{size:apk.length+1},{sha256:'0'.repeat(64)},
-    {file:'Okta-Desk-990.9.9.apk'},{packageName:'ru.oktabrew.desk.mobile'},{signerSha256:'0'.repeat(64)}]){
-    assert.throws(()=>packageInstaller({...release,...update},apk,release.signerSha256));
+    {file:'Okta-Desk-990.9.9.apk'},{packageName:expectedPackage===mobileAndroidId?legacyAndroidId:mobileAndroidId},{signerSha256:'0'.repeat(64)}]){
+    assert.throws(()=>packageInstaller({...release,...update},apk,release.signerSha256,expectedPackage));
   }
 });
 
@@ -51,19 +53,23 @@ test('native release discovery is a fresh, authorized GET for the current signed
     assert.equal((await call(id,'/api/install/android',headers)).status,status);
   }
   for(const [id,headers] of [['staff',{}],['fast',{}],['owner',{}],[null,{Cookie:local}]]){
-    const response=await call(id,'/api/mobile/release',{'If-None-Match':'*',...headers});
-    assert.match(response.headers.get('Cache-Control'),/no-store/);
-    const installer=await call(id,'/api/install/android',headers);
-    if(quarantine.includes(release.sha256)){
-      assert.equal(response.status,503);assert.deepEqual(Object.keys(await response.json()),['error']);
-      assert.equal(installer.status,503);assert.equal(installer.headers.get('Content-Disposition'),null);
-      continue;
+    for(const [path,entry] of [[androidChannels.legacy.metadata,legacyRelease],[androidChannels.mobile.metadata,mobileReleaseEntry]]){
+      const response=await call(id,path,{'If-None-Match':'*',...headers});
+      assert.match(response.headers.get('Cache-Control'),/no-store/);
+      if(!entry||quarantine.includes(entry.sha256)){
+        assert.equal(response.status,503);assert.deepEqual(Object.keys(await response.json()),['error']);
+      }else{
+        assert.equal(response.status,200);assert.deepEqual(await response.json(),publicFields(entry));
+      }
     }
-    assert.equal(response.status,200);assert.match(response.headers.get('Cache-Control'),/no-store/);
-    assert.deepEqual(await response.json(),publicFields);
-    assert.equal(installer.status,200);assert.equal(installer.headers.get('Content-Disposition'),'attachment; filename="'+release.file+'"');
-    const bytes=Buffer.from(await installer.arrayBuffer());
-    assert.equal(bytes.length,publicFields.size);assert.equal(createHash('sha256').update(bytes).digest('hex'),publicFields.sha256);
+    const installer=await call(id,'/api/install/android',headers);
+    if(quarantine.includes(legacyRelease.sha256)){
+      assert.equal(installer.status,503);assert.equal(installer.headers.get('Content-Disposition'),null);
+    }else{
+      assert.equal(installer.status,200);assert.equal(installer.headers.get('Content-Disposition'),'attachment; filename="'+legacyRelease.file+'"');
+      const bytes=Buffer.from(await installer.arrayBuffer());
+      assert.equal(bytes.length,legacyRelease.size);assert.equal(createHash('sha256').update(bytes).digest('hex'),legacyRelease.sha256);
+    }
   }
   const archived=JSON.parse(await readFile(new URL('android/archive.json',root)));
   const approved=archived.find(item=>!quarantine.includes(item.sha256));
@@ -72,7 +78,7 @@ test('native release discovery is a fresh, authorized GET for the current signed
     assert.deepEqual(await named.json(),await (await call('staff','/api/mobile/release')).json());
     assert.equal((await call('staff','/android/'+approved.file,{},'HEAD')).status,200);
     // Check the positive discovery contract independently of an incident hold on the current build.
-    const packed=packageInstaller(approved,await readFile(new URL('android/artifacts/'+approved.file,root)),release.signerSha256);
+    const packed=packageInstaller(approved,await readFile(new URL('android/artifacts/'+approved.file,root)),approved.signerSha256,approved.packageName??legacyAndroidId);
     const res=await mobileRelease(request('fast','/api/mobile/release',{}),env,packed);
     assert.equal(res.status,200);
     assert.deepEqual(await res.json(),{versionCode:packed.versionCode,versionName:packed.versionName,sha256:packed.sha256,size:packed.size});

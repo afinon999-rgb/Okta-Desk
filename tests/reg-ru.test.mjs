@@ -9,6 +9,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {database} from '../scripts/local-db.mjs';
 import {hashPassword,createSession} from '../src/server/local-auth.js';
+import {legacyRelease} from './android-registry.mjs';
 import {approveFixture} from './registration-fixture.mjs';
 
 test('REG.RU restores separately, verifies attachments and serves only approved email sessions on its own host',async t=>{
@@ -70,5 +71,7 @@ test('REG.RU restores separately, verifies attachments and serves only approved 
   assert.equal(downloaded.status,200,downloaded.bytes.toString().slice(0,120));assert.deepEqual(downloaded.bytes,image);
   const apk=await call('/api/install/android',{headers});assert.equal(apk.status,200);
   const release=JSON.parse(await readFile(new URL('../android/release.json',import.meta.url)));
-  assert.equal(createHash('sha256').update(apk.bytes).digest('hex'),release.sha256);
+  assert.equal(createHash('sha256').update(apk.bytes).digest('hex'),legacyRelease.sha256);
+  const publicApk=await call('/download/android/latest.apk');assert.equal(publicApk.status,200);
+  assert.equal(createHash('sha256').update(publicApk.bytes).digest('hex'),release.sha256);
 });

@@ -10,6 +10,17 @@ from xml.etree import ElementTree
 from playwright.sync_api import sync_playwright
 
 
+ANDROID_RELEASE = json.loads((Path(__file__).resolve().parents[1] / "android/release.json").read_text())
+ANDROID_PACKAGE = ANDROID_RELEASE.get("packageName", "ru.oktabrew.desk")
+
+
+def android_query(code):
+    if not code:
+        return ""
+    channel = "&desk_package=mobile" if ANDROID_PACKAGE == "ru.oktabrew.desk.mobile" else ""
+    return f"?desk_android={code}{channel}"
+
+
 def watch_native_contextmenu(page):
     page.evaluate("""() => {
       window.__qaNativeContextMenu=[];
@@ -82,7 +93,7 @@ def long_press_guard(page, target=None):
 
 
 def verify(page, origin, android_code=None):
-    route = "/register" + (f"?desk_android={android_code}" if android_code else "")
+    route = "/register" + android_query(android_code)
     response = page.goto(origin.rstrip("/") + route, wait_until="networkidle")
     assert response.ok, response.status
     page.locator("label").filter(has=page.locator('input[name="format"][value="brew"]')).click()
@@ -145,7 +156,7 @@ def verify_android(serial, origin):
 
     width, height = map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1])
     shell("am", "start", "-a", "android.intent.action.VIEW", "-d", origin.rstrip("/") + "/register",
-          "-n", "ru.oktabrew.desk/.DeskActivity")
+          "-n", ANDROID_PACKAGE + "/.DeskActivity")
     tap(find("Окта-Брю"))
     for field, choice in [("Пол", "Мужской"), ("Должность", "Другое")]:
         tap(find(field, scroll=True))
@@ -169,8 +180,7 @@ def main():
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=args.chromium, headless=True)
         builds = set()
-        release = Path(__file__).resolve().parents[1] / "android/release.json"
-        android_code = json.loads(release.read_text())["versionCode"]
+        android_code = ANDROID_RELEASE["versionCode"]
         for width, theme, android in cases:
             options = {"viewport": {"width": width, "height": 760}, "color_scheme": theme,
                        "is_mobile": width < 700, "has_touch": True}

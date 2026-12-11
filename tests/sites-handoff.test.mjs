@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFile} from 'node:fs/promises';
 import {database} from '../scripts/local-db.mjs';
 import {createSession} from '../src/server/local-auth.js';
+import {legacyRelease} from './android-registry.mjs';
 import {approveFixture} from './registration-fixture.mjs';
 
 const root = new URL('../', import.meta.url);
@@ -48,7 +48,7 @@ test('old links open fixed destinations without forwarding credentials, private 
 test('the legacy Android client discovers the signed update only in an approved session',async t => {
   const DB=database(), env={DB,TEAM_OWNER_EMAIL:'owner@example.test'};
   t.after(()=>DB.close());
-  const release=JSON.parse(await readFile(new URL('android/release.json',root)));
+  const release=legacyRelease;
   for (const id of ['staff','pending']) {
     await DB.prepare("INSERT INTO members(id,name,role,home_format,active_format,role_confirmed,joined_at) VALUES(?,?,'barista','brew','brew',1,0)").bind(id,id).run();
     await approveFixture(DB,id);

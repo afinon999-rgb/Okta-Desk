@@ -298,7 +298,7 @@ def changing_screen(browser, origin, code):
     with browser.new_context(viewport={"width": 344, "height": 882}, is_mobile=True, has_touch=True,
                              user_agent=shared["ANDROID_AGENT"], reduced_motion="reduce") as context:
         page = context.new_page()
-        page.goto(f"{origin}/?desk_android={code}#topics/bar")
+        page.goto(origin + "/" + shared["android_query"](code) + "#topics/bar")
         draft = page.get_by_role("textbox", name="Сообщение", exact=True)
         draft.fill("Черновик при раскрытии телефона")
         draft.evaluate("(control) => control.blur()")

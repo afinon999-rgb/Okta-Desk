@@ -1,12 +1,30 @@
-# Закрытый пилот Okta-Desk Mobile
+# Okta-Desk Mobile для Android
 
-Действующий Okta-Desk 1.8.0 (11) использует идентификатор `ru.oktabrew.desk`. Для установки поверх него Android требует прежнюю подпись. Пилот имеет отдельный идентификатор `ru.oktabrew.desk.mobile`, название Okta-Desk Mobile, отдельный поставщик файлов и отдельную ссылку настроек разрешений. Он устанавливается рядом. Каждый следующий APK Mobile должен иметь тот же сертификат Mobile и больший `versionCode`. [Журнал двух исполнителей](https://github.com/afinon999-rgb/Okta-Desk/issues/84)
+## Передача Kimi и Codex · 11 декабря 2026
 
-**Состояние на 11 декабря.** Основная ветка репозитория подписи защищена. Шаг 04 на Windows завершён. Первым зарегистрироваться может Kimi или Codex. Исполнитель со своей учётной записи открывает PR с изменением только `requesters.json` и указывает свой числовой GitHub ID. Владелец сверяет автора PR и одобряет регистрацию. Окружение подписи называется `android-signing`. [Правило основной ветки](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/rules/29239305) · [Текущий этап в #84](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7603798056)
+Для общей выдачи владелец выбрал тот же **Mobile 2.0.0 (12)**, который открыл на Galaxy Z Fold8. Пакет `ru.oktabrew.desk.mobile`, minSdk 23, targetSdk 35, исходники `feccb1b796402b04bc3851fdcb2e33192f9178e6`, SHA-256 подписанного файла `3e4727d4bde5cb658d9f79fce010d3c2bcb67cfc1a2cdf8384dde92e94bae3f4`. У прежнего 1.8.0 другой пакет и сертификат. Сотрудник устанавливает Mobile рядом и входит со своей рабочей почтой. Серверные данные доступны после входа. Прежняя установка хранит свои локальные файлы и черновики. Дальнейшие выпуски Mobile устанавливаются поверх Mobile. [Общая загрузка](https://desk.oktabrew.ru/download/android/latest.apk) · [Состояние публикации и квитанции](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7608681165)
 
-Порядок запроса подписи и получения закрытого результата описан в инструкции подписанта. Исправленный комплект Windows сохранён для первоначального подключения. Протоколы первого локального испытания приведены ниже. [Инструкция подписанта](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/blob/4fc3c1e6a8f8016b4456f222ba51e5b5ae791699/README.md) · [Проверенный комплект для Windows](https://raw.githubusercontent.com/afinon999-rgb/Okta-Desk-Android-Signer/9ddfc775afa672513fd9e49e05ab387108a80e85/owner/OktaDesk-Android-Setup.zip)
+**Кто может запросить подпись.** На проверенной `main` подписанта `316527910a3d13145d918170ee1ddd1943865df1` зарегистрирован Codex, `afinoss`, GitHub ID `367616423`. Kimi может сразу работать с исходниками и открывать PR. Для самостоятельного запроса подписи Kimi открывает из собственного подключённого GitHub-профиля отдельный PR только в `requesters.json`, добавляет `kimi` со своим числовым ID и сохраняет запись `codex`. Владелец сверяет автора PR по GitHub и одобряет регистрацию. Ему же принадлежит подтверждение `android-signing`. Закрытый ключ Android остаётся в защищённом подписанте. [Реестр операторов](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/blob/main/requesters.json) · [Рабочая инструкция подписанта](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/blob/main/README.md)
 
-## Работа в облаке без компьютера владельца
+**Следующий APK.** Получите свежую `main`, прочитайте `project.md`, `agents.md`, задачу №84 и связанные PR, согласуйте область работы. Правки нативного приложения оформите отдельным PR. После его проверок и слияния укажите полный SHA исходников из `main`. Сверьте номер в `android/release.json` и в `requests/` подписанта. На момент этой передачи следующий свободный код — 13. Среда сборки использует JDK 21, SDK Platform 35, Android Build Tools 35.0.0 и Python 3.12. Сборка использует инструменты SDK напрямую. Пример для согласованной будущей 2.0.1 (13) из каталога отдельного репозитория подписанта, с путём `private_request` к новому каталогу вне Git:
+
+```bash
+export ANDROID_BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/35.0.0"
+python3 tools/mobile.py prepare "$app_checkout" "$source_sha" 2.0.1 13 "$private_request"
+```
+
+Добавьте в отдельный PR подписанта только `$private_request/request.json` под именем `requests/13.json`. Сохраните закрытый каталог заявки до получения APK. После проверки авторства, согласования владельцем и успешного задания `sign` скачайте его зашифрованный артефакт в течение суток. `signer_run` и `attempt` берутся из успешного запуска подписанта. Для открытия нужен закрытый ключ доставки именно этой заявки. Открытый отпечаток рабочего сертификата Mobile закреплён в команде.
+
+```bash
+gh run download "$signer_run" -R Okta-Desk/Okta-Desk-Android-Signer -n "mobile-delivery-${signer_run}-${attempt}" -D "$delivery_directory"
+python3 tools/mobile.py open "$private_request" "$delivery_directory" --cert-sha256 fe315aeb41d54d5f85c83d1208588b674bf7c0d9917abcdb25abfce89e38c5d9
+cp "$private_request/signed.apk" "$private_request/Okta-Desk-2.0.1.apk"
+(cd "$app_checkout" && python3 scripts/verify-android-release.py --mobile-candidate 2.0.1 13 "$private_request/Okta-Desk-2.0.1.apk")
+```
+
+Проверьте установку поверх опубликованной Mobile на тестовом устройстве с контрольными данными. Для выдачи соберите только утверждённые байты, перенесите прежнюю запись в архив и закрепите SHA прежнего Mobile в `ARCHIVE_HASHES` проверяющего скрипта. Пройдите полный порог, проверку Android по артефакту кандидата и применимые проверки Safari. После разрешения владельца опубликуйте штатным каналом REG.RU. Сверьте APK, скачанный без входа, с GitHub Release по SHA-256 и сертификату, проверьте оба канала обновления и внесите результат в оба журнала и №84. Команды выпуска и отката приведены ниже. [Пример подписанной заявки 12](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/pull/3) · [Протокол подписи](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/actions/runs/48693486916/attempts/2)
+
+## Ранние испытания пилота и альтернативные механизмы подписи
 
 **Разработка и закрытая проверка.** Codex и Kimi могут собрать две пробные версии, открыть один тестовый ключ из двух независимых процессов, подписать оба APK и проверить подписи. На Linux нужны JDK 21, SDK Platform 35, Android Build Tools 35.0.0, Python 3.10+ с `pexpect`, OpenSSL и Debian-пакет `softhsm2`. Укажите пути Android SDK, как в разделе сборки ниже. Одна команда запускается в облачной рабочей копии без ввода пароля.
 
