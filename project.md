@@ -850,6 +850,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;121 from afinon999-rgb/codex/android-mobile-public-2-0-0</code> [830a1dc4](https://github.com/afinon999-rgb/Okta-Desk/commit/830a1dc437239d29a3050f1385619be1c936fab6)
+- 11.12.2026 · <code>Выдавать сотрудникам проверенный Okta-Desk Mobile 2.0.0</code> [22e1756f](https://github.com/afinon999-rgb/Okta-Desk/commit/22e1756f40de46860ec29c4af3f6e834623cf206)
 - 11.12.2026 · <code>Merge pull request &#35;120 from afinon999-rgb/codex/handoff-web90-fold-release-20261211</code> [a24b4523](https://github.com/afinon999-rgb/Okta-Desk/commit/a24b4523d88d684b872fae465f9c19fe21fb8b4e)
 - 11.12.2026 · <code>Уточнить подтверждение Google для обеих Android-версий</code> [191802c3](https://github.com/afinon999-rgb/Okta-Desk/commit/191802c3dae8d599f97bc0ac3132792733839239)
 - 11.12.2026 · <code>Зафиксировать выпуск web-v90 и привязку Android Mobile</code> [764326a2](https://github.com/afinon999-rgb/Okta-Desk/commit/764326a29d89326b8dc0fdf7b709c766d4b77817)
@@ -868,8 +870,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;113 from afinon999-rgb/codex/docs-windows-signer-fix-20261211</code> [598157f9](https://github.com/afinon999-rgb/Okta-Desk/commit/598157f941d939c2e16f5a8d1aa4f61482af9088)
 - 11.12.2026 · <code>Указать проверенный Windows-комплект для подписи Android</code> [e6c46345](https://github.com/afinon999-rgb/Okta-Desk/commit/e6c4634587e7d57967a8e783f213df2d19aa04cc)
 - 11.12.2026 · <code>Merge pull request &#35;112 from afinon999-rgb/codex/mobile-release-verification-20261210</code> [bc10951b](https://github.com/afinon999-rgb/Okta-Desk/commit/bc10951baeada1534fecad07d46146e776c60d28)
-- 11.12.2026 · <code>Зафиксировать принятие Android-пилота и проверки двух симуляторов Safari</code> [ee592413](https://github.com/afinon999-rgb/Okta-Desk/commit/ee592413df4ba5b448d4cdda5dea8da33301d8d5)
-- 11.12.2026 · <code>Merge pull request &#35;109 from afinon999-rgb/codex/android-owner-pilot-2026-12-10</code> [ebcc7703](https://github.com/afinon999-rgb/Okta-Desk/commit/ebcc77034e7efd3fdae2a45810703f2174a629c8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
