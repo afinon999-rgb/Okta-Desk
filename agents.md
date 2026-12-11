@@ -828,14 +828,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Проверить действия сотрудников и добавить многокадровую анимацию стикеров</code> [d3f539e2](https://github.com/afinon999-rgb/Okta-Desk/commit/d3f539e2e528c275e483477c8eb4e41c5edb48fb)
+- 11.12.2026 · <code>Разделить общение по городам и исправить открытые обращения Окта-Брю</code> [cf5afe83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf5afe831fd063ef6227b656a61e50a3c7f2254e)
 - 11.12.2026 · <code>Зафиксировать публикацию web-v92 для сотрудников</code> [d92fdfcf](https://github.com/afinon999-rgb/Okta-Desk/commit/d92fdfcf0b962a95d22a4c85fdf32ebef2e8e171)
 - 11.12.2026 · <code>Зафиксировать проверенный переход сотрудников и публикацию Sites</code> [5773223b](https://github.com/afinon999-rgb/Okta-Desk/commit/5773223bc05bb729c357b86de1769bba4a367f19)
 - 11.12.2026 · <code>Зафиксировать проверку web-v91, APK и порядок выпуска с Kimi</code> [c93d484b](https://github.com/afinon999-rgb/Okta-Desk/commit/c93d484b945f29d75fd98b5a49b3f9eec0d3da4b)
 - 11.12.2026 · <code>Зафиксировать выпуск Android Mobile 2.0.0 и передачу Kimi</code> [564500dd](https://github.com/afinon999-rgb/Okta-Desk/commit/564500dd60e8b2d46a6360b82cb8b8fc5ba2153e)
 - 11.12.2026 · <code>Выдавать сотрудникам проверенный Okta-Desk Mobile 2.0.0</code> [22e1756f](https://github.com/afinon999-rgb/Okta-Desk/commit/22e1756f40de46860ec29c4af3f6e834623cf206)
 - 11.12.2026 · <code>Уточнить подтверждение Google для обеих Android-версий</code> [191802c3](https://github.com/afinon999-rgb/Okta-Desk/commit/191802c3dae8d599f97bc0ac3132792733839239)
-- 11.12.2026 · <code>Зафиксировать выпуск web-v90 и привязку Android Mobile</code> [764326a2](https://github.com/afinon999-rgb/Okta-Desk/commit/764326a29d89326b8dc0fdf7b709c766d4b77817)
-- 11.12.2026 · <code>Связать рабочий домен с сертификатом Okta-Desk Mobile</code> [b1db0f64](https://github.com/afinon999-rgb/Okta-Desk/commit/b1db0f647b720c6f914afc0a634fdd455e4ab340)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
