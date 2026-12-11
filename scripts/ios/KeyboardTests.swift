@@ -298,6 +298,37 @@ final class KeyboardTests: XCTestCase {
         print("OKTA_IOS_CAPTURE_INPUT_UPLOAD_AND_PLAY")
     }
 
+    func testSystemPhotoPickerSendsLocalVideo() throws {
+        continueAfterFailure = false
+        openFixture("--video-note")
+        let first = web.buttons["Воспроизвести видеокружок"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 150), safari.debugDescription)
+        first.tap()
+        XCTAssertTrue(webLabel("label == %@", "QA decoded video").waitForExistence(timeout: 35), safari.debugDescription)
+        web.buttons["Действия с личным сообщением"].firstMatch.tap()
+        web.buttons["Видеокружок"].firstMatch.tap()
+        web.buttons["Выбрать видео"].firstMatch.tap()
+        let library = safari.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Photo Library")).firstMatch
+        if library.waitForExistence(timeout: 8) { library.tap() }
+        let media = safari.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Video,", "seconds, Video", "qa-library")).firstMatch
+        XCTAssertTrue(media.waitForExistence(timeout: 45), safari.debugDescription)
+        // On iPad the accessibility element covers its entire grid row. The sole
+        // seeded movie occupies the first square thumbnail in that row.
+        let box = media.frame
+        XCTAssertGreaterThan(box.width, 0, safari.debugDescription)
+        media.coordinate(withNormalizedOffset: CGVector(dx: min(0.5, box.height / (2 * box.width)), dy: 0.5)).tap()
+        let send = web.buttons["Отправить видеокружок"].firstMatch
+        let completion = safari.buttons.matching(NSPredicate(format: "label IN %@", ["Add","Choose","Use Video","Done"])).firstMatch
+        if !send.exists && completion.waitForExistence(timeout: 8) { completion.tap() }
+        XCTAssertTrue(send.waitForExistence(timeout: 45),safari.debugDescription)
+        send.tap()
+        let second = web.buttons.matching(NSPredicate(format: "label == %@", "Воспроизвести видеокружок")).element(boundBy: 1)
+        XCTAssertTrue(second.waitForExistence(timeout: 45), safari.debugDescription)
+        second.tap()
+        XCTAssertTrue(webLabel("label == %@", "QA decoded recorded video").waitForExistence(timeout: 45), safari.debugDescription)
+        print("OKTA_IOS_NATIVE_PHOTO_PICKER_UPLOAD_AND_PLAY")
+    }
+
     func testStaffDiaryShowsIconsAndOpensExpenses() throws {
         continueAfterFailure = false
         openFixture("--diary")

@@ -104,6 +104,8 @@ jobs:
           done
           # A new Safari profile can require its introduction to be dismissed by XCTest.
           if test ! -s "$RUNNER_TEMP/geometry.jsonl"; then echo 'Waiting for first Safari form inside XCTest'; fi
+          xcrun simctl addmedia "$udid" tests/fixtures/ios-camera-note.mp4
+          xcrun simctl openurl "$udid" http://127.0.0.1:4869/video-control
           bash scripts/ios/run-keyboard-tests.sh
       - name: Извлечь снимки неудавшейся проверки
         if: failure()
