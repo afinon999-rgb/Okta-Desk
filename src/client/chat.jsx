@@ -31,7 +31,7 @@ import {AvatarEditor} from './avatar-editor.jsx';
 import {normalizedMessage,moveSpans} from './mention-text.js';
 import {MentionBody,useMentionComposer} from './mention-composer.jsx';
 import { draftKey, editDraft, readDraft, watchDraft, prepareSend, finishSend } from './drafts.js';
-import { allTopics, filterTopics, emojiMessageSize, quickReactions, reactionNames } from '../topics.js';
+import { allTopics, filterTopics, emojiMessageSize, defaultReaction, quickReactions, reactionNames } from '../topics.js';
 import {stickerBody,stickerMessage,isStickerBody,messageLabel} from '../stickers.js';
 import {StickerArt,StickerPalette} from './custom-stickers.jsx';
 import {pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
@@ -43,27 +43,36 @@ const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeri
 function sameGroup(first,second){
   return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
 }
-const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact}){
-  const hold=useRef(null),held=useRef(false);
+const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
+const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap}){
+  const hold=useRef(null),held=useRef(false),pointerType=useRef('');
+  function quickReact(){
+    if(onReact&&!m.reactions?.some(r=>r.mine&&r.emoji===defaultReaction))onReact(m,defaultReaction);
+  }
   function cancelHold(){
     const press=hold.current;
     if(press){clearTimeout(press.timer);press.bubble.style.removeProperty('--reply-shift');press.bubble.classList.remove('reply-ready');}
     hold.current=null;
   }
   useEffect(()=>cancelHold,[]);
-  function showHeldMessage(){cancelHold();if(openMenu){held.current=true;openMenu(m);}}
+  function showHeldMessage(){lastTap.current=null;cancelHold();if(openMenu){held.current=true;openMenu(m);}}
   function startHold(event){
+    pointerType.current=event.pointerType;
+    if(lastTap.current?.seq!==m.seq)lastTap.current=null;
+    if(!openMenu||event.pointerType==='mouse'||!event.isPrimary||event.button!==0||event.target.closest(messageControls)){
+      lastTap.current=null;cancelHold();return;
+    }
     held.current=false;
-    if(!openMenu||event.pointerType==='mouse'||!event.isPrimary||event.target.closest('button,a,input,video,audio'))return;
     if(!m.body&&!allowMenu)return;
     cancelHold();
-    hold.current={x:event.clientX,y:event.clientY,id:event.pointerId,bubble:event.currentTarget,
+    hold.current={x:event.clientX,y:event.clientY,id:event.pointerId,bubble:event.currentTarget,at:event.timeStamp,moved:false,
       swipe:Boolean(onReply&&event.clientX>22&&event.clientX<window.innerWidth-22),timer:setTimeout(showHeldMessage,450)};
   }
   function movePress(event){
     const press=hold.current;if(!press||event.pointerId!==press.id)return;
     const dx=press.x-event.clientX,dy=Math.abs(press.y-event.clientY);
     if(Math.hypot(dx,dy)<=8)return;
+    press.moved=true;lastTap.current=null;
     clearTimeout(press.timer);
     if(!press.swipe||dy>26||dx<0||dy>dx*.65){cancelHold();return;}
     press.bubble.style.setProperty('--reply-shift',-Math.min(dx*.5,36)+'px');
@@ -74,8 +83,19 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     const distance=press?press.x-event.clientX:0,vertical=press?Math.abs(press.y-event.clientY):0;
     const reply=press?.swipe&&press.id===event.pointerId&&distance>=55&&vertical<=26&&distance>vertical*1.6;
     cancelHold();
-    if(reply){held.current=true;onReply?.(m);}
+    if(reply){lastTap.current=null;held.current=true;onReply?.(m);return;}
+    if(!onReact||!press||press.id!==event.pointerId||press.moved||Math.hypot(distance,vertical)>8||event.timeStamp-press.at>350){
+      lastTap.current=null;return;
+    }
+    const previousTap=lastTap.current;
+    if(previousTap?.seq===m.seq&&previousTap.type===event.pointerType&&event.timeStamp-previousTap.at<=350&&
+       Math.hypot(event.clientX-previousTap.x,event.clientY-previousTap.y)<=24){
+      lastTap.current=null;held.current=true;quickReact();
+    }else{
+      lastTap.current={seq:m.seq,type:event.pointerType,at:event.timeStamp,x:event.clientX,y:event.clientY};
+    }
   }
+  function cancelPointer(){lastTap.current=null;cancelHold();}
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id),sticker=stickerMessage(m.body)||m.sticker;
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
   const first=!sameGroup(previous,m),last=!sameGroup(m,next);
@@ -86,8 +106,9 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     <article data-message-seq={m.seq} id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
       className={'message'+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}>
       {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small id={m.author} version={m.avatar_version} name={m.name}/>}</span>}
-      <div className={'bubble'+(onReply?' reply-enabled':'')} onPointerDown={startHold} onPointerMove={movePress}
-        onPointerUp={finishPress} onPointerCancel={cancelHold} onPointerLeave={cancelHold}
+      <div className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')} onPointerDown={startHold} onPointerMove={movePress}
+        onPointerUp={finishPress} onPointerCancel={cancelPointer} onPointerLeave={cancelHold}
+        onDoubleClick={e=>{if(pointerType.current==='mouse'&&e.button===0&&!e.target.closest(messageControls))quickReact();}}
         onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}
         onContextMenu={e=>{if(openMenu&&window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();showHeldMessage();}}}>
         {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}
@@ -122,6 +143,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   </>;
 });
 const MessageList=React.memo(function MessageList({messages,ranges,older,loadEarlier,today,...options}){
+  const lastTap=useRef(null);
   const yesterday=dayDelta(today,-1);
   const starts=useMemo(()=>new Set(ranges.map(range=>range.from)),[ranges]);
   return messages.map((m,i)=>{
@@ -129,7 +151,7 @@ const MessageList=React.memo(function MessageList({messages,ranges,older,loadEar
     return <React.Fragment key={m.seq}>
       {gap&&<button className="load-earlier" disabled={older} onClick={()=>loadEarlier(m.seq)}>{i?'Загрузить сообщения в этом промежутке':'Предыдущие сообщения'}</button>}
       <MessageRow m={m} previous={gap?null:messages[i-1]} next={next&&starts.has(next.seq)?null:next}
-        today={today} yesterday={yesterday} {...options}/>
+        today={today} yesterday={yesterday} lastTap={lastTap} {...options}/>
     </React.Fragment>;
   });
 });
@@ -523,6 +545,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     {actionMessage&&<Dialog title="Действия с сообщением" onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
       {canReact&&!selectingText&&<fieldset className="message-reaction-picker" disabled={markBusy}>
         <legend className="sr-only">Выберите реакцию</legend>
+        <p className="muted">Двойное нажатие на сообщение ставит {defaultReaction}.</p>
         <div className="quick-reactions">{quickReactions.map(emoji=><button key={emoji} type="button"
           aria-label={reactionNames.get(emoji)} aria-pressed={ownReaction===emoji} onClick={()=>reactTo(reactionMessage,emoji)}>{emoji}</button>)}
           <button type="button" aria-label="Другие реакции" aria-expanded={reactionPalette} onClick={()=>setReactionPalette(value=>!value)}><Smile size={19}/></button>
