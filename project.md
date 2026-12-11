@@ -846,6 +846,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;120 from afinon999-rgb/codex/handoff-web90-fold-release-20261211</code> [a24b4523](https://github.com/afinon999-rgb/Okta-Desk/commit/a24b4523d88d684b872fae465f9c19fe21fb8b4e)
+- 11.12.2026 · <code>Уточнить подтверждение Google для обеих Android-версий</code> [191802c3](https://github.com/afinon999-rgb/Okta-Desk/commit/191802c3dae8d599f97bc0ac3132792733839239)
+- 11.12.2026 · <code>Зафиксировать выпуск web-v90 и привязку Android Mobile</code> [764326a2](https://github.com/afinon999-rgb/Okta-Desk/commit/764326a29d89326b8dc0fdf7b709c766d4b77817)
 - 11.12.2026 · <code>Merge pull request &#35;119 from afinon999-rgb/codex/fold8-mobile-domain-20261211</code> [4b94f812](https://github.com/afinon999-rgb/Okta-Desk/commit/4b94f812a1665b521786436e47786acb726009fb)
 - 11.12.2026 · <code>Связать рабочий домен с сертификатом Okta-Desk Mobile</code> [b1db0f64](https://github.com/afinon999-rgb/Okta-Desk/commit/b1db0f647b720c6f914afc0a634fdd455e4ab340)
 - 11.12.2026 · <code>Merge pull request &#35;118 from afinon999-rgb/codex/handoff-mobile-12-signed-20261211</code> [47105c8c](https://github.com/afinon999-rgb/Okta-Desk/commit/47105c8c6cb5a317fe3c8df1c833cb7478433931)
@@ -863,9 +866,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;112 from afinon999-rgb/codex/mobile-release-verification-20261210</code> [bc10951b](https://github.com/afinon999-rgb/Okta-Desk/commit/bc10951baeada1534fecad07d46146e776c60d28)
 - 11.12.2026 · <code>Зафиксировать принятие Android-пилота и проверки двух симуляторов Safari</code> [ee592413](https://github.com/afinon999-rgb/Okta-Desk/commit/ee592413df4ba5b448d4cdda5dea8da33301d8d5)
 - 11.12.2026 · <code>Merge pull request &#35;109 from afinon999-rgb/codex/android-owner-pilot-2026-12-10</code> [ebcc7703](https://github.com/afinon999-rgb/Okta-Desk/commit/ebcc77034e7efd3fdae2a45810703f2174a629c8)
-- 11.12.2026 · <code>Merge pull request &#35;108 from afinon999-rgb/codex/docs-android-signing-rehearsal-2026-12-10</code> [49b6ac64](https://github.com/afinon999-rgb/Okta-Desk/commit/49b6ac640ed93f689b0d7fe45962e4514c400a90)
-- 11.12.2026 · <code>Verify the legacy baseline on Android 9 and record owner setup</code> [3d2d7293](https://github.com/afinon999-rgb/Okta-Desk/commit/3d2d729367108cd3028378870fa32f6dc5fd2b34)
-- 11.12.2026 · <code>Verify the owner-signed Mobile APK and its compatible update path</code> [3a63d941](https://github.com/afinon999-rgb/Okta-Desk/commit/3a63d941624d0a4c109b2b53a02e8a83b546fb3c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
