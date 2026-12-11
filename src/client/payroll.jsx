@@ -67,7 +67,7 @@ export default function Payroll({viewer}){
       {canWrite&&<div className="form-actions"><button type="button" className="button secondary" onClick={()=>begin('add-person')}><UserPlus size={16}/>Добавить человека</button>
         <button type="button" className="button secondary" onClick={()=>begin('manual-shift')}><CalendarPlus size={16}/>Добавить смену</button>
         <button type="button" className="button secondary" onClick={()=>begin('bonus')}><Banknote size={16}/>Начислить премию</button></div>}
-      <div className="panel ops-records">{report.employees.length===0&&!report.unmatched.length&&<p>Смен в этой неделе нет.</p>}
+      <div className="panel ops-records">{report.employees.length===0&&!report.unmatched.length&&<p>На этой неделе смен нет.</p>}
       {report.employees.map(person=><article key={person.id}><h3>{person.name}</h3><p>Бар · {person.bar} &nbsp; Кухня · {person.kitchen}{person.unpaid>0&&' · Не оплачивается '+person.unpaid}</p>
         <strong>{person.pending.length&&!person.lines.some(row=>row.paid!=null)&&!person.manual?.some(row=>row.status==='ready')?'Сумма ожидает уточнения':(person.pending.length?'По рассчитанным начислениям · ':'')+money(person.total)}</strong>
         <details><summary>Смены и расчёт</summary>{person.lines.map((row,i)=><p key={i}>{date(row.day)} · {departments[row.area]} · {branchLabel(row.branch)} · {row.code} · {defaultRoles[row.role]?.title||'Назначенная должность'} · {row.paid==null?'Ставка не указана':money(row.paid)}</p>)}

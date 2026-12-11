@@ -15,6 +15,19 @@ shared = runpy.run_path(str(ROOT / "scripts/check-workspace-ui.py"))
 registration = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))["verify"]
 
 
+def payroll_actions(browser, origin):
+    with browser.new_context(viewport={"width": 320, "height": 667}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        page.goto(origin + "/#payroll")
+        for label in ("Добавить человека", "Добавить смену", "Начислить премию"):
+            button = page.get_by_role("button", name=label, exact=True)
+            button.wait_for()
+            box = button.bounding_box()
+            assert box["x"] >= 0 and box["x"] + box["width"] <= 320, (label, box)
+        page.get_by_role("button", name="Начислить премию", exact=True).click()
+        expect(page.get_by_role("dialog")).to_be_visible()
+
+
 def route_indicator(browser, origin):
     with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True,
                              locale="ru-RU", reduced_motion="no-preference") as context:
@@ -447,6 +460,7 @@ def main():
             try:
                 with shared["staff_preview"](with_roster=True) as roster_origin:
                     shared["reactions_and_shared_schedule"](browser, roster_origin)
+                    payroll_actions(browser, roster_origin)
                 route_indicator(browser, origin)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.

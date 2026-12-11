@@ -75,6 +75,10 @@
   flex: none;
   color: var(--brand);
 }
+.desk-file-count {display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:.75rem;white-space:nowrap;vertical-align:middle}
+.report-media-list figure {margin:.75rem 0}
+.report-media-list figcaption {color:var(--muted);font-size:.85rem;margin-bottom:.3rem}
+.desk-screenshot[hidden] {display:none}
 
 .desk-status {
   display: inline-block;
@@ -238,6 +242,7 @@
   margin: 0;
   max-height: 18rem;
   overflow: auto;
+  overflow-anchor: none;
 }
 .desk-conversation li {
   background: var(--surface);

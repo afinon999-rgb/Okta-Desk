@@ -2,6 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api,revalidatePage,setClientWorkspace} from '../src/client/api.js';
 
+test('JSON and proxy errors describe the failed operation and retain the HTTP status',async t=>{
+  const cases=[
+    [503,'Unavailable',undefined,'Сервис временно недоступен. Попробуйте ещё раз.'],
+    [401,'Sign in',undefined,'Войдите в аккаунт и попробуйте ещё раз.'],
+    [403,'Forbidden',undefined,'Недостаточно прав для этого действия.'],
+    [400,'{}',undefined,'Не удалось загрузить данные.'],
+    [400,'{}',{value:1},'Не удалось сохранить изменения.'],
+    [409,JSON.stringify({error:'Откройте запись заново.'}),{value:1},'Откройте запись заново.']
+  ];
+  let response;
+  t.mock.method(globalThis,'fetch',async()=>response);
+  for(const [status,body,data,message] of cases){
+    response=new Response(body,{status});
+    await assert.rejects(api('support',data),err=>err.status===status&&err.message===message);
+  }
+});
+
 test('only an authorized unchanged page reuses the mounted conversation, with private requests on every poll',async t=>{
   setClientWorkspace('brew','colleague');
   const calls=[],page={messages:[{seq:1,body:'Смена'}],read_through:0};

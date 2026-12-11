@@ -1,7 +1,7 @@
 import {confirmedAfterPurge,pendingReportFiles} from './support-retention.js';
 import {reportFilesJson,attachmentRecord,saveReportBundle} from './support-attachments.js';
 import {canHandleReports} from '../roles.js';
-import {reportStatuses,reportImageLimit,screenshotNames} from '../support.js';
+import {reportStatuses,reportFileCount,reportImageLimit,screenshotNames} from '../support.js';
 import {check,changes,list,pick,str} from './common.js';
 import {serveUpload,uuid} from './media.js';
 import {multipart} from './chat-files.js';
@@ -133,6 +133,10 @@ async function saveReportEdit(env,viewer,id,version,description,file,removeImage
     (file?row.digest===file.digest:removeImage?row.object_key===null:true);
   if(matches(current))return {id,version:current.version};
   check(current.version===version,'Обращение уже изменилось. Откройте его заново.',409);
+  if(file&&!current.object_key){
+    const extras=await db.prepare("SELECT COUNT(*) AS n FROM board_uploads WHERE entry_id='support-attachments:'||?").bind(id).first('n');
+    check(extras<reportFileCount,'Можно приложить до восьми файлов.');
+  }
   const key=file?'files/'+id+'/'+crypto.randomUUID():null;
   const objectKey=file?key:removeImage?null:current.object_key;
   const mime=file?file.mime:removeImage?null:current.mime,size=file?file.bytes.byteLength:removeImage?null:current.size;

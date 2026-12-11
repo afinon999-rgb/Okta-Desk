@@ -1,34 +1,77 @@
-import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Bell,Check,ChevronRight,Clock3,ImagePlus,Inbox,NotebookPen,Paperclip,Plus,RefreshCw,RotateCcw,Trash2,X} from 'lucide-react';
+import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {Bell,Check,ChevronRight,Clock3,ImagePlus,Inbox,NotebookPen,Paperclip,Play,Plus,RefreshCw,RotateCcw,Trash2,X} from 'lucide-react';
 import {api,Dialog,Empty,Filters,FormError,IconButton,MetaTime,SaveButton,useSubmit} from './ui.jsx';
 import {Select} from './choice-field.jsx';
 import {returnFromDetail} from './navigation.js';
 import {DateInput} from './date-input.jsx';
-import {cafeDay,taskUnix} from '../shared.js';
+import {cafeDay,plural,taskUnix} from '../shared.js';
 import {bytesLabel,fileType,formats} from '../collections.js';
 import {canHandleReports} from '../roles.js';
 import {reportBundleLimit,reportFileCount,reportImageLimit,reportVideoLimit,reportStatuses,recordingNames} from '../support.js';
 import {prepareCameraPhoto} from './camera-photo.js';
+import {mergeMessages} from './refresh.js';
 
-function useList(path,cursorKey,nextKey){
+function useList(path,cursorKey,nextKey,conversation=false){
   const [state,setState]=useState({}),generation=useRef(0);
-  const load=useCallback(async(cursor=null)=>{
+  const load=useCallback(async(cursor=null,changedId=null)=>{
     const turn=++generation.current;
-    setState(old=>({...((old.path===path&&cursor!==null)?old:{items:[]}),path,busy:true,error:''}));
+    setState(old=>{
+      const current=old.path===path?old:{items:[]};
+      const items=changedId?current.items.filter(item=>item.id!==changedId):current.items;
+      return {...current,items,path,busy:true,error:''};
+    });
     try{
       const data=await api(path+(cursor===null?'':(path.includes('?')?'&':'?')+cursorKey+'='+cursor));
       if(turn!==generation.current)return;
-      setState(old=>({path,items:cursor===null?data.items:[...new Map([...old.items,...data.items].map(item=>[item.id,item])).values()],next:data[nextKey],cleanup:data.cleanup,busy:false,error:''}));
-    }catch(e){if(turn===generation.current)setState(old=>({...old,busy:false,error:e.message}));}
-  },[path,cursorKey,nextKey]);
+      setState(old=>{
+        let items=data.items,next=data[nextKey];
+        if(conversation){
+          // Keep the loaded prefix only when the first page still overlaps it.
+          const overlaps=items.length>0&&old.items.at(-1)?.seq>=items[0].seq;
+          if(cursor!==null||next!=null&&overlaps){
+            items=mergeMessages(old.items,items);
+            if(cursor===null)next=old.next;
+          }
+        }else if(cursor!==null){
+          items=[...new Map([...old.items,...items].map(item=>[item.id,item])).values()];
+        }
+        return {path,items,next,cleanup:data.cleanup,busy:false,error:''};
+      });
+    }catch(e){
+      if(turn!==generation.current)return;
+      const unavailable=[401,403,404,409].includes(e.status);
+      setState(old=>({...(unavailable?{path,items:[]}:old),busy:false,error:e.message,retryCursor:unavailable?null:cursor}));
+    }
+  },[path,cursorKey,nextKey,conversation]);
   useEffect(()=>{load();return ()=>{generation.current++;};},[load]);
   return {...(state.path===path?state:{items:[],busy:true}),load};
 }
-function ListFooter({page}){
+function ListFooter({page,moreLabel='Показать ещё'}){
   return <><FormError message={page.error}/>{page.busy&&<p role="status" className="muted">Загрузка…</p>}
-    {page.next!=null&&<button className="button secondary" disabled={page.busy} onClick={()=>page.load(page.next)}>Показать ещё</button>}</>;
+    {page.error?<button className="button secondary" onClick={()=>page.load(page.retryCursor)}>Повторить</button>:
+      page.next!=null&&<button className="button secondary" disabled={page.busy} onClick={()=>page.load(page.next)}>{moreLabel}</button>}</>;
 }
 const reportAttachmentUrl=(id,file,workspace)=>'/api/support/attachment?'+new URLSearchParams({id,file,workspace});
+const attachmentCountError='Можно приложить до восьми файлов.';
+const attachmentSizeError='На одну отправку доступно 32 МБ.';
+function SavedRecording({src,label}){
+  const player=useRef(null),[opened,setOpened]=useState(false),[error,setError]=useState('');
+  const failed='Не удалось воспроизвести запись.';
+  function play(){
+    const video=player.current;
+    setError('');setOpened(true);
+    // Assign the URL and start playback within the tap, also in mobile Safari.
+    video.hidden=false;video.src=src;
+    video.play().catch(e=>{if(e.name!=='AbortError'&&e.name!=='NotAllowedError')setError(failed);});
+  }
+  useEffect(()=>{
+    const video=player.current;
+    return ()=>{if(video.hasAttribute('src')){video.pause();video.removeAttribute('src');video.load();}};
+  },[]);
+  return <><FormError message={error}/>
+    {(!opened||error)&&<button type="button" className="button secondary" onClick={play}><Play size={16} aria-hidden="true"/>{error?'Повторить воспроизведение':'Воспроизвести'} · {label}</button>}
+    <video ref={player} hidden={!opened} className="desk-screenshot" controls playsInline preload="metadata" aria-label={label} onError={()=>setError(failed)}/></>;
+}
 function AttachmentPreview({file,src,mime,label}){
   const [preview,setPreview]=useState('');
   useEffect(()=>{
@@ -38,7 +81,11 @@ function AttachmentPreview({file,src,mime,label}){
   },[file]);
   const source=src||preview;
   if(!source)return null;
-  return mime.startsWith('video/')?<video className="desk-screenshot" controls playsInline preload="metadata" aria-label={label} src={source}/>:<img className="desk-screenshot" loading="lazy" alt={label} src={source}/>;
+  if(mime.startsWith('video/')){
+    if(src)return <SavedRecording src={src} label={label}/>;
+    return <video className="desk-screenshot" controls playsInline preload="metadata" aria-label={label} src={source}/>;
+  }
+  return <img className="desk-screenshot" loading="lazy" alt={label} src={source}/>;
 }
 function ReportEditor({item,workspace,close,saved}){
   const [id]=useState(()=>item?.id||crypto.randomUUID()),[description,setDescription]=useState(item?.description||'');
@@ -50,12 +97,12 @@ function ReportEditor({item,workspace,close,saved}){
   useEffect(()=>()=>{selection.current++;},[]);
   useEffect(()=>{if(!file){setPreview('');return;}const url=URL.createObjectURL(file);setPreview(url);return ()=>URL.revokeObjectURL(url);},[file]);
   const {busy,error,submit}=useSubmit(async()=>{
-    if(fileError)throw Error(fileError);
+    if(fileError||extraError)throw Error(fileError||extraError);
     if(preparing||adding)throw Error('Дождитесь подготовки файлов.');
     const form=new FormData();form.set('id',id);form.set('description',description.trim());
     if(item)form.set('version',String(item.version));
     if(file)form.set('file',file);else if(removeImage)form.set('remove_image','1');
-    const bundle=extras.length>0||removed.length>0;
+    const bundle=extras.length>0||removed.length>0||Boolean(file&&existing.length);
     if(bundle){
       form.set('operation',operation);
       for(const f of extras)form.append('attachment',f.file);
@@ -64,13 +111,14 @@ function ReportEditor({item,workspace,close,saved}){
     return api((item?'support/edit':'support')+(bundle?'?media=1':''),form);
   },saved);
   async function choose(attachment){
+    if(!attachment||addLock.current)return;
     const turn=++selection.current;
-    setFileError('');setFile(null);setPreparing(Boolean(attachment));
-    if(!attachment)return;
-    setRemoveImage(false);
+    setFileError('');setPreparing(true);
     try{
+      if(existing.length+extras.length+1>reportFileCount)throw Error(attachmentCountError);
       const prepared=await prepareCameraPhoto(attachment,reportImageLimit,{normalize:true});
-      if(selection.current===turn)setFile(prepared.file);
+      if(extras.reduce((bytes,f)=>bytes+f.file.size,prepared.file.size)>reportBundleLimit)throw Error(attachmentSizeError);
+      if(selection.current===turn){setFile(prepared.file);setRemoveImage(false);}
     }catch(error){
       if(selection.current===turn)setFileError(error.message);
     }finally{
@@ -81,11 +129,11 @@ function ReportEditor({item,workspace,close,saved}){
     selection.current++;setFile(null);setFileError('');setPreparing(false);setRemoveImage(Boolean(item?.has_image));
   }
   async function addAttachments(selected){
-    if(addLock.current||!selected.length)return;
+    if(addLock.current||preparing||!selected.length)return;
     addLock.current=true;setAdding(true);setExtraError('');
     try{
       const primary=Boolean(file||item?.has_image&&!removeImage);
-      if(existing.length+extras.length+selected.length+Number(primary)>reportFileCount)throw Error('Можно приложить до восьми файлов.');
+      if(existing.length+extras.length+selected.length+Number(primary)>reportFileCount)throw Error(attachmentCountError);
       const next=[];
       for(const raw of selected){
         const type=fileType(raw.name,raw.type),video=type?.startsWith('video/');
@@ -93,12 +141,12 @@ function ReportEditor({item,workspace,close,saved}){
         const prepared=video?(raw.type===type?raw:new File([raw],recordingNames[type],{type})):(await prepareCameraPhoto(raw,reportImageLimit,{normalize:true})).file;
         next.push({id:crypto.randomUUID(),file:prepared});
       }
-      if([...extras,...next].reduce((n,f)=>n+f.file.size,file?.size||0)>reportBundleLimit)throw Error('На одну отправку доступно 32 МБ.');
+      if([...extras,...next].reduce((n,f)=>n+f.file.size,file?.size||0)>reportBundleLimit)throw Error(attachmentSizeError);
       setExtras(old=>[...old,...next]);
     }catch(e){setExtraError(e.message);}finally{addLock.current=false;setAdding(false);}
   }
   function pasteImage(event){
-    if(busy||adding)return;
+    if(busy||adding||preparing)return;
     const clipboard=event.clipboardData;
     let images=Array.from(clipboard?.files||[]).filter(f=>f.type.startsWith('image/'));
     if(!images.length)images=Array.from(clipboard?.items||[]).filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);
@@ -107,29 +155,38 @@ function ReportEditor({item,workspace,close,saved}){
     if(images.length===1&&!file&&(!item?.has_image||removeImage))choose(images[0]);else addAttachments(images);
   }
   const existingImage=Boolean(item?.has_image)&&!file&&!removeImage;
+  const primary=Boolean(file||existingImage),uploadBusy=busy||adding||preparing;
+  function restoreAttachments(restorePrimary){
+    const count=restorePrimary?existing.length+extras.length+1:(item?.attachments?.length||0)+extras.length+Number(primary);
+    if(count>reportFileCount){setExtraError(attachmentCountError);return;}
+    setExtraError('');setFileError('');
+    if(restorePrimary)setRemoveImage(false);else setRemoved([]);
+  }
   return <Dialog title={item?'Редактировать обращение':'Сообщить о проблеме'} onPaste={pasteImage} onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
     <label className="field"><span>Что произошло?</span><textarea required rows={8} maxLength={3000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Что вы делали и что увидели на экране?"/></label>
-    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file||existingImage?'Заменить скриншот':'Приложить скриншот или фото'}<small>До 20 МБ · можно вставить из буфера обмена</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={busy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
-      {(file||existingImage||fileError||preparing)&&<IconButton icon={X} label="Убрать скриншот" disabled={busy} onClick={clearImage}/>}</div>
+    <div className="desk-attachment"><label><ImagePlus size={21}/><span>{primary?'Заменить скриншот':'Приложить скриншот или фото'}<small>До 20 МБ · можно вставить из буфера обмена</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={uploadBusy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
+      {(primary||preparing)&&<IconButton icon={X} label="Убрать скриншот" disabled={busy||adding} onClick={clearImage}/>}</div>
     {preparing&&<p role="status">Подготавливаем фото…</p>}
     {file&&preview&&<img className="desk-screenshot" alt="Выбранный скриншот" src={preview}/>}
     {existingImage&&<img className="desk-screenshot" alt="Текущий скриншот" src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
-    {removeImage&&<p className="muted">Скриншот будет удалён. <button type="button" className="button secondary" disabled={busy} onClick={()=>setRemoveImage(false)}>Оставить прежний</button></p>}
+    {removeImage&&<p className="muted">Скриншот будет удалён. <button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(true)}>Оставить прежний</button></p>}
     <div className="desk-attachment"><label><Paperclip size={21}/><span>Добавить фото или записи экрана<small>До 8 файлов. Видео MP4, MOV или WebM до 24 МБ, всего за отправку до 32 МБ.</small></span><input aria-label="Добавить вложения" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov,.mp4,.webm" multiple disabled={busy||adding||preparing} onChange={e=>{const files=Array.from(e.target.files);e.target.value='';addAttachments(files);}}/></label></div>
-    {adding&&<p role="status">Подготавливаем вложения…</p>}<FormError message={extraError}/>
+    {adding&&<p role="status">Подготавливаем вложения…</p>}
+    {(fileError||extraError)&&<div><FormError message={fileError||extraError}/><button type="button" className="button secondary" onClick={()=>{setFileError('');setExtraError('');}}>{primary||existing.length||extras.length?'Оставить выбранные файлы':'Продолжить без вложений'}</button></div>}
     {[...existing,...extras].map((record,i)=>{
       const mime=record.file?.type||record.mime,label=(mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
       return <div key={record.id} className="report-media-item"><AttachmentPreview file={record.file} src={record.file?'':reportAttachmentUrl(id,record.id,workspace)} mime={mime} label={label}/>
-        <div><small>{label} · {bytesLabel(record.file?.size||record.size)}</small><IconButton icon={X} label={'Убрать: '+label} disabled={busy||adding} onClick={()=>{setExtraError('');if(record.file)setExtras(old=>old.filter(f=>f.id!==record.id));else setRemoved(old=>[...old,record.id]);}}/></div></div>;
+        <div><small>{label} · {bytesLabel(record.file?.size||record.size)}</small><IconButton icon={X} label={'Убрать: '+label} disabled={uploadBusy} onClick={()=>{setExtraError('');if(record.file)setExtras(old=>old.filter(f=>f.id!==record.id));else setRemoved(old=>[...old,record.id]);}}/></div></div>;
     })}
-    {removed.length>0&&<button type="button" className="button secondary" onClick={()=>setRemoved([])}>Восстановить убранные вложения</button>}
+    {removed.length>0&&<button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(false)}>Восстановить убранные вложения</button>}
     <p className="muted">{item?'Статус, ответ специалиста и переписка сохранятся.':'Обращение получат владелец и технический специалист.'}</p>
-    <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||adding||Boolean(fileError)}>{item?'Сохранить изменения':'Отправить обращение'}</SaveButton>
+    <FormError message={error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||adding||Boolean(fileError||extraError)}>{item?'Сохранить изменения':'Отправить обращение'}</SaveButton>
   </form></Dialog>;
 }
 function ReportFeedback({item,saved,reopen=false,cancel}){
   const [needsWork,setNeedsWork]=useState(reopen),[note,setNote]=useState('');
-  const {busy,error,submit}=useSubmit(()=>api('support/feedback',{id:item.id,version:item.version,accepted:!needsWork,feedback:note,...reopen&&{reopen}}),saved);
+  const {busy,error,submit}=useSubmit(()=>api('support/feedback',{id:item.id,version:item.version,accepted:!needsWork,feedback:note,...reopen&&{reopen}}),
+    ()=>saved(reopen?'Обращение возвращено в работу':needsWork?'Замечание отправлено':'Исправление подтверждено'));
   return <form className="form" onSubmit={submit}><strong>{reopen?'Почему нужно вернуть обращение в работу?':'Как работает исправление?'}</strong>
     {!needsWork&&item.workspace==='brew'&&<p>После подтверждения обращение, переписка и все вложения будут удалены без возможности восстановления.</p>}
     {needsWork&&<label className="field"><span>Что ещё нужно исправить?</span><textarea required maxLength={1500} value={note} onChange={e=>setNote(e.target.value)}/></label>}
@@ -139,23 +196,29 @@ function ReportFeedback({item,saved,reopen=false,cancel}){
     </div></form>;
 }
 function ReportConversation({id}){
-  const page=useList('support/messages?id='+encodeURIComponent(id),'before','before');
+  const page=useList('support/messages?id='+encodeURIComponent(id),'before','before',true);
   const [draft,setDraft]=useState('');
-  const pending=useRef(null),history=useRef(null);
+  const pending=useRef(null),history=useRef(null),position=useRef({}),sent=useRef(false);
   const {busy,error,submit}=useSubmit(()=>{
     const body=draft.trim();
     if(pending.current?.body!==body)pending.current={body,token:crypto.randomUUID()};
     return api('support/messages',{id,...pending.current});
-  },async()=>{setDraft('');pending.current=null;await page.load();});
-  const messages=[...page.items].sort((a,b)=>a.seq-b.seq);
-  const latest=messages.at(-1)?.seq;
-  useEffect(()=>{
-    if(history.current)history.current.scrollTop=history.current.scrollHeight;
-  },[latest]);
+  },async()=>{setDraft('');pending.current=null;sent.current=true;await page.load();});
+  const messages=page.items,first=messages[0]?.seq,latest=messages.at(-1)?.seq;
+  function rememberPosition(el){
+    position.current={first,latest,top:el.scrollTop,height:el.scrollHeight,atEnd:el.scrollHeight-el.scrollTop-el.clientHeight<24};
+  }
+  useLayoutEffect(()=>{
+    const el=history.current,previous=position.current;
+    if(!el){position.current={};return;}
+    if(previous.latest===undefined||first>previous.latest||latest!==previous.latest&&(sent.current||previous.atEnd))el.scrollTop=el.scrollHeight;
+    else if(first<previous.first)el.scrollTop=previous.top+el.scrollHeight-previous.height;
+    sent.current=false;rememberPosition(el);
+  },[first,latest]);
   return <section className="desk-conversation" aria-label="Переписка по обращению">
     <header className="section-heading"><h3>Переписка</h3><IconButton icon={RefreshCw} label="Обновить переписку" disabled={page.busy} onClick={()=>page.load()}/></header>
-    <ListFooter page={page}/>
-    {messages.length>0&&<ol ref={history} aria-label="Сообщения по обращению">{messages.map(message=><li key={message.seq} className={message.own?'own':''}>
+    <ListFooter page={page} moreLabel="Предыдущие сообщения"/>
+    {messages.length>0&&<ol ref={history} onScroll={e=>rememberPosition(e.currentTarget)} aria-label="Сообщения по обращению">{messages.map(message=><li key={message.seq} className={message.own?'own':''}>
       <small>{message.own?'Вы':message.side==='author'?'Автор обращения':'Специалист'} · <MetaTime at={message.created_at}/></small>
       <p className="desk-verbatim">{message.body}</p>
     </li>)}</ol>}
@@ -165,19 +228,32 @@ function ReportConversation({id}){
     </form>
   </section>;
 }
+function reportStatusText(item){
+  if(item.status==='in_progress'&&item.verification==='waiting')return item.own_report?'Ждёт вашей проверки':'На проверке у автора';
+  if(item.status==='in_progress'&&item.verification==='needs_work')return 'На доработке';
+  return reportStatuses[item.status];
+}
+function ReportFilesCount({item}){
+  const count=Number(Boolean(item.has_image))+(item.attachments?.length||0);
+  return count>0&&<span className="desk-file-count"><Paperclip size={14} aria-hidden="true"/>{count} {plural(count,['вложение','вложения','вложений'])}</span>;
+}
 function ReportDetail({item,viewer,close,saved}){
   const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false),[mediaOpen,setMediaOpen]=useState(false);
   const [confirm,setConfirm]=useState(false),[reopen,setReopen]=useState(false),[editing,setEditing]=useState(false);
   const pending=['waiting','needs_work'].includes(item.verification);
   const ownerOverride=Boolean(viewer.is_owner)&&pending&&status!=='in_progress'&&status!==item.status;
   const {busy,error,submit}=useSubmit(()=>api('support/update',{id:item.id,version:item.version,status,response,
-    request_confirmation:confirm&&status==='in_progress',...(ownerOverride&&{owner_override:true})}),()=>saved('response'));
-  if(editing)return <ReportEditor item={item} workspace={viewer.active_format} close={()=>setEditing(false)} saved={()=>saved('edited')}/>;
+    request_confirmation:confirm&&status==='in_progress',...(ownerOverride&&{owner_override:true})}),()=>saved(confirm&&status==='in_progress'?'Автору отправлен запрос на проверку':
+      status!==item.status?'Статус обращения обновлён':response!==item.response?'Ответ сохранён':'Обращение сохранено'));
+  if(editing)return <ReportEditor item={item} workspace={viewer.active_format} close={()=>setEditing(false)} saved={()=>saved('Обращение обновлено')}/>;
   return <Dialog title={'Обращение №'+item.seq} onClose={()=>{if(!busy)close();}}><div className="staff-desk-form">
-    <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span><p className="desk-verbatim">{item.description}</p>
+    <span className={'desk-status '+item.status}>{reportStatusText(item)}</span><p className="desk-verbatim">{item.description}</p>
     {Boolean(item.has_image)&&<>{image?<img className="desk-screenshot" alt={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
     {item.attachments?.length>0&&<details className="report-media-list" onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>Вложения ({item.attachments.length})</summary>
-      {mediaOpen&&item.attachments.map((f,i)=><AttachmentPreview key={f.id} src={reportAttachmentUrl(item.id,f.id,viewer.active_format)} mime={f.mime} label={(f.mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1)}/>)}</details>}
+      {mediaOpen&&item.attachments.map((f,i)=>{
+        const label=(f.mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
+        return <figure key={f.id}><figcaption>{label} · {bytesLabel(f.size)}</figcaption><AttachmentPreview src={reportAttachmentUrl(item.id,f.id,viewer.active_format)} mime={f.mime} label={label}/></figure>;
+      })}</details>}
     {item.feedback&&<div className="desk-response"><strong>Последнее замечание сотрудника</strong><p className="desk-verbatim">{item.feedback}</p></div>}
     {Boolean(item.own_report)&&<button type="button" className="button secondary" onClick={()=>setEditing(true)}>Редактировать обращение</button>}
     {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key} disabled={!viewer.is_owner&&pending&&key!=='in_progress'&&key!==item.status}>{title}</option>)}</Select></label>
@@ -186,10 +262,10 @@ function ReportDetail({item,viewer,close,saved}){
       <label className="field"><span>Ответ сотруднику</span><textarea rows={3} maxLength={2000} value={response} onChange={e=>setResponse(e.target.value)}/></label>
       {status==='in_progress'&&<label><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Попросить автора проверить исправление</label>}
       <FormError message={error}/><SaveButton busy={busy}>Сохранить</SaveButton></form>:item.response&&<div className="desk-response"><strong>Ответ специалиста</strong><p className="desk-verbatim">{item.response}</p></div>}
-    {Boolean(item.own_report)&&item.status==='in_progress'&&item.verification==='waiting'&&<ReportFeedback item={item} saved={()=>saved('response')}/>}
+    {Boolean(item.own_report)&&item.status==='in_progress'&&item.verification==='waiting'&&<ReportFeedback item={item} saved={saved}/>}
     {item.verification==='confirmed'&&<p role="status">Автор подтвердил исправление.</p>}
     {Boolean(item.own_report)&&item.status==='resolved'&&(reopen?
-      <ReportFeedback item={item} saved={()=>saved('response')} reopen cancel={()=>setReopen(false)}/>:
+      <ReportFeedback item={item} saved={saved} reopen cancel={()=>setReopen(false)}/>:
       <button type="button" className="button secondary" onClick={()=>setReopen(true)}>Вернуть обращение в работу</button>)}
     <ReportConversation id={item.id}/>
   </div></Dialog>;
@@ -197,16 +273,16 @@ function ReportDetail({item,viewer,close,saved}){
 export function Support({viewer,onActivity}){
   const review=canHandleReports(viewer),[filter,setFilter]=useState(''),[modal,setModal]=useState(null),[notice,setNotice]=useState('');
   const page=useList('support'+(filter?'?status='+filter:''),'before','before');
-  function saved(kind='response'){setNotice(kind==='created'?'Обращение отправлено владельцу':kind==='edited'?'Обращение обновлено':'Ответ сохранён');setModal(null);page.load();onActivity?.();}
+  function saved(message){setNotice(message);setModal(null);page.load(null,modal?.id);onActivity?.();}
   return <section className="desk-work"><div className="desk-actions"><div><h2>{review?'Очередь обращений':'Мои обращения'}</h2></div><button className="button primary" onClick={()=>{setNotice('');setModal('new');}}><Plus size={17}/>Новое обращение</button></div>
-    <div className="desk-list-tools"><Filters label="Статус обращения" items={Object.entries({'':'Все',...reportStatuses})} value={filter} setValue={setFilter}/><IconButton icon={RefreshCw} label="Обновить обращения" onClick={()=>page.load()}/></div>
+    <div className="desk-list-tools"><Filters label="Статус обращения" items={Object.entries({'':'Все',...reportStatuses})} value={filter} setValue={value=>{setNotice('');setFilter(value);}}/><IconButton icon={RefreshCw} label="Обновить обращения" disabled={page.busy} onClick={()=>{setNotice('');page.load();}}/></div>
     {page.cleanup&&!page.busy&&!page.error&&<p className="muted" role="status">{page.cleanup.pending_files?'Вложений Окта-Брю ожидают удаления: '+page.cleanup.pending_files:page.items.some(item=>item.workspace==='brew')?'Решённые обращения Окта-Брю ожидают очистки.':'В очереди удаления вложений Окта-Брю 0 файлов.'}</p>}
     {notice&&<p role="status" className="desk-notice">{notice}</p>}
-    {page.items?.length>0&&<ul className="desk-records">{page.items.map(item=><li key={item.id}><button className="desk-record" onClick={()=>setModal(item)}>
+    {page.items?.length>0&&<ul className="desk-records">{page.items.map(item=><li key={item.id}><button className="desk-record" onClick={()=>{setNotice('');setModal(item);}}>
       <span><small>№{item.seq} · {review?item.author_name+' · '+formats[item.workspace]:<MetaTime at={item.created_at}/>}</small><strong>{item.description}</strong>
-        <span className={'desk-status '+item.status}>{item.verification==='waiting'?(item.own_report?'Ждёт вашей проверки':'На проверке у автора'):reportStatuses[item.status]}</span> {Boolean(item.has_image)&&<Paperclip size={14} aria-label="Со скриншотом"/>}</span><ChevronRight size={18}/></button></li>)}</ul>}
+        <span className={'desk-status '+item.status}>{reportStatusText(item)}</span> <ReportFilesCount item={item}/></span><ChevronRight size={18}/></button></li>)}</ul>}
     {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={Inbox} title={filter?'Обращений с этим статусом нет':'Обращений пока нет'}/>}
-    <ListFooter page={page}/>{modal==='new'?<ReportEditor workspace={viewer.active_format} close={()=>setModal(null)} saved={()=>saved('created')}/>:modal&&<ReportDetail item={modal} viewer={viewer} close={()=>setModal(null)} saved={saved}/>}
+    <ListFooter page={page}/>{modal==='new'?<ReportEditor workspace={viewer.active_format} close={()=>setModal(null)} saved={()=>saved('Обращение отправлено')}/>:modal&&<ReportDetail item={modal} viewer={viewer} close={()=>setModal(null)} saved={saved}/>}
   </section>;
 }
 function NoteEditor({item,close,saved}){
@@ -235,10 +311,10 @@ function LinkedNoteEditor({id,close,saved}){
 export function Notebook({onActivity,noteId}){
   const [done,setDone]=useState('0'),[edit,setEdit]=useState(null),[remove,setRemove]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const page=useList('notebook?done='+done,'offset','next');
-  function refresh(){setError('');setEdit(null);setRemove(null);page.load();onActivity?.();}
+  function refresh(changedId){setError('');setEdit(null);setRemove(null);page.load(null,changedId);onActivity?.();}
   async function action(item,command){
     if(busy)return;setBusy(item.id);setError('');
-    try{await api('notebook',{action:command,id:item.id,version:item.version,...command==='done'&&{done:!item.done}});refresh();}
+    try{await api('notebook',{action:command,id:item.id,version:item.version,...command==='done'&&{done:!item.done}});refresh(item.id);}
     catch(e){setError(e.message);}finally{setBusy('');}
   }
   return <section className="desk-work"><div className="desk-actions"><div><h2>Личные записи</h2><small>Видны только вам</small></div>
@@ -250,8 +326,8 @@ export function Notebook({onActivity,noteId}){
       <IconButton icon={Trash2} label="Удалить запись" onClick={()=>{setError('');setRemove(n);}}/></li>)}</ul>}
     {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={NotebookPen} title={done==='1'?'Завершённых записей пока нет':'Здесь будут ваши заметки и напоминания'}/>}
     {!remove&&<FormError message={error}/>}<ListFooter page={page}/>
-    {noteId&&<LinkedNoteEditor key={noteId} id={noteId} close={()=>returnFromDetail('notebook')} saved={()=>{refresh();returnFromDetail('notebook');}}/>}
-    {edit&&<NoteEditor item={edit==='new'?null:edit} close={()=>setEdit(null)} saved={refresh}/>}
+    {noteId&&<LinkedNoteEditor key={noteId} id={noteId} close={()=>returnFromDetail('notebook')} saved={()=>{refresh(noteId);returnFromDetail('notebook');}}/>}
+    {edit&&<NoteEditor item={edit==='new'?null:edit} close={()=>setEdit(null)} saved={()=>refresh(edit.id)}/>}
     {remove&&<Dialog title="Удалить личную запись?" onClose={()=>{if(!busy)setRemove(null);}}><p className="desk-verbatim">{remove.body}</p><FormError message={error}/><div className="button-row"><button className="button secondary" onClick={()=>setRemove(null)}>Отмена</button><button className="button danger-bg" disabled={Boolean(busy)} onClick={()=>action(remove,'delete')}>Удалить</button></div></Dialog>}
   </section>;
 }

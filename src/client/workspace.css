@@ -681,6 +681,9 @@
 .ops-material-tabs {display:flex;flex-wrap:wrap;gap:.35rem}
 .ops-material-tabs>button {flex:1 1 auto;min-height:44px;white-space:normal}
 .ops-materials,.ops-records {display:grid;gap:.65rem;min-width:0}
+.page-payroll .ops-materials {grid-template-columns:minmax(0,1fr)}
+.page-payroll .ops-materials>.form-actions {flex-wrap:wrap;justify-content:flex-start;gap:.45rem}
+@media(max-width:480px){.page-payroll .ops-materials>.form-actions .button {flex:1 1 11rem}}
 .ops-materials .section-heading {display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
 .ops-records {gap:0;padding:.3rem 1rem}
 .ops-records article {padding:.8rem 0;overflow-wrap:anywhere}
