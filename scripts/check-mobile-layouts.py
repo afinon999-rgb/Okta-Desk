@@ -15,6 +15,19 @@ shared = runpy.run_path(str(ROOT / "scripts/check-workspace-ui.py"))
 registration = runpy.run_path(str(ROOT / "scripts/check-choice-ui.py"))["verify"]
 
 
+def payroll_actions(browser, origin):
+    with browser.new_context(viewport={"width": 320, "height": 667}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        page.goto(origin + "/#payroll")
+        for label in ("Добавить человека", "Добавить смену", "Начислить премию"):
+            button = page.get_by_role("button", name=label, exact=True)
+            button.wait_for()
+            box = button.bounding_box()
+            assert box["x"] >= 0 and box["x"] + box["width"] <= 320, (label, box)
+        page.get_by_role("button", name="Начислить премию", exact=True).click()
+        expect(page.get_by_role("dialog")).to_be_visible()
+
+
 def route_indicator(browser, origin):
     with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True,
                              locale="ru-RU", reduced_motion="no-preference") as context:
@@ -177,8 +190,10 @@ def staff_desk(page, label):
     detail.get_by_label("Что ещё нужно исправить?").fill("Проверить узкий экран")
     detail.get_by_role("button", name="Отправить замечание").click()
     detail.wait_for(state="hidden")
-    row.get_by_text("В работе", exact=True).wait_for()
+    row.get_by_text("На доработке", exact=True).wait_for()
+    expect(page.locator(".desk-notice")).to_have_text("Замечание отправлено")
     row.click()
+    expect(detail.locator(".desk-status")).to_have_text("На доработке")
     detail.get_by_text("Проверить узкий экран", exact=True).wait_for()
     detail.get_by_label("Ответ сотруднику").fill("Узкий экран проверен")
     detail.get_by_label("Попросить автора проверить исправление").check()
@@ -188,6 +203,7 @@ def staff_desk(page, label):
     row.click()
     detail.get_by_role("button", name="Всё работает — закрыть обращение").click()
     detail.wait_for(state="hidden")
+    expect(page.locator(".desk-notice")).to_have_text("Исправление подтверждено")
     row.get_by_text("Решено", exact=True).wait_for()
     page.evaluate("location.hash = 'tasks'")
     diary = page.get_by_role("navigation", name="Разделы дневника")
@@ -447,6 +463,7 @@ def main():
             try:
                 with shared["staff_preview"](with_roster=True) as roster_origin:
                     shared["reactions_and_shared_schedule"](browser, roster_origin)
+                    payroll_actions(browser, roster_origin)
                 route_indicator(browser, origin)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.

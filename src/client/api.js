@@ -8,6 +8,16 @@ export function sessionHeaders(){
   return {...workspace&&{'X-Okta-Format':workspace},...account&&{'X-Okta-Account':account}};
 }
 
+function responseError(status,writing){
+  if(status===401)return 'Войдите в аккаунт и попробуйте ещё раз.';
+  if(status===403)return 'Недостаточно прав для этого действия.';
+  if(status===404)return 'Запрошенные данные недоступны.';
+  if(status===429)return 'Слишком много запросов. Попробуйте чуть позже.';
+  if(status>=500)return 'Сервис временно недоступен. Попробуйте ещё раз.';
+  if(status>=200&&status<300)return 'Сервис вернул неожиданный ответ. Обновите данные и проверьте результат.';
+  return writing?'Не удалось сохранить изменения.':'Не удалось загрузить данные.';
+}
+
 async function requestJson(path,data,previous,signal){
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const headers=path.split('?')[0]==='state'?{}:sessionHeaders();
@@ -22,8 +32,11 @@ async function requestJson(path,data,previous,signal){
 
   let value;
   try{value=await response.json();}
-  catch{throw Object.assign(new Error('Не удалось открыть данные. Обновите страницу и войдите в аккаунт.'),{status:response.status});}
-  if(!response.ok)throw Object.assign(new Error(value?.error||'Не удалось сохранить изменения.'),{status:response.status});
+  catch{throw Object.assign(new Error(responseError(response.status,Boolean(data))),{status:response.status});}
+  if(!response.ok){
+    const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,Boolean(data));
+    throw Object.assign(new Error(message),{status:response.status});
+  }
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
 }
 

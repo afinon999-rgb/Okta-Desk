@@ -147,6 +147,18 @@ test('a report accepts several checked screenshots and a seekable recording atom
   assert.equal((await request('other',path)).status,200);
 });
 
+test('the original screenshot editor counts photos already saved in a multi-file report',async t=>{
+  const {request,ok}=await fixture(t),ticket=id(),bundle=form(ticket,'Восемь фото',null);
+  bundle.set('operation',id());
+  for(let i=0;i<8;i++)bundle.append('attachment',new Blob([sample],{type:'image/png'}),i+'.png');
+  await ok('other','support?media=1',bundle);
+  const edit=editForm(ticket,1,'Восемь фото',replacement);
+  const response=await request('other','support/edit',edit);
+  assert.equal(response.status,400);
+  const report=(await ok('other','support')).items.find(r=>r.id===ticket);
+  assert.equal(report.version,1);assert.equal(report.has_image,0);assert.equal(report.attachments.length,8);
+});
+
 test('only the author edits a report with versioned retries and complete screenshot cleanup',async t=>{
   const {db,env,request,ok}=await fixture(t),ticket=id(),imagePath='support/image?id='+ticket;
   await ok('other','support',form(ticket,'Исходное описание'));

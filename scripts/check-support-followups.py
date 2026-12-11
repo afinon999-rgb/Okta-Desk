@@ -107,13 +107,20 @@ def multi_report_and_duties(page, origin):
     with page.expect_response(lambda r: r.request.method == "POST" and "/api/support?media=1" in r.url) as saved:
         editor.get_by_role("button", name="Отправить обращение").click()
     assert saved.value.status == 200, saved.value.text()
-    page.locator("button.desk-record").filter(has_text="Тест нескольких вложений").click()
+    row = page.locator("button.desk-record").filter(has_text="Тест нескольких вложений")
+    expect(row.get_by_text("3 вложения", exact=True)).to_be_visible()
+    row.click()
     detail = page.get_by_role("dialog", name=re.compile("Обращение №"))
     detail.get_by_text("Вложения (3)", exact=True).click()
     expect(detail.get_by_alt_text("Скриншот 1")).to_be_visible()
     assert detail.get_by_alt_text("Скриншот 2").evaluate("img=>img.decode().then(()=>img.naturalWidth===24)")
     video = detail.get_by_label("Запись экрана 3", exact=True)
+    expect(video).to_be_hidden()
+    assert video.get_attribute("src") is None
+    with page.expect_response(lambda r: "/api/support/attachment?" in r.url and r.headers.get("content-type") == "video/mp4"):
+        detail.get_by_role("button", name="Воспроизвести · Запись экрана 3").click()
     expect(video).to_be_visible()
+    page.wait_for_function("document.querySelector('.report-media-list video').currentTime > 0")
     download = page.request.get(origin + video.get_attribute("src"),headers={"Range":"bytes=0-15"})
     assert download.status == 206 and download.body() == clip[:16]
     detail.get_by_role("button", name="Закрыть", exact=True).click()
@@ -133,6 +140,96 @@ def multi_report_and_duties(page, origin):
     page.reload()
     page.locator("summary").filter(has_text="Тест существующей должностной").click()
     expect(page.get_by_text("Изменения после проверки",exact=True)).to_be_visible()
+
+
+def support_history_and_retry(page, origin):
+    headers = {"Origin": origin}
+    report_id = str(uuid.uuid4())
+    title = "Тест длинной переписки"
+    created = page.request.post(origin + "/api/support", headers=headers, multipart={"id": report_id, "description": title})
+    assert created.ok, created.text()
+    messages = [f"Сообщение {i}" for i in range(1, 66)]
+
+    def append(body):
+        response = page.request.post(origin + "/api/support/messages", headers=headers,
+                                     data={"id": report_id, "token": str(uuid.uuid4()), "body": body})
+        assert response.ok, response.text()
+
+    for body in messages:
+        append(body)
+    page.goto(origin + "/#support")
+    row = page.locator("button.desk-record").filter(has_text=title)
+    row.click()
+    dialog = page.get_by_role("dialog")
+    history = dialog.locator(".desk-conversation ol")
+    bodies = history.locator("li p")
+    expect(bodies).to_have_text(messages[-30:])
+    history.evaluate("el => el.scrollTop = 42")
+    anchor = bodies.first
+    offset = "el => el.getBoundingClientRect().top - el.closest('ol').getBoundingClientRect().top"
+    initial_top = anchor.evaluate(offset)
+    before_url = re.compile(r"/api/support/messages\?id=[^&]+&before=\d+$")
+    page.route(before_url, lambda route: route.fulfill(status=503, content_type="text/html", body="Unavailable"))
+    dialog.get_by_role("button", name="Предыдущие сообщения").click()
+    expect(dialog.get_by_role("alert")).to_have_text("Сервис временно недоступен. Попробуйте ещё раз.")
+    expect(bodies).to_have_text(messages[-30:])
+    page.unroute(before_url)
+    dialog.get_by_role("button", name="Повторить").click()
+    expect(bodies).to_have_text(messages[-60:])
+    assert abs(history.get_by_text(messages[-30], exact=True).evaluate(offset) - initial_top) <= 2
+    dialog.get_by_role("button", name="Предыдущие сообщения").click()
+    expect(bodies).to_have_text(messages)
+    draft = dialog.get_by_role("textbox", name="Сообщение по обращению", exact=True)
+    draft.fill("Черновик ответа")
+    append("Новое сообщение")
+    dialog.get_by_role("button", name="Обновить переписку").click()
+    expect(bodies).to_have_text(messages + ["Новое сообщение"])
+    expect(draft).to_have_value("Черновик ответа")
+    dialog.get_by_role("button", name="Отправить сообщение").click()
+    expect(bodies).to_have_text(messages + ["Новое сообщение", "Черновик ответа"])
+    expect(draft).to_have_value("")
+    dialog.get_by_role("button", name="Закрыть", exact=True).click()
+    url = origin + "/api/support"
+    for status in (503, 403):
+        page.route(url, lambda route: route.fulfill(status=status, content_type="text/html", body="Unavailable"))
+        page.get_by_role("button", name="Обновить обращения").click()
+        expect(page.locator(".desk-work [role=alert]")).to_be_visible()
+        if status == 503:
+            expect(row).to_be_visible()
+        else:
+            expect(page.locator("button.desk-record")).to_have_count(0)
+        page.unroute(url)
+        page.get_by_role("button", name="Повторить", exact=True).click()
+        expect(row).to_be_visible()
+    row.click()
+    dialog.get_by_role("button", name="Редактировать обращение").click()
+    dialog.get_by_role("textbox", name="Что произошло?").fill("Изменённая тема переписки")
+    page.route(url, lambda route: route.fulfill(status=503, content_type="text/html", body="Unavailable"))
+    dialog.get_by_role("button", name="Сохранить изменения").click()
+    expect(page.locator(".desk-work [role=alert]")).to_be_visible()
+    expect(row).to_have_count(0)
+    page.unroute(url)
+    page.get_by_role("button", name="Повторить", exact=True).click()
+    expect(page.locator("button.desk-record").filter(has_text="Изменённая тема переписки")).to_be_visible()
+
+
+def support_attachment_limit(page, origin):
+    page.goto(origin + "/#support")
+    page.get_by_role("button", name="Новое обращение").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Что произошло?").fill("Тест восьми вложений")
+    pic = {"name": "photo.png", "mimeType": "image/png", "buffer": screenshot()}
+    dialog.get_by_label("Добавить вложения").set_input_files([dict(pic, name=f"{i}.png") for i in range(8)])
+    expect(dialog.locator(".report-media-item")).to_have_count(8)
+    dialog.get_by_label("Скриншот", exact=True).set_input_files(pic)
+    expect(dialog.get_by_role("alert")).to_have_text("Можно приложить до восьми файлов.")
+    submit = dialog.get_by_role("button", name="Отправить обращение")
+    expect(submit).to_be_disabled()
+    expect(dialog.get_by_alt_text("Выбранный скриншот")).to_have_count(0)
+    dialog.get_by_role("button", name="Оставить выбранные файлы").click()
+    submit.click()
+    row = page.locator("button.desk-record").filter(has_text="Тест восьми вложений")
+    expect(row.get_by_text("8 вложений", exact=True)).to_be_visible()
 
 
 def edit_report(page, origin):
@@ -157,7 +254,7 @@ def edit_report(page, origin):
     assert replaced.value.status == 200, replaced.value.text()
     expect(page.get_by_role("status").filter(has_text="Обращение обновлено")).to_be_visible()
     row = page.locator("button.desk-record").filter(has_text=updated)
-    expect(row.get_by_label("Со скриншотом", exact=True)).to_be_visible()
+    expect(row.get_by_text("1 вложение", exact=True)).to_be_visible()
     row.click()
     detail.get_by_role("button", name="Редактировать обращение", exact=True).click()
     editor.get_by_role("button", name="Убрать скриншот", exact=True).click()
@@ -169,7 +266,7 @@ def edit_report(page, origin):
         editor.get_by_role("button", name="Сохранить изменения", exact=True).click()
     assert removed.value.status == 200, removed.value.text()
     row = page.locator("button.desk-record").filter(has_text=updated)
-    expect(row.get_by_label("Со скриншотом", exact=True)).to_have_count(0)
+    expect(row.locator(".desk-file-count")).to_have_count(0)
     row.click()
     expect(detail.get_by_role("button", name="Посмотреть скриншот")).to_have_count(0)
     expect(detail.get_by_text(updated, exact=True)).to_be_visible()
@@ -262,6 +359,11 @@ def owner_status(page):
             detail.get_by_label("Попросить автора проверить исправление").check()
         detail.get_by_role("button", name="Сохранить", exact=True).click()
         expect(row.get_by_text("Ждёт вашей проверки" if status == "В работе" else status, exact=True)).to_be_visible()
+        if status == "В работе":
+            expect(page.locator(".desk-notice")).to_have_text("Автору отправлен запрос на проверку")
+            row.click()
+            expect(detail.locator(".desk-status")).to_have_text("Ждёт вашей проверки")
+            detail.get_by_role("button", name="Закрыть", exact=True).click()
         if status == "Решено":
             row.click()
             expect(detail.get_by_text("Автор подтвердил исправление.")).to_have_count(0)
@@ -1314,6 +1416,8 @@ def verify(browser, origin, agent):
         edit_report(page, origin)
         owner_status(page)
         multi_report_and_duties(page, origin)
+        support_history_and_retry(page, origin)
+        support_attachment_limit(page, origin)
         session_cover(page, origin)
         application_correction(page, origin)
         roster(page, origin)
