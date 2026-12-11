@@ -896,6 +896,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Добавить реакции в чатах и общий просмотр смен Окта-Брю</code> [b5e546f0](https://github.com/afinon999-rgb/Okta-Desk/commit/b5e546f0db7f05d8819796db080bd3db9e8342ec)
 - 11.12.2026 · <code>Record web-v97 production and invoice support verification</code> [64a02c32](https://github.com/afinon999-rgb/Okta-Desk/commit/64a02c3216e17665dcdcaee0ccf6fdede12f1e45)
 - 11.12.2026 · <code>Name the prep kitchen in invoice navigation</code> [5412969f](https://github.com/afinon999-rgb/Okta-Desk/commit/5412969fa5d74eb19e2488c3e5776067fdd5a302)
 - 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
@@ -903,7 +904,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 11.12.2026 · <code>Record web-v96 production checks and support handoff</code> [78eb6aa0](https://github.com/afinon999-rgb/Okta-Desk/commit/78eb6aa0a5b6e2472288b849492d49ee4ad2c324)
 - 11.12.2026 · <code>Use the system camera to send reliable video notes on iPhone and iPad</code> [6513fb5c](https://github.com/afinon999-rgb/Okta-Desk/commit/6513fb5cfe1b6d643a438ba39b122198f8bd06b5)
 - 11.12.2026 · <code>Read the complete local MP4 timeline for the Safari gallery preview</code> [401d41a6](https://github.com/afinon999-rgb/Okta-Desk/commit/401d41a6f5d8b55a4a6e1b6b84237ec3ac02951e)
-- 11.12.2026 · <code>Finalize short camera recordings before releasing tracks and accept self-contained Chromium MP4</code> [ae83cd6f](https://github.com/afinon999-rgb/Okta-Desk/commit/ae83cd6f56df0423930013b8b7fb3e626104bba9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
