@@ -32,7 +32,9 @@ function release(take){
 }
 function selectedDuration(url,signal){
   return new Promise((resolve,reject)=>{
-    const video=document.createElement('video');video.preload='metadata';video.muted=true;video.playsInline=true;
+    // WebKit can wait indefinitely for metadata alone on fragmented MP4. This is
+    // a size-checked local file, so let it read the complete container.
+    const video=document.createElement('video');video.preload='auto';video.muted=true;video.playsInline=true;
     function finish(seconds){
       clearTimeout(timer);signal.removeEventListener('abort',cancel);
       video.onloadedmetadata=video.onseeked=video.ondurationchange=video.onerror=null;
@@ -49,7 +51,7 @@ function selectedDuration(url,signal){
       video.onseeked=()=>finish(Number.isFinite(video.duration)?video.duration:video.currentTime);
       try{video.currentTime=videoDurationLimit/1000+1;}catch{cancel();}
     };
-    video.src=url;
+    video.src=url;video.load();
   });
 }
 export default function VideoRecorder({topic,onClose,onSent}){
