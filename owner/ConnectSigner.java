@@ -97,7 +97,24 @@ public class ConnectSigner {
         return new Enrollment(existingPin, existing);
     }
 
-    private static void run(Console console, Path root) throws Exception {
+    record Target(String repo, String revision, String expectedCertificate) {}
+
+    static Target selectTarget(Console console, String[] publicArgs) {
+        if (publicArgs.length == 2) {
+            require(publicArgs[0].matches("[a-f0-9]{40}") && publicArgs[1].matches("[a-f0-9]{64}"),
+                    "Неверная ревизия или отпечаток в комплекте подключения.");
+            return new Target("Okta-Desk/Okta-Desk-Android-Signer", publicArgs[0], publicArgs[1]);
+        }
+        require(publicArgs.length == 0, "Используйте 04-Enable-Android.cmd из распакованного комплекта.");
+        String repo = console.readLine("Репозиторий подписания (организация/Okta-Desk-Android-Signer): ").strip()
+                .replaceFirst("^https://github\\.com/", "").replaceFirst("/$", "");
+        require(repo.matches("[A-Za-z0-9][A-Za-z0-9-]{0,38}/Okta-Desk-Android-Signer"), "Проверьте адрес отдельного репозитория подписания.");
+        String trusted = console.readLine("Одобренный SHA репозитория подписания с проверенным workflow (40 символов): ").strip();
+        require(trusted.matches("[a-f0-9]{40}"), "Требуется полный SHA из проверки подписанта.");
+        return new Target(repo, trusted, "");
+    }
+
+    private static void run(Console console, Path root, Target target) throws Exception {
         Path primary = root.resolve("Primary/Okta-Desk-Mobile.p12");
         Path receipt = root.resolve("verified-recovery.sha256");
         require(Files.isRegularFile(primary) && Files.isRegularFile(receipt), "Сначала пройдите 01 и 02 с копией из личного хранилища.");
@@ -109,11 +126,8 @@ public class ConnectSigner {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             require(HexFormat.of().formatHex(sha.digest(encrypted)).equals(Files.readString(receipt).strip()),
                     "Основная копия изменилась после проверки восстановления. Повторите 02.");
-            String repo = console.readLine("Репозиторий подписания (организация/Okta-Desk-Android-Signer): ").strip()
-                    .replaceFirst("^https://github\\.com/", "").replaceFirst("/$", "");
-            require(repo.matches("[A-Za-z0-9][A-Za-z0-9-]{0,38}/Okta-Desk-Android-Signer"), "Проверьте адрес отдельного репозитория подписания.");
-            String trusted = console.readLine("Одобренный SHA репозитория подписания с проверенным workflow (40 символов): ").strip();
-            require(trusted.matches("[a-f0-9]{40}"), "Требуется полный SHA из проверки подписанта.");
+            String repo = target.repo();
+            String trusted = target.revision();
             String api = "repos/" + repo;
             String envPath = api + "/environments/" + ENV;
             Enrollment metadata = inspect(repo, trusted);
@@ -129,6 +143,8 @@ public class ConnectSigner {
             var cert = (X509Certificate)keys.getCertificate(alias);
             cert.checkValidity();
             String fingerprint = HexFormat.of().formatHex(sha.digest(cert.getEncoded()));
+            require(target.expectedCertificate().isEmpty() || fingerprint.equals(target.expectedCertificate()),
+                    "Сертификат локального ключа отличается от подтверждённого сертификата Mobile.");
             require(existingPin.isEmpty() || fingerprint.equalsIgnoreCase(existingPin),
                     "В среде закреплён другой сертификат. Существующую подпись нужно сохранить.");
             System.out.println("GitHub: " + repo + " / " + ENV + "   SHA-256 сертификата: " + fingerprint);
@@ -148,7 +164,9 @@ public class ConnectSigner {
                 if (buffer.hasArray()) Arrays.fill(buffer.array(), (byte)0);
                 putSecret(repo, PASSWORD, passwordBytes);
             }
-            require(names(envPath).lines().toList().containsAll(List.of(STORE, PASSWORD)), "GitHub пока не подтвердил наличие обоих полей.");
+            Enrollment saved = inspect(repo, trusted);
+            require(fingerprint.equalsIgnoreCase(saved.pin()) && saved.fields().containsAll(List.of(STORE, PASSWORD)),
+                    "GitHub пока не подтвердил отпечаток и оба поля в android-signing.");
             System.out.println("OKTA_MOBILE_CI_CONFIGURED " + fingerprint);
             System.out.println("Поля среды готовы. Каждому исполнителю ещё предстоит закрытая проверка реальной подписи.");
         } finally {
@@ -164,7 +182,8 @@ public class ConnectSigner {
             Console console = System.console();
             require(console != null, "Откройте 03 в обычной консоли Windows.");
             require(Runtime.version().feature() == 21, "Требуется Temurin JDK 21.");
-            run(console, Path.of(System.getenv("LOCALAPPDATA"), "OktaDesk-Signing", "Mobile"));
+            Target target = selectTarget(console, args);
+            run(console, Path.of(System.getenv("LOCALAPPDATA"), "OktaDesk-Signing", "Mobile"), target);
         } catch (Exception ex) {
             System.err.println(ex.getMessage());
             System.exit(1);

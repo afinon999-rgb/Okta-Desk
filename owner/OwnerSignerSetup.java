@@ -55,10 +55,11 @@ class OwnerSignerSetup {
         String current = read(REPO + "/commits/main", ".sha");
         require(current.matches("[0-9a-f]{40}"), "GitHub вернул неверную ревизию.");
         if (!HEAD.equals(current)) {
-            // Enrolling real requesters may follow the first workflow merge. Trust no workflow changes.
-            String allowed = ".status==\"ahead\" and .total_commits<=30 and (.files|length)<=4 and " +
-                "all(.files[]; .status==\"modified\" and (.filename==\"requesters.json\" or " +
-                ".filename==\"project.md\" or .filename==\"agents.md\" or .filename==\"README.md\"))";
+            // GitHub returns at most 300 files. An incomplete list cannot establish code equivalence.
+            String allowed = ".status==\"ahead\" and .total_commits<=30 and (.files|type)==\"array\" and (.files|length)<300 and " +
+                "all(.files[]; (.status==\"modified\" and (.filename==\"requesters.json\" or " +
+                ".filename==\"project.md\" or .filename==\"agents.md\" or .filename==\"README.md\")) or " +
+                "(.status==\"added\" and (.filename | test(\"^requests/[1-9][0-9]{0,9}[.]json$\"))))";
             require("true".equals(read(REPO + "/compare/" + HEAD + "..." + current, allowed)), "Код подписанта изменился. Передайте Codex ссылку на текущую main.");
         }
         return current;
@@ -118,17 +119,17 @@ class OwnerSignerSetup {
             System.out.println("OKTA_MOBILE_SIGNING_FIELDS_PRESENT");
             return;
         }
-        System.out.println("Для подключения существующего ключа открыт шаг 03. Введите пароль локально в окне 03, символы будут скрыты.");
+        System.out.println("Адрес и ревизия проверены. Введите пароль существующего ключа в этом окне, затем подтвердите подключение словом CONNECT.");
         System.out.println("Репозиторий   Okta-Desk/Okta-Desk-Android-Signer");
         System.out.println("Проверенный SHA   " + current);
         if (System.getProperty("os.name").startsWith("Windows")) {
             var connector = Path.of("ConnectSigner.java");
             require(Files.isRegularFile(connector), "Откройте комплект целиком и повторите.");
             byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(connector));
-            require(java.util.HexFormat.of().formatHex(digest).equals("015bd95cfd324bbafeb73140378d87138d270d6865ef5d44c49d00deabb15f53"),
+            require(java.util.HexFormat.of().formatHex(digest).equals("45d61ee74af97a25550ead945a232d6a7afe1b7edb713bdbe179c45b0236d4ac"),
                     "Файл шага 03 отличается от проверенного. Распакуйте комплект заново.");
             var java = Path.of(System.getProperty("java.home"), "bin", "java.exe");
-            var child = new ProcessBuilder(java.toString(), "-Dfile.encoding=UTF-8", connector.toString()).inheritIO().start();
+            var child = new ProcessBuilder(java.toString(), "-Dfile.encoding=UTF-8", connector.toString(), current, CERT).inheritIO().start();
             require(child.waitFor()==0, "Штатное подключение не завершено.");
         }
     }

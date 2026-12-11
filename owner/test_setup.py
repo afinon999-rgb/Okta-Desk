@@ -47,7 +47,7 @@ class Metadata(BaseHTTPRequestHandler):
             value = {"sha": d["sha"]}
         elif path.startswith("/compare/"):
             value = {"status": "ahead", "total_commits": 1, "files": [
-                {"filename": item, "status": "modified"} for item in d["changed"]]}
+                item if isinstance(item, dict) else {"filename": item, "status": "modified"} for item in d["changed"]]}
         elif path == "/environments/android-signing":
             value = {"can_admins_bypass": False,
                      "deployment_branch_policy": {"custom_branch_policies": True},
@@ -68,7 +68,7 @@ class Metadata(BaseHTTPRequestHandler):
         elif path.endswith("/variables"):
             value = {"variables": [{"name": "OKTA_MOBILE_CERT_SHA256", "value": d["pin"]}]}
         elif path.endswith("/secrets"):
-            value = {"secrets": [{"name": n} for n in FIELDS]}
+            value = {"secrets": [{"name": n} for n in d.get("fields", FIELDS)]}
         elif path.endswith("/actions/workflows/sign-mobile.yml"):
             value = {"state": "active"}
         else:
@@ -201,6 +201,28 @@ class Setup(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertIn("OKTA_WINDOWS_ENROLLMENT_PREFLIGHT_OK", check.stdout)
         self.assertEqual(self.state["writes"], 1)
+
+    def test_registration_with_an_added_request_can_connect_the_existing_key(self):
+        self.state.update(sha="b"*40, changed=["requesters.json", {"filename":"requests/12.json", "status":"added"}],
+                          operators={"codex":367616423})
+        ready = self.setup_kit()
+        self.assertEqual(ready.returncode, 0, ready.stderr)
+        self.assertIn("OKTA_MOBILE_SIGNING_FIELDS_PRESENT", ready.stdout)
+        self.state.update(pin="", fields=[])
+        pending = self.setup_kit()
+        self.assertIn("CONNECT", pending.stdout)
+        self.assertNotIn("OKTA_MOBILE_SIGNING_FIELDS_PRESENT", pending.stdout)
+        self.assertNotIn("OKTA_SIGNER_WAITING_FOR_REQUESTER", pending.stdout)
+        self.assertEqual(self.state["writes"], 1)
+
+    def test_modified_requests_and_disguised_paths_are_rejected(self):
+        for name, status in (("requests/12.json","modified"), ("requests/../tools/sign.py","added"),
+                             (".github/workflows/sign-mobile.yml","added")):
+            with self.subTest(path=name, status=status):
+                self.setUp()
+                self.state.update(sha="b"*40, changed=[{"filename":name, "status":status}])
+                self.assertNotEqual(self.setup_kit().returncode, 0)
+                self.assertEqual(self.state["writes"], 0)
 
     def test_wrong_membership_or_unreviewed_workflow_holds_setup(self):
         for overrides in ({"owner":123}, {"role":"member"}, {"sha":"c"*40, "changed":[".github/workflows/sign-mobile.yml"]}):
