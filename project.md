@@ -876,6 +876,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;124 from afinon999-rgb/codex/mobile-employee-updates-20261211</code> [8750ee92](https://github.com/afinon999-rgb/Okta-Desk/commit/8750ee92eb533e32c2cbf044f775b49ecc9db94e)
+- 11.12.2026 · <code>Зафиксировать проверенный переход сотрудников и публикацию Sites</code> [5773223b](https://github.com/afinon999-rgb/Okta-Desk/commit/5773223bc05bb729c357b86de1769bba4a367f19)
+- 11.12.2026 · <code>Проверить предложение следующей Mobile и скачивание через Android</code> [461d0a8e](https://github.com/afinon999-rgb/Okta-Desk/commit/461d0a8e7dfa741406b46dd897582e4ced6c8dce)
+- 11.12.2026 · <code>Направить сотрудников на актуальный Okta-Desk Mobile</code> [5560fc5c](https://github.com/afinon999-rgb/Okta-Desk/commit/5560fc5c4640b329ea83ace851712d636d0c74fe)
 - 11.12.2026 · <code>Merge pull request &#35;123 from afinon999-rgb/codex/mobile-web-health-20261211</code> [6660d9a6](https://github.com/afinon999-rgb/Okta-Desk/commit/6660d9a63779b291e3ac55e06458541bd8c282c5)
 - 11.12.2026 · <code>Зафиксировать проверку web-v91, APK и порядок выпуска с Kimi</code> [c93d484b](https://github.com/afinon999-rgb/Okta-Desk/commit/c93d484b945f29d75fd98b5a49b3f9eec0d3da4b)
 - 11.12.2026 · <code>Исправить переходы к Android и согласовать передачу кандидата от Kimi</code> [15087644](https://github.com/afinon999-rgb/Okta-Desk/commit/150876443832c98f9b285393f416cca64b42837f)
@@ -892,10 +896,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Зафиксировать подпись и закрытую проверку Mobile 2.0.0</code> [be9f004b](https://github.com/afinon999-rgb/Okta-Desk/commit/be9f004bb43c8fdb9ee29359d732e5ccadaf5622)
 - 11.12.2026 · <code>Merge pull request &#35;117 from afinon999-rgb/codex/handoff-mobile-12-result-20261211</code> [31904b96](https://github.com/afinon999-rgb/Okta-Desk/commit/31904b9679940c262938fecca8591e4970def415)
 - 11.12.2026 · <code>Передать состояние подписи Android Mobile 2.0.0</code> [b53ed238](https://github.com/afinon999-rgb/Okta-Desk/commit/b53ed2383a55a0ee5ac11ac4954926c397157804)
-- 11.12.2026 · <code>Merge pull request &#35;116 from afinon999-rgb/codex/handoff-afinoss-20261211</code> [9051071b](https://github.com/afinon999-rgb/Okta-Desk/commit/9051071baff30700b00d2b3baeb1928b8f68ca06)
-- 11.12.2026 · <code>Передать подтверждённый ID технической учётной записи Android</code> [c48701ad](https://github.com/afinon999-rgb/Okta-Desk/commit/c48701adc5ed6e02cdb4f955f1c0db329c907c3a)
-- 11.12.2026 · <code>Merge pull request &#35;115 from afinon999-rgb/codex/mobile-first-request-20261211</code> [eaf6a3de](https://github.com/afinon999-rgb/Okta-Desk/commit/eaf6a3de1dc931ce9a6b77c4fa59ee31fb423539)
-- 11.12.2026 · <code>Передать результат подготовки первой заявки Mobile 2.0.0</code> [7f86b993](https://github.com/afinon999-rgb/Okta-Desk/commit/7f86b99317bd3c24d47951357c0464bc87cf6e92)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
