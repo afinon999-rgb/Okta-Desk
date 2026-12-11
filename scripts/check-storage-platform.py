@@ -64,8 +64,12 @@ def check_page(page, origin, expected):
 
     storage.get_by_role("button", name="Закрыть", exact=True).click()
     page.goto(origin + "/#writeoffs")
-    page.get_by_role("combobox", name="Точка журнала").click()
-    page.get_by_role("option", name="Кирова", exact=True).click()
+    folders = page.get_by_role("navigation", name="Папки точек")
+    place = folders.get_by_role("button", name=re.compile("^Кирова"))
+    expect(place).to_contain_text("1 списание")
+    place.click()
+    page.reload()
+    expect(page.get_by_role("button", name="Все точки")).to_be_visible()
     remove = page.get_by_role("button", name="Удалить списание «Тестовая упаковка»")
     remove.click()
     confirmation = page.get_by_role("dialog", name="Удалить списание?")
@@ -74,6 +78,9 @@ def check_page(page, origin, expected):
     confirmation.get_by_role("button", name="Удалить", exact=True).click()
     page.get_by_text("Списание удалено", exact=True).wait_for()
     page.get_by_text("На этой точке пока нет списаний", exact=True).wait_for()
+    page.get_by_role("button", name="Все точки").click()
+    expect(place).to_contain_text("0 списаний")
+    print("WRITEOFF_LOCATION_FOLDERS_OK", flush=True)
     invoice_camera(page, origin)
 
 
