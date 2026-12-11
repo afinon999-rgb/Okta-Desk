@@ -142,8 +142,14 @@ function isoMedia(b,mime,clock){
       }
       if(id==='dref'){
         requireValid(parent==='dinf'&&next-start>=8);let item=start+8;
-        const count=u32(b,start+4);requireValid(count<=64&&next-item===12*count);
-        for(let i=0;i<count;i++,item+=12)requireValid(u32(b,item)===12&&at(b,item+4,'url ')&&u32(b,item+8)===1);
+        const count=u32(b,start+4);requireValid(count<=64);
+        for(let i=0;i<count;i++){
+          requireValid(item+12<=next);const size=u32(b,item);
+          // A self-contained URL entry can have an empty, NUL-terminated string in Chromium MP4.
+          requireValid((size===12||size===13&&item+13<=next&&b[item+12]===0)&&at(b,item+4,'url ')&&u32(b,item+8)===1);
+          item+=size;
+        }
+        requireValid(item===next);
       }
       if(id==='mvhd'&&parent==='moov'&&next-start>=20)header=true;
       if(id==='hdlr'&&parent==='mdia'&&next-start>=12&&at(b,start+8,'vide'))track=true;

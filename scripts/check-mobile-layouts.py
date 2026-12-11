@@ -492,6 +492,10 @@ def main():
                 if engine == "chromium":
                     changing_screen(browser, origin, code)
                     divided_displays(browser, origin, guest)
+                if engine == "webkit":
+                    gallery = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))["video_from_gallery"]
+                    with shared["staff_preview"](chat_colleagues=True) as video_origin:
+                        gallery(browser, video_origin, "short-chromium-camera.mp4")
             finally:
                 browser.close()
 

@@ -108,31 +108,57 @@ if (fixture === 'video') {
   document.body.append(decoded);
   // Keep the native MediaRecorder, preview and network code. Supply synthetic camera and audio tracks
   // only on this loopback fixture so an iOS simulator can encode a real recording without a camera.
-  const captureState = document.createElement('p');
-  captureState.style.cssText = 'position:fixed;bottom:1.2rem;left:2px;pointer-events:none';
-  document.body.append(captureState);
-  if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: async () => {
+  async function simulatorCamera() {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 96;
-    const brush = canvas.getContext('2d');
-    const audio = new AudioContext();
-    const destination = audio.createMediaStreamDestination(), tone = audio.createOscillator(), gain = audio.createGain();
-    gain.gain.value = 0.05;
-    tone.connect(gain);gain.connect(destination);tone.start();await audio.resume();
-    const stream = canvas.captureStream(12), camera = stream.getVideoTracks()[0];
-    stream.addTrack(destination.stream.getAudioTracks()[0]);
-    let frame = 0;
-    const draw = setInterval(() => {
-      if (camera.readyState === 'ended') {
-        clearInterval(draw);tone.stop();audio.close().catch(()=>{});return;
-      }
-      brush.fillStyle = frame++ % 2 ? '#237aa1' : '#68852f';brush.fillRect(0,0,96,96);
-      if (frame === 12) captureState.textContent = 'QA capture frames';
-    }, 80);
-    return stream;
-  }});
+    canvas.style.cssText = 'position:fixed;top:0;left:0;width:2px;height:2px;pointer-events:none';
+    document.body.append(canvas);
+    let audio, tone, camera, draw, stage = 'paint';
+    function dispose() {
+      clearInterval(draw);
+      camera?.stop();
+      if (tone) tone.stop();
+      if (audio) audio.close().catch(()=>{});
+      canvas.remove();
+    }
+    try {
+      const brush = canvas.getContext('2d');
+      brush.fillStyle = '#237aa1';brush.fillRect(0,0,96,96);
+      stage = 'video track';
+      camera = canvas.captureStream(12).getVideoTracks()[0];
+      stage = 'audio track';
+      audio = new AudioContext({sampleRate:48000});
+      const destination = audio.createMediaStreamDestination(), gain = audio.createGain();
+      tone = audio.createOscillator();gain.gain.value = 0.05;
+      tone.connect(gain);gain.connect(destination);tone.start();await audio.resume();
+      stage = 'combine tracks';
+      const stream = new MediaStream([camera, destination.stream.getAudioTracks()[0]]);
+      let frame = 0;
+      draw = setInterval(() => {
+        if (camera.readyState === 'ended') {dispose();return;}
+        brush.fillStyle = frame++ % 2 ? '#237aa1' : '#68852f';brush.fillRect(0,0,96,96);
+        const preview = document.querySelector('.video-recorder video.live-video');
+        if (frame >= 12 && preview?.srcObject === stream && preview.videoWidth && preview.videoHeight
+            && !preview.paused && preview.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+            && preview.getAttribute('aria-label') !== 'QA live camera received frames') {
+          preview.setAttribute('aria-label', 'QA live camera received frames');
+        }
+      }, 80);
+      return stream;
+    } catch (error) {
+      marker.textContent = 'QA simulator camera ' + stage + ' ' + error.name + ' ' + error.message;
+      dispose();throw error;
+    }
+  }
+  if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value:simulatorCamera});
+  }
+  const playedSources = new Set();
   document.addEventListener('playing', event => {
     const video = event.target;
-    if (video.matches?.('.video-toggle video') && video.videoWidth > 0) decoded.textContent = 'QA decoded video';
+    if (video.matches?.('.video-toggle video') && video.videoWidth > 0 && video.videoHeight > 0 && video.currentSrc) {
+      playedSources.add(video.currentSrc);
+      decoded.textContent = playedSources.size > 1 ? 'QA decoded recorded video' : 'QA decoded video';
+    }
   }, true);
 }
