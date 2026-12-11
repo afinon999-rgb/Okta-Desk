@@ -922,6 +922,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Записать условие завершения проверки web-v99</code> [85e093e4](https://github.com/afinon999-rgb/Okta-Desk/commit/85e093e4b7670497a4093e5534dd0fa838bd289b)
 - 11.12.2026 · <code>Уточнить проверку служебного авторства перед отправкой в GitHub</code> [d0a2ccaf](https://github.com/afinon999-rgb/Okta-Desk/commit/d0a2ccaf32604f99592a9c70a6df726cbfb367c5)
 - 11.12.2026 · <code>Исправить историю обращений, работу с вложениями и мобильную ведомость</code> [2a8a74b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2a8a74b167b1d9439bdd09c06e9c33a08d9fea60)
 - 11.12.2026 · <code>Зафиксировать выпуск web-v98 и ответы по открытым обращениям</code> [4932eeec](https://github.com/afinon999-rgb/Okta-Desk/commit/4932eeecdda03207d4e04c09789531eed122b405)
@@ -929,7 +930,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 11.12.2026 · <code>Record web-v97 production and invoice support verification</code> [64a02c32](https://github.com/afinon999-rgb/Okta-Desk/commit/64a02c3216e17665dcdcaee0ccf6fdede12f1e45)
 - 11.12.2026 · <code>Name the prep kitchen in invoice navigation</code> [5412969f](https://github.com/afinon999-rgb/Okta-Desk/commit/5412969fa5d74eb19e2488c3e5776067fdd5a302)
 - 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
-- 11.12.2026 · <code>Add the Brew prep kitchen to invoice uploads and archives</code> [c6a329a3](https://github.com/afinon999-rgb/Okta-Desk/commit/c6a329a332debca398fa4e8a15588a35d8052c37)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

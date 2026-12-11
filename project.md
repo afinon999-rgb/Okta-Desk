@@ -980,6 +980,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Стабилизировать завершение проверок двух сеансов (&#35;142)</code> [48494413](https://github.com/afinon999-rgb/Okta-Desk/commit/48494413b233ea71426d7b2a986cd7ee89d17a43)
+- 11.12.2026 · <code>Записать условие завершения проверки web-v99</code> [85e093e4](https://github.com/afinon999-rgb/Okta-Desk/commit/85e093e4b7670497a4093e5534dd0fa838bd289b)
+- 11.12.2026 · <code>Дождаться ответов тестового браузера перед его закрытием</code> [12cd3d3a](https://github.com/afinon999-rgb/Okta-Desk/commit/12cd3d3a0a06e83bd7159b347c8e67d854408e48)
 - 11.12.2026 · <code>Объединить проверенные исправления обращений и мобильной ведомости (&#35;141)</code> [a4a92d57](https://github.com/afinon999-rgb/Okta-Desk/commit/a4a92d57dd3720ef09219952cc78ed1f15c42a37)
 - 11.12.2026 · <code>Зафиксировать полную проверку сборки и мобильного интерфейса</code> [9fa68257](https://github.com/afinon999-rgb/Okta-Desk/commit/9fa6825794bdf37f0d71e8518d3d6a6ca0d74e38)
 - 11.12.2026 · <code>Уточнить проверку служебного авторства перед отправкой в GitHub</code> [d0a2ccaf](https://github.com/afinon999-rgb/Okta-Desk/commit/d0a2ccaf32604f99592a9c70a6df726cbfb367c5)
@@ -997,9 +1000,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Name the prep kitchen in invoice navigation</code> [5412969f](https://github.com/afinon999-rgb/Okta-Desk/commit/5412969fa5d74eb19e2488c3e5776067fdd5a302)
 - 11.12.2026 · <code>Merge pull request &#35;136 from afinon999-rgb/codex/wait-diary-navigation</code> [a4d151ea](https://github.com/afinon999-rgb/Okta-Desk/commit/a4d151ea0b31f23037845b2389e38c1d2484272f)
 - 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
-- 11.12.2026 · <code>Wait for diary tabs to render during mobile route checks</code> [538bbd09](https://github.com/afinon999-rgb/Okta-Desk/commit/538bbd09003b144e6f94b3dd0efae3f592180e3b)
-- 11.12.2026 · <code>Merge pull request &#35;135 from afinon999-rgb/codex/prep-kitchen-invoices</code> [ae826f5c](https://github.com/afinon999-rgb/Okta-Desk/commit/ae826f5c6a1c4440a8741c4ac7ea480961005430)
-- 11.12.2026 · <code>Add the Brew prep kitchen to invoice uploads and archives</code> [c6a329a3](https://github.com/afinon999-rgb/Okta-Desk/commit/c6a329a332debca398fa4e8a15588a35d8052c37)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
