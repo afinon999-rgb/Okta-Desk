@@ -91,6 +91,21 @@ def prepare(source, version_name, version_code, test_ca):
                             ('return "/api/install/android".equals(path)', 'return "/android-mobile/install".equals(path) || "/download/android/mobile.apk".equals(path) || "/api/install/android".equals(path)'),
                             ('+ " OktaDesk/"', '+ " OktaDeskMobile OktaDesk/"')],
     }
+    if version_code >= 13:
+        # ZIP stores local time and filesystem timestamps unless the dex entry is normalized.
+        script = source / "build-unsigned.sh"
+        script.write_text(edit_once(script.read_text(), 'zip -q -0 "$project_tmp/base.apk" classes.dex',
+                                    'export TZ=UTC && touch -t 200001010000 classes.dex && zip -X -q -0 "$project_tmp/base.apk" classes.dex'))
+        shutil.copyfile(ANDROID / "mobile/VideoCapture.java", java / "VideoCapture.java")
+        replacements["DeskWebActivity"].extend([
+            ("private WebView web;", "private WebView web;\n    private final VideoCapture videoCapture = new VideoCapture();"),
+            ("return files.choose(result, params);",
+             "return videoCapture.start(DeskWebActivity.this, view, params, result) || files.choose(result, params);"),
+            ("files.result(request, code, data);", "if (!videoCapture.result(request, code, data, web)) files.result(request, code, data);"),
+            ("installerGuard.cancel();\n        super.onDestroy();", "videoCapture.cancel();\n        installerGuard.cancel();\n        super.onDestroy();"),
+            ("onPageStarted(WebView view, String url, Bitmap icon) {\n                installerGuard.cancel();",
+             "onPageStarted(WebView view, String url, Bitmap icon) {\n                videoCapture.cancel();\n                installerGuard.cancel();"),
+        ])
     if not test_ca:
         # External links can reach the verified native activity on an installed phone.
         old = '"/api/install/android".equals(path) || path.startsWith("/android/Okta-Desk-")'
