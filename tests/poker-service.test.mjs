@@ -691,3 +691,24 @@ test('poker invite reports disabled push configuration without retaining a succe
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM poker_commands WHERE request_id=?').bind(requestId).first('n'),0);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM settings WHERE id LIKE 'poker-invite/%'").first('n'),0);
 });
+
+test('table chat is private to seated players, bounded, retry safe and independent of turns',async t=>{
+  const {request,send,total}=await game(t);
+  await send(0,night,{command:'join'});
+  const joined=await send(1,night,{command:'join'}),delivered=await total();
+  const cmd={command:'chat',text:' За столом ',requestId:crypto.randomUUID()};
+  const sent=await send(0,night+1,cmd);
+  assert.equal(sent.status,200);assert.equal(sent.table.revision,joined.table.revision);
+  assert.equal((await send(0,night+2,cmd)).table.chat.length,1);
+  assert.equal((await request(1,night+2,null,1)).table.chat[0].text,'За столом');
+  assert.equal((await request(2,night+2,null,1)).table.chat,undefined);
+  assert.equal((await send(2,night+2,{command:'chat',text:'Вход'})).status,403);
+  assert.equal((await send(0,night+2,{command:'chat',table:2,text:'Другой стол'})).status,403);
+  assert.equal((await send(0,night+2,{command:'chat',text:' '})).status,400);
+  for(let i=0;i<41;i++)await send(1,night+3+i,{command:'chat',text:String(i)});
+  const recent=(await request(0,night+46,null,1)).table.chat;
+  assert.equal(recent.length,40);assert.equal(recent[0].text,'1');
+  assert.equal(await total(),delivered+1500); // viewing the table credited the third test wallet
+  await send(0,night+47,{command:'leave'});await send(1,night+48,{command:'leave'});
+  const again=await send(2,night+49,{command:'join'});assert.deepEqual(again.table.chat,[]);
+});

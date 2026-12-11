@@ -73,7 +73,7 @@ export const NewsPanel = React.memo(function NewsPanel({news, region}) {
   }
 
   return <section className="news-panel" aria-labelledby="team-news-heading">
-    <div className="bulletin-cover">
+    <div className="bulletin-glass"><div className="bulletin-cover">
       <header className="bulletin-masthead">
         <h2 id="team-news-heading">Новости</h2>
         <div className="bulletin-tools">
@@ -85,6 +85,7 @@ export const NewsPanel = React.memo(function NewsPanel({news, region}) {
     </div>
     {earlier.length > 0 && <ul className="bulletin-briefs">{earlier.map(item =>
       <li key={item.seq}><NewsItem item={item} open={open}/></li>)}</ul>}
+    </div>
     {archive && <Dialog title="Архив новостей" onClose={() => setArchive(null)}>
       <div className="bulletin-archive">
         {archive.items.map(item => <NewsItem key={item.seq} item={item} open={open}/>)}

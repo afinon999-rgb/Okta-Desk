@@ -1,6 +1,7 @@
 import {taskRecipient} from '../shared.js';
 import React,{useEffect,useRef,useState} from 'react';
 import { BookOpen, Check, X, ClipboardCheck, FileText, StickyNote, Pin, Inbox, LoaderCircle } from 'lucide-react';
+import {Select} from './choice-field.jsx';
 import {defaultRoles} from '../roles.js';
 import { areas,kinds } from '../shared.js';
 import { emojiGroups, topicEmoji } from '../topics.js';
@@ -9,18 +10,40 @@ export const kindIcon={recipe:BookOpen,checklist:ClipboardCheck,guide:FileText,n
 export function TopicIcon({topic,size='normal'}){
   return <span className={'icon-tile topic-emoji '+size} aria-hidden="true">{topicEmoji(topic)}</span>;
 }
+function FullEmojiLibrary({onPick,selected}){
+  const [library,setLibrary]=useState(null),[error,setError]=useState(false),[attempt,retry]=useState(0);
+  const [query,setQuery]=useState(''),[category,setCategory]=useState('0'),[limit,setLimit]=useState(60);
+  useEffect(()=>{
+    let active=true;setError(false);
+    import('./emoji-library.js').then(({library})=>{if(active)setLibrary(library);},()=>{if(active)setError(true);});
+    return ()=>{active=false;};
+  },[attempt]);
+  const normalized=query.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
+  const matches=library?.filter(row=>normalized?row.search.includes(normalized):row.group===Number(category))||[];
+  return <div className="full-emoji-library">
+    <label>Поиск эмодзи<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setLimit(60);}}/></label>
+    {!normalized&&<label>Раздел<Select value={category} onChange={e=>{setCategory(e.target.value);setLimit(60);}}>
+      {['Смайлики и эмоции','Люди и жесты',null,'Животные и природа','Еда и напитки','Путешествия','Занятия','Предметы','Символы','Флаги'].map((name,i)=>name&&<option key={i} value={i}>{name}</option>)}
+    </Select></label>}
+    {!library&&(error?<button type="button" className="text-button" onClick={()=>retry(i=>i+1)}>Загрузить эмодзи ещё раз</button>:<p role="status">Загружаем эмодзи…</p>)}
+    {library&&!matches.length&&<p role="status">Эмодзи не найдены.</p>}
+    <div className="emoji-choices">{matches.slice(0,limit).map(({symbol,name})=><button type="button" key={symbol} title={name} aria-label={name}
+      aria-pressed={selected===undefined?undefined:selected===symbol} onClick={()=>onPick(symbol)}><span aria-hidden="true">{symbol}</span></button>)}</div>
+    {matches.length>limit&&<button type="button" className="text-button" onClick={()=>setLimit(n=>n+60)}>Показать ещё эмодзи</button>}
+  </div>;
+}
 export function EmojiChoices({selected,onPick,label}){
   const [group,setGroup]=useState(()=>Object.keys(emojiGroups).find(key=>emojiGroups[key].some(([symbol])=>symbol===selected))||'feelings');
   return <div className="emoji-picker" data-swipe-scope role="group" aria-label={label}>
     <div className="emoji-groups" data-swipe-tabs role="group" aria-label="Категории эмодзи">
-      {Object.entries({feelings:'Эмоции',gestures:'Жесты',shift:'Для смены',cafe:'Кофейня'}).map(([id,title])=>
+      {Object.entries({feelings:'Эмоции',gestures:'Жесты',shift:'Для смены',cafe:'Кофейня',all:'Все эмодзи'}).map(([id,title])=>
         <button key={id} type="button" aria-pressed={group===id} onClick={()=>setGroup(id)}>{title}</button>)}
     </div>
-    <div className="emoji-choices">
+    {group==='all'?<FullEmojiLibrary onPick={onPick} selected={selected}/>:<div className="emoji-choices">
       {emojiGroups[group].map(([emoji,name])=><button key={emoji} type="button" title={name}
         aria-label={name} aria-pressed={selected===undefined?undefined:selected===emoji}
         onClick={()=>onPick(emoji)}><span aria-hidden="true">{emoji}</span></button>)}
-    </div>
+    </div>}
   </div>;
 }
 export function Area({code,label}){return <span className={'area-tag '+code}>{label&&label+' · '}{areas[code]||code}</span>;}
@@ -33,7 +56,7 @@ export function Avatar({name,small=false,id,kind='profile',version=0,src='',clas
 }
 export function IconButton({icon:Icon,label,className='',children,...rest}){return <button type="button" aria-label={label} title={label} className={'icon-button '+className} {...rest}><Icon size={19} aria-hidden="true"/>{children}</button>;}
 export function Empty({icon:Icon=Inbox,title,children,action}){return <div className="empty"><span className="empty-icon"><Icon size={25}/></span><h3>{title}</h3>{children&&<p>{children}</p>}{action}</div>;}
-export {Select} from './choice-field.jsx';
+export {Select};
 export function SectionTitle({icon:Icon,title,action,actionText}){return <div className="section-title"><div>{Icon&&<Icon size={20} strokeWidth={1.8}/>}<h2>{title}</h2></div>{action&&<button className="text-button" onClick={action}>{actionText}</button>}</div>;}
 export function RequiredMark(){return <span className="required-mark" aria-hidden="true">*</span>;}
 export function Field({label,children,wide=false,requiredMark=false}){return <label className={'field'+(wide?' wide':'')}><span>{label}{requiredMark&&<RequiredMark/>}</span>{children}</label>;}

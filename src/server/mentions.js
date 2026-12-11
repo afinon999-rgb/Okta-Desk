@@ -33,8 +33,8 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
   }
   const spans=mentionSpans(body,raw), encoded=JSON.stringify(spans);
   const lookup=()=>db.prepare(`SELECT m.seq,m.author,m.topic_id,m.lead_broadcast,m.region,m.body,m.material_id,m.mentions,
-    original.seq reply_to,CAST(fw.body AS INTEGER) forward_from,COALESCE(f.name,device.title) AS file_name,COALESCE(f.digest,json_extract(device.body,'$.digest')) digest,device.id device_id,json_extract(video.body,'$.duration_ms') video_duration,json_extract(video.body,'$.mime') video_mime,n.digest AS voice_digest,n.mime AS voice_mime,n.duration_ms
-    FROM messages m ${replyJoin} ${forwardJoin} LEFT JOIN board_entries device ON device.id='device-file:'||m.token LEFT JOIN board_entries video ON video.id='direct-video:'||m.token LEFT JOIN chat_files f ON f.message_seq=m.seq LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq WHERE m.token=?`).bind(token).first();
+    original.seq reply_to,CAST(fw.body AS INTEGER) forward_from,COALESCE(f.name,clip_file.name,device.title) AS file_name,COALESCE(f.digest,NULLIF(video.signature,''),json_extract(device.body,'$.digest')) digest,device.id device_id,json_extract(video.body,'$.duration_ms') video_duration,json_extract(video.body,'$.mime') video_mime,n.digest AS voice_digest,n.mime AS voice_mime,n.duration_ms
+    FROM messages m ${replyJoin} ${forwardJoin} LEFT JOIN board_entries device ON device.id='device-file:'||m.token LEFT JOIN board_entries video ON video.id='direct-video:'||m.token LEFT JOIN board_uploads clip_file ON clip_file.entry_id=video.id AND clip_file.position=0 LEFT JOIN chat_files f ON f.message_seq=m.seq LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq WHERE m.token=?`).bind(token).first();
   const match=row=>{
     check(row,'Переписка недоступна.',403);
     check((row.forward_from??null)===source,'Это сообщение уже отправлено с другим источником.',409);
@@ -74,10 +74,13 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
       .bind(token,storageId,body,material,Date.now(),region,encoded,Number(publishing),v.id,topic.id,region,
         ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,...(source===null?[]:[v.id,source,storageId]),...(source!==null&&file?[file.key]:[]),...(voice||file?.video?[v.id,(voice||file).key]:[]),encoded),
     ...(file?.device?[storeDeviceManifest(db,token,file)]:[]),
-    ...(file&&!file.device?[db.prepare(`INSERT INTO chat_files(message_seq,object_key,name,size,digest)
+    ...(file&&!file.device&&!file.storageId?[db.prepare(`INSERT INTO chat_files(message_seq,object_key,name,size,digest)
       SELECT seq,?,?,?,? FROM messages WHERE token=? AND changes()=1`).bind(file.key,file.name,file.size,file.digest,token)]:[]),
     ...(file?.video?[db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
-      SELECT 'direct-video:'||token,'direct-video','',topic_id,'','',?,author,created_at,'ready','','brew' FROM messages WHERE token=? AND changes()=1`).bind(JSON.stringify(file.video),token)]:[]),
+      SELECT 'direct-video:'||token,'direct-video','',topic_id,'','',?,author,created_at,'ready',?,'brew' FROM messages WHERE token=? AND changes()=1`).bind(JSON.stringify(file.video),file.digest,token)]:[]),
+    ...(file?.storageId?[db.prepare(`INSERT INTO board_uploads(id,entry_id,position,name,mime,size,object_key)
+      SELECT ?,id,0,?,?,?,? FROM board_entries WHERE id='direct-video:'||? AND changes()=1`)
+      .bind(file.storageId,file.name,file.video.mime,file.size,file.key,token)]:[]),
     ...(voice?[db.prepare(`INSERT INTO direct_voice_notes(message_seq,object_key,object_version,etag,mime,size,duration_ms,digest)
       SELECT seq,?,?,?,?,?,?,? FROM messages WHERE token=? AND changes()=1`)
       .bind(voice.key,voice.version,voice.etag,voice.mime,voice.size,voice.duration_ms,voice.digest,token)]:[]),

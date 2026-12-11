@@ -212,7 +212,7 @@ test('private video notes keep circular metadata, permit ranged playback and rel
     assert.equal((await request(user,url,undefined,{Range:'bytes=9000000-'})).status,416);
     const head=await request(user,url,undefined,{},'HEAD');assert.equal(head.status,200);assert.equal(await head.text(),'');
   }
-  assert.equal((await post('alice',dm,{duration:'61000'})).status,400);
+  assert.equal((await post('alice',dm,{duration:'120001'})).status,400);
   assert.equal((await post('alice',dm,{mime:'audio/mp4'})).status,415);
   assert.equal((await post('alice',dm,{file:mp4})).status,415);
   const webm=await readFile(new URL('./fixtures/round-stream.webm',import.meta.url));
@@ -220,7 +220,7 @@ test('private video notes keep circular metadata, permit ranged playback and rel
   assert.equal(other.status,200,await other.clone().text());
   await ok('ben','message/delete',{topic_id:dm,seq:(await other.json()).seq});
   const long=Buffer.from(bytes);const index=long.indexOf('mvhd')+4;
-  long.writeUInt32BE(120000,index+16);
+  long.writeUInt32BE(125000,index+16);
   assert.equal((await post('alice',dm,{file:long})).status,413);
   const group=(await ok('alice','direct/group',{id:crypto.randomUUID(),title:'Тестовая группа',members:['ben','peer']})).id;
   assert.notEqual((await post('alice',group)).status,200);
@@ -228,4 +228,26 @@ test('private video notes keep circular metadata, permit ranged playback and rel
   assert.equal((await request('ben',url)).status,404);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM board_entries WHERE kind='direct-video'").first('n'),0);
   assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+});
+
+test('large private video stays inside its conversation, supports retry and range playback, then releases its object',async t=>{
+  const {db,dm,env,request,ok,form}=await fixture(t);
+  const clip=await readFile(new URL('./fixtures/blue-frame.mp4',import.meta.url));
+  const padding=Buffer.alloc(16*1024*1024);padding.writeUInt32BE(padding.length);padding.write('free',4);
+  const bytes=Buffer.concat([clip,padding]),token=crypto.randomUUID();
+  const post=()=>request('alice','video-message?topic='+encodeURIComponent(dm),form({token,file:bytes,mime:'video/mp4',name:'video-note.mp4',duration:'1000'}));
+  const result=await post();assert.equal(result.status,200,await result.clone().text());const {seq}=await result.json();
+  assert.equal((await (await post()).json()).seq,seq);
+  const upload=await db.prepare("SELECT id,object_key FROM board_uploads WHERE entry_id='direct-video:'||?").bind(token).first();
+  assert(upload);await sweepVoiceObjects(env);
+  assert.equal((await env.BUCKET.head(upload.object_key)).size,bytes.length);
+  const thread=await ok('ben','thread?id='+dm);assert.equal(thread.messages.find(m=>m.seq===seq).video_note.size,bytes.length);
+  const route='video-note?message='+seq;
+  assert.equal((await request('peer',route)).status,404);
+  assert.equal((await request('owner','attachment?id='+upload.id)).status,404);
+  const range=await request('ben',route,undefined,{Range:'bytes=0-31'});assert.equal(range.status,206);
+  assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(0,32));
+  await ok('alice','message/delete',{topic_id:dm,seq});await sweepVoiceObjects(env);
+  assert.equal(await env.BUCKET.head(upload.object_key),null);
+  assert.equal((await request('ben',route)).status,404);
 });

@@ -4,12 +4,18 @@ self.addEventListener('pushsubscriptionchange',event=>{
   if(!event.oldSubscription)return;
   event.waitUntil((async()=>{
     if(typeof Notification!=='undefined'&&Notification.permission!=='granted')return;
-    const subscription=event.newSubscription||await self.registration.pushManager?.getSubscription();
+    const manager=self.registration.pushManager;
+    let subscription=event.newSubscription||await manager?.getSubscription(),created=false;
+    const key=event.oldSubscription.options?.applicationServerKey;
+    if(!subscription&&key&&manager&&typeof Notification!=='undefined'&&Notification.permission==='granted'){
+      subscription=await manager.subscribe({userVisibleOnly:true,applicationServerKey:key});created=true;
+    }
     if(!subscription)return;
     // Only renew an existing opt-in. The normal settings flow handles fresh consent.
-    await fetch('/api/push/device',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',
+    const response=await fetch('/api/push/device',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',
       headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'renew',
         previous:event.oldSubscription.toJSON(),subscription:subscription.toJSON()})});
+    if(created&&[401,403,409,410].includes(response?.status))await subscription.unsubscribe();
   })().catch(()=>{}));
 });
 function notificationMatchesRoute(notification,path){
@@ -18,6 +24,7 @@ function notificationMatchesRoute(notification,path){
     const target=new URL(stored,self.location.origin),viewed=new URL(path,self.location.origin);
     if(target.origin!==viewed.origin)return false;
     const hash=target.hash.split('?')[0],current=viewed.hash.split('?')[0];
+    if(notification.data?.kind==='okta-push-test')return current==='#settings'||viewed.searchParams.get('notifications')==='android';
     if(hash.startsWith('#tasks/'))return current===hash;
     return ['#support','#notebook','#settings/team/applications','#poker'].includes(hash)&&current===hash;
   }catch{return false;}
@@ -92,13 +99,34 @@ function notificationFor(message){
   let room;try{room=decodeURIComponent(match[1]);}catch{return;}
   const category=['direct','news'].includes(message.category)?message.category:message.kind;
   const title={direct:'Личное сообщение в Okta-Desk',news:'Новость в Okta-Desk',mention:'Вас упомянули в Okta-Desk',message:'Новое сообщение в Okta-Desk'}[category];
+  const snippet=message.preview;
+  if(snippet&&typeof snippet.sender==='string'&&typeof snippet.text==='string'){
+    const sender=Array.from(snippet.sender).slice(0,60).join(''),location=typeof snippet.room==='string'?Array.from(snippet.room).slice(0,60).join(''):'';
+    return {title:location?sender+' · '+location:sender,body:Array.from(snippet.text).slice(0,120).join(''),tag:'okta-chat-'+message.seq,
+      event:{kind:'okta-chat',category,room,seq:message.seq}};
+  }
   return {title,body:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.',
     tag:'okta-chat-'+message.seq,event:{kind:'okta-chat',category,room,seq:message.seq}};
+}
+async function reconcileBackgroundNotices(){
+  if(!self.registration.getNotifications)return;
+  const snapshot=(await self.registration.getNotifications()).filter(n=>n.data?.kind==='okta-chat'&&Number.isSafeInteger(n.data.seq)&&typeof n.data.room==='string');
+  for(let i=0;i<snapshot.length;i+=100){
+    const batch=snapshot.slice(i,i+100),notifications=batch.map(n=>({seq:n.data.seq,room:n.data.room}));
+    const response=await fetch('/api/activity/notifications',{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({notifications})});
+    if(!response.ok)return;
+    const {keep}=await response.json();
+    if(!Array.isArray(keep)||keep.some(index=>!Number.isInteger(index)||index<0||index>=batch.length))return;
+    const active=new Set(keep);
+    batch.forEach((notice,index)=>{if(!active.has(index))notice.close();});
+  }
 }
 self.addEventListener('push',event=>{
   let message;try{message=event.data?.json();}catch{return;}
   const notice=notificationFor(message);if(!notice)return;
   event.waitUntil((async()=>{
+    const cleanup=reconcileBackgroundNotices().catch(()=>{});
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     const isTest=message.kind==='test',silent=!isTest&&windows.some(w=>w.visibilityState==='visible');
     function tellWindows(){
@@ -110,5 +138,6 @@ self.addEventListener('push',event=>{
       icon:'/app-192.png?v=ink',badge:'/desk-badge-96.png?v=ink',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
       data:{path:message.path,kind:notice.event.kind,room:notice.event.room,seq:notice.event.seq}});
     if(isTest)tellWindows();
+    await cleanup;
   })());
 });

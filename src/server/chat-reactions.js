@@ -1,5 +1,5 @@
 import {announcementRoom,newsDesk} from '../broadcast.js';
-import {reactionNames} from '../topics.js';
+import {validTopicEmoji} from '../topics.js';
 import {check,sha256} from './common.js';
 import {accessibleTopic,brewMember,roomAccess} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
@@ -36,7 +36,7 @@ export async function withReactions(db,viewer,messages){
 
 export async function setReaction(db,viewer,{topic_id,seq,emoji}){
   check(Number.isSafeInteger(seq)&&seq>0,'Выберите сообщение.');
-  check(emoji===null||reactionNames.has(emoji),'Выберите реакцию из палитры.');
+  check(emoji===null||validTopicEmoji(emoji),'Выберите реакцию из палитры.');
   const topic=await accessibleTopic(db,topic_id,viewer);
   await assertChatCanPost(db,viewer.id,topic,viewer.region);
   const id='chat-reaction:'+seq+':'+await sha256(viewer.id);

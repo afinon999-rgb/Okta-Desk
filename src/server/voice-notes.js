@@ -23,7 +23,7 @@ export async function sendVoiceNote(req,env,v,id){
   check(Number.isSafeInteger(length)&&length>0&&length<=maxBody,'Запись превышает 4 МБ.',413);
   return withFileBudget(length*3+1024*1024,async()=>{
     const form=await multipart(req,length);
-    check([...form.keys()].length===3&&['file','duration_ms','token'].every(key=>form.has(key)),'Проверьте данные записи.');
+    check([...form.keys()].length===(3+Number(form.has('reply_to')))&&['file','duration_ms','token'].every(key=>form.has(key)),'Проверьте данные записи.');
     const tokenId=token(form.get('token')),file=form.get('file'),rawDuration=form.get('duration_ms');
     check(typeof rawDuration==='string'&&/^\d{1,6}$/.test(rawDuration),'Проверьте длительность записи.');
     const duration=Number(rawDuration);
@@ -38,7 +38,7 @@ export async function sendVoiceNote(req,env,v,id){
       const object=await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
       check(object?.size===file.size&&object.version&&object.etag,'Не удалось сохранить запись.',503);
       return await saveChatMessage(db,v,topic,tokenId,'Голосовое сообщение',null,[],null,
-        {key,version:object.version,etag:object.etag,mime,size:file.size,duration_ms:duration,digest});
+        {key,version:object.version,etag:object.etag,mime,size:file.size,duration_ms:duration,digest},form.has('reply_to')?Number(form.get('reply_to')):null);
     }finally{
       // A committed recording has already released this reservation. Duplicates and
       // interrupted writes can be removed safely even if their final lookup failed.
@@ -54,16 +54,16 @@ export async function sendVoiceNote(req,env,v,id){
 export async function playVoiceNote(req,env,v,raw,video=false){
   const seq=Number(raw);
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестная запись.');
-  const source=video?`SELECT n.object_key,n.size,n.digest,json_extract(clip.body,'$.mime') mime,
+  const source=video?`SELECT COALESCE(n.object_key,u.object_key) object_key,COALESCE(n.size,u.size) size,COALESCE(n.digest,clip.signature) digest,json_extract(clip.body,'$.mime') mime,
     json_extract(clip.body,'$.version') object_version,json_extract(clip.body,'$.etag') etag
-    FROM chat_files n JOIN messages m ON m.seq=n.message_seq
-    JOIN board_entries clip ON clip.id='direct-video:'||m.token AND clip.kind='direct-video' AND clip.workspace='brew'`:
+    FROM messages m JOIN board_entries clip ON clip.id='direct-video:'||m.token AND clip.kind='direct-video' AND clip.workspace='brew'
+    LEFT JOIN chat_files n ON n.message_seq=m.seq LEFT JOIN board_uploads u ON u.entry_id=clip.id AND u.position=0`:
     'SELECT n.* FROM direct_voice_notes n JOIN messages m ON m.seq=n.message_seq';
   const note=await env.DB.prepare(source+`
     JOIN topics t ON t.id=m.topic_id JOIN members p ON p.id=?
-    WHERE n.message_seq=? AND t.kind='direct' AND t.workspace='brew' AND p.id IN (t.peer_a,t.peer_b)
+    WHERE m.seq=? AND t.kind='direct' AND t.workspace='brew' AND p.id IN (t.peer_a,t.peer_b)
       AND p.active_format=t.workspace AND ${brewMember}`).bind(v.id,seq).first();
-  check(note,'Запись недоступна.',404);
+  check(note?.object_key,'Запись недоступна.',404);
   check(env.BUCKET,'Хранилище записей временно недоступно.',503);
   if(matchesThreatHash(note.digest,note.size))throw blockedFileSignature('Запись не прошла проверку безопасности.');
   const rawRange=req.headers.get('Range'),range=rawRange?rangeFor(rawRange,note.size):null;

@@ -509,6 +509,8 @@
 .desktop-nav .nav-link.active {background:var(--soft);font-weight:650}
 
 
+.full-emoji-library {display:grid;gap:.45rem;max-height:min(42dvh,22rem);overflow:auto;overscroll-behavior:contain;padding:2px 4px}
+.full-emoji-library label {display:grid;gap:.2rem;font-size:.85rem}
 .emoji-picker {min-width:0}
 .emoji-groups {display:flex;flex-wrap:wrap;gap:3px;padding:2px 4px 4px}
 .emoji-groups button {min-height:44px;padding:4px 12px;border-radius:9px;color:var(--muted);font-size:.85rem;font-weight:600}
@@ -686,6 +688,7 @@
 @media(max-width:480px){.page-payroll .ops-materials>.form-actions .button {flex:1 1 11rem}}
 .ops-materials .section-heading {display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
 .ops-records {gap:0;padding:.3rem 1rem}
+.ops-records .duty-edit {margin-inline-start:auto;min-width:44px;min-height:44px;color:var(--brand)}
 .ops-records article {padding:.8rem 0;overflow-wrap:anywhere}
 .ops-records article+article {border-top:1px solid var(--line)}
 .ops-records article>small,.ops-records footer {display:block;margin-top:.35rem}

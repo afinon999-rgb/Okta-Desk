@@ -88,7 +88,8 @@ function view(id,state,memberId,practiceElsewhere,now){
   const complete=hand?.street==='complete';
   const finishedPractice=!training&&!hand&&state.practiceRecap?.ownerId===memberId?state.practiceRecap.hand:null;
   const previous=training?training.previousHand:finishedPractice??state.previousHand;
-  return {id,practice:!!training,practiceAvailable,revision:state.revision,phase:hand?.street??'waiting',handId:training?.handId??state.handId,board:hand?.board??[],pot:hand?.pot??0,
+  const mayChat=!training&&mine&&!mine.leaving;
+  return {id,...(mayChat&&{chat:state.chat||[],chatVersion:state.chatVersion||0}),practice:!!training,practiceAvailable,revision:state.revision,phase:hand?.street??'waiting',handId:training?.handId??state.handId,board:hand?.board??[],pot:hand?.pot??0,
     dealerSeat:hand?.dealerSeat??null,smallSeat:hand?.blinds?.smallSeat??null,bigSeat:hand?.blinds?.bigSeat??null,
     actorSeat:hand?.actorSeat??null,bet:hand?.bet??0,turnMs:TURN_MS,deadline:complete?(training?.nextAt??state.nextAt):(hand?.deadline??null),
     blinds:training?[SMALL_BLIND,BIG_BLIND]:hand?[hand.blinds.small,hand.blinds.big]:pokerBlinds(state,now),
@@ -132,6 +133,7 @@ function collect(state,effects,now){
     effects.transfers.push({id:s.id,amount:s.stack,join:false});
     return false;
   });
+  if(!state.seats.some(s=>!s.leaving))delete state.chat;
   if(hand?.street==='complete'&&state.nextAt<=now){
     state.previousHand=archiveHand(hand,state.handId);
     state.lastBigSeat=hand.blinds.bigSeat;
@@ -178,6 +180,14 @@ function advance(state,effects,now){
 }
 function command(state,cmd,viewer,wallet,now,effects){
   const seat=state.seats.find(s=>s.id===viewer.id);
+  if(cmd.command==='chat'){
+    requireGame(seat&&!seat.leaving&&state.practice?.ownerId!==viewer.id,'Чат доступен игрокам за этим столом.',403);
+    state.chat=[...(state.chat||[]).slice(-39),{id:cmd.requestId,author:viewer.id,name:viewer.name,text:cmd.text.trim(),at:now}];
+    state.chatVersion=(state.chatVersion||0)+1;
+    seat.seen=now;
+    // A chat message must not invalidate an otherwise legal turn already on screen.
+    return false;
+  }
   if(cmd.command==='join'){
     if(seat){requireGame(!seat.leaving,'Вы уже выходите из-за стола.',409);return false;}
     requireGame(wallet.table_id===null,'Сначала покиньте свой стол.',409);
@@ -262,7 +272,12 @@ export async function pokerRemovalStatements(db,oldId,neutralId,now=Date.now()){
     const past=state.previousHand?.players.find(p=>p.id===oldId);
     const ownsPractice=state.practice?.ownerId===oldId;
     const ownsRecap=state.practiceRecap?.ownerId===oldId;
-    if(!seat&&!player&&!past&&!ownsPractice&&!ownsRecap)continue;
+    const wroteChat=state.chat?.some(message=>message.author===oldId);
+    if(!seat&&!player&&!past&&!ownsPractice&&!ownsRecap&&!wroteChat)continue;
+    if(wroteChat){
+      state.chat=state.chat.filter(message=>message.author!==oldId);
+      state.chatVersion=(state.chatVersion||0)+1;
+    }
 
     for(const entry of [seat,player,past]){
       if(entry){entry.id=neutralId;entry.name='Удалённый сотрудник';}
@@ -293,8 +308,9 @@ export async function pokerRemovalStatements(db,oldId,neutralId,now=Date.now()){
   statements.push(db.prepare(`UPDATE poker_tables SET version=-1 WHERE json_extract(state,'$.practice.ownerId')=? OR json_extract(state,'$.practiceRecap.ownerId')=? OR
     EXISTS(SELECT 1 FROM json_each(state,'$.seats') p WHERE json_extract(p.value,'$.id')=?) OR
     EXISTS(SELECT 1 FROM json_each(state,'$.hand.players') p WHERE json_extract(p.value,'$.id')=?) OR
-    EXISTS(SELECT 1 FROM json_each(state,'$.previousHand.players') p WHERE json_extract(p.value,'$.id')=?)`)
-    .bind(oldId,oldId,oldId,oldId,oldId));
+    EXISTS(SELECT 1 FROM json_each(state,'$.previousHand.players') p WHERE json_extract(p.value,'$.id')=?) OR
+    EXISTS(SELECT 1 FROM json_each(state,'$.chat') c WHERE json_extract(c.value,'$.author')=?)`)
+    .bind(oldId,oldId,oldId,oldId,oldId,oldId));
   return statements;
 }
 
@@ -381,8 +397,9 @@ async function commandBody(req){
   const bytes=new Uint8Array(length);let offset=0;
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
   let b;try{b=JSON.parse(new TextDecoder().decode(bytes));}catch{throw new GameError('Некорректный JSON.');}
-  requireGame(b&&['join','leave','act','practice','stopPractice','invite'].includes(b.command),'Неизвестное действие.');
+  requireGame(b&&['join','leave','act','practice','stopPractice','invite','chat'].includes(b.command),'Неизвестное действие.');
   requireGame(typeof b.requestId==='string'&&/^[A-Za-z0-9_-]{8,80}$/.test(b.requestId),'Некорректный идентификатор запроса.');
+  if(b.command==='chat')requireGame(typeof b.text==='string'&&b.text.trim().length>0&&b.text.length<=400,'Введите сообщение до 400 символов.');
   if(b.command==='act'){
     requireGame(typeof b.handId==='string'&&b.handId.length<=80&&Number.isSafeInteger(b.revision)&&b.revision>=0,'Не указана текущая раздача.');
     requireGame(['fold','check','call','raise','allin'].includes(b.action),'Неизвестный ход.');

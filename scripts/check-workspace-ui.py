@@ -474,6 +474,25 @@ def reactions_and_shared_schedule(browser, origin):
         changed.click()
         expect(changed).to_have_count(0)
         expect(staff_chip).to_have_attribute("aria-pressed", "false")
+        # A horizontal gesture replies to the selected message; vertical scrolling keeps the composer unchanged.
+        bubble = staff.locator(selector + " .bubble")
+        def swipe(dx, dy):
+            start = {"pointerType":"touch", "pointerId":9, "isPrimary":True, "button":0, "clientX":230, "clientY":280}
+            bubble.dispatch_event("pointerdown", start)
+            end = {**start, "clientX":230 + dx, "clientY":280 + dy}
+            bubble.dispatch_event("pointermove", end)
+            bubble.dispatch_event("pointerup", end)
+        swipe(-8, 70)
+        expect(staff.get_by_role("button", name="Отменить ответ")).to_have_count(0)
+        swipe(-82, 5)
+        expect(staff.get_by_role("button", name="Отменить ответ")).to_be_visible()
+        staff.get_by_role("button", name="Добавить эмодзи в сообщение").click()
+        staff.get_by_role("button", name="Все эмодзи", exact=True).click()
+        staff.get_by_role("searchbox", name="Поиск эмодзи").fill("ленивец")
+        staff.get_by_role("button", name="ленивец", exact=True).click()
+        expect(staff.get_by_role("textbox", name="Сообщение", exact=True)).to_have_value("🦥")
+        staff.get_by_role("button", name="Отправить сообщение", exact=True).click()
+        expect(staff.locator("article").filter(has_text="🦥").locator("blockquote")).to_contain_text("Проверка реакции")
         staff.goto(origin + "/#materials/schedule/bar")
         tabs = staff.get_by_role("group", name="Направление графика")
         bar = tabs.get_by_role("button", name="Бар", exact=True)

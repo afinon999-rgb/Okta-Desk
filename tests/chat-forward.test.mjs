@@ -146,7 +146,9 @@ test('reactions are idempotent per employee, aggregate across clients and follow
   assert.deepEqual((await page('barista')).reactions.filter(r=>r.mine),[{emoji:'❤️',count:1,mine:true}]);
   assert.deepEqual((await page('pastry')).reactions.filter(r=>r.mine),[{emoji:'👍',count:1,mine:true}]);
   for(let n=0;n<2;n++)assert.deepEqual((await reaction('barista',null)).reactions,[{emoji:'👍',count:1,mine:false}]);
-  for(const emoji of ['text',42,undefined])assert.equal((await request('pastry',route,body(emoji))).status,400);
+  assert.equal((await reaction('pastry','🧑🏽‍🚀')).reactions.find(item=>item.mine).emoji,'🧑🏽‍🚀');
+  await reaction('pastry','👍');
+  for(const emoji of ['text','😀😀',42,undefined])assert.equal((await request('pastry',route,body(emoji))).status,400);
   assert.equal((await request('waiting',route,body('👍'))).status,403);
   assert.equal((await request('barista','message/reaction?region=domodedovo',body('👍'))).status,404);
   assert.equal((await request('barista',route,body('👍','service'))).status,404);
