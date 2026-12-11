@@ -934,6 +934,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;134 from afinon999-rgb/codex/brew-web96-live</code> [7502985e](https://github.com/afinon999-rgb/Okta-Desk/commit/7502985e09f2ecab62f197cead38b03e56f5f633)
+- 11.12.2026 · <code>Record web-v96 production checks and support handoff</code> [78eb6aa0](https://github.com/afinon999-rgb/Okta-Desk/commit/78eb6aa0a5b6e2472288b849492d49ee4ad2c324)
 - 11.12.2026 · <code>Merge pull request &#35;133 from afinon999-rgb/codex/ios-system-camera</code> [d29fd894](https://github.com/afinon999-rgb/Okta-Desk/commit/d29fd894ee0976031dccfe6b6dd32f36a5dbd164)
 - 11.12.2026 · <code>Use the system camera to send reliable video notes on iPhone and iPad</code> [6513fb5c](https://github.com/afinon999-rgb/Okta-Desk/commit/6513fb5cfe1b6d643a438ba39b122198f8bd06b5)
 - 11.12.2026 · <code>Merge pull request &#35;131 from afinon999-rgb/codex/safari-video-verification</code> [7a874953](https://github.com/afinon999-rgb/Okta-Desk/commit/7a874953b91aa5ede1e260fd2b992e6cfa6f51ed)
@@ -952,8 +954,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Проверить действия сотрудников и добавить многокадровую анимацию стикеров</code> [d3f539e2](https://github.com/afinon999-rgb/Okta-Desk/commit/d3f539e2e528c275e483477c8eb4e41c5edb48fb)
 - 11.12.2026 · <code>Разделить общение по городам и исправить открытые обращения Окта-Брю</code> [cf5afe83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf5afe831fd063ef6227b656a61e50a3c7f2254e)
 - 11.12.2026 · <code>Merge pull request &#35;125 from afinon999-rgb/codex/handoff-web92-employee-mobile-20261211</code> [8326734d](https://github.com/afinon999-rgb/Okta-Desk/commit/8326734dabf8c5c43553a3d850cf074f392e230a)
-- 11.12.2026 · <code>Зафиксировать публикацию web-v92 для сотрудников</code> [d92fdfcf](https://github.com/afinon999-rgb/Okta-Desk/commit/d92fdfcf0b962a95d22a4c85fdf32ebef2e8e171)
-- 11.12.2026 · <code>Merge pull request &#35;124 from afinon999-rgb/codex/mobile-employee-updates-20261211</code> [8750ee92](https://github.com/afinon999-rgb/Okta-Desk/commit/8750ee92eb533e32c2cbf044f775b49ecc9db94e)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
