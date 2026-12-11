@@ -99,7 +99,7 @@ const pages={
  duties:{name:'Должностные',icon:BriefcaseBusiness},breakage:{name:'Бой посуды',icon:WineOff},payroll:{name:'ЗП',icon:Banknote,detail:'Смены и начисления за неделю'},
  warehouses:{name:'Склад',icon:Warehouse,detail:'Таблицы учёта по складам'},
  writeoffs:{name:'Списания',icon:ClipboardMinus,detail:'Продукты и количество по точкам'},
- invoices:{name:'Накладные',mobile:'Накладные',icon:ReceiptText,detail:'Архив документов по кофейням'},
+ invoices:{name:'Накладные',mobile:'Накладные',icon:ReceiptText,detail:'Документы кофеен и заготовочного цеха'},
  settings:{name:'Настройки',mobile:'Настройки',icon:Settings2,detail:'Профиль и напоминания'},
  assistants:{name:'Боты и токены',icon:Bot}
 };
