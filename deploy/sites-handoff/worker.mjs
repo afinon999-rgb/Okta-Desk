@@ -1,7 +1,7 @@
 import {mobileRelease} from '../../src/server/installer.js';
 import release from '../../android/release.json' with {type:'json'};
 import archive from '../../android/archive.json' with {type:'json'};
-import {installerHeads,mobileAndroidId} from '../../src/mobile-install.js';
+import {installerHeads,legacyAndroidId,mobileAndroidId} from '../../src/mobile-install.js';
 import quarantine from '../../android/quarantine.json' with {type:'json'};
 import links from '../../public/.well-known/assetlinks.json' with {type:'json'};
 
@@ -11,6 +11,7 @@ const download = '/?install=android';
 const legacyFile = installerHeads(release,archive).legacy;
 const legacy = [release,...archive].find(item=>item.file===legacyFile);
 const compatible = legacy && !quarantine.includes(legacy.sha256) ? legacy : null;
+const legacyLinks = links.filter(link => link.target.package_name === legacyAndroidId);
 const migrationNote = release.packageName===mobileAndroidId
   ? 'Новое приложение устанавливается рядом. Сохраните прежний Okta-Desk для доступа к локальным файлам и черновикам.'
   : 'После установки войдите с рабочей почтой.';
@@ -50,7 +51,7 @@ export default {
       if (!checked.ok) return request.method === 'HEAD' ? new Response(null,{status:checked.status,headers:checked.headers}) : checked;
       return go(download);
     }
-    if (path === '/.well-known/assetlinks.json') return send(request,JSON.stringify(links),'application/json');
+    if (path === '/.well-known/assetlinks.json') return send(request,JSON.stringify(legacyLinks),'application/json');
     if (path === '/desk-version.json') return send(request,JSON.stringify({build:HANDOFF_BUILD}),'application/json');
     if (path === '/sw.js') return send(request,safeSW,'application/javascript');
     if (path.startsWith('/api/') || path === '/mcp') {
