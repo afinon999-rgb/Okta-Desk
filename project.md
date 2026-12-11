@@ -938,6 +938,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;135 from afinon999-rgb/codex/prep-kitchen-invoices</code> [ae826f5c](https://github.com/afinon999-rgb/Okta-Desk/commit/ae826f5c6a1c4440a8741c4ac7ea480961005430)
+- 11.12.2026 · <code>Add the Brew prep kitchen to invoice uploads and archives</code> [c6a329a3](https://github.com/afinon999-rgb/Okta-Desk/commit/c6a329a332debca398fa4e8a15588a35d8052c37)
 - 11.12.2026 · <code>Merge pull request &#35;134 from afinon999-rgb/codex/brew-web96-live</code> [7502985e](https://github.com/afinon999-rgb/Okta-Desk/commit/7502985e09f2ecab62f197cead38b03e56f5f633)
 - 11.12.2026 · <code>Record web-v96 production checks and support handoff</code> [78eb6aa0](https://github.com/afinon999-rgb/Okta-Desk/commit/78eb6aa0a5b6e2472288b849492d49ee4ad2c324)
 - 11.12.2026 · <code>Merge pull request &#35;133 from afinon999-rgb/codex/ios-system-camera</code> [d29fd894](https://github.com/afinon999-rgb/Okta-Desk/commit/d29fd894ee0976031dccfe6b6dd32f36a5dbd164)
@@ -956,8 +958,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Зафиксировать проверки восьми обращений и готовность web-v93</code> [71a0f895](https://github.com/afinon999-rgb/Okta-Desk/commit/71a0f895741c4caa7c288e02ec8a047dd9ad0413)
 - 11.12.2026 · <code>Merge pull request &#35;126 from afinon999-rgb/codex/brew-support-dec11</code> [028ebe4d](https://github.com/afinon999-rgb/Okta-Desk/commit/028ebe4d0f6f957b6a3e771c57d2f12c8e696f4b)
 - 11.12.2026 · <code>Проверить действия сотрудников и добавить многокадровую анимацию стикеров</code> [d3f539e2](https://github.com/afinon999-rgb/Okta-Desk/commit/d3f539e2e528c275e483477c8eb4e41c5edb48fb)
-- 11.12.2026 · <code>Разделить общение по городам и исправить открытые обращения Окта-Брю</code> [cf5afe83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf5afe831fd063ef6227b656a61e50a3c7f2254e)
-- 11.12.2026 · <code>Merge pull request &#35;125 from afinon999-rgb/codex/handoff-web92-employee-mobile-20261211</code> [8326734d](https://github.com/afinon999-rgb/Okta-Desk/commit/8326734dabf8c5c43553a3d850cf074f392e230a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
