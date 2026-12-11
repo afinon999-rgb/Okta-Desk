@@ -8,7 +8,7 @@ import re
 import runpy
 import shutil
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 shared = runpy.run_path(str(ROOT / "scripts/check-workspace-ui.py"))
@@ -191,7 +191,7 @@ def staff_desk(page, label):
     row.get_by_text("Решено", exact=True).wait_for()
     page.evaluate("location.hash = 'tasks'")
     diary = page.get_by_role("navigation", name="Разделы дневника")
-    assert diary.get_by_role("button").all_text_contents() == ["Мои записи", "Задачи смены", "Мои расходы"]
+    expect(diary.get_by_role("button")).to_have_text(["Мои записи", "Задачи смены", "Мои расходы"])
     for button in diary.get_by_role("button").all():
         icon = button.locator("svg")
         assert icon.is_visible() and icon.bounding_box()["width"] >= 16, (label, button.text_content())
