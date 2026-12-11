@@ -48,7 +48,9 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     try{
       if(files.length+incoming.length>maxFiles)throw new Error('В одну запись помещается до восьми файлов.');
       const valid=incoming.map(file=>{
-        const mime=fileType(file.name,file.type);
+        const detected=fileType(file.name,file.type),named=fileType(file.name,'');
+        // Camera pickers can report the wrong raster MIME. The server verifies bytes against this filename.
+        const mime=invoice&&named.startsWith('image/')&&detected.startsWith('image/')?named:detected;
         if(!allowedFile(kind,mime))throw new Error('Выберите подходящий формат для файла «'+file.name+'».');
         const limit=collectionFileLimit(kind,mime);
         if(!file.size||file.size>limit)throw new Error('Файл «'+file.name+'» должен быть непустым и не больше '+bytesLabel(limit)+'.');
@@ -66,7 +68,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     if(lock.current)return;
     lock.current=true;setBusy(true);setError('');setProgress({text:'Подготавливаем JPEG-копию…',value:0});
     try{
-      const {file}=await prepareCameraPhoto(item.file,collectionFileLimit('invoices','image/jpeg'),{normalize:true});
+      const {file}=await prepareCameraPhoto(item.file,collectionFileLimit('invoices','image/jpeg'),{normalize:true,jpegOnly:true});
       const stem=item.file.name.replace(/\.[^.]*$/,'').slice(0,170)||'Накладная';
       const copy=new File([file],stem+' (копия).jpg',{type:'image/jpeg'});
       setFiles(current=>current.map(f=>f.key===item.key?{key:crypto.randomUUID(),file:copy,mime:copy.type,prepared:true}:f));
@@ -103,7 +105,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
                   const copy=await visualCopy(item);working=working.map(f=>f.key===item.key?copy:f);setFiles(working);
                   attempt.current=null;prepared++;restart=true;break;
                 }
-                if(invoice&&item.mime==='image/jpeg'&&!item.prepared&&e.status===415&&e.code==='unsupported_file_structure')setUnreadablePhoto(item.key);
+                if(invoice&&item.mime.startsWith('image/')&&!item.prepared&&e.status===415&&e.code==='unsupported_file_structure')setUnreadablePhoto(item.key);
                 throw e;
               }
             }

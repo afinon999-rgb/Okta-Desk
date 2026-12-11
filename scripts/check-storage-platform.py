@@ -1,5 +1,6 @@
 """Open the verified worker locally in a desktop browser or an Android Chrome emulator."""
 import argparse
+import base64
 import io
 import re
 import zipfile
@@ -63,6 +64,7 @@ def invoice_camera(page, origin):
     # A two-frame MPO from Pillow represents a genuine camera JPEG with a second view.
     original = (ROOT / "public/desk-favicon-32.png").read_bytes()
     camera = (ROOT / "tests/fixtures/invoice-camera.mpo.jpg").read_bytes()
+    ordinary_jpeg = base64.b64decode(page.evaluate("document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]"))
     page.goto(origin + "/#invoices")
     page.get_by_role("button", name="Загрузить накладную", exact=True).click()
     form = page.get_by_role("dialog", name="Загрузить накладную")
@@ -72,7 +74,8 @@ def invoice_camera(page, origin):
     page.get_by_role("option", name="Оплачено", exact=True).click()
     form.get_by_label("Поставщик и номер накладной (необязательно)").fill("Проверка фото камеры")
     form.get_by_label("Выбрать файлы").set_input_files([
-        {"name": "original.png", "mimeType": "image/png", "buffer": original},
+        {"name": "original.png", "mimeType": "image/jpeg", "buffer": original},
+        {"name": "ordinary.jpg", "mimeType": "image/jpeg", "buffer": ordinary_jpeg},
         {"name": "camera.jpg", "mimeType": "image/jpeg", "buffer": camera},
     ])
     with page.expect_response(lambda r: "/api/entry/upload?" in r.url and r.status == 415) as rejected:
@@ -91,7 +94,8 @@ def invoice_camera(page, origin):
     with zipfile.ZipFile(io.BytesIO(response.body())) as archive:
         png, = [name for name in archive.namelist() if name.endswith("original.png")]
         jpeg, = [name for name in archive.namelist() if name.endswith("camera (копия).jpg")]
-        assert archive.read(png) == original
+        ordinary, = [name for name in archive.namelist() if name.endswith("ordinary.jpg")]
+        assert archive.read(png) == original and archive.read(ordinary) == ordinary_jpeg
         copy = archive.read(jpeg)
         assert copy != camera and copy[:2] == bytes.fromhex("ffd8") and copy[-2:] == bytes.fromhex("ffd9")
     image = page.get_by_alt_text("camera (копия).jpg", exact=True)
