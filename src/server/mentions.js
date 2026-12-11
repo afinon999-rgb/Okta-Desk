@@ -2,7 +2,7 @@ import {forwardJoin,recordForward,writeForwardGuard} from './chat-forward.js';
 import {storeDeviceManifest} from './device-files.js';
 import {roomBots,readableBot,replyJoin,recordReply} from './bot-chat.js';
 import {check,list,str} from './common.js';
-import {checkNewsWriter} from './news-access.js';
+import {checkNewsWriter,cityMessage} from './news-access.js';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {roleProfile} from '../roles.js';
 import {brewMember,roomAccess,roomView,effectiveRegion,roomName,recipientStatement,launcherNotification} from './conversations.js';
@@ -29,7 +29,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
   const region=publishing?'both':topic.kind==='topic'?v.region:'global';
   if(parent!==null){
     check(Number.isSafeInteger(parent)&&parent>0,'Выберите сообщение для ответа.');
-    check(await db.prepare("SELECT 1 FROM messages WHERE seq=? AND topic_id=? AND region=?").bind(parent,storageId,region).first(),'Сообщение для ответа недоступно.',404);
+    check(await db.prepare('SELECT 1 FROM messages m WHERE seq=? AND topic_id=? AND '+cityMessage()).bind(parent,storageId,topic.region,v.region).first(),'Сообщение для ответа недоступно.',404);
   }
   const spans=mentionSpans(body,raw), encoded=JSON.stringify(spans);
   const lookup=()=>db.prepare(`SELECT m.seq,m.author,m.topic_id,m.lead_broadcast,m.region,m.body,m.material_id,m.mentions,
@@ -62,7 +62,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
       AND ${publishing?`p.role=? AND COALESCE((SELECT version FROM role_profiles WHERE id=p.role),0)=?
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))
         AND EXISTS(SELECT 1 FROM topics dest WHERE dest.id=? AND dest.workspace=t.workspace AND dest.kind='topic' AND dest.region='both')`:'t.id<>?'}
-      AND (? IS NULL OR EXISTS(SELECT 1 FROM messages o WHERE o.seq=? AND o.topic_id=? AND o.region=?))
+      AND (? IS NULL OR EXISTS(SELECT 1 FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}))
       AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}
       ${source===null?'':writeForwardGuard}
       ${source!==null&&file?`AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
@@ -71,7 +71,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
       AND NOT EXISTS(SELECT 1 FROM json_each(?) mention WHERE NOT EXISTS(
         SELECT 1 FROM members recipient WHERE recipient.id=json_extract(mention.value,'$.id') AND recipient.role<>'assistant') AND NOT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.workspace=t.workspace AND 'assistant/'||g.id=json_extract(mention.value,'$.id') AND '🤖 '||g.name=json_extract(mention.value,'$.label') AND ${readableBot}))`)
       .bind(token,storageId,body,material,Date.now(),region,encoded,Number(publishing),v.id,topic.id,region,
-        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,region,region,...(source===null?[]:[v.id,source,storageId]),...(source!==null&&file?[file.key]:[]),...(voice?[v.id,voice.key]:[]),encoded),
+        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,...(source===null?[]:[v.id,source,storageId]),...(source!==null&&file?[file.key]:[]),...(voice?[v.id,voice.key]:[]),encoded),
     ...(file?.device?[storeDeviceManifest(db,token,file)]:[]),
     ...(file&&!file.device?[db.prepare(`INSERT INTO chat_files(message_seq,object_key,name,size,digest)
       SELECT seq,?,?,?,? FROM messages WHERE token=? AND changes()=1`).bind(file.key,file.name,file.size,file.digest,token)]:[]),
@@ -95,7 +95,7 @@ export async function editChatMessage(db,v,topic,b){
   checkNewsWriter(topic,v);
   const publishing=isNewsDesk(topic),storageId=publishing?announcementRoom:topic.id;
   const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
-  const original=await db.prepare('SELECT author,created_at FROM messages WHERE seq=? AND topic_id=?').bind(seq,storageId).first();
+  const original=await db.prepare('SELECT author,created_at FROM messages m WHERE seq=? AND topic_id=? AND '+cityMessage()).bind(seq,storageId,topic.region,v.region).first();
   check(original,'Сообщение не найдено.',404);
   check(original.author===v.id,'Изменять можно только свои сообщения.',403);
   const now=Date.now();check(now-original.created_at<=120000,'Редактировать сообщение можно в течение двух минут после отправки.',410);
@@ -125,7 +125,7 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
   const db=env.DB,publishing=isNewsDesk(topic),storageId=publishing?announcementRoom:topic.id;
   const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
   const marker='message-delete/'+seq+'/'+v.id;
-  const original=await db.prepare('SELECT author,created_at,token FROM messages WHERE seq=? AND topic_id=?').bind(seq,storageId).first();
+  const original=await db.prepare('SELECT author,created_at,token FROM messages m WHERE seq=? AND topic_id=? AND '+cityMessage()).bind(seq,storageId,topic.region,v.region).first();
   async function cleanup(){
     const pending=sweepVoiceObjects(env).catch(()=>{});
     if(ctx?.waitUntil)ctx.waitUntil(pending);else await pending;

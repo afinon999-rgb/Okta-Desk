@@ -67,6 +67,25 @@ def attachments(page, origin, clipboard=True):
         detail.get_by_role("button", name="Закрыть", exact=True).click()
 
 
+def session_cover(page, origin):
+    page.goto(origin+"/#support")
+    page.get_by_role("button", name="Новое обращение").wait_for()
+    page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+    cover=page.locator("#session-check")
+    expect(cover.get_by_text("Okta-Desk",exact=True)).to_be_visible()
+    expect(cover.get_by_role("status")).to_have_text("Проверяем вход…")
+    assert cover.locator("img").evaluate("img=>img.decode().then(()=>img.naturalWidth===180)")
+    assert not page.locator("#root").is_visible()
+    page.route("**/api/state?**",lambda route:route.abort("failed"))
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+    retry=cover.get_by_role("button",name="Проверить снова")
+    expect(retry).to_be_visible()
+    page.unroute("**/api/state?**")
+    retry.click()
+    expect(cover).to_be_hidden()
+    expect(page.get_by_role("button", name="Новое обращение")).to_be_visible()
+
+
 def multi_report_and_duties(page, origin):
     page.goto(origin + "/#support")
     page.get_by_role("button", name="Новое обращение").click()
@@ -558,7 +577,7 @@ def custom_stickers(page, origin):
     assert len(set(sources)) == 20 and all(re.fullmatch(r"/stickers/fluent-\d{2}-[a-z]+\.png", src) for src in sources)
     assert images.evaluate_all("""async imgs => {
       await Promise.all(imgs.map(img => img.decode()));
-      return imgs.every(img => img.naturalWidth === 256 && img.naturalHeight === 256);
+      return imgs.every(img => [160,256].includes(img.naturalWidth) && img.naturalWidth===img.naturalHeight);
     }""")
     columns = popular.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length")
     assert columns == 4, columns
@@ -576,12 +595,14 @@ def custom_stickers(page, origin):
     animated = images.first
     animated.scroll_into_view_if_needed()
     page.emulate_media(reduced_motion="no-preference")
+    page.wait_for_function("document.querySelector('.sticker-choices img.sticker-art')?.currentSrc.endsWith('.webp')")
     frames = []
     for _ in range(5):
         page.wait_for_timeout(110)
         frames.append(animated.screenshot())
     assert len(set(frames)) > 1, "Built-in sticker did not animate"
     page.emulate_media(reduced_motion="reduce")
+    page.wait_for_function("document.querySelector('.sticker-choices img.sticker-art')?.currentSrc.endsWith('.png')")
     page.wait_for_timeout(180)
     still = [animated.screenshot() for _ in range(2)]
     page.wait_for_timeout(180)
@@ -594,7 +615,7 @@ def custom_stickers(page, origin):
     expect(messages).to_have_count(2)
     built_in = messages.last.locator(".chat-sticker")
     expect(built_in).to_have_attribute("src", "/stickers/fluent-01-laugh.png")
-    assert built_in.evaluate("img => img.decode().then(() => img.naturalWidth === 256)")
+    assert built_in.evaluate("img => img.decode().then(() => img.naturalWidth===160 && img.currentSrc.endsWith('.webp'))")
 
     page.get_by_role("button", name="Отправить стикер", exact=True).click()
     palette.get_by_label("Изображение для своего стикера", exact=True).set_input_files({
@@ -905,6 +926,11 @@ def group_removal_accounts(browser, owner, origin):
         assert topics.locator(".chat-list-title").all_text_contents() == ["Проверка удаления группы", "Планы смены", "Вопросы по группе"]
 
         owner.goto(origin+"/#topics?view=direct")
+        for topic_id in [room, nested, second]:
+            history=owner.request.get(origin+"/api/thread",params={"id":topic_id}).json()["messages"]
+            if history:
+                seen=owner.request.post(origin+"/api/read", data={"topic_id":topic_id,"seq":history[-1]["seq"]},headers={"Origin":origin})
+                assert seen.status == 200, seen.text()
         for topic_id in [nested, second]:
             response = member.request.post(origin+"/api/message", data={"topic_id":topic_id,"token":str(uuid.uuid4()),"body":"Проверка отметки темы"},headers={"Origin":origin})
             assert response.status == 200, response.text()
@@ -977,12 +1003,12 @@ def group_removal_accounts(browser, owner, origin):
         owner.get_by_role("button", name="Параметры чата", exact=True).click()
         details.get_by_role("button", name="Удалить группу для всех", exact=True).click()
         removal = owner.get_by_role("dialog", name="Удалить личную группу?", exact=True)
-        expect(removal).to_contain_text("Сообщений для удаления — 3")
+        expect(removal).to_contain_text("Сообщений для удаления — 5")
         expect(removal).to_contain_text("вложенные темы: 2")
         member.locator(".composer textarea").fill("Сообщение после открытия удаления")
         member.locator(".composer button[type=submit]").click()
         removal.get_by_role("button", name="Удалить группу и историю", exact=True).click()
-        expect(removal).to_contain_text("Сообщений для удаления — 4")
+        expect(removal).to_contain_text("Сообщений для удаления — 6")
         expect(owner.locator(".thread-head > .avatar img")).to_be_visible()
         removal.get_by_role("button", name="Удалить группу и историю", exact=True).click()
         expect(removal).to_have_count(0)
@@ -1288,6 +1314,7 @@ def verify(browser, origin, agent):
         edit_report(page, origin)
         owner_status(page)
         multi_report_and_duties(page, origin)
+        session_cover(page, origin)
         application_correction(page, origin)
         roster(page, origin)
         forward_group_message(page, origin)

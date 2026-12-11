@@ -5,7 +5,7 @@ import {approvedGrant,replyJoin,replyColumns,recordReply,botMessagePage} from '.
 import {listWriteoffs} from './writeoffs.js';
 import {botRecipes} from './drive-catalog.js';
 import {botMaterialFile} from './staff-files.js';
-import {roomMessageView} from './news-access.js';
+import {cityMessage,roomMessageView} from './news-access.js';
 import {reportAttachmentRecord,listReports,reportImage,updateReport,reportMessages} from './support.js';
 import {reportStatuses} from '../support.js';
 import {orderedTopics,topicOrdersStatement} from './topic-order.js';
@@ -331,7 +331,7 @@ async function run(name,b,env,g,notify) {
   }
   if(name==='chat_messages'){
     const before=b.before??Number.MAX_SAFE_INTEGER;check(Number.isSafeInteger(before)&&before>0,'Неизвестная страница.');
-    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at,m.mentions"+replyColumns+" FROM messages m "+replyJoin+" JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND (t.region<>'both' OR m.region=? OR m.region='both' AND m.topic_id='announcements') ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
+    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at,m.mentions"+replyColumns+" FROM messages m "+replyJoin+" JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND "+cityMessage('t.region')+" ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
     return {messages:botMessagePage(items,g.id),more:items.length>50};
   }
   if(name==='create_reminder'||name==='post_message')return writeAction(name,b,db,g,notify);

@@ -103,23 +103,8 @@
 .sticker-choices button:hover {background:var(--surface);transform:scale(1.055)}
 .sticker-choices button:active {transform:scale(.96)}
 .sticker-choices img {width:100%;max-width:68px;height:auto;max-height:68px;aspect-ratio:1;object-fit:contain}
-/* Animate the image element: SVG documents loaded through <img> do not consistently
-   receive later reduced-motion preference changes in mobile browsers. */
-.sticker-art{transform-origin:center;will-change:transform}
-@keyframes sticker-bounce{0%,100%{transform:translateY(0) scale(1)}45%{transform:translateY(-3px) scale(1.045)}65%{transform:translateY(1px) scale(.99)}}
-@keyframes sticker-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.075)}}
-@keyframes sticker-rock{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
-@keyframes sticker-clap{0%,100%{transform:translateX(0) rotate(0)}25%{transform:translateX(-2px) rotate(-3deg)}75%{transform:translateX(2px) rotate(3deg)}}
-@keyframes sticker-look{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
-@keyframes sticker-float{0%,100%{transform:translate(0,1px) rotate(-2deg)}50%{transform:translate(1px,-2px) rotate(2deg)}}
-.sticker-art:is([data-sticker="vibe-laugh"],[data-sticker="vibe-party"],[data-sticker="vibe-celebrate"]){animation:sticker-bounce 1.35s ease-in-out infinite}
-.sticker-art:is([data-sticker="vibe-fire"],[data-sticker="vibe-love"],[data-sticker="vibe-angry"],[data-sticker="vibe-wow"],[data-sticker="vibe-hundred"],[data-sticker="vibe-sweet"]){animation:sticker-pulse 1.65s ease-in-out infinite}
-.sticker-art:is([data-sticker="vibe-like"],[data-sticker="vibe-cool"],[data-sticker="vibe-thinking"],[data-sticker="vibe-deal"],[data-sticker="vibe-thanks"]){animation:sticker-rock 1.8s ease-in-out infinite}
-.sticker-art:is([data-sticker="vibe-clap"],[data-sticker="vibe-cry"],[data-sticker="vibe-facepalm"]){animation:sticker-clap 1.9s ease-in-out infinite}
-.sticker-art[data-sticker="vibe-eyes"]{animation:sticker-look 1.45s ease-in-out infinite}
-.sticker-art:is([data-sticker="vibe-rocket"],[data-sticker="vibe-coffee"]){animation:sticker-float 1.7s ease-in-out infinite}
-@media(prefers-reduced-motion:reduce){.sticker-art[data-sticker]{animation:none;will-change:auto}}
-.sticker-palette {max-height:360px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.sticker-choices picture {display:grid;place-items:center;min-width:0;width:100%}
+.message.sticker-message .bubble-copy picture {display:block;width:100%;height:100%;min-height:0}
 .custom-sticker-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line-light)}
 .custom-sticker-heading .text-button{display:flex;align-items:center;gap:5px}
 .custom-sticker-hint{margin:3px 0 8px;color:var(--muted);font-size:.75rem;line-height:1.35}

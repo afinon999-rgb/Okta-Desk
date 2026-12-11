@@ -510,7 +510,7 @@
 
 
 .emoji-picker {min-width:0}
-.emoji-groups {display:flex;gap:3px;padding:2px 4px 4px}
+.emoji-groups {display:flex;flex-wrap:wrap;gap:3px;padding:2px 4px 4px}
 .emoji-groups button {min-height:44px;padding:4px 12px;border-radius:9px;color:var(--muted);font-size:.85rem;font-weight:600}
 .emoji-groups button[aria-pressed=true] {color:var(--brand);background:var(--soft)}
 .emoji-choices {

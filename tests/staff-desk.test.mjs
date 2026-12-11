@@ -116,6 +116,16 @@ test('a report accepts several checked screenshots and a seekable recording atom
   };
   assert.equal((await request('other','support?media=1',create(operation,Buffer.from('bad')))).status,415);
   assert(!(await ok('other','support')).items.some(r=>r.id===ticket));
+  const put=env.BUCKET.put,attempted=[];
+  env.BUCKET.put=async(key,...args)=>{
+    attempted.push(key);
+    const object=await put(key,...args);
+    return attempted.length===2?null:object;
+  };
+  try{assert.equal((await request('other','support?media=1',create())).status,503);}
+  finally{env.BUCKET.put=put;}
+  assert(!(await ok('other','support')).items.some(r=>r.id===ticket));
+  for(const key of attempted)assert.equal(await env.BUCKET.head(key),null);
   const results=await Promise.all([ok('other','support?media=1',create()),ok('other','support?media=1',create())]);
   assert.equal(results.filter(r=>r.created).length,1);
   let row=(await ok('tech','support')).items.find(r=>r.id===ticket);
@@ -205,6 +215,15 @@ test('technical API token can read screenshots and respond only to its assigned 
     ['support_messages','support_post_message','support_reports','support_screenshot','support_update']);
   let response=await run('support_reports');assert.equal(response.status,200);assert.deepEqual((await response.json()).items.map(i=>i.id),[ticket]);
   response=await run('support_screenshot',{id:ticket});assert.equal(response.status,200);assert.equal((await response.json()).image.data,sample.toString('base64'));
+  const additional=id(),bundle=form(additional);
+  bundle.append('attachment',new Blob([replacement],{type:'image/png'}),'one.png');
+  bundle.append('attachment',new Blob([mp4],{type:'video/mp4'}),'screen.mp4');bundle.set('operation',id());
+  await ok('other','support?media=1',bundle);
+  const files=(await (await run('support_reports')).json()).items.find(r=>r.id===additional).attachments;
+  response=await run('support_screenshot',{id:additional,file:files[0].id});assert.equal(response.status,200);
+  assert.equal((await response.json()).image.data,replacement.toString('base64'));
+  assert.equal((await run('support_screenshot',{id:ticket,file:files[0].id})).status,404);
+  assert.equal((await run('support_screenshot',{id:additional,file:files[1].id})).status,415);
   response=await run('support_post_message',{id:ticket,token:id(),body:'Уточнение специалиста'});assert.equal(response.status,200);
   response=await run('support_messages',{id:ticket});assert.equal(response.status,200);
   assert.equal((await response.json()).items[0].body,'Уточнение специалиста');

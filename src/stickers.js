@@ -1,4 +1,4 @@
-// Fluent Emoji 3D, Microsoft Corporation, MIT. See /stickers/FLUENT-LICENSE.txt.
+// Fluent Emoji 3D, Microsoft Corporation, MIT. See FLUENT-LICENSE.txt and FLUENT-ANIMATED-LICENSE.txt in public/stickers/.
 export const stickers=[
   {id:'vibe-laugh',label:'Смеюсь',src:'/stickers/fluent-01-laugh.png'},
   {id:'vibe-fire',label:'Огонь',src:'/stickers/fluent-02-fire.png'},
@@ -20,7 +20,7 @@ export const stickers=[
   {id:'vibe-celebrate',label:'Праздник',src:'/stickers/fluent-18-celebrate.png'},
   {id:'vibe-facepalm',label:'Фейспалм',src:'/stickers/fluent-19-facepalm.png'},
   {id:'vibe-coffee',label:'Кофе',src:'/stickers/fluent-20-coffee.png'}
-];
+].map(item=>({...item,motion:item.src.replace('.png','.webp')}));
 // Old stickers stay renderable in existing messages, but are no longer offered in the palette.
 const legacyStickers=[
   {id:'hello',label:'Привет',src:'/stickers/okta-hello.svg'},

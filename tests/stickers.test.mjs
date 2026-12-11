@@ -6,13 +6,13 @@ import {handleApi} from '../src/server/api.js';
 import {stickers,stickerBody,stickerMessage,customStickerId,isStickerBody,messageLabel} from '../src/stickers.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
-test('the local sticker pack has 20 unique safe assets with responsive CSS motion and strict message tokens',()=>{
+test('the local sticker pack has 20 unique safe assets with animated WebP and static PNG artwork and strict message tokens',()=>{
   assert.equal(stickers.length,20);assert.equal(new Set(stickers.map(s=>s.id)).size,20);assert.equal(new Set(stickers.map(s=>s.src)).size,20);
-  const css=readFileSync(new URL('../src/client/conversation.css',import.meta.url),'utf8');
-  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.sticker-art\[data-sticker\]\{animation:none;will-change:auto\}\}/);
   for(const sticker of stickers){
     assert.match(sticker.id,/^vibe-[a-z]+$/);assert.match(sticker.src,/^\/stickers\/fluent-\d{2}-[a-z]+\.png$/);
-    assert(css.includes('[data-sticker="'+sticker.id+'"]'),sticker.id);
+    const webp=readFileSync(new URL('../public'+sticker.motion,import.meta.url));
+    assert.equal(webp.subarray(8,12).toString(),'WEBP');
+    assert(webp.includes(Buffer.from('ANIM'))&&webp.indexOf('ANMF')!==webp.lastIndexOf('ANMF'));
     assert.equal(stickerMessage(stickerBody(sticker.id))?.label,sticker.label);
     const png=readFileSync(new URL('../public'+sticker.src,import.meta.url));
     assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
