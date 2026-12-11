@@ -113,3 +113,29 @@ test('independent logins to an employee account can read the same server-side no
     assert.deepEqual(items.map(item=>item.body),cookie===other?[]:[data.body]);
   }
 });
+
+test('Mobile system video chooser is gated by shell version and preserves prior Android manifests',async()=>{
+  const {spawnSync}=await import('node:child_process');
+  const result=spawnSync('python3',['-c',`
+import importlib.util, tempfile, pathlib, xml.etree.ElementTree as ET
+spec = importlib.util.spec_from_file_location('mobile_build', 'android/mobile/build.py')
+mobile = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mobile)
+for code in (12, 13):
+    with tempfile.TemporaryDirectory() as work:
+        source=pathlib.Path(work)
+        mobile.prepare(source, '2.0.'+str(code-12), code, None)
+        directory=source/'src/ru/oktabrew/desk/mobile'
+        main=(directory/'DeskWebActivity.java').read_text()
+        assert ('videoCapture.start(' in main) == (code >= 13)
+        assert ('videoCapture.result(' in main) == (code >= 13)
+        assert (directory/'VideoCapture.java').exists() == (code >= 13)
+        if code >= 13:
+            assert main.count('videoCapture.cancel()') >= 2
+        permissions={e.get('{http://schemas.android.com/apk/res/android}name')
+                     for e in ET.parse(source/'AndroidManifest.xml').findall('uses-permission')}
+        assert 'android.permission.CAMERA' not in permissions
+        assert 'android.permission.READ_MEDIA_VIDEO' not in permissions
+`],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+});
