@@ -53,6 +53,11 @@ function serveMember(port,member,destinations){
     try{
       const url=new URL(req.url,origin);
       if(req.headers.host!==new URL(origin).host||url.origin!==origin){res.writeHead(400).end();return;}
+      if(port===4869&&req.method==='GET'&&url.pathname==='/__video_qa_event'){
+        const stage=url.searchParams.get('stage')||'';
+        if(/^[a-zA-Z ]{1,80}$/.test(stage))console.info('QA simulator camera '+stage);
+        res.writeHead(204,{'Cache-Control':'no-store'}).end();return;
+      }
       if(Object.hasOwn(destinations,url.pathname)){
         const target=new URL(destinations[url.pathname],origin);
         target.searchParams.set('fixture',randomUUID());

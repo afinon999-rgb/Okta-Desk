@@ -106,9 +106,13 @@ if (fixture === 'video') {
   const decoded = document.createElement('p');
   decoded.style.cssText = 'position:fixed;bottom:0;left:2px;pointer-events:none';
   document.body.append(decoded);
+  function reportCamera(stage) {
+    fetch('/__video_qa_event?stage='+encodeURIComponent(stage)).catch(()=>{});
+  }
   // Keep the native MediaRecorder, preview and network code. Supply synthetic camera and audio tracks
   // only on this loopback fixture so an iOS simulator can encode a real recording without a camera.
   async function simulatorCamera() {
+    reportCamera('requested');
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 96;
     canvas.style.cssText = 'position:fixed;top:0;left:0;width:2px;height:2px;pointer-events:none';
@@ -144,14 +148,18 @@ if (fixture === 'video') {
           preview.setAttribute('aria-label', 'QA live camera received frames');
         }
       }, 80);
+      reportCamera('tracks ready');
       return stream;
     } catch (error) {
-      marker.textContent = 'QA simulator camera ' + stage + ' ' + error.name + ' ' + error.message;
+      reportCamera(stage+' '+error.name);
       dispose();throw error;
     }
   }
-  if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
-    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value:simulatorCamera});
+  if (typeof window.MediaRecorder === 'function') {
+    // Keep the synthetic input on the test navigator for the lifetime of the page.
+    // Safari can discard a native mediaDevices wrapper between the initial load and a tap.
+    Object.defineProperty(navigator, 'mediaDevices', {configurable:true,value:{getUserMedia:simulatorCamera}});
+    reportCamera('installed');
   }
   const playedSources = new Set();
   document.addEventListener('playing', event => {
