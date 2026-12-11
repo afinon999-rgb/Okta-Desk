@@ -496,6 +496,7 @@ def main():
                     gallery = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))["video_from_gallery"]
                     with shared["staff_preview"](chat_colleagues=True) as video_origin:
                         gallery(browser, video_origin, "short-chromium-camera.mp4")
+                        gallery(browser, video_origin, "ios-camera-note.mp4", system_camera=True)
             finally:
                 browser.close()
 

@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {videoByteLimit,videoDurationLimit,videoNames} from '../video-notes.js';
 import {webViewCode} from './android-client.js';
+import {onAppleMobile} from './apple-install.jsx';
 import {api,Dialog,FormError} from './ui.jsx';
 
 const recordTypes=['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'];
@@ -58,7 +59,9 @@ export default function VideoRecorder({topic,onClose,onSent}){
   const [phase,setPhase]=useState('idle'),[elapsed,setElapsed]=useState(0),[clip,setClip]=useState(null),[error,setError]=useState('');
   const current=useRef(null),alive=useRef(false),objectUrl=useRef(''),checking=useRef(null),sending=useRef(false),live=useRef(null);
   const camera=useRef(null),library=useRef(null);
-  const embedded=webViewCode(),canRecord=!embedded&&window.MediaRecorder&&navigator.mediaDevices?.getUserMedia;
+  // iOS can show a live MediaRecorder preview without finalizing a short movie.
+  // Its system camera returns a complete, playable file through the capture input.
+  const embedded=webViewCode(),canRecord=!embedded&&!onAppleMobile()&&window.MediaRecorder&&navigator.mediaDevices?.getUserMedia;
   function stop(take){
     if(take?.recorder?.state!=='recording')return;
     take.duration=Math.min(videoDurationLimit,Math.max(1,Math.round(performance.now()-take.started)));

@@ -282,18 +282,9 @@ final class KeyboardTests: XCTestCase {
         XCTAssertTrue(circle.waitForExistence(timeout: 20))
         circle.tap()
         XCTAssertTrue(web.buttons["Выбрать видео"].firstMatch.waitForExistence(timeout: 20), safari.debugDescription)
-        let record = web.buttons["Записать видеокружок"].firstMatch
-        if !record.exists {
-            XCTAssertTrue(web.buttons["Открыть камеру"].firstMatch.waitForExistence(timeout: 15), safari.debugDescription)
-            print("OKTA_IOS_VIDEO_SYSTEM_CAMERA_INPUT")
-            return
-        }
-        record.tap()
-        let frames = webLabel("label BEGINSWITH %@", "QA live camera received frames")
-        XCTAssertTrue(frames.waitForExistence(timeout: 25), safari.debugDescription)
-        let stop = web.buttons["Остановить запись"].firstMatch
-        XCTAssertTrue(stop.waitForExistence(timeout: 15))
-        stop.tap()
+        let camera = web.buttons["Открыть камеру"].firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 20), safari.debugDescription)
+        camera.tap()
         let send = web.buttons["Отправить видеокружок"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 20), safari.debugDescription)
         send.tap()
@@ -304,7 +295,7 @@ final class KeyboardTests: XCTestCase {
         second.tap()
         XCTAssertTrue(webLabel("label == %@", "QA decoded recorded video").waitForExistence(timeout: 30),
                       safari.debugDescription)
-        print("OKTA_IOS_VIDEO_NATIVE_MEDIARECORDER")
+        print("OKTA_IOS_CAPTURE_INPUT_UPLOAD_AND_PLAY")
     }
 
     func testStaffDiaryShowsIconsAndOpensExpenses() throws {
