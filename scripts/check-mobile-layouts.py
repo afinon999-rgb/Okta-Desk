@@ -89,7 +89,8 @@ def other_sections(page):
             assert phones.count() == 4
         elif path == "invoices":
             folders = main.get_by_role("navigation", name="Папки точек")
-            folders.get_by_role("button").first.click()
+            folders.get_by_role("button", name=re.compile("ЗЦ.*Заготовочный цех")).click()
+            main.get_by_text("ЗЦ · Заготовочный цех", exact=True).wait_for()
             main.get_by_role("combobox").first.wait_for()
             main.get_by_role("button", name="Загрузить накладную", exact=True).click()
             dialog = page.get_by_role("dialog", name="Загрузить накладную")
@@ -98,9 +99,12 @@ def other_sections(page):
             dialog.get_by_role("combobox", name="Оплата").click()
             page.get_by_role("option", name="Не оплачено", exact=True).click()
             dialog.get_by_role("combobox", name="Точка").click()
-            page.get_by_role("option", name=re.compile("^Кирова")).click()
+            page.get_by_role("option", name="ЗЦ · Заготовочный цех", exact=True).click()
             dialog.get_by_label("Выбрать файлы").set_input_files(str(ROOT / "public/desk-favicon-32.png"))
             dialog.get_by_role("button", name="Сохранить", exact=True).click()
+            main.get_by_text("Не оплачено", exact=True).first.wait_for()
+            page.reload()
+            main.get_by_text("ЗЦ · Заготовочный цех", exact=True).wait_for()
             main.get_by_text("Не оплачено", exact=True).first.wait_for()
         elif path == "writeoffs":
             main.get_by_role("button", name="Добавить списание").click()

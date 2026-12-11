@@ -31,7 +31,7 @@ function normalized(b,viewer) {
   canPublish(viewer,kind,area);
   if(kind==='invoices')check(typeof area==='string'&&Object.hasOwn(invoicePayments,area),'Выберите статус оплаты накладной.');
   const branch=kind==='training'?'':str(b.branch,50);
-  check(kind==='training'||viewer.locations?.some(b=>b.id===branch),'Выберите кофейню.');
+  check(kind==='training'||viewer.locations?.some(b=>b.id===branch),'Выберите точку для накладных.');
   const day=str(b.day,10);check(validDay(day),'Выберите дату.');
   const title=str(b.title,120,kind==='training'), body=kind==='training'?materialBody(b.body,16000,true):str(b.body,16000,false);
   check(Array.isArray(b.files)&&b.files.length<=maxFiles,'Можно добавить до восьми файлов.');
@@ -167,7 +167,7 @@ export async function collectionQuery(db,params,v) {
   }
   if(params.area){check(kind==='training','Неверный раздел.');conditions.push('e.area=?');args.push(pick(params.area,workAreas));}
   check(!params.city,'Неверный фильтр раздела.');
-  if(params.branch||kind==='invoices'){check(kind!=='training'&&branches.some(b=>b.id===params.branch),'Выберите кофейню.');conditions.push('e.branch=?');args.push(params.branch);}
+  if(params.branch||kind==='invoices'){check(kind!=='training'&&branches.some(b=>b.id===params.branch),'Выберите точку для накладных.');conditions.push('e.branch=?');args.push(params.branch);}
   let days=[];
   if(kind==='invoices'){
     check(validDay(params.day),'Выберите день.');

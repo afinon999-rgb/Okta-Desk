@@ -1,7 +1,7 @@
 import {DateInput} from './date-input.jsx';
 import React,{useEffect,useState} from 'react';
 import { ChevronDown,ChevronLeft,ChevronRight,Download,FileText,Folder,Image as Photo,Paperclip,ReceiptText,Search,Trash2,Upload } from 'lucide-react';
-import { branchLabel,invoicePayments,bytesLabel,invoiceExportLimits } from '../collections.js';
+import { branchLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,bytesLabel,invoiceExportLimits } from '../collections.js';
 import {canDo,canParticipate,canDownloadWorkFiles} from '../roles.js';
 import { dayDelta,titleDay } from '../shared.js';
 import { Empty,Field,Select } from './ui.jsx';
@@ -24,7 +24,7 @@ function Folders({listing,open,locations}){
       const stats=listing?.folders.find(x=>x.branch===branch.id);
       return <button key={branch.id} className="invoice-folder panel" onClick={()=>open(branch.id)}>
         <span className="folder-icon"><Folder size={24} strokeWidth={1.65}/></span>
-        <span className="folder-copy"><strong>{branchLabel(branch.id,locations)}</strong><span>{branch.address}</span>
+        <span className="folder-copy"><strong>{branchLabel(branch.id,locations)}</strong><span>{invoiceLocationDetail(branch)}</span>
           {stats&&<small>{documentsLabel(stats.documents)}{stats.last_day&&' · '+titleDay(stats.last_day,{day:'numeric',month:'short',year:'numeric'})}</small>}</span>
         <ChevronRight className="folder-chevron" size={18}/>
       </button>;
@@ -121,7 +121,7 @@ function ArchiveFolder({branch,route,viewer,today,notify,upload}){
 }
 
 export function InvoiceArchive({route,viewer,today,notify}){
-  const locations=viewer.locations||[];
+  const locations=invoiceLocations(viewer.task_locations||viewer.locations,viewer.active_format);
   const branch=locations.find(place=>place.id===route.id),[form,setForm]=useState(false),[revision,setRevision]=useState(0);
   const folders=useCollectionListing('invoice-folders',!branch);
   const uploadDay=route.filters?.period==='range'&&route.filters.from&&route.filters.from===route.filters.to?route.filters.from:today;
@@ -131,7 +131,7 @@ export function InvoiceArchive({route,viewer,today,notify}){
   return <>
     {branch&&<button className="archive-back" onClick={()=>goto('invoices')}><ChevronLeft size={17}/>Все точки</button>}
     <div className="page-heading section-heading archive-heading"><div><h1>Накладные</h1>
-      {branch&&<p className="archive-location">{[branchLabel(branch.id,locations),branch.address].filter(Boolean).join(' · ')}</p>}</div>
+      {branch&&<p className="archive-location">{[branchLabel(branch.id,locations),invoiceLocationDetail(branch)].filter(Boolean).join(' · ')}</p>}</div>
       {canDo(viewer,'invoices.upload')&&<button className="button primary" onClick={()=>setForm(true)}><Upload size={17}/>Загрузить накладную</button>}</div>
     {branch?<ArchiveFolder branch={branch} route={route} viewer={viewer} today={today} notify={notify} upload={{revision,open:()=>setForm(true)}}/>:<>
       <h2 className="folder-heading">Папки точек</h2>
