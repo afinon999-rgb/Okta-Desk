@@ -13,6 +13,21 @@ const previous = 'https://smena-coffee-team.afinon999.chatgpt.site';
 const current = 'https://desk.oktabrew.ru';
 const request = (path, options) => new Request(previous + path,options);
 
+test('saved public APK links on the previous host point directly to the same download on the current host',async()=>{
+  for(const path of ['/download/android/latest.apk','/download/android/mobile.apk']){
+    for(const [method,headers] of [['GET',{}],['GET',{'User-Agent':'Mozilla/5.0 (Android) OktaDesk/11'}],['HEAD',{}]]){
+      const req=request(path+'?from=install#download',{method,headers});
+      const response=await handoff.fetch(req,{});
+      assert.equal(response.status,302);
+      assert.equal(response.headers.get('Location'),current+path+'#');
+      assert.equal(response.headers.get('Referrer-Policy'),'no-referrer');
+      assert.equal(response.headers.get('Cache-Control'),'no-store');
+      assert.equal(response.body,null);
+    }
+    assert.equal((await handoff.fetch(request(path,{method:'POST'}),{})).status,410);
+  }
+});
+
 test('old links open fixed destinations without forwarding credentials, private paths or fragments',async () => {
   for (const [from,to] of [['/register?email=user%40example.test','/register'],['/recover#reset/secret','/recover'],
     ['/?install=android&next=https://example.test','/?install=android'],['/?notifications=android','/?notifications=android'],

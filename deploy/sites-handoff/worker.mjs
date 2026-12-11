@@ -1,7 +1,7 @@
 import {mobileRelease} from '../../src/server/installer.js';
 import release from '../../android/release.json' with {type:'json'};
 import archive from '../../android/archive.json' with {type:'json'};
-import {installerHeads,legacyAndroidId,mobileAndroidId} from '../../src/mobile-install.js';
+import {androidChannels,installerHeads,latestAndroidPath,legacyAndroidId,mobileAndroidId} from '../../src/mobile-install.js';
 import quarantine from '../../android/quarantine.json' with {type:'json'};
 import links from '../../public/.well-known/assetlinks.json' with {type:'json'};
 
@@ -46,6 +46,7 @@ export default {
     if (!['GET','HEAD'].includes(request.method)) {
       return send(request,JSON.stringify({error:'Откройте Okta-Desk на desk.oktabrew.ru.'}),'application/json',410);
     }
+    if (path === latestAndroidPath || path === androidChannels.mobile.download) return go(path);
     if (path === '/api/install/android' || /^\/android\/Okta-Desk-[0-9]+\.[0-9]+\.[0-9]+\.apk$/.test(path)) {
       const checked = await mobileRelease(new Request(request,{method:'GET'}),env,compatible);
       if (!checked.ok) return request.method === 'HEAD' ? new Response(null,{status:checked.status,headers:checked.headers}) : checked;
