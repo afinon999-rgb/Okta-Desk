@@ -1010,6 +1010,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Объединить журналы публикации web-v99 и web-v100</code> [7aa3e605](https://github.com/afinon999-rgb/Okta-Desk/commit/7aa3e605e2d372242d6024a8c9289002031fad9c)
+- 11.12.2026 · <code>Записать публикации web-v99 и web-v100 и передачу обращений авторам</code> [6804c667](https://github.com/afinon999-rgb/Okta-Desk/commit/6804c667f579b2974df83f014e0077fe4f7458c2)
+- 11.12.2026 · <code>Открывать проверку свайпов вкладок непосредственно в Safari</code> [72d2fc6e](https://github.com/afinon999-rgb/Okta-Desk/commit/72d2fc6eb61e982d8bf681ca609020b9c035e5fa)
 - 11.12.2026 · <code>Объединить исправления обращений №57, 61 и 73–78 (&#35;143)</code> [0df828ec](https://github.com/afinon999-rgb/Okta-Desk/commit/0df828ecd484cc9e5620d6591b3513d639cb3007)
 - 11.12.2026 · <code>Проверить шесть папок накладных на чистой базе</code> [308836c3](https://github.com/afinon999-rgb/Okta-Desk/commit/308836c3b9c66858587e8acf7699697551ac4328)
 - 11.12.2026 · <code>Исправить чаты, уведомления, накладные и навигацию Окта-Брю</code> [b02a4673](https://github.com/afinon999-rgb/Okta-Desk/commit/b02a4673c04834e87179fa8629038d57ea1a6aec)
@@ -1027,9 +1030,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Зафиксировать выпуск web-v98 и ответы по открытым обращениям</code> [4932eeec](https://github.com/afinon999-rgb/Okta-Desk/commit/4932eeecdda03207d4e04c09789531eed122b405)
 - 11.12.2026 · <code>Merge pull request &#35;139 from afinon999-rgb/codex/brew-chat-reactions-shift-view</code> [3a840e86](https://github.com/afinon999-rgb/Okta-Desk/commit/3a840e860dd72de61aa6ab150ae5a40c908a34e0)
 - 11.12.2026 · <code>Добавить реакции в чатах и общий просмотр смен Окта-Брю</code> [b5e546f0](https://github.com/afinon999-rgb/Okta-Desk/commit/b5e546f0db7f05d8819796db080bd3db9e8342ec)
-- 11.12.2026 · <code>Merge pull request &#35;138 from afinon999-rgb/codex/brew-web97-live</code> [498bcce2](https://github.com/afinon999-rgb/Okta-Desk/commit/498bcce2b8c484803973793969998ff5375e4805)
-- 11.12.2026 · <code>Record web-v97 production and invoice support verification</code> [64a02c32](https://github.com/afinon999-rgb/Okta-Desk/commit/64a02c3216e17665dcdcaee0ccf6fdede12f1e45)
-- 11.12.2026 · <code>Merge pull request &#35;137 from afinon999-rgb/codex/invoice-section-description</code> [6cded491](https://github.com/afinon999-rgb/Okta-Desk/commit/6cded49142f37f60a1f10bd29ef68f202e1deca8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
