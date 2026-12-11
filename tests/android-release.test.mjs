@@ -18,6 +18,23 @@ const metadata=packageInstaller(release,apk,release.signerSha256,expectedPackage
 const quarantine=JSON.parse(await readFile(new URL('android/quarantine.json',root)));
 const publicFields=({versionCode,versionName,sha256,size})=>({versionCode,versionName,sha256,size});
 
+test('opening the native update link in a browser leads to the public Android installer',async()=>{
+  const origin='https://desk.oktabrew.ru';
+  const url=origin+'/android/check-update?from=profile#updates';
+  for(const method of ['GET','HEAD']){
+    const response=await worker.fetch(new Request(url,{method}),{});
+    assert.equal(response.status,302);
+    const target=new URL(response.headers.get('Location'),origin);
+    assert.equal(target.href,origin+'/?install=android#');
+    assert.equal(response.headers.get('Cache-Control'),'no-store');
+    assert.equal(response.body,null);
+    const entry=await worker.fetch(new Request(target,{method}),{});
+    assert.equal(entry.status,200);
+    assert.match(entry.headers.get('Content-Type'),/^text\/html/);
+  }
+  assert.equal((await worker.fetch(new Request(url,{method:'POST'}),{})).status,405);
+});
+
 test('build metadata uses the packaged manifest and exact bytes, including archived releases without newer metadata fields',async()=>{
   assert.equal(metadata.versionName,release.file.slice('Okta-Desk-'.length,-4));
   assert(Number.isSafeInteger(metadata.versionCode)&&metadata.versionCode>0);

@@ -53,6 +53,10 @@ export default {async scheduled(_,env,ctx){
   if(Object.hasOwn(release.installers,file))return downloadInstaller(request,env,release.installers[file]);
   if(url.pathname.startsWith('/api/'))return handleApi(request,env,ctx);
   if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
+  // The WebView handles this link natively. A browser opening it should reach the installer.
+  if(url.pathname==='/android/check-update'){
+    return new Response(null,{status:302,headers:{Location:'/?install=android#','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+  }
   const path=['/','/register','/register/','/recover','/recover/',mobileInstallPage].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
   if(!asset)return new Response('Страница не найдена',{status:404});
   const type=path.split('.').at(-1),headers={'Content-Type':types[type]||'application/octet-stream',
