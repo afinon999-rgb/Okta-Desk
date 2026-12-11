@@ -108,9 +108,6 @@ if (fixture === 'video') {
   document.body.append(decoded);
   // Keep the native MediaRecorder, preview and network code. Supply synthetic camera and audio tracks
   // only on this loopback fixture so an iOS simulator can encode a real recording without a camera.
-  const captureState = document.createElement('p');
-  captureState.style.cssText = 'position:fixed;bottom:1.2rem;left:2px;pointer-events:none';
-  document.body.append(captureState);
   if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: async () => {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 96;
@@ -127,12 +124,23 @@ if (fixture === 'video') {
         clearInterval(draw);tone.stop();audio.close().catch(()=>{});return;
       }
       brush.fillStyle = frame++ % 2 ? '#237aa1' : '#68852f';brush.fillRect(0,0,96,96);
-      if (frame === 12) captureState.textContent = 'QA capture frames';
+      // Safari exposes the active modal to XCTest. Mark its actual playing preview when it
+      // has decoded frames from this stream, without adding an element behind the modal.
+      const preview = document.querySelector('.video-recorder video.live-video');
+      if (frame >= 12 && preview?.srcObject === stream && preview.videoWidth && preview.videoHeight
+          && !preview.paused && preview.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+          && preview.getAttribute('aria-label') !== 'QA live camera received frames') {
+        preview.setAttribute('aria-label', 'QA live camera received frames');
+      }
     }, 80);
     return stream;
   }});
+  const playedSources = new Set();
   document.addEventListener('playing', event => {
     const video = event.target;
-    if (video.matches?.('.video-toggle video') && video.videoWidth > 0) decoded.textContent = 'QA decoded video';
+    if (video.matches?.('.video-toggle video') && video.videoWidth > 0 && video.videoHeight > 0 && video.currentSrc) {
+      playedSources.add(video.currentSrc);
+      decoded.textContent = playedSources.size > 1 ? 'QA decoded recorded video' : 'QA decoded video';
+    }
   }, true);
 }

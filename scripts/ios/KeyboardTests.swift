@@ -268,6 +268,7 @@ final class KeyboardTests: XCTestCase {
     }
 
     func testPrivateVideoNotePlaysAndComposerOpens() throws {
+        continueAfterFailure = false
         openFixture("--video-note")
         let play = web.buttons["Воспроизвести видеокружок"].firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 45), safari.debugDescription)
@@ -288,7 +289,7 @@ final class KeyboardTests: XCTestCase {
             return
         }
         record.tap()
-        let frames = webLabel("label == %@", "QA capture frames")
+        let frames = webLabel("label BEGINSWITH %@", "QA live camera received frames")
         XCTAssertTrue(frames.waitForExistence(timeout: 25), safari.debugDescription)
         let stop = web.buttons["Остановить запись"].firstMatch
         XCTAssertTrue(stop.waitForExistence(timeout: 15))
@@ -300,6 +301,9 @@ final class KeyboardTests: XCTestCase {
         let delivered = web.buttons.matching(NSPredicate(format: "label == %@", "Воспроизвести видеокружок"))
         let second = delivered.element(boundBy: 1)
         XCTAssertTrue(second.waitForExistence(timeout: 30), safari.debugDescription)
+        second.tap()
+        XCTAssertTrue(webLabel("label == %@", "QA decoded recorded video").waitForExistence(timeout: 30),
+                      safari.debugDescription)
         print("OKTA_IOS_VIDEO_NATIVE_MEDIARECORDER")
     }
 
