@@ -940,6 +940,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;137 from afinon999-rgb/codex/invoice-section-description</code> [6cded491](https://github.com/afinon999-rgb/Okta-Desk/commit/6cded49142f37f60a1f10bd29ef68f202e1deca8)
+- 11.12.2026 · <code>Name the prep kitchen in invoice navigation</code> [5412969f](https://github.com/afinon999-rgb/Okta-Desk/commit/5412969fa5d74eb19e2488c3e5776067fdd5a302)
 - 11.12.2026 · <code>Merge pull request &#35;136 from afinon999-rgb/codex/wait-diary-navigation</code> [a4d151ea](https://github.com/afinon999-rgb/Okta-Desk/commit/a4d151ea0b31f23037845b2389e38c1d2484272f)
 - 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
 - 11.12.2026 · <code>Wait for diary tabs to render during mobile route checks</code> [538bbd09](https://github.com/afinon999-rgb/Okta-Desk/commit/538bbd09003b144e6f94b3dd0efae3f592180e3b)
@@ -958,8 +960,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;129 from afinon999-rgb/codex/brew-circles-retention</code> [b963bcb6](https://github.com/afinon999-rgb/Okta-Desk/commit/b963bcb69d69bc9da60467beb8e15eb9eacb0d46)
 - 11.12.2026 · <code>Merge pull request &#35;128 from afinon999-rgb/codex/mobile-video-capture</code> [636086eb](https://github.com/afinon999-rgb/Okta-Desk/commit/636086eb2ad8e164efa963a2df1b7040e989bb37)
 - 11.12.2026 · <code>Add direct video notes and purge resolved Brew reports with their files</code> [4e6015bb](https://github.com/afinon999-rgb/Okta-Desk/commit/4e6015bb64b34a3798521b8b819ab8331bd0f77c)
-- 11.12.2026 · <code>Support system video capture in Mobile 2.0.1</code> [1058bbc2](https://github.com/afinon999-rgb/Okta-Desk/commit/1058bbc232a5365ea5f66a9b7c4e77af152f3902)
-- 11.12.2026 · <code>Merge pull request &#35;127 from afinon999-rgb/codex/brew-support-dec11-verification</code> [50ce333d](https://github.com/afinon999-rgb/Okta-Desk/commit/50ce333de98c6fb235a56889838a656b9cbfcf66)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
