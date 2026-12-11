@@ -1,4 +1,4 @@
-class ApiError extends Error { constructor(status,message){super(message);this.status=status;} }
+class ApiError extends Error { constructor(status,message,code){super(message);this.status=status;if(code)this.code=code;} }
 function check(ok, message, status=400){ if(!ok) throw new ApiError(status,message); }
 const json=(obj,status=200)=>Response.json(obj,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const list=async stmt=>(await stmt.all()).results;

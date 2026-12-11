@@ -659,6 +659,7 @@
 .writeoff-list li small{display:block;color:var(--muted)}
 .writeoff-row-head{display:flex;align-items:baseline;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
 .writeoff-row-head b{font-variant-numeric:tabular-nums;max-width:100%}
+.writeoff-row-head .icon-button{min-width:44px;min-height:44px;align-self:center}
 .writeoff-reason{white-space:pre-wrap}
 .writeoff-list .attachment{max-width:min(100%,32rem);margin:0}
 .writeoff-photo-field,.writeoff-selected{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;min-width:0}

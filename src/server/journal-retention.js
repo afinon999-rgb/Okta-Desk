@@ -8,7 +8,7 @@ function due(column,months){
   return `${column}<=? AND unixepoch(${column}/1000.0,'unixepoch','+3 hours','+${months} months','floor','-3 hours','subsec')<=?`;
 }
 const journalDue=due('created_at',3),chatDue=due('created_at',8);
-const trackedJournal="((kind='writeoff' AND status='ready') OR (kind='invoices' AND status='withdrawn'))";
+const trackedJournal="((kind='writeoff' AND status IN ('ready','withdrawn')) OR (kind='invoices' AND status='withdrawn'))";
 const ids='SELECT value FROM json_each(?)';
 
 export async function expireJournalData(env,now=Date.now()){

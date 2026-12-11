@@ -9,7 +9,7 @@ const formats={
   mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf',txt:'text/plain',csv:'text/csv',
   docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 };
-function invalid(){throw new ApiError(415,'Файл повреждён или содержит неподдерживаемые элементы. Сохраните его в обычном формате и попробуйте ещё раз.');}
+function invalid(){throw new ApiError(415,'Файл повреждён или содержит неподдерживаемые элементы. Сохраните его в обычном формате и попробуйте ещё раз.','unsupported_file_structure');}
 function requireValid(value){if(!value)invalid();}
 export function validateFileDeclaration(name,mime){
   requireValid(typeof name==='string'&&name.length>0&&name.length<=200&&name.trim()===name&&!/[\\/:\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name));

@@ -1,11 +1,11 @@
 import React,{useRef,useState} from 'react';
-import {Camera,ClipboardMinus,Plus,X} from 'lucide-react';
+import {Camera,ClipboardMinus,Plus,Trash2,X} from 'lucide-react';
 import {branchLabel,bytesLabel,inventoryUnits,photoLimit} from '../collections.js';
 import {canParticipate} from '../roles.js';
 import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,Select} from './ui.jsx';
 import {prepareCameraPhoto} from './camera-photo.js';
-import {Attachment,upload,useCollectionListing} from './collections.jsx';
+import {Attachment,DeleteEntryDialog,upload,useCollectionListing} from './collections.jsx';
 
 function WriteoffForm({locations,initialBranch,close,saved}){
   const [branch,setBranch]=useState(initialBranch),[item,setItem]=useState(''),[quantity,setQuantity]=useState(''),[unit,setUnit]=useState('');
@@ -67,9 +67,10 @@ function WriteoffForm({locations,initialBranch,close,saved}){
   </Dialog>;
 }
 
-function WriteoffRow({entry,viewer}){
+function WriteoffRow({entry,viewer,remove}){
   const [showPhoto,setShowPhoto]=useState(false),file=entry.files?.[0];
-  return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b></div>
+  return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b>
+    {viewer.is_owner&&<IconButton icon={Trash2} label={'Удалить списание «'+entry.item+'»'} onClick={()=>remove(entry)}/>}</div>
     <small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · Внёс: {entry.author_name}</small>
     {entry.reason&&<p className="writeoff-reason">{entry.reason}</p>}
     {file&&<><button className="text-button writeoff-photo-toggle" aria-expanded={showPhoto} onClick={()=>setShowPhoto(!showPhoto)}><Camera size={17}/>{showPhoto?'Скрыть фото':'Посмотреть фото'}</button>
@@ -80,6 +81,7 @@ function WriteoffRow({entry,viewer}){
 export default function Writeoffs({viewer}){
   const locations=viewer.task_locations||viewer.locations||[];
   const [branch,setBranch]=useState(''),[form,setForm]=useState(false),[notice,setNotice]=useState('');
+  const [deleting,setDeleting]=useState(null);
   const {current,error,moreBusy,more,reload}=useCollectionListing('writeoffs?'+new URLSearchParams({branch}),Boolean(branch));
   const open=()=>{setNotice('');setForm(true);};
   function saved(point){
@@ -94,9 +96,10 @@ export default function Writeoffs({viewer}){
       {error&&<div role="alert"><FormError message={error}/><button className="text-button" onClick={reload}>Повторить</button></div>}
       {branch&&!current&&!error&&<p role="status">Загружаем списания…</p>}
       {branch&&current?.entries.length===0&&<Empty icon={ClipboardMinus} title="На этой точке пока нет списаний"/>}
-      {branch&&current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer}/>)}</ul>}
+      {branch&&current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} remove={setDeleting}/>)}</ul>}
       {branch&&current?.cursor&&<button className="button secondary" onClick={more} disabled={moreBusy}>Показать ещё</button>}
     </section>
+    {deleting&&viewer.is_owner&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff'}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();setNotice('Списание удалено');}}/>}
     {form&&<WriteoffForm locations={locations} initialBranch={branch} close={()=>setForm(false)} saved={saved}/>}
   </>;
 }

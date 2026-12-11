@@ -35,7 +35,7 @@ import {payrollReport,salaryRates} from './payroll.js';
 import {setTopicPreference} from './chat-preferences.js';
 import {workMaterials} from './work-materials.js';
 import {warehouseLinks} from './warehouses.js';
-import {listWriteoffs,saveWriteoff} from './writeoffs.js';
+import {listWriteoffs,saveWriteoff,removeWriteoff} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
 import {cityMessage,roomMessageView} from './news-access.js';
@@ -203,6 +203,7 @@ export async function handleApi(req,env,ctx){
       if(action==='material/media')return json(await guideMedia(env,v,b.material,b));
       if(action==='material/remove')return json(await removeMaterial(db,v,b));
       if(action==='writeoffs')return json(await saveWriteoff(env,v,b));
+      if(action==='writeoffs/remove')return json(await removeWriteoff(env,v,b));
       if(action==='expenses')return json(await writeExpense(db,v,b));
       if(action==='direct/hide')return json(await hideDirect(db,v,b));
       if(action==='topic/preference')return json(await setTopicPreference(db,v,b));
@@ -404,6 +405,7 @@ export async function handleApi(req,env,ctx){
     const kind=actingStaff&&deniedChange(req.method,action,e);
     if(kind)await recordDenied(env.DB,'staff',actingStaff.id,actingStaff.active_format,kind);
     if(!(e instanceof ApiError)) console.error('Team API failed', e?.message);
-    return json({error:e instanceof ApiError?e.message:'Не удалось загрузить данные кофейни. Попробуйте ещё раз.'},e instanceof ApiError?e.status:500);
+    return json({error:e instanceof ApiError?e.message:'Не удалось загрузить данные кофейни. Попробуйте ещё раз.',
+      ...(e instanceof ApiError&&e.code==='unsupported_file_structure'&&{code:e.code})},e instanceof ApiError?e.status:500);
   }
 }

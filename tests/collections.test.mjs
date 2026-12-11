@@ -581,6 +581,38 @@ test('writeoff journal validates amount, unit, product and point, and retries ca
   assert.equal((await post('other','writeoffs',{...row,id:id()})).status,403);
 });
 
+test('only the owner can withdraw a writeoff and its photo; retries and storage failures preserve the result',async t=>{
+  const {DB,env,api,post,request,upload,file}=await fixture(t);
+  const photo=file(),row={id:id(),branch:'kirova',item:'Учебный продукт',quantity:'2',unit:'pcs',photo};
+  await api('staff','writeoffs',row);
+  assert.equal((await upload('staff',photo,png)).status,200);
+  await api('staff','entry/publish',{id:row.id});
+  const key=await DB.prepare('SELECT object_key FROM board_uploads WHERE id=?').bind(photo.id).first('object_key');
+  const remove=user=>post(user,'writeoffs/remove',{id:row.id});
+  await api('manager','state');await api('owner','role',{id:'manager',role:'manager'});
+  for(const user of ['staff','manager'])assert.equal((await remove(user)).status,403);
+  assert.equal((await request(null,'/api/writeoffs/remove',{json:{id:row.id}})).status,401);
+  assert.equal((await post('staff','entry/remove',{id:row.id})).status,404);
+  assert.ok((await api('owner','writeoffs?branch=kirova')).entries.some(e=>e.id===row.id));
+  await api('owner','format/switch',{format:'fest'});
+  assert.equal((await remove('owner')).status,403);
+  await api('owner','format/switch',{format:'brew'});
+  const bucket=env.BUCKET;env.BUCKET={...bucket,delete:async()=>{throw Error('Storage offline');}};
+  await Promise.all([api('owner','writeoffs/remove',{id:row.id}),api('owner','writeoffs/remove',{id:row.id})]);
+  assert.equal((await request('owner','/api/attachment?id='+photo.id)).status,404);
+  assert.ok(!(await api('owner','writeoffs?branch=kirova')).entries.some(e=>e.id===row.id));
+  assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(row.id).first('status'),'withdrawn');
+  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM file_inspections WHERE object_key=?').bind(key).first('n'),0);
+  assert.equal(await DB.prepare('SELECT object_key FROM voice_object_cleanup WHERE object_key=?').bind(key).first('object_key'),key);
+  assert.equal((await post('staff','writeoffs',row)).status,409);
+  env.BUCKET=bucket;
+  await api('owner','writeoffs/remove',{id:row.id});
+  assert.equal(await bucket.head(key),null);
+  const plain={id:id(),branch:'kirova',item:'Учебная запись без фото',quantity:'1',unit:'kg'};
+  await api('staff','writeoffs',plain);await api('owner','writeoffs/remove',{id:plain.id});
+  assert.equal((await post('staff','writeoffs',plain)).status,409);
+});
+
 test('owners can update a working API token in place; group readers are disclosed and private rooms and notes remain separate',async t=>{
   const {request,api,post,mcp}=await fixture(t);
   const grant={id:id(),name:'Тестовый помощник',channel:'api',scopes:['chat.read'],days:7};
