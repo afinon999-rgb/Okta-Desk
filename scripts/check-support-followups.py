@@ -1334,9 +1334,12 @@ def verify(browser, origin, agent):
         custom_stickers(page, origin)
     print("Support image file and paste, author editing, application correction, manual owner status, desktop roster group message forwarding and touch on both chat titles passed", flush=True)
 
-def video_from_gallery(browser, origin, filename="round-stream.webm"):
+def video_from_gallery(browser, origin, filename="round-stream.webm", system_camera=False):
     """Read the real length of a local camera recording, send it and play the stored bytes."""
-    with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 390, "height": 844}) as ctx:
+    options = {"is_mobile": True, "has_touch": True, "viewport": {"width": 390, "height": 844}}
+    if system_camera:
+        options["user_agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"
+    with browser.new_context(**options) as ctx:
         page = ctx.new_page()
         room = page.request.post(origin + "/api/direct", data={"person_id": "chat-alpha"}, headers={"Origin": origin})
         assert room.ok, room.text()
@@ -1346,13 +1349,21 @@ def video_from_gallery(browser, origin, filename="round-stream.webm"):
         page.get_by_role("button", name="Видеокружок", exact=True).click()
         dialog = page.get_by_role("dialog", name="Видеокружок")
         source = Path(__file__).resolve().parents[1] / "tests/fixtures" / filename
-        dialog.get_by_label("Выбрать видео для видеокружка").set_input_files(str(source))
+        if system_camera:
+            with page.expect_file_chooser() as picker:
+                dialog.get_by_role("button", name="Открыть камеру").click()
+            assert picker.value.element.get_attribute("capture") == "user"
+            picker.value.set_files(str(source))
+        else:
+            dialog.get_by_label("Выбрать видео для видеокружка").set_input_files(str(source))
         with page.expect_response(lambda res: "/api/video-message?" in res.url) as reply:
             dialog.get_by_role("button", name="Отправить видеокружок").click()
         assert reply.value.ok, reply.value.text()
         message = reply.value.json()["seq"]
         response = page.request.get(origin + "/api/video-note?message=" + str(message))
         assert response.ok and response.body() == source.read_bytes()
-        page.get_by_role("button", name="Воспроизвести видеокружок").click()
-        page.wait_for_function("document.querySelector('.video-toggle video')?.videoWidth > 0")
-        print(f"{filename}: gallery, preview, send and playback passed")
+        row = page.locator(f'#chat-msg-{message}')
+        row.get_by_role("button", name="Воспроизвести видеокружок").click()
+        page.wait_for_function("selector => document.querySelector(selector)?.videoWidth > 0", arg=f'#chat-msg-{message} video')
+        path = "system camera input" if system_camera else "gallery"
+        print(f"{filename}: {path}, preview, send and playback passed")

@@ -106,53 +106,20 @@ if (fixture === 'video') {
   const decoded = document.createElement('p');
   decoded.style.cssText = 'position:fixed;bottom:0;left:2px;pointer-events:none';
   document.body.append(decoded);
-  // Keep the native MediaRecorder, preview and network code. Supply synthetic camera and audio tracks
-  // only on this loopback fixture so an iOS simulator can encode a real recording without a camera.
-  async function simulatorCamera() {
-    const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 96;
-    canvas.style.cssText = 'position:fixed;top:0;left:0;width:2px;height:2px;pointer-events:none';
-    document.body.append(canvas);
-    let audio, tone, camera, draw, stage = 'paint';
-    function dispose() {
-      clearInterval(draw);
-      camera?.stop();
-      if (tone) tone.stop();
-      if (audio) audio.close().catch(()=>{});
-      canvas.remove();
-    }
-    try {
-      const brush = canvas.getContext('2d');
-      brush.fillStyle = '#237aa1';brush.fillRect(0,0,96,96);
-      stage = 'video track';
-      camera = canvas.captureStream(12).getVideoTracks()[0];
-      stage = 'audio track';
-      audio = new AudioContext({sampleRate:48000});
-      const destination = audio.createMediaStreamDestination(), gain = audio.createGain();
-      tone = audio.createOscillator();gain.gain.value = 0.05;
-      tone.connect(gain);gain.connect(destination);tone.start();await audio.resume();
-      stage = 'combine tracks';
-      const stream = new MediaStream([camera, destination.stream.getAudioTracks()[0]]);
-      let frame = 0;
-      draw = setInterval(() => {
-        if (camera.readyState === 'ended') {dispose();return;}
-        brush.fillStyle = frame++ % 2 ? '#237aa1' : '#68852f';brush.fillRect(0,0,96,96);
-        const preview = document.querySelector('.video-recorder video.live-video');
-        if (frame >= 12 && preview?.srcObject === stream && preview.videoWidth && preview.videoHeight
-            && !preview.paused && preview.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
-            && preview.getAttribute('aria-label') !== 'QA live camera received frames') {
-          preview.setAttribute('aria-label', 'QA live camera received frames');
-        }
-      }, 80);
-      return stream;
-    } catch (error) {
-      marker.textContent = 'QA simulator camera ' + stage + ' ' + error.name + ' ' + error.message;
-      dispose();throw error;
-    }
-  }
-  if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) {
-    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value:simulatorCamera});
-  }
+  // The simulator has no physical camera. Deliver a real H.264/AAC movie only
+  // when the app actually opens the front-facing system camera input. Safari
+  // still reads the file, the real backend stores it, and the recipient plays it.
+  document.addEventListener('click', async event => {
+    const input = event.target;
+    if (!input.matches?.('input[type="file"][capture="user"][accept="video/*"]')) return;
+    event.preventDefault();
+    const response = await fetch('/__qa_camera_movie.mp4');
+    if (!response.ok) throw Error('Missing local camera movie');
+    const files = new DataTransfer();
+    files.items.add(new File([await response.blob()], 'camera.mp4', {type:'video/mp4'}));
+    input.files = files.files;
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  }, true);
   const playedSources = new Set();
   document.addEventListener('playing', event => {
     const video = event.target;
