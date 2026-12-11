@@ -26,6 +26,9 @@ export const emojiGroups = {
   ]
 };
 
+export const reactionNames=new Map(Object.values(emojiGroups).flat());
+export const quickReactions=['👍','❤️','😂','🔥','👏','🎉'];
+
 // Match one emoji, including skin tones, joined characters, flags and keycaps.
 const emojiGlyph = /(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}[\uFE0E\uFE0F]?\p{Emoji_Modifier}?)*(?:[\u{E0020}-\u{E007E}]+\u{E007F})?)/u;
 const singleEmoji = new RegExp('^'+emojiGlyph.source+'$','u');

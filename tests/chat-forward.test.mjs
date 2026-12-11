@@ -6,6 +6,8 @@ import path from 'node:path';
 import {database} from '../scripts/local-db.mjs';
 import {localBucket} from '../scripts/local-bucket.mjs';
 import {handleApi} from '../src/server/api.js';
+import {expireJournalData} from '../src/server/journal-retention.js';
+import {quickReactions,reactionNames} from '../src/topics.js';
 import {pdfFile} from './media-samples.mjs';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
@@ -16,6 +18,7 @@ async function board(t){
   t.after(async()=>{db.close();await rm(folder,{recursive:true,force:true});});
   function request(id,route,body){
     const headers={'oai-authenticated-user-id':id,'oai-authenticated-user-email':id+'@desk.test'};
+    if(body)headers.Origin='https://desk.test';
     if(body&&!(body instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(body);}
     return handleApi(new Request('https://desk.test/api/'+route,{headers,method:body?'POST':'GET',body}),env);
   }
@@ -122,4 +125,86 @@ test('deleting an attachment revokes downloads and removes only its stored objec
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM chat_files WHERE message_seq=?').bind(original.seq).first('n'),0);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);
   assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+});
+
+test('reactions are idempotent per employee, aggregate across clients and follow message access and retention',async t=>{
+  const {db,env,request,ok,message,thread,file}=await board(t);
+  assert(quickReactions.every(emoji=>reactionNames.has(emoji)));
+  const {seq}=await message('pastry','handover');
+  const body=(emoji,topic_id='handover')=>({topic_id,seq,emoji});
+  const route='message/reaction?region=kmv';
+  const reaction=(person,emoji)=>ok(person,route,body(emoji));
+  const page=async(person,path='thread?id=handover&region=kmv')=>(await ok(person,path)).messages.find(m=>m.seq===seq);
+  const oldTag=(await request('barista','thread?id=handover&region=kmv')).headers.get('ETag');assert(oldTag);
+  await Promise.all([reaction('barista','👍'),reaction('barista','👍'),reaction('pastry','👍')]);
+  const combined=[{emoji:'👍',count:2,mine:true}];
+  assert.deepEqual((await page('barista')).reactions,combined);
+  assert.deepEqual((await page('owner','thread?id=handover&region=kmv&around='+seq)).reactions,[{...combined[0],mine:false}]);
+  assert.deepEqual((await page('pastry','thread?id=handover&region=kmv&before='+(seq+1))).reactions,combined);
+  assert.notEqual((await request('barista','thread?id=handover&region=kmv')).headers.get('ETag'),oldTag);
+  await reaction('barista','❤️');
+  assert.deepEqual((await page('barista')).reactions.filter(r=>r.mine),[{emoji:'❤️',count:1,mine:true}]);
+  assert.deepEqual((await page('pastry')).reactions.filter(r=>r.mine),[{emoji:'👍',count:1,mine:true}]);
+  for(let n=0;n<2;n++)assert.deepEqual((await reaction('barista',null)).reactions,[{emoji:'👍',count:1,mine:false}]);
+  for(const emoji of ['text',42,undefined])assert.equal((await request('pastry',route,body(emoji))).status,400);
+  assert.equal((await request('waiting',route,body('👍'))).status,403);
+  assert.equal((await request('barista','message/reaction?region=domodedovo',body('👍'))).status,404);
+  assert.equal((await request('barista',route,body('👍','service'))).status,404);
+  await ok('owner','chat/moderation?region=kmv',{topic_id:'handover',member_id:'barista',duration:'unlimited',version:0});
+  assert.equal((await request('barista',route,body('😂'))).status,403);
+  const attachment=await file();
+  const attached={topic_id:kitchen,seq:attachment.seq,emoji:'🔥'};
+  assert.equal((await request('barista',route,attached)).status,404);
+  assert.equal((await ok('pastry',route,attached)).reactions[0].mine,true);
+  await ok('pastry','message/delete',{topic_id:kitchen,seq:attachment.seq});
+  assert(!await db.prepare("SELECT id FROM board_entries WHERE kind='chat-reaction' AND branch=?").bind(String(attachment.seq)).first());
+  await db.prepare('UPDATE messages SET created_at=1 WHERE seq=?').bind(seq).run();
+  await expireJournalData(env);
+  assert(!await db.prepare("SELECT id FROM board_entries WHERE kind='chat-reaction'").first());
+  assert.equal((await request('pastry',route,body('👍'))).status,404);
+  assert(!(await thread('pastry','handover','kmv')).messages.some(m=>m.seq===seq));
+});
+
+test('direct chats, private groups and nested topics share reaction behavior only among participants; mirrored news shares one count',async t=>{
+  const {db,request,ok,message,thread}=await board(t);
+  const dm=await ok('pastry','direct',{person_id:'barista'});
+  const group=await ok('pastry','direct/group',{id:crypto.randomUUID(),title:'Тестовая группа',members:['barista']});
+  const child=await ok('barista','group-topic',{id:crypto.randomUUID(),parent_id:group.id,title:'Тестовая тема',emoji:'📋'});
+  const route='message/reaction?region=kmv',markers=[];
+  for(const room of [dm,group,child]){
+    const {seq}=await message('pastry',room.id);
+    const input={seq,topic_id:room.id,emoji:'👏'};
+    assert.deepEqual((await ok('barista',route,input)).reactions,[{emoji:'👏',count:1,mine:true}]);
+    assert.equal((await request('owner',route,input)).status,404);
+    assert.deepEqual((await thread('pastry',room.id)).messages.find(m=>m.seq===seq).reactions,[{emoji:'👏',count:1,mine:false}]);
+    markers.push(seq);
+  }
+  const removal=await ok('pastry','topic/removal?id='+group.id);
+  await ok('pastry','topic/remove?region=kmv',{id:group.id,confirm:group.id,through_seq:removal.through_seq});
+  const remaining=await db.prepare("SELECT branch FROM board_entries WHERE kind='chat-reaction'").all();
+  assert.deepEqual(remaining.results.map(r=>Number(r.branch)),[markers[0]]);
+  const news=await message('owner','lead:brew:news');
+  const item={seq:news.seq,topic_id:'announcements',emoji:'🎉'};
+  await ok('barista',route,item);
+  await ok('owner',route,{...item,topic_id:'lead:brew:news'});
+  for(const id of ['announcements','lead:brew:news']){
+    assert.deepEqual((await thread('owner',id)).messages.find(m=>m.seq===news.seq).reactions,[{emoji:'🎉',count:2,mine:true}]);
+  }
+  assert.equal((await request('barista',route,{...item,topic_id:'lead:brew:news'})).status,404);
+  assert.equal((await request('barista','message',{token:crypto.randomUUID(),topic_id:'announcements',body:'Тест'})).status,403);
+});
+
+test('removing an account or cleaning a retired message preserves other employees’ reactions',async t=>{
+  const {db,env,ok,message,thread}=await board(t);
+  const a=await message('owner','handover'),b=await message('owner','handover');
+  const body=(seq,emoji)=>({topic_id:'handover',seq,emoji});
+  await ok('barista','message/reaction',body(a.seq,'👍'));
+  await ok('pastry','message/reaction',body(a.seq,'❤️'));
+  await ok('barista','message/reaction',body(b.seq,'👏'));
+  // An older server taking a message offline does not know about newer metadata.
+  await db.prepare('DELETE FROM messages WHERE seq=?').bind(b.seq).run();
+  await expireJournalData(env);
+  assert(!await db.prepare("SELECT id FROM board_entries WHERE kind='chat-reaction' AND branch=?").bind(String(b.seq)).first());
+  await ok('owner','account/delete',{id:'barista',confirm:true});
+  assert.deepEqual((await thread('owner','handover','kmv')).messages.find(m=>m.seq===a.seq).reactions,[{emoji:'❤️',count:1,mine:false}]);
 });

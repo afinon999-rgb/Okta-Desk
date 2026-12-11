@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scheduleRoute,scheduleSelection,publishedPeople,unassignedKitchenCells} from '../src/client/schedule-publication.js';
 
+const approved={staff_access:true,active_format:'brew'};
 const places=[{id:'kirova',city:'pyatigorsk'},{id:'essentuki',city:'essentuki'},{id:'yam',city:'moscow'}];
 test('unassigned kitchen references identify exact source rows and days only until a venue is confirmed',()=>{
   const dates=['2031-11-30','2031-12-01'],base={area:'kitchen',branch:'kitchen_unassigned',day:dates[0],line:35};
@@ -14,20 +15,24 @@ test('unassigned kitchen references identify exact source rows and days only unt
 });
 
 test('entry chooses the employee department and workplace, including venues with no connected roster',()=>{
-  assert.deepEqual(scheduleSelection({workplace:'essentuki',profile:{area:'bar'}},'',places),{area:'bar',branch:'essentuki'});
-  assert.deepEqual(scheduleSelection({role:'prepCook',workplace:'internal:prep-kitchen'},'',places),{area:'kitchen',branch:'internal:prep-kitchen'});
-  assert.deepEqual(scheduleSelection({role:'cook',workplace:'yam'},'',places),{area:'kitchen',branch:'yam'});
-  assert.deepEqual(scheduleSelection({role:'manager'},'',places),{area:'kitchen',branch:'all'});
+  assert.deepEqual(scheduleSelection({...approved,workplace:'essentuki',profile:{area:'bar'}},'',places),{area:'bar',branch:'essentuki'});
+  assert.deepEqual(scheduleSelection({...approved,role:'prepCook',workplace:'internal:prep-kitchen'},'',places),{area:'kitchen',branch:'internal:prep-kitchen'});
+  assert.deepEqual(scheduleSelection({...approved,role:'cook',workplace:'yam'},'',places),{area:'kitchen',branch:'yam'});
+  assert.deepEqual(scheduleSelection({...approved,role:'manager'},'',places),{area:'kitchen',branch:'all'});
   for(const role of ['other','courier','techSpecialist']){
-    for(const bookmark of ['','local','sheet-kitchen','bar:kirova'])assert.equal(scheduleSelection({role,workplace:'kirova'},bookmark,places),null);
+    const person={...approved,role,workplace:'kirova'};
+    assert.equal(scheduleSelection(person,'bar:kirova',places).area,'bar');
+    assert.equal(scheduleSelection(person,'sheet-kitchen',places).area,'kitchen');
+    assert.equal(scheduleSelection({...person,staff_access:false},'bar',places),null);
+    assert.equal(scheduleSelection({...person,active_format:'fest'},'kitchen',places),null);
   }
 });
 
 test('existing sheet and local bookmarks open their published department and point',()=>{
-  assert.deepEqual(scheduleSelection({role:'cook'},'sheet-pyatigorsk',places),{area:'kitchen',branch:'all'});
-  assert.deepEqual(scheduleSelection({role:'cook'},'bar:essentuki',places),{area:'kitchen',branch:'essentuki'});
-  assert.deepEqual(scheduleSelection({role:'barista'},'sheet-kitchen',places),{area:'bar',branch:'all'});
-  const viewer={profile:{area:'bar',lead:true}};
+  assert.deepEqual(scheduleSelection({...approved,role:'cook'},'sheet-pyatigorsk',places),{area:'bar',branch:'pyatigorsk'});
+  assert.deepEqual(scheduleSelection({...approved,role:'cook'},'bar:essentuki',places),{area:'bar',branch:'essentuki'});
+  assert.deepEqual(scheduleSelection({...approved,role:'barista'},'sheet-kitchen',places),{area:'kitchen',branch:'all'});
+  const viewer={...approved,profile:{area:'bar',lead:true}};
   const cases=[['sheet-pyatigorsk','bar','pyatigorsk'],['sheet-essentuki','bar','essentuki'],['sheet-kitchen','kitchen','all'],
     ['kirova','bar','kirova'],['yam','bar','yam'],['local','bar','essentuki']];
   for(const [oldId,area,branch] of cases){

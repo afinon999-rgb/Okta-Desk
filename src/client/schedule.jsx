@@ -111,7 +111,7 @@ function ScheduleReview({issues,rows,week,manage,person}){
     </li>)}</ul>:<p>За выбранный период спорных отметок нет.</p>}</aside>;
 }
 
-function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerId,viewerName,permitted}){
+function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerId,viewerName,showExtraHours,canRefreshSource}){
   const [period,setPeriod]=useState('around'),[filter,setFilter]=useState(null);
   const place=scheduleRoute(area,branch),person=filter?.place===place?filter.name:'';
   const known=departmentBranches[area];
@@ -152,6 +152,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   },[sync]);
 
   async function refresh(){
+    if(!canRefreshSource){setGeneration(n=>n+1);return;}
     if(pending.current)return;
     pending.current=true;
     setSync('loading');
@@ -190,7 +191,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   return <>
     <div className="schedule-filters">
       <div className="schedule-segments" data-swipe-tabs role="group" aria-label="Направление графика">
-        {[[ChefHat,'kitchen'],[Coffee,'bar']].filter(([,id])=>!permitted||permitted===id).map(([Icon,id])=><button key={id} type="button" aria-pressed={area===id}
+        {[[ChefHat,'kitchen'],[Coffee,'bar']].map(([Icon,id])=><button key={id} type="button" aria-pressed={area===id}
           onClick={()=>chooseArea(id)}><Icon size={17} aria-hidden="true"/>{areas[id]}</button>)}
       </div>
       <label className="schedule-place">
@@ -212,7 +213,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
           <ExternalLink size={16} aria-hidden="true"/>Открыть в Google Таблицах</a>}
         <IconButton icon={RefreshCw} className="drive-refresh" label="Обновить график смен" disabled={sync==='loading'||sync==='checking'} aria-busy={sync==='loading'||sync==='checking'} onClick={refresh}/>
       </div>
-      {publication&&week.dates[0]<publication.from&&<p className="schedule-message">Сохранённый график начинается {titleDay(publication.from,{day:'numeric',month:'long'})}. Чтобы загрузить предыдущие смены, нажмите «Обновить график смен».</p>}
+      {publication&&week.dates[0]<publication.from&&<p className="schedule-message">Сохранённый график начинается {titleDay(publication.from,{day:'numeric',month:'long'})}.{canRefreshSource&&' Чтобы загрузить предыдущие смены, нажмите «Обновить график смен».'}</p>}
       {sync==='loading'&&<p className="schedule-message" role="status">Обновляем график…</p>}
       {sync==='ready'&&<p className="schedule-message" role="status">График актуален.</p>}
       {sync==='checking'&&<p className="schedule-message" role="status">График обновляется. Смены появятся здесь после загрузки.</p>}
@@ -225,7 +226,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
         {!assigned.length&&<p className="schedule-message">{needsReview?'Отметки за этот период есть в разделе «Требует уточнения».':person?'У выбранного сотрудника нет смен за этот период.':publication?'За этот период в таблице нет назначений.':'Опубликованный график пока недоступен.'}</p>}
       </div><ScheduleReview issues={review} rows={rows} week={week} manage={manageKitchen} person={person}/></div>}
     </>:<p className="schedule-message" role="status">Для этой точки график из Google Таблиц пока не подключён.</p>}
-    <ScheduleExtraHours key={area+'/'+extraDates[0]} area={area} day={extraDay} dates={extraDates}/>
+    {showExtraHours&&<ScheduleExtraHours key={area+'/'+extraDates[0]} area={area} day={extraDay} dates={extraDates}/>}
   </>;
 }
 
@@ -254,8 +255,8 @@ export default function StaffSchedule({viewer,route,today}){
   }
   const selection=scheduleSelection(viewer,route.id,locations,previous);
   if(!selection)return <p className="schedule-message" role="status">Для вашей должности график смен недоступен.</p>;
-  const permitted=scheduleRecipeArea(viewer);
-  return <div className="staff-schedule"><PublishedSheets key={viewer.id+'/'+(permitted||'all')} {...selection} permitted={permitted}
+  const detailArea=scheduleRecipeArea(viewer);
+  return <div className="staff-schedule"><PublishedSheets key={viewer.id} {...selection} showExtraHours={!detailArea||detailArea===selection.area} canRefreshSource={detailArea!=='none'}
     day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url} viewerId={viewer.id} viewerName={viewer.name}
     manageKitchen={canDo(viewer,'schedule.manage')}/>{viewer.is_owner&&<RegionalSource/>}</div>;
 }

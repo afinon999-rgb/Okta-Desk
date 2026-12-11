@@ -67,6 +67,7 @@ export function staffDepartment(person){
   if(area==='bar')return 'bar';
   return null;
 }
+export const canReadStaffSchedule=person=>Boolean(person?.staff_access&&person.active_format==='brew'&&!['assistant','removed'].includes(person.role));
 // null allows both departments. A role with no department has no access to either.
 export const scheduleRecipeArea=person=>isLeader(person)?null:(staffDepartment(person)||'none');
 const materialDepartments=['bar','kitchen'];

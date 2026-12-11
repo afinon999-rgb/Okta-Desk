@@ -193,6 +193,9 @@ final class KeyboardTests: XCTestCase {
         // the same background tab used by the earlier swipe scenario. The DOM
         // and accessibility tree alone cannot distinguish that from a painted page.
         if safari.state != .notRunning { safari.terminate() }
+        // Let Safari finish restoring its window before the host opens the control link.
+        safari.activate()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
         openFixture("--chat-navigation-control")
         let list = webLabel("label BEGINSWITH %@", "Личные переписки")
         let row = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",

@@ -1,5 +1,5 @@
 import {branchLabel} from '../collections.js';
-import {scheduleRecipeArea} from '../roles.js';
+import {canReadStaffSchedule,staffDepartment} from '../roles.js';
 
 const barBranches=['kirova','oktyabrya','essentuki','yam'];
 export const kitchenColors={
@@ -27,11 +27,9 @@ function canSelect(area,branch,locations){
 }
 
 export function scheduleSelection(viewer,id,locations,previous=''){
-  const permitted=scheduleRecipeArea(viewer);
-  if(permitted==='none')return null;
-  const area=viewer.profile?.area==='bar'&&viewer.workplace!=='internal:prep-kitchen'?'bar':'kitchen';
-  function select(requested,branch){
-    const area=permitted||requested;
+  if(!canReadStaffSchedule(viewer))return null;
+  const area=staffDepartment(viewer)==='bar'&&viewer.workplace!=='internal:prep-kitchen'?'bar':'kitchen';
+  function select(area,branch){
     return {area,branch:canSelect(area,branch,locations)?branch:'all'};
   }
   if(id==='sheet-kitchen')return select('kitchen','all');

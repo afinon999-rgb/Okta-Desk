@@ -147,8 +147,8 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
     db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM chat_files WHERE message_seq=? AND '+marked).bind(seq,marker),
     db.prepare('DELETE FROM file_inspections WHERE object_key IN (SELECT object_key FROM chat_files WHERE message_seq=?) AND '+marked).bind(seq,marker),
     db.prepare(`DELETE FROM board_entries WHERE ${marked} AND (id IN ('chat-reply:'||?,'chat-forward:'||?,'device-file:'||?,'direct-video:'||?)
-      OR (kind='chat-reply' AND branch=? AND body=?))`)
-      .bind(marker,original.token,original.token,original.token,original.token,storageId,String(seq)),
+      OR (kind='chat-reply' AND branch=? AND body=?) OR (kind='chat-reaction' AND branch=?))`)
+      .bind(marker,original.token,original.token,original.token,original.token,storageId,String(seq),String(seq)),
     db.prepare('DELETE FROM messages WHERE seq=? AND topic_id=? AND author=? AND '+marked).bind(seq,storageId,v.id,marker)
   ]);
   if(!removed.meta.changes){

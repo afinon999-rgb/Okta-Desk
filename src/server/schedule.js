@@ -32,11 +32,10 @@ const shiftMembers=`SELECT a.day,a.shift,a.area,p.id,p.name FROM schedule_assign
 const orderByName=' ORDER BY p.name COLLATE NOCASE,p.id';
 
 export async function readSchedule(db,viewer,{branch,day,view,shift,area,model}){
-  const permitted=requireScheduleReader(viewer);
+  requireScheduleReader(viewer);
   await validate(db,viewer,branch,day);
   const durationModel=model==='duration';
-  check(!permitted||!area||area===permitted,'Нет доступа к графику этого направления.',403);
-  const visible=permitted?[permitted]:departments;
+  const visible=departments;
   const managed=canEdit(viewer)?visible:[];
   const editable=managed.filter(area=>area!=='kitchen'||durationModel);
   if(view==='week'){
@@ -44,7 +43,7 @@ export async function readSchedule(db,viewer,{branch,day,view,shift,area,model})
     const days=new Map(dates.map(date=>[date,{day:date,first:{kitchen:[],bar:[]},second:{kitchen:[],bar:[]},
       ...(durationModel?{full:{kitchen:[]},half:{kitchen:[]}}:{})}]));
     const [assignments,homeStaff]=await db.batch([
-      db.prepare(shiftMembers+' AND a.day BETWEEN ? AND ? AND (? IS NULL OR a.area=?)'+orderByName).bind(branch,dates[0],dates.at(-1),permitted,permitted),
+      db.prepare(shiftMembers+' AND a.day BETWEEN ? AND ?'+orderByName).bind(branch,dates[0],dates.at(-1)),
       db.prepare(eligible+` AND EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=p.id AND (sr.workplace=? OR EXISTS(SELECT 1 FROM json_each(sr.extra_workplaces) x WHERE json_extract(x.value,'$.id')=?)))`
         +orderByName).bind(defaults,branch,branch)
     ]);
@@ -65,8 +64,8 @@ export async function readSchedule(db,viewer,{branch,day,view,shift,area,model})
     return {members:people.map(({id,name})=>({id,name}))};
   }
   const [cells,assignments,people]=await db.batch([
-    db.prepare('SELECT shift,area,version FROM schedule_shifts WHERE branch=? AND day=? AND (? IS NULL OR area=?)').bind(branch,day,permitted,permitted),
-    db.prepare(shiftMembers+' AND a.day=? AND (? IS NULL OR a.area=?)'+orderByName).bind(branch,day,permitted,permitted),
+    db.prepare('SELECT shift,area,version FROM schedule_shifts WHERE branch=? AND day=?').bind(branch,day),
+    db.prepare(shiftMembers+' AND a.day=?'+orderByName).bind(branch,day),
     ...(managed.length?[db.prepare(`SELECT e.*,a.shift AS busy_shift,a.branch AS busy_branch,a.area AS busy_area
       FROM (${eligible}) e LEFT JOIN schedule_assignments a ON a.member_id=e.id AND a.day=?
       ORDER BY e.name COLLATE NOCASE,e.id`).bind(defaults,day)]:[])

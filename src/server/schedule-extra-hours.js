@@ -1,4 +1,4 @@
-import {canDo} from '../roles.js';
+import {canDo,scheduleRecipeArea} from '../roles.js';
 import {weekDates} from '../schedule-rules.js';
 import {validDay} from '../shared.js';
 import {workAreas} from '../collections.js';
@@ -11,7 +11,8 @@ const approvedStaff=`m.role NOT IN ('assistant','removed')
   AND EXISTS(SELECT 1 FROM staff_registration s WHERE s.member_id=m.id AND s.approval_status='approved')`;
 
 export async function scheduleExtraHours(db,viewer,input,write=false){
-  const area=pick(input.area,workAreas),permitted=requireScheduleReader(viewer);
+  requireScheduleReader(viewer);
+  const area=pick(input.area,workAreas),permitted=scheduleRecipeArea(viewer);
   check(!permitted||area===permitted,'Нет доступа к графику этого направления.',403);
   const {day}=input;
   check(validDay(day),'Выберите день графика.');

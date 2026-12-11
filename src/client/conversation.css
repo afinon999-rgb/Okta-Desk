@@ -520,3 +520,13 @@
 .video-recorder p { margin:.25rem 0; }
 .video-recorder .button-row { flex-wrap:wrap; justify-content:center; }
 .live-video { transform:scaleX(-1); }
+
+.message-reactions,.quick-reactions {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.message-reactions {margin-top:5px}
+.message-reactions button,.quick-reactions button {display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--blue-line);border-radius:1rem;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}
+.message-reactions button {min-height:32px;padding:2px 9px;font-size:.82rem;font-variant-numeric:tabular-nums}
+.message-reactions button[aria-pressed=true],.quick-reactions button[aria-pressed=true] {border-color:var(--blue);background:var(--soft);box-shadow:inset 0 0 0 1px var(--blue)}
+.message-reactions button:disabled {opacity:1;cursor:default}
+.message-reaction-picker {border:0;padding:0;margin:0 0 12px;min-width:0}
+.quick-reactions button {min-width:36px;min-height:40px;padding:4px;font-size:1.3rem}
+.message-reaction-picker .emoji-picker {margin-top:8px}

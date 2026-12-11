@@ -13,7 +13,7 @@ const ids='SELECT value FROM json_each(?)';
 
 export async function expireJournalData(env,now=Date.now()){
   const db=env.DB;
-  const [journal,messages,letters]=await Promise.all([
+  const [journal,messages,letters,orphanReactions]=await Promise.all([
     list(db.prepare(`SELECT id FROM board_entries WHERE ${trackedJournal} AND ${journalDue} ORDER BY created_at,id LIMIT ?`)
       .bind(now-88*day,now/1000,batchSize)),
     // The news feed also points at messages. A published bulletin owns its file.
@@ -21,13 +21,21 @@ export async function expireJournalData(env,now=Date.now()){
       .bind(now-239*day,now/1000,batchSize)),
     list(db.prepare(`SELECT l.id FROM owner_letters l
       WHERE COALESCE((SELECT MAX(m.created_at) FROM owner_letter_messages m WHERE m.letter_id=l.id),l.created_at)<=?
-      ORDER BY l.created_at,l.id LIMIT ?`).bind(now-21*day,batchSize))
+      ORDER BY l.created_at,l.id LIMIT ?`).bind(now-21*day,batchSize)),
+    // A previous web version can remove a message while the server is rolled back.
+    list(db.prepare(`SELECT id FROM board_entries r WHERE r.kind='chat-reaction'
+      AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.seq=CAST(r.branch AS INTEGER)) LIMIT ?`).bind(batchSize))
   ]);
-  if(!journal.length&&!messages.length&&!letters.length)return false;
+  if(!journal.length&&!messages.length&&!letters.length&&!orphanReactions.length)return false;
   const statements=[];
   function queueFiles(subquery,args){
     statements.push(db.prepare('INSERT OR IGNORE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+subquery+')').bind(...args),
       db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+subquery+')').bind(...args));
+  }
+  if(orphanReactions.length){
+    statements.push(db.prepare(`DELETE FROM board_entries WHERE kind='chat-reaction' AND id IN (${ids})
+      AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.seq=CAST(board_entries.branch AS INTEGER))`)
+      .bind(JSON.stringify(orphanReactions.map(r=>r.id))));
   }
   if(journal.length){
     const args=[JSON.stringify(journal.map(r=>r.id)),now-88*day,now/1000];
@@ -41,7 +49,8 @@ export async function expireJournalData(env,now=Date.now()){
     queueFiles('SELECT object_key FROM chat_files WHERE message_seq IN ('+records+')',args);
     // Deleting direct_voice_notes already queues their objects via the database trigger.
     for(const prefix of ['direct-video:','device-file:','chat-reply:','chat-forward:'])statements.push(db.prepare('DELETE FROM board_entries WHERE id IN (SELECT ?||token FROM messages WHERE seq IN ('+records+'))').bind(prefix,...args));
-    statements.push(db.prepare('DELETE FROM messages WHERE seq IN ('+records+')').bind(...args));
+    statements.push(db.prepare("DELETE FROM board_entries WHERE kind='chat-reaction' AND branch IN (SELECT CAST(seq AS TEXT) FROM messages WHERE seq IN ("+records+'))').bind(...args),
+      db.prepare('DELETE FROM messages WHERE seq IN ('+records+')').bind(...args));
   }
   if(letters.length){
     const args=[JSON.stringify(letters.map(r=>r.id)),now-21*day];
@@ -51,7 +60,7 @@ export async function expireJournalData(env,now=Date.now()){
   // The intent and relational records commit together. Failed S3 deletes stay queued.
   await db.batch(statements);
   if(journal.length||messages.length)await sweepVoiceObjects(env);
-  return journal.length===batchSize||messages.length===batchSize||letters.length===batchSize;
+  return journal.length===batchSize||messages.length===batchSize||letters.length===batchSize||orphanReactions.length===batchSize;
 }
 
 const nextCheck=new WeakMap();

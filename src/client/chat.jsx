@@ -31,7 +31,7 @@ import {AvatarEditor} from './avatar-editor.jsx';
 import {normalizedMessage,moveSpans} from './mention-text.js';
 import {MentionBody,useMentionComposer} from './mention-composer.jsx';
 import { draftKey, editDraft, readDraft, watchDraft, prepareSend, finishSend } from './drafts.js';
-import { allTopics, filterTopics, emojiMessageSize } from '../topics.js';
+import { allTopics, filterTopics, emojiMessageSize, quickReactions, reactionNames } from '../topics.js';
 import {stickerBody,stickerMessage,isStickerBody,messageLabel} from '../stickers.js';
 import {StickerArt,StickerPalette} from './custom-stickers.jsx';
 import {pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
@@ -43,7 +43,7 @@ const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeri
 function sameGroup(first,second){
   return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
 }
-const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply}){
+const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact}){
   const hold=useRef(null),held=useRef(false);
   function cancelHold(){clearTimeout(hold.current?.timer);hold.current=null;}
   useEffect(()=>cancelHold,[]);
@@ -91,6 +91,11 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {m.role==='assistant'&&onReply&&<button className="text-button" onClick={()=>onReply(m)}>Ответить</button>}{openMenu&&(allowMenu||m.body)&&<IconButton className="bubble-more" icon={Ellipsis} label="Действия с сообщением" onClick={()=>openMenu(m)}/>}
           </div>
         </div>
+        {!!m.reactions?.length&&<div className="message-reactions" role="group" aria-label="Реакции на сообщение">
+          {m.reactions.map(({emoji,count,mine})=><button type="button" key={emoji} disabled={!onReact} aria-pressed={mine}
+            aria-label={(reactionNames.get(emoji)||emoji)+' · '+count} onClick={()=>onReact(m,emoji)}>
+            <span aria-hidden="true">{emoji}</span><span>{count}</span></button>)}
+        </div>}
       </div>
     </article>
   </>;
@@ -155,6 +160,7 @@ function RegionalArchive({topic,data,anchor,close}){
 }
 function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,openGroupTopics}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
+  const [reactionPalette,setReactionPalette]=useState(false);
   const [selectingText,setSelectingText]=useState(false),[archive,setArchive]=useState(false);
   const [forwarding,setForwarding]=useState(null),[editing,setEditing]=useState(null),[deleting,setDeleting]=useState(null);
   const [directTool,setDirectTool]=useState(null),[reply,setReply]=useState(null);
@@ -171,6 +177,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const [moderation,setModeration]=useState(null),[manageMutes,setManageMutes]=useState(false);
   const selfMute=moderation?.self;
   const participates=canParticipate(data.viewer);
+  const canReact=participates&&moderation&&!selfMute;
   const canForward=participates&&!personal;
   const canPinMessage=personal?participates:canDo(data.viewer,'messages.pin');
   const publishing=isNewsDesk(topic),mirror=topic.id===announcementRoom;
@@ -425,7 +432,22 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const subtitle=publishing?'На главную и в «Объявления» всей команды':personal?roleName(data.members.find(p=>p.id===topic.peer_id)):regular?chatRegions[data.region]+' · '+areas[topic.area]:group?'Участников: '+topic.group_members.length:nested?'Группа «'+topic.parent_title+'» · участников: '+topic.group_members.length:'Закрытый чат';
   const pinLabel=topic.pinned?'Открепить тему':'Закрепить тему';
   const today=cafeDay();
-  const openMessageMenu=useCallback(message=>{setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
+  const reactTo=useCallback(async(message,chosen)=>{
+    if(markLock.current)return;
+    const emoji=message.reactions?.some(r=>r.mine&&r.emoji===chosen)?null:chosen;
+    markLock.current=true;setMarkBusy(true);setMarkError('');
+    try{
+      const result=await api('message/reaction?region='+data.region,{topic_id:topic.id,seq:message.seq,emoji});
+      if(!alive.current)return;
+      reads.invalidate();latestPage.current=null;
+      setMessages(previous=>previous.map(item=>item.seq===result.seq?{...item,reactions:result.reactions}:item));
+      setActionMessage(null);
+    }catch(error){if(alive.current)setMarkError(error.message);}
+    finally{markLock.current=false;if(alive.current)setMarkBusy(false);}
+  },[topic.id,data.region,reads]);
+  const reactionMessage=actionMessage&&(messages.find(m=>m.seq===actionMessage.seq)||actionMessage);
+  const ownReaction=reactionMessage?.reactions?.find(r=>r.mine)?.emoji;
+  const openMessageMenu=useCallback(message=>{setReactionPalette(false);setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
     {personal?<Avatar id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
@@ -468,6 +490,14 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         <button type="button" className="button primary" disabled={markBusy} onClick={removeMessage}>{markBusy?'Удаляем…':'Удалить'}</button></div>
     </Dialog>}
     {actionMessage&&<Dialog title="Действия с сообщением" onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
+      {canReact&&!selectingText&&<fieldset className="message-reaction-picker" disabled={markBusy}>
+        <legend className="sr-only">Выберите реакцию</legend>
+        <div className="quick-reactions">{quickReactions.map(emoji=><button key={emoji} type="button"
+          aria-label={reactionNames.get(emoji)} aria-pressed={ownReaction===emoji} onClick={()=>reactTo(reactionMessage,emoji)}>{emoji}</button>)}
+          <button type="button" aria-label="Другие реакции" aria-expanded={reactionPalette} onClick={()=>setReactionPalette(value=>!value)}><Smile size={19}/></button>
+        </div>
+        {reactionPalette&&<EmojiChoices selected={ownReaction} onPick={emoji=>reactTo(reactionMessage,emoji)} label="Все реакции"/>}
+      </fieldset>}
       {selectingText?<textarea aria-label="Текст для выделения и копирования" readOnly autoFocus rows={5} value={actionMessage.body} onFocus={e=>e.target.select()}/>:<p className="message-quote">{messageLabel(actionMessage.body)||actionMessage.file_name||data.materials.find(c=>c.id===actionMessage.material_id)?.title||'Прикреплённый материал'}</p>}
       <div className="message-actions">
         {actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body)&&<><button type="button" onClick={async()=>{
@@ -489,12 +519,12 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':group||nested?'Переписку видят участники этой группы.':'Здесь появятся сообщения руководства.'}</Empty>}
       <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region}
-        personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage||canForward} openMenu={openMessageMenu} onReply={!readOnly?m=>{setReply(m);composerText.current?.focus();}:null}/>
+        personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage||canForward||Boolean(canReact)} openMenu={openMessageMenu} onReact={canReact?reactTo:null} onReply={!readOnly?m=>{setReply(m);composerText.current?.focus();}:null}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>
     {anchor&&<button className="recent-messages" onClick={()=>goto('topics',topic.id,'',data.region)}>К последним сообщениям</button>}
-    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{!participates?'Чат доступен для просмотра':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
+    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{!participates?'Чат доступен для просмотра':mirror&&canReact?'Объявления руководства · Можно ставить реакции':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
       <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
         <VoiceRecorder topic={topic} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>

@@ -14,7 +14,7 @@ import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,Me
 // Keep the shared stylesheet order while loading staff views on demand.
 import './news.css';
 import './overview-materials.css';
-import {canDo,canEditMaterials,isLeader,scheduleRecipeArea,materialAreas,recipeDepartment} from '../roles.js';
+import {canDo,canEditMaterials,isLeader,canReadStaffSchedule,materialAreas,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {deferredPage,PageContent} from './deferred-page.jsx';
 import pokerStyle from './poker.css?stylesheet';
@@ -109,7 +109,7 @@ const extraPages=[...shortcuts,'warehouses','payroll','addresses','achievements'
 function MaterialTabs({viewer,active='materials'}){
  const hasLibrary=materialAreas(viewer,'recipes').length||materialAreas(viewer,'training').length;
  const tabs=[...(hasLibrary?[['materials','ТК и Обучение',BookOpen]]:[]),['documents','Инструкции и чек-листы',ListChecks],
-   ...(scheduleRecipeArea(viewer)!=='none'?[['schedule','График смен',CalendarDays]]:[]),['duties','Должностные',BriefcaseBusiness],['breakage','Бой посуды',WineOff]];
+   ...(canReadStaffSchedule(viewer)?[['schedule','График смен',CalendarDays]]:[]),['duties','Должностные',BriefcaseBusiness],['breakage','Бой посуды',WineOff]];
  return <nav className="material-tabs ops-material-tabs" data-swipe-tabs aria-label="Разделы материалов">
    {tabs.map(([id,label,Icon])=><button key={id} aria-current={id===active?'page':undefined} onClick={()=>id==='documents'?gotoMaterialLibrary('guide'):goto(id)}><Icon size={17} aria-hidden="true"/>{label}</button>)}
  </nav>;
