@@ -1333,3 +1333,26 @@ def verify(browser, origin, agent):
         group_topics_touch(page, origin)
         custom_stickers(page, origin)
     print("Support image file and paste, author editing, application correction, manual owner status, desktop roster group message forwarding and touch on both chat titles passed", flush=True)
+
+def video_from_gallery(browser, origin):
+    """Streaming WebM files from MediaRecorder may initially report infinite duration."""
+    with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 390, "height": 844}) as ctx:
+        page = ctx.new_page()
+        room = page.request.post(origin + "/api/direct", data={"person_id": "chat-alpha"}, headers={"Origin": origin})
+        assert room.ok, room.text()
+        topic = room.json()["id"]
+        page.goto(origin + "/#topics/" + topic + "?view=direct")
+        page.get_by_role("button", name="Действия с личным сообщением").click()
+        page.get_by_role("button", name="Видеокружок", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Видеокружок")
+        source = Path(__file__).resolve().parents[1] / "tests/fixtures/round-stream.webm"
+        dialog.get_by_label("Выбрать видео для видеокружка").set_input_files(str(source))
+        with page.expect_response(lambda res: "/api/video-message?" in res.url) as reply:
+            dialog.get_by_role("button", name="Отправить видеокружок").click()
+        assert reply.value.ok, reply.value.text()
+        message = reply.value.json()["seq"]
+        response = page.request.get(origin + "/api/video-note?message=" + str(message))
+        assert response.ok and response.body() == source.read_bytes()
+        page.get_by_role("button", name="Воспроизвести видеокружок").click()
+        page.wait_for_function("document.querySelector('.video-toggle video')?.videoWidth > 0")
+        print("Streaming WebM: gallery, preview, send and playback passed")

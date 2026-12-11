@@ -18,16 +18,23 @@ function release(take){
 function selectedDuration(url,signal){
   return new Promise((resolve,reject)=>{
     const video=document.createElement('video');video.preload='metadata';video.muted=true;video.playsInline=true;
-    function finish(ok){
-      const seconds=video.duration;
-      clearTimeout(timer);signal.removeEventListener('abort',cancel);video.onloadedmetadata=video.onerror=null;
+    function finish(seconds){
+      clearTimeout(timer);signal.removeEventListener('abort',cancel);
+      video.onloadedmetadata=video.onseeked=video.ondurationchange=video.onerror=null;
       video.removeAttribute('src');video.load();
-      if(ok&&Number.isFinite(seconds)&&seconds>0)resolve(Math.ceil(seconds*1000));
+      if(Number.isFinite(seconds)&&seconds>0)resolve(Math.ceil(seconds*1000));
       else reject(Error('Не удалось прочитать длительность. Запишите видео камерой или выберите другой файл.'));
     }
-    const cancel=()=>finish(false),timer=setTimeout(cancel,10000);
+    const cancel=()=>finish(NaN),timer=setTimeout(cancel,10000);
     signal.addEventListener('abort',cancel,{once:true});video.onerror=cancel;
-    video.onloadedmetadata=()=>finish(true);video.src=url;
+    video.onloadedmetadata=()=>{
+      if(Number.isFinite(video.duration)&&video.duration>0){finish(video.duration);return;}
+      // Live WebM often omits Duration. A local seek reads its final timestamp without playing the file.
+      video.ondurationchange=()=>{if(Number.isFinite(video.duration)&&video.duration>0)finish(video.duration);};
+      video.onseeked=()=>finish(Number.isFinite(video.duration)?video.duration:video.currentTime);
+      try{video.currentTime=videoDurationLimit/1000+1;}catch{cancel();}
+    };
+    video.src=url;
   });
 }
 export default function VideoRecorder({topic,onClose,onSent}){

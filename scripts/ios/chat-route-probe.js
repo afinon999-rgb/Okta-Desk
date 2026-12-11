@@ -106,6 +106,31 @@ if (fixture === 'video') {
   const decoded = document.createElement('p');
   decoded.style.cssText = 'position:fixed;bottom:0;left:2px;pointer-events:none';
   document.body.append(decoded);
+  // Keep the native MediaRecorder, preview and network code. Supply synthetic camera and audio tracks
+  // only on this loopback fixture so an iOS simulator can encode a real recording without a camera.
+  const captureState = document.createElement('p');
+  captureState.style.cssText = 'position:fixed;bottom:1.2rem;left:2px;pointer-events:none';
+  document.body.append(captureState);
+  if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 96;
+    const brush = canvas.getContext('2d');
+    const audio = new AudioContext();
+    const destination = audio.createMediaStreamDestination(), tone = audio.createOscillator(), gain = audio.createGain();
+    gain.gain.value = 0.05;
+    tone.connect(gain);gain.connect(destination);tone.start();await audio.resume();
+    const stream = canvas.captureStream(12), camera = stream.getVideoTracks()[0];
+    stream.addTrack(destination.stream.getAudioTracks()[0]);
+    let frame = 0;
+    const draw = setInterval(() => {
+      if (camera.readyState === 'ended') {
+        clearInterval(draw);tone.stop();audio.close().catch(()=>{});return;
+      }
+      brush.fillStyle = frame++ % 2 ? '#237aa1' : '#68852f';brush.fillRect(0,0,96,96);
+      if (frame === 12) captureState.textContent = 'QA capture frames';
+    }, 80);
+    return stream;
+  }});
   document.addEventListener('playing', event => {
     const video = event.target;
     if (video.matches?.('.video-toggle video') && video.videoWidth > 0) decoded.textContent = 'QA decoded video';
