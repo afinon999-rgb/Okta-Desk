@@ -952,6 +952,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;138 from afinon999-rgb/codex/brew-web97-live</code> [498bcce2](https://github.com/afinon999-rgb/Okta-Desk/commit/498bcce2b8c484803973793969998ff5375e4805)
+- 11.12.2026 · <code>Record web-v97 production and invoice support verification</code> [64a02c32](https://github.com/afinon999-rgb/Okta-Desk/commit/64a02c3216e17665dcdcaee0ccf6fdede12f1e45)
 - 11.12.2026 · <code>Merge pull request &#35;137 from afinon999-rgb/codex/invoice-section-description</code> [6cded491](https://github.com/afinon999-rgb/Okta-Desk/commit/6cded49142f37f60a1f10bd29ef68f202e1deca8)
 - 11.12.2026 · <code>Name the prep kitchen in invoice navigation</code> [5412969f](https://github.com/afinon999-rgb/Okta-Desk/commit/5412969fa5d74eb19e2488c3e5776067fdd5a302)
 - 11.12.2026 · <code>Merge pull request &#35;136 from afinon999-rgb/codex/wait-diary-navigation</code> [a4d151ea](https://github.com/afinon999-rgb/Okta-Desk/commit/a4d151ea0b31f23037845b2389e38c1d2484272f)
@@ -970,8 +972,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;130 from afinon999-rgb/codex/direct-video-file-duration</code> [3f092a72](https://github.com/afinon999-rgb/Okta-Desk/commit/3f092a72266b97d1aaba7b51f58753b589e794f6)
 - 11.12.2026 · <code>Read the duration of streamed video selected from the gallery</code> [71a2d93f](https://github.com/afinon999-rgb/Okta-Desk/commit/71a2d93f1af436a0b41fed043f9bf3396be59690)
 - 11.12.2026 · <code>Merge pull request &#35;129 from afinon999-rgb/codex/brew-circles-retention</code> [b963bcb6](https://github.com/afinon999-rgb/Okta-Desk/commit/b963bcb69d69bc9da60467beb8e15eb9eacb0d46)
-- 11.12.2026 · <code>Merge pull request &#35;128 from afinon999-rgb/codex/mobile-video-capture</code> [636086eb](https://github.com/afinon999-rgb/Okta-Desk/commit/636086eb2ad8e164efa963a2df1b7040e989bb37)
-- 11.12.2026 · <code>Add direct video notes and purge resolved Brew reports with their files</code> [4e6015bb](https://github.com/afinon999-rgb/Okta-Desk/commit/4e6015bb64b34a3798521b8b819ab8331bd0f77c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
