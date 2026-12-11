@@ -840,6 +840,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;119 from afinon999-rgb/codex/fold8-mobile-domain-20261211</code> [4b94f812](https://github.com/afinon999-rgb/Okta-Desk/commit/4b94f812a1665b521786436e47786acb726009fb)
+- 11.12.2026 · <code>Связать рабочий домен с сертификатом Okta-Desk Mobile</code> [b1db0f64](https://github.com/afinon999-rgb/Okta-Desk/commit/b1db0f647b720c6f914afc0a634fdd455e4ab340)
 - 11.12.2026 · <code>Merge pull request &#35;118 from afinon999-rgb/codex/handoff-mobile-12-signed-20261211</code> [47105c8c](https://github.com/afinon999-rgb/Okta-Desk/commit/47105c8c6cb5a317fe3c8df1c833cb7478433931)
 - 11.12.2026 · <code>Зафиксировать подпись и закрытую проверку Mobile 2.0.0</code> [be9f004b](https://github.com/afinon999-rgb/Okta-Desk/commit/be9f004bb43c8fdb9ee29359d732e5ccadaf5622)
 - 11.12.2026 · <code>Merge pull request &#35;117 from afinon999-rgb/codex/handoff-mobile-12-result-20261211</code> [31904b96](https://github.com/afinon999-rgb/Okta-Desk/commit/31904b9679940c262938fecca8591e4970def415)
@@ -858,8 +860,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;108 from afinon999-rgb/codex/docs-android-signing-rehearsal-2026-12-10</code> [49b6ac64](https://github.com/afinon999-rgb/Okta-Desk/commit/49b6ac640ed93f689b0d7fe45962e4514c400a90)
 - 11.12.2026 · <code>Verify the legacy baseline on Android 9 and record owner setup</code> [3d2d7293](https://github.com/afinon999-rgb/Okta-Desk/commit/3d2d729367108cd3028378870fa32f6dc5fd2b34)
 - 11.12.2026 · <code>Verify the owner-signed Mobile APK and its compatible update path</code> [3a63d941](https://github.com/afinon999-rgb/Okta-Desk/commit/3a63d941624d0a4c109b2b53a02e8a83b546fb3c)
-- 11.12.2026 · <code>Persist Mobile settings before Android package replacement</code> [feccb1b7](https://github.com/afinon999-rgb/Okta-Desk/commit/feccb1b796402b04bc3851fdcb2e33192f9178e6)
-- 10.12.2026 · <code>Зафиксировать итог облачной проверки Android и границу Android 15</code> [f4e3872c](https://github.com/afinon999-rgb/Okta-Desk/commit/f4e3872c73c259c6328f5ce3858255ae43afb263)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

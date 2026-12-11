@@ -762,6 +762,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Связать рабочий домен с сертификатом Okta-Desk Mobile</code> [b1db0f64](https://github.com/afinon999-rgb/Okta-Desk/commit/b1db0f647b720c6f914afc0a634fdd455e4ab340)
 - 11.12.2026 · <code>Зафиксировать подпись и закрытую проверку Mobile 2.0.0</code> [be9f004b](https://github.com/afinon999-rgb/Okta-Desk/commit/be9f004bb43c8fdb9ee29359d732e5ccadaf5622)
 - 11.12.2026 · <code>Передать состояние подписи Android Mobile 2.0.0</code> [b53ed238](https://github.com/afinon999-rgb/Okta-Desk/commit/b53ed2383a55a0ee5ac11ac4954926c397157804)
 - 11.12.2026 · <code>Передать подтверждённый ID технической учётной записи Android</code> [c48701ad](https://github.com/afinon999-rgb/Okta-Desk/commit/c48701adc5ed6e02cdb4f955f1c0db329c907c3a)
@@ -769,7 +770,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 11.12.2026 · <code>Зафиксировать завершённую защиту Android и следующий шаг для Kimi</code> [ff91a51d](https://github.com/afinon999-rgb/Okta-Desk/commit/ff91a51da65bc4f06bc9c7934273db6fc74f02a0)
 - 11.12.2026 · <code>Указать проверенный Windows-комплект для подписи Android</code> [e6c46345](https://github.com/afinon999-rgb/Okta-Desk/commit/e6c4634587e7d57967a8e783f213df2d19aa04cc)
 - 11.12.2026 · <code>Merge pull request &#35;112 from afinon999-rgb/codex/mobile-release-verification-20261210</code> [bc10951b](https://github.com/afinon999-rgb/Okta-Desk/commit/bc10951baeada1534fecad07d46146e776c60d28)
-- 11.12.2026 · <code>Зафиксировать принятие Android-пилота и проверки двух симуляторов Safari</code> [ee592413](https://github.com/afinon999-rgb/Okta-Desk/commit/ee592413df4ba5b448d4cdda5dea8da33301d8d5)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
