@@ -352,7 +352,7 @@ test('invoice folders retain earlier photos, search across dates and names, and 
   await save('oktyabrya',today,'Молоко №27',[scan]);
   await api('staff','entry/begin',begin('invoices',{branch:'kirova'},[file()]));
   const {folders}=await api('staff','invoice-folders');
-  assert.equal(folders.length,4);assert.equal(folders.find(f=>f.branch==='yam').documents,0);
+  assert.equal(folders.length,5);assert.equal(folders.find(f=>f.branch==='yam').documents,0);
   assert.deepEqual(folders.find(f=>f.branch==='kirova'),{branch:'kirova',documents:2,files:3,last_day:today});
   const archive=async(filters={})=>api('staff','invoice-archive?'+new URLSearchParams({branch:'kirova',...filters}));
   const all=await archive();
@@ -493,6 +493,54 @@ test('one quarantined object blocks staff downloads, preview, publishing, comple
   assert((await mcp('owner','tools/call',{name:'read_image',arguments:{file_id:second.id}})).result.isError);
   assert.equal((await bot()).status,415);
   assert.equal((await request('staff','/api/attachment?id='+f.id+'&download=1')).status,200);
+});
+
+test('Brew prep kitchen has a separate invoice folder with original files, date search, ZIP and scoped assistant access',async t=>{
+  const {DB,request,api,post,begin,file,upload}=await fixture(t);
+  const branch='internal:prep-kitchen',training='internal:training-center',scan=file('поставка.png');
+  const row=begin('invoices',{branch,payment:'unpaid',title:'Поставка муки'},[scan]);
+  const folders=async()=>(await api('staff','invoice-folders')).folders;
+  await DB.prepare('INSERT INTO venues(id,workspace,city,place,address,tasks_only) VALUES (?,?,?,?,?,1)').bind(training,'brew','','Тренинг Центр','').run();
+  assert.deepEqual((await folders()).find(f=>f.branch===branch),{branch,documents:0,files:0,last_day:null});
+  assert(!(await folders()).some(f=>f.branch===training));
+  assert.equal((await post('staff','entry/begin',{...row,branch:training})).status,400);
+  const archive='invoice-archive?'+new URLSearchParams({branch,q:'мУки',from:today,to:today,format:'photo'});
+  await api('staff','entry/begin',row);
+  assert.equal((await upload('staff',scan,png)).status,200);
+  assert.equal((await api('other',archive)).summary.documents,0);
+  await api('staff','entry/publish',{id:row.id});
+  const result=await api('other',archive);
+  assert.deepEqual(result.entries.map(e=>[e.id,e.payment,e.branch]),[[row.id,'unpaid',branch]]);
+  assert.deepEqual(result.summary,{documents:1,files:1,bytes:png.length});
+  assert.deepEqual((await folders()).find(f=>f.branch===branch),{branch,documents:1,files:1,last_day:today});
+  assert.equal((await api('other','invoice-archive?branch=kirova')).summary.documents,0);
+  const download=await request('staff','/api/invoice-download?branch='+branch);
+  assert.equal(download.status,200);
+  assert.match(decodeURIComponent(download.headers.get('content-disposition')),/Накладные Заготовочный цех\.zip/);
+  const files=unzipSync(new Uint8Array(await download.arrayBuffer()));
+  assert.equal(Object.keys(files).length,1);assert.deepEqual(Buffer.from(Object.values(files)[0]),png);
+  const journal=await api('other','entries?kind=invoices&branch='+branch+'&day='+today);
+  assert.deepEqual(journal.entries.map(e=>e.id),[row.id]);
+  for(const [scope,token] of [['invoices.read','okb_'+'53'.repeat(32)],['chat.read','okb_'+'54'.repeat(32)]]){
+    const grant={id:id(),name:'Тестовый помощник',channel:'api',scopes:[scope],days:7};
+    await api('owner','grants/request',grant);
+    await api('owner','grants/claim',{id:grant.id,digest:await sha256(token)});
+    const headers={'X-Okta-Token':token};
+    const run=(tool,args={})=>request(null,'/api/assistant/run',{headers,json:{tool,arguments:args}});
+    const directory=await (await run('coffeehouses')).json();
+    assert.equal(directory.branches.some(p=>p.id===branch),scope==='invoices.read');
+    assert(!directory.branches.some(p=>p.id===training));
+    const invoices=await run('invoice_list',{branch,day:today});
+    assert.equal(invoices.status,scope==='invoices.read'?200:403);
+    if(scope==='invoices.read'){
+      const {entries}=await invoices.json();
+      assert.deepEqual(entries.map(e=>e.id),[row.id]);
+      const original=await request(null,entries[0].files[0].download_path,{headers});
+      assert.deepEqual(Buffer.from(await original.arrayBuffer()),png);
+    }
+  }
+  await api('owner','format/switch',{format:'fest'});
+  assert.equal((await request('owner','/api/'+archive)).status,403);
 });
 
 test('invoice payment and location must be specified, old documents have unknown payment',async t=>{

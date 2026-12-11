@@ -68,7 +68,8 @@ test('shared departments persist through both approval paths and profile edits, 
   const venues=ownerState.viewer.locations.map(l=>l.id);
   const folders=(await ok('invoice-folders',undefined,'owner')).folders.map(f=>f.branch);
   for(const department of [training,kitchen]){
-    assert(!venues.includes(department)&&!folders.includes(department));
+    assert(!venues.includes(department));
+    assert.equal(folders.includes(department),department===kitchen);
     const date='2026-11-21';
     assert.equal((await request('schedule?view=week&day='+date+'&branch='+department,undefined,'owner')).status,400);
     const task=await request('task',{id:crypto.randomUUID(),branch:department,area:'kitchen',title:'Проверить рабочее место',

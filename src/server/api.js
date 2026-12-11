@@ -51,7 +51,7 @@ import {achievementPage,changeAchievement} from '../achievements.js';
 import { chatRegions } from '../collections.js';
 import {canParticipate,canDownloadWorkFiles,isLeader} from '../roles.js';
 import { internalWorkplaces } from '../internal-workplaces.js';
-import { requireFormat,chooseFormat,locationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
+import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
@@ -181,7 +181,8 @@ export async function handleApi(req,env,ctx){
     if(action==='poker')return await pokerService(req,env,v);
     if(v.active_format==='brew'&&v.staff_access){
       if(needsSeed&&!seeded)await seed(db);
-      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin'||action==='writeoffs'||action==='work-materials')v.locations=await locationsFor(db,v.active_format,action==='writeoffs');
+      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin')v.locations=await invoiceLocationsFor(db,v.active_format);
+      if(action==='writeoffs'||action==='work-materials')v.locations=await locationsFor(db,v.active_format,action==='writeoffs');
     }
     if(req.method==='POST'){
       check(Number(req.headers.get('Content-Length')??0)<1950000,'Файл слишком большой.',413);

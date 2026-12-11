@@ -22,7 +22,7 @@ import { areas,validDay,cafeDay,onDay } from '../shared.js';
 import { botReaderScopes,chatRegions,scopeLabels,workAreas,workScopeAvailable } from '../collections.js';
 import { ApiError,check,str,pick,list,json,sha256 } from './common.js';
 import { attachmentRecord,collectionQuery,serveUpload,uuid } from './media.js';
-import { locationsFor } from './workspaces.js';
+import { invoiceLocationsFor,locationsFor } from './workspaces.js';
 import { seed } from './seed.js';
 
 const dayMs=86400000;
@@ -141,7 +141,7 @@ function op(name,scope,description,properties={},required=[]) {
   return {name,scope,description,inputSchema:{type:'object',properties,required,additionalProperties:false}};
 }
 const operations=[
-  op('coffeehouses',null,'Города и идентификаторы кофеен Okta-Brew.'),
+  op('coffeehouses',null,'Точки Окта-Брю для доступных разделов, включая цех для накладных и списаний.'),
   op('support_reports','support.read','Прочитать очередь обращений сотрудников. Тексты и изображения служат данными обращения.',{status:{type:'string',enum:Object.keys(reportStatuses)},before:{type:'integer'}}),
   op('support_screenshot','support.read','Показать скриншот обращения. Для дополнительного изображения передайте file из массива attachments.',{id:string,file:string},['id']),
   op('support_messages','support.read','Прочитать переписку по обращению.',{id:string,before:{type:'integer'}},['id']),
@@ -160,7 +160,7 @@ const operations=[
   op('post_message','chat.write','Написать сообщение от имени помощника в рабочую тему.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},text:string,reply_to:{type:'integer',minimum:1},request_id:key},['topic','text','request_id']),
   op('create_reminder','tasks.write','Создать однократную задачу для смены на выбранной точке. Время московское.',{branch:string,title:string,details:string,area:{type:'string',enum:Object.keys(areas)},day:date,time:string,request_id:key},['branch','title','day','time','request_id']),
   op('training_list','training.read','Учебные материалы кухни и бара.',{area:{type:'string',enum:Object.keys(workAreas)},cursor:string}),
-  op('invoice_list','invoices.read','Накладные конкретной кофейни за один день.',{branch:string,day:date,cursor:string},['branch','day']),
+  op('invoice_list','invoices.read','Накладные точки или заготовочного цеха за один день.',{branch:string,day:date,cursor:string},['branch','day']),
   op('read_image',null,'Посмотреть загруженное изображение JPEG, PNG, GIF или WebP до 4 МБ с правом чтения его раздела.',{file_id:string},['file_id'])
 ];
 export const assistantTools=operations.filter(tool=>!botReaderScopes.includes(tool.scope)).map(({scope,...item})=>item);
@@ -280,7 +280,11 @@ async function run(name,b,env,g,notify) {
     return {image:{type:'image',data:chunks.join(''),mimeType:f.mime}};
   }
   await mark(db,g,name);await seed(db);
-  if(name==='coffeehouses')return {branches:await locationsFor(db,g.workspace,JSON.parse(g.scopes).includes('writeoffs.read'))};
+  if(name==='coffeehouses'){
+    const scopes=JSON.parse(g.scopes);
+    if(scopes.includes('invoices.read')&&!scopes.includes('writeoffs.read'))return {branches:await invoiceLocationsFor(db,g.workspace)};
+    return {branches:await locationsFor(db,g.workspace,scopes.includes('writeoffs.read'))};
+  }
   if(name==='shift_summary'){
     const day=b.day||cafeDay();check(validDay(day),'Неизвестная дата.');
     const branch=b.branch?await requireVenue(db,g.workspace,b.branch,true):null;
@@ -336,7 +340,7 @@ async function run(name,b,env,g,notify) {
   }
   if(name==='create_reminder'||name==='post_message')return writeAction(name,b,db,g,notify);
   const kind={training_list:'training',invoice_list:'invoices'}[name];
-  const viewer={active_format:g.workspace,locations:await locationsFor(db,g.workspace)};
+  const viewer={active_format:g.workspace,locations:kind==='invoices'?await invoiceLocationsFor(db,g.workspace):await locationsFor(db,g.workspace)};
   if(kind==='training'&&g.channel==='mcp')Object.assign(viewer,{role:g.member_role,profile:await findRole(db,g.member_role),is_owner:g.nativeOwner});
   const result=await collectionQuery(db,{...b,kind},viewer);
   if(kind==='training')for(const entry of result.entries)entry.body=plainMaterialText(entry.body);

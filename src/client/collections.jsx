@@ -4,7 +4,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,Download,FileText,Film,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas} from '../roles.js';
-import { allowedFile,branchLabel,bytesLabel,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
+import { allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { goto } from './navigation.js';
 
@@ -12,7 +12,7 @@ const labels={
   training:{add:'Добавить урок',empty:'Уроков пока нет',icon:BookOpen},
   invoices:{add:'Загрузить накладную'}
 };
-const branchName=b=>[branchLabel(b.id,[b]),b.address].filter(Boolean).join(' · ');
+const branchName=b=>[branchLabel(b.id,[b]),invoiceLocationDetail(b)].filter(Boolean).join(' · ');
 export function upload(id,file,onProgress) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
@@ -34,7 +34,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const training=kind==='training',invoice=kind==='invoices';
   const choices=Object.entries(workAreas).filter(([key])=>materialAreas(viewer,'training').includes(key)&&canDo(viewer,'training.publish',key));
   const [department,setDepartment]=useState(choices.some(([id])=>id===area)?area:choices[0]?.[0]||'bar');
-  const points=viewer.locations||[];
+  const points=invoice?invoiceLocations(viewer.task_locations||viewer.locations,viewer.active_format):[];
   const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
   const [date,setDate]=useState(day),[title,setTitle]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null);

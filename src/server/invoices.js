@@ -1,7 +1,7 @@
 import {inspectObject,openInspectedObject} from './inspected-files.js';
 import { Zip, ZipPassThrough } from 'fflate';
 import { validDay } from '../shared.js';
-import { invoiceExportLimits } from '../collections.js';
+import { invoiceExportLimits,invoiceLocationDetail } from '../collections.js';
 import { check,list,str } from './common.js';
 import { attachFiles,uuid } from './media.js';
 
@@ -30,7 +30,7 @@ function fileFormat(alias,format){
 }
 
 function invoiceFilter(params,v) {
-  check(v.locations.some(b=>b.id===params.branch),'Выберите кофейню.');
+  check(v.locations.some(b=>b.id===params.branch),'Выберите точку для накладных.');
   const parts=[readyInvoices,'e.branch=?','e.workspace=?'],args=[params.branch,v.active_format];
   for(const [field,op] of [['from','>='],['to','<=']]){
     if(!params[field])continue;
@@ -117,7 +117,7 @@ export async function downloadInvoices(env,params,v) {
     },
     cancel(){return generator.return();}
   });
-  const name=(single?files[0].day+' '+safeName(files[0].title||'Накладная'):'Накладные '+safeName(v.locations.find(b=>b.id===params.branch).address))+'.zip';
+  const name=(single?files[0].day+' '+safeName(files[0].title||'Накладная'):'Накладные '+safeName(invoiceLocationDetail(v.locations.find(b=>b.id===params.branch))))+'.zip';
   return new Response(stream,{headers:{
     'Content-Type':'application/zip','Content-Disposition':"attachment; filename=\"okta-invoices.zip\"; filename*=UTF-8''"+encodeURIComponent(name).replace(/'/g,'%27'),
     'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'

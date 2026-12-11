@@ -11,6 +11,12 @@ export function branchLabel(id,locations=branches){
   if(id===prepWorkplace.id)return prepWorkplace.name;
   return shortNames[id]||locations.find(b=>b.id===id)?.address||(id?'Точка':'Без точки');
 }
+export function invoiceLocations(locations=[],workspace){
+  return locations.filter(location=>location.id===prepWorkplace.id?workspace==='brew':!location.tasks_only);
+}
+export function invoiceLocationDetail(location){
+  return location.id===prepWorkplace.id?'Заготовочный цех':location.address;
+}
 export const cities = {essentuki:'Ессентуки', pyatigorsk:'Пятигорск', moscow:'Москва'};
 export const workAreas = {bar:'Бар',kitchen:'Кухня'};
 export const sections = {training:'Обучение',invoices:'Накладные'};

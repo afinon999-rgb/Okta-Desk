@@ -1,6 +1,6 @@
 import {genders,normalizeName,validFullName,validBirthDate} from '../registration.js';
 import {signupRoles} from '../roles.js';
-import { branches,formats } from '../collections.js';
+import { branches,formats,invoiceLocations } from '../collections.js';
 import {internalWorkplaces,prepWorkplace} from '../internal-workplaces.js';
 import { check,list,pick,str } from './common.js';
 
@@ -113,6 +113,9 @@ export async function chooseFormat(db,viewer,b,first){
   return {format};
 }
 export function locationsFor(db,workspace,includeInternal=false){return list(locationRows(db,workspace,includeInternal));}
+export async function invoiceLocationsFor(db,workspace){
+  return invoiceLocations(await locationsFor(db,workspace,true),workspace);
+}
 export function locationRows(db,workspace,includeTaskLocations=false){
   return db.prepare('SELECT id,city,CASE id WHEN ? THEN ? ELSE place END AS place,address,map,phone'+(includeTaskLocations?',tasks_only':'')+' FROM venues WHERE workspace=?'+
     (includeTaskLocations?'':' AND tasks_only=0')+' ORDER BY tasks_only,rowid').bind(prepWorkplace.id,prepWorkplace.name,workspace);
