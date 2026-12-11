@@ -45,7 +45,8 @@ export default {async scheduled(_,env,ctx){
   }
   if(url.pathname===latestAndroidPath)return installerResponse(request,release.installers[release.current]);
   const channel=channelRoutes.get(url.pathname);
-  if(channel){
+  const retiredDownload=url.pathname===androidChannels.legacy.download&&Boolean(release.channels.mobile);
+  if(channel&&!retiredDownload){
     const installer=release.installers[release.channels[channel.name]];
     return channel.metadata?mobileRelease(request,env,installer):installerResponse(request,installer);
   }
@@ -54,7 +55,7 @@ export default {async scheduled(_,env,ctx){
   if(url.pathname.startsWith('/api/'))return handleApi(request,env,ctx);
   if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
   // The WebView handles this link natively. A browser opening it should reach the installer.
-  if(url.pathname==='/android/check-update'){
+  if(url.pathname==='/android/check-update'||retiredDownload){
     return new Response(null,{status:302,headers:{Location:'/?install=android#','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
   }
   const path=['/','/register','/register/','/recover','/recover/',mobileInstallPage].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];

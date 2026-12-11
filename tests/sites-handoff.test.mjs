@@ -31,7 +31,7 @@ test('saved public APK links on the previous host point directly to the same dow
 test('old links open fixed destinations without forwarding credentials, private paths or fragments',async () => {
   for (const [from,to] of [['/register?email=user%40example.test','/register'],['/recover#reset/secret','/recover'],
     ['/?install=android&next=https://example.test','/?install=android'],['/?notifications=android','/?notifications=android'],
-    ['/room/private?invite=token','/']]) {
+    ['/download/android/legacy.apk','/?install=android'],['/room/private?invite=token','/']]) {
     const response = await handoff.fetch(request(from),{});
     assert.equal(response.status,302);
     assert.equal(response.headers.get('Location'),current + to + '#');
@@ -55,6 +55,8 @@ test('old links open fixed destinations without forwarding credentials, private 
     const html = await result.text();
     assert.ok(html.includes('href="https://desk.oktabrew.ru/download/android/latest.apk">Скачать обновление'));
     assert.ok(html.includes('href="https://desk.oktabrew.ru/">Открыть веб-версию'));
+    assert.match(html,/Скачайте Okta-Desk Mobile/);
+    assert.doesNotMatch(html,/рядом|сохраните прежн|1\.8\.0/i);
   }
   const links=await (await handoff.fetch(request('/.well-known/assetlinks.json'),{})).json();
   assert.deepEqual(links.map(link => link.target.package_name), ['ru.oktabrew.desk']);
