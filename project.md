@@ -970,6 +970,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;140 from afinon999-rgb/codex/web98-live-support-status</code> [7143464a](https://github.com/afinon999-rgb/Okta-Desk/commit/7143464a8effabfa29d1f9fdb0a9fc33e6e47a84)
+- 11.12.2026 · <code>Зафиксировать выпуск web-v98 и ответы по открытым обращениям</code> [4932eeec](https://github.com/afinon999-rgb/Okta-Desk/commit/4932eeecdda03207d4e04c09789531eed122b405)
 - 11.12.2026 · <code>Merge pull request &#35;139 from afinon999-rgb/codex/brew-chat-reactions-shift-view</code> [3a840e86](https://github.com/afinon999-rgb/Okta-Desk/commit/3a840e860dd72de61aa6ab150ae5a40c908a34e0)
 - 11.12.2026 · <code>Добавить реакции в чатах и общий просмотр смен Окта-Брю</code> [b5e546f0](https://github.com/afinon999-rgb/Okta-Desk/commit/b5e546f0db7f05d8819796db080bd3db9e8342ec)
 - 11.12.2026 · <code>Merge pull request &#35;138 from afinon999-rgb/codex/brew-web97-live</code> [498bcce2](https://github.com/afinon999-rgb/Okta-Desk/commit/498bcce2b8c484803973793969998ff5375e4805)
@@ -988,8 +990,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;131 from afinon999-rgb/codex/safari-video-verification</code> [7a874953](https://github.com/afinon999-rgb/Okta-Desk/commit/7a874953b91aa5ede1e260fd2b992e6cfa6f51ed)
 - 11.12.2026 · <code>Read the complete local MP4 timeline for the Safari gallery preview</code> [401d41a6](https://github.com/afinon999-rgb/Okta-Desk/commit/401d41a6f5d8b55a4a6e1b6b84237ec3ac02951e)
 - 11.12.2026 · <code>Finalize short camera recordings before releasing tracks and accept self-contained Chromium MP4</code> [ae83cd6f](https://github.com/afinon999-rgb/Okta-Desk/commit/ae83cd6f56df0423930013b8b7fb3e626104bba9)
-- 11.12.2026 · <code>Verify decoded camera frames and replay the recorded clip in system Safari</code> [dbddfa9f](https://github.com/afinon999-rgb/Okta-Desk/commit/dbddfa9f639842dcc31abe6d622d2134e3eea826)
-- 11.12.2026 · <code>Merge pull request &#35;130 from afinon999-rgb/codex/direct-video-file-duration</code> [3f092a72](https://github.com/afinon999-rgb/Okta-Desk/commit/3f092a72266b97d1aaba7b51f58753b589e794f6)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
