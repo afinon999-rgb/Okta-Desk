@@ -79,7 +79,7 @@ jobs:
           server=$!
           node scripts/ios/chat-fixture.mjs > "$RUNNER_TEMP/ios-chat.log" 2>&1 &
           chat=$!
-          trap 'kill "$server" "$chat" || true; tail -5 "$RUNNER_TEMP/geometry.jsonl" || true; tail -12 "$RUNNER_TEMP/ios-http.log"; tail -6 "$RUNNER_TEMP/ios-chat.log"' EXIT
+          trap 'kill "$server" "$chat" || true; tail -5 "$RUNNER_TEMP/geometry.jsonl" || true; tail -12 "$RUNNER_TEMP/ios-http.log"; tail -40 "$RUNNER_TEMP/ios-chat.log"' EXIT
           xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/keyboard-boot.log" || {
             tail -20 "$RUNNER_TEMP/keyboard-boot.log"
             exit 1

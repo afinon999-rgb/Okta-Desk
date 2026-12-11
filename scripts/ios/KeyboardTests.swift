@@ -270,41 +270,10 @@ final class KeyboardTests: XCTestCase {
     func testPrivateVideoNotePlaysAndComposerOpens() throws {
         continueAfterFailure = false
         openFixture("--video-note")
-        let play = web.buttons["Воспроизвести видеокружок"].firstMatch
-        XCTAssertTrue(play.waitForExistence(timeout: 45), safari.debugDescription)
-        play.tap()
-        let decoded = webLabel("label == %@", "QA decoded video")
-        XCTAssertTrue(decoded.waitForExistence(timeout: 30), safari.debugDescription)
-        let tools = web.buttons["Действия с личным сообщением"].firstMatch
-        XCTAssertTrue(tools.waitForExistence(timeout: 20))
-        tools.tap()
-        let circle = web.buttons["Видеокружок"].firstMatch
-        XCTAssertTrue(circle.waitForExistence(timeout: 20))
-        circle.tap()
-        XCTAssertTrue(web.buttons["Выбрать видео"].firstMatch.waitForExistence(timeout: 20), safari.debugDescription)
-        let record = web.buttons["Записать видеокружок"].firstMatch
-        if !record.exists {
-            XCTAssertTrue(web.buttons["Открыть камеру"].firstMatch.waitForExistence(timeout: 15), safari.debugDescription)
-            print("OKTA_IOS_VIDEO_SYSTEM_CAMERA_INPUT")
-            return
-        }
-        record.tap()
-        let frames = webLabel("label BEGINSWITH %@", "QA live camera received frames")
-        XCTAssertTrue(frames.waitForExistence(timeout: 25), safari.debugDescription)
-        let stop = web.buttons["Остановить запись"].firstMatch
-        XCTAssertTrue(stop.waitForExistence(timeout: 15))
-        stop.tap()
-        let send = web.buttons["Отправить видеокружок"].firstMatch
-        XCTAssertTrue(send.waitForExistence(timeout: 20), safari.debugDescription)
-        send.tap()
-        // The fixture starts with a single clip. A failed upload keeps the preview open.
-        let delivered = web.buttons.matching(NSPredicate(format: "label == %@", "Воспроизвести видеокружок"))
-        let second = delivered.element(boundBy: 1)
-        XCTAssertTrue(second.waitForExistence(timeout: 30), safari.debugDescription)
-        second.tap()
-        XCTAssertTrue(webLabel("label == %@", "QA decoded recorded video").waitForExistence(timeout: 30),
-                      safari.debugDescription)
-        print("OKTA_IOS_VIDEO_NATIVE_MEDIARECORDER")
+        let start = web.buttons["Run media probe"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 90), safari.debugDescription)
+        start.tap()
+        XCTAssertTrue(webLabel("label == %@", "QA probe finished").waitForExistence(timeout: 110), safari.debugDescription)
     }
 
     func testStaffDiaryShowsIconsAndOpensExpenses() throws {

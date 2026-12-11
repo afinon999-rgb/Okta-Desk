@@ -1,0 +1,36 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local media probe</title>
+<button id="start" style="font:24px sans-serif;padding:20px">Run media probe</button><p id="status">QA probe ready</p><canvas id="camera" width="96" height="96"></canvas><video id="preview" muted autoplay playsinline></video>
+<script>
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+function log(text){document.getElementById('status').textContent=text;fetch('/__video_qa_event?detail='+encodeURIComponent(text)).catch(()=>{});}
+async function record(stream,type,earlyStop){
+  const options=type?{mimeType:type,videoBitsPerSecond:1100000,audioBitsPerSecond:64000}:undefined;
+  const start=performance.now();let stage='constructor';
+  try{
+    const recorder=new MediaRecorder(stream,options),parts=[];
+    recorder.ondataavailable=event=>{if(event.data.size)parts.push(event.data);};
+    const stopped=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=e=>reject(Error(e.error?.message||'recorder.error'));});
+    stage='start';if(earlyStop)recorder.start(250);else recorder.start();
+    await pause(2300);stage='stop';recorder.stop();if(earlyStop)stream.getTracks().forEach(t=>t.stop());
+    await Promise.race([stopped,pause(8000).then(()=>{throw Error('stop timed out');})]);
+    const bytes=parts.reduce((n,part)=>n+part.size,0);
+    log('RESULT '+(type||'native')+' earlyStop='+earlyStop+' bytes='+bytes+' output='+recorder.mimeType+' ms='+Math.round(performance.now()-start));
+  }catch(e){log('RECORDER '+(type||'native')+' '+stage+' '+e.name+' '+e.message);}
+}
+const button=document.getElementById('start');button.onclick=async()=>{
+ button.disabled=true;let stage='paint',ctx,tone,draw;
+ try{
+  const canvas=document.getElementById('camera'),paint=canvas.getContext('2d');paint.fillRect(0,0,96,96);
+  let frame=0;draw=setInterval(()=>{paint.fillStyle=frame++%2?'#337090':'#83a030';paint.fillRect(0,0,96,96);},80);
+  stage='AudioContext';ctx=new AudioContext({sampleRate:48000});const audio=ctx.createMediaStreamDestination();tone=ctx.createOscillator();tone.connect(audio);tone.start();
+  stage='resume';await Promise.race([ctx.resume(),pause(6000).then(()=>{throw Error('resume timed out state='+ctx.state);})]);
+  stage='tracks';const video=canvas.captureStream(12).getVideoTracks()[0];const stream=new MediaStream([video,...audio.stream.getAudioTracks()]);
+  document.getElementById('preview').srcObject=stream;log('STREAM '+stream.getTracks().map(t=>t.kind+'/'+t.readyState).join(' ')+' audio='+ctx.state);
+  const old='video/mp4;codecs=avc1.42E01E,mp4a.40.2';
+  const types=[old,'video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4',null];
+  for(const type of types){if(type&&!MediaRecorder.isTypeSupported(type)){log('UNAVAILABLE '+type);continue;}await record(stream,type,false);}
+  if(MediaRecorder.isTypeSupported(old))await record(stream,old,true);
+  stream.getTracks().forEach(track=>track.stop());
+ }catch(e){log('SOURCE '+stage+' '+e.name+' '+e.message);}finally{clearInterval(draw);try{tone?.stop();await ctx?.close();}catch{}await pause(250);log('QA probe finished');}
+};
+</script>

@@ -53,6 +53,7 @@ function serveMember(port,member,destinations){
     try{
       const url=new URL(req.url,origin);
       if(req.headers.host!==new URL(origin).host||url.origin!==origin){res.writeHead(400).end();return;}
+      if(port===4869&&url.pathname==='/media-probe'){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(readFileSync(new URL('./media-probe.html',import.meta.url)));return;}
       if(port===4869 && url.pathname==='/__video_qa_event'){console.log('SIMULATOR VIDEO '+String(url.searchParams.get('detail')).slice(0,300));res.writeHead(204).end();return;}
       if(Object.hasOwn(destinations,url.pathname)){
         const target=new URL(destinations[url.pathname],origin);
