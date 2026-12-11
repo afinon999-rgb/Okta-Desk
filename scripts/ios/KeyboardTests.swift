@@ -216,7 +216,10 @@ final class KeyboardTests: XCTestCase {
 
     func testSectionTabsSwipeBothDirections() throws {
         continueAfterFailure = false
-        openFixture("--chat-tabs-control")
+        // This scenario starts inside Safari. The cold notification tests exercise cross-app launching separately.
+        let address = "http://127.0.0.1:4866/chat-list-control?launch=" + UUID().uuidString
+        safari.open(try XCTUnwrap(URL(string: address)))
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 60), safari.debugDescription)
         let folder = webLabel("label == %@", "QA route #topics?view=direct")
         let common = webLabel("label == %@", "QA route #topics")
         let tabs = webLabel("label BEGINSWITH %@", "Виды переписок")
