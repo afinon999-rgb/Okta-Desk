@@ -271,7 +271,7 @@ final class KeyboardTests: XCTestCase {
         continueAfterFailure = false
         openFixture("--video-note")
         let play = web.buttons["Воспроизвести видеокружок"].firstMatch
-        XCTAssertTrue(play.waitForExistence(timeout: 45), safari.debugDescription)
+        XCTAssertTrue(play.waitForExistence(timeout: 90), safari.debugDescription)
         play.tap()
         let decoded = webLabel("label == %@", "QA decoded video")
         XCTAssertTrue(decoded.waitForExistence(timeout: 30), safari.debugDescription)

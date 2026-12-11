@@ -175,6 +175,17 @@ test('deleting a voice message revokes playback for both participants and collec
   assert.equal((await readdir(path.join(folder,'chat'))).length,0);
 });
 
+test('a short Chromium camera MP4 is delivered intact to the other participant',async t=>{
+  const {dm,request,form}=await fixture(t);
+  const bytes=await readFile(new URL('./fixtures/short-chromium-camera.mp4',import.meta.url));
+  const body=form({file:bytes,mime:'video/mp4',name:'video-note.mp4',duration:'1312',token:crypto.randomUUID()});
+  const sent=await request('alice','video-message?topic='+encodeURIComponent(dm),body);
+  assert.equal(sent.status,200,await sent.clone().text());
+  const reply=await request('ben','video-note?message='+(await sent.json()).seq);
+  assert.equal(reply.status,200);
+  assert.deepEqual(Buffer.from(await reply.arrayBuffer()),bytes);
+});
+
 test('private video notes keep circular metadata, permit ranged playback and release uncommitted objects',async t=>{
   const {db,dm,env,folder,request,ok,form}=await fixture(t);
   const bytes=await readFile(new URL('./fixtures/blue-frame.mp4',import.meta.url));

@@ -3,7 +3,22 @@ import {videoByteLimit,videoDurationLimit,videoNames} from '../video-notes.js';
 import {webViewCode} from './android-client.js';
 import {api,Dialog,FormError} from './ui.jsx';
 
-const recordTypes=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4'];
+const recordTypes=['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'];
+function startRecorder(stream,types){
+  // An advertised codec may still fail with the device's actual camera and microphone.
+  // Let the browser select its native encoder if it rejects the suggested formats.
+  for(const mimeType of types){
+    try{
+      const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:1100000,audioBitsPerSecond:64000});
+      if(mimeType.startsWith('video/mp4'))recorder.start();
+      else recorder.start(1000);
+      return recorder;
+    }catch(error){if(error.name!=='NotSupportedError'&&error.name!=='TypeError')throw error;}
+  }
+  const recorder=new MediaRecorder(stream);
+  recorder.start();
+  return recorder;
+}
 const usableType=file=>{
   const declared=file.type.split(';')[0].toLowerCase();
   if(Object.hasOwn(videoNames,declared))return declared;
@@ -12,7 +27,7 @@ const usableType=file=>{
 };
 function release(take){
   if(!take)return;
-  clearInterval(take.tick);clearTimeout(take.limit);
+  clearInterval(take.tick);clearTimeout(take.limit);clearTimeout(take.flush);
   take.stream?.getTracks().forEach(track=>track.stop());
 }
 function selectedDuration(url,signal){
@@ -41,12 +56,18 @@ export default function VideoRecorder({topic,onClose,onSent}){
   const [phase,setPhase]=useState('idle'),[elapsed,setElapsed]=useState(0),[clip,setClip]=useState(null),[error,setError]=useState('');
   const current=useRef(null),alive=useRef(false),objectUrl=useRef(''),checking=useRef(null),sending=useRef(false),live=useRef(null);
   const camera=useRef(null),library=useRef(null);
-  const mime=recordTypes.find(type=>window.MediaRecorder?.isTypeSupported?.(type));
-  const embedded=webViewCode(),canRecord=!embedded&&mime&&navigator.mediaDevices?.getUserMedia;
+  const embedded=webViewCode(),canRecord=!embedded&&window.MediaRecorder&&navigator.mediaDevices?.getUserMedia;
   function stop(take){
     if(take?.recorder?.state!=='recording')return;
     take.duration=Math.min(videoDurationLimit,Math.max(1,Math.round(performance.now()-take.started)));
-    take.recorder.stop();release(take);
+    clearInterval(take.tick);clearTimeout(take.limit);setPhase('finishing');
+    // Safari can still be writing the first MP4 fragment. Keep its input tracks
+    // alive until the final data and stop events, including for very short clips.
+    take.flush=setTimeout(()=>{
+      if(current.current!==take)return;
+      current.current=null;release(take);setPhase('idle');setError('Запись не сохранилась. Откройте камеру устройства и повторите.');
+    },10000);
+    take.recorder.stop();
   }
   useEffect(()=>{
     alive.current=true;
@@ -64,6 +85,9 @@ export default function VideoRecorder({topic,onClose,onSent}){
       release(take);if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);
     };
   },[]);
+  useEffect(()=>{
+    if(phase==='recording'&&live.current&&current.current?.stream)live.current.srcObject=current.current.stream;
+  },[phase]);
   function ready(blob,type,duration,url){
     objectUrl.current=url;setClip({blob,type,duration,url,token:crypto.randomUUID()});setPhase('preview');
   }
@@ -74,7 +98,8 @@ export default function VideoRecorder({topic,onClose,onSent}){
       take.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:480},height:{ideal:480}},audio:true});
       if(!alive.current||current.current!==take){release(take);return;}
       if(document.hidden)throw Error();
-      const recorder=new MediaRecorder(take.stream,{mimeType:mime,videoBitsPerSecond:1100000,audioBitsPerSecond:64000});
+      const types=recordTypes.filter(type=>MediaRecorder.isTypeSupported?.(type));
+      const recorder=startRecorder(take.stream,types);
       take.recorder=recorder;take.started=performance.now();
       recorder.ondataavailable=({data})=>{
         if(current.current!==take||!data?.size)return;
@@ -83,18 +108,20 @@ export default function VideoRecorder({topic,onClose,onSent}){
       };
       recorder.onstop=()=>{
         release(take);if(!alive.current||current.current!==take)return;current.current=null;
-        if(!take.bytes||take.bytes>videoByteLimit){setPhase('idle');setError('Выберите более короткую запись до 15 МБ.');return;}
-        const type=(recorder.mimeType||mime).split(';')[0],blob=new Blob(take.parts,{type});
+        if(!take.bytes){setPhase('idle');setError('Камера вернула пустую запись. Попробуйте ещё раз или откройте камеру устройства.');return;}
+        if(take.bytes>videoByteLimit){setPhase('idle');setError('Выберите более короткую запись до 15 МБ.');return;}
+        const type=(take.parts[0].type||recorder.mimeType||'').split(';')[0].toLowerCase();
+        if(!Object.hasOwn(videoNames,type)){setPhase('idle');setError('Формат записи не поддерживается. Откройте камеру устройства.');return;}
+        const blob=new Blob(take.parts,{type});
         ready(blob,type,take.duration||Math.min(videoDurationLimit,Math.max(1,Math.round(performance.now()-take.started))),URL.createObjectURL(blob));
       };
       recorder.onerror=()=>{if(current.current!==take)return;current.current=null;release(take);setPhase('idle');setError('Запись прервалась. Попробуйте ещё раз или выберите видео.');};
-      recorder.start(250);setPhase('recording');
-      if(live.current)live.current.srcObject=take.stream;
+      setPhase('recording');
       take.tick=setInterval(()=>setElapsed(Math.min(60,Math.floor((performance.now()-take.started)/1000))),200);
       take.limit=setTimeout(()=>stop(take),videoDurationLimit);
     }catch(e){
       release(take);if(!alive.current||take!==current.current)return;current.current=null;setPhase('idle');
-      setError(e.name==='NotAllowedError'?'Доступ к камере или микрофону закрыт. Разрешите его в настройках сайта или выберите готовое видео.':'Не удалось открыть камеру. Используйте камеру устройства или выберите готовое видео.');
+      setError(e.name==='NotAllowedError'?'Доступ к камере или микрофону закрыт. Разрешите его в настройках сайта или выберите готовое видео.':take.stream?'Браузер не смог запустить видеозапись. Нажмите «Камера устройства».':'Не удалось открыть камеру или микрофон. Используйте камеру устройства или выберите готовое видео.');
     }
   }
   async function select(event){
@@ -131,10 +158,12 @@ export default function VideoRecorder({topic,onClose,onSent}){
       {phase==='idle'&&<><p>До одной минуты и 15 МБ. Перед отправкой можно посмотреть запись.</p>
         <div className="button-row">{canRecord?<button type="button" className="button primary" onClick={record}>Записать видеокружок</button>:<button type="button" className="button primary" onClick={()=>camera.current.click()}>{embedded&&embedded<13?'Выбрать запись с устройства':'Открыть камеру'}</button>}
         <button type="button" className="button secondary" onClick={()=>library.current.click()}>Выбрать видео</button></div>
-        {canRecord&&error&&<button type="button" className="text-button" onClick={()=>camera.current.click()}>Камера устройства</button>}
+        {canRecord&&<button type="button" className="text-button" onClick={()=>camera.current.click()}>Камера устройства</button>}
         {embedded>0&&embedded<13&&<p className="muted">Снимите видео камерой телефона и выберите его здесь. В Chrome можно записать прямо в чате.</p>}</>}
-      {(phase==='requesting'||phase==='recording')&&<><video className="round-video live-video" ref={live} autoPlay muted playsInline aria-label="Предпросмотр камеры"/>
-        {phase==='requesting'?<p role="status">Ожидаем разрешения на камеру и микрофон…</p>:<><span>{elapsed} из 60 с</span><button type="button" className="button primary" onClick={()=>stop(current.current)}>Остановить запись</button></>}</>}
+      {['requesting','recording','finishing'].includes(phase)&&<><video className="round-video live-video" ref={live} autoPlay muted playsInline aria-label="Предпросмотр камеры"/>
+        {phase==='requesting'&&<p role="status">Ожидаем разрешения на камеру и микрофон…</p>}
+        {phase==='recording'&&<><span>{elapsed} из 60 с</span><button type="button" className="button primary" onClick={()=>stop(current.current)}>Остановить запись</button></>}
+        {phase==='finishing'&&<p role="status">Сохраняем запись…</p>}</>}
       {phase==='checking'&&<p role="status">Проверяем видео…</p>}
       {clip&&<><video className="round-video" src={clip.url} controls playsInline aria-label="Просмотреть видеокружок перед отправкой"/>
         <div className="button-row"><button type="button" className="button primary" disabled={sending.current} onClick={send}>{sending.current?'Отправляем…':'Отправить видеокружок'}</button>
