@@ -26,9 +26,9 @@ function AndroidDownload({direct=false}){
   return <div className="android-release">
     {direct?<a className="button primary" href={href} download><Download size={18}/>Скачать APK · {release.versionName}</a>:
       <a className="menu-choice" href={href} download><span className="icon-tile all"><Download size={21}/></span>
-        <span><strong>Скачать для Android</strong><small>Okta-Desk {release.versionName}</small></span></a>}
+        <span><strong>Скачать для Android</strong><small>{mobilePublished?'Okta-Desk Mobile':'Okta-Desk'} {release.versionName}</small></span></a>}
     {(direct||/Android/i.test(navigator.userAgent))&&<p className="install-migration">{mobilePublished
-      ?'Okta-Desk Mobile устанавливается рядом с прежним Okta-Desk. Войдите в свой аккаунт. Сохраните прежнее приложение для доступа к файлам и черновикам на этом телефоне.'
+      ?'Откройте скачанный APK и подтвердите установку в Android. Если Okta-Desk Mobile уже установлена, Android предложит обновить её.'
       :'Откройте скачанный файл и подтвердите установку. Если Okta-Desk уже установлен, Android предложит обновить его.'}</p>}
     <details><summary>Проверка установочного файла</summary>
       <p>{release.scan.date.split('-').reverse().join('.')} · {release.scan.engine}, база {release.scan.daily}. Сканер не обнаружил известных ему угроз в этом файле.</p>
@@ -89,7 +89,7 @@ export function InstallOptions({android}){
   if(android?.migration)return <div className="android-release">
     <a className="menu-choice" href={migrationPage}><span className="icon-tile all"><Download size={21}/></span>
       <span><strong>Установить Okta-Desk Mobile</strong><small>Android · {release.versionName}</small></span></a>
-    <p className="install-migration">Войдите в Mobile с рабочей почтой. Сохраните прежний Okta-Desk, пока вам нужны его локальные файлы и черновики.</p></div>;
+    <p className="install-migration">После установки откройте Mobile и войдите с рабочей почтой.</p></div>;
   if(installedCode>=4){
     const latest=android?.latest,available=latest?.versionCode>installedCode&&!quarantine.includes(latest.sha256);
     return <div className="android-release">
@@ -107,6 +107,6 @@ export function AndroidPackageUpdate({android}){
   return <aside className="chat-push-offer" aria-label="Обновление для Android"><RefreshCw size={17} aria-hidden="true"/>
     <span>{android.migration?'Доступен Okta-Desk Mobile':'Новый APK для Android'} · {android.latest.versionName}</span>
     <a className="chat-push-allow" href={android.migration?migrationPage:compatibleDownload()} download={!android.migration}>
-      {android.migration?'Установить рядом':'Скачать APK'}</a>
+      {android.migration?'Установить Mobile':'Скачать APK'}</a>
     <button type="button" onClick={android.defer}>Позже</button></aside>;
 }

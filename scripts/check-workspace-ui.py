@@ -665,7 +665,7 @@ def android_package_offers(browser, origin):
                 page = context.new_page()
                 page.goto(f"{origin}/{query}#settings")
                 banner = page.get_by_role("complementary", name="Обновление для Android")
-                link = banner.get_by_role("link", name="Установить рядом")
+                link = banner.get_by_role("link", name="Установить Mobile")
                 link.wait_for()
                 assert link.get_attribute("href") == "/?install=android"
                 banner.get_by_role("button", name="Позже").click()
@@ -678,6 +678,28 @@ def android_package_offers(browser, origin):
                 page.get_by_role("heading", name="Приложение для Android").wait_for()
                 assert page.get_by_role("link", name="Скачать APK · " + release["versionName"]).get_attribute("href") == "/download/android/latest.apk"
                 assert page.locator('a[href="/download/android/legacy.apk"]').count() == 0
+                assert not re.search(r'установить рядом|сохраните прежн|1\.8\.0', page.get_by_role("main").inner_text(), re.I)
+        # Simulate the next announcement. The local download route serves the real, checked-in APK.
+        major, minor, patch = release["versionName"].split(".")
+        upcoming = {"versionName": f"{major}.{minor}.{int(patch) + 1}", "versionCode": code + 1,
+                    "sha256": release["sha256"], "size": release["size"]}
+        with browser.new_context(user_agent=ANDROID_AGENT, is_mobile=True, has_touch=True, service_workers="block") as context:
+            page = context.new_page()
+            page.route("**" + metadata_path, lambda route: route.fulfill(json=upcoming))
+            page.goto(origin + "/" + android_query(code) + "#settings")
+            banner = page.get_by_role("complementary", name="Обновление для Android")
+            expect(banner).to_contain_text(upcoming["versionName"])
+            with page.expect_download() as started:
+                banner.get_by_role("link", name="Скачать APK").click()
+            download = started.value
+            assert download.url == origin + "/download/android/mobile.apk"
+            assert download.suggested_filename == release["file"]
+            assert hashlib.sha256(download.path().read_bytes()).hexdigest() == release["sha256"]
+            banner.get_by_role("button", name="Позже").click()
+            page.reload()
+            page.get_by_role("button", name=re.compile("^Проверить обновление APK")).click()
+            expect(page.get_by_role("link", name="Скачать APK " + upcoming["versionName"], exact=True)).to_be_visible()
+            expect(banner).to_be_hidden()
     for installed in (code - 1, code):
         with browser.new_context(user_agent=ANDROID_AGENT, is_mobile=True, has_touch=True) as context:
             page = context.new_page()

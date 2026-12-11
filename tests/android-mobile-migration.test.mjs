@@ -62,6 +62,17 @@ test('staff metadata, guest downloads and installer page before, after and durin
       if(item)assert.equal((await meta.json()).versionCode,item.versionCode);
       for(const path of [channel.download,...(channel===androidChannels.mobile&&active===mobile?[latestAndroidPath]:[])]){
         const res=await get(path),head=await get(path,false,'HEAD');
+        if(active===mobile&&channel===androidChannels.legacy){
+          for(const redirect of [res,head]){
+            assert.equal(redirect.status,302);
+            assert.equal(redirect.headers.get('Location'),'/?install=android#');
+            assert.equal(redirect.headers.get('Cache-Control'),'no-store');
+            assert.equal(redirect.headers.get('Referrer-Policy'),'no-referrer');
+            assert.equal(redirect.body,null);
+          }
+          assert.equal((await get(path,false,'POST')).status,405);
+          continue;
+        }
         assert.equal(res.status,item?200:503);assert.equal(head.status,res.status);
         assert.equal((await head.arrayBuffer()).byteLength,0);
         if(item){
