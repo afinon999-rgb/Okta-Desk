@@ -898,6 +898,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;127 from afinon999-rgb/codex/brew-support-dec11-verification</code> [50ce333d](https://github.com/afinon999-rgb/Okta-Desk/commit/50ce333de98c6fb235a56889838a656b9cbfcf66)
+- 11.12.2026 · <code>Зафиксировать проверки восьми обращений и готовность web-v93</code> [71a0f895](https://github.com/afinon999-rgb/Okta-Desk/commit/71a0f895741c4caa7c288e02ec8a047dd9ad0413)
 - 11.12.2026 · <code>Merge pull request &#35;126 from afinon999-rgb/codex/brew-support-dec11</code> [028ebe4d](https://github.com/afinon999-rgb/Okta-Desk/commit/028ebe4d0f6f957b6a3e771c57d2f12c8e696f4b)
 - 11.12.2026 · <code>Проверить действия сотрудников и добавить многокадровую анимацию стикеров</code> [d3f539e2](https://github.com/afinon999-rgb/Okta-Desk/commit/d3f539e2e528c275e483477c8eb4e41c5edb48fb)
 - 11.12.2026 · <code>Разделить общение по городам и исправить открытые обращения Окта-Брю</code> [cf5afe83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf5afe831fd063ef6227b656a61e50a3c7f2254e)
@@ -916,8 +918,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Выдавать сотрудникам проверенный Okta-Desk Mobile 2.0.0</code> [22e1756f](https://github.com/afinon999-rgb/Okta-Desk/commit/22e1756f40de46860ec29c4af3f6e834623cf206)
 - 11.12.2026 · <code>Merge pull request &#35;120 from afinon999-rgb/codex/handoff-web90-fold-release-20261211</code> [a24b4523](https://github.com/afinon999-rgb/Okta-Desk/commit/a24b4523d88d684b872fae465f9c19fe21fb8b4e)
 - 11.12.2026 · <code>Уточнить подтверждение Google для обеих Android-версий</code> [191802c3](https://github.com/afinon999-rgb/Okta-Desk/commit/191802c3dae8d599f97bc0ac3132792733839239)
-- 11.12.2026 · <code>Зафиксировать выпуск web-v90 и привязку Android Mobile</code> [764326a2](https://github.com/afinon999-rgb/Okta-Desk/commit/764326a29d89326b8dc0fdf7b709c766d4b77817)
-- 11.12.2026 · <code>Merge pull request &#35;119 from afinon999-rgb/codex/fold8-mobile-domain-20261211</code> [4b94f812](https://github.com/afinon999-rgb/Okta-Desk/commit/4b94f812a1665b521786436e47786acb726009fb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
