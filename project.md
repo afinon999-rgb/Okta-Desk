@@ -884,6 +884,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;125 from afinon999-rgb/codex/handoff-web92-employee-mobile-20261211</code> [8326734d](https://github.com/afinon999-rgb/Okta-Desk/commit/8326734dabf8c5c43553a3d850cf074f392e230a)
+- 11.12.2026 · <code>Зафиксировать публикацию web-v92 для сотрудников</code> [d92fdfcf](https://github.com/afinon999-rgb/Okta-Desk/commit/d92fdfcf0b962a95d22a4c85fdf32ebef2e8e171)
 - 11.12.2026 · <code>Merge pull request &#35;124 from afinon999-rgb/codex/mobile-employee-updates-20261211</code> [8750ee92](https://github.com/afinon999-rgb/Okta-Desk/commit/8750ee92eb533e32c2cbf044f775b49ecc9db94e)
 - 11.12.2026 · <code>Зафиксировать проверенный переход сотрудников и публикацию Sites</code> [5773223b](https://github.com/afinon999-rgb/Okta-Desk/commit/5773223bc05bb729c357b86de1769bba4a367f19)
 - 11.12.2026 · <code>Проверить предложение следующей Mobile и скачивание через Android</code> [461d0a8e](https://github.com/afinon999-rgb/Okta-Desk/commit/461d0a8e7dfa741406b46dd897582e4ced6c8dce)
@@ -902,8 +904,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Связать рабочий домен с сертификатом Okta-Desk Mobile</code> [b1db0f64](https://github.com/afinon999-rgb/Okta-Desk/commit/b1db0f647b720c6f914afc0a634fdd455e4ab340)
 - 11.12.2026 · <code>Merge pull request &#35;118 from afinon999-rgb/codex/handoff-mobile-12-signed-20261211</code> [47105c8c](https://github.com/afinon999-rgb/Okta-Desk/commit/47105c8c6cb5a317fe3c8df1c833cb7478433931)
 - 11.12.2026 · <code>Зафиксировать подпись и закрытую проверку Mobile 2.0.0</code> [be9f004b](https://github.com/afinon999-rgb/Okta-Desk/commit/be9f004bb43c8fdb9ee29359d732e5ccadaf5622)
-- 11.12.2026 · <code>Merge pull request &#35;117 from afinon999-rgb/codex/handoff-mobile-12-result-20261211</code> [31904b96](https://github.com/afinon999-rgb/Okta-Desk/commit/31904b9679940c262938fecca8591e4970def415)
-- 11.12.2026 · <code>Передать состояние подписи Android Mobile 2.0.0</code> [b53ed238](https://github.com/afinon999-rgb/Okta-Desk/commit/b53ed2383a55a0ee5ac11ac4954926c397157804)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
