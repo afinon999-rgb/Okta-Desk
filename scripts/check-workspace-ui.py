@@ -399,6 +399,16 @@ def verify_poker_midnight(browser, android_code):
             print(f"{'Android' if android_code else 'Web'}: open game pauses at 23:45 and reopens with zero chips at Moscow midnight", flush=True)
 
 
+@contextlib.contextmanager
+def routed_device(browser, **options):
+    with browser.new_context(**options) as context:
+        try:
+            yield context
+        finally:
+            # API polling may still be fulfilling a loopback response as this device closes.
+            context.unroute_all(behavior="wait")
+
+
 def approved_employee(owner, employee, origin):
     import uuid
     headers = {"origin": origin}
@@ -427,7 +437,7 @@ def reactions_and_shared_schedule(browser, origin):
     import uuid
     options = {"is_mobile": True, "has_touch": True, "viewport": {"width": 390, "height": 844},
                "service_workers": "block", "locale": "ru-RU"}
-    with browser.new_context(**options) as owner, browser.new_context(**options) as employee:
+    with browser.new_context(**options) as owner, routed_device(browser, **options) as employee:
         approved_employee(owner, employee, origin)
         manager, staff = owner.new_page(), employee.new_page()
         for page in [manager, staff]:
@@ -485,7 +495,7 @@ def reactions_and_shared_schedule(browser, origin):
 def anonymous_replies(browser, origin):
     import uuid
     subject = "Проверка ответа " + uuid.uuid4().hex[:8]
-    with browser.new_context() as owner, browser.new_context(service_workers="block") as employee:
+    with browser.new_context() as owner, routed_device(browser, service_workers="block") as employee:
         local_device, form = approved_employee(owner, employee, origin)
         author, manager = employee.new_page(), owner.new_page()
         author.goto(origin + "/#letters")
@@ -518,7 +528,7 @@ def anonymous_replies(browser, origin):
         author.reload()
         author.get_by_role("banner").get_by_role("button", name="Мои письма и ответы", exact=True).wait_for()
         # The same authenticated account on a fresh device still needs the anonymous receipt.
-        with browser.new_context(service_workers="block") as fresh:
+        with routed_device(browser, service_workers="block") as fresh:
             local_device(fresh)
             page = fresh.new_page()
             page.goto(origin + "/#letters")
