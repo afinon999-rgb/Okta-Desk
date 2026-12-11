@@ -834,6 +834,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;118 from afinon999-rgb/codex/handoff-mobile-12-signed-20261211</code> [47105c8c](https://github.com/afinon999-rgb/Okta-Desk/commit/47105c8c6cb5a317fe3c8df1c833cb7478433931)
+- 11.12.2026 · <code>Зафиксировать подпись и закрытую проверку Mobile 2.0.0</code> [be9f004b](https://github.com/afinon999-rgb/Okta-Desk/commit/be9f004bb43c8fdb9ee29359d732e5ccadaf5622)
 - 11.12.2026 · <code>Merge pull request &#35;117 from afinon999-rgb/codex/handoff-mobile-12-result-20261211</code> [31904b96](https://github.com/afinon999-rgb/Okta-Desk/commit/31904b9679940c262938fecca8591e4970def415)
 - 11.12.2026 · <code>Передать состояние подписи Android Mobile 2.0.0</code> [b53ed238](https://github.com/afinon999-rgb/Okta-Desk/commit/b53ed2383a55a0ee5ac11ac4954926c397157804)
 - 11.12.2026 · <code>Merge pull request &#35;116 from afinon999-rgb/codex/handoff-afinoss-20261211</code> [9051071b](https://github.com/afinon999-rgb/Okta-Desk/commit/9051071baff30700b00d2b3baeb1928b8f68ca06)
@@ -852,8 +854,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Verify the owner-signed Mobile APK and its compatible update path</code> [3a63d941](https://github.com/afinon999-rgb/Okta-Desk/commit/3a63d941624d0a4c109b2b53a02e8a83b546fb3c)
 - 11.12.2026 · <code>Persist Mobile settings before Android package replacement</code> [feccb1b7](https://github.com/afinon999-rgb/Okta-Desk/commit/feccb1b796402b04bc3851fdcb2e33192f9178e6)
 - 10.12.2026 · <code>Зафиксировать итог облачной проверки Android и границу Android 15</code> [f4e3872c](https://github.com/afinon999-rgb/Okta-Desk/commit/f4e3872c73c259c6328f5ce3858255ae43afb263)
-- 10.12.2026 · <code>Передать Kimi облачную сборку и проверку обновления Android</code> [14dbbcec](https://github.com/afinon999-rgb/Okta-Desk/commit/14dbbcecb81d01a831627dc16ce9f7dda372313f)
-- 10.12.2026 · <code>Разделить стенды параллельных проверок Android</code> [81439c49](https://github.com/afinon999-rgb/Okta-Desk/commit/81439c49edac14fa523f7489047dbfc318e653a1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
