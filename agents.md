@@ -736,6 +736,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Передать подтверждённый ID технической учётной записи Android</code> [c48701ad](https://github.com/afinon999-rgb/Okta-Desk/commit/c48701adc5ed6e02cdb4f955f1c0db329c907c3a)
 - 11.12.2026 · <code>Передать результат подготовки первой заявки Mobile 2.0.0</code> [7f86b993](https://github.com/afinon999-rgb/Okta-Desk/commit/7f86b99317bd3c24d47951357c0464bc87cf6e92)
 - 11.12.2026 · <code>Зафиксировать завершённую защиту Android и следующий шаг для Kimi</code> [ff91a51d](https://github.com/afinon999-rgb/Okta-Desk/commit/ff91a51da65bc4f06bc9c7934273db6fc74f02a0)
 - 11.12.2026 · <code>Указать проверенный Windows-комплект для подписи Android</code> [e6c46345](https://github.com/afinon999-rgb/Okta-Desk/commit/e6c4634587e7d57967a8e783f213df2d19aa04cc)
@@ -743,7 +744,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 11.12.2026 · <code>Зафиксировать принятие Android-пилота и проверки двух симуляторов Safari</code> [ee592413](https://github.com/afinon999-rgb/Okta-Desk/commit/ee592413df4ba5b448d4cdda5dea8da33301d8d5)
 - 11.12.2026 · <code>Merge pull request &#35;109 from afinon999-rgb/codex/android-owner-pilot-2026-12-10</code> [ebcc7703](https://github.com/afinon999-rgb/Okta-Desk/commit/ebcc77034e7efd3fdae2a45810703f2174a629c8)
 - 11.12.2026 · <code>Verify the legacy baseline on Android 9 and record owner setup</code> [3d2d7293](https://github.com/afinon999-rgb/Okta-Desk/commit/3d2d729367108cd3028378870fa32f6dc5fd2b34)
-- 11.12.2026 · <code>Verify the owner-signed Mobile APK and its compatible update path</code> [3a63d941](https://github.com/afinon999-rgb/Okta-Desk/commit/3a63d941624d0a4c109b2b53a02e8a83b546fb3c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

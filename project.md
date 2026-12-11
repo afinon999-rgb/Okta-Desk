@@ -820,6 +820,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;116 from afinon999-rgb/codex/handoff-afinoss-20261211</code> [9051071b](https://github.com/afinon999-rgb/Okta-Desk/commit/9051071baff30700b00d2b3baeb1928b8f68ca06)
+- 11.12.2026 · <code>Передать подтверждённый ID технической учётной записи Android</code> [c48701ad](https://github.com/afinon999-rgb/Okta-Desk/commit/c48701adc5ed6e02cdb4f955f1c0db329c907c3a)
 - 11.12.2026 · <code>Merge pull request &#35;115 from afinon999-rgb/codex/mobile-first-request-20261211</code> [eaf6a3de](https://github.com/afinon999-rgb/Okta-Desk/commit/eaf6a3de1dc931ce9a6b77c4fa59ee31fb423539)
 - 11.12.2026 · <code>Передать результат подготовки первой заявки Mobile 2.0.0</code> [7f86b993](https://github.com/afinon999-rgb/Okta-Desk/commit/7f86b99317bd3c24d47951357c0464bc87cf6e92)
 - 11.12.2026 · <code>Merge pull request &#35;114 from afinon999-rgb/codex/docs-android-protection-confirmed-20261211</code> [3a6b5f3b](https://github.com/afinon999-rgb/Okta-Desk/commit/3a6b5f3bc99d30ac273b8b74f64d8ab69f0c051c)
@@ -838,8 +840,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 10.12.2026 · <code>Разделить стенды параллельных проверок Android</code> [81439c49](https://github.com/afinon999-rgb/Okta-Desk/commit/81439c49edac14fa523f7489047dbfc318e653a1)
 - 10.12.2026 · <code>Проверять подпись Android в облаке через PKCS&#35;11</code> [6f1ea664](https://github.com/afinon999-rgb/Okta-Desk/commit/6f1ea664f4754e056c697c70a9be601156cd43a5)
 - 10.12.2026 · <code>Записать результаты закрытой проверки Android 9 и 15 для Kimi</code> [f8a424c2](https://github.com/afinon999-rgb/Okta-Desk/commit/f8a424c2f9b8dc05e6ab2913eb4c239883c41f00)
-- 10.12.2026 · <code>Подготовить закрытый Android-пилот с восстановлением подписи</code> [a4978299](https://github.com/afinon999-rgb/Okta-Desk/commit/a4978299db473eccffc6f40bc60f7730b8e35ece)
-- 10.12.2026 · <code>Уточнить происхождение подписи Android и порядок работы Kimi</code> [8c822414](https://github.com/afinon999-rgb/Okta-Desk/commit/8c82241436a050e87b58b869a5de6e88fd92f16b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
