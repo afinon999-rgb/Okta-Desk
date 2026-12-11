@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {unzipSync} from 'fflate';
 import worker from '../dist/server/index.js';
 import {database} from '../scripts/local-db.mjs';
+import {legacyRelease} from './android-registry.mjs';
 import {approveFixture} from './registration-fixture.mjs';
 
 test('current and archived Android installs require authorization and serve their exact signed bytes',async t=>{
@@ -28,7 +29,7 @@ test('current and archived Android installs require authorization and serve thei
     .map(match=>createHash('sha256').update(Buffer.from(match[1],'base64')).digest('hex'));
   assert.ok(embeddedApks.includes(release.sha256));
   assert.ok(quarantine.every(sha=>!embeddedApks.includes(sha)));
-  const paths=[['/api/install/android',release],...[release,...archive].map(entry=>['/android/'+entry.file,entry])];
+  const paths=[['/api/install/android',legacyRelease],...[release,...archive].map(entry=>['/android/'+entry.file,entry])];
   for(const [path,item] of paths){
     const blocked=quarantine.includes(item.sha256);
     const payload=blocked?null:await readFile(new URL('../android/artifacts/'+item.file,import.meta.url));
