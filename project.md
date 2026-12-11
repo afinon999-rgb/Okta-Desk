@@ -828,6 +828,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;117 from afinon999-rgb/codex/handoff-mobile-12-result-20261211</code> [31904b96](https://github.com/afinon999-rgb/Okta-Desk/commit/31904b9679940c262938fecca8591e4970def415)
+- 11.12.2026 · <code>Передать состояние подписи Android Mobile 2.0.0</code> [b53ed238](https://github.com/afinon999-rgb/Okta-Desk/commit/b53ed2383a55a0ee5ac11ac4954926c397157804)
 - 11.12.2026 · <code>Merge pull request &#35;116 from afinon999-rgb/codex/handoff-afinoss-20261211</code> [9051071b](https://github.com/afinon999-rgb/Okta-Desk/commit/9051071baff30700b00d2b3baeb1928b8f68ca06)
 - 11.12.2026 · <code>Передать подтверждённый ID технической учётной записи Android</code> [c48701ad](https://github.com/afinon999-rgb/Okta-Desk/commit/c48701adc5ed6e02cdb4f955f1c0db329c907c3a)
 - 11.12.2026 · <code>Merge pull request &#35;115 from afinon999-rgb/codex/mobile-first-request-20261211</code> [eaf6a3de](https://github.com/afinon999-rgb/Okta-Desk/commit/eaf6a3de1dc931ce9a6b77c4fa59ee31fb423539)
@@ -846,8 +848,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 10.12.2026 · <code>Зафиксировать итог облачной проверки Android и границу Android 15</code> [f4e3872c](https://github.com/afinon999-rgb/Okta-Desk/commit/f4e3872c73c259c6328f5ce3858255ae43afb263)
 - 10.12.2026 · <code>Передать Kimi облачную сборку и проверку обновления Android</code> [14dbbcec](https://github.com/afinon999-rgb/Okta-Desk/commit/14dbbcecb81d01a831627dc16ce9f7dda372313f)
 - 10.12.2026 · <code>Разделить стенды параллельных проверок Android</code> [81439c49](https://github.com/afinon999-rgb/Okta-Desk/commit/81439c49edac14fa523f7489047dbfc318e653a1)
-- 10.12.2026 · <code>Проверять подпись Android в облаке через PKCS&#35;11</code> [6f1ea664](https://github.com/afinon999-rgb/Okta-Desk/commit/6f1ea664f4754e056c697c70a9be601156cd43a5)
-- 10.12.2026 · <code>Записать результаты закрытой проверки Android 9 и 15 для Kimi</code> [f8a424c2](https://github.com/afinon999-rgb/Okta-Desk/commit/f8a424c2f9b8dc05e6ab2913eb4c239883c41f00)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
