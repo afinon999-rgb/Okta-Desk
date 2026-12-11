@@ -166,3 +166,47 @@ test('a background push removes only old Android notices the server confirms as 
   }
   await push();assert.deepEqual(closed,[]);status=200;await push();assert.deepEqual(closed,[10]);assert.equal(shown.length,2);
 });
+
+test('a late chat push respects read state while a fresh push keeps its preview and foreground event',async()=>{
+  const handlers={},posted=[],shown=[],tray=new Map(),requests=[];
+  function display(title,options){
+    shown.push({title,...options});
+    tray.set(options.tag,{...options,close(){tray.delete(options.tag);}});
+  }
+  const registration={
+    showNotification:async(title,options)=>display(title,options),
+    getNotifications:async(options)=>[...tray.values()].filter(item=>!options?.tag||item.tag===options.tag)
+  };
+  const self={registration,addEventListener:(name,fn)=>handlers[name]=fn,
+    clients:{matchAll:async()=>[{visibilityState:'visible',postMessage:event=>posted.push(event.seq)}]}};
+  let unread=new Set([20]),status=200,malformed=false;
+  const fetch=async(url,init)=>{
+    assert.equal(url,'/api/activity/notifications');
+    const entries=JSON.parse(init.body).notifications;
+    assert.ok(entries.every(e=>e.room==='dm:test'));assert.ok(entries.length<=100);
+    requests.push(entries.map(e=>e.seq));
+    const keep=entries.flatMap((e,index)=>unread.has(e.seq)?[index]:[]);
+    return Response.json({keep:malformed?[entries.length]:keep},{status});
+  };
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,URL,AbortSignal});
+  async function push(seq){
+    const payload={kind:'message',category:'direct',seq,path:'/#topics/dm%3Atest?view=direct&message='+seq,
+      preview:{sender:'Автор',text:'Текст сообщения'}};
+    let done;handlers.push({data:{json:()=>payload},waitUntil:promise=>done=promise});await done;
+  }
+  await push(20);await push(21);
+  assert.deepEqual(requests,[[20],[21,20]]);
+  assert.deepEqual([...tray.keys()],['okta-chat-20']);assert.deepEqual(posted,[20]);
+  assert.equal(tray.get('okta-chat-20').body,'Текст сообщения');
+  assert.equal(shown.at(-1).title,'Okta-Desk');assert.equal(shown.at(-1).silent,true);
+  assert.doesNotMatch(JSON.stringify(shown.at(-1)),/Автор|Текст сообщения/);
+
+  // A retry of a displayed message that has since been read clears its own tag.
+  unread.clear();await push(20);assert.equal(tray.size,0);assert.deepEqual(posted,[20]);
+  status=503;await push(22);
+  assert.ok(tray.has('okta-chat-22'));assert.deepEqual(posted,[20,22]);
+  status=200;malformed=true;await push(23);
+  assert.ok(tray.has('okta-chat-22'));assert.ok(tray.has('okta-chat-23'));
+  malformed=false;status=403;await push(24);
+  assert.ok(!tray.has('okta-chat-24'));assert.deepEqual(posted,[20,22,23]);
+});

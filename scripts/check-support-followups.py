@@ -1139,16 +1139,89 @@ def badge_room_id():
     return "dm:" + hashlib.sha256(participants.encode()).hexdigest()
 
 
-def prepare_badging(database_path):
+def prepare_badging(database_path, count=1):
     room = badge_room_id()
     now = int(time.time() * 1000)
     with sqlite3.connect(database_path) as db:
         db.execute("""INSERT INTO topics(id,workspace,kind,region,peer_a,peer_b,title,description,area,created_at)
                       VALUES(?,'brew','direct','global','chat-alpha','preview-manager','Личная переписка','','all',?)""", (room, now))
-        cursor = db.execute("""INSERT INTO messages(token,topic_id,author,body,created_at)
-                               VALUES('badge-browser',?,'chat-alpha','Проверка значка личного сообщения',?)""", (room, now))
-        db.execute("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(?,'preview-manager','message')", (cursor.lastrowid,))
+        for index in range(count):
+            token = "badge-browser" if index == 0 else f"badge-browser-{index}"
+            cursor = db.execute("""INSERT INTO messages(token,topic_id,author,body,created_at)
+                                   VALUES(?,?,'chat-alpha','Проверка значка личного сообщения',?)""", (token, room, now))
+            db.execute("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(?,'preview-manager','message')", (cursor.lastrowid,))
         db.commit()
+
+
+def late_chat_push(page, origin, system_tray=None):
+    context = page.context
+    context.grant_permissions(["notifications"], origin=origin)
+    page.goto(origin + "/desk-version.json")
+    def feed():
+        return page.request.get(origin + "/api/activity?chat=all").json()
+
+    original_cards = system_tray() if system_tray else set()
+    initial = feed()
+    assert initial["launcher_unread"] == 2, initial["launcher_unread"]
+    fresh, late = sorted(row["seq"] for row in initial["items"])
+    room = badge_room_id()
+    remote_read = page.request.post(origin + "/api/mentions/read", headers={"Origin": origin}, data={"seq": late})
+    assert remote_read.ok and feed()["launcher_unread"] == 1
+    cdp = context.new_cdp_session(page)
+    registrations = {}
+    cdp.on("ServiceWorker.workerRegistrationUpdated", lambda event: registrations.update(
+        {r["scopeURL"]: r["registrationId"] for r in event["registrations"] if not r["isDeleted"]}))
+    try:
+        cdp.send("ServiceWorker.enable")
+        page.evaluate("async () => {await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready}")
+        page.wait_for_function("() => Boolean(navigator.serviceWorker.controller)")
+        worker = next(w for w in context.service_workers if w.url == origin + "/sw.js")
+        def deliver(seq):
+            message = {"kind": "message", "category": "direct", "seq": seq,
+                       "path": f"/#topics/{room}?view=direct&message={seq}",
+                       "preview": {"sender": "Тест", "text": "Тестовое сообщение"}}
+            cdp.send("ServiceWorker.deliverPushMessage", {"origin": origin, "registrationId": registrations[origin + "/"],
+                                                          "data": json.dumps(message, ensure_ascii=False)})
+
+        def tray():
+            return page.evaluate("""async () => (await (await navigator.serviceWorker.ready).getNotifications())
+                .map(n => [n.tag,n.title,n.body]).sort()""")
+
+        def wait_until(check, label):
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline:
+                if check():
+                    return
+                time.sleep(.05)
+            raise AssertionError((label, tray()))
+
+        deliver(fresh)
+        expected = [[f"okta-chat-{fresh}", "Тест", "Тестовое сообщение"]]
+        wait_until(lambda: tray() == expected, "fresh notification with preview")
+        if system_tray:
+            wait_until(lambda: bool(system_tray() - original_cards), "fresh notification appeared in Android")
+            fresh_cards = system_tray() - original_cards
+        timing = "() => performance.getEntriesByName(location.origin+'/api/activity/notifications').length"
+        count = worker.evaluate(timing)
+        deliver(late)
+        wait_until(lambda: worker.evaluate(timing) > count, "worker finished checking the delayed push")
+        # A browser can acknowledge showNotification before its tray update reaches the page.
+        since = time.monotonic()
+        def stable():
+            nonlocal since
+            if tray() != expected or (system_tray and system_tray() - original_cards != fresh_cards):
+                since = time.monotonic()
+            return time.monotonic() - since >= .5
+        wait_until(stable, "read push absent and unrelated unread notification kept")
+        page.goto(origin + f"/#topics/{room}?view=direct&message={fresh}")
+        page.locator(f'article[data-message-seq="{fresh}"]').wait_for()
+        wait_until(lambda: not tray() and feed()["launcher_unread"] == 0, "tray and server badge cleared after opening chat")
+        if system_tray:
+            wait_until(lambda: not (system_tray() - original_cards), "Android notification disappeared after read")
+            print("ANDROID_SYSTEM_TRAY_READ_CLEAR_OK", flush=True)
+        print("DELAYED_CHAT_PUSH_READ_CLEAR_OK", flush=True)
+    finally:
+        cdp.detach()
 
 
 def badge_probe(page):

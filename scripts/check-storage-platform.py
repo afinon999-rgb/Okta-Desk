@@ -145,14 +145,23 @@ def android_browser(pw, origin):
     raise RuntimeError("The Android test browser did not expose a local debugging socket")
 
 
+def android_chrome_notifications():
+    keys = subprocess.check_output(["adb", "shell", "cmd", "notification", "list"], text=True, timeout=5)
+    return {key.strip() for key in keys.splitlines() if "|com.android.chrome|" in key}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("platform", choices=["mac", "windows", "android"])
     parser.add_argument("expected")
     args = parser.parse_args()
-    with shared["staff_preview"]() as origin, sync_playwright() as pw:
+    check_push = args.platform in ("android", "windows")
+    followups = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))
+    prepare = (lambda db: followups["prepare_badging"](db, count=2)) if check_push else None
+    with shared["staff_preview"](chat_colleagues=check_push, prepare=prepare) as origin, sync_playwright() as pw:
         if args.platform == "android":
             browser = android_browser(pw, origin)
+            subprocess.run(["adb", "shell", "pm", "grant", "com.android.chrome", "android.permission.POST_NOTIFICATIONS"], check=True)
             page = browser.contexts[0].new_page()
             page.bring_to_front()
         else:
@@ -161,6 +170,9 @@ def main():
         try:
             check_page(page, origin, args.expected)
             print(args.platform, browser.version, "photo, reason, storage and geometry passed")
+            if check_push:
+                system_tray = android_chrome_notifications if args.platform == "android" else None
+                followups["late_chat_push"](page, origin, system_tray)
         finally:
             browser.close()
 
