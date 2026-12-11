@@ -108,14 +108,32 @@ if (fixture === 'video') {
   document.body.append(decoded);
   // Keep the native MediaRecorder, preview and network code. Supply synthetic camera and audio tracks
   // only on this loopback fixture so an iOS simulator can encode a real recording without a camera.
+  const trace = value => {
+    if (location.origin === 'http://127.0.0.1:4869') fetch('/__video_qa_event?detail='+encodeURIComponent(value)).catch(()=>{});
+  };
+  if (window.MediaRecorder) {
+    const Native = window.MediaRecorder;
+    const start = Native.prototype.start;
+    Native.prototype.start = function(...args) {
+      try { const result = start.apply(this,args); trace('started '+this.mimeType); return result; }
+      catch (err) { trace('start '+err.name+' '+err.message); throw err; }
+    };
+    window.MediaRecorder = new Proxy(Native,{construct(target,args){
+      try { const recorder = new target(...args); trace('constructed '+recorder.mimeType); return recorder; }
+      catch (err) { trace('constructor '+args[1]?.mimeType+' '+err.name+' '+err.message); throw err; }
+    }});
+  }
   if (navigator.mediaDevices?.getUserMedia && window.MediaRecorder) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {value: async () => {
+    let stage='canvas';
+    try {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 96;
     const brush = canvas.getContext('2d');
+    stage='audio context';
     const audio = new AudioContext();
     const destination = audio.createMediaStreamDestination(), tone = audio.createOscillator(), gain = audio.createGain();
     gain.gain.value = 0.05;
-    tone.connect(gain);gain.connect(destination);tone.start();await audio.resume();
+    tone.connect(gain);gain.connect(destination);tone.start();stage='resume audio';await audio.resume();stage='canvas stream';
     const stream = canvas.captureStream(12), camera = stream.getVideoTracks()[0];
     stream.addTrack(destination.stream.getAudioTracks()[0]);
     let frame = 0;
@@ -133,7 +151,9 @@ if (fixture === 'video') {
         preview.setAttribute('aria-label', 'QA live camera received frames');
       }
     }, 80);
+    trace('stream: '+stream.getTracks().map(t=>t.kind+' '+t.readyState).join(',')+' '+document.visibilityState);
     return stream;
+    } catch (err) { trace('stream '+stage+' '+err.name+' '+err.message); throw err; }
   }});
   const playedSources = new Set();
   document.addEventListener('playing', event => {
