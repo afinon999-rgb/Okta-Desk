@@ -1,7 +1,7 @@
 import {check,list} from './common.js';
 import {accessibleTopic,effectiveRegion,topicAccess} from './conversations.js';
 import {announcementRoom} from '../broadcast.js';
-import {roomMessageView} from './news-access.js';
+import {cityMessage,roomMessageView} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {canDo,canParticipate} from '../roles.js';
 
@@ -25,11 +25,11 @@ export function pinnedTopicsStatement(db,v){
   return db.prepare(`SELECT t.id,t.title,t.description,t.area,t.emoji,t.official,t.region,t.pinned FROM topics t JOIN members p ON p.id=?
     WHERE t.kind IN ('topic','department') AND t.workspace=? AND t.pinned=1 AND ${topicAccess} ORDER BY t.created_at DESC,t.rowid`).bind(v.id,v.active_format);
 }
-const pinRegion=(topic,region)=>topic.region==='both'&&!topic.department_access?region:'global';
+const pinRegion=(topic,region)=>topic.region==='both'?region:'global';
 export function threadPinStatement(db,topic,region){
   const view=roomMessageView(topic);
   return db.prepare(`SELECT m.seq,m.body,(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq) AS file_name,m.material_id,c.title AS material_title FROM chat_pins pin JOIN messages m ON m.seq=pin.message_seq AND m.topic_id=?${view.filter}
-    LEFT JOIN materials c ON c.id=m.material_id WHERE pin.topic_id=? AND pin.region=? AND (?<>'both' OR m.region IN ('both',?))`).bind(view.id,topic.id,pinRegion(topic,region),topic.region,region);
+    LEFT JOIN materials c ON c.id=m.material_id WHERE pin.topic_id=? AND pin.region=? AND ${cityMessage()}`).bind(view.id,topic.id,pinRegion(topic,region),topic.region,region);
 }
 export async function setChatMark(db,v,action,b){
   if(action==='message/news')throw blockedBulletinWrite('Новость можно отправить в теме руководства «Новости и обновления».');
@@ -43,7 +43,7 @@ export async function setChatMark(db,v,action,b){
   check(topic.kind==='direct'?canParticipate(v):canDo(v,'messages.pin'),'Нет права закреплять сообщения.',403);
   check(Number.isSafeInteger(b.seq)&&b.seq>0,'Выберите сообщение.');
   const view=roomMessageView(topic);
-  const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=?${view.filter} AND (?<>'both' OR m.region IN ('both',?))`;
+  const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=?${view.filter} AND ${cityMessage()}`;
   const args=[b.seq,view.id,topic.region,v.region];
   check(await db.prepare(visible).bind(...args).first(),'Сообщение не найдено в этом чате.',404);
   if(b.enabled){

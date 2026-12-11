@@ -1,7 +1,8 @@
+import {reportFilesJson,attachmentRecord,saveReportBundle} from './support-attachments.js';
 import {canHandleReports} from '../roles.js';
 import {reportStatuses,reportImageLimit,screenshotNames} from '../support.js';
 import {check,changes,list,pick,str} from './common.js';
-import {uuid} from './media.js';
+import {serveUpload,uuid} from './media.js';
 import {multipart} from './chat-files.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 import {inspectBytes,inspectObject,openInspectedObject,withFileBudget} from './inspected-files.js';
@@ -17,10 +18,10 @@ export async function listReports(db,viewer,{before,status}={}){
   check(Number.isSafeInteger(cursor)&&cursor>0,'Неизвестная страница.');
   const rows=await list(db.prepare(`SELECT r.seq,r.id,r.workspace,r.description,r.status,r.response,r.version,r.created_at,r.updated_at,
     r.verification,r.feedback,(r.author=? AND r.workspace=?) AS own_report,
-    (r.object_key IS NOT NULL) AS has_image,coalesce(m.name,'Бывший сотрудник') AS author_name
+    (r.object_key IS NOT NULL) AS has_image,${reportFilesJson} attachments_json,coalesce(m.name,'Бывший сотрудник') AS author_name
     FROM support_reports r LEFT JOIN members m ON m.id=r.author
     WHERE ${where} AND r.seq<? ${filter?'AND r.status=?':''} ORDER BY r.seq DESC LIMIT 26`).bind(viewer.id,viewer.active_format,...args,cursor,...(filter?[filter]:[])));
-  return {items:rows.slice(0,25),before:rows.length>25?rows[24].seq:null};
+  return {items:rows.slice(0,25).map(({attachments_json,...row})=>({...row,attachments:JSON.parse(attachments_json)})),before:rows.length>25?rows[24].seq:null};
 }
 export const openReportCount=db=>db.prepare("SELECT COUNT(*) AS n FROM support_reports WHERE status='new'").first('n');
 
@@ -108,6 +109,7 @@ async function saveReport(env,viewer,id,description,file){
   }
 }
 export async function createReport(req,env,viewer){
+  if(new URL(req.url).searchParams.get('media')==='1')return saveReportBundle(req,env,viewer,false);
   const limit=reportImageLimit+65536,declared=req.headers.get('Content-Length');
   if(declared!==null)check(Number.isSafeInteger(Number(declared))&&Number(declared)>0&&Number(declared)<=limit,'Скриншот должен быть до 4 МБ.',413);
   return withFileBudget((declared===null?limit:Number(declared))*3+1048576,async()=>{
@@ -165,6 +167,7 @@ async function saveReportEdit(env,viewer,id,version,description,file,removeImage
 }
 
 export async function editReport(req,env,viewer){
+  if(new URL(req.url).searchParams.get('media')==='1')return saveReportBundle(req,env,viewer,true);
   const limit=reportImageLimit+65536,declared=req.headers.get('Content-Length');
   if(declared!==null)check(Number.isSafeInteger(Number(declared))&&Number(declared)>0&&Number(declared)<=limit,'Скриншот должен быть до 4 МБ.',413);
   return withFileBudget((declared===null?limit:Number(declared))*3+1048576,async()=>{
@@ -182,6 +185,11 @@ export async function editReport(req,env,viewer){
   });
 }
 
+export const reportAttachmentRecord=(db,viewer,id,file)=>attachmentRecord(db,id,file,access(viewer));
+export async function reportAttachment(req,env,viewer,id,file){
+  const row=await reportAttachmentRecord(env.DB,viewer,id,file);
+  return serveUpload(req,env,row.id,row.workspace,row);
+}
 export async function reportImage(env,viewer,id,head=false){
   const {where,args}=access(viewer);
   const row=await env.DB.prepare('SELECT r.id,r.workspace,r.object_key,r.mime,r.size,r.digest FROM support_reports r WHERE r.id=? AND '+where)

@@ -6,17 +6,17 @@ import {handleApi} from '../src/server/api.js';
 import {stickers,stickerBody,stickerMessage,customStickerId,isStickerBody,messageLabel} from '../src/stickers.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
-test('the local sticker pack has 20 unique safe assets with responsive CSS motion and strict message tokens',()=>{
+test('the local sticker pack has 20 unique safe assets with animated WebP and static PNG artwork and strict message tokens',()=>{
   assert.equal(stickers.length,20);assert.equal(new Set(stickers.map(s=>s.id)).size,20);assert.equal(new Set(stickers.map(s=>s.src)).size,20);
-  const css=readFileSync(new URL('../src/client/conversation.css',import.meta.url),'utf8');
-  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\.sticker-art\[data-sticker\]\{animation:none;will-change:auto\}\}/);
   for(const sticker of stickers){
-    assert.match(sticker.id,/^vibe-[a-z]+$/);assert.match(sticker.src,/^\/stickers\/vibe-\d{2}-[a-z]+\.svg$/);
-    assert(css.includes('[data-sticker="'+sticker.id+'"]'),sticker.id);
+    assert.match(sticker.id,/^vibe-[a-z]+$/);assert.match(sticker.src,/^\/stickers\/fluent-\d{2}-[a-z]+\.png$/);
+    const webp=readFileSync(new URL('../public'+sticker.motion,import.meta.url));
+    assert.equal(webp.subarray(8,12).toString(),'WEBP');
+    assert(webp.includes(Buffer.from('ANIM'))&&webp.indexOf('ANMF')!==webp.lastIndexOf('ANMF'));
     assert.equal(stickerMessage(stickerBody(sticker.id))?.label,sticker.label);
-    const svg=readFileSync(new URL('../public'+sticker.src,import.meta.url),'utf8');
-    assert.match(svg,/^<svg[^>]+width="160"[^>]+height="160"[^>]+viewBox="0 0 36 36"/);
-    assert.doesNotMatch(svg,/<(?:script|foreignObject|image|a|style)\b|\son[a-z]+\s*=|(?:href|src)=["']https?:/i);
+    const png=readFileSync(new URL('../public'+sticker.src,import.meta.url));
+    assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+    assert.equal(png.readUInt32BE(16),256);assert.equal(png.readUInt32BE(20),256);
   }
   for(const legacy of ['hello','thanks','done','coffee','love','wait']){
     assert(!stickers.some(sticker=>sticker.id===legacy));assert.equal(stickerMessage(stickerBody(legacy))?.src,'/stickers/okta-'+legacy+'.svg');

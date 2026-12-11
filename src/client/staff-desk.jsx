@@ -5,9 +5,9 @@ import {Select} from './choice-field.jsx';
 import {returnFromDetail} from './navigation.js';
 import {DateInput} from './date-input.jsx';
 import {cafeDay,taskUnix} from '../shared.js';
-import {formats} from '../collections.js';
+import {bytesLabel,fileType,formats} from '../collections.js';
 import {canHandleReports} from '../roles.js';
-import {reportImageLimit,reportStatuses} from '../support.js';
+import {reportBundleLimit,reportFileCount,reportImageLimit,reportVideoLimit,reportStatuses,recordingNames} from '../support.js';
 import {prepareCameraPhoto} from './camera-photo.js';
 
 function useList(path,cursorKey,nextKey){
@@ -28,19 +28,40 @@ function ListFooter({page}){
   return <><FormError message={page.error}/>{page.busy&&<p role="status" className="muted">Загрузка…</p>}
     {page.next!=null&&<button className="button secondary" disabled={page.busy} onClick={()=>page.load(page.next)}>Показать ещё</button>}</>;
 }
+const reportAttachmentUrl=(id,file,workspace)=>'/api/support/attachment?'+new URLSearchParams({id,file,workspace});
+function AttachmentPreview({file,src,mime,label}){
+  const [preview,setPreview]=useState('');
+  useEffect(()=>{
+    if(!file)return;
+    const url=URL.createObjectURL(file);setPreview(url);
+    return ()=>URL.revokeObjectURL(url);
+  },[file]);
+  const source=src||preview;
+  if(!source)return null;
+  return mime.startsWith('video/')?<video className="desk-screenshot" controls playsInline preload="metadata" aria-label={label} src={source}/>:<img className="desk-screenshot" loading="lazy" alt={label} src={source}/>;
+}
 function ReportEditor({item,workspace,close,saved}){
   const [id]=useState(()=>item?.id||crypto.randomUUID()),[description,setDescription]=useState(item?.description||'');
   const [file,setFile]=useState(null),[fileError,setFileError]=useState(''),[removeImage,setRemoveImage]=useState(false);
+  const [extras,setExtras]=useState([]),[removed,setRemoved]=useState([]),[adding,setAdding]=useState(false),[extraError,setExtraError]=useState('');
+  const [operation]=useState(()=>crypto.randomUUID()),addLock=useRef(false);
+  const existing=(item?.attachments||[]).filter(f=>!removed.includes(f.id));
   const selection=useRef(0),[preparing,setPreparing]=useState(false),[preview,setPreview]=useState('');
   useEffect(()=>()=>{selection.current++;},[]);
   useEffect(()=>{if(!file){setPreview('');return;}const url=URL.createObjectURL(file);setPreview(url);return ()=>URL.revokeObjectURL(url);},[file]);
   const {busy,error,submit}=useSubmit(async()=>{
     if(fileError)throw Error(fileError);
-    if(preparing)throw Error('Дождитесь подготовки фото.');
+    if(preparing||adding)throw Error('Дождитесь подготовки файлов.');
     const form=new FormData();form.set('id',id);form.set('description',description.trim());
     if(item)form.set('version',String(item.version));
     if(file)form.set('file',file);else if(removeImage)form.set('remove_image','1');
-    return api(item?'support/edit':'support',form);
+    const bundle=extras.length>0||removed.length>0;
+    if(bundle){
+      form.set('operation',operation);
+      for(const f of extras)form.append('attachment',f.file);
+      for(const fileId of removed)form.append('remove_attachment',fileId);
+    }
+    return api((item?'support/edit':'support')+(bundle?'?media=1':''),form);
   },saved);
   async function choose(attachment){
     const turn=++selection.current;
@@ -59,24 +80,51 @@ function ReportEditor({item,workspace,close,saved}){
   function clearImage(){
     selection.current++;setFile(null);setFileError('');setPreparing(false);setRemoveImage(Boolean(item?.has_image));
   }
+  async function addAttachments(selected){
+    if(addLock.current||!selected.length)return;
+    addLock.current=true;setAdding(true);setExtraError('');
+    try{
+      const primary=Boolean(file||item?.has_image&&!removeImage);
+      if(existing.length+extras.length+selected.length+Number(primary)>reportFileCount)throw Error('Можно приложить до восьми файлов.');
+      const next=[];
+      for(const raw of selected){
+        const type=fileType(raw.name,raw.type),video=type?.startsWith('video/');
+        if(video&&(!Object.hasOwn(recordingNames,type)||!raw.size||raw.size>reportVideoLimit))throw Error('Выберите запись MP4, MOV или WebM до 24 МБ.');
+        const prepared=video?(raw.type===type?raw:new File([raw],recordingNames[type],{type})):(await prepareCameraPhoto(raw,reportImageLimit,{normalize:true})).file;
+        next.push({id:crypto.randomUUID(),file:prepared});
+      }
+      if([...extras,...next].reduce((n,f)=>n+f.file.size,file?.size||0)>reportBundleLimit)throw Error('На одну отправку доступно 32 МБ.');
+      setExtras(old=>[...old,...next]);
+    }catch(e){setExtraError(e.message);}finally{addLock.current=false;setAdding(false);}
+  }
   function pasteImage(event){
+    if(busy||adding)return;
     const clipboard=event.clipboardData;
-    const image=Array.from(clipboard?.files||[]).find(file=>file.type.startsWith('image/'))||
-      Array.from(clipboard?.items||[]).find(item=>item.kind==='file'&&item.type.startsWith('image/'))?.getAsFile();
-    if(!image||busy)return;
-    event.preventDefault();choose(image);
+    let images=Array.from(clipboard?.files||[]).filter(f=>f.type.startsWith('image/'));
+    if(!images.length)images=Array.from(clipboard?.items||[]).filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);
+    if(!images.length)return;
+    event.preventDefault();
+    if(images.length===1&&!file&&(!item?.has_image||removeImage))choose(images[0]);else addAttachments(images);
   }
   const existingImage=Boolean(item?.has_image)&&!file&&!removeImage;
   return <Dialog title={item?'Редактировать обращение':'Сообщить о проблеме'} onPaste={pasteImage} onClose={()=>{if(!busy)close();}}><form className="form staff-desk-form" onSubmit={submit}>
-    <label className="field"><span>Что произошло?</span><textarea required rows={4} maxLength={3000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Что вы делали и что увидели на экране?"/></label>
+    <label className="field"><span>Что произошло?</span><textarea required rows={8} maxLength={3000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Что вы делали и что увидели на экране?"/></label>
     <div className="desk-attachment"><label><ImagePlus size={21}/><span>{file||existingImage?'Заменить скриншот':'Приложить скриншот или фото'}<small>До 20 МБ · можно вставить из буфера обмена</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={busy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
       {(file||existingImage||fileError||preparing)&&<IconButton icon={X} label="Убрать скриншот" disabled={busy} onClick={clearImage}/>}</div>
     {preparing&&<p role="status">Подготавливаем фото…</p>}
     {file&&preview&&<img className="desk-screenshot" alt="Выбранный скриншот" src={preview}/>}
     {existingImage&&<img className="desk-screenshot" alt="Текущий скриншот" src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
     {removeImage&&<p className="muted">Скриншот будет удалён. <button type="button" className="button secondary" disabled={busy} onClick={()=>setRemoveImage(false)}>Оставить прежний</button></p>}
+    <div className="desk-attachment"><label><Paperclip size={21}/><span>Добавить фото или записи экрана<small>До 8 файлов. Видео MP4, MOV или WebM до 24 МБ, всего за отправку до 32 МБ.</small></span><input aria-label="Добавить вложения" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov,.mp4,.webm" multiple disabled={busy||adding||preparing} onChange={e=>{const files=Array.from(e.target.files);e.target.value='';addAttachments(files);}}/></label></div>
+    {adding&&<p role="status">Подготавливаем вложения…</p>}<FormError message={extraError}/>
+    {[...existing,...extras].map((record,i)=>{
+      const mime=record.file?.type||record.mime,label=(mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
+      return <div key={record.id} className="report-media-item"><AttachmentPreview file={record.file} src={record.file?'':reportAttachmentUrl(id,record.id,workspace)} mime={mime} label={label}/>
+        <div><small>{label} · {bytesLabel(record.file?.size||record.size)}</small><IconButton icon={X} label={'Убрать: '+label} disabled={busy||adding} onClick={()=>{setExtraError('');if(record.file)setExtras(old=>old.filter(f=>f.id!==record.id));else setRemoved(old=>[...old,record.id]);}}/></div></div>;
+    })}
+    {removed.length>0&&<button type="button" className="button secondary" onClick={()=>setRemoved([])}>Восстановить убранные вложения</button>}
     <p className="muted">{item?'Статус, ответ специалиста и переписка сохранятся.':'Обращение получат владелец и технический специалист.'}</p>
-    <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||Boolean(fileError)}>{item?'Сохранить изменения':'Отправить обращение'}</SaveButton>
+    <FormError message={fileError||error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||adding||Boolean(fileError)}>{item?'Сохранить изменения':'Отправить обращение'}</SaveButton>
   </form></Dialog>;
 }
 function ReportFeedback({item,saved,reopen=false,cancel}){
@@ -117,7 +165,7 @@ function ReportConversation({id}){
   </section>;
 }
 function ReportDetail({item,viewer,close,saved}){
-  const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false);
+  const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false),[mediaOpen,setMediaOpen]=useState(false);
   const [confirm,setConfirm]=useState(false),[reopen,setReopen]=useState(false),[editing,setEditing]=useState(false);
   const pending=['waiting','needs_work'].includes(item.verification);
   const ownerOverride=Boolean(viewer.is_owner)&&pending&&status!=='in_progress'&&status!==item.status;
@@ -127,6 +175,8 @@ function ReportDetail({item,viewer,close,saved}){
   return <Dialog title={'Обращение №'+item.seq} onClose={()=>{if(!busy)close();}}><div className="staff-desk-form">
     <span className={'desk-status '+item.status}>{reportStatuses[item.status]}</span><p className="desk-verbatim">{item.description}</p>
     {Boolean(item.has_image)&&<>{image?<img className="desk-screenshot" alt={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
+    {item.attachments?.length>0&&<details className="report-media-list" onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>Вложения ({item.attachments.length})</summary>
+      {mediaOpen&&item.attachments.map((f,i)=><AttachmentPreview key={f.id} src={reportAttachmentUrl(item.id,f.id,viewer.active_format)} mime={f.mime} label={(f.mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1)}/>)}</details>}
     {item.feedback&&<div className="desk-response"><strong>Последнее замечание сотрудника</strong><p className="desk-verbatim">{item.feedback}</p></div>}
     {Boolean(item.own_report)&&<button type="button" className="button secondary" onClick={()=>setEditing(true)}>Редактировать обращение</button>}
     {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key} disabled={!viewer.is_owner&&pending&&key!=='in_progress'&&key!==item.status}>{title}</option>)}</Select></label>

@@ -20,15 +20,15 @@ emit_system_contextmenu = choice_ui["emit_system_contextmenu"]
 assert_native_contextmenu = choice_ui["assert_native_contextmenu"]
 
 
-def screenshot(color=(22, 76, 132)):
+def screenshot(color=(22, 76, 132), width=24, height=16):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
     # ImageMagick's virtual-page chunk is valid device metadata, unnecessary for a stored screenshot.
     pixel = bytes(color)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 24, 16, 8, 2, 0, 0, 0))
-            + chunk(b"vpAg", struct.pack(">IIB", 24, 16, 0))
-            + chunk(b"IDAT", zlib.compress((b"\0" + pixel * 24) * 16)) + chunk(b"IEND", b""))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"vpAg", struct.pack(">IIB", width, height, 0))
+            + chunk(b"IDAT", zlib.compress((b"\0" + pixel * width) * height)) + chunk(b"IEND", b""))
 
 
 def attachments(page, origin, clipboard=True):
@@ -65,6 +65,74 @@ def attachments(page, origin, clipboard=True):
           ctx.drawImage(img,0,0);return [img.naturalWidth,img.naturalHeight,...ctx.getImageData(0,0,1,1).data]
         }""") == [24, 16, 22, 76, 132, 255]
         detail.get_by_role("button", name="Закрыть", exact=True).click()
+
+
+def session_cover(page, origin):
+    page.goto(origin+"/#support")
+    page.get_by_role("button", name="Новое обращение").wait_for()
+    page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+    cover=page.locator("#session-check")
+    expect(cover.get_by_text("Okta-Desk",exact=True)).to_be_visible()
+    expect(cover.get_by_role("status")).to_have_text("Проверяем вход…")
+    assert cover.locator("img").evaluate("img=>img.decode().then(()=>img.naturalWidth===180)")
+    assert not page.locator("#root").is_visible()
+    page.route("**/api/state?**",lambda route:route.abort("failed"))
+    page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
+    retry=cover.get_by_role("button",name="Проверить снова")
+    expect(retry).to_be_visible()
+    page.unroute("**/api/state?**")
+    retry.click()
+    expect(cover).to_be_hidden()
+    expect(page.get_by_role("button", name="Новое обращение")).to_be_visible()
+
+
+def multi_report_and_duties(page, origin):
+    page.goto(origin + "/#support")
+    page.get_by_role("button", name="Новое обращение").click()
+    editor = page.get_by_role("dialog", name="Сообщить о проблеме")
+    field = editor.get_by_role("textbox", name="Что произошло?")
+    assert field.evaluate("""el => {
+        const original=el.offsetHeight;el.rows=4;
+        const four=el.offsetHeight;el.rows=8;
+        return el.offsetHeight===original && original>=1.65*four;
+    }""")
+    field.fill("Тест нескольких вложений")
+    clip = (Path(__file__).resolve().parents[1] / "tests/fixtures/blue-frame.mp4").read_bytes()
+    editor.get_by_label("Добавить вложения", exact=True).set_input_files([
+        {"name": "a.png", "mimeType": "image/png", "buffer": screenshot()},
+        {"name": "b.png", "mimeType": "image/png", "buffer": screenshot((77, 14, 80))},
+        {"name": "test.mp4", "mimeType": "video/mp4", "buffer": clip}])
+    expect(editor.get_by_alt_text("Скриншот 2")).to_be_visible()
+    expect(editor.get_by_label("Запись экрана 3", exact=True)).to_be_visible()
+    with page.expect_response(lambda r: r.request.method == "POST" and "/api/support?media=1" in r.url) as saved:
+        editor.get_by_role("button", name="Отправить обращение").click()
+    assert saved.value.status == 200, saved.value.text()
+    page.locator("button.desk-record").filter(has_text="Тест нескольких вложений").click()
+    detail = page.get_by_role("dialog", name=re.compile("Обращение №"))
+    detail.get_by_text("Вложения (3)", exact=True).click()
+    expect(detail.get_by_alt_text("Скриншот 1")).to_be_visible()
+    assert detail.get_by_alt_text("Скриншот 2").evaluate("img=>img.decode().then(()=>img.naturalWidth===24)")
+    video = detail.get_by_label("Запись экрана 3", exact=True)
+    expect(video).to_be_visible()
+    download = page.request.get(origin + video.get_attribute("src"),headers={"Range":"bytes=0-15"})
+    assert download.status == 206 and download.body() == clip[:16]
+    detail.get_by_role("button", name="Закрыть", exact=True).click()
+
+    page.goto(origin+"/#materials/duties")
+    page.get_by_role("button", name="Добавить должностную").click()
+    dialog = page.get_by_role("dialog", name="Новая должностная")
+    dialog.get_by_label("Название должностной").fill("Тест существующей должностной")
+    dialog.get_by_label("Обязанности", exact=True).fill("Исходный текст")
+    dialog.get_by_role("button",name="Сохранить",exact=True).click()
+    page.get_by_role("button",name="Редактировать Тест существующей должностной").click()
+    dialog = page.get_by_role("dialog", name="Редактировать должностную")
+    expect(dialog.get_by_label("Обязанности", exact=True)).to_have_value("Исходный текст")
+    dialog.get_by_label("Обязанности", exact=True).fill("Изменения после проверки")
+    dialog.get_by_role("button",name="Сохранить",exact=True).click()
+    expect(dialog).to_have_count(0)
+    page.reload()
+    page.locator("summary").filter(has_text="Тест существующей должностной").click()
+    expect(page.get_by_text("Изменения после проверки",exact=True)).to_be_visible()
 
 
 def edit_report(page, origin):
@@ -506,10 +574,10 @@ def custom_stickers(page, origin):
     expect(popular.locator('img[src^="/stickers/okta-"]')).to_have_count(0)
     images = popular.locator("img")
     sources = images.evaluate_all("imgs => imgs.map(img => img.getAttribute('src'))")
-    assert len(set(sources)) == 20 and all(re.fullmatch(r"/stickers/vibe-\d{2}-[a-z]+\.svg", src) for src in sources)
+    assert len(set(sources)) == 20 and all(re.fullmatch(r"/stickers/fluent-\d{2}-[a-z]+\.png", src) for src in sources)
     assert images.evaluate_all("""async imgs => {
       await Promise.all(imgs.map(img => img.decode()));
-      return imgs.every(img => img.naturalWidth === 160 && img.naturalHeight === 160);
+      return imgs.every(img => [160,256].includes(img.naturalWidth) && img.naturalWidth===img.naturalHeight);
     }""")
     columns = popular.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length")
     assert columns == 4, columns
@@ -523,33 +591,35 @@ def custom_stickers(page, origin):
         assert box and box["x"] >= -1 and box["x"] + box["width"] <= width + 1, (width, box)
     page.set_viewport_size(original_size)
 
-    # Screenshot pixels prove real SVG motion, not just the presence of CSS keyframes.
+    # Screenshot pixels prove real sticker motion, not just the presence of CSS keyframes.
     animated = images.first
     animated.scroll_into_view_if_needed()
     page.emulate_media(reduced_motion="no-preference")
+    page.wait_for_function("document.querySelector('.sticker-choices img.sticker-art')?.currentSrc.endsWith('.webp')")
     frames = []
     for _ in range(5):
         page.wait_for_timeout(110)
         frames.append(animated.screenshot())
-    assert len(set(frames)) > 1, "Built-in SVG did not animate"
+    assert len(set(frames)) > 1, "Built-in sticker did not animate"
     page.emulate_media(reduced_motion="reduce")
+    page.wait_for_function("document.querySelector('.sticker-choices img.sticker-art')?.currentSrc.endsWith('.png')")
     page.wait_for_timeout(180)
     still = [animated.screenshot() for _ in range(2)]
     page.wait_for_timeout(180)
     still.append(animated.screenshot())
-    assert len(set(still)) == 1, "Reduced-motion SVG kept moving"
+    assert len(set(still)) == 1, "Reduced-motion sticker kept moving"
     page.emulate_media(reduced_motion="no-preference")
 
     popular.get_by_role("button", name="Отправить стикер «Смеюсь»", exact=True).click()
     expect(palette).to_have_count(0)
     expect(messages).to_have_count(2)
     built_in = messages.last.locator(".chat-sticker")
-    expect(built_in).to_have_attribute("src", "/stickers/vibe-01-laugh.svg")
-    assert built_in.evaluate("img => img.decode().then(() => img.naturalWidth === 160)")
+    expect(built_in).to_have_attribute("src", "/stickers/fluent-01-laugh.png")
+    assert built_in.evaluate("img => img.decode().then(() => img.naturalWidth===160 && img.currentSrc.endsWith('.webp'))")
 
     page.get_by_role("button", name="Отправить стикер", exact=True).click()
     palette.get_by_label("Изображение для своего стикера", exact=True).set_input_files({
-        "name": "custom.png", "mimeType": "image/png", "buffer": screenshot((132, 22, 76))})
+        "name": "custom.png", "mimeType": "image/png", "buffer": screenshot((132, 22, 76), 24, 144)})
     preview = palette.get_by_alt_text("Предпросмотр нового стикера")
     preview.wait_for()
     assert preview.evaluate("img => img.decode().then(() => img.src.startsWith('blob:') && img.naturalWidth === 24)")
@@ -593,6 +663,13 @@ def custom_stickers(page, origin):
     custom_image = messages.last.locator(".chat-sticker")
     assert custom_image.evaluate("img => img.decode().then(() => img.naturalWidth === 24 && new URL(img.src).searchParams.has('message'))")
 
+    assert custom_image.evaluate("""img => {
+      const bubble=img.closest('.bubble'),picture=img.getBoundingClientRect(),box=bubble.getBoundingClientRect();
+      return img.naturalHeight===144 && getComputedStyle(img).objectFit==='contain' &&
+        getComputedStyle(bubble).backgroundColor==='rgba(0, 0, 0, 0)' &&
+        picture.top>=box.top-1 && picture.bottom<=box.bottom+1 && picture.left>=box.left-1 && picture.right<=box.right+1;
+    }""")
+
     # GIF bytes must survive both browser preparation and the server/storage round trip.
     animated_bytes = (Path(__file__).resolve().parent.parent / "tests" / "fixtures" / "animated-sticker.gif").read_bytes()
     page.get_by_role("button", name="Отправить стикер", exact=True).click()
@@ -631,7 +708,7 @@ def custom_stickers(page, origin):
     page.reload()
     expect(messages).to_have_count(4)
     expect(messages.nth(0).locator(".chat-sticker")).to_have_attribute("src", "/stickers/okta-hello.svg")
-    expect(messages.nth(1).locator(".chat-sticker")).to_have_attribute("src", "/stickers/vibe-01-laugh.svg")
+    expect(messages.nth(1).locator(".chat-sticker")).to_have_attribute("src", "/stickers/fluent-01-laugh.png")
     assert messages.nth(2).locator(".chat-sticker").evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
     restored_gif = messages.nth(3).locator(".chat-sticker")
     assert restored_gif.evaluate("img => img.decode().then(() => img.naturalWidth === 28)")
@@ -848,6 +925,27 @@ def group_removal_accounts(browser, owner, origin):
         expect(order).to_have_count(0)
         assert topics.locator(".chat-list-title").all_text_contents() == ["Проверка удаления группы", "Планы смены", "Вопросы по группе"]
 
+        owner.goto(origin+"/#topics?view=direct")
+        for topic_id in [room, nested, second]:
+            history=owner.request.get(origin+"/api/thread",params={"id":topic_id}).json()["messages"]
+            if history:
+                seen=owner.request.post(origin+"/api/read", data={"topic_id":topic_id,"seq":history[-1]["seq"]},headers={"Origin":origin})
+                assert seen.status == 200, seen.text()
+        for topic_id in [nested, second]:
+            response = member.request.post(origin+"/api/message", data={"topic_id":topic_id,"token":str(uuid.uuid4()),"body":"Проверка отметки темы"},headers={"Origin":origin})
+            assert response.status == 200, response.text()
+        owner.reload()
+        group_row=owner.locator(".chat-list-row").filter(has=owner.get_by_text("Проверка удаления группы", exact=True))
+        expect(group_row.locator(".group-unread-dot")).to_be_visible()
+        expect(group_row.locator(".unread")).to_have_text("2")
+        group_row.click()
+        first_row=topics.get_by_role("button",name=re.compile("Планы смены"))
+        second_row=topics.get_by_role("button",name=re.compile("Вопросы по группе"))
+        expect(first_row.locator(".group-unread-dot")).to_be_visible()
+        expect(second_row.locator(".group-unread-dot")).to_be_visible()
+        first_row.click()
+        expect(first_row.locator(".unread")).to_have_count(0,timeout=12000)
+        expect(second_row.locator(".unread")).to_have_text("1")
         topics.get_by_role("button", name=re.compile("Вопросы по группе")).click()
         owner.locator(".thread-topic-title").click()
         menu = owner.get_by_role("dialog", name="Вопросы по группе", exact=True)
@@ -905,12 +1003,12 @@ def group_removal_accounts(browser, owner, origin):
         owner.get_by_role("button", name="Параметры чата", exact=True).click()
         details.get_by_role("button", name="Удалить группу для всех", exact=True).click()
         removal = owner.get_by_role("dialog", name="Удалить личную группу?", exact=True)
-        expect(removal).to_contain_text("Сообщений для удаления — 3")
+        expect(removal).to_contain_text("Сообщений для удаления — 5")
         expect(removal).to_contain_text("вложенные темы: 2")
         member.locator(".composer textarea").fill("Сообщение после открытия удаления")
         member.locator(".composer button[type=submit]").click()
         removal.get_by_role("button", name="Удалить группу и историю", exact=True).click()
-        expect(removal).to_contain_text("Сообщений для удаления — 4")
+        expect(removal).to_contain_text("Сообщений для удаления — 6")
         expect(owner.locator(".thread-head > .avatar img")).to_be_visible()
         removal.get_by_role("button", name="Удалить группу и историю", exact=True).click()
         expect(removal).to_have_count(0)
@@ -1215,6 +1313,8 @@ def verify(browser, origin, agent):
         attachments(page, origin)
         edit_report(page, origin)
         owner_status(page)
+        multi_report_and_duties(page, origin)
+        session_cover(page, origin)
         application_correction(page, origin)
         roster(page, origin)
         forward_group_message(page, origin)

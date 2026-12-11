@@ -5,6 +5,11 @@ import {stickers} from '../stickers.js';
 import {api,FormError,IconButton} from './ui.jsx';
 import {prepareCameraPhoto} from './camera-photo.js';
 
+export function StickerArt({sticker,chat=false}){
+  const img=<img className={chat?'chat-sticker sticker-art':'sticker-art'} data-sticker={sticker.id} src={sticker.src} alt={chat?sticker.label:''} decoding="async"/>;
+  return sticker.motion?<picture><source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcSet={sticker.motion}/>{img}</picture>:img;
+}
+
 export function StickerPalette({onPick,disabled}){
   const [items,setItems]=useState([]),[loaded,setLoaded]=useState(false),[error,setError]=useState('');
   const [draft,setDraft]=useState(null),[busy,setBusy]=useState(false);
@@ -60,7 +65,7 @@ export function StickerPalette({onPick,disabled}){
     <div className="sticker-section-heading"><strong>Популярные</strong><span>20 анимированных</span></div>
     <div className="sticker-choices" role="group" aria-label="Популярные стикеры">
       {stickers.map(sticker=><button type="button" key={sticker.id} disabled={blocked} aria-label={'Отправить стикер «'+sticker.label+'»'} title={sticker.label} onClick={()=>onPick(sticker)}>
-        <img className="sticker-art" data-sticker={sticker.id} src={sticker.src} alt="" decoding="async"/><span>{sticker.label}</span>
+        <StickerArt sticker={sticker}/><span>{sticker.label}</span>
       </button>)}
     </div>
     <div className="custom-sticker-heading"><strong>Мои стикеры</strong><button type="button" className="text-button" disabled={blocked||items.length>=50} onClick={()=>picker.current?.click()}><ImagePlus size={16}/>Добавить</button></div>

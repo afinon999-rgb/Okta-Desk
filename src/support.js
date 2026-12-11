@@ -1,3 +1,7 @@
 export const reportStatuses={new:'Новое',in_progress:'В работе',resolved:'Решено'};
 export const reportImageLimit=4*1024*1024;
 export const screenshotNames={'image/png':'screenshot.png','image/jpeg':'screenshot.jpg','image/webp':'screenshot.webp'};
+export const reportVideoLimit=24*1024*1024;
+export const reportBundleLimit=32*1024*1024;
+export const reportFileCount=8;
+export const recordingNames={'video/mp4':'recording.mp4','video/quicktime':'recording.mov','video/webm':'recording.webm'};

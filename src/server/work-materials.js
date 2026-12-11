@@ -11,7 +11,7 @@ const reportedBreakage=`(SELECT COALESCE(SUM(CAST(e.body AS INTEGER)),0) FROM bo
 
 const receivedStock=reportedBreakage.replace("e.kind='breakage'","e.kind='dish-receipt'");
 
-function stockActor(viewer){
+function currentMaterialActor(viewer){
   const clause=viewer.is_owner?"EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)":'m.role=? AND COALESCE(r.version,0)=?';
   return {sql:`SELECT m.id FROM members m JOIN staff_registration s ON s.member_id=m.id
     LEFT JOIN role_profiles r ON r.id=m.role WHERE m.id=? AND m.active_format=?
@@ -28,7 +28,7 @@ async function stockMovement(db,viewer,{id,branch,receipt,items}){
   });
   check(new Set(rows.map(r=>r.key)).size===rows.length,'Объедините повторяющиеся позиции.');
   check(!receipt||rows.length===1,'Выберите одну позицию для прихода.');
-  const {sql,args}=stockActor(viewer),payload=JSON.stringify(rows),workspace=viewer.active_format;
+  const {sql,args}=currentMaterialActor(viewer),payload=JSON.stringify(rows),workspace=viewer.active_format;
   const kind=receipt?'dish-receipt':'dish-opening',first=rows[0],now=Date.now();
   const free=receipt?'':` AND NOT EXISTS(SELECT 1 FROM json_each(?) j JOIN dish_stocks d
     ON d.workspace=? AND d.branch=? AND d.item_key=j.value->>'key')`;
@@ -53,7 +53,7 @@ async function setDishStock(db,viewer,{id,branch,title,quantity,version,broken,r
   check(Number.isSafeInteger(version)&&version>=0&&Number.isSafeInteger(broken)&&broken>=0,'Обновите остатки по точке.');
   check(version===0||viewer.is_owner,'Уже внесённый остаток может изменить только владелец.',403);
   const key=dishKey(title),workspace=viewer.active_format;
-  const {sql:actor,args:actorArgs}=stockActor(viewer);
+  const {sql:actor,args:actorArgs}=currentMaterialActor(viewer);
   const [change,stored]=await db.batch([
     db.prepare(`INSERT INTO dish_stocks(workspace,branch,item_key,title,count_id,quantity,version)
       SELECT ?,?,?,?,?,?,1 WHERE EXISTS(${actor})
@@ -85,7 +85,7 @@ export async function workMaterials(db,viewer,params,input){
       check(!extra&&/^\d{10,16}$/.test(time),'Обновите список.');
       filter=' AND (e.created_at,e.id)<(?,?)';args.push(Number(time),uuid(id));
     }
-    const listing=db.prepare(`SELECT e.id,e.kind,e.branch,e.title,e.body,e.day,e.created_at,
+    const listing=db.prepare(`SELECT e.id,e.kind,e.branch,e.title,e.body,e.day,e.created_at,CASE WHEN e.kind='duties' THEN COALESCE(e.signature,'') END revision,
       COALESCE(NULLIF(trim(s.full_name),''),m.name) author_name FROM board_entries e
       JOIN members m ON m.id=e.author LEFT JOIN staff_registration s ON s.member_id=m.id
       WHERE e.kind IN (?,?) AND e.workspace=? AND e.status='ready'${filter}
@@ -122,16 +122,37 @@ export async function workMaterials(db,viewer,params,input){
     body=String(input.quantity);
   }else{
     body=materialBody(input.duties,10000);check(body,'Укажите обязанности.');
+    if(input.edit_id!==undefined){
+      const edit=uuid(input.edit_id),previous=input.previous;
+      check(typeof previous==='string'&&previous.length<=64,'Обновите должностную перед редактированием.');
+      const actor=currentMaterialActor(viewer);
+      const [updated,permitted,stored]=await db.batch([
+        db.prepare(`UPDATE board_entries SET title=?,body=?,signature=? WHERE id=? AND workspace=?
+          AND kind='duties' AND status='ready' AND COALESCE(signature,'')=? AND EXISTS(${actor.sql})`)
+          .bind(title,body,edit,id,viewer.active_format,previous,...actor.args),
+        db.prepare(actor.sql).bind(...actor.args),
+        db.prepare("SELECT signature,title,body FROM board_entries WHERE id=? AND workspace=? AND kind='duties' AND status='ready'").bind(id,viewer.active_format)
+      ]);
+      check(permitted.results.length,'Права изменились. Обновите раздел.',403);
+      const entry=stored.results[0];
+      check(entry,'Должностная больше не доступна.',404);
+      check(updated.meta.changes||entry.signature===edit&&entry.title===title&&entry.body===body,'Должностная уже изменилась. Откройте свежую версию.',409);
+      return {id,revision:edit};
+    }
   }
   const now=Date.now();
-  const [insert,existing]=await db.batch([
+  const actor=kind==='duties'?currentMaterialActor(viewer):null;
+  const [insert,existing,permitted]=await db.batch([
     db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace,dish_count_id)
-      VALUES(?,?,'',?,?,?,?,?,?,'ready','',?,(SELECT count_id FROM dish_stocks WHERE workspace=? AND branch=? AND item_key=?))
+      SELECT ?,?,'',?,?,?,?,?,?,'ready','',?,(SELECT count_id FROM dish_stocks WHERE workspace=? AND branch=? AND item_key=?)
+      WHERE ${actor?'EXISTS('+actor.sql+')':'1'}
       ON CONFLICT(id) DO NOTHING`)
-      .bind(id,kind,branch,cafeDay(now),title,body,viewer.id,now,viewer.active_format,viewer.active_format,branch,kind==='breakage'?dishKey(title):null),
+      .bind(id,kind,branch,cafeDay(now),title,body,viewer.id,now,viewer.active_format,viewer.active_format,branch,kind==='breakage'?dishKey(title):null,...(actor?.args||[])),
     db.prepare(`SELECT 1 FROM board_entries WHERE id=? AND kind=? AND branch=? AND title=? AND body=? AND author=?
-      AND workspace=? AND status='ready'`).bind(id,kind,branch,title,body,viewer.id,viewer.active_format)
+      AND workspace=? AND status='ready'`).bind(id,kind,branch,title,body,viewer.id,viewer.active_format),
+    ...(actor?[db.prepare(actor.sql).bind(...actor.args)]:[])
   ]);
+  if(actor)check(permitted.results.length,'Права изменились. Обновите раздел.',403);
   check(insert.meta.changes||existing.results.length,'Запись с этим номером уже изменилась.',409);
   return {id};
 }

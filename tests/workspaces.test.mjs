@@ -88,21 +88,25 @@ test('onboarding persists, a single format is enforced, and the owner can grant 
   await ok('owner','venue',{id:'kirova',phone:'8 (900) 111-22-33'});
   assert.equal((await ok('barista','state')).viewer.locations.find(v=>v.id==='kirova').phone,'+79001112233');
 });
-test('existing topics and history appear in both regions while new conversations, read markers and drafts stay regional',async t=>{
+test('existing shared history has a read-only archive while messages, read markers and drafts stay regional',async t=>{
   const {DB,request,ok,choose}=fixture(t);await choose('owner');await choose('a');await choose('b');await ok('owner','state');
   await DB.prepare("INSERT INTO topics(id,title,area,description,created_at) VALUES('old-custom','Старая своя тема','bar','',1)").run();
   await DB.prepare("INSERT INTO messages(token,topic_id,author,body,created_at) VALUES('old','old-custom','a','Прежнее сообщение',1)").run();
   for(const region of ['kmv','domodedovo']){
     assert((await ok('b','state?region='+region)).topics.some(x=>x.id==='old-custom'));
-    assert.equal((await ok('b','thread?id=old-custom&region='+region)).messages[0].body,'Прежнее сообщение');
+    assert((await ok('b','state?region='+region)).topics.find(t=>t.id==='old-custom').has_region_archive);
+    const history=await ok('b','thread?id=old-custom&history=shared&region='+region);
+    assert.deepEqual(history.messages.map(m=>m.body),['Прежнее сообщение']);
+    const oldLink=await ok('b','thread?id=old-custom&region='+region+'&around='+history.messages[0].seq);
+    assert.equal(oldLink.archive_anchor,history.messages[0].seq);assert.deepEqual(oldLink.messages,[]);
     await ok('a','message?region='+region,{token:id(),topic_id:'old-custom',body:region});
   }
   const kmv=await ok('b','thread?id=old-custom&region=kmv'),dom=await ok('b','thread?id=old-custom&region=domodedovo');
-  assert.deepEqual(kmv.messages.map(x=>x.body),['Прежнее сообщение','kmv']);
-  assert.deepEqual(dom.messages.map(x=>x.body),['Прежнее сообщение','domodedovo']);
+  assert.deepEqual(kmv.messages.map(x=>x.body),['kmv']);
+  assert.deepEqual(dom.messages.map(x=>x.body),['domodedovo']);
   await ok('b','read?region=domodedovo',{topic_id:'old-custom',seq:dom.messages.at(-1).seq});
   const topic=async region=>(await ok('b','state?region='+region)).topics.find(t=>t.id==='old-custom');
-  assert.equal((await topic('kmv')).unread,2);assert.equal((await topic('domodedovo')).unread,0);
+  assert.equal((await topic('kmv')).unread,1);assert.equal((await topic('domodedovo')).unread,0);
   const created=await ok('owner','topic',{id:id(),title:'Новая точка',area:'bar',region:'domodedovo'});
   assert(!(await ok('a','state?region=kmv')).topics.some(t=>t.id===created.id));
   assert.equal((await request('a','thread?id='+created.id+'&region=kmv')).status,404);
@@ -837,7 +841,7 @@ test('hiding a DM affects only its recipient list and survives retries without h
   assert.deepEqual((await ok('a','thread?id='+room)).messages.map(m=>m.seq),[first.seq,second.seq]);
 });
 
-test('each department group spans both regions, limits notifications, pins and membership, and follows role changes',async t=>{
+test('department groups separate both cities and preserve notification, membership and role checks',async t=>{
   const {ok,request,choose,DB}=fixture(t);
   await choose('owner');await choose('chef');await choose('cook','brew','cook');await choose('bar');
   await choose('utility','brew','utility');await choose('outside','brew','other');
@@ -851,13 +855,18 @@ test('each department group spans both regions, limits notifications, pins and m
   await ok('owner','topic/pin',{topic_id:kitchen,enabled:true});
   assert(!(await ok('bar','state')).pinned_topics.some(s=>s.id===kitchen));
   const msg=await ok('cook','message?region=kmv',{topic_id:kitchen,body:'Тестовый состав',token:id()});
-  assert.deepEqual((await ok('cook','thread?region=domodedovo&id='+kitchen)).messages.map(m=>m.seq),[msg.seq]);
+  assert.deepEqual((await ok('cook','thread?region=domodedovo&id='+kitchen)).messages,[]);
+  const domMsg=await ok('cook','message?region=domodedovo',{topic_id:kitchen,body:'Другая площадка',token:id()});
+  assert.deepEqual((await ok('cook','thread?region=kmv&id='+kitchen)).messages.map(m=>m.seq),[msg.seq]);
   assert.equal((await request('bar','thread?id='+kitchen)).status,404);
   assert.equal((await request('cook','message',{topic_id:bar,body:'Тест',token:id()})).status,404);
   const recipients=(await DB.prepare('SELECT member_id FROM message_mentions WHERE message_seq=? ORDER BY member_id').bind(msg.seq).all()).results.map(r=>r.member_id);
   assert.deepEqual(recipients,['chef','owner','utility']);
   await ok('utility','read?region=domodedovo',{topic_id:kitchen,seq:msg.seq});
-  assert.equal((await ok('utility','state?region=kmv')).topics.find(s=>s.id===kitchen).unread,0);
+  assert.equal((await ok('utility','state?region=kmv')).topics.find(s=>s.id===kitchen).unread,1);
+  await ok('utility','read?region=domodedovo',{topic_id:kitchen,seq:domMsg.seq});
+  assert.equal((await ok('utility','state?region=domodedovo')).topics.find(s=>s.id===kitchen).unread,0);
+  assert.equal((await ok('utility','state?region=kmv')).topics.find(s=>s.id===kitchen).unread,1);
   await ok('owner','role',{id:'utility',role:'barista'});
   assert.deepEqual(await rooms('utility'),[bar]);
   assert(!(await ok('utility','activity?chat=all')).items.some(m=>m.seq===msg.seq));

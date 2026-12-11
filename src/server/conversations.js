@@ -137,7 +137,7 @@ const storedRoomId=`CASE WHEN t.id='${newsDesk}' THEN '${announcementRoom}' ELSE
 const listedMessage=`m.topic_id=${storedRoomId} AND (t.id<>'${newsDesk}' OR m.lead_broadcast=1)`;
 export async function accessibleTopic(db,id,v,withReceipt=false){
   const read=withReceipt?`,COALESCE((SELECT through_seq FROM regional_reads WHERE topic_id=${storedRoomId} AND member_id=p.id
-    AND region=CASE WHEN t.kind='topic' AND t.department_access IS NULL THEN ? ELSE 'global' END),
+    AND region=CASE WHEN t.kind IN ('topic','department') THEN ? ELSE 'global' END),
     CASE WHEN t.kind='topic' THEN (SELECT through_seq FROM reads WHERE topic_id=t.id AND member_id=p.id) END,0) read_through,
     CASE WHEN t.kind='direct' THEN COALESCE((SELECT through_seq FROM regional_reads WHERE topic_id=t.id
       AND member_id=CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END AND region='global'),0) END peer_read_through`:'';

@@ -1,6 +1,6 @@
 import React,{useMemo,useState} from 'react';
 import {MessageCircle,PenSquare,Users} from 'lucide-react';
-import {api,Avatar,Dialog,Empty,FormError} from './ui.jsx';
+import {api,Avatar,Dialog,Empty,Field,FormError} from './ui.jsx';
 import {SearchBox,qFilter} from './search-box.jsx';
 import {roleName,canParticipate} from '../roles.js';
 import {filterDirectChats} from '../topics.js';
@@ -12,6 +12,13 @@ export function DirectChats({data,selected,refresh,lastQuery}){
   const [picking,setPicking]=useState(false),[query,setQuery]=useState(()=>lastQuery.current),[find,setFind]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const rooms=useMemo(()=>filterDirectChats(data.rooms,query),[data.rooms,query]);
+  const childUnread=useMemo(()=>{
+    const counts=new Map();
+    for(const room of data.rooms){
+      if(room.kind==='group_topic'&&room.unread>0)counts.set(room.parent_id,(counts.get(room.parent_id)||0)+room.unread);
+    }
+    return counts;
+  },[data.rooms]);
   function search(value){lastQuery.current=value;setQuery(value);}
   const people=picking?data.members.filter(p=>p.id!==data.viewer.id&&p.role!=='assistant'&&(p.home_format==='brew'||p.dual_access||p.is_owner)&&qFilter(p.name+' '+roleName(p),find)):[];
   async function open(person){
@@ -27,7 +34,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
       </button>}
       {data.viewer.staff_access&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}
     </div>
-    <div className="room-results">{rooms.map(r=><ChatListRow key={r.id} topic={r} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
+    <div className="room-results">{rooms.map(r=><ChatListRow key={r.id} topic={r} childUnread={childUnread.get(r.id)} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
     {group&&<GroupForm data={data} refresh={refresh} close={()=>setGroup(false)}/>}
@@ -53,11 +60,12 @@ export function GroupForm({data,topic,refresh,close}){
     }catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <Dialog title={topic?'Добавить участников':'Новая группа'} onClose={()=>{if(!busy)close();}}>
-    <form className="form" onSubmit={submit}>
-      {!topic&&<label>Название группы<input autoFocus required maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/></label>}
+    <form className="form group-people-form" onSubmit={submit}>
+      {!topic&&<Field label="Название группы"><input required maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/></Field>}
       <SearchBox value={query} onChange={setQuery} placeholder="Найти коллегу"/>
       <div className="person-choices">{people.map(p=><label className="group-member-choice" key={p.id}><input type="checkbox" checked={members.includes(p.id)}
-        onChange={e=>{const checked=e.target.checked;setMembers(prev=>checked?[...prev,p.id]:prev.filter(id=>id!==p.id));}}/><Avatar small id={p.id} version={p.avatar_version} name={p.name}/><span>{p.name}<small>{roleName(p)}</small></span></label>)}</div>
+        onChange={e=>{const checked=e.target.checked;setMembers(prev=>checked?[...prev,p.id]:prev.filter(id=>id!==p.id));}}/><Avatar small id={p.id} version={p.avatar_version} name={p.name}/><span>{p.name}<small>{roleName(p)}</small></span></label>)}
+        {!people.length&&<p className="muted">{query?'Сотрудник не найден':'Все доступные коллеги уже в группе'}</p>}</div>
       <FormError message={error}/><button className="button primary" disabled={busy||!members.length}>{topic?'Добавить участников':'Создать группу'} · {members.length}</button>
     </form></Dialog>;
 }
