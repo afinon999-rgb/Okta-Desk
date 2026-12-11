@@ -930,14 +930,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Проверить шесть папок накладных на чистой базе</code> [308836c3](https://github.com/afinon999-rgb/Okta-Desk/commit/308836c3b9c66858587e8acf7699697551ac4328)
+- 11.12.2026 · <code>Исправить чаты, уведомления, накладные и навигацию Окта-Брю</code> [b02a4673](https://github.com/afinon999-rgb/Okta-Desk/commit/b02a4673c04834e87179fa8629038d57ea1a6aec)
 - 11.12.2026 · <code>Записать условие завершения проверки web-v99</code> [85e093e4](https://github.com/afinon999-rgb/Okta-Desk/commit/85e093e4b7670497a4093e5534dd0fa838bd289b)
 - 11.12.2026 · <code>Уточнить проверку служебного авторства перед отправкой в GitHub</code> [d0a2ccaf](https://github.com/afinon999-rgb/Okta-Desk/commit/d0a2ccaf32604f99592a9c70a6df726cbfb367c5)
 - 11.12.2026 · <code>Исправить историю обращений, работу с вложениями и мобильную ведомость</code> [2a8a74b1](https://github.com/afinon999-rgb/Okta-Desk/commit/2a8a74b167b1d9439bdd09c06e9c33a08d9fea60)
 - 11.12.2026 · <code>Зафиксировать выпуск web-v98 и ответы по открытым обращениям</code> [4932eeec](https://github.com/afinon999-rgb/Okta-Desk/commit/4932eeecdda03207d4e04c09789531eed122b405)
 - 11.12.2026 · <code>Добавить реакции в чатах и общий просмотр смен Окта-Брю</code> [b5e546f0](https://github.com/afinon999-rgb/Okta-Desk/commit/b5e546f0db7f05d8819796db080bd3db9e8342ec)
 - 11.12.2026 · <code>Record web-v97 production and invoice support verification</code> [64a02c32](https://github.com/afinon999-rgb/Okta-Desk/commit/64a02c3216e17665dcdcaee0ccf6fdede12f1e45)
-- 11.12.2026 · <code>Name the prep kitchen in invoice navigation</code> [5412969f](https://github.com/afinon999-rgb/Okta-Desk/commit/5412969fa5d74eb19e2488c3e5776067fdd5a302)
-- 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

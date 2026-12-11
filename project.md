@@ -990,6 +990,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Объединить исправления обращений №57, 61 и 73–78 (&#35;143)</code> [0df828ec](https://github.com/afinon999-rgb/Okta-Desk/commit/0df828ecd484cc9e5620d6591b3513d639cb3007)
+- 11.12.2026 · <code>Проверить шесть папок накладных на чистой базе</code> [308836c3](https://github.com/afinon999-rgb/Okta-Desk/commit/308836c3b9c66858587e8acf7699697551ac4328)
+- 11.12.2026 · <code>Исправить чаты, уведомления, накладные и навигацию Окта-Брю</code> [b02a4673](https://github.com/afinon999-rgb/Okta-Desk/commit/b02a4673c04834e87179fa8629038d57ea1a6aec)
 - 11.12.2026 · <code>Стабилизировать завершение проверок двух сеансов (&#35;142)</code> [48494413](https://github.com/afinon999-rgb/Okta-Desk/commit/48494413b233ea71426d7b2a986cd7ee89d17a43)
 - 11.12.2026 · <code>Записать условие завершения проверки web-v99</code> [85e093e4](https://github.com/afinon999-rgb/Okta-Desk/commit/85e093e4b7670497a4093e5534dd0fa838bd289b)
 - 11.12.2026 · <code>Дождаться ответов тестового браузера перед его закрытием</code> [12cd3d3a](https://github.com/afinon999-rgb/Okta-Desk/commit/12cd3d3a0a06e83bd7159b347c8e67d854408e48)
@@ -1007,9 +1010,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;138 from afinon999-rgb/codex/brew-web97-live</code> [498bcce2](https://github.com/afinon999-rgb/Okta-Desk/commit/498bcce2b8c484803973793969998ff5375e4805)
 - 11.12.2026 · <code>Record web-v97 production and invoice support verification</code> [64a02c32](https://github.com/afinon999-rgb/Okta-Desk/commit/64a02c3216e17665dcdcaee0ccf6fdede12f1e45)
 - 11.12.2026 · <code>Merge pull request &#35;137 from afinon999-rgb/codex/invoice-section-description</code> [6cded491](https://github.com/afinon999-rgb/Okta-Desk/commit/6cded49142f37f60a1f10bd29ef68f202e1deca8)
-- 11.12.2026 · <code>Name the prep kitchen in invoice navigation</code> [5412969f](https://github.com/afinon999-rgb/Okta-Desk/commit/5412969fa5d74eb19e2488c3e5776067fdd5a302)
-- 11.12.2026 · <code>Merge pull request &#35;136 from afinon999-rgb/codex/wait-diary-navigation</code> [a4d151ea](https://github.com/afinon999-rgb/Okta-Desk/commit/a4d151ea0b31f23037845b2389e38c1d2484272f)
-- 11.12.2026 · <code>Document the mobile diary navigation regression check</code> [7718ffd3](https://github.com/afinon999-rgb/Okta-Desk/commit/7718ffd3ea392a854539d515b8a9232803d400a5)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
