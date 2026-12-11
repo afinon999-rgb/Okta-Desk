@@ -860,6 +860,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Use the system camera to send reliable video notes on iPhone and iPad</code> [6513fb5c](https://github.com/afinon999-rgb/Okta-Desk/commit/6513fb5cfe1b6d643a438ba39b122198f8bd06b5)
 - 11.12.2026 · <code>Read the complete local MP4 timeline for the Safari gallery preview</code> [401d41a6](https://github.com/afinon999-rgb/Okta-Desk/commit/401d41a6f5d8b55a4a6e1b6b84237ec3ac02951e)
 - 11.12.2026 · <code>Finalize short camera recordings before releasing tracks and accept self-contained Chromium MP4</code> [ae83cd6f](https://github.com/afinon999-rgb/Okta-Desk/commit/ae83cd6f56df0423930013b8b7fb3e626104bba9)
 - 11.12.2026 · <code>Read the duration of streamed video selected from the gallery</code> [71a2d93f](https://github.com/afinon999-rgb/Okta-Desk/commit/71a2d93f1af436a0b41fed043f9bf3396be59690)
@@ -867,7 +868,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 11.12.2026 · <code>Add direct video notes and purge resolved Brew reports with their files</code> [4e6015bb](https://github.com/afinon999-rgb/Okta-Desk/commit/4e6015bb64b34a3798521b8b819ab8331bd0f77c)
 - 11.12.2026 · <code>Support system video capture in Mobile 2.0.1</code> [1058bbc2](https://github.com/afinon999-rgb/Okta-Desk/commit/1058bbc232a5365ea5f66a9b7c4e77af152f3902)
 - 11.12.2026 · <code>Зафиксировать проверки восьми обращений и готовность web-v93</code> [71a0f895](https://github.com/afinon999-rgb/Okta-Desk/commit/71a0f895741c4caa7c288e02ec8a047dd9ad0413)
-- 11.12.2026 · <code>Проверить действия сотрудников и добавить многокадровую анимацию стикеров</code> [d3f539e2](https://github.com/afinon999-rgb/Okta-Desk/commit/d3f539e2e528c275e483477c8eb4e41c5edb48fb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -920,6 +920,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;133 from afinon999-rgb/codex/ios-system-camera</code> [d29fd894](https://github.com/afinon999-rgb/Okta-Desk/commit/d29fd894ee0976031dccfe6b6dd32f36a5dbd164)
+- 11.12.2026 · <code>Use the system camera to send reliable video notes on iPhone and iPad</code> [6513fb5c](https://github.com/afinon999-rgb/Okta-Desk/commit/6513fb5cfe1b6d643a438ba39b122198f8bd06b5)
 - 11.12.2026 · <code>Merge pull request &#35;131 from afinon999-rgb/codex/safari-video-verification</code> [7a874953](https://github.com/afinon999-rgb/Okta-Desk/commit/7a874953b91aa5ede1e260fd2b992e6cfa6f51ed)
 - 11.12.2026 · <code>Read the complete local MP4 timeline for the Safari gallery preview</code> [401d41a6](https://github.com/afinon999-rgb/Okta-Desk/commit/401d41a6f5d8b55a4a6e1b6b84237ec3ac02951e)
 - 11.12.2026 · <code>Finalize short camera recordings before releasing tracks and accept self-contained Chromium MP4</code> [ae83cd6f](https://github.com/afinon999-rgb/Okta-Desk/commit/ae83cd6f56df0423930013b8b7fb3e626104bba9)
@@ -938,8 +940,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;125 from afinon999-rgb/codex/handoff-web92-employee-mobile-20261211</code> [8326734d](https://github.com/afinon999-rgb/Okta-Desk/commit/8326734dabf8c5c43553a3d850cf074f392e230a)
 - 11.12.2026 · <code>Зафиксировать публикацию web-v92 для сотрудников</code> [d92fdfcf](https://github.com/afinon999-rgb/Okta-Desk/commit/d92fdfcf0b962a95d22a4c85fdf32ebef2e8e171)
 - 11.12.2026 · <code>Merge pull request &#35;124 from afinon999-rgb/codex/mobile-employee-updates-20261211</code> [8750ee92](https://github.com/afinon999-rgb/Okta-Desk/commit/8750ee92eb533e32c2cbf044f775b49ecc9db94e)
-- 11.12.2026 · <code>Зафиксировать проверенный переход сотрудников и публикацию Sites</code> [5773223b](https://github.com/afinon999-rgb/Okta-Desk/commit/5773223bc05bb729c357b86de1769bba4a367f19)
-- 11.12.2026 · <code>Проверить предложение следующей Mobile и скачивание через Android</code> [461d0a8e](https://github.com/afinon999-rgb/Okta-Desk/commit/461d0a8e7dfa741406b46dd897582e4ced6c8dce)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
