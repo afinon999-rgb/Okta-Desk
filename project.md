@@ -916,6 +916,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 11.12.2026 · <code>Merge pull request &#35;131 from afinon999-rgb/codex/safari-video-verification</code> [7a874953](https://github.com/afinon999-rgb/Okta-Desk/commit/7a874953b91aa5ede1e260fd2b992e6cfa6f51ed)
+- 11.12.2026 · <code>Read the complete local MP4 timeline for the Safari gallery preview</code> [401d41a6](https://github.com/afinon999-rgb/Okta-Desk/commit/401d41a6f5d8b55a4a6e1b6b84237ec3ac02951e)
+- 11.12.2026 · <code>Finalize short camera recordings before releasing tracks and accept self-contained Chromium MP4</code> [ae83cd6f](https://github.com/afinon999-rgb/Okta-Desk/commit/ae83cd6f56df0423930013b8b7fb3e626104bba9)
+- 11.12.2026 · <code>Verify decoded camera frames and replay the recorded clip in system Safari</code> [dbddfa9f](https://github.com/afinon999-rgb/Okta-Desk/commit/dbddfa9f639842dcc31abe6d622d2134e3eea826)
 - 11.12.2026 · <code>Merge pull request &#35;130 from afinon999-rgb/codex/direct-video-file-duration</code> [3f092a72](https://github.com/afinon999-rgb/Okta-Desk/commit/3f092a72266b97d1aaba7b51f58753b589e794f6)
 - 11.12.2026 · <code>Read the duration of streamed video selected from the gallery</code> [71a2d93f](https://github.com/afinon999-rgb/Okta-Desk/commit/71a2d93f1af436a0b41fed043f9bf3396be59690)
 - 11.12.2026 · <code>Merge pull request &#35;129 from afinon999-rgb/codex/brew-circles-retention</code> [b963bcb6](https://github.com/afinon999-rgb/Okta-Desk/commit/b963bcb69d69bc9da60467beb8e15eb9eacb0d46)
@@ -932,10 +936,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Merge pull request &#35;124 from afinon999-rgb/codex/mobile-employee-updates-20261211</code> [8750ee92](https://github.com/afinon999-rgb/Okta-Desk/commit/8750ee92eb533e32c2cbf044f775b49ecc9db94e)
 - 11.12.2026 · <code>Зафиксировать проверенный переход сотрудников и публикацию Sites</code> [5773223b](https://github.com/afinon999-rgb/Okta-Desk/commit/5773223bc05bb729c357b86de1769bba4a367f19)
 - 11.12.2026 · <code>Проверить предложение следующей Mobile и скачивание через Android</code> [461d0a8e](https://github.com/afinon999-rgb/Okta-Desk/commit/461d0a8e7dfa741406b46dd897582e4ced6c8dce)
-- 11.12.2026 · <code>Направить сотрудников на актуальный Okta-Desk Mobile</code> [5560fc5c](https://github.com/afinon999-rgb/Okta-Desk/commit/5560fc5c4640b329ea83ace851712d636d0c74fe)
-- 11.12.2026 · <code>Merge pull request &#35;123 from afinon999-rgb/codex/mobile-web-health-20261211</code> [6660d9a6](https://github.com/afinon999-rgb/Okta-Desk/commit/6660d9a63779b291e3ac55e06458541bd8c282c5)
-- 11.12.2026 · <code>Зафиксировать проверку web-v91, APK и порядок выпуска с Kimi</code> [c93d484b](https://github.com/afinon999-rgb/Okta-Desk/commit/c93d484b945f29d75fd98b5a49b3f9eec0d3da4b)
-- 11.12.2026 · <code>Исправить переходы к Android и согласовать передачу кандидата от Kimi</code> [15087644](https://github.com/afinon999-rgb/Okta-Desk/commit/150876443832c98f9b285393f416cca64b42837f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
