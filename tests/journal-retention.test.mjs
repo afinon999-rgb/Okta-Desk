@@ -29,13 +29,14 @@ test('calendar retention for writeoffs, withdrawn invoices and chat retries S3 a
   await db.prepare("INSERT INTO chat_files(message_seq,object_key,name,size,digest) VALUES(?,?,'qa.png',50,'qa')").bind(ordinary,photo).run();
   await db.prepare("INSERT INTO direct_voice_notes VALUES(?,?,'v','etag','audio/mp4',50,150,'qa')").bind(voice,audio).run();
   const write=await entry('write','writeoff','ready'),withdrawn=await entry('hidden','invoices','withdrawn'),lesson=await entry('lesson','training','ready');
-  await expireJournalData(env,end-1);assert.equal(files.size,5);
+  const removedWriteoff=await entry('removed-writeoff','writeoff','withdrawn');
+  await expireJournalData(env,end-1);assert.equal(files.size,6);
   await assert.rejects(expireJournalData({DB:db,BUCKET:{delete(){throw Error('offline');}}},end),/offline/);
   assert.deepEqual((await db.prepare('SELECT token FROM messages ORDER BY seq').all()).results.map(r=>r.token),['recent','publication']);
   assert.deepEqual((await db.prepare('SELECT id FROM board_entries').all()).results.map(r=>r.id),['lesson']);
-  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup').first('n'),4);
+  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup').first('n'),5);
   await sweepVoiceObjects(env);assert.equal(files.size,1);assert(files.has(lesson));
-  for(const key of [write,withdrawn,photo,audio])assert(!files.has(key));
+  for(const key of [write,removedWriteoff,withdrawn,photo,audio])assert(!files.has(key));
   await maintainJournalData(env,end+1);
   assert.deepEqual((await db.prepare('SELECT token FROM messages').all()).results.map(r=>r.token),['publication']);
   assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM topics WHERE id='room'").first('n'),1);

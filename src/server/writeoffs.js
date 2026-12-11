@@ -3,6 +3,7 @@ import {canParticipate} from '../roles.js';
 import {cafeDay} from '../shared.js';
 import {check,list,str} from './common.js';
 import {attachFiles,beginEntry,normalizeAttachments,uuid} from './media.js';
+import {sweepVoiceObjects} from './voice-cleanup.js';
 
 function requireLocation(viewer,branch){
   check(viewer.locations.some(place=>place.id===branch),'Выберите точку списания.');
@@ -35,6 +36,24 @@ export async function saveWriteoff(env,viewer,input,now=Date.now()){
       .bind(id,viewer.id,viewer.active_format,branch,item,body)
   ]);
   check(insert.meta.changes||stored.results.length,'Эта запись уже сохранена с другими данными.',409);
+  return {id};
+}
+
+export async function removeWriteoff(env,viewer,input){
+  check(viewer.is_owner,'Удалять списания может только владелец.',403);
+  const id=uuid(input.id),db=env.DB,args=[id,viewer.active_format,viewer.id];
+  const target=`SELECT id FROM board_entries WHERE id=? AND workspace=? AND kind='writeoff'
+    AND status IN ('ready','withdrawn') AND EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?)`;
+  const files='SELECT object_key FROM board_uploads WHERE entry_id IN ('+target+') AND object_key IS NOT NULL';
+  // Keep the ID until ordinary journal retention so a delayed creation retry cannot restore the entry.
+  const [removed]=await db.batch([
+    db.prepare("UPDATE board_entries SET status='withdrawn',title='',body='{}' WHERE id IN ("+target+')').bind(...args),
+    db.prepare('INSERT OR IGNORE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+files+')').bind(...args),
+    db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+files+')').bind(...args),
+    db.prepare('DELETE FROM board_uploads WHERE entry_id IN ('+target+')').bind(...args)
+  ]);
+  check(removed.meta.changes,'Списание не найдено в этом формате.',404);
+  await sweepVoiceObjects(env).catch(()=>{});
   return {id};
 }
 

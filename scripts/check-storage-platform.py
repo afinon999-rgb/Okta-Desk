@@ -1,5 +1,9 @@
 """Open the verified worker locally in a desktop browser or an Android Chrome emulator."""
 import argparse
+import base64
+import io
+import re
+import zipfile
 import json
 import os
 from pathlib import Path
@@ -39,6 +43,65 @@ def check_page(page, origin, expected):
     storage.get_by_role("progressbar").wait_for()
     assert "840 ГБ" in storage.inner_text()
     assert storage.locator("dl > div").filter(has_text="Фото списаний").locator("dd").inner_text() != "0 Б"
+
+
+    storage.get_by_role("button", name="Закрыть", exact=True).click()
+    page.goto(origin + "/#writeoffs")
+    page.get_by_role("combobox", name="Точка журнала").click()
+    page.get_by_role("option", name="Кирова", exact=True).click()
+    remove = page.get_by_role("button", name="Удалить списание «Тестовая упаковка»")
+    remove.click()
+    confirmation = page.get_by_role("dialog", name="Удалить списание?")
+    confirmation.get_by_role("button", name="Отмена").click()
+    remove.click()
+    confirmation.get_by_role("button", name="Удалить", exact=True).click()
+    page.get_by_text("Списание удалено", exact=True).wait_for()
+    page.get_by_text("На этой точке пока нет списаний", exact=True).wait_for()
+    invoice_camera(page, origin)
+
+
+def invoice_camera(page, origin):
+    # A two-frame MPO from Pillow represents a genuine camera JPEG with a second view.
+    original = (ROOT / "public/desk-favicon-32.png").read_bytes()
+    camera = (ROOT / "tests/fixtures/invoice-camera.mpo.jpg").read_bytes()
+    ordinary_jpeg = base64.b64decode(page.evaluate("document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]"))
+    page.goto(origin + "/#invoices")
+    page.get_by_role("button", name="Загрузить накладную", exact=True).click()
+    form = page.get_by_role("dialog", name="Загрузить накладную")
+    form.get_by_role("combobox", name="Точка").click()
+    page.get_by_role("option", name=re.compile("Кирова")).click()
+    form.get_by_role("combobox", name="Оплата").click()
+    page.get_by_role("option", name="Оплачено", exact=True).click()
+    form.get_by_label("Поставщик и номер накладной (необязательно)").fill("Проверка фото камеры")
+    form.get_by_label("Выбрать файлы").set_input_files([
+        {"name": "original.png", "mimeType": "image/jpeg", "buffer": original},
+        {"name": "ordinary.jpg", "mimeType": "image/jpeg", "buffer": ordinary_jpeg},
+        {"name": "camera.jpg", "mimeType": "image/jpeg", "buffer": camera},
+    ])
+    with page.expect_response(lambda r: "/api/entry/upload?" in r.url and r.status == 415) as rejected:
+        form.get_by_role("button", name="Сохранить", exact=True).click()
+    assert rejected.value.json()["code"] == "unsupported_file_structure"
+    form.get_by_role("button", name="Подготовить JPEG-копию").click()
+    form.get_by_text("camera (копия).jpg", exact=False).wait_for()
+    assert form.get_by_label("Поставщик и номер накладной (необязательно)").input_value() == "Проверка фото камеры"
+    form.get_by_role("button", name="Сохранить", exact=True).click()
+    form.wait_for(state="hidden")
+    page.reload()
+    link = page.get_by_role("link", name="Скачать подборку ZIP")
+    link.wait_for()
+    response = page.request.get(origin + link.get_attribute("href"))
+    assert response.ok
+    with zipfile.ZipFile(io.BytesIO(response.body())) as archive:
+        png, = [name for name in archive.namelist() if name.endswith("original.png")]
+        jpeg, = [name for name in archive.namelist() if name.endswith("camera (копия).jpg")]
+        ordinary, = [name for name in archive.namelist() if name.endswith("ordinary.jpg")]
+        assert archive.read(png) == original and archive.read(ordinary) == ordinary_jpeg
+        copy = archive.read(jpeg)
+        assert copy != camera and copy[:2] == bytes.fromhex("ffd8") and copy[-2:] == bytes.fromhex("ffd9")
+    image = page.get_by_alt_text("camera (копия).jpg", exact=True)
+    if not image.count():
+        page.get_by_text("Проверка фото камеры", exact=True).click()
+    assert image.evaluate("async i=>{await i.decode();return [i.naturalWidth,i.naturalHeight]}") == [320,180]
 
 
 def android_browser(pw, origin):

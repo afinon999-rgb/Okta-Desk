@@ -2,6 +2,7 @@ import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,Download,FileText,Film,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
+import {prepareCameraPhoto} from './camera-photo.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas} from '../roles.js';
 import { allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
@@ -23,8 +24,9 @@ export function upload(id,file,onProgress) {
     req.onload=()=>{
       if(req.status>=200&&req.status<300){onProgress(file.size);resolve();return;}
       let message='Загрузка не удалась. Попробуйте ещё раз.';
-      try{message=JSON.parse(req.responseText).error||message;}catch{}
-      reject(Object.assign(new Error(message),{status:req.status}));
+      let code;
+      try{const response=JSON.parse(req.responseText);message=response.error||message;code=response.code;}catch{}
+      reject(Object.assign(new Error(message),{status:req.status,code}));
     };
     req.onerror=req.onabort=()=>reject(new Error('Связь прервалась. Нажмите «Повторить загрузку».'));
     req.send(file);
@@ -38,6 +40,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
   const [date,setDate]=useState(day),[title,setTitle]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null);
+  const [unreadablePhoto,setUnreadablePhoto]=useState(null);
   const lock=useRef(false),attempt=useRef(null),mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   function addFiles(event) {
@@ -45,7 +48,9 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     try{
       if(files.length+incoming.length>maxFiles)throw new Error('В одну запись помещается до восьми файлов.');
       const valid=incoming.map(file=>{
-        const mime=fileType(file.name,file.type);
+        const detected=fileType(file.name,file.type),named=fileType(file.name,'');
+        // Camera pickers can report the wrong raster MIME. The server verifies bytes against this filename.
+        const mime=invoice&&named.startsWith('image/')&&detected.startsWith('image/')?named:detected;
         if(!allowedFile(kind,mime))throw new Error('Выберите подходящий формат для файла «'+file.name+'».');
         const limit=collectionFileLimit(kind,mime);
         if(!file.size||file.size>limit)throw new Error('Файл «'+file.name+'» должен быть непустым и не больше '+bytesLabel(limit)+'.');
@@ -59,10 +64,22 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     const copy=await makeLessonPdf(item.file,collectionFileLimit(kind,item.mime),(page,total)=>setProgress({text:'Подготовка безопасной копии PDF · страница '+page+' / '+total,value:100*page/total}));
     return {...item,key:crypto.randomUUID(),file:copy,prepared:true};
   }
+  async function prepareInvoiceCopy(item){
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setError('');setProgress({text:'Подготавливаем JPEG-копию…',value:0});
+    try{
+      const {file}=await prepareCameraPhoto(item.file,collectionFileLimit('invoices','image/jpeg'),{normalize:true,jpegOnly:true});
+      const stem=item.file.name.replace(/\.[^.]*$/,'').slice(0,170)||'Накладная';
+      const copy=new File([file],stem+' (копия).jpg',{type:'image/jpeg'});
+      setFiles(current=>current.map(f=>f.key===item.key?{key:crypto.randomUUID(),file:copy,mime:copy.type,prepared:true}:f));
+      attempt.current=null;setUnreadablePhoto(null);
+    }catch(e){setError(e.message||'Не удалось подготовить копию. Выберите другой снимок.');}
+    finally{lock.current=false;setBusy(false);setProgress(null);}
+  }
   async function submit(event) {
     event.preventDefault();if(lock.current)return;
     if(!files.length&&(!training||!body.trim())){setError(training?'Добавьте текст урока или файл.':'Прикрепите файл.');return;}
-    lock.current=true;setBusy(true);setError('');
+    lock.current=true;setBusy(true);setError('');setUnreadablePhoto(null);
     let working=files.slice(),prepared=0;
     try{
       const fields={kind,area:department,branch:location,day:date,title,body,...(invoice&&{payment})};
@@ -88,6 +105,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
                   const copy=await visualCopy(item);working=working.map(f=>f.key===item.key?copy:f);setFiles(working);
                   attempt.current=null;prepared++;restart=true;break;
                 }
+                if(invoice&&item.mime.startsWith('image/')&&!item.prepared&&e.status===415&&e.code==='unsupported_file_structure')setUnreadablePhoto(item.key);
                 throw e;
               }
             }
@@ -102,6 +120,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     }catch(e){setError(e.message||'Не удалось прочитать PDF. Приложите ссылку на оригинал.');setProgress(null);}
     finally{lock.current=false;setBusy(false);}
   }
+  const copyCandidate=files.find(item=>item.key===unreadablePhoto);
   const photoAccept='.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif';
   const officeAccept='.docx,.xlsx';
   const accept=photoAccept+(invoice?',.pdf,'+officeAccept:',.mp4,.mov,.m4v,.webm'+(training?',.pdf,'+officeAccept:''));
@@ -121,7 +140,10 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
       {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>setFiles(old=>old.filter(f=>f.key!==item.key))}/></li>)}</ul>}
     </fieldset>
     {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
-    <FormError message={error}/><button className="button primary" disabled={busy}>{busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}</button>
+    <FormError message={error}/>
+    {copyCandidate&&<div className="field"><p>Для файла «{copyCandidate.file.name}» можно сохранить видимый кадр как JPEG до 4096 пикселей по длинной стороне.</p>
+      <button type="button" className="button secondary" disabled={busy} onClick={()=>prepareInvoiceCopy(copyCandidate)}>Подготовить JPEG-копию</button></div>}
+    <button className="button primary" disabled={busy}>{busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}</button>
     </form></Dialog>;
 }
 export function Attachment({file,invoice=false,viewer=null,kind}) {
@@ -176,14 +198,16 @@ export function useCollectionListing(path,enabled=true) {
 }
 
 export function DeleteEntryDialog({entry,close,onDeleted}) {
+  const writeoff=entry.kind==='writeoff';
+  const writeoffText='Списание «'+entry.item+'» будет удалено из журнала'+(entry.files?.length?' вместе с прикреплённым фото.':'.');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   async function remove(){
     if(busy)return;setBusy(true);setError('');
-    try{await api('entry/remove',{id:entry.id});onDeleted();}
+    try{await api(writeoff?'writeoffs/remove':'entry/remove',{id:entry.id});onDeleted();}
     catch(e){setError(e.message);setBusy(false);}
   }
-  return <Dialog title="Удалить запись?" onClose={()=>{if(!busy)close();}}><div className="detail-stack">
-    <p>{entry.kind==='invoices'?'Накладная исчезнет из журнала. Файлы будут храниться три месяца со дня загрузки.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
+  return <Dialog title={writeoff?'Удалить списание?':'Удалить запись?'} onClose={()=>{if(!busy)close();}}><div className="detail-stack">
+    <p>{writeoff?writeoffText:entry.kind==='invoices'?'Накладная исчезнет из журнала. Файлы будут храниться три месяца со дня загрузки.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
     <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button>
     <button className="button danger-bg" disabled={busy} onClick={remove}>{busy?'Удаляем…':'Удалить'}</button></div></div></Dialog>;
 }

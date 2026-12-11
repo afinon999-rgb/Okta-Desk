@@ -7,7 +7,7 @@ const otherRaster={bmp:'image/bmp',ico:'image/x-icon',tif:'image/tiff',tiff:'ima
 const rasterTypes=new Set([...sourceTypes,...Object.values(otherRaster)]);
 
 // Reports store a fresh raster so device-specific metadata never reaches the attachment validator.
-export async function prepareCameraPhoto(file,maxUploadBytes=photoLimit,{normalize=false}={}){
+export async function prepareCameraPhoto(file,maxUploadBytes=photoLimit,{normalize=false,jpegOnly=false}={}){
   const extension=file.name?.split('.').pop()?.toLowerCase();
   let mime=fileType(file.name,file.type);
   if(normalize&&!mime){
@@ -27,7 +27,7 @@ export async function prepareCameraPhoto(file,maxUploadBytes=photoLimit,{normali
     const width=image.naturalWidth,height=image.naturalHeight,scale=Math.min(1,(normalize?4096:2048)/Math.max(width,height));
     const canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
-    const preservePixels=normalize&&mime!=='image/jpeg';
+    const preservePixels=normalize&&!jpegOnly&&mime!=='image/jpeg';
     const ctx=canvas.getContext('2d',{alpha:preservePixels});
     if(!ctx){if(canKeep)return {file,mime};throw Error('Не удалось подготовить фото. Выберите JPEG, PNG или WebP.');}
     if(preservePixels){
