@@ -58,11 +58,11 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   function showHeldMessage(){lastTap.current=null;cancelHold();if(openMenu){held.current=true;openMenu(m);}}
   function startHold(event){
     pointerType.current=event.pointerType;
+    held.current=false;
     if(lastTap.current?.seq!==m.seq)lastTap.current=null;
     if(!openMenu||event.pointerType==='mouse'||!event.isPrimary||event.button!==0||event.target.closest(messageControls)){
       lastTap.current=null;cancelHold();return;
     }
-    held.current=false;
     if(!m.body&&!allowMenu)return;
     cancelHold();
     hold.current={x:event.clientX,y:event.clientY,id:event.pointerId,bubble:event.currentTarget,at:event.timeStamp,moved:false,
@@ -88,7 +88,8 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
       lastTap.current=null;return;
     }
     const previousTap=lastTap.current;
-    if(previousTap?.seq===m.seq&&previousTap.type===event.pointerType&&event.timeStamp-previousTap.at<=350&&
+    // Touch WebKit may wait for a compatibility click after the first tap.
+    if(previousTap?.seq===m.seq&&previousTap.type===event.pointerType&&event.timeStamp-previousTap.at<=450&&
        Math.hypot(event.clientX-previousTap.x,event.clientY-previousTap.y)<=24){
       lastTap.current=null;held.current=true;quickReact();
     }else{
@@ -106,9 +107,10 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     <article data-message-seq={m.seq} id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
       className={'message'+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}>
       {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small id={m.author} version={m.avatar_version} name={m.name}/>}</span>}
-      <div className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')} onPointerDown={startHold} onPointerMove={movePress}
-        onPointerUp={finishPress} onPointerCancel={cancelPointer} onPointerLeave={cancelHold}
-        onDoubleClick={e=>{if(pointerType.current==='mouse'&&e.button===0&&!e.target.closest(messageControls))quickReact();}}
+      <div className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')}
+        onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
+        onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
+        onDoubleClick={onReact?e=>{if(pointerType.current==='mouse'&&e.button===0&&!e.target.closest(messageControls))quickReact();}:undefined}
         onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}
         onContextMenu={e=>{if(openMenu&&window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();showHeldMessage();}}}>
         {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}
