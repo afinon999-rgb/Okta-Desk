@@ -1120,6 +1120,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>№82: обновить категории расходов (&#35;156)</code> [b51afc1f](https://github.com/afinon999-rgb/Okta-Desk/commit/b51afc1f1e561081fa56d88031c9378550f1d475)
+- 12.12.2026 · <code>Зафиксировать проверку категорий расходов</code> [f1cc86dc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1cc86dcdc3182220bd013f921c25dd26957132e)
+- 12.12.2026 · <code>Исправить категории расходов по №82</code> [953234dc](https://github.com/afinon999-rgb/Okta-Desk/commit/953234dcfd276bcdea486f3082d032fa3bbf7c68)
 - 12.12.2026 · <code>docs: зафиксировать публикацию web-v104 (&#35;155)</code> [ac81b21b](https://github.com/afinon999-rgb/Okta-Desk/commit/ac81b21b7bbfeb81ce4106d7c3d4504413aa0505)
 - 12.12.2026 · <code>docs: записать публикацию web-v104</code> [6fe602bb](https://github.com/afinon999-rgb/Okta-Desk/commit/6fe602bb00aa337dbf9363885985872ef7285f94)
 - 12.12.2026 · <code>№81: показать папки точек в списаниях (&#35;154)</code> [41b0d9c2](https://github.com/afinon999-rgb/Okta-Desk/commit/41b0d9c25a8bd66e6adf9b7f4d15607ffa23c1cb)
@@ -1137,9 +1140,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Исправить запоздавшие уведомления по №75 (&#35;148)</code> [e02895a2](https://github.com/afinon999-rgb/Okta-Desk/commit/e02895a254ebdff9d832e0a08ac93e868a0d9f33)
 - 11.12.2026 · <code>Убирать прочитанные до доставки уведомления чата</code> [9d238826](https://github.com/afinon999-rgb/Okta-Desk/commit/9d2388263386e92afbcdda9688b0b0e647e63436)
 - 11.12.2026 · <code>№79 · публикация web-v101 и результат проверки обращений</code> [a7796073](https://github.com/afinon999-rgb/Okta-Desk/commit/a77960733d5e1552f0746ac5797e1104e1e22924)
-- 11.12.2026 · <code>№79 · публикация web-v101 и результат проверки обращений</code> [632fea23](https://github.com/afinon999-rgb/Okta-Desk/commit/632fea23caf3ecbec16a922468c2a5bf2e7a5b9c)
-- 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [8e02aefb](https://github.com/afinon999-rgb/Okta-Desk/commit/8e02aefbf7f6fadbfa95a6d83734c7fff682d35b)
-- 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [ae9ffe17](https://github.com/afinon999-rgb/Okta-Desk/commit/ae9ffe174a490833698c717cf6382f4ab60815c3)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
