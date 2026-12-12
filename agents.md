@@ -1038,6 +1038,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>docs: записать публикацию web-v104</code> [6fe602bb](https://github.com/afinon999-rgb/Okta-Desk/commit/6fe602bb00aa337dbf9363885985872ef7285f94)
 - 12.12.2026 · <code>Зафиксировать проверку папок списаний</code> [6fa3afb8](https://github.com/afinon999-rgb/Okta-Desk/commit/6fa3afb8a07610e8a6928aee11a960511608fc0e)
 - 12.12.2026 · <code>Показать папки точек в журнале списаний по №81</code> [9d29712c](https://github.com/afinon999-rgb/Okta-Desk/commit/9d29712c8f1dea86383d1bd5077fdfa6a123f34f)
 - 12.12.2026 · <code>test: stabilize mobile route cleanup</code> [27a098a1](https://github.com/afinon999-rgb/Okta-Desk/commit/27a098a1a658baaba85c48216b50d96bedbacfc5)
@@ -1045,7 +1046,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 12.12.2026 · <code>Merge remote-tracking branch 'origin/codex/message-double-tap' into kimi/support80-reactions</code> [fdeb61f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fdeb61f824e406adc7591fdd4da05e80089ec975)
 - 11.12.2026 · <code>№75 · публикация web-v102 и состояние обращений</code> [b748a243](https://github.com/afinon999-rgb/Okta-Desk/commit/b748a243f7361113eb7f778af1ac915b9d0f5c21)
 - 11.12.2026 · <code>Добавить быстрые реакции двойным нажатием по №80</code> [785cd497](https://github.com/afinon999-rgb/Okta-Desk/commit/785cd4972bffdf9b4d4e008a2be5fbd9b90979f2)
-- 11.12.2026 · <code>Убирать прочитанные до доставки уведомления чата</code> [9d238826](https://github.com/afinon999-rgb/Okta-Desk/commit/9d2388263386e92afbcdda9688b0b0e647e63436)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

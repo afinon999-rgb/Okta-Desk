@@ -1112,6 +1112,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>docs: зафиксировать публикацию web-v104 (&#35;155)</code> [ac81b21b](https://github.com/afinon999-rgb/Okta-Desk/commit/ac81b21b7bbfeb81ce4106d7c3d4504413aa0505)
+- 12.12.2026 · <code>docs: записать публикацию web-v104</code> [6fe602bb](https://github.com/afinon999-rgb/Okta-Desk/commit/6fe602bb00aa337dbf9363885985872ef7285f94)
 - 12.12.2026 · <code>№81: показать папки точек в списаниях (&#35;154)</code> [41b0d9c2](https://github.com/afinon999-rgb/Okta-Desk/commit/41b0d9c25a8bd66e6adf9b7f4d15607ffa23c1cb)
 - 12.12.2026 · <code>Зафиксировать проверку папок списаний</code> [6fa3afb8](https://github.com/afinon999-rgb/Okta-Desk/commit/6fa3afb8a07610e8a6928aee11a960511608fc0e)
 - 12.12.2026 · <code>Показать папки точек в журнале списаний по №81</code> [9d29712c](https://github.com/afinon999-rgb/Okta-Desk/commit/9d29712c8f1dea86383d1bd5077fdfa6a123f34f)
@@ -1130,8 +1132,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>№79 · публикация web-v101 и результат проверки обращений</code> [632fea23](https://github.com/afinon999-rgb/Okta-Desk/commit/632fea23caf3ecbec16a922468c2a5bf2e7a5b9c)
 - 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [8e02aefb](https://github.com/afinon999-rgb/Okta-Desk/commit/8e02aefbf7f6fadbfa95a6d83734c7fff682d35b)
 - 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [ae9ffe17](https://github.com/afinon999-rgb/Okta-Desk/commit/ae9ffe174a490833698c717cf6382f4ab60815c3)
-- 11.12.2026 · <code>Проверять видимое раскрытое фото на экране Android</code> [d4a57699](https://github.com/afinon999-rgb/Okta-Desk/commit/d4a57699bb0eb6748044db57a96e71526483c3b3)
-- 11.12.2026 · <code>Объединить исправления по обращению №79 (&#35;145)</code> [46670e82](https://github.com/afinon999-rgb/Okta-Desk/commit/46670e8254edd773135ddaeeb6269fa3cd83f74d)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
