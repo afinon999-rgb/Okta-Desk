@@ -1160,6 +1160,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>№76: улучшить чат стола и звук сообщений (&#35;160)</code> [b04de194](https://github.com/afinon999-rgb/Okta-Desk/commit/b04de1946d6d2c3aa158234848950595c79427dd)
+- 12.12.2026 · <code>Зафиксировать проверку чата стола №76</code> [07f64b14](https://github.com/afinon999-rgb/Okta-Desk/commit/07f64b14ca205b470ec6600abe8131fd39f1635d)
+- 12.12.2026 · <code>№76: улучшить чат стола и звук сообщений</code> [6ef5ad2f](https://github.com/afinon999-rgb/Okta-Desk/commit/6ef5ad2fc057be48e9c78562a9928900031b57ff)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83 (&#35;159)</code> [ba4f5f53](https://github.com/afinon999-rgb/Okta-Desk/commit/ba4f5f532d32892cb29d8c2c823775e70596d068)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83</code> [5547bd2f](https://github.com/afinon999-rgb/Okta-Desk/commit/5547bd2f27c24d8c54eae73c6607f5a9977888c5)
 - 12.12.2026 · <code>№83: исправить отображение видеокружков (&#35;157)</code> [64adfd4d](https://github.com/afinon999-rgb/Okta-Desk/commit/64adfd4de88522c04a623ce6a47e7bf82c3a9453)
@@ -1177,9 +1180,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>Зафиксировать проверку папок списаний</code> [6fa3afb8](https://github.com/afinon999-rgb/Okta-Desk/commit/6fa3afb8a07610e8a6928aee11a960511608fc0e)
 - 12.12.2026 · <code>Показать папки точек в журнале списаний по №81</code> [9d29712c](https://github.com/afinon999-rgb/Okta-Desk/commit/9d29712c8f1dea86383d1bd5077fdfa6a123f34f)
 - 12.12.2026 · <code>Merge pull request &#35;153 from afinon999-rgb/kimi/support80-mobile-cleanup</code> [5e267d69](https://github.com/afinon999-rgb/Okta-Desk/commit/5e267d6936612db428fa1e05096b1f892fab11a7)
-- 12.12.2026 · <code>test: stabilize mobile route cleanup</code> [27a098a1](https://github.com/afinon999-rgb/Okta-Desk/commit/27a098a1a658baaba85c48216b50d96bedbacfc5)
-- 12.12.2026 · <code>Merge pull request &#35;152: №80, быстрые реакции</code> [cb4f5888](https://github.com/afinon999-rgb/Okta-Desk/commit/cb4f5888b791f5d5656a546862a2fa7935bab7a5)
-- 12.12.2026 · <code>docs: record support 80 release gate</code> [65e1e5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/65e1e5ed8284a8a4b1ee8fe418a8a9474a9814dc)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
