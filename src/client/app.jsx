@@ -418,7 +418,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {reportCount>0&&<MenuChoice icon={CircleHelp} title={'Новые обращения · '+reportCount} onClick={()=>selectPage('support')}/>}
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
- const deskPage=route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
+ const deskPage=route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
  const notificationSummary=[
    activity.feed.total&&'новых сообщений '+activity.feed.total,securityCount&&'предупреждений безопасности '+securityCount,
    reportCount&&'новых обращений '+reportCount,noteCount&&'личных напоминаний '+noteCount,

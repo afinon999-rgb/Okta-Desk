@@ -406,12 +406,21 @@ function TurnActions({table,player,command,busy}){
     </form>
   </Dialog>}</div>;
 }
-function TableChat({table,viewer,command,busy,error}){
+function TableChat({table,viewer,command,busy,error,onChatSound}){
   const [open,setOpen]=useState(false),[draft,setDraft]=useState('');
-  const list=useRef(null),follow=useRef(true);
+  const list=useRef(null),follow=useRef(true),seen=useRef(null);
   React.useLayoutEffect(()=>{
     if(open&&list.current&&follow.current)list.current.scrollTop=list.current.scrollHeight;
   },[open,table.chatVersion]);
+  useEffect(()=>{
+    const previous=seen.current,current=new Set(table.chat.map(m=>m.author+'/'+m.id));
+    if(previous){
+      const incoming=table.chat.filter(m=>!previous.has(m.author+'/'+m.id)&&m.author!==viewer.id);
+      // One chime per poll is enough, even when several messages arrive together.
+      if(incoming.length)onChatSound?.(Math.max(...incoming.map(m=>m.at)),'poker-table-'+table.id);
+    }
+    seen.current=current;
+  },[table.chat,table.chatVersion,table.id,viewer.id,onChatSound]);
   async function send(event){
     event.preventDefault();
     if(!draft.trim()||busy)return;
@@ -421,19 +430,27 @@ function TableChat({table,viewer,command,busy,error}){
       follow.current=true;
     }
   }
+  function composeKey(event){
+    if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing)return;
+    event.preventDefault();
+    if(!busy&&draft.trim())event.currentTarget.form?.requestSubmit();
+  }
   return <><button type="button" className="button secondary pk-chat-open" onClick={()=>{follow.current=true;setOpen(true);}}><MessageCircle size={17}/>Чат стола</button>
     {open&&<Dialog title={'Чат стола '+table.id} onClose={()=>setOpen(false)}>
       <ol className="pk-chat-log" role="log" aria-label="Сообщения за столом" aria-live="polite" ref={list}
         onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<48;}}>
-        {table.chat.map(m=><li key={m.author+'/'+m.id}><strong>{m.author===viewer.id?'Вы':m.name}</strong> <time dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</time><p>{m.text}</p></li>)}
+        {table.chat.map(m=><li key={m.author+'/'+m.id} className={m.author===viewer.id?'mine':''}>
+          <div className="pk-chat-meta"><strong>{m.author===viewer.id?'Вы':m.name}</strong><time dateTime={new Date(m.at).toISOString()}>{new Date(m.at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})}</time></div>
+          <p>{m.text}</p></li>)}
       </ol>
       {!table.chat.length&&<p className="muted">За столом пока нет сообщений.</p>}
       <FormError message={error}/>
-      <form className="pk-chat-compose" onSubmit={send}><label>Сообщение<input maxLength={400} value={draft} onChange={e=>setDraft(e.target.value)}/></label>
+      <form className="pk-chat-compose" onSubmit={send}><label>Сообщение<textarea rows={2} maxLength={400} value={draft} aria-describedby="pk-chat-compose-hint" onChange={e=>setDraft(e.target.value)} onKeyDown={composeKey}/></label>
         <button type="submit" className="icon-button" disabled={busy||!draft.trim()} aria-label="Отправить в чат стола"><Send size={18}/></button></form>
+      <small className="pk-chat-hint" id="pk-chat-compose-hint">Enter — отправить · Shift+Enter — новая строка</small>
     </Dialog>}</>;
 }
-function PokerTable({state,viewer,command,busy,error,offset,back,showRules}){
+function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onChatSound}){
   const {table}=state,[dialog,setDialog]=useState(''),[practiceEnded,setPracticeEnded]=useState(false);
   const [historyHand,setHistoryHand]=useState(null);
   function history(handId){setHistoryHand(handId);setDialog('history');}
@@ -468,7 +485,7 @@ function PokerTable({state,viewer,command,busy,error,offset,back,showRules}){
         <div className="pk-stack"><small>{practice?'Учебные фишки':'Фишки за столом'}</small><strong><Coins size={19}/>{format(me.stack)}</strong></div></div></>:
         <div className="pk-stack"><small>Ваши фишки</small><strong><Coins size={19}/>{format(state.wallet)}</strong></div>}
       {practiceEnded&&<p className="pk-session-note" role="status">Тренировка завершена. {mine?'Ваше место за общим столом сохранено.':'Вы смотрите общий стол.'}</p>}
-      {Array.isArray(table.chat)&&<TableChat key={viewer.id+'/'+table.id} table={table} viewer={viewer} command={command} busy={busy} error={error}/>}
+      {Array.isArray(table.chat)&&<TableChat key={viewer.id+'/'+table.id} table={table} viewer={viewer} command={command} busy={busy} error={error} onChatSound={onChatSound}/>}
       <TurnPanel table={table} offset={offset} status={status} actor={actor} player={me} canAct={!!table.legal&&mine&&!me.leaving} command={command} busy={busy}/>
       {table.phase==='complete'&&table.showdown?.length>0&&<details className="pk-showdown"><summary>Карты на вскрытии</summary>
         <div className="pk-showdown-board"><small>Общие карты</small><div className="pk-board">{table.board.map(c=>
@@ -492,7 +509,7 @@ function PokerTable({state,viewer,command,busy,error,offset,back,showRules}){
       <button type="button" className="button primary" disabled={busy} onClick={()=>{setDialog('');command({command:'leave'});}}>Встать</button></div></Dialog>}
   </div>;
 }
-function GameSession({tableId,viewer,open}){
+function GameSession({tableId,viewer,open,onChatSound}){
   const game=usePoker(tableId),[rules,setRules]=useState(false);
   return <div className="poker-game">
     {game.networkError&&<div className="pk-connection" role="status"><span>{game.networkError}</span><button type="button" onClick={game.refresh}>Повторить</button></div>}
@@ -500,12 +517,12 @@ function GameSession({tableId,viewer,open}){
     {!game.state?.paused&&<FormError message={game.actionError}/>}
     {!game.state&&!game.networkError&&<p className="pk-loading" role="status">Открываем {tableId?'стол':'игровую комнату'}…</p>}
     {game.state?.paused&&<section className="pk-loading pk-recess" role="status"><h2>{game.state.message}</h2><p>Покер откроется в 00:00 по Москве.</p></section>}
-    {game.state&&!game.state.paused&&(tableId?<PokerTable error={game.actionError} state={game.state} viewer={viewer} command={game.command} busy={game.busy} offset={game.offset} back={()=>open(null)} showRules={()=>setRules(true)}/>:
+    {game.state&&!game.state.paused&&(tableId?<PokerTable error={game.actionError} state={game.state} viewer={viewer} command={game.command} busy={game.busy} offset={game.offset} back={()=>open(null)} showRules={()=>setRules(true)} onChatSound={onChatSound}/>:
       <PokerLobby state={game.state} open={open} showRules={()=>setRules(true)} command={game.command} busy={game.busy}/>)}
     {rules&&!game.state?.paused&&<GameRules onClose={()=>setRules(false)}/>}
   </div>;
 }
-export default function Poker({viewer}){
+export default function Poker({viewer,onChatSound}){
   const [tableId,open]=useState(()=>parseRoute().table??null);
-  return <GameSession key={tableId||'lobby'} tableId={tableId} viewer={viewer} open={open}/>;
+  return <GameSession key={tableId||'lobby'} tableId={tableId} viewer={viewer} open={open} onChatSound={onChatSound}/>;
 }
