@@ -1082,8 +1082,13 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>Merge pull request &#35;152: №80, быстрые реакции</code> [cb4f5888](https://github.com/afinon999-rgb/Okta-Desk/commit/cb4f5888b791f5d5656a546862a2fa7935bab7a5)
+- 12.12.2026 · <code>docs: record support 80 release gate</code> [65e1e5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/65e1e5ed8284a8a4b1ee8fe418a8a9474a9814dc)
+- 12.12.2026 · <code>Merge remote-tracking branch 'origin/codex/message-double-tap' into kimi/support80-reactions</code> [fdeb61f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fdeb61f824e406adc7591fdd4da05e80089ec975)
 - 11.12.2026 · <code>№75 · публикация web-v102 и состояние обращений</code> [0dbd7089](https://github.com/afinon999-rgb/Okta-Desk/commit/0dbd70891396bd8702cfc2f9284b46660a44fe5c)
 - 11.12.2026 · <code>№75 · публикация web-v102 и состояние обращений</code> [b748a243](https://github.com/afinon999-rgb/Okta-Desk/commit/b748a243f7361113eb7f778af1ac915b9d0f5c21)
+- 11.12.2026 · <code>Учесть задержку WebKit и просмотр архива без реакций</code> [99184d8d](https://github.com/afinon999-rgb/Okta-Desk/commit/99184d8da446b21d7ce5c673d0bc890831962074)
+- 11.12.2026 · <code>Добавить быстрые реакции двойным нажатием по №80</code> [785cd497](https://github.com/afinon999-rgb/Okta-Desk/commit/785cd4972bffdf9b4d4e008a2be5fbd9b90979f2)
 - 11.12.2026 · <code>Исправить запоздавшие уведомления по №75 (&#35;148)</code> [e02895a2](https://github.com/afinon999-rgb/Okta-Desk/commit/e02895a254ebdff9d832e0a08ac93e868a0d9f33)
 - 11.12.2026 · <code>Убирать прочитанные до доставки уведомления чата</code> [9d238826](https://github.com/afinon999-rgb/Okta-Desk/commit/9d2388263386e92afbcdda9688b0b0e647e63436)
 - 11.12.2026 · <code>№79 · публикация web-v101 и результат проверки обращений</code> [a7796073](https://github.com/afinon999-rgb/Okta-Desk/commit/a77960733d5e1552f0746ac5797e1104e1e22924)
@@ -1097,11 +1102,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Объединить журналы публикации web-v99 и web-v100</code> [7aa3e605](https://github.com/afinon999-rgb/Okta-Desk/commit/7aa3e605e2d372242d6024a8c9289002031fad9c)
 - 11.12.2026 · <code>Записать публикации web-v99 и web-v100 и передачу обращений авторам</code> [6804c667](https://github.com/afinon999-rgb/Okta-Desk/commit/6804c667f579b2974df83f014e0077fe4f7458c2)
 - 11.12.2026 · <code>Открывать проверку свайпов вкладок непосредственно в Safari</code> [72d2fc6e](https://github.com/afinon999-rgb/Okta-Desk/commit/72d2fc6eb61e982d8bf681ca609020b9c035e5fa)
-- 11.12.2026 · <code>Объединить исправления обращений №57, 61 и 73–78 (&#35;143)</code> [0df828ec](https://github.com/afinon999-rgb/Okta-Desk/commit/0df828ecd484cc9e5620d6591b3513d639cb3007)
-- 11.12.2026 · <code>Проверить шесть папок накладных на чистой базе</code> [308836c3](https://github.com/afinon999-rgb/Okta-Desk/commit/308836c3b9c66858587e8acf7699697551ac4328)
-- 11.12.2026 · <code>Исправить чаты, уведомления, накладные и навигацию Окта-Брю</code> [b02a4673](https://github.com/afinon999-rgb/Okta-Desk/commit/b02a4673c04834e87179fa8629038d57ea1a6aec)
-- 11.12.2026 · <code>Стабилизировать завершение проверок двух сеансов (&#35;142)</code> [48494413](https://github.com/afinon999-rgb/Okta-Desk/commit/48494413b233ea71426d7b2a986cd7ee89d17a43)
-- 11.12.2026 · <code>Записать условие завершения проверки web-v99</code> [85e093e4](https://github.com/afinon999-rgb/Okta-Desk/commit/85e093e4b7670497a4093e5534dd0fa838bd289b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
