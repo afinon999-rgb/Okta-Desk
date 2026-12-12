@@ -1170,6 +1170,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>Документация: итог публикации web-v107 (&#35;161)</code> [9cafaf5e](https://github.com/afinon999-rgb/Okta-Desk/commit/9cafaf5eeb5c2348f16304ae76272d5c05275dec)
+- 13.12.2026 · <code>Зафиксировать итог web-v107 для сотрудников</code> [d6ab2379](https://github.com/afinon999-rgb/Okta-Desk/commit/d6ab2379babf95a321debc040b50e7b6781897a3)
+- 13.12.2026 · <code>Зафиксировать технический итог web-v107</code> [5810f70c](https://github.com/afinon999-rgb/Okta-Desk/commit/5810f70ce24cd16c6621865387f35a3ebef89567)
 - 13.12.2026 · <code>№76: улучшить чат стола и звук сообщений (&#35;160)</code> [b04de194](https://github.com/afinon999-rgb/Okta-Desk/commit/b04de1946d6d2c3aa158234848950595c79427dd)
 - 12.12.2026 · <code>Зафиксировать проверку чата стола №76</code> [07f64b14](https://github.com/afinon999-rgb/Okta-Desk/commit/07f64b14ca205b470ec6600abe8131fd39f1635d)
 - 12.12.2026 · <code>№76: улучшить чат стола и звук сообщений</code> [6ef5ad2f](https://github.com/afinon999-rgb/Okta-Desk/commit/6ef5ad2fc057be48e9c78562a9928900031b57ff)
@@ -1187,9 +1190,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>docs: зафиксировать публикацию web-v104 (&#35;155)</code> [ac81b21b](https://github.com/afinon999-rgb/Okta-Desk/commit/ac81b21b7bbfeb81ce4106d7c3d4504413aa0505)
 - 12.12.2026 · <code>docs: записать публикацию web-v104</code> [6fe602bb](https://github.com/afinon999-rgb/Okta-Desk/commit/6fe602bb00aa337dbf9363885985872ef7285f94)
 - 12.12.2026 · <code>№81: показать папки точек в списаниях (&#35;154)</code> [41b0d9c2](https://github.com/afinon999-rgb/Okta-Desk/commit/41b0d9c25a8bd66e6adf9b7f4d15607ffa23c1cb)
-- 12.12.2026 · <code>Зафиксировать проверку папок списаний</code> [6fa3afb8](https://github.com/afinon999-rgb/Okta-Desk/commit/6fa3afb8a07610e8a6928aee11a960511608fc0e)
-- 12.12.2026 · <code>Показать папки точек в журнале списаний по №81</code> [9d29712c](https://github.com/afinon999-rgb/Okta-Desk/commit/9d29712c8f1dea86383d1bd5077fdfa6a123f34f)
-- 12.12.2026 · <code>Merge pull request &#35;153 from afinon999-rgb/kimi/support80-mobile-cleanup</code> [5e267d69](https://github.com/afinon999-rgb/Okta-Desk/commit/5e267d6936612db428fa1e05096b1f892fab11a7)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
