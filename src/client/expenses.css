@@ -144,6 +144,7 @@
 .expense-transport { --expense-accent: #749ba8; }
 .expense-home { --expense-accent: #b49767; }
 .expense-leisure { --expense-accent: #9b83b4; }
+.expense-casino { --expense-accent: #b18472; }
 .expense-history { min-width: 0; overflow: hidden; }
 .expense-history-head {
   justify-content: space-between;
