@@ -662,7 +662,10 @@ def touch_section_tabs(browser, origin):
         description = dialog.locator('input[name="description"]')
         category = dialog.locator('select[name="category"]')
         labels = category.locator("option").all_text_contents()
-        assert len(set(labels)) == len(labels) and not any(text.startswith("Авто ·") or text == "Авто" for text in labels)
+        assert len(set(labels)) == len(labels)
+        assert labels.count("Авто") == 1 and "Автомобиль" not in labels and "Машина" not in labels
+        assert labels.count("Врачи и аптека") == 1 and "Аптека" not in labels and "Врачи" not in labels
+        assert labels.count("Казино") == 1
         description.fill("Такси до кафе")
         assert category.input_value() == "transport"
         dialog.get_by_role("combobox", name=re.compile("Категория")).click()
@@ -671,6 +674,31 @@ def touch_section_tabs(browser, origin):
         assert category.input_value() == "cafe"
         dialog.get_by_role("button", name="Определить по описанию").click()
         assert category.input_value() == "car"
+        description.fill("Газ")
+        assert category.input_value() == "car"
+        description.fill("Приём врача")
+        assert category.input_value() == "pharmacy"
+        description.fill("Аптека")
+        assert category.input_value() == "pharmacy"
+        description.fill("Казино")
+        assert category.input_value() == "casino"
+        dialog.locator('input[name="amount"]').fill("123,45")
+        dialog.get_by_role("button", name="Добавить расход", exact=True).click()
+        expect(dialog).to_have_count(0)
+        saved = page.locator(".expense-entries li").filter(has_text="Казино")
+        expect(saved).to_have_count(1)
+        expect(saved.locator(".expense-casino svg")).to_be_visible()
+        page.reload()
+        nav = page.get_by_role("navigation", name="Разделы дневника")
+        nav.locator('[aria-current="page"]').filter(has_text="Мои расходы").wait_for()
+        saved = page.locator(".expense-entries li").filter(has_text="Казино")
+        expect(saved).to_have_count(1)
+        expect(saved).to_contain_text("123,45")
+        page.get_by_role("button", name="Изменить расход · Казино", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Изменить расход")
+        expect(dialog.locator('select[name="category"]')).to_have_value("casino")
+        expect(dialog.locator('input[name="amount"]')).to_have_value("123,45")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         dialog.get_by_role("button", name="Закрыть", exact=True).click()
         swipe(-85)
         selected("Мои расходы")
