@@ -35,7 +35,7 @@ import {payrollReport,salaryRates} from './payroll.js';
 import {setTopicPreference} from './chat-preferences.js';
 import {workMaterials} from './work-materials.js';
 import {warehouseLinks} from './warehouses.js';
-import {listWriteoffs,saveWriteoff,removeWriteoff} from './writeoffs.js';
+import {listWriteoffs,saveWriteoff,removeWriteoff,writeoffFolders} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
 import {cityMessage,roomMessageView} from './news-access.js';
@@ -320,7 +320,7 @@ export async function handleApi(req,env,ctx){
     if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams));
     if(action==='warehouses')return json(await warehouseLinks(db,v));
     if(action==='support/messages')return json(await reportMessages(db,v,Object.fromEntries(url.searchParams)));
-    if(action==='writeoffs')return json(await listWriteoffs(db,v,url.searchParams));
+    if(action==='writeoffs')return json(url.searchParams.get('view')==='folders'?await writeoffFolders(db,v):await listWriteoffs(db,v,url.searchParams));
     if(action==='invoice-folders')return json(await invoiceFolders(db,v));
     if(action==='invoice-archive')return json(await invoiceArchive(db,Object.fromEntries(url.searchParams),v));
     if(action==='invoice-download')return await downloadInvoices(env,Object.fromEntries(url.searchParams),v);

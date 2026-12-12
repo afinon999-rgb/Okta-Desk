@@ -575,6 +575,13 @@ test('writeoff journal validates amount, unit, product and point, and retries ca
   assert.equal((await post('staff','writeoffs',{...row,quantity:'2'})).status,409);
   const journal=await api('other','writeoffs?branch=internal:prep-kitchen');
   assert.deepEqual(journal.entries.map(r=>[r.id,r.quantity,r.unit,r.item]),[[row.id,'0.125','kg',row.item]]);
+  const {folders}=await api('other','writeoffs?view=folders');
+  assert.deepEqual(folders.find(f=>f.branch===row.branch),{branch:row.branch,count:1,last_day:journal.entries[0].day});
+  assert.deepEqual(folders.find(f=>f.branch==='essentuki'),{branch:'essentuki',count:0,last_day:null});
+  assert.equal((await request(null,'/api/writeoffs?view=folders')).status,401);
+  await api('owner','format/switch',{format:'fest'});
+  assert.equal((await request('owner','/api/writeoffs?view=folders')).status,403);
+  await api('owner','format/switch',{format:'brew'});
   assert.deepEqual((await api('staff','writeoffs?branch=essentuki')).entries,[]);
   assert.equal((await request(null,'/api/writeoffs?branch=internal:prep-kitchen')).status,401);
   await api('owner','role',{id:'other',role:'other'});
