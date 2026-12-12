@@ -8,6 +8,17 @@
 
 На рабочем сайте пока действует web-v104. PR, системный Safari, merge, Release, REG.RU и ответ автору ещё впереди. Обращение №83 остаётся в работе без подтверждения автором; пакет последовательно включает №82 из PR №156, №84 ожидает сведения об исходном фото, а ожидающие авторов карточки не менялись. Merge и публикация будут выполняться только после показа diff и отдельного подтверждения владельца.
 
+### 12 декабря 2026 · №82, web-v105 доступен сотрудникам
+
+Обращение №82 опубликовано отдельным выпуском web-v105. В «Моих расходах» используются категории «Авто», «Врачи и аптека» и «Казино» без отдельных дублей «Машина», «Автомобиль», «Аптека» и «Врачи». Автоопределение учитывает машину, бензин, газ, врача, доктора, поликлинику, стоматолога и казино, но не относит «Газету» и «Газировку» к автомобилю. Старые записи и их внутренние идентификаторы сохранены. Схема базы и действующий Android-пакет не менялись.
+
+Official candidate [run 48999002667](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/48999002667) прошёл полный порог: 0 уязвимостей по audit, 467/467 автоматических тестов, полные сценарии Chromium и WebKit, мобильные проверки и ClamAV. Системный Safari на iPhone прошёл 7/7 сценариев. Windows и Android успешно проверили точный candidate; macOS после инфраструктурных отмен без запуска теста прошёл отдельный QA-сценарий на поддерживаемом runner [run 49007807815](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49007807815).
+
+[GitHub Release web-v105](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v105) создан из проверенного комплекта. REG.RU принял файлы без включения в [run 49008647537](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49008647537), отдельное включение выполнено в [run 49008834117](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49008834117). [Внешняя проверка 49008938178](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49008938178) подтвердила DNS, HTTPS, регистрацию, закрытие рабочих данных для гостя, Android-привязку, APK и сценарии Chrome. После неё рабочий домен независимо повторно подтвердил именно build `81a0eb53b971b6d48bda3b9b9abc076f36747bed086e0dfbf943012bc6fd4ace` из Release и прежний подписанный APK.
+
+Автор №82 получил один ответ с просьбой проверить ручной выбор и автоматическое определение новых категорий, сохранение расхода и старых записей. Повторное чтение подтвердило `status=in_progress`, `version=4`, `verification=waiting`; подтверждение за автора не установлено. №75/№76 остаются возвращёнными на доработку, №83 будет отдельным web-v106, а №84–№89 этим выпуском не менялись. Эта запись меняет только журналы и не требует нового выпуска. Следующий безопасный шаг — повторная сверка и независимая публикация №83.
+
+
 ### 12 декабря 2026 · №82, категории расходов прошли полную локальную проверку
 
 В «Моих расходах» подготовлены категории «Авто», «Врачи и аптека» и «Казино». Старые записи сохраняют свои внутренние идентификаторы, отдельные дубли «Машина», «Автомобиль», «Аптека» и «Врачи» не появляются. По описанию распознаются машина, бензин, газ, врач, доктор, поликлиника, стоматолог и казино; «Газета» и «Газировка» остаются в «Другом». Схема базы и действующий Android-пакет не меняются.
@@ -1128,6 +1139,11 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>Зафиксировать публикацию web-v105 (&#35;158)</code> [b17789d8](https://github.com/afinon999-rgb/Okta-Desk/commit/b17789d876d7668a60f91c4d2aefbaf4b159ed8e)
+- 12.12.2026 · <code>Зафиксировать публикацию web-v105</code> [78184acf](https://github.com/afinon999-rgb/Okta-Desk/commit/78184acf0f61749000d9e119ffe227f1af740fdf)
+- 12.12.2026 · <code>№82: обновить категории расходов (&#35;156)</code> [b51afc1f](https://github.com/afinon999-rgb/Okta-Desk/commit/b51afc1f1e561081fa56d88031c9378550f1d475)
+- 12.12.2026 · <code>Зафиксировать проверку категорий расходов</code> [f1cc86dc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1cc86dcdc3182220bd013f921c25dd26957132e)
+- 12.12.2026 · <code>Исправить категории расходов по №82</code> [953234dc](https://github.com/afinon999-rgb/Okta-Desk/commit/953234dcfd276bcdea486f3082d032fa3bbf7c68)
 - 12.12.2026 · <code>docs: зафиксировать публикацию web-v104 (&#35;155)</code> [ac81b21b](https://github.com/afinon999-rgb/Okta-Desk/commit/ac81b21b7bbfeb81ce4106d7c3d4504413aa0505)
 - 12.12.2026 · <code>docs: записать публикацию web-v104</code> [6fe602bb](https://github.com/afinon999-rgb/Okta-Desk/commit/6fe602bb00aa337dbf9363885985872ef7285f94)
 - 12.12.2026 · <code>№81: показать папки точек в списаниях (&#35;154)</code> [41b0d9c2](https://github.com/afinon999-rgb/Okta-Desk/commit/41b0d9c25a8bd66e6adf9b7f4d15607ffa23c1cb)
@@ -1143,11 +1159,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>Учесть задержку WebKit и просмотр архива без реакций</code> [99184d8d](https://github.com/afinon999-rgb/Okta-Desk/commit/99184d8da446b21d7ce5c673d0bc890831962074)
 - 11.12.2026 · <code>Добавить быстрые реакции двойным нажатием по №80</code> [785cd497](https://github.com/afinon999-rgb/Okta-Desk/commit/785cd4972bffdf9b4d4e008a2be5fbd9b90979f2)
 - 11.12.2026 · <code>Исправить запоздавшие уведомления по №75 (&#35;148)</code> [e02895a2](https://github.com/afinon999-rgb/Okta-Desk/commit/e02895a254ebdff9d832e0a08ac93e868a0d9f33)
-- 11.12.2026 · <code>Убирать прочитанные до доставки уведомления чата</code> [9d238826](https://github.com/afinon999-rgb/Okta-Desk/commit/9d2388263386e92afbcdda9688b0b0e647e63436)
-- 11.12.2026 · <code>№79 · публикация web-v101 и результат проверки обращений</code> [a7796073](https://github.com/afinon999-rgb/Okta-Desk/commit/a77960733d5e1552f0746ac5797e1104e1e22924)
-- 11.12.2026 · <code>№79 · публикация web-v101 и результат проверки обращений</code> [632fea23](https://github.com/afinon999-rgb/Okta-Desk/commit/632fea23caf3ecbec16a922468c2a5bf2e7a5b9c)
-- 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [8e02aefb](https://github.com/afinon999-rgb/Okta-Desk/commit/8e02aefbf7f6fadbfa95a6d83734c7fff682d35b)
-- 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [ae9ffe17](https://github.com/afinon999-rgb/Okta-Desk/commit/ae9ffe174a490833698c717cf6382f4ab60815c3)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

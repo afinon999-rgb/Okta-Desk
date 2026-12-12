@@ -8,6 +8,19 @@
 
 PR, системный Safari iPhone/iPad, merge, official candidate, Release, REG.RU и ответ автору №83 ещё не выполнялись. Production остаётся web-v104. Карточка №83 остаётся `in_progress`, `verification=none`; №82 остаётся отдельным PR №156, №84 ожидает сведения об исходном фото, а 12 ожидающих авторов карточек не менялись. Следующий шаг — документационный handoff, stacked PR с base `kimi/support82-expense-categories` и Safari на итоговом SHA; merge и публикация требуют показа diff и отдельного подтверждения владельца.
 
+### 12 декабря 2026 · №82, web-v105 опубликован и передан автору
+
+Исполнитель Kimi завершил отдельный выпуск №82. [PR №156](https://github.com/afinon999-rgb/Okta-Desk/pull/156) влит merge-коммитом `b51afc1f1e561081fa56d88031c9378550f1d475`; после автоматического handoff run `48998669056` исходная выпускная `main` — `ae73870bdd7fd8c6e636536145c9f426435f101b`. Изменены только справочник и интерфейс расходов, проверки и журналы. Внутренние ID `car` и `pharmacy` сохранены, добавлен `casino`; схема SQLite, миграции, серверные API, нативная Android-оболочка, APK и подпись не менялись.
+
+Полный порог official candidate [run 48999002667](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/48999002667), attempt 1, на точной исходной `main` завершился success: audit 0 уязвимостей, сборка, 467/467 Node.js-тестов, полные UI/mobile-сценарии Chromium и WebKit, ClamAV и REG.RU-пакет. Системный Safari №82 на HEAD `f1cc86dcdc3182220bd013f921c25dd26957132e` — run `48995179187`, iPhone job `150698563458`, 7/7 XCTest, `TEST SUCCEEDED`. Windows job `150716080170` и Android job `150716080305` из platforms run `49000572864`, attempt 1, success. После трёх инфраструктурных macOS-отмен без запуска сценария отдельный QA-run [49007807815](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49007807815) на поддерживаемом `macos-26-intel` завершился success: job `150739438866`, runner назначен, candidate и пустой продуктовый diff сверены, сценарий завершился `mac 26.5 photo, reason, storage and geometry passed`. QA менял только runner label в собственной ветке и не менял `main`.
+
+Prepare Release files — [run 49008258214](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49008258214), release-коммит `852a6582e0ffba9f0a887b2f1a6d4df12938304e` с единственным родителем `ae73870bdd7fd8c6e636536145c9f426435f101b`. Тег `web-v105` создан на точном release-коммите; [GitHub Release](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v105) — publish run `49008405133`, success. REG.RU-архив Release побайтно совпал с candidate: 8 660 582 байта, SHA-256 `a33f5545d5abc03ff6c873bddad6a5bc87eb5fcd64919a1dac79f7295ac0cfcc`. Клиентский build `81a0eb53b971b6d48bda3b9b9abc076f36747bed086e0dfbf943012bc6fd4ace`. APK прежний: 152 647 байт, SHA-256 `3e4727d4bde5cb658d9f79fce010d3c2bcb67cfc1a2cdf8384dde92e94bae3f4`.
+
+REG.RU stage без включения — run `49008647537`, success; квитанция комплекта `3e8a96c6e01b74aabb4541507b112c99330386ef9a25988673a21f2222483b3b`, Production оставался web-v104. Отдельное включение — run `49008834117`, success; VPS подтвердил `OKTA_DESK_PUBLISHED web-v105` с той же квитанцией. Внешняя HTTPS/DNS/Chrome/APK/гостевая проверка — run `49008938178`, все шаги success. После неё независимое чтение Production побайтно подтвердило build из Release, `/register` 200, гостевой `/api/state` 401 и прежний APK.
+
+Перед ответом очередь Support перечитана: `new=5`, `in_progress=6`, `resolved=0`; новых событий сверх зарегистрированных №75/№76 и №85–№89 нет. Карточка №82 имела `version=3`, `verification=none` и пустой сохранённый ответ. Выполнен один `support_update`; повторное чтение подтвердило `version=4`, `status=in_progress`, `verification=waiting` и точный сохранённый ответ с просьбой проверить категории и старые записи. Подтверждение за автора не устанавливалось. №75/№76 остаются `needs_work`; №83 отдельно готовится как web-v106; №84 и новые карточки не менялись. Этот post-release handoff меняет только `agents.md` и `project.md`, новый Release для него не нужен. Следующая ИИ может продолжить от фактической `main` после влития этой документации; следующий безопасный шаг — повторно сверить PR №157, показать diff и выпустить №83 независимо.
+
+
 ### 12 декабря 2026 · №82, категории расходов прошли полный локальный порог
 
 Исполнитель Kimi подготовил обращение №82 в собственной ветке `kimi/support82-expense-categories` на `main` `a6c3e5fb90c2fba301541420df7c260555ca495e`; продуктовый HEAD — `953234dcfd276bcdea486f3082d032fa3bbf7c68`. Категории «Авто», «Врачи и аптека» и «Казино» используют существующий справочник расходов. Внутренние ID `car` и `pharmacy` сохранены, для «Казино» добавлен ID `casino`; дубли «Машина», «Автомобиль», «Аптека» и «Врачи» не создаются. Автоопределение учитывает машину, бензин, газ, врача, доктора, поликлинику, стоматолога и казино, но не относит «Газету» и «Газировку» к автомобилю. Схема SQLite, миграции, серверные API, нативная Android-оболочка, APK и подпись не менялись.
@@ -1054,14 +1067,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>Зафиксировать публикацию web-v105</code> [78184acf](https://github.com/afinon999-rgb/Okta-Desk/commit/78184acf0f61749000d9e119ffe227f1af740fdf)
+- 12.12.2026 · <code>Зафиксировать проверку категорий расходов</code> [f1cc86dc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1cc86dcdc3182220bd013f921c25dd26957132e)
 - 12.12.2026 · <code>docs: записать публикацию web-v104</code> [6fe602bb](https://github.com/afinon999-rgb/Okta-Desk/commit/6fe602bb00aa337dbf9363885985872ef7285f94)
 - 12.12.2026 · <code>Зафиксировать проверку папок списаний</code> [6fa3afb8](https://github.com/afinon999-rgb/Okta-Desk/commit/6fa3afb8a07610e8a6928aee11a960511608fc0e)
 - 12.12.2026 · <code>Показать папки точек в журнале списаний по №81</code> [9d29712c](https://github.com/afinon999-rgb/Okta-Desk/commit/9d29712c8f1dea86383d1bd5077fdfa6a123f34f)
 - 12.12.2026 · <code>test: stabilize mobile route cleanup</code> [27a098a1](https://github.com/afinon999-rgb/Okta-Desk/commit/27a098a1a658baaba85c48216b50d96bedbacfc5)
 - 12.12.2026 · <code>docs: record support 80 release gate</code> [65e1e5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/65e1e5ed8284a8a4b1ee8fe418a8a9474a9814dc)
 - 12.12.2026 · <code>Merge remote-tracking branch 'origin/codex/message-double-tap' into kimi/support80-reactions</code> [fdeb61f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fdeb61f824e406adc7591fdd4da05e80089ec975)
-- 11.12.2026 · <code>№75 · публикация web-v102 и состояние обращений</code> [b748a243](https://github.com/afinon999-rgb/Okta-Desk/commit/b748a243f7361113eb7f778af1ac915b9d0f5c21)
-- 11.12.2026 · <code>Добавить быстрые реакции двойным нажатием по №80</code> [785cd497](https://github.com/afinon999-rgb/Okta-Desk/commit/785cd4972bffdf9b4d4e008a2be5fbd9b90979f2)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
