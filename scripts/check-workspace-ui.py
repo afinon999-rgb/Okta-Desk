@@ -303,6 +303,163 @@ def workspace(page, origin, android_code=None):
     return dimensions
 
 
+def verify_poker_table_chat(browser, android_code):
+    options = {"viewport": {"width": 320 if android_code else 1024, "height": 568 if android_code else 768},
+               "is_mobile": bool(android_code), "has_touch": bool(android_code), "locale": "ru-RU",
+               "color_scheme": "dark" if android_code else "light"}
+    if android_code:
+        options["user_agent"] = ANDROID_AGENT
+    probe = """
+        window.__tableChimes = 0;
+        const originalSetItem = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(key, value) {
+            if (String(key).includes('/last-poker-table-')) window.__tableChimes++;
+            return originalSetItem.call(this, key, value);
+        };
+    """
+    with staff_preview() as origin, browser.new_context(**options) as owner, routed_device(browser, **options) as employee:
+        approved_employee(owner, employee, origin)
+        owner.add_init_script(probe)
+        employee.add_init_script(probe)
+        manager, staff = owner.new_page(), employee.new_page()
+        errors = []
+        for page in (manager, staff):
+            page.set_default_timeout(15000)
+            page.on("pageerror", lambda error: errors.append(str(error)))
+
+        def open_table(page):
+            page.goto(origin + "/" + android_query(android_code) + "#poker?table=2")
+            page.get_by_role("region", name="Стол 2", exact=True).wait_for()
+            offer = page.get_by_role("button", name="Не сейчас", exact=True)
+            if offer.is_visible():
+                offer.click()
+            page.locator(".pk-join").click()
+            page.get_by_role("button", name="Чат стола", exact=True).wait_for()
+            page.get_by_role("button", name="Чат стола", exact=True).click()
+            return page.get_by_role("dialog", name="Чат стола 2", exact=True)
+
+        def chimes(page):
+            return page.evaluate("window.__tableChimes")
+
+        def api_chat(page, text, request_id=None):
+            result = page.evaluate("""async ({text, requestId}) => {
+                const response = await fetch('/api/poker', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({command: 'chat', table: 2, text,
+                                          requestId: requestId || crypto.randomUUID()})
+                });
+                await response.json();
+                return {ok: response.ok, status: response.status};
+            }""", {"text": text, "requestId": request_id})
+            assert result["ok"], result
+
+        staff_commands = []
+        def capture_staff_command(request):
+            if request.method == "POST" and request.url == origin + "/api/poker":
+                body = request.post_data_json
+                if body.get("command") == "chat":
+                    staff_commands.append(body)
+        staff.on("request", capture_staff_command)
+
+        manager_dialog = open_table(manager)
+        composer = manager_dialog.get_by_role("textbox", name="Сообщение", exact=True)
+        assert composer.evaluate("el => el.tagName") == "TEXTAREA"
+        assert composer.get_attribute("maxlength") == "400"
+        composer.fill("Первая строка")
+        composer.press("Shift+Enter")
+        composer.press_sequentially("Вторая строка")
+        expect(composer).to_have_value("Первая строка\nВторая строка")
+        composer.dispatch_event("keydown", {"key": "Enter", "code": "Enter", "isComposing": True,
+                                             "bubbles": True, "cancelable": True})
+        assert manager_dialog.locator(".pk-chat-log li").count() == 0
+        composer.press("Enter")
+        manager_dialog.locator(".pk-chat-log p").filter(has_text="Первая строка").wait_for()
+        expect(composer).to_have_value("")
+        assert chimes(manager) == 0  # Own messages never chime.
+
+        staff_dialog = open_table(staff)
+        staff_dialog.locator(".pk-chat-log p").filter(has_text="Первая строка").wait_for()
+        staff.wait_for_timeout(1400)
+        assert chimes(staff) == 0  # Existing backlog is silent.
+        staff_composer = staff_dialog.get_by_role("textbox", name="Сообщение", exact=True)
+        staff_composer.fill("Сообщение коллеги")
+        staff_composer.press("Enter")
+        staff_dialog.locator(".pk-chat-log p").filter(has_text="Сообщение коллеги").wait_for()
+        assert chimes(staff) == 0
+        assert staff_commands and staff_commands[-1]["text"] == "Сообщение коллеги"
+        manager.bring_to_front()
+        manager_dialog.locator(".pk-chat-log p").filter(has_text="Сообщение коллеги").wait_for()
+        manager.wait_for_function("window.__tableChimes === 1")
+
+        # The server accepts an idempotent retry without creating a second message or sound.
+        api_chat(staff, staff_commands[-1]["text"], staff_commands[-1]["requestId"])
+        manager.wait_for_timeout(2800)
+        assert manager_dialog.locator(".pk-chat-log p").filter(has_text="Сообщение коллеги").count() == 1
+        assert chimes(manager) == 1
+
+        # Twelve messages arriving in one poll produce one sound even while the dialog is closed.
+        manager_dialog.get_by_role("button", name="Закрыть", exact=True).click()
+        manager_dialog.wait_for(state="hidden")
+        owner.set_offline(True)
+        for index in range(12):
+            api_chat(staff, f"Пакетное сообщение {index + 1}")
+        owner.set_offline(False)
+        manager.bring_to_front()
+        manager.wait_for_function("window.__tableChimes === 2")
+        manager.wait_for_timeout(1400)
+        assert chimes(manager) == 2
+        manager.get_by_role("button", name="Чат стола", exact=True).click()
+        manager_dialog = manager.get_by_role("dialog", name="Чат стола 2", exact=True)
+        log = manager_dialog.locator(".pk-chat-log")
+        log.locator("p").filter(has_text="Пакетное сообщение 12").wait_for()
+        assert log.evaluate("el => el.scrollHeight - el.scrollTop - el.clientHeight") < 5
+
+        # Reading older messages disables auto-follow; a new incoming message does not jump the log.
+        log.evaluate("el => { el.scrollTop = 0; }")
+        manager.wait_for_timeout(100)
+        api_chat(staff, "После прокрутки")
+        log.locator("p").filter(has_text="После прокрутки").wait_for()
+        manager.wait_for_function("window.__tableChimes === 3")
+        assert log.evaluate("el => el.scrollTop") < 5
+
+        # A delayed own send must not erase a newer draft; success restores auto-follow.
+        held = []
+        def hold_own_send(route):
+            if route.request.method == "POST":
+                body = route.request.post_data_json
+                if body.get("command") == "chat":
+                    held.append(route)
+                    return
+            route.continue_()
+        owner.route(origin + "/api/poker", hold_own_send)
+        composer = manager_dialog.get_by_role("textbox", name="Сообщение", exact=True)
+        composer.fill("Собственное после прокрутки")
+        with manager.expect_request(lambda request: request.method == "POST" and request.url == origin + "/api/poker"):
+            composer.press("Enter")
+        send_button = manager_dialog.get_by_role("button", name="Отправить в чат стола", exact=True)
+        expect(send_button).to_be_disabled()
+        assert len(held) == 1
+        composer.fill("Несохранённый новый черновик")
+        held.pop().continue_()
+        owner.unroute(origin + "/api/poker", hold_own_send)
+        log.locator("p").filter(has_text="Собственное после прокрутки").wait_for()
+        expect(composer).to_have_value("Несохранённый новый черновик")
+        expect(send_button).to_be_enabled()
+        assert chimes(manager) == 3
+        assert log.evaluate("el => el.scrollHeight - el.scrollTop - el.clientHeight") < 5
+
+        assert manager_dialog.locator(".pk-chat-log li").first.evaluate("el => getComputedStyle(el).borderBottomWidth") == "0px"
+        bounds = send_button.bounding_box()
+        assert bounds and bounds["width"] >= 44 and bounds["height"] >= 44
+        dialog_bounds = manager_dialog.bounding_box()
+        assert dialog_bounds and dialog_bounds["x"] >= -1
+        assert dialog_bounds["x"] + dialog_bounds["width"] <= manager.evaluate("innerWidth") + 1
+        assert manager.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert not errors, errors
+    print(f"{'Android' if android_code else 'Web'}: two-player table chat, multiline composer, deduplicated sound and scroll/follow pass", flush=True)
+
+
 def verify_poker_invite_route(browser, android_code):
     def seed_rating(database):
         day = datetime.now(timezone(timedelta(hours=3))).date().isoformat()
@@ -947,6 +1104,7 @@ def main():
                 print(f"{width} px {theme}: registration, {len(web)} workspace controls and transitions match")
             assert fingerprints == {json.loads((ROOT / "dist/client/desk-version.json").read_text())["build"]}
             for platform in (None, code):
+                verify_poker_table_chat(browser, platform)
                 verify_poker_invite_route(browser, platform)
                 verify_poker_midnight(browser, platform)
         finally:
