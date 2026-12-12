@@ -405,8 +405,8 @@ def routed_device(browser, **options):
         try:
             yield context
         finally:
-            # API polling may still be fulfilling a loopback response as this device closes.
-            context.unroute_all(behavior="wait")
+            # Once assertions finish, ignore only errors from polling handlers being torn down.
+            context.unroute_all(behavior="ignoreErrors")
 
 
 def approved_employee(owner, employee, origin):
