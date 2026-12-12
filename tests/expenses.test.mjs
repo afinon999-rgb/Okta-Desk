@@ -3,7 +3,7 @@ import test from 'node:test';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
 import {expenseLedger} from '../src/server/expenses.js';
-import {parseExpenseMessage,suggestExpenseCategory} from '../src/expense-categories.js';
+import {expenseCategories,parseExpenseMessage,suggestExpenseCategory} from '../src/expense-categories.js';
 import {defaultRoles} from '../src/roles.js';
 import {approveFixture,registrationDetails} from './registration-fixture.mjs';
 
@@ -15,6 +15,24 @@ test('fare and taxi select transport while private car expenses remain distinct'
   }
   for(const description of ['Бензин','Парковка автомобиля','Шиномонтаж']) assert.equal(suggestExpenseCategory(description),'car',description);
 });
+
+test('support 82 categories preserve stored ids and recognize the requested purchases',()=>{
+  assert.equal(expenseCategories.car,'Авто');
+  assert.equal(expenseCategories.pharmacy,'Врачи и аптека');
+  assert.equal(expenseCategories.casino,'Казино');
+  for(const description of ['Машина','Ремонт авто','Бензин для машины','Газ','Газ 95']) {
+    assert.equal(suggestExpenseCategory(description),'car',description);
+  }
+  for(const description of ['Аптека','Приём врача','Доктор','Поликлиника','Стоматолог','Медицинский анализ']) {
+    assert.equal(suggestExpenseCategory(description),'pharmacy',description);
+  }
+  for(const description of ['Казино','Casino']) assert.equal(suggestExpenseCategory(description),'casino',description);
+  for(const description of ['Газета','Газировка']) assert.equal(suggestExpenseCategory(description),'other',description);
+  assert.equal(parseExpenseMessage('Газ 1200 ₽').category,'car');
+  assert.equal(parseExpenseMessage('Врач 1500 ₽').category,'pharmacy');
+  assert.equal(parseExpenseMessage('Казино 2000 ₽').category,'casino');
+});
+
 async function fixture(t) {
   const db=database(),env={DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'};
   t.after(()=>db.close());
@@ -185,6 +203,29 @@ test('employees invite, accept and revoke only for their own shared budgets',asy
   assert.deepEqual((await ok('outsider','expenses')).invitations,[]);
   assert.equal((await request('outsider','expenses',{action:'accept',id:again.id})).status,404);
   assert.equal((await request('peer','expenses',post('shared:peer'))).status,403);
+});
+
+test('support 82 categories work through the existing API without changing stored ids',async t=>{
+  const {ok,db}=await fixture(t);
+  const wallet='personal:owner',day='2026-11-15';
+  const purchases=[
+    {text:'Аптека 100 ₽',expected:'pharmacy'},
+    {text:'Газ 120 ₽',expected:'car'},
+    {text:'Казино 200 ₽',expected:'casino'},
+    {description:'Приём врача',amount_kopecks:12500,category:'auto',expected:'pharmacy'},
+    {description:'Развлечение',amount_kopecks:500,category:'casino',expected:'casino'}
+  ];
+  for(const purchase of purchases){
+    const entry={action:'add',id:id(),wallet,day,...purchase};
+    await ok('owner','expenses',entry);
+    assert.equal((await db.prepare('SELECT category FROM expense_entries WHERE id=?').bind(entry.id).first()).category,purchase.expected);
+  }
+  const ledger=await ok('owner','expenses/ledger?month=2026-11&wallet='+encodeURIComponent(wallet));
+  assert.equal(ledger.total_kopecks,55000);
+  assert.equal(ledger.items.length,purchases.length);
+  assert.deepEqual(Object.fromEntries(ledger.items.map(item=>[item.description,item.category])),{
+    'Аптека':'pharmacy','Газ':'car','Казино':'casino','Приём врача':'pharmacy','Развлечение':'casino'
+  });
 });
 
 test('authors can edit and delete expenses with atomic revisions without changing other entries',async t=>{

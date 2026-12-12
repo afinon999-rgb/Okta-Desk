@@ -1,11 +1,11 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,CarFront,Check,Coffee,House,LockKeyhole,Pencil,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,Trash2,UserPlus,Users,Wallet,X} from 'lucide-react';
+import {ArrowLeft,ArrowRight,CarFront,Check,Coffee,Dices,House,LockKeyhole,Pencil,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,Trash2,UserPlus,Users,Wallet,X} from 'lucide-react';
 import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
 import {cafeDay,titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,SaveButton,Select,useSubmit} from './ui.jsx';
 import {DateInput} from './date-input.jsx';
 
-const categoryIcons={pharmacy:Pill,cafe:Coffee,groceries:ShoppingBasket,shops:ShoppingBag,car:CarFront,transport:TramFront,home:House,leisure:Ticket};
+const categoryIcons={pharmacy:Pill,cafe:Coffee,groceries:ShoppingBasket,shops:ShoppingBag,car:CarFront,transport:TramFront,home:House,leisure:Ticket,casino:Dices};
 const wholeRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:0});
 const fractionalRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'});
 const monthName=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
