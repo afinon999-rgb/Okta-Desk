@@ -1150,6 +1150,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83 (&#35;159)</code> [ba4f5f53](https://github.com/afinon999-rgb/Okta-Desk/commit/ba4f5f532d32892cb29d8c2c823775e70596d068)
+- 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83</code> [5547bd2f](https://github.com/afinon999-rgb/Okta-Desk/commit/5547bd2f27c24d8c54eae73c6607f5a9977888c5)
 - 12.12.2026 · <code>№83: исправить отображение видеокружков (&#35;157)</code> [64adfd4d](https://github.com/afinon999-rgb/Okta-Desk/commit/64adfd4de88522c04a623ce6a47e7bf82c3a9453)
 - 12.12.2026 · <code>Объединить handoff web-v105 с №83</code> [6f3c9324](https://github.com/afinon999-rgb/Okta-Desk/commit/6f3c9324657ad37c56329b977af565498bb93beb)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v105 (&#35;158)</code> [b17789d8](https://github.com/afinon999-rgb/Okta-Desk/commit/b17789d876d7668a60f91c4d2aefbaf4b159ed8e)
@@ -1168,8 +1170,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>test: stabilize mobile route cleanup</code> [27a098a1](https://github.com/afinon999-rgb/Okta-Desk/commit/27a098a1a658baaba85c48216b50d96bedbacfc5)
 - 12.12.2026 · <code>Merge pull request &#35;152: №80, быстрые реакции</code> [cb4f5888](https://github.com/afinon999-rgb/Okta-Desk/commit/cb4f5888b791f5d5656a546862a2fa7935bab7a5)
 - 12.12.2026 · <code>docs: record support 80 release gate</code> [65e1e5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/65e1e5ed8284a8a4b1ee8fe418a8a9474a9814dc)
-- 12.12.2026 · <code>Merge remote-tracking branch 'origin/codex/message-double-tap' into kimi/support80-reactions</code> [fdeb61f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fdeb61f824e406adc7591fdd4da05e80089ec975)
-- 11.12.2026 · <code>№75 · публикация web-v102 и состояние обращений</code> [0dbd7089](https://github.com/afinon999-rgb/Okta-Desk/commit/0dbd70891396bd8702cfc2f9284b46660a44fe5c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
