@@ -1067,14 +1067,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>Объединить handoff web-v105 с №83</code> [6f3c9324](https://github.com/afinon999-rgb/Okta-Desk/commit/6f3c9324657ad37c56329b977af565498bb93beb)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v105</code> [78184acf](https://github.com/afinon999-rgb/Okta-Desk/commit/78184acf0f61749000d9e119ffe227f1af740fdf)
+- 12.12.2026 · <code>Зафиксировать проверку видеокружков</code> [99d97a4a](https://github.com/afinon999-rgb/Okta-Desk/commit/99d97a4a239dd4b82a39a64077250e2e15ac675a)
 - 12.12.2026 · <code>Зафиксировать проверку категорий расходов</code> [f1cc86dc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1cc86dcdc3182220bd013f921c25dd26957132e)
 - 12.12.2026 · <code>docs: записать публикацию web-v104</code> [6fe602bb](https://github.com/afinon999-rgb/Okta-Desk/commit/6fe602bb00aa337dbf9363885985872ef7285f94)
 - 12.12.2026 · <code>Зафиксировать проверку папок списаний</code> [6fa3afb8](https://github.com/afinon999-rgb/Okta-Desk/commit/6fa3afb8a07610e8a6928aee11a960511608fc0e)
 - 12.12.2026 · <code>Показать папки точек в журнале списаний по №81</code> [9d29712c](https://github.com/afinon999-rgb/Okta-Desk/commit/9d29712c8f1dea86383d1bd5077fdfa6a123f34f)
 - 12.12.2026 · <code>test: stabilize mobile route cleanup</code> [27a098a1](https://github.com/afinon999-rgb/Okta-Desk/commit/27a098a1a658baaba85c48216b50d96bedbacfc5)
-- 12.12.2026 · <code>docs: record support 80 release gate</code> [65e1e5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/65e1e5ed8284a8a4b1ee8fe418a8a9474a9814dc)
-- 12.12.2026 · <code>Merge remote-tracking branch 'origin/codex/message-double-tap' into kimi/support80-reactions</code> [fdeb61f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fdeb61f824e406adc7591fdd4da05e80089ec975)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

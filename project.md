@@ -1139,9 +1139,13 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>№83: исправить отображение видеокружков (&#35;157)</code> [64adfd4d](https://github.com/afinon999-rgb/Okta-Desk/commit/64adfd4de88522c04a623ce6a47e7bf82c3a9453)
+- 12.12.2026 · <code>Объединить handoff web-v105 с №83</code> [6f3c9324](https://github.com/afinon999-rgb/Okta-Desk/commit/6f3c9324657ad37c56329b977af565498bb93beb)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v105 (&#35;158)</code> [b17789d8](https://github.com/afinon999-rgb/Okta-Desk/commit/b17789d876d7668a60f91c4d2aefbaf4b159ed8e)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v105</code> [78184acf](https://github.com/afinon999-rgb/Okta-Desk/commit/78184acf0f61749000d9e119ffe227f1af740fdf)
 - 12.12.2026 · <code>№82: обновить категории расходов (&#35;156)</code> [b51afc1f](https://github.com/afinon999-rgb/Okta-Desk/commit/b51afc1f1e561081fa56d88031c9378550f1d475)
+- 12.12.2026 · <code>Зафиксировать проверку видеокружков</code> [99d97a4a](https://github.com/afinon999-rgb/Okta-Desk/commit/99d97a4a239dd4b82a39a64077250e2e15ac675a)
+- 12.12.2026 · <code>№83: исправить отображение видеокружков</code> [ab709038](https://github.com/afinon999-rgb/Okta-Desk/commit/ab709038f8a586751313d54c5e060e302000aa8d)
 - 12.12.2026 · <code>Зафиксировать проверку категорий расходов</code> [f1cc86dc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1cc86dcdc3182220bd013f921c25dd26957132e)
 - 12.12.2026 · <code>Исправить категории расходов по №82</code> [953234dc](https://github.com/afinon999-rgb/Okta-Desk/commit/953234dcfd276bcdea486f3082d032fa3bbf7c68)
 - 12.12.2026 · <code>docs: зафиксировать публикацию web-v104 (&#35;155)</code> [ac81b21b](https://github.com/afinon999-rgb/Okta-Desk/commit/ac81b21b7bbfeb81ce4106d7c3d4504413aa0505)
@@ -1155,10 +1159,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>docs: record support 80 release gate</code> [65e1e5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/65e1e5ed8284a8a4b1ee8fe418a8a9474a9814dc)
 - 12.12.2026 · <code>Merge remote-tracking branch 'origin/codex/message-double-tap' into kimi/support80-reactions</code> [fdeb61f8](https://github.com/afinon999-rgb/Okta-Desk/commit/fdeb61f824e406adc7591fdd4da05e80089ec975)
 - 11.12.2026 · <code>№75 · публикация web-v102 и состояние обращений</code> [0dbd7089](https://github.com/afinon999-rgb/Okta-Desk/commit/0dbd70891396bd8702cfc2f9284b46660a44fe5c)
-- 11.12.2026 · <code>№75 · публикация web-v102 и состояние обращений</code> [b748a243](https://github.com/afinon999-rgb/Okta-Desk/commit/b748a243f7361113eb7f778af1ac915b9d0f5c21)
-- 11.12.2026 · <code>Учесть задержку WebKit и просмотр архива без реакций</code> [99184d8d](https://github.com/afinon999-rgb/Okta-Desk/commit/99184d8da446b21d7ce5c673d0bc890831962074)
-- 11.12.2026 · <code>Добавить быстрые реакции двойным нажатием по №80</code> [785cd497](https://github.com/afinon999-rgb/Okta-Desk/commit/785cd4972bffdf9b4d4e008a2be5fbd9b90979f2)
-- 11.12.2026 · <code>Исправить запоздавшие уведомления по №75 (&#35;148)</code> [e02895a2](https://github.com/afinon999-rgb/Okta-Desk/commit/e02895a254ebdff9d832e0a08ac93e868a0d9f33)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
