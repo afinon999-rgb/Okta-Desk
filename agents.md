@@ -1,5 +1,13 @@
 # Выпуск Okta-Desk
 
+### 12 декабря 2026 · №80, подготовка повторной сборки web-v103
+
+[PR №152](https://github.com/afinon999-rgb/Okta-Desk/pull/152) влит merge-коммитом `cb4f5888b791f5d5656a546862a2fa7935bab7a5`; после автоматического обновления журналов `main` имеет SHA `b0318fa8a95c10c8d47259ce9f2d6f1069811323`. Системный Safari на итоговом коде пакета успешно прошёл на iPhone и iPad: [run 48909747077](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/48909747077).
+
+Первый official candidate web-v103, [run 48909606445](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/48909606445), прошёл audit, сборку, 465/465 Node.js-тестов и `check:ui`, но завершился с ошибкой `Route.fulfill: Route is already handled!` при очистке перехватчиков в `check:mobile`. Артефакт и Release из этого запуска не создавались. Отдельная ветка `kimi/support80-mobile-cleanup` меняет только завершение тестового контекста на `context.unroute_all(behavior="ignoreErrors")`; условия проверок, таймауты и продуктовый код не меняются. Полный `npm run release:check` на той же базе с этой поправкой завершился с кодом 0, включая все сценарии Chromium и WebKit.
+
+Новый candidate, Release, публикация REG.RU и ответ автору после поправки ещё не выполнялись. На рабочем сайте действует web-v102. №81 остаётся отдельным следующим выпуском; №82 и ожидающие авторов карточки не изменяются.
+
 ### 12 декабря 2026 · №80, локальный выпускной порог пройден
 
 Исполнитель Kimi перенёс работу Codex на свежую `main` `2c40762af5da6dd26740c018098531894f67c2aa`, сохранив коммиты `785cd4972bffdf9b4d4e008a2be5fbd9b90979f2` и `99184d8da446b21d7ce5c673d0bc890831962074`. Собственная ветка `kimi/support80-reactions`; проверенный merge `fdeb61f824e406adc7591fdd4da05e80089ec975`. Изменены только `src/client/chat.jsx`, `src/client/conversation.css`, `src/topics.js`, две проверки интерфейса и оба журнала. Серверные API, схема SQLite, нативная Android-оболочка и подпись не менялись.
