@@ -1525,6 +1525,11 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         room = page.request.post(origin + "/api/direct", data={"person_id": "chat-alpha"}, headers={"Origin": origin})
         assert room.ok, room.text()
         topic = room.json()["id"]
+        before = page.request.post(origin + "/api/message", data={
+            "topic_id": topic, "token": str(uuid.uuid4()), "body": "Сообщение перед видеокружком"},
+            headers={"Origin": origin, "Content-Type": "application/json"})
+        assert before.ok, before.text()
+        before_seq = before.json()["seq"]
         page.goto(origin + "/#topics/" + topic + "?view=direct")
         page.get_by_role("button", name="Действия с личным сообщением").click()
         page.get_by_role("button", name="Видеокружок", exact=True).click()
@@ -1541,10 +1546,49 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
             dialog.get_by_role("button", name="Отправить видеокружок").click()
         assert reply.value.ok, reply.value.text()
         message = reply.value.json()["seq"]
+        after = page.request.post(origin + "/api/message", data={
+            "topic_id": topic, "token": str(uuid.uuid4()), "body": "Сообщение после видеокружка"},
+            headers={"Origin": origin, "Content-Type": "application/json"})
+        assert after.ok, after.text()
+        after_seq = after.json()["seq"]
         response = page.request.get(origin + "/api/video-note?message=" + str(message))
         assert response.ok and response.body() == source.read_bytes()
+        page.reload()
+        expect(page.locator(f'#chat-msg-{before_seq}')).to_contain_text("Сообщение перед видеокружком")
+        expect(page.locator(f'#chat-msg-{after_seq}')).to_contain_text("Сообщение после видеокружка")
         row = page.locator(f'#chat-msg-{message}')
-        row.get_by_role("button", name="Воспроизвести видеокружок").click()
-        page.wait_for_function("selector => document.querySelector(selector)?.videoWidth > 0", arg=f'#chat-msg-{message} video')
+        bubble = row.locator(".bubble")
+        style = bubble.evaluate("""el => {const s=getComputedStyle(el);return {
+            border:s.borderTopWidth,shadow:s.boxShadow,background:s.backgroundColor}}""")
+        assert style["border"] == "0px" and style["shadow"] == "none", style
+        assert style["background"] in ("transparent", "rgba(0, 0, 0, 0)"), style
+        play = row.get_by_role("button", name="Воспроизвести видеокружок")
+        expect(play).to_be_visible()
+        overlay = row.locator(".video-toggle span")
+        expect(overlay).to_be_visible()
+        selector = f'#chat-msg-{message} video'
+        page.wait_for_function("""selector => {const video=document.querySelector(selector);
+            return video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0}""", arg=selector)
+        # Solid-colour fixtures prove decoding through opaque non-black pixels, not texture contrast.
+        frame = page.locator(selector).evaluate("""video => {
+            const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+            const ctx=canvas.getContext('2d');ctx.drawImage(video,0,0);
+            const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;let decoded=0;
+            for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]>240&&pixels[i]+pixels[i+1]+pixels[i+2]>24)decoded++}
+            return {decoded,total:pixels.length/4,sample:Array.from(pixels.slice(0,4))}}""")
+        assert frame["total"] > 0 and frame["decoded"] / frame["total"] > 0.95, frame
+        play.click()
+        pause = row.get_by_role("button", name="Приостановить видеокружок")
+        expect(pause).to_be_visible()
+        expect(overlay).to_have_count(0)
+        page.wait_for_function("selector => {const v=document.querySelector(selector);return v&&!v.paused&&v.currentTime>0}", arg=selector)
+        pause.click()
+        page.wait_for_function("selector => document.querySelector(selector)?.paused", arg=selector)
+        expect(play).to_be_visible()
+        expect(overlay).to_be_visible()
+        page.set_viewport_size({"width": 320, "height": 568})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        box = play.bounding_box()
+        assert box and box["x"] >= 0 and box["x"] + box["width"] <= 320, box
         path = "system camera input" if system_camera else "gallery"
         print(f"{filename}: {path}, preview, send and playback passed")
