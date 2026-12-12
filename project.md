@@ -1102,6 +1102,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 12.12.2026 · <code>№81: показать папки точек в списаниях (&#35;154)</code> [41b0d9c2](https://github.com/afinon999-rgb/Okta-Desk/commit/41b0d9c25a8bd66e6adf9b7f4d15607ffa23c1cb)
+- 12.12.2026 · <code>Зафиксировать проверку папок списаний</code> [6fa3afb8](https://github.com/afinon999-rgb/Okta-Desk/commit/6fa3afb8a07610e8a6928aee11a960511608fc0e)
+- 12.12.2026 · <code>Показать папки точек в журнале списаний по №81</code> [9d29712c](https://github.com/afinon999-rgb/Okta-Desk/commit/9d29712c8f1dea86383d1bd5077fdfa6a123f34f)
 - 12.12.2026 · <code>Merge pull request &#35;153 from afinon999-rgb/kimi/support80-mobile-cleanup</code> [5e267d69](https://github.com/afinon999-rgb/Okta-Desk/commit/5e267d6936612db428fa1e05096b1f892fab11a7)
 - 12.12.2026 · <code>test: stabilize mobile route cleanup</code> [27a098a1](https://github.com/afinon999-rgb/Okta-Desk/commit/27a098a1a658baaba85c48216b50d96bedbacfc5)
 - 12.12.2026 · <code>Merge pull request &#35;152: №80, быстрые реакции</code> [cb4f5888](https://github.com/afinon999-rgb/Okta-Desk/commit/cb4f5888b791f5d5656a546862a2fa7935bab7a5)
@@ -1119,9 +1122,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 11.12.2026 · <code>№79 · подготовка web-v101 и проверка фото на Android</code> [ae9ffe17](https://github.com/afinon999-rgb/Okta-Desk/commit/ae9ffe174a490833698c717cf6382f4ab60815c3)
 - 11.12.2026 · <code>Проверять видимое раскрытое фото на экране Android</code> [d4a57699](https://github.com/afinon999-rgb/Okta-Desk/commit/d4a57699bb0eb6748044db57a96e71526483c3b3)
 - 11.12.2026 · <code>Объединить исправления по обращению №79 (&#35;145)</code> [46670e82](https://github.com/afinon999-rgb/Okta-Desk/commit/46670e8254edd773135ddaeeb6269fa3cd83f74d)
-- 11.12.2026 · <code>Учитывать тип фото, переданный галереей, и сохранять исходные вложения</code> [159997e5](https://github.com/afinon999-rgb/Okta-Desk/commit/159997e53cff6b3bebd80381ce2184d829b59ba8)
-- 11.12.2026 · <code>Разрешить владельцу удалять списания и сохранять фото накладной в JPEG (&#35;79)</code> [ac49c501](https://github.com/afinon999-rgb/Okta-Desk/commit/ac49c501aba41e4191a857a47229492654755c42)
-- 11.12.2026 · <code>Объединить журналы публикации web-v99 и web-v100</code> [7aa3e605](https://github.com/afinon999-rgb/Okta-Desk/commit/7aa3e605e2d372242d6024a8c9289002031fad9c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
