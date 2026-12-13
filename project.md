@@ -1206,6 +1206,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>Документация: итог публикации web-v109 (&#35;165)</code> [e9027384](https://github.com/afinon999-rgb/Okta-Desk/commit/e9027384e93f316c1cc3b0e403fd9eb543ba88cb)
+- 13.12.2026 · <code>Документация: итог публикации web-v109</code> [8a66e9cc](https://github.com/afinon999-rgb/Okta-Desk/commit/8a66e9cc7faeeca7ce0b6ec8c26ade9836dfaec1)
 - 13.12.2026 · <code>№86 · Кухонные инструкции и чек-листы су-шефа (&#35;164)</code> [4acb64f6](https://github.com/afinon999-rgb/Okta-Desk/commit/4acb64f6b21b69e7569bb8c2f6102f5047562514)
 - 13.12.2026 · <code>Задокументировать проверки №86</code> [b80c1c83](https://github.com/afinon999-rgb/Okta-Desk/commit/b80c1c837fcd5d7d04a5dd0c2f408f2b10917804)
 - 13.12.2026 · <code>№86 · Добавить кухонные материалы для су-шефа</code> [479d8b59](https://github.com/afinon999-rgb/Okta-Desk/commit/479d8b59e3a62a4484f8c1e4f3dedfb823cdb183)
@@ -1224,8 +1226,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83</code> [5547bd2f](https://github.com/afinon999-rgb/Okta-Desk/commit/5547bd2f27c24d8c54eae73c6607f5a9977888c5)
 - 12.12.2026 · <code>№83: исправить отображение видеокружков (&#35;157)</code> [64adfd4d](https://github.com/afinon999-rgb/Okta-Desk/commit/64adfd4de88522c04a623ce6a47e7bf82c3a9453)
 - 12.12.2026 · <code>Объединить handoff web-v105 с №83</code> [6f3c9324](https://github.com/afinon999-rgb/Okta-Desk/commit/6f3c9324657ad37c56329b977af565498bb93beb)
-- 12.12.2026 · <code>Зафиксировать публикацию web-v105 (&#35;158)</code> [b17789d8](https://github.com/afinon999-rgb/Okta-Desk/commit/b17789d876d7668a60f91c4d2aefbaf4b159ed8e)
-- 12.12.2026 · <code>Зафиксировать публикацию web-v105</code> [78184acf](https://github.com/afinon999-rgb/Okta-Desk/commit/78184acf0f61749000d9e119ffe227f1af740fdf)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
