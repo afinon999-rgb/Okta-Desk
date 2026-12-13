@@ -1178,6 +1178,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>№85 · Синхронизация общих расходов (&#35;162)</code> [5a680b78](https://github.com/afinon999-rgb/Okta-Desk/commit/5a680b78f41f80aebc6ddcc815333f10a0ea520e)
+- 13.12.2026 · <code>docs: record support 85 verification status</code> [699b1fa5](https://github.com/afinon999-rgb/Okta-Desk/commit/699b1fa5567f40f440ecf64f1bfe626848746a1a)
+- 13.12.2026 · <code>№85 · Синхронизация общих расходов</code> [32754bea](https://github.com/afinon999-rgb/Okta-Desk/commit/32754bea97593b8dc279d4e9ff053191d0a70562)
 - 13.12.2026 · <code>Документация: итог публикации web-v107 (&#35;161)</code> [9cafaf5e](https://github.com/afinon999-rgb/Okta-Desk/commit/9cafaf5eeb5c2348f16304ae76272d5c05275dec)
 - 13.12.2026 · <code>Зафиксировать итог web-v107 для сотрудников</code> [d6ab2379](https://github.com/afinon999-rgb/Okta-Desk/commit/d6ab2379babf95a321debc040b50e7b6781897a3)
 - 13.12.2026 · <code>Зафиксировать технический итог web-v107</code> [5810f70c](https://github.com/afinon999-rgb/Okta-Desk/commit/5810f70ce24cd16c6621865387f35a3ebef89567)
@@ -1195,9 +1198,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>№83: исправить отображение видеокружков</code> [ab709038](https://github.com/afinon999-rgb/Okta-Desk/commit/ab709038f8a586751313d54c5e060e302000aa8d)
 - 12.12.2026 · <code>Зафиксировать проверку категорий расходов</code> [f1cc86dc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1cc86dcdc3182220bd013f921c25dd26957132e)
 - 12.12.2026 · <code>Исправить категории расходов по №82</code> [953234dc](https://github.com/afinon999-rgb/Okta-Desk/commit/953234dcfd276bcdea486f3082d032fa3bbf7c68)
-- 12.12.2026 · <code>docs: зафиксировать публикацию web-v104 (&#35;155)</code> [ac81b21b](https://github.com/afinon999-rgb/Okta-Desk/commit/ac81b21b7bbfeb81ce4106d7c3d4504413aa0505)
-- 12.12.2026 · <code>docs: записать публикацию web-v104</code> [6fe602bb](https://github.com/afinon999-rgb/Okta-Desk/commit/6fe602bb00aa337dbf9363885985872ef7285f94)
-- 12.12.2026 · <code>№81: показать папки точек в списаниях (&#35;154)</code> [41b0d9c2](https://github.com/afinon999-rgb/Okta-Desk/commit/41b0d9c25a8bd66e6adf9b7f4d15607ffa23c1cb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
