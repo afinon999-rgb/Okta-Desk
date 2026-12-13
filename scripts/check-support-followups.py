@@ -987,7 +987,7 @@ def shared_expenses_live_refresh(browser, origin):
         member.locator("#expense-message").fill("")
         owner.goto(origin + "/#expenses")
         owner.locator(".expense-wallets").wait_for()
-        owner.get_by_role("button", name="Общие расходы", exact=True).click()
+        owner.get_by_role("button", name="Мой общий счёт", exact=True).click()
         owner.get_by_role("button", name="Участники", exact=True).click()
         dialog = owner.get_by_role("dialog", name="Участники общих расходов")
         dialog.get_by_label("Найти сотрудника").fill("Ирина")
@@ -1016,6 +1016,114 @@ def shared_expenses_live_refresh(browser, origin):
         expect(owner.locator(".expense-entries li").filter(has_text="Синтетические продукты")).to_have_count(1, timeout=40000)
         print("Shared expenses: failed refresh preserves draft; live invitation and both ledger directions refresh across brew/fest", flush=True)
     finally:
+        if member_context is not None:
+            member_context.close()
+        owner_context.close()
+
+
+def shared_expenses_wallet_restore(browser, origin):
+    """Support 85: one invited ledger survives reload and a cold sign-in."""
+    origin = origin.replace("127.0.0.1", "localhost")
+    owner_context = browser.new_context(viewport={"width": 1100, "height": 800})
+    owner = owner_context.new_page()
+    member_context = cold_context = None
+
+    def add_expense(page, text):
+        with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/expenses")) as sent:
+            page.locator("#expense-message").fill(text)
+            page.get_by_role("button", name="Отправить расход", exact=True).click()
+        assert sent.value.status == 200, sent.value.text()
+        return sent.value.request.post_data_json["wallet"]
+
+    try:
+        owner.goto(origin)
+        owner.locator(".page-overview .board-grid").wait_for()
+        member_context, member, member_id = local_staff_account(
+            browser, owner, origin, "expense85-restore@desk.test", "Синтетическая Вероника", fmt="fest")
+        owner.goto(origin + "/#expenses")
+        owner.locator(".expense-wallets").wait_for()
+        owner.get_by_role("button", name="Мой общий счёт", exact=True).click()
+        owner.get_by_role("button", name="Участники", exact=True).click()
+        dialog = owner.get_by_role("dialog", name="Участники общих расходов")
+        dialog.get_by_label("Найти сотрудника").fill("Вероника")
+        found = dialog.locator(".expense-search-results button").filter(has_text="Вероника")
+        found.wait_for()
+        found.click()
+        dialog.get_by_role("button", name="Отправить приглашение", exact=True).click()
+        dialog.get_by_text("Приглашение отправлено", exact=True).wait_for()
+        dialog.get_by_role("button", name="Закрыть", exact=True).click()
+
+        member.goto(origin + "/#expenses")
+        invitation = member.locator(".expense-invite")
+        expect(invitation).to_be_visible()
+        invitation.get_by_role("button", name="Принять", exact=True).click()
+        expect(invitation).to_have_count(0)
+        selected = member.locator('.expense-wallets button[aria-pressed="true"]')
+        expect(selected).to_contain_text("Общие расходы ·")
+
+        owner_wallets = owner.request.get(origin + "/api/expenses").json()["wallets"]
+        member_wallets = member.request.get(origin + "/api/expenses").json()["wallets"]
+        owner_shared = next(w["id"] for w in owner_wallets if w["scope"] == "shared" and w["can_manage"])
+        member_own = next(w["id"] for w in member_wallets if w["scope"] == "shared" and w["can_manage"])
+        member_invited = next(w["id"] for w in member_wallets if w["scope"] == "shared" and not w["can_manage"])
+        assert member_invited == owner_shared and member_own != owner_shared
+
+        member.reload()
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+        assert add_expense(member, "Запись после перезагрузки 51 ₽") == owner_shared
+        expect(member.locator(".expense-entries li").filter(has_text="Запись после перезагрузки")).to_have_count(1)
+
+        owner.reload()
+        expect(owner.locator('.expense-wallets button[aria-pressed="true"]')).to_have_text("Мой общий счёт")
+        expect(owner.locator(".expense-entries li").filter(has_text="Запись после перезагрузки")).to_have_count(1)
+        assert add_expense(owner, "Запись владельца 52 ₽") == owner_shared
+        member.reload()
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+        expect(member.locator(".expense-entries li").filter(has_text="Запись владельца")).to_have_count(1)
+
+        # A manual choice wins over the background index request and survives another reload.
+        member.get_by_role("button", name="Мой общий счёт", exact=True).click()
+        with member.expect_response(lambda r: r.request.method == "GET" and r.url.endswith("/api/expenses")):
+            member.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_have_text("Мой общий счёт")
+        member.reload()
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_have_text("Мой общий счёт")
+
+        # A revoked/stale stored id never hides the only accepted invitation.
+        member.evaluate("""id => localStorage.setItem('okta-expense-wallet/' + id, 'shared:removed')""", member_id)
+        member.reload()
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+
+        # A fresh browser has no saved choice. Expense storage is also blocked here:
+        # the single accepted shared wallet must still be selected without a crash.
+        cold_context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+        cold_context.add_init_script("""
+          const read = Storage.prototype.getItem, write = Storage.prototype.setItem;
+          Storage.prototype.getItem = function(key) {
+            if (String(key).startsWith('okta-expense-wallet/')) throw new DOMException('Blocked', 'SecurityError');
+            return read.call(this, key);
+          };
+          Storage.prototype.setItem = function(key, value) {
+            if (String(key).startsWith('okta-expense-wallet/')) throw new DOMException('Blocked', 'SecurityError');
+            return write.call(this, key, value);
+          };
+        """)
+        cold = cold_context.new_page()
+        login = cold.request.post(origin + "/api/auth/login", data={
+            "email": "expense85-restore@desk.test", "password": "лимонады"},
+            headers={"Origin": origin, "Content-Type": "application/json"})
+        assert login.status == 200, login.text()
+        cold.goto(origin + "/#expenses")
+        expect(cold.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+        expect(cold.get_by_role("button", name="Мой общий счёт", exact=True)).to_be_visible()
+        assert cold.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        assert add_expense(cold, "Запись нового входа 53 ₽") == owner_shared
+        owner.reload()
+        expect(owner.locator(".expense-entries li").filter(has_text="Запись нового входа")).to_have_count(1)
+        print("Shared expenses: invited wallet survives reload and cold sign-in; manual, stale and blocked storage cases passed", flush=True)
+    finally:
+        if cold_context is not None:
+            cold_context.close()
         if member_context is not None:
             member_context.close()
         owner_context.close()

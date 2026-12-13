@@ -1112,6 +1112,8 @@ def main():
                 followups["video_from_gallery"](browser, video_origin)
             with staff_preview() as expense_origin:
                 followups["shared_expenses_live_refresh"](browser, expense_origin)
+            with staff_preview() as expense_restore_origin:
+                followups["shared_expenses_wallet_restore"](browser, expense_restore_origin)
             with staff_preview(chat_colleagues=True, prepare=followups["prepare_badging"]) as badge_origin:
                 with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                                          user_agent=ANDROID_AGENT) as context:

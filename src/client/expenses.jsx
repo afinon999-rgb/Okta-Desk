@@ -11,7 +11,20 @@ const fractionalRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:
 const monthName=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
 const shortDay={day:'numeric',month:'short'};
 const money=kopecks=>(kopecks%100?fractionalRubles:wholeRubles).format(kopecks/100);
-const walletTitle=wallet=>wallet.scope==='personal'?'Личные расходы':wallet.can_manage?'Общие расходы':'Общие расходы · '+wallet.owner_name;
+const walletTitle=wallet=>wallet.scope==='personal'?'Личные расходы':wallet.can_manage?'Мой общий счёт':'Общие расходы · '+wallet.owner_name;
+const walletStorageKey=viewerId=>'okta-expense-wallet/'+viewerId;
+function storedWallet(viewerId){
+  try{return window.localStorage.getItem(walletStorageKey(viewerId))||'';}catch{return '';}
+}
+function rememberWallet(viewerId,id){
+  try{if(id)window.localStorage.setItem(walletStorageKey(viewerId),id);else window.localStorage.removeItem(walletStorageKey(viewerId));}catch{}
+}
+function chooseWallet(wallets,{preferred='',current='',stored=''}={}){
+  const available=id=>wallets.find(wallet=>wallet.id===id)?.id;
+  const invited=wallets.filter(wallet=>wallet.scope==='shared'&&!wallet.can_manage);
+  return available(preferred)??available(current)??available(stored)
+    ??(invited.length===1?invited[0].id:undefined)??wallets[0]?.id??'';
+}
 
 function shiftMonth(month,delta){
   const [year,number]=month.split('-').map(Number);
@@ -274,17 +287,20 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId}){
 export default function Expenses({viewer,onActivity}){
   const [books,setBooks]=useState(null),[walletId,setWalletId]=useState(''),[month,setMonth]=useState(()=>cafeDay().slice(0,7));
   const [manage,setManage]=useState(false),[error,setError]=useState(''),[responding,setResponding]=useState(false);
-  const current=useRef(0),lock=useRef(false);
+  const current=useRef(0),lock=useRef(false),selection=useRef({viewer:viewer.id,wallet:'',revision:0});
+  if(selection.current.viewer!==viewer.id)selection.current={viewer:viewer.id,wallet:'',revision:0};
   const load=useCallback(async(preferredWallet)=>{
-    const id=++current.current;
+    const id=++current.current,revision=selection.current.revision;
     try{
       const data=await api('expenses');
       if(current.current!==id)return;
+      const selected=selection.current;
+      const next=chooseWallet(data.wallets,{preferred:selected.revision===revision?preferredWallet:'',
+        current:selected.wallet,stored:storedWallet(viewer.id)});
+      selected.wallet=next;setWalletId(next);rememberWallet(viewer.id,next);
       setBooks(data);setError('');
-      setWalletId(old=>data.wallets.find(wallet=>wallet.id===preferredWallet)?.id
-        ?? data.wallets.find(wallet=>wallet.id===old)?.id ?? data.wallets[0]?.id ?? '');
     }catch(e){if(current.current===id)setError(e.message);}
-  },[]);
+  },[viewer.id]);
   useEffect(()=>{
     load();
     let lastMonth=cafeDay().slice(0,7);
@@ -303,16 +319,23 @@ export default function Expenses({viewer,onActivity}){
   const closeManage=useCallback(()=>setManage(false),[]);
   async function respond(invitation,answer){
     if(lock.current)return;
+    const revision=selection.current.revision;
     lock.current=true;setResponding(true);setError('');
-    try{await api('expenses',{action:answer,id:invitation.id});await load(answer==='accept'?invitation.wallet_id:undefined);onActivity?.();}
+    try{
+      await api('expenses',{action:answer,id:invitation.id});
+      const accepted=answer==='accept'&&selection.current.revision===revision;
+      if(accepted){selection.current.wallet=invitation.wallet_id;setWalletId(invitation.wallet_id);rememberWallet(viewer.id,invitation.wallet_id);}
+      await load(accepted?invitation.wallet_id:undefined);onActivity?.();
+    }
     catch(e){setError(e.message);}
     finally{lock.current=false;setResponding(false);}
   }
+  function select(id){selection.current.revision++;selection.current.wallet=id;setWalletId(id);rememberWallet(viewer.id,id);}
   const wallet=books?.wallets.find(w=>w.id===walletId);
   const ownShared=books?.wallets.find(w=>w.scope==='shared'&&w.can_manage);
   return <div className="expenses-page">
     <header className="page-heading expense-heading"><h2>Мои расходы</h2>
-      {ownShared&&wallet?.can_manage&&<button className="button secondary" onClick={()=>{setWalletId(ownShared.id);setManage(true);}}>
+      {ownShared&&wallet?.can_manage&&<button className="button secondary" onClick={()=>{select(ownShared.id);setManage(true);}}>
         <UserPlus size={17}/>{wallet.scope==='personal'?'Пригласить коллегу':'Участники'}
       </button>}
     </header>
@@ -325,7 +348,7 @@ export default function Expenses({viewer,onActivity}){
     </section>)}
     {books&&books.wallets.length===0&&books.invitations.length===0&&<Empty icon={Wallet} title="Общих расходов пока нет">Здесь появятся приглашения к совместному учёту.</Empty>}
     {books?.wallets.length>0&&<div className="expense-wallets" data-swipe-tabs role="group" aria-label="Выбор расходов">
-      {books.wallets.map(w=><button type="button" key={w.id} aria-pressed={w.id===walletId} onClick={()=>{setWalletId(w.id);setManage(false);}}>
+      {books.wallets.map(w=><button type="button" key={w.id} aria-pressed={w.id===walletId} onClick={()=>{select(w.id);setManage(false);}}>
         {w.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>}<span>{walletTitle(w)}</span>
       </button>)}
     </div>}
