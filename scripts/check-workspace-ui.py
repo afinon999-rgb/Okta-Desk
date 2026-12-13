@@ -1074,6 +1074,8 @@ def main():
                 followups["verify"](browser, support_origin, ANDROID_AGENT)
             with staff_preview(chat_colleagues=True) as video_origin:
                 followups["video_from_gallery"](browser, video_origin)
+            with staff_preview() as expense_origin:
+                followups["shared_expenses_live_refresh"](browser, expense_origin)
             with staff_preview(chat_colleagues=True, prepare=followups["prepare_badging"]) as badge_origin:
                 with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                                          user_agent=ANDROID_AGENT) as context:

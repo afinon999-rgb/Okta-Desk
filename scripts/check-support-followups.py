@@ -933,12 +933,13 @@ def application_correction(page, origin):
     print("APPLICATION_CORRECTION_RETRY_STALE_OK", flush=True)
 
 
-def local_staff_account(browser, owner_page, origin, email, name):
+def local_staff_account(browser, owner_page, origin, email, name, fmt="brew"):
     context = browser.new_context(viewport={"width": 1000, "height": 760})
     page = context.new_page()
     application = {"email": email, "password": "лимонады", "full_name": name,
                    "birth_date": "1996-02-29", "gender": "female", "role": "barista",
-                   "format": "brew", "workplace": "kirova", "note": "Синтетический аккаунт"}
+                   "format": fmt, "workplace": "Тестовая точка Окта-Фест" if fmt == "fest" else "kirova",
+                   "note": "Синтетический аккаунт"}
     response = owner_page.request.post(origin + "/api/auth/apply", data=application,
                                        headers={"Origin": origin, "Content-Type": "application/json"})
     assert response.status == 200, response.text()
@@ -952,12 +953,72 @@ def local_staff_account(browser, owner_page, origin, email, name):
     expect(page.get_by_role("heading", name="Заявка у владельца", exact=True)).to_be_visible()
     expect(page.get_by_label("Выбрать фотографию профиля", exact=True)).to_have_count(0)
     approved = owner_page.request.post(origin + "/api/staff/email-decision", data={
-        "id": viewer["id"], "status": "approved", "role": "barista", "format": "brew"},
+        "id": viewer["id"], "status": "approved", "role": "barista", "format": fmt},
         headers={"Origin": origin, "Content-Type": "application/json"})
     assert approved.status == 200, approved.text()
     page.reload()
     expect(page.get_by_role("heading", name="Заявка у владельца", exact=True)).to_have_count(0)
     return context, page, viewer["id"]
+
+
+def shared_expenses_live_refresh(browser, origin):
+    """Support 85: invitations and both ledger directions refresh without reloading either page."""
+    origin = origin.replace("127.0.0.1", "localhost")
+    owner_context = browser.new_context(viewport={"width": 1100, "height": 800})
+    owner = owner_context.new_page()
+    member_context = None
+    try:
+        owner.goto(origin)
+        owner.locator(".page-overview .board-grid").wait_for()
+        member_context, member, _ = local_staff_account(
+            browser, owner, origin, "expense85-peer@desk.test", "Синтетическая Ирина", fmt="fest")
+        assert member.request.get(origin + "/api/state").json()["viewer"]["active_format"] == "fest"
+        assert owner.request.get(origin + "/api/state").json()["viewer"]["active_format"] == "brew"
+
+        member.goto(origin + "/#expenses")
+        member.locator(".expense-wallets").wait_for()
+        member.locator("#expense-message").fill("Незавершённый синтетический черновик")
+        member.route("**/api/expenses", lambda route: route.abort("failed"))
+        member.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        expect(member.locator(".expenses-page").get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+        expect(member.locator(".expense-wallets")).to_be_visible()
+        expect(member.locator("#expense-message")).to_have_value("Незавершённый синтетический черновик")
+        member.unroute("**/api/expenses")
+        member.locator("#expense-message").fill("")
+        owner.goto(origin + "/#expenses")
+        owner.locator(".expense-wallets").wait_for()
+        owner.get_by_role("button", name="Общие расходы", exact=True).click()
+        owner.get_by_role("button", name="Участники", exact=True).click()
+        dialog = owner.get_by_role("dialog", name="Участники общих расходов")
+        dialog.get_by_label("Найти сотрудника").fill("Ирина")
+        found = dialog.locator(".expense-search-results button").filter(has_text="Ирина")
+        found.wait_for()
+        found.click()
+        dialog.get_by_role("button", name="Отправить приглашение", exact=True).click()
+        dialog.get_by_text("Приглашение отправлено", exact=True).wait_for()
+        dialog.get_by_role("button", name="Закрыть", exact=True).click()
+
+        # Neither page is reloaded or hidden: the wallet index must poll just like the ledger.
+        invitation = member.locator(".expense-invite")
+        expect(invitation).to_be_visible(timeout=40000)
+        invitation.get_by_role("button", name="Принять", exact=True).click()
+        expect(member.locator(".expense-invite")).to_have_count(0)
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+
+        owner.locator("#expense-message").fill("Синтетический кофе 123 ₽")
+        owner.get_by_role("button", name="Отправить расход", exact=True).click()
+        expect(owner.locator(".expense-entries li").filter(has_text="Синтетический кофе")).to_have_count(1)
+        expect(member.locator(".expense-entries li").filter(has_text="Синтетический кофе")).to_have_count(1, timeout=40000)
+
+        member.locator("#expense-message").fill("Синтетические продукты 45 ₽")
+        member.get_by_role("button", name="Отправить расход", exact=True).click()
+        expect(member.locator(".expense-entries li").filter(has_text="Синтетические продукты")).to_have_count(1)
+        expect(owner.locator(".expense-entries li").filter(has_text="Синтетические продукты")).to_have_count(1, timeout=40000)
+        print("Shared expenses: failed refresh preserves draft; live invitation and both ledger directions refresh across brew/fest", flush=True)
+    finally:
+        if member_context is not None:
+            member_context.close()
+        owner_context.close()
 
 
 def group_removal_accounts(browser, owner, origin):
