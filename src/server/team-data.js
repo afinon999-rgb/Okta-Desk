@@ -11,7 +11,7 @@ import {removedIdentity} from './accounts.js';
 import {currentSession,hasLocalSessionCookie,localSessionDigest,normalizeEmail,sessionJoins} from './local-auth.js';
 import {checkedMaterial} from './inspected-files.js';
 import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
-import {canAssignTaskTo,canDo,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
+import {canAssignTaskTo,canDo,canManageTeam,canRemoveMaterial,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
 import {findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
 import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
 import { chatRegions } from '../collections.js';
@@ -21,7 +21,7 @@ import {ApiError,avatarField,check,list,changes,str,pick,token} from './common.j
 import {announcementRoom} from '../broadcast.js';
 import {cityMessage,roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
-import {materialBody,materialWriterArgs,materialWriterWhere,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
+import {materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
 import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,topicAccess} from './conversations.js';
@@ -115,7 +115,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
       ORDER BY t.rowid`)
       .bind(region,viewer.id,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
     materials:db.prepare('SELECT '+(materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
-    members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${viewer.is_owner?',r.workplace,r.workplace_name,r.extra_workplaces':''},
+    members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${canManageTeam(viewer)?',r.workplace,r.workplace_name,r.extra_workplaces':''},
       EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner,
       ${avatarField('members.id')} avatar_version,${avatarField('members.id','profile',true)} avatar_revision
       FROM members JOIN staff_registration r ON r.member_id=members.id AND r.approval_status='approved'
@@ -149,7 +149,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const rows=Object.fromEntries(Object.keys(queries).map((key,i)=>[key,records[i].results]));
   if(branch!==null)check(rows.locations.some(l=>l.id===branch),'Выберите действующую точку.');
   const catalog=catalogFromRows(rows.roles),visible=(rows.tasks||[]).filter(t=>inScope(t,viewer)),visibleIds=new Set(visible.map(t=>t.id));
-  const directory=viewer.is_owner?catalog:Object.fromEntries(Object.values(catalog).map(({id,title,area,lead})=>[id,{id,title,area,lead}]));
+  const directory=canManageTeam(viewer)?catalog:Object.fromEntries(Object.values(catalog).map(({id,title,area,lead})=>[id,{id,title,area,lead}]));
   const completions=[],alarmCompletions=[];
   for(const {day:completedDay,...done} of rows.done||[]){
     if(!visibleIds.has(done.task_id))continue;
@@ -201,17 +201,17 @@ async function makeFile(file){
   return {name,type:file.type,bytes:bytes.buffer};
 }
 export async function removeMaterial(db,v,b){
-  const denied='Удалять материалы может владелец; су-шеф — только кухонные инструкции и чек-листы.';
+  const denied='Для вашей роли удаление этого материала закрыто.';
   const owner=Boolean(v.is_owner);
-  check(owner||v.staff_access&&v.active_format==='brew'&&v.role==='sousChef',denied,403);
+  check(owner||v.staff_access&&v.active_format==='brew'&&v.role!=='assistant',denied,403);
   const id=str(b.id,90);
   check(Number.isSafeInteger(b.version)&&b.version>0,'Откройте материал заново.');
   const old=await db.prepare('SELECT id,area,kind,version FROM materials WHERE id=? AND workspace=?').bind(id,v.active_format).first();
   check(old&&old.version===b.version,'Материал уже изменился. Откройте его заново.',409);
-  if(!owner){check(old.area==='kitchen'&&['guide','checklist'].includes(old.kind),denied,403);requireMaterialWriter(v,old.area);}
+  if(!owner)check(['guide','checklist'].includes(old.kind)&&canRemoveMaterial(v,old.area),denied,403);
   check(['guide','checklist'].includes(old.kind),'Материал уже изменился. Откройте его заново.',409);
-  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) OR (materials.area='kitchen' AND "+materialWriterWhere+"))";
-  const args=[id,v.active_format,b.version,v.id,...materialWriterArgs(v)];
+  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) OR "+materialRemoverWhere+")";
+  const args=[id,v.active_format,b.version,v.id,...materialRemoverArgs(v)];
   const touched=await db.batch([
     db.prepare("UPDATE home_material_selections SET selection=(SELECT json_group_array(json(CASE WHEN json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+") THEN NULL ELSE value END)) FROM json_each(selection)),version=version+1 WHERE EXISTS(SELECT 1 FROM json_each(selection) WHERE json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+"))").bind(...args,...args),
     db.prepare('UPDATE messages SET material_id=NULL WHERE material_id IN ('+material+')').bind(...args),
@@ -219,7 +219,7 @@ export async function removeMaterial(db,v,b){
     db.prepare("UPDATE board_entries SET status='discarded' WHERE kind='guide-media' AND workspace=? AND branch IN ("+material+")").bind(v.active_format,...args),
     db.prepare('DELETE FROM materials WHERE id IN ('+material+')').bind(...args)
   ]);
-  if(!touched.at(-1).meta.changes&&!owner)await recheckMaterialWriter(db,v);
+  if(!touched.at(-1).meta.changes&&!owner)await recheckMaterialRemover(db,v);
   check(touched.at(-1).meta.changes,'Материал уже изменился. Откройте его заново.',409);
   return {id};
 }
@@ -403,7 +403,7 @@ async function mutate(action,b,db,v,chatFile=null){
     return {};
   }
   if(action==='removeTask'){
-    const t=await requireRow(db,'tasks',b.id,v.active_format);canEdit(v,'tasks.manage',t.area);
+    const t=await requireRow(db,'tasks',b.id,v.active_format);canEdit(v,'tasks.delete',t.area);
     const r=await db.prepare('DELETE FROM tasks WHERE id=? AND version=?').bind(t.id,Number(b.version)).run();
     check(changes(r),'Задача изменилась. Откройте её ещё раз.',409);return {};
   }

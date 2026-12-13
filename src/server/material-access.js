@@ -22,6 +22,20 @@ export const materialWriterWhere=`EXISTS(SELECT 1 FROM members p LEFT JOIN role_
 export function materialWriterArgs(viewer){
   return [viewer.id,viewer.role,roleProfile(viewer).version,Number(Boolean(viewer.is_owner)),Number(materialWriterRoles.includes(viewer.role))];
 }
+export const materialRemoverWhere=materialWriterWhere.slice(0,-1)+` AND (
+  EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)
+  OR rp.id IS NULL AND p.role IN ('manager','sousChef')
+  OR rp.id IS NOT NULL AND (
+    EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='materials.delete')
+    OR p.role='sousChef' AND NOT EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='!materials.delete')
+      AND EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='materials.manage')
+  )))`;
+export const materialRemoverArgs=materialWriterArgs;
+export async function recheckMaterialRemover(db,viewer){
+  const account=await db.prepare('SELECT '+materialRemoverWhere+' AS active FROM members WHERE id=?').bind(...materialRemoverArgs(viewer),viewer.id).first();
+  check(account,'Сотрудник не найден.',404);
+  check(account.active,'Право удаления материалов изменилось. Обновите раздел.',403);
+}
 export async function recheckMaterialWriter(db,viewer){
   const account=await db.prepare('SELECT '+materialWriterWhere+' AS active FROM members WHERE id=?').bind(...materialWriterArgs(viewer),viewer.id).first();
   check(account,'Сотрудник не найден.',404);

@@ -1,5 +1,5 @@
 import {materialBody} from './material-access.js';
-import {canEditDuties,canEnterInitialDishStock,roleProfile} from '../roles.js';
+import {canEditDuties,canEnterInitialDishStock,leadRoles,participationKey,roleProfile} from '../roles.js';
 import {cafeDay} from '../shared.js';
 import {check,str} from './common.js';
 import {uuid} from './media.js';
@@ -11,8 +11,18 @@ const reportedBreakage=`(SELECT COALESCE(SUM(CAST(e.body AS INTEGER)),0) FROM bo
 
 const receivedStock=reportedBreakage.replace("e.kind='breakage'","e.kind='dish-receipt'");
 
-function currentMaterialActor(viewer){
-  const clause=viewer.is_owner?"EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)":'m.role=? AND COALESCE(r.version,0)=?';
+function currentMaterialActor(viewer,capability){
+  const leads=leadRoles.map(role=>`'${role}'`).join(',');
+  const participation=capability==='warehouses.manage'?` AND (CASE WHEN m.role IN ('other','techSpecialist') THEN EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='${participationKey}')
+    ELSE NOT EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='!${participationKey}') END)`:'';
+  const clause=viewer.is_owner?
+    "EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)":
+    `m.role=? AND COALESCE(r.version,0)=?
+      AND COALESCE(r.lead,m.role IN (${leads}))=1 AND (
+        EXISTS(SELECT 1 FROM json_each(r.permissions) WHERE value='${capability}')
+        OR m.role IN (${leads}) AND NOT EXISTS(
+          SELECT 1 FROM json_each(r.permissions) WHERE value='!${capability}')
+      )${participation}`;
   return {sql:`SELECT m.id FROM members m JOIN staff_registration s ON s.member_id=m.id
     LEFT JOIN role_profiles r ON r.id=m.role WHERE m.id=? AND m.active_format=?
     AND s.approval_status='approved' AND ${clause}`,
@@ -28,7 +38,7 @@ async function stockMovement(db,viewer,{id,branch,receipt,items}){
   });
   check(new Set(rows.map(r=>r.key)).size===rows.length,'Объедините повторяющиеся позиции.');
   check(!receipt||rows.length===1,'Выберите одну позицию для прихода.');
-  const {sql,args}=currentMaterialActor(viewer),payload=JSON.stringify(rows),workspace=viewer.active_format;
+  const {sql,args}=currentMaterialActor(viewer,'warehouses.manage'),payload=JSON.stringify(rows),workspace=viewer.active_format;
   const kind=receipt?'dish-receipt':'dish-opening',first=rows[0],now=Date.now();
   const free=receipt?'':` AND NOT EXISTS(SELECT 1 FROM json_each(?) j JOIN dish_stocks d
     ON d.workspace=? AND d.branch=? AND d.item_key=j.value->>'key')`;
@@ -53,7 +63,7 @@ async function setDishStock(db,viewer,{id,branch,title,quantity,version,broken,r
   check(Number.isSafeInteger(version)&&version>=0&&Number.isSafeInteger(broken)&&broken>=0,'Обновите остатки по точке.');
   check(version===0||viewer.is_owner,'Уже внесённый остаток может изменить только владелец.',403);
   const key=dishKey(title),workspace=viewer.active_format;
-  const {sql:actor,args:actorArgs}=currentMaterialActor(viewer);
+  const {sql:actor,args:actorArgs}=currentMaterialActor(viewer,'warehouses.manage');
   const [change,stored]=await db.batch([
     db.prepare(`INSERT INTO dish_stocks(workspace,branch,item_key,title,count_id,quantity,version)
       SELECT ?,?,?,?,?,?,1 WHERE EXISTS(${actor})
@@ -125,7 +135,7 @@ export async function workMaterials(db,viewer,params,input){
     if(input.edit_id!==undefined){
       const edit=uuid(input.edit_id),previous=input.previous;
       check(typeof previous==='string'&&previous.length<=64,'Обновите должностную перед редактированием.');
-      const actor=currentMaterialActor(viewer);
+      const actor=currentMaterialActor(viewer,'duties.manage');
       const [updated,permitted,stored]=await db.batch([
         db.prepare(`UPDATE board_entries SET title=?,body=?,signature=? WHERE id=? AND workspace=?
           AND kind='duties' AND status='ready' AND COALESCE(signature,'')=? AND EXISTS(${actor.sql})`)
@@ -141,7 +151,7 @@ export async function workMaterials(db,viewer,params,input){
     }
   }
   const now=Date.now();
-  const actor=kind==='duties'?currentMaterialActor(viewer):null;
+  const actor=kind==='duties'?currentMaterialActor(viewer,'duties.manage'):null;
   const [insert,existing,permitted]=await db.batch([
     db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace,dish_count_id)
       SELECT ?,?,'',?,?,?,?,?,?,'ready','',?,(SELECT count_id FROM dish_stocks WHERE workspace=? AND branch=? AND item_key=?)

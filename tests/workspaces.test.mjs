@@ -53,7 +53,7 @@ test('only the verified owner keeps all management functions and both formats in
   const manager=(await ok('manager','state')).viewer;
   assert.equal(manager.is_owner,false);assert.equal(roleName(manager),'Управляющий');
   assert.equal(canDo(manager,'news.publish'),false);
-  assert.equal((await request('manager','account/owner-directory')).status,403);
+  assert.equal((await request('manager','account/owner-directory')).status,200);
   assert.equal((await request('owner','role',{id:'manager',role:'owner',dual_access:true})).status,400);
   assert.equal((await request('owner','role/profile',{id:'custom:'+id(),title:ownerTitle,area:'all',
     lead:true,permissions:[],version:0})).status,400);
@@ -71,7 +71,8 @@ test('onboarding persists, a single format is enforced, and the owner can grant 
   for(const path of ['thread?id=bar','file?id=open-bar','invoice-folders','entries?kind=training','grants','attachment?id='+id()])
     assert.equal((await request('fest-user',path)).status,403,path);
   assert.equal((await request('fest-user','topic',{id:id(),title:'Не должно сохраниться',area:'all'})).status,403);
-  assert.equal((await request('manager','role',{id:'barista',role:'barista',dual_access:true})).status,403);
+  await ok('manager','role',{id:'barista',role:'barista',dual_access:true});
+  assert.equal((await ok('barista','state')).viewer.dual_access,1);
   assert(!(await ok('barista','state')).members.some(m=>m.id==='fest-user'));
   assert((await ok('owner','state')).members.some(m=>m.id==='fest-user'&&m.home_format==='fest'));
   await ok('owner','role',{id:'fest-user',role:'cook',dual_access:true});
@@ -746,13 +747,17 @@ test('initializing a venue directory fills canonical phones without overriding l
   assert.equal(phone(await ok('owner','state'),'yam'),'+79991111111');
 });
 
-test('owner edits private employee details and access atomically, including from Fest; unrelated profiles stay private',async t=>{
+test('owner and manager edit employee details while owner-only fields and unrelated profiles stay private',async t=>{
   const {DB,request,ok,choose}=fixture(t);
   for(const user of ['owner','chief','staff','peer'])await choose(user);
   await choose('fast','fest');
   await ok('owner','role',{id:'chief',role:'manager'});
   const endpoint='account/staff-profile',read=id=>ok('owner',endpoint+'?id='+id);
-  for(const user of ['chief','staff','fast']){
+  const managed=await ok('chief',endpoint+'?id=staff');
+  assert(!Object.hasOwn(managed.person,'owner_note'));assert(!managed.person.can_manage_owner);
+  assert.equal((await request('chief',endpoint,{id:'staff'})).status,400);
+  assert.equal((await request('chief','account/owner-directory')).status,200);
+  for(const user of ['staff','fast']){
     assert.equal((await request(user,endpoint+'?id=staff')).status,403);
     assert.equal((await request(user,endpoint,{id:'staff'})).status,403);
     assert.equal((await request(user,'account/owner-directory')).status,403);

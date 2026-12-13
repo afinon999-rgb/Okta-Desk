@@ -103,13 +103,13 @@ test('calendar contains Moscow time converted to UTC, recurrence and an alert, a
  const out=await r.text();assert.match(out,/DTSTART:20261123T093000Z/);assert.match(out,/RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR/);assert.match(out,/BEGIN:VALARM\r\nACTION:DISPLAY\r\nTRIGGER:PT0M/);
  for(const line of out.split('\r\n'))assert(Buffer.byteLength(line)<=75);
 });
-test('employee roles support multiple leaders and protect the owner',async t=>{
+test('managers assign employee roles while owner and self-role changes stay protected',async t=>{
  const {ok,call}=fixture(t);await ok('owner','state');await ok('lead','state');await ok('other','state');
  await ok('owner','role',{id:'lead',role:'manager'});assert.equal((await ok('lead','state')).viewer.role,'manager');
  assert.equal((await call('lead','role',{id:'owner',role:'barista'})).status,403);
- assert.equal((await call('lead','role',{id:'other',role:'manager'})).status,403);
- assert.equal((await call('lead','role',{id:'other',role:'utility'})).status,403);
- await ok('owner','role',{id:'other',role:'utility'});assert.equal((await ok('other','state')).viewer.role,'utility');
+ assert.equal((await call('lead','role',{id:'lead',role:'barista'})).status,403);
+ await ok('lead','role',{id:'other',role:'manager'});assert.equal((await ok('other','state')).viewer.role,'manager');
+ await ok('lead','role',{id:'other',role:'utility'});assert.equal((await ok('other','state')).viewer.role,'utility');
 });
 test('production Worker serves the mobile shell, bundled scripts, images and all PWA icons',async()=>{
  const {default:worker}=await import('../dist/server/index.js');
