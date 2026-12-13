@@ -1,11 +1,11 @@
 import {areas} from '../shared.js';
-import {roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys} from '../roles.js';
+import {roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions} from '../roles.js';
 import {check,changes,list,pick,str} from './common.js';
 
 export function unpackRole(row){
   const {title_key,...profile}=row;
   const stored=JSON.parse(row.permissions);
-  const permissions=stored.filter(key=>Object.hasOwn(roleFunctions,key)&&(row.lead||!leadershipPermissions.includes(key)));
+  const permissions=stored.filter(key=>Object.hasOwn(roleFunctions,key)&&(row.lead||!leadershipPermissions.includes(key)||row.id==='sousChef'&&key==='materials.manage')&&(row.id!=='sousChef'||sousChefPermissions.includes(key)));
   // Older role profiles predate the schedule editor. Subsequent explicit revocations win.
   if(row.lead&&stored.includes('tasks.manage')&&!stored.includes('schedule.manage')&&!stored.includes('!schedule.manage'))permissions.push('schedule.manage');
   // Downloads were previously implicit for every leadership role.
@@ -40,9 +40,11 @@ export async function saveRoleProfile(db,viewer,b){
   check(viewer.is_owner,'Функции ролей настраивает владелец.',403);
   const id=str(b.id,90),title=str(b.title,64),area=pick(b.area,areas);
   check(Object.hasOwn(defaultRoles,id)||/^custom:[a-f0-9-]{36}$/.test(id),'Проверьте обозначение роли.');
+  check(id!=='sousChef'||area==='kitchen','Для су-шефа доступно только направление «Кухня».');
   check(typeof b.lead==='boolean'&&Number.isSafeInteger(b.version)&&b.version>=0,'Откройте настройки роли заново.');
   check(Array.isArray(b.permissions)&&b.permissions.length<=Object.keys(roleFunctions).length&&b.permissions.every(key=>typeof key==='string'&&Object.hasOwn(roleFunctions,key)),'Неизвестная функция роли.');
   const catalog=await roleCatalog(db),current=catalog[id],permissions=[...new Set(b.permissions)].sort();
+  check(id!=='sousChef'||permissions.every(key=>sousChefPermissions.includes(key)),'Су-шефу доступны только накладные и кухонные материалы.');
   check(b.material_reads===undefined||Array.isArray(b.material_reads)&&b.material_reads.every(key=>materialReadKeys.includes(key))&&b.material_reads.length<=materialReadKeys.length,'Проверьте направления просмотра материалов.');
   const group=b.display_group===undefined?current?.display_group:pick(b.display_group,roleDisplayGroups);
   const reads=b.material_reads===undefined?current?.material_reads:materialReadKeys.filter(key=>b.material_reads.includes(key));
@@ -51,7 +53,7 @@ export async function saveRoleProfile(db,viewer,b){
   check(b.lead||!permissions.includes('topics.create'),'Создавать темы могут только руководящие роли.');
   check(b.lead||!permissions.includes('schedule.manage'),'Составлять график смен могут только руководящие роли.');
   check(b.lead||!permissions.some(key=>moderationPermissions.includes(key)),'Управление аккаунтами и ограничениями в чате доступно только руководящим ролям.');
-  check(b.lead||!permissions.some(key=>leadershipPermissions.includes(key)),'Для выбранных функций нужна руководящая роль.');
+  check(b.lead||!permissions.some(key=>leadershipPermissions.includes(key)&&!(id==='sousChef'&&key==='materials.manage')),'Для выбранных функций нужна руководящая роль.');
   check(!Object.hasOwn(defaultRoles,id)||defaultRoles[id].lead===b.lead,'Для штатной должности выберите её установленный тип.');
   if(Object.hasOwn(signupRoles,id))check(title===signupRoles[id],'Названия ролей для регистрации фиксированы.');
   const comparable=value=>value.normalize('NFKC').toLocaleLowerCase('ru');

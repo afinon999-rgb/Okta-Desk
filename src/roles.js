@@ -11,6 +11,7 @@ const appointedRoles = {
   courier:'Доставщик',waiter:'Официант',
   barTrainer:'Тренер бара',
   kitchenTrainer:'Тренер кухни',
+  sousChef:'Су-шеф',
   prepCook:'Заготовщик',
   techSpecialist:'Технический специалист'
 };
@@ -33,13 +34,15 @@ export const roleFunctions = {
 export const roleDisplayGroups={top:'Топ-руководство',lead:'Руководство',staff:'Сотрудники'};
 export const roleDisplayGroup=role=>role?.display_group||(role?.lead?'lead':'staff');
 export const leadRoles=['manager','barChef','kitchenChef'];
+export const materialWriterRoles=[...leadRoles,'sousChef'];
 const titles={manager:'Руководитель кофейни',barChef:'Шеф бара',kitchenChef:'Шеф кухни',...signupRoles,...appointedRoles,member:'Сотрудник'};
 const departments={
   barChef:'bar',barista:'bar',waiter:'bar',barTrainer:'bar',
-  kitchenChef:'kitchen',cook:'kitchen',kitchenTrainer:'kitchen',prepCook:'kitchen',
+  kitchenChef:'kitchen',cook:'kitchen',kitchenTrainer:'kitchen',sousChef:'kitchen',prepCook:'kitchen',
   utility:'service'
 };
 const staff=['invoices.upload'];
+export const sousChefPermissions=[...staff,'materials.manage'];
 export const participationKey='team.participate';
 export const defaultParticipation=id=>!['other','techSpecialist'].includes(id);
 export const canHandleReports=person=>Boolean(person?.is_owner||person?.role==='techSpecialist');
@@ -55,7 +58,7 @@ export function defaultModerationPermission(key,id,lead){
 export const defaultRoles=Object.fromEntries(Object.entries(titles).map(([id,title])=>[id,{
   id,title,area:departments[id]||'all',lead:leadRoles.includes(id),version:0,
   participates:defaultParticipation(id),
-  permissions:!defaultParticipation(id)?[]:id==='manager'?Object.keys(roleFunctions):leadRoles.includes(id)?chief:staff
+  permissions:!defaultParticipation(id)?[]:id==='manager'?Object.keys(roleFunctions):leadRoles.includes(id)?chief:id==='sousChef'?sousChefPermissions:staff
 }]));
 export function roleProfile(person){
   return person?.profile||defaultRoles[person?.role]||defaultRoles.member;
@@ -90,13 +93,20 @@ export function canDo(person,key,area){
   if(!person)return false;
   if(person.is_owner)return true;
   const profile=roleProfile(person);
-  if(key==='materials.manage'&&Object.hasOwn(defaultRoles,person.role)&&!defaultRoles[person.role].lead)return false;
-  if(!profile.lead&&leadershipPermissions.includes(key))return false;
+  if(person.role==='sousChef'&&!sousChefPermissions.includes(key))return false;
+  if(key==='materials.manage'){
+    if(Object.hasOwn(defaultRoles,person.role)&&!materialWriterRoles.includes(person.role))return false;
+    if(person.role==='sousChef'&&area&&area!=='kitchen')return false;
+  }
+  if(!profile.lead&&leadershipPermissions.includes(key)&&!(person.role==='sousChef'&&key==='materials.manage'))return false;
   return profile.permissions.includes(key)&&(!area||profile.area==='all'||profile.area===area||profile.area==='kitchen'&&area==='service');
 }
 // A custom leadership title must not turn the material permission into an extra writer role.
-export function canEditMaterials(person,area){
-  return Boolean(person&&(person.is_owner||leadRoles.includes(person.role)&&canDo(person,'materials.manage',area)));
+export function canEditMaterials(person,area,kind){
+  return Boolean(person&&(person.is_owner||materialWriterRoles.includes(person.role)&&canDo(person,'materials.manage',area)&&(person.role!=='sousChef'||!kind||['guide','checklist'].includes(kind))));
+}
+export function canRemoveMaterial(person,area){
+  return Boolean(person&&(person.is_owner||person.role==='sousChef'&&area==='kitchen'&&canEditMaterials(person,area)));
 }
 export const canEditDuties=person=>Boolean(person&&(person.is_owner||leadRoles.includes(person.role)));
 export function canAssignTaskTo(viewer,area,recipientIsLeader){
