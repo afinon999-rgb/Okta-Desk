@@ -1196,6 +1196,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>№86 · Кухонные инструкции и чек-листы су-шефа (&#35;164)</code> [4acb64f6](https://github.com/afinon999-rgb/Okta-Desk/commit/4acb64f6b21b69e7569bb8c2f6102f5047562514)
+- 13.12.2026 · <code>Задокументировать проверки №86</code> [b80c1c83](https://github.com/afinon999-rgb/Okta-Desk/commit/b80c1c837fcd5d7d04a5dd0c2f408f2b10917804)
+- 13.12.2026 · <code>№86 · Добавить кухонные материалы для су-шефа</code> [479d8b59](https://github.com/afinon999-rgb/Okta-Desk/commit/479d8b59e3a62a4484f8c1e4f3dedfb823cdb183)
 - 13.12.2026 · <code>Документация: итог публикации web-v108 (&#35;163)</code> [4ebcebad](https://github.com/afinon999-rgb/Okta-Desk/commit/4ebcebad5ab25d9499dd7502b45966c0ee8ade2c)
 - 13.12.2026 · <code>Документация: итог публикации web-v108</code> [a559f881](https://github.com/afinon999-rgb/Okta-Desk/commit/a559f881d64b34ca4b345f4e9c10e39bebcff46b)
 - 13.12.2026 · <code>№85 · Синхронизация общих расходов (&#35;162)</code> [5a680b78](https://github.com/afinon999-rgb/Okta-Desk/commit/5a680b78f41f80aebc6ddcc815333f10a0ea520e)
@@ -1213,9 +1216,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>Объединить handoff web-v105 с №83</code> [6f3c9324](https://github.com/afinon999-rgb/Okta-Desk/commit/6f3c9324657ad37c56329b977af565498bb93beb)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v105 (&#35;158)</code> [b17789d8](https://github.com/afinon999-rgb/Okta-Desk/commit/b17789d876d7668a60f91c4d2aefbaf4b159ed8e)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v105</code> [78184acf](https://github.com/afinon999-rgb/Okta-Desk/commit/78184acf0f61749000d9e119ffe227f1af740fdf)
-- 12.12.2026 · <code>№82: обновить категории расходов (&#35;156)</code> [b51afc1f](https://github.com/afinon999-rgb/Okta-Desk/commit/b51afc1f1e561081fa56d88031c9378550f1d475)
-- 12.12.2026 · <code>Зафиксировать проверку видеокружков</code> [99d97a4a](https://github.com/afinon999-rgb/Okta-Desk/commit/99d97a4a239dd4b82a39a64077250e2e15ac675a)
-- 12.12.2026 · <code>№83: исправить отображение видеокружков</code> [ab709038](https://github.com/afinon999-rgb/Okta-Desk/commit/ab709038f8a586751313d54c5e060e302000aa8d)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
