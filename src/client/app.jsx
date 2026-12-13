@@ -510,7 +510,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {mailDialog}
    {data&&dialogName&&!['letters','writeLetter'].includes(dialogName)&&<Dialog key={dialogName+(dialog?.item?.id||dialog?.initialTime||'')} title={dialogTitles[dialogName]} onClose={close} wide={['materialForm','taskForm'].includes(dialogName)}>
      <PageContent>
-     {dialogName==='create'&&<div className="menu-list">{canTopic&&<MenuChoice icon={MessageSquare} title="Тема обсуждения" sub="Открыть разговор с коллегами" onClick={newTopic}/>} {canMaterial&&<MenuChoice icon={FilePlus2} title="Материал" sub="Инструкция, чек-лист или заметка" onClick={()=>show('materialForm')}/>} {canTask&&<MenuChoice icon={BellPlus} title="Напоминание" sub="Задача со временем и исполнителем" onClick={startTask}/>}</div>}
+     {dialogName==='create'&&<div className="menu-list">{canTopic&&<MenuChoice icon={MessageSquare} title="Тема обсуждения" sub="Открыть разговор с коллегами" onClick={newTopic}/>} {canMaterial&&<MenuChoice icon={FilePlus2} title="Материал" sub={!viewer.is_owner&&viewer.role==='sousChef'?'Инструкция или чек-лист для кухни':'Инструкция, чек-лист или заметка'} onClick={()=>show('materialForm')}/>} {canTask&&<MenuChoice icon={BellPlus} title="Напоминание" sub="Задача со временем и исполнителем" onClick={startTask}/>}</div>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<PageContent><EmailLoginSettings viewer={viewer}/></PageContent>}
      {dialogName==='format'&&Boolean(viewer.is_owner||viewer.dual_access)&&<FormatChoice viewer={viewer} onSaved={formatChanged}/>}
      {dialogName==='topicForm'&&<TopicForm kind={dialog.item.kind} initialRegion={dialog.item.region} initialArea={dialog.item.area} onSaved={r=>saved('topic',r)}/>}

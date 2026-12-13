@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {canEditDuties,canEditMaterials,defaultRoles} from '../src/roles.js';
+import {canDo,canEditDuties,canEditMaterials,canRemoveMaterial,defaultRoles} from '../src/roles.js';
 
 const person=(role,permissions)=>({role,profile:{...defaultRoles[role],...permissions&&{permissions}}});
 
-test('material and duty writers are limited to the owner and three built-in leadership roles',()=>{
+test('material writers stay limited to the owner and explicit built-in roles; duties remain leadership-only',()=>{
   const owner={role:'manager',is_owner:true,profile:defaultRoles.manager};
-  assert(canEditMaterials(owner,'bar'));assert(canEditDuties(owner));
+  assert(canEditMaterials(owner,'bar'));assert(canEditDuties(owner));assert(canRemoveMaterial(owner,'bar'));
   assert(canEditMaterials(person('manager'),'kitchen'));assert(canEditDuties(person('manager')));
   assert(canEditMaterials(person('barChef'),'bar'));assert(canEditDuties(person('barChef')));
   assert(canEditMaterials(person('kitchenChef'),'kitchen'));assert(canEditDuties(person('kitchenChef')));
@@ -21,4 +21,24 @@ test('material and duty writers are limited to the owner and three built-in lead
   const withoutPermission=person('manager',[]);
   assert(!canEditMaterials(withoutPermission,'bar'));assert(canEditDuties(withoutPermission));
   assert(!canEditMaterials(null,'bar'));assert(!canEditDuties(null));
+  for(const role of ['manager','barChef','kitchenChef'])assert(!canRemoveMaterial(person(role),'kitchen'));
+});
+
+test('sous chef writes and removes only kitchen materials without leadership privileges',()=>{
+  const sous=person('sousChef');
+  assert.equal(sous.profile.lead,false);assert.equal(sous.profile.area,'kitchen');
+  assert(canEditMaterials(sous,'kitchen'));assert(canRemoveMaterial(sous,'kitchen'));
+  for(const kind of ['guide','checklist'])assert(canEditMaterials(sous,'kitchen',kind),kind);
+  for(const kind of ['note','recipe'])assert(!canEditMaterials(sous,'kitchen',kind),kind);
+  assert(canEditMaterials(person('kitchenChef'),'kitchen','note'));
+  for(const area of ['bar','all','service']){
+    assert(!canEditMaterials(sous,area),area);assert(!canRemoveMaterial(sous,area),area);
+  }
+  assert(!canEditDuties(sous));assert(canDo(sous,'invoices.upload','kitchen'));
+  for(const key of ['topics.create','chat.mute','topics.pin','messages.pin','news.publish','tasks.manage','schedule.manage','training.publish','files.download'])assert(!canDo(sous,key,'kitchen'),key);
+  const withoutPermission=person('sousChef',[]);
+  assert(!canEditMaterials(withoutPermission,'kitchen'));assert(!canRemoveMaterial(withoutPermission,'kitchen'));
+  const changedArea=person('sousChef');changedArea.profile.area='all';
+  assert(canEditMaterials(changedArea,'kitchen'));assert(!canEditMaterials(changedArea,'bar'));assert(!canRemoveMaterial(changedArea,'bar'));
+  assert(!canEditMaterials(null,'kitchen'));assert(!canRemoveMaterial(null,'kitchen'));
 });

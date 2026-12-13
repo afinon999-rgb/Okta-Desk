@@ -201,11 +201,17 @@ async function makeFile(file){
   return {name,type:file.type,bytes:bytes.buffer};
 }
 export async function removeMaterial(db,v,b){
-  check(v.is_owner,'Удалять материалы может только владелец.',403);
+  const denied='Удалять материалы может владелец; су-шеф — только кухонные инструкции и чек-листы.';
+  const owner=Boolean(v.is_owner);
+  check(owner||v.staff_access&&v.active_format==='brew'&&v.role==='sousChef',denied,403);
   const id=str(b.id,90);
   check(Number.isSafeInteger(b.version)&&b.version>0,'Откройте материал заново.');
-  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?)";
-  const args=[id,v.active_format,b.version,v.id];
+  const old=await db.prepare('SELECT id,area,kind,version FROM materials WHERE id=? AND workspace=?').bind(id,v.active_format).first();
+  check(old&&old.version===b.version,'Материал уже изменился. Откройте его заново.',409);
+  if(!owner){check(old.area==='kitchen'&&['guide','checklist'].includes(old.kind),denied,403);requireMaterialWriter(v,old.area);}
+  check(['guide','checklist'].includes(old.kind),'Материал уже изменился. Откройте его заново.',409);
+  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) OR (materials.area='kitchen' AND "+materialWriterWhere+"))";
+  const args=[id,v.active_format,b.version,v.id,...materialWriterArgs(v)];
   const touched=await db.batch([
     db.prepare("UPDATE home_material_selections SET selection=(SELECT json_group_array(json(CASE WHEN json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+") THEN NULL ELSE value END)) FROM json_each(selection)),version=version+1 WHERE EXISTS(SELECT 1 FROM json_each(selection) WHERE json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+"))").bind(...args,...args),
     db.prepare('UPDATE messages SET material_id=NULL WHERE material_id IN ('+material+')').bind(...args),
@@ -213,6 +219,7 @@ export async function removeMaterial(db,v,b){
     db.prepare("UPDATE board_entries SET status='discarded' WHERE kind='guide-media' AND workspace=? AND branch IN ("+material+")").bind(v.active_format,...args),
     db.prepare('DELETE FROM materials WHERE id IN ('+material+')').bind(...args)
   ]);
+  if(!touched.at(-1).meta.changes&&!owner)await recheckMaterialWriter(db,v);
   check(touched.at(-1).meta.changes,'Материал уже изменился. Откройте его заново.',409);
   return {id};
 }
@@ -221,6 +228,7 @@ async function saveMaterial(db,v,b){
   const id=b.edit?str(b.id,90):token(b.id);
   const old=b.edit?await requireRow(db,'materials',id,v.active_format):null;
   if(old)requireMaterialWriter(v,old.area);
+  check(v.is_owner||v.role!=='sousChef'||['guide','checklist'].includes(kind)&&(!old||['guide','checklist'].includes(old.kind)),'Су-шеф может создавать и редактировать только кухонные инструкции и чек-листы.',403);
   check(kind!=='recipe' && old?.kind!=='recipe','Загрузка техкарт в приложение закрыта.',410);
   const title=str(b.title,100),summary=str(b.summary,360,false),ingredients=str(b.ingredients,6500,false),steps=materialBody(b.steps,14000),portion=str(b.yield_text,110,false);
   const file=b.file?await makeFile(b.file):null, remove=b.removeFile===true;

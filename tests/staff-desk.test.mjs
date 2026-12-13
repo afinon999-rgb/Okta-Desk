@@ -592,6 +592,102 @@ test('only the owner, manager and chefs write materials and duties after direct 
   await ok('owner','material/remove',{id:cards.lead.id,version:2});
 });
 
+test('sous chef manages only kitchen guides and checklists with guarded versioned deletion',async t=>{
+  const {request,ok,db}=await fixture(t);
+  async function join(actor,role){
+    await ok(actor,'format/choose',{...registrationDetails(actor+'@desk.test'),format:'brew',role:'barista'});
+    await approveFixture(db,actor);
+    await db.prepare('UPDATE members SET role=? WHERE id=?').bind(role,actor).run();
+  }
+  await join('sous','cook');await ok('owner','role',{id:'sous',role:'sousChef'});
+  await join('bar','barChef');await join('kitchen','kitchenChef');
+  const make=(kind,area='kitchen')=>({id:id(),area,kind,title:'Синтетический '+kind,steps:'Проверить рабочее место'});
+  const cards={};
+  for(const kind of ['guide','checklist']){
+    const draft=make(kind);cards[kind]=draft;
+    assert.deepEqual(await ok('sous','material',draft),{id:draft.id,version:1});
+    assert.deepEqual(await ok('sous','material',draft),{id:draft.id,version:1});
+    const edit={...draft,edit:true,version:1,title:draft.title+' · обновлён',steps:'Новая синтетическая редакция'};
+    assert.deepEqual(await ok('sous','material',edit),{id:draft.id,version:2});
+    assert.equal((await request('sous','material',edit)).status,409);
+    assert.equal((await db.prepare('SELECT title FROM materials WHERE id=?').bind(draft.id).first('title')),edit.title);
+  }
+  const guide=cards.guide,checklist=cards.checklist;
+  const note=make('note');await ok('owner','material',note);
+  assert.equal((await request('sous','material',make('note'))).status,403);
+  assert.equal((await request('sous','material',{...guide,edit:true,version:2,kind:'note'})).status,403);
+  assert.equal((await request('sous','material',{...note,edit:true,version:1,title:'Недоступное изменение'})).status,403);
+  assert.equal((await request('sous','material/remove',{id:note.id,version:1})).status,403);
+  assert.equal((await db.prepare('SELECT kind FROM materials WHERE id=?').bind(guide.id).first('kind')),'guide');
+  assert.equal((await db.prepare('SELECT title FROM materials WHERE id=?').bind(note.id).first('title')),note.title);
+  for(const area of ['bar','all','service']){
+    assert.equal((await request('sous','material',make('guide',area))).status,403,area);
+    assert.equal((await request('sous','material',{...guide,edit:true,version:2,area})).status,403,area);
+  }
+  for(const area of ['all','service']){
+    const other=make('guide',area);await ok('owner','material',other);
+    assert.equal((await request('sous','material/remove',{id:other.id,version:1})).status,403,area);
+  }
+  const foreign=make('guide','bar');await ok('bar','material',foreign);
+  assert.equal((await request('sous','material',{...foreign,edit:true,version:1,area:'kitchen'})).status,403);
+  assert.equal((await request('sous','material/remove',{id:foreign.id,version:1})).status,403);
+  for(const actor of ['lead','bar','kitchen','peer'])assert.equal((await request(actor,'material/remove',{id:guide.id,version:2})).status,403,actor);
+  assert.equal((await request('sous','work-materials',{id:id(),kind:'duties',title:'Недоступно',duties:'Чужая функция'})).status,403);
+  assert.equal((await request('sous','entry/begin',{id:id(),kind:'training',day:'2026-12-13',area:'kitchen',title:'Недоступно',body:'Чужая функция',files:[]})).status,403);
+  assert.equal((await request('sous','task',{id:id(),area:'kitchen'})).status,403);
+  assert.equal((await request('sous','topic',{id:id(),title:'Недоступно',area:'kitchen'})).status,403);
+
+  let profile=(await ok('owner','state')).role_catalog.sousChef;
+  assert.equal(profile.title,'Су-шеф');assert.equal(profile.area,'kitchen');assert.equal(profile.lead,false);
+  assert.deepEqual(profile.permissions,['invoices.upload','materials.manage']);
+  for(const patch of [{area:'bar'},{area:'all'},{lead:true},{permissions:['invoices.upload','materials.manage','tasks.manage']},{permissions:['invoices.upload','materials.manage','training.publish']},{permissions:['invoices.upload','materials.manage','chat.mute']}]){
+    assert.equal((await request('owner','role/profile',{...profile,...patch})).status,400,JSON.stringify(patch));
+  }
+  const revoked=await ok('owner','role/profile',{...profile,permissions:['invoices.upload']});
+  assert.equal((await request('sous','material',make('guide'))).status,403);
+  assert.equal((await request('sous','material',{...guide,edit:true,version:2})).status,403);
+  assert.equal((await request('sous','material/remove',{id:guide.id,version:2})).status,403);
+  await ok('owner','role/profile',{...profile,version:revoked.version});
+  await ok('owner','role',{id:'sous',role:'cook'});
+  assert.equal((await request('sous','material',{...guide,edit:true,version:2})).status,403);
+  assert.equal((await request('sous','material/remove',{id:guide.id,version:2})).status,403);
+  await ok('owner','role',{id:'sous',role:'sousChef'});
+
+  const task=id(),message=id(),media=id(),selection=JSON.stringify([{source:'team',id:guide.id},{source:'team',id:checklist.id}]);
+  await db.prepare("INSERT INTO tasks(id,title,details,area,audience,start_date,time,repeat_mode,updated_at,version,sample,material_id) VALUES(?,'Связанная задача','','kitchen','everyone','2026-12-13','08:00','once',1,1,0,?)").bind(task,guide.id).run();
+  await db.prepare("INSERT INTO messages(topic_id,author,body,created_at,token,material_id) VALUES('bar','sous','Связанное сообщение',1,?,?)").bind(message,guide.id).run();
+  await db.prepare("INSERT INTO home_material_selections(workspace,selection,version) VALUES('brew',?,2)").bind(selection).run();
+  await db.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature) VALUES(?,'guide-media','kitchen',?,'2026-12-13','Связанное медиа','','sous',1,'ready','')").bind(media,guide.id).run();
+
+  const batch=db.batch;let revokeDuringDelete=true;
+  db.batch=async statements=>{
+    if(revokeDuringDelete){
+      revokeDuringDelete=false;
+      await db.prepare("UPDATE role_profiles SET permissions='[\"invoices.upload\"]',version=version+1 WHERE id='sousChef'").run();
+    }
+    return batch(statements);
+  };
+  try{assert.equal((await request('sous','material/remove',{id:guide.id,version:2})).status,403);}
+  finally{db.batch=batch;}
+  assert(await db.prepare('SELECT 1 FROM materials WHERE id=?').bind(guide.id).first());
+  assert.equal((await db.prepare('SELECT material_id FROM tasks WHERE id=?').bind(task).first('material_id')),guide.id);
+  profile=(await ok('owner','state')).role_catalog.sousChef;
+  await ok('owner','role/profile',{...profile,permissions:['invoices.upload','materials.manage']});
+
+  assert.equal((await request('sous','material/remove',{id:guide.id,version:9})).status,409);
+  assert.deepEqual(await ok('sous','material/remove',{id:guide.id,version:2}),{id:guide.id});
+  assert.equal((await request('sous','material/remove',{id:guide.id,version:2})).status,409);
+  assert.equal((await db.prepare('SELECT 1 FROM materials WHERE id=?').bind(guide.id).first()),null);
+  assert.equal((await db.prepare('SELECT material_id FROM tasks WHERE id=?').bind(task).first('material_id')),null);
+  assert.equal((await db.prepare('SELECT material_id FROM messages WHERE token=?').bind(message).first('material_id')),null);
+  assert.equal((await db.prepare('SELECT status FROM board_entries WHERE id=?').bind(media).first('status')),'discarded');
+  const home=await db.prepare("SELECT selection,version FROM home_material_selections WHERE workspace='brew'").first();
+  assert.deepEqual(JSON.parse(home.selection),[null,{source:'team',id:checklist.id}]);assert.equal(home.version,3);
+  assert.deepEqual(await ok('sous','material/remove',{id:checklist.id,version:2}),{id:checklist.id});
+  assert.equal((await db.prepare('SELECT 1 FROM materials WHERE id=?').bind(checklist.id).first()),null);
+  assert.deepEqual((await db.prepare('PRAGMA foreign_key_check').all()).results,[]);
+});
+
 test('bot mentions and replies follow the room grant; personal pin and mute affect only that user',async t=>{
   const {request,ok,db}=await fixture(t);
   const grant=id(),token='okb_'+Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('hex');
