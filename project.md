@@ -1214,6 +1214,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>Merge pull request &#35;166 from afinon999-rgb/kimi/shared-expense-ledger-85</code> [d50b3fde](https://github.com/afinon999-rgb/Okta-Desk/commit/d50b3fde78e1999be6eee4e8218a7fa757f7b9a6)
+- 13.12.2026 · <code>№85: сохранить приглашённый общий счёт</code> [7e7ca784](https://github.com/afinon999-rgb/Okta-Desk/commit/7e7ca784dc16689bd5f5f6b5823e394d3520bd73)
 - 13.12.2026 · <code>Документация: итог публикации web-v109 (&#35;165)</code> [e9027384](https://github.com/afinon999-rgb/Okta-Desk/commit/e9027384e93f316c1cc3b0e403fd9eb543ba88cb)
 - 13.12.2026 · <code>Документация: итог публикации web-v109</code> [8a66e9cc](https://github.com/afinon999-rgb/Okta-Desk/commit/8a66e9cc7faeeca7ce0b6ec8c26ade9836dfaec1)
 - 13.12.2026 · <code>№86 · Кухонные инструкции и чек-листы су-шефа (&#35;164)</code> [4acb64f6](https://github.com/afinon999-rgb/Okta-Desk/commit/4acb64f6b21b69e7569bb8c2f6102f5047562514)
@@ -1232,8 +1234,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>№76: улучшить чат стола и звук сообщений</code> [6ef5ad2f](https://github.com/afinon999-rgb/Okta-Desk/commit/6ef5ad2fc057be48e9c78562a9928900031b57ff)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83 (&#35;159)</code> [ba4f5f53](https://github.com/afinon999-rgb/Okta-Desk/commit/ba4f5f532d32892cb29d8c2c823775e70596d068)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83</code> [5547bd2f](https://github.com/afinon999-rgb/Okta-Desk/commit/5547bd2f27c24d8c54eae73c6607f5a9977888c5)
-- 12.12.2026 · <code>№83: исправить отображение видеокружков (&#35;157)</code> [64adfd4d](https://github.com/afinon999-rgb/Okta-Desk/commit/64adfd4de88522c04a623ce6a47e7bf82c3a9453)
-- 12.12.2026 · <code>Объединить handoff web-v105 с №83</code> [6f3c9324](https://github.com/afinon999-rgb/Okta-Desk/commit/6f3c9324657ad37c56329b977af565498bb93beb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

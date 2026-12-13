@@ -1144,6 +1144,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>№85: сохранить приглашённый общий счёт</code> [7e7ca784](https://github.com/afinon999-rgb/Okta-Desk/commit/7e7ca784dc16689bd5f5f6b5823e394d3520bd73)
 - 13.12.2026 · <code>Документация: итог публикации web-v109</code> [8a66e9cc](https://github.com/afinon999-rgb/Okta-Desk/commit/8a66e9cc7faeeca7ce0b6ec8c26ade9836dfaec1)
 - 13.12.2026 · <code>Задокументировать проверки №86</code> [b80c1c83](https://github.com/afinon999-rgb/Okta-Desk/commit/b80c1c837fcd5d7d04a5dd0c2f408f2b10917804)
 - 13.12.2026 · <code>Документация: итог публикации web-v108</code> [a559f881](https://github.com/afinon999-rgb/Okta-Desk/commit/a559f881d64b34ca4b345f4e9c10e39bebcff46b)
@@ -1151,7 +1152,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 13.12.2026 · <code>Зафиксировать технический итог web-v107</code> [5810f70c](https://github.com/afinon999-rgb/Okta-Desk/commit/5810f70ce24cd16c6621865387f35a3ebef89567)
 - 12.12.2026 · <code>Зафиксировать проверку чата стола №76</code> [07f64b14](https://github.com/afinon999-rgb/Okta-Desk/commit/07f64b14ca205b470ec6600abe8131fd39f1635d)
 - 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83</code> [5547bd2f](https://github.com/afinon999-rgb/Okta-Desk/commit/5547bd2f27c24d8c54eae73c6607f5a9977888c5)
-- 12.12.2026 · <code>Объединить handoff web-v105 с №83</code> [6f3c9324](https://github.com/afinon999-rgb/Okta-Desk/commit/6f3c9324657ad37c56329b977af565498bb93beb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
