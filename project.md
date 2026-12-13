@@ -1188,6 +1188,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>Документация: итог публикации web-v108 (&#35;163)</code> [4ebcebad](https://github.com/afinon999-rgb/Okta-Desk/commit/4ebcebad5ab25d9499dd7502b45966c0ee8ade2c)
+- 13.12.2026 · <code>Документация: итог публикации web-v108</code> [a559f881](https://github.com/afinon999-rgb/Okta-Desk/commit/a559f881d64b34ca4b345f4e9c10e39bebcff46b)
 - 13.12.2026 · <code>№85 · Синхронизация общих расходов (&#35;162)</code> [5a680b78](https://github.com/afinon999-rgb/Okta-Desk/commit/5a680b78f41f80aebc6ddcc815333f10a0ea520e)
 - 13.12.2026 · <code>docs: record support 85 verification status</code> [699b1fa5](https://github.com/afinon999-rgb/Okta-Desk/commit/699b1fa5567f40f440ecf64f1bfe626848746a1a)
 - 13.12.2026 · <code>№85 · Синхронизация общих расходов</code> [32754bea](https://github.com/afinon999-rgb/Okta-Desk/commit/32754bea97593b8dc279d4e9ff053191d0a70562)
@@ -1206,8 +1208,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 12.12.2026 · <code>№82: обновить категории расходов (&#35;156)</code> [b51afc1f](https://github.com/afinon999-rgb/Okta-Desk/commit/b51afc1f1e561081fa56d88031c9378550f1d475)
 - 12.12.2026 · <code>Зафиксировать проверку видеокружков</code> [99d97a4a](https://github.com/afinon999-rgb/Okta-Desk/commit/99d97a4a239dd4b82a39a64077250e2e15ac675a)
 - 12.12.2026 · <code>№83: исправить отображение видеокружков</code> [ab709038](https://github.com/afinon999-rgb/Okta-Desk/commit/ab709038f8a586751313d54c5e060e302000aa8d)
-- 12.12.2026 · <code>Зафиксировать проверку категорий расходов</code> [f1cc86dc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1cc86dcdc3182220bd013f921c25dd26957132e)
-- 12.12.2026 · <code>Исправить категории расходов по №82</code> [953234dc](https://github.com/afinon999-rgb/Okta-Desk/commit/953234dcfd276bcdea486f3082d032fa3bbf7c68)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
