@@ -1224,6 +1224,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 13.12.2026 · <code>Merge pull request &#35;167 from afinon999-rgb/kimi/support85-web110-handoff</code> [836d82b8](https://github.com/afinon999-rgb/Okta-Desk/commit/836d82b8436620473135341b4ff84d27b404db08)
+- 13.12.2026 · <code>Задокументировать публикацию web-v110</code> [467fdf8c](https://github.com/afinon999-rgb/Okta-Desk/commit/467fdf8c72d577d630e75d17cecd6c0d128ddacf)
 - 13.12.2026 · <code>Merge pull request &#35;166 from afinon999-rgb/kimi/shared-expense-ledger-85</code> [d50b3fde](https://github.com/afinon999-rgb/Okta-Desk/commit/d50b3fde78e1999be6eee4e8218a7fa757f7b9a6)
 - 13.12.2026 · <code>№85: сохранить приглашённый общий счёт</code> [7e7ca784](https://github.com/afinon999-rgb/Okta-Desk/commit/7e7ca784dc16689bd5f5f6b5823e394d3520bd73)
 - 13.12.2026 · <code>Документация: итог публикации web-v109 (&#35;165)</code> [e9027384](https://github.com/afinon999-rgb/Okta-Desk/commit/e9027384e93f316c1cc3b0e403fd9eb543ba88cb)
@@ -1242,8 +1244,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 13.12.2026 · <code>№76: улучшить чат стола и звук сообщений (&#35;160)</code> [b04de194](https://github.com/afinon999-rgb/Okta-Desk/commit/b04de1946d6d2c3aa158234848950595c79427dd)
 - 12.12.2026 · <code>Зафиксировать проверку чата стола №76</code> [07f64b14](https://github.com/afinon999-rgb/Okta-Desk/commit/07f64b14ca205b470ec6600abe8131fd39f1635d)
 - 12.12.2026 · <code>№76: улучшить чат стола и звук сообщений</code> [6ef5ad2f](https://github.com/afinon999-rgb/Okta-Desk/commit/6ef5ad2fc057be48e9c78562a9928900031b57ff)
-- 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83 (&#35;159)</code> [ba4f5f53](https://github.com/afinon999-rgb/Okta-Desk/commit/ba4f5f532d32892cb29d8c2c823775e70596d068)
-- 12.12.2026 · <code>Зафиксировать публикацию web-v106 и ответ №83</code> [5547bd2f](https://github.com/afinon999-rgb/Okta-Desk/commit/5547bd2f27c24d8c54eae73c6607f5a9977888c5)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
