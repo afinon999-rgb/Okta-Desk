@@ -283,7 +283,7 @@ export default function Expenses({viewer,onActivity}){
       setBooks(data);setError('');
       setWalletId(old=>data.wallets.find(wallet=>wallet.id===preferredWallet)?.id
         ?? data.wallets.find(wallet=>wallet.id===old)?.id ?? data.wallets[0]?.id ?? '');
-    }catch(e){if(current.current===id){setBooks(null);setError(e.message);}}
+    }catch(e){if(current.current===id)setError(e.message);}
   },[]);
   useEffect(()=>{
     load();
@@ -296,7 +296,7 @@ export default function Expenses({viewer,onActivity}){
       setMonth(selected=>selected===previous?now:selected);
     }
     const refresh=()=>{if(document.visibilityState==='visible'){updateMonth();load();}};
-    const timer=setInterval(updateMonth,30000);
+    const timer=setInterval(refresh,30000);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{current.current++;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
   },[load,viewer.id]);
