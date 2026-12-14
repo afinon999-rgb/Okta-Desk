@@ -1164,7 +1164,7 @@ def android_package_offers(browser, origin):
                 assert page.get_by_role("link", name="Скачать APK · " + release["versionName"]).get_attribute("href") == "/download/android/latest.apk"
                 assert page.locator('a[href="/download/android/legacy.apk"]').count() == 0
                 assert not re.search(r'установить рядом|сохраните прежн|1\.8\.0', page.get_by_role("main").inner_text(), re.I)
-        # The installed marker is the real previous Mobile 2.0.0 (12); downloads are the signed 14 bytes.
+        # Keep the real previous Mobile 2.0.0 (12); downloads use the exact registered signed bytes.
         for width, fmt, route_name in [(280, "brew", "topics/handover?region=kmv"), (390, "fest", "support"), (320, "fest", "notebook")]:
             with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": width, "height": 844}, is_mobile=True, has_touch=True) as context:
                 page = context.new_page()
@@ -1201,14 +1201,41 @@ def android_package_offers(browser, origin):
                 button.click()
                 page.get_by_text("Не удалось проверить APK. Попробуйте ещё раз.", exact=True).wait_for()
                 expect(dialog).to_be_hidden()
-        upcoming = {"versionName": "2.0.3", "versionCode": code + 1, "sha256": release["sha256"], "size": release["size"]}
-        with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": 344, "height": 882}, is_mobile=True, has_touch=True) as context:
-            page = context.new_page()
-            page.route("**" + metadata_path, lambda request: request.fulfill(json=upcoming))
-            page.goto(origin + "/" + android_query(code) + "#settings")
-            dialog = page.get_by_role("dialog", name="Доступно обновление", exact=True)
-            expect(dialog).to_contain_text(upcoming["versionName"])
-            dialog.get_by_role("button", name="Позже", exact=True).click()
+        # Synthetic future metadata uses the existing signed fixture bytes. This is a link/UI
+        # regression, never a claim that an APK with the advertised future version was installed.
+        major, minor, patch = map(int, release["versionName"].split("."))
+        for installed, advertised in [(14, max(15, code)), (max(15, code), max(15, code) + 1)]:
+            upcoming = {"versionName": f"{major}.{minor}.{patch + advertised - code}",
+                        "versionCode": advertised, "sha256": release["sha256"], "size": release["size"]}
+            with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": 344, "height": 882}, is_mobile=True, has_touch=True) as context:
+                page = context.new_page()
+                page.route("**" + metadata_path, lambda request: request.fulfill(json=upcoming))
+                page.goto(origin + "/" + android_query(installed) + "#settings")
+                dialog = page.get_by_role("dialog", name="Доступно обновление", exact=True)
+                expect(dialog).to_contain_text(upcoming["versionName"])
+                action = dialog.get_by_role("link", name="Обновить", exact=True)
+                if installed < 15:
+                    expect(action).to_have_attribute("href", "/download/android/mobile.apk")
+                    assert action.get_attribute("download") is not None
+                    with page.expect_download() as started:
+                        action.click()
+                    assert hashlib.sha256(started.value.path().read_bytes()).hexdigest() == release["sha256"]
+                    page.reload()
+                    expect(dialog).to_be_visible()
+                else:
+                    expected = ("intent://update/mobile#Intent;scheme=oktadeskmobile;package=ru.oktabrew.desk.mobile;"
+                                f"i.versionCode={advertised};S.versionName={upcoming['versionName']};"
+                                f"S.sha256={release['sha256']};l.size={release['size']};end")
+                    expect(action).to_have_attribute("href", expected)
+                    assert action.get_attribute("download") is None
+                dialog.get_by_role("button", name="Позже", exact=True).click()
+                page.reload()
+                expect(dialog).to_be_hidden()
+                page.get_by_role("button", name=re.compile("^Проверить обновление APK")).click()
+                expect(dialog).to_be_visible()
+                retry = dialog.get_by_role("link", name="Обновить", exact=True)
+                expect(retry).to_have_attribute("href", "/download/android/mobile.apk" if installed < 15 else expected)
+                dialog.get_by_role("button", name="Позже", exact=True).click()
         with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
             held = []
             page = context.new_page()
