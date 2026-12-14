@@ -57,10 +57,31 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Использовать сверенные зависимости Android
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: android-maven
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sites-runtime/android-maven
-          key: okta-twa-maven-v1-${{ hashFiles('android/twa/libraries.lock.json') }}
+          key: okta-android-maven-v2-${{ hashFiles('android/twa/libraries.lock.json', 'android/mobile/push/libraries.lock.json') }}
+          restore-keys: okta-twa-maven-v1-
+      - name: Проверить и подготовить зависимости TWA и Firebase
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import runpy
+
+          artifact = runpy.run_path('android/twa/dependencies.py')['artifact']
+          cache = Path('.sites-runtime/android-maven')
+          for lock in ('android/twa/libraries.lock.json', 'android/mobile/push/libraries.lock.json'):
+              for library in json.loads(Path(lock).read_text()):
+                  artifact(library['url'], library['sha256'], cache)
+          PY
+      - name: Сохранить сверенные зависимости Android
+        if: steps.android-maven.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .sites-runtime/android-maven
+          key: ${{ steps.android-maven.outputs.cache-primary-key }}
       - name: Подготовить Android SDK, Chromium и WebKit
         run: |
           set -euo pipefail

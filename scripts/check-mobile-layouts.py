@@ -85,7 +85,7 @@ def check_roster_period(browser, origin):
         assert not refreshes, refreshes
 
 
-def other_sections(page):
+def other_sections(page, invoice_title):
     def open_section(label):
         page.locator("nav.mobile-nav:visible, nav.desktop-nav:visible").get_by_role("button", name="Разделы").click()
         links = page.get_by_role("navigation", name="Рабочие разделы")
@@ -113,12 +113,15 @@ def other_sections(page):
             page.get_by_role("option", name="Не оплачено", exact=True).click()
             dialog.get_by_role("combobox", name="Точка").click()
             page.get_by_role("option", name="ЗЦ · Заготовочный цех", exact=True).click()
+            dialog.get_by_label("Поставщик и номер накладной (необязательно)", exact=True).fill(invoice_title)
             dialog.get_by_label("Выбрать файлы").set_input_files(str(ROOT / "public/desk-favicon-32.png"))
             dialog.get_by_role("button", name="Сохранить", exact=True).click()
-            main.get_by_text("Не оплачено", exact=True).first.wait_for()
+            invoice = main.locator(".archive-document").filter(has=page.get_by_text(invoice_title, exact=True))
+            payment = invoice.get_by_text("Не оплачено", exact=True)
+            payment.wait_for()
             page.reload()
             main.get_by_text("ЗЦ · Заготовочный цех", exact=True).wait_for()
-            main.get_by_text("Не оплачено", exact=True).first.wait_for()
+            payment.wait_for()
         elif path == "writeoffs":
             main.get_by_role("button", name="Добавить списание").click()
             dialog = page.get_by_role("dialog", name="Новое списание")
@@ -538,7 +541,7 @@ def main():
                         page.on("pageerror", lambda error: errors.append(str(error)))
                         assert registration(page, origin, code if android else None) == expected
                         shared["workspace"](page, origin, code if android else None)
-                        other_sections(page)
+                        other_sections(page, f"Накладная для проверки {engine} {width}×{height}")
                         if width in (344, 375, 820):
                             staff_desk(page, f'{engine}-{width}')
                         if width in (344, 375):
