@@ -14,8 +14,13 @@ sender_id=${BASH_REMATCH[1]}
 sender_email="okta-desk-fcm-server@${project_id}.iam.gserviceaccount.com"
 role_id=OktaDeskFcmSender
 role_name="projects/${project_id}/roles/${role_id}"
+download_tool=$(command -v cloudshell || true)
+download_root=${TMPDIR:-/tmp}
+if [[ -n "$download_tool" ]]; then
+  download_root="$HOME"
+fi
+delivery=$(mktemp -d "$download_root/okta-fcm.XXXXXXXX")
 scratch=$(mktemp -d)
-delivery=$(mktemp -d "${TMPDIR:-/tmp}/okta-fcm.XXXXXXXX")
 bundle="$delivery/okta-desk-fcm.cms"
 key_file="$scratch/service-account.json"
 delivered=0
@@ -113,6 +118,6 @@ PY
 delivered=1
 
 printf 'Зашифрованный файл готов. Путь — %s\n' "$bundle"
-if command -v cloudshell >/dev/null; then
-  cloudshell download "$bundle"
+if [[ -n "$download_tool" ]]; then
+  "$download_tool" download "$bundle"
 fi
