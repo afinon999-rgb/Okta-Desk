@@ -1,0 +1,40 @@
+[Unit]
+Description=Okta-Desk team controller
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=okta-team
+Group=okta-team
+WorkingDirectory=/opt/okta-team/current
+Environment=PATH=/opt/okta-team/cli/bin:/opt/okta-team/cli/codex-path:/usr/local/bin:/usr/bin:/bin
+Environment=XDG_RUNTIME_DIR=/run/okta-team
+EnvironmentFile=/etc/okta-team/control.env
+EnvironmentFile=-/etc/okta-team/private.env
+ExecStart=/usr/bin/python3 -B tools/okta_team/team.py serve
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=30
+KillMode=mixed
+StateDirectory=okta-team
+StateDirectoryMode=0700
+RuntimeDirectory=okta-team
+RuntimeDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+InaccessiblePaths=-/srv/okta-desk -/var/lib/okta-desk -/etc/okta-desk -/etc/okta-team
+CPUQuota=85%
+CPUWeight=10
+MemoryHigh=1100M
+MemoryMax=1400M
+TasksMax=320
+Nice=10
+OOMScoreAdjust=650
+
+[Install]
+WantedBy=multi-user.target

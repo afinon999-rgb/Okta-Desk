@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import { ChevronLeft,Bot,Check,Copy,KeyRound,Plug,Plus } from 'lucide-react';
 import { scopeLabels, workScopeAvailable } from '../collections.js';
 import { api,Dialog,Empty,Field,FormError,MetaTime,Select } from './ui.jsx';
+import {AiTeam} from './ai-team.jsx';
 
 import { goto } from './navigation.js';
 
@@ -125,6 +126,7 @@ export function Assistants({viewer,members,notify}) {
     <button className="archive-back" onClick={()=>goto('settings')}><ChevronLeft size={17}/>Настройки</button>
     <div className="page-heading section-heading"><h1>Боты и токены</h1><button className="button primary" onClick={()=>open('request')}><Plus size={16}/>Выдать доступ</button></div>
     <p className="section-intro">Главный администратор выбирает действия и срок доступа для каждого бота.</p>
+    {viewer.is_owner&&<AiTeam key={viewer.id+'/'+viewer.active_format}/>}
     {(listError||error&&!modal)&&<div className="connection-error" role="alert"><span>{listError||error}</span><button className="text-button" onClick={()=>{setError('');setRev(n=>n+1);}}>Обновить</button></div>}
     {!items&&!listError&&<p className="list-loading">Загружаем подключения…</p>}
     {items&&<section className="grant-list">{!items.length?<div className="panel"><Empty icon={Bot} title="Помощников пока нет"/></div>:items.map(g=><article className="panel grant-card" key={g.id}>

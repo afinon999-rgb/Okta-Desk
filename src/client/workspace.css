@@ -58,6 +58,31 @@
 .grant-status.active,.grant-status.approved {color:var(--brand);background:var(--soft)}
 .grant-actions .text-button {min-height:44px}
 .grant-actions:not(:empty) {margin-top:10px}
+.ai-team {margin-bottom:18px;padding:clamp(13px,2vw,20px);overflow-wrap:anywhere}
+.ai-row,.ai-team form {display:flex;align-items:center;gap:7px 14px;flex-wrap:wrap}
+.ai-row,.ai-team dl {color:var(--muted);font-size:.85rem;line-height:1.45}
+.ai-team header,.ai-team .form-error {margin-bottom:12px}
+.ai-team header>div:first-child {margin-right:auto}
+.ai-team h2 {font-size:1.2rem;letter-spacing:-.03em;color:var(--ink)}
+.ai-team small {font-size:.8rem}
+.ai-team summary,.ai-team .text-button {min-height:44px}
+.ai-team summary {cursor:pointer;color:var(--brand);font-weight:600;font-size:.86rem;padding:12px 0}
+.ai-team dl {display:grid;grid-template-columns:repeat(2,minmax(0,auto));width:fit-content;gap:6px 16px;margin:0 0 16px}
+.ai-team dd {margin:0;color:var(--ink)}
+.ai-team form {align-items:flex-end}
+.ai-team .field {flex:1 1 24rem}
+.ai-team textarea::placeholder {color:var(--muted);opacity:1}
+.ai-task {margin-top:14px;padding-top:14px;border-top:1px solid var(--line-light)}
+.ai-task p {white-space:pre-wrap;font-size:.9rem;margin-top:5px}
+.ai-status {color:var(--ink)}
+.ai-status.running,.ai-status.ready {color:var(--brand)}
+.ai-status.blocked {color:var(--danger-ink)}
+.ai-status.done {color:var(--success-ink)}
+@media(max-width:600px){
+  .ai-team header {gap:8px}
+  .ai-team .button-row {width:100%}
+  .ai-team .button {flex:1 1 auto;padding-inline:10px}
+}
 .integration-guide {padding:8px 18px;margin-top:20px}
 .integration-guide h3 {margin:13px 0 6px;font-size:1rem}
 .integration-guide p {margin:8px 0;font-size:.9rem}

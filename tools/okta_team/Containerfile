@@ -1,0 +1,7 @@
+FROM docker.io/library/node:24-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends python3 git && rm -rf /var/lib/apt/lists/*
+WORKDIR /deps
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund && sha256sum package.json package-lock.json > /deps/lock.sha256
+COPY tools/okta_team/check-source.mjs tools/okta_team/check.sh /checks/
+ENTRYPOINT ["/bin/sh", "/checks/check.sh"]

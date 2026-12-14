@@ -18,10 +18,11 @@ function responseError(status,writing){
   return writing?'Не удалось сохранить изменения.':'Не удалось загрузить данные.';
 }
 
-async function requestJson(path,data,previous,signal){
+async function requestJson(path,data,previous,signal,idempotencyKey){
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const headers=path.split('?')[0]==='state'?{}:sessionHeaders();
   if(previous?.etag)headers['If-None-Match']=previous.etag;
+  if(idempotencyKey)headers['Idempotency-Key']=idempotencyKey;
   if(data&&!multipart)headers['Content-Type']='application/json';
   const options={cache:'no-store',credentials:'same-origin',headers,...signal&&{signal}};
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
@@ -41,11 +42,11 @@ async function requestJson(path,data,previous,signal){
 }
 
 export const api=(path,data,signal)=>requestJson(path,data,undefined,signal);
-export function apiWithTimeout(path,data,timeoutMs=12000){
+export function apiWithTimeout(path,data,timeoutMs=12000,idempotencyKey){
   const controller=new AbortController();
   let timedOut=false;
   const timer=setTimeout(()=>{timedOut=true;controller.abort();},timeoutMs);
-  const result=api(path,data,controller.signal).catch(error=>{
+  const result=requestJson(path,data,undefined,controller.signal,idempotencyKey).catch(error=>{
     if(timedOut)throw new Error('Сервер долго отвечает. Попробуйте ещё раз.');
     throw error;
   }).finally(()=>clearTimeout(timer));
