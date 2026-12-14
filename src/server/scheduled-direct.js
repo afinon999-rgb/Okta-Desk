@@ -2,7 +2,7 @@ import {resetPokerPeriod} from '../poker-period.js';
 import {dispatchNoteReminders} from './personal-notes.js';
 import {dispatchTaskAssignments} from './push.js';
 import {check,requestBodyIsEmpty,str} from './common.js';
-import {accessibleTopic,brewMember,recipientStatement} from './conversations.js';
+import {accessibleTopic,chatMember,recipientStatement} from './conversations.js';
 import {mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
 import {queueChatPush} from './push.js';
@@ -13,12 +13,12 @@ const idFor=value=>{
   check(typeof value==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value),'Неверный номер отложенного сообщения.');
   return value;
 };
-const eligible=id=>`EXISTS(SELECT 1 FROM members p WHERE p.id=${id} AND ${brewMember})`;
+const eligible=id=>`EXISTS(SELECT 1 FROM members p WHERE p.id=${id} AND ${chatMember})`;
 const participants=`t.kind='direct' AND t.workspace='brew' AND ${eligible('t.peer_a')} AND ${eligible('t.peer_b')}`;
 const messageToken=id=>'scheduled:'+id;
 async function direct(db,viewer,topicId){
   const topic=await accessibleTopic(db,topicId,viewer);
-  check(viewer.staff_access&&viewer.active_format==='brew'&&topic.kind==='direct','Доступно только в личной переписке.',403);
+  check(viewer.staff_access&&topic.kind==='direct','Доступно только в личной переписке.',403);
   return topic;
 }
 export async function scheduledList(db,viewer,topicId){

@@ -252,6 +252,16 @@ def fest_desk(page):
     switch("Окта-Брю", "fest")
     home = page.locator(".fest-home")
     home.get_by_role("heading", name="Мои записи", exact=True).wait_for()
+    home.get_by_role("button", name="Чат", exact=True).click()
+    rooms = page.get_by_role("complementary", name="Темы чата")
+    rooms.get_by_role("button", name=re.compile("Общий чат двух форматов")).click()
+    thread = page.get_by_role("region", name="Общий чат двух форматов")
+    thread.get_by_role("textbox", name="Сообщение", exact=True).wait_for()
+    assert page.get_by_role("button", name="Чат руководства").count() == 0
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Общий чат Окта-Фест"
+    thread.get_by_role("button", name="Список тем").click()
+    page.get_by_role("navigation", name="Нижнее меню").get_by_role("button", name="Главная").click()
+    home.get_by_role("button", name="Чат", exact=True).wait_for()
     sections = (
         ("Покер", "Покер", ".pk-tables, .pk-recess"),
         ("Сообщить о проблеме", "Сообщить о проблеме", ".desk-work"),

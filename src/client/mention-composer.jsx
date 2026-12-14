@@ -13,13 +13,13 @@ export function MentionBody({message}){
   return [...parts,message.body.slice(offset)];
 }
 
-export function useMentionComposer({text,spans,people,viewer,input,edit}){
+export function useMentionComposer({text,spans,people,viewer,input,edit,shared=false}){
   const [caret,setCaret]=useState(null),[index,setIndex]=useState(0),[dismissed,setDismissed]=useState(null);
   const list=useRef(null);
   const query=mentionQuery(text,caret,spans);
   const signature=query&&[query.start,query.end,query.query].join('/');
   const visible=!!query&&signature!==dismissed;
-  const candidates=visible?people.filter(p=>p.id!==viewer&&p.role!=='assistant'&&(p.home_format==='brew'||p.dual_access||p.is_owner)&&p.name.toLocaleLowerCase('ru').includes(query.query.toLocaleLowerCase('ru'))):[];
+  const candidates=visible?people.filter(p=>p.id!==viewer&&p.role!=='assistant'&&(shared||p.home_format==='brew'||p.dual_access||p.is_owner)&&p.name.toLocaleLowerCase('ru').includes(query.query.toLocaleLowerCase('ru'))):[];
   const active=candidates.length?Math.min(index,candidates.length-1):0;
   function locate(el){
     const {selectionStart:start,selectionEnd:end}=el;

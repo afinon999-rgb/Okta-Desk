@@ -47,8 +47,8 @@ export function EmojiChoices({selected,onPick,label}){
   </div>;
 }
 export function Area({code,label}){return <span className={'area-tag '+code}>{label&&label+' · '}{areas[code]||code}</span>;}
-export function Avatar({name,small=false,id,kind='profile',version=0,src='',className=''}){
-  const source=src||(id&&Number(version)>0?'/api/avatar/'+kind+'?'+new URLSearchParams({id,v:String(version)}):'');
+export function Avatar({name,small=false,id,kind='profile',version=0,src='',className='',chat=false}){
+  const source=src||(id&&Number(version)>0?'/api/avatar/'+kind+'?'+new URLSearchParams({id,v:String(version),...(chat&&{chat:'1'})}):'');
   const [failed,setFailed]=useState(false);
   useEffect(()=>setFailed(false),[source]);
   const initials=(name||'С').trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]).join('').toUpperCase();

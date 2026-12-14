@@ -4,9 +4,17 @@ import {newsDesk,announcementRoom} from '../broadcast.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {canDo,defaultRoles,isLeader,leadRoles} from '../roles.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
+import {commonChatId} from '../topics.js';
 
 // All uses of these predicates join topics as t and the prospective reader as p.
-export const brewMember="EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=p.id AND sr.approval_status='approved') AND p.home_format IS NOT NULL AND p.role<>'assistant' AND (p.role<>'member' OR p.role_confirmed=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)) AND (p.home_format='brew' OR p.dual_access=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))";
+const ownerMarker="EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)";
+const approvedMember=`EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=p.id AND sr.approval_status='approved')
+  AND p.home_format IN ('brew','fest') AND p.role NOT IN ('assistant','removed')
+  AND (p.role<>'member' OR p.role_confirmed=1 OR ${ownerMarker})`;
+export const brewMember=`${approvedMember} AND (p.home_format='brew' OR p.dual_access=1 OR ${ownerMarker})`;
+export const chatMember=`${approvedMember} AND p.active_format IN ('brew','fest')
+  AND (p.active_format=p.home_format OR p.dual_access=1 OR ${ownerMarker})`;
+export const chatWorkspace='brew';
 const leads=leadRoles.map(role=>"'"+role+"'").join(',');
 const leading=`(COALESCE((SELECT rp.lead FROM role_profiles rp WHERE rp.id=p.role),p.role IN (${leads}))=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))`;
 const deleting=`(${leading} AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) OR NOT EXISTS(
@@ -23,6 +31,14 @@ export const roomView="CASE WHEN t.kind='department' THEN 'topic' WHEN t.kind IN
 export const privateGroupKey=(member,topic)=>"'private-group/'||hex("+member+")||'/'||"+topic;
 export const groupRoomId="CASE WHEN t.kind='group_topic' THEN t.parent_id ELSE t.id END";
 export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='group_topic' AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.workspace=t.workspace AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))) OR (t.kind='lead' AND ${leading}))`;
+// Keep the common room outside the legacy Brew bot scope, including on rollback.
+// Private conversations keep their existing storage keys and participant checks.
+export const commonChatRoom=`(t.workspace='fest' AND t.id='${commonChatId}' AND t.kind='topic' AND t.author IS NULL)`;
+const brewAudience=`(t.workspace='${chatWorkspace}' AND ${brewMember})`;
+const sharedAudience=`(${chatMember} AND (${commonChatRoom} OR
+  t.workspace='${chatWorkspace}' AND t.kind IN ('direct','private_group','group_topic')))`;
+export const chatAudience=`(${roomAccess} AND (${brewAudience} OR ${sharedAudience}))`;
+export const chatRoomAccess=`(${roomAccess} AND ((p.active_format='brew' AND ${brewAudience}) OR ${sharedAudience}))`;
 // The Android launcher badge follows active system notifications, so push delivery,
 // reconciliation and the browser badge must use exactly the same audible scope.
 // Aliases n, m, t and p are supplied by each notification query. A named mention
@@ -35,11 +51,11 @@ export const roomName="CASE WHEN t.kind='direct' THEN "+peerName+" ELSE t.title 
 export async function openDirect(db,viewer,other){
   const peer=str(other,200);check(peer!==viewer.id,'Выберите коллегу.');
   const [a,b]=[viewer.id,peer].sort();
-  const id='dm:'+await sha256(JSON.stringify([viewer.active_format,a,b]));
+  const id='dm:'+await sha256(JSON.stringify([chatWorkspace,a,b]));
   await db.prepare(`INSERT OR IGNORE INTO topics(id,workspace,kind,region,peer_a,peer_b,title,description,area,created_at)
-    SELECT ?,?,'direct','global',?,?,'Личная переписка','','all',? FROM members p WHERE p.id=? AND ${brewMember}`)
-    .bind(id,viewer.active_format,a,b,Date.now(),peer).run();
-  check(await db.prepare('SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.kind=\'direct\' AND '+brewMember).bind(peer,id).first(),'Сотрудник недоступен в Окта-Брю.',404);
+    SELECT ?,?,'direct','global',?,?,'Личная переписка','','all',? FROM members p WHERE p.id=? AND ${chatMember}`)
+    .bind(id,chatWorkspace,a,b,Date.now(),peer).run();
+  check(await db.prepare("SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.kind='direct' AND "+chatRoomAccess).bind(peer,id).first(),'Сотрудник недоступен для переписки.',404);
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO regional_reads(topic_id,member_id,region,through_seq) VALUES(?,?,'global',0)").bind(id,viewer.id),
     db.prepare('DELETE FROM direct_room_hides WHERE topic_id=? AND member_id=?').bind(id,viewer.id)
@@ -53,32 +69,32 @@ export async function hideDirect(db,v,b){
   check(Number.isSafeInteger(through)&&through>=0,'Обновите список сообщений.');
   const result=await db.prepare(`INSERT INTO direct_room_hides(topic_id,member_id,through_seq)
     SELECT t.id,p.id,? FROM topics t JOIN members p ON p.id=?
-    WHERE t.id=? AND t.workspace=p.active_format AND t.kind='direct' AND p.id IN(t.peer_a,t.peer_b)
-      AND ${brewMember} AND (?=0 OR EXISTS(SELECT 1 FROM messages WHERE topic_id=t.id AND seq=?))
+    WHERE t.id=? AND t.kind='direct' AND ${chatRoomAccess} AND (?=0 OR EXISTS(SELECT 1 FROM messages WHERE topic_id=t.id AND seq=?))
     ON CONFLICT(topic_id,member_id) DO UPDATE SET through_seq=MAX(through_seq,excluded.through_seq)`)
     .bind(through,v.id,topic.id,through,through).run();
   check(result.meta.changes,'Переписка изменилась. Откройте её заново.',409);
   return {id:topic.id};
 }
 
+const ownsGroup=`EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
+  AND parent.workspace=t.workspace AND parent.kind IN ('private_group','removed') AND parent.author=p.id)`;
+const managesBrewRooms=`(p.active_format='brew' AND ${brewMember} AND ${deleting})`;
 const removableTopic=`FROM topics t JOIN members p ON p.id=?
-  WHERE t.id=? AND t.workspace=p.active_format AND p.active_format='brew' AND ${brewMember}
-  AND ((${deleting} AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}')
+  WHERE t.id=? AND ${chatRoomAccess}
+  AND ((${managesBrewRooms} AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}')
     AND (t.kind='lead' OR t.region IN ('both',?))) OR (t.kind='private_group' AND t.author=p.id)
-    OR (t.kind='group_topic' AND (t.author=p.id OR EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
-      AND parent.kind='private_group' AND parent.author=p.id)) AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
-      AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))))`;
+    OR (t.kind='group_topic' AND (t.author=p.id OR ${ownsGroup})))`;
 // The root's current kind determines whether this is one topic or a whole group.
 // After the UPDATE, removed children remain reachable by parent_id for the same atomic cleanup batch.
 const removalIds=`SELECT child.id FROM topics child JOIN topics root ON root.id=?
   WHERE child.workspace=root.workspace AND (child.id=root.id OR root.kind='private_group' AND child.kind='group_topic' AND child.parent_id=root.id
     OR root.kind='removed' AND child.kind='removed' AND child.parent_id=root.id)`;
 async function requireRemovalAccess(db,v,id){
-  if(canDo(v,'topics.delete'))return;
+  if(v.active_format==='brew'&&canDo(v,'topics.delete'))return;
   const own=await db.prepare(`SELECT 1 FROM topics t JOIN members p ON p.id=?
-    WHERE t.id=? AND t.workspace=p.active_format AND p.active_format='brew' AND ${brewMember}
-      AND (t.author=p.id AND t.kind IN ('private_group','group_topic','removed') OR t.kind='group_topic' AND EXISTS(
-        SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.kind='private_group' AND parent.author=p.id))`).bind(v.id,id).first();
+    WHERE t.id=? AND t.workspace='${chatWorkspace}' AND ${chatMember}
+      AND (t.author=p.id AND t.kind IN ('private_group','group_topic','removed')
+        OR t.kind IN ('group_topic','removed') AND ${ownsGroup})`).bind(v.id,id).first();
   check(own,'Удаление доступно руководству, создателю группы или автору вложенной темы.',403);
 }
 export async function archiveNewsTopic(db,v,b){
@@ -104,7 +120,7 @@ export async function removeTopic(env,v,b,ctx){
   check(b.confirm===id&&Number.isSafeInteger(b.through_seq)&&b.through_seq>=0,'Подтвердите удаление темы.');
   // Keep every ID reserved so a retried creation cannot bring back a deleted room.
   const removed="EXISTS(SELECT 1 FROM topics WHERE id=? AND workspace=? AND kind='removed')";
-  const args=[id,v.active_format],scopeArgs=[id,...args];
+  const args=[id,chatWorkspace],scopeArgs=[id,...args];
   const files=`SELECT f.object_key FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE m.topic_id IN (${removalIds}) AND ${removed}`;
   const avatarEntry='avatar:group:'+id;
   const avatarFiles="SELECT u.object_key FROM board_uploads u JOIN board_entries e ON e.id=u.entry_id WHERE e.id=? AND e.kind='group-avatar' AND u.object_key IS NOT NULL AND "+removed;
@@ -123,12 +139,13 @@ export async function removeTopic(env,v,b,ctx){
     db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file') AND branch IN (${removalIds}) AND `+removed).bind(...scopeArgs),
     db.prepare("DELETE FROM settings WHERE id LIKE 'private-group/%' AND substr(id,-?)=? AND "+removed)
       .bind(String(id).length+1,'/'+id,...args),
-    db.prepare("DELETE FROM chat_topic_orders WHERE workspace=? AND kind='group:'||? AND "+removed).bind(v.active_format,id,...args),
+    db.prepare("DELETE FROM chat_topic_orders WHERE workspace=? AND kind='group:'||? AND "+removed).bind(chatWorkspace,id,...args),
     ...['chat_pins','chat_mutes','regional_reads','reads','messages'].map(table=>
       db.prepare(`DELETE FROM ${table} WHERE topic_id IN (${removalIds}) AND `+removed).bind(...scopeArgs))
   ]);
   if(!changed.meta.changes){
-    if(await db.prepare("SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace=p.active_format AND t.kind='removed' AND "+brewMember+' AND ('+leading+' OR t.author=p.id OR EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.author=p.id))').bind(v.id,id).first())return {id};
+    if(await db.prepare(`SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace='${chatWorkspace}'
+      AND t.kind='removed' AND ${chatMember} AND (${managesBrewRooms} OR t.author=p.id OR ${ownsGroup})`).bind(v.id,id).first())return {id};
     await removalInfo(db,v,id);
     check(false,'В теме появились новые сообщения. Проверьте их перед удалением.',409);
   }
@@ -144,8 +161,8 @@ export async function accessibleTopic(db,id,v,withReceipt=false){
     CASE WHEN t.kind='topic' THEN (SELECT through_seq FROM reads WHERE topic_id=t.id AND member_id=p.id) END,0) read_through,
     CASE WHEN t.kind='direct' THEN COALESCE((SELECT through_seq FROM regional_reads WHERE topic_id=t.id
       AND member_id=CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END AND region='global'),0) END peer_read_through`:'';
-  const t=await db.prepare(`SELECT t.*${read} FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace=? AND ${roomAccess}
-    AND (t.kind<>'topic' OR t.region IN ('both',?))`).bind(...(withReceipt?[v.region]:[]),v.id,str(id,100),v.active_format,v.region).first();
+  const t=await db.prepare(`SELECT t.*${read} FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND ${chatRoomAccess}
+    AND (t.kind<>'topic' OR t.region IN ('both',?))`).bind(...(withReceipt?[v.region]:[]),v.id,str(id,100),v.region).first();
   if(!t&&id===newsDesk)throw blockedBulletinWrite('Переписка недоступна.',404);
   check(t,'Переписка недоступна.',404);
   return t.kind==='department'?{...t,kind:'topic'}:t;
@@ -166,12 +183,12 @@ export function privateRoomsStatement(db,v,short=false){
     CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END AS peer_id,
     ${lastBodySql(short)} AS last_body,last.created_at AS last_at,last.seq AS last_seq,
     (SELECT COUNT(*) FROM messages m WHERE ${listedMessage} AND m.author<>p.id AND m.seq>COALESCE(receipt.through_seq,0)) AS unread
-    FROM topics t JOIN members p ON p.id=?
+    FROM topics t JOIN members p ON p.id=? AND p.active_format=?
     LEFT JOIN regional_reads receipt ON receipt.topic_id=${storedRoomId} AND receipt.member_id=p.id AND receipt.region='global'
     LEFT JOIN messages last ON last.seq=(SELECT m.seq FROM messages m WHERE ${listedMessage} ORDER BY m.seq DESC LIMIT 1)
     LEFT JOIN chat_files f ON f.message_seq=last.seq
     LEFT JOIN direct_room_hides hidden ON hidden.topic_id=t.id AND hidden.member_id=p.id
-    WHERE t.workspace=? AND t.kind IN ('lead','direct','private_group','group_topic') AND ${roomAccess}
+    WHERE t.kind IN ('lead','direct','private_group','group_topic') AND ${chatRoomAccess}
     AND (hidden.through_seq IS NULL OR last.seq>hidden.through_seq)
     AND (t.kind<>'direct' OR last.seq IS NOT NULL OR EXISTS(SELECT 1 FROM regional_reads WHERE topic_id=t.id AND member_id=p.id))
     ORDER BY CASE WHEN t.kind IN ('direct','private_group','group_topic') THEN COALESCE(last.created_at,t.created_at) END DESC,CASE WHEN t.kind='direct' THEN t.id END,t.rowid`).bind(v.id,v.active_format);
@@ -185,5 +202,5 @@ export function recipientStatement(db,token,kind){
   return db.prepare(`INSERT OR IGNORE INTO message_mentions(message_seq,member_id,kind)
     SELECT m.seq,p.id,CASE WHEN ${named} THEN 'mention' ELSE 'message' END
     FROM messages m JOIN topics t ON t.id=m.topic_id ${recipients} WHERE m.token=? AND changes()=1
-    AND p.id<>m.author AND (${named} OR ${notificationAllowed('p.id','t.id')}) AND ${brewMember} AND ${roomAccess}`).bind(token);
+    AND p.id<>m.author AND (${named} OR ${notificationAllowed('p.id','t.id')}) AND ${chatAudience}`).bind(token);
 }

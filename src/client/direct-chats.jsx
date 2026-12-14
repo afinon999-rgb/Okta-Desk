@@ -20,7 +20,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
     return counts;
   },[data.rooms]);
   function search(value){lastQuery.current=value;setQuery(value);}
-  const people=picking?data.members.filter(p=>p.id!==data.viewer.id&&p.role!=='assistant'&&(p.home_format==='brew'||p.dual_access||p.is_owner)&&qFilter(p.name+' '+roleName(p),find)):[];
+  const people=picking?(data.chat_members||[]).filter(p=>p.id!==data.viewer.id&&qFilter(p.name+' '+roleName(p),find)):[];
   async function open(person){
     if(busy)return;setBusy(true);setError('');
     try{const r=await api('direct',{person_id:person.id});const fresh=await refresh();if(!fresh)throw Error('Не удалось загрузить переписку. Попробуйте ещё раз.');search('');setPicking(false);goto('topics',r.id);}
@@ -39,15 +39,15 @@ export function DirectChats({data,selected,refresh,lastQuery}){
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
     {group&&<GroupForm data={data} refresh={refresh} close={()=>setGroup(false)}/>}
     {picking&&canParticipate(data.viewer)&&<Dialog title="Написать коллеге" onClose={()=>{if(!busy)setPicking(false);}}><SearchBox initialFocus value={find} onChange={setFind} placeholder="Имя или роль сотрудника"/>
-      <div className="person-choices">{people.map(p=><button type="button" className="topic-row" key={p.id} disabled={busy} onClick={()=>open(p)}><Avatar id={p.id} version={p.avatar_version} name={p.name}/><span className="row-copy"><strong>{p.name}</strong><small>{roleName(p)}</small></span></button>)}
-        {!people.length&&<Empty icon={Users} title={find?'Сотрудник не найден':'Коллег пока нет'}>{!find&&'Здесь появятся сотрудники после первого входа в Окта-Брю.'}</Empty>}</div><FormError message={error}/></Dialog>}
+      <div className="person-choices">{people.map(p=><button type="button" className="topic-row" key={p.id} disabled={busy} onClick={()=>open(p)}><Avatar chat id={p.id} version={p.avatar_version} name={p.name}/><span className="row-copy"><strong>{p.name}</strong><small>{roleName(p)}</small></span></button>)}
+        {!people.length&&<Empty icon={Users} title={find?'Сотрудник не найден':'Коллег пока нет'}/>}</div><FormError message={error}/></Dialog>}
   </>;
 }
 
 export function GroupForm({data,topic,refresh,close}){
   const [title,setTitle]=useState(''),[query,setQuery]=useState(''),[members,setMembers]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[id]=useState(()=>crypto.randomUUID());
-  const people=data.members.filter(m=>m.id!==data.viewer.id&&m.role!=='assistant'&&(m.home_format==='brew'||m.dual_access||m.is_owner)
+  const people=(data.chat_members||[]).filter(m=>m.id!==data.viewer.id
     &&!topic?.group_members?.includes(m.id)&&qFilter(m.name+' '+roleName(m),query));
   async function submit(event){
     event.preventDefault();if(busy)return;

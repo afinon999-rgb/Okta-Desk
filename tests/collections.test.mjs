@@ -13,6 +13,7 @@ import { sha256 } from '../src/server/common.js';
 import { cafeDay,dayDelta } from '../src/shared.js';
 import {trainingVideoLimit,photoLimit} from '../src/collections.js';
 import {readMaterialText,writeMaterialText} from '../src/material-text.js';
+import {commonChatId} from '../src/topics.js';
 
 const today=cafeDay(),origin='https://okta-board.test';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOU8GhiYGBgYmBgYGBgAAAKWADmTDgpwAAAAABJRU5ErkJggg==','base64');
@@ -295,8 +296,14 @@ test('only the owner manages and claims grants including legacy requests; scoped
   const chosen=original.toReversed();
   await api('owner','topic/order?region=kmv',{kind:'topic',version:0,ids:chosen});
   const botOrder=async region=>(await (await call('chat_topics',{region})).json()).topics.map(t=>t.id);
-  assert.deepEqual(await botOrder('kmv'),chosen.filter(id=>!id.startsWith('dept:')&&id!=='okta-cooks'));
-  assert.deepEqual(await botOrder('domodedovo'),original.filter(id=>!id.startsWith('dept:')&&id!=='okta-cooks'));
+  const botTopics=ids=>ids.filter(id=>!id.startsWith('dept:')&&!['okta-cooks',commonChatId].includes(id));
+  assert.deepEqual(await botOrder('kmv'),botTopics(chosen));
+  assert.deepEqual(await botOrder('domodedovo'),botTopics(original));
+  const commonPost={topic_id:commonChatId,token:id(),body:'Синтетическое общее сообщение'};
+  await api('owner','message?region=kmv',commonPost);
+  assert.equal((await api('staff','thread?id='+commonChatId+'&region=kmv')).messages[0].body,commonPost.body);
+  assert.deepEqual((await (await call('chat_messages',{topic:commonChatId})).json()).messages,[]);
+  assert.equal((await call('post_message',{...text,topic:commonChatId,request_id:id()})).status,404);
   assert.equal((await call('post_message',{...text,topic:'dept:brew:bar',request_id:id()})).status,404);
   const leaders=(await api('owner','state')).rooms.filter(r=>r.kind==='lead');
   for(const room of [dm,...leaders]){

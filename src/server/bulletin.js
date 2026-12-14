@@ -1,5 +1,5 @@
 import {check,list} from './common.js';
-import {accessibleTopic,effectiveRegion,topicAccess} from './conversations.js';
+import {accessibleTopic,commonChatRoom,effectiveRegion,topicAccess} from './conversations.js';
 import {announcementRoom} from '../broadcast.js';
 import {cityMessage,roomMessageView} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
@@ -23,7 +23,8 @@ export async function newsPage(db,workspace,before,limit=16){
 }
 export function pinnedTopicsStatement(db,v){
   return db.prepare(`SELECT t.id,t.title,t.description,t.area,t.emoji,t.official,t.region,t.pinned FROM topics t JOIN members p ON p.id=?
-    WHERE t.kind IN ('topic','department') AND t.workspace=? AND t.pinned=1 AND ${topicAccess} ORDER BY t.created_at DESC,t.rowid`).bind(v.id,v.active_format);
+    WHERE t.kind IN ('topic','department') AND (t.workspace=? OR ${commonChatRoom})
+    AND t.pinned=1 AND ${topicAccess} ORDER BY t.created_at DESC,t.rowid`).bind(v.id,v.active_format);
 }
 const pinRegion=(topic,region)=>topic.region==='both'?region:'global';
 export function threadPinStatement(db,topic,region){
@@ -37,7 +38,7 @@ export async function setChatMark(db,v,action,b){
   check(typeof b.enabled==='boolean','Выберите действие.');
   if(action==='topic/pin'){
     check(topic.kind==='topic'&&canDo(v,'topics.pin'),'Нет права закреплять общие темы.',403);
-    await db.prepare("UPDATE topics SET pinned=? WHERE id=? AND workspace=? AND kind IN ('topic','department')").bind(Number(b.enabled),topic.id,v.active_format).run();
+    await db.prepare("UPDATE topics SET pinned=? WHERE id=? AND workspace=? AND kind IN ('topic','department')").bind(Number(b.enabled),topic.id,topic.workspace).run();
     return {};
   }
   check(topic.kind==='direct'?canParticipate(v):canDo(v,'messages.pin'),'Нет права закреплять сообщения.',403);

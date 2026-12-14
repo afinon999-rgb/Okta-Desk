@@ -2,7 +2,7 @@ import {videoByteLimit,videoDurationLimit,videoNames} from '../video-notes.js';
 import {chatFileLimit} from '../chat-files.js';
 import {multipart} from './chat-files.js';
 import {assertChatCanPost} from './chat-moderation.js';
-import {accessibleTopic,brewMember} from './conversations.js';
+import {accessibleTopic,chatMember} from './conversations.js';
 import {check,token} from './common.js';
 import {inspectBytes,withFileBudget} from './inspected-files.js';
 import {saveChatMessage} from './mentions.js';
@@ -10,10 +10,10 @@ import {sweepVoiceObjects} from './voice-cleanup.js';
 
 export async function sendVideoNote(req,env,viewer,id){
   const db=env.DB,topic=await accessibleTopic(db,id,viewer);
-  check(topic.kind==='direct'&&viewer.active_format==='brew','Видеокружки доступны в личной переписке Окта-Брю.',403);
+  check(topic.kind==='direct','Видеокружки доступны в личной переписке.',403);
   await assertChatCanPost(db,viewer.id,topic,viewer.region);
   const peer=topic.peer_a===viewer.id?topic.peer_b:topic.peer_a;
-  check(await db.prepare('SELECT 1 FROM members p WHERE p.id=? AND '+brewMember).bind(peer).first(),'Переписка недоступна.',403);
+  check(await db.prepare('SELECT 1 FROM members p WHERE p.id=? AND '+chatMember).bind(peer).first(),'Переписка недоступна.',403);
   check(env.BUCKET,'Хранилище записей временно недоступно.',503);
   const maximum=videoByteLimit+64*1024,length=Number(req.headers.get('Content-Length')??maximum);
   check(Number.isSafeInteger(length)&&length>0&&length<=maximum,'Видеокружок превышает 24 МБ.',413);

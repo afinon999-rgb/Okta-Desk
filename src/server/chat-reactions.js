@@ -1,22 +1,21 @@
 import {announcementRoom,newsDesk} from '../broadcast.js';
 import {validTopicEmoji} from '../topics.js';
 import {check,sha256} from './common.js';
-import {accessibleTopic,brewMember,roomAccess} from './conversations.js';
+import {accessibleTopic,chatRoomAccess} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {cityMessage} from './news-access.js';
 import {participationSql} from './role-profiles.js';
 
 const target=` FROM topics t JOIN members p ON p.id=?
   JOIN messages m ON m.topic_id=CASE WHEN t.id='${newsDesk}' THEN '${announcementRoom}' ELSE t.id END
-  WHERE t.id=? AND m.seq=? AND t.workspace='brew' AND p.active_format=t.workspace AND ${brewMember}
-  AND ${roomAccess} AND (t.kind<>'topic' OR t.region IN ('both',?))
+  WHERE t.id=? AND m.seq=? AND ${chatRoomAccess} AND (t.kind<>'topic' OR t.region IN ('both',?))
   AND (t.id<>'${newsDesk}' OR m.lead_broadcast=1) AND ${cityMessage('t.region')}
   AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}`;
 
-function counts(db,viewer,seqs){
+function counts(db,viewer,seqs,workspace){
   return db.prepare(`SELECT branch,body AS emoji,COUNT(*) AS count,MAX(author=?) AS mine FROM board_entries
     WHERE kind='chat-reaction' AND branch IN (SELECT value FROM json_each(?)) AND workspace=?
-    GROUP BY branch,body ORDER BY count DESC,body`).bind(viewer.id,JSON.stringify(seqs.map(String)),viewer.active_format);
+    GROUP BY branch,body ORDER BY count DESC,body`).bind(viewer.id,JSON.stringify(seqs.map(String)),workspace);
 }
 function grouped(rows){
   const groups=new Map();
@@ -27,9 +26,9 @@ function grouped(rows){
   }
   return groups;
 }
-export async function withReactions(db,viewer,messages){
+export async function withReactions(db,viewer,messages,workspace){
   if(!messages.length)return messages;
-  const rows=await counts(db,viewer,messages.map(m=>m.seq)).all();
+  const rows=await counts(db,viewer,messages.map(m=>m.seq),workspace).all();
   const byMessage=grouped(rows.results);
   return messages.map(m=>byMessage.has(m.seq)?{...m,reactions:byMessage.get(m.seq)}:m);
 }
@@ -48,7 +47,7 @@ export async function setReaction(db,viewer,{topic_id,seq,emoji}){
     :db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
        SELECT ?,'chat-reaction','',CAST(m.seq AS TEXT),'','',?,p.id,?,'ready','',t.workspace`+target+
        ' ON CONFLICT(id) DO UPDATE SET body=excluded.body').bind(id,emoji,Date.now(),...args);
-  const [allowed,,current]=await db.batch([db.prepare('SELECT 1'+target).bind(...args),mutation,counts(db,viewer,[seq])]);
+  const [allowed,,current]=await db.batch([db.prepare('SELECT 1'+target).bind(...args),mutation,counts(db,viewer,[seq],topic.workspace)]);
   check(allowed.results.length,'Сообщение недоступно для реакции.',404);
   return {seq,reactions:grouped(current.results).get(seq)||[]};
 }

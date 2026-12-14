@@ -71,7 +71,7 @@ test('both workspaces and all approved staff roles share exactly three poker tab
   const view=(await ok('tech2','poker?table=1')).table;
   assert.deepEqual(view.players.map(p=>p.name).sort(),['fest','other']);assert(view.players.every(p=>!p.hole));
   assert.equal((await ok('other','poker?table=1')).table.players.filter(p=>p.hole).length,1);
-  assert.equal((await request('fest','thread?id=bar')).status,403);
+  assert.equal((await request('fest','thread?id=bar')).status,404);
   assert.equal((await request('other','direct',{person_id:'peer'})).status,403);
   for(const route of ['poker','support','notebook']){
     assert.equal((await request(null,route)).status,401);assert.equal((await request('pending',route)).status,403);
@@ -770,7 +770,8 @@ test('private groups isolate the roster and messages and allow the creator to in
   assert(feed.messages.some(m=>m.seq===sent.seq));
   await ok('peer','direct/group-invite',{id:group.id,members:['owner']});
   assert((await room('owner')).group_members.includes('owner'));
-  assert.equal((await request('peer','direct/group',{...payload,id:id(),members:['fest']})).status,409);
+  await ok('peer','direct/group-invite',{id:group.id,members:['fest']});
+  assert.deepEqual((await ok('fest','thread?id='+group.id)).messages.map(m=>m.seq),[sent.seq]);
   const readOnly=await ok('other','direct/group',{...payload,id:id()});
   assert.equal((await request('other','message',{token:id(),topic_id:readOnly.id,body:'Текст'})).status,403);
   assert.equal((await request('pending','direct/group',{...payload,id:id()})).status,403);

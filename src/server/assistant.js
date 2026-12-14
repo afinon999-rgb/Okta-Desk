@@ -9,6 +9,7 @@ import {cityMessage,roomMessageView} from './news-access.js';
 import {reportAttachmentRecord,listReports,reportImage,updateReport,reportMessages} from './support.js';
 import {reportStatuses} from '../support.js';
 import {orderedTopics,topicOrdersStatement} from './topic-order.js';
+import {commonChatId} from '../topics.js';
 import {announcementRoom,newsDesk} from '../broadcast.js';
 import {deniedChange,recordDenied} from './security-alerts.js';
 import {inspectObject,openInspectedObject} from './inspected-files.js';
@@ -213,7 +214,7 @@ async function writeAction(name,b,db,g,notify) {
   const member=db.prepare("INSERT OR IGNORE INTO members(id,name,role,joined_at) SELECT ?,?,'assistant',? WHERE "+liveGrant).bind(author,'🤖 '+g.name,now,g.id,now,g.scopes);
   if(name==='post_message'){
     const topic=str(b.topic,100),body=str(b.text,4000),region=pick(b.region||'kmv',chatRegions);
-    const room=await db.prepare("SELECT id,kind,region,official FROM topics WHERE id=? AND workspace=? AND (kind='lead' OR kind='topic' AND department_access IS NULL AND region IN ('both',?))").bind(topic,g.workspace,region).first();
+    const room=topic!==commonChatId&&await db.prepare("SELECT id,kind,region,official FROM topics WHERE id=? AND workspace=? AND (kind='lead' OR kind='topic' AND department_access IS NULL AND region IN ('both',?))").bind(topic,g.workspace,region).first();
     check(room&&room.id!==newsDesk&&(room.kind!=='lead'||JSON.parse(g.scopes).includes('chat.lead.read')),'Тема не найдена.',404);
     check(room.id!==announcementRoom&&!room.official,'Для объявлений требуется публикация руководителем.',403);
     if(room.kind==='lead')permission(g,'chat.lead.read');
@@ -328,14 +329,14 @@ async function run(name,b,env,g,notify) {
     const region=pick(b.region||'kmv',chatRegions);
     const [available,orders]=await db.batch([
       db.prepare(`SELECT id,title,emoji,region,area,description,pinned,official FROM topics
-        WHERE workspace=? AND kind='topic' AND department_access IS NULL AND region IN ('both',?) ORDER BY rowid`).bind(g.workspace,region),
+        WHERE workspace=? AND kind='topic' AND id<>? AND department_access IS NULL AND region IN ('both',?) ORDER BY rowid`).bind(g.workspace,commonChatId,region),
       topicOrdersStatement(db,g.workspace,region)
     ]);
     return {topics:orderedTopics(available.results,orders.results[0])};
   }
   if(name==='chat_messages'){
     const before=b.before??Number.MAX_SAFE_INTEGER;check(Number.isSafeInteger(before)&&before>0,'Неизвестная страница.');
-    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at,m.mentions"+replyColumns+" FROM messages m "+replyJoin+" JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND "+cityMessage('t.region')+" ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
+    const items=await list(db.prepare("SELECT m.seq,p.name,m.body,m.material_id,m.created_at,m.mentions"+replyColumns+" FROM messages m "+replyJoin+" JOIN members p ON p.id=m.author JOIN topics t ON t.id=m.topic_id WHERE m.topic_id=? AND m.topic_id<>? AND m.seq<? AND t.workspace=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('both',?) AND "+cityMessage('t.region')+" ORDER BY m.seq DESC LIMIT 51").bind(str(b.topic,100),commonChatId,before,g.workspace,pick(b.region||'kmv',chatRegions),b.region||'kmv'));
     return {messages:botMessagePage(items,g.id),more:items.length>50};
   }
   if(name==='create_reminder'||name==='post_message')return writeAction(name,b,db,g,notify);

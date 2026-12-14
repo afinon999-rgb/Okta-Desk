@@ -15,7 +15,7 @@ import {canAssignTaskTo,canDo,canManageTeam,canRemoveMaterial,defaultRoles,isLea
 import {findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
 import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
 import { chatRegions } from '../collections.js';
-import { topicEmoji, validTopicEmoji } from '../topics.js';
+import {commonChatId,topicEmoji,validTopicEmoji} from '../topics.js';
 
 import {ApiError,avatarField,check,list,changes,str,pick,token} from './common.js';
 import {announcementRoom} from '../broadcast.js';
@@ -24,7 +24,7 @@ import {blockedBulletinWrite} from './security-alerts.js';
 import {materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
-import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,topicAccess} from './conversations.js';
+import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,chatMember,chatRoomAccess,chatWorkspace} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
@@ -43,7 +43,7 @@ async function memberFor(req,env,withSeedStatus=false){
     EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) AS owner_marker,
     CASE WHEN rp.id IS NOT NULL THEN json_object('id',rp.id,'title',rp.title,'area',rp.area,'lead',rp.lead,
       'permissions',rp.permissions,'version',rp.version) END role_record
-    ${withSeedStatus?",(SELECT COUNT(*)=2 FROM settings WHERE id IN ('workspaces-v1','brew-news-v1')) AND EXISTS(SELECT 1 FROM topics WHERE id='okta-cooks') AS workspace_seeded":''}
+    ${withSeedStatus?`,(SELECT COUNT(*)=2 FROM settings WHERE id IN ('workspaces-v1','brew-news-v1')) AND (SELECT COUNT(*)=2 FROM topics WHERE id IN ('okta-cooks','${commonChatId}')) AS workspace_seeded`:''}
     ${source} LEFT JOIN staff_registration reg ON reg.member_id=members.id LEFT JOIN role_profiles rp ON rp.id=members.role
     WHERE ${local?currentSession:'members.id=?'}`).bind(...(local?[digest,Date.now()]:[nativeId]));
   let person=await member.first();
@@ -88,42 +88,79 @@ async function memberFor(req,env,withSeedStatus=false){
     ...((needsRegistration||pendingLocal||owner)?{account_email:email}:{})};
 }
 const memberInWorkspace="(home_format=? OR dual_access=1 OR EXISTS(SELECT 1 FROM settings s WHERE s.id='owner/'||members.id))";
-async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,includePins=true,alarmDay=null,materialCardsOnly=false,overview=false){
+function chatStatements(db,viewer,region,short,roster){
+  return {
+    topics:db.prepare(`SELECT t.*,${lastBodySql(short)} last_body,last.created_at last_at,
+      (t.region='both' AND t.id<>'${announcementRoom}' AND EXISTS(SELECT 1 FROM messages historic WHERE historic.topic_id=t.id AND historic.region='both')) has_region_archive,
+      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND m.author<>?
+        AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
+        AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0)) unread
+      FROM topics t JOIN members p ON p.id=? AND p.active_format=?
+      LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
+      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
+      LEFT JOIN reads legacy_read ON legacy_read.topic_id=t.id AND legacy_read.member_id=?
+      LEFT JOIN messages last ON last.seq=(
+        SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} ORDER BY m.seq DESC LIMIT 1)
+      LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${chatRoomAccess}
+      ORDER BY t.rowid`)
+      .bind(region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,viewer.id,region,region),
+    rooms:privateRoomsStatement(db,viewer,short),
+    personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
+    orders:topicOrdersStatement(db,chatWorkspace,region,viewer.active_format==='brew'&&isLeader(viewer)),
+    groupOrders:groupTopicOrdersStatement(db,viewer),
+    ...(roster&&{chatDirectory:db.prepare(`SELECT p.id,p.name,p.role,
+      EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||p.id) is_owner,
+      ${avatarField('p.id')} avatar_version,${avatarField('p.id','profile',true)} avatar_revision
+      FROM members p WHERE ${chatMember} ORDER BY p.name COLLATE NOCASE`)})
+  };
+}
+function chatSnapshot(rows,viewer,catalog){
+  const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
+  const groupOrders=Object.fromEntries(rows.groupOrders.map(order=>[order.kind,order]));
+  const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
+  const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
+  const parseGroup=room=>({...room,group_members:JSON.parse(room.group_members)});
+  const parents=rows.rooms.filter(room=>room.kind==='direct'||room.kind==='private_group').map(room=>room.kind==='private_group'?{...parseGroup(room),group_order_version:groupOrders['group:'+room.id]?.version||0}:room);
+  const children=rows.rooms.filter(room=>room.kind==='group_topic').map(parseGroup);
+  const nested=parents.filter(room=>room.kind==='private_group').flatMap(parent=>{
+    const arranged=applyPreferences(orderedTopics(children.filter(room=>room.parent_id===parent.id),groupOrders['group:'+parent.id]),rows.personalTopicPrefs);
+    return arranged.sort((a,b)=>Number(b.personal_pinned)-Number(a.personal_pinned)||Number(b.pinned)-Number(a.pinned));
+  });
+  const rooms=applyPreferences(leadership,rows.personalTopicPrefs).concat(applyPreferences(parents,rows.personalTopicPrefs),nested);
+  const chatMembers=rows.chatDirectory?.map(person=>{
+    const role=catalog[person.role]||defaultRoles.member;
+    return {...person,role_label:person.is_owner?ownerTitle:role.title,role_area:person.is_owner?'all':role.area,is_lead:Boolean(person.is_owner||role.lead)};
+  });
+  return {topics:topics.map(t=>({...t,kind:'topic',emoji:topicEmoji(t)})),rooms,
+    ...(chatMembers&&{chat_members:chatMembers}),
+    ...(viewer.is_owner&&viewer.active_format==='brew'?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{})};
+}
+async function festChatSnapshot(db,viewer,region){
+  const queries={...chatStatements(db,viewer,region,true,true),roles:roleRows(db)};
+  const records=await db.batch(Object.values(queries));
+  const rows=Object.fromEntries(Object.keys(queries).map((key,i)=>[key,records[i].results]));
+  return chatSnapshot(rows,viewer,catalogFromRows(rows.roles));
+}
+async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,includePins=true,alarmDay=null,materialCardsOnly=false,overview=false,includeChat=false){
   const db=env.DB,fmt=viewer.active_format;
   if(fmt!=='brew'||!viewer.staff_access){
     const summary=viewer.is_owner&&viewer.staff_access?await applicationSummaryStatement(db,viewer.id).first():null;
     const notes=overview&&homeNotes(db,viewer);
-    return {viewer:{...viewer,expense_access:canUseExpenses(viewer)},day,region,...(notes?{home_notes:await list(notes)}:{}),topics:[],materials:[],tasks:[],members:[],completions:[],...(alarmDay?{alarm_completions:[]}:{}),...summary};
+    const chat=includeChat&&fmt==='fest'&&viewer.staff_access?await festChatSnapshot(db,viewer,region):{};
+    return {viewer:{...viewer,expense_access:canUseExpenses(viewer)},day,region,...(notes?{home_notes:await list(notes)}:{}),topics:[],materials:[],tasks:[],members:[],completions:[],...(alarmDay?{alarm_completions:[]}:{}),...summary,...chat};
   }
   if(branch!==null)check(typeof branch==='string'&&branch.length>0&&branch.length<=80,'Сначала выберите точку.');
   const taskScope=scoped?'(branch=? OR id=?)':'(? IS NULL OR branch=?)';
   const taskArgs=scoped?[branch,focus]:[branch,branch];
   // Batch the workspace reads into a single D1 round trip and read a consistent snapshot.
   const queries={
-    topics:db.prepare(`SELECT t.*,${lastBodySql(materialCardsOnly)} last_body,last.created_at last_at,
-      (t.region='both' AND t.id<>'${announcementRoom}' AND EXISTS(SELECT 1 FROM messages historic WHERE historic.topic_id=t.id AND historic.region='both')) has_region_archive,
-      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND m.author<>?
-        AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
-        AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0)) unread
-      FROM topics t JOIN members p ON p.id=?
-      LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
-      LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
-      LEFT JOIN reads legacy_read ON legacy_read.topic_id=t.id AND legacy_read.member_id=?
-      LEFT JOIN messages last ON last.seq=(
-        SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} ORDER BY m.seq DESC LIMIT 1)
-      LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.workspace=? AND t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${topicAccess}
-      ORDER BY t.rowid`)
-      .bind(region,viewer.id,viewer.id,viewer.id,viewer.id,region,viewer.id,region,fmt,region),
+    ...chatStatements(db,viewer,region,materialCardsOnly,includeChat),
     materials:db.prepare('SELECT '+(materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
     members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${canManageTeam(viewer)?',r.workplace,r.workplace_name,r.extra_workplaces':''},
       EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner,
       ${avatarField('members.id')} avatar_version,${avatarField('members.id','profile',true)} avatar_revision
       FROM members JOIN staff_registration r ON r.member_id=members.id AND r.approval_status='approved'
       WHERE role<>'assistant' AND home_format IS NOT NULL AND (?=1 OR ${memberInWorkspace}) ORDER BY name COLLATE NOCASE`).bind(viewer.is_owner?1:0,fmt),
-    rooms:privateRoomsStatement(db,viewer,materialCardsOnly),
-    personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
-    orders:topicOrdersStatement(db,fmt,region,isLeader(viewer)),
-    groupOrders:groupTopicOrdersStatement(db,viewer),
     news:newsStatement(db,fmt,null,3),
     roles:roleRows(db),
     locations:locationRows(db,fmt,true)
@@ -156,25 +193,13 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     if(completedDay===day)completions.push(done);
     if(completedDay===alarmDay)alarmCompletions.push(done);
   }
-  const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
-  const groupOrders=Object.fromEntries(rows.groupOrders.map(order=>[order.kind,order]));
-  const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
-  const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
-  const parseGroup=room=>({...room,group_members:JSON.parse(room.group_members)});
-  const parents=rows.rooms.filter(room=>room.kind==='direct'||room.kind==='private_group').map(room=>room.kind==='private_group'?{...parseGroup(room),group_order_version:groupOrders['group:'+room.id]?.version||0}:room);
-  const children=rows.rooms.filter(room=>room.kind==='group_topic').map(parseGroup);
-  const nested=parents.filter(room=>room.kind==='private_group').flatMap(parent=>{
-    const arranged=applyPreferences(orderedTopics(children.filter(room=>room.parent_id===parent.id),groupOrders['group:'+parent.id]),rows.personalTopicPrefs);
-    return arranged.sort((a,b)=>Number(b.personal_pinned)-Number(a.personal_pinned)||Number(b.pinned)-Number(a.pinned));
-  });
-  const rooms=applyPreferences(leadership,rows.personalTopicPrefs).concat(applyPreferences(parents,rows.personalTopicPrefs),nested);
   const sheet=scheduleRecipeArea(viewer)?undefined:googleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
-  return {viewer:{...viewer,expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,rooms,...(materialCardsOnly?{material_cards_only:true}:{}),
-    ...(viewer.is_owner?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{}),...(scoped?{task_branch:branch}:{}),
+  return {viewer:{...viewer,expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,...chatSnapshot(rows,viewer,catalog),...(materialCardsOnly?{material_cards_only:true}:{}),
+    ...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
-    topics:topics.map(t=>({...t,kind:'topic',emoji:topicEmoji(t)})),materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,
+    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,
     members:rows.members.map(m=>{const r=catalog[m.role]||defaultRoles.member;return {...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:r.title,dual_access:m.is_owner?1:m.dual_access,role_area:m.is_owner?'all':r.area,is_lead:Boolean(m.is_owner||r.lead)};}),
     completions,...(alarmDay?{alarm_completions:alarmCompletions}:{})};
 }
@@ -355,11 +380,14 @@ async function mutate(action,b,db,v,chatFile=null){
     checkNewsWriter(thread,v);
     if(thread.kind==='direct'){
       const peer=thread.peer_a===v.id?thread.peer_b:thread.peer_a;
-      check(await db.prepare('SELECT p.id FROM members p WHERE p.id=? AND '+brewMember).bind(peer).first(),'Собеседнику больше недоступен Окта-Брю.',403);
+      check(await db.prepare('SELECT p.id FROM members p WHERE p.id=? AND '+chatMember).bind(peer).first(),'Собеседнику больше недоступен чат.',403);
     }
     const body=str(b.body,4000,false);check(body||b.material_id||chatFile,'Напишите сообщение или прикрепите файл.');
     await requireCustomSticker(db,v,body,false,b.token,thread.id);
-    if(b.material_id)await requireRow(db,'materials',b.material_id,v.active_format);
+    if(b.material_id){
+      check(thread.id!==commonChatId&&v.active_format==='brew','Для техкарт используйте рабочие разделы формата.',403);
+      await requireRow(db,'materials',b.material_id,v.active_format);
+    }
     return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile,null,b.reply_to??null);
   }
   if(action==='read'){

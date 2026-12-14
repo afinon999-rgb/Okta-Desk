@@ -108,6 +108,10 @@ test('delivery rechecks approval and workspace eligibility for both people',asyn
   await db.prepare("UPDATE members SET home_format='fest', dual_access=0 WHERE id='jan'").run();
   await dispatchScheduled(env,origin,null,d.due_at);
   assert.equal(await db.prepare('SELECT seq FROM messages WHERE token=?').bind('scheduled:'+d.id).first(),null);
+  await db.prepare("UPDATE members SET active_format='fest' WHERE id='jan'").run();
+  const acrossFormats=draft(room);await ok('ana','direct/scheduled',acrossFormats);
+  await dispatchScheduled(env,origin,null,acrossFormats.due_at);
+  assert.ok(await db.prepare('SELECT seq FROM messages WHERE token=?').bind('scheduled:'+acrossFormats.id).first());
 });
 
 test('empty server tick drains more than a batch without an open browser; never accepts client-selected data',async t=>{

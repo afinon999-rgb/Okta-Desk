@@ -60,7 +60,7 @@ export async function reconcileShownChatNotifications(registration,{request=api,
 // Each account/format owns a generation. Starting a fresher reconciliation or
 // leaving the account aborts the old request and forbids its late response to close.
 export function createChatNotificationSync(viewer,{request=api,getRegistration,isCurrent=()=>true}={}){
-  const enabled=Boolean(viewer?.staff_access&&viewer.active_format==='brew');
+  const enabled=Boolean(viewer?.staff_access&&['brew','fest'].includes(viewer.active_format));
   let generation=0,controller=null;
   const registration=()=>getRegistration?getRegistration():navigator.serviceWorker?.getRegistration();
   function current(ticket,signal){return enabled&&generation===ticket&&!signal.aborted&&isCurrent();}
