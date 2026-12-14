@@ -1332,6 +1332,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;182 from afinon999-rgb/codex/android-notification-channel-75</code> [c38e09c5](https://github.com/afinon999-rgb/Okta-Desk/commit/c38e09c517dafe31285750bd52b954bf9e571935)
+- 14.12.2026 · <code>Записать сверку очереди и заявку Android</code> [a644e866](https://github.com/afinon999-rgb/Okta-Desk/commit/a644e866b438cd2636c6b305d504ae88ba8b9fc5)
+- 14.12.2026 · <code>Обновлять открытую вкладку дневника после сохранения</code> [e87a84a3](https://github.com/afinon999-rgb/Okta-Desk/commit/e87a84a3c0f6e1c458e6cf6754332025d3fce4a5)
+- 14.12.2026 · <code>Настроить всплывающие уведомления в Mobile 2.0.1</code> [beb7c0a5](https://github.com/afinon999-rgb/Okta-Desk/commit/beb7c0a53751bdfe7443efcd2fb85ca6a0542520)
 - 14.12.2026 · <code>Merge pull request &#35;181 from afinon999-rgb/codex/handoff-web115</code> [60ece4cd](https://github.com/afinon999-rgb/Okta-Desk/commit/60ece4cd6f37b8eac56036e075fca2c083969a56)
 - 14.12.2026 · <code>Записать публикацию web-v115 и ответ по №89</code> [1a9fe9f9](https://github.com/afinon999-rgb/Okta-Desk/commit/1a9fe9f962fb17d44456c2788d0bbf32ca6b7f54)
 - 14.12.2026 · <code>Merge pull request &#35;180 from afinon999-rgb/codex/shared-chat-formats-89</code> [7a22ef9a](https://github.com/afinon999-rgb/Okta-Desk/commit/7a22ef9a84a1b9c75269d29ef8f69d5679dd0072)
@@ -1348,10 +1352,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Подготовить фото и видео чата к общему выпуску</code> [7bfa146c](https://github.com/afinon999-rgb/Okta-Desk/commit/7bfa146cec1d1f20e0699163bddee2dd9f81f5ab)
 - 14.12.2026 · <code>Подготовить диагностику уведомлений к общему выпуску</code> [2af74590](https://github.com/afinon999-rgb/Okta-Desk/commit/2af7459042a441731071380f5fa49246f2c384e9)
 - 14.12.2026 · <code>Подготовить обработку HEIC к общему выпуску</code> [6201785a](https://github.com/afinon999-rgb/Okta-Desk/commit/6201785a03c7c59e4093054939256f8959bca272)
-- 14.12.2026 · <code>Сохранить горизонтальный жест с заголовка чата в Safari</code> [9bedc266](https://github.com/afinon999-rgb/Okta-Desk/commit/9bedc2661ab2d3a015e5dfbd27583307250981a1)
-- 14.12.2026 · <code>Записать решение о данных двух форматов по №89</code> [e2665e66](https://github.com/afinon999-rgb/Okta-Desk/commit/e2665e662a08175418de3acbe31105431846b3ae)
-- 14.12.2026 · <code>Согласовать ветку техкарт с выпуском прав команды</code> [47f76cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/47f76cb1863dc743b1377136918d4162235b77ba)
-- 14.12.2026 · <code>Merge pull request &#35;170 from afinon999-rgb/kimi/team-role-matrix-88</code> [f9a88d24](https://github.com/afinon999-rgb/Okta-Desk/commit/f9a88d24bd1afc5f18c5340a991a66029bf41172)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
