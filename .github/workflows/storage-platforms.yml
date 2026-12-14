@@ -15,7 +15,7 @@ permissions:
   actions: read
 jobs:
   platforms:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/qa/')
+    if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/qa/') && inputs.run_id != 'web-push-116')
     strategy:
       fail-fast: false
       matrix:
@@ -122,3 +122,34 @@ jobs:
           set -euo pipefail
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
           "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
+
+  web-push:
+    if: github.ref == 'refs/heads/qa/private-browser-delivery' && github.repository_id == '1480515662' && inputs.run_id == 'web-push-116'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Download the verified server package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download web-v116 -p Okta-Desk-REG-RU-web116.tar.gz -D "$RUNNER_TEMP"
+      - name: Set up clean browser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qa"
+          source "$RUNNER_TEMP/qa/bin/activate"
+          pip install --disable-pip-version-check 'playwright==1.62.0'
+          if [[ '${{ matrix.browser }}' == 'firefox' ]]; then python -m playwright install firefox; else google-chrome --version; fi
+      - name: Verify the provider and browser acknowledgement in a fresh temporary profile
+        run: |
+          source "$RUNNER_TEMP/qa/bin/activate"
+          timeout -k 5 -s INT 100 xvfb-run -a python3 tests/stand-web-push.py '${{ matrix.browser }}'
