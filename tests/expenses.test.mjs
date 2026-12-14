@@ -33,6 +33,36 @@ test('support 82 categories preserve stored ids and recognize the requested purc
   assert.equal(parseExpenseMessage('Казино 2000 ₽').category,'casino');
 });
 
+const support92Cases = [
+  ['Тюнинг','car'],['Оплата тюнинга','car'],['Ремонт двигателя','car'],
+  ['Замена двигателя','car'],['Ремонт двигателей','car'],['Ремонт машины','car'],
+  ['Бензин','car'],['Покер','casino'],['На покер','casino'],['В покер','casino'],
+  ['Игра в покер','casino'],['Оплата покера','casino'],['ПОКЕР!','casino'],
+  ['Ремонт квартиры','home'],['Ремонт','other'],['Ремонт телефона','other'],
+  ['Покерфейс','other'],['Тюнингованный','other'],['Ремонт двигательного аппарата','other']
+];
+
+test('support 92 suggests existing car and casino categories without matching unrelated repairs or prefixes',()=>{
+  for(const [description,expected] of support92Cases){
+    assert.equal(suggestExpenseCategory(description),expected,description);
+    assert.equal(parseExpenseMessage(description+' 250 ₽').category,expected,description);
+  }
+});
+
+test('support 92 shared expenses agree for quick input and automatic editor while preserving manual choice',async t=>{
+  const {ok,db}=await fixture(t);
+  for(const [description,expected] of support92Cases){
+    for(const fields of [{text:description+' 250 ₽'},{description,amount_kopecks:25000,category:'auto'}]){
+      const entry={action:'add',id:id(),wallet:'shared:owner',day:'2026-11-15',...fields};
+      await ok('owner','expenses',entry);
+      assert.equal((await db.prepare('SELECT category FROM expense_entries WHERE id=?').bind(entry.id).first()).category,expected,description);
+    }
+  }
+  const manual={action:'add',id:id(),wallet:'shared:owner',day:'2026-11-15',description:'Покер',amount_kopecks:25000,category:'leisure'};
+  await ok('owner','expenses',manual);
+  assert.equal((await db.prepare('SELECT category FROM expense_entries WHERE id=?').bind(manual.id).first()).category,'leisure');
+});
+
 async function fixture(t) {
   const db=database(),env={DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'};
   t.after(()=>db.close());

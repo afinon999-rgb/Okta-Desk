@@ -864,6 +864,27 @@ def header_expenses_and_notifications(page, origin):
     wallet.click()
     expect(page.get_by_role("heading", name="Мои расходы", exact=True)).to_be_visible()
     expect(wallet).to_have_attribute("aria-current", "page")
+    expense_input = page.get_by_label("Записать покупку", exact=True)
+    for text, category in [("Тюнинг", "Авто"), ("Ремонт двигателя", "Авто"),
+                           ("Ремонт машины", "Авто"), ("Покер", "Казино"),
+                           ("На покер", "Казино"), ("В покер", "Казино"),
+                           ("Ремонт квартиры", "Дом"), ("Ремонт телефона", "Другое"),
+                           ("Покерфейс", "Другое")]:
+        expense_input.fill(text + " 250 ₽")
+        expect(page.locator("#expense-preview")).to_contain_text(" · " + category)
+    expense_input.fill("Тюнинг 250 ₽")
+    page.get_by_role("button", name="Подробно", exact=True).click()
+    editor = page.get_by_role("dialog", name="Новый расход", exact=True)
+    category = editor.get_by_role("combobox", name=re.compile("^Категория,"))
+    expect(category).to_have_accessible_name("Категория, Авто")
+    category.click()
+    page.get_by_role("option", name="Дом", exact=True).click()
+    editor.get_by_label("На что потратили", exact=False).fill("На покер")
+    expect(category).to_have_accessible_name("Категория, Дом")
+    editor.get_by_role("button", name="Определить по описанию", exact=True).click()
+    expect(category).to_have_accessible_name("Категория, Казино")
+    editor.get_by_role("button", name="Закрыть", exact=True).click()
+    expense_input.fill("")
     page.go_back()
     expect(page.get_by_role("heading", name="Очередь обращений")).to_be_visible()
     page.goto(origin + "/#settings")
