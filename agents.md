@@ -1268,6 +1268,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Записать результаты проверок Mobile 2.0.1</code> [807cc97f](https://github.com/afinon999-rgb/Okta-Desk/commit/807cc97f6c5d84f9c587d1e1519209ca35ca1438)
 - 14.12.2026 · <code>Записать сверку очереди и заявку Android</code> [a644e866](https://github.com/afinon999-rgb/Okta-Desk/commit/a644e866b438cd2636c6b305d504ae88ba8b9fc5)
 - 14.12.2026 · <code>Обновлять открытую вкладку дневника после сохранения</code> [e87a84a3](https://github.com/afinon999-rgb/Okta-Desk/commit/e87a84a3c0f6e1c458e6cf6754332025d3fce4a5)
 - 14.12.2026 · <code>Настроить всплывающие уведомления в Mobile 2.0.1</code> [beb7c0a5](https://github.com/afinon999-rgb/Okta-Desk/commit/beb7c0a53751bdfe7443efcd2fb85ca6a0542520)
@@ -1275,7 +1276,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 14.12.2026 · <code>Сохранить границы доступа к общему чату при откате</code> [f07a9e60](https://github.com/afinon999-rgb/Okta-Desk/commit/f07a9e6045ba171e7c7ea79f10a2e7f0118ca136)
 - 14.12.2026 · <code>Открыть общий чат Окта-Брю и Окта-Фест по №89</code> [36640327](https://github.com/afinon999-rgb/Okta-Desk/commit/3664032702a9b4203573db3c301402a8379052ad)
 - 14.12.2026 · <code>Записать результаты проверки и публикации web-v112–114</code> [a4dbd93e](https://github.com/afinon999-rgb/Okta-Desk/commit/a4dbd93eb07f5b9f6956667e0379716a13f8e23a)
-- 14.12.2026 · <code>Согласовать общий выпуск с проверенной веткой техкарт</code> [dacdb2ca](https://github.com/afinon999-rgb/Okta-Desk/commit/dacdb2cafa7ab330224f6fcac2f3d4f0e556a74c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
