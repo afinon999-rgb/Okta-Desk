@@ -24,8 +24,7 @@ if ($PcLanIp -eq $PhoneIp) { throw 'PC and phone IP addresses must differ.' }
 if (-not (Get-NetIPAddress -AddressFamily IPv4 -IPAddress $PcLanIp -ErrorAction SilentlyContinue)) { throw 'PcLanIp is not assigned to this PC.' }
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not ([Security.Principal.WindowsPrincipal]::new($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Open Windows PowerShell as Administrator.' }
-if ($remoteBase64.StartsWith('__REMOTE_')) { throw 'Remote Bash payload has not been inserted.' }
-$remoteScript = [Text.UTF8Encoding]::new($false, $true).GetString([Convert]::FromBase64String($remoteBase64))
+if ($remoteBase64 -cnotmatch '\A[A-Za-z0-9+/]+={0,2}\z') { throw 'Invalid embedded stand script.' }
 $sshPath = (Get-Command ssh.exe -ErrorAction Stop).Source
 if (-not ('OktaPrivateProxy' -as [type])) {
 Add-Type -TypeDefinition @'
@@ -119,31 +118,35 @@ $ssh = $null
 $proxy = $null
 $ruleCreated = $false
 $sshStarted = $false
+$routeReady = $false
 try {
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $sshPath
-    $start.Arguments = '-o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -T -L 127.0.0.1:14443:127.0.0.1:14443 root@80.78.246.138 bash -s'
+    # SSH inherits console input for its password prompt. The public bootstrap
+    # travels as a remote command and runs on the VPS after authentication.
+    $start.Arguments = '-o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o NumberOfPasswordPrompts=1 -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -T -L 127.0.0.1:14443:127.0.0.1:14443 root@80.78.246.138 "echo OKTA_DESK_SSH_AUTHENTICATED; printf %s ' + $remoteBase64 + ' | base64 --decode | bash"'
+    if ($start.Arguments.Length + $sshPath.Length + 3 -ge 32767) { throw 'The stand command exceeds the Windows command line limit.' }
     $start.UseShellExecute = $false
-    $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $ssh = New-Object Diagnostics.Process
     $ssh.StartInfo = $start
     Write-Host 'SSH requires an already verified Ed25519 known_hosts entry. Enter root password only at the SSH prompt.'
     [void]$ssh.Start()
     $sshStarted = $true
-    $canonicalBase64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($remoteScript.Replace("`r`n", "`n")))
-    $payload = [Text.Encoding]::ASCII.GetBytes("printf '%s' '$canonicalBase64' | base64 --decode | bash`n")
-    $ssh.StandardInput.BaseStream.Write($payload, 0, $payload.Length)
-    $ssh.StandardInput.BaseStream.Flush()
-    $ssh.StandardInput.Close()
+    $authenticated = $false
     $ready = $false
     $deadline = [DateTime]::UtcNow.AddMinutes(5)
     $read = $ssh.StandardOutput.ReadLineAsync()
     while (-not $ready) {
         if ($read.IsCompleted) {
             $line = $read.GetAwaiter().GetResult()
-            if ($null -eq $line) { throw 'SSH closed before readiness marker.' }
+            if ($null -eq $line) {
+                $phase = if ($authenticated) { 'while starting the private stand' } else { 'before confirming the root login' }
+                if ($ssh.WaitForExit(1000)) { throw "SSH exited with code $($ssh.ExitCode) $phase. See the SSH message above." }
+                throw "SSH closed its output $phase."
+            }
             Write-Host $line
+            if ($line -eq 'OKTA_DESK_SSH_AUTHENTICATED') { $authenticated = $true }
             if ($line -eq 'OKTA_DESK_PRIVATE_STAND_READY') { $ready = $true; break }
             $read = $ssh.StandardOutput.ReadLineAsync()
         }
@@ -158,6 +161,7 @@ try {
     New-NetFirewallRule -Name $ruleName -DisplayName $ruleName -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $PcLanIp -LocalPort 18764,18765 -RemoteAddress $PhoneIp -Profile Any | Out-Null
     $ruleCreated = $true
     $proxy.Start()
+    $routeReady = $true
     Write-Host 'OKTA_DESK_PRIVATE_ROUTE_READY'
     Write-Host "Samsung Wi-Fi proxy: Auto-config; URL http://${PcLanIp}:18765/proxy.pac"
     Write-Host 'PC isolated browser profile: --user-data-dir=<temporary-profile-path> --proxy-pac-url=http://127.0.0.1:18765/proxy.pac'
@@ -170,7 +174,7 @@ try {
         }
         Start-Sleep -Milliseconds 200
     }
-    throw "SSH ended (exit $($ssh.ExitCode))."
+    if ($ssh.ExitCode -ne 0) { throw "SSH ended (exit $($ssh.ExitCode))." }
 } finally {
     if ($null -ne $proxy) { $proxy.Dispose() }
     if ($ruleCreated) { Remove-NetFirewallRule -Name $ruleName -ErrorAction Continue }
@@ -178,5 +182,5 @@ try {
         if ($sshStarted -and -not $ssh.HasExited) { $ssh.Kill(); $ssh.WaitForExit() }
         $ssh.Dispose()
     }
-    Write-Host 'Stopped. Restore the previous Samsung Wi-Fi proxy setting.'
+    if ($routeReady) { Write-Host 'Stopped. Restore the previous Samsung Wi-Fi proxy setting.' }
 }
