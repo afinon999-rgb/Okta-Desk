@@ -162,6 +162,9 @@ if __name__=='__main__':
     elif cmd=='start':start()
     else:
         data=json.loads((tmp/'local.json').read_text())
-        if cmd=='pair':pair(data)
+        if cmd=='reissue':
+            data['code']=api('push/android',dict(mode='pair'),data['recipient'])[0]['code']
+            (tmp/'local.json').write_text(json.dumps(data))
+        elif cmd=='pair':pair(data)
         elif cmd=='send':action(sys.argv[2],data)
         elif cmd=='verify':verify(sys.argv[2],data)

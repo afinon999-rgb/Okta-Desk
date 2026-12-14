@@ -176,13 +176,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: /usr/bin/python3 tests/android/stand/exchange.py config
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-android-maven-v2-${{ hashFiles('android/twa/libraries.lock.json', 'android/mobile/push/libraries.lock.json') }}
       - name: Pair the actual signed app with synthetic accounts
         run: |
           set -eu
           python3 tests/android/stand/fixture.py start
           python3 tests/android/stand/fixture.py tls > "$RUNNER_TEMP/native-events" 2>&1 &
           sleep 1
-          python3 tests/android/stand/fixture.py pair
+          if ! python3 tests/android/stand/fixture.py pair; then
+            adb shell am force-stop ru.oktabrew.desk.mobile
+            sleep 18
+            python3 tests/android/stand/fixture.py reissue
+            if ! python3 tests/android/stand/fixture.py pair; then
+              echo 'Both signed pairing attempts failed. Starting disposable diagnostic build.'
+              bash tests/android/stand/diagnose.sh
+              exit 1
+            fi
+          fi
 
       - name: Prepare awake
         run: |
