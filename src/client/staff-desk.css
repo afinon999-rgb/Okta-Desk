@@ -293,3 +293,5 @@
 .owner-ai-record.selected { background: var(--soft); }
 .owner-ai-record-prompt { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 @media (max-width: 600px) { .owner-ai-send { width: 100%; } .owner-ai-top { align-items: flex-start; } }
+
+@media (max-width:600px) { .owner-ai-queue-tools > button:last-child:nth-child(3) { flex-basis:100%; } }

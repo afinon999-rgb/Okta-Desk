@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile, stat, chmod } from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { Codex, roles, skipStage, acceptedSHA } from "./protocol.mjs";
+import { Codex, roles, skipStage, acceptedSHA, reservedTurn, compactContext } from "./protocol.mjs";
 process.umask(0o077);
 if (process.env.OWNER_AI_SUPPORTED_REGION !== "confirmed") throw Error("Подтвердите поддерживаемую страну: OWNER_AI_SUPPORTED_REGION=confirmed");
 const connection = process.env.OWNER_AI_CONNECTION;
@@ -76,7 +76,7 @@ while (!stopped) {
     const send = (action, body = {}) => post({ action, token, id: job.id, generation: job.generation, ...body });
     try {
       await client.initialize();
-      let events = job.events, context = job.events.map(event => event.role + ": " + event.answer).join("\n");
+      let events = job.events, context = compactContext(job.events);
       for (let stage = job.stage; stage < roles.length; stage++) {
         if (cancelled || stopped) break;
         const [role, model, effort] = roles[stage], sha = git(cwd, ["rev-parse", "HEAD"]);
@@ -90,11 +90,12 @@ while (!stopped) {
         await client.check();
         const status = git(cwd, ["status", "--porcelain"]);
         if (stage !== 2 && status) throw Error("Рабочая копия содержит непроверенные изменения.");
-        const t = await client.call("thread/start", { model, cwd, approvalPolicy: "never", permissions: stage === 2 && !job.prompt.startsWith("[Проверка]") ? "okta-write" : "okta-read", ephemeral: true });
-        if (t.activePermissionProfile?.id !== (stage === 2 && !job.prompt.startsWith("[Проверка]") ? "okta-write" : "okta-read")) throw Error("Профиль изоляции не подтверждён.");
-        const answer = await client.turn(t.thread.id, `Роль: ${role}. Руководитель: первая строка ответа должна быть ровно DESIGN_REQUIRED: yes, если нужна работа дизайнера UI, иначе DESIGN_REQUIRED: no. ${stage === 2 && !job.prompt.startsWith("[Проверка]") ? "Единственный редактор файлов. Коммит сделает launcher." : "Только анализ, не изменяй файлы."} Только синтетика. Публикация и сеть запрещены. Проверяемый SHA ${sha}. При провале проверки явно напиши REJECTED. Для успешного QA и приёмки ПЕРВАЯ строка ответа должна быть ровно ACCEPTED SHA ${sha}. После неё обязателен содержательный итог. Ответ должен быть до 16000 байт UTF-8.
+        const turnParams = {model, effort, cwd, approvalPolicy:'never', permissions:stage===2 && !job.prompt.startsWith('[Проверка]')?'okta-write':'okta-read', ephemeral:true};
+        const outcome = await reservedTurn(client, async()=>cancelled||stopped?{cancelled:true}:send('worker-reserve',{stage}), turnParams, `Роль: ${role}. Руководитель: первая строка ответа должна быть ровно DESIGN_REQUIRED: yes, если нужна работа дизайнера UI, иначе DESIGN_REQUIRED: no. ${stage === 2 && !job.prompt.startsWith("[Проверка]") ? "Единственный редактор файлов. Коммит сделает launcher." : "Только анализ, не изменяй файлы."} Только синтетика. Публикация и сеть запрещены. Проверяемый SHA ${sha}. При провале проверки явно напиши REJECTED. Для успешного QA и приёмки ПЕРВАЯ строка ответа должна быть ровно ACCEPTED SHA ${sha}. После неё обязателен содержательный итог. Пиши по делу, без повторного пересказа поручения и прошлых ответов. Ответ должен быть до 16000 байт UTF-8.
 Поручение: ${job.prompt}
-Контекст: ${context}`, model, effort, cwd, stage === 2 && !job.prompt.startsWith("[Проверка]"));
+Контекст подтверждённых этапов (не повторяй его в ответе): ${context}`, stage === 2 && !job.prompt.startsWith("[Проверка]"));
+        if (outcome.cancelled) {cancelled=true;break;}
+        const answer=outcome.answer;
         if (cancelled || stopped) break;
         if (stage === 2 && !job.prompt.startsWith("[Проверка]") && git(cwd, ["status", "--porcelain"])) {
           git(cwd, ["add", "--all"]);
@@ -105,7 +106,7 @@ while (!stopped) {
         if (stage === 0 && !["DESIGN_REQUIRED: yes", "DESIGN_REQUIRED: no"].includes(answer.split(/\r?\n/, 1)[0])) throw Error("Руководитель не определил необходимость дизайна.");
         if (stage >= 3 && (!acceptedSHA(answer, sha))) throw Error("Проверка отклонена. Изучите вывод проверки на компьютере.");
         events = [...events, { role, model, effort, sha: after, skipped:false, answer }];
-        context = events.map((e) => e.role + ": " + e.answer).join("\n");
+        context = compactContext(events);
         const r = await send("worker-progress", { stage: stage + 1, events, result: stage === 4 ? answer : "" });
         if (r.cancelled) {
           cancelled = true;
@@ -114,7 +115,7 @@ while (!stopped) {
       }
       if (!cancelled && !stopped) await send("worker-finish");
     } catch (e) {
-      if (!cancelled) await send("worker-error", { error: e.message }).catch(() => {
+      if (!cancelled) await send(e.quota ? "worker-quota-pause" : "worker-error", { error: e.message }).catch(() => {
       });
     } finally {
       clearInterval(heartbeat);
