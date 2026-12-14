@@ -1322,14 +1322,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Bound browser push enrollment and allow safe retry</code> [b03ad217](https://github.com/afinon999-rgb/Okta-Desk/commit/b03ad217224cd71604c8854ba996bb3f66c553f6)
+- 14.12.2026 · <code>Wait for a drawable video frame in browser verification</code> [be14b930](https://github.com/afinon999-rgb/Okta-Desk/commit/be14b93064be2c01f4e7071680acc07c83643cb6)
+- 14.12.2026 · <code>Recognize car tuning and poker in automatic expense categories</code> [d49e3c1f](https://github.com/afinon999-rgb/Okta-Desk/commit/d49e3c1f7b2207979c8af5ba6381af58a2337915)
+- 14.12.2026 · <code>Merge current main into chat media display branch</code> [e5e1a72f](https://github.com/afinon999-rgb/Okta-Desk/commit/e5e1a72f44064340e2e37512e91ddb795ed8486b)
+- 14.12.2026 · <code>Show compact original chat media without outer frames</code> [55993145](https://github.com/afinon999-rgb/Okta-Desk/commit/559931453bf30341d3ba4b22c8103891560f092a)
 - 14.12.2026 · <code>Сохранить автономную работу сайта при отключённой команде ИИ</code> [c4d47774](https://github.com/afinon999-rgb/Okta-Desk/commit/c4d47774f6f90bce49d8f30ab748b4f23153d2df)
 - 14.12.2026 · <code>Добавить личную «Команду ИИ» с очередью Okta-Desk и отдельным исполнителем Codex</code> [08b53fb7](https://github.com/afinon999-rgb/Okta-Desk/commit/08b53fb720e808b20b78a02b195727fe73d3a8e9)
 - 14.12.2026 · <code>Ускорить подготовку браузеров для выпуска web-v116</code> [db1b831a](https://github.com/afinon999-rgb/Okta-Desk/commit/db1b831a57848399fefa2187df2547ccd3498f0f)
-- 14.12.2026 · <code>Стабилизировать проверку накладных и сборку Android</code> [892a4397](https://github.com/afinon999-rgb/Okta-Desk/commit/892a439749a6198493ab100aa7f8efbcddb2e11e)
-- 14.12.2026 · <code>Проверять операции установки в Android и архив Mobile</code> [5ffd1cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/5ffd1cb1ec1927c78109f75dff6b6b4c8395ada0)
-- 14.12.2026 · <code>Подготовить подписанный Mobile 2.0.2 к выпуску</code> [8cb7e72e](https://github.com/afinon999-rgb/Okta-Desk/commit/8cb7e72e71889778d0c8a412bbc4fd0e0442cde1)
-- 14.12.2026 · <code>Записать проверку обновления Mobile на Android 15</code> [bbd185c5](https://github.com/afinon999-rgb/Okta-Desk/commit/bbd185c53632aa584a87ade3fa853921c8e0875a)
-- 14.12.2026 · <code>Уточнить статус подписи Mobile 2.0.2</code> [b2f9fced](https://github.com/afinon999-rgb/Okta-Desk/commit/b2f9fced5efadc5877ad4f68aa4d8e2f9bf9204b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

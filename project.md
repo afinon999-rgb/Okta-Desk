@@ -1390,7 +1390,13 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Merge pull request &#35;196 from afinon999-rgb/codex/chat-media-display-90</code> [8edecaf5](https://github.com/afinon999-rgb/Okta-Desk/commit/8edecaf5a4513775cadb36f9e558b507f88a87c8)
+- 14.12.2026 · <code>Bound browser push enrollment and allow safe retry</code> [b03ad217](https://github.com/afinon999-rgb/Okta-Desk/commit/b03ad217224cd71604c8854ba996bb3f66c553f6)
+- 14.12.2026 · <code>Wait for a drawable video frame in browser verification</code> [be14b930](https://github.com/afinon999-rgb/Okta-Desk/commit/be14b93064be2c01f4e7071680acc07c83643cb6)
+- 14.12.2026 · <code>Recognize car tuning and poker in automatic expense categories</code> [d49e3c1f](https://github.com/afinon999-rgb/Okta-Desk/commit/d49e3c1f7b2207979c8af5ba6381af58a2337915)
+- 14.12.2026 · <code>Merge current main into chat media display branch</code> [e5e1a72f](https://github.com/afinon999-rgb/Okta-Desk/commit/e5e1a72f44064340e2e37512e91ddb795ed8486b)
 - 14.12.2026 · <code>Merge pull request &#35;195 from afinon999-rgb/codex/owner-ai-team</code> [f1c91adc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1c91adc0a4086954426d48bdcf95ec4e6aab053)
+- 14.12.2026 · <code>Show compact original chat media without outer frames</code> [55993145](https://github.com/afinon999-rgb/Okta-Desk/commit/559931453bf30341d3ba4b22c8103891560f092a)
 - 14.12.2026 · <code>Сохранить автономную работу сайта при отключённой команде ИИ</code> [c4d47774](https://github.com/afinon999-rgb/Okta-Desk/commit/c4d47774f6f90bce49d8f30ab748b4f23153d2df)
 - 14.12.2026 · <code>Добавить личную «Команду ИИ» с очередью Okta-Desk и отдельным исполнителем Codex</code> [08b53fb7](https://github.com/afinon999-rgb/Okta-Desk/commit/08b53fb720e808b20b78a02b195727fe73d3a8e9)
 - 14.12.2026 · <code>Merge pull request &#35;194 from afinon999-rgb/fix/web116-ubuntu-runner</code> [b388e26e](https://github.com/afinon999-rgb/Okta-Desk/commit/b388e26efeb9f05bd0be927d1f1a27ec9e956c06)
@@ -1404,12 +1410,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Merge pull request &#35;190 from afinon999-rgb/docs/mobile-2.0.2-android15</code> [ca6a1bd5](https://github.com/afinon999-rgb/Okta-Desk/commit/ca6a1bd500897c42df8f4e4e3c410c3b84bc6eb6)
 - 14.12.2026 · <code>Записать одобрение подписи и результаты сборки</code> [207ddc71](https://github.com/afinon999-rgb/Okta-Desk/commit/207ddc71dc7eaa889d00657ca03c67df8075ebc7)
 - 14.12.2026 · <code>Записать проверку обновления Mobile на Android 15</code> [bbd185c5](https://github.com/afinon999-rgb/Okta-Desk/commit/bbd185c53632aa584a87ade3fa853921c8e0875a)
-- 14.12.2026 · <code>Merge pull request &#35;188 from afinon999-rgb/docs/mobile-2.0.2-signing-status</code> [e95ac692](https://github.com/afinon999-rgb/Okta-Desk/commit/e95ac6926167dd943127e92f5c2a42352bba900f)
-- 14.12.2026 · <code>Уточнить статус подписи Mobile 2.0.2</code> [b2f9fced](https://github.com/afinon999-rgb/Okta-Desk/commit/b2f9fced5efadc5877ad4f68aa4d8e2f9bf9204b)
-- 14.12.2026 · <code>Merge pull request &#35;187 from afinon999-rgb/docs/fcm-live-validation</code> [bb4e2df8](https://github.com/afinon999-rgb/Okta-Desk/commit/bb4e2df8a5a08fbdf134b748599685808cac7332)
-- 14.12.2026 · <code>Record live Firebase access and signer review</code> [4f7c9fb4](https://github.com/afinon999-rgb/Okta-Desk/commit/4f7c9fb4b77b30d91cbe9da68291f1b4cdf6d394)
-- 14.12.2026 · <code>Merge pull request &#35;186 from afinon999-rgb/fix/firebase-cloudshell-download</code> [f2518029](https://github.com/afinon999-rgb/Okta-Desk/commit/f25180299bf6095dc6b49aaa0460f8af0074e63b)
-- 14.12.2026 · <code>Save Firebase handoff within Cloud Shell download directory</code> [df372c42](https://github.com/afinon999-rgb/Okta-Desk/commit/df372c42edcd07f224c07390ad085e6639f53b41)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
