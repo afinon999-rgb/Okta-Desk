@@ -63,6 +63,10 @@ test('notification copy and the first action preserve native setup and browser f
  }
  navigator.userAgent='Android';window.location.search='?desk_android=14&desk_package=mobile';
  const twa=await components('twa');let settings=0,enabled=0;
+ globalThis.__android={available:true,enabled:false};
+ html=renderToStaticMarkup(twa.MentionPushSetting({push:{...push,permission:'denied'}}));
+ assert.match(html,/Уведомления в браузере запрещены/);assert.doesNotMatch(html,/Запрещены в настройках устройства/);
+ html=renderToStaticMarkup(twa.MentionPushSetting({push}));assert.match(html,/Запасной способ — через браузер/);
  const offer=twa.ChatPushOffer({id:'twa',push:{...push,supported:false,permission:'denied',enablePriority:()=>enabled++},settings:()=>settings++});
  assert(offer);const action=offer.props.children.find(child=>child?.props?.className==='chat-push-allow');
  assert.equal(action.type,'button');assert.equal(action.props.children,'Настроить');action.props.onClick();assert.equal(settings,1);assert.equal(enabled,0);

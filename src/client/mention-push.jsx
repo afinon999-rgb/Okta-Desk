@@ -134,7 +134,7 @@ export function MentionPushSetting({push,sound}){
   const android=useAndroidPush(push.account);
   const [soundError,setSoundError]=useState(''),[permissionHelp,setPermissionHelp]=useState(false);
   const label=push.ownerApplications?'Сообщения, новости и заявки':'Сообщения и новости';
-  const detail=native?(!push.enabled?(android.available?'Запасной способ — через браузер':'Через браузер'):'Доставка через браузер'):push.enabled?(trusted?'Браузер доставляет, Okta-Desk показывает в Android':'Подписка подключена на этом устройстве'):push.stale?'Подключите это устройство заново':denied?'Запрещены в настройках устройства':'Уведомления при свёрнутом приложении';
+  const detail=native?(!push.enabled?(android.available?'Запасной способ — через браузер':'Через браузер'):'Доставка через браузер'):push.enabled?(trusted?'Браузер доставляет, Okta-Desk показывает в Android':'Подписка подключена на этом устройстве'):push.stale?'Подключите это устройство заново':denied?(trusted?'Уведомления в браузере запрещены':'Запрещены в настройках устройства'):android.available?'Запасной способ — через браузер':'Уведомления при свёрнутом приложении';
   const receipt=trusted?'Браузер обработал проверочное уведомление. Если оно видно только в шторке, проверьте всплывающий показ в настройках категории.':'Браузер обработал проверочное уведомление. Проверьте уведомления устройства.';
   return <div className="push-setting"><AndroidPushSetting push={android}/>
     {android.enabled?<DevicePermissionLinks/>:<><div className="setting-line"><BellRing size={20}/><div><strong>{label}</strong><small>{detail}</small></div>
