@@ -11,8 +11,12 @@ cp -R "$src/res/." "$project_tmp/res/"
 maven_cache=${DESK_ANDROID_MAVEN_CACHE:-$src/../.sites-runtime/android-maven}
 python3 "$src/twa/dependencies.py" "$project_tmp" "$maven_cache"
 "$build_tools/aapt2" compile --dir "$project_tmp/res" -o "$project_tmp/resources.zip"
+resource_packages=com.google.androidbrowserhelper
+if [[ -f "$project_tmp/resource-packages.txt" ]]; then
+  resource_packages+=":$(cat "$project_tmp/resource-packages.txt")"
+fi
 "$build_tools/aapt2" link -I "$platform" --manifest "$src/AndroidManifest.xml" --java "$project_tmp/generated" \
-  --extra-packages com.google.androidbrowserhelper -o "$project_tmp/base.apk" "$project_tmp/resources.zip"
+  --extra-packages "$resource_packages" -o "$project_tmp/base.apk" "$project_tmp/resources.zip"
 mapfile -t sources < <(find "$project_tmp/generated" "$src/src" -name '*.java' | LC_ALL=C sort)
 libs=("$project_tmp"/dependencies/*.jar)
 classpath=$(IFS=:; echo "${libs[*]}")

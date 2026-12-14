@@ -26,6 +26,14 @@ export function installedAndroidChannel(){
   if(webViewCode())return /(?:^|\s)OktaDeskMobile(?:\s|$)/.test(navigator.userAgent)?'mobile':'legacy';
   return trustedTabCode()?shellChannel:'legacy';
 }
+export function supportsAndroidPush(){
+  return installedAndroidChannel()==='mobile'&&(webViewCode()||trustedTabCode())>=14;
+}
+export function androidPushLink(code){
+  if(!supportsAndroidPush()||!/^[a-f0-9]{64}$/.test(code))return '';
+  if(webViewCode())return '/android/connect-notifications#'+code;
+  return 'intent://push/connect#Intent;scheme=oktadeskmobile;package='+androidChannels.mobile.id+';S.code='+code+';end';
+}
 export function permissionLink(notifications){
   if(trustedTabCode()){
     const channel=installedAndroidChannel(),scheme=channel==='mobile'?'oktadeskmobile':'oktadesk';

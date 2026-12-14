@@ -2,6 +2,7 @@ import {isLeader,leadRoles} from '../roles.js';
 import {check,changes,list,str} from './common.js';
 import {uuid} from './media.js';
 import {deliverNoteNotice} from './push.js';
+import {pushTargets} from './android-push.js';
 
 function leader(viewer){check(viewer.staff_access&&isLeader(viewer),'Личные записи доступны руководству.',403);}
 const record=(db,author,id)=>db.prepare('SELECT id,body,due_at,done,version FROM personal_notes WHERE author=? AND id=?').bind(author,id).first();
@@ -64,7 +65,7 @@ export async function dispatchNoteReminders(env,origin,now=Date.now(),send=fetch
     if(!changes(claim))continue;
     // Check approval and the current role again at delivery time.
     const devices=await list(db.prepare(`SELECT d.* FROM personal_notes n JOIN members m ON m.id=n.author JOIN staff_registration sr ON sr.member_id=m.id
-      JOIN mention_push_devices d ON d.member_id=m.id LEFT JOIN role_profiles rp ON rp.id=m.role
+      JOIN ${pushTargets(env)} d ON d.member_id=m.id LEFT JOIN role_profiles rp ON rp.id=m.role
       WHERE n.id=? AND n.next_push=? AND n.done=0 AND sr.approval_status='approved'
       AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id) OR COALESCE(rp.lead,m.role IN (${leaderDefaults})))`).bind(row.id,lease,...leadRoles));
     const sent=await deliverNoteNotice(env,origin,devices,row.id,send);

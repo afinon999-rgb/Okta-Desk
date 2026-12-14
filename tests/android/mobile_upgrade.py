@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--official", type=Path, required=True)
     parser.add_argument("--first", type=Path, required=True)
     parser.add_argument("--next", type=Path, required=True)
+    parser.add_argument("--next-code", type=int, choices=(13, 14), default=13)
     parser.add_argument("--receipts", type=Path, required=True)
     parser.add_argument("--webview-timeout", type=int, default=90, help="Seconds allowed for each WebView proof")
     parser.add_argument("--fixture-port", type=int, default=8443, help="Port of this run's private loopback fixture")
@@ -84,13 +85,13 @@ def main():
     before = state(NEW)
     require(before["version"] == 12 and before["uid"] != old_before["uid"], "Expected distinct package sandboxes")
     require("Success" in adb("install", "-r", "-t", str(args.next)), "Mobile update failed")
-    check_fixture(13)
+    check_fixture(args.next_code)
     after = state(NEW)
-    require(after["version"] == 13 and (before["uid"], before["first"]) == (after["uid"], after["first"]),
+    require(after["version"] == args.next_code and (before["uid"], before["first"]) == (after["uid"], after["first"]),
             "The Mobile APK was not upgraded in place")
     require(state(OLD) == old_before, "Legacy package state changed")
     print(json.dumps({"android":adb("shell", "getprop", "ro.build.version.release"), "legacyVersion":11,
-                      "mobileVersions":[12,13], "legacyRetained":True, "inPlaceMobileUpdate":True,
+                      "mobileVersions":[12,args.next_code], "legacyRetained":True, "inPlaceMobileUpdate":True,
                       "committedPreferenceRetained":True, "indexedDbRetained":True}))
 
 

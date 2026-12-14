@@ -101,8 +101,18 @@ GROUP_TOPICS = Migration(GROUP_TOPIC_SQL, WORK.files[JOURNAL], WORK.previous_ser
 }, 'before-group-topics-0038.sqlite', (
     'SELECT id,parent_id FROM topics LIMIT 0',
 ), 'OKTA_DESK_GROUP_TOPICS_SCHEMA_READY')
+ANDROID_PUSH_SQL = 'drizzle/0039_android_notifications.sql'
+ANDROID_PUSH = Migration(ANDROID_PUSH_SQL, GROUP_TOPICS.files[JOURNAL], GROUP_TOPICS.previous_server, {
+    ANDROID_PUSH_SQL: 'edddd604ddd73753a90b8f7f93d487fe6f178207510805cd053c7125133e0b51',
+    'drizzle/meta/0039_snapshot.json': '5b435bc34e263995c47cff222323fdb19b17fa8bb2fda3e935f8199996c076ae',
+    JOURNAL: '250be18c01f67cefc9024dde8ec689b7d2dfe606e6f29dafce24ce783fa96671',
+}, 'before-android-notifications-0039.sqlite', (
+    'SELECT id,session_digest,device_digest,token FROM android_push_devices LIMIT 0',
+    'SELECT id,device_id,presented_at FROM android_push_receipts LIMIT 0',
+    'SELECT member_id,transport FROM okta_push_targets LIMIT 0',
+), 'OKTA_DESK_ANDROID_PUSH_SCHEMA_READY')
 MIGRATIONS = {'0032': STAFF, '0033': EXPENSES, '0034': TASKS, '0035': CHATS, '0036': PERIOD, '0037': WORK,
-              '0038': GROUP_TOPICS}
+              '0038': GROUP_TOPICS, '0039': ANDROID_PUSH}
 SETTINGS = Path('/etc/okta-desk/runtime.env')
 DESK = Path('/srv/okta-desk')
 PUBLISH = Path('/srv/okta-desk-publish')

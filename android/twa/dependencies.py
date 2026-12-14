@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -71,7 +72,12 @@ def prepare(work, cache):
     xml = work/'res'/'xml'
     xml.mkdir(parents=True,exist_ok=True)
     (xml/'twa_license.xml').write_text('<licenses><notice>' + escape(notice) + '</notice></licenses>')
-    for library in json.loads((DIRECTORY/'libraries.lock.json').read_text()):
+    libraries = json.loads((DIRECTORY/'libraries.lock.json').read_text())
+    push = DIRECTORY/'firebase-libraries.lock.json'
+    if push.exists():
+        libraries += json.loads(push.read_text())
+    extra_packages = []
+    for library in libraries:
         url = library['url']
         name = Path(urlsplit(url).path).name
         package = artifact(url, library['sha256'], cache)
@@ -79,13 +85,33 @@ def prepare(work, cache):
             (deps/name).symlink_to(package.resolve())
             continue
         with ZipFile(package) as archive:
-            (deps/(Path(name).stem+'.jar')).write_bytes(archive.read('classes.jar'))
+            if 'classes.jar' in archive.namelist():
+                (deps/(Path(name).stem+'.jar')).write_bytes(archive.read('classes.jar'))
             if name.startswith('androidbrowserhelper-'):
                 # The fallback UI only needs strings. No other library components are exported.
                 for locale in ('values','values-ru'):
                     values = work/'res'/locale
                     values.mkdir(parents=True, exist_ok=True)
                     (values/'twa_strings.xml').write_bytes(archive.read(f'res/{locale}/{locale}.xml'))
+            resource_package = library.get('resources')
+            if push.exists() and '/androidx/core/core/' in url:
+                resource_package = 'androidx.core'
+            if resource_package:
+                extra_packages.append(resource_package)
+                for resource in archive.namelist():
+                    if not re.fullmatch(r'res/[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+', resource):
+                        continue
+                    relative = Path(resource)
+                    target = work/relative
+                    if target.parent.name.startswith('values'):
+                        target = target.with_name(resource_package.replace('.', '_')+'_'+target.name)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    content = archive.read(resource)
+                    if target.exists() and target.read_bytes() != content:
+                        raise ValueError('Different libraries declare the same Android resource: '+str(relative))
+                    target.write_bytes(content)
+    if extra_packages:
+        (work/'resource-packages.txt').write_text(':'.join(extra_packages))
 
 
 if __name__ == '__main__':

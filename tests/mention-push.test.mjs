@@ -272,8 +272,9 @@ test('an opted-in device receives an encrypted deep link. Account binding, inact
   };
   await deliverMentions(env,'https://board.test',1,send);
   assert.equal(received,1);assert.deepEqual(notice,{kind:'mention',seq:1,path:'/#topics/bar?region=domodedovo&message=1'});
-  let listener,shown;const self={addEventListener:(name,fn)=>{if(name==='push')listener=fn;},clients:{matchAll:async()=>[]},registration:{showNotification:async(title,options)=>{shown={title,...options};}}};
-  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL});
+  let listener,shown;const self={location:{origin:'https://board.test'},addEventListener:(name,fn)=>{if(name==='push')listener=fn;},
+    clients:{matchAll:async()=>[]},registration:{getNotifications:async()=>[],showNotification:async(title,options)=>{shown={title,...options};}}};
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,AbortSignal,fetch:async()=>Response.json({keep:[0]})});
   let pending;listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.data.path,notice.path);assert.match(shown.title,/упомянули/);
   await assert.rejects(pushDevice(DB,b,{mode:'preview',enabled:true,detail:true,subscription:sub},env));

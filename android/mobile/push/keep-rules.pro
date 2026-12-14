@@ -1,0 +1,21 @@
+-keep class com.google.firebase.iid.FirebaseInstanceIdReceiver { public <init>(); }
+-keep class com.google.firebase.components.ComponentDiscoveryService { public <init>(); }
+-keep class com.google.firebase.messaging.FirebaseMessagingRegistrar { public <init>(); }
+-keep class com.google.firebase.installations.FirebaseInstallationsRegistrar { public <init>(); }
+-keep class com.google.firebase.datatransport.TransportRegistrar { public <init>(); }
+-keep class com.google.android.datatransport.runtime.backends.TransportBackendDiscovery { public <init>(); }
+-keep class com.google.android.datatransport.cct.CctBackendFactory { public <init>(); }
+-keep class com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService { public <init>(); }
+-keep class com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver { public <init>(); }
+# These compile-time annotations are referenced by the Google libraries. The application does not reflect on them.
+-dontwarn com.google.android.apps.common.proguard.SideEffectFree
+-dontwarn com.google.auto.value.AutoValue
+-dontwarn com.google.auto.value.AutoValue$Builder
+-dontwarn com.google.errorprone.annotations.RestrictedInheritance
+-dontwarn com.google.errorprone.annotations.ResultIgnorabilityUnspecified
+-dontwarn javax.annotation.CheckForNull
+-dontwarn javax.annotation.Nonnull
+-dontwarn javax.annotation.Nullable
+-dontwarn javax.annotation.concurrent.ThreadSafe
+-dontwarn org.checkerframework.checker.nullness.qual.EnsuresNonNull
+-dontwarn org.checkerframework.checker.nullness.qual.EnsuresNonNullIf

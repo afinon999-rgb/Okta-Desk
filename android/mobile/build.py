@@ -46,6 +46,13 @@ def prepare(source, version_name, version_code, test_ca):
     for data in app.findall(".//intent-filter/data"):
         if data.get(ATTR + "scheme") == "oktadesk":
             data.set(ATTR + "scheme", "oktadeskmobile")
+    if version_code >= 14:
+        native_push = ET.parse(ANDROID / "mobile/push/manifest.xml").getroot()
+        for permission in native_push.findall("uses-permission"):
+            root.insert(1, permission)
+        root.find("queries").extend(native_push.find("queries"))
+        app.set(ATTR + "name", native_push.find("application").get(ATTR + "name"))
+        app.extend(native_push.find("application"))
     if test_ca:
         # A rehearsal has no production link handlers, account or trust anchor.
         activity = app.find("activity")
@@ -112,6 +119,21 @@ def prepare(source, version_name, version_code, test_ca):
             ("onPageStarted(WebView view, String url, Bitmap icon) {\n                installerGuard.cancel();",
              "onPageStarted(WebView view, String url, Bitmap icon) {\n                videoCapture.cancel();\n                installerGuard.cancel();"),
         ])
+    if version_code >= 14:
+        push = ANDROID / "mobile/push"
+        for item in push.glob("*.java"):
+            shutil.copyfile(item, java / item.name)
+        shutil.copyfile(push / "libraries.lock.json", source / "twa/firebase-libraries.lock.json")
+        rules.write_text(rules.read_text() + (push / "keep-rules.pro").read_text())
+        notices = java / "DeskNotifications.java"
+        notices.write_text(edit_once(notices.read_text(), "private static String channelId", "static String channelId"))
+        replacements["DeskActivity"].append(("DeskNotifications.prepareChannel(this);",
+            "DeskNotifications.prepareChannel(this);\n        DeskPushClient.refresh(getApplicationContext());"))
+        replacements["DeskWebActivity"].append(("private boolean navigate(String address) {\n        Uri uri = Uri.parse(address);",
+            "private boolean navigate(String address) {\n        Uri uri = Uri.parse(address);\n"
+            "        if (DeskNet.trusted(address) && \"/android/connect-notifications\".equals(uri.getPath())) {\n"
+            "            if (trustedPage()) DeskPushActivity.open(this, uri.getFragment());\n"
+            "            return true;\n        }"))
     if not test_ca:
         # External links can reach the verified native activity on an installed phone.
         old = '"/api/install/android".equals(path) || path.startsWith("/android/Okta-Desk-")'

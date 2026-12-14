@@ -225,8 +225,10 @@ test('a late chat push respects read state while a fresh push keeps its preview 
   unread.clear();await push(20);assert.equal(tray.size,0);assert.deepEqual(posted,[20]);
   status=503;await push(22);
   assert.ok(tray.has('okta-chat-22'));assert.deepEqual(posted,[20,22]);
+  assert.doesNotMatch(JSON.stringify(shown.at(-1)),/Автор|Текст сообщения/);
   status=200;malformed=true;await push(23);
   assert.ok(tray.has('okta-chat-22'));assert.ok(tray.has('okta-chat-23'));
+  assert.doesNotMatch(JSON.stringify(shown.at(-1)),/Автор|Текст сообщения/);
   malformed=false;status=403;await push(24);
   assert.ok(!tray.has('okta-chat-24'));assert.deepEqual(posted,[20,22,23]);
 });
