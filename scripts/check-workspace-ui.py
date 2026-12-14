@@ -905,6 +905,9 @@ def team_role_matrix_controls(browser):
         page.get_by_role("button", name="Права ролей", exact=True).wait_for()
         expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
         expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
+        self_hint = page.locator(".member-row .inline-hint").filter(has_text="Вы")
+        expect(self_hint).to_have_count(1)
+        assert self_hint.evaluate("element => element.getClientRects().length") == 1, "Self badge wraps"
         no_overflow("brew team")
 
         page.get_by_role("button", name="Редактировать профиль · Синтетический сотрудник", exact=True).click()
