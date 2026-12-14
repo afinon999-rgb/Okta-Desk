@@ -185,7 +185,7 @@ jobs:
           set -eu
           python3 tests/android/stand/fixture.py start
           python3 tests/android/stand/fixture.py tls > "$RUNNER_TEMP/native-events" 2>&1 &
-          sleep 1
+          sleep 25
           if ! python3 tests/android/stand/fixture.py pair; then
             adb shell am force-stop ru.oktabrew.desk.mobile
             sleep 18

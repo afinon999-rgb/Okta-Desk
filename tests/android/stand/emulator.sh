@@ -67,6 +67,8 @@ adb reverse tcp:443 tcp:14443
 adb reverse --list | grep 'tcp:443 tcp:14443'
 adb shell settings put system screen_off_timeout 1800000
 adb shell svc power stayon true
+# Exercise the built-in WebView and exclude the Chrome first-run wizard.
+adb shell pm disable-user --user 0 com.android.chrome
 adb shell input keyevent 3
 cd "$GITHUB_WORKSPACE"
 echo '98de7ccedc1842c9bfaa43a133d7b90c401afc943936c024d0c523a2f707a925  android/artifacts/Okta-Desk-2.0.2.apk' | sha256sum -c

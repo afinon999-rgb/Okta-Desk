@@ -1,5 +1,6 @@
 """Loopback-only REG.RU release with two synthetic members and private TLS."""
 from pathlib import Path
+from urllib.parse import unquote,parse_qs
 import hashlib, http.client, http.server, json, os, re, secrets, sqlite3, ssl, subprocess, sys, tarfile, threading, time, xml.etree.ElementTree as ET
 os.umask(0o077)
 tmp=Path(os.environ['RUNNER_TEMP'])
@@ -50,10 +51,19 @@ def start():
     code=api('push/android',dict(mode='pair'),recipient)[0]['code']
     (tmp/'local.json').write_text(json.dumps(dict(recipient=recipient,peer=peer,topic=topic,code=code)))
     print('OKTA_FIXTURE_SYNTHETIC_ACCOUNTS_READY',flush=True)
+def chat_match(fragment,data):
+    name,_,query=fragment.partition('?')
+    return unquote(name)=='#topics/'+data['topic'] and parse_qs(query)=={'view':['direct'],'message':[str(data['seq'])]}
 def tls():
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self,*a):pass
         def do_POST(self):
+            if self.path=='/lab-click' and self.headers.get('Host')==domain:
+                size=int(self.headers.get('Content-Length',0))
+                assert 0<size<=2048
+                if chat_match(self.rfile.read(size).decode(),json.loads((tmp/'local.json').read_text())):
+                    (tmp/'route-ok').touch()
+                self.send_response(204);self.end_headers();return
             if self.path!='/api/push/android/app' or self.headers.get('Host')!=domain:
                 self.send_error(404);return
             size=int(self.headers.get('Content-Length',0))
@@ -71,8 +81,10 @@ def tls():
             self.send_header('Content-Length',str(len(content)))
             self.end_headers();self.wfile.write(content)
         def do_GET(self):
-            self.send_response(200);self.send_header('Content-Type','text/plain')
-            self.end_headers();self.wfile.write(b'Closed stand')
+            if self.headers.get('Host')!=domain or self.path.split('?')[0]!='/':
+                self.send_error(404);return
+            self.send_response(200);self.send_header('Content-Type','text/html')
+            self.end_headers();self.wfile.write(b'''<body>Closed stand<script>fetch('/lab-click',{method:'POST',body:location.hash})</script>''')
     httpd=http.server.ThreadingHTTPServer(('127.0.0.1',14443),Proxy)
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(tmp/'site.pem',tmp/'site.key')
@@ -111,6 +123,7 @@ def pair(data):
     print('OKTA_REAL_TOKEN_BOUND',flush=True)
 def action(mode,data):
     if mode=='read':
+        assert api('activity',cookie=data['recipient'])[0]['launcher_unread']>0
         api('read',dict(topic_id=data['topic'],seq=data['seq']),data['recipient'])
     else:
         saved=api('message',dict(topic_id=data['topic'],body='Stand '+mode,token=secrets.token_hex(16)),data['peer'])[0]
@@ -129,6 +142,8 @@ def verify(mode,data):
     if mode=='read':
         while active() and time.time()<end:time.sleep(.5)
         assert not active(),'Read notification was not cleared'
+        assert api('activity',cookie=data['recipient'])[0]['launcher_unread']==0
+        assert (tmp/'route-ok').is_file(),'Did not reach the exact conversation and message'
         print('OKTA_ANDROID_CLEARED_AFTER_READ',flush=True)
         return
     receipt=json.loads((tmp/(mode+'.json')).read_text())['data']['receipt']
@@ -138,19 +153,20 @@ def verify(mode,data):
             if row and row[0]:break
             time.sleep(.15)
         else:raise RuntimeError('No confirmation from APK')
-    if mode=='awake':
-        time.sleep(.6)
-        with (tmp/'awake.png').open('wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
+    end=time.monotonic()+8
+    while not active() and time.monotonic()<end:time.sleep(.12)
+    time.sleep(.75)
     assert active(),'OS did not retain notification'
     print('OKTA_ANDROID_POSTED',mode,flush=True)
     if mode=='awake':
-        view=tree()
-        item=next((n for n in view.iter('node') if 'Stand awake' in n.attrib.get('text','') or 'сообщение в Okta-Desk' in n.attrib.get('text','')),None)
-        print('HEADS_UP_ACCESSIBILITY',bool(item),flush=True)
-        if item is not None:tap(item)
-        time.sleep(1)
-        route=adb('shell','dumpsys','activity','activities')
-        print('CLICK_CHAT_ROUTE',('#topics/' in route and ('message='+str(data['seq'])) in route),flush=True)
+        with (tmp/'awake.png').open('wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
+        # Match the tag on this clean AVD, tap the banner before Android removes it.
+        assert '320x640' in adb('shell','wm','size')
+        adb('shell','input','tap','135','75')
+        for _ in range(60):
+            if (tmp/'route-ok').is_file():break
+            time.sleep(.25)
+        print('CLICK_CHAT_ROUTE',(tmp/'route-ok').is_file(),flush=True)
         adb('shell','input','keyevent','3')
         adb('shell','input','keyevent','223')
         time.sleep(2)
