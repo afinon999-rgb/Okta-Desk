@@ -15,7 +15,7 @@ permissions:
   actions: read
 jobs:
   platforms:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/qa/')
+    if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/qa/') && !startsWith(inputs.run_id, 'stand.') && !startsWith(inputs.run_id, 'reply.'))
     strategy:
       fail-fast: false
       matrix:
@@ -122,3 +122,123 @@ jobs:
           set -euo pipefail
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
           "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
+
+  client-settings:
+    if: github.ref == 'refs/heads/qa/private-android-delivery' && github.repository_id == '1480515662' && startsWith(inputs.run_id, 'reply.')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: client
+        env:
+          BATCH: ${{ inputs.run_id }}
+        run: /usr/bin/python3 tests/android/stand/exchange.py reply
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desk-response-${{ steps.client.outputs.target }}
+          path: ${{ runner.temp }}/sealed.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  stand:
+    if: github.ref == 'refs/heads/qa/private-android-delivery' && github.repository_id == '1480515662' && startsWith(inputs.run_id, 'stand.')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Create a one-time public key
+        env:
+          BATCH: ${{ inputs.run_id }}
+        run: /usr/bin/python3 tests/android/stand/exchange.py begin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stand-peer
+          path: ${{ runner.temp }}/peer.pub
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Get the exact web-v116 archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download web-v116 -p Okta-Desk-REG-RU-web116.tar.gz -D "$RUNNER_TEMP"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Boot the disposable Google APIs device and install the verified APK
+        run: bash tests/android/stand/emulator.sh
+      - name: Receive the one-time Android client configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: /usr/bin/python3 tests/android/stand/exchange.py config
+      - name: Pair the actual signed app with synthetic accounts
+        run: |
+          set -eu
+          python3 tests/android/stand/fixture.py start
+          python3 tests/android/stand/fixture.py tls > "$RUNNER_TEMP/native-events" 2>&1 &
+          sleep 1
+          python3 tests/android/stand/fixture.py pair
+
+      - name: Prepare awake
+        run: |
+          python3 tests/android/stand/fixture.py send awake
+          /usr/bin/python3 tests/android/stand/exchange.py awake
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stand-awake
+          path: ${{ runner.temp }}/awake.sealed
+          if-no-files-found: error
+          retention-days: 1
+      - name: Verify the Android result for awake
+        run: python3 tests/android/stand/fixture.py verify awake
+
+      - name: Prepare asleep
+        run: |
+          python3 tests/android/stand/fixture.py send asleep
+          /usr/bin/python3 tests/android/stand/exchange.py asleep
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stand-asleep
+          path: ${{ runner.temp }}/asleep.sealed
+          if-no-files-found: error
+          retention-days: 1
+      - name: Verify the Android result for asleep
+        run: python3 tests/android/stand/fixture.py verify asleep
+
+      - name: Prepare read
+        run: |
+          python3 tests/android/stand/fixture.py send read
+          /usr/bin/python3 tests/android/stand/exchange.py read
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stand-read
+          path: ${{ runner.temp }}/read.sealed
+          if-no-files-found: error
+          retention-days: 1
+      - name: Verify the Android result for read
+        run: python3 tests/android/stand/fixture.py verify read
+
+      - name: Save only the clean home screen and synthetic notification
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-banner
+          path: ${{ runner.temp }}/awake.png
+          if-no-files-found: ignore
+          retention-days: 1
+      - name: Dispose of the isolated device and fixture
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/native-events" ]; then
+            grep -E '^Native request (review|activate|deliver|presented|reconcile|token) [0-9]{3}$' "$RUNNER_TEMP/native-events" || true
+          fi
+          timeout 8 adb -s emulator-5554 emu kill || true
+          cd "$RUNNER_TEMP"
+          if [[ -f worker-pid && $(cat worker-pid) =~ ^[0-9]+$ ]]; then kill "$(cat worker-pid)" || true; fi
+          rm -f -- session android.json local.json awake.json asleep.json read.json site.key
+          rm -rf -- stand-db
