@@ -1412,6 +1412,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Merge pull request &#35;199 from afinon999-rgb/codex/mobile-update-prompt</code> [b3b94f65](https://github.com/afinon999-rgb/Okta-Desk/commit/b3b94f65ec17b29d2c6262fe73c463a2b42dc70a)
+- 15.12.2026 · <code>Offer Mobile TWA updates in a draft-safe dialog</code> [454dacce](https://github.com/afinon999-rgb/Okta-Desk/commit/454dacced0b203b4528e07ed69979b4f92b91cae)
 - 15.12.2026 · <code>Merge pull request &#35;198 from afinon999-rgb/codex/mobile-delivery-copy-guard</code> [b2fea4a1](https://github.com/afinon999-rgb/Okta-Desk/commit/b2fea4a1f8386a1f59a2c7f653ac0710a21809f5)
 - 15.12.2026 · <code>Name browser notification denial clearly in Android tabs</code> [22618213](https://github.com/afinon999-rgb/Okta-Desk/commit/226182131f34bf5cf85c5f6e7fb0c2db0fe1fe52)
 - 15.12.2026 · <code>Clarify Android notification setup and protect canonical HTML embedding</code> [e06c57b4](https://github.com/afinon999-rgb/Okta-Desk/commit/e06c57b454f72812adaa394cd33edf462c0e9f6d)
@@ -1430,8 +1432,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Стабилизировать проверку накладных и сборку Android</code> [892a4397](https://github.com/afinon999-rgb/Okta-Desk/commit/892a439749a6198493ab100aa7f8efbcddb2e11e)
 - 14.12.2026 · <code>Merge pull request &#35;192 from afinon999-rgb/fix/mobile-2.0.2-release-checks</code> [f399a715](https://github.com/afinon999-rgb/Okta-Desk/commit/f399a715c7d371da49f1ada65bf6dcae37ee8190)
 - 14.12.2026 · <code>Проверять операции установки в Android и архив Mobile</code> [5ffd1cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/5ffd1cb1ec1927c78109f75dff6b6b4c8395ada0)
-- 14.12.2026 · <code>Merge pull request &#35;191 from afinon999-rgb/release/mobile-2.0.2</code> [72a35938](https://github.com/afinon999-rgb/Okta-Desk/commit/72a359382b8a924cdcfdad6482802ca119faff0d)
-- 14.12.2026 · <code>Подготовить подписанный Mobile 2.0.2 к выпуску</code> [8cb7e72e](https://github.com/afinon999-rgb/Okta-Desk/commit/8cb7e72e71889778d0c8a412bbc4fd0e0442cde1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
