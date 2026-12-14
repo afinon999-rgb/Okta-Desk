@@ -298,7 +298,7 @@ def profile_avatar(page, origin):
         route.abort("failed")
     page.route("**/api/avatar", lose_response)
     form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
-    expect(form.get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+    expect(form.get_by_role("alert")).to_contain_text("Нет связи с Okta-Desk")
     page.unroute("**/api/avatar", lose_response)
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as retried:
         form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
@@ -741,7 +741,7 @@ def custom_stickers(page, origin):
         route.abort("failed")
     page.route("**/api/sticker", lose_upload)
     palette.get_by_role("button", name="Добавить в палитру", exact=True).click()
-    expect(palette.get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+    expect(palette.get_by_role("alert")).to_contain_text("Нет связи с Okta-Desk")
     page.unroute("**/api/sticker", lose_upload)
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/sticker")) as retried:
         palette.get_by_role("button", name="Добавить в палитру", exact=True).click()
@@ -760,7 +760,7 @@ def custom_stickers(page, origin):
         route.abort("failed")
     page.route("**/api/message?**", lose_message)
     send_custom.click()
-    expect(page.locator(".composer").get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+    expect(page.locator(".composer").get_by_role("alert")).to_contain_text("Нет связи с Okta-Desk")
     page.unroute("**/api/message?**", lose_message)
     with page.expect_response(lambda r: r.request.method == "POST" and "/api/message?" in r.url) as retried_message:
         send_custom.click()
@@ -903,7 +903,7 @@ def application_correction(page, origin):
 
     page.route("**/api/staff/application-edit", lose_response)
     save.click()
-    expect(page.get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+    expect(page.get_by_role("alert")).to_contain_text("Нет связи с Okta-Desk")
     page.unroute("**/api/staff/application-edit", lose_response)
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/staff/application-edit")) as retried:
         save.click()
@@ -980,7 +980,7 @@ def shared_expenses_live_refresh(browser, origin):
         member.locator("#expense-message").fill("Незавершённый синтетический черновик")
         member.route("**/api/expenses", lambda route: route.abort("failed"))
         member.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-        expect(member.locator(".expenses-page").get_by_role("alert")).to_contain_text("Нет связи с кофейней")
+        expect(member.locator(".expenses-page").get_by_role("alert")).to_contain_text("Нет связи с Okta-Desk")
         expect(member.locator(".expense-wallets")).to_be_visible()
         expect(member.locator("#expense-message")).to_have_value("Незавершённый синтетический черновик")
         member.unroute("**/api/expenses")
