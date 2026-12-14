@@ -5,26 +5,35 @@ import {validRecipeAnchor} from '../recipe-source.js';
 import {recipeCardId,recipeSearchWords,recipeSearchIndex} from '../shared.js';
 
 const folder='files/6a2af806-cc79-4833-b1ef-99f09fa42b11/';
-const catalogKey=folder+'dad06628-1693-4152-b994-fbcd2e920c3c';
-const credentialKey=folder+'af89bee0-b824-42fd-9ac7-c1fdd2978b78';
+// Existing unsuffixed objects belong to Okta-Brew.
+const keys={
+  brew:{catalog:folder+'dad06628-1693-4152-b994-fbcd2e920c3c',reader:folder+'af89bee0-b824-42fd-9ac7-c1fdd2978b78'},
+  fest:{
+    catalog:'files/edd95303-2507-4e15-8d0b-a168ba7af14d/66a94066-67a4-4a46-98e3-ff32b763d94d',
+    reader:'files/edd95303-2507-4e15-8d0b-a168ba7af14d/c0377959-a65b-4c7a-a0cb-43d154778c33'
+  }
+};
 const catalogCacheMs=60000;
 // These service-owned objects have no attachment record or staff download URL.
 const stores=new WeakMap();
-function store(bucket){
+function store(bucket,workspace){
   check(bucket,'Хранилище техкарт временно недоступно.',503);
-  if(!stores.has(bucket))stores.set(bucket,{tail:Promise.resolve(),pending:new Map(),catalog:null,etag:null,until:0,loading:null});
-  return stores.get(bucket);
+  check(Object.hasOwn(keys,workspace),'Выберите формат заведения.');
+  if(!stores.has(bucket))stores.set(bucket,new Map());
+  const formats=stores.get(bucket);
+  if(!formats.has(workspace))formats.set(workspace,{tail:Promise.resolve(),pending:new Map(),catalog:null,etag:null,until:0,loading:null});
+  return formats.get(workspace);
 }
 async function objectJson(object){
   return object?JSON.parse(new TextDecoder().decode(await object.arrayBuffer())):null;
 }
-function readCredentials(bucket){
-  return bucket.get(credentialKey).then(objectJson);
+function readCredentials(bucket,workspace){
+  return bucket.get(keys[workspace].reader).then(objectJson);
 }
 function putObject(bucket,key,value){
   return bucket.put(key,new TextEncoder().encode(JSON.stringify(value)),{httpMetadata:{contentType:'application/json'}});
 }
-async function loadCatalog(bucket,state){
+async function loadCatalog(bucket,state,catalogKey){
   const previous=state.catalog;
   if(previous&&state.etag&&bucket.head){
     // A provider without usable metadata can still serve the saved JSON.
@@ -45,16 +54,16 @@ async function loadCatalog(bucket,state){
   }
   return state.catalog;
 }
-async function catalog(bucket){
-  const state=store(bucket);
+async function catalog(bucket,workspace){
+  const state=store(bucket,workspace);
   if(state.catalog&&state.until>Date.now())return state.catalog;
   if(!state.loading){
-    state.loading=loadCatalog(bucket,state).finally(()=>{state.loading=null;});
+    state.loading=loadCatalog(bucket,state,keys[workspace].catalog).finally(()=>{state.loading=null;});
   }
   return state.loading;
 }
-function serialize(bucket,job){
-  const state=store(bucket);
+function serialize(bucket,workspace,job){
+  const state=store(bucket,workspace);
   const next=state.tail.then(job);
   state.tail=next.catch(()=>{});
   return next;
@@ -63,7 +72,7 @@ function serialize(bucket,job){
 // copy of the previous source before replacing the active catalog.
 const uuidPart=hex=>[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-');
 const revisionKey=id=>'files/'+uuidPart(id.slice(0,32))+'/'+uuidPart(id.slice(32));
-async function saveCatalog(bucket,value,previous){
+async function saveCatalog(bucket,workspace,value,previous){
   const history=[...(previous.history||[])];
   for(const [slot,old] of Object.entries(previous.sources)){
     const current=value.sources[slot];
@@ -71,15 +80,15 @@ async function saveCatalog(bucket,value,previous){
     const content=source=>JSON.stringify([slot,source?.url,source?.sheets,source?.cards]);
     const oldText=content(old);
     if(oldText===content(current))continue;
-    const id=await sha256(oldText);
+    const id=await sha256(workspace==='brew'?oldText:workspace+'/'+oldText);
     if(!history.some(row=>row.id===id)){
       await putObject(bucket,revisionKey(id),old);
       history.unshift({id,slot,checkedAt:old.checkedAt,count:old.cards.length});
     }
   }
   if(history.length)value.history=history;
-  const written=await putObject(bucket,catalogKey,value);
-  const state=store(bucket);
+  const written=await putObject(bucket,keys[workspace].catalog,value);
+  const state=store(bucket,workspace);
   state.catalog=value;state.etag=written?.etag;state.until=Date.now()+catalogCacheMs;
 }
 function requireStaff(viewer){
@@ -121,15 +130,15 @@ export async function driveCatalog(bucket,viewer,zone,section=null){
   requireStaff(viewer);
   if(section!==null)check(recipeSlots.includes(section),'Выберите раздел техкарт.');
   if(section!==null)check(canReadSlot(viewer,section),'Нет доступа к техкартам этого направления.',403);
-  const slots=(section===null?scopedSlots(zone):[section]).filter(slot=>canReadSlot(viewer,slot)),data=await catalog(bucket);
+  const slots=(section===null?scopedSlots(zone):[section]).filter(slot=>canReadSlot(viewer,slot)),data=await catalog(bucket,viewer.active_format);
   return {sources:slots.flatMap(slot=>data.sources[slot]?[{slot,...data.sources[slot]}]:[])};
 }
 // An external reader receives saved card content. Source links and Google credentials stay in their owner-only flows.
-export async function botRecipes(bucket,input,detail){
+export async function botRecipes(bucket,workspace,input,detail){
   const slot=input.section,offset=input.offset??0;
   check(recipeSlots.includes(slot),'Выберите раздел техкарт.');
   check(Number.isSafeInteger(offset)&&offset>=0,'Неизвестная страница.');
-  const source=(await catalog(bucket)).sources[slot],cards=source?.cards||[];
+  const source=(await catalog(bucket,workspace)).sources[slot],cards=source?.cards||[];
   if(detail){
     const id=str(input.id,120),card=cards.find((entry,i)=>recipeCardId(slot,entry,i)===id);
     check(card,'Техкарта не найдена.',404);
@@ -151,7 +160,7 @@ export async function driveSearch(bucket,viewer,params,separate=false){
   requireStaff(viewer);
   const q=(params.get('search')||'').trim().toLocaleLowerCase('ru'),area=params.get('area')||'*';
   check(q.length<=150,'Сократите запрос.');
-  const sources=bucket?(await catalog(bucket)).sources:{},words=recipeSearchWords(q);
+  const sources=bucket?(await catalog(bucket,viewer.active_format)).sources:{},words=recipeSearchWords(q);
   const groups={};
   for(const zone of separate?recipeSlots:['kmv','moscow']){
     const matches=[];let total=0;
@@ -176,13 +185,15 @@ export async function driveSearch(bucket,viewer,params,separate=false){
 }
 export async function connectionInfo(bucket,viewer){
   requireOwner(viewer);
-  const [data,reader]=await Promise.all([catalog(bucket),readCredentials(bucket)]);
+  const workspace=viewer.active_format;
+  const [data,reader]=await Promise.all([catalog(bucket,workspace),readCredentials(bucket,workspace)]);
   const counts=Object.fromEntries(Object.entries(data.sources).map(([slot,source])=>[slot,source.cards.length]));
   return {sources:Object.keys(data.sources),counts,reader:reader?.client_email||'',...(data.history?.length&&{history:data.history})};
 }
 export async function archivedSource(bucket,viewer,id){
   requireOwner(viewer);
-  const item=(await catalog(bucket)).history?.find(row=>row.id===id);
+  const workspace=viewer.active_format;
+  const item=(await catalog(bucket,workspace)).history?.find(row=>row.id===id);
   check(item,'Версия техкарт не найдена.',404);
   const object=await bucket.get(revisionKey(id));
   check(object,'Архив техкарт недоступен.',503);
@@ -190,10 +201,12 @@ export async function archivedSource(bucket,viewer,id){
     'X-Content-Type-Options':'nosniff','Content-Disposition':'attachment; filename="recipes-'+item.slot+'-'+item.checkedAt+'.json"'}});
 }
 export async function connectDrive(bucket,viewer,body){
-  requireOwner(viewer);store(bucket);
+  requireOwner(viewer);
+  const workspace=viewer.active_format;
+  store(bucket,workspace);
   if(body.type==='service_account'){
     await readerKey(body);
-    await putObject(bucket,credentialKey,{type:body.type,client_email:body.client_email,private_key:body.private_key});
+    await putObject(bucket,keys[workspace].reader,{type:body.type,client_email:body.client_email,private_key:body.private_key});
     return {reader:body.client_email};
   }
   check(body.format==='okta-desk-drive-1'&&body.sources&&Object.keys(body.sources).length===recipeSlots.length,'Выберите файл подключения техкарт.');
@@ -204,35 +217,36 @@ export async function connectDrive(bucket,viewer,body){
     const sheets=slot==='kitchen'?kitchenSheets(value.sheets,location.gid):undefined;
     sources[slot]={url:location.url,checkedAt:value.checkedAt,cards:validCards(value.cards,slot,sheets),...(sheets&&{sheets})};
   }
-  await serialize(bucket,async()=>{
-    const old=await catalog(bucket);
+  await serialize(bucket,workspace,async()=>{
+    const old=await catalog(bucket,workspace);
     for(const slot of recipeSlots){
       const oldSource=old.sources[slot],next=sources[slot];
       if(oldSource?.url===next.url&&((oldSource.sheets&&!next.sheets)||oldSource.checkedAt>next.checkedAt||
         (oldSource.checkedAt===next.checkedAt&&(!next.sheets||oldSource.sheets))))sources[slot]=oldSource;
     }
-    await saveCatalog(bucket,{sources},old);
+    await saveCatalog(bucket,workspace,{sources},old);
   });
   return {connected:true};
 }
 export async function refreshDrive(bucket,viewer,slot,fetcher=fetch){
   requireStaff(viewer);check(recipeSlots.includes(slot),'Выберите источник.');
   check(canReadSlot(viewer,slot),'Нет доступа к техкартам этого направления.',403);
-  const state=store(bucket),initial=(await catalog(bucket)).sources[slot];
+  const workspace=viewer.active_format;
+  const state=store(bucket,workspace),initial=(await catalog(bucket,workspace)).sources[slot];
   check(initial,'Владелец ещё не подключил этот источник.',409);
   if(state.pending.has(slot))return state.pending.get(slot);
   const pending=(async()=>{
-    const reader=await readCredentials(bucket);
+    const reader=await readCredentials(bucket,workspace);
     check(reader,'Сохранённые техкарты доступны. Для обновления из Google владельцу нужно подключить аккаунт чтения.',409);
     const fresh=await readGoogleCards(reader,slot,sourceLocation(slot,initial.url),fetcher,initial.sheets);
     const cards=validCards(fresh.cards,slot,fresh.sheets);
-    return serialize(bucket,async()=>{
-      const current=await catalog(bucket);
+    return serialize(bucket,workspace,async()=>{
+      const current=await catalog(bucket,workspace);
       const previous=current.sources[slot];
       check(previous?.url===initial.url&&previous.checkedAt===initial.checkedAt&&
         JSON.stringify(previous.sheets)===JSON.stringify(initial.sheets),'Источник изменился. Откройте раздел заново.',409);
       const source={url:initial.url,cards,checkedAt:Date.now(),...(fresh.sheets&&{sheets:fresh.sheets})};
-      await saveCatalog(bucket,{sources:{...current.sources,[slot]:source}},current);
+      await saveCatalog(bucket,workspace,{sources:{...current.sources,[slot]:source}},current);
       return {slot,...source};
     });
   })();
