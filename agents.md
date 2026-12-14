@@ -4,7 +4,7 @@
 
 Проверочная конфигурация FCM из зашифрованного архива открыта в рабочей среде. OAuth и проверочный запрос FCM с `validate_only=true` вернули HTTP 200. Для проверки баннера установите подписанный APK и выполните доставку с сервера REG.RU. Конфигурацию FCM передавайте администратору в зашифрованном виде и храните в защищённом окружении службы.
 
-PR №5 с обновлением подписанта объединён. В PR №6 от зарегистрированного оператора добавлен только `requests/14.json`. Владелец одобрил заявку, контрольная проверка `android15` прошла. Владелец объединяет заявку в `main`. После проверки обновления до Mobile 2.0.2 он одобряет запуск подписи в среде `android-signing`. [PR №5](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/pull/5) · [PR №6](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/pull/6) · [Проверка Android 15](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/actions/runs/49330270324)
+PR №5 с обновлением подписанта и PR №6 с заявкой `requests/14.json` объединены. Подписант сверил заявку и успешно проверил обновление с Mobile 2.0.0 до 2.0.2 на эмуляторе Android 15. Владелец одобряет рабочую подпись через Review deployments → android-signing → Approve and deploy. Затем получите зашифрованный результат и сверьте квитанцию, APK и сертификат. [PR №5](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/pull/5) · [PR №6](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/pull/6) · [Запуск подписи](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/actions/runs/49339514378)
 
 Зашифрованный файл настройки Firebase скачивайте из домашнего каталога Google Cloud Shell. При ошибке пути скопируйте готовый `.cms` в закрытую папку внутри `$HOME` и скачайте копию. Сохраняйте имеющийся ключ служебной учётной записи.
 
