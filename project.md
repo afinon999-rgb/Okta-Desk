@@ -1428,6 +1428,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Merge pull request &#35;200 from afinon999-rgb/codex/web118-result</code> [8a41b65b](https://github.com/afinon999-rgb/Okta-Desk/commit/8a41b65b02ab5be0e7160cc29d6e87ae53714def)
+- 15.12.2026 · <code>Зафиксировать выпуск web-v118 и проверку обновления Mobile</code> [ae520ddc](https://github.com/afinon999-rgb/Okta-Desk/commit/ae520ddcc0fdb2f3b55afbb673228f8d4621e705)
 - 15.12.2026 · <code>Merge pull request &#35;199 from afinon999-rgb/codex/mobile-update-prompt</code> [b3b94f65](https://github.com/afinon999-rgb/Okta-Desk/commit/b3b94f65ec17b29d2c6262fe73c463a2b42dc70a)
 - 15.12.2026 · <code>Offer Mobile TWA updates in a draft-safe dialog</code> [454dacce](https://github.com/afinon999-rgb/Okta-Desk/commit/454dacced0b203b4528e07ed69979b4f92b91cae)
 - 15.12.2026 · <code>Merge pull request &#35;198 from afinon999-rgb/codex/mobile-delivery-copy-guard</code> [b2fea4a1](https://github.com/afinon999-rgb/Okta-Desk/commit/b2fea4a1f8386a1f59a2c7f653ac0710a21809f5)
@@ -1446,8 +1448,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Ускорить подготовку браузеров для выпуска web-v116</code> [db1b831a](https://github.com/afinon999-rgb/Okta-Desk/commit/db1b831a57848399fefa2187df2547ccd3498f0f)
 - 14.12.2026 · <code>Merge pull request &#35;193 from afinon999-rgb/fix/webkit-invoice-reload-check</code> [cf4a5f83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf4a5f83da2a38569e812080f14cb99154b033a1)
 - 14.12.2026 · <code>Стабилизировать проверку накладных и сборку Android</code> [892a4397](https://github.com/afinon999-rgb/Okta-Desk/commit/892a439749a6198493ab100aa7f8efbcddb2e11e)
-- 14.12.2026 · <code>Merge pull request &#35;192 from afinon999-rgb/fix/mobile-2.0.2-release-checks</code> [f399a715](https://github.com/afinon999-rgb/Okta-Desk/commit/f399a715c7d371da49f1ada65bf6dcae37ee8190)
-- 14.12.2026 · <code>Проверять операции установки в Android и архив Mobile</code> [5ffd1cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/5ffd1cb1ec1927c78109f75dff6b6b4c8395ada0)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

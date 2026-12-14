@@ -1354,6 +1354,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Зафиксировать выпуск web-v118 и проверку обновления Mobile</code> [ae520ddc](https://github.com/afinon999-rgb/Okta-Desk/commit/ae520ddcc0fdb2f3b55afbb673228f8d4621e705)
 - 15.12.2026 · <code>Offer Mobile TWA updates in a draft-safe dialog</code> [454dacce](https://github.com/afinon999-rgb/Okta-Desk/commit/454dacced0b203b4528e07ed69979b4f92b91cae)
 - 15.12.2026 · <code>Name browser notification denial clearly in Android tabs</code> [22618213](https://github.com/afinon999-rgb/Okta-Desk/commit/226182131f34bf5cf85c5f6e7fb0c2db0fe1fe52)
 - 15.12.2026 · <code>Clarify Android notification setup and protect canonical HTML embedding</code> [e06c57b4](https://github.com/afinon999-rgb/Okta-Desk/commit/e06c57b454f72812adaa394cd33edf462c0e9f6d)
@@ -1361,7 +1362,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 14.12.2026 · <code>Wait for a drawable video frame in browser verification</code> [be14b930](https://github.com/afinon999-rgb/Okta-Desk/commit/be14b93064be2c01f4e7071680acc07c83643cb6)
 - 14.12.2026 · <code>Recognize car tuning and poker in automatic expense categories</code> [d49e3c1f](https://github.com/afinon999-rgb/Okta-Desk/commit/d49e3c1f7b2207979c8af5ba6381af58a2337915)
 - 14.12.2026 · <code>Merge current main into chat media display branch</code> [e5e1a72f](https://github.com/afinon999-rgb/Okta-Desk/commit/e5e1a72f44064340e2e37512e91ddb795ed8486b)
-- 14.12.2026 · <code>Show compact original chat media without outer frames</code> [55993145](https://github.com/afinon999-rgb/Okta-Desk/commit/559931453bf30341d3ba4b22c8103891560f092a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
