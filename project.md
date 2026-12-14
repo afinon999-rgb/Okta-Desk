@@ -1354,6 +1354,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;187 from afinon999-rgb/docs/fcm-live-validation</code> [bb4e2df8](https://github.com/afinon999-rgb/Okta-Desk/commit/bb4e2df8a5a08fbdf134b748599685808cac7332)
+- 14.12.2026 · <code>Record live Firebase access and signer review</code> [4f7c9fb4](https://github.com/afinon999-rgb/Okta-Desk/commit/4f7c9fb4b77b30d91cbe9da68291f1b4cdf6d394)
 - 14.12.2026 · <code>Merge pull request &#35;186 from afinon999-rgb/fix/firebase-cloudshell-download</code> [f2518029](https://github.com/afinon999-rgb/Okta-Desk/commit/f25180299bf6095dc6b49aaa0460f8af0074e63b)
 - 14.12.2026 · <code>Save Firebase handoff within Cloud Shell download directory</code> [df372c42](https://github.com/afinon999-rgb/Okta-Desk/commit/df372c42edcd07f224c07390ad085e6639f53b41)
 - 14.12.2026 · <code>Merge pull request &#35;185 from afinon999-rgb/codex/mobile-firebase-handoff</code> [7efaed21](https://github.com/afinon999-rgb/Okta-Desk/commit/7efaed21c5a5c3d237a5d900eebc8542c33a0a61)
@@ -1372,8 +1374,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Записать публикацию web-v115 и ответ по №89</code> [1a9fe9f9](https://github.com/afinon999-rgb/Okta-Desk/commit/1a9fe9f962fb17d44456c2788d0bbf32ca6b7f54)
 - 14.12.2026 · <code>Merge pull request &#35;180 from afinon999-rgb/codex/shared-chat-formats-89</code> [7a22ef9a](https://github.com/afinon999-rgb/Okta-Desk/commit/7a22ef9a84a1b9c75269d29ef8f69d5679dd0072)
 - 14.12.2026 · <code>Сохранить границы доступа к общему чату при откате</code> [f07a9e60](https://github.com/afinon999-rgb/Okta-Desk/commit/f07a9e6045ba171e7c7ea79f10a2e7f0118ca136)
-- 14.12.2026 · <code>Открыть общий чат Окта-Брю и Окта-Фест по №89</code> [36640327](https://github.com/afinon999-rgb/Okta-Desk/commit/3664032702a9b4203573db3c301402a8379052ad)
-- 14.12.2026 · <code>Merge pull request &#35;179 from afinon999-rgb/codex/handoff-dec14-results</code> [8d5e5c48](https://github.com/afinon999-rgb/Okta-Desk/commit/8d5e5c48729b3220f5f19ae9f21b5d6641787551)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
