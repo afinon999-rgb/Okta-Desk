@@ -1246,14 +1246,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Сохранить границы доступа к общему чату при откате</code> [f07a9e60](https://github.com/afinon999-rgb/Okta-Desk/commit/f07a9e6045ba171e7c7ea79f10a2e7f0118ca136)
+- 14.12.2026 · <code>Открыть общий чат Окта-Брю и Окта-Фест по №89</code> [36640327](https://github.com/afinon999-rgb/Okta-Desk/commit/3664032702a9b4203573db3c301402a8379052ad)
 - 14.12.2026 · <code>Записать результаты проверки и публикации web-v112–114</code> [a4dbd93e](https://github.com/afinon999-rgb/Okta-Desk/commit/a4dbd93eb07f5b9f6956667e0379716a13f8e23a)
 - 14.12.2026 · <code>Согласовать общий выпуск с проверенной веткой техкарт</code> [dacdb2ca](https://github.com/afinon999-rgb/Okta-Desk/commit/dacdb2cafa7ab330224f6fcac2f3d4f0e556a74c)
 - 14.12.2026 · <code>Подготовить уведомления о комментариях к общему выпуску</code> [22a0e219](https://github.com/afinon999-rgb/Okta-Desk/commit/22a0e2193e0e0ffa45deb140c7a58a390a55897b)
 - 14.12.2026 · <code>Подготовить выверенные подписи к общему выпуску</code> [d2c4798d](https://github.com/afinon999-rgb/Okta-Desk/commit/d2c4798d290aa2640a3cf6c320aa7c7bace841db)
 - 14.12.2026 · <code>Подготовить исправленные жесты чата к общему выпуску</code> [e055af5b](https://github.com/afinon999-rgb/Okta-Desk/commit/e055af5b977177ce86cb9c2cb49c564f03f2dc72)
 - 14.12.2026 · <code>Подготовить фото и видео чата к общему выпуску</code> [7bfa146c](https://github.com/afinon999-rgb/Okta-Desk/commit/7bfa146cec1d1f20e0699163bddee2dd9f81f5ab)
-- 14.12.2026 · <code>Подготовить диагностику уведомлений к общему выпуску</code> [2af74590](https://github.com/afinon999-rgb/Okta-Desk/commit/2af7459042a441731071380f5fa49246f2c384e9)
-- 14.12.2026 · <code>Подготовить обработку HEIC к общему выпуску</code> [6201785a](https://github.com/afinon999-rgb/Okta-Desk/commit/6201785a03c7c59e4093054939256f8959bca272)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

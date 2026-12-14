@@ -1312,6 +1312,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;180 from afinon999-rgb/codex/shared-chat-formats-89</code> [7a22ef9a](https://github.com/afinon999-rgb/Okta-Desk/commit/7a22ef9a84a1b9c75269d29ef8f69d5679dd0072)
+- 14.12.2026 · <code>Сохранить границы доступа к общему чату при откате</code> [f07a9e60](https://github.com/afinon999-rgb/Okta-Desk/commit/f07a9e6045ba171e7c7ea79f10a2e7f0118ca136)
+- 14.12.2026 · <code>Открыть общий чат Окта-Брю и Окта-Фест по №89</code> [36640327](https://github.com/afinon999-rgb/Okta-Desk/commit/3664032702a9b4203573db3c301402a8379052ad)
 - 14.12.2026 · <code>Merge pull request &#35;179 from afinon999-rgb/codex/handoff-dec14-results</code> [8d5e5c48](https://github.com/afinon999-rgb/Okta-Desk/commit/8d5e5c48729b3220f5f19ae9f21b5d6641787551)
 - 14.12.2026 · <code>Записать результаты проверки и публикации web-v112–114</code> [a4dbd93e](https://github.com/afinon999-rgb/Okta-Desk/commit/a4dbd93eb07f5b9f6956667e0379716a13f8e23a)
 - 14.12.2026 · <code>Merge pull request &#35;178 from afinon999-rgb/codex/web114-followups</code> [d7aa48a5](https://github.com/afinon999-rgb/Okta-Desk/commit/d7aa48a5d8975424832e6a95772456aef7c50c92)
@@ -1329,9 +1332,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Merge pull request &#35;170 from afinon999-rgb/kimi/team-role-matrix-88</code> [f9a88d24](https://github.com/afinon999-rgb/Okta-Desk/commit/f9a88d24bd1afc5f18c5340a991a66029bf41172)
 - 14.12.2026 · <code>Уведомлять участников о комментариях к их задачам по №75</code> [21a4c02b](https://github.com/afinon999-rgb/Okta-Desk/commit/21a4c02b5e2f00aa9cfbb0c0397ae20becc928df)
 - 14.12.2026 · <code>Ограничить жест физической строкой чата</code> [22dc335a](https://github.com/afinon999-rgb/Okta-Desk/commit/22dc335a2b4983db1c33b2f558174ca0ec70a8d7)
-- 14.12.2026 · <code>Указать исходники отдельно поставляемого декодера HEIC</code> [12b3f356](https://github.com/afinon999-rgb/Okta-Desk/commit/12b3f356369b80182373aa67c2eff5ce65d35675)
-- 14.12.2026 · <code>Упростить предпросмотр для участников с доступом к файлам</code> [0c2f6079](https://github.com/afinon999-rgb/Okta-Desk/commit/0c2f6079dbf4747fcd6784040703f8909212e3c5)
-- 14.12.2026 · <code>Сохранить прежнее ограничение роли на файлы чата</code> [12c8ae84](https://github.com/afinon999-rgb/Okta-Desk/commit/12c8ae84181da33004c91bf6ef11767b2249513b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
