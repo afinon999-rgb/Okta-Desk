@@ -68,6 +68,10 @@ export default {async scheduled(_,env,ctx){
     'Cache-Control':assetCacheControl(path),
     'ETag':asset.tag,'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin',
     'Strict-Transport-Security':'max-age=31536000'};
+  if(type==='html'&&env.OKTA_PUBLIC_ORIGIN==='https://desk.oktabrew.ru'&&url.origin===env.OKTA_PUBLIC_ORIGIN){
+    headers['X-Frame-Options']='SAMEORIGIN';
+    headers['Content-Security-Policy']="frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
+  }
   if(path==='/sw.js')headers['Service-Worker-Allowed']='/';
   const matches=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim().replace(/^W\//,'')===asset.tag||value.trim()==='*');
   if(matches)return new Response(null,{status:304,headers});

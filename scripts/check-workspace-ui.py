@@ -93,7 +93,7 @@ def office_fixtures():
 
 
 @contextlib.contextmanager
-def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",), chat_colleagues=False, prepare=None):
+def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",), chat_colleagues=False, prepare=None, clock_start=None):
     with tempfile.TemporaryDirectory(prefix="okta-desk-ui-") as runtime:
         command = ["node", "scripts/preview.mjs", "--host", "127.0.0.1",
                    "--port", "0", "--runtime-dir", runtime]
@@ -101,6 +101,10 @@ def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_name
             clock = Path(runtime) / "poker-clock.mjs"
             clock.write_text("import {readFileSync} from 'node:fs';\n"
                              f"Date.now = () => Number(readFileSync({json.dumps(str(clock_file))}, 'utf8'));\n")
+            command[1:1] = ["--import", str(clock)]
+        elif clock_start is not None:
+            clock = Path(runtime) / "poker-running-clock.mjs"
+            clock.write_text(f"const realNow=Date.now.bind(Date), started=realNow();\nDate.now=()=>{clock_start}+realNow()-started;\n")
             command[1:1] = ["--import", str(clock)]
         process = subprocess.Popen(command, cwd=ROOT, env={**os.environ, "DESK_PREVIEW_OWNER": "1" if as_owner else "0"},
                                    stdout=subprocess.PIPE, text=True)
@@ -317,7 +321,7 @@ def verify_poker_table_chat(browser, android_code):
             return originalSetItem.call(this, key, value);
         };
     """
-    with staff_preview() as origin, browser.new_context(**options) as owner, routed_device(browser, **options) as employee:
+    with staff_preview(clock_start=int(datetime.fromisoformat("2028-02-14T12:00:00+03:00").timestamp()*1000)) as origin, browser.new_context(**options) as owner, routed_device(browser, **options) as employee:
         approved_employee(owner, employee, origin)
         owner.add_init_script(probe)
         employee.add_init_script(probe)
@@ -462,7 +466,7 @@ def verify_poker_table_chat(browser, android_code):
 
 def verify_poker_invite_route(browser, android_code):
     def seed_rating(database):
-        day = datetime.now(timezone(timedelta(hours=3))).date().isoformat()
+        day = "2028-02-14"
         with contextlib.closing(sqlite3.connect(database)) as db, db:
             for member_id in ("preview-manager", "chat-alpha", "chat-beta"):
                 db.execute("""INSERT OR IGNORE INTO poker_wallets(member_id,balance,daily_day)
@@ -473,7 +477,7 @@ def verify_poker_invite_route(browser, android_code):
                 ("chat-beta", day, 4, 320),
             ])
 
-    with staff_preview(chat_colleagues=True, prepare=seed_rating) as origin, browser.new_context(
+    with staff_preview(chat_colleagues=True, prepare=seed_rating, clock_start=int(datetime.fromisoformat("2028-02-14T12:00:00+03:00").timestamp()*1000)) as origin, browser.new_context(
             user_agent=ANDROID_AGENT if android_code else None,
             viewport={"width": 390 if android_code else 1024, "height": 844},
             is_mobile=bool(android_code), has_touch=bool(android_code), locale="ru-RU") as context:

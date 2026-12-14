@@ -134,14 +134,14 @@ export function MentionPushSetting({push,sound}){
   const android=useAndroidPush(push.account);
   const [soundError,setSoundError]=useState(''),[permissionHelp,setPermissionHelp]=useState(false);
   const label=push.ownerApplications?'Сообщения, новости и заявки':'Сообщения и новости';
-  const detail=native?'Доставка через браузер':push.enabled?(trusted?'Браузер доставляет, Okta-Desk показывает в Android':'Подписка подключена на этом устройстве'):push.stale?'Подключите это устройство заново':denied?'Запрещены в настройках устройства':'Уведомления при свёрнутом приложении';
+  const detail=native?(!push.enabled?(android.available?'Запасной способ — через браузер':'Через браузер'):'Доставка через браузер'):push.enabled?(trusted?'Браузер доставляет, Okta-Desk показывает в Android':'Подписка подключена на этом устройстве'):push.stale?'Подключите это устройство заново':denied?'Запрещены в настройках устройства':'Уведомления при свёрнутом приложении';
   const receipt=trusted?'Браузер обработал проверочное уведомление. Если оно видно только в шторке, проверьте всплывающий показ в настройках категории.':'Браузер обработал проверочное уведомление. Проверьте уведомления устройства.';
   return <div className="push-setting"><AndroidPushSetting push={android}/>
     {android.enabled?<DevicePermissionLinks/>:<><div className="setting-line"><BellRing size={20}/><div><strong>{label}</strong><small>{detail}</small></div>
     {push.supported&&!denied&&<button type="button" role="switch" className={'switch'+(push.enabled?' on':'')} aria-label={label} aria-checked={push.enabled}
       disabled={push.busy||(!push.available&&!push.enabled)} onClick={push.toggle}><i/></button>}
     {push.supported&&denied&&<button type="button" className="text-button" aria-expanded={permissionHelp} onClick={()=>setPermissionHelp(p=>!p)}>Как разрешить</button>}</div>
-    {native&&<AndroidNoticeSetup/>}
+    {native&&<AndroidNoticeSetup nativeAvailable={android.available}/>}
     {trusted&&<DevicePermissionLinks/>}
     {push.enabled&&<><p className="muted">{push.taskNotifications?'Уведомления приходят о сообщениях в доступных чатах, новостях и назначенных вам задачах.':'Уведомления приходят о сообщениях в доступных чатах.'} Режим «Без звука» настраивается в каждом чате. Упоминания приходят и в приглушённых чатах.</p>
       <label className="setting-line"><input type="checkbox" checked={Boolean(push.preview)} disabled={push.busy} onChange={push.togglePreview}/>
