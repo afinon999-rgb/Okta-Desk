@@ -97,6 +97,12 @@ def prepare(source, version_name, version_code, test_ca):
         script.write_text(edit_once(script.read_text(), 'zip -q -0 "$project_tmp/base.apk" classes.dex',
                                     'export TZ=UTC && touch -t 200001010000 classes.dex && zip -X -q -0 "$project_tmp/base.apk" classes.dex'))
         shutil.copyfile(ANDROID / "mobile/VideoCapture.java", java / "VideoCapture.java")
+        shutil.copyfile(ANDROID / "mobile/DeskNotifications.java", java / "DeskNotifications.java")
+        replacements["DeskPermissionSettings"].append((
+            "if (notifications && Build.VERSION.SDK_INT >= 26) {",
+            "if (notifications && Build.VERSION.SDK_INT >= 26) {\n"
+            "            if (DeskNotifications.openChannelSettings(app)) return;",
+        ))
         replacements["DeskWebActivity"].extend([
             ("private WebView web;", "private WebView web;\n    private final VideoCapture videoCapture = new VideoCapture();"),
             ("return files.choose(result, params);",
@@ -119,6 +125,8 @@ def prepare(source, version_name, version_code, test_ca):
                                     ('"https://" + HOST', '"https://" + HOST + ":8443"'),
                                     ('(uri.getPort() == -1 || uri.getPort() == 443)', 'uri.getPort() == 8443')]
     for path in (ANDROID / "src" / Path(*LEGACY.split("."))).glob("*.java"):
+        if version_code >= 13 and path.stem == "DeskNotifications":
+            continue
         text = edit_once(path.read_text(), "package " + LEGACY + ";", "package " + MOBILE + ";")
         for old, new in replacements.pop(path.stem, []):
             text = edit_once(text, old, new)
