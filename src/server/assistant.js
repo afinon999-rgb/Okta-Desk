@@ -291,7 +291,7 @@ async function run(name,b,env,g,notify) {
     const rows=await list(db.prepare('SELECT t.id,t.branch,t.title,t.details,t.area,t.time,t.start_date,t.repeat_mode,t.audience,t.person_id,c.done_at FROM tasks t LEFT JOIN completions c ON c.task_id=t.id AND c.day=? WHERE t.workspace=? AND (? IS NULL OR t.branch=?) ORDER BY t.time,t.id').bind(day,g.workspace,branch,branch));
     return {day,tasks:rows.filter(t=>onDay(t,day))};
   }
-  if(name==='recipe_list'||name==='recipe_card')return botRecipes(env.BUCKET,b,name==='recipe_card');
+  if(name==='recipe_list'||name==='recipe_card')return botRecipes(env.BUCKET,g.workspace,b,name==='recipe_card');
   if(name==='writeoff_list'){
     const params=new URLSearchParams({branch:str(b.branch,80)});
     if(b.cursor!==undefined)params.set('cursor',str(b.cursor,140));

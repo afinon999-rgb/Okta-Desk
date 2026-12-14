@@ -32,6 +32,16 @@ test('approved employees in both formats read private saved recipes offline, gue
   assert.deepEqual((await driveCatalog(bucket,staff,'kmv')).sources,[]);
   await assert.rejects(connectDrive(bucket,staff,kit()),{status:403});
   await connectDrive(bucket,owner,kit());
+  const festOwner={...owner,active_format:'fest'};
+  assert.deepEqual((await driveCatalog(bucket,festOwner,'kmv')).sources,[]);
+  assert.equal((await driveSearch(bucket,festOwner,new URLSearchParams({search:'Пример'}),true)).sections.kmv.total,0);
+  assert.deepEqual((await connectionInfo(bucket,festOwner)).sources,[]);
+  await assert.rejects(refreshDrive(bucket,festOwner,'kmv'),{status:409});
+  assert.deepEqual((await botRecipes(bucket,'fest',{section:'kmv'},false)).items,[]);
+  const fest=kit();fest.sources.kmv.cards[0].title='Отдельная техкарта Фест';
+  await connectDrive(bucket,festOwner,fest);
+  assert.equal((await driveCatalog(bucket,festOwner,null,'kmv')).sources[0].cards[0].title,'Отдельная техкарта Фест');
+  assert.equal((await driveCatalog(bucket,owner,null,'kmv')).sources[0].cards[0].title,'Пример kmv');
   for(const active_format of ['brew','fest']){
     const bar={...staff,role:'barista',active_format};
     await assert.rejects(driveCatalog(bucket,bar,null,'kitchen'),{status:403});
@@ -206,6 +216,7 @@ test('one kitchen in navigation and search, separate bar documents and compatibl
   assert.deepEqual(plain.map(c=>[c.title,c.lines]),[['Первая',['10 г']],['Вторая',['Вторая:','Мука, 5 г','Смешать']]]);
   Object.assign(input.sources.kitchen,{sheets:[tab,second],cards:[...menu,...archive]});
   await connectDrive(bucket,owner,input);
+  await connectDrive(bucket,{...owner,active_format:'fest'},input);
   assert.deepEqual((await connectionInfo(bucket,owner)).counts,{moscow:1,kmv:1,kitchen:3});
   for(const viewer of [staff,{...staff,active_format:'fest'}]){
     for(const slot of ['kitchen','moscow','kmv'])assert.deepEqual((await driveCatalog(bucket,viewer,null,slot)).sources.map(s=>s.slot),[slot]);
@@ -281,17 +292,17 @@ test('API recipes list titles and page saved content without leaking Google conf
   data.sources.kmv.cards=Array.from({length:27},(_,index)=>({title:'Чашка '+index,section:'Бар',lines:['Ингредиент', 'А'.repeat(14000)]}));
   await connectDrive(bucket,owner,data);
   t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected network call');});
-  const first=await botRecipes(bucket,{section:'kmv',search:'чашка'},false);
+  const first=await botRecipes(bucket,'brew',{section:'kmv',search:'чашка'},false);
   assert.equal(first.items.length,25);
   assert.equal(first.next,25);
-  assert.equal((await botRecipes(bucket,{section:'kmv',offset:first.next},false)).items.length,2);
-  assert.equal((await botRecipes(bucket,{section:'kmv',search:'Ингредиент'},false)).items.length,0);
+  assert.equal((await botRecipes(bucket,'brew',{section:'kmv',offset:first.next},false)).items.length,2);
+  assert.equal((await botRecipes(bucket,'brew',{section:'kmv',search:'Ингредиент'},false)).items.length,0);
   const args={section:'kmv',id:first.items[0].id};
-  const page=await botRecipes(bucket,args,true),last=await botRecipes(bucket,{...args,offset:page.next},true);
+  const page=await botRecipes(bucket,'brew',args,true),last=await botRecipes(bucket,'brew',{...args,offset:page.next},true);
   assert.equal(page.text+last.text,data.sources.kmv.cards[0].lines.join('\n'));
   assert.equal(last.next,null);
   assert(!JSON.stringify([first,page]).includes('docs.google.com'));
-  await assert.rejects(botRecipes(bucket,{section:'kitchen',id:args.id},true),{status:404});
+  await assert.rejects(botRecipes(bucket,'brew',{section:'kitchen',id:args.id},true),{status:404});
 });
 
 test('changed source content is saved before replacement and its private archive is available only to the owner',async t=>{
@@ -304,6 +315,7 @@ test('changed source content is saved before replacement and its private archive
   assert.equal(history.length,1);const {id}=history[0];
   assert.deepEqual(await (await archivedSource(bucket,owner,id)).json(),data.sources.kmv);
   await assert.rejects(archivedSource(bucket,staff,id),{status:403});
+  await assert.rejects(archivedSource(bucket,{...owner,active_format:'fest'},id),{status:404});
   assert(!('history' in (await driveCatalog(bucket,staff,'kmv'))));
   next.sources.kmv.checkedAt=3;await connectDrive(bucket,owner,next);
   assert.equal((await connectionInfo(bucket,owner)).history.length,1);
