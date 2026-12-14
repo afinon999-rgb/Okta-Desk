@@ -1834,12 +1834,17 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         page.wait_for_function("""selector => {const video=document.querySelector(selector);
             return video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0}""", arg=selector)
         # Solid-colour fixtures prove decoding through opaque non-black pixels, not texture contrast.
-        frame = page.locator(selector).evaluate("""video => {
+        page.locator(selector).scroll_into_view_if_needed()
+        # Metadata readiness can precede the first drawable frame, especially after earlier videos.
+        frame = page.wait_for_function("""selector => {
+            const video=document.querySelector(selector);
             const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
             const ctx=canvas.getContext('2d');ctx.drawImage(video,0,0);
             const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;let decoded=0;
             for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]>240&&pixels[i]+pixels[i+1]+pixels[i+2]>24)decoded++}
-            return {decoded,total:pixels.length/4,sample:Array.from(pixels.slice(0,4))}}""")
+            const frame={decoded,total:pixels.length/4,sample:Array.from(pixels.slice(0,4))};
+            return frame.total>0&&frame.decoded/frame.total>.95 ? frame : false;
+        }""", arg=selector).json_value()
         assert frame["total"] > 0 and frame["decoded"] / frame["total"] > 0.95, frame
         play.click()
         pause = row.get_by_role("button", name="Приостановить видеокружок")
