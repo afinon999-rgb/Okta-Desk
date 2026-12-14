@@ -148,7 +148,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/qa"
           source "$RUNNER_TEMP/qa/bin/activate"
           pip install --disable-pip-version-check 'playwright==1.62.0'
-          if [[ '${{ matrix.browser }}' == 'firefox' ]]; then python -m playwright install firefox; else google-chrome --version; fi
+          if [[ '${{ matrix.browser }}' == 'firefox' ]]; then firefox --version; else google-chrome --version; fi
       - name: Verify the provider and browser acknowledgement in a fresh temporary profile
         run: |
           source "$RUNNER_TEMP/qa/bin/activate"
