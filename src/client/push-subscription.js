@@ -25,6 +25,22 @@ export async function discardSubscription(reg,sub,current){
   return live.unsubscribe();
 }
 
+// Permission and worker activation remain user/browser controlled. Only enrollment is bounded.
+async function browserSubscription(reg,config){
+  let timer;
+  try{
+    const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{
+      const error=Error('Браузер не завершил подключение уведомлений. Попробуйте включить их ещё раз.');
+      error.name='TimeoutError';reject(error);
+    },20000);});
+    // Losing promises stay observed, but late browser results never bind or unsubscribe anything.
+    return await Promise.race([reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:rawKey(config.publicKey)}),deadline]);
+  }catch(error){
+    if(error.name==='AbortError')throw Error('Браузер прервал подключение уведомлений. Попробуйте включить их ещё раз.');
+    throw error;
+  }finally{clearTimeout(timer);}
+}
+
 export async function enableDevice(reg,config,scope,api,current){
   let sub=await reg.pushManager.getSubscription();
   if(!current())return;
@@ -35,7 +51,7 @@ export async function enableDevice(reg,config,scope,api,current){
     await sub.unsubscribe();sub=null;
   }
   if(!current())return;
-  const subscribe=()=>reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:rawKey(config.publicKey)});
+  const subscribe=()=>browserSubscription(reg,config);
   sub=sub||await subscribe();
   if(!current())return;
   const bind=subscription=>api('push/device',{mode:'enable',scope,detail:true,subscription:subscription.toJSON()});

@@ -20,14 +20,15 @@ emit_system_contextmenu = choice_ui["emit_system_contextmenu"]
 assert_native_contextmenu = choice_ui["assert_native_contextmenu"]
 
 
-def screenshot(color=(22, 76, 132), width=24, height=16):
+def screenshot(color=(22, 76, 132), width=24, height=16, device_metadata=True):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
     # ImageMagick's virtual-page chunk is valid device metadata, unnecessary for a stored screenshot.
     pixel = bytes(color)
+    virtual_page = chunk(b"vpAg", struct.pack(">IIB", width, height, 0)) if device_metadata else b""
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
-            + chunk(b"vpAg", struct.pack(">IIB", width, height, 0))
+            + virtual_page
             + chunk(b"IDAT", zlib.compress((b"\0" + pixel * width) * height)) + chunk(b"IEND", b""))
 
 
@@ -863,6 +864,27 @@ def header_expenses_and_notifications(page, origin):
     wallet.click()
     expect(page.get_by_role("heading", name="Мои расходы", exact=True)).to_be_visible()
     expect(wallet).to_have_attribute("aria-current", "page")
+    expense_input = page.get_by_label("Записать покупку", exact=True)
+    for text, category in [("Тюнинг", "Авто"), ("Ремонт двигателя", "Авто"),
+                           ("Ремонт машины", "Авто"), ("Покер", "Казино"),
+                           ("На покер", "Казино"), ("В покер", "Казино"),
+                           ("Ремонт квартиры", "Дом"), ("Ремонт телефона", "Другое"),
+                           ("Покерфейс", "Другое")]:
+        expense_input.fill(text + " 250 ₽")
+        expect(page.locator("#expense-preview")).to_contain_text(" · " + category)
+    expense_input.fill("Тюнинг 250 ₽")
+    page.get_by_role("button", name="Подробно", exact=True).click()
+    editor = page.get_by_role("dialog", name="Новый расход", exact=True)
+    category = editor.get_by_role("combobox", name=re.compile("^Категория,"))
+    expect(category).to_have_accessible_name("Категория, Авто")
+    category.click()
+    page.get_by_role("option", name="Дом", exact=True).click()
+    editor.get_by_label("На что потратили", exact=False).fill("На покер")
+    expect(category).to_have_accessible_name("Категория, Дом")
+    editor.get_by_role("button", name="Определить по описанию", exact=True).click()
+    expect(category).to_have_accessible_name("Категория, Казино")
+    editor.get_by_role("button", name="Закрыть", exact=True).click()
+    expense_input.fill("")
     page.go_back()
     expect(page.get_by_role("heading", name="Очередь обращений")).to_be_visible()
     page.goto(origin + "/#settings")
@@ -1689,6 +1711,74 @@ def verify(browser, origin, agent):
         custom_stickers(page, origin)
     print("Support image file and paste, author editing, application correction, manual owner status, desktop roster group message forwarding and touch on both chat titles passed", flush=True)
 
+def inline_chat_media(browser, origin):
+    photo = screenshot(width=180, height=480, device_metadata=False)
+    clip = (Path(__file__).resolve().parents[1] / "tests/fixtures/blue-frame.mp4").read_bytes()
+    with browser.new_context(viewport={"width": 344, "height": 882}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        headers = {"Origin": origin}
+        room = page.request.post(origin + "/api/direct", data={"person_id": "chat-alpha"}, headers=headers)
+        assert room.ok, room.text()
+        topic = room.json()["id"]
+        media = [("portrait.png", "image/png", photo, "Скачать фото"), ("clip.mp4", "video/mp4", clip, "Скачать видео")]
+        messages = []
+        for name, mime, data, label in media:
+            response = page.request.post(origin + "/api/chat-file-message?topic=" + topic, headers=headers, multipart={
+                "message": json.dumps({"token": str(uuid.uuid4()), "delivery": "media", "body": "Подпись к вложению"}),
+                "file": {"name": name, "mimeType": mime, "buffer": data}})
+            assert response.ok, (name, response.text())
+            messages.append((response.json()["seq"], name, data, label))
+        page.goto(origin + "/#topics/" + topic + "?view=direct")
+        for seq, name, data, label in messages:
+            row = page.locator(f"#chat-msg-{seq}")
+            expect(row).to_contain_text("Подпись к вложению")
+            assert row.locator(".bubble").evaluate("""el => {
+                const s = getComputedStyle(el);
+                return s.borderTopWidth === '0px' && s.boxShadow === 'none' && s.backgroundColor === 'rgba(0, 0, 0, 0)';
+            }""")
+            download = row.get_by_role("link", name=label, exact=True)
+            expect(download).to_be_visible()
+            assert download.bounding_box()["height"] >= 44
+            with page.expect_download() as received:
+                download.click()
+            assert received.value.suggested_filename == name
+            assert received.value.path().read_bytes() == data
+        picture = page.get_by_alt_text("portrait.png", exact=True)
+        assert picture.evaluate("""async img => {
+            await img.decode();
+            return img.naturalHeight === 480 && Math.abs(img.width / img.height - 180 / 480) < .02;
+        }""")
+        page.get_by_role("button", name="Открыть фото", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Фото из чата")
+        expect(dialog.get_by_alt_text("portrait.png", exact=True)).to_be_visible()
+        dialog.get_by_role("button", name="Закрыть", exact=True).click()
+        player = page.locator("video[aria-label='clip.mp4']")
+        expect(player).to_be_visible()
+        player.evaluate("async video => { video.muted = true; await video.play(); }")
+        page.wait_for_function("document.querySelector('video[aria-label=\"clip.mp4\"]').currentTime > 0")
+        for name, mime, data in [("uploaded.png", "image/png", photo)]:
+            page.get_by_label("Файл для чата", exact=True).set_input_files({
+                "name": name, "mimeType": mime, "buffer": data})
+            with page.expect_response(lambda response: "/api/chat-file-message" in response.url and response.request.method == "POST") as sent:
+                page.get_by_role("button", name="Отправить сообщение", exact=True).click()
+            assert sent.value.ok, sent.value.text()
+            row = page.locator(f"#chat-msg-{sent.value.json()['seq']}")
+            expect(row.get_by_alt_text(name, exact=True)).to_be_visible()
+            download = row.get_by_role("link", name="Скачать фото", exact=True)
+            with page.expect_download() as received:
+                download.click()
+            assert received.value.suggested_filename == name
+            assert received.value.path().read_bytes() == data
+        page.get_by_label("Файл для чата", exact=True).set_input_files({
+            "name": "notes.txt", "mimeType": "text/plain", "buffer": b"Original text attachment"})
+        page.get_by_role("button", name="Отправить сообщение", exact=True).click()
+        ordinary = page.locator(".message").filter(has=page.get_by_role("button", name="notes.txt Открыть", exact=False))
+        expect(ordinary).to_be_visible()
+        expect(ordinary.locator(".chat-media")).to_have_count(0)
+        page.set_viewport_size({"width": 320, "height": 568})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+
 def video_from_gallery(browser, origin, filename="round-stream.webm", system_camera=False):
     """Read the real length of a local camera recording, send it and play the stored bytes."""
     options = {"is_mobile": True, "has_touch": True, "viewport": {"width": 390, "height": 844}}
@@ -1744,12 +1834,17 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         page.wait_for_function("""selector => {const video=document.querySelector(selector);
             return video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0}""", arg=selector)
         # Solid-colour fixtures prove decoding through opaque non-black pixels, not texture contrast.
-        frame = page.locator(selector).evaluate("""video => {
+        page.locator(selector).scroll_into_view_if_needed()
+        # Metadata readiness can precede the first drawable frame, especially after earlier videos.
+        frame = page.wait_for_function("""selector => {
+            const video=document.querySelector(selector);
             const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
             const ctx=canvas.getContext('2d');ctx.drawImage(video,0,0);
             const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;let decoded=0;
             for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]>240&&pixels[i]+pixels[i+1]+pixels[i+2]>24)decoded++}
-            return {decoded,total:pixels.length/4,sample:Array.from(pixels.slice(0,4))}}""")
+            const frame={decoded,total:pixels.length/4,sample:Array.from(pixels.slice(0,4))};
+            return frame.total>0&&frame.decoded/frame.total>.95 ? frame : false;
+        }""", arg=selector).json_value()
         assert frame["total"] > 0 and frame["decoded"] / frame["total"] > 0.95, frame
         play.click()
         pause = row.get_by_role("button", name="Приостановить видеокружок")
