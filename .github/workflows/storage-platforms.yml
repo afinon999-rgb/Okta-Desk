@@ -137,7 +137,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 683c96a92de0b5a9bd2bd85eb584f485712d9be4
+          ref: 3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51
           path: candidate
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -147,7 +147,7 @@ jobs:
           restore-keys: okta-android-maven-v2-
       - name: Check new version in the system installer on a clean emulator
         run: |
-          test "$(git -C candidate rev-parse HEAD)" = 683c96a92de0b5a9bd2bd85eb584f485712d9be4
+          test "$(git -C candidate rev-parse HEAD)" = 3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51
           bash tests/android/install-ui/run.sh
       - name: Keep only synthetic screen evidence
         if: always()
@@ -165,19 +165,19 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      OKTA_REHEARSAL_SOURCE_SHA: 683c96a92de0b5a9bd2bd85eb584f485712d9be4
+      OKTA_REHEARSAL_SOURCE_SHA: 3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51
       OKTA_REHEARSAL_VERSION_NAME: 2.0.3
       OKTA_REHEARSAL_VERSION_CODE: '15'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: afinon999-rgb/Okta-Desk-Android-Signer
-          ref: 7d4bcf833cc523b835b3a458394cd980b69a9167
+          repository: Okta-Desk/Okta-Desk-Android-Signer
+          ref: 1aa68ceaf8318fb8995610c370877862dda7cd7f
           path: policy
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 683c96a92de0b5a9bd2bd85eb584f485712d9be4
+          ref: 3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51
           path: candidate
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -187,7 +187,7 @@ jobs:
           restore-keys: okta-android-maven-v2-
       - name: Review signed pilot with disposable keys and test previously saved data
         run: |
-          test "$(git -C policy rev-parse HEAD)" = 7d4bcf833cc523b835b3a458394cd980b69a9167
+          test "$(git -C policy rev-parse HEAD)" = 1aa68ceaf8318fb8995610c370877862dda7cd7f
           test "$(git -C candidate rev-parse HEAD)" = "$OKTA_REHEARSAL_SOURCE_SHA"
           cmp policy/tools/sign.py candidate/android/mobile/sign.py
           (cd policy && python3 -m unittest discover -s tests -p 'test_*.py')

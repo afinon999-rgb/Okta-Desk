@@ -26,6 +26,7 @@ window.oktaMobileUpdateStatus = () => {
 };
 const v=Number((/OktaDesk\\/(\\d+)/.exec(navigator.userAgent)||[])[1]);
 if(v===14)localStorage.setItem("sample","saved");
+fetch('/session-probe');
 fetch('/proof/'+v+'/'+(localStorage.getItem('sample')==='saved'?'yes':'no'));
 </script>'''
 
@@ -41,7 +42,8 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','private, no-store')
         for k,v in (headers or {}).items():
-            self.send_header(k,v)
+            for value in (v if isinstance(v,list) else [v]):
+                self.send_header(k,value)
         self.end_headers()
         if self.command == 'GET':
             self.wfile.write(body)
@@ -51,7 +53,18 @@ class Fixture(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path=='/':
             body=WEB.replace(b"<script>window.hasDraft=false",b"<script>window.hasDraft=true") if self.server.draft else WEB
-            return self.reply(body,'text/html; charset=utf-8',headers={'Set-Cookie':'__Host-okta-desk=fixture; Path=/; Secure; HttpOnly; SameSite=Strict'})
+            cookies=['__Host-okta-desk=fixture; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600']
+            if os.environ.get('PLATFORM_API')=='27':
+                cookies.append('__Host-qa-strict=fixture; Path=/; Secure; HttpOnly; SameSite=Strict')
+            return self.reply(body,'text/html; charset=utf-8',headers={'Set-Cookie':cookies})
+        if path=='/session-probe':
+            self.server.session_probes+=1
+            cookie=self.headers.get('Cookie','')
+            self.server.session_valid+=int('__Host-okta-desk=fixture' in cookie)
+            self.server.strict_probe_valid+=int('__Host-qa-strict=fixture' in cookie)
+            major=re.search(r'Chrome/([0-9]+)',self.headers.get('User-Agent',''))
+            if major:self.server.webview_major=int(major[1])
+            return self.reply(b'{}')
         if path.startswith('/guard/'):
             self.server.guards.append(path)
             return self.reply(b'{}')
@@ -59,7 +72,9 @@ class Fixture(BaseHTTPRequestHandler):
             self.server.proofs.append(path)
             return self.reply(b'{}')
         if path=='/api/mobile/release/mobile':
+            self.server.release_total+=1
             if '__Host-okta-desk=fixture' not in self.headers.get('Cookie',''):
+                self.server.release_unauthorized+=1
                 return self.reply(b'{}',status=401)
             self.server.lookups+=1
             meta=record('16')
@@ -149,7 +164,18 @@ def launch_webview():
     shell('am','start','-W','-n',PKG+'/.DeskActivity')
 def stop():
     shell('am','force-stop',PKG)
+def process_ids():
+    try:return [int(value) for value in shell('pidof',PKG).split() if value.isdigit()]
+    except sp.CalledProcessError:return []
+
+def diagnostic_counts(server):
+    return dict(downloads=server.downloads,release_requests=server.release_total,
+                release_unauthorized=server.release_unauthorized,release_valid=server.lookups,
+                session_probes=server.session_probes,session_valid=server.session_valid,
+                old_strict_valid=server.strict_probe_valid,webview_major=server.webview_major)
+
 def allow_source():
+    print('DIAG permission before PID',process_ids())
     tap(button('Настройки|Открыть настройки|Разрешить'))
     def settings():
         ui=nodes()
@@ -160,6 +186,7 @@ def allow_source():
     tap(values[0])
     wait_for(lambda:any(n['checked']=='true' for n in settings()),'Android did not record source consent')
     shell('input','keyevent','KEYCODE_BACK')
+    print('DIAG permission returned PID',process_ids())
 
 OS=r'com\.(?:android|google\.android)\.(?:packageinstaller|permissioncontroller)'
 
@@ -237,10 +264,12 @@ def test(server):
     server.slow=False
     button('Настройки|Открыть настройки|Разрешить')
     screen('03-source')
+    print('DIAG denied settings before PID',process_ids())
     tap(button('Настройки'))
     wait_for(lambda:any(n['package']=='com.android.settings' and n.get('checkable')=='true' for n in nodes()),'Android source settings not visible')
     shell('input','keyevent','KEYCODE_BACK')
     retry=button('Повторить')
+    print('DIAG denied settings returned PID',process_ids())
     assert server.downloads==start+1 and info()[0]==15
     screen('03-denied')
     tap(retry)
@@ -295,6 +324,9 @@ if __name__=='__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
         server.socket=ctx.wrap_socket(server.socket,server_side=True)
         server.downloads=server.lookups=0
+        server.release_total=server.release_unauthorized=0
+        server.session_probes=server.session_valid=server.strict_probe_valid=0
+        server.webview_major=0
         server.draft=server.slow=False
         server.guards=[]
         server.change=False
@@ -302,11 +334,13 @@ if __name__=='__main__':
         server.offer=server.break_hash=server.bad_headers=False
         server.candidate='16'
         threading.Thread(target=server.serve_forever,daemon=True).start()
-        try:test(server)
+        try:
+            test(server)
+            print('DIAG final counters',diagnostic_counts(server))
         except Exception:
             screen('failure')
             print('WINDOW',[line.strip() for line in shell('dumpsys','window').splitlines() if 'mCurrentFocus=' in line][:1])
-            print('DIAG',server.downloads,server.lookups,server.guards[-4:],server.proofs[-4:],server.bad_headers)
+            print('DIAG counters',diagnostic_counts(server))
             print('UI',[(n['package'],label(n)[:120]) for n in nodes() if label(n) and (n['package']==PKG or re.fullmatch(OS,n['package']) or n['package']=='com.android.settings')][-12:])
             raise
         finally:server.shutdown()
