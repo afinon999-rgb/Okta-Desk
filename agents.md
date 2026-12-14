@@ -1162,6 +1162,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Document verified support waiting filter</code> [cbbebfa8](https://github.com/afinon999-rgb/Okta-Desk/commit/cbbebfa89652959c53bac48fe2cd587bdc3dad28)
 - 13.12.2026 · <code>Задокументировать публикацию web-v110</code> [467fdf8c](https://github.com/afinon999-rgb/Okta-Desk/commit/467fdf8c72d577d630e75d17cecd6c0d128ddacf)
 - 13.12.2026 · <code>№85: сохранить приглашённый общий счёт</code> [7e7ca784](https://github.com/afinon999-rgb/Okta-Desk/commit/7e7ca784dc16689bd5f5f6b5823e394d3520bd73)
 - 13.12.2026 · <code>Документация: итог публикации web-v109</code> [8a66e9cc](https://github.com/afinon999-rgb/Okta-Desk/commit/8a66e9cc7faeeca7ce0b6ec8c26ade9836dfaec1)
@@ -1169,7 +1170,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 13.12.2026 · <code>Документация: итог публикации web-v108</code> [a559f881](https://github.com/afinon999-rgb/Okta-Desk/commit/a559f881d64b34ca4b345f4e9c10e39bebcff46b)
 - 13.12.2026 · <code>docs: record support 85 verification status</code> [699b1fa5](https://github.com/afinon999-rgb/Okta-Desk/commit/699b1fa5567f40f440ecf64f1bfe626848746a1a)
 - 13.12.2026 · <code>Зафиксировать технический итог web-v107</code> [5810f70c](https://github.com/afinon999-rgb/Okta-Desk/commit/5810f70ce24cd16c6621865387f35a3ebef89567)
-- 12.12.2026 · <code>Зафиксировать проверку чата стола №76</code> [07f64b14](https://github.com/afinon999-rgb/Okta-Desk/commit/07f64b14ca205b470ec6600abe8131fd39f1635d)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
