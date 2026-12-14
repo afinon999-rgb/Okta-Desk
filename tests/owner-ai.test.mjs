@@ -75,10 +75,11 @@ test("durable queue via stdio harness (socket forbidden in environment), one-use
     const next = (await call({ action: "worker-claim", token })).job;
     assert.ok(next.generation > job.generation);
     const expired = await request({action:'test-expire'});
-    assert.equal(expired.jobs[0].status, 'queued');
+    assert.equal(expired.jobs[0].status, 'paused');
     assert.ok(expired.jobs[0].generation > next.generation);
     await call({ action: "stop-all" });
     assert.equal((await call({ action: "worker-heartbeat", token, id, generation: next.generation })).cancelled, true);
+    await call({action:'queue-resume'});
     const second = 'synthetic-0002';
     await call({action:'create',id:second,prompt:'[Проверка] Синтетическая проверка'});
     const claimed = (await call({action:'worker-claim',token})).job;
@@ -93,7 +94,7 @@ test("durable queue via stdio harness (socket forbidden in environment), one-use
       await call({action:'worker-progress',token,id:second,generation:claimed.generation,stage:stage+1,events,result:stage===4?'Итог приёмки':''});
     }
     await call({action:'worker-finish',token,id:second,generation:claimed.generation});
-    const accepted=(await request({action:'test-list'})).jobs.find(j=>j.id===second);
+    const accepted=(await request({action:'test-list',selected:second})).selected;
     assert.equal(accepted.status,'completed');assert.equal(accepted.result,'Синтетический итог.');assert.equal(accepted.events[2].skipped,true);
     await call({ action: "revoke" });
     await assert.rejects(call({ action: "worker-claim", token }));
@@ -107,13 +108,19 @@ test("app-server stdio initialization, calls and turn completion with fake proce
   const { Codex } = await import("../deploy/reg-ru/owner-ai/protocol.mjs");
   const dir = await mkdtemp(path.join(tmpdir(), "owner-proto-")), fake = path.join(dir, "codex");
   await writeFile(fake, `#!${process.execPath}
- const readline=require('node:readline');readline.createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);if(m.id===undefined)return;const result=m.method==='thread/start'?{thread:{id:'t'}}:{};process.stdout.write(JSON.stringify({id:m.id,result})+'\\n');if(m.method==='turn/start'){for(const n of [{method:'item/completed',params:{threadId:'t',item:{type:'agentMessage',phase:'final_answer',text:'Synthetic answer'}}},{method:'turn/completed',params:{threadId:'t',turn:{status:'completed'}}}])process.stdout.write(JSON.stringify(n)+'\\n');}});
+ let turns=0;const readline=require('node:readline');readline.createInterface({input:process.stdin}).on('line',l=>{const m=JSON.parse(l);if(m.id===undefined)return;if(m.method==='turn/start')turns++;const result=m.method==='thread/start'?{thread:{id:'t'},activePermissionProfile:{id:'okta-read'}}:m.method==='test/count'?{turns}:{};process.stdout.write(JSON.stringify({id:m.id,result})+'\\n');if(m.method==='turn/start'){for(const n of [{method:'item/completed',params:{threadId:'t',item:{type:'agentMessage',phase:'final_answer',text:'Synthetic answer'}}},{method:'turn/completed',params:{threadId:'t',turn:{status:'completed'}}}])process.stdout.write(JSON.stringify(n)+'\\n');}});
  `, { mode: 0o700 });
   const client = new Codex({ cwd: dir, home: dir, command: fake });
   try {
     await client.initialize();
-    assert.deepEqual(await client.call("thread/start"), { thread: { id: "t" } });
+    assert.equal((await client.call("thread/start")).thread.id,"t");
     assert.equal(await client.turn("t", "synthetic", "test", "low", dir), "Synthetic answer");
+    const {reservedTurn}=await import('../deploy/reg-ru/owner-ai/protocol.mjs');let reserved=false;
+    const reserve=async()=>{if(reserved)return {cancelled:true};reserved=true;return {cancelled:false};};
+    const params={permissions:'okta-read',model:'test',effort:'low',cwd:dir};
+    await reservedTurn(client,reserve,params,'synthetic',false);
+    assert.equal((await reservedTurn(client,reserve,params,'repeat',false)).cancelled,true);
+    assert.equal((await client.call('test/count')).turns,2);
   } finally {
     client.close();
     await rm(dir, { recursive: true, force: true });
@@ -219,4 +226,66 @@ test('installer verifies accepted independent copies without touching site or se
   const dropin=instructions.split("<<'CONF'")[1].split('CONF')[0];
   assert.doesNotMatch(dropin,/SupplementaryGroups|ExecStart|Requires|BindsTo/);
   assert.match(instructions,/usermod -aG okta-ai okta-desk/);
+});
+
+test('125 tasks use bounded stable pages, global counts, reservations and quota breaker', async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'owner-pages-'));
+  const child=spawn(process.execPath,['deploy/reg-ru/owner-ai/service.mjs'],{env:{...process.env,OWNER_AI_STATE:dir,OWNER_AI_SOCKET:path.join(dir,'queue.sock'),OWNER_AI_TEST_STDIO:'1'},stdio:['pipe','pipe','inherit']});
+  const pending=[];
+  createInterface({input:child.stdout}).on('line',line=>{const p=pending.shift(),r=JSON.parse(line);r.ok?p.resolve(r.value):p.reject(Error(r.error));});
+  const call=body=>new Promise((resolve,reject)=>{pending.push({resolve,reject});child.stdin.write(JSON.stringify(body)+'\n');});
+  try {
+    await call({action:'create',id:'synthetic-0000',prompt:'Старое полное поручение '.repeat(100)});
+    const {code}=await call({action:'pair'}),{token}=await call({action:'worker-pair',code});
+    const {job}=await call({action:'worker-claim',token});
+    for(let i=1;i<125;i++){const id='synthetic-'+String(i).padStart(4,'0');await call({action:'create',id,prompt:'Синтетика '+i});await call({action:'stop',id});}
+    const {DatabaseSync}=await import('node:sqlite');const fixtureDB=new DatabaseSync(path.join(dir,'team.sqlite'));fixtureDB.exec('UPDATE jobs SET created=1');fixtureDB.close();
+    let page=await call({action:'list'});assert.equal(page.jobs.length,20);assert.equal(page.counts.all,125);assert.equal(page.counts.active,1);
+    assert.equal(page.jobs.some(j=>j.id===job.id),false);
+    const first=page.jobs.map(j=>j.id), anchor=page.page.anchor, seen=[...first];
+    await call({action:'create',id:'synthetic-newest',prompt:'Новое'});
+    let cursor=page.page.older;
+    while(cursor){page=await call({action:'list',pageQuery:{anchor,cursor,direction:'older',selected:job.id}});assert.equal(page.selected.id,job.id);assert.ok(page.selected.prompt.length>160);seen.push(...page.jobs.map(j=>j.id));cursor=page.page.older;}
+    assert.equal(seen.length,125);assert.equal(new Set(seen).size,125);
+    const back=await call({action:'list',pageQuery:{anchor,cursor:page.page.newer,direction:'newer'}});
+    assert.equal(back.jobs.length,20);assert.deepEqual(back.jobs.map(j=>j.id),seen.slice(100,120));
+    assert.equal((await call({action:'list'})).jobs[0].id,'synthetic-newest');
+    const {reservedTurn}=await import('../deploy/reg-ru/owner-ai/protocol.mjs');let turns=0;
+    const client={call:async()=>({thread:{id:'t'},activePermissionProfile:{id:'okta-read'}}),turn:async()=>{turns++;return 'Синтетический ответ';}};
+    const reserve=()=>call({action:'worker-reserve',token,id:job.id,generation:job.generation,stage:0});
+    await reservedTurn(client,reserve,{permissions:'okta-read'},'Синтетика',false);
+    assert.equal((await reservedTurn(client,reserve,{permissions:'okta-read'},'Повтор',false)).cancelled,true);assert.equal(turns,1);
+    await call({action:'worker-quota-pause',token,id:job.id,generation:job.generation});
+    for(let i=0;i<5;i++)assert.equal((await call({action:'worker-claim',token})).job,null);
+    assert.equal(turns,1);assert.equal((await call({action:'list'})).queue.paused,1);
+    await call({action:'queue-resume'});
+    const again=(await call({action:'worker-claim',token})).job;assert.equal(again.id,job.id);
+    await call({action:'stop-all'});
+    const empty=await call({action:'list',pageQuery:{filter:'active'}});assert.equal(empty.jobs.length,0);assert.equal(empty.counts.active,0);assert.equal(empty.counts.all,126);
+    assert.equal((await call({action:'worker-heartbeat',token,id:job.id,generation:again.generation})).cancelled,true);
+  } finally {child.kill();await once(child,'exit');await rm(dir,{recursive:true,force:true});}
+});
+
+test('GET query cannot mutate queue and unknown quota blocks without turn calls',async()=>{
+  let received;
+  const viewer={staff_access:true,is_owner:true,role:'manager',account_email:'owner@example.test'};
+  const env={TEAM_OWNER_EMAIL:'owner@example.test',OWNER_AI:async(method,body)=>{received=body;return {jobs:[]};}};
+  await ownerAI(new Request('https://desk.test/api/owner-ai?action=stop-all&filter=active&cursor=10',{headers:{'Sec-Fetch-Site':'same-origin'}}),env,viewer);
+  assert.deepEqual(received,{action:'list',pageQuery:{cursor:'10',filter:'active'}});
+  const {Codex}=await import('../deploy/reg-ru/owner-ai/protocol.mjs');
+  let turns=0;
+  await assert.rejects(Codex.prototype.check.call({call:async(method)=>{
+    if(method==='turn/start')turns++;
+    if(method==='permissionProfile/list')return {data:[{id:'okta-read',allowed:true},{id:'okta-write',allowed:true}]};
+    if(method==='account/read')return {account:{type:'chatgpt',planType:'pro'}};
+    throw Error('Synthetic RPC failure');
+  }}),error=>error.quota===true);
+  assert.equal(turns,0);
+});
+
+test('context compression preserves repeated code lines and references identical full answers',async()=>{
+ const {compactContext}=await import('../deploy/reg-ru/owner-ai/protocol.mjs');
+ const answer='if (x) {\n  log(x);\n}\nif (y) {\n  log(x);\n}';
+ const context=compactContext([{role:'A',sha:'a',answer},{role:'B',sha:'b',answer},{role:'C',sha:'c',answer:'skipped',skipped:true}]);
+ assert.ok(context.includes(answer));assert.ok(context.includes('«A»'));assert.ok(!context.includes('skipped'));
 });

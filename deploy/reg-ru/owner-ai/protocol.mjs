@@ -2,19 +2,20 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 const roles = [["Руководитель", "gpt-6.3-astra", "max"], ["Дизайнер", "gpt-6.3-astra", "max"], ["Разработчик — единственный редактор", "gpt-6.1-sol", "medium"], ["Независимый тестировщик", "gpt-6.1-sol", "low"], ["Приёмка", "gpt-6.3-astra", "max"]];
 function preflight(account, limits, models) {
-  if (account.account?.type !== "chatgpt" || !["pro", "prolite", "promax"].includes(account.account?.planType)) throw Error("Нужна авторизация ChatGPT Pro.");
-  if (limits.ordinaryUsageAllowed !== true) throw Error("Обычное использование недоступно; кредиты запрещены.");
-  if (!limits.rateLimits) throw Error("Основной лимит недоступен.");
+  if (account.account?.type !== "chatgpt" || !["pro", "prolite", "promax"].includes(account.account?.planType)) throw quotaError("Нужна авторизация ChatGPT Pro.");
+  if (limits.ordinaryUsageAllowed !== true) throw quotaError("Обычное использование недоступно; кредиты запрещены.");
+  if (!limits.rateLimits) throw quotaError("Основной лимит недоступен.");
   const snapshots = [limits.rateLimits, ...Object.values(limits.rateLimitsByLimitId || {})].filter(Boolean);
-  if (snapshots.some((x) => x?.spendControlReached)) throw Error("Достигнут лимит расходов.");
-  if (snapshots.some(snapshot => !snapshot.primary && !snapshot.secondary)) throw Error("Окно лимита неизвестно.");
+  if (snapshots.some((x) => x?.spendControlReached)) throw quotaError("Достигнут лимит расходов.");
+  if (snapshots.some(snapshot => !snapshot.primary && !snapshot.secondary)) throw quotaError("Окно лимита неизвестно.");
   const windows = [limits.rateLimits, ...Object.values(limits.rateLimitsByLimitId || {})].filter(Boolean).flatMap((x) => [x?.primary, x?.secondary]).filter(Boolean);
-  if (!windows.length || windows.some((w) => !Number.isFinite(w.usedPercent) || w.usedPercent < 0 || w.usedPercent >= 80 || (w.resetsAt != null && (!Number.isFinite(w.resetsAt) || w.resetsAt * 1000 <= Date.now())))) throw Error("Лимит неизвестен или остаток не превышает 20%.");
+  if (!windows.length || windows.some((w) => !Number.isFinite(w.usedPercent) || w.usedPercent < 0 || w.usedPercent >= 80 || (w.resetsAt != null && (!Number.isFinite(w.resetsAt) || w.resetsAt * 1000 <= Date.now())))) throw quotaError("Лимит неизвестен или остаток не превышает 20%.");
   for (const [, model, effort] of roles) {
     const m = models.data?.find((x) => x.model === model);
-    if (!m?.supportedReasoningEfforts?.some((x) => x.reasoningEffort === effort)) throw Error("Неподдерживаемая модель или усилие: " + model + " " + effort);
+    if (!m?.supportedReasoningEfforts?.some((x) => x.reasoningEffort === effort)) throw quotaError("Неподдерживаемая модель или усилие: " + model + " " + effort);
   }
 }
+function quotaError(message) {return Object.assign(Error(message), {quota:true});}
 class Codex {
   constructor({ cwd, home, command = "/usr/local/bin/codex" }) {
     this.pending = /* @__PURE__ */ new Map();
@@ -65,9 +66,11 @@ class Codex {
     this.child.stdin.write(JSON.stringify({ method: "initialized" }) + "\n");
   }
   async check() {
+    try {
     const profiles = await this.call("permissionProfile/list", {});
     if (!["okta-read", "okta-write"].every(id => profiles.data?.some(profile => profile.id === id && profile.allowed === true))) throw Error("Профили изоляции Codex недоступны.");
     preflight(await this.call("account/read", { refreshToken: true }), await this.call("account/rateLimits/read"), await this.call("model/list", { limit: 100 }));
+    } catch (error) {throw quotaError(error.message); }
   }
   async turn(threadId, text, model, effort, cwd, write = false) {
     return new Promise(async (resolve, reject) => {
@@ -125,4 +128,21 @@ export function skipStage(stage, prompt, events) {
 
 export function acceptedSHA(answer, sha) {
   return typeof answer === 'string' && answer.split(/\r?\n/, 1)[0] === 'ACCEPTED SHA ' + sha && !answer.includes('REJECTED') && answer.split(/\r?\n/).slice(1).join('\n').trim().length > 0;
+}
+
+export async function reservedTurn(client, reserve, params, text, write) {
+  const reservation = await reserve();
+  if (reservation.cancelled) return {cancelled:true};
+  const thread = await client.call('thread/start', params);
+  if (thread.activePermissionProfile?.id !== params.permissions) throw Error('Профиль изоляции не подтверждён.');
+  return {answer:await client.turn(thread.thread.id, text, params.model, params.effort, params.cwd, write)};
+}
+
+export function compactContext(events) {
+  const seen = new Map();
+  return events.filter(event=>!event.skipped).map(event=>{
+    const previous = seen.get(event.answer);
+    if (!previous) seen.set(event.answer, event.role);
+    return `${event.role} · SHA ${event.sha}\n${previous ? 'Ответ полностью совпадает с ответом роли «' + previous + '» выше.' : event.answer}`;
+  }).join('\n\n');
 }

@@ -7,7 +7,13 @@ const finished = job => ['completed', 'stopped'].includes(job.status);
 
 export default function OwnerAI() {
   const [jobs, setJobs] = useState([]);
-  const [selected, select] = useState('');
+  const [detail, setDetail] = useState(null);
+  const [page, setPage] = useState({});
+  const [counts, setCounts] = useState({all:0,active:0});
+  const [queue, setQueue] = useState({paused:0,reason:''});
+  const view = useRef({filter:'all'});
+  function select(id) {view.current.selected=id; revision.current++; load();}
+  function navigate(cursor, direction, filter=view.current.filter) {view.current={...view.current,cursor:cursor || '',direction,filter,selected:filter!==view.current.filter?'':view.current.selected,anchor:cursor && filter===view.current.filter?(view.current.anchor || page.anchor):''}; revision.current++;load();}
   const [prompt, setPrompt] = useState('');
   const [error, setError] = useState('');
   const [connectionError, setConnectionError] = useState('');
@@ -20,6 +26,10 @@ export default function OwnerAI() {
   const [codeExpires, setCodeExpires] = useState(0);
   function apply(result) {
     if (result.jobs) setJobs(result.jobs);
+    if (result.page) {setPage(result.page); if (view.current.cursor) view.current.anchor=result.page.anchor; else delete view.current.anchor;}
+    if (result.selected) {setDetail(result.selected); view.current.selected=result.selected.id;} else if (result.selected === null) setDetail(null);
+    if (result.counts) setCounts(result.counts);
+    if (result.queue) setQueue(result.queue);
     if (typeof result.paired === 'boolean') {
       setDevice({paired:result.paired, online:result.online});
       if (!result.code_pending) setPairCode('');
@@ -32,7 +42,7 @@ export default function OwnerAI() {
     if (working.current) return;
     const rev = revision.current;
     try {
-      const result = await api('owner-ai');
+      const result = await api('owner-ai?' + new URLSearchParams(view.current));
       if (mounted.current && rev === revision.current && !working.current) {
         apply(result);
         setConnectionError('');
@@ -58,7 +68,7 @@ export default function OwnerAI() {
     setError('');
     try {
       const result = await api('owner-ai', {
-        action, id:jobId || id.current,
+        action, id:jobId || id.current, pageQuery:action==='create'?{filter:'all',selected:id.current}:{...view.current},
         ...(action === 'pair' && device.paired ? {replace:true} : {}),
         ...(action === 'create' ? {prompt:(checkOnly ? '[Проверка] ' : '') + prompt} : {})
       });
@@ -66,7 +76,7 @@ export default function OwnerAI() {
       if (result.code) {setPairCode(result.code); setCodeExpires(result.expires);}
       if (action === 'revoke') setPairCode('');
       if (action === 'create') {
-        select(id.current);
+        view.current={filter:'all',selected:id.current,anchor:result.page?.anchor};
         id.current = crypto.randomUUID();
         setPrompt('');
       }
@@ -79,7 +89,7 @@ export default function OwnerAI() {
     }
   }
 
-  const job = jobs.find(item => item.id === selected) || jobs[0];
+  const job = detail;
   const stopLabel = confirm?.action === 'pair' ? 'Заменить компьютер' : confirm?.action === 'revoke' ? 'Отозвать' : confirm?.action === 'stop-all' ? 'Остановить всё' : 'Остановить';
   return <section className="desk-work owner-ai">
     {connectionError && <div className="connection-error" role="alert"><span>{connectionError}</span><button className="button secondary" onClick={load}>Повторить</button></div>}
@@ -102,7 +112,14 @@ export default function OwnerAI() {
       <FormError message={error}/>
       <button className="button primary owner-ai-send" disabled={!!busy || !prompt.trim()}><Send size={18}/>{busy === 'create' ? 'Отправляем…' : 'Отправить'}</button>
     </form>
-    {loading ? <p role="status">Загружаем поручения…</p> : !jobs.length && !connectionError ? <Empty title="Поручений пока нет"/> : null}
+    <div className="owner-ai-actions owner-ai-queue-tools">
+      <button disabled={!!busy} className="button secondary" aria-pressed={view.current.filter==='active'} onClick={()=>navigate('', '', 'active')}>Активные · {counts.active}</button>
+      <button disabled={!!busy} className="button secondary" aria-pressed={view.current.filter==='all'} onClick={()=>navigate('', '', 'all')}>Все · {counts.all}</button>
+      {counts.active>0 && <button className="button secondary" disabled={!!busy} onClick={()=>{setError('');setConfirm({action:'stop-all',id:crypto.randomUUID()});}}>Остановить всё</button>}
+    </div>
+    <p className="muted">Для экономии работает один исполнитель. При остатке Codex 20% или неизвестном лимите вся очередь ждёт вашего возобновления. Управление и простой не вызывают модели.</p>
+    {!!queue.paused && <div role="status"><p>{queue.reason}</p><p className="muted">Управление и ожидание не вызывают модели. Уже подтверждённые этапы сохранены.</p><button className="button secondary" disabled={!!busy} onClick={()=>send('queue-resume',crypto.randomUUID())}>Возобновить очередь</button></div>}
+    {loading ? <p role="status">Загружаем поручения…</p> : !jobs.length && !connectionError ? <Empty title={view.current.filter==='active'?'Нет активных поручений':'Поручений пока нет'}/> : null}
     {job && <article className="owner-ai-result">
       <h3>{job.prompt}</h3>
       <div className="owner-ai-meta" role="status"><span className="desk-status">{labels[job.status]}</span><span className="owner-ai-stage">Этап {Math.min(job.stage + 1, 5)} из 5</span><MetaTime at={job.created}/></div>
@@ -123,12 +140,14 @@ export default function OwnerAI() {
         </details>)}
       </div>
     </article>}
-    {!!jobs.length && <div>
-      <div className="owner-ai-history-heading"><h3>История поручений</h3>{jobs.some(item => !finished(item)) && <button className="button secondary" disabled={!!busy} onClick={() => {setError(''); setConfirm({action:'stop-all', id:crypto.randomUUID()});}}>Остановить всё</button>}</div>
-      <div className="desk-records owner-ai-history">{jobs.map(item => <button key={item.id} className={'owner-ai-record' + (job?.id === item.id ? ' selected' : '')} aria-pressed={job?.id === item.id} onClick={() => select(item.id)}>
+    <div>
+      <h3>История поручений</h3>
+      <div className="desk-records owner-ai-history">{jobs.map(item => <button key={item.id} disabled={!!busy} className={'owner-ai-record' + (job?.id === item.id ? ' selected' : '')} aria-pressed={job?.id === item.id} onClick={() => select(item.id)}>
         <span className="owner-ai-record-prompt">{item.prompt}</span><span className="owner-ai-meta"><span>{labels[item.status]}</span><MetaTime at={item.created}/></span>
       </button>)}</div>
-    </div>}
+      {!jobs.length && !loading && <p className="muted">{view.current.filter==='active' && counts.active===0 ? 'Нет активных поручений' : 'На этой странице поручений нет.'}</p>}
+      <div className="owner-ai-actions"><button className="button secondary" disabled={!page.newer || !!busy} onClick={()=>navigate(page.newer,'newer')}>Назад</button><button className="button secondary" disabled={!page.older || !!busy} onClick={()=>navigate(page.older,'older')}>Далее</button><button disabled={!!busy} className="button secondary" onClick={()=>{view.current={filter:view.current.filter,selected:view.current.selected};revision.current++;load();}}>К началу</button></div>
+    </div>
     {confirm && <Dialog title={stopLabel + '?'} onClose={() => {if (!busy) {setConfirm(null); setError('');}}}>
       <FormError message={error}/><p>{confirm.action === 'pair' ? 'Прежний компьютер потеряет доступ. Текущие этапы будут приостановлены.' : confirm.action === 'revoke' ? 'Компьютер потеряет доступ к поручениям. Для продолжения понадобится новое сопряжение.' : 'Текущий процесс будет прерван. Поздний ответ не сохранится.'}</p>
       <div className="owner-ai-actions"><button className="button secondary" disabled={!!busy} onClick={() => {setConfirm(null); setError('');}}>Отмена</button><button className="button danger-bg" disabled={!!busy} onClick={() => send(confirm.action, confirm.id)}>{stopLabel}</button></div>

@@ -12,16 +12,32 @@ await mkdir(root, { recursive: true, mode: 0o700 });
 const db = new DatabaseSync(path.join(root, "team.sqlite"));
 db.exec("CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,prompt TEXT NOT NULL,status TEXT NOT NULL,stage INTEGER NOT NULL DEFAULT 0,result TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',events TEXT NOT NULL DEFAULT '[]',generation INTEGER NOT NULL DEFAULT 0,created INTEGER NOT NULL,lease INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS pairing(id INTEGER PRIMARY KEY CHECK(id=1),code TEXT,expires INTEGER,token TEXT)");
 if (!db.prepare("PRAGMA table_info(pairing)").all().some(column => column.name === 'last_seen')) db.exec("ALTER TABLE pairing ADD COLUMN last_seen INTEGER NOT NULL DEFAULT 0");
+db.exec("CREATE INDEX IF NOT EXISTS jobs_status ON jobs(status); CREATE INDEX IF NOT EXISTS jobs_active ON jobs(status) WHERE status NOT IN ('completed','stopped'); CREATE TABLE IF NOT EXISTS queue_control(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL DEFAULT 0,reason TEXT NOT NULL DEFAULT ''); INSERT OR IGNORE INTO queue_control(id) VALUES(1)");
+if (!db.prepare('PRAGMA table_info(jobs)').all().some(column=>column.name==='reserved_stage')) db.exec('ALTER TABLE jobs ADD COLUMN reserved_stage INTEGER NOT NULL DEFAULT -1');
 function refreshLeases() {
-  db.prepare("UPDATE jobs SET status='queued',generation=generation+1,lease=0,error='Компьютер отключился. Ожидаем повторного подключения.' WHERE status='running' AND lease<?").run(Date.now());
+  const expired = db.prepare("UPDATE jobs SET status='paused',generation=generation+1,lease=0,error='Связь прервалась. Этап не повторяется автоматически; нажмите Продолжить.' WHERE status='running' AND lease<?").run(Date.now());
+  if (expired.changes) db.prepare("UPDATE queue_control SET paused=1,reason=? WHERE id=1").run("Связь с исполнителем прервалась. Очередь приостановлена: повтор этапа требует явного разрешения владельца.");
 }
-function snapshot() {
+function snapshot(query = {}) {
   refreshLeases();
   const pair = db.prepare('SELECT * FROM pairing WHERE id=1').get();
-  return {jobs:list(), paired:Boolean(pair?.token), online:Boolean(pair?.token && pair.last_seen > Date.now() - 30000), last_seen:pair?.last_seen || 0, code_pending:Boolean(pair?.code && pair.expires > Date.now()), code_expires:pair?.expires || 0};
+  const active = query.filter === 'active';
+  const filter = active ? " AND status NOT IN ('completed','stopped')" : '';
+  const number = value => /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value)) ? Number(value) : 0;
+  const anchor = number(query.anchor) || db.prepare('SELECT coalesce(max(rowid),0) AS n FROM jobs').get().n;
+  const cursor = number(query.cursor);
+  const newer = query.direction === 'newer';
+  let jobs = db.prepare(`SELECT rowid AS seq,id,substr(prompt,1,160) AS prompt,status,stage,generation,created FROM jobs WHERE rowid<=? ${filter} ${cursor ? (newer ? 'AND rowid>?' : 'AND rowid<?') : ''} ORDER BY rowid ${cursor && newer ? 'ASC' : 'DESC'} LIMIT 20`).all(...(cursor ? [anchor,cursor] : [anchor]));
+  if (cursor && newer) jobs.reverse();
+  const first = jobs[0]?.seq, last = jobs.at(-1)?.seq;
+  const exists = (op, seq) => seq && db.prepare(`SELECT 1 FROM jobs WHERE rowid<=? AND rowid${op}? ${filter} LIMIT 1`).get(anchor,seq);
+  const selectedId = typeof query.selected === 'string' && query.selected ? query.selected : jobs[0]?.id;
+  const selected = selectedId ? db.prepare('SELECT rowid AS seq,* FROM jobs WHERE id=?').get(selectedId) : null;
+  if (selected) selected.events = JSON.parse(selected.events);
+  const counts = {all:db.prepare('SELECT count(*) AS n FROM jobs').get().n,active:db.prepare("SELECT count(*) AS n FROM jobs WHERE status NOT IN ('completed','stopped')").get().n};
+  return {jobs, selected:selected || null, counts, queue:db.prepare('SELECT paused,reason FROM queue_control WHERE id=1').get(), page:{anchor,older:exists('<',last)?last:null,newer:exists('>',first)?first:null}, paired:Boolean(pair?.token), online:Boolean(pair?.token && pair.last_seen > Date.now() - 30000), last_seen:pair?.last_seen || 0, code_pending:Boolean(pair?.code && pair.expires > Date.now()), code_expires:pair?.expires || 0};
 }
 const hash = (s) => createHash("sha256").update(s || "").digest("hex");
-const list = () => db.prepare("SELECT * FROM jobs ORDER BY created DESC LIMIT 30").all().map((j) => ({ ...j, events: JSON.parse(j.events) }));
 function update(id, fields) {
   const keys = Object.keys(fields);
   db.prepare("UPDATE jobs SET " + keys.map((k) => k + "=?").join(",") + " WHERE id=?").run(...Object.values(fields), id);
@@ -31,13 +47,16 @@ function control(id, action) {
   if (!j) throw Error("Поручение не найдено.");
   if (["completed", "stopped"].includes(j.status)) return;
   if (action === "resume" && j.status !== "paused") return;
-  update(id, { status: action === "resume" ? "queued" : action === "pause" ? "paused" : "stopped", generation: j.generation + 1, error: "", lease: 0 });
+  update(id, { status: action === "resume" ? "queued" : action === "pause" ? "paused" : "stopped", generation: j.generation + 1, error: "", lease: 0, reserved_stage:-1 });
 }
 function execute(b) {
   refreshLeases();
-  if (process.env.OWNER_AI_TEST_STDIO === '1' && b.action === 'test-expire') {db.exec("UPDATE jobs SET lease=0 WHERE status='running'"); return snapshot();}
-  if (process.env.OWNER_AI_TEST_STDIO === '1' && b.action === 'test-age-device') {db.exec("UPDATE pairing SET last_seen=0"); return snapshot();}
-  if (process.env.OWNER_AI_TEST_STDIO === "1" && b.action === "test-list") return snapshot();
+  const view = () => snapshot(b.pageQuery || b);
+  if (b.action === 'list') return view();
+  if (b.action === 'queue-resume') {db.exec("UPDATE queue_control SET paused=0,reason='' WHERE id=1"); return view();}
+  if (process.env.OWNER_AI_TEST_STDIO === '1' && b.action === 'test-expire') {db.exec("UPDATE jobs SET lease=0 WHERE status='running'"); return view();}
+  if (process.env.OWNER_AI_TEST_STDIO === '1' && b.action === 'test-age-device') {db.exec("UPDATE pairing SET last_seen=0"); return view();}
+  if (process.env.OWNER_AI_TEST_STDIO === "1" && b.action === "test-list") return view();
   if (b.action === "pair") {
     if (db.prepare("SELECT token FROM pairing WHERE id=1").get()?.token && b.replace !== true) throw Error("Сначала подтвердите замену подключённого компьютера.");
     const code = randomBytes(24).toString("base64url");
@@ -48,7 +67,7 @@ function execute(b) {
   if (b.action === "revoke") {
     db.exec("DELETE FROM pairing");
     db.exec("UPDATE jobs SET status='paused',generation=generation+1,lease=0 WHERE status='running'");
-    return snapshot();
+    return view();
   }
   if (b.action === "worker-pair") {
     const p = db.prepare("SELECT * FROM pairing WHERE id=1").get();
@@ -60,11 +79,12 @@ function execute(b) {
   if (b.action?.startsWith("worker-")) {
     const p = db.prepare("SELECT token FROM pairing WHERE id=1").get();
     if (!p?.token || hash(b.token) !== p.token) throw Error("Подключение отозвано.");
-    db.prepare("UPDATE jobs SET status='queued',generation=generation+1,lease=0 WHERE status='running' AND lease<?").run(Date.now());
+
     if (["worker-claim", "worker-heartbeat"].includes(b.action)) db.prepare("UPDATE pairing SET last_seen=? WHERE id=1").run(Date.now());
     if (b.action === "worker-claim") {
+      if (db.prepare("SELECT paused FROM queue_control WHERE id=1").get().paused) return {job:null,queue_paused:true};
       if (db.prepare("SELECT id FROM jobs WHERE status='running'").get()) return { job: null };
-      const j2 = db.prepare("SELECT * FROM jobs WHERE status='queued' ORDER BY created LIMIT 1").get();
+      const j2 = db.prepare("SELECT * FROM jobs WHERE status='queued' ORDER BY rowid LIMIT 1").get();
       if (!j2) return { job: null };
       update(j2.id, { generation: j2.generation + 1 });
       j2.generation++;
@@ -73,6 +93,16 @@ function execute(b) {
     }
     const j = db.prepare("SELECT * FROM jobs WHERE id=?").get(b.id);
     if (!j || j.status !== "running" || j.generation !== b.generation) return { cancelled: true };
+    if (b.action === 'worker-quota-pause') {
+      db.prepare('UPDATE queue_control SET paused=1,reason=? WHERE id=1').run('Лимит Codex неизвестен или остаток не более 20%. Выдача очереди приостановлена для экономии. Возобновите очередь явно.');
+      update(j.id,{status:'queued',generation:j.generation+1,lease:0});
+      return {ok:true};
+    }
+    if (b.action === 'worker-reserve') {
+      if (b.stage !== j.stage || j.reserved_stage === j.stage) return {cancelled:true};
+      update(j.id,{reserved_stage:j.stage,lease:Date.now()+60000});
+      return {cancelled:false};
+    }
     if (b.action === "worker-heartbeat") {
       update(j.id, { lease: Date.now() + 6e4 });
       return { cancelled: false };
@@ -111,7 +141,7 @@ function execute(b) {
     db.exec("UPDATE jobs SET status='stopped',generation=generation+1,lease=0 WHERE status NOT IN ('completed','stopped')");
   } else if (["pause", "resume", "stop"].includes(b.action)) control(b.id, b.action);
   else throw Error("Invalid action");
-  return snapshot();
+  return view();
 }
 const server = http.createServer(async (req, res) => {
   try {

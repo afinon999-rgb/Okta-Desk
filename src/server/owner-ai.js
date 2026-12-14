@@ -10,11 +10,13 @@ async function ownerAI(req, env, v) {
   let body;
   if (req.method === "POST") {
     body = await readBoundedJSON(req, 50000);
-    check(["create", "pause", "resume", "stop", "stop-all", "pair", "revoke"].includes(body.action), "Неизвестная команда.", 400);
+    check(["create", "pause", "resume", "stop", "stop-all", "pair", "revoke", "queue-resume"].includes(body.action), "Неизвестная команда.", 400);
     check(typeof body.id === "string" && /^[a-zA-Z0-9-]{8,80}$/.test(body.id), "Неверный номер поручения.", 400);
     if (body.action === "create") check(typeof body.prompt === "string" && body.prompt.trim().length > 0 && body.prompt.length <= 12e3, "Введите поручение до 12000 символов.", 400);
   }
-  try { return json(await bridge(req.method, body)); }
+  const search = new URL(req.url).searchParams;
+  const query = Object.fromEntries(['cursor','direction','anchor','filter','selected'].filter(key=>search.has(key)).map(key=>[key,search.get(key)]));
+  try { return json(await bridge('POST', req.method === 'GET' ? {action:'list',pageQuery:query} : body)); }
   catch { return json({error:'Команда ИИ временно недоступна. Сайт продолжает работать.'}, 503); }
 }
 export {
@@ -31,7 +33,7 @@ export async function ownerAIWorker(req, env = {}) {
   if (req.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return json({error:'Ожидается JSON.'}, 415);
   try {
     const body = await readBoundedJSON(req, 160 * 1024);
-    if (!['worker-pair', 'worker-claim', 'worker-heartbeat', 'worker-progress', 'worker-finish', 'worker-error'].includes(body.action)) return json({error:'Команда недоступна.'}, 400);
+    if (!['worker-pair', 'worker-claim', 'worker-heartbeat', 'worker-progress', 'worker-finish', 'worker-error', 'worker-quota-pause', 'worker-reserve'].includes(body.action)) return json({error:'Команда недоступна.'}, 400);
     try { return json(await bridge('POST', body)); }
     catch (error) { return json({error:error.status === 403 ? 'Подключение недействительно.' : 'Команда ИИ временно недоступна.'}, error.status === 403 ? 403 : 503); }
   } catch {
