@@ -100,7 +100,7 @@ def prepare(source, version_name, version_code, test_ca):
     if version_code >= 15:
         shutil.copyfile(ANDROID / "mobile/installer/MobileUpdateGuard.java", java / "MobileUpdateGuard.java")
     if version_code >= 15:
-        for name in ("MobileInstallerActivity","MobileUpdateActivity","MobileUpdateFiles","MobileInstallerGate"):
+        for name in ("MobileInstallerActivity","MobileUpdateActivity","MobileUpdateFiles","MobileInstallerGate","MobileInstallerCheckpoint"):
             shutil.copyfile(ANDROID / "mobile" / (name+".java"),java / (name+".java"))
     replacements = {
         "CameraFiles": [(LEGACY + ".capture", MOBILE + ".capture")],

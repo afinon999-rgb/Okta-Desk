@@ -20,7 +20,10 @@ public final class MobileInstallerActivity extends Activity {
     static final long LIMIT=24L*1024*1024;
     private volatile boolean cancelled;
     private volatile HttpsURLConnection connection;
-    private boolean foreground, leaving, permissionReturn, started;
+    private boolean foreground, leaving, permissionReturn, started, awaitingPermission, preserveCheckpoint;
+    private volatile boolean working;
+    private String checkpoint;
+    private int waitingRequest;
     private JSONObject metadata;
     private Runnable pendingScreen;
     private volatile File file;
@@ -68,9 +71,17 @@ public final class MobileInstallerActivity extends Activity {
             JSONObject item=metadata(getIntent());
             if(item.getInt("versionCode")<=DeskUpdates.installedCode(this))throw new IOException();
             metadata=item;
-            loading("Загружаем обновление…");
+            if(state!=null){
+                if(!state.containsKey("installer-checkpoint"))throw new IOException();
+                file=MobileInstallerCheckpoint.take(getCacheDir(),state.getString("installer-checkpoint"),identity(item),android.os.SystemClock.elapsedRealtime());
+                started=true;
+                permissionReturn=true;
+            }
+            loading(state==null?"Загружаем обновление…":"Проверяем файл…");
         }
         catch(Exception invalid){
+            started=true;
+            metadata=null;
             error();
         }
     }
@@ -115,6 +126,7 @@ public final class MobileInstallerActivity extends Activity {
             screen(this::error);
         }
         finally{
+            working=false;
             if(cancelled)cleanup();
         }
     }
@@ -145,11 +157,17 @@ public final class MobileInstallerActivity extends Activity {
             .setMessage("В настройках Android разрешите Okta-Desk Mobile устанавливать приложения из этого источника. Файл уже проверен. После возврата откроется системное подтверждение. «Отмена» прекратит обновление.")
             .setPositiveButton("Настройки",(d,w)->{
                 try{
+                    checkpoint=MobileInstallerCheckpoint.save(getCacheDir(),file,identity(metadata),android.os.SystemClock.elapsedRealtime());
+                    awaitingPermission=true;
                     leaving=true;
+                    waitingRequest=2801;
                     startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())),2801);
                 }
-                catch(android.content.ActivityNotFoundException absent){
+                catch(Exception absent){
                     leaving=false;
+                    awaitingPermission=false;
+                    waitingRequest=0;
+                    discardCheckpoint();
                     error();
                 }
             }
@@ -160,6 +178,9 @@ public final class MobileInstallerActivity extends Activity {
         launchInstaller();
     }
     private void recheckSaved() {
+        if(metadata==null||file==null){error();return;}
+        if(working||cancelled||isFinishing())return;
+        working=true;
         loading("Проверяем файл…");
         new Thread(() -> {
             try {
@@ -183,7 +204,7 @@ public final class MobileInstallerActivity extends Activity {
             }
             catch(Exception invalid){
                 screen(this::error);
-            }
+            }finally{working=false;}
         }
         ,"mobile-update-recheck").start();
     }
@@ -210,6 +231,7 @@ public final class MobileInstallerActivity extends Activity {
             intent.setClipData(ClipData.newRawUri("Mobile update",grant));
             grantUriPermission(systemPackage,grant,Intent.FLAG_GRANT_READ_URI_PERMISSION);
             leaving=true;
+            waitingRequest=2802;
             startActivityForResult(intent,2802);
         }
         catch(Exception invalid){
@@ -219,9 +241,14 @@ public final class MobileInstallerActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request!=waitingRequest||waitingRequest==0)return;
+        waitingRequest=0;
         leaving=false;
-        if(request==2801)permissionReturn=true;
-        else finish();
+        if(request==2801){
+            awaitingPermission=false;
+            discardCheckpoint();
+            if(metadata!=null&&file!=null)permissionReturn=true;
+        }else finish();
     }
     private void screen(Runnable render) {
         runOnUiThread(() -> {
@@ -254,12 +281,14 @@ public final class MobileInstallerActivity extends Activity {
         if (resume != null) resume.run();
         if(!started&&metadata!=null){
             started=true;
+            working=true;
             new Thread(()->download(metadata),"mobile-update").start();
         }
         if(permissionReturn){
             permissionReturn=false;
+            if(metadata==null||file==null){error();return;}
             if(android.os.Build.VERSION.SDK_INT<26||getPackageManager().canRequestPackageInstalls())recheckSaved();
-            else show(new AlertDialog.Builder(this).setTitle("Установка пока не разрешена").setMessage("Файл сохранён. Разрешите установку из этого источника, чтобы продолжить.").setPositiveButton("Повторить",(d,w)->install()).setNegativeButton("Отмена",(d,w)->finish()));
+            else show(new AlertDialog.Builder(this).setTitle("Установка пока не разрешена").setMessage("Файл сохранён. Разрешите установку из этого источника, чтобы продолжить.").setPositiveButton("Повторить",(d,w)->recheckSaved()).setNegativeButton("Отмена",(d,w)->finish()));
         }
     }
     @Override protected void onStop(){
@@ -271,15 +300,31 @@ public final class MobileInstallerActivity extends Activity {
         foreground=false;
         super.onPause();
     }
+    private static String identity(JSONObject item) throws Exception {
+        return item.getLong("versionCode")+"/"+item.getString("versionName")+"/"+item.getLong("size")+"/"+item.getString("sha256");
+    }
+    private void discardCheckpoint(){
+        if(checkpoint!=null)MobileInstallerCheckpoint.remove(getCacheDir(),checkpoint);
+        checkpoint=null;
+    }
+    @Override protected void onSaveInstanceState(Bundle state){
+        state.remove("installer-checkpoint");
+        if(awaitingPermission&&waitingRequest==2801&&checkpoint!=null)state.putString("installer-checkpoint",checkpoint);
+        super.onSaveInstanceState(state);
+    }
     private void cleanup(){
         if(grant!=null){
             revokeUriPermission(grant,Intent.FLAG_GRANT_READ_URI_PERMISSION);
             MobileUpdateFiles.remove(grant);
         }
-        File current=file;
-        if(current!=null)current.delete();
+        if(!preserveCheckpoint){
+            discardCheckpoint();
+            File current=file;
+            if(current!=null)current.delete();
+        }
     }
     @Override protected void onDestroy(){
+        preserveCheckpoint=awaitingPermission&&checkpoint!=null&&!isFinishing();
         cancelled=true;
         pendingScreen=null;
         if(connection!=null)connection.disconnect();
