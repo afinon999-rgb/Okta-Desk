@@ -1350,6 +1350,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;186 from afinon999-rgb/fix/firebase-cloudshell-download</code> [f2518029](https://github.com/afinon999-rgb/Okta-Desk/commit/f25180299bf6095dc6b49aaa0460f8af0074e63b)
+- 14.12.2026 · <code>Save Firebase handoff within Cloud Shell download directory</code> [df372c42](https://github.com/afinon999-rgb/Okta-Desk/commit/df372c42edcd07f224c07390ad085e6639f53b41)
 - 14.12.2026 · <code>Merge pull request &#35;185 from afinon999-rgb/codex/mobile-firebase-handoff</code> [7efaed21](https://github.com/afinon999-rgb/Okta-Desk/commit/7efaed21c5a5c3d237a5d900eebc8542c33a0a61)
 - 14.12.2026 · <code>Prepare an encrypted Firebase handoff and clarify signer review</code> [7ec80f29](https://github.com/afinon999-rgb/Okta-Desk/commit/7ec80f29e40d5761f24c149bf5f77442b7286adb)
 - 14.12.2026 · <code>Merge pull request &#35;184 from afinon999-rgb/codex/native-notifications-75</code> [cba48894](https://github.com/afinon999-rgb/Okta-Desk/commit/cba48894c708114d919abb68985551f22a7b321b)
@@ -1368,8 +1370,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Сохранить границы доступа к общему чату при откате</code> [f07a9e60](https://github.com/afinon999-rgb/Okta-Desk/commit/f07a9e6045ba171e7c7ea79f10a2e7f0118ca136)
 - 14.12.2026 · <code>Открыть общий чат Окта-Брю и Окта-Фест по №89</code> [36640327](https://github.com/afinon999-rgb/Okta-Desk/commit/3664032702a9b4203573db3c301402a8379052ad)
 - 14.12.2026 · <code>Merge pull request &#35;179 from afinon999-rgb/codex/handoff-dec14-results</code> [8d5e5c48](https://github.com/afinon999-rgb/Okta-Desk/commit/8d5e5c48729b3220f5f19ae9f21b5d6641787551)
-- 14.12.2026 · <code>Записать результаты проверки и публикации web-v112–114</code> [a4dbd93e](https://github.com/afinon999-rgb/Okta-Desk/commit/a4dbd93eb07f5b9f6956667e0379716a13f8e23a)
-- 14.12.2026 · <code>Merge pull request &#35;178 from afinon999-rgb/codex/web114-followups</code> [d7aa48a5](https://github.com/afinon999-rgb/Okta-Desk/commit/d7aa48a5d8975424832e6a95772456aef7c50c92)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
