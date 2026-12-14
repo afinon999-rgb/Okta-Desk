@@ -1,22 +1,21 @@
 import {announcementRoom,newsDesk} from '../broadcast.js';
 import {validTopicEmoji} from '../topics.js';
 import {check,sha256} from './common.js';
-import {accessibleTopic,brewMember,roomAccess} from './conversations.js';
+import {accessibleTopic,chatRoomAccess,chatWorkspace} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {cityMessage} from './news-access.js';
 import {participationSql} from './role-profiles.js';
 
 const target=` FROM topics t JOIN members p ON p.id=?
   JOIN messages m ON m.topic_id=CASE WHEN t.id='${newsDesk}' THEN '${announcementRoom}' ELSE t.id END
-  WHERE t.id=? AND m.seq=? AND t.workspace='brew' AND p.active_format=t.workspace AND ${brewMember}
-  AND ${roomAccess} AND (t.kind<>'topic' OR t.region IN ('both',?))
+  WHERE t.id=? AND m.seq=? AND ${chatRoomAccess} AND (t.kind<>'topic' OR t.region IN ('both',?))
   AND (t.id<>'${newsDesk}' OR m.lead_broadcast=1) AND ${cityMessage('t.region')}
   AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}`;
 
 function counts(db,viewer,seqs){
   return db.prepare(`SELECT branch,body AS emoji,COUNT(*) AS count,MAX(author=?) AS mine FROM board_entries
     WHERE kind='chat-reaction' AND branch IN (SELECT value FROM json_each(?)) AND workspace=?
-    GROUP BY branch,body ORDER BY count DESC,body`).bind(viewer.id,JSON.stringify(seqs.map(String)),viewer.active_format);
+    GROUP BY branch,body ORDER BY count DESC,body`).bind(viewer.id,JSON.stringify(seqs.map(String)),chatWorkspace);
 }
 function grouped(rows){
   const groups=new Map();

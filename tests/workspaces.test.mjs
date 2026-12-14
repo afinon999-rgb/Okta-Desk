@@ -5,7 +5,7 @@ import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
 import {draftKey} from '../src/client/drafts.js';
 import {parseRoute} from '../src/client/navigation.js';
-import {allTopics,filterTopics} from '../src/topics.js';
+import {allTopics,commonChatId,filterTopics} from '../src/topics.js';
 import {canDo,ownerRoleId,ownerTitle,roleFunctions,roleName} from '../src/roles.js';
 import {randomBytes} from 'node:crypto';
 
@@ -68,7 +68,8 @@ test('onboarding persists, a single format is enforced, and the owner can grant 
   assert.equal((await ok('fest-user','state')).viewer.active_format,'fest');
   assert.equal((await request('fest-user','format/choose',{format:'brew'})).status,409);
   assert.equal((await request('fest-user','format/switch',{format:'brew'})).status,403);
-  for(const path of ['thread?id=bar','file?id=open-bar','invoice-folders','entries?kind=training','grants','attachment?id='+id()])
+  assert.equal((await request('fest-user','thread?id=bar')).status,404);
+  for(const path of ['file?id=open-bar','invoice-folders','entries?kind=training','grants','attachment?id='+id()])
     assert.equal((await request('fest-user',path)).status,403,path);
   assert.equal((await request('fest-user','topic',{id:id(),title:'Не должно сохраниться',area:'all'})).status,403);
   await ok('manager','role',{id:'barista',role:'barista',dual_access:true});
@@ -88,6 +89,72 @@ test('onboarding persists, a single format is enforced, and the owner can grant 
   assert.equal((await request('manager','venue',{id:'kirova',phone:'+79001112233'})).status,403);
   await ok('owner','venue',{id:'kirova',phone:'8 (900) 111-22-33'});
   assert.equal((await ok('barista','state')).viewer.locations.find(v=>v.id==='kirova').phone,'+79001112233');
+});
+test('both formats share chat by room and city while retaining the workspace and membership boundaries',async t=>{
+  const {DB,request,ok,choose}=fixture(t);
+  await choose('owner');await choose('coffee');await choose('festival','fest');await choose('outside','fest');
+  await ok('owner','role',{id:'festival',role:'manager'});
+  await ok('coffee','profile',{name:'Кофейня'});
+  await DB.prepare("UPDATE members SET name=? WHERE id='festival'").bind('Фестиваль').run();
+  await ok('pending','format/choose',{...registrationDetails('pending@test.cafe','fest'),format:'fest',role:'barista'});
+  const chatState=who=>ok(who,'state?chat=1&region=kmv');
+  const brew=await chatState('coffee'),fest=await chatState('festival');
+  assert(brew.topics.some(topic=>topic.id===commonChatId));
+  assert.deepEqual(fest.topics.map(topic=>topic.id),[commonChatId]);
+  assert.deepEqual(fest.rooms,[]);
+  assert.deepEqual([fest.viewer.active_format,fest.viewer.home_format],['fest','fest']);
+  assert.deepEqual(fest.chat_members.map(p=>p.id).sort(),['coffee','festival','outside','owner']);
+  assert(fest.chat_members.every(p=>!('email' in p)&&!('workplace' in p)&&!('locations' in p)));
+  assert.deepEqual([fest.materials,fest.tasks,fest.members],[[],[],[]]);
+  assert.deepEqual((await ok('festival','state')).topics,[]);
+  assert.equal((await request('pending','thread?id='+commonChatId)).status,403);
+  assert.equal((await request(null,'thread?id='+commonChatId)).status,401);
+  for(const path of ['thread?id=handover','thread?id=dept:brew:kitchen','thread?id=lead:brew'])
+    assert.equal((await request('festival',path)).status,404,path);
+  for(const path of ['file?id=open-bar','invoice-folders','entries?kind=writeoff'])
+    assert.equal((await request('festival',path)).status,403,path);
+
+  const send=(who,room,body,options={},region='kmv')=>ok(who,'message?region='+region,{topic_id:room,body,token:id(),...options});
+  const thread=(who,room,region='kmv')=>ok(who,'thread?region='+region+'&id='+encodeURIComponent(room));
+  const allowed=await send('coffee',commonChatId,'@Фестиваль, проверка',{mentions:[{start:0,id:'festival',label:'Фестиваль'}]});
+  const reply=await send('festival',commonChatId,'Принято',{reply_to:allowed.seq});
+  assert.deepEqual((await thread('festival',commonChatId,'domodedovo')).messages,[]);
+  assert.equal((await thread('coffee',commonChatId)).messages.at(-1).reply_to,allowed.seq);
+  assert.equal((await ok('festival','activity?chat=all')).launcher_unread,1);
+  await ok('festival','read?region=kmv',{topic_id:commonChatId,seq:allowed.seq});
+  assert.deepEqual(await ok('festival','activity/notifications',{notifications:[{seq:allowed.seq,room:commonChatId}]}),{keep:[]});
+  await ok('coffee','message/reaction',{topic_id:commonChatId,seq:reply.seq,emoji:'👍'});
+  assert.equal((await thread('festival',commonChatId)).messages.at(-1).reactions[0].count,1);
+  assert.equal((await request('coffee','message',{topic_id:commonChatId,token:id(),material_id:'open-bar'})).status,403);
+  assert.equal((await request('owner','topic/removal?id='+commonChatId)).status,404);
+
+  const {id:dm}=await ok('coffee','direct',{person_id:'festival'});
+  assert.equal((await ok('festival','direct',{person_id:'coffee'})).id,dm);
+  await send('coffee',dm,'Карта кофейни',{material_id:'open-bar'});
+  assert.equal((await thread('coffee',dm)).messages[0].material_id,'open-bar');
+  assert.equal((await thread('festival',dm)).messages[0].material_id,null);
+  assert.equal((await request('outside','thread?id='+dm)).status,404);
+  const scheduled=await ok('festival','direct/scheduled',{id:id(),topic_id:dm,body:'Позже',due_at:Date.now()+60000});
+  assert.equal((await ok('festival','direct/scheduled?topic='+dm)).items[0].id,scheduled.id);
+
+  const {id:group}=await ok('festival','direct/group',{id:id(),title:'Обсуждение смен',members:['coffee','owner']});
+  const {id:child}=await ok('festival','group-topic',{id:id(),parent_id:group,title:'Смена',emoji:'💬'});
+  await ok('festival','group-topic/pin',{id:child,pinned:true});
+  await ok('festival','group-topic/order',{parent_id:group,ids:[child],version:0});
+  const privatePost=await send('coffee',child,'Пример для участников');
+  assert.equal((await thread('festival',child)).messages[0].seq,privatePost.seq);
+  assert.equal((await request('outside','thread?id='+child)).status,404);
+  assert.equal((await request('outside','chat/target?seq='+privatePost.seq)).status,404);
+  assert.equal((await ok('owner','activity?chat=all')).items.some(x=>x.seq===privatePost.seq),true);
+  await ok('owner','format/switch',{format:'fest'});
+  assert.equal((await thread('owner',child)).messages[0].seq,privatePost.seq);
+  assert.equal((await ok('owner','activity?chat=all')).items.some(x=>x.seq===privatePost.seq),true);
+  await ok('festival','topic/remove',{id:group,confirm:group,through_seq:privatePost.seq});
+  assert.equal((await request('coffee','thread?id='+child)).status,404);
+  assert.equal((await ok('festival','topic/remove',{id:group,confirm:group,through_seq:privatePost.seq})).id,group);
+  await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='festival'").run();
+  assert.equal((await request('festival','thread?id='+dm)).status,403);
+  assert.equal((await request('coffee','message',{topic_id:dm,token:id(),body:'После отзыва'})).status,403);
 });
 test('existing shared history has a read-only archive while messages, read markers and drafts stay regional',async t=>{
   const {DB,request,ok,choose}=fixture(t);await choose('owner');await choose('a');await choose('b');await ok('owner','state');
@@ -244,7 +311,6 @@ test('direct rooms are unique per pair, span both cities and their contents and 
   for(const who of ['owner','a','b','other'])await choose(who);await choose('fest','fest');
   await ok('a','profile',{name:'Анна'});await ok('b','profile',{name:'Борис'});
   assert.equal((await request('a','direct',{person_id:'a'})).status,400);
-  assert.equal((await request('owner','direct',{person_id:'fest'})).status,404);
   const dm=await ok('a','direct',{person_id:'b'});
   assert(!(await ok('b','state')).rooms.some(r=>r.id===dm.id));
   const [again,reverse]=await Promise.all([ok('a','direct',{person_id:'b'}),ok('b','direct',{person_id:'a'})]);

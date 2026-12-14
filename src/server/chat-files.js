@@ -26,7 +26,7 @@ export async function multipart(req,limit){
 }
 
 export async function chatFileMessage(req,env,v,id){
-  check(v.staff_access&&v.active_format==='brew','Для отправки нужен доступ сотрудника.',403);
+  check(v.staff_access,'Для отправки нужен доступ сотрудника.',403);
   const topic=await accessibleTopic(env.DB,id,v);
   await assertChatCanPost(env.DB,v.id,topic,v.region);
   checkNewsWriter(topic,v);
@@ -74,7 +74,7 @@ async function saveFileMessage(req,env,v,topic,length){
 }
 
 export async function downloadChatFile(req,env,v,raw,preview=false){
-  check(v.staff_access&&v.active_format==='brew','Для скачивания нужен доступ сотрудника.',403);
+  check(v.staff_access,'Для скачивания нужен доступ сотрудника.',403);
   const seq=Number(raw);
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
   const file=await env.DB.prepare('SELECT f.*,m.topic_id,m.region FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE f.message_seq=?').bind(seq).first();
@@ -84,7 +84,7 @@ export async function downloadChatFile(req,env,v,raw,preview=false){
   const type=chatMediaType(file.name);
   if(preview)check(type,'Предпросмотр доступен для фото и видео.',415);
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
-  const verified=await inspectObject(env,{...file,workspace:v.active_format,kind:'chat',mime:'application/octet-stream'});
+  const verified=await inspectObject(env,{...file,workspace:topic.workspace,kind:'chat',mime:'application/octet-stream'});
   const headers={'Content-Type':preview?type:'application/octet-stream','X-Content-Type-Options':'nosniff',
     'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin','Accept-Ranges':'bytes',
     'Content-Disposition':preview?'inline':"attachment; filename*=UTF-8''"+encodeURIComponent(file.name).replace(/'/g,'%27')};

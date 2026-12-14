@@ -1,6 +1,8 @@
+import {commonChatId} from '../topics.js';
+
 const approved=column=>`EXISTS(SELECT 1 FROM staff_registration a WHERE a.member_id=${column} AND a.approval_status='approved')`;
 export const approvedGrant=alias=>approved(alias+'.approved_by')+' AND '+approved(alias+'.requested_by');
-export const readableBot=`g.channel='api' AND g.status='active' AND g.expires_at>(julianday('now')-2440587.5)*86400000
+export const readableBot=`t.id<>'${commonChatId}' AND g.channel='api' AND g.status='active' AND g.expires_at>(julianday('now')-2440587.5)*86400000
  AND ${approvedGrant('g')} AND EXISTS (SELECT 1 FROM json_each(g.scopes) WHERE value=CASE
  WHEN t.kind='lead' THEN 'chat.lead.read' WHEN t.kind='topic' AND t.department_access IS NULL THEN 'chat.read' END)`;
 export function roomBots(db,workspace,topic){

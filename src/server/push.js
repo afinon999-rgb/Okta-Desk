@@ -1,6 +1,6 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,list} from './common.js';
-import {brewMember,roomAccess,roomView,effectiveRegion,launcherNotification} from './conversations.js';
+import {brewMember,chatRoomAccess,roomView,effectiveRegion,launcherNotification} from './conversations.js';
 import {messageLabel} from '../stickers.js';
 import {announcementRoom} from '../broadcast.js';
 import {checkAuthRate} from './local-auth.js';
@@ -81,8 +81,8 @@ export async function deliverMentions(env,origin,seq,send=fetch){
     CASE WHEN m.lead_broadcast=1 AND t.id=? THEN 'news' WHEN t.kind='direct' THEN 'direct' END AS category
     FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN mention_push_devices d ON d.member_id=p.id
     JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
-    WHERE n.message_seq=? AND n.read_at IS NULL AND p.id<>m.author AND t.workspace='brew' AND p.active_format=t.workspace
-    AND ${brewMember} AND ${roomAccess} AND ${launcherNotification}`).bind(announcementRoom,seq));
+    WHERE n.message_seq=? AND n.read_at IS NULL AND p.id<>m.author
+    AND ${chatRoomAccess} AND ${launcherNotification}`).bind(announcementRoom,seq));
   await deliverToDevices(env,origin,devices,d=>{
     const params=new URLSearchParams(d.view==='topic'?{region:d.region}:{view:d.view});params.set('message',String(seq));
     const path='/#topics/'+encodeURIComponent(d.topic_id)+'?'+params;

@@ -7,6 +7,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
+import {commonChatId} from '../src/topics.js';
 import {pushDevice,deliverMentions,deliverApplicationNotice,deliverPokerInvite,dispatchTaskAssignments} from '../src/server/push.js';
 
 function signingKeys(){
@@ -105,6 +106,26 @@ test('a task comment reaches the assignee and active discussion participants wit
   assert.equal((await post('employee','task/comments',comment())).status,200);
   await Promise.all(deliveries);
   assert.deepEqual(received.slice(3),[notice('chief')]);
+});
+
+test('a shared room sends one push across formats and honours reads, approval and room boundaries',async t=>{
+  const {DB,deliveries,received,staff,post}=pushFixture(t);
+  for(const person of ['chief','festival','pending'])await staff(person);
+  await DB.prepare("UPDATE members SET home_format='fest',active_format='fest' WHERE id IN ('festival','pending')").run();
+  await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='pending'").run();
+  const send=async(topic_id)=>{
+    const response=await post('chief','message?region=kmv',{topic_id,token:crypto.randomUUID(),body:'Синтетическое уведомление'});
+    assert.equal(response.status,200,await response.clone().text());
+    return (await response.json()).seq;
+  };
+  await send('handover');await Promise.all(deliveries);
+  assert.deepEqual(received,[]);
+  const seq=await send(commonChatId);await Promise.all(deliveries);
+  assert.deepEqual(received,[{id:'festival',kind:'message',seq,path:'/#topics/'+commonChatId+'?region=kmv&message='+seq}]);
+  const entries={notifications:[{seq,room:commonChatId}]};
+  assert.deepEqual(await (await post('festival','activity/notifications',entries)).json(),{keep:[0]});
+  assert.equal((await post('festival','read?region=kmv',{topic_id:commonChatId,seq})).status,200);
+  assert.deepEqual(await (await post('festival','activity/notifications',entries)).json(),{keep:[]});
 });
 
 test('committed direct messages and mirrored leadership news reach subscribed peers and staff offline once per new message',async t=>{

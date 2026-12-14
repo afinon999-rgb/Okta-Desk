@@ -184,7 +184,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const sound=useChatSound(viewer?.staff_access?viewer:null);
  const activity=useActivity(viewer?.staff_access?viewer:null,sound.play);
  const push=useMentionPush(viewer?.staff_access?viewer:null);
- const participantId=viewer?.staff_access&&viewer.active_format==='brew'?viewer.id:'';
+ const participantId=viewer?.staff_access?viewer.id:'';
+ const isFest=viewer?.active_format==='fest';
  const hasExpenses=Boolean(viewer?.expense_access);
  const route=requestedRoute.name==='expenses'&&viewer&&!hasExpenses?{name:'more',id:'',day:''}:(requestedRoute.name==='letters'||requestedRoute.name==='notebook'&&viewer&&!isLeader(viewer))?{name:'overview',id:'',day:''}:requestedRoute.name==='assistants'&&!viewer?.is_owner ? {name:'settings',id:'',day:''} : requestedRoute;
  // Animate navigation while keeping the open page, focus and unsent drafts mounted.
@@ -211,6 +212,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const day=route.name==='tasks'&&route.day?route.day:today;
  const focusedTask=route.name==='tasks'?route.id:'';
  const overview=route.name==='overview';
+ const chatPage=route.name==='topics';
  const materialCardsOnly=route.name!=='materials'||(!route.id&&!materialFilters.query.trim());
  const notify=useCallback((message,task=null)=>{clearTimeout(toastTimer.current);setToast({message,task});if(!task)toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
  const due=useCallback(t=>notify(branchLabel(t.branch)+' · Пора выполнить задачу «'+t.title+'»',t),[notify]);
@@ -226,6 +228,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    try{
      const params=new URLSearchParams({region,tasks:'venue',home_pins:'0',day});
      if(overview)params.set('home','1');
+     if(chatPage)params.set('chat','1');
      if(materialCardsOnly)params.set('materials','cards');
      if(branch)params.set('branch',branch);
      if(focusedTask)params.set('task_id',focusedTask);
@@ -255,7 +258,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(e.status===403){setData(null);setDialog(null);setToast(null);setClientWorkspace('');reveal();}
      else if(!document.getElementById('session-check')?.hidden)showSessionCheck(true,true);
    }return null;}
- },join),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,overview,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
+ },join),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
  useEffect(()=>{
    const nav=event=>{
      const next=parseRoute();
@@ -303,7 +306,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    catch(e){notify(e.message);}finally{togglePending.current.delete(key);setPending(new Set(togglePending.current));}
  }
  const show=(type,item)=>{setDialog({type,item});setDeleteError('');};
- const inLeadFolder=route.name==='topics'&&route.view==='lead'&&isLeader(viewer);
+ const inLeadFolder=chatPage&&!isFest&&route.view==='lead'&&isLeader(viewer);
  const folderFilters=inLeadFolder?leadFilters:chatFilters;
  const newTopic=()=>show('topicForm',{
    kind:inLeadFolder?'lead':'topic',
@@ -335,17 +338,19 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    };
  },[launcherUnread,viewer?.id,viewer?.active_format,viewer?.staff_access]);
  const dayTasks=data?.tasks.filter(t=>onDay(t,day)&&!data.completions.some(c=>c.task_id===t.id))||[];
- const canTopic=canDo(viewer,'topics.create');
+ const canTopic=!isFest&&canDo(viewer,'topics.create');
  const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canEditMaterials(viewer,dialog?.item?.area));
  const dialogName=mayOpenForm?(dialog?.type||(requestedRoute.name==='letters'?'letters':'')||((route.name==='tasks'&&route.id&&task)?'taskDetail':'')):'';
  const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления',chatSettings:'Уведомления чата'};
- const openTopic=route.name==='topics' && [...(data?.topics||[]),...(data?.rooms||[])].some(topic=>topic.id===route.id);
+ const waitingForChat=chatPage&&!data?.chat_members;
+ const openTopic=chatPage && [...(data?.topics||[]),...(data?.rooms||[])].some(topic=>topic.id===route.id);
  const threadVisible=openTopic&&data?.day===day&&data?.region===region;
  const activitySeen=useRef(null),missingTarget=useRef('');
  useEffect(()=>{
-   if(!viewer?.staff_access||viewer.active_format!=='brew'){activitySeen.current=null;missingTarget.current='';return;}
+   if(!viewer?.staff_access){activitySeen.current=null;missingTarget.current='';return;}
    if(document.hidden)return;
    if(route.name!=='topics'&&route.name!=='overview'){missingTarget.current='';return;}
+   if(viewer.active_format==='fest'&&(overview||waitingForChat))return;
    const target=route.name==='topics'&&route.id&&!openTopic&&data?.region===region?region+'/'+route.id:'';
    const missing=!!target&&missingTarget.current!==target;missingTarget.current=target;
    const latest=activity.feed.latest;
@@ -356,15 +361,15 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      activitySeen.current=latest.seq;
    }
    if(missing||changed)refresh({join:true});
- },[viewer?.staff_access,viewer?.active_format,route.name,route.id,openTopic,data,region,activity.feed.latest,refresh]);
+ },[viewer?.staff_access,viewer?.active_format,route.name,route.id,openTopic,data,region,activity.feed.latest,overview,waitingForChat,refresh]);
  useEffect(()=>{
-   if(!viewer?.staff_access||viewer.active_format!=='brew'||route.name!=='topics'||!route.message||data?.region!==region||openTopic)return;
+   if(!viewer?.staff_access||route.name!=='topics'||!route.message||data?.region!==region||openTopic||waitingForChat)return;
    let current=true;
    api('chat/target?seq='+route.message).then(target=>{
      if(current&&target.topic_id===route.id&&target.region!=='global'&&target.region!==region)replaceRoute('topics',target.topic_id,'',target.region,route.message);
    }).catch(()=>{});
    return ()=>{current=false;};
- },[viewer?.active_format,viewer?.staff_access,route.name,route.message,route.id,data?.region,region,openTopic]);
+ },[viewer?.active_format,viewer?.staff_access,route.name,route.message,route.id,data?.region,region,openTopic,waitingForChat]);
  const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
    tasks:canTask&&branch&&['Добавить задачу',startTask],
@@ -430,22 +435,34 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {notificationCount>0&&<span className="activity-count" aria-hidden="true">{notificationCount>99?'99+':notificationCount}</span>}</IconButton>;
  const securityInbox=viewer.is_owner&&<PageContent><SecurityAlerts key={viewer.id+'/'+viewer.active_format} unread={securityCount} refresh={activity.refresh}/></PageContent>;
  const nativeUpdate=<AndroidPackageUpdate android={androidPackage}/>;
- if(viewer.active_format==='fest'){
+ if(isFest&&!chatPage){
    if(route.name==='recipes')return <main className="fest-team-page"><div className="main-content"><PageContent><RecipeCatalog key={deskKey+'/'+route.region} route={route} viewer={viewer}/></PageContent></div></main>;
    if(deskPage)return <main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pages[route.name].name}</h1>}<PageContent>{deskPage}</PageContent></div></main>;
    if(viewer.is_owner&&route.name==='assistants')return <main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</div></main>;
    if(canManageTeam(viewer)&&route.name==='team')return <><PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</>;
-   return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={isLeader(viewer)&&bellButton} workLinks={<>{recipeDepartment(viewer)!=='none'&&<button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>}{(isLeader(viewer)||hasExpenses)&&<button className="button secondary" onClick={()=>goto(isLeader(viewer)?'notebook':'expenses')}><NotebookPen size={17}/>Дневник</button>}<button className="button secondary" onClick={()=>goto('poker')}><Club size={17}/>Покер</button><button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button></>} installOptions={<>{nativeUpdate}<InstallOptions android={androidPackage}/></>} teamButton={!viewer.is_owner&&(canManageTeam(viewer)?<button className="button secondary" onClick={()=>selectPage('team')}><Users size={17}/>Сотрудники и роли</button>:isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<button className="button secondary" onClick={()=>show('directory')}><Users size={17}/>Сотрудники</button>)} settings={()=>show('format')} mailButton={mailButton} applicationsButton={applicationsButton} emailSettings={canEnrollEmail?()=>show('emailLogin'):null}/>{mailDialog}
-     {isLeader(viewer)&&dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionPushSetting push={push} sound={sound}/></Dialog>}
+   const links=<>
+     <button className="button secondary" onClick={()=>goto('topics')}><MessageSquare size={17}/>Чат</button>
+     {recipeDepartment(viewer)!=='none'&&<button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>}
+     {(isLeader(viewer)||hasExpenses)&&<button className="button secondary" onClick={()=>goto(isLeader(viewer)?'notebook':'expenses')}><NotebookPen size={17}/>Дневник</button>}
+     <button className="button secondary" onClick={()=>goto('poker')}><Club size={17}/>Покер</button>
+     <button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button>
+   </>;
+   return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={bellButton} workLinks={links}
+     installOptions={<>{nativeUpdate}<InstallOptions android={androidPackage}/></>}
+     teamButton={!viewer.is_owner&&(canManageTeam(viewer)?<button className="button secondary" onClick={()=>selectPage('team')}><Users size={17}/>Сотрудники и роли</button>:isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<button className="button secondary" onClick={()=>show('directory')}><Users size={17}/>Сотрудники</button>)}
+     settings={()=>show('format')} mailButton={mailButton} applicationsButton={applicationsButton} emailSettings={canEnrollEmail?()=>show('emailLogin'):null}/>{mailDialog}
+     {dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/></Dialog>}
      {dialogName==='directory'&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<Dialog title="Сотрудники" onClose={close}><FestDirectory viewer={viewer}/></Dialog>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<Dialog title={dialogTitles.emailLogin} onClose={close}><PageContent><EmailLoginSettings viewer={viewer}/></PageContent></Dialog>}
      {dialogName==='storage'&&viewer.is_owner&&<Dialog title="Хранилище приложения" onClose={close}><PageContent><StorageUsage/></PageContent></Dialog>}
-     {dialogName==='format'&&Boolean(canManageTeam(viewer)||viewer.dual_access)&&<Dialog title="Настройки" onClose={close}><div className="detail-stack">{canManageTeam(viewer)&&<MenuChoice icon={Users} title="Сотрудники и роли" onClick={()=>selectPage('team')}/>}{viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" onClick={()=>selectPage('assistants')}/>}{storageChoice}<FormatChoice viewer={viewer} onSaved={formatChanged}/></div></Dialog>}</>;
+     {dialogName==='format'&&Boolean(canManageTeam(viewer)||viewer.dual_access)&&<Dialog title="Настройки" onClose={close}><div className="detail-stack">{canManageTeam(viewer)&&<MenuChoice icon={Users} title="Сотрудники и роли" onClick={()=>selectPage('team')}/>}{viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" onClick={()=>selectPage('assistants')}/>}{storageChoice}<FormatChoice viewer={viewer} onSaved={formatChanged}/></div></Dialog>}
+     {activity.banner&&!dialogName&&overview&&<MentionBanner item={activity.banner} open={openMention} hide={activity.hide}/>}</>;
  }
- return <div className={'app-shell'+(overview?' home-screen':'')+(route.name==='topics'?' chat-screen':'')+(threadVisible?' thread-open':'')}>
+ const navPages=isFest?['overview','topics']:primaryPages;
+ return <div className={'app-shell'+(overview?' home-screen':'')+(chatPage?' chat-screen':'')+(threadVisible?' thread-open':'')}>
    <a className="skip-link" href="#main-workspace" onClick={event=>{event.preventDefault();document.getElementById('main-workspace')?.focus();}}>К содержанию</a>
    <header className="board-header"><div className="board-header-inner"><div className="board-identity"><Brand/><FormatLabel viewer={viewer} open={()=>show('format')}/></div>
-     <nav className="desktop-nav" aria-label="Основное меню">{primaryPages.map(key=>navButton([key,pages[key]]))}</nav>
+     <nav className="desktop-nav" aria-label="Основное меню">{navPages.map(key=>navButton([key,pages[key]]))}</nav>
      <div className="board-actions">
        {hasExpenses&&<IconButton icon={Wallet} label="Открыть мои расходы" aria-current={route.name==='expenses'?'page':undefined} onClick={()=>selectPage('expenses')}/>}
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
@@ -467,8 +484,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            {createForPage&&<button className="button primary create-button" onClick={createForPage[1]}><Plus size={18}/>{createForPage[0]}</button>}
          </div></div>}
        {fault&&<div className="connection-error" role="alert"><TriangleAlert size={18}/><span>{fault.message}</span><button className="text-button" onClick={refresh}>Повторить</button></div>}
-       {(data?.day!==day||data?.region!==region)&&!fault&&<div className="loading-shell" role="status"><LoaderCircle className="spin" size={22}/>Открываем смену…</div>}
-       {data&&data.day===day&&data.region===region&&<PageContent key={'content/'+route.name}>
+       {(data?.day!==day||data?.region!==region||waitingForChat)&&!fault&&<div className="loading-shell" role="status"><LoaderCircle className="spin" size={22}/>{waitingForChat?'Открываем чат…':'Открываем смену…'}</div>}
+       {data&&data.day===day&&data.region===region&&!waitingForChat&&<PageContent key={'content/'+route.name}>
          {['tasks','notebook','expenses'].includes(route.name)&&<TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/>}{deskPage}
          {route.name==='achievements'&&<Achievements data={data} viewer={viewer}/>}
          {route.name==='overview'&&<><Overview data={data} day={day} onToggle={toggle} openTask={openTask} pending={pending}/><WorkspaceLinks compact viewer={viewer}/>{!viewer.is_owner&&<div className="overview-mail">{mailButton}</div>}</>}
@@ -506,7 +523,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='team'&&<TeamSettings applicationsOpen={applicationsOpen} refresh={refresh} notify={notify} data={data} removeAccount={m=>show('removeAccount',m)} editRole={m=>show('role',m)} profile={()=>show('profile')}/>}
        </PageContent>}
      </main>
-   <nav className="mobile-nav" aria-label="Нижнее меню">{primaryPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
+   <nav className="mobile-nav" aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
    {mailDialog}
    {data&&dialogName&&!['letters','writeLetter'].includes(dialogName)&&<Dialog key={dialogName+(dialog?.item?.id||dialog?.initialTime||'')} title={dialogTitles[dialogName]} onClose={close} wide={['materialForm','taskForm'].includes(dialogName)}>
      <PageContent>

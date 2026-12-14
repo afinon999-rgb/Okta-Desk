@@ -1,5 +1,5 @@
 import {check,json} from './common.js';
-import {accessibleTopic} from './conversations.js';
+import {accessibleTopic,chatWorkspace} from './conversations.js';
 import {inspectBytes,withFileBudget} from './inspected-files.js';
 import {chatFileLimit} from '../chat-files.js';
 
@@ -24,7 +24,7 @@ export function deliveryRequests(db,user){
 async function fileRecord(db,v,seq){
   check(Number.isSafeInteger(seq)&&seq>0,'Выберите вложение.');
   const row=await db.prepare(`SELECT m.token,m.topic_id topic,m.author sender,e.title name,e.body FROM messages m JOIN board_entries e
-    ON e.id='device-file:'||m.token AND e.kind='device-file' AND e.workspace=? WHERE m.seq=?`).bind(v.active_format,seq).first();
+    ON e.id='device-file:'||m.token AND e.kind='device-file' AND e.workspace=? WHERE m.seq=?`).bind(chatWorkspace,seq).first();
   check(row,'Файл больше недоступен.',404);
   const topic=await accessibleTopic(db,row.topic,v);
   check(topic.kind==='direct'&&(v.id===topic.peer_a||v.id===topic.peer_b),'Файл доступен участникам переписки.',403);
@@ -52,7 +52,7 @@ function responseStream(bytes){
 }
 export async function deviceTransfer(req,db,v,url){
   const action=url.pathname.split('/').at(-1);
-  check(v.staff_access&&v.active_format==='brew','Нужен доступ сотрудника.',403);
+  check(v.staff_access,'Нужен доступ сотрудника.',403);
   if(action==='request'){
     check(req.method==='POST','Нужен POST.',405);
     const seq=Number(url.searchParams.get('seq')),file=await fileRecord(db,v,seq);

@@ -1,7 +1,7 @@
 import {voiceByteLimit,voiceDurationLimit} from '../voice-notes.js';
 import {multipart} from './chat-files.js';
 import {activeMuteStatement} from './chat-moderation.js';
-import {accessibleTopic,brewMember} from './conversations.js';
+import {accessibleTopic,chatMember,chatRoomAccess} from './conversations.js';
 import {check,token} from './common.js';
 import {checkedDigest,openInspectedObject,withFileBudget} from './inspected-files.js';
 import {rangeFor} from './media.js';
@@ -16,7 +16,7 @@ export async function sendVoiceNote(req,env,v,id){
   const db=env.DB,topic=await accessibleTopic(db,id,v);
   check(topic.kind==='direct','Голосовые сообщения доступны в личной переписке.',403);
   const peer=topic.peer_a===v.id?topic.peer_b:topic.peer_a;
-  check(await db.prepare('SELECT 1 FROM members p WHERE p.id=? AND '+brewMember).bind(peer).first(),'Собеседнику больше недоступен Окта-Брю.',403);
+  check(await db.prepare('SELECT 1 FROM members p WHERE p.id=? AND '+chatMember).bind(peer).first(),'Собеседнику больше недоступен чат.',403);
   check(!await activeMuteStatement(db,v.id,topic,v.region).first(),'Отправка сообщений ограничена.',403);
   check(env.BUCKET,'Хранилище записей временно недоступно.',503);
   const length=Number(req.headers.get('Content-Length')??maxBody);
@@ -61,8 +61,7 @@ export async function playVoiceNote(req,env,v,raw,video=false){
     'SELECT n.* FROM direct_voice_notes n JOIN messages m ON m.seq=n.message_seq';
   const note=await env.DB.prepare(source+`
     JOIN topics t ON t.id=m.topic_id JOIN members p ON p.id=?
-    WHERE m.seq=? AND t.kind='direct' AND t.workspace='brew' AND p.id IN (t.peer_a,t.peer_b)
-      AND p.active_format=t.workspace AND ${brewMember}`).bind(v.id,seq).first();
+    WHERE m.seq=? AND t.kind='direct' AND ${chatRoomAccess}`).bind(v.id,seq).first();
   check(note?.object_key,'Запись недоступна.',404);
   check(env.BUCKET,'Хранилище записей временно недоступно.',503);
   if(matchesThreatHash(note.digest,note.size))throw blockedFileSignature('Запись не прошла проверку безопасности.');

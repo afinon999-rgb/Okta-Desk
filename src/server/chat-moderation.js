@@ -1,6 +1,6 @@
 import {canDo,defaultRoles,isLeader,roleProfile} from '../roles.js';
 import {avatarField,check,list,str} from './common.js';
-import {accessibleTopic,brewMember,roomAccess} from './conversations.js';
+import {accessibleTopic,brewMember,chatAudience} from './conversations.js';
 
 const defaults=JSON.stringify(Object.fromEntries(Object.entries(defaultRoles).map(([id,{title,lead,area}])=>[id,{title,lead,area}])));
 const durations={hour:3600000,day:86400000,unlimited:null,off:0};
@@ -39,7 +39,7 @@ function eligible(v,t){
     LEFT JOIN role_profiles r ON r.id=p.role LEFT JOIN json_each(?) d ON d.key=p.role
     LEFT JOIN chat_mutes mute ON mute.topic_id=t.id AND mute.region=? AND mute.member_id=p.id
     WHERE t.id=? AND t.workspace='brew' AND (t.kind='lead' OR t.kind IN ('topic','department') AND t.region IN ('both',?))
-      AND p.id<>? AND ${brewMember} AND ${roomAccess}
+      AND p.id<>? AND ${chatAudience}
       AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)
       AND (?=1 OR (t.kind IN ('topic','department') AND COALESCE(r.lead,json_extract(d.value,'$.lead'),0)=0
         AND (?='all' OR ${area}=? OR (?='kitchen' AND ${area}='service'))))

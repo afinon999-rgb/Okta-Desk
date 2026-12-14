@@ -71,3 +71,4 @@ export function filterDirectChats(rooms, value) {
     !query || searchText(room.title || '').includes(query) || searchText(room.last_body || '').includes(query)
   ));
 }
+export const commonChatId='formats-common';

@@ -1,7 +1,8 @@
 import {announcementRoom,newsDesk,isNewsDesk} from '../broadcast.js';
+import {commonChatId} from '../topics.js';
 import {canDo} from '../roles.js';
 import {check,list,token} from './common.js';
-import {accessibleTopic,brewMember,roomAccess} from './conversations.js';
+import {accessibleTopic,chatRoomAccess} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
 import {checkNewsWriter} from './news-access.js';
@@ -11,7 +12,7 @@ import {requireCustomSticker} from './sticker-access.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 
 const group="t.kind IN ('topic','department','lead','private_group','group_topic')";
-const readable=`t.workspace='brew' AND p.active_format=t.workspace AND ${brewMember} AND ${group} AND ${roomAccess}`;
+const readable=`${chatRoomAccess} AND ${group}`;
 const sourceScope=` FROM messages m JOIN topics t ON t.id=m.topic_id JOIN members p ON p.id=?
   LEFT JOIN chat_files f ON f.message_seq=m.seq WHERE m.seq=? AND ${readable}`;
 export const forwardJoin=" LEFT JOIN board_entries fw ON fw.id='chat-forward:'||m.token AND fw.kind='chat-forward' ";
@@ -60,11 +61,13 @@ export async function forwardMessage(env,v,b){
   const source=await readSource(db,v,seq);
   check(source.topic_id!==storageId,'Выберите другую группу.');
   await requireCustomSticker(db,v,source.body,true);
-  const save=file=>saveChatMessage(db,v,topic,tokenId,source.body,source.material_id,[],file,null,null,seq);
+  const material=v.active_format==='brew'&&topic.id!==commonChatId?source.material_id:null;
+  check(source.body||source.object_key||material,'Перешлите текст или файл. Техкарта доступна в своём формате.',400);
+  const save=file=>saveChatMessage(db,v,topic,tokenId,source.body,material,[],file,null,null,seq);
   if(!source.object_key)return save(null);
 
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
-  const verified=await inspectObject(env,{...source,workspace:v.active_format,kind:'chat',mime:'application/octet-stream'});
+  const verified=await inspectObject(env,{...source,workspace:topic.workspace,kind:'chat',mime:'application/octet-stream'});
   const key='chat/'+crypto.randomUUID();
   await db.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(key,Date.now()+3600000).run();
   try{

@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import { Check, CheckCheck, ArrowDown, SendHorizontal, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
+import {commonChatId} from '../topics.js';
 import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
 import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
@@ -46,7 +47,7 @@ function sameGroup(first,second){
 }
 const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
 const replySwipe=(horizontal,vertical)=>horizontal>=44&&vertical<=42&&horizontal>vertical*1.35;
-const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap}){
+const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap,shared}){
   const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null);
   function quickReact(){
     if(onReact&&!m.reactions?.some(r=>r.mine&&r.emoji===defaultReaction))onReact(m,defaultReaction);
@@ -117,7 +118,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
       onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
       onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
       onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}>
-      {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small id={m.author} version={m.avatar_version} name={m.name}/>}</span>}
+      {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar chat={shared} small id={m.author} version={m.avatar_version} name={m.name}/>}</span>}
       <div ref={bubble} className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')}
         onDoubleClick={onReact?e=>{if(pointerType.current==='mouse'&&e.button===0&&!e.target.closest(messageControls))quickReact();}:undefined}
         onContextMenu={e=>{if(openMenu&&window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();showHeldMessage();}}}>
@@ -222,6 +223,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const openTopicMenu=()=>setTopicMenu(true);
   const titlePress=useTopicPress(openTopicMenu,openTopicMenu);
   const regular=topic.kind==='topic',personal=topic.kind==='direct',group=topic.kind==='private_group',nested=topic.kind==='group_topic';
+  const common=topic.id===commonChatId,brew=data.viewer.active_format==='brew';
+  const shared=common||personal||group||nested;
+  const canAttachMaterial=brew&&!common;
+  const members=shared?data.chat_members||data.members:data.members;
   const [inviting,setInviting]=useState(false);
   const [peerReadThrough,setPeerReadThrough]=useState(0);
   const [pinned,setPinned]=useState(null),[actionMessage,setActionMessage]=useState(null),[markBusy,setMarkBusy]=useState(false),[markError,setMarkError]=useState('');
@@ -236,12 +241,12 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const canPinMessage=personal?participates:canDo(data.viewer,'messages.pin');
   const publishing=isNewsDesk(topic),mirror=topic.id===announcementRoom;
   const readOnly=!participates||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
-  const key = draftKey(data.viewer.id,topic.id,regular?data.region:'global');
+  const key = draftKey(data.viewer.id,!brew&&!regular?'fest/'+topic.id:topic.id,regular?data.region:'global');
   const people=useMemo(()=>{
-    if(topic.department_access)return data.members.filter(p=>p.is_lead||staffDepartment({role:p.role,profile:{area:p.role_area}})===topic.department_access);
-    const staff=regular||publishing?data.members:data.members.filter(p=>personal?p.id===topic.peer_id:group||nested?topic.group_members.includes(p.id):p.is_lead);
+    if(topic.department_access)return members.filter(p=>p.is_lead||staffDepartment({role:p.role,profile:{area:p.role_area}})===topic.department_access);
+    const staff=regular||publishing?members:members.filter(p=>personal?p.id===topic.peer_id:group||nested?topic.group_members.includes(p.id):p.is_lead);
     return [...staff,...(moderation?.bots||[])];
-  },[regular,publishing,personal,topic.peer_id,group,nested,topic.group_members,topic.department_access,data.members,moderation?.bots]);
+  },[regular,publishing,personal,topic.peer_id,group,nested,topic.group_members,topic.department_access,members,moderation?.bots]);
   const subscribe = useCallback(fn=>watchDraft(key,fn),[key]);
   const {text:draft,material,mentions,file,fileHint} = useSyncExternalStore(subscribe,()=>readDraft(key));
   const setMaterial = material=>editDraft(key,{material});
@@ -281,7 +286,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     voicePress.current.current?.dispose();voiceInput.current=null;setDirectTool(null);
     requestAnimationFrame(()=>composer.current?.querySelector('.compose-record')?.focus({preventScroll:true}));
   }
-  const mention=useMentionComposer({text:draft,spans:mentions,people,viewer:data.viewer.id,input:composerText,edit:values=>editDraft(key,values)});
+  const mention=useMentionComposer({text:draft,spans:mentions,people,viewer:data.viewer.id,input:composerText,edit:values=>editDraft(key,values),shared});
   const focused=useRef(false),acknowledged=useRef(false),checkVisible=useRef(null);
   const feed=useRef(), sticking=useRef(true),read=useRef(0),alive=useRef(true),lock=useRef(false),readBusy=useRef(false);
   useEffect(()=>{
@@ -494,7 +499,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       input.setSelectionRange(start + emoji.length, start + emoji.length);
     });
   }
-  const subtitle=publishing?'На главную и в «Объявления» всей команды':personal?roleName(data.members.find(p=>p.id===topic.peer_id)):regular?chatRegions[data.region]+' · '+areas[topic.area]:group?'Участников: '+topic.group_members.length:nested?'Группа «'+topic.parent_title+'» · участников: '+topic.group_members.length:'Закрытый чат';
+  const subtitle=publishing?'На главную и в «Объявления» всей команды':personal?roleName(members.find(p=>p.id===topic.peer_id)):regular?chatRegions[data.region]+(common?'':' · '+areas[topic.area]):group?'Участников: '+topic.group_members.length:nested?'Группа «'+topic.parent_title+'» · участников: '+topic.group_members.length:'Закрытый чат';
   const pinLabel=topic.pinned?'Открепить тему':'Закрепить тему';
   const today=cafeDay();
   const reactTo=useCallback(async(message,chosen)=>{
@@ -516,8 +521,8 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const canReply=moderation&&!selfMute&&!readOnly;
   const openMessageMenu=useCallback(message=>{setReactionPalette(false);setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
-    {personal?<Avatar id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
-    {regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
+    {personal?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+    {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
@@ -529,13 +534,13 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
       <p className="thread-description">{topic.description||subtitle}</p>
       {Boolean(topic.has_region_archive)&&<button className="button secondary" onClick={()=>{setDetails(false);setArchive(true);}}>Общий архив до разделения</button>}
-      {group&&<>{topic.group_creator===data.viewer.id&&<AvatarEditor key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}<ul className="group-detail-members">{data.members.filter(m=>topic.group_members.includes(m.id)).map(m=><li key={m.id}><Avatar small id={m.id} version={m.avatar_version} name={m.name}/><span>{m.name}</span></li>)}</ul>
+      {group&&<>{topic.group_creator===data.viewer.id&&<AvatarEditor key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}<ul className="group-detail-members">{members.filter(m=>topic.group_members.includes(m.id)).map(m=><li key={m.id}><Avatar chat small id={m.id} version={m.avatar_version} name={m.name}/><span>{m.name}</span></li>)}</ul>
       {topic.group_creator===data.viewer.id&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}</>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
         <button type="button" onClick={()=>{setDetails(false);settings();}}><BellRing size={18}/>Уведомления чата</button>
         {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
         {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}
         <button type="button" onClick={()=>{setDetails(false);writeOwner();}}><MailPlus size={18}/>Анонимно владельцу</button>
-        {(personal||group&&topic.group_creator===data.viewer.id||nested&&(topic.topic_creator===data.viewer.id||topic.group_creator===data.viewer.id)||!group&&!nested&&!mirror&&!publishing&&isLeader(data.viewer))&&<button type="button" onClick={()=>{setDetails(false);setRemoving(true);}}>{personal?'Скрыть личный чат':group?'Удалить группу для всех':'Удалить тему для всех'}</button>}
+        {(personal||group&&topic.group_creator===data.viewer.id||nested&&(topic.topic_creator===data.viewer.id||topic.group_creator===data.viewer.id)||brew&&!shared&&!mirror&&!publishing&&isLeader(data.viewer))&&<button type="button" onClick={()=>{setDetails(false);setRemoving(true);}}>{personal?'Скрыть личный чат':group?'Удалить группу для всех':'Удалить тему для всех'}</button>}
         {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" onClick={()=>{setDetails(false);setMoving(true);}}><MapPin size={18}/>Перенести тему</button>}
       </div></Dialog>}
     {manageMutes&&moderation?.can_manage&&<ChatModeration topic={topic} region={data.region} scope={regular?topic.title+' · '+chatRegions[data.region]:topic.title} onClose={()=>setManageMutes(false)}/>}
@@ -587,7 +592,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       {fault&&<p className="form-error" role="alert">{fault} <button className="text-button" onClick={()=>load()}>Повторить</button></p>}
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':group||nested?'Переписку видят участники этой группы.':'Здесь появятся сообщения руководства.'}</Empty>}
-      <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region}
+      <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region} shared={shared}
         personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage||canForward||Boolean(canReact)} openMenu={openMessageMenu} onReact={canReact?reactTo:null} onReply={canReply?chooseReply:null}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
@@ -616,7 +621,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       {panel==='tools'&&<div className="composer-tools message-actions" id="message-tools" role="group" aria-label="Действия с сообщением" onMouseDown={keepCaret}>
         <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept=chatMediaAccept;filePicker.current.click();}}}><ImagePlus size={18}/>Добавить фото или видео</button>
         <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept=chatFileAccept;filePicker.current.click();}}}><Paperclip size={18}/>Прикрепить файл</button>
-        <button type="button" onClick={()=>{setPanel(null);setAttaching(true);requestAnimationFrame(()=>composer.current?.querySelector('#message-material')?.focus({preventScroll:true}));}}><BookOpen size={18}/>Прикрепить материал</button>
+        {canAttachMaterial&&<button type="button" onClick={()=>{setPanel(null);setAttaching(true);requestAnimationFrame(()=>composer.current?.querySelector('#message-material')?.focus({preventScroll:true}));}}><BookOpen size={18}/>Прикрепить материал</button>}
         {personal&&<>
           <button type="button" disabled={saving} onClick={()=>{voiceInput.current=null;setPanel(null);setDirectTool('voice');}}><Mic size={18}/>Голосовое сообщение</button>
           <button type="button" disabled={saving} onClick={()=>{videoInput.current=null;setPanel(null);setDirectTool('video');}}><Video size={18}/>Видеокружок</button>
@@ -647,7 +652,8 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null),[groupPanel,setGroupPanel]=useState('');
   const lastDirectQuery=useRef('');
   const filterCount=Number(Boolean(filters.query.trim()))+Number(filters.area!=='*')+Number(filters.unreadOnly);
-  const active=view==='lead'&&!isLeader(data.viewer)?'topic':view||'topic';
+  const brew=data.viewer.active_format==='brew',leadership=brew&&isLeader(data.viewer);
+  const active=view==='lead'&&!leadership?'topic':view||'topic';
   const filtersOpen=Boolean(openByFolder[active]);
   const orderScope=active+'/'+data.region+'/'+(id||'');
   useEffect(()=>{
@@ -668,11 +674,11 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   function changeFilter(values) {
     setFilters(current => ({...current, ...values}));
   }
-  const canArrange=data.viewer.is_owner&&active!=='direct';
+  const canArrange=brew&&data.viewer.is_owner&&active!=='direct';
   return <>{orderRoute===orderScope&&canArrange&&<TopicOrderDialog key={active} data={data} kind={active} refresh={refresh} onClose={()=>setOrderRoute(null)}/>}
     <div className={'chat-mode-bar'+(canArrange?' arrange-topics':'')}>
     <nav className="chat-modes" data-swipe-tabs aria-label="Виды переписок">
-      {Object.entries({topic:'Общие чаты',...(isLeader(data.viewer)?{lead:'Чат руководства'}:{}),direct:'Личные'}).map(([key,label])=><button type="button" key={key} aria-label={label} aria-pressed={active===key} onClick={()=>gotoChatView(key)}>
+      {Object.entries({topic:'Общие чаты',...(leadership?{lead:'Чат руководства'}:{}),direct:'Личные'}).map(([key,label])=><button type="button" key={key} aria-label={label} aria-pressed={active===key} onClick={()=>gotoChatView(key)}>
         <span className="mode-long">{label}</span><span aria-hidden="true" className="mode-short">{{topic:'Общие',lead:'Руководство',direct:'Личные'}[key]}</span>
         {key!=='topic'&&privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
       </button>)}

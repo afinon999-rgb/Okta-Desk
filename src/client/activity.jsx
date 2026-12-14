@@ -15,7 +15,7 @@ export function useActivity(viewer,ring){
   const latest=useRef(viewer);latest.current=viewer;
   const notificationSync=useMemo(()=>createChatNotificationSync(viewer,{isCurrent:()=>{
     const current=latest.current;
-    return Boolean(current?.staff_access&&current.active_format==='brew'&&current.id+'/'+current.active_format===account);
+    return Boolean(current?.staff_access&&current.id+'/'+current.active_format===account);
   }}),[account,viewer?.staff_access]);
   useEffect(()=>()=>notificationSync.cancel(),[notificationSync]);
   const refresh=useCallback(({join=false}={})=>requests.run(async current=>{

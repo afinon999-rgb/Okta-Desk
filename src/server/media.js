@@ -5,7 +5,7 @@ import {canDo,isLeader,canParticipate,materialAreas} from '../roles.js';
 import { validDay } from '../shared.js';
 import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile,avatarImageLimit } from '../collections.js';
 import {screenshotNames} from '../support.js';
-import {accessibleTopic} from './conversations.js';
+import {accessibleTopic,chatMember,chatRoomAccess} from './conversations.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 import {multipart} from './chat-files.js';
 import { ApiError,check,changes,str,pick,list,sha256 } from './common.js';
@@ -249,11 +249,12 @@ export async function guideMedia(env,viewer,materialId,input){
 const avatarEntry=(kind,target)=>'avatar:'+kind+':'+target;
 async function avatarTarget(db,v,kind,id){
   check(v.staff_access,'Аватары доступны сотрудникам.',403);
-  if(kind==='profile')return {target:v.id,entry:avatarEntry(kind,v.id),entryKind:'profile-avatar',guard:'1=1',args:[]};
+  if(kind==='profile')return {target:v.id,entry:avatarEntry(kind,v.id),entryKind:'profile-avatar',workspace:v.active_format,guard:'1=1',args:[]};
   const topic=await accessibleTopic(db,str(id,100),v);
   check(topic.kind==='private_group'&&topic.author===v.id,'Фотографию личной группы меняет её создатель.',403);
-  return {target:topic.id,entry:avatarEntry(kind,topic.id),entryKind:'group-avatar',
-    guard:"EXISTS(SELECT 1 FROM topics t WHERE t.id=? AND t.workspace='brew' AND t.kind='private_group' AND t.author=?)",args:[topic.id,v.id]};
+  return {target:topic.id,entry:avatarEntry(kind,topic.id),entryKind:'group-avatar',workspace:topic.workspace,
+    guard:`EXISTS(SELECT 1 FROM topics t JOIN members p ON p.id=?
+      WHERE t.id=? AND t.kind='private_group' AND t.author=p.id AND ${chatRoomAccess})`,args:[v.id,topic.id]};
 }
 const readAvatar=(db,entry,entryKind)=>db.prepare(`SELECT e.id,e.author,e.title storage_id,e.created_at version,e.signature digest,e.workspace,
   u.id upload_id,u.object_key,u.mime,u.size,u.name FROM board_entries e
@@ -287,7 +288,7 @@ async function storeAvatar(env,v,target,version,file,remove){
       .bind(digest,target.entry,target.entryKind,v.id,version,...target.args):
       db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
         SELECT ?,?,'all',?,'',?,'',?,1,'ready',?,? WHERE ${target.guard} ON CONFLICT(id) DO NOTHING`)
-        .bind(target.entry,target.entryKind,target.target,storageId,v.id,digest,v.active_format,...target.args);
+        .bind(target.entry,target.entryKind,target.target,storageId,v.id,digest,target.workspace,...target.args);
     const uploadWrite=file?(current?db.prepare(`UPDATE board_uploads SET object_key=?,mime=?,size=?,name=?
         WHERE entry_id=? AND position=0 AND object_key IS ? AND EXISTS(SELECT 1 FROM board_entries e WHERE e.id=? AND e.created_at=? AND e.signature=?)`)
         .bind(key,file.mime,file.bytes.byteLength,file.name,target.entry,current.object_key,target.entry,nextVersion,digest):
@@ -345,12 +346,14 @@ export async function saveAvatar(req,env,v){
     return storeAvatar(env,v,target,version,{bytes,mime:file.type,digest,name:screenshotNames[file.type]},false);
   });
 }
-export async function serveAvatar(env,v,kind,id,head=false){
+export async function serveAvatar(env,v,kind,id,head=false,chat=false){
   check(v.staff_access,'Фотография недоступна.',403);
   check(kind==='profile'||kind==='group','Фотография недоступна.',404);
-  const target=str(id,200);let workspace=v.active_format;
+  const target=str(id,200);
   if(kind==='group'){
-    const topic=await accessibleTopic(env.DB,target,v);check(topic.kind==='private_group','Фотография недоступна.',404);workspace='brew';
+    const topic=await accessibleTopic(env.DB,target,v);check(topic.kind==='private_group','Фотография недоступна.',404);
+  }else if(chat){
+    check(await env.DB.prepare('SELECT 1 FROM members p WHERE p.id=? AND '+chatMember).bind(target).first(),'Фотография недоступна.',404);
   }else{
     const visible=await env.DB.prepare(`SELECT 1 FROM members m JOIN staff_registration r ON r.member_id=m.id AND r.approval_status='approved'
       WHERE m.id=? AND m.home_format IS NOT NULL AND m.role NOT IN ('assistant','removed')

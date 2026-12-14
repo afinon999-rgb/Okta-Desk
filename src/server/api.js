@@ -1,5 +1,6 @@
 import {withReactions,setReaction} from './chat-reactions.js';
 import {announcementRoom} from '../broadcast.js';
+import {commonChatId} from '../topics.js';
 import {guideMedia,saveAvatar,serveAvatar} from './media.js';
 import {listCustomStickers,saveCustomSticker,removeCustomSticker,serveCustomSticker,projectCustomStickers} from './custom-stickers.js';
 import {deviceTransfer,deliveryRequests} from './device-files.js';
@@ -58,6 +59,11 @@ import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessa
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
+const sharedChatRoutes=new Set(['thread','read','direct','direct/hide','direct/group','direct/group-invite',
+  'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
+  'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
+  'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications',
+  'chat-file','chat-file-message','voice-note','voice-message','video-note','video-message']);
 const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','message/reaction','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
 
@@ -119,7 +125,7 @@ export async function handleApi(req,env,ctx){
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
     }
-    if(v.active_format==='fest')check([...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(v.active_format==='fest')check(sharedChatRoutes.has(action)||[...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
@@ -145,7 +151,7 @@ export async function handleApi(req,env,ctx){
     }
     if(action==='avatar/profile'||action==='avatar/group'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
-      return await serveAvatar(env,v,action.slice(7),url.searchParams.get('id'),req.method==='HEAD');
+      return await serveAvatar(env,v,action.slice(7),url.searchParams.get('id'),req.method==='HEAD',url.searchParams.get('chat')==='1');
     }
     if(action==='support/attachment'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
@@ -180,8 +186,9 @@ export async function handleApi(req,env,ctx){
       return json(result);
     }
     if(action==='poker')return await pokerService(req,env,v);
+    const sharedChatState=action==='state'&&url.searchParams.get('chat')==='1';
+    if(v.staff_access&&needsSeed&&!seeded&&(v.active_format==='brew'||sharedChatState||sharedChatRoutes.has(action)))await seed(db);
     if(v.active_format==='brew'&&v.staff_access){
-      if(needsSeed&&!seeded)await seed(db);
       if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin')v.locations=await invoiceLocationsFor(db,v.active_format);
       if(action==='writeoffs'||action==='work-materials')v.locations=await locationsFor(db,v.active_format,action==='writeoffs');
     }
@@ -274,7 +281,7 @@ export async function handleApi(req,env,ctx){
     if(action==='attachment'||action==='media-preview')return await staffAttachment(req,env,url.searchParams.get('id'),v,action==='media-preview');
     if(action==='file'||action==='material-preview')return await materialFile(req,env,url.searchParams.get('id'),v,action==='material-preview');
     check(req.method==='GET','Метод недоступен.',405);
-    if(v.staff_access&&v.active_format==='brew'&&['thread','activity','direct/scheduled'].includes(action))await catchUpScheduled(env,url.origin,ctx);
+    if(v.staff_access&&['thread','activity','direct/scheduled'].includes(action))await catchUpScheduled(env,url.origin,ctx);
     if(action==='direct/scheduled')return json(await scheduledList(db,v,url.searchParams.get('topic')));
     if(action==='topic/removal')return json(await removalInfo(db,v,url.searchParams.get('id')));
     if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
@@ -309,10 +316,9 @@ export async function handleApi(req,env,ctx){
     if(action==='push/config')return json(pushConfig(env));
     if(action==='security/alerts')return json(await securityPage(db,v,url.searchParams.get('before')));
     if(action==='activity'){
-      const brew=v.active_format==='brew';
       const [mentions,launcherUnread,unreadLetters,unreadSecurity,openReports,dueNotes,storage]=await Promise.all([
-        brew?mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'):{total:0,items:[],cursor:null},
-        brew?launcherBadge(db,v):0,v.is_owner?countUnreadLetters(db).first('unread'):null,
+        mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'),
+        launcherBadge(db,v),v.is_owner?countUnreadLetters(db).first('unread'):null,
         v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,
         isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null
       ]);
@@ -334,7 +340,7 @@ export async function handleApi(req,env,ctx){
       const day=url.searchParams.get('day')||cafeDay();check(validDay(day),'Неизвестная дата.');
       const alarmDay=url.searchParams.get('alarm_day');check(alarmDay===null||validDay(alarmDay),'Неизвестная дата напоминаний.');
       return json(await state(env,v,day,v.region,url.searchParams.get('branch'),url.searchParams.get('tasks')==='venue',
-        url.searchParams.get('task_id'),url.searchParams.get('home_pins')!=='0',alarmDay,url.searchParams.get('materials')==='cards',url.searchParams.get('home')==='1'));
+        url.searchParams.get('task_id'),url.searchParams.get('home_pins')!=='0',alarmDay,url.searchParams.get('materials')==='cards',url.searchParams.get('home')==='1',sharedChatState));
     }
     if(action==='news')return json(await newsPage(db,v.active_format,url.searchParams.get('before')));
     if(action==='chat/forward-targets')return json(await forwardTargets(db,v,Number(url.searchParams.get('source'))));
@@ -358,15 +364,17 @@ export async function handleApi(req,env,ctx){
         pages.push(db.prepare(select+' AND m.seq<=? ORDER BY m.seq DESC LIMIT 26').bind(...args,seq),
           db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 25').bind(...args,seq));
       }else pages.push(db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before));
-      const botScope=topic.kind==='lead'?'chat.lead.read':topic.kind==='topic'&&!topic.department_access?'chat.read':null;
+      const botScope=topic.id!==commonChatId&&(topic.kind==='lead'||topic.kind==='topic'&&!topic.department_access);
       const extras=direct?[]:[
         activeMuteStatement(db,v.id,topic,v.region),
         ...(botScope?[roomBots(db,v.active_format,topic.id)]:[]),
         db.prepare('SELECT region,MAX(through_seq) AS seq FROM regional_reads WHERE topic_id=? AND member_id<>? GROUP BY region').bind(view.id,v.id)
       ];
       const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...extras]);
-      const header={pinned:pin.results[0]||null,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
-        moderation:{...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
+      const pinned=pin.results[0]||null;
+      if(pinned&&v.active_format==='fest'){pinned.material_id=null;pinned.material_title=null;}
+      const header={pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
+        moderation:{...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:v.active_format==='brew'&&canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
       const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
       const shared=Math.max(others.kmv||0,others.domodedovo||0);
       function pageRows(result){
@@ -383,7 +391,11 @@ export async function handleApi(req,env,ctx){
         });
       }
       const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive];
-      const hydrate=async rows=>withReactions(db,v,await projectCustomStickers(db,pageRows(rows)));
+      const hydrate=async rows=>{
+        const messages=pageRows(rows);
+        if(v.active_format==='fest')messages.forEach(message=>{message.material_id=null;});
+        return withReactions(db,v,await projectCustomStickers(db,messages));
+      };
       const rows=await hydrate(results[0]);
       if(around!==null){
         if(rows[0]?.seq!==Number(around)&&!archive&&topic.kind==='topic'&&topic.region==='both'&&id!==announcementRoom){

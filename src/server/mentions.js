@@ -5,7 +5,7 @@ import {check,list,str} from './common.js';
 import {checkNewsWriter,cityMessage} from './news-access.js';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {roleProfile} from '../roles.js';
-import {brewMember,roomAccess,roomView,effectiveRegion,roomName,recipientStatement,launcherNotification} from './conversations.js';
+import {chatAudience,chatMember,chatRoomAccess,roomView,effectiveRegion,roomName,recipientStatement,launcherNotification} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
@@ -51,15 +51,15 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
   const ids=[...new Set(spans.map(s=>s.id))];
   if(ids.length){
     const people=await list(db.prepare(`SELECT p.id,p.name FROM members p JOIN topics t ON t.id=?
-      WHERE p.id IN (SELECT value FROM json_each(?)) AND p.role<>'assistant' AND p.id<>? AND ${brewMember} AND ${roomAccess}`).bind(storageId,JSON.stringify(ids),v.id));
+      WHERE p.id IN (SELECT value FROM json_each(?)) AND p.id<>? AND ${chatAudience}`).bind(storageId,JSON.stringify(ids),v.id));
     const bots=ids.some(id=>id.startsWith('assistant/'))?await list(roomBots(db,v.active_format,topic.id)):[];
     const names=new Map([...people,...bots].map(p=>[p.id,p.name]));
     check(spans.every(s=>names.get(s.id)===s.label),'Состав команды или имя изменились. Выберите сотрудника ещё раз.');
   }
   const [insert]=await db.batch([
     db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,material_id,created_at,region,mentions,lead_broadcast)
-      SELECT ?,?,p.id,?,?,?,?,?,? FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace=p.active_format
-      AND ${brewMember} AND ${roomAccess} AND (t.kind<>'topic' OR t.region IN ('both',?))
+      SELECT ?,?,p.id,?,?,?,?,?,? FROM topics t JOIN members p ON p.id=? WHERE t.id=?
+      AND ${chatRoomAccess} AND (t.kind<>'topic' OR t.region IN ('both',?))
       AND ${publishing?`p.role=? AND COALESCE((SELECT version FROM role_profiles WHERE id=p.role),0)=?
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))
         AND EXISTS(SELECT 1 FROM topics dest WHERE dest.id=? AND dest.workspace=t.workspace AND dest.kind='topic' AND dest.region='both')`:'t.id<>?'}
@@ -67,7 +67,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
       AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}
       ${source===null?'':writeForwardGuard}
       ${source!==null&&file?`AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
-      ${voice||file?.video?`AND t.kind='direct' AND EXISTS(SELECT 1 FROM members p WHERE p.id=CASE WHEN t.peer_a=? THEN t.peer_b ELSE t.peer_a END AND ${brewMember})
+      ${voice||file?.video?`AND t.kind='direct' AND EXISTS(SELECT 1 FROM members p WHERE p.id=CASE WHEN t.peer_a=? THEN t.peer_b ELSE t.peer_a END AND ${chatMember})
         AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
       AND NOT EXISTS(SELECT 1 FROM json_each(?) mention WHERE NOT EXISTS(
         SELECT 1 FROM members recipient WHERE recipient.id=json_extract(mention.value,'$.id') AND recipient.role<>'assistant') AND NOT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.workspace=t.workspace AND 'assistant/'||g.id=json_extract(mention.value,'$.id') AND '🤖 '||g.name=json_extract(mention.value,'$.label') AND ${readableBot}))`)
@@ -109,7 +109,7 @@ export async function editChatMessage(db,v,topic,b){
   const spans=mentionSpans(body,b.mentions??[]),encoded=JSON.stringify(spans),ids=[...new Set(spans.map(s=>s.id))];
   if(ids.length){
     const people=await list(db.prepare(`SELECT p.id,p.name FROM members p JOIN topics t ON t.id=?
-      WHERE p.id IN (SELECT value FROM json_each(?)) AND p.role<>'assistant' AND p.id<>? AND ${brewMember} AND ${roomAccess}`).bind(storageId,JSON.stringify(ids),v.id));
+      WHERE p.id IN (SELECT value FROM json_each(?)) AND p.id<>? AND ${chatAudience}`).bind(storageId,JSON.stringify(ids),v.id));
     const bots=ids.some(id=>id.startsWith('assistant/'))?await list(roomBots(db,v.active_format,topic.id)):[];
     const names=new Map([...people,...bots].map(p=>[p.id,p.name]));
     check(spans.every(s=>names.get(s.id)===s.label),'Состав команды или имя изменились. Выберите сотрудника ещё раз.');
@@ -162,25 +162,25 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
 }
 
 const notificationJoins=` FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
-  WHERE p.id=? AND t.workspace=? AND ${roomAccess} AND ${launcherNotification}`;
+  WHERE p.id=? AND ${chatRoomAccess} AND ${launcherNotification}`;
 const notificationFields=`SELECT m.seq,substr(COALESCE(NULLIF(m.body,''),(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq),m.body),1,240) AS body,m.created_at,t.id AS topic_id,${roomName} AS topic,
   COALESCE((SELECT name FROM members WHERE id=m.author),'Коллега') AS author,${effectiveRegion} AS region,${roomView} AS view,n.kind`;
 
 export async function notificationTarget(db,v,seq,all=false){
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
-  const item=await db.prepare(`SELECT t.id AS topic_id,${effectiveRegion} AS region,${roomView} AS view`+notificationJoins+" AND m.seq=?"+(all?'':" AND n.kind='mention'")).bind(v.id,v.active_format,seq).first();
+  const item=await db.prepare(`SELECT t.id AS topic_id,${effectiveRegion} AS region,${roomView} AS view`+notificationJoins+" AND m.seq=?"+(all?'':" AND n.kind='mention'")).bind(v.id,seq).first();
   check(item,'Сообщение не найдено.',404);
   return item.view==='topic'?{topic_id:item.topic_id,region:item.region}:item;
 }
 export function mentionPageStatements(db,v,cursor,all,limit){
   const filter=notificationJoins+" AND n.read_at IS NULL"+(all?'':" AND n.kind='mention'");
-  return [db.prepare('SELECT COUNT(*) AS total'+filter).bind(v.id,v.active_format),
-    db.prepare(notificationFields+filter+' AND n.message_seq<? ORDER BY n.message_seq DESC LIMIT ?').bind(v.id,v.active_format,cursor,limit)];
+  return [db.prepare('SELECT COUNT(*) AS total'+filter).bind(v.id),
+    db.prepare(notificationFields+filter+' AND n.message_seq<? ORDER BY n.message_seq DESC LIMIT ?').bind(v.id,cursor,limit)];
 }
 export async function mentionFeed(db,v,before,all=false){
   const cursor=Number(before||Number.MAX_SAFE_INTEGER);check(Number.isSafeInteger(cursor)&&cursor>0,'Неизвестная страница.');
   const [count,page,latest]=await db.batch([...mentionPageStatements(db,v,cursor,all,31),
-    ...(all&&!before?[db.prepare(notificationFields+notificationJoins+' ORDER BY n.message_seq DESC LIMIT 1').bind(v.id,v.active_format)]:[])
+    ...(all&&!before?[db.prepare(notificationFields+notificationJoins+' ORDER BY n.message_seq DESC LIMIT 1').bind(v.id)]:[])
   ]);
   const rows=page.results;
   return {total:count.results[0].total,items:rows.slice(0,30),cursor:rows.length>30?rows[29].seq:null,...(latest?{latest:latest.results[0]||null}:{})};
@@ -189,9 +189,7 @@ export async function mentionFeed(db,v,before,all=false){
 export async function launcherBadge(db,v){
   // Match system delivery exactly: every unmuted room plus named mentions in
   // muted rooms. A direct @mention is still one launcher item.
-  const row=await db.prepare(`SELECT COUNT(DISTINCT m.seq) AS total${notificationJoins}
-    AND n.read_at IS NULL AND ${launcherNotification}`)
-    .bind(v.id,v.active_format).first();
+  const row=await db.prepare(`SELECT COUNT(DISTINCT m.seq) AS total${notificationJoins} AND n.read_at IS NULL`).bind(v.id).first();
   return Number(row?.total||0);
 }
 
@@ -211,15 +209,16 @@ export async function reconcileChatNotifications(db,v,b){
     JOIN messages m ON m.seq=CAST(json_extract(requested.value,'$.seq') AS INTEGER)
     JOIN message_mentions n ON n.message_seq=m.seq JOIN members p ON p.id=n.member_id
     JOIN topics t ON t.id=m.topic_id
-    WHERE p.id=? AND t.workspace=? AND t.id=json_extract(requested.value,'$.room')
-      AND n.read_at IS NULL AND ${roomAccess} AND ${launcherNotification} ORDER BY requested.key`)
-    .bind(JSON.stringify(notifications),v.id,v.active_format));
+    WHERE p.id=? AND t.id=json_extract(requested.value,'$.room')
+      AND n.read_at IS NULL AND ${chatRoomAccess} AND ${launcherNotification} ORDER BY requested.key`)
+    .bind(JSON.stringify(notifications),v.id));
   return {keep:rows.map(row=>Number(row.id))};
 }
 
 export async function readMention(db,v,b){
   check(Number.isSafeInteger(b.seq)&&b.seq>0,'Неизвестное сообщение.');
   await db.prepare(`UPDATE message_mentions SET read_at=? WHERE member_id=? AND message_seq=? AND read_at IS NULL AND EXISTS(
-    SELECT 1 FROM messages m JOIN topics t ON t.id=m.topic_id WHERE m.seq=message_seq AND t.workspace=?)`).bind(Date.now(),v.id,b.seq,v.active_format).run();
+    SELECT 1 FROM messages m JOIN topics t ON t.id=m.topic_id JOIN members p ON p.id=message_mentions.member_id
+    WHERE m.seq=message_mentions.message_seq AND ${chatRoomAccess})`).bind(Date.now(),v.id,b.seq).run();
   return {};
 }
