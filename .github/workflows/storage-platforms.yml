@@ -15,7 +15,7 @@ permissions:
   actions: read
 jobs:
   platforms:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/qa/')
+    if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/qa/') && github.ref != 'refs/heads/qa/mobile-install-dialog')
     strategy:
       fail-fast: false
       matrix:
@@ -122,3 +122,37 @@ jobs:
           set -euo pipefail
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
           "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
+  installer:
+    if: github.ref == 'refs/heads/qa/mobile-install-dialog' && github.repository_id == '1480515662' && inputs.platform == 'android' && (inputs.run_id == 'install35' || inputs.run_id == 'install33')
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PLATFORM_API: ${{ inputs.run_id == 'install33' && '33' || '35' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: e2156f735cd0fdd113b7874b85c54d811418e142
+          path: candidate
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-android-maven-v2-${{ hashFiles('candidate/android/twa/libraries.lock.json', 'candidate/android/mobile/push/libraries.lock.json') }}
+          restore-keys: okta-android-maven-v2-
+      - name: Check new version in the system installer on a clean emulator
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = e2156f735cd0fdd113b7874b85c54d811418e142
+          bash tests/android/install-ui/run.sh
+      - name: Keep only synthetic screen evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: installer-ui
+          path: ${{ runner.temp }}/installer-ui/*.png
+          retention-days: 1
+          if-no-files-found: ignore
