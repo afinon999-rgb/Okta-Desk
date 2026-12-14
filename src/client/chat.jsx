@@ -59,6 +59,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   useEffect(()=>cancelHold,[]);
   function showHeldMessage(){lastTap.current=null;cancelHold();if(openMenu){held.current=true;openMenu(m);}}
   function startHold(event){
+    if(!event.currentTarget.contains(event.target))return;
     pointerType.current=event.pointerType;
     held.current=false;
     if(lastTap.current?.seq!==m.seq)lastTap.current=null;
