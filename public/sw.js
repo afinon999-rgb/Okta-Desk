@@ -77,9 +77,13 @@ self.addEventListener('notificationclick',event=>{
   })());
 });
 function notificationFor(message){
-  if(message?.kind==='task-assigned'&&typeof message.path==='string'){
+  if(['task-assigned','task-comment'].includes(message?.kind)&&typeof message.path==='string'){
     const task=/^\/#tasks\/([a-z0-9_-]{1,120})\?day=\d{4}-\d{2}-\d{2}(?:&branch=[a-zA-Z0-9_%.-]+)?$/i.exec(message.path);
-    if(task)return {title:'Вам назначена задача',body:'Откройте задачу в Okta-Desk.',tag:'okta-task-'+task[1],event:{kind:'okta-task-assigned'}};
+    if(task){
+      const comment=message.kind==='task-comment';
+      return {title:comment?'Комментарий к задаче':'Вам назначена задача',body:'Откройте задачу в Okta-Desk.',
+        tag:(comment?'okta-task-comment-':'okta-task-')+task[1],event:{kind:comment?'okta-task-comment':'okta-task-assigned'}};
+    }
   }
   if(message?.kind==='support'&&message.path==='/#support')
     return {title:'Новое обращение в Okta-Desk',body:'Откройте очередь обращений сотрудников.',tag:'okta-support',event:{kind:'okta-support'}};
