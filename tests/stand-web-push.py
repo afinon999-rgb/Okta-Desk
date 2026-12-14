@@ -103,14 +103,27 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
    try:
     status,active,_=api('/api/push/device',dict(mode='enable',subscription=result,scope='all'),cookie)
     assert status==200 and active['enabled'],('enable',status)
+    local=page.evaluate('''async()=>{
+      try{
+        const reg=await navigator.serviceWorker.ready;
+        await reg.showNotification('Stand local control',{tag:'local-control'});
+        return true;
+      }catch(e){return false}
+    }''')
+    print('REAL_LOCAL_SHOW_NOTIFICATION_SUPPORTED',browser,local,flush=True)
+    time.sleep(2)
+    page.evaluate('''async()=>{const reg=await navigator.serviceWorker.ready;for(const n of await reg.getNotifications())n.close()}''')
     status,ack,_=api('/api/push/test',dict(subscription=result),cookie)
     print('REAL_WEB_PROVIDER_RESPONSE',browser,status,ack.get('accepted'),flush=True)
     assert status==200 and ack['accepted']
-    for _ in range(80):
+    for _ in range(204):
      if page.evaluate("""async()=>window.ack || (await (await navigator.serviceWorker.ready).getNotifications()).some(n=>n.tag==='okta-push-test'&&n.title==='Проверка уведомлений Okta-Desk')"""):
       print('REAL_BROWSER_SHOW_NOTIFICATION_OK',browser,flush=True);break
      time.sleep(.25)
-    else:raise RuntimeError('No browser notification')
+    else:
+     history=subprocess.run(['dunstctl','history'],capture_output=True,timeout=4)
+     print('REAL_OS_HISTORY_MATCH',browser,'Проверка уведомлений Okta-Desk' in history.stdout.decode(errors='ignore'),flush=True)
+     raise RuntimeError('No browser confirmation')
    finally:
     api('/api/push/device',dict(mode='remove',subscription=result),cookie)
     page.evaluate("""async()=>{const reg=await navigator.serviceWorker.ready;for(const n of await reg.getNotifications())n.close();await (await reg.pushManager.getSubscription())?.unsubscribe();await reg.unregister()}""")

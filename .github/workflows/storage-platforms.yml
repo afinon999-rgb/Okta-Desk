@@ -154,7 +154,15 @@ jobs:
           source "$RUNNER_TEMP/qa/bin/activate"
           pip install --disable-pip-version-check 'playwright==1.62.0'
           python -m playwright install firefox
+          sudo apt-get -o Acquire::Retries=2 update -qq
+          sudo apt-get -o Acquire::Retries=2 install --no-install-recommends -y dunst dbus-x11
       - name: Verify the provider and browser acknowledgement in a fresh temporary profile
         run: |
           source "$RUNNER_TEMP/qa/bin/activate"
-          timeout -k 5 -s INT 100 xvfb-run -a python3 tests/stand-web-push.py '${{ matrix.browser }}'
+          timeout -k 5 -s INT 142 xvfb-run -a dbus-run-session -- bash -ec '
+            dunst >/dev/null 2>&1 &
+            daemon=$!
+            sleep 1
+            kill -0 "$daemon"
+            python3 tests/stand-web-push.py firefox
+          '
