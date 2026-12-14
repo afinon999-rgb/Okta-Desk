@@ -22,38 +22,10 @@ public final class MobileInstallerActivity extends Activity {
     private volatile HttpsURLConnection connection;
     private boolean foreground, leaving, permissionReturn, started;
     private JSONObject metadata;
+    private Runnable pendingScreen;
     private volatile File file;
     private Uri grant;
     private AlertDialog dialog;
-    static void open(DeskWebActivity app,android.webkit.WebView web,MobileUpdateGuard guard){
-        String session=DeskNet.session();
-        if(session==null||session.isEmpty()||!app.trustedPage())return;
-        new Thread(()->{
-            try{
-                JSONObject item=DeskNet.release();
-                app.runOnUiThread(()->{
-                    if(!app.isFinishing()&&!app.isDestroyed()&&app.trustedPage()&&app.hasWindowFocus()&&session.equals(DeskNet.session()))
-                    guard.open(app,web,()->{
-                        try{
-                            app.startActivity(metadata(app,MobileInstallerActivity.class,item));
-                        }
-                        catch(Exception invalid){
-                            app.notice("Не удалось открыть обновление. Повторите попытку.");
-                        }
-                    }
-                    );
-                }
-                );
-            }
-            catch(Exception invalid){
-                app.runOnUiThread(()->{
-                    if(!app.isFinishing())app.notice("Не удалось проверить обновление. Проверьте интернет и повторите попытку.");
-                }
-                );
-            }
-        }
-        ,"mobile-update-metadata").start();
-    }
     static Intent metadata(Activity app, Class<?> target, JSONObject item) throws Exception {
         return new Intent(app,target).putExtra("versionCode",item.getInt("versionCode"))
         .putExtra("versionName",item.getString("versionName"))
@@ -170,7 +142,7 @@ public final class MobileInstallerActivity extends Activity {
         if(cancelled||!foreground)return;
         if(android.os.Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
             show(new AlertDialog.Builder(this).setTitle("Разрешите установку обновления")
-            .setMessage("Android требует разрешить «Установка из этого источника» для Okta-Desk Mobile. Файл уже проверен. После возврата обновление продолжится автоматически.")
+            .setMessage("В настройках Android разрешите Okta-Desk Mobile устанавливать приложения из этого источника. Файл уже проверен. После возврата откроется системное подтверждение. «Отмена» прекратит обновление.")
             .setPositiveButton("Настройки",(d,w)->{
                 try{
                     leaving=true;
@@ -251,11 +223,12 @@ public final class MobileInstallerActivity extends Activity {
         if(request==2801)permissionReturn=true;
         else finish();
     }
-    private void screen(Runnable render){
-        runOnUiThread(()->{
-            if(!cancelled&&!isFinishing()&&!isDestroyed()&&foreground)render.run();
-        }
-        );
+    private void screen(Runnable render) {
+        runOnUiThread(() -> {
+            if (cancelled || isFinishing() || isDestroyed()) return;
+            if (foreground) render.run();
+            else pendingScreen = render;
+        });
     }
     private void show(AlertDialog.Builder builder){
         if(dialog!=null)dialog.dismiss();
@@ -276,6 +249,9 @@ public final class MobileInstallerActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         foreground=true;
+        Runnable resume = pendingScreen;
+        pendingScreen = null;
+        if (resume != null) resume.run();
         if(!started&&metadata!=null){
             started=true;
             new Thread(()->download(metadata),"mobile-update").start();
@@ -305,6 +281,7 @@ public final class MobileInstallerActivity extends Activity {
     }
     @Override protected void onDestroy(){
         cancelled=true;
+        pendingScreen=null;
         if(connection!=null)connection.disconnect();
         if(dialog!=null)dialog.dismiss();
         cleanup();

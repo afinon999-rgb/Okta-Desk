@@ -12,6 +12,7 @@ public final class MobileUpdateActivity extends Activity {
     private boolean foreground, reviewed;
     private JSONObject item;
     private AlertDialog dialog;
+    private Runnable pendingScreen;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -29,11 +30,15 @@ public final class MobileUpdateActivity extends Activity {
     }
 
     private void review() {
+        if (dialog != null) dialog.dismiss();
+        dialog = new AlertDialog.Builder(this).setTitle("Обновление Mobile")
+                .setMessage("Проверяем обновление…")
+                .setNegativeButton("Отмена", (d, w) -> finish()).setOnCancelListener(d -> finish()).show();
         new Thread(() -> {
             try {
                 MobileInstallerActivity.currentHead(item);
-                runOnUiThread(() -> {
-                    if (!foreground || isFinishing() || isDestroyed()) return;
+                screen(() -> {
+                    if (dialog != null) dialog.dismiss();
                     dialog = new AlertDialog.Builder(this)
                             .setTitle("Okta-Desk Mobile " + item.optString("versionName"))
                             .setMessage("Загрузить обновление приложения? После загрузки Android попросит подтвердить обновление.")
@@ -42,8 +47,8 @@ public final class MobileUpdateActivity extends Activity {
                             .setOnCancelListener(d -> finish()).show();
                 });
             } catch (Exception invalid) {
-                runOnUiThread(() -> {
-                    if (!foreground || isFinishing() || isDestroyed()) return;
+                screen(() -> {
+                    if (dialog != null) dialog.dismiss();
                     dialog = new AlertDialog.Builder(this).setTitle("Не удалось проверить обновление")
                             .setMessage("Проверьте интернет и повторите попытку в Okta-Desk Mobile.")
                             .setPositiveButton("Повторить", (d, w) -> review())
@@ -52,6 +57,14 @@ public final class MobileUpdateActivity extends Activity {
                 });
             }
         }, "mobile-update-review").start();
+    }
+
+    private void screen(Runnable render) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (foreground) render.run();
+            else pendingScreen = render;
+        });
     }
 
     private void startDownload() {
@@ -67,6 +80,9 @@ public final class MobileUpdateActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        Runnable resume = pendingScreen;
+        pendingScreen = null;
+        if (resume != null) resume.run();
         if (!reviewed && item != null && !isFinishing()) {
             reviewed = true;
             review();
@@ -84,6 +100,7 @@ public final class MobileUpdateActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        pendingScreen = null;
         if (dialog != null) dialog.dismiss();
         super.onDestroy();
     }

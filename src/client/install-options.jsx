@@ -93,12 +93,12 @@ export function InstallOptions({android}){
       <span><strong>Установить Okta-Desk Mobile</strong><small>Android · {release.versionName}</small></span></a>
     <p className="install-migration">После установки откройте Mobile и войдите с рабочей почтой.</p></div>;
   if(installedCode>=4){
-    const latest=android?.latest,available=latest?.versionCode>installedCode&&!quarantine.includes(latest.sha256);
+    const latest=android?.latest,installerLink=mobileInstallerLink(latest),available=latest?.versionCode>installedCode&&!quarantine.includes(latest.sha256);
     return <div className="android-release">
       {embedded?<a className="menu-choice" href="/android/check-update"><span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>Версия для Android</strong><small>Проверить обновление APK</small></span></a>:
         <button type="button" className="menu-choice" disabled={android?.checking} onClick={android?.check}><span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>Проверить обновление APK</strong><small>Установленная сборка {installedCode}</small></span></button>}
       {android?.message&&<p role="status">{android.message}</p>}
-      {available&&<a className="button primary" href={mobileInstallerLink(latest)||compatibleDownload()} download={!mobileInstallerLink(latest)}>{mobileInstallerLink(latest)?'Обновить Mobile':'Скачать APK'} {latest.versionName}</a>}
+      {available&&<a className="button primary" href={installerLink||compatibleDownload()} download={!installerLink}>{installerLink?'Обновить Mobile':'Скачать APK'} {latest.versionName}</a>}
       <p className="install-migration">{installedAndroidChannel()==='mobile'&&installedCode>=15?'После загрузки Android попросит подтвердить обновление.':'Интерфейс обновляется через сайт. При выходе новой сборки APK откройте скачанный файл и подтвердите обновление в Android.'}</p></div>;
   }
   return <AndroidDownload/>;
@@ -116,16 +116,17 @@ function MobileUpdateDialog({android,blocked}){
     },300);
     return ()=>clearInterval(timer);
   },[android.offered,android.latest.versionCode,android.checking,blocked]);
+  const installerLink=mobileInstallerLink(android.latest);
   if(!open)return null;
   const later=()=>{setOpen(false);android.defer();};
   return createPortal(<Dialog title="Доступно обновление" onClose={later}>
     <div className="mobile-update-dialog">
       <p><strong>Okta-Desk Mobile {android.latest.versionName}</strong></p>
-      <p>{mobileInstallerLink(android.latest)?'После загрузки Android попросит подтвердить обновление.':'Удалять приложение не нужно. Откройте скачанный файл и подтвердите обновление в Android.'}</p>
+      <p>{installerLink?'После загрузки Android попросит подтвердить обновление.':'Удалять приложение не нужно. Откройте скачанный файл и подтвердите обновление в Android.'}</p>
 
       <p className="muted">Если загрузка не началась, нажмите «Проверить обновление APK» ещё раз.</p>
       <div className="button-row"><button type="button" className="button secondary" onClick={later}>Позже</button>
-        <a className="button primary" href={mobileInstallerLink(android.latest)||compatibleDownload()} download={!mobileInstallerLink(android.latest)} onClick={()=>setOpen(false)}><Download size={18} aria-hidden="true"/>Обновить</a></div>
+        <a className="button primary" href={installerLink||compatibleDownload()} download={!installerLink} onClick={()=>setOpen(false)}><Download size={18} aria-hidden="true"/>Обновить</a></div>
     </div>
   </Dialog>,document.body);
 }

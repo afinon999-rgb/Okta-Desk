@@ -32,7 +32,7 @@ function assertReadOnlyPackageInstaller(dex) {
   }
 }
 
-test('the released Android app checks update metadata and opens the official browser page without an installation capability', async () => {
+test('released Android keeps browser delivery before 15 and uses reviewed system confirmation from Mobile 15', async () => {
   const android = new URL('../android/', import.meta.url);
   const release = JSON.parse(await readFile(new URL('release.json', android), 'utf8'));
   const apk = await readFile(new URL('artifacts/' + release.file, android));
