@@ -1280,14 +1280,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Record the verified Mobile candidate and release dependencies</code> [11683aa2](https://github.com/afinon999-rgb/Okta-Desk/commit/11683aa24f5648b02ca7cab368fcb66763bab8d6)
+- 14.12.2026 · <code>Deliver native Mobile notifications alongside Web Push</code> [fac1cb54](https://github.com/afinon999-rgb/Okta-Desk/commit/fac1cb54fa0d464fd85f4b9ee7ffbf8b140d2052)
 - 14.12.2026 · <code>Записать результаты проверок Mobile 2.0.1</code> [807cc97f](https://github.com/afinon999-rgb/Okta-Desk/commit/807cc97f6c5d84f9c587d1e1519209ca35ca1438)
 - 14.12.2026 · <code>Записать сверку очереди и заявку Android</code> [a644e866](https://github.com/afinon999-rgb/Okta-Desk/commit/a644e866b438cd2636c6b305d504ae88ba8b9fc5)
 - 14.12.2026 · <code>Обновлять открытую вкладку дневника после сохранения</code> [e87a84a3](https://github.com/afinon999-rgb/Okta-Desk/commit/e87a84a3c0f6e1c458e6cf6754332025d3fce4a5)
 - 14.12.2026 · <code>Настроить всплывающие уведомления в Mobile 2.0.1</code> [beb7c0a5](https://github.com/afinon999-rgb/Okta-Desk/commit/beb7c0a53751bdfe7443efcd2fb85ca6a0542520)
 - 14.12.2026 · <code>Записать публикацию web-v115 и ответ по №89</code> [1a9fe9f9](https://github.com/afinon999-rgb/Okta-Desk/commit/1a9fe9f962fb17d44456c2788d0bbf32ca6b7f54)
 - 14.12.2026 · <code>Сохранить границы доступа к общему чату при откате</code> [f07a9e60](https://github.com/afinon999-rgb/Okta-Desk/commit/f07a9e6045ba171e7c7ea79f10a2e7f0118ca136)
-- 14.12.2026 · <code>Открыть общий чат Окта-Брю и Окта-Фест по №89</code> [36640327](https://github.com/afinon999-rgb/Okta-Desk/commit/3664032702a9b4203573db3c301402a8379052ad)
-- 14.12.2026 · <code>Записать результаты проверки и публикации web-v112–114</code> [a4dbd93e](https://github.com/afinon999-rgb/Okta-Desk/commit/a4dbd93eb07f5b9f6956667e0379716a13f8e23a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

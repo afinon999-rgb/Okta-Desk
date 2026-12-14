@@ -1346,6 +1346,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;184 from afinon999-rgb/codex/native-notifications-75</code> [cba48894](https://github.com/afinon999-rgb/Okta-Desk/commit/cba48894c708114d919abb68985551f22a7b321b)
+- 14.12.2026 · <code>Record the verified Mobile candidate and release dependencies</code> [11683aa2](https://github.com/afinon999-rgb/Okta-Desk/commit/11683aa24f5648b02ca7cab368fcb66763bab8d6)
+- 14.12.2026 · <code>Read native notification previews only after live authorization</code> [b41fdf02](https://github.com/afinon999-rgb/Okta-Desk/commit/b41fdf02287bf94acdfd6e6bdbaaf09fa7302eb7)
+- 14.12.2026 · <code>Deliver native Mobile notifications alongside Web Push</code> [fac1cb54](https://github.com/afinon999-rgb/Okta-Desk/commit/fac1cb54fa0d464fd85f4b9ee7ffbf8b140d2052)
 - 14.12.2026 · <code>Merge pull request &#35;183 from afinon999-rgb/codex/mobile-13-check-results</code> [28774500](https://github.com/afinon999-rgb/Okta-Desk/commit/28774500ce6d90899ec9cc503c4963f681f82668)
 - 14.12.2026 · <code>Записать результаты проверок Mobile 2.0.1</code> [807cc97f](https://github.com/afinon999-rgb/Okta-Desk/commit/807cc97f6c5d84f9c587d1e1519209ca35ca1438)
 - 14.12.2026 · <code>Merge pull request &#35;182 from afinon999-rgb/codex/android-notification-channel-75</code> [c38e09c5](https://github.com/afinon999-rgb/Okta-Desk/commit/c38e09c517dafe31285750bd52b954bf9e571935)
@@ -1362,10 +1366,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Merge pull request &#35;178 from afinon999-rgb/codex/web114-followups</code> [d7aa48a5](https://github.com/afinon999-rgb/Okta-Desk/commit/d7aa48a5d8975424832e6a95772456aef7c50c92)
 - 14.12.2026 · <code>Согласовать общий выпуск с проверенной веткой техкарт</code> [dacdb2ca](https://github.com/afinon999-rgb/Okta-Desk/commit/dacdb2cafa7ab330224f6fcac2f3d4f0e556a74c)
 - 14.12.2026 · <code>Merge pull request &#35;171 from afinon999-rgb/codex/support89-workspace</code> [2bc12ae2](https://github.com/afinon999-rgb/Okta-Desk/commit/2bc12ae23387d64226701ad0aa6bdd3823ea3135)
-- 14.12.2026 · <code>Подготовить уведомления о комментариях к общему выпуску</code> [22a0e219](https://github.com/afinon999-rgb/Okta-Desk/commit/22a0e2193e0e0ffa45deb140c7a58a390a55897b)
-- 14.12.2026 · <code>Подготовить выверенные подписи к общему выпуску</code> [d2c4798d](https://github.com/afinon999-rgb/Okta-Desk/commit/d2c4798d290aa2640a3cf6c320aa7c7bace841db)
-- 14.12.2026 · <code>Подготовить исправленные жесты чата к общему выпуску</code> [e055af5b](https://github.com/afinon999-rgb/Okta-Desk/commit/e055af5b977177ce86cb9c2cb49c564f03f2dc72)
-- 14.12.2026 · <code>Подготовить фото и видео чата к общему выпуску</code> [7bfa146c](https://github.com/afinon999-rgb/Okta-Desk/commit/7bfa146cec1d1f20e0699163bddee2dd9f81f5ab)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
