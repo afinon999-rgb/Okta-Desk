@@ -272,16 +272,17 @@ function ReportDetail({item,viewer,close,saved}){
 }
 export function Support({viewer,onActivity}){
   const review=canHandleReports(viewer),[filter,setFilter]=useState(''),[modal,setModal]=useState(null),[notice,setNotice]=useState('');
-  const page=useList('support'+(filter?'?status='+filter:''),'before','before');
+  const query=filter==='waiting'?'?verification=waiting':filter?'?status='+filter:'';
+  const page=useList('support'+query,'before','before');
   function saved(message){setNotice(message);setModal(null);page.load(null,modal?.id);onActivity?.();}
   return <section className="desk-work"><div className="desk-actions"><div><h2>{review?'Очередь обращений':'Мои обращения'}</h2></div><button className="button primary" onClick={()=>{setNotice('');setModal('new');}}><Plus size={17}/>Новое обращение</button></div>
-    <div className="desk-list-tools"><Filters label="Статус обращения" items={Object.entries({'':'Все',...reportStatuses})} value={filter} setValue={value=>{setNotice('');setFilter(value);}}/><IconButton icon={RefreshCw} label="Обновить обращения" disabled={page.busy} onClick={()=>{setNotice('');page.load();}}/></div>
+    <div className="desk-list-tools"><Filters label="Статус обращения" items={Object.entries({'':'Все',...reportStatuses,waiting:'Ждут подтверждения'})} value={filter} setValue={value=>{setNotice('');setFilter(value);}}/><IconButton icon={RefreshCw} label="Обновить обращения" disabled={page.busy} onClick={()=>{setNotice('');page.load();}}/></div>
     {page.cleanup&&!page.busy&&!page.error&&<p className="muted" role="status">{page.cleanup.pending_files?'Вложений Окта-Брю ожидают удаления: '+page.cleanup.pending_files:page.items.some(item=>item.workspace==='brew')?'Решённые обращения Окта-Брю ожидают очистки.':'В очереди удаления вложений Окта-Брю 0 файлов.'}</p>}
     {notice&&<p role="status" className="desk-notice">{notice}</p>}
     {page.items?.length>0&&<ul className="desk-records">{page.items.map(item=><li key={item.id}><button className="desk-record" onClick={()=>{setNotice('');setModal(item);}}>
       <span><small>№{item.seq} · {review?item.author_name+' · '+formats[item.workspace]:<MetaTime at={item.created_at}/>}</small><strong>{item.description}</strong>
         <span className={'desk-status '+item.status}>{reportStatusText(item)}</span> <ReportFilesCount item={item}/></span><ChevronRight size={18}/></button></li>)}</ul>}
-    {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={Inbox} title={filter?'Обращений с этим статусом нет':'Обращений пока нет'}/>}
+    {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={Inbox} title={filter==='waiting'?'Обращений, ожидающих подтверждения, нет':filter?'Обращений с этим статусом нет':'Обращений пока нет'}/>}
     <ListFooter page={page}/>{modal==='new'?<ReportEditor workspace={viewer.active_format} close={()=>setModal(null)} saved={()=>saved('Обращение отправлено')}/>:modal&&<ReportDetail item={modal} viewer={viewer} close={()=>setModal(null)} saved={saved}/>}
   </section>;
 }

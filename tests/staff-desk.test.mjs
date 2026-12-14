@@ -452,6 +452,29 @@ test('only the author of the current answer can confirm a repair or return it fo
   }
 });
 
+test('the waiting-confirmation filter preserves report access and excludes every other state',async t=>{
+  const {ok,request}=await fixture(t);
+  for(const [author,specialist,outsider] of [['other','tech','peer'],['fest','tech2','other']]){
+    const ticket=id();
+    await ok(author,'support',form(ticket,'Синтетическая проверка вкладки',null));
+    assert.equal((await ok(author,'support?status=new')).items[0].id,ticket);
+    assert.deepEqual((await ok(author,'support?verification=waiting')).items,[]);
+    const review={id:ticket,version:1,response:'Исправление доступно. Проверьте результат.',status:'in_progress',request_confirmation:true};
+    await ok(specialist,'support/update',review);
+    for(const actor of [author,specialist,'owner'])assert.deepEqual((await ok(actor,'support?verification=waiting')).items.map(item=>item.id),[ticket]);
+    assert.deepEqual((await ok(outsider,'support?verification=waiting')).items,[]);
+    assert.deepEqual((await ok(author,'support?status=new')).items,[]);
+    assert.equal((await request(author,'support?verification=needs_work')).status,400);
+    await ok(author,'support/feedback',{id:ticket,version:2,accepted:false,feedback:'Нужна ещё одна синтетическая проверка.'});
+    for(const actor of [author,specialist,'owner'])assert.deepEqual((await ok(actor,'support?verification=waiting')).items,[]);
+    await ok(specialist,'support/update',{...review,version:3,response:'Проверьте ещё раз.'});
+    assert.deepEqual((await ok(author,'support?verification=waiting')).items.map(item=>item.id),[ticket]);
+    await ok(author,'support/feedback',{id:ticket,version:4,accepted:true,feedback:''});
+    assert.deepEqual((await ok(author,'support?verification=waiting')).items,[]);
+    assert.deepEqual((await ok(specialist,'support?status=resolved')).items.map(item=>item.id),[ticket]);
+  }
+});
+
 test('manual owner decisions keep author feedback and never attest for the author',async t=>{
   const {ok,request}=await fixture(t),ticket=id();
   await ok('other','support',form(ticket,'Синтетическое обращение',null));
