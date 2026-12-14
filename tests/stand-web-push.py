@@ -31,75 +31,7 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
     status,data,cookie=api('/api/auth/login',dict(email=email,password=password));assert status==200 and cookie;break
    except OSError:time.sleep(.12)
   assert api('/desk-version.json')[1]['build'].startswith('111c67cb')
-  results=[];completed=threading.Event()
-  firefox_landing='''<meta charset=utf-8><body>Web push stand<script>
-  (async()=>{
-    let step='register',raised=false;
-    const lab=async (action,data={})=>{const r=await fetch('/lab',{method:'POST',body:JSON.stringify({action,...data})});if(!r.ok)throw Error('lab')};
-    try {
-      await lab('progress',{step});
-      navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.kind==='okta-push-test')raised=true});
-      await navigator.serviceWorker.register('/sw.js');const reg=await navigator.serviceWorker.ready;
-      step='permission';await lab('progress',{step});if(Notification.permission!=='granted')throw Error('permission');
-      step='subscribe';await lab('progress',{step});
-      const key='VAPID_KEY';
-      const {enableDevice}=await import('/subscribe.js');
-      let subscription;
-      const start=performance.now();
-      try{
-        subscription=await enableDevice(reg,{publicKey:key},'all',async (path,body)=>{
-          if(path!=='push/device'||body.mode!=='enable')throw Error('unexpected endpoint');
-          return body.subscription;
-        },()=>true);
-      }catch(e){
-        if(e.message.includes('Попробуйте включить их ещё раз.')){
-          await lab('recovered',{duration:Math.round(performance.now()-start),timeout:e.name==='TimeoutError'});
-        }
-        throw e
-      }
-      step='provider';await lab('subscribe',{subscription});
-      step='receive';
-      for(let i=0;i<120&&!raised;i++){
-        raised=(await reg.getNotifications()).some(n=>n.tag==='okta-push-test'&&n.title==='Проверка уведомлений Okta-Desk');
-        if(!raised)await new Promise(r=>setTimeout(r,250))
-      }
-      if(!raised)throw Error('timeout');
-      await lab('received',{subscription});step='cleanup';
-      for(const n of await reg.getNotifications())n.close();
-      await (await reg.pushManager.getSubscription())?.unsubscribe();await reg.unregister();await lab('done')
-    }catch(e){await lab('error',{step,error:e.name})}
-  })()</script>'''.replace('VAPID_KEY',vapid[0]).encode()
   class Test(http.server.BaseHTTPRequestHandler):
-   def do_POST(self):
-    if self.path!='/lab' or self.headers.get('Origin')!=origin or browser!='firefox':
-     self.send_error(404);return
-    size=int(self.headers.get('Content-Length',0))
-    assert 0<size<=8192
-    event=json.loads(self.rfile.read(size))
-    if event['action']=='progress' and event['step'] in ['permission','register','subscribe']:
-     print('Browser registration',browser,event['step'],flush=True)
-    if event['action']=='recovered':
-     assert type(event['duration'])==int and 0<=event['duration']<=27000
-     print('REAL_FIREFOX_RETRY_AVAILABLE_MS',event['duration'],'timeout' if event['timeout'] else 'abort',flush=True)
-    if event['action']=='subscribe':
-     sub=event['subscription']
-     print('REAL_BROWSER_SUBSCRIPTION',browser,flush=True)
-     status,active,_=api('/api/push/device',dict(mode='enable',subscription=sub,scope='all'),cookie)
-     assert status==200 and active['enabled'],('enable',status)
-     status,ack,_=api('/api/push/test',dict(subscription=sub),cookie)
-     print('REAL_WEB_PROVIDER_RESPONSE',browser,status,ack.get('accepted'),flush=True)
-     assert status==200 and ack['accepted']
-     results.append('accepted')
-    elif event['action']=='received':
-     assert results==['accepted']
-     print('REAL_BROWSER_SHOW_NOTIFICATION_OK',browser,flush=True)
-     api('/api/push/device',dict(mode='remove',subscription=event['subscription']),cookie)
-     results.append('received')
-    elif event['action'] in ('error','done'):
-     if event['action']=='error':
-      print('Failed at stage',event.get('step') if event.get('step') in ['register','permission','subscribe','provider','receive','cleanup'] else '?',str(event.get('error'))[:38] if event.get('error') in ['AbortError','TypeError','SecurityError','NotAllowedError','Error','TimeoutError'] else '?',flush=True)
-     results.append(event['action']);completed.set()
-    self.send_response(204);self.end_headers()
    def do_GET(self):
     route=self.path.split('?')[0]
     if route in ['/','/sw.js']:print('Browser registration',browser,route,flush=True)
@@ -113,35 +45,21 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
      assert res.status==200
      mime=res.getheader('content-type');conn.close()
      if route=='/sw.js':assert content==Path('candidate/public/sw.js').read_bytes()
-    else:content=firefox_landing if browser=='firefox' else b'<body>Web Push lab</body>';mime='text/html'
+    else:content=b'<body><button id="enroll">Enable push</button></body>';mime='text/html'
     self.send_response(200);self.send_header('Content-type',mime);self.send_header('Content-Length',str(len(content)));self.end_headers()
     self.wfile.write(content)
    def log_message(self,*a):pass
   server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Test)
   threading.Thread(target=server.serve_forever,daemon=True).start()
   origin='http://127.0.0.1:'+str(server.server_port)
-  if browser=='firefox':
-   profile=Path.cwd()/'stand-browser-profile'
-   profile.mkdir()
-   prefs={'permissions.default.desktop-notification':1,'dom.push.enabled':True,'dom.push.connection.enabled':True,
-          'dom.push.requestTimeout':30000,'dom.push.serverURL':'wss://push.services.mozilla.com/','dom.webnotifications.enabled':True,'dom.serviceWorkers.enabled':True,
-          'browser.shell.checkDefaultBrowser':False,'browser.startup.homepage_override.mstone':'ignore',
-          'browser.aboutwelcome.enabled':False,'datareporting.policy.dataSubmissionEnabled':False}
-   (profile/'user.js').write_text(''.join(f'user_pref("{k}", {json.dumps(v)});\n' for k,v in prefs.items()))
-   firefox=subprocess.Popen(['firefox','--no-remote','--profile',str(profile),origin],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-   try:
-    for _ in range(82):
-     if completed.wait(1):break
-     assert firefox.poll() is None,('Browser exit',firefox.returncode)
-    assert results==['accepted','received','done'],results
-    print('WEB_TEST_CLEANED_UP',browser,flush=True)
-   finally:
-    firefox.terminate();firefox.wait(timeout=8);shutil.rmtree(profile,ignore_errors=True)
-   sys.exit(0)
   with sync_playwright() as pw:
    args={'headless':False,'timeout':16000}
    if browser=='chromium':args.update(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),ignore_default_args=['--disable-background-networking'])
-   print("Launch browser",browser,flush=True)
+   if browser=='firefox':
+    args.update(firefox_user_prefs={'dom.push.enabled':True,'dom.push.connection.enabled':True,
+          'dom.push.serverURL':'wss://push.services.mozilla.com/','dom.webnotifications.enabled':True,
+          'dom.serviceWorkers.enabled':True,'dom.webnotifications.serviceworker.enabled':True})
+   print("Launch browser" ,browser,flush=True)
    context=getattr(pw,browser).launch_persistent_context(str(t/'browser'),**args)
    print("Launched",flush=True)
    context.grant_permissions(['notifications'],origin=origin)
@@ -149,14 +67,36 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
    page.goto(origin)
    print('Subscribe',flush=True)
    page.evaluate("""()=>{window.ack=false;navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.kind==='okta-push-test')window.ack=true})}""")
-   result=page.evaluate("""async key=>{
-     try {
-       await navigator.serviceWorker.register('/sw.js');const reg=await navigator.serviceWorker.ready;
-       const app=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-       const result=await Promise.race([reg.pushManager.subscribe({applicationServerKey:app,userVisibleOnly:true}),new Promise((res,rej)=>setTimeout(()=>rej(Error('timeout')),49000))]);
-       return result.toJSON();
-     } catch(e){return {error:e.name,type:String(e.message).split(' ').slice(0,5).join(' ')}}
-    }""",vapid[0])
+   page.evaluate("""async key=>{
+     const {enableDevice}=await import('/subscribe.js');
+     const reg=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
+     window.stage='start';
+     const hooked={pushManager:{
+       getSubscription:()=>{window.stage='lookup';return reg.pushManager.getSubscription()},
+       subscribe:args=>{window.stage='subscribe';return reg.pushManager.subscribe(args)}
+     }};
+     document.querySelector('#enroll').onclick=async()=>{
+       const started=performance.now();
+       try{
+         window.delivery=await enableDevice(hooked,{publicKey:key},'all',async (path,body)=>{
+           if(path!=='push/device'||body.mode!=='enable')throw Error('unexpected enrollment');
+           return body.subscription;
+         },()=>true);
+       }catch(e){
+         window.delivery={error:e.name,retry:e.message.includes('Попробуйте включить их ещё раз.'),ms:Math.round(performance.now()-started)};
+       }
+     };
+   }""",vapid[0])
+   page.get_by_role('button',name='Enable push').click()
+   for _ in range(150):
+    if page.evaluate('()=>Boolean(window.delivery)'):break
+    time.sleep(.25)
+   stage=page.evaluate('()=>window.stage')
+   print('Browser registration stage',stage if stage in ['start','lookup','subscribe'] else 'other',flush=True)
+   result=page.evaluate('()=>window.delivery')
+   assert result is not None,'No enrollment result'
+   if result.get('retry'):
+    print('REAL_FIREFOX_RETRY_AVAILABLE_MS',result['ms'],flush=True)
    if 'error' in result:
     print('Browser registration',browser,result['error'],'subscription rejected or timed out',flush=True);sys.exit(2)
    print('REAL_BROWSER_SUBSCRIPTION',browser,flush=True)
