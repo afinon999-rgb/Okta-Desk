@@ -235,8 +235,32 @@ def staff_desk(page, label):
     row = page.locator(".desk-note").filter(has_text=memo)
     row.get_by_text("13:25", exact=False).wait_for()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-    row.get_by_role("button", name="Завершить запись").click()
-    page.get_by_role("button", name="Завершённые", exact=True).click()
+    note_route = "**/api/notebook"
+    held = []
+
+    def completing(request):
+        return request.method == "POST" and request.url.endswith("/api/notebook") and request.post_data_json["action"] == "done"
+
+    def pause_completion(route):
+        if completing(route.request):
+            held.append(route)
+        else:
+            route.fallback()
+
+    page.route(note_route, pause_completion)
+    try:
+        with page.expect_request(completing):
+            row.get_by_role("button", name="Завершить запись").click()
+        with page.expect_response(lambda response: response.url.endswith("/api/notebook?done=1")):
+            page.get_by_role("button", name="Завершённые", exact=True).click()
+        expect(row).to_have_count(0)
+        assert len(held) == 1
+        held.pop().continue_()
+        row.get_by_role("button", name="Вернуть в активные").wait_for()
+    finally:
+        for route in held:
+            route.abort()
+        page.unroute(note_route, pause_completion)
     row.get_by_role("button", name="Удалить запись").click()
     page.get_by_role("dialog").get_by_role("button", name="Удалить", exact=True).click()
     row.wait_for(state="detached")

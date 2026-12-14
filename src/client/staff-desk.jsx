@@ -312,7 +312,12 @@ function LinkedNoteEditor({id,close,saved}){
 export function Notebook({onActivity,noteId}){
   const [done,setDone]=useState('0'),[edit,setEdit]=useState(null),[remove,setRemove]=useState(null),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const page=useList('notebook?done='+done,'offset','next');
-  function refresh(changedId){setError('');setEdit(null);setRemove(null);page.load(null,changedId);onActivity?.();}
+  const loadVisibleNotes=useRef(page.load);
+  useLayoutEffect(()=>{
+    loadVisibleNotes.current=page.load;
+    return ()=>{loadVisibleNotes.current=null;};
+  },[page.load]);
+  function refresh(changedId){setError('');setEdit(null);setRemove(null);loadVisibleNotes.current?.(null,changedId);onActivity?.();}
   async function action(item,command){
     if(busy)return;setBusy(item.id);setError('');
     try{await api('notebook',{action:command,id:item.id,version:item.version,...command==='done'&&{done:!item.done}});refresh(item.id);}
