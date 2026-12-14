@@ -92,7 +92,11 @@ def wait_for(predicate, description, timeout=40):
         time.sleep(.4)
     raise RuntimeError(description)
 def nodes():
-    raw=shell('uiautomator','dump','/dev/tty')
+    path='/data/local/tmp/okta-ui.xml'
+    result=shell('uiautomator','dump',path)
+    if 'dumped to' not in result.lower():
+        return []
+    raw=adb('exec-out','cat',path)
     if '<?xml' not in raw or '</hierarchy>' not in raw:return []
     data=raw[raw.index('<?xml'):raw.index('</hierarchy>')+len('</hierarchy>')]
     return [n.attrib for n in ET.fromstring(data).iter('node')]
@@ -179,6 +183,14 @@ def test(server):
     tap(button('Загрузить|Скачать'))
     button('Настройки|Открыть настройки|Разрешить')
     screen('03-source')
+    tap(button('Настройки'))
+    wait_for(lambda:any(n['package']=='com.android.settings' and n.get('checkable')=='true' for n in nodes()),'Android source settings not visible')
+    shell('input','keyevent','KEYCODE_BACK')
+    retry=button('Повторить')
+    assert server.downloads==start+1 and info()[0]==15
+    screen('03-denied')
+    tap(retry)
+    print('PASS returning without consent keeps version 15 and allows retry')
     allow_source()
     button('Update|Обновить',OS)
     screen('04-android-confirm')
@@ -216,6 +228,7 @@ if __name__=='__main__':
         try:test(server)
         except Exception:
             screen('failure')
+            print('WINDOW',[line.strip() for line in shell('dumpsys','window').splitlines() if 'mCurrentFocus=' in line][:1])
             print('DIAG',server.downloads,server.proofs[-4:],server.bad_headers)
             print('UI',[(n['package'],label(n)[:120]) for n in nodes() if label(n) and (n['package']==PKG or re.fullmatch(OS,n['package']) or n['package']=='com.android.settings')][-12:])
             raise

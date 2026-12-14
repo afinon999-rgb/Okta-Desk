@@ -136,7 +136,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: e2156f735cd0fdd113b7874b85c54d811418e142
+          ref: 4f460d8ff80831314063533bd66fd89a8cfbc12b
           path: candidate
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -146,7 +146,7 @@ jobs:
           restore-keys: okta-android-maven-v2-
       - name: Check new version in the system installer on a clean emulator
         run: |
-          test "$(git -C candidate rev-parse HEAD)" = e2156f735cd0fdd113b7874b85c54d811418e142
+          test "$(git -C candidate rev-parse HEAD)" = 4f460d8ff80831314063533bd66fd89a8cfbc12b
           bash tests/android/install-ui/run.sh
       - name: Keep only synthetic screen evidence
         if: always()
