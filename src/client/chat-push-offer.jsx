@@ -2,13 +2,14 @@ import React,{useEffect,useState} from 'react';
 import {BellRing} from 'lucide-react';
 import {fromHomeScreen,onAppleMobile} from './apple-install.jsx';
 import {androidNoticeLink,isDeskAndroid} from './android-notice-setup.jsx';
+import {supportsAndroidPush} from './android-client.js';
 import {mayOfferPush,offerKey,rememberPushChoice} from './chat-push-offer.js';
 
 // Offer once on the first visit to an approved workspace. Browsers require a tap for the OS prompt.
 export function ChatPushOffer({id,push,settings}){
-  const android=isDeskAndroid(),appleInstall=onAppleMobile()&&!fromHomeScreen();
+  const directAndroid=supportsAndroidPush(),android=isDeskAndroid(),appleInstall=onAppleMobile()&&!fromHomeScreen();
   const web=push.supported&&push.available===true&&push.permission!=='denied';
-  const eligible=!push.enabled&&(web||android||appleInstall);
+  const eligible=!push.enabled&&(directAndroid||web||android||appleInstall);
   const [open,setOpen]=useState(false);
   useEffect(()=>{
     if(!eligible||!id)return;
@@ -29,15 +30,15 @@ export function ChatPushOffer({id,push,settings}){
   const later=()=>{rememberPushChoice(id);setOpen(false);};
   const choose=()=>{
     later();
-    if(web)void push.enablePriority();
+    if(web&&!directAndroid)void push.enablePriority();
     settings();
   };
-  const link=android&&androidNoticeLink();
+  const link=!directAndroid&&android&&androidNoticeLink();
   return <aside className="chat-push-offer" aria-label="Уведомления о сообщениях и упоминаниях">
     <BellRing size={17} aria-hidden="true"/>
     <span>Включить уведомления о сообщениях, новостях и @упоминаниях?</span>
-    {link?<a className="chat-push-allow" href={link} onClick={later}>Настроить</a>:
-      <button type="button" className="chat-push-allow" onClick={choose}>{web?'Включить':appleInstall?'Как включить':'Настроить'}</button>}
+    {link?<a className="chat-push-allow" href={link} onClick={later}>Настроить в браузере</a>:
+      <button type="button" className="chat-push-allow" onClick={choose}>{directAndroid?'Настроить':web?'Включить':appleInstall?'Как включить':'Настроить'}</button>}
     <button type="button" className="chat-push-later" onClick={later}>Не сейчас</button>
   </aside>;
 }
