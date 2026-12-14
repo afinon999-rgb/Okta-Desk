@@ -1220,14 +1220,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
-- 14.12.2026 · <code>Записать решение о данных двух форматов по №89</code> [e2665e66](https://github.com/afinon999-rgb/Okta-Desk/commit/e2665e662a08175418de3acbe31105431846b3ae)
-- 14.12.2026 · <code>Согласовать ветку техкарт с выпуском прав команды</code> [47f76cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/47f76cb1863dc743b1377136918d4162235b77ba)
-- 14.12.2026 · <code>Разделить разрешения редактирования и удаления материалов по №88</code> [1e57ebb3](https://github.com/afinon999-rgb/Okta-Desk/commit/1e57ebb3c9e5adb8aed935915371d034907a28c2)
-- 14.12.2026 · <code>Разделить сохранённые каталоги техкарт по №89</code> [2ff05bf9](https://github.com/afinon999-rgb/Okta-Desk/commit/2ff05bf9d4b087eb42df8139f2498e7792e23162)
-- 14.12.2026 · <code>Document verified team permission matrix</code> [f0935be4](https://github.com/afinon999-rgb/Okta-Desk/commit/f0935be4bd1573126ac9169ea3772ef76ef279dc)
-- 14.12.2026 · <code>Задокументировать публикацию web-v111</code> [173d4039](https://github.com/afinon999-rgb/Okta-Desk/commit/173d4039ee93999de0608a1982d2c818f24a59f7)
-- 14.12.2026 · <code>Document verified support waiting filter</code> [cbbebfa8](https://github.com/afinon999-rgb/Okta-Desk/commit/cbbebfa89652959c53bac48fe2cd587bdc3dad28)
-- 13.12.2026 · <code>Задокументировать публикацию web-v110</code> [467fdf8c](https://github.com/afinon999-rgb/Okta-Desk/commit/467fdf8c72d577d630e75d17cecd6c0d128ddacf)
+- 14.12.2026 · <code>Согласовать общий выпуск с проверенной веткой техкарт</code> [dacdb2ca](https://github.com/afinon999-rgb/Okta-Desk/commit/dacdb2cafa7ab330224f6fcac2f3d4f0e556a74c)
+- 14.12.2026 · <code>Подготовить уведомления о комментариях к общему выпуску</code> [22a0e219](https://github.com/afinon999-rgb/Okta-Desk/commit/22a0e2193e0e0ffa45deb140c7a58a390a55897b)
+- 14.12.2026 · <code>Подготовить выверенные подписи к общему выпуску</code> [d2c4798d](https://github.com/afinon999-rgb/Okta-Desk/commit/d2c4798d290aa2640a3cf6c320aa7c7bace841db)
+- 14.12.2026 · <code>Подготовить исправленные жесты чата к общему выпуску</code> [e055af5b](https://github.com/afinon999-rgb/Okta-Desk/commit/e055af5b977177ce86cb9c2cb49c564f03f2dc72)
+- 14.12.2026 · <code>Подготовить фото и видео чата к общему выпуску</code> [7bfa146c](https://github.com/afinon999-rgb/Okta-Desk/commit/7bfa146cec1d1f20e0699163bddee2dd9f81f5ab)
+- 14.12.2026 · <code>Подготовить диагностику уведомлений к общему выпуску</code> [2af74590](https://github.com/afinon999-rgb/Okta-Desk/commit/2af7459042a441731071380f5fa49246f2c384e9)
+- 14.12.2026 · <code>Подготовить обработку HEIC к общему выпуску</code> [6201785a](https://github.com/afinon999-rgb/Okta-Desk/commit/6201785a03c7c59e4093054939256f8959bca272)
+- 14.12.2026 · <code>Сохранить горизонтальный жест с заголовка чата в Safari</code> [9bedc266](https://github.com/afinon999-rgb/Okta-Desk/commit/9bedc2661ab2d3a015e5dfbd27583307250981a1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
