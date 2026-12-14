@@ -1164,53 +1164,88 @@ def android_package_offers(browser, origin):
                 assert page.get_by_role("link", name="Скачать APK · " + release["versionName"]).get_attribute("href") == "/download/android/latest.apk"
                 assert page.locator('a[href="/download/android/legacy.apk"]').count() == 0
                 assert not re.search(r'установить рядом|сохраните прежн|1\.8\.0', page.get_by_role("main").inner_text(), re.I)
-        # Simulate the next announcement. The local download route serves the real, checked-in APK.
-        major, minor, patch = release["versionName"].split(".")
-        upcoming = {"versionName": f"{major}.{minor}.{int(patch) + 1}", "versionCode": code + 1,
-                    "sha256": release["sha256"], "size": release["size"]}
-        with browser.new_context(user_agent=ANDROID_AGENT, is_mobile=True, has_touch=True, service_workers="block") as context:
+        # The installed marker is the real previous Mobile 2.0.0 (12); downloads are the signed 14 bytes.
+        for width, fmt, route_name in [(280, "brew", "topics/handover?region=kmv"), (390, "fest", "support"), (320, "fest", "notebook")]:
+            with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": width, "height": 844}, is_mobile=True, has_touch=True) as context:
+                page = context.new_page()
+                if fmt == "fest":
+                    response = context.request.post(origin + "/api/format/switch", headers={"Origin": origin}, data={"format": "fest"})
+                    assert response.ok, response.text()
+                page.goto(origin + "/" + android_query(12) + "#" + route_name)
+                dialog = page.get_by_role("dialog", name="Доступно обновление", exact=True)
+                expect(dialog).to_contain_text("Okta-Desk Mobile " + release["versionName"])
+                expect(dialog).to_contain_text("Удалять приложение не нужно")
+                for label in ["Позже", "Обновить"]:
+                    control = dialog.get_by_role("button" if label == "Позже" else "link", name=label, exact=True)
+                    assert control.bounding_box()["height"] >= 44
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+                with page.expect_download() as started:
+                    dialog.get_by_role("link", name="Обновить", exact=True).click()
+                assert hashlib.sha256(started.value.path().read_bytes()).hexdigest() == release["sha256"]
+                expect(dialog).to_be_hidden()
+                page.reload()
+                expect(dialog).to_be_visible()  # Download is not a 24-hour deferral.
+                dialog.get_by_role("button", name="Позже", exact=True).click()
+                page.reload()
+                expect(dialog).to_be_hidden()
+                page.goto(origin + "/" + android_query(12) + "#settings")
+                # Fest exposes installation controls from its home instead of a settings route.
+                if fmt == "fest":
+                    context.request.post(origin + "/api/format/switch", headers={"Origin": origin}, data={"format": "brew"})
+                    page.reload()
+                button = page.get_by_role("button", name=re.compile("^Проверить обновление APK"))
+                button.click()
+                expect(dialog).to_be_visible()
+                dialog.get_by_role("button", name="Закрыть", exact=True).click()
+                page.route("**" + metadata_path, lambda request: request.fulfill(status=503, body=""))
+                button.click()
+                page.get_by_text("Не удалось проверить APK. Попробуйте ещё раз.", exact=True).wait_for()
+                expect(dialog).to_be_hidden()
+        upcoming = {"versionName": "2.0.3", "versionCode": code + 1, "sha256": release["sha256"], "size": release["size"]}
+        with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": 344, "height": 882}, is_mobile=True, has_touch=True) as context:
             page = context.new_page()
-            page.route("**" + metadata_path, lambda route: route.fulfill(json=upcoming))
+            page.route("**" + metadata_path, lambda request: request.fulfill(json=upcoming))
             page.goto(origin + "/" + android_query(code) + "#settings")
-            banner = page.get_by_role("complementary", name="Обновление для Android")
-            expect(banner).to_contain_text(upcoming["versionName"])
-            with page.expect_download() as started:
-                banner.get_by_role("link", name="Скачать APK").click()
-            download = started.value
-            assert download.url == origin + "/download/android/mobile.apk"
-            assert download.suggested_filename == release["file"]
-            assert hashlib.sha256(download.path().read_bytes()).hexdigest() == release["sha256"]
-            banner.get_by_role("button", name="Позже").click()
-            page.reload()
-            page.get_by_role("button", name=re.compile("^Проверить обновление APK")).click()
-            expect(page.get_by_role("link", name="Скачать APK " + upcoming["versionName"], exact=True)).to_be_visible()
-            expect(banner).to_be_hidden()
-    for installed in (code - 1, code):
-        with browser.new_context(user_agent=ANDROID_AGENT, is_mobile=True, has_touch=True) as context:
+            dialog = page.get_by_role("dialog", name="Доступно обновление", exact=True)
+            expect(dialog).to_contain_text(upcoming["versionName"])
+            dialog.get_by_role("button", name="Позже", exact=True).click()
+        with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
+            held = []
             page = context.new_page()
-            with page.expect_response(lambda response: response.url == origin + metadata_path) as result:
-                page.goto(origin + "/" + android_query(installed) + "#settings")
-            assert result.value.json()["versionCode"] == code
-            banner = page.get_by_role("complementary", name="Обновление для Android")
-            button = page.get_by_role("button", name=re.compile("^Проверить обновление APK"))
-            if installed < code:
-                link = banner.get_by_role("link", name="Скачать APK")
-                link.wait_for()
-                payload = context.request.get(origin + link.get_attribute("href"))
-                assert payload.ok and hashlib.sha256(payload.body()).hexdigest() == release["sha256"]
-                banner.get_by_role("button", name="Позже").click()
-                banner.wait_for(state="hidden")
-            button.click()
-            if installed < code:
-                page.get_by_role("link", name="Скачать APK " + release["versionName"], exact=True).wait_for()
-                page.get_by_text("Доступен APK " + release["versionName"] + ".", exact=True).wait_for()
-            else:
-                page.get_by_text("Установлен актуальный APK " + release["versionName"] + f" (сборка {code}).", exact=True).wait_for()
-                assert not banner.is_visible()
-            page.route("**" + metadata_path, lambda route: route.fulfill(status=503, body=""))
-            button.click()
-            page.get_by_text("Не удалось проверить APK. Попробуйте ещё раз.", exact=True).wait_for()
-            assert not page.get_by_role("link", name="Скачать APK " + release["versionName"], exact=True).is_visible()
+            page.route("**" + metadata_path, lambda request: held.append(request))
+            page.goto(origin + "/" + android_query(12) + "#topics/handover?region=kmv")
+            composer = page.locator(".composer textarea")
+            expect(composer).to_be_visible()
+            composer.fill("Черновик перед обновлением")
+            assert held
+            held.pop().fulfill(json={key: release[key] for key in ["versionName", "versionCode", "sha256", "size"]})
+            page.wait_for_timeout(450)
+            dialog = page.get_by_role("dialog", name="Доступно обновление", exact=True)
+            expect(dialog).to_have_count(0)
+            composer.evaluate("field => field.blur()")
+            expect(dialog).to_be_visible()
+            dialog.get_by_role("button", name="Позже", exact=True).click()
+            expect(composer).to_have_value("Черновик перед обновлением")
+        with browser.new_context(user_agent=ANDROID_AGENT) as context:
+            held = []
+            page = context.new_page()
+            page.route("**" + metadata_path, lambda request: held.append(request))
+            page.goto(origin + "/" + android_query(12) + "#settings")
+            page.get_by_role("button", name=re.compile("^Профиль ·")).click()
+            expect(page.get_by_role("dialog")).to_be_visible()
+            assert held
+            held.pop().fulfill(json={key: release[key] for key in ["versionName", "versionCode", "sha256", "size"]})
+            page.wait_for_timeout(450)
+            expect(page.get_by_role("dialog", name="Доступно обновление", exact=True)).to_have_count(0)
+            page.get_by_role("dialog").get_by_role("button", name="Закрыть", exact=True).click()
+            expect(page.get_by_role("dialog", name="Доступно обновление", exact=True)).to_be_visible()
+            page.get_by_role("dialog").get_by_role("button", name="Позже", exact=True).click()
+        for agent, query in [(ANDROID_AGENT, android_query(code)), (ANDROID_AGENT + " OktaDeskMobile OktaDesk/12", ""), ("Desktop", "")]:
+            with browser.new_context(user_agent=agent) as context:
+                page = context.new_page()
+                page.goto(origin + "/" + query + "#settings")
+                expect(page.get_by_role("heading", name="Настройки", exact=True)).to_be_visible()
+                expect(page.get_by_role("dialog", name="Доступно обновление", exact=True)).to_have_count(0)
     print("Android shell markers: old and current packages, download digest, defer, manual check and unavailable server passed", flush=True)
 
 

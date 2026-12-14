@@ -25,12 +25,13 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
       const response=await device.fetch(androidChannels[channel].metadata,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
       if(!response.ok)throw new Error();
       const item=await response.json();
-      if(!Number.isSafeInteger(item.versionCode)||item.versionCode<1||item.versionCode>2100000000||
+      if(item.packageName&&item.packageName!==androidChannels[channel].id||!Number.isSafeInteger(item.versionCode)||item.versionCode<1||item.versionCode>2100000000||
         !/^\d+\.\d+\.\d+$/.test(item.versionName)||!/^[a-f0-9]{64}$/.test(item.sha256)||!Number.isSafeInteger(item.size)||item.size<=0)throw new Error();
       if(!latest||latest.versionCode!==item.versionCode){
         latest=item;deferredUntil=0;
         deferredUntil=Number(readDeviceSetting(key(),device))||0;
       }else latest=item;
+      if(manual&&latest.versionCode>installed){deferredUntil=0;writeDeviceSetting(key(),null,device);}
       if(manual){
         if(latest.versionCode>installed)message='Доступен APK '+latest.versionName+'.';
         else if(latest.versionCode===installed)message='Установлен актуальный APK '+latest.versionName+' (сборка '+installed+').';
