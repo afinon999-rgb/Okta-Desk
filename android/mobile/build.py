@@ -53,6 +53,19 @@ def prepare(source, version_name, version_code, test_ca):
         root.find("queries").extend(native_push.find("queries"))
         app.set(ATTR + "name", native_push.find("application").get(ATTR + "name"))
         app.extend(native_push.find("application"))
+    if version_code >= 15:
+        ET.SubElement(root, "uses-permission", {ATTR+"name":"android.permission.REQUEST_INSTALL_PACKAGES"})
+        ET.SubElement(app,"activity",{ATTR+"name":".MobileInstallerActivity",ATTR+"exported":"false",ATTR+"configChanges":"orientation|screenSize|keyboardHidden|uiMode"})
+        entry=ET.SubElement(app,"activity",{ATTR+"name":".MobileUpdateActivity",ATTR+"exported":"true",ATTR+"configChanges":"orientation|screenSize|keyboardHidden|uiMode"})
+        intent=ET.SubElement(entry,"intent-filter")
+        ET.SubElement(intent,"action",{ATTR+"name":"android.intent.action.VIEW"})
+        for category in ("android.intent.category.DEFAULT","android.intent.category.BROWSABLE"):
+            ET.SubElement(intent,"category",{ATTR+"name":category})
+        ET.SubElement(intent,"data",{ATTR+"scheme":"oktadeskmobile",ATTR+"host":"update",ATTR+"path":"/mobile"})
+        query = ET.SubElement(root.find("queries"), "intent")
+        ET.SubElement(query,"action",{ATTR+"name":"android.intent.action.VIEW"})
+        ET.SubElement(query,"data",{ATTR+"mimeType":"application/vnd.android.package-archive"})
+        ET.SubElement(app,"provider",{ATTR+"name":".MobileUpdateFiles",ATTR+"authorities":MOBILE+".update",ATTR+"exported":"false",ATTR+"grantUriPermissions":"true"})
     if test_ca:
         # A rehearsal has no production link handlers, account or trust anchor.
         activity = app.find("activity")
@@ -84,6 +97,11 @@ def prepare(source, version_name, version_code, test_ca):
     java = source / "src" / Path(*MOBILE.split("."))
     java.mkdir(parents=True)
     shutil.copyfile(ANDROID / "mobile/MobileUpdateGuard.java", java / "MobileUpdateGuard.java")
+    if version_code >= 15:
+        shutil.copyfile(ANDROID / "mobile/installer/MobileUpdateGuard.java", java / "MobileUpdateGuard.java")
+    if version_code >= 15:
+        for name in ("MobileInstallerActivity","MobileUpdateActivity","MobileUpdateFiles","MobileInstallerGate"):
+            shutil.copyfile(ANDROID / "mobile" / (name+".java"),java / (name+".java"))
     replacements = {
         "CameraFiles": [(LEGACY + ".capture", MOBILE + ".capture")],
         "DeskPermissionSettings": [('"oktadesk".equals', '"oktadeskmobile".equals')],
@@ -134,6 +152,25 @@ def prepare(source, version_name, version_code, test_ca):
             "        if (DeskNet.trusted(address) && \"/android/connect-notifications\".equals(uri.getPath())) {\n"
             "            if (trustedPage()) DeskPushActivity.open(this, uri.getFragment());\n"
             "            return true;\n        }"))
+    if version_code >= 15:
+        replacements["DeskUpdates"]=[('"Okta-Desk " + release.name + ". Открыть страницу загрузки в браузере?"',
+            '"Okta-Desk Mobile " + release.name + ". После загрузки Android попросит подтвердить обновление."')]
+        replacements["UpdateRelease"]=[
+            ('final long code;', 'final org.json.JSONObject metadata;\n    final long code;'),
+            ('private UpdateRelease(long code, String name)', 'private UpdateRelease(long code, String name, org.json.JSONObject metadata)'),
+            ('this.code = code;', 'this.metadata=metadata;\n        this.code = code;'),
+            ('new UpdateRelease(code, name)', 'new UpdateRelease(code, name, new org.json.JSONObject(data.toString()))')]
+        replacements["DeskUpdates"].append(('app.openUpdateSite();','app.openConfirmedUpdate(release.metadata);'))
+        replacements["DeskWebActivity"].extend([
+            ('private WebView web;', 'private WebView web;\n    private final MobileInstallerGate installerGate=new MobileInstallerGate();\n    private boolean installerResumed;\n    boolean installerForeground(){return installerResumed;}\n    void openConfirmedUpdate(org.json.JSONObject item){installerGate.open(this,web,installerGuard,item);}'),
+            ('super.onResume();', 'super.onResume();\n        installerResumed=true;\n        installerGate.resume(this);'),
+            ('super.onPause();', 'installerResumed=false;\n        super.onPause();'),
+            ('super.onStop();', 'installerGate.cancel();\n        super.onStop();'),
+            ('super.onDestroy();', 'installerGate.cancel();\n        super.onDestroy();'),
+            ('onPageStarted(WebView view, String url, Bitmap icon) {', 'onPageStarted(WebView view, String url, Bitmap icon) {\n                installerGate.cancel();')])
+        replacements["DeskWebActivity"].append((
+            'installerGuard.open(this, web, () -> openBrowserPage(DeskNet.ORIGIN + "/android-mobile/install"));',
+            'installerGuard.open(this, web, () -> installerGate.open(this, web, installerGuard, null));'))
     if not test_ca:
         # External links can reach the verified native activity on an installed phone.
         old = '"/api/install/android".equals(path) || path.startsWith("/android/Okta-Desk-")'
