@@ -10,7 +10,14 @@ mkdir -p "$ANDROID_AVD_HOME"
 cd "$RUNNER_TEMP"
 image='system-images;android-33;google_apis;x86_64'
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-"$sdk/sdkmanager" "$image" emulator platform-tools > "$RUNNER_TEMP/sdk.log"
+packages=("$image")
+[[ -x "$ANDROID_HOME/emulator/emulator" ]] || packages+=(emulator)
+[[ -x "$ANDROID_HOME/platform-tools/adb" ]] || packages+=(platform-tools)
+for attempt in 1 2 3; do
+  if "$sdk/sdkmanager" "${packages[@]}" > "$RUNNER_TEMP/sdk.log"; then break; fi
+  if [ "$attempt" = 3 ]; then exit 1; fi
+  sleep 5
+done
 echo no | "$sdk/avdmanager" create avd --name stand --path "$ANDROID_AVD_HOME/stand.avd" --package "$image"
 test -s "$ANDROID_AVD_HOME/stand.avd/config.ini"
 if [[ ! -s "$ANDROID_AVD_HOME/stand.ini" ]]; then

@@ -106,6 +106,7 @@ def pair(data):
         for indicator in ['SERVICE_NOT_AVAILABLE','SSLHandshakeException','UnknownHostException','SSLPeerUnverifiedException','SecurityException','MISSING_INSTANCEID_SERVICE','ClassNotFoundException','FirebaseInstallationsException','FIS_AUTH_ERROR','Connection refused','CertPathValidatorException','Default FirebaseApp','RuntimeException','IllegalStateException','FATAL EXCEPTION','Google Play Store is missing']:
             if indicator in raw:print('Device diagnostic',indicator,flush=True)
         raise RuntimeError('No native registration')
+    assert api('push/android',dict(mode='preview',enabled=True),data['recipient'])[0]['preview']
     adb('shell','input','keyevent','3')
     print('OKTA_REAL_TOKEN_BOUND',flush=True)
 def action(mode,data):
@@ -138,12 +139,13 @@ def verify(mode,data):
             time.sleep(.15)
         else:raise RuntimeError('No confirmation from APK')
     if mode=='awake':
+        time.sleep(.6)
         with (tmp/'awake.png').open('wb') as f:subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True)
     assert active(),'OS did not retain notification'
     print('OKTA_ANDROID_POSTED',mode,flush=True)
     if mode=='awake':
         view=tree()
-        item=next((n for n in view.iter('node') if 'сообщение в Okta-Desk' in n.attrib.get('text','')),None)
+        item=next((n for n in view.iter('node') if 'Stand awake' in n.attrib.get('text','') or 'сообщение в Okta-Desk' in n.attrib.get('text','')),None)
         print('HEADS_UP_ACCESSIBILITY',bool(item),flush=True)
         if item is not None:tap(item)
         time.sleep(1)
