@@ -16,8 +16,14 @@ import xml.etree.ElementTree as ET
 PKG = 'ru.oktabrew.desk.mobile'
 OUT = Path(os.environ['RUNNER_TEMP']) / 'installer-ui'
 PAYLOAD = {name: Path(name+'.apk').read_bytes() for name in ('16','different')}
-WEB = b'''<!doctype html><meta charset="utf-8"><h1>Isolated update check</h1>
-<script>window.oktaMobileUpdateStatus = () => 'ready';
+WEB = b'''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<h1>Isolated update check</h1>
+<a style="display:block;padding:18px" onclick="window.hasDraft=false" href="/android/check-update">Save and retry</a>
+<script>window.hasDraft=false;
+window.oktaMobileUpdateStatus = () => {
+    fetch('/guard/'+(window.hasDraft?'draft':'ready'));
+    return window.hasDraft?'draft':'ready';
+};
 const v=Number((/OktaDesk\\/(\\d+)/.exec(navigator.userAgent)||[])[1]);
 if(v===14)localStorage.setItem("sample","saved");
 fetch('/proof/'+v+'/'+(localStorage.getItem('sample')==='saved'?'yes':'no'));
@@ -44,14 +50,21 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=='/':
-            return self.reply(WEB,'text/html; charset=utf-8',headers={'Set-Cookie':'__Host-okta-desk=fixture; Path=/; Secure; HttpOnly; SameSite=Strict'})
+            body=WEB.replace(b"<script>window.hasDraft=false",b"<script>window.hasDraft=true") if self.server.draft else WEB
+            return self.reply(body,'text/html; charset=utf-8',headers={'Set-Cookie':'__Host-okta-desk=fixture; Path=/; Secure; HttpOnly; SameSite=Strict'})
+        if path.startswith('/guard/'):
+            self.server.guards.append(path)
+            return self.reply(b'{}')
         if path.startswith('/proof/'):
             self.server.proofs.append(path)
             return self.reply(b'{}')
         if path=='/api/mobile/release/mobile':
             if '__Host-okta-desk=fixture' not in self.headers.get('Cookie',''):
                 return self.reply(b'{}',status=401)
+            self.server.lookups+=1
             meta=record('16')
+            if self.server.change:
+                meta.update(versionCode=17,versionName='2.0.5')
             if not self.server.offer:
                 meta.update(versionCode=14,versionName='2.0.2')
             return self.reply(json.dumps(meta).encode())
@@ -59,10 +72,14 @@ class Fixture(BaseHTTPRequestHandler):
             if self.headers.get('Cookie') or self.headers.get('Authorization'):
                 self.server.bad_headers=True
                 return self.reply(b'{}',status=403)
+            if self.server.slow and self.command=='HEAD':
+                time.sleep(2)
             raw=PAYLOAD[self.server.candidate]
             digest=base64.b64encode(hashlib.sha256(raw).digest()).decode()
             if self.command=='GET':
                 self.server.downloads+=1
+                if self.server.slow:
+                    time.sleep(2)
                 if self.server.break_hash:raw=raw[:-1]+bytes([raw[-1]^1])
             return self.reply(raw,'application/vnd.android.package-archive',headers={
                 'Content-Digest':'sha-256=:'+digest+':',
@@ -93,7 +110,14 @@ def wait_for(predicate, description, timeout=40):
     raise RuntimeError(description)
 def nodes():
     path='/data/local/tmp/okta-ui.xml'
-    result=shell('uiautomator','dump',path)
+    try:
+        result=shell('uiautomator','dump',path)
+    except sp.CalledProcessError as e:
+        # Activity transitions on some AVDs can kill a dump, not the app.
+        # Read again until the caller's deadline; never replay a tap here.
+        if e.returncode!=137:raise
+        print('INFO UI hierarchy not available during a transition')
+        return []
     if 'dumped to' not in result.lower():
         return []
     raw=adb('exec-out','cat',path)
@@ -157,7 +181,10 @@ def test(server):
     stop()
     print('PASS 14 => 15, UID, first install time and synthetic preference preserved')
     start=server.downloads
+    server.slow=True
     launch_external('16')
+    time.sleep(.30)
+    screen('00-checking')
     button_load=button('Загрузить|Скачать')
     screen('01-review')
     assert server.downloads==start
@@ -165,6 +192,7 @@ def test(server):
     time.sleep(1)
     assert server.downloads==start
     print('PASS external metadata cannot start a download without consent')
+    server.slow=False
     for candidate,damage in [('different',False),('16',True)]:
         server.candidate=candidate
         server.break_hash=damage
@@ -180,7 +208,11 @@ def test(server):
     server.candidate='16'
     start=server.downloads
     launch_external('16')
+    server.slow=True
     tap(button('Загрузить|Скачать'))
+    wait_for(lambda:server.downloads>start,'No download after confirmation')
+    screen('02-loading')
+    server.slow=False
     button('Настройки|Открыть настройки|Разрешить')
     screen('03-source')
     tap(button('Настройки'))
@@ -202,12 +234,32 @@ def test(server):
     print('PASS system update opened automatically after source consent, one download; cancel kept version 15')
     server.offer=True
     start=server.downloads
+    server.draft=True
     launch_webview()
+    tap(button('Обновить'))
+    wait_for(lambda:'/guard/draft' in server.guards,'No WebView draft check after tapping update')
+    time.sleep(1)
+    assert server.downloads==start and info()==(15,*before[1:])
+    print('PASS draft present: no APK download')
+    server.draft=False
+    tap(button('Save and retry'))
+    update=button('Обновить')
+    server.change=True
+    previous=server.lookups
+    tap(update)
+    wait_for(lambda:server.lookups>previous,'No second check of release metadata after approval')
+    time.sleep(1)
+    assert server.downloads==start and info()==(15,*before[1:])
+    print('PASS manual retry in same WebView after draft; changed offer did not download')
+    server.change=False
+    tap(button('Save and retry'))
     update=button('Обновить')
     screen('05-webview')
     tap(update)
+    wait_for(lambda:server.downloads>start,'No download from WebView after explicit confirmation',35)
+    time.sleep(1.0)
     accept=button('Update|Обновить',OS)
-    assert server.downloads==start+1 and info()[0]==15
+    assert server.downloads==start+1 and info()[0]==15 and '/guard/ready' in server.guards
     screen('06-android-confirm')
     print('PASS WebView guarded update opened Android confirmation directly')
     tap(accept)
@@ -220,7 +272,10 @@ if __name__=='__main__':
     ctx.load_cert_chain('site.pem','site.key')
     with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
         server.socket=ctx.wrap_socket(server.socket,server_side=True)
-        server.downloads=0
+        server.downloads=server.lookups=0
+        server.draft=server.slow=False
+        server.guards=[]
+        server.change=False
         server.proofs=[]
         server.offer=server.break_hash=server.bad_headers=False
         server.candidate='16'
@@ -229,7 +284,7 @@ if __name__=='__main__':
         except Exception:
             screen('failure')
             print('WINDOW',[line.strip() for line in shell('dumpsys','window').splitlines() if 'mCurrentFocus=' in line][:1])
-            print('DIAG',server.downloads,server.proofs[-4:],server.bad_headers)
+            print('DIAG',server.downloads,server.lookups,server.guards[-4:],server.proofs[-4:],server.bad_headers)
             print('UI',[(n['package'],label(n)[:120]) for n in nodes() if label(n) and (n['package']==PKG or re.fullmatch(OS,n['package']) or n['package']=='com.android.settings')][-12:])
             raise
         finally:server.shutdown()

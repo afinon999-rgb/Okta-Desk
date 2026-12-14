@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ "$GITHUB_REPOSITORY_ID" == 1480515662 && "$GITHUB_REF" == refs/heads/qa/mobile-install-dialog ]]
-[[ "$PLATFORM_API" == 33 || "$PLATFORM_API" == 35 ]]
+[[ "$PLATFORM_API" == 33 || "$PLATFORM_API" == 35 || "$PLATFORM_API" == 36 ]]
 export ANDROID_USER_HOME="$RUNNER_TEMP/fixture-android"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 export JAVA_HOME="$JAVA_HOME_21_X64"
@@ -43,10 +43,11 @@ device=(adb -s emulator-5554 shell)
 "${device[@]}" settings put system screen_off_timeout 1800000
 "${device[@]}" svc wifi disable
 "${device[@]}" svc data disable
-if "${device[@]}" pm list packages com.android.chrome | tr -d '\r' | grep -Fx package:com.android.chrome;then
+if [[ "$TEST_MODE" == check ]] && "${device[@]}" pm list packages com.android.chrome | tr -d '\r' | grep -Fx package:com.android.chrome;then
   "${device[@]}" pm disable-user --user 0 com.android.chrome
 fi
 "${device[@]}" dumpsys webviewupdate | sed -n '/Current WebView package/p'
 echo ANDROID_INSTALLER_EMULATOR_READY
 bash "$GITHUB_WORKSPACE/tests/android/install-ui/prepare.sh"
-python3 -u "$GITHUB_WORKSPACE/tests/android/install-ui/check.py"
+[[ "$TEST_MODE" == check || "$TEST_MODE" == chrome ]]
+python3 -u "$GITHUB_WORKSPACE/tests/android/install-ui/$TEST_MODE.py"

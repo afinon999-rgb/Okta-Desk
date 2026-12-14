@@ -123,20 +123,21 @@ jobs:
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
           "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
   installer:
-    if: github.ref == 'refs/heads/qa/mobile-install-dialog' && github.repository_id == '1480515662' && inputs.platform == 'android' && (inputs.run_id == 'install35' || inputs.run_id == 'install33')
+    if: github.ref == 'refs/heads/qa/mobile-install-dialog' && github.repository_id == '1480515662' && inputs.platform == 'android' && (inputs.run_id == 'install35' || inputs.run_id == 'install33' || inputs.run_id == 'install36' || inputs.run_id == 'chrome35')
     permissions:
       contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
-      PLATFORM_API: ${{ inputs.run_id == 'install33' && '33' || '35' }}
+      TEST_MODE: ${{ inputs.run_id == 'chrome35' && 'chrome' || 'check' }}
+      PLATFORM_API: ${{ inputs.run_id == 'install33' && '33' || inputs.run_id == 'install36' && '36' || '35' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 4f460d8ff80831314063533bd66fd89a8cfbc12b
+          ref: 683c96a92de0b5a9bd2bd85eb584f485712d9be4
           path: candidate
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -146,7 +147,7 @@ jobs:
           restore-keys: okta-android-maven-v2-
       - name: Check new version in the system installer on a clean emulator
         run: |
-          test "$(git -C candidate rev-parse HEAD)" = 4f460d8ff80831314063533bd66fd89a8cfbc12b
+          test "$(git -C candidate rev-parse HEAD)" = 683c96a92de0b5a9bd2bd85eb584f485712d9be4
           bash tests/android/install-ui/run.sh
       - name: Keep only synthetic screen evidence
         if: always()
@@ -156,3 +157,38 @@ jobs:
           path: ${{ runner.temp }}/installer-ui/*.png
           retention-days: 1
           if-no-files-found: ignore
+
+  handoff:
+    if: github.ref == 'refs/heads/qa/mobile-install-dialog' && github.repository_id == '1480515662' && inputs.platform == 'android' && inputs.run_id == 'handoff'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OKTA_REHEARSAL_SOURCE_SHA: 683c96a92de0b5a9bd2bd85eb584f485712d9be4
+      OKTA_REHEARSAL_VERSION_NAME: 2.0.3
+      OKTA_REHEARSAL_VERSION_CODE: '15'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: afinon999-rgb/Okta-Desk-Android-Signer
+          ref: 7d4bcf833cc523b835b3a458394cd980b69a9167
+          path: policy
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 683c96a92de0b5a9bd2bd85eb584f485712d9be4
+          path: candidate
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-android-maven-v2-${{ hashFiles('candidate/android/twa/libraries.lock.json', 'candidate/android/mobile/push/libraries.lock.json') }}
+          restore-keys: okta-android-maven-v2-
+      - name: Review signed pilot with disposable keys and test previously saved data
+        run: |
+          test "$(git -C policy rev-parse HEAD)" = 7d4bcf833cc523b835b3a458394cd980b69a9167
+          test "$(git -C candidate rev-parse HEAD)" = "$OKTA_REHEARSAL_SOURCE_SHA"
+          cmp policy/tools/sign.py candidate/android/mobile/sign.py
+          (cd policy && python3 -m unittest discover -s tests -p 'test_*.py')
+          bash policy/tests/android15.sh candidate
