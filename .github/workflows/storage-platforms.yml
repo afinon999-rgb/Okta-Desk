@@ -164,22 +164,50 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Get the exact web-v116 archive
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: be14b93064be2c01f4e7071680acc07c83643cb6
+          path: candidate
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-android-maven-v2-${{ hashFiles('android/twa/libraries.lock.json', 'android/mobile/push/libraries.lock.json') }}
+      - name: Build and verify the combined candidate for this private test
+        working-directory: candidate
         run: |
-          gh release download web-v116 -p Okta-Desk-REG-RU-web116.tar.gz -D "$RUNNER_TEMP"
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = be14b93064be2c01f4e7071680acc07c83643cb6
+          mkdir -p .sites-runtime/android-maven
+          if [[ -d ../.sites-runtime/android-maven ]]; then cp -a ../.sites-runtime/android-maven/. .sites-runtime/android-maven/; fi
+          if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -e "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          export ANDROID_BUILD_TOOLS_DIR="$ANDROID_HOME/build-tools/35.0.0"
+          export ANDROID_PLATFORM="$ANDROID_HOME/platforms/android-35"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          npm ci --ignore-scripts --no-audit
+          npm run build
+          git diff --exit-code
+          sha256sum dist/server/index.js dist/client/desk-version.json
+          echo '48e9c85c01a8ae00ddd2ad3547f08300233e287c62a72ab7a6822e3352e06252  dist/server/index.js' | sha256sum -c
+          echo '1a37647018a3855b722dfe5e85fd47fa5ec2a47f15e5ad32447cd0de5e343747  dist/client/desk-version.json' | sha256sum -c
+          bash deploy/reg-ru/package.sh "$RUNNER_TEMP/combined.tar.gz"
+          sha256sum "$RUNNER_TEMP/combined.tar.gz"
+      - name: Prepare second device
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qa"
+          source "$RUNNER_TEMP/qa/bin/activate"
+          pip install --disable-pip-version-check 'playwright==1.62.0'
+          google-chrome --version
       - name: Boot the disposable Google APIs device and install the verified APK
         run: bash tests/android/stand/emulator.sh
       - name: Receive the one-time Android client configuration
         env:
           GH_TOKEN: ${{ github.token }}
         run: /usr/bin/python3 tests/android/stand/exchange.py config
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .sites-runtime/android-maven
-          key: okta-android-maven-v2-${{ hashFiles('android/twa/libraries.lock.json', 'android/mobile/push/libraries.lock.json') }}
       - name: Pair the actual signed app with synthetic accounts
         run: |
           set -eu
@@ -197,6 +225,16 @@ jobs:
             fi
           fi
 
+      - name: Register a separate Chrome session for the same synthetic user
+        run: |
+          source "$RUNNER_TEMP/qa/bin/activate"
+          xvfb-run -a python3 tests/android/stand/web-device.py > "$RUNNER_TEMP/browser-log" 2>&1 &
+          for _ in {1..70}; do
+            if [[ -f "$RUNNER_TEMP/web-ready" ]]; then echo OKTA_BROWSER_REGISTERED; exit 0; fi
+            sleep 1
+          done
+          echo 'Browser registration unavailable'
+          exit 1
       - name: Prepare awake
         run: |
           python3 tests/android/stand/fixture.py send awake
@@ -248,6 +286,7 @@ jobs:
         if: always()
         run: |
           if [ -f "$RUNNER_TEMP/native-events" ]; then
+            grep -E '^WEBVIEW_(HOME|STATE|TARGET|READ) [0-9]{3}$' "$RUNNER_TEMP/native-events" || true
             grep -E '^Native request (review|activate|deliver|presented|reconcile|token) [0-9]{3}$' "$RUNNER_TEMP/native-events" || true
           fi
           if [ -f "$RUNNER_TEMP/native-events" ]; then
@@ -256,5 +295,5 @@ jobs:
           timeout 8 adb -s emulator-5554 emu kill || true
           cd "$RUNNER_TEMP"
           if [[ -f worker-pid && $(cat worker-pid) =~ ^[0-9]+$ ]]; then kill "$(cat worker-pid)" || true; fi
-          rm -f -- session android.json local.json awake.json asleep.json read.json site.key
+          rm -f -- session browser-target android.json local.json awake.json asleep.json read.json site.key
           rm -rf -- stand-db

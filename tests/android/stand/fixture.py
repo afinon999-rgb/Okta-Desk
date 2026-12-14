@@ -1,6 +1,6 @@
 """Loopback-only REG.RU release with two synthetic members and private TLS."""
 from pathlib import Path
-from urllib.parse import unquote,parse_qs
+from urllib.parse import urlsplit,parse_qs
 import hashlib, http.client, http.server, json, os, re, secrets, sqlite3, ssl, subprocess, sys, tarfile, threading, time, xml.etree.ElementTree as ET
 os.umask(0o077)
 tmp=Path(os.environ['RUNNER_TEMP'])
@@ -21,13 +21,15 @@ def api(path,data=None,cookie=None,native=False):
     conn.close()
     return result,(response.getheader('set-cookie') or '').split(';')[0]
 def start():
-    kit=tmp/'Okta-Desk-REG-RU-web116.tar.gz'
-    assert hashlib.sha256(kit.read_bytes()).hexdigest()=='5e5cfbaf3962746c58d30807313d792a638d901763a61efc81f6cab8291ad7fe'
+    kit=tmp/'combined.tar.gz'
     app.mkdir()
     with tarfile.open(kit) as tar:tar.extractall(app,filter='data')
+    assert hashlib.sha256((app/'dist/server/index.js').read_bytes()).hexdigest()=='48e9c85c01a8ae00ddd2ad3547f08300233e287c62a72ab7a6822e3352e06252'
+    assert json.loads((app/'dist/client/desk-version.json').read_text())['build']=='643628ac6ecd6a2815dfaf8210354b17cf0e70f5aac7cf1a6c754cc3f3128ee6'
     android=json.loads((tmp/'android.json').read_text())
     pem=subprocess.check_output(['openssl','genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:2048'],stderr=subprocess.DEVNULL,text=True)
-    env=dict(PATH=os.environ['PATH'],TEAM_OWNER_EMAIL='operator@example.invalid',OKTA_DATA_DIR=str(state),OKTA_PUBLIC_ORIGIN='https://'+domain,PORT='14186',
+    vapid=json.loads(subprocess.check_output(['node','--input-type=module','-e','''import {createECDH} from 'node:crypto'; const k=createECDH('prime256v1');k.generateKeys();console.log(JSON.stringify([k.getPublicKey().toString('base64url'),k.getPrivateKey().toString('base64url')]))''']))
+    env=dict(OKTA_PUSH_PUBLIC_KEY=vapid[0],OKTA_PUSH_PRIVATE_KEY=vapid[1],PATH=os.environ['PATH'],TEAM_OWNER_EMAIL='operator@example.invalid',OKTA_DATA_DIR=str(state),OKTA_PUBLIC_ORIGIN='https://'+domain,PORT='14186',
       STAND_TEMP=str(tmp),OKTA_FIREBASE_MESSAGING=json.dumps(dict(android=android,serviceAccount=dict(type='service_account',project_id=android['projectId'],client_email='synthetic@stand.iam.gserviceaccount.com',private_key=pem))))
     pwd=secrets.token_hex(18)
     subprocess.run(['node','dist/reg-ru/fresh.mjs',str(state)],input=pwd,text=True,env=env,cwd=app,check=True,stdout=subprocess.DEVNULL)
@@ -46,45 +48,50 @@ def start():
             break
         except ConnectionError:time.sleep(.25)
     else: raise RuntimeError('No fixture service')
+    _,web=api('auth/login',dict(email='operator@example.invalid',password=pwd))
+    assert recipient!=web
     _,peer=api('auth/login',dict(email='peer@example.invalid',password=pwd))
     topic=api('direct',dict(person_id=owner['member_id']),peer)[0]['id']
     code=api('push/android',dict(mode='pair'),recipient)[0]['code']
-    (tmp/'local.json').write_text(json.dumps(dict(recipient=recipient,peer=peer,topic=topic,code=code)))
+    (tmp/'local.json').write_text(json.dumps(dict(web=web,publicKey=vapid[0],recipient=recipient,peer=peer,topic=topic,code=code)))
     print('OKTA_FIXTURE_SYNTHETIC_ACCOUNTS_READY',flush=True)
-def chat_match(fragment,data):
-    name,_,query=fragment.partition('?')
-    return unquote(name)=='#topics/'+data['topic'] and parse_qs(query)=={'view':['direct'],'message':[str(data['seq'])]}
 def tls():
     class Proxy(http.server.BaseHTTPRequestHandler):
         def log_message(self,*a):pass
-        def do_POST(self):
-            if self.path=='/lab-click' and self.headers.get('Host')==domain:
-                size=int(self.headers.get('Content-Length',0))
-                assert 0<size<=2048
-                if chat_match(self.rfile.read(size).decode(),json.loads((tmp/'local.json').read_text())):
-                    (tmp/'route-ok').touch()
-                self.send_response(204);self.end_headers();return
-            if self.path!='/api/push/android/app' or self.headers.get('Host')!=domain:
+        def do_GET(self):self.forward()
+        def do_POST(self):self.forward()
+        def forward(self):
+            if self.headers.get('Host')!=domain or not self.path.startswith('/') or self.path.startswith('//'):
                 self.send_error(404);return
+            route=urlsplit(self.path)
             size=int(self.headers.get('Content-Length',0))
-            assert 0<size<=16384
-            body=self.rfile.read(size)
-            conn=http.client.HTTPConnection('127.0.0.1',14186,timeout=8)
-            conn.request('POST',self.path,body,{k:v for k,v in self.headers.items() if k.lower() not in ('connection','accept-encoding')})
-            reply=conn.getresponse()
-            content=reply.read()
-            conn.close()
-            mode=json.loads(body).get('mode')
-            if mode in ['review','activate','deliver','presented','reconcile','token']:print('Native request',mode,reply.status,flush=True)
+            assert 0<=size<=16384
+            body=self.rfile.read(size) if size else None
+            headers={k:v for k,v in self.headers.items() if k.lower() not in ('connection','accept-encoding')}
+            conn=http.client.HTTPConnection('127.0.0.1',14186,timeout=12)
+            conn.request(self.command,self.path,body,headers)
+            reply=conn.getresponse();content=reply.read();conn.close()
+            if route.path=='/api/push/android/app' and body:
+                mode=json.loads(body).get('mode')
+                if mode in ['review','activate','deliver','presented','reconcile','token']:print('Native request',mode,reply.status,flush=True)
+            data=json.loads((tmp/'local.json').read_text())
+            if route.path=='/api/thread' and reply.status==200:
+                q=parse_qs(route.query)
+                if q.get('id')==[data['topic']] and q.get('around')==[str(data['seq'])] and any(
+                    m['seq']==data['seq'] and m['body']=='Stand awake' for m in json.loads(content)['messages']):
+                    print('WEBVIEW_TARGET',reply.status,flush=True)
+                    (tmp/'route-ok').touch()
+            if route.path in ['/','/api/state','/api/read']:
+                print({'/':'WEBVIEW_HOME','/api/state':'WEBVIEW_STATE','/api/read':'WEBVIEW_READ'}[route.path],reply.status,flush=True)
             self.send_response(reply.status)
-            self.send_header('Content-Type','application/json')
+            for k,v in reply.getheaders():
+                if k.lower() not in ('connection','keep-alive','transfer-encoding','content-length'):
+                    self.send_header(k,v)
+            # Sign in only the clean fixture WebView as the synthetic recipient.
+            if route.path=='/' and self.command=='GET' and 'OktaDesk/14' in self.headers.get('User-Agent',''):
+                self.send_header('Set-Cookie',data['recipient']+'; Path=/; Secure; HttpOnly; SameSite=Lax')
             self.send_header('Content-Length',str(len(content)))
             self.end_headers();self.wfile.write(content)
-        def do_GET(self):
-            if self.headers.get('Host')!=domain or self.path.split('?')[0]!='/':
-                self.send_error(404);return
-            self.send_response(200);self.send_header('Content-Type','text/html')
-            self.end_headers();self.wfile.write(b'''<body>Closed stand<script>fetch('/lab-click',{method:'POST',body:location.hash})</script>''')
     httpd=http.server.ThreadingHTTPServer(('127.0.0.1',14443),Proxy)
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(tmp/'site.pem',tmp/'site.key')
@@ -123,6 +130,8 @@ def pair(data):
     print('OKTA_REAL_TOKEN_BOUND',flush=True)
 def action(mode,data):
     if mode=='read':
+        # The first click may already have caused a read event. Require the second one.
+        (tmp/'read.json').unlink(missing_ok=True)
         assert api('activity',cookie=data['recipient'])[0]['launcher_unread']>0
         api('read',dict(topic_id=data['topic'],seq=data['seq']),data['recipient'])
     else:
@@ -133,6 +142,12 @@ def action(mode,data):
         if (tmp/(mode+'.json')).exists():break
         time.sleep(.2)
     else:raise RuntimeError('Expected test envelope was not created')
+    if mode!='read' and (tmp/'web-ready').is_file():
+        for _ in range(120):
+            if (tmp/('browser-'+mode)).is_file():break
+            time.sleep(.15)
+        assert (tmp/('browser-'+mode)).read_text()==str(data['seq'])
+        print('OKTA_WEB_AND_NATIVE_SAME_MESSAGE',mode,flush=True)
     print('OKTA_FIXTURE_ENVELOPE_READY',mode,flush=True)
 def verify(mode,data):
     tag='okta.android.'+str(data['seq'])
@@ -144,6 +159,8 @@ def verify(mode,data):
         assert not active(),'Read notification was not cleared'
         assert api('activity',cookie=data['recipient'])[0]['launcher_unread']==0
         assert (tmp/'route-ok').is_file(),'Did not reach the exact conversation and message'
+        assert (tmp/'web-clean').is_file()
+        assert (tmp/'visible').is_file(),'Target was not visible in WebView'
         print('OKTA_ANDROID_CLEARED_AFTER_READ',flush=True)
         return
     receipt=json.loads((tmp/(mode+'.json')).read_text())['data']['receipt']
@@ -163,9 +180,15 @@ def verify(mode,data):
         # Match the tag on this clean AVD, tap the banner before Android removes it.
         assert '320x640' in adb('shell','wm','size')
         adb('shell','input','tap','135','75')
-        for _ in range(60):
+        for _ in range(100):
             if (tmp/'route-ok').is_file():break
             time.sleep(.25)
+        for _ in range(4):
+            visible=any('Stand awake' in n.attrib.get('text','') for n in tree().iter('node'))
+            if visible:break
+            time.sleep(.6)
+        print('OKTA_MESSAGE_VISIBLE',visible,flush=True)
+        if visible:(tmp/'visible').touch()
         print('CLICK_CHAT_ROUTE',(tmp/'route-ok').is_file(),flush=True)
         adb('shell','input','keyevent','3')
         adb('shell','input','keyevent','223')

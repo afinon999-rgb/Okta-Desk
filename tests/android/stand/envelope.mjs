@@ -1,7 +1,8 @@
 // Test transport adapter. The protected controller makes the actual Google send.
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 const directory = process.env.STAND_TEMP;
 let messages = 0;
+const transport = globalThis.fetch;
 globalThis.fetch = async (url,options={})=>{
   if(url==='https://oauth2.googleapis.com/token'){
     return Response.json({access_token:'synthetic-transport-for-test-only',expires_in:600});
@@ -12,5 +13,7 @@ globalThis.fetch = async (url,options={})=>{
     writeFileSync(directory+'/'+kind+'.json',JSON.stringify(message),{mode:0o600,flag:'wx'});
     return Response.json({name:'queued-for-encrypted-test-delivery'});
   }
+  if(typeof url==='string' && url.startsWith('https://fcm.googleapis.com/') &&
+     url===readFileSync(directory+'/browser-target','utf8') && options.redirect==='manual')return transport(url,options);
   throw Error('External requests are disabled on the fixture server');
 };
