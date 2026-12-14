@@ -42,3 +42,14 @@ export function permissionLink(notifications){
   if(webViewCode()>=8)return notifications?'/android/notification-settings':'/android/app-settings';
   return '';
 }
+
+// Only reviewed release metadata crosses to the native confirmation. No URL or credential is accepted.
+export function mobileInstallerLink(release){
+  const installed=webViewCode()||trustedTabCode();
+  if(installedAndroidChannel()!=='mobile'||installed<15||
+    !Number.isSafeInteger(release?.versionCode)||release.versionCode<=installed||release.versionCode>2100000000||!/^\d+\.\d+\.\d+$/.test(release.versionName)||
+    !/^[a-f0-9]{64}$/.test(release.sha256)||!Number.isSafeInteger(release.size)||release.size<1||release.size>24*1024*1024)return '';
+  return 'intent://update/mobile#Intent;scheme=oktadeskmobile;package='+androidChannels.mobile.id+
+    ';i.versionCode='+release.versionCode+';S.versionName='+encodeURIComponent(release.versionName)+
+    ';S.sha256='+release.sha256+';l.size='+release.size+';end';
+}

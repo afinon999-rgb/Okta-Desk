@@ -87,11 +87,12 @@ def check_manifest(badging, tree, expected_package=PACKAGE):
             permissions.append(match.group(1))
     version = re.search(r"^package: name='[^']+' versionCode='(\d+)'", badging, re.M)
     firebase = expected_package == MOBILE and version and int(version[1]) >= 14
-    allowed = {INTERNET, NOTIFICATIONS, MICROPHONE} | (FIREBASE_PERMISSIONS if firebase else set())
+    installer = expected_package == MOBILE and version and int(version[1]) >= 15
+    allowed = {INTERNET, NOTIFICATIONS, MICROPHONE} | (FIREBASE_PERMISSIONS if firebase else set()) | ({"android.permission.REQUEST_INSTALL_PACKAGES"} if installer else set())
     require(set(permissions) <= allowed, "Unreviewed permissions")
     if firebase:
         require(set(permissions) == allowed and len(permissions) == len(allowed), "Unexpected Firebase permissions")
-        runpy.run_path(str(ROOT / 'android/mobile/sign.py'))['check_notification_components'](tree)
+        runpy.run_path(str(ROOT / 'android/mobile/sign.py'))['check_notification_components'](tree, bool(installer))
     if MICROPHONE in permissions:
         require(any(line.strip() == "uses-feature-not-required: name='android.hardware.microphone'"
                     for line in badging.splitlines()),
@@ -290,6 +291,8 @@ def verify(input_paths, candidate=None):
                 rebuild += ["--mobile", identity["versionName"], str(identity["versionCode"])]
                 if identity['versionCode'] >= 14:
                     expected_permissions |= FIREBASE_PERMISSIONS
+                if identity['versionCode'] >= 15:
+                    expected_permissions.add('android.permission.REQUEST_INSTALL_PACKAGES')
             if path.name == current["file"]:
                 require(set(permissions) == expected_permissions, "Unexpected current client permissions")
                 # R8 can exceed the default command timeout on constrained release runners.

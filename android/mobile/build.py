@@ -53,6 +53,19 @@ def prepare(source, version_name, version_code, test_ca):
         root.find("queries").extend(native_push.find("queries"))
         app.set(ATTR + "name", native_push.find("application").get(ATTR + "name"))
         app.extend(native_push.find("application"))
+    if version_code >= 15:
+        ET.SubElement(root, "uses-permission", {ATTR+"name":"android.permission.REQUEST_INSTALL_PACKAGES"})
+        ET.SubElement(app,"activity",{ATTR+"name":".MobileInstallerActivity",ATTR+"exported":"false",ATTR+"configChanges":"orientation|screenSize|keyboardHidden|uiMode"})
+        entry=ET.SubElement(app,"activity",{ATTR+"name":".MobileUpdateActivity",ATTR+"exported":"true",ATTR+"configChanges":"orientation|screenSize|keyboardHidden|uiMode"})
+        intent=ET.SubElement(entry,"intent-filter")
+        ET.SubElement(intent,"action",{ATTR+"name":"android.intent.action.VIEW"})
+        for category in ("android.intent.category.DEFAULT","android.intent.category.BROWSABLE"):
+            ET.SubElement(intent,"category",{ATTR+"name":category})
+        ET.SubElement(intent,"data",{ATTR+"scheme":"oktadeskmobile",ATTR+"host":"update",ATTR+"path":"/mobile"})
+        query = ET.SubElement(root.find("queries"), "intent")
+        ET.SubElement(query,"action",{ATTR+"name":"android.intent.action.VIEW"})
+        ET.SubElement(query,"data",{ATTR+"mimeType":"application/vnd.android.package-archive"})
+        ET.SubElement(app,"provider",{ATTR+"name":".MobileUpdateFiles",ATTR+"authorities":MOBILE+".update",ATTR+"exported":"false",ATTR+"grantUriPermissions":"true"})
     if test_ca:
         # A rehearsal has no production link handlers, account or trust anchor.
         activity = app.find("activity")
@@ -84,6 +97,9 @@ def prepare(source, version_name, version_code, test_ca):
     java = source / "src" / Path(*MOBILE.split("."))
     java.mkdir(parents=True)
     shutil.copyfile(ANDROID / "mobile/MobileUpdateGuard.java", java / "MobileUpdateGuard.java")
+    if version_code >= 15:
+        for name in ("MobileInstallerActivity","MobileUpdateActivity","MobileUpdateFiles"):
+            shutil.copyfile(ANDROID / "mobile" / (name+".java"),java / (name+".java"))
     replacements = {
         "CameraFiles": [(LEGACY + ".capture", MOBILE + ".capture")],
         "DeskPermissionSettings": [('"oktadesk".equals', '"oktadeskmobile".equals')],
@@ -98,6 +114,12 @@ def prepare(source, version_name, version_code, test_ca):
                             ('return "/api/install/android".equals(path)', 'return "/android-mobile/install".equals(path) || "/download/android/mobile.apk".equals(path) || "/api/install/android".equals(path)'),
                             ('+ " OktaDesk/"', '+ " OktaDeskMobile OktaDesk/"')],
     }
+    if version_code >= 15:
+        replacements["DeskUpdates"]=[('"Okta-Desk " + release.name + ". Открыть страницу загрузки в браузере?"',
+            '"Okta-Desk Mobile " + release.name + ". После загрузки Android попросит подтвердить обновление."')]
+        replacements["DeskWebActivity"].append((
+            'installerGuard.open(this, web, () -> openBrowserPage(DeskNet.ORIGIN + "/android-mobile/install"));',
+            'installerGuard.open(this, web, () -> MobileInstallerActivity.open(this, web, installerGuard));'))
     if version_code >= 13:
         # ZIP stores local time and filesystem timestamps unless the dex entry is normalized.
         script = source / "build-unsigned.sh"
