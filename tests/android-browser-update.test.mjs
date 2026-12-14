@@ -40,7 +40,8 @@ test('the released Android app checks update metadata and opens the official bro
   const manifest = Buffer.from(entries['AndroidManifest.xml']);
   const hasPermission = permission => manifest.includes(Buffer.from(permission, 'utf8')) || manifest.includes(Buffer.from(permission, 'utf16le'));
   assert.ok(hasPermission('android.permission.INTERNET'));
-  assert.ok(!hasPermission('android.permission.REQUEST_INSTALL_PACKAGES'));
+  const installer=release.packageName===mobileAndroidId&&release.versionCode>=15;
+  assert.equal(hasPermission('android.permission.REQUEST_INSTALL_PACKAGES'),installer);
   const dex = Object.entries(entries).filter(([name]) => name.endsWith('.dex')).map(([,bytes]) => Buffer.from(bytes));
   const references = value => dex.some(bytes => bytes.includes(Buffer.from(value)));
   const mobile=release.packageName===mobileAndroidId;
@@ -52,8 +53,11 @@ test('the released Android app checks update metadata and opens the official bro
   assert.ok(references('https://desk.oktabrew.ru'+androidChannels[mobile?'mobile':'legacy'].metadata+'\0'));
   assert.ok(references('android.intent.category.BROWSABLE'));
   for (const bytes of dex) assertReadOnlyPackageInstaller(bytes);
-  for (const api of ['canRequestPackageInstalls', 'InstallStatusActivity',
-    'android.settings.MANAGE_UNKNOWN_APP_SOURCES', 'android.intent.action.INSTALL_PACKAGE']) {
+  for (const api of ['InstallStatusActivity','android.intent.action.INSTALL_PACKAGE',
+    ...(!installer?['canRequestPackageInstalls','android.settings.MANAGE_UNKNOWN_APP_SOURCES']:[])]) {
     assert.ok(!references(api), api);
+  }
+  if(installer){
+    for(const api of ['canRequestPackageInstalls','android.settings.MANAGE_UNKNOWN_APP_SOURCES','MobileUpdateFiles','MobileInstallerActivity','MobileUpdateActivity'])assert.ok(references(api),api);
   }
 });
