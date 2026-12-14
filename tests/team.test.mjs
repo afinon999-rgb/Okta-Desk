@@ -4,7 +4,7 @@ import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
-import {allTopics,filterDirectChats,filterTopics,validTopicEmoji} from '../src/topics.js';
+import {allTopics,commonChatId,filterDirectChats,filterTopics,validTopicEmoji} from '../src/topics.js';
 import {database} from '../scripts/local-db.mjs';
 import {draftKey,editDraft,readDraft,prepareSend,finishSend} from '../src/client/drafts.js';
 import {handleApi} from '../src/server/api.js';
@@ -31,7 +31,8 @@ function fixture(t){
 test('workspace requires identity, stock examples initialize once, and the owner role cannot be claimed by another viewer',async t=>{
  const {call,ok}=fixture(t);assert.equal((await call(null,'state')).status,401);
  const member=await ok('first','state');assert.equal(member.viewer.role,'barista');
- const s=await ok('owner','state');assert.equal(s.viewer.role,'manager');assert.equal(s.topics.length,8);assert.equal(s.materials.length,1);assert.equal(s.materials[0].kind,'checklist');
+ const s=await ok('owner','state');assert.equal(s.viewer.role,'manager');assert.equal(s.topics.length,9);assert.equal(s.materials.length,1);assert.equal(s.materials[0].kind,'checklist');
+ assert.equal(s.topics.find(topic=>topic.id===commonChatId).workspace,'fest');
  assert.equal((await ok('owner','state')).tasks.length,3);
  assert.equal((await call('first','role',{id:'first',role:'manager'})).status,403);
 });

@@ -1,4 +1,5 @@
 import {changes,check} from './common.js';
+import {commonChatRoom} from './conversations.js';
 
 export function topicOrdersStatement(db,workspace,region,includeLeadership=false){
   return db.prepare(`SELECT kind,ids,version FROM chat_topic_orders WHERE workspace=?
@@ -26,7 +27,8 @@ export async function saveTopicOrder(db,viewer,{kind,ids,version}){
     &&new Set(ids).size===ids.length,'Передайте полный список тем без повторов.');
   const region=kind==='lead'?'global':viewer.region;
   const order=JSON.stringify(ids);
-  const visible="t.workspace=q.workspace AND (t.kind=q.kind OR (t.kind='department' AND q.kind='topic')) AND (q.kind='lead' OR t.region IN ('both',q.region))";
+  const visible=`(t.workspace=q.workspace OR q.workspace='brew' AND ${commonChatRoom})
+    AND (t.kind=q.kind OR (t.kind='department' AND q.kind='topic')) AND (q.kind='lead' OR t.region IN ('both',q.region))`;
   // Compare both the saved revision and the current set in the same write. A
   // concurrent new/moved topic or second owner device cannot be silently lost.
   const result=await db.prepare(`INSERT INTO chat_topic_orders(workspace,kind,region,ids,version)

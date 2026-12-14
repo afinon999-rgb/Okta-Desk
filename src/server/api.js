@@ -394,7 +394,7 @@ export async function handleApi(req,env,ctx){
       const hydrate=async rows=>{
         const messages=pageRows(rows);
         if(v.active_format==='fest')messages.forEach(message=>{message.material_id=null;});
-        return withReactions(db,v,await projectCustomStickers(db,messages));
+        return withReactions(db,v,await projectCustomStickers(db,messages),topic.workspace);
       };
       const rows=await hydrate(results[0]);
       if(around!==null){

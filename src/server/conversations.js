@@ -7,9 +7,13 @@ import {sweepVoiceObjects} from './voice-cleanup.js';
 import {commonChatId} from '../topics.js';
 
 // All uses of these predicates join topics as t and the prospective reader as p.
-const approvedMember="EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=p.id AND sr.approval_status='approved') AND p.home_format IN ('brew','fest') AND p.role NOT IN ('assistant','removed') AND (p.role<>'member' OR p.role_confirmed=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))";
-export const brewMember=approvedMember+" AND (p.home_format='brew' OR p.dual_access=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))";
-export const chatMember=approvedMember+" AND p.active_format IN ('brew','fest')";
+const ownerMarker="EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)";
+const approvedMember=`EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=p.id AND sr.approval_status='approved')
+  AND p.home_format IN ('brew','fest') AND p.role NOT IN ('assistant','removed')
+  AND (p.role<>'member' OR p.role_confirmed=1 OR ${ownerMarker})`;
+export const brewMember=`${approvedMember} AND (p.home_format='brew' OR p.dual_access=1 OR ${ownerMarker})`;
+export const chatMember=`${approvedMember} AND p.active_format IN ('brew','fest')
+  AND (p.active_format=p.home_format OR p.dual_access=1 OR ${ownerMarker})`;
 export const chatWorkspace='brew';
 const leads=leadRoles.map(role=>"'"+role+"'").join(',');
 const leading=`(COALESCE((SELECT rp.lead FROM role_profiles rp WHERE rp.id=p.role),p.role IN (${leads}))=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))`;
@@ -27,13 +31,14 @@ export const roomView="CASE WHEN t.kind='department' THEN 'topic' WHEN t.kind IN
 export const privateGroupKey=(member,topic)=>"'private-group/'||hex("+member+")||'/'||"+topic;
 export const groupRoomId="CASE WHEN t.kind='group_topic' THEN t.parent_id ELSE t.id END";
 export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='group_topic' AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.workspace=t.workspace AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))) OR (t.kind='lead' AND ${leading}))`;
-// Historic Brew rooms keep their format check. The new public room and explicitly
-// joined conversations use the same participant rules from either format.
-const sharedRoom=`((t.id='${commonChatId}' AND t.kind='topic' AND t.author IS NULL) OR t.kind IN ('direct','private_group','group_topic'))`;
-const sharedAudience=`(${sharedRoom} AND ${chatMember})`;
-export const chatAudience=`(t.workspace='${chatWorkspace}' AND ${roomAccess} AND (${brewMember} OR ${sharedAudience}))`;
-export const chatRoomAccess=`(t.workspace='${chatWorkspace}' AND ${roomAccess} AND
-  ((p.active_format='brew' AND ${brewMember}) OR ${sharedAudience}))`;
+// Keep the common room outside the legacy Brew bot scope, including on rollback.
+// Private conversations keep their existing storage keys and participant checks.
+export const commonChatRoom=`(t.workspace='fest' AND t.id='${commonChatId}' AND t.kind='topic' AND t.author IS NULL)`;
+const brewAudience=`(t.workspace='${chatWorkspace}' AND ${brewMember})`;
+const sharedAudience=`(${chatMember} AND (${commonChatRoom} OR
+  t.workspace='${chatWorkspace}' AND t.kind IN ('direct','private_group','group_topic')))`;
+export const chatAudience=`(${roomAccess} AND (${brewAudience} OR ${sharedAudience}))`;
+export const chatRoomAccess=`(${roomAccess} AND ((p.active_format='brew' AND ${brewAudience}) OR ${sharedAudience}))`;
 // The Android launcher badge follows active system notifications, so push delivery,
 // reconciliation and the browser badge must use exactly the same audible scope.
 // Aliases n, m, t and p are supplied by each notification query. A named mention
