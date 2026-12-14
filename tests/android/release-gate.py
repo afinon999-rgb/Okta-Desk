@@ -117,6 +117,7 @@ registry = json.loads((Path(__file__).resolve().parents[2] / "android/archive.js
 pair = runpy.run_path(str(Path(__file__).with_name("install_release_pair.py")))
 assert pair["previous_release"](registry, gate["PACKAGE"], 11, [])["versionCode"] == 10
 previous_mobile = {"packageName": mobile, "versionCode": 12, "sha256": "a"*64}
-items = [*registry, previous_mobile, {"packageName": mobile}, {**previous_mobile, "versionCode": 14}]
+legacy = {"versionCode": 11, "sha256": "b"*64}
+items = [legacy, previous_mobile, {"packageName": mobile}, {**previous_mobile, "versionCode": 14}]
 assert pair["previous_release"](items, mobile, 13, []) == previous_mobile
 assert pair["previous_release"](items, mobile, 13, ["a"*64]) is None
