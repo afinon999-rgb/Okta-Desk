@@ -1446,6 +1446,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Merge &#35;201: open the Android system installer for verified Mobile updates</code> [dd265949](https://github.com/afinon999-rgb/Okta-Desk/commit/dd265949b0148491ca4eb8affc097a8ffb6b94b6)
+- 15.12.2026 · <code>Preserve native update taps and paused results without background installation</code> [683c96a9](https://github.com/afinon999-rgb/Okta-Desk/commit/683c96a92de0b5a9bd2bd85eb584f485712d9be4)
+- 15.12.2026 · <code>Pin historical Android inputs and test installer policy boundaries</code> [4f460d8f](https://github.com/afinon999-rgb/Okta-Desk/commit/4f460d8ff80831314063533bd66fd89a8cfbc12b)
+- 15.12.2026 · <code>Prepare opt-in system installer flow for Mobile 15 and later</code> [e2156f73](https://github.com/afinon999-rgb/Okta-Desk/commit/e2156f735cd0fdd113b7874b85c54d811418e142)
 - 15.12.2026 · <code>Merge pull request &#35;200 from afinon999-rgb/codex/web118-result</code> [8a41b65b](https://github.com/afinon999-rgb/Okta-Desk/commit/8a41b65b02ab5be0e7160cc29d6e87ae53714def)
 - 15.12.2026 · <code>Зафиксировать выпуск web-v118 и проверку обновления Mobile</code> [ae520ddc](https://github.com/afinon999-rgb/Okta-Desk/commit/ae520ddcc0fdb2f3b55afbb673228f8d4621e705)
 - 15.12.2026 · <code>Merge pull request &#35;199 from afinon999-rgb/codex/mobile-update-prompt</code> [b3b94f65](https://github.com/afinon999-rgb/Okta-Desk/commit/b3b94f65ec17b29d2c6262fe73c463a2b42dc70a)
@@ -1462,10 +1466,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Show compact original chat media without outer frames</code> [55993145](https://github.com/afinon999-rgb/Okta-Desk/commit/559931453bf30341d3ba4b22c8103891560f092a)
 - 14.12.2026 · <code>Сохранить автономную работу сайта при отключённой команде ИИ</code> [c4d47774](https://github.com/afinon999-rgb/Okta-Desk/commit/c4d47774f6f90bce49d8f30ab748b4f23153d2df)
 - 14.12.2026 · <code>Добавить личную «Команду ИИ» с очередью Okta-Desk и отдельным исполнителем Codex</code> [08b53fb7](https://github.com/afinon999-rgb/Okta-Desk/commit/08b53fb720e808b20b78a02b195727fe73d3a8e9)
-- 14.12.2026 · <code>Merge pull request &#35;194 from afinon999-rgb/fix/web116-ubuntu-runner</code> [b388e26e](https://github.com/afinon999-rgb/Okta-Desk/commit/b388e26efeb9f05bd0be927d1f1a27ec9e956c06)
-- 14.12.2026 · <code>Ускорить подготовку браузеров для выпуска web-v116</code> [db1b831a](https://github.com/afinon999-rgb/Okta-Desk/commit/db1b831a57848399fefa2187df2547ccd3498f0f)
-- 14.12.2026 · <code>Merge pull request &#35;193 from afinon999-rgb/fix/webkit-invoice-reload-check</code> [cf4a5f83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf4a5f83da2a38569e812080f14cb99154b033a1)
-- 14.12.2026 · <code>Стабилизировать проверку накладных и сборку Android</code> [892a4397](https://github.com/afinon999-rgb/Okta-Desk/commit/892a439749a6198493ab100aa7f8efbcddb2e11e)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
