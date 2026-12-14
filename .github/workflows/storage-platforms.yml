@@ -123,14 +123,14 @@ jobs:
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
           "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
   installer:
-    if: github.ref == 'refs/heads/qa/mobile-install-dialog' && github.repository_id == '1480515662' && inputs.platform == 'android' && (inputs.run_id == 'install35' || inputs.run_id == 'install33' || inputs.run_id == 'install36' || inputs.run_id == 'chrome35')
+    if: github.ref == 'refs/heads/qa/mobile-install-dialog' && github.repository_id == '1480515662' && inputs.platform == 'android' && (inputs.run_id == 'install35' || inputs.run_id == 'install27' || inputs.run_id == 'install30' || inputs.run_id == 'install33' || inputs.run_id == 'install36' || inputs.run_id == 'chrome35')
     permissions:
       contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       TEST_MODE: ${{ inputs.run_id == 'chrome35' && 'chrome' || 'check' }}
-      PLATFORM_API: ${{ inputs.run_id == 'install33' && '33' || inputs.run_id == 'install36' && '36' || '35' }}
+      PLATFORM_API: ${{ inputs.run_id == 'install27' && '27' || inputs.run_id == 'install30' && '30' || inputs.run_id == 'install33' && '33' || inputs.run_id == 'install36' && '36' || '35' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

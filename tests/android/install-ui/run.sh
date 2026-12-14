@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 [[ "$GITHUB_REPOSITORY_ID" == 1480515662 && "$GITHUB_REF" == refs/heads/qa/mobile-install-dialog ]]
-[[ "$PLATFORM_API" == 33 || "$PLATFORM_API" == 35 || "$PLATFORM_API" == 36 ]]
+[[ "$PLATFORM_API" == 27 || "$PLATFORM_API" == 30 || "$PLATFORM_API" == 33 || "$PLATFORM_API" == 35 || "$PLATFORM_API" == 36 ]]
 export ANDROID_USER_HOME="$RUNNER_TEMP/fixture-android"
 export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 export JAVA_HOME="$JAVA_HOME_21_X64"
@@ -14,7 +14,10 @@ mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/installer-ui" "$DESK_ANDROID_MAVEN_CA
 tmp=$(mktemp -d "$RUNNER_TEMP/fixture.XXXXXXXX")
 trap 'if [[ -n "${pid:-}" ]];then kill "$pid" 2>/dev/null || true;fi; rm -rf -- "$tmp"' EXIT
 cd "$tmp"
-image="system-images;android-$PLATFORM_API;google_apis;x86_64"
+# Google's API 27 image is x86 only; 30 and the existing platforms provide x86_64.
+image_arch=x86_64
+if [[ "$PLATFORM_API" == 27 ]]; then image_arch=x86; fi
+image="system-images;android-$PLATFORM_API;google_apis;$image_arch"
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
 test -c /dev/kvm
 sudo setfacl -m "u:$(id -un):rw" /dev/kvm

@@ -162,6 +162,28 @@ def allow_source():
     shell('input','keyevent','KEYCODE_BACK')
 
 OS=r'com\.(?:android|google\.android)\.(?:packageinstaller|permissioncontroller)'
+
+def installer_update_button(timeout=34):
+    sdk=int(shell('getprop','ro.build.version.sdk'))
+    if sdk not in (27,30):
+        return button('Update|Обновить',OS,timeout)
+    # Old Android can label an in-place upgrade "Install". Accept that label only
+    # from the preinstalled OS package installer, never from our app or a browser.
+    assert str(sdk)==os.environ.get('PLATFORM_API')
+    packageinstaller=r'com\.(?:android|google\.android)\.packageinstaller'
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        for node in nodes():
+            if not visible(node):continue
+            package=node.get('package','')
+            if re.fullmatch(OS,package) and re.fullmatch('Update|Обновить',label(node),flags=re.I):
+                return node
+            if re.fullmatch(packageinstaller,package) and re.fullmatch('Install|Установить',label(node),flags=re.I):
+                path=shell('pm','path',package)
+                assert re.fullmatch(r'package:/(?:system|product|system_ext|apex)/[^\r\n]+',path), 'Installer is not a preinstalled system package'
+                return node
+        time.sleep(.25)
+    raise RuntimeError('No system installer update confirmation')
 def test(server):
     assert os.environ.get('GITHUB_REPOSITORY_ID')=='1480515662'
     assert shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1'
@@ -224,7 +246,7 @@ def test(server):
     tap(retry)
     print('PASS returning without consent keeps version 15 and allows retry')
     allow_source()
-    button('Update|Обновить',OS)
+    installer_update_button()
     screen('04-android-confirm')
     assert server.downloads==start+1 and info()[0]==15
     tap(button('Cancel|Отмена',OS))
@@ -258,7 +280,7 @@ def test(server):
     tap(update)
     wait_for(lambda:server.downloads>start,'No download from WebView after explicit confirmation',35)
     time.sleep(1.0)
-    accept=button('Update|Обновить',OS)
+    accept=installer_update_button()
     assert server.downloads==start+1 and info()[0]==15 and '/guard/ready' in server.guards
     screen('06-android-confirm')
     print('PASS WebView guarded update opened Android confirmation directly')
