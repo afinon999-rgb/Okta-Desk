@@ -1,6 +1,6 @@
 import {ApiError,changes,check,json,list,sha256} from './common.js';
 import {checkAuthRate,localSessionDigest} from './local-auth.js';
-import {reconcileChatNotifications} from './mentions.js';
+import {messagePreview,reconcileChatNotifications,unreadChatNotice} from './mentions.js';
 import {firebaseMessaging,sendFirebase} from './fcm.js';
 import {roleCatalog} from './role-profiles.js';
 import {canParticipate,isLeader} from '../roles.js';
@@ -22,9 +22,10 @@ function nativeTarget(row){
 
 export async function sendAndroidNotice(env,device,event,send=fetch){
   const db=env.DB, id=crypto.randomUUID(), ttl=event.kind==='test'?60:86400;
+  const {kind,path,seq,id:noteId,table,category}=event;
   const inserted=await db.prepare(`INSERT INTO android_push_receipts(id,device_id,payload,expires_at)
     SELECT ?,id,?,? FROM connected_android_push_devices WHERE id=? AND token=?`)
-    .bind(id,JSON.stringify(event),Date.now()+ttl*1000,device.device_id,device.native_token).run();
+    .bind(id,JSON.stringify({kind,path,seq,id:noteId,table,category}),Date.now()+ttl*1000,device.device_id,device.native_token).run();
   if(!changes(inserted))return {status:'expired'};
   const status=await sendFirebase(env,device.native_token,id,ttl,send);
   // A slow connection can lose a response even though Google accepted delivery.
@@ -139,13 +140,13 @@ const defaultBodies={
 async function renderAndroidNotice(db,device,event,now){
   const chat=chatEntry(event);
   if(chat){
-    const {keep}=await reconcileChatNotifications(db,{id:device.member_id},{notifications:[chat]});
-    if(!keep.length)return null;
-    const preview=event.preview&&await db.prepare(appSettings).bind(device.member_id).first();
+    const row=await unreadChatNotice(db,device.member_id,chat.room,chat.seq);
+    if(!row)return null;
     const category=['direct','news'].includes(event.category)?event.category:event.kind;
     const defaultTitle={direct:'Личное сообщение в Okta-Desk',news:'Новость в Okta-Desk',mention:'Вас упомянули в Okta-Desk',message:'Новое сообщение в Okta-Desk'}[category];
-    const title=preview?event.preview.sender+(event.preview.room?' · '+event.preview.room:''):defaultTitle;
-    const body=preview?event.preview.text:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.';
+    const preview=row.show_preview?messagePreview(row.sender,category==='direct'?null:row.room_title,row.excerpt):null;
+    const title=preview?preview.sender+(preview.room?' · '+preview.room:''):defaultTitle;
+    const body=preview?preview.text:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.';
     return {title,body,path:event.path,chat,preview:Boolean(preview)};
   }
   if(event.kind==='poker-invite'&&Number.isInteger(event.table)&&event.table>=1&&event.table<=3)

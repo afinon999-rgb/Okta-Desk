@@ -78,6 +78,6 @@ export async function sendFirebase(env,token,receipt,ttl,send=fetch){
       return 'configuration';
     }
     await response.body?.cancel().catch(()=>{});
-    return response.status===429||response.status>=500?'unavailable':'refused';
+    return response.status>=500?'unavailable':'refused';
   }catch{return 'unavailable';}
 }

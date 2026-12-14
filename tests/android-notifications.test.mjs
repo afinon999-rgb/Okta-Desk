@@ -114,6 +114,8 @@ test('native chat previews follow the current preference, membership and read st
   const {receipt}=await sendAndroidNotice(env,target,{kind:'mention',seq:1,path:'/#topics/sample-room?message=1',
     preview:{sender:'Коллега',room:'Рабочий чат',text:'Проверочный текст'}},async url=>url.endsWith('/token')?
       Response.json({access_token:'synthetic_firebase_access_token',expires_in:3600}):Response.json({name:'sample'}));
+  const saved=await DB.prepare('SELECT payload FROM android_push_receipts WHERE id=?').bind(receipt).first('payload');
+  assert.deepEqual(JSON.parse(saved),{kind:'mention',seq:1,path:'/#topics/sample-room?message=1'});
   const notice=async()=>(await mobile('deliver',{receipt},phone.device)).body.notice;
   assert.equal((await notice()).preview,false);
   await viewer.settings('preview',{enabled:true});

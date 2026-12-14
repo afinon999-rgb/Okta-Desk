@@ -1,7 +1,7 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,list} from './common.js';
 import {brewMember,chatRoomAccess,roomView,effectiveRegion,launcherNotification} from './conversations.js';
-import {messageLabel} from '../stickers.js';
+import {messagePreview} from './mentions.js';
 import {announcementRoom} from '../broadcast.js';
 import {checkAuthRate} from './local-auth.js';
 import {inScope,onDay,cafeDay} from '../shared.js';
@@ -73,10 +73,6 @@ export async function pushDevice(db,v,b,env){
   return {enabled:!!row,...(row&&b.detail?{scope:row.all_messages?'all':'mentions'}:{}),...(preview&&{preview:true})};
 }
 
-function compactPreview(value,limit){
-  const chars=Array.from(value.replace(/\s+/gu,' ').trim());
-  return chars.length>limit?chars.slice(0,limit-1).join('')+'…':chars.join('');
-}
 export async function deliverMentions(env,origin,seq,send=fetch){
   if(!deliveryEnabled(env))return;
   const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,${roomView} AS view,n.kind,
@@ -91,8 +87,7 @@ export async function deliverMentions(env,origin,seq,send=fetch){
     const params=new URLSearchParams(d.view==='topic'?{region:d.region}:{view:d.view});params.set('message',String(seq));
     const path='/#topics/'+encodeURIComponent(d.topic_id)+'?'+params;
     // Older installed workers already understand message and mention.
-    const preview=d.show_preview?{sender:compactPreview(d.sender||'Коллега',60),
-      room:d.category==='direct'?'':compactPreview(d.room_title||'Чат',60),text:compactPreview(messageLabel(d.excerpt||'')||'Вложение',120)}:null;
+    const preview=d.show_preview?messagePreview(d.sender,d.category==='direct'?null:d.room_title,d.excerpt):null;
     return {kind:d.kind,...(d.category?{category:d.category}:{}),seq,path,...(preview&&{preview})};
   },send);
 }
@@ -210,7 +205,7 @@ async function deliverToDevices(env,origin,devices,message,send){
         const event=message(d);
         if(d.transport==='android'){
           ({status:result}=await sendAndroidNotice(env,d,event,send));
-          if(d.web_endpoint&&pushConfig(env).enabled&&['expired','credentials','configuration'].includes(result)){
+          if(d.web_endpoint&&pushConfig(env).enabled&&['expired','credentials','configuration','refused'].includes(result)){
             const fallback=await env.DB.prepare('SELECT * FROM mention_push_devices WHERE endpoint=? AND member_id=?')
               .bind(d.web_endpoint,d.member_id).first();
             if(fallback)result=await sendToDevice(env,origin,fallback,event,send,true);
