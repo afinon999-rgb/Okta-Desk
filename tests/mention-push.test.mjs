@@ -82,6 +82,31 @@ test('a personal assignment notifies the current assignee once and keeps details
   assert.equal(received.length,2);
 });
 
+test('a task comment reaches the assignee and active discussion participants without exposing the text',async t=>{
+  const {DB,received,deliveries,staff,post}=pushFixture(t);
+  for(const id of ['chief','employee','former','unrelated'])await staff(id);
+  assert.equal((await post('chief','role',{id:'former',role:'manager'})).status,200);
+  const id=crypto.randomUUID(),date='2031-02-20';
+  const task={id,branch:'kirova',area:'bar',title:'Закрытая синтетическая задача',person_id:'employee',repeat_mode:'once',start_date:date,time:'09:00'};
+  assert.equal((await post('chief','task',task)).status,200);
+  const comment=()=>({id,token:crypto.randomUUID(),body:'Синтетический закрытый текст'});
+  const fromChief=comment();
+  const [first,retry]=await Promise.all(['chief','chief'].map(user=>post(user,'task/comments',fromChief)));
+  assert.equal(first.status,200);assert.equal(retry.status,200);
+  assert.deepEqual(await first.json(),await retry.json());
+  await Promise.all(deliveries);
+  const notice=id=>({id,kind:'task-comment',path:'/#tasks/'+task.id+'?day='+date+'&branch=kirova'});
+  assert.deepEqual(received,[notice('employee')]);
+  assert.equal((await post('unrelated','task/comments',comment())).status,404);
+  assert.equal((await post('former','task/comments',comment())).status,200);
+  await Promise.all(deliveries);
+  assert.deepEqual(received.slice(1).sort((a,b)=>a.id.localeCompare(b.id)),[notice('chief'),notice('employee')]);
+  await DB.prepare("UPDATE members SET role='barista' WHERE id='former'").run();
+  assert.equal((await post('employee','task/comments',comment())).status,200);
+  await Promise.all(deliveries);
+  assert.deepEqual(received.slice(3),[notice('chief')]);
+});
+
 test('committed direct messages and mirrored leadership news reach subscribed peers and staff offline once per new message',async t=>{
   const {DB,env,origin,received,deliveries,staff,post}=pushFixture(t);
   for(const id of ['chief','peer','colleague','pending','fest'])await staff(id,id==='chief'?'all':'mentions');
