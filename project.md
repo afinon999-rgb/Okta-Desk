@@ -1360,6 +1360,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;194 from afinon999-rgb/fix/web116-ubuntu-runner</code> [b388e26e](https://github.com/afinon999-rgb/Okta-Desk/commit/b388e26efeb9f05bd0be927d1f1a27ec9e956c06)
+- 14.12.2026 · <code>Ускорить подготовку браузеров для выпуска web-v116</code> [db1b831a](https://github.com/afinon999-rgb/Okta-Desk/commit/db1b831a57848399fefa2187df2547ccd3498f0f)
 - 14.12.2026 · <code>Merge pull request &#35;193 from afinon999-rgb/fix/webkit-invoice-reload-check</code> [cf4a5f83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf4a5f83da2a38569e812080f14cb99154b033a1)
 - 14.12.2026 · <code>Стабилизировать проверку накладных и сборку Android</code> [892a4397](https://github.com/afinon999-rgb/Okta-Desk/commit/892a439749a6198493ab100aa7f8efbcddb2e11e)
 - 14.12.2026 · <code>Merge pull request &#35;192 from afinon999-rgb/fix/mobile-2.0.2-release-checks</code> [f399a715](https://github.com/afinon999-rgb/Okta-Desk/commit/f399a715c7d371da49f1ada65bf6dcae37ee8190)
@@ -1378,8 +1380,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Merge pull request &#35;185 from afinon999-rgb/codex/mobile-firebase-handoff</code> [7efaed21](https://github.com/afinon999-rgb/Okta-Desk/commit/7efaed21c5a5c3d237a5d900eebc8542c33a0a61)
 - 14.12.2026 · <code>Prepare an encrypted Firebase handoff and clarify signer review</code> [7ec80f29](https://github.com/afinon999-rgb/Okta-Desk/commit/7ec80f29e40d5761f24c149bf5f77442b7286adb)
 - 14.12.2026 · <code>Merge pull request &#35;184 from afinon999-rgb/codex/native-notifications-75</code> [cba48894](https://github.com/afinon999-rgb/Okta-Desk/commit/cba48894c708114d919abb68985551f22a7b321b)
-- 14.12.2026 · <code>Record the verified Mobile candidate and release dependencies</code> [11683aa2](https://github.com/afinon999-rgb/Okta-Desk/commit/11683aa24f5648b02ca7cab368fcb66763bab8d6)
-- 14.12.2026 · <code>Read native notification previews only after live authorization</code> [b41fdf02](https://github.com/afinon999-rgb/Okta-Desk/commit/b41fdf02287bf94acdfd6e6bdbaaf09fa7302eb7)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
