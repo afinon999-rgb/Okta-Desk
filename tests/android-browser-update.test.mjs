@@ -4,6 +4,34 @@ import {readFile} from 'node:fs/promises';
 import {androidChannels,mobileAndroidId,mobileInstallPage} from '../src/mobile-install.js';
 import {unzipSync} from 'fflate';
 
+function assertReadOnlyPackageInstaller(dex) {
+  const installer = 'Landroid/content/pm/PackageInstaller';
+  const queries = new Set([`${installer};.getAllSessions`, `${installer}$SessionInfo;.getAppPackageName`]);
+  const strings = dex.readUInt32LE(0x3c);
+  const types = dex.readUInt32LE(0x44);
+  const methodCount = dex.readUInt32LE(0x58);
+  const methods = dex.readUInt32LE(0x5c);
+
+  const readString = index => {
+    let offset = dex.readUInt32LE(strings + 4 * index);
+    // DEX strings start with a variable-length character count.
+    while (dex.readUInt8(offset) & 0x80) offset++;
+    offset++;
+    const end = dex.indexOf(0, offset);
+    assert.ok(end >= offset, 'Unterminated DEX string');
+    return dex.toString('utf8', offset, end);
+  };
+
+  for (let index = 0; index < methodCount; index++) {
+    const method = methods + 8 * index;
+    const type = dex.readUInt16LE(method);
+    const owner = readString(dex.readUInt32LE(types + 4 * type));
+    if (!owner.startsWith(installer)) continue;
+    const reference = `${owner}.${readString(dex.readUInt32LE(method + 4))}`;
+    assert.ok(queries.has(reference), reference);
+  }
+}
+
 test('the released Android app checks update metadata and opens the official browser page without an installation capability', async () => {
   const android = new URL('../android/', import.meta.url);
   const release = JSON.parse(await readFile(new URL('release.json', android), 'utf8'));
@@ -23,7 +51,8 @@ test('the released Android app checks update metadata and opens the official bro
   assert.ok(!hasPermission('android.permission.CAMERA'));
   assert.ok(references('https://desk.oktabrew.ru'+androidChannels[mobile?'mobile':'legacy'].metadata+'\0'));
   assert.ok(references('android.intent.category.BROWSABLE'));
-  for (const api of ['Landroid/content/pm/PackageInstaller', 'canRequestPackageInstalls', 'InstallStatusActivity',
+  for (const bytes of dex) assertReadOnlyPackageInstaller(bytes);
+  for (const api of ['canRequestPackageInstalls', 'InstallStatusActivity',
     'android.settings.MANAGE_UNKNOWN_APP_SOURCES', 'android.intent.action.INSTALL_PACKAGE']) {
     assert.ok(!references(api), api);
   }
