@@ -4,6 +4,18 @@
 
 Найден общий объект, из которого оба формата читали сохранённые техкарты Google. Окта-Брю сохраняет существующие техкарты и настройки чтения. Окта-Фест открывает собственный каталог, поиск и архив. Рабочие материалы в SQLite уже привязаны к формату. Действующие записи расходов и личного дневника хранятся по аккаунтам, для общего счёта действует приглашение. Их дальнейшее разделение требует решения о доступе к прежним записям. На сайте действует web-v111.
 
+### 14 декабря 2026 · №88, удаление отдельно от редактирования
+
+При проверке PR №170 обнаружена зависимость между удалением материалов и их редактированием. Теперь право удаления инструкций и чек-листов действует отдельно и ограничено должностью и направлением. Право редактирования без удаления сохраняет существующее поведение. Матрица проверяется до выпуска, в эксплуатации web-v111.
+
+### 14 декабря 2026 · №88, права команды прошли полную проверку
+
+В настройках команды исправлено управление сотрудниками: руководитель с доступом к кабинету может редактировать команду своего формата без права удалять аккаунты и без обязательного участия в рабочих чатах. Заявки на доступ, владельческие аккаунты и владельческие примечания по-прежнему доступны только владельцу. Удаление тем, задач и материалов, управление должностными и складами стали независимыми правами: возможность создавать или редактировать больше не даёт автоматически возможность удалять. Старые клиенты не стирают новые настройки, а сервер повторно проверяет каждое разрешение. Также исправлено разбиение значка «Вы» на две строки на узком экране. База данных, рабочие записи и действующий Android-пакет не менялись.
+
+Полный выпускной порог на интегрированном коде завершился успешно: 0 уязвимостей по audit, сборка, 473/473 автоматических тестов, полные сценарии Chromium и WebKit, мобильные размеры, клавиатура, складной экран и видео. Отдельно проверены права руководителя в Окта-Брю и Окта-Фест, независимость переключателей редактирования и удаления, owner-only ограничения и отсутствие переноса значка «Вы». Первый прогон остановился на одиночной ошибке WebKit в запросе архива накладных и не засчитан. Прицельная диагностика на трёх размерах с прежними условиями прошла, затем весь порог успешно повторён на неизменённом коде. Причина старого одиночного сбоя не установлена, условия проверок не смягчались.
+
+На рабочем сайте действует web-v111. PR, Documentation check, системный Safari, merge, официальная сборка, Release, REG.RU и ответ автору №88 ещё впереди. Обращение №88 не закрыто; подтверждение за автора не устанавливалось. №89–№91 и №75 остаются отдельными задачами, ожидающие авторов карточки без новых событий не менялись. Следующий безопасный шаг — отдельный PR, Documentation check и системный Safari на точном итоговом HEAD, затем штатный выпускной контур.
+
 ### 14 декабря 2026 · №87, web-v111 доступен сотрудникам
 
 Обращение №87 опубликовано отдельным выпуском **web-v111**. В обращениях появилась вкладка «Ждут подтверждения»: в ней собираются только обращения в работе, по которым специалист уже попросил автора проверить результат. Новые, возвращённые с замечанием, решённые и подтверждённые карточки туда не входят. Автор видит только свои обращения, технический специалист — обращения своего формата, владелец сохраняет прежний полный доступ. База данных, рабочие обращения и действующий Android-пакет не менялись.
@@ -1246,10 +1258,18 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;170 from afinon999-rgb/kimi/team-role-matrix-88</code> [f9a88d24](https://github.com/afinon999-rgb/Okta-Desk/commit/f9a88d24bd1afc5f18c5340a991a66029bf41172)
+- 14.12.2026 · <code>Разделить разрешения редактирования и удаления материалов по №88</code> [1e57ebb3](https://github.com/afinon999-rgb/Okta-Desk/commit/1e57ebb3c9e5adb8aed935915371d034907a28c2)
+- 14.12.2026 · <code>Document verified team permission matrix</code> [f0935be4](https://github.com/afinon999-rgb/Okta-Desk/commit/f0935be4bd1573126ac9169ea3772ef76ef279dc)
+- 14.12.2026 · <code>Merge remote-tracking branch 'origin/main' into kimi/team-role-matrix-88</code> [073c5332](https://github.com/afinon999-rgb/Okta-Desk/commit/073c53322a31711f49bb1fd644b4325ce5bcb246)
 - 14.12.2026 · <code>Merge pull request &#35;169 from afinon999-rgb/kimi/web-v111-handoff</code> [9aeddab3](https://github.com/afinon999-rgb/Okta-Desk/commit/9aeddab3b9ce7d42b9b951fbaa728db6ec43eca7)
 - 14.12.2026 · <code>Задокументировать публикацию web-v111</code> [173d4039](https://github.com/afinon999-rgb/Okta-Desk/commit/173d4039ee93999de0608a1982d2c818f24a59f7)
+- 14.12.2026 · <code>Merge remote-tracking branch 'origin/main' into kimi/team-role-matrix-88</code> [23700703](https://github.com/afinon999-rgb/Okta-Desk/commit/23700703303a5d9d0792d6209ccf453ebefd312f)
 - 14.12.2026 · <code>Merge pull request &#35;168 from afinon999-rgb/kimi/support-waiting-filter-87</code> [fee06f88](https://github.com/afinon999-rgb/Okta-Desk/commit/fee06f887b15871e11bf38fdd3a8a1ba1da68e44)
+- 14.12.2026 · <code>Keep team self badge on one line</code> [0bdccb9f](https://github.com/afinon999-rgb/Okta-Desk/commit/0bdccb9fd796304469c920ee253789bb88d027e5)
 - 14.12.2026 · <code>Document verified support waiting filter</code> [cbbebfa8](https://github.com/afinon999-rgb/Okta-Desk/commit/cbbebfa89652959c53bac48fe2cd587bdc3dad28)
+- 14.12.2026 · <code>Cover team permission matrix in browser</code> [593d23c6](https://github.com/afinon999-rgb/Okta-Desk/commit/593d23c695bf7df67402a435512cc2892d900960)
+- 14.12.2026 · <code>Add independent team and section permission matrix</code> [8241afb9](https://github.com/afinon999-rgb/Okta-Desk/commit/8241afb98477270f4ff2d9d95c5ef4754cbd7605)
 - 13.12.2026 · <code>Merge remote-tracking branch 'origin/main' into kimi/support-waiting-filter-87</code> [c2d5f958](https://github.com/afinon999-rgb/Okta-Desk/commit/c2d5f958a6f4c6f2601199ae81aa34f5253f389a)
 - 13.12.2026 · <code>Merge pull request &#35;167 from afinon999-rgb/kimi/support85-web110-handoff</code> [836d82b8](https://github.com/afinon999-rgb/Okta-Desk/commit/836d82b8436620473135341b4ff84d27b404db08)
 - 13.12.2026 · <code>Задокументировать публикацию web-v110</code> [467fdf8c](https://github.com/afinon999-rgb/Okta-Desk/commit/467fdf8c72d577d630e75d17cecd6c0d128ddacf)
@@ -1258,14 +1278,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 13.12.2026 · <code>№85: сохранить приглашённый общий счёт</code> [7e7ca784](https://github.com/afinon999-rgb/Okta-Desk/commit/7e7ca784dc16689bd5f5f6b5823e394d3520bd73)
 - 13.12.2026 · <code>Документация: итог публикации web-v109 (&#35;165)</code> [e9027384](https://github.com/afinon999-rgb/Okta-Desk/commit/e9027384e93f316c1cc3b0e403fd9eb543ba88cb)
 - 13.12.2026 · <code>Документация: итог публикации web-v109</code> [8a66e9cc](https://github.com/afinon999-rgb/Okta-Desk/commit/8a66e9cc7faeeca7ce0b6ec8c26ade9836dfaec1)
-- 13.12.2026 · <code>№86 · Кухонные инструкции и чек-листы су-шефа (&#35;164)</code> [4acb64f6](https://github.com/afinon999-rgb/Okta-Desk/commit/4acb64f6b21b69e7569bb8c2f6102f5047562514)
-- 13.12.2026 · <code>Задокументировать проверки №86</code> [b80c1c83](https://github.com/afinon999-rgb/Okta-Desk/commit/b80c1c837fcd5d7d04a5dd0c2f408f2b10917804)
-- 13.12.2026 · <code>№86 · Добавить кухонные материалы для су-шефа</code> [479d8b59](https://github.com/afinon999-rgb/Okta-Desk/commit/479d8b59e3a62a4484f8c1e4f3dedfb823cdb183)
-- 13.12.2026 · <code>Документация: итог публикации web-v108 (&#35;163)</code> [4ebcebad](https://github.com/afinon999-rgb/Okta-Desk/commit/4ebcebad5ab25d9499dd7502b45966c0ee8ade2c)
-- 13.12.2026 · <code>Документация: итог публикации web-v108</code> [a559f881](https://github.com/afinon999-rgb/Okta-Desk/commit/a559f881d64b34ca4b345f4e9c10e39bebcff46b)
-- 13.12.2026 · <code>№85 · Синхронизация общих расходов (&#35;162)</code> [5a680b78](https://github.com/afinon999-rgb/Okta-Desk/commit/5a680b78f41f80aebc6ddcc815333f10a0ea520e)
-- 13.12.2026 · <code>docs: record support 85 verification status</code> [699b1fa5](https://github.com/afinon999-rgb/Okta-Desk/commit/699b1fa5567f40f440ecf64f1bfe626848746a1a)
-- 13.12.2026 · <code>№85 · Синхронизация общих расходов</code> [32754bea](https://github.com/afinon999-rgb/Okta-Desk/commit/32754bea97593b8dc279d4e9ff053191d0a70562)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

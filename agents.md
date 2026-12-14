@@ -4,6 +4,20 @@
 
 На изолированном хранилище проверьте список, поиск, обновление Google, сохранённый каталог, историю и API бота в обоих форматах. Существующие ключи каталога и аккаунта чтения относятся к Окта-Брю. У Окта-Фест свои ключи. Для временных проверок используйте вымышленные техкарты.
 
+### 14 декабря 2026 · №88, удаление отдельно от редактирования
+
+При проверке прав проверьте обе комбинации. Редактирование без удаления должно сохранять материал, но закрывать удаление. Удаление без редактирования должно работать только в разрешённом направлении и только для инструкций и чек-листов. Проверяйте доступ через экран и сервер.
+
+### 14 декабря 2026 · №88, матрица прав команды прошла полный интегрированный порог
+
+Исполнитель Kimi подготовил №88 отдельной задачей в ветке `kimi/team-role-matrix-88`. Полный контроль выполнен на интегрированном HEAD `23700703303a5d9d0792d6209ccf453ebefd312f`; последующая интеграция фактической `main` `7515ea720d314fbbc00bf715b5d302bbdd380daf` дала commit `073c53322a31711f49bb1fd644b4325ce5bcb246` и изменила только `agents.md` и `project.md` уже опубликованного handoff №87. Продуктовый diff относительно этой `main` ограничен 21 файлом: `scripts/check-workspace-ui.py`, `src/client/account-controls.css`, `src/client/app.jsx`, `src/client/chat-topic-menu.jsx`, `src/client/owner-profile.jsx`, `src/client/role-settings.jsx`, `src/client/views.jsx`, `src/roles.js`, `src/server/conversations.js`, `src/server/material-access.js`, `src/server/owner-profiles.js`, `src/server/role-profiles.js`, `src/server/team-data.js`, `src/server/warehouses.js`, `src/server/work-materials.js`, `tests/material-rights.test.mjs`, `tests/moderation-roles.test.mjs`, `tests/staff-desk.test.mjs`, `tests/team-matrix.test.mjs`, `tests/team.test.mjs`, `tests/workspaces.test.mjs`; 484 добавленные и 101 удалённая строка. SQLite, миграции, рабочие данные, нативная Android-оболочка, APK и подпись не менялись.
+
+`canManageTeam` теперь зависит от `staff_access` и `is_owner || role === 'manager'`, а не от `accounts.remove` или участия в рабочих чатах. Заявки на доступ, владельческие аккаунты, `owner_access` и `owner_note` остаются owner-only. Права `topics.delete`, `tasks.delete`, `materials.delete`, `duties.manage` и `warehouses.manage` независимы: создание и редактирование не означают автоматически удаление. Клиент отправляет `permission_matrix: 2`; старый клиент без этого поля сохраняет новые настройки, явные отзывы хранятся маркерами `!…`, а записи без маркера наследуют прежнюю фактическую возможность. Проверки выполняются в UI и повторно на сервере, включая удаление материалов, тем, складов и должностных. Точечный CSS `white-space: nowrap` не даёт значку «Вы» разбиваться на две строки; regression-test проверяет один client rect и отсутствие overflow.
+
+Повторный полный `npm run release:check` на HEAD `23700703303a5d9d0792d6209ccf453ebefd312f` завершился кодом 0: audit сообщил 0 уязвимостей, сборка прошла, все 473/473 Node.js-тестов успешны, полные `check:ui` и `check:mobile` завершились в Chromium и WebKit, включая матрицу ролей, независимые переключатели, мобильные размеры, клавиатуру, складной экран и галереи видео. SHA-256 журнала — `045511cdbefb8cf99e6d4a016969dcda3709892251cfdf6ef8c846306f54e1f6`, exit-файла — `9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa`; descriptor сборки — `ce3e3395999c22680c499e661676ba671e8e24c34571b3f3625f628b777142a7`. Первый интегрированный прогон не засчитан из-за одиночного WebKit `pageerror` запроса `invoice-archive`; SHA-256 его журнала — `4eed2bee9f6723dbc0333e1e0af7cd9c57ab6100698e049144db74773fc76c6d`. Прицельная диагностика на неизменённом коде с исходными assertions прошла на 375×667, 393×852 и 430×932; SHA-256 журнала — `f1ee93aa6a7023b9132d0f6d32a1e8db5ee0bec14a21151e746196111ef542f1`. Затем весь порог успешно повторён. Причина одиночного сбоя не установлена; продуктовый код и assertions не смягчались.
+
+PR, Documentation check и системный Safari на итоговом HEAD после этой документационной записи ещё не выполнены. Merge, official candidate, platform QA, Release, REG.RU, public check и ответ автору №88 также не выполнялись. Production остаётся web-v111. Обращение №88 не закрыто, подтверждение за автора не устанавливалось; перед будущим ответом карточку и переписку нужно перечитать. №89–№91 и №75 остаются самостоятельными задачами, ожидающие авторов карточки без новых событий не менялись. Следующий безопасный шаг — сверить итоговый diff, создать отдельный PR, дождаться Documentation check и системного Safari на точном итоговом HEAD, затем merge и штатный выпускной контур.
+
 ### 14 декабря 2026 · №87, web-v111 опубликован и передан автору
 
 Исполнитель Kimi завершил независимый выпуск №87. [PR №168](https://github.com/afinon999-rgb/Okta-Desk/pull/168) влит merge-коммитом `fee06f887b15871e11bf38fdd3a8a1ba1da68e44`; Documentation check [run 49182332763](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49182332763) успешен. Системный Safari [run 49182338542](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49182338542), attempt 2, на точном итоговом HEAD PR `cbbebfa89652959c53bac48fe2cd587bdc3dad28` завершён общим success: iPhone job `151305292862` и iPad job `151305295478` прошли по 7/7 XCTest после повтора только failed jobs на неизменённом коде. Автоматический handoff [run 49186037343](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49186037343) успешен; исходная выпускная `main` — `87e2b76b7898a4462ebf46b99fa024b8764b698a`. Полный локальный порог и границы продуктового diff зафиксированы в следующем блоке.
@@ -1176,14 +1190,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Разделить разрешения редактирования и удаления материалов по №88</code> [1e57ebb3](https://github.com/afinon999-rgb/Okta-Desk/commit/1e57ebb3c9e5adb8aed935915371d034907a28c2)
+- 14.12.2026 · <code>Document verified team permission matrix</code> [f0935be4](https://github.com/afinon999-rgb/Okta-Desk/commit/f0935be4bd1573126ac9169ea3772ef76ef279dc)
 - 14.12.2026 · <code>Задокументировать публикацию web-v111</code> [173d4039](https://github.com/afinon999-rgb/Okta-Desk/commit/173d4039ee93999de0608a1982d2c818f24a59f7)
 - 14.12.2026 · <code>Document verified support waiting filter</code> [cbbebfa8](https://github.com/afinon999-rgb/Okta-Desk/commit/cbbebfa89652959c53bac48fe2cd587bdc3dad28)
 - 13.12.2026 · <code>Задокументировать публикацию web-v110</code> [467fdf8c](https://github.com/afinon999-rgb/Okta-Desk/commit/467fdf8c72d577d630e75d17cecd6c0d128ddacf)
 - 13.12.2026 · <code>№85: сохранить приглашённый общий счёт</code> [7e7ca784](https://github.com/afinon999-rgb/Okta-Desk/commit/7e7ca784dc16689bd5f5f6b5823e394d3520bd73)
 - 13.12.2026 · <code>Документация: итог публикации web-v109</code> [8a66e9cc](https://github.com/afinon999-rgb/Okta-Desk/commit/8a66e9cc7faeeca7ce0b6ec8c26ade9836dfaec1)
 - 13.12.2026 · <code>Задокументировать проверки №86</code> [b80c1c83](https://github.com/afinon999-rgb/Okta-Desk/commit/b80c1c837fcd5d7d04a5dd0c2f408f2b10917804)
-- 13.12.2026 · <code>Документация: итог публикации web-v108</code> [a559f881](https://github.com/afinon999-rgb/Okta-Desk/commit/a559f881d64b34ca4b345f4e9c10e39bebcff46b)
-- 13.12.2026 · <code>docs: record support 85 verification status</code> [699b1fa5](https://github.com/afinon999-rgb/Okta-Desk/commit/699b1fa5567f40f440ecf64f1bfe626848746a1a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

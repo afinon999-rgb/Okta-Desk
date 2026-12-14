@@ -1,15 +1,24 @@
 import {areas} from '../shared.js';
-import {roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions} from '../roles.js';
+import {roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions,extendedRolePermissions,canManageTeam} from '../roles.js';
 import {check,changes,list,pick,str} from './common.js';
 
 export function unpackRole(row){
   const {title_key,...profile}=row;
   const stored=JSON.parse(row.permissions);
-  const permissions=stored.filter(key=>Object.hasOwn(roleFunctions,key)&&(row.lead||!leadershipPermissions.includes(key)||row.id==='sousChef'&&key==='materials.manage')&&(row.id!=='sousChef'||sousChefPermissions.includes(key)));
+  const permissions=stored.filter(key=>Object.hasOwn(roleFunctions,key)&&(row.lead||!leadershipPermissions.includes(key)||row.id==='sousChef'&&['materials.manage','materials.delete'].includes(key))&&(row.id!=='sousChef'||sousChefPermissions.includes(key)));
   // Older role profiles predate the schedule editor. Subsequent explicit revocations win.
   if(row.lead&&stored.includes('tasks.manage')&&!stored.includes('schedule.manage')&&!stored.includes('!schedule.manage'))permissions.push('schedule.manage');
   // Downloads were previously implicit for every leadership role.
   if(row.lead&&!stored.includes('files.download')&&!stored.includes('!files.download'))permissions.push('files.download');
+  // Before the independent switches, removal and these management rights followed the listed legacy capabilities.
+  for(const key of extendedRolePermissions){
+    if(stored.includes(key)||stored.includes('!'+key))continue;
+    const inherited=key==='topics.delete'?row.lead:
+      key==='tasks.delete'?permissions.includes('tasks.manage'):
+      key==='materials.delete'?row.id==='sousChef'&&permissions.includes('materials.manage'):
+      leadRoles.includes(row.id)&&row.lead;
+    if(inherited)permissions.push(key);
+  }
   for(const key of moderationPermissions){
     if(defaultModerationPermission(key,row.id,row.lead)&&!stored.includes(key)&&!stored.includes('!'+key))permissions.push(key);
   }
@@ -37,13 +46,28 @@ export function catalogFromRows(rows){
   return Object.fromEntries(profiles);
 }
 export async function saveRoleProfile(db,viewer,b){
-  check(viewer.is_owner,'Функции ролей настраивает владелец.',403);
+  check(canManageTeam(viewer),'Функции ролей настраивают владелец и управляющий.',403);
+  check(b.permission_matrix===undefined||b.permission_matrix===2,'Обновите приложение перед изменением прав роли.');
   const id=str(b.id,90),title=str(b.title,64),area=pick(b.area,areas);
   check(Object.hasOwn(defaultRoles,id)||/^custom:[a-f0-9-]{36}$/.test(id),'Проверьте обозначение роли.');
   check(id!=='sousChef'||area==='kitchen','Для су-шефа доступно только направление «Кухня».');
   check(typeof b.lead==='boolean'&&Number.isSafeInteger(b.version)&&b.version>=0,'Откройте настройки роли заново.');
   check(Array.isArray(b.permissions)&&b.permissions.length<=Object.keys(roleFunctions).length&&b.permissions.every(key=>typeof key==='string'&&Object.hasOwn(roleFunctions,key)),'Неизвестная функция роли.');
   const catalog=await roleCatalog(db),current=catalog[id],permissions=[...new Set(b.permissions)].sort();
+  // A client without the independent switches must preserve their effective values.
+  if(b.permission_matrix!==2){
+    for(const key of extendedRolePermissions){
+      const inherited=current?current.permissions.includes(key):
+        key==='topics.delete'?b.lead:
+        key==='tasks.delete'?permissions.includes('tasks.manage'):
+        key==='materials.delete'?id==='sousChef'&&permissions.includes('materials.manage'):
+        leadRoles.includes(id)&&b.lead;
+      const allowedType=b.lead||!leadershipPermissions.includes(key)||
+        id==='sousChef'&&['materials.manage','materials.delete'].includes(key);
+      if(inherited&&allowedType&&!permissions.includes(key))permissions.push(key);
+    }
+    permissions.sort();
+  }
   check(id!=='sousChef'||permissions.every(key=>sousChefPermissions.includes(key)),'Су-шефу доступны только накладные и кухонные материалы.');
   check(b.material_reads===undefined||Array.isArray(b.material_reads)&&b.material_reads.every(key=>materialReadKeys.includes(key))&&b.material_reads.length<=materialReadKeys.length,'Проверьте направления просмотра материалов.');
   const group=b.display_group===undefined?current?.display_group:pick(b.display_group,roleDisplayGroups);
@@ -53,7 +77,7 @@ export async function saveRoleProfile(db,viewer,b){
   check(b.lead||!permissions.includes('topics.create'),'Создавать темы могут только руководящие роли.');
   check(b.lead||!permissions.includes('schedule.manage'),'Составлять график смен могут только руководящие роли.');
   check(b.lead||!permissions.some(key=>moderationPermissions.includes(key)),'Управление аккаунтами и ограничениями в чате доступно только руководящим ролям.');
-  check(b.lead||!permissions.some(key=>leadershipPermissions.includes(key)&&!(id==='sousChef'&&key==='materials.manage')),'Для выбранных функций нужна руководящая роль.');
+  check(b.lead||!permissions.some(key=>leadershipPermissions.includes(key)&&!(id==='sousChef'&&['materials.manage','materials.delete'].includes(key))),'Для выбранных функций нужна руководящая роль.');
   check(!Object.hasOwn(defaultRoles,id)||defaultRoles[id].lead===b.lead,'Для штатной должности выберите её установленный тип.');
   if(Object.hasOwn(signupRoles,id))check(title===signupRoles[id],'Названия ролей для регистрации фиксированы.');
   const comparable=value=>value.normalize('NFKC').toLocaleLowerCase('ru');
@@ -65,6 +89,7 @@ export async function saveRoleProfile(db,viewer,b){
     check(false,'Настройки изменились. Откройте роль заново.',409);
   }
   const stored=[...permissions];
+  for(const key of extendedRolePermissions)if(!permissions.includes(key))stored.push('!'+key);
   if(group)stored.push('display-group.'+group);
   if(reads)stored.push('material-reads.v1',...reads.map(key=>'read.'+key));
   if(participates!==defaultParticipation(id))stored.push((participates?'':'!')+participationKey);
@@ -79,16 +104,17 @@ export async function saveRoleProfile(db,viewer,b){
   return {id,version:version+1};
 }
 export async function assignRole(db,viewer,b){
-  check(viewer.is_owner,'Роли сотрудников назначает владелец.',403);
+  check(canManageTeam(viewer),'Роли сотрудников назначают владелец и управляющий.',403);
   const id=str(b.id,120),role=await findRole(db,str(b.role,90));
   check(role,'Выберите существующую роль.');
-  check(id!==viewer.id,'Аккаунт владельца защищён.',403);
+  check(id!==viewer.id,'Собственную роль изменить нельзя.',403);
   if(b.dual_access!==undefined)check(typeof b.dual_access==='boolean','Проверьте доступ к форматам.');
   const dual=b.dual_access===undefined?null:Number(b.dual_access);
   const saved=await db.prepare(`UPDATE members SET role=?,role_confirmed=1,dual_access=COALESCE(?,dual_access),
     active_format=CASE WHEN ?=0 THEN home_format ELSE active_format END
-    WHERE id=? AND role<>'assistant' AND home_format IS NOT NULL AND EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=members.id AND sr.approval_status='approved') AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||members.id)`)
-    .bind(role.id,dual,dual,id).run();
+    WHERE id=? AND role<>'assistant' AND home_format IS NOT NULL AND EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=members.id AND sr.approval_status='approved') AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||members.id)
+    AND (?=1 OR members.home_format=? OR members.dual_access=1)`)
+    .bind(role.id,dual,dual,id,Number(Boolean(viewer.is_owner)),viewer.active_format).run();
   check(changes(saved),'Аккаунт недоступен для изменения.',403);
   return {};
 }

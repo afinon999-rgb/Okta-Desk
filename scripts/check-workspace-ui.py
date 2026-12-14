@@ -777,12 +777,12 @@ def material_writer_controls(browser):
                 page.goto(origin + "/#materials/ui-material-rights")
                 page.locator(".document h1").wait_for()
                 assert page.get_by_role("button", name="Редактировать материал", exact=True).count() == int(bar_edit), label + " edit"
-                assert page.get_by_role("button", name="Удалить материал", exact=True).count() == int(owner), label + " delete"
+                assert page.get_by_role("button", name="Удалить материал", exact=True).count() == int(owner or role == "manager"), label + " delete"
                 for material_id, material_title in (("ui-kitchen-guide-rights", "Кухонная инструкция"), ("ui-kitchen-checklist-rights", "Кухонный чек-лист")):
                     page.goto(origin + "/#materials/" + material_id)
                     expect(page.locator(".document h1")).to_have_text(material_title)
                     expected_edit = owner or role in ("manager", "kitchenChef", "sousChef")
-                    expected_delete = owner or role == "sousChef"
+                    expected_delete = owner or role in ("manager", "sousChef")
                     assert page.get_by_role("button", name="Редактировать материал", exact=True).count() == int(expected_edit), label + " kitchen edit"
                     assert page.get_by_role("button", name="Удалить материал", exact=True).count() == int(expected_delete), label + " kitchen delete"
                 page.goto(origin + "/#materials/ui-kitchen-note-rights")
@@ -811,7 +811,151 @@ def material_writer_controls(browser):
                     form_dialog.get_by_role("button", name="Закрыть", exact=True).click()
                 assert not errors, (label, errors)
                 page.unroute_all(behavior="wait")
-    print("Material controls: sous chef edits and deletes only kitchen guides/checklists; duties and other roles stay unchanged", flush=True)
+    print("Material controls: manager and sous chef deletion follow the matrix; duties and other roles stay unchanged", flush=True)
+
+
+def team_role_matrix_controls(browser):
+    import uuid
+
+    options = {"is_mobile": True, "has_touch": True, "viewport": {"width": 390, "height": 844},
+               "service_workers": "block", "locale": "ru-RU"}
+    with staff_preview() as origin, routed_device(browser, **options) as owner, \
+            routed_device(browser, **options) as manager_device, routed_device(browser, **options) as employee_device:
+        _, manager_form = approved_employee(owner, manager_device, origin)
+        _, employee_form = approved_employee(owner, employee_device, origin)
+        headers = {"origin": origin}
+
+        def member_id(form):
+            directory = owner.request.get(origin + "/api/account/owner-directory", headers=headers)
+            assert directory.ok, directory.text()
+            for member in directory.json()["members"]:
+                record = owner.request.get(origin + "/api/account/staff-profile?id=" + member["id"], headers=headers)
+                assert record.ok, record.text()
+                if record.json()["person"]["email"] == form["email"]:
+                    return member["id"]
+            raise AssertionError("Synthetic employee not found")
+
+        manager_id = member_id(manager_form)
+        employee_id = member_id(employee_form)
+        assigned = owner.request.post(origin + "/api/role", headers=headers,
+                                      data={"id": manager_id, "role": "manager", "dual_access": True})
+        assert assigned.ok, assigned.text()
+
+        def save_profile(person_id, name, note=None):
+            record = owner.request.get(origin + "/api/account/staff-profile?id=" + person_id, headers=headers)
+            assert record.ok, record.text()
+            person = record.json()["person"]
+            payload = {key: person[key] for key in ("id", "revision", "name", "full_name", "birth_date", "gender")}
+            payload["name"] = name
+            if note is not None:
+                payload["owner_note"] = note
+            response = owner.request.post(origin + "/api/account/staff-profile", headers=headers, data=payload)
+            assert response.ok, response.text()
+
+        save_profile(manager_id, "Синтетический управляющий")
+        save_profile(employee_id, "Синтетический сотрудник", "Только для владельца")
+        state_response = owner.request.get(origin + "/api/state", headers=headers)
+        assert state_response.ok, state_response.text()
+        state = state_response.json()
+        owner_name = state["viewer"]["name"]
+        day = state["day"]
+        task_id = str(uuid.uuid4())
+        task_title = "Синтетическая проверка независимых прав"
+        created = owner.request.post(origin + "/api/task", headers=headers, data={
+            "id": task_id, "title": task_title, "details": "", "area": "all", "audience": "everyone",
+            "branch": "kirova", "start_date": day, "time": "09:00", "repeat_mode": "once"})
+        assert created.ok, created.text()
+
+        page = manager_device.new_page()
+        page.set_default_timeout(20000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+
+        def no_overflow(label):
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), label
+
+        def open_manager_role():
+            page.goto(origin + "/#team", wait_until="domcontentloaded")
+            page.get_by_role("button", name="Права ролей", exact=True).click()
+            row = page.locator("button.role-row").filter(has_text="Руководитель кофейни")
+            row.click()
+            dialog = page.get_by_role("dialog", name="Настройки роли", exact=True)
+            dialog.wait_for()
+            return dialog
+
+        def set_task_delete(enabled):
+            dialog = open_manager_role()
+            checkbox = dialog.get_by_label("Удалять задачи", exact=True)
+            if enabled:
+                checkbox.check()
+            else:
+                checkbox.uncheck()
+            dialog.get_by_role("button", name="Сохранить функции", exact=True).click()
+            dialog.wait_for(state="detached")
+
+        def open_task():
+            page.goto(origin + "/#tasks/" + task_id + "?branch=kirova&day=" + day, wait_until="domcontentloaded")
+            dialog = page.get_by_role("dialog")
+            dialog.get_by_text(task_title, exact=True).wait_for()
+            no_overflow("task matrix")
+            return dialog
+
+        page.goto(origin + "/#team", wait_until="domcontentloaded")
+        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
+        page.get_by_role("button", name="Права ролей", exact=True).wait_for()
+        expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
+        expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
+        self_hint = page.locator(".member-row .inline-hint").filter(has_text="Вы")
+        expect(self_hint).to_have_count(1)
+        assert self_hint.evaluate("element => element.getClientRects().length") == 1, "Self badge wraps"
+        no_overflow("brew team")
+
+        page.get_by_role("button", name="Редактировать профиль · Синтетический сотрудник", exact=True).click()
+        profile = page.get_by_role("dialog", name="Профиль сотрудника", exact=True)
+        profile.wait_for()
+        expect(profile.get_by_label("Заметка владельца", exact=True)).to_have_count(0)
+        expect(profile.get_by_label("Владелец кофейни", exact=True)).to_have_count(0)
+        role_options = profile.get_by_label("Роль сотрудника", exact=True).locator("option").all_text_contents()
+        assert "Владелец кофейни" not in role_options
+        expect(profile.get_by_label(re.compile("Доступ к Окта-Брю и Окта-Фест"))).to_have_count(1)
+        no_overflow("manager employee profile")
+        profile.get_by_role("button", name="Закрыть", exact=True).click()
+
+        dialog = open_manager_role()
+        labels = ["Удалять рабочие темы и чаты руководства", "Удалять задачи",
+                  "Удалять инструкции и чек-листы", "Создавать и редактировать должностные",
+                  "Менять склады и начальные остатки"]
+        for label in labels:
+            expect(dialog.get_by_label(label, exact=True)).to_have_count(1)
+        no_overflow("role matrix")
+        dialog.get_by_role("button", name="Закрыть", exact=True).click()
+
+        set_task_delete(False)
+        dialog = open_task()
+        expect(dialog.get_by_role("button", name="Редактировать", exact=True)).to_have_count(1)
+        expect(dialog.get_by_role("button", name="Удалить", exact=True)).to_have_count(0)
+        set_task_delete(True)
+        dialog = open_task()
+        expect(dialog.get_by_role("button", name="Редактировать", exact=True)).to_have_count(1)
+        expect(dialog.get_by_role("button", name="Удалить", exact=True)).to_have_count(1)
+
+        page.goto(origin + "/#team", wait_until="domcontentloaded")
+        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
+        switched = page.evaluate("""async () => {
+          const response = await fetch('/api/format/switch', {method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({format:'fest'})});
+          return {status:response.status, body:await response.text()};
+        }""")
+        assert switched["status"] == 200, switched
+        page.reload(wait_until="domcontentloaded")
+        page.locator(".fest-team-page").wait_for()
+        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
+        page.get_by_role("button", name="Права ролей", exact=True).wait_for()
+        expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
+        expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
+        no_overflow("fest team")
+        assert not errors, errors
+    print("Team matrix: manager edits staff in Brew/Fest without owner-only controls; task edit/delete switches stay independent", flush=True)
 
 
 def touch_section_tabs(browser, origin):
@@ -1122,6 +1266,7 @@ def main():
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)
             material_writer_controls(browser)
+            team_role_matrix_controls(browser)
             touch_section_tabs(browser, origin)
             fingerprints = set()
             for width, height, theme in [(360, 740, "dark"), (768, 1024, "light")]:

@@ -1,5 +1,5 @@
 import {profileWorkplaces} from '../internal-workplaces.js';
-import {ownerRoleId,ownerTitle} from '../roles.js';
+import {canManageTeam,ownerRoleId,ownerTitle} from '../roles.js';
 import {genders,normalizeName,validBirthDate,validFullName} from '../registration.js';
 import {avatarField,check,list,sha256,str} from './common.js';
 import {findRole,roleCatalog} from './role-profiles.js';
@@ -12,35 +12,39 @@ const ownerMarker="EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)";
 const snapshot=`json_array(m.name,m.role,m.home_format,m.dual_access,r.email,r.approval_status,
   r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,${ownerMarker})`;
 
-function requireOwner(viewer){
-  check(viewer.is_owner&&viewer.staff_access,'Анкеты и доступ сотрудников редактирует владелец.',403);
+function requireTeamManager(viewer){
+  check(canManageTeam(viewer),'Анкеты и доступ сотрудников редактируют владелец и управляющий.',403);
 }
 export async function ownerDirectory(env,viewer){
-  requireOwner(viewer);
+  requireTeamManager(viewer);
   const [members,role_catalog]=await Promise.all([list(env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
-    r.workplace_name,r.workplace,r.extra_workplaces,${ownerMarker} is_owner,${avatarField('m.id')} avatar_version ${people} AND r.approval_status='approved' ORDER BY m.name COLLATE NOCASE`)),roleCatalog(env.DB)]);
+    r.workplace_name,r.workplace,r.extra_workplaces,${ownerMarker} is_owner,${avatarField('m.id')} avatar_version ${people} AND r.approval_status='approved'
+    AND (?=1 OR m.home_format=? OR m.dual_access=1 OR ${ownerMarker}) ORDER BY m.name COLLATE NOCASE`).bind(Number(Boolean(viewer.is_owner)),viewer.active_format)),roleCatalog(env.DB)]);
   return {role_catalog,members:members.map(m=>({...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
 }
 async function readPerson(env,viewer,id){
-  requireOwner(viewer);
+  requireTeamManager(viewer);
   const row=await env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
     r.email,r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,r.approval_status,
-    ${avatarField('m.id')} avatar_version,${ownerMarker} is_owner,${snapshot} snapshot ${people} AND m.id=?`).bind(str(id,200)).first();
+    ${avatarField('m.id')} avatar_version,${ownerMarker} is_owner,${snapshot} snapshot ${people} AND m.id=?
+    AND (?=1 OR m.home_format=? OR m.dual_access=1 OR ${ownerMarker})`).bind(str(id,200),Number(Boolean(viewer.is_owner)),viewer.active_format).first();
   check(row,'Анкета недоступна.',404);
+  check(viewer.is_owner||!row.is_owner,'Анкета владельца доступна только владельцу.',403);
   const primary=row.email.toLowerCase()===(env.TEAM_OWNER_EMAIL||'').trim().toLowerCase();
-  const canAssign=row.approval_status==='approved'&&!primary;
-  return {...row,can_assign:canAssign,can_manage_owner:canAssign,primary,revision:await sha256(row.snapshot)};
+  const canAssign=row.approval_status==='approved'&&!primary&&(viewer.is_owner||row.id!==viewer.id&&!row.is_owner);
+  return {...row,can_assign:canAssign,can_manage_owner:Boolean(viewer.is_owner&&canAssign),can_view_owner_note:Boolean(viewer.is_owner),primary,revision:await sha256(row.snapshot)};
 }
 export async function ownerProfile(env,viewer,id){
-  const {snapshot,is_owner,primary,...person}=await readPerson(env,viewer,id);
+  const {snapshot,is_owner,primary,owner_note,...person}=await readPerson(env,viewer,id);
   const roles=person.can_assign?Object.values(await roleCatalog(env.DB)).map(({id,title})=>({id,title})):[];
   if(person.can_manage_owner)roles.unshift({id:ownerRoleId,title:ownerTitle});
-  return {person:{...profileWorkplaces(person),is_owner:Boolean(is_owner),dual_access:is_owner?1:person.dual_access},roles};
+  return {person:{...profileWorkplaces(person),...(viewer.is_owner?{owner_note}:{}),is_owner:Boolean(is_owner),dual_access:is_owner?1:person.dual_access},roles};
 }
 
 export async function saveOwnerProfile(env,viewer,b){
   const current=await readPerson(env,viewer,b.id);
-  const allowed=['id','revision','name','full_name','birth_date','gender','workplace','workplaces','owner_note'];
+  const allowed=['id','revision','name','full_name','birth_date','gender','workplace','workplaces'];
+  if(viewer.is_owner)allowed.push('owner_note');
   if(current.can_assign)allowed.push('role','dual_access');
   if(current.can_manage_owner)allowed.push('owner_access');
   check(Object.keys(b).every(key=>allowed.includes(key)),'Переданы поля, закрытые для изменения.');
