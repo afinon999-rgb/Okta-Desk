@@ -18,7 +18,7 @@ jobs:
   verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 65
     env:
       WEB_VERSION: ${{ inputs.version }}
     steps:
@@ -82,7 +82,7 @@ jobs:
         with:
           path: .sites-runtime/android-maven
           key: ${{ steps.android-maven.outputs.cache-primary-key }}
-      - name: Подготовить Android SDK, Chromium и WebKit
+      - name: Подготовить Android SDK 35
         run: |
           set -euo pipefail
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
@@ -90,6 +90,17 @@ jobs:
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
           echo "ANDROID_BUILD_TOOLS_DIR=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
           echo "ANDROID_PLATFORM=$ANDROID_HOME/platforms/android-35" >> "$GITHUB_ENV"
+      - name: Подготовить Chromium и WebKit
+        run: |
+          set -euo pipefail
+          if curl --fail --silent --head --max-time 8 --proto '=https' \
+              https://archive.ubuntu.com/ubuntu/dists/noble/InRelease > /dev/null; then
+            for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              if [[ -f "$source" ]]; then
+                sudo sed -i -E 's#https?://azure\.archive\.ubuntu\.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' "$source"
+              fi
+            done
+          fi
           python3 -m venv "$RUNNER_TEMP/pw"
           source "$RUNNER_TEMP/pw/bin/activate"
           python -m pip install 'playwright==1.62.0'
