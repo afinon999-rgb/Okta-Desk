@@ -1,0 +1,83 @@
+const tokenUrl='https://oauth2.googleapis.com/token';
+const scope='https://www.googleapis.com/auth/firebase.messaging';
+const text=new TextEncoder();
+let lastConfig, configuration, cachedToken;
+
+export function firebaseMessaging(env){
+  // The REG.RU launcher inherits a protected systemd EnvironmentFile. The Worker uses a secret binding.
+  const raw=env.OKTA_FIREBASE_MESSAGING??globalThis.process?.env?.OKTA_FIREBASE_MESSAGING;
+  if(raw===lastConfig)return configuration;
+  lastConfig=raw;configuration=null;cachedToken=null;
+  try{
+    const {android,serviceAccount}=JSON.parse(raw);
+    const project=serviceAccount.project_id;
+    if(serviceAccount.type!=='service_account'||typeof project!=='string'||!/^[a-z][a-z0-9-]{5,29}$/.test(project)||
+      !/^[a-z0-9._-]+@[a-z0-9.-]+\.iam\.gserviceaccount\.com$/.test(serviceAccount.client_email)||
+      !/^-----BEGIN PRIVATE KEY-----\n[A-Za-z0-9+/=\n]{200,6000}\n-----END PRIVATE KEY-----\n?$/.test(serviceAccount.private_key)||
+      android.projectId!==project||!/^\d{6,20}$/.test(android.senderId)||
+      !new RegExp(`^1:${android.senderId}:android:[0-9a-f]{12,40}$`).test(android.appId)||
+      !/^AIza[A-Za-z0-9_-]{35}$/.test(android.apiKey))return null;
+    configuration={project,android:{projectId:project,senderId:android.senderId,appId:android.appId,apiKey:android.apiKey},
+      email:serviceAccount.client_email,key:serviceAccount.private_key};
+  }catch{}
+  return configuration;
+}
+
+function base64Url(bytes){
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+}
+async function serviceAssertion(config,now){
+  const privateKey=atob(config.key.replace(/-----[^-]+-----|\s/g,''));
+  const key=await crypto.subtle.importKey('pkcs8',Uint8Array.from(privateKey,c=>c.charCodeAt(0)),
+    {name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+  const unsigned=[{alg:'RS256',typ:'JWT'},{iss:config.email,scope,aud:tokenUrl,iat:now,exp:now+3600}]
+    .map(value=>base64Url(text.encode(JSON.stringify(value)))).join('.');
+  const signature=await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,text.encode(unsigned));
+  return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
+}
+
+async function accessToken(config,send){
+  const now=Math.floor(Date.now()/1000);
+  if(cachedToken?.config===config&&cachedToken.until>now)return cachedToken.promise;
+  const entry={config,until:now+30};
+  entry.promise=(async()=>{
+    const assertion=await serviceAssertion(config,now);
+    const response=await send(tokenUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
+      body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
+    if(!response.ok){await response.body?.cancel().catch(()=>{});return null;}
+    const data=await response.json();
+    if(typeof data.access_token!=='string'||!/^[A-Za-z0-9._~-]{20,8192}$/.test(data.access_token)||
+      !Number.isSafeInteger(data.expires_in)||data.expires_in<=0)return null;
+    entry.until=now+Math.max(1,Math.min(data.expires_in,3600)-60);
+    return data.access_token;
+  })().catch(()=>null).then(token=>{if(!token&&cachedToken===entry)cachedToken=null;return token;});
+  cachedToken=entry;
+  return entry.promise;
+}
+
+// FCM receives an opaque reference. Signed-in account, preview text and access rules stay inside Okta-Desk.
+export async function sendFirebase(env,token,receipt,ttl,send=fetch){
+  const config=firebaseMessaging(env);
+  if(!config)return 'configuration';
+  const access=await accessToken(config,send);
+  if(!access)return 'configuration';
+  const data=receipt?{receipt}:{reconcile:'1'};
+  const android={priority:receipt?'high':'normal',ttl:ttl+'s',...!receipt&&{collapse_key:'okta-read-state'}};
+  try{
+    const response=await send(`https://fcm.googleapis.com/v1/projects/${config.project}/messages:send`,{
+      method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
+      headers:{'Authorization':'Bearer '+access,'Content-Type':'application/json'},
+      body:JSON.stringify({message:{token,data,android}})
+    });
+    if(response.ok){await response.body?.cancel().catch(()=>{});return 'accepted';}
+    if(response.status===401&&cachedToken?.config===config)cachedToken=null;
+    if(response.status===401||response.status===403){await response.body?.cancel().catch(()=>{});return 'credentials';}
+    if(response.status===404){
+      const error=await response.json().catch(()=>null);
+      if(error?.error?.details?.some(item=>item['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError'&&item.errorCode==='UNREGISTERED'))return 'expired';
+      return 'configuration';
+    }
+    await response.body?.cancel().catch(()=>{});
+    return response.status>=500?'unavailable':'refused';
+  }catch{return 'unavailable';}
+}

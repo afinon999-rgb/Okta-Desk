@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as work:
     contract = {p.relative_to(runtime).as_posix():digest(p) for p in runtime.rglob('*') if p.is_file()}
     config = base/'contract.json'
     config.write_text(json.dumps(contract))
-    for stage in ('0034', '0035', '0036', '0037', '0038'):
+    for stage in ('0034', '0035', '0036', '0037', '0038', '0039'):
         change = ops['MIGRATIONS'][stage]
 
         def apply_stage():
@@ -107,4 +107,5 @@ with tempfile.TemporaryDirectory() as work:
         assert db.execute("SELECT parent_id FROM topics WHERE id='preserved'").fetchone() == (None,)
         assert db.execute("SELECT parent_id FROM topics WHERE id='nested'").fetchone() == ('preserved',)
         assert db.execute("SELECT name FROM pragma_index_info('group_topics_parent')").fetchall() == [('parent_id',)]
+        assert db.execute('SELECT COUNT(*) FROM okta_push_targets').fetchone() == (0,)
     assert digest(runtime/'dist/reg-ru/s3.mjs') == digest(root/'dist/reg-ru/s3.mjs')

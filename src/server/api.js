@@ -57,6 +57,7 @@ import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush,queueReportNotice} from './push.js';
+import {androidPushApp,androidPushSettings,queueAndroidReadState} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
 const sharedChatRoutes=new Set(['thread','read','direct','direct/hide','direct/group','direct/group-invite',
@@ -82,6 +83,7 @@ export async function handleApi(req,env,ctx){
   let actingStaff;
   try{
     if(action==='schedule/import')return await scheduleImport(req,env);
+    if(action==='push/android/app')return await androidPushApp(req,env);
     if(action==='auth/workplaces'){
       check(req.method==='GET','Метод недоступен.',405);
       return json({workplaces:await workplaceOptions(env.DB,url.searchParams.get('format')),internalWorkplaces});
@@ -106,7 +108,7 @@ export async function handleApi(req,env,ctx){
       check(!origin||origin===url.origin,'Откройте приложение заново.',403);
       check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
-    const needsSeed=!withoutSeed.has(action)&&!action.startsWith('account/');
+    const needsSeed=action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/');
     const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
     if(v.staff_access)actingStaff=v;
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
@@ -125,7 +127,7 @@ export async function handleApi(req,env,ctx){
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
     }
-    if(v.active_format==='fest')check(sharedChatRoutes.has(action)||[...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(v.active_format==='fest')check(sharedChatRoutes.has(action)||[...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','push/android','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
@@ -265,8 +267,13 @@ export async function handleApi(req,env,ctx){
       if(action==='achievements/award'||action==='achievements/start')return json(await changeAchievement(db,v,action,b));
       if(action==='activity/notifications')return json(await reconcileChatNotifications(db,v,b));
       if(action==='push/device')return json(await pushDevice(db,v,b,env));
+      if(action==='push/android')return json(await androidPushSettings(req,env,v,b));
       if(action==='push/test')return json(await testPushDevice(req,env,v,b));
-      if(action==='mentions/read')return json(await readMention(db,v,b));
+      if(action==='read'||action==='mentions/read'){
+        const result=action==='read'?await mutate(action,b,db,v):await readMention(db,v,b);
+        await queueAndroidReadState(env,v.id,ctx);
+        return json(result);
+      }
       if(action==='venue')return json(await updateVenue(db,v,b));
       if(action.startsWith('letters/'))return json(await letters(action.slice(8),b,db,v));
       if(action==='task/comments'){

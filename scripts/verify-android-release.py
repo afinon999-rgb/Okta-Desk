@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import stat
 import subprocess
 import sys
@@ -20,6 +21,7 @@ MOBILE_SIGNER = "fe315aeb41d54d5f85c83d1208588b674bf7c0d9917abcdb25abfce89e38c5d
 SIGNERS = {PACKAGE: SIGNER, MOBILE: MOBILE_SIGNER}
 # Archived binaries have different source trees. Adding a historic release requires review.
 ARCHIVE_HASHES = {
+    "Okta-Desk-2.0.0.apk": "3e4727d4bde5cb658d9f79fce010d3c2bcb67cfc1a2cdf8384dde92e94bae3f4",
     "Okta-Desk-1.8.0.apk": "68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f",
     "Okta-Desk-1.7.1.apk": "14a4a1856b75724cef63ee1ff9cb1ef57cbeb554eca15b8544ab652d7578f1f0",
     "Okta-Desk-1.6.0.apk": "b293ee870bc81805f45b0ecf7cb5ca600734a97079eeca2d75f207f898cd23b2",
@@ -33,6 +35,8 @@ ARCHIVE_HASHES = {
 INTERNET = "android.permission.INTERNET"
 NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
 MICROPHONE = "android.permission.RECORD_AUDIO"
+FIREBASE_PERMISSIONS = {"android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK",
+                        "com.google.android.c2dm.permission.RECEIVE"}
 MIB = 1024 * 1024
 DAILY_MAX_DAYS = 4
 DAILY_RECORD = "current.cvd.clamav.net."
@@ -81,7 +85,13 @@ def check_manifest(badging, tree, expected_package=PACKAGE):
             match = re.fullmatch(r"(?:uses-permission(?:-sdk-\d+)?|uses-implied-permission): name='([^']+)'(?: .*)?", line)
             require(match, "Unrecognized permission declaration")
             permissions.append(match.group(1))
-    require(set(permissions) <= {INTERNET, NOTIFICATIONS, MICROPHONE}, "Unreviewed permissions")
+    version = re.search(r"^package: name='[^']+' versionCode='(\d+)'", badging, re.M)
+    firebase = expected_package == MOBILE and version and int(version[1]) >= 14
+    allowed = {INTERNET, NOTIFICATIONS, MICROPHONE} | (FIREBASE_PERMISSIONS if firebase else set())
+    require(set(permissions) <= allowed, "Unreviewed permissions")
+    if firebase:
+        require(set(permissions) == allowed and len(permissions) == len(allowed), "Unexpected Firebase permissions")
+        runpy.run_path(str(ROOT / 'android/mobile/sign.py'))['check_notification_components'](tree)
     if MICROPHONE in permissions:
         require(any(line.strip() == "uses-feature-not-required: name='android.hardware.microphone'"
                     for line in badging.splitlines()),
@@ -101,7 +111,7 @@ def check_manifest(badging, tree, expected_package=PACKAGE):
 # native libraries or separately downloaded executable modules.
 MEMBER = re.compile(r"(?:AndroidManifest\.xml|classes\.dex|resources\.arsc|"
                     r"META-INF/(?:MANIFEST\.MF|OKTA-DES\.(?:SF|RSA))|"
-                    r"res/(?:[a-zA-Z0-9_-]+/)+[a-zA-Z0-9_-]+\.(?:xml|png))")
+                    r"res/(?:[a-zA-Z0-9_-]+/)+[a-zA-Z0-9_-]+(?:\.xml|(?:\.9)?\.png))")
 
 
 def unpack_for_scan(apk, destination):
@@ -268,6 +278,7 @@ def verify(input_paths, candidate=None):
             badging = command([build_tool("aapt2"), "dump", "badging", str(snapshot)])
             tree = command([build_tool("aapt2"), "dump", "xmltree", str(snapshot), "--file", "AndroidManifest.xml"])
             permissions = check_manifest(badging, tree, package)
+            expected_permissions = {INTERNET, NOTIFICATIONS, MICROPHONE}
             rebuild = [sys.executable, str(ROOT / "scripts/verify-android-source.py")]
             if package == MOBILE:
                 identity = mobile_identity(item["versionName"], item["versionCode"])
@@ -277,12 +288,14 @@ def verify(input_paths, candidate=None):
                         "Manifest differs from the requested Mobile version")
                 require("networkSecurityConfig(" not in tree, "Local rehearsal trust configuration cannot ship")
                 rebuild += ["--mobile", identity["versionName"], str(identity["versionCode"])]
+                if identity['versionCode'] >= 14:
+                    expected_permissions |= FIREBASE_PERMISSIONS
             if path.name == current["file"]:
-                require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected current client permissions")
+                require(set(permissions) == expected_permissions, "Unexpected current client permissions")
                 # R8 can exceed the default command timeout on constrained release runners.
                 command([*rebuild, str(snapshot)], timeout=600)
             elif package == MOBILE or path.name in ("Okta-Desk-1.8.0.apk", "Okta-Desk-1.7.1.apk"):
-                require(permissions == [INTERNET, NOTIFICATIONS, MICROPHONE], "Unexpected archived client permissions")
+                require(set(permissions) == expected_permissions, "Unexpected archived client permissions")
             elif path.name == "Okta-Desk-1.6.0.apk":
                 require(permissions == [INTERNET, NOTIFICATIONS], "Unexpected archived 1.6 permissions")
             else:

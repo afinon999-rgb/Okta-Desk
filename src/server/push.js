@@ -1,12 +1,14 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,list} from './common.js';
 import {brewMember,chatRoomAccess,roomView,effectiveRegion,launcherNotification} from './conversations.js';
-import {messageLabel} from '../stickers.js';
+import {messagePreview} from './mentions.js';
 import {announcementRoom} from '../broadcast.js';
 import {checkAuthRate} from './local-auth.js';
 import {inScope,onDay,cafeDay} from '../shared.js';
 import {canParticipate} from '../roles.js';
 import {roleCatalog} from './role-profiles.js';
+import {pushTargets,sendAndroidNotice} from './android-push.js';
+import {firebaseMessaging} from './fcm.js';
 
 function deviceInfo(sub){
   check(typeof sub?.endpoint==='string'&&sub.endpoint.length<=3000,'Телефон вернул неизвестный адрес подписки.');
@@ -24,8 +26,10 @@ async function validatePublicKey(p256dh){
   }catch{check(false,'Некорректный ключ устройства.');}
 }
 export function pushConfig(env){
-  return {publicKey:env.OKTA_PUSH_PUBLIC_KEY||'',enabled:!!(env.OKTA_PUSH_PUBLIC_KEY&&env.OKTA_PUSH_PRIVATE_KEY)};
+  return {publicKey:env.OKTA_PUSH_PUBLIC_KEY||'',enabled:!!(env.OKTA_PUSH_PUBLIC_KEY&&env.OKTA_PUSH_PRIVATE_KEY),
+    ...(firebaseMessaging(env)&&{android:true})};
 }
+const deliveryEnabled=env=>pushConfig(env).enabled||Boolean(firebaseMessaging(env));
 
 export async function pushDevice(db,v,b,env){
   const {endpoint,p256dh,auth}=deviceInfo(b.subscription);
@@ -69,17 +73,13 @@ export async function pushDevice(db,v,b,env){
   return {enabled:!!row,...(row&&b.detail?{scope:row.all_messages?'all':'mentions'}:{}),...(preview&&{preview:true})};
 }
 
-function compactPreview(value,limit){
-  const chars=Array.from(value.replace(/\s+/gu,' ').trim());
-  return chars.length>limit?chars.slice(0,limit-1).join('')+'…':chars.join('');
-}
 export async function deliverMentions(env,origin,seq,send=fetch){
-  if(!pushConfig(env).enabled)return;
+  if(!deliveryEnabled(env))return;
   const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,${roomView} AS view,n.kind,
     EXISTS(SELECT 1 FROM settings WHERE id='push-preview/'||hex(p.id)) AS show_preview,
     (SELECT name FROM members WHERE id=m.author) AS sender,t.title AS room_title,substr(m.body,1,160) AS excerpt,
     CASE WHEN m.lead_broadcast=1 AND t.id=? THEN 'news' WHEN t.kind='direct' THEN 'direct' END AS category
-    FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN mention_push_devices d ON d.member_id=p.id
+    FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN ${pushTargets(env)} d ON d.member_id=p.id
     JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
     WHERE n.message_seq=? AND n.read_at IS NULL AND p.id<>m.author
     AND ${chatRoomAccess} AND ${launcherNotification}`).bind(announcementRoom,seq));
@@ -87,8 +87,7 @@ export async function deliverMentions(env,origin,seq,send=fetch){
     const params=new URLSearchParams(d.view==='topic'?{region:d.region}:{view:d.view});params.set('message',String(seq));
     const path='/#topics/'+encodeURIComponent(d.topic_id)+'?'+params;
     // Older installed workers already understand message and mention.
-    const preview=d.show_preview?{sender:compactPreview(d.sender||'Коллега',60),
-      room:d.category==='direct'?'':compactPreview(d.room_title||'Чат',60),text:compactPreview(messageLabel(d.excerpt||'')||'Вложение',120)}:null;
+    const preview=d.show_preview?messagePreview(d.sender,d.category==='direct'?null:d.room_title,d.excerpt):null;
     return {kind:d.kind,...(d.category?{category:d.category}:{}),seq,path,...(preview&&{preview})};
   },send);
 }
@@ -96,8 +95,8 @@ export async function deliverMentions(env,origin,seq,send=fetch){
 const applicationPath='/#settings/team/applications';
 async function ownerNotice(env,origin,message,send=fetch){
   const email=env.TEAM_OWNER_EMAIL?.trim().toLowerCase();
-  if(!email||!pushConfig(env).enabled)return;
-  const devices=await list(env.DB.prepare(`SELECT d.* FROM mention_push_devices d
+  if(!email||!deliveryEnabled(env))return;
+  const devices=await list(env.DB.prepare(`SELECT d.* FROM ${pushTargets(env)} d
     JOIN staff_registration r ON r.member_id=d.member_id
     JOIN settings s ON s.id='owner/'||r.member_id
     WHERE r.approval_status='approved' AND lower(trim(r.email))=?`).bind(email));
@@ -108,8 +107,8 @@ export function deliverApplicationNotice(env,origin,send=fetch){
   return ownerNotice(env,origin,{kind:'application',path:applicationPath},send);
 }
 export async function deliverPokerInvite(env,origin,viewer,table,send=fetch){
-  if(!pushConfig(env).enabled)return false;
-  const devices=await list(env.DB.prepare(`SELECT d.* FROM mention_push_devices d
+  if(!deliveryEnabled(env))return false;
+  const devices=await list(env.DB.prepare(`SELECT d.* FROM ${pushTargets(env)} d
     JOIN members p ON p.id=d.member_id JOIN staff_registration r ON r.member_id=p.id
     WHERE d.member_id<>? AND p.role NOT IN ('assistant','removed') AND p.home_format IN ('brew','fest')
     AND r.approval_status='approved'`).bind(viewer.id));
@@ -120,7 +119,7 @@ export function queueReportNotice(env,origin,ctx){
 }
 export async function deliverNoteNotice(env,origin,devices,id,send=fetch){
   if(!devices.length)return true;
-  if(!pushConfig(env).enabled)return false;
+  if(!deliveryEnabled(env))return false;
   return deliverToDevices(env,origin,devices,()=>({kind:'personal-note',path:'/#notebook',id}),send);
 }
 export async function dispatchTaskAssignments(env,origin,now=Date.now(),send=fetch){
@@ -131,10 +130,10 @@ export async function dispatchTaskAssignments(env,origin,now=Date.now(),send=fet
       .bind(lease,task.id,task.person_id,now).run();
     if(!claimed.meta.changes)continue;
     const devices=await list(db.prepare(`SELECT d.*,t.branch,t.start_date FROM tasks t JOIN members p ON p.id=t.person_id
-      JOIN mention_push_devices d ON d.member_id=p.id WHERE t.id=? AND t.assignment_notice_at=?
+      JOIN ${pushTargets(env)} d ON d.member_id=p.id WHERE t.id=? AND t.assignment_notice_at=?
       AND t.person_id=? AND t.workspace='brew' AND p.active_format=t.workspace AND ${brewMember}`)
       .bind(task.id,lease,task.person_id));
-    const delivered=!devices.length||pushConfig(env).enabled&&await deliverToDevices(env,origin,devices,d=>({
+    const delivered=!devices.length||deliveryEnabled(env)&&await deliverToDevices(env,origin,devices,d=>({
       kind:'task-assigned',path:'/#tasks/'+encodeURIComponent(task.id)+'?'+new URLSearchParams({day:d.start_date,...(d.branch&&{branch:d.branch})})
     }),send);
     if(delivered)await db.prepare('UPDATE tasks SET assignment_notice_at=NULL WHERE id=? AND person_id=? AND assignment_notice_at=?')
@@ -142,14 +141,14 @@ export async function dispatchTaskAssignments(env,origin,now=Date.now(),send=fet
   }
 }
 export async function deliverTaskComment(env,origin,seq,send=fetch){
-  if(!pushConfig(env).enabled)return;
+  if(!deliveryEnabled(env))return;
   const db=env.DB;
   const task=await db.prepare(`SELECT t.*,c.author AS comment_author FROM tasks t JOIN task_comments c ON c.task_id=t.id
     WHERE c.seq=? AND t.workspace='brew'`).bind(seq).first();
   if(!task)return;
   const [devices,roles]=await Promise.all([
     list(db.prepare(`SELECT d.*,p.id AS recipient,p.role,EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) AS is_owner
-      FROM mention_push_devices d JOIN members p ON p.id=d.member_id
+      FROM ${pushTargets(env)} d JOIN members p ON p.id=d.member_id
       WHERE p.id<>? AND p.active_format=? AND ${brewMember}
       AND (p.id=? OR EXISTS(SELECT 1 FROM task_comments older WHERE older.task_id=? AND older.author=p.id AND older.seq<?))`)
       .bind(task.comment_author,task.workspace,task.person_id,task.id,seq)),
@@ -202,12 +201,22 @@ async function deliverToDevices(env,origin,devices,message,send){
     while(next<devices.length){
       const d=devices[next++];
       let result;
-      try{result=await sendToDevice(env,origin,d,message(d),send,true);}catch{result='storage';}
+      try{
+        const event=message(d);
+        if(d.transport==='android'){
+          ({status:result}=await sendAndroidNotice(env,d,event,send));
+          if(d.web_endpoint&&pushConfig(env).enabled&&['expired','credentials','configuration','refused'].includes(result)){
+            const fallback=await env.DB.prepare('SELECT * FROM mention_push_devices WHERE endpoint=? AND member_id=?')
+              .bind(d.web_endpoint,d.member_id).first();
+            if(fallback)result=await sendToDevice(env,origin,fallback,event,send,true);
+          }
+        }else result=await sendToDevice(env,origin,d,event,send,true);
+      }catch{result='storage';}
       if(result!=='accepted'&&result!=='expired')failures[result]=(failures[result]||0)+1;
     }
   }
   await Promise.all(Array.from({length:Math.min(5,devices.length)},deliver));
-  if(Object.keys(failures).length)console.warn('Web Push delivery failures',failures);
+  if(Object.keys(failures).length)console.warn('Push delivery failures',failures);
   return !Object.keys(failures).length;
 }
 
@@ -227,7 +236,7 @@ export async function testPushDevice(req,env,v,b,send=fetch){
 }
 
 async function queueDelivery(promise,ctx){
-  const delivery=promise.catch(()=>console.warn('Web Push delivery could not start'));
+  const delivery=promise.catch(()=>console.warn('Push delivery could not start'));
   if(ctx?.waitUntil)ctx.waitUntil(delivery);else await delivery;
 }
 export function queueChatPush(env,origin,seq,ctx){

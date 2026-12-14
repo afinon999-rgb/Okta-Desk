@@ -114,9 +114,9 @@ function notificationFor(message){
     tag:'okta-chat-'+message.seq,event:{kind:'okta-chat',category,room,seq:message.seq}};
 }
 async function reconcileBackgroundNotices(incoming){
-  if(!self.registration.getNotifications)return true;
+  if(!self.registration.getNotifications)return {deliver:true,verified:false};
   const pending=incoming?{data:incoming}:null;
-  let deliver=true;
+  let deliver=true,verified=false;
   try{
     const snapshot=(await self.registration.getNotifications()).filter(n=>n.data?.kind==='okta-chat'&&Number.isSafeInteger(n.data.seq)&&typeof n.data.room==='string');
     // Include the push itself: another device may have read it before delivery.
@@ -134,14 +134,14 @@ async function reconcileBackgroundNotices(incoming){
       if(!Array.isArray(keep)||keep.some(index=>!Number.isInteger(index)||index<0||index>=batch.length))break;
       const active=new Set(keep);
       batch.forEach((notice,index)=>{
-        if(notice===pending)deliver=active.has(index);
+        if(notice===pending){deliver=active.has(index);verified=deliver;}
         else if(!active.has(index))notice.close();
       });
     }
   }catch{
     // Preserve unconfirmed notifications when the connection is unavailable.
   }
-  return deliver;
+  return {deliver,verified};
 }
 
 async function dismissLatePush(tag){
@@ -154,14 +154,17 @@ async function dismissLatePush(tag){
 }
 self.addEventListener('push',event=>{
   let message;try{message=event.data?.json();}catch{return;}
-  const notice=notificationFor(message);if(!notice)return;
+  let notice=notificationFor(message);if(!notice)return;
   event.waitUntil((async()=>{
     const chat=notice.event.kind==='okta-chat';
     const cleanup=reconcileBackgroundNotices(chat?notice.event:null);
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-    if(chat&&!await cleanup){
-      await dismissLatePush(notice.tag);
-      return;
+    if(chat){
+      const {deliver,verified}=await cleanup;
+      if(!deliver){await dismissLatePush(notice.tag);return;}
+      // The service worker can be awakened after the previous session ended.
+      // Show a generic alert when access could not be checked on the current connection.
+      if(!verified&&message.preview)notice=notificationFor({...message,preview:null});
     }
     const isTest=message.kind==='test',silent=!isTest&&windows.some(w=>w.visibilityState==='visible');
     function tellWindows(){

@@ -9,6 +9,27 @@ import {chatAudience,chatMember,chatRoomAccess,roomView,effectiveRegion,roomName
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
+import {messageLabel} from '../stickers.js';
+
+function compactPreview(value,limit){
+  const chars=Array.from(value.replace(/\s+/gu,' ').trim());
+  return chars.length>limit?chars.slice(0,limit-1).join('')+'…':chars.join('');
+}
+
+export function messagePreview(sender,room,excerpt){
+  return {sender:compactPreview(sender||'Коллега',60),room:room===null?'':compactPreview(room||'Чат',60),
+    text:compactPreview(messageLabel(excerpt||'')||'Вложение',120)};
+}
+
+export function unreadChatNotice(db,member,room,seq){
+  return db.prepare(`SELECT t.title AS room_title,substr(m.body,1,160) AS excerpt,
+    (SELECT name FROM members WHERE id=m.author) AS sender,
+    EXISTS(SELECT 1 FROM settings WHERE id='push-preview/'||hex(p.id)) AS show_preview
+    FROM messages m JOIN message_mentions n ON n.message_seq=m.seq
+    JOIN members p ON p.id=n.member_id JOIN topics t ON t.id=m.topic_id
+    WHERE p.id=? AND t.id=? AND m.seq=? AND n.read_at IS NULL AND ${chatRoomAccess} AND ${launcherNotification}`)
+    .bind(member,room,seq).first();
+}
 
 function mentionSpans(body,raw){
   check(Array.isArray(raw)&&raw.length<=40,'В сообщении можно отметить до 40 раз.');
