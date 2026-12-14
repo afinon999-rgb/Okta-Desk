@@ -1352,6 +1352,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;190 from afinon999-rgb/docs/mobile-2.0.2-android15</code> [ca6a1bd5](https://github.com/afinon999-rgb/Okta-Desk/commit/ca6a1bd500897c42df8f4e4e3c410c3b84bc6eb6)
+- 14.12.2026 · <code>Записать одобрение подписи и результаты сборки</code> [207ddc71](https://github.com/afinon999-rgb/Okta-Desk/commit/207ddc71dc7eaa889d00657ca03c67df8075ebc7)
+- 14.12.2026 · <code>Записать проверку обновления Mobile на Android 15</code> [bbd185c5](https://github.com/afinon999-rgb/Okta-Desk/commit/bbd185c53632aa584a87ade3fa853921c8e0875a)
 - 14.12.2026 · <code>Merge pull request &#35;188 from afinon999-rgb/docs/mobile-2.0.2-signing-status</code> [e95ac692](https://github.com/afinon999-rgb/Okta-Desk/commit/e95ac6926167dd943127e92f5c2a42352bba900f)
 - 14.12.2026 · <code>Уточнить статус подписи Mobile 2.0.2</code> [b2f9fced](https://github.com/afinon999-rgb/Okta-Desk/commit/b2f9fced5efadc5877ad4f68aa4d8e2f9bf9204b)
 - 14.12.2026 · <code>Merge pull request &#35;187 from afinon999-rgb/docs/fcm-live-validation</code> [bb4e2df8](https://github.com/afinon999-rgb/Okta-Desk/commit/bb4e2df8a5a08fbdf134b748599685808cac7332)
@@ -1369,9 +1372,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Merge pull request &#35;182 from afinon999-rgb/codex/android-notification-channel-75</code> [c38e09c5](https://github.com/afinon999-rgb/Okta-Desk/commit/c38e09c517dafe31285750bd52b954bf9e571935)
 - 14.12.2026 · <code>Записать сверку очереди и заявку Android</code> [a644e866](https://github.com/afinon999-rgb/Okta-Desk/commit/a644e866b438cd2636c6b305d504ae88ba8b9fc5)
 - 14.12.2026 · <code>Обновлять открытую вкладку дневника после сохранения</code> [e87a84a3](https://github.com/afinon999-rgb/Okta-Desk/commit/e87a84a3c0f6e1c458e6cf6754332025d3fce4a5)
-- 14.12.2026 · <code>Настроить всплывающие уведомления в Mobile 2.0.1</code> [beb7c0a5](https://github.com/afinon999-rgb/Okta-Desk/commit/beb7c0a53751bdfe7443efcd2fb85ca6a0542520)
-- 14.12.2026 · <code>Merge pull request &#35;181 from afinon999-rgb/codex/handoff-web115</code> [60ece4cd](https://github.com/afinon999-rgb/Okta-Desk/commit/60ece4cd6f37b8eac56036e075fca2c083969a56)
-- 14.12.2026 · <code>Записать публикацию web-v115 и ответ по №89</code> [1a9fe9f9](https://github.com/afinon999-rgb/Okta-Desk/commit/1a9fe9f962fb17d44456c2788d0bbf32ca6b7f54)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

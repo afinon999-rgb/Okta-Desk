@@ -1286,6 +1286,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Записать проверку обновления Mobile на Android 15</code> [bbd185c5](https://github.com/afinon999-rgb/Okta-Desk/commit/bbd185c53632aa584a87ade3fa853921c8e0875a)
 - 14.12.2026 · <code>Уточнить статус подписи Mobile 2.0.2</code> [b2f9fced](https://github.com/afinon999-rgb/Okta-Desk/commit/b2f9fced5efadc5877ad4f68aa4d8e2f9bf9204b)
 - 14.12.2026 · <code>Record live Firebase access and signer review</code> [4f7c9fb4](https://github.com/afinon999-rgb/Okta-Desk/commit/4f7c9fb4b77b30d91cbe9da68291f1b4cdf6d394)
 - 14.12.2026 · <code>Save Firebase handoff within Cloud Shell download directory</code> [df372c42](https://github.com/afinon999-rgb/Okta-Desk/commit/df372c42edcd07f224c07390ad085e6639f53b41)
@@ -1293,7 +1294,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 14.12.2026 · <code>Record the verified Mobile candidate and release dependencies</code> [11683aa2](https://github.com/afinon999-rgb/Okta-Desk/commit/11683aa24f5648b02ca7cab368fcb66763bab8d6)
 - 14.12.2026 · <code>Deliver native Mobile notifications alongside Web Push</code> [fac1cb54](https://github.com/afinon999-rgb/Okta-Desk/commit/fac1cb54fa0d464fd85f4b9ee7ffbf8b140d2052)
 - 14.12.2026 · <code>Записать результаты проверок Mobile 2.0.1</code> [807cc97f](https://github.com/afinon999-rgb/Okta-Desk/commit/807cc97f6c5d84f9c587d1e1519209ca35ca1438)
-- 14.12.2026 · <code>Записать сверку очереди и заявку Android</code> [a644e866](https://github.com/afinon999-rgb/Okta-Desk/commit/a644e866b438cd2636c6b305d504ae88ba8b9fc5)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
