@@ -173,6 +173,26 @@ jobs:
         with:
           path: .sites-runtime/android-maven
           key: okta-android-maven-v2-${{ hashFiles('android/twa/libraries.lock.json', 'android/mobile/push/libraries.lock.json') }}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/clam-state
+          key: okta-official-clam-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: okta-official-clam-v1-
+      - name: Установить проверенный пакет ClamAV
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' \
+            https://github.com/Cisco-Talos/clamav/releases/download/clamav-1.5.5/clamav-1.5.5.linux.x86_64.deb -o engine.deb
+          echo 'fff17fb1f8917d1ea1308c9736dabe376077458aba000a5dadcce7193a8c538c  engine.deb' | sha256sum --check --strict
+          sudo dpkg -i engine.deb
+          sudo ldconfig
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          echo "CLAMAV_DB_DIR=$RUNNER_TEMP/clamdb" >> "$GITHUB_ENV"
+          echo "CVD_CERTS_DIR=/usr/local/etc/certs" >> "$GITHUB_ENV"
+      - name: Обновить официальные базы и проверить подписи и возраст
+        id: refresh
+        run: bash scripts/update-release-definitions.sh
       - name: Build and verify the combined candidate for this private test
         working-directory: candidate
         run: |
