@@ -13,16 +13,18 @@ function access(viewer){
   return canHandleReports(viewer)?{where:'r.workspace=?',args:[viewer.active_format]}:
     {where:'r.workspace=? AND r.author=?',args:[viewer.active_format,viewer.id]};
 }
-export async function listReports(db,viewer,{before,status}={}){
+export async function listReports(db,viewer,{before,status,verification}={}){
   const {where,args}=access(viewer),filter=status?pick(status,reportStatuses):null;
+  check(verification===undefined||verification==='waiting','Неизвестный фильтр подтверждения.');
+  const awaiting=verification==='waiting';
   const cursor=before==null?Number.MAX_SAFE_INTEGER:Number(before);
   check(Number.isSafeInteger(cursor)&&cursor>0,'Неизвестная страница.');
   const rows=await list(db.prepare(`SELECT r.seq,r.id,r.workspace,r.description,r.status,r.response,r.version,r.created_at,r.updated_at,
     r.verification,r.feedback,(r.author=? AND r.workspace=?) AS own_report,
     (r.object_key IS NOT NULL) AS has_image,${reportFilesJson} attachments_json,coalesce(m.name,'Бывший сотрудник') AS author_name
     FROM support_reports r LEFT JOIN members m ON m.id=r.author
-    WHERE ${where} AND r.seq<? ${filter?'AND r.status=?':''} ORDER BY r.seq DESC LIMIT 26`).bind(viewer.id,viewer.active_format,...args,cursor,...(filter?[filter]:[])));
-  const cleanup=viewer.active_format==='brew'&&filter==='resolved'&&canHandleReports(viewer)?{pending_files:await pendingReportFiles(db)}:undefined;
+    WHERE ${where} AND r.seq<? ${filter?'AND r.status=?':''} ${awaiting?"AND r.status='in_progress' AND r.verification='waiting'":''} ORDER BY r.seq DESC LIMIT 26`).bind(viewer.id,viewer.active_format,...args,cursor,...(filter?[filter]:[])));
+  const cleanup=viewer.active_format==='brew'&&filter==='resolved'&&!awaiting&&canHandleReports(viewer)?{pending_files:await pendingReportFiles(db)}:undefined;
   return {items:rows.slice(0,25).map(({attachments_json,...row})=>({...row,attachments:JSON.parse(attachments_json)})),before:rows.length>25?rows[24].seq:null,...cleanup&&{cleanup}};
 }
 export const openReportCount=db=>db.prepare("SELECT COUNT(*) AS n FROM support_reports WHERE status='new'").first('n');
