@@ -283,9 +283,14 @@ def profile_avatar(page, origin):
     dialog = page.get_by_role("dialog", name="Профиль", exact=True)
     dialog.get_by_role("button", name="Добавить фотографию", exact=True).click()
     form = dialog.locator('form[aria-label="Фотография профиля"]')
-    form.get_by_label("Выбрать фотографию профиля", exact=True).set_input_files({
-        "name": "profile.png", "mimeType": "image/png", "buffer": screenshot()})
+    picker = form.get_by_label("Выбрать фотографию профиля", exact=True)
     preview = form.locator(".avatar-editor-preview img")
+    picker.set_input_files(str(Path(__file__).resolve().parents[1] / "tests/fixtures/avatar-test.heic"))
+    expect(preview).to_have_js_property("naturalWidth", 90, timeout=18000)
+    expect(preview).to_have_js_property("naturalHeight", 126)
+    form.get_by_role("button", name="Отменить выбор", exact=True).click()
+    picker.set_input_files({
+        "name": "profile.png", "mimeType": "image/png", "buffer": screenshot()})
     preview.wait_for()
     assert preview.evaluate("img => img.decode().then(() => img.src.startsWith('blob:') && img.naturalWidth === 24)")
 
