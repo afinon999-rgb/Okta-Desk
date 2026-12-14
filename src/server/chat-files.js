@@ -1,5 +1,4 @@
 import {chatFileLimit,chatFileType,chatMediaType} from '../chat-files.js';
-import {canDownloadWorkFiles} from '../roles.js';
 import {checkNewsWriter} from './news-access.js';
 import {ApiError,check,str,token} from './common.js';
 import {accessibleTopic} from './conversations.js';
@@ -83,7 +82,7 @@ export async function downloadChatFile(req,env,v,raw,preview=false){
   const topic=await accessibleTopic(env.DB,file.topic_id,v);
   check(topic.region!=='both'||['both',v.region].includes(file.region),'Файл недоступен.',404);
   const type=chatMediaType(file.name);
-  check(preview?Boolean(type):canDownloadWorkFiles(v)||Boolean(type&&topic.kind==='direct'),'Этот файл недоступен для просмотра или скачивания.',403);
+  if(preview)check(type,'Предпросмотр доступен для фото и видео.',415);
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
   const verified=await inspectObject(env,{...file,workspace:v.active_format,kind:'chat',mime:'application/octet-stream'});
   const headers={'Content-Type':preview?type:'application/octet-stream','X-Content-Type-Options':'nosniff',

@@ -99,7 +99,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   }
   function cancelPointer(){lastTap.current=null;cancelHold();}
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id),sticker=stickerMessage(m.body)||m.sticker;
-  const mediaType=!m.video_note&&chatMediaType(m.file_name);
+  const mediaType=canDownload&&!m.video_note&&chatMediaType(m.file_name);
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
   const first=!sameGroup(previous,m),last=!sameGroup(m,next);
   const seen=personal?m.seq<=peerReadThrough:m.read_by_other;
