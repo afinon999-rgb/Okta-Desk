@@ -1,5 +1,6 @@
 """Receive the same two synthetic messages in a separate Chrome session."""
 import shutil
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 from fixture import api,tmp,threading,os,json,time,http,domain
 from urllib.parse import urlsplit
@@ -9,9 +10,11 @@ class Local(http.server.BaseHTTPRequestHandler):
     def log_message(self,*a):pass
     def do_GET(self):
         path=urlsplit(self.path).path
-        if path not in ('/','/sw.js','/app-192.png','/desk-badge-96.png'):
+        if path not in ('/','/sw.js','/app-192.png','/desk-badge-96.png','/subscribe.js'):
             self.send_error(404);return
-        if path=='/':
+        if path=='/subscribe.js':
+            content=Path('candidate/src/client/push-subscription.js').read_bytes(); mime='application/javascript'
+        elif path=='/':
             content=b'<body>Web Push</body>';mime='text/html'
         else:
             c=http.client.HTTPConnection('127.0.0.1',14186,timeout=10)
@@ -37,9 +40,12 @@ with sync_playwright() as pw:
     page=browser.pages[0] if browser.pages else browser.new_page()
     page.goto(origin)
     sub=page.evaluate("""async key=>{
-      await navigator.serviceWorker.register('/sw.js');const reg=await navigator.serviceWorker.ready;
-      const app=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-      return (await reg.pushManager.subscribe({applicationServerKey:app,userVisibleOnly:true})).toJSON()
+      const {notificationWorker,enableDevice}=await import('/subscribe.js');
+      const reg=await notificationWorker(navigator.serviceWorker);
+      return enableDevice(reg,{publicKey:key},'all',async(path,body)=>{
+        if(path!=='push/device'||body.mode!=='enable'||body.scope!=='all')throw Error('Unexpected registration');
+        return body.subscription;
+      },()=>true)
     }""",data['publicKey'])
     assert urlsplit(sub['endpoint']).hostname=='fcm.googleapis.com' and sub['endpoint'].startswith('https://')
     (tmp/'browser-target').write_text(sub['endpoint'])

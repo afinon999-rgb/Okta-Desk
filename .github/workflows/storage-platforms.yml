@@ -166,7 +166,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: be14b93064be2c01f4e7071680acc07c83643cb6
+          ref: b03ad217224cd71604c8854ba996bb3f66c553f6
           path: candidate
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -197,7 +197,7 @@ jobs:
         working-directory: candidate
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = be14b93064be2c01f4e7071680acc07c83643cb6
+          test "$(git rev-parse HEAD)" = b03ad217224cd71604c8854ba996bb3f66c553f6
           mkdir -p .sites-runtime/android-maven
           if [[ -d ../.sites-runtime/android-maven ]]; then cp -a ../.sites-runtime/android-maven/. .sites-runtime/android-maven/; fi
           if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -e "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
@@ -212,10 +212,11 @@ jobs:
           npm run build
           git diff --exit-code
           sha256sum dist/server/index.js dist/client/desk-version.json
-          echo '48e9c85c01a8ae00ddd2ad3547f08300233e287c62a72ab7a6822e3352e06252  dist/server/index.js' | sha256sum -c
-          echo '1a37647018a3855b722dfe5e85fd47fa5ec2a47f15e5ad32447cd0de5e343747  dist/client/desk-version.json' | sha256sum -c
+          echo '063ddd746443e60a2020373ca1bff9bca45aadca99cbf44b3ecbaf06ea6d48f0  dist/server/index.js' | sha256sum -c
+          echo 'd26868ff3c1227927a05eb75f5892a0a971c7df18f54bade21c27686ea1a467f  dist/client/desk-version.json' | sha256sum -c
           bash deploy/reg-ru/package.sh "$RUNNER_TEMP/combined.tar.gz"
           sha256sum "$RUNNER_TEMP/combined.tar.gz"
+          echo "1cfd292ed1a390f92a3f82bb394e089d4f3e369feb8df2f845e76ee093ab9740  $RUNNER_TEMP/combined.tar.gz" | sha256sum -c
       - name: Prepare second device
         run: |
           python3 -m venv "$RUNNER_TEMP/qa"
