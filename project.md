@@ -1404,6 +1404,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Merge pull request &#35;198 from afinon999-rgb/codex/mobile-delivery-copy-guard</code> [b2fea4a1](https://github.com/afinon999-rgb/Okta-Desk/commit/b2fea4a1f8386a1f59a2c7f653ac0710a21809f5)
+- 15.12.2026 · <code>Name browser notification denial clearly in Android tabs</code> [22618213](https://github.com/afinon999-rgb/Okta-Desk/commit/226182131f34bf5cf85c5f6e7fb0c2db0fe1fe52)
+- 15.12.2026 · <code>Clarify Android notification setup and protect canonical HTML embedding</code> [e06c57b4](https://github.com/afinon999-rgb/Okta-Desk/commit/e06c57b454f72812adaa394cd33edf462c0e9f6d)
 - 15.12.2026 · <code>Merge pull request &#35;196 from afinon999-rgb/codex/chat-media-display-90</code> [8edecaf5](https://github.com/afinon999-rgb/Okta-Desk/commit/8edecaf5a4513775cadb36f9e558b507f88a87c8)
 - 14.12.2026 · <code>Bound browser push enrollment and allow safe retry</code> [b03ad217](https://github.com/afinon999-rgb/Okta-Desk/commit/b03ad217224cd71604c8854ba996bb3f66c553f6)
 - 14.12.2026 · <code>Wait for a drawable video frame in browser verification</code> [be14b930](https://github.com/afinon999-rgb/Okta-Desk/commit/be14b93064be2c01f4e7071680acc07c83643cb6)
@@ -1421,9 +1424,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Проверять операции установки в Android и архив Mobile</code> [5ffd1cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/5ffd1cb1ec1927c78109f75dff6b6b4c8395ada0)
 - 14.12.2026 · <code>Merge pull request &#35;191 from afinon999-rgb/release/mobile-2.0.2</code> [72a35938](https://github.com/afinon999-rgb/Okta-Desk/commit/72a359382b8a924cdcfdad6482802ca119faff0d)
 - 14.12.2026 · <code>Подготовить подписанный Mobile 2.0.2 к выпуску</code> [8cb7e72e](https://github.com/afinon999-rgb/Okta-Desk/commit/8cb7e72e71889778d0c8a412bbc4fd0e0442cde1)
-- 14.12.2026 · <code>Merge pull request &#35;190 from afinon999-rgb/docs/mobile-2.0.2-android15</code> [ca6a1bd5](https://github.com/afinon999-rgb/Okta-Desk/commit/ca6a1bd500897c42df8f4e4e3c410c3b84bc6eb6)
-- 14.12.2026 · <code>Записать одобрение подписи и результаты сборки</code> [207ddc71](https://github.com/afinon999-rgb/Okta-Desk/commit/207ddc71dc7eaa889d00657ca03c67df8075ebc7)
-- 14.12.2026 · <code>Записать проверку обновления Mobile на Android 15</code> [bbd185c5](https://github.com/afinon999-rgb/Okta-Desk/commit/bbd185c53632aa584a87ade3fa853921c8e0875a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
