@@ -1,5 +1,15 @@
 # Okta-Desk
 
+### 14 декабря 2026 · №87, web-v111 доступен сотрудникам
+
+Обращение №87 опубликовано отдельным выпуском **web-v111**. В обращениях появилась вкладка «Ждут подтверждения»: в ней собираются только обращения в работе, по которым специалист уже попросил автора проверить результат. Новые, возвращённые с замечанием, решённые и подтверждённые карточки туда не входят. Автор видит только свои обращения, технический специалист — обращения своего формата, владелец сохраняет прежний полный доступ. База данных, рабочие обращения и действующий Android-пакет не менялись.
+
+[PR №168](https://github.com/afinon999-rgb/Okta-Desk/pull/168) влит после полного локального контроля и Documentation check [run 49182332763](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49182332763). Системный Safari [run 49182338542](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49182338542), attempt 2, на итоговом HEAD прошёл по 7/7 XCTest на iPhone и iPad. Исходная выпускная `main` — `87e2b76b7898a4462ebf46b99fa024b8764b698a`. Official candidate [run 49186103264](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49186103264) успешен; Windows, macOS и Android проверили один candidate в [run 49187505948](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49187505948). Prepare Release [run 49187817399](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49187817399) создал release-коммит `0794be1d52467f6848c4d2975f8f6b2b236ef6bc`; тег `web-v111` опубликован в [run 49187927804](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49187927804). Повторно скачанные файлы [GitHub Release web-v111](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v111) побайтно совпали с candidate. SHA-256 REG.RU-архива — `35312a9192ec5259c07ff57a50d484d749fa63900c988da28b3bf590cd8b361f`, прежнего APK — `3e4727d4bde5cb658d9f79fce010d3c2bcb67cfc1a2cdf8384dde92e94bae3f4`.
+
+REG.RU принял выпуск без включения в [run 49188016908](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49188016908), отдельное включение выполнено в [run 49188112751](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49188112751) с квитанцией `OKTA_DESK_PUBLISHED web-v111 b5ee6a4f6faca272e57d94ffeed3eb60d678322a3c1e441170102e5812c94cd1`. [Внешняя проверка 49188185498](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49188185498) успешна. Независимое чтение Production подтвердило build `06aab2517104da58a2d35c573e484bb27c232c5609696b00d339c98f04bf3d04`, регистрацию, закрытые для гостя рабочие данные, Android-привязку и прежний подписанный APK.
+
+Автор №87 получил один ответ с просьбой проверить новую вкладку, возврат к общему списку и исчезновение карточки из ожидания после подтверждения или замечания. Повторное чтение подтвердило точный ответ, `version=2`, `status=in_progress`, `verification=waiting`; подтверждение за автора не установлено, обращение не закрыто. №88 продолжается отдельно и не входит в web-v111; №89–№91 и №75 остаются самостоятельными задачами, ожидающие авторов карточки без новых событий не менялись. Эта запись меняет только журналы и не требует повторного Release. Следующий безопасный шаг — завершить контроль №88 и выпустить его независимо после всех проверок.
+
 ### 14 декабря 2026 · №87, отдельный список ожидающих подтверждения прошёл полную проверку
 
 В обращениях подготовлена вкладка «Ждут подтверждения». В неё попадают только обращения в работе, по которым специалист уже попросил автора проверить результат. Новые обращения, возвращённые с замечанием, решённые и уже подтверждённые в этот список не входят. Автор по-прежнему видит только свои обращения, технический специалист — обращения своего формата, владелец — существующий полный список. Статусы, переписка, база данных, рабочие обращения и действующий Android-пакет не менялись.
@@ -1232,6 +1242,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;169 from afinon999-rgb/kimi/web-v111-handoff</code> [9aeddab3](https://github.com/afinon999-rgb/Okta-Desk/commit/9aeddab3b9ce7d42b9b951fbaa728db6ec43eca7)
+- 14.12.2026 · <code>Задокументировать публикацию web-v111</code> [173d4039](https://github.com/afinon999-rgb/Okta-Desk/commit/173d4039ee93999de0608a1982d2c818f24a59f7)
 - 14.12.2026 · <code>Merge pull request &#35;168 from afinon999-rgb/kimi/support-waiting-filter-87</code> [fee06f88](https://github.com/afinon999-rgb/Okta-Desk/commit/fee06f887b15871e11bf38fdd3a8a1ba1da68e44)
 - 14.12.2026 · <code>Document verified support waiting filter</code> [cbbebfa8](https://github.com/afinon999-rgb/Okta-Desk/commit/cbbebfa89652959c53bac48fe2cd587bdc3dad28)
 - 13.12.2026 · <code>Merge remote-tracking branch 'origin/main' into kimi/support-waiting-filter-87</code> [c2d5f958](https://github.com/afinon999-rgb/Okta-Desk/commit/c2d5f958a6f4c6f2601199ae81aa34f5253f389a)
@@ -1250,8 +1262,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 13.12.2026 · <code>№85 · Синхронизация общих расходов (&#35;162)</code> [5a680b78](https://github.com/afinon999-rgb/Okta-Desk/commit/5a680b78f41f80aebc6ddcc815333f10a0ea520e)
 - 13.12.2026 · <code>docs: record support 85 verification status</code> [699b1fa5](https://github.com/afinon999-rgb/Okta-Desk/commit/699b1fa5567f40f440ecf64f1bfe626848746a1a)
 - 13.12.2026 · <code>№85 · Синхронизация общих расходов</code> [32754bea](https://github.com/afinon999-rgb/Okta-Desk/commit/32754bea97593b8dc279d4e9ff053191d0a70562)
-- 13.12.2026 · <code>Документация: итог публикации web-v107 (&#35;161)</code> [9cafaf5e](https://github.com/afinon999-rgb/Okta-Desk/commit/9cafaf5eeb5c2348f16304ae76272d5c05275dec)
-- 13.12.2026 · <code>Зафиксировать итог web-v107 для сотрудников</code> [d6ab2379](https://github.com/afinon999-rgb/Okta-Desk/commit/d6ab2379babf95a321debc040b50e7b6781897a3)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
