@@ -124,7 +124,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {personal&&m.video_note&&<VideoPlayback message={m}/>}
             {personal&&m.voice_note&&<VoicePlayback message={m} canDownload={canDownload}/>}
             {m.body&&!m.voice_note&&!m.video_note&&(sticker?sticker.src?<StickerArt sticker={sticker} chat/>:<p>{sticker.label}</p>:<p><MentionBody message={m}/></p>)}
-            {mediaType&&<ChatMedia key={m.seq} message={m} region={region} type={mediaType} download={personal||canDownload}/>}
+            {mediaType&&<ChatMedia message={m} region={region} type={mediaType}/>}
             {!m.video_note&&!mediaType&&m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
             {!m.video_note&&!mediaType&&m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
               <Download size={18}/><span>{m.file_name}<small>Скачать · {bytesLabel(m.file_size)}</small></span></a>}
