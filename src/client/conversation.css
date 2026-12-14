@@ -69,7 +69,11 @@
   color:var(--muted);font:600 .73rem/1.3 Inter,sans-serif;
 }
 .message+.date-divider {margin-top:20px}
-.message-feed .message {gap:7px;max-width:min(86%,38rem);margin-top:2px}
+.message-feed .message {gap:7px;--bubble-max:min(86%,38rem);max-width:var(--bubble-max);margin-top:2px}
+.message-feed .reply-row {width:100%;max-width:none;touch-action:pan-y pinch-zoom}
+.message-feed .reply-row.mine {justify-content:flex-end}
+.message-feed .reply-row .bubble {max-width:var(--bubble-max)}
+.message-feed .reply-row .message-avatar+.bubble {max-width:min(calc(86% - 33px),calc(38rem - 33px))}
 .message-feed .message.group-start {margin-top:11px}
 .message-feed .date-divider+.message {margin-top:0}
 .message-avatar {width:26px;flex:none;display:flex}
@@ -263,7 +267,8 @@
   .chat-screen .message-feed {
     padding-left:max(9px,env(safe-area-inset-left,0px));padding-right:max(9px,env(safe-area-inset-right,0px));
   }
-  .message-feed .message {max-width:min(93%,36rem);gap:5px}
+  .message-feed .message {--bubble-max:min(93%,36rem);gap:5px}
+  .message-feed .reply-row .message-avatar+.bubble {max-width:min(calc(93% - 31px),calc(36rem - 31px))}
   .chat-screen .composer,.chat-screen .chat-readonly {
     padding:7px max(9px,env(safe-area-inset-right,0px)) max(8px,env(safe-area-inset-bottom,0px)) max(9px,env(safe-area-inset-left,0px));
   }

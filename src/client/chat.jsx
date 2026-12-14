@@ -44,8 +44,9 @@ function sameGroup(first,second){
   return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
 }
 const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
+const replySwipe=(horizontal,vertical)=>horizontal>=44&&vertical<=42&&horizontal>vertical*1.35;
 const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap}){
-  const hold=useRef(null),held=useRef(false),pointerType=useRef('');
+  const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null);
   function quickReact(){
     if(onReact&&!m.reactions?.some(r=>r.mine&&r.emoji===defaultReaction))onReact(m,defaultReaction);
   }
@@ -63,10 +64,13 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     if(!openMenu||event.pointerType==='mouse'||!event.isPrimary||event.button!==0||event.target.closest(messageControls)){
       lastTap.current=null;cancelHold();return;
     }
-    if(!m.body&&!allowMenu)return;
+    const onBubble=bubble.current?.contains(event.target);
+    const swipe=Boolean(onReply&&event.clientX>16&&event.clientX<window.innerWidth-16);
+    if(!swipe&&!onBubble)return;
     cancelHold();
-    hold.current={x:event.clientX,y:event.clientY,id:event.pointerId,bubble:event.currentTarget,at:event.timeStamp,moved:false,
-      swipe:Boolean(onReply&&event.clientX>22&&event.clientX<window.innerWidth-22),timer:setTimeout(showHeldMessage,450)};
+    const menu=onBubble&&(m.body||allowMenu);
+    hold.current={x:event.clientX,y:event.clientY,id:event.pointerId,bubble:bubble.current,at:event.timeStamp,moved:false,
+      swipe,onBubble,timer:menu?setTimeout(showHeldMessage,450):0};
   }
   function movePress(event){
     const press=hold.current;if(!press||event.pointerId!==press.id)return;
@@ -74,17 +78,18 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     if(Math.hypot(dx,dy)<=8)return;
     press.moved=true;lastTap.current=null;
     clearTimeout(press.timer);
-    if(!press.swipe||dy>26||dx<0||dy>dx*.65){cancelHold();return;}
+    if(!press.swipe||dx<-12||dy>42||dy>14&&dy>dx*.8){cancelHold();return;}
+    if(dx<12||dx<=dy) return;
     press.bubble.style.setProperty('--reply-shift',-Math.min(dx*.5,36)+'px');
-    press.bubble.classList.toggle('reply-ready',dx>=55);
+    press.bubble.classList.toggle('reply-ready',replySwipe(dx,dy));
   }
   function finishPress(event){
     const press=hold.current;
     const distance=press?press.x-event.clientX:0,vertical=press?Math.abs(press.y-event.clientY):0;
-    const reply=press?.swipe&&press.id===event.pointerId&&distance>=55&&vertical<=26&&distance>vertical*1.6;
+    const reply=press?.swipe&&press.id===event.pointerId&&replySwipe(distance,vertical);
     cancelHold();
     if(reply){lastTap.current=null;held.current=true;onReply?.(m);return;}
-    if(!onReact||!press||press.id!==event.pointerId||press.moved||Math.hypot(distance,vertical)>8||event.timeStamp-press.at>350){
+    if(!onReact||!press?.onBubble||press.id!==event.pointerId||press.moved||Math.hypot(distance,vertical)>8||event.timeStamp-press.at>350){
       lastTap.current=null;return;
     }
     const previousTap=lastTap.current;
@@ -105,13 +110,13 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   return <>
     {newDay&&<time className="date-divider" dateTime={day} title={date.format(m.created_at)}>{day===today?'Сегодня':day===yesterday?'Вчера':date.format(m.created_at)}</time>}
     <article data-message-seq={m.seq} id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
-      className={'message'+(m.video_note?' video-note-message':'')+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}>
+      className={'message'+(onReply?' reply-row':'')+(m.video_note?' video-note-message':'')+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}
+      onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
+      onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
+      onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}>
       {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small id={m.author} version={m.avatar_version} name={m.name}/>}</span>}
-      <div className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')}
-        onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
-        onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
+      <div ref={bubble} className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')}
         onDoubleClick={onReact?e=>{if(pointerType.current==='mouse'&&e.button===0&&!e.target.closest(messageControls))quickReact();}:undefined}
-        onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}
         onContextMenu={e=>{if(openMenu&&window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();showHeldMessage();}}}>
         {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}
         {m.forwarded&&<small className="forwarded-label"><Forward size={14} aria-hidden="true"/>Пересланное сообщение</small>}
@@ -323,10 +328,12 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         if(!r.moderation?.can_manage)setManageMutes(false);
       }
       if(page!==previous){
-        setRanges(previous=>!before&&!anchor&&!r.messages.length?[]:mergeThreadRanges(previous,r,before));
+        const freshTail=!before&&!anchor&&sticking.current&&lastVisibleSeq.current>0&&
+          r.more&&r.messages[0]?.seq>lastVisibleSeq.current+1;
+        setRanges(previous=>!before&&!anchor&&!r.messages.length?[]:mergeThreadRanges(freshTail?[]:previous,r,before));
         const place=before&&feed.current?{height:feed.current.scrollHeight,top:feed.current.scrollTop}:null;
         const {from,to}=threadPageBounds(r,before,anchor);
-        setMessages(previous=>mergeMessages(previous,r.messages,from,to));setLoaded(true);
+        setMessages(previous=>mergeMessages(freshTail?[]:previous,r.messages,from,to));setLoaded(true);
         const scroll=!!place||(anchor?!focused.current:seq>lastVisibleSeq.current);
         if(!before)lastVisibleSeq.current=Math.max(lastVisibleSeq.current,seq);
         if(scroll)requestAnimationFrame(()=>{if(!feed.current)return;if(place)feed.current.scrollTop=place.top+feed.current.scrollHeight-place.height;else if(anchor&&!focused.current){const el=document.getElementById('chat-msg-'+anchor);if(el){el.scrollIntoView?.({block:'center'});focused.current=true;}}
