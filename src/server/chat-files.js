@@ -1,10 +1,11 @@
-import {chatFileLimit,chatFileType} from '../chat-files.js';
+import {chatFileLimit,chatFileType,chatMediaType} from '../chat-files.js';
 import {checkNewsWriter} from './news-access.js';
 import {ApiError,check,str,token} from './common.js';
 import {accessibleTopic} from './conversations.js';
 import {assertChatCanPost} from './chat-moderation.js';
 import {inspectObject,openInspectedObject,inspectBytes,withFileBudget} from './inspected-files.js';
 import {mutate} from './team-data.js';
+import {rangeFor} from './media.js';
 
 const maxBody=chatFileLimit+96*1024;
 export async function multipart(req,limit){
@@ -29,7 +30,6 @@ export async function chatFileMessage(req,env,v,id){
   const topic=await accessibleTopic(env.DB,id,v);
   await assertChatCanPost(env.DB,v.id,topic,v.region);
   checkNewsWriter(topic,v);
-  if(topic.kind!=='direct')check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
   const length=Number(req.headers.get('Content-Length')||maxBody);
   check(Number.isSafeInteger(length)&&length>0&&length<=maxBody,'Файл больше 15 МБ.',413);
   return withFileBudget(length*3+1024*1024,()=>saveFileMessage(req,env,v,topic,length));
@@ -45,10 +45,13 @@ async function saveFileMessage(req,env,v,topic,length){
   let values;try{values=JSON.parse(form.get('message'));}catch{throw new ApiError(400,'Не удалось прочитать сообщение.');}
   check(values&&typeof values==='object'&&!Array.isArray(values),'Проверьте сообщение.');
   const message={...values,topic_id:topic.id,token:token(values.token)};
+  const storedMedia=Boolean(values.delivery==='media'&&chatMediaType(name));
+  if(topic.kind==='direct')check(storedMedia||values.delivery==='device','Обновите приложение перед отправкой файла.',409);
+  const ephemeral=topic.kind==='direct'&&!storedMedia;
+  if(!ephemeral)check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
   const bytes=await file.arrayBuffer();
   const digest=await inspectBytes(name,file.type||'application/octet-stream',bytes);
-  if(topic.kind==='direct'){
-    check(values.delivery==='device','Обновите приложение для передачи личного файла с устройства.',409);
+  if(ephemeral){
     return mutate('message',message,env.DB,v,{device:true,name,size:file.size,mime:type,digest});
   }
   const key='chat/'+crypto.randomUUID();
@@ -70,7 +73,7 @@ async function saveFileMessage(req,env,v,topic,length){
   }
 }
 
-export async function downloadChatFile(req,env,v,raw){
+export async function downloadChatFile(req,env,v,raw,preview=false){
   check(v.staff_access&&v.active_format==='brew','Для скачивания нужен доступ сотрудника.',403);
   const seq=Number(raw);
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
@@ -78,12 +81,20 @@ export async function downloadChatFile(req,env,v,raw){
   check(file,'Файл недоступен.',404);
   const topic=await accessibleTopic(env.DB,file.topic_id,v);
   check(topic.region!=='both'||['both',v.region].includes(file.region),'Файл недоступен.',404);
+  const type=chatMediaType(file.name);
+  if(preview)check(type,'Предпросмотр доступен для фото и видео.',415);
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
   const verified=await inspectObject(env,{...file,workspace:v.active_format,kind:'chat',mime:'application/octet-stream'});
-  const headers={'Content-Type':'application/octet-stream','Content-Length':String(file.size),'X-Content-Type-Options':'nosniff',
-    'Cache-Control':'private, no-store','Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(file.name).replace(/'/g,'%27')};
-  if(req.method==='HEAD')return new Response(null,{headers});
-  const object=await openInspectedObject(env.BUCKET,verified);
+  const headers={'Content-Type':preview?type:'application/octet-stream','X-Content-Type-Options':'nosniff',
+    'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin','Accept-Ranges':'bytes',
+    'Content-Disposition':preview?'inline':"attachment; filename*=UTF-8''"+encodeURIComponent(file.name).replace(/'/g,'%27')};
+  const rawRange=req.headers.get('Range'),range=rawRange&&rangeFor(rawRange,file.size);
+  if(rawRange&&!range)return new Response(null,{status:416,headers:{...headers,'Content-Range':'bytes */'+file.size}});
+  headers['Content-Length']=String(range?.length??file.size);
+  if(range)headers['Content-Range']='bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+file.size;
+  const response={status:range?206:200,headers};
+  if(req.method==='HEAD')return new Response(null,response);
+  const object=await openInspectedObject(env.BUCKET,verified,range||undefined);
   check(object,'Файл недоступен.',404);
-  return new Response(object.body,{headers});
+  return new Response(object.body,response);
 }

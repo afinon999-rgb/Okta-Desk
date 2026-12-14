@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readdir,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {database} from '../scripts/local-db.mjs';
@@ -16,8 +16,8 @@ async function board(t){
   const folder=await mkdtemp(path.join(tmpdir(),'desk-forward-')),db=database();
   const env={DB:db,BUCKET:localBucket(folder),TEAM_OWNER_EMAIL:'owner@desk.test'};
   t.after(async()=>{db.close();await rm(folder,{recursive:true,force:true});});
-  function request(id,route,body){
-    const headers={'oai-authenticated-user-id':id,'oai-authenticated-user-email':id+'@desk.test'};
+  function request(id,route,body,extraHeaders={}){
+    const headers={'oai-authenticated-user-id':id,'oai-authenticated-user-email':id+'@desk.test',...extraHeaders};
     if(body)headers.Origin='https://desk.test';
     if(body&&!(body instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(body);}
     return handleApi(new Request('https://desk.test/api/'+route,{headers,method:body?'POST':'GET',body}),env);
@@ -44,6 +44,42 @@ async function board(t){
   }
   return {db,env,folder,request,ok,message,payload,route,targets,thread,file,contents};
 }
+
+test('direct photos and videos remain available to both participants without the sender and keep original bytes',async t=>{
+  const {db,request,ok,thread,folder}=await board(t);
+  const dm=await ok('pastry','direct',{person_id:'barista'});
+  const photo=await readFile(new URL('../public/desk-favicon-32.png',import.meta.url));
+  const video=await readFile(new URL('./fixtures/ios-camera-note.mp4',import.meta.url));
+  for(const [name,type,bytes] of [['photo.png','image/png',photo],['video.mp4','video/mp4',video]]){
+    const form=new FormData();
+    form.set('message',JSON.stringify({token:crypto.randomUUID(),body:'Подпись',delivery:'media'}));
+    form.set('file',new Blob([bytes],{type}),name);
+    const route='chat-file-message?topic='+encodeURIComponent(dm.id);
+    const sent=await ok('pastry',route,form);
+    assert.deepEqual(await ok('pastry',route,form),sent);
+    assert((await thread('barista',dm.id)).messages.some(m=>m.seq===sent.seq&&m.file_name===name&&!m.device_file));
+    const file='chat-file?message='+sent.seq;
+    for(const person of ['pastry','barista']){
+      const original=await request(person,file);
+      assert.equal(original.status,200);
+      assert.deepEqual(Buffer.from(await original.arrayBuffer()),bytes);
+      const preview=await request(person,file+'&view=1');
+      assert.equal(preview.headers.get('content-type'),type);
+      await preview.body.cancel();
+    }
+    assert.equal((await request('owner',file+'&view=1')).status,404);
+    assert.equal((await request('waiting',file+'&view=1')).status,403);
+    const range=await request('barista',file+'&view=1',null,{Range:'bytes=0-31'});
+    assert.equal(range.status,206);
+    assert.equal(range.headers.get('content-range'),'bytes 0-31/'+bytes.length);
+    assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(0,32));
+    assert.equal((await request('barista',file+'&view=1',null,{Range:'bytes=99999999-'})).status,416);
+    await ok('pastry','message/delete',{topic_id:dm.id,seq:sent.seq});
+    assert.equal((await request('barista',file+'&view=1')).status,404);
+    assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE message_seq=?').bind(sent.seq).first('n'),0);
+    assert.equal((await readdir(path.join(folder,'chat'))).length,0);
+  }
+});
 
 test('a writable group receives a standalone copy from a restricted group, including its material and file',async t=>{
   const {db,folder,request,ok,payload,route,targets,thread,file,contents}=await board(t);

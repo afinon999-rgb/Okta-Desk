@@ -166,7 +166,7 @@ export async function handleApi(req,env,ctx){
     }
     if(action==='chat-file'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
-      return await downloadChatFile(req,env,v,url.searchParams.get('message'));
+      return await downloadChatFile(req,env,v,url.searchParams.get('message'),url.searchParams.get('view')==='1');
     }
     if(action==='voice-note'||action==='video-note'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
