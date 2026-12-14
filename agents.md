@@ -1,5 +1,9 @@
 # Выпуск Okta-Desk
 
+### 14 декабря 2026 · №88, удаление отдельно от редактирования
+
+При проверке прав проверьте обе комбинации. Редактирование без удаления должно сохранять материал, но закрывать удаление. Удаление без редактирования должно работать только в разрешённом направлении и только для инструкций и чек-листов. Проверяйте доступ через экран и сервер.
+
 ### 14 декабря 2026 · №88, матрица прав команды прошла полный интегрированный порог
 
 Исполнитель Kimi подготовил №88 отдельной задачей в ветке `kimi/team-role-matrix-88`. Полный контроль выполнен на интегрированном HEAD `23700703303a5d9d0792d6209ccf453ebefd312f`; последующая интеграция фактической `main` `7515ea720d314fbbc00bf715b5d302bbdd380daf` дала commit `073c53322a31711f49bb1fd644b4325ce5bcb246` и изменила только `agents.md` и `project.md` уже опубликованного handoff №87. Продуктовый diff относительно этой `main` ограничен 21 файлом: `scripts/check-workspace-ui.py`, `src/client/account-controls.css`, `src/client/app.jsx`, `src/client/chat-topic-menu.jsx`, `src/client/owner-profile.jsx`, `src/client/role-settings.jsx`, `src/client/views.jsx`, `src/roles.js`, `src/server/conversations.js`, `src/server/material-access.js`, `src/server/owner-profiles.js`, `src/server/role-profiles.js`, `src/server/team-data.js`, `src/server/warehouses.js`, `src/server/work-materials.js`, `tests/material-rights.test.mjs`, `tests/moderation-roles.test.mjs`, `tests/staff-desk.test.mjs`, `tests/team-matrix.test.mjs`, `tests/team.test.mjs`, `tests/workspaces.test.mjs`; 484 добавленные и 101 удалённая строка. SQLite, миграции, рабочие данные, нативная Android-оболочка, APK и подпись не менялись.

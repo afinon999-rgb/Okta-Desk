@@ -105,7 +105,7 @@ export function canDo(person,key,area){
   if(person.is_owner)return true;
   const profile=roleProfile(person);
   if(person.role==='sousChef'&&!sousChefPermissions.includes(key))return false;
-  if(key==='materials.manage'){
+  if(key==='materials.manage'||key==='materials.delete'){
     if(Object.hasOwn(defaultRoles,person.role)&&!materialWriterRoles.includes(person.role))return false;
     if(person.role==='sousChef'&&area&&area!=='kitchen')return false;
   }
@@ -118,7 +118,7 @@ export function canEditMaterials(person,area,kind){
 }
 export function canRemoveMaterial(person,area){
   return Boolean(person&&(person.is_owner||
-    canDo(person,'materials.delete',area)&&canEditMaterials(person,area)));
+    materialWriterRoles.includes(person.role)&&canDo(person,'materials.delete',area)));
 }
 export const canEditDuties=person=>Boolean(person&&(person.is_owner||canDo(person,'duties.manage')));
 export function canAssignTaskTo(viewer,area,recipientIsLeader){

@@ -145,7 +145,9 @@ test('material deletion needs its own right and remains limited by role and depa
   const chefCard=material('bar');await ok('chef','material',chefCard);
   assert.equal((await request('chef','material/remove',{id:chefCard.id,version:1})).status,403);
   const role=(await ok('owner','state')).role_catalog.barChef;
-  await ok('owner','role/profile',{...role,permissions:[...role.permissions,'materials.delete'],permission_matrix:2});
+  const permissions=[...role.permissions.filter(key=>key!=='materials.manage'),'materials.delete'];
+  await ok('owner','role/profile',{...role,permissions,permission_matrix:2});
+  assert.equal((await request('chef','material',material('bar'))).status,403);
   await ok('chef','material/remove',{id:chefCard.id,version:1});
 
   const otherDepartment=material('kitchen');await ok('owner','material',otherDepartment);
