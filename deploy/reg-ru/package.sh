@@ -19,7 +19,7 @@ files=(package.json agents.md project.md android/release.json ios/release.json
   docs/schedule-publication.md docs/review-2026-11-27.md
   deploy/reg-ru/README.md deploy/reg-ru/nginx-http.conf.example deploy/reg-ru/nginx.conf.example deploy/reg-ru/okta-desk.service
   deploy/reg-ru/restore.py deploy/reg-ru/init-owner.py deploy/reg-ru/stage.py deploy/reg-ru/update-web.py deploy/reg-ru/publish-https.py
-  deploy/reg-ru/retention.mjs deploy/reg-ru/server.mjs deploy/reg-ru/migrate-staff-desk.py)
+  deploy/reg-ru/owner-ai/service.mjs deploy/reg-ru/owner-ai/client.mjs deploy/reg-ru/owner-ai/protocol.mjs deploy/reg-ru/owner-ai/install-queue.py deploy/reg-ru/owner-ai/queue.sha256 deploy/reg-ru/owner-ai/setup-wsl.sh deploy/reg-ru/owner-ai/README.md deploy/reg-ru/owner-ai/okta-owner-ai.service deploy/reg-ru/retention.mjs deploy/reg-ru/server.mjs deploy/reg-ru/migrate-staff-desk.py)
 git ls-files --error-unmatch -- "${files[@]}" >/dev/null
 [[ -f drizzle/meta/_journal.json ]]
 # A portable operator can be extracted from the delivered kit without replacing the running application.
