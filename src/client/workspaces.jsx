@@ -104,9 +104,9 @@ export function FestHome({viewer,settings,mailButton,bellButton,applicationsButt
         <div className="fest-branding"><span className="login-brand">Okta-Desk</span><FormatLabel viewer={viewer} open={settings}/></div>
         {bellButton}{viewer.is_owner&&mailButton}
       </header>
-      <div className="fest-cover">
+      <div className="fest-cover" style={{'--okta-engraving':'url("/photos/okta-octopus.webp")'}}>
         <h1>Команда<br/>Окта-Фест</h1>
-        <span className="fest-cover-photo" aria-hidden="true"><img src="/photos/croissant.webp" width="560" height="400" alt=""/></span>
+        <span className="fest-cover-photo" aria-hidden="true"/>
       </div>
       <div className="format-links fest-links">
         {workLinks}

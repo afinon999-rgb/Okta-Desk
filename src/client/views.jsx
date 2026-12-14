@@ -111,7 +111,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const change = values=>setFilters(current=>({...current,...values}));
   const showRegions=data.viewer.active_format==='brew'&&recipeDepartment(data.viewer)!=='none';
   const searching=Boolean(query.trim()), filtered=searching||area!=='*';
-  if(!initialKind)return <><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти по названию блюда или напитка"/>
+  if(!initialKind)return <><SearchBox value={query} onChange={query=>change({query})} placeholder="Блюдо или напиток" ariaLabel="Найти по названию блюда или напитка"/>
     {showRegions&&<RecipeDirectory viewer={data.viewer} query={query}/>}
     {showRegions&&data.viewer.is_owner&&<button type="button" className="text-button" onClick={()=>gotoRecipes()}>Подключение Google Диска</button>}</>;
   const found=data.materials.filter(card=>{
