@@ -125,13 +125,26 @@
 .message-card {max-width:100%;min-height:40px;text-align:left}
 .message-card:first-child {margin-top:0}
 .message-card svg {flex:none}
-.chat-media {display:grid;gap:4px;width:min(64vw,18rem);max-width:100%;margin-block:3px}
-.chat-media-photo,.chat-media video {display:block;width:100%;min-width:0;aspect-ratio:4/3;border:0;border-radius:12px;background:var(--surface);overflow:hidden}
-.chat-media-photo {padding:0;cursor:zoom-in}
-.chat-media-photo img {display:block;width:100%;height:100%;object-fit:contain}
-.chat-media video {aspect-ratio:16/9;background:#101420}
-.chat-media-download,.chat-media-fallback {display:flex;align-items:center;gap:6px;min-height:44px;font-size:.81rem}
-.chat-media-download {justify-self:start}
+.message.media-message .bubble {
+  padding:0;border:0;background:transparent;box-shadow:none;
+}
+.media-message .bubble-line {display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.media-message .bubble-copy {display:grid;gap:4px}
+.media-message .bubble-meta {flex-wrap:wrap;gap:0 6px;width:100%;margin:0;padding-inline:4px}
+.media-message .bubble-meta .bubble-more {margin-block:0;margin-inline-start:auto}
+.media-message.mine .chat-media {width:100%;justify-self:end;justify-items:end}
+.chat-media {display:grid;justify-items:start;max-width:min(100%,68vw,21rem)}
+.chat-media-photo,.chat-media video {
+  display:block;max-width:100%;border:0;border-radius:14px;overflow:hidden;
+}
+.chat-media-photo {padding:0;min-width:44px;min-height:44px;background:transparent;cursor:zoom-in}
+.chat-media-photo img,.chat-media video {
+  display:block;width:auto;height:auto;max-width:100%;max-height:min(55dvh,25rem);object-fit:contain;
+}
+.chat-media video {min-width:min(100%,9rem);aspect-ratio:auto 16/9;background:#101420}
+.chat-media-download,.chat-media-fallback {
+  display:inline-flex;align-items:center;gap:5px;min-height:44px;font-size:.81rem;
+}
 .chat-media-full {display:block;width:100%;max-height:70dvh;object-fit:contain}
 .feed-stage .jump-latest {
   position:absolute;bottom:12px;right:16px;width:44px;height:44px;border:1px solid var(--blue-line);

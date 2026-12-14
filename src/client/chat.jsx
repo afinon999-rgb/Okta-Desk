@@ -106,7 +106,8 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   }
   function cancelPointer(){lastTap.current=null;cancelHold();}
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id),sticker=stickerMessage(m.body)||m.sticker;
-  const mediaType=canDownload&&!m.video_note&&chatMediaType(m.file_name);
+  const fileUrl=canDownload&&m.file_name&&('/api/chat-file?'+new URLSearchParams({message:m.seq,region}));
+  const mediaType=fileUrl&&!m.video_note&&chatMediaType(m.file_name);
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
   const first=!sameGroup(previous,m),last=!sameGroup(m,next);
   const seen=personal?m.seq<=peerReadThrough:m.read_by_other;
@@ -114,7 +115,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   return <>
     {newDay&&<time className="date-divider" dateTime={day} title={date.format(m.created_at)}>{day===today?'Сегодня':day===yesterday?'Вчера':date.format(m.created_at)}</time>}
     <article data-message-seq={m.seq} id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
-      className={'message'+(onReply?' reply-row':'')+(m.video_note?' video-note-message':'')+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}
+      className={'message'+(onReply?' reply-row':'')+(m.video_note?' video-note-message':'')+(mediaType?' media-message':'')+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}
       onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
       onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
       onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}>
@@ -130,14 +131,18 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {personal&&m.device_file&&<DeviceAttachment message={m} account={viewerId}/>}
             {personal&&m.video_note&&<VideoPlayback message={m}/>}
             {personal&&m.voice_note&&<VoicePlayback message={m} canDownload={canDownload}/>}
+            {mediaType&&<ChatMedia name={m.file_name} url={fileUrl} type={mediaType}/>}
             {m.body&&!m.voice_note&&!m.video_note&&(sticker?sticker.src?<StickerArt sticker={sticker} chat/>:<p>{sticker.label}</p>:<p><MentionBody message={m}/></p>)}
-            {mediaType&&<ChatMedia message={m} region={region} type={mediaType}/>}
             {!m.video_note&&!mediaType&&m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
-            {!m.video_note&&!mediaType&&m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
+            {!m.video_note&&!mediaType&&fileUrl&&<a className="message-card chat-file-link" download={m.file_name} href={fileUrl}>
               <Download size={18}/><span>{m.file_name}<small>Скачать · {bytesLabel(m.file_size)}</small></span></a>}
             {card&&<button className="message-card" onClick={()=>goto('materials',card.id)}><BookOpen size={16}/>{card.title}</button>}
           </div>}
-          <div className="bubble-meta"><time dateTime={new Date(m.created_at).toISOString()}>{time.format(m.created_at)}</time>
+          <div className="bubble-meta">
+            {mediaType&&<a className="chat-media-download text-button" href={fileUrl} download={m.file_name}>
+              <Download size={15} aria-hidden="true"/>Скачать {mediaType.startsWith('video/')?'видео':'фото'}
+            </a>}
+            <time dateTime={new Date(m.created_at).toISOString()}>{time.format(m.created_at)}</time>
             {m.edited_at>0&&<small className="message-edited" title={'Изменено '+date.format(m.edited_at)+' '+time.format(m.edited_at)}>изменено</small>}
             {mine&&<span className={'chat-receipt'+(seen?' is-read':'')} role="img" aria-label={receipt} title={receipt}>
               {seen?<><CheckCheck size={17} aria-hidden="true"/><small aria-hidden="true">Прочитано</small></>:<Check size={15} aria-hidden="true"/>}

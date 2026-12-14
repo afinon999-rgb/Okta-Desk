@@ -564,10 +564,11 @@ def main():
                     changing_screen(browser, origin, code)
                     divided_displays(browser, origin, guest)
                 if engine == "webkit":
-                    gallery = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))["video_from_gallery"]
+                    followups = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))
                     with shared["staff_preview"](chat_colleagues=True) as video_origin:
-                        gallery(browser, video_origin, "short-chromium-camera.mp4")
-                        gallery(browser, video_origin, "ios-camera-note.mp4", system_camera=True)
+                        followups["inline_chat_media"](browser, video_origin)
+                        followups["video_from_gallery"](browser, video_origin, "short-chromium-camera.mp4")
+                        followups["video_from_gallery"](browser, video_origin, "ios-camera-note.mp4", system_camera=True)
             finally:
                 browser.close()
 
