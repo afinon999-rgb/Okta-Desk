@@ -1,5 +1,9 @@
 # Выпуск Okta-Desk
 
+### 14 декабря 2026 · №84, HEIC и подсказки при выборе фото
+
+Проверьте синтетический HEIC в Chrome и WebKit. До выбора фото декодер не загружается. Для JPEG, PNG и WebP используйте существующую проверку. Сверьте ориентацию, ошибку повреждённого файла и повтор после потери ответа. Лицензия и исходники ранее собранного отдельно подключаемого libheif доступны в репозиториях libheif-js и libheif.
+
 ### 14 декабря 2026 · №87, web-v111 опубликован и передан автору
 
 Исполнитель Kimi завершил независимый выпуск №87. [PR №168](https://github.com/afinon999-rgb/Okta-Desk/pull/168) влит merge-коммитом `fee06f887b15871e11bf38fdd3a8a1ba1da68e44`; Documentation check [run 49182332763](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49182332763) успешен. Системный Safari [run 49182338542](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49182338542), attempt 2, на точном итоговом HEAD PR `cbbebfa89652959c53bac48fe2cd587bdc3dad28` завершён общим success: iPhone job `151305292862` и iPad job `151305295478` прошли по 7/7 XCTest после повтора только failed jobs на неизменённом коде. Автоматический handoff [run 49186037343](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49186037343) успешен; исходная выпускная `main` — `87e2b76b7898a4462ebf46b99fa024b8764b698a`. Полный локальный порог и границы продуктового diff зафиксированы в следующем блоке.

@@ -54,6 +54,14 @@ export async function buildClient(root, directory) {
     .replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
     .replace('__PRELOADS__',[...preload].map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
   await cp(path.join(root,'public'),directory,{recursive:true});
+  const heif=path.join(root,'node_modules/libheif-js');
+  const heifAssets=path.join(directory,'photo-decoder');
+  await mkdir(heifAssets,{recursive:true});
+  await Promise.all([
+    cp(path.join(heif,'libheif-wasm/libheif-bundle.mjs'),path.join(heifAssets,'libheif-worker-library.js')),
+    cp(path.join(heif,'libheif-wasm/LICENSE'),path.join(heifAssets,'LICENSE.txt')),
+    cp(path.join(root,'src/client/heic-worker.js'),path.join(heifAssets,'heic-worker.js'))
+  ]);
   const assets={};
   async function load(dir){
    for(const item of await readdir(dir,{withFileTypes:true})){
