@@ -1288,8 +1288,12 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;171 from afinon999-rgb/codex/support89-workspace</code> [2bc12ae2](https://github.com/afinon999-rgb/Okta-Desk/commit/2bc12ae23387d64226701ad0aa6bdd3823ea3135)
+- 14.12.2026 · <code>Записать решение о данных двух форматов по №89</code> [e2665e66](https://github.com/afinon999-rgb/Okta-Desk/commit/e2665e662a08175418de3acbe31105431846b3ae)
+- 14.12.2026 · <code>Согласовать ветку техкарт с выпуском прав команды</code> [47f76cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/47f76cb1863dc743b1377136918d4162235b77ba)
 - 14.12.2026 · <code>Merge pull request &#35;170 from afinon999-rgb/kimi/team-role-matrix-88</code> [f9a88d24](https://github.com/afinon999-rgb/Okta-Desk/commit/f9a88d24bd1afc5f18c5340a991a66029bf41172)
 - 14.12.2026 · <code>Разделить разрешения редактирования и удаления материалов по №88</code> [1e57ebb3](https://github.com/afinon999-rgb/Okta-Desk/commit/1e57ebb3c9e5adb8aed935915371d034907a28c2)
+- 14.12.2026 · <code>Разделить сохранённые каталоги техкарт по №89</code> [2ff05bf9](https://github.com/afinon999-rgb/Okta-Desk/commit/2ff05bf9d4b087eb42df8139f2498e7792e23162)
 - 14.12.2026 · <code>Document verified team permission matrix</code> [f0935be4](https://github.com/afinon999-rgb/Okta-Desk/commit/f0935be4bd1573126ac9169ea3772ef76ef279dc)
 - 14.12.2026 · <code>Merge remote-tracking branch 'origin/main' into kimi/team-role-matrix-88</code> [073c5332](https://github.com/afinon999-rgb/Okta-Desk/commit/073c53322a31711f49bb1fd644b4325ce5bcb246)
 - 14.12.2026 · <code>Merge pull request &#35;169 from afinon999-rgb/kimi/web-v111-handoff</code> [9aeddab3](https://github.com/afinon999-rgb/Okta-Desk/commit/9aeddab3b9ce7d42b9b951fbaa728db6ec43eca7)
@@ -1304,10 +1308,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 13.12.2026 · <code>Merge pull request &#35;167 from afinon999-rgb/kimi/support85-web110-handoff</code> [836d82b8](https://github.com/afinon999-rgb/Okta-Desk/commit/836d82b8436620473135341b4ff84d27b404db08)
 - 13.12.2026 · <code>Задокументировать публикацию web-v110</code> [467fdf8c](https://github.com/afinon999-rgb/Okta-Desk/commit/467fdf8c72d577d630e75d17cecd6c0d128ddacf)
 - 13.12.2026 · <code>Merge pull request &#35;166 from afinon999-rgb/kimi/shared-expense-ledger-85</code> [d50b3fde](https://github.com/afinon999-rgb/Okta-Desk/commit/d50b3fde78e1999be6eee4e8218a7fa757f7b9a6)
-- 13.12.2026 · <code>№87: добавить вкладку ожидания подтверждения</code> [d882179b](https://github.com/afinon999-rgb/Okta-Desk/commit/d882179bcbbd2dd4199eaaddd9b1d66d08cd8a4f)
-- 13.12.2026 · <code>№85: сохранить приглашённый общий счёт</code> [7e7ca784](https://github.com/afinon999-rgb/Okta-Desk/commit/7e7ca784dc16689bd5f5f6b5823e394d3520bd73)
-- 13.12.2026 · <code>Документация: итог публикации web-v109 (&#35;165)</code> [e9027384](https://github.com/afinon999-rgb/Okta-Desk/commit/e9027384e93f316c1cc3b0e403fd9eb543ba88cb)
-- 13.12.2026 · <code>Документация: итог публикации web-v109</code> [8a66e9cc](https://github.com/afinon999-rgb/Okta-Desk/commit/8a66e9cc7faeeca7ce0b6ec8c26ade9836dfaec1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
