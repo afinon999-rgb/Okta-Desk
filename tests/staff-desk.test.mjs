@@ -550,9 +550,12 @@ test('work materials keep published records, validate breakage and restrict dele
   await ok('owner','entry/remove',{id:lesson.id});
   const guide={id:id(),area:'all',kind:'guide',title:'Инструкция',steps:'Пример'};
   await ok('lead','material',guide);
+  const manager=(await ok('owner','state')).role_catalog.manager;
+  const withoutDelete=await ok('owner','role/profile',{...manager,permissions:manager.permissions.filter(key=>key!=='materials.delete'),permission_matrix:2});
   assert.equal((await request('lead','material/remove',{id:guide.id,version:1})).status,403);
+  await ok('owner','role/profile',{...manager,version:withoutDelete.version,permission_matrix:2});
   assert.equal((await request('owner','material/remove',{id:guide.id,version:9})).status,409);
-  await ok('owner','material/remove',{id:guide.id,version:1});
+  await ok('lead','material/remove',{id:guide.id,version:1});
   assert.equal((await db.prepare('SELECT 1 FROM materials WHERE id=?').bind(guide.id).first()),null);
 });
 
@@ -606,13 +609,12 @@ test('only the owner, manager and chefs write materials and duties after direct 
   const revoked=await ok('owner','role/profile',{...profile,permissions:profile.permissions.filter(key=>key!=='materials.manage')});
   assert.equal((await request('bar','material',card('bar','Форма после отзыва функции'))).status,403);
   await ok('bar','work-materials',duty('Должностные не зависят от функции материалов'));
-  await ok('owner','role/profile',{...profile,version:revoked.version});
+  await ok('owner','role/profile',{...profile,version:revoked.version,permission_matrix:2});
   await ok('owner','role',{id:'bar',role:'cook'});
   assert.equal((await request('bar','material',{...cards.bar,edit:true,version:2,title:'Старая открытая форма'})).status,403);
   assert.equal((await request('bar','work-materials',duty('Старая открытая форма'))).status,403);
 
-  assert.equal((await request('lead','material/remove',{id:cards.lead.id,version:2})).status,403);
-  await ok('owner','material/remove',{id:cards.lead.id,version:2});
+  await ok('lead','material/remove',{id:cards.lead.id,version:2});
 });
 
 test('sous chef manages only kitchen guides and checklists with guarded versioned deletion',async t=>{
@@ -654,7 +656,7 @@ test('sous chef manages only kitchen guides and checklists with guarded versione
   const foreign=make('guide','bar');await ok('bar','material',foreign);
   assert.equal((await request('sous','material',{...foreign,edit:true,version:1,area:'kitchen'})).status,403);
   assert.equal((await request('sous','material/remove',{id:foreign.id,version:1})).status,403);
-  for(const actor of ['lead','bar','kitchen','peer'])assert.equal((await request(actor,'material/remove',{id:guide.id,version:2})).status,403,actor);
+  for(const actor of ['bar','kitchen','peer'])assert.equal((await request(actor,'material/remove',{id:guide.id,version:2})).status,403,actor);
   assert.equal((await request('sous','work-materials',{id:id(),kind:'duties',title:'Недоступно',duties:'Чужая функция'})).status,403);
   assert.equal((await request('sous','entry/begin',{id:id(),kind:'training',day:'2026-12-13',area:'kitchen',title:'Недоступно',body:'Чужая функция',files:[]})).status,403);
   assert.equal((await request('sous','task',{id:id(),area:'kitchen'})).status,403);
@@ -662,15 +664,15 @@ test('sous chef manages only kitchen guides and checklists with guarded versione
 
   let profile=(await ok('owner','state')).role_catalog.sousChef;
   assert.equal(profile.title,'Су-шеф');assert.equal(profile.area,'kitchen');assert.equal(profile.lead,false);
-  assert.deepEqual(profile.permissions,['invoices.upload','materials.manage']);
+  assert.deepEqual(profile.permissions,['invoices.upload','materials.manage','materials.delete']);
   for(const patch of [{area:'bar'},{area:'all'},{lead:true},{permissions:['invoices.upload','materials.manage','tasks.manage']},{permissions:['invoices.upload','materials.manage','training.publish']},{permissions:['invoices.upload','materials.manage','chat.mute']}]){
     assert.equal((await request('owner','role/profile',{...profile,...patch})).status,400,JSON.stringify(patch));
   }
-  const revoked=await ok('owner','role/profile',{...profile,permissions:['invoices.upload']});
+  const revoked=await ok('owner','role/profile',{...profile,permissions:['invoices.upload'],permission_matrix:2});
   assert.equal((await request('sous','material',make('guide'))).status,403);
   assert.equal((await request('sous','material',{...guide,edit:true,version:2})).status,403);
   assert.equal((await request('sous','material/remove',{id:guide.id,version:2})).status,403);
-  await ok('owner','role/profile',{...profile,version:revoked.version});
+  await ok('owner','role/profile',{...profile,version:revoked.version,permission_matrix:2});
   await ok('owner','role',{id:'sous',role:'cook'});
   assert.equal((await request('sous','material',{...guide,edit:true,version:2})).status,403);
   assert.equal((await request('sous','material/remove',{id:guide.id,version:2})).status,403);
@@ -695,7 +697,7 @@ test('sous chef manages only kitchen guides and checklists with guarded versione
   assert(await db.prepare('SELECT 1 FROM materials WHERE id=?').bind(guide.id).first());
   assert.equal((await db.prepare('SELECT material_id FROM tasks WHERE id=?').bind(task).first('material_id')),guide.id);
   profile=(await ok('owner','state')).role_catalog.sousChef;
-  await ok('owner','role/profile',{...profile,permissions:['invoices.upload','materials.manage']});
+  await ok('owner','role/profile',{...profile,permissions:['invoices.upload','materials.manage','materials.delete'],permission_matrix:2});
 
   assert.equal((await request('sous','material/remove',{id:guide.id,version:9})).status,409);
   assert.deepEqual(await ok('sous','material/remove',{id:guide.id,version:2}),{id:guide.id});

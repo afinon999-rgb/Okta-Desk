@@ -2,13 +2,15 @@ import {notificationAllowed} from './chat-preferences.js';
 import {avatarField,check,sha256,str} from './common.js';
 import {newsDesk,announcementRoom} from '../broadcast.js';
 import {blockedBulletinWrite} from './security-alerts.js';
-import {defaultRoles,isLeader,leadRoles} from '../roles.js';
+import {canDo,defaultRoles,isLeader,leadRoles} from '../roles.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 
 // All uses of these predicates join topics as t and the prospective reader as p.
 export const brewMember="EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=p.id AND sr.approval_status='approved') AND p.home_format IS NOT NULL AND p.role<>'assistant' AND (p.role<>'member' OR p.role_confirmed=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)) AND (p.home_format='brew' OR p.dual_access=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))";
 const leads=leadRoles.map(role=>"'"+role+"'").join(',');
 const leading=`(COALESCE((SELECT rp.lead FROM role_profiles rp WHERE rp.id=p.role),p.role IN (${leads}))=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))`;
+const deleting=`(${leading} AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) OR NOT EXISTS(
+  SELECT 1 FROM role_profiles rp JOIN json_each(rp.permissions) denied ON denied.value='!topics.delete' WHERE rp.id=p.role)))`;
 const rolesIn=area=>Object.values(defaultRoles).filter(r=>r.area===area).map(r=>"'"+r.id+"'").join(',');
 const memberArea=`COALESCE((SELECT area FROM role_profiles WHERE id=p.role), CASE
   WHEN p.role IN (${rolesIn('kitchen')}) THEN 'kitchen' WHEN p.role IN (${rolesIn('bar')}) THEN 'bar'
@@ -61,7 +63,7 @@ export async function hideDirect(db,v,b){
 
 const removableTopic=`FROM topics t JOIN members p ON p.id=?
   WHERE t.id=? AND t.workspace=p.active_format AND p.active_format='brew' AND ${brewMember}
-  AND ((${leading} AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}')
+  AND ((${deleting} AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}')
     AND (t.kind='lead' OR t.region IN ('both',?))) OR (t.kind='private_group' AND t.author=p.id)
     OR (t.kind='group_topic' AND (t.author=p.id OR EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
       AND parent.kind='private_group' AND parent.author=p.id)) AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
@@ -72,7 +74,7 @@ const removalIds=`SELECT child.id FROM topics child JOIN topics root ON root.id=
   WHERE child.workspace=root.workspace AND (child.id=root.id OR root.kind='private_group' AND child.kind='group_topic' AND child.parent_id=root.id
     OR root.kind='removed' AND child.kind='removed' AND child.parent_id=root.id)`;
 async function requireRemovalAccess(db,v,id){
-  if(isLeader(v))return;
+  if(canDo(v,'topics.delete'))return;
   const own=await db.prepare(`SELECT 1 FROM topics t JOIN members p ON p.id=?
     WHERE t.id=? AND t.workspace=p.active_format AND p.active_format='brew' AND ${brewMember}
       AND (t.author=p.id AND t.kind IN ('private_group','group_topic','removed') OR t.kind='group_topic' AND EXISTS(
@@ -80,9 +82,9 @@ async function requireRemovalAccess(db,v,id){
   check(own,'Удаление доступно руководству, создателю группы или автору вложенной темы.',403);
 }
 export async function archiveNewsTopic(db,v,b){
-  check(isLeader(v),'Убирать темы из списка может руководство.',403);
+  check(canDo(v,'topics.delete'),'Убирать темы из списка может руководство с отдельным правом удаления.',403);
   check([newsDesk,announcementRoom].includes(b.id)&&typeof b.archived==='boolean','Выберите системную тему.');
-  const allowed=`EXISTS(SELECT 1 FROM members p WHERE p.id=? AND p.active_format='brew' AND ${brewMember} AND ${leading})`;
+  const allowed=`EXISTS(SELECT 1 FROM members p WHERE p.id=? AND p.active_format='brew' AND ${brewMember} AND ${deleting})`;
   const key='archive-news-topic/'+b.id;
   await db.prepare(b.archived?'INSERT OR IGNORE INTO settings(id) SELECT ? WHERE '+allowed:'DELETE FROM settings WHERE id=? AND '+allowed).bind(key,v.id).run();
   return {id:b.id,archived:b.archived};

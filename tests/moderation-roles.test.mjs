@@ -5,7 +5,7 @@ import {canDo,defaultRoles} from '../src/roles.js';
 import {findRole,saveRoleProfile} from '../src/server/role-profiles.js';
 
 test('existing leadership roles receive moderation defaults, and the owner can revoke or restore each independently',async t=>{
-  const db=database(),owner={is_owner:true};
+  const db=database(),owner={is_owner:true,staff_access:true};
   t.after(()=>db.close());
   for(const id of ['manager','barChef','barista']){
     const role=defaultRoles[id];

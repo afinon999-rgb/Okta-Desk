@@ -43,8 +43,8 @@ function ProfileFields({person,roles,onSaved,reload}){
       <label className="dual-check"><input type="checkbox" name="dual_access" defaultChecked={Boolean(person.dual_access)} disabled={selectedRole===ownerRoleId}/>
         <span>Доступ к Окта-Брю и Окта-Фест{selectedRole===ownerRoleId&&<small className="muted">Владельцу доступны оба формата.</small>}</span></label>
     </fieldset>}
-    <Field label="Заметка владельца"><textarea name="owner_note" rows={3} maxLength={1500} defaultValue={person.owner_note||''}/>
-      <small className="muted">Видна только вам.</small></Field>
+    {person.can_view_owner_note&&<Field label="Заметка владельца"><textarea name="owner_note" rows={3} maxLength={1500} defaultValue={person.owner_note||''}/>
+      <small className="muted">Видна только владельцу.</small></Field>}
     <FormError message={error}/><div className="form-actions">{error&&<button type="button" className="text-button" onClick={reload}>Открыть заново</button>}<SaveButton busy={busy}>Сохранить профиль</SaveButton></div>
   </form>;
 }

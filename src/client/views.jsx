@@ -7,7 +7,7 @@ import {workplaceDescription} from '../internal-workplaces.js';
 import { MessageSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
 import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay,recipeSections } from '../shared.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,canEditMaterials,canRemoveMaterial,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
+import {canDo,canEditMaterials,canManageTeam,canRemoveMaterial,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {HomeNotes,HomeTasks} from './home-personal.jsx';
 import {TaskComments} from './task-comments.jsx';
@@ -194,7 +194,7 @@ export function Tasks({data,day,setDay,openTask,onToggle,settings,pending,filter
 }
 export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
   const done=data.completions.find(c=>c.task_id===t.id)&&onDay(t,day)?data.completions.find(c=>c.task_id===t.id):null;
-  const card=data.materials.find(c=>c.id===t.material_id);const lead=canDo(data.viewer,'tasks.manage',t.area);
+  const card=data.materials.find(c=>c.id===t.material_id);const lead=canDo(data.viewer,'tasks.manage',t.area),canDelete=canDo(data.viewer,'tasks.delete',t.area);
   let calendarDay=t.repeat_mode==='once'?t.start_date:day<t.start_date?t.start_date:day;
   for(let i=0;i<7&&!onDay(t,calendarDay);i++) calendarDay=dayDelta(calendarDay,1);
   const stamp=ms=>new Date(ms).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
@@ -209,7 +209,7 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
     {canParticipate(data.viewer)&&onDay(t,day)&&day<=cafeDay()&&<button className={'button '+(done?'secondary':'primary')} disabled={pending.has(t.id+'@'+day)||!!done&&done.member_id!==data.viewer.id&&!lead} onClick={()=>onToggle(t,!done,day)}><Check size={16}/>{done?'Снять отметку':'Отметить выполненным'}</button>}
     {canParticipate(data.viewer)&&<details className="calendar-details"><summary><CalendarPlus size={17}/>Добавить в календарь телефона</summary><div><p>Сохраните событие и проверьте время оповещения в календаре. Календарь сможет напомнить и при закрытом приложении. Изменённое расписание нужно перенести повторно.</p><div className="button-row"><a className="button secondary" href={'/api/calendar?id='+encodeURIComponent(t.id)+'&day='+calendarDay}>Файл для календаря (.ics)</a><a className="button secondary" href={google.href} target="_blank" rel="noreferrer">Google Календарь</a></div></div></details>}
     <TaskComments key={t.id} taskId={t.id} canPost={canParticipate(data.viewer)}/>
-    {lead&&<div className="detail-admin"><button className="text-button" onClick={()=>edit(t)}><Pencil size={15}/>Редактировать</button><button className="text-button danger" onClick={()=>remove(t)}><Trash2 size={15}/>Удалить</button></div>}</div>;
+    {(lead||canDelete)&&<div className="detail-admin">{lead&&<button className="text-button" onClick={()=>edit(t)}><Pencil size={15}/>Редактировать</button>}{canDelete&&<button className="text-button danger" onClick={()=>remove(t)}><Trash2 size={15}/>Удалить</button>}</div>}</div>;
 }
 export function Team({data,editRole,profile,removeAccount}){
   const [q,setQ]=useState('');
@@ -220,7 +220,7 @@ export function Team({data,editRole,profile,removeAccount}){
       {members.map(m=><div key={m.id} className="member-row"><Avatar id={m.id} version={m.avatar_version} name={m.name}/><span className="row-copy">
         <strong>{m.name}{m.id===data.viewer.id&&<small className="inline-hint">Вы</small>}</strong><small>{roleName(m)} · {m.dual_access||m.is_owner?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
         {!data.viewer.is_owner&&m.id===data.viewer.id?<IconButton icon={Pencil} label="Открыть профиль" onClick={profile}/>:
-          <div className="member-controls">{data.viewer.is_owner&&<IconButton icon={Pencil} label={'Редактировать профиль · '+m.name} onClick={()=>editRole(m)}/>}{m.id!==data.viewer.id&&canRemoveMember(data.viewer,m)&&<IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>removeAccount(m)}/>}</div>}</div>)}
+          <div className="member-controls">{canManageTeam(data.viewer)&&(data.viewer.is_owner||!m.is_owner)&&<IconButton icon={Pencil} label={'Редактировать профиль · '+m.name} onClick={()=>editRole(m)}/>}{m.id!==data.viewer.id&&canRemoveMember(data.viewer,m)&&<IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>removeAccount(m)}/>}</div>}</div>)}
       {!members.length && <Empty icon={Users} title="Сотрудник не найден" action={<button className="text-button" onClick={()=>setQ('')}>Очистить поиск</button>}/>}
     </section><p className="roster-note">Сотрудник появится в списке после первого входа по приглашению.</p></div>;
 }

@@ -13,6 +13,7 @@
 .account-confirm .button-row .button {min-height:44px}
 .account-directory {display:grid;gap:8px}
 .format-sheet>.account-menu {margin-top:10px}
+.member-row .inline-hint {white-space:nowrap}
 .member-row>.member-controls {display:flex;align-items:center;margin-left:auto;gap:3px}
 .member-controls .icon-button {width:44px;min-height:44px}
 @media(max-width:460px){.member-controls .text-button{font-size:.78rem}.member-row:has(.member-controls){flex-wrap:wrap}.member-row:has(.member-controls)>.row-copy{min-width:min(45%,130px)}}

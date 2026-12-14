@@ -18,14 +18,19 @@ const appointedRoles = {
 export const roleFunctions = {
   'topics.create':'Создавать темы',
   'topics.pin':'Закреплять темы в списке общих чатов',
+  'topics.delete':'Удалять рабочие темы и чаты руководства',
   'messages.pin':'Закреплять сообщения в групповых чатах',
   'chat.mute':'Ограничивать отправку сообщений в рабочих чатах',
   'accounts.remove':'Удалять аккаунты сотрудников',
   'news.publish':'Публиковать объявления и новости',
   'topics.move':'Переносить темы между регионами',
   'tasks.manage':'Создавать и редактировать задачи',
+  'tasks.delete':'Удалять задачи',
   'schedule.manage':'Составлять график смен',
   'materials.manage':'Редактировать техкарты и инструкции',
+  'materials.delete':'Удалять инструкции и чек-листы',
+  'duties.manage':'Создавать и редактировать должностные',
+  'warehouses.manage':'Менять склады и начальные остатки',
   'files.download':'Скачивать оригиналы из материалов и обучения',
   'training.publish':'Публиковать обучение',
   'invoices.upload':'Загружать накладные',
@@ -42,16 +47,22 @@ const departments={
   utility:'service'
 };
 const staff=['invoices.upload'];
-export const sousChefPermissions=[...staff,'materials.manage'];
+export const sousChefPermissions=[...staff,'materials.manage','materials.delete'];
 export const participationKey='team.participate';
 export const defaultParticipation=id=>!['other','techSpecialist'].includes(id);
 export const canHandleReports=person=>Boolean(person?.is_owner||person?.role==='techSpecialist');
 export const canParticipate=person=>Boolean(person&&(person.is_owner||(person.profile?.participates??defaultParticipation(person.role))));
-export const canManageStock=person=>Boolean(person?.is_owner||(leadRoles.includes(person?.role)&&canParticipate(person)));
+export const canManageTeam=person=>Boolean(person?.staff_access&&(person.is_owner||person.role==='manager'));
+export const canManageStock=person=>Boolean(person?.is_owner||(canParticipate(person)&&canDo(person,'warehouses.manage')));
 export const canEnterInitialDishStock=canManageStock;
-const chief=[...staff,'topics.create','chat.mute','topics.pin','messages.pin','news.publish','tasks.manage','schedule.manage','materials.manage','training.publish','files.download'];
+export const extendedRolePermissions=['topics.delete','tasks.delete','materials.delete','duties.manage','warehouses.manage'];
+const chief=[...staff,'topics.create','topics.delete','chat.mute','topics.pin','messages.pin',
+  'news.publish','tasks.manage','tasks.delete','schedule.manage','materials.manage',
+  'duties.manage','warehouses.manage','training.publish','files.download'];
 export const moderationPermissions=['chat.mute','accounts.remove'];
-export const leadershipPermissions=['topics.create','schedule.manage','materials.manage','news.publish','files.download',...moderationPermissions];
+export const leadershipPermissions=['topics.create','topics.delete','tasks.delete',
+  'schedule.manage','materials.manage','materials.delete','duties.manage',
+  'warehouses.manage','news.publish','files.download',...moderationPermissions];
 export function defaultModerationPermission(key,id,lead){
   return lead&&(key==='chat.mute'||key==='accounts.remove'&&id==='manager');
 }
@@ -94,11 +105,11 @@ export function canDo(person,key,area){
   if(person.is_owner)return true;
   const profile=roleProfile(person);
   if(person.role==='sousChef'&&!sousChefPermissions.includes(key))return false;
-  if(key==='materials.manage'){
+  if(key==='materials.manage'||key==='materials.delete'){
     if(Object.hasOwn(defaultRoles,person.role)&&!materialWriterRoles.includes(person.role))return false;
     if(person.role==='sousChef'&&area&&area!=='kitchen')return false;
   }
-  if(!profile.lead&&leadershipPermissions.includes(key)&&!(person.role==='sousChef'&&key==='materials.manage'))return false;
+  if(!profile.lead&&leadershipPermissions.includes(key)&&!(person.role==='sousChef'&&['materials.manage','materials.delete'].includes(key)))return false;
   return profile.permissions.includes(key)&&(!area||profile.area==='all'||profile.area===area||profile.area==='kitchen'&&area==='service');
 }
 // A custom leadership title must not turn the material permission into an extra writer role.
@@ -106,9 +117,10 @@ export function canEditMaterials(person,area,kind){
   return Boolean(person&&(person.is_owner||materialWriterRoles.includes(person.role)&&canDo(person,'materials.manage',area)&&(person.role!=='sousChef'||!kind||['guide','checklist'].includes(kind))));
 }
 export function canRemoveMaterial(person,area){
-  return Boolean(person&&(person.is_owner||person.role==='sousChef'&&area==='kitchen'&&canEditMaterials(person,area)));
+  return Boolean(person&&(person.is_owner||
+    materialWriterRoles.includes(person.role)&&canDo(person,'materials.delete',area)));
 }
-export const canEditDuties=person=>Boolean(person&&(person.is_owner||leadRoles.includes(person.role)));
+export const canEditDuties=person=>Boolean(person&&(person.is_owner||canDo(person,'duties.manage')));
 export function canAssignTaskTo(viewer,area,recipientIsLeader){
   return canDo(viewer,'tasks.manage',area)||
     Boolean(recipientIsLeader&&isLeader(viewer)&&canDo(viewer,'tasks.manage'));

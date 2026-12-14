@@ -4,7 +4,7 @@ import {canDo,canEditDuties,canEditMaterials,canRemoveMaterial,defaultRoles} fro
 
 const person=(role,permissions)=>({role,profile:{...defaultRoles[role],...permissions&&{permissions}}});
 
-test('material writers stay limited to the owner and explicit built-in roles; duties remain leadership-only',()=>{
+test('material writers stay limited to explicit built-in roles; duties require their own leadership right',()=>{
   const owner={role:'manager',is_owner:true,profile:defaultRoles.manager};
   assert(canEditMaterials(owner,'bar'));assert(canEditDuties(owner));assert(canRemoveMaterial(owner,'bar'));
   assert(canEditMaterials(person('manager'),'kitchen'));assert(canEditDuties(person('manager')));
@@ -19,9 +19,10 @@ test('material writers stay limited to the owner and explicit built-in roles; du
     assert(!canEditDuties(person(role,['materials.manage'])));
   }
   const withoutPermission=person('manager',[]);
-  assert(!canEditMaterials(withoutPermission,'bar'));assert(canEditDuties(withoutPermission));
+  assert(!canEditMaterials(withoutPermission,'bar'));assert(!canEditDuties(withoutPermission));
   assert(!canEditMaterials(null,'bar'));assert(!canEditDuties(null));
-  for(const role of ['manager','barChef','kitchenChef'])assert(!canRemoveMaterial(person(role),'kitchen'));
+  assert(canRemoveMaterial(person('manager'),'kitchen'));
+  for(const role of ['barChef','kitchenChef'])assert(!canRemoveMaterial(person(role),'kitchen'));
 });
 
 test('sous chef writes and removes only kitchen materials without leadership privileges',()=>{
