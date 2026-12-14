@@ -3,22 +3,20 @@
 set -Eeuo pipefail
 umask 077
 [[ $EUID == 0 ]] || { echo 'Root required' >&2; exit 1; }
-for tool in python3 node systemd-run systemctl nginx curl sha256sum tar openssl flock stat; do command -v "$tool" >/dev/null; done
-node_bin=$(command -v node)
+for tool in python3 install systemd-run systemctl nginx curl sha256sum tar openssl flock stat; do command -v "$tool" >/dev/null; done
 nginx_bin=$(command -v nginx)
-"$node_bin" -e 'if(Number(process.versions.node.split(".")[0])<24)process.exit(1);require("node:sqlite")' >/dev/null 2>&1
 [[ $(stat -c %u /etc/okta-desk/runtime.env) == 0 ]]
 [[ $(stat -c %a /etc/okta-desk/runtime.env) == 600 ]]
 # An advisory lock prevents two instances from competing for the dedicated ports.
 exec 9>/run/okta-private-stand.lock
 flock -n 9 || exit 1
-python3 - <<'PY'
+python3 -I - <<'PY'
 import socket
 for port in (14186,14443):
  s=socket.socket();s.bind(('127.0.0.1',port));s.close()
 PY
 id="okta-private-$(openssl rand -hex 6)"
-base=$(mktemp -d /run/okta-private.XXXXXXXX)
+base=$(mktemp -d /srv/okta-desk-canary.XXXXXXXX)
 chmod 755 "$base"
 app="$base/app"
 state="/var/lib/$id"
@@ -30,8 +28,23 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM PIPE
+# Register cleanup before staging files or copying any service configuration.
+systemd-run --quiet --unit="$id-janitor" --on-active=31m \
+ /bin/bash -c 'systemctl stop "$1-tls.service" "$1.service"; rm -rf -- "$2" "$3" "/var/lib/private/$1"' bash "$id" "$base" "$state"
+node_source=/srv/okta-desk/node
+node_stamp=/srv/okta-desk/node.sha256
+for file in "$node_source" "$node_stamp"; do
+ [[ -f $file && ! -L $file && $(stat -c %u "$file") == 0 ]]
+ [[ $((8#$(stat -c %a "$file") & 8#022)) == 0 ]]
+done
+node_digest=$(<"$node_stamp")
+[[ $node_digest =~ ^[a-f0-9]{64}$ ]]
+node_bin="$base/node"
+install -m 0755 "$node_source" "$node_bin"
+printf '%s  %s\n' "$node_digest" "$node_bin" | sha256sum --check --status
+"$node_bin" -e 'if(Number(process.versions.node.split(".")[0])<24)process.exit(1);require("node:sqlite")' >/dev/null 2>&1
 # All extraction is validated before writing; no symlinks, devices or traversal.
-python3 - "$base" <<'PY'
+python3 -I - "$base" <<'PY'
 import hashlib,io,pathlib,tarfile,sys
 root=pathlib.Path(sys.argv[1]);src=pathlib.Path('/srv/okta-desk-upload/incoming/candidate.tar').read_bytes()
 assert hashlib.sha256(src).hexdigest()=='a33a49fce904bcc986656814daf2049341a1a5fcf6aea5d6321d420db33e7ac7'
@@ -61,7 +74,7 @@ recipient="stand-peer-$(openssl rand -hex 8)@example.invalid"
 owner="stand-$(openssl rand -hex 8)@example.invalid"
 password=$(openssl rand -hex 24)
 # Generate entirely new Web Push keys, without reading any production VAPID settings.
-node --input-type=module - > "$base/vapid.env" <<'JS'
+"$node_bin" --input-type=module - > "$base/vapid.env" <<'JS'
 import {createECDH} from 'node:crypto';
 const key=createECDH('prime256v1');key.generateKeys();
 console.log('OKTA_PUSH_PUBLIC_KEY='+key.getPublicKey().toString('base64url'));
@@ -152,11 +165,7 @@ systemd-run --quiet --unit="$id-tls" --property=Type=exec \
  --property=NoNewPrivileges=yes --property=ProtectHome=yes --property=PrivateTmp=yes \
  --property=StandardOutput=null --property=StandardError=null \
  "$nginx_bin" -c "$base/nginx.conf" -p "$base" -g 'daemon off;'
-# The controller dies on SSH pipe loss; a separate bounded janitor handles even
-# SIGKILL/controller loss and removes synthetic secrets/state after services stop.
-systemd-run --quiet --unit="$id-janitor" --on-active=31m \
- /bin/bash -c 'systemctl stop "$1-tls.service" "$1.service"; rm -rf -- "$2" "$3" "/var/lib/private/$1"' bash "$id" "$base" "$state"
-python3 - "$base" <<'PY'
+python3 -I - "$base" <<'PY'
 import json,time,urllib.request,ssl,sys
 ctx=ssl.create_default_context()
 def get(path,host='desk.oktabrew.ru'):
@@ -200,7 +209,7 @@ with urllib.request.urlopen('https://desk.oktabrew.ru/desk-version.json',timeout
  assert json.load(r)['build']=='fefe2cb0169008fb16faca7d8efb3bf899792f654a19ae7ab25f287767474249'
 PY
 # Validate actual TLS listener and real certificate for the hardcoded APK host.
-[[ $(curl -fsS --noproxy '*' --connect-to desk.oktabrew.ru:443:127.0.0.1:14443 https://desk.oktabrew.ru/desk-version.json) == '{"build":"111c67cb0efb353178c4c847d56eeb3418d32c2b32e99c50b65a56f46ce39180"}' ]]
+[[ $(curl -fsS --max-time 15 --noproxy '*' --connect-to desk.oktabrew.ru:443:127.0.0.1:14443 https://desk.oktabrew.ru/desk-version.json) == '{"build":"111c67cb0efb353178c4c847d56eeb3418d32c2b32e99c50b65a56f46ce39180"}' ]]
 printf "\$StandEmail = '%s'\n\$StandPassword = '%s'\n" "$owner" "$password"
 printf "\$StandPeerEmail = '%s'\n\$StandPeerPassword = '%s'\n" "$recipient" "$password"
 unset password
