@@ -6,7 +6,8 @@ import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
 import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,revalidatePage,Select,EmojiChoices } from './ui.jsx';
 import { SearchBox } from './search-box.jsx';
-import {chatFileAccept,chatFileLimit,chatFileType} from '../chat-files.js';
+import {chatFileAccept,chatFileLimit,chatFileType,chatMediaAccept,chatMediaType} from '../chat-files.js';
+import {ChatMedia} from './chat-media.jsx';
 import { bytesLabel,chatRegions } from '../collections.js';
 import { goto,gotoChatView,backToChatList } from './navigation.js';
 import {ListOrdered} from 'lucide-react';
@@ -44,8 +45,9 @@ function sameGroup(first,second){
   return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
 }
 const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
+const replySwipe=(horizontal,vertical)=>horizontal>=44&&vertical<=42&&horizontal>vertical*1.35;
 const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap}){
-  const hold=useRef(null),held=useRef(false),pointerType=useRef('');
+  const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null);
   function quickReact(){
     if(onReact&&!m.reactions?.some(r=>r.mine&&r.emoji===defaultReaction))onReact(m,defaultReaction);
   }
@@ -57,16 +59,20 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   useEffect(()=>cancelHold,[]);
   function showHeldMessage(){lastTap.current=null;cancelHold();if(openMenu){held.current=true;openMenu(m);}}
   function startHold(event){
+    if(!event.currentTarget.contains(event.target))return;
     pointerType.current=event.pointerType;
     held.current=false;
     if(lastTap.current?.seq!==m.seq)lastTap.current=null;
     if(!openMenu||event.pointerType==='mouse'||!event.isPrimary||event.button!==0||event.target.closest(messageControls)){
       lastTap.current=null;cancelHold();return;
     }
-    if(!m.body&&!allowMenu)return;
+    const onBubble=bubble.current?.contains(event.target);
+    const swipe=Boolean(onReply&&event.clientX>16&&event.clientX<window.innerWidth-16);
+    if(!swipe&&!onBubble)return;
     cancelHold();
-    hold.current={x:event.clientX,y:event.clientY,id:event.pointerId,bubble:event.currentTarget,at:event.timeStamp,moved:false,
-      swipe:Boolean(onReply&&event.clientX>22&&event.clientX<window.innerWidth-22),timer:setTimeout(showHeldMessage,450)};
+    const menu=onBubble&&(m.body||allowMenu);
+    hold.current={x:event.clientX,y:event.clientY,id:event.pointerId,bubble:bubble.current,at:event.timeStamp,moved:false,
+      swipe,onBubble,timer:menu?setTimeout(showHeldMessage,450):0};
   }
   function movePress(event){
     const press=hold.current;if(!press||event.pointerId!==press.id)return;
@@ -74,17 +80,18 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     if(Math.hypot(dx,dy)<=8)return;
     press.moved=true;lastTap.current=null;
     clearTimeout(press.timer);
-    if(!press.swipe||dy>26||dx<0||dy>dx*.65){cancelHold();return;}
+    if(!press.swipe||dx<-12||dy>42||dy>14&&dy>dx*.8){cancelHold();return;}
+    if(dx<12||dx<=dy) return;
     press.bubble.style.setProperty('--reply-shift',-Math.min(dx*.5,36)+'px');
-    press.bubble.classList.toggle('reply-ready',dx>=55);
+    press.bubble.classList.toggle('reply-ready',replySwipe(dx,dy));
   }
   function finishPress(event){
     const press=hold.current;
     const distance=press?press.x-event.clientX:0,vertical=press?Math.abs(press.y-event.clientY):0;
-    const reply=press?.swipe&&press.id===event.pointerId&&distance>=55&&vertical<=26&&distance>vertical*1.6;
+    const reply=press?.swipe&&press.id===event.pointerId&&replySwipe(distance,vertical);
     cancelHold();
     if(reply){lastTap.current=null;held.current=true;onReply?.(m);return;}
-    if(!onReact||!press||press.id!==event.pointerId||press.moved||Math.hypot(distance,vertical)>8||event.timeStamp-press.at>350){
+    if(!onReact||!press?.onBubble||press.id!==event.pointerId||press.moved||Math.hypot(distance,vertical)>8||event.timeStamp-press.at>350){
       lastTap.current=null;return;
     }
     const previousTap=lastTap.current;
@@ -98,6 +105,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   }
   function cancelPointer(){lastTap.current=null;cancelHold();}
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id),sticker=stickerMessage(m.body)||m.sticker;
+  const mediaType=canDownload&&!m.video_note&&chatMediaType(m.file_name);
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
   const first=!sameGroup(previous,m),last=!sameGroup(m,next);
   const seen=personal?m.seq<=peerReadThrough:m.read_by_other;
@@ -105,13 +113,13 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   return <>
     {newDay&&<time className="date-divider" dateTime={day} title={date.format(m.created_at)}>{day===today?'Сегодня':day===yesterday?'Вчера':date.format(m.created_at)}</time>}
     <article data-message-seq={m.seq} id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
-      className={'message'+(m.video_note?' video-note-message':'')+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}>
+      className={'message'+(onReply?' reply-row':'')+(m.video_note?' video-note-message':'')+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}
+      onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
+      onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
+      onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}>
       {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar small id={m.author} version={m.avatar_version} name={m.name}/>}</span>}
-      <div className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')}
-        onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
-        onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
+      <div ref={bubble} className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')}
         onDoubleClick={onReact?e=>{if(pointerType.current==='mouse'&&e.button===0&&!e.target.closest(messageControls))quickReact();}:undefined}
-        onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}
         onContextMenu={e=>{if(openMenu&&window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();showHeldMessage();}}}>
         {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}
         {m.forwarded&&<small className="forwarded-label"><Forward size={14} aria-hidden="true"/>Пересланное сообщение</small>}
@@ -122,8 +130,9 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {personal&&m.video_note&&<VideoPlayback message={m}/>}
             {personal&&m.voice_note&&<VoicePlayback message={m} canDownload={canDownload}/>}
             {m.body&&!m.voice_note&&!m.video_note&&(sticker?sticker.src?<StickerArt sticker={sticker} chat/>:<p>{sticker.label}</p>:<p><MentionBody message={m}/></p>)}
-            {!m.video_note&&m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
-            {!m.video_note&&m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
+            {mediaType&&<ChatMedia message={m} region={region} type={mediaType}/>}
+            {!m.video_note&&!mediaType&&m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
+            {!m.video_note&&!mediaType&&m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
               <Download size={18}/><span>{m.file_name}<small>Скачать · {bytesLabel(m.file_size)}</small></span></a>}
             {card&&<button className="message-card" onClick={()=>goto('materials',card.id)}><BookOpen size={16}/>{card.title}</button>}
           </div>}
@@ -323,10 +332,12 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         if(!r.moderation?.can_manage)setManageMutes(false);
       }
       if(page!==previous){
-        setRanges(previous=>!before&&!anchor&&!r.messages.length?[]:mergeThreadRanges(previous,r,before));
+        const freshTail=!before&&!anchor&&sticking.current&&lastVisibleSeq.current>0&&
+          r.more&&r.messages[0]?.seq>lastVisibleSeq.current+1;
+        setRanges(previous=>!before&&!anchor&&!r.messages.length?[]:mergeThreadRanges(freshTail?[]:previous,r,before));
         const place=before&&feed.current?{height:feed.current.scrollHeight,top:feed.current.scrollTop}:null;
         const {from,to}=threadPageBounds(r,before,anchor);
-        setMessages(previous=>mergeMessages(previous,r.messages,from,to));setLoaded(true);
+        setMessages(previous=>mergeMessages(freshTail?[]:previous,r.messages,from,to));setLoaded(true);
         const scroll=!!place||(anchor?!focused.current:seq>lastVisibleSeq.current);
         if(!before)lastVisibleSeq.current=Math.max(lastVisibleSeq.current,seq);
         if(scroll)requestAnimationFrame(()=>{if(!feed.current)return;if(place)feed.current.scrollTop=place.top+feed.current.scrollHeight-place.height;else if(anchor&&!focused.current){const el=document.getElementById('chat-msg-'+anchor);if(el){el.scrollIntoView?.({block:'center'});focused.current=true;}}
@@ -435,7 +446,8 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     try {
       const payload={topic_id:topic.id,token:outgoing.token,...normalizedMessage(outgoing),material_id:outgoing.material||null,...reply&&{reply_to:reply.seq}};
       if(outgoing.file){
-        if(personal){await saveLocalFile(data.viewer.id,outgoing.token,outgoing.file);payload.delivery='device';}
+        if(chatMediaType(outgoing.file.name))payload.delivery='media';
+        else if(personal){await saveLocalFile(data.viewer.id,outgoing.token,outgoing.file);payload.delivery='device';}
         const form=new FormData();
         form.set('message',JSON.stringify(payload));form.set('file',outgoing.file,outgoing.file.name);
         await api('chat-file-message?'+new URLSearchParams({region:data.region,topic:topic.id}),form);
@@ -602,7 +614,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       {panel==='emoji'&&<div className="composer-palette" id="message-emoji" onMouseDown={keepCaret}><EmojiChoices label="Эмодзи для сообщения" onPick={insertEmoji}/></div>}
       {panel==='stickers'&&<div className="composer-palette sticker-palette" id="message-stickers"><StickerPalette disabled={saving} onPick={sendSticker}/></div>}
       {panel==='tools'&&<div className="composer-tools message-actions" id="message-tools" role="group" aria-label="Действия с сообщением" onMouseDown={keepCaret}>
-        {(personal||isLeader(data.viewer))&&<button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept='image/*';filePicker.current.click();}}}><ImagePlus size={18}/>Добавить фото</button>}
+        <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept=chatMediaAccept;filePicker.current.click();}}}><ImagePlus size={18}/>Добавить фото или видео</button>
         <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept=chatFileAccept;filePicker.current.click();}}}><Paperclip size={18}/>Прикрепить файл</button>
         <button type="button" onClick={()=>{setPanel(null);setAttaching(true);requestAnimationFrame(()=>composer.current?.querySelector('#message-material')?.focus({preventScroll:true}));}}><BookOpen size={18}/>Прикрепить материал</button>
         {personal&&<>

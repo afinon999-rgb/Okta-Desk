@@ -4,6 +4,9 @@ import {brewMember,roomAccess,roomView,effectiveRegion,launcherNotification} fro
 import {messageLabel} from '../stickers.js';
 import {announcementRoom} from '../broadcast.js';
 import {checkAuthRate} from './local-auth.js';
+import {inScope,onDay,cafeDay} from '../shared.js';
+import {canParticipate} from '../roles.js';
+import {roleCatalog} from './role-profiles.js';
 
 function deviceInfo(sub){
   check(typeof sub?.endpoint==='string'&&sub.endpoint.length<=3000,'Телефон вернул неизвестный адрес подписки.');
@@ -138,6 +141,28 @@ export async function dispatchTaskAssignments(env,origin,now=Date.now(),send=fet
       .bind(task.id,task.person_id,lease).run();
   }
 }
+export async function deliverTaskComment(env,origin,seq,send=fetch){
+  if(!pushConfig(env).enabled)return;
+  const db=env.DB;
+  const task=await db.prepare(`SELECT t.*,c.author AS comment_author FROM tasks t JOIN task_comments c ON c.task_id=t.id
+    WHERE c.seq=? AND t.workspace='brew'`).bind(seq).first();
+  if(!task)return;
+  const [devices,roles]=await Promise.all([
+    list(db.prepare(`SELECT d.*,p.id AS recipient,p.role,EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) AS is_owner
+      FROM mention_push_devices d JOIN members p ON p.id=d.member_id
+      WHERE p.id<>? AND p.active_format=? AND ${brewMember}
+      AND (p.id=? OR EXISTS(SELECT 1 FROM task_comments older WHERE older.task_id=? AND older.author=p.id AND older.seq<?))`)
+      .bind(task.comment_author,task.workspace,task.person_id,task.id,seq)),
+    roleCatalog(db)
+  ]);
+  const targets=devices.filter(d=>{
+    const viewer={id:d.recipient,role:d.role,is_owner:Boolean(d.is_owner),profile:roles[d.role]};
+    return canParticipate(viewer)&&inScope(task,viewer);
+  });
+  const today=cafeDay(),day=onDay(task,today)?today:task.start_date;
+  const path='/#tasks/'+encodeURIComponent(task.id)+'?'+new URLSearchParams({day,...task.branch&&{branch:task.branch}});
+  await deliverToDevices(env,origin,targets,()=>({kind:'task-comment',path}),send);
+}
 async function sendToDevice(env,origin,d,message,send,retry){
   const vapid={subject:origin+'/',publicKey:env.OKTA_PUSH_PUBLIC_KEY,privateKey:env.OKTA_PUSH_PRIVATE_KEY};
   const subscription={endpoint:d.endpoint,keys:{p256dh:d.p256dh,auth:d.auth}};
@@ -191,8 +216,10 @@ export async function testPushDevice(req,env,v,b,send=fetch){
   const {endpoint,p256dh,auth}=deviceInfo(b.subscription);
   const device=await env.DB.prepare('SELECT * FROM mention_push_devices WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=?').bind(v.id,endpoint,p256dh,auth).first();
   check(device,'Включите уведомления на этом устройстве.',409);
+  const id=b.id;
+  check(id===undefined||typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id),'Откройте настройки уведомлений заново.');
   await checkAuthRate(req,env.DB,'push-test',v.id);
-  const result=await sendToDevice(env,new URL(req.url).origin,device,{kind:'test',path:'/#topics'},send,false);
+  const result=await sendToDevice(env,new URL(req.url).origin,device,{kind:'test',path:'/#topics',...(id&&{id})},send,false);
   check(result!=='expired','Подписка устройства истекла. Выключите и снова включите уведомления.',410);
   check(!['credentials','configuration'].includes(result),'Не удалось подтвердить ключи уведомлений. Обратитесь к администратору.',503);
   check(result==='accepted','Служба уведомлений не приняла проверку. Попробуйте позже.',503);
@@ -205,6 +232,9 @@ async function queueDelivery(promise,ctx){
 }
 export function queueChatPush(env,origin,seq,ctx){
   return queueDelivery(deliverMentions(env,origin,seq),ctx);
+}
+export function queueTaskCommentPush(env,origin,seq,ctx){
+  return queueDelivery(deliverTaskComment(env,origin,seq),ctx);
 }
 export function queueApplicationPush(env,origin,ctx){
   return queueDelivery(deliverApplicationNotice(env,origin),ctx);

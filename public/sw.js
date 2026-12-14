@@ -77,9 +77,13 @@ self.addEventListener('notificationclick',event=>{
   })());
 });
 function notificationFor(message){
-  if(message?.kind==='task-assigned'&&typeof message.path==='string'){
+  if(['task-assigned','task-comment'].includes(message?.kind)&&typeof message.path==='string'){
     const task=/^\/#tasks\/([a-z0-9_-]{1,120})\?day=\d{4}-\d{2}-\d{2}(?:&branch=[a-zA-Z0-9_%.-]+)?$/i.exec(message.path);
-    if(task)return {title:'Вам назначена задача',body:'Откройте задачу в Okta-Desk.',tag:'okta-task-'+task[1],event:{kind:'okta-task-assigned'}};
+    if(task){
+      const comment=message.kind==='task-comment';
+      return {title:comment?'Комментарий к задаче':'Вам назначена задача',body:'Откройте задачу в Okta-Desk.',
+        tag:(comment?'okta-task-comment-':'okta-task-')+task[1],event:{kind:comment?'okta-task-comment':'okta-task-assigned'}};
+    }
   }
   if(message?.kind==='support'&&message.path==='/#support')
     return {title:'Новое обращение в Okta-Desk',body:'Откройте очередь обращений сотрудников.',tag:'okta-support',event:{kind:'okta-support'}};
@@ -91,7 +95,8 @@ function notificationFor(message){
   if(message?.kind==='poker-invite'&&Number.isInteger(message.table)&&message.table>=1&&message.table<=3&&message.path==='/#poker?table='+message.table)
     return {title:'Приглашение в покер',body:'Коллега приглашает вас за стол '+message.table+'.',tag:'okta-poker-invite-'+message.table,event:{kind:'okta-poker-invite',table:message.table}};
   if(message?.kind==='test'&&message.path==='/#topics'){
-    return {title:'Проверка уведомлений Okta-Desk',body:'Этот телефон получает уведомления от Okta-Desk.',tag:'okta-push-test',event:{kind:'okta-push-test'}};
+    const id=typeof message.id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(message.id)?message.id:undefined;
+    return {title:'Проверка уведомлений Okta-Desk',body:'Этот телефон получает уведомления от Okta-Desk.',tag:'okta-push-test',event:{kind:'okta-push-test',...(id&&{id})}};
   }
   if(!['mention','message'].includes(message?.kind)||!Number.isSafeInteger(message.seq)||message.seq<1||typeof message.path!=='string')return;
   const match=/^\/#topics\/([^/?#]+)\?/.exec(message.path);

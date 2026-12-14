@@ -8,7 +8,7 @@ import './avatar-editor.css';
 export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
   const [file,setFile]=useState(null),[preview,setPreview]=useState(''),[remove,setRemove]=useState(false);
   const [revision,setRevision]=useState(Number(target.avatar_revision||0)),[preparing,setPreparing]=useState(false);
-  const [busy,setBusy]=useState(false),[committed,setCommitted]=useState(false),[error,setError]=useState('');
+  const [busy,setBusy]=useState(false),[committed,setCommitted]=useState(false),[error,setError]=useState(''),[stale,setStale]=useState(false);
   const selection=useRef(0),lock=useRef(false);
   useEffect(()=>()=>{selection.current++;},[]);
   useEffect(()=>{
@@ -16,7 +16,7 @@ export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
     const url=URL.createObjectURL(file);setPreview(url);return ()=>URL.revokeObjectURL(url);
   },[file]);
   async function choose(attachment){
-    const turn=++selection.current;setFile(null);setError('');setCommitted(false);setPreparing(Boolean(attachment));
+    const turn=++selection.current;setFile(null);setError('');setStale(false);setCommitted(false);setPreparing(Boolean(attachment));
     if(!attachment)return;
     setRemove(false);
     try{
@@ -26,7 +26,7 @@ export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
     finally{if(selection.current===turn)setPreparing(false);}
   }
   function clearSelection(){
-    selection.current++;setFile(null);setPreparing(false);setError('');setCommitted(false);setRemove(false);
+    selection.current++;setFile(null);setPreparing(false);setError('');setStale(false);setCommitted(false);setRemove(false);
   }
   async function reload(){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
@@ -35,7 +35,7 @@ export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
   }
   async function save(event){
     event.preventDefault();if(lock.current||preparing||(!file&&!remove))return;
-    lock.current=true;setBusy(true);setError('');
+    lock.current=true;setBusy(true);setError('');setStale(false);
     const form=new FormData();form.set('kind',kind);form.set('version',String(revision));
     if(kind==='group')form.set('id',target.id);
     if(file)form.set('file',file);else form.set('remove','1');
@@ -47,23 +47,23 @@ export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
         const fresh=await refresh();if(!fresh)throw Error('Не удалось обновить экран.');
         await onSaved?.(result);
       }catch(e){setError('Фотография сохранена, но экран не обновился. Нажмите «Проверить и обновить».');}
-    }catch(e){setError(e.message);}
+    }catch(e){setStale(e.status===409);setError(e.message);}
     finally{lock.current=false;setBusy(false);}
   }
   const name=target.name||target.title,hasCurrent=Number(target.avatar_version)>0;
   return <form className="avatar-editor" onSubmit={save} aria-label={kind==='group'?'Фотография группы':'Фотография профиля'}>
     <div className="avatar-editor-main">
       <Avatar className="avatar-editor-preview" name={name} kind={kind} id={!file&&!remove?target.id:null} version={target.avatar_version} src={file?preview:''}/>
-      <div className="avatar-editor-copy"><strong>{kind==='group'?'Фотография группы':'Моя фотография'}</strong><small>PNG, JPEG или WebP · до {bytesLabel(avatarImageLimit)} после подготовки</small>
+      <div className="avatar-editor-copy"><strong>{kind==='group'?'Фотография группы':'Моя фотография'}</strong><small>JPEG, PNG, WebP или HEIC · до {bytesLabel(avatarImageLimit)} после подготовки</small>
         <label className="button secondary avatar-choose"><ImagePlus size={17}/>{file||hasCurrent?'Заменить фотографию':'Выбрать фотографию'}<input type="file" accept="image/*" aria-label={kind==='group'?'Выбрать фотографию группы':'Выбрать фотографию профиля'} disabled={busy} onChange={e=>{const picked=e.target.files?.[0];e.target.value='';if(picked)choose(picked);}}/></label>
       </div>
     </div>
     {preparing&&<p role="status">Подготавливаем фотографию…</p>}
     {(file||preparing)&&<button type="button" className="text-button" disabled={busy} onClick={clearSelection}><X size={16}/>Отменить выбор</button>}
-    {!file&&!preparing&&hasCurrent&&<button type="button" className="text-button danger" disabled={busy} onClick={()=>{setRemove(value=>!value);setCommitted(false);setError('');}}><Trash2 size={16}/>{remove?'Оставить фотографию':'Удалить фотографию'}</button>}
+    {!file&&!preparing&&hasCurrent&&<button type="button" className="text-button danger" disabled={busy} onClick={()=>{setRemove(value=>!value);setCommitted(false);setStale(false);setError('');}}><Trash2 size={16}/>{remove?'Оставить фотографию':'Удалить фотографию'}</button>}
     {remove&&<p className="muted">После сохранения вместо фотографии будут показаны инициалы.</p>}
     <FormError message={error}/>
-    {error&&!committed&&<button type="button" className="text-button" disabled={busy} onClick={reload}>Открыть актуальные данные</button>}
+    {stale&&!committed&&<button type="button" className="text-button" disabled={busy} onClick={reload}>Открыть актуальные данные</button>}
     <div className="button-row"><button className="button primary" disabled={busy||preparing||!file&&!remove}>{busy?'Сохраняем…':committed?'Проверить и обновить':'Сохранить фотографию'}</button>
       {onCancel&&<button type="button" className="button secondary" disabled={busy} onClick={onCancel}>Отмена</button>}</div>
   </form>;
