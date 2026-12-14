@@ -55,7 +55,7 @@ import { internalWorkplaces } from '../internal-workplaces.js';
 import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
-import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueApplicationPush,queueReportNotice} from './push.js';
+import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush,queueReportNotice} from './push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
 const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
@@ -262,7 +262,11 @@ export async function handleApi(req,env,ctx){
       if(action==='mentions/read')return json(await readMention(db,v,b));
       if(action==='venue')return json(await updateVenue(db,v,b));
       if(action.startsWith('letters/'))return json(await letters(action.slice(8),b,db,v));
-      if(action==='task/comments')return json(await taskComments(db,v,b,true));
+      if(action==='task/comments'){
+        const {seq,deliver}=await taskComments(db,v,b,true);
+        if(deliver)await queueTaskCommentPush(env,url.origin,seq,ctx);
+        return json({seq});
+      }
       if(action.startsWith('entry/'))return json(await collectionChange(action.slice(6),b,env,v));
       if(action.startsWith('grants/'))return json(await changeGrant(action.slice(7),b,db,v,env.BUCKET));
       return json(await mutate(action,b,db,v));
