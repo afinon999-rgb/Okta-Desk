@@ -1186,14 +1186,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Разделить разрешения редактирования и удаления материалов по №88</code> [1e57ebb3](https://github.com/afinon999-rgb/Okta-Desk/commit/1e57ebb3c9e5adb8aed935915371d034907a28c2)
+- 14.12.2026 · <code>Document verified team permission matrix</code> [f0935be4](https://github.com/afinon999-rgb/Okta-Desk/commit/f0935be4bd1573126ac9169ea3772ef76ef279dc)
 - 14.12.2026 · <code>Задокументировать публикацию web-v111</code> [173d4039](https://github.com/afinon999-rgb/Okta-Desk/commit/173d4039ee93999de0608a1982d2c818f24a59f7)
 - 14.12.2026 · <code>Document verified support waiting filter</code> [cbbebfa8](https://github.com/afinon999-rgb/Okta-Desk/commit/cbbebfa89652959c53bac48fe2cd587bdc3dad28)
 - 13.12.2026 · <code>Задокументировать публикацию web-v110</code> [467fdf8c](https://github.com/afinon999-rgb/Okta-Desk/commit/467fdf8c72d577d630e75d17cecd6c0d128ddacf)
 - 13.12.2026 · <code>№85: сохранить приглашённый общий счёт</code> [7e7ca784](https://github.com/afinon999-rgb/Okta-Desk/commit/7e7ca784dc16689bd5f5f6b5823e394d3520bd73)
 - 13.12.2026 · <code>Документация: итог публикации web-v109</code> [8a66e9cc](https://github.com/afinon999-rgb/Okta-Desk/commit/8a66e9cc7faeeca7ce0b6ec8c26ade9836dfaec1)
 - 13.12.2026 · <code>Задокументировать проверки №86</code> [b80c1c83](https://github.com/afinon999-rgb/Okta-Desk/commit/b80c1c837fcd5d7d04a5dd0c2f408f2b10917804)
-- 13.12.2026 · <code>Документация: итог публикации web-v108</code> [a559f881](https://github.com/afinon999-rgb/Okta-Desk/commit/a559f881d64b34ca4b345f4e9c10e39bebcff46b)
-- 13.12.2026 · <code>docs: record support 85 verification status</code> [699b1fa5](https://github.com/afinon999-rgb/Okta-Desk/commit/699b1fa5567f40f440ecf64f1bfe626848746a1a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
