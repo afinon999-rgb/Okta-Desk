@@ -6,6 +6,7 @@
 .chat-mode-bar .city-switch {margin:0}
 .chat-mode-bar>.icon-button {min-width:44px;width:44px;height:44px;margin-left:auto}
 .chat-modes button,.city-switch button {min-height:44px}
+.chat-screen:not(.thread-open) .page-heading {touch-action:pan-y pinch-zoom}
 .chat-screen .chat-filter-row .selectbox select,.chat-screen .unread-filter {min-height:44px}
 /* Keep the title, preview and real activity time aligned across all chat folders. */
 .chat-screen .room-results {padding:3px 5px}
