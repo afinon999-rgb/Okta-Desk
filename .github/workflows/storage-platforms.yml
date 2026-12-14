@@ -139,6 +139,11 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b03ad217224cd71604c8854ba996bb3f66c553f6
+          path: candidate
+          persist-credentials: false
       - name: Download the verified server package
         env:
           GH_TOKEN: ${{ github.token }}

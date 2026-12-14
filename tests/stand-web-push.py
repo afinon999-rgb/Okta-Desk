@@ -43,8 +43,20 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
       step='permission';await lab('progress',{step});if(Notification.permission!=='granted')throw Error('permission');
       step='subscribe';await lab('progress',{step});
       const key='VAPID_KEY';
-      const app=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
-      const subscription=await reg.pushManager.subscribe({applicationServerKey:app,userVisibleOnly:true});
+      const {enableDevice}=await import('/subscribe.js');
+      let subscription;
+      const start=performance.now();
+      try{
+        subscription=await enableDevice(reg,{publicKey:key},'all',async (path,body)=>{
+          if(path!=='push/device'||body.mode!=='enable')throw Error('unexpected endpoint');
+          return body.subscription;
+        },()=>true);
+      }catch(e){
+        if(e.message.includes('Попробуйте включить их ещё раз.')){
+          await lab('recovered',{duration:Math.round(performance.now()-start),timeout:e.name==='TimeoutError'});
+        }
+        throw e
+      }
       step='provider';await lab('subscribe',{subscription});
       step='receive';
       for(let i=0;i<120&&!raised;i++){
@@ -54,7 +66,7 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
       if(!raised)throw Error('timeout');
       await lab('received',{subscription});step='cleanup';
       for(const n of await reg.getNotifications())n.close();
-      await subscription.unsubscribe();await reg.unregister();await lab('done')
+      await (await reg.pushManager.getSubscription())?.unsubscribe();await reg.unregister();await lab('done')
     }catch(e){await lab('error',{step,error:e.name})}
   })()</script>'''.replace('VAPID_KEY',vapid[0]).encode()
   class Test(http.server.BaseHTTPRequestHandler):
@@ -66,6 +78,9 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
     event=json.loads(self.rfile.read(size))
     if event['action']=='progress' and event['step'] in ['permission','register','subscribe']:
      print('Browser registration',browser,event['step'],flush=True)
+    if event['action']=='recovered':
+     assert type(event['duration'])==int and 0<=event['duration']<=27000
+     print('REAL_FIREFOX_RETRY_AVAILABLE_MS',event['duration'],'timeout' if event['timeout'] else 'abort',flush=True)
     if event['action']=='subscribe':
      sub=event['subscription']
      print('REAL_BROWSER_SUBSCRIPTION',browser,flush=True)
@@ -88,13 +103,16 @@ with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
    def do_GET(self):
     route=self.path.split('?')[0]
     if route in ['/','/sw.js']:print('Browser registration',browser,route,flush=True)
-    if route not in ['/sw.js','/desk-version.json','/','/app-192.png','/desk-badge-96.png']:self.send_error(404);return
-    if route!='/':
+    if route not in ['/sw.js','/desk-version.json','/','/app-192.png','/desk-badge-96.png','/subscribe.js']:self.send_error(404);return
+    if route=='/subscribe.js':
+     content=Path('candidate/src/client/push-subscription.js').read_bytes();mime='application/javascript'
+    elif route!='/':
      conn=http.client.HTTPConnection('127.0.0.1',17282,timeout=5)
      conn.request('GET',route,headers={'Host':host})
      res=conn.getresponse();content=res.read()
      assert res.status==200
      mime=res.getheader('content-type');conn.close()
+     if route=='/sw.js':assert content==Path('candidate/public/sw.js').read_bytes()
     else:content=firefox_landing if browser=='firefox' else b'<body>Web Push lab</body>';mime='text/html'
     self.send_response(200);self.send_header('Content-type',mime);self.send_header('Content-Length',str(len(content)));self.end_headers()
     self.wfile.write(content)
