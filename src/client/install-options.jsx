@@ -1,4 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
+import {Dialog} from './ui.jsx';
+import {createPortal} from 'react-dom';
 import {ChevronDown,Download,RefreshCw,Smartphone} from 'lucide-react';
 import release from '../../android/release.json';
 import appleRelease from '../../ios/release.json';
@@ -102,8 +104,37 @@ export function InstallOptions({android}){
   return <AndroidDownload/>;
 }
 
-export function AndroidPackageUpdate({android}){
+function MobileUpdateDialog({android,blocked}){
+  const [open,setOpen]=useState(false);
+  useEffect(()=>{
+    setOpen(false);
+    if(!android.offered||android.checking||blocked)return;
+    const timer=setInterval(()=>{
+      const field=document.activeElement;
+      if(document.hidden||document.querySelector('[role=dialog],[data-update-sensitive],.mail-delivery,.backup-code-result,form fieldset:disabled,.upload-progress')||field?.matches('input,textarea,select,[contenteditable=true]'))return;
+      setOpen(true);clearInterval(timer);
+    },300);
+    return ()=>clearInterval(timer);
+  },[android.offered,android.latest.versionCode,android.checking,blocked]);
+  if(!open)return null;
+  const later=()=>{setOpen(false);android.defer();};
+  return createPortal(<Dialog title="Доступно обновление" onClose={later}>
+    <div className="mobile-update-dialog">
+      <p><strong>Okta-Desk Mobile {android.latest.versionName}</strong></p>
+      <p>Удалять приложение не нужно. Откройте скачанный файл и подтвердите обновление в Android.</p>
+      <p className="muted">Если загрузка не началась, нажмите «Проверить обновление APK» ещё раз.</p>
+      <div className="button-row"><button type="button" className="button secondary" onClick={later}>Позже</button>
+        <a className="button primary" href={compatibleDownload()} download onClick={()=>setOpen(false)}><Download size={18} aria-hidden="true"/>Обновить</a></div>
+    </div>
+  </Dialog>,document.body);
+}
+
+export function AndroidPackageUpdate({android,blocked=false}){
   if(!android?.offered||quarantine.includes(android.latest.sha256))return null;
+  if(!android.migration&&installedAndroidChannel()==='mobile'){
+    if(webViewCode())return null;
+    return <MobileUpdateDialog android={android} blocked={blocked}/>;
+  }
   return <aside className="chat-push-offer" aria-label="Обновление для Android"><RefreshCw size={17} aria-hidden="true"/>
     <span>{android.migration?'Доступен Okta-Desk Mobile':'Новый APK для Android'} · {android.latest.versionName}</span>
     <a className="chat-push-allow" href={android.migration?migrationPage:compatibleDownload()} download={!android.migration}>

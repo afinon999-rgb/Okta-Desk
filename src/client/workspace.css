@@ -738,3 +738,9 @@
 @media(prefers-reduced-motion:reduce){.launch-progress::after {animation:none;width:100%}}
 
 .report-media-item,.report-media-list {display:grid;gap:.45rem;min-width:0}.report-media-item>div {display:flex;align-items:center;justify-content:space-between}.report-media-list>summary {cursor:pointer;padding:.65rem 0}.report-media-list>.desk-screenshot {margin:.5rem auto}
+
+.mobile-update-dialog .button-row {display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}
+.mobile-update-dialog .button-row>.button {min-height:44px;min-width:88px}
+
+.mobile-update-dialog {display:grid;gap:8px}
+.mobile-update-dialog p {margin:0}
