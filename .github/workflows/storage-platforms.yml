@@ -237,6 +237,9 @@ jobs:
           if [ -f "$RUNNER_TEMP/native-events" ]; then
             grep -E '^Native request (review|activate|deliver|presented|reconcile|token) [0-9]{3}$' "$RUNNER_TEMP/native-events" || true
           fi
+          if [ -f "$RUNNER_TEMP/native-events" ]; then
+            adb logcat -d -t 2000 | grep -oE 'SERVICE_NOT_AVAILABLE|SSLHandshakeException|UnknownHostException|SSLPeerUnverifiedException|SecurityException|MISSING_INSTANCEID_SERVICE|ClassNotFoundException|FirebaseInstallationsException|FIS_AUTH_ERROR|Connection refused|CertPathValidatorException|Default FirebaseApp|RuntimeException|IllegalStateException|FATAL EXCEPTION|Google Play Store is missing' | sort | uniq -c || true
+          fi
           timeout 8 adb -s emulator-5554 emu kill || true
           cd "$RUNNER_TEMP"
           if [[ -f worker-pid && $(cat worker-pid) =~ ^[0-9]+$ ]]; then kill "$(cat worker-pid)" || true; fi

@@ -80,7 +80,7 @@ def tls():
     httpd.serve_forever()
 def adb(*args,timeout=16):
     out=subprocess.run(['adb',*args],capture_output=True,timeout=timeout)
-    if out.returncode:raise RuntimeError('Device command failed')
+    if out.returncode:raise RuntimeError('Device command failed: '+args[0])
     return out.stdout.decode(errors='replace')
 def tree():
     try:return ET.fromstring(adb('exec-out','uiautomator','dump','/dev/tty').split('</hierarchy>')[0]+'</hierarchy>')
@@ -101,7 +101,11 @@ def pair(data):
                 print('OKTA_NATIVE_CONFIRMATION_SEEN',flush=True)
                 tap(n);break
         time.sleep(.5)
-    assert api('push/android',dict(mode='status'),data['recipient'])[0]['enabled'],'No native registration'
+    if not api('push/android',dict(mode='status'),data['recipient'])[0]['enabled']:
+        raw=adb('logcat','-d','-t','1500')
+        for indicator in ['SERVICE_NOT_AVAILABLE','SSLHandshakeException','UnknownHostException','SSLPeerUnverifiedException','SecurityException','MISSING_INSTANCEID_SERVICE','ClassNotFoundException','FirebaseInstallationsException','FIS_AUTH_ERROR','Connection refused','CertPathValidatorException','Default FirebaseApp','RuntimeException','IllegalStateException','FATAL EXCEPTION','Google Play Store is missing']:
+            if indicator in raw:print('Device diagnostic',indicator,flush=True)
+        raise RuntimeError('No native registration')
     adb('shell','input','keyevent','3')
     print('OKTA_REAL_TOKEN_BOUND',flush=True)
 def action(mode,data):

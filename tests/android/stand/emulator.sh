@@ -42,10 +42,10 @@ openssl verify -CAfile ca.pem -verify_hostname desk.oktabrew.ru site.pem
 hash=$(openssl x509 -subject_hash_old -in ca.pem -noout)
 adb root
 adb wait-for-device
-adb remount -R > remount.log 2>&1 || { cat remount.log; exit 1; }
+adb remount -R > remount.log 2>&1 || grep -qi "^rebooting device" remount.log || { cat remount.log; exit 1; }
 cat remount.log
 if grep -qi 'reboot' remount.log; then
-  sleep 12
+  sleep 15
   boot
   adb root
   adb wait-for-device
@@ -53,7 +53,7 @@ if grep -qi 'reboot' remount.log; then
 fi
 adb shell "test ! -e /system/etc/security/cacerts/$hash.0"
 adb push ca.pem "/system/etc/security/cacerts/$hash.0"
-adb shell "chmod 0644 /system/etc/security/cacerts/$hash.0"
+adb shell "chmod 0644 /system/etc/security/cacerts/$hash.0 && restorecon /system/etc/security/cacerts/$hash.0"
 adb shell "printf '\\n127.0.0.1 desk.oktabrew.ru\\n' >> /system/etc/hosts"
 adb shell grep desk.oktabrew.ru /system/etc/hosts
 adb reverse tcp:443 tcp:14443
