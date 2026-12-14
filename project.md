@@ -1358,6 +1358,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;193 from afinon999-rgb/fix/webkit-invoice-reload-check</code> [cf4a5f83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf4a5f83da2a38569e812080f14cb99154b033a1)
+- 14.12.2026 · <code>Стабилизировать проверку накладных и сборку Android</code> [892a4397](https://github.com/afinon999-rgb/Okta-Desk/commit/892a439749a6198493ab100aa7f8efbcddb2e11e)
 - 14.12.2026 · <code>Merge pull request &#35;192 from afinon999-rgb/fix/mobile-2.0.2-release-checks</code> [f399a715](https://github.com/afinon999-rgb/Okta-Desk/commit/f399a715c7d371da49f1ada65bf6dcae37ee8190)
 - 14.12.2026 · <code>Проверять операции установки в Android и архив Mobile</code> [5ffd1cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/5ffd1cb1ec1927c78109f75dff6b6b4c8395ada0)
 - 14.12.2026 · <code>Merge pull request &#35;191 from afinon999-rgb/release/mobile-2.0.2</code> [72a35938](https://github.com/afinon999-rgb/Okta-Desk/commit/72a359382b8a924cdcfdad6482802ca119faff0d)
@@ -1376,8 +1378,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Merge pull request &#35;184 from afinon999-rgb/codex/native-notifications-75</code> [cba48894](https://github.com/afinon999-rgb/Okta-Desk/commit/cba48894c708114d919abb68985551f22a7b321b)
 - 14.12.2026 · <code>Record the verified Mobile candidate and release dependencies</code> [11683aa2](https://github.com/afinon999-rgb/Okta-Desk/commit/11683aa24f5648b02ca7cab368fcb66763bab8d6)
 - 14.12.2026 · <code>Read native notification previews only after live authorization</code> [b41fdf02](https://github.com/afinon999-rgb/Okta-Desk/commit/b41fdf02287bf94acdfd6e6bdbaaf09fa7302eb7)
-- 14.12.2026 · <code>Deliver native Mobile notifications alongside Web Push</code> [fac1cb54](https://github.com/afinon999-rgb/Okta-Desk/commit/fac1cb54fa0d464fd85f4b9ee7ffbf8b140d2052)
-- 14.12.2026 · <code>Merge pull request &#35;183 from afinon999-rgb/codex/mobile-13-check-results</code> [28774500](https://github.com/afinon999-rgb/Okta-Desk/commit/28774500ce6d90899ec9cc503c4963f681f82668)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
