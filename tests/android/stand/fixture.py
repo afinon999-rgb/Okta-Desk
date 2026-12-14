@@ -24,8 +24,8 @@ def start():
     kit=tmp/'combined.tar.gz'
     app.mkdir()
     with tarfile.open(kit) as tar:tar.extractall(app,filter='data')
-    assert hashlib.sha256((app/'dist/server/index.js').read_bytes()).hexdigest()=='063ddd746443e60a2020373ca1bff9bca45aadca99cbf44b3ecbaf06ea6d48f0'
-    assert json.loads((app/'dist/client/desk-version.json').read_text())['build']=='d4d41e58b20197cf76353811d4d2c2c5eb6596131a9b177e6907bde5cc3ba098'
+    assert hashlib.sha256((app/'dist/server/index.js').read_bytes()).hexdigest()=='a9917062ee09f944668b96c31d0b2ec613f0fde698794577a5d7d8e9519f386c'
+    assert json.loads((app/'dist/client/desk-version.json').read_text())['build']=='4993cde508c0a8a0b4f52252a47c4d83812bf22245dddfcdb68495b12169d24f'
     android=json.loads((tmp/'android.json').read_text())
     pem=subprocess.check_output(['openssl','genpkey','-algorithm','RSA','-pkeyopt','rsa_keygen_bits:2048'],stderr=subprocess.DEVNULL,text=True)
     vapid=json.loads(subprocess.check_output(['node','--input-type=module','-e','''import {createECDH} from 'node:crypto'; const k=createECDH('prime256v1');k.generateKeys();console.log(JSON.stringify([k.getPublicKey().toString('base64url'),k.getPrivateKey().toString('base64url')]))''']))

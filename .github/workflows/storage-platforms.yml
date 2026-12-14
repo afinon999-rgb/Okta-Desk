@@ -166,7 +166,7 @@ jobs:
           package-manager-cache: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: b03ad217224cd71604c8854ba996bb3f66c553f6
+          ref: e06c57b454f72812adaa394cd33edf462c0e9f6d
           path: candidate
           persist-credentials: false
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -197,7 +197,7 @@ jobs:
         working-directory: candidate
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = b03ad217224cd71604c8854ba996bb3f66c553f6
+          test "$(git rev-parse HEAD)" = e06c57b454f72812adaa394cd33edf462c0e9f6d
           mkdir -p .sites-runtime/android-maven
           if [[ -d ../.sites-runtime/android-maven ]]; then cp -a ../.sites-runtime/android-maven/. .sites-runtime/android-maven/; fi
           if [[ ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" || ! -e "$ANDROID_HOME/platforms/android-35/android.jar" ]]; then
@@ -212,11 +212,11 @@ jobs:
           npm run build
           git diff --exit-code
           sha256sum dist/server/index.js dist/client/desk-version.json
-          echo '063ddd746443e60a2020373ca1bff9bca45aadca99cbf44b3ecbaf06ea6d48f0  dist/server/index.js' | sha256sum -c
-          echo 'd26868ff3c1227927a05eb75f5892a0a971c7df18f54bade21c27686ea1a467f  dist/client/desk-version.json' | sha256sum -c
+          echo 'a9917062ee09f944668b96c31d0b2ec613f0fde698794577a5d7d8e9519f386c  dist/server/index.js' | sha256sum -c
+          echo '3ed4138d336cbbd7a5158fcb8bf4f4bfaa6edbb31685411f08b35fa66d1118f7  dist/client/desk-version.json' | sha256sum -c
           bash deploy/reg-ru/package.sh "$RUNNER_TEMP/combined.tar.gz"
           sha256sum "$RUNNER_TEMP/combined.tar.gz"
-          echo "1cfd292ed1a390f92a3f82bb394e089d4f3e369feb8df2f845e76ee093ab9740  $RUNNER_TEMP/combined.tar.gz" | sha256sum -c
+          echo "b8389fa3d1c005d74eafc8c166d7ed1dbeda332b420f320f49722030b447b307  $RUNNER_TEMP/combined.tar.gz" | sha256sum -c
       - name: Prepare second device
         run: |
           python3 -m venv "$RUNNER_TEMP/qa"
