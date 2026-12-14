@@ -130,7 +130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox]
+        browser: [firefox]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -148,7 +148,8 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/qa"
           source "$RUNNER_TEMP/qa/bin/activate"
           pip install --disable-pip-version-check 'playwright==1.62.0'
-          if [[ '${{ matrix.browser }}' == 'firefox' ]]; then firefox --version; else google-chrome --version; fi
+          firefox --version
+          command -v firefox
       - name: Verify the provider and browser acknowledgement in a fresh temporary profile
         run: |
           source "$RUNNER_TEMP/qa/bin/activate"

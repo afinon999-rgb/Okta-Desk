@@ -7,7 +7,7 @@ os.umask(0o077)
 kit=Path(os.environ['RUNNER_TEMP'])/'Okta-Desk-REG-RU-web116.tar.gz'
 assert hashlib.sha256(kit.read_bytes()).hexdigest()=='5e5cfbaf3962746c58d30807313d792a638d901763a61efc81f6cab8291ad7fe'
 host='desk.oktabrew.ru'
-with tempfile.TemporaryDirectory() as tmp:
+with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as tmp:
  t=Path(tmp)
  with tarfile.open(kit) as tar:tar.extractall(t,filter='data')
  state=t/'db'
@@ -37,10 +37,11 @@ with tempfile.TemporaryDirectory() as tmp:
     let step='register',raised=false;
     const lab=async (action,data={})=>{const r=await fetch('/lab',{method:'POST',body:JSON.stringify({action,...data})});if(!r.ok)throw Error('lab')};
     try {
+      await lab('progress',{step});
       navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.kind==='okta-push-test')raised=true});
       await navigator.serviceWorker.register('/sw.js');const reg=await navigator.serviceWorker.ready;
-      step='permission';if(Notification.permission!=='granted')throw Error('permission');
-      step='subscribe';
+      step='permission';await lab('progress',{step});if(Notification.permission!=='granted')throw Error('permission');
+      step='subscribe';await lab('progress',{step});
       const key='VAPID_KEY';
       const app=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
       const subscription=await reg.pushManager.subscribe({applicationServerKey:app,userVisibleOnly:true});
@@ -63,6 +64,8 @@ with tempfile.TemporaryDirectory() as tmp:
     size=int(self.headers.get('Content-Length',0))
     assert 0<size<=8192
     event=json.loads(self.rfile.read(size))
+    if event['action']=='progress' and event['step'] in ['permission','register','subscribe']:
+     print('Browser registration',browser,event['step'],flush=True)
     if event['action']=='subscribe':
      sub=event['subscription']
      print('REAL_BROWSER_SUBSCRIPTION',browser,flush=True)
@@ -83,7 +86,8 @@ with tempfile.TemporaryDirectory() as tmp:
      results.append(event['action']);completed.set()
     self.send_response(204);self.end_headers()
    def do_GET(self):
-    route=self.path.split('?')[0];source=t/'dist/client'/route.lstrip('/')
+    route=self.path.split('?')[0]
+    if route in ['/','/sw.js']:print('Browser registration',browser,route,flush=True)
     if route not in ['/sw.js','/desk-version.json','/','/app-192.png','/desk-badge-96.png']:self.send_error(404);return
     if route!='/':
      conn=http.client.HTTPConnection('127.0.0.1',17282,timeout=5)
@@ -99,19 +103,22 @@ with tempfile.TemporaryDirectory() as tmp:
   threading.Thread(target=server.serve_forever,daemon=True).start()
   origin='http://127.0.0.1:'+str(server.server_port)
   if browser=='firefox':
-   profile=t/'fx'
+   profile=Path.cwd()/'stand-browser-profile'
    profile.mkdir()
    prefs={'permissions.default.desktop-notification':1,'dom.push.enabled':True,'dom.push.connection.enabled':True,
-          'dom.push.requestTimeout':30000,'dom.webnotifications.enabled':True,'dom.serviceWorkers.enabled':True,
+          'dom.push.requestTimeout':30000,'dom.push.serverURL':'wss://push.services.mozilla.com/','dom.webnotifications.enabled':True,'dom.serviceWorkers.enabled':True,
           'browser.shell.checkDefaultBrowser':False,'browser.startup.homepage_override.mstone':'ignore',
           'browser.aboutwelcome.enabled':False,'datareporting.policy.dataSubmissionEnabled':False}
    (profile/'user.js').write_text(''.join(f'user_pref("{k}", {json.dumps(v)});\n' for k,v in prefs.items()))
    firefox=subprocess.Popen(['firefox','--no-remote','--profile',str(profile),origin],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
    try:
-    assert completed.wait(87) and results==['accepted','received','done'],results
+    for _ in range(82):
+     if completed.wait(1):break
+     assert firefox.poll() is None,('Browser exit',firefox.returncode)
+    assert results==['accepted','received','done'],results
     print('WEB_TEST_CLEANED_UP',browser,flush=True)
    finally:
-    firefox.terminate();firefox.wait(timeout=8)
+    firefox.terminate();firefox.wait(timeout=8);shutil.rmtree(profile,ignore_errors=True)
    sys.exit(0)
   with sync_playwright() as pw:
    args={'headless':False,'timeout':16000}
