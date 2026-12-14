@@ -6,7 +6,8 @@ import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
 import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,revalidatePage,Select,EmojiChoices } from './ui.jsx';
 import { SearchBox } from './search-box.jsx';
-import {chatFileAccept,chatFileLimit,chatFileType} from '../chat-files.js';
+import {chatFileAccept,chatFileLimit,chatFileType,chatMediaAccept,chatMediaType} from '../chat-files.js';
+import {ChatMedia} from './chat-media.jsx';
 import { bytesLabel,chatRegions } from '../collections.js';
 import { goto,gotoChatView,backToChatList } from './navigation.js';
 import {ListOrdered} from 'lucide-react';
@@ -98,6 +99,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   }
   function cancelPointer(){lastTap.current=null;cancelHold();}
   const mine=m.author===viewerId,card=m.material_id&&materials.find(c=>c.id===m.material_id),sticker=stickerMessage(m.body)||m.sticker;
+  const mediaType=!m.video_note&&chatMediaType(m.file_name);
   const day=cafeDay(m.created_at),newDay=!previous||day!==cafeDay(previous.created_at);
   const first=!sameGroup(previous,m),last=!sameGroup(m,next);
   const seen=personal?m.seq<=peerReadThrough:m.read_by_other;
@@ -122,8 +124,9 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
             {personal&&m.video_note&&<VideoPlayback message={m}/>}
             {personal&&m.voice_note&&<VoicePlayback message={m} canDownload={canDownload}/>}
             {m.body&&!m.voice_note&&!m.video_note&&(sticker?sticker.src?<StickerArt sticker={sticker} chat/>:<p>{sticker.label}</p>:<p><MentionBody message={m}/></p>)}
-            {!m.video_note&&m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
-            {!m.video_note&&m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
+            {mediaType&&<ChatMedia key={m.seq} message={m} region={region} type={mediaType} download={personal||canDownload}/>}
+            {!m.video_note&&!mediaType&&m.file_name&&!canDownload&&<span className="message-card"><Paperclip size={16}/>{m.file_name}</span>}
+            {!m.video_note&&!mediaType&&m.file_name&&canDownload&&<a className="message-card chat-file-link" download={m.file_name} href={'/api/chat-file?'+new URLSearchParams({message:m.seq,region})}>
               <Download size={18}/><span>{m.file_name}<small>Скачать · {bytesLabel(m.file_size)}</small></span></a>}
             {card&&<button className="message-card" onClick={()=>goto('materials',card.id)}><BookOpen size={16}/>{card.title}</button>}
           </div>}
@@ -435,7 +438,8 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     try {
       const payload={topic_id:topic.id,token:outgoing.token,...normalizedMessage(outgoing),material_id:outgoing.material||null,...reply&&{reply_to:reply.seq}};
       if(outgoing.file){
-        if(personal){await saveLocalFile(data.viewer.id,outgoing.token,outgoing.file);payload.delivery='device';}
+        if(chatMediaType(outgoing.file.name))payload.delivery='media';
+        else if(personal){await saveLocalFile(data.viewer.id,outgoing.token,outgoing.file);payload.delivery='device';}
         const form=new FormData();
         form.set('message',JSON.stringify(payload));form.set('file',outgoing.file,outgoing.file.name);
         await api('chat-file-message?'+new URLSearchParams({region:data.region,topic:topic.id}),form);
@@ -602,7 +606,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       {panel==='emoji'&&<div className="composer-palette" id="message-emoji" onMouseDown={keepCaret}><EmojiChoices label="Эмодзи для сообщения" onPick={insertEmoji}/></div>}
       {panel==='stickers'&&<div className="composer-palette sticker-palette" id="message-stickers"><StickerPalette disabled={saving} onPick={sendSticker}/></div>}
       {panel==='tools'&&<div className="composer-tools message-actions" id="message-tools" role="group" aria-label="Действия с сообщением" onMouseDown={keepCaret}>
-        {(personal||isLeader(data.viewer))&&<button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept='image/*';filePicker.current.click();}}}><ImagePlus size={18}/>Добавить фото</button>}
+        <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept=chatMediaAccept;filePicker.current.click();}}}><ImagePlus size={18}/>Добавить фото или видео</button>
         <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept=chatFileAccept;filePicker.current.click();}}}><Paperclip size={18}/>Прикрепить файл</button>
         <button type="button" onClick={()=>{setPanel(null);setAttaching(true);requestAnimationFrame(()=>composer.current?.querySelector('#message-material')?.focus({preventScroll:true}));}}><BookOpen size={18}/>Прикрепить материал</button>
         {personal&&<>
