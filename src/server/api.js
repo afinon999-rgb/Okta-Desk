@@ -115,7 +115,7 @@ export async function handleApi(req,env,ctx){
     if(!(req.method==='POST'&&['format/choose','staff/contact'].includes(action))&&action!=='state'){requireStaff(v);requireFormat(v,req);}
     if(action.startsWith('direct-file/'))return await deviceTransfer(req,db,v,url);
     if(action==='storage/usage'){check(req.method==='GET','Метод недоступен.',405);return json(await storageUsage(db,v,{manual:true}));}
-    if(action==='chat-file'||action==='invoice-download')check(canDownloadWorkFiles(v),'Скачивание файлов закрыто для вашей должности.',403);
+    if(action==='invoice-download')check(canDownloadWorkFiles(v),'Скачивание файлов закрыто для вашей должности.',403);
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
       check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
     }
@@ -166,7 +166,7 @@ export async function handleApi(req,env,ctx){
     }
     if(action==='chat-file'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
-      return await downloadChatFile(req,env,v,url.searchParams.get('message'));
+      return await downloadChatFile(req,env,v,url.searchParams.get('message'),url.searchParams.get('view')==='1');
     }
     if(action==='voice-note'||action==='video-note'){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
