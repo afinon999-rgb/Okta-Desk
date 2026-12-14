@@ -191,8 +191,10 @@ export async function testPushDevice(req,env,v,b,send=fetch){
   const {endpoint,p256dh,auth}=deviceInfo(b.subscription);
   const device=await env.DB.prepare('SELECT * FROM mention_push_devices WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=?').bind(v.id,endpoint,p256dh,auth).first();
   check(device,'Включите уведомления на этом устройстве.',409);
+  const id=b.id;
+  check(id===undefined||typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id),'Откройте настройки уведомлений заново.');
   await checkAuthRate(req,env.DB,'push-test',v.id);
-  const result=await sendToDevice(env,new URL(req.url).origin,device,{kind:'test',path:'/#topics'},send,false);
+  const result=await sendToDevice(env,new URL(req.url).origin,device,{kind:'test',path:'/#topics',...(id&&{id})},send,false);
   check(result!=='expired','Подписка устройства истекла. Выключите и снова включите уведомления.',410);
   check(!['credentials','configuration'].includes(result),'Не удалось подтвердить ключи уведомлений. Обратитесь к администратору.',503);
   check(result==='accepted','Служба уведомлений не приняла проверку. Попробуйте позже.',503);
