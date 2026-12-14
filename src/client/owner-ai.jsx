@@ -84,14 +84,14 @@ export default function OwnerAI() {
   return <section className="desk-work owner-ai">
     {connectionError && <div className="connection-error" role="alert"><span>{connectionError}</span><button className="button secondary" onClick={load}>Повторить</button></div>}
     <div className="owner-ai-top">
-      <div className="owner-ai-private"><BotMessageSquare size={22}/><span>Видно только вам</span><span className="muted">{device.online ? 'Компьютер на связи' : device.paired ? 'Компьютер не в сети' : 'Компьютер не подключён'}</span></div>
+      <div className="owner-ai-private"><BotMessageSquare size={22}/><span>Видно только вам</span><span className="muted" role="status">{loading ? 'Проверяем связь' : connectionError ? 'Статус компьютера неизвестен' : device.online ? 'Компьютер на связи' : device.paired ? 'Компьютер не в сети' : 'Компьютер не подключён'}</span></div>
       <details className="owner-ai-connection"><summary>Подключение</summary>
         <p className="muted">Для выполнения нужен подключённый компьютер в поддерживаемой стране.</p>
         <div className="owner-ai-actions">
           <button className="button secondary" disabled={!!busy} onClick={() => {setError(''); device.paired ? setConfirm({action:'pair', id:crypto.randomUUID()}) : send('pair', crypto.randomUUID());}}>Подключить компьютер</button>
           <button className="button secondary" disabled={!!busy} onClick={() => {setError(''); setConfirm({action:'revoke', id:crypto.randomUUID()});}}>Отозвать подключение</button>
         </div>
-        {pairCode && codeExpires > Date.now() && <p>Одноразовый код на 5 минут: <code>{pairCode}</code></p>}
+        {pairCode && !connectionError && codeExpires > Date.now() && <p>Одноразовый код на 5 минут: <code>{pairCode}</code></p>}
       </details>
     </div>
     <form className="form" onSubmit={event => {event.preventDefault(); send('create');}}>

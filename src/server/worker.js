@@ -36,7 +36,7 @@ export default {async scheduled(_,env,ctx){
   }));
 },async fetch(request,env,ctx){
   const url=new URL(request.url);
-  if(url.pathname==='/api/owner-ai-worker')return ownerAIWorker(request);
+  if(url.pathname==='/api/owner-ai-worker')return ownerAIWorker(request,env);
   if(url.pathname.startsWith('/oauth/')||url.pathname.startsWith('/.well-known/oauth-'))return mcpOAuth(request,env);
   if (env.DB && (url.pathname.startsWith('/api/') || url.pathname === '/mcp')) await retireLocalRecipes(env.DB);
   if(url.pathname==='/api/direct/dispatch')return scheduledTick(request,env,ctx);

@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { ownerAI, personalOwner } from "../src/server/owner-ai.js";
 import { roles, preflight } from "../deploy/reg-ru/owner-ai/protocol.mjs";
-import { ownerAIAdapter } from "../deploy/reg-ru/owner-ai/adapter.mjs";
+
 const v = { staff_access: true, is_owner: true, role: "manager", account_email: " OWNER@example.test " }, env = { TEAM_OWNER_EMAIL: "owner@example.test" };
 test("personal owner, origin and input fail closed", async () => {
   assert.equal(personalOwner(v, env), true);
@@ -142,18 +142,23 @@ test("interrupt rejects a pending turn immediately rather than waiting 15 minute
 
 test('scoped worker route bounds JSON and never forwards owner commands', async () => {
   const {ownerAIWorker} = await import('../src/server/owner-ai.js');
-  const previous = globalThis.OKTA_OWNER_AI;
+  const previous = process.env.OWNER_AI_SOCKET;
+  const runtime = process.getBuiltinModule;
+  const saved = {...process.env};
+  Object.assign(process.env,{OWNER_AI_SOCKET:'/run/okta-owner-ai/team.sock',OKTA_DATA_DIR:'/synthetic',OKTA_PUBLIC_ORIGIN:'https://desk.test',TEAM_OWNER_EMAIL:'owner@example.test'});
+  const env = {OKTA_PUBLIC_ORIGIN:'https://desk.test',TEAM_OWNER_EMAIL:'owner@example.test'};
   const received = [];
-  globalThis.OKTA_OWNER_AI = async (method, body) => {received.push(body); return {job:null};};
+  const {EventEmitter}=await import('node:events');
+  process.getBuiltinModule=()=>({request(options, callback){const req=new EventEmitter();req.setTimeout=()=>{};req.end=body=>{received.push(JSON.parse(body));const res=new EventEmitter();res.setEncoding=()=>{};res.statusCode=200;callback(res);queueMicrotask(()=>{res.emit('data','{"job":null}');res.emit('end');});};return req;}});
   const request = body => new Request('https://desk.test/api/owner-ai-worker', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   try {
-    assert.equal((await ownerAIWorker(request({action:'worker-claim',token:'synthetic'}))).status,200);
+    assert.equal((await ownerAIWorker(request({action:'worker-claim',token:'synthetic'}),env)).status,200);
     assert.equal(received.length,1);
-    assert.equal((await ownerAIWorker(request({action:'pair'}))).status,400);
-    assert.equal((await ownerAIWorker(request({action:'worker-progress',result:'я'.repeat(90000)}))).status,403);
+    assert.equal((await ownerAIWorker(request({action:'pair'}),env)).status,400);
+    assert.equal((await ownerAIWorker(request({action:'worker-progress',result:'я'.repeat(90000)}),env)).status,403);
     assert.equal(received.length,1);
-    assert.equal((await ownerAIWorker(new Request('https://desk.test/api/owner-ai-worker',{method:'POST',headers:{Origin:'https://evil.test','Content-Type':'application/json'},body:'{}'}))).status,403);
-  } finally { if(previous)globalThis.OKTA_OWNER_AI=previous;else delete globalThis.OKTA_OWNER_AI; }
+    assert.equal((await ownerAIWorker(new Request('https://desk.test/api/owner-ai-worker',{method:'POST',headers:{Origin:'https://evil.test','Content-Type':'application/json'},body:'{}'}),env)).status,403);
+  } finally { process.getBuiltinModule=runtime;process.env=saved; }
 });
 
 test('review skips editor and designer only starts on explicit leader signal', async () => {
@@ -168,4 +173,50 @@ test('review skips editor and designer only starts on explicit leader signal', a
   assert.equal(acceptedSHA('Пример:\nACCEPTED SHA '+sha,sha), false);
   assert.equal(acceptedSHA(' ACCEPTED SHA '+sha,sha), false);
   assert.equal(acceptedSHA('ACCEPTED SHA '+sha+'\nREJECTED',sha), false);
+});
+
+test('website assets remain available while optional AI queue is offline', async () => {
+  const {build}=await import('esbuild');
+  const bundle=await build({entryPoints:['src/server/worker.js'],bundle:true,write:false,platform:'node',format:'esm',plugins:[{name:'synthetic-assets',setup(b){b.onResolve({filter:/^virtual:/},args=>({path:args.path,namespace:'synthetic'}));b.onLoad({filter:/.*/,namespace:'synthetic'},args=>({contents:args.path==='virtual:coffee-assets'?'export default {"/index.html":{body:"c3ludGhldGlj",tag:"test"}}':'export default {installers:{},channels:{}}'}));}}]});
+  const runtime=process.getBuiltinModule, saved={...process.env};
+  let calls=0;
+  process.getBuiltinModule=()=>{calls++;return {request(){throw Error('offline');}};};
+  Object.assign(process.env,{OWNER_AI_SOCKET:'/run/okta-owner-ai/team.sock',OKTA_DATA_DIR:'/synthetic',OKTA_PUBLIC_ORIGIN:'https://desk.test',TEAM_OWNER_EMAIL:'owner@example.test'});
+  const env={OKTA_PUBLIC_ORIGIN:'https://desk.test',TEAM_OWNER_EMAIL:'owner@example.test'};
+  try {
+    const worker=(await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'))).default;
+    assert.equal(calls,0);
+    const page=await worker.fetch(new Request('https://desk.test/'),env,{});
+    assert.equal(await page.text(),'synthetic');assert.equal(calls,0);
+    const result=await worker.fetch(new Request('https://desk.test/api/owner-ai-worker',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"worker-claim","token":"synthetic"}'}),env,{});
+    assert.equal(result.status,503);
+    assert.equal((await worker.fetch(new Request('https://desk.test/'),env,{})).status,200);
+  } finally {process.getBuiltinModule=runtime;process.env=saved;}
+});
+
+test('accepted result requires useful body and retains long summaries', async () => {
+  const {acceptedSHA}=await import('../deploy/reg-ru/owner-ai/protocol.mjs');
+  const sha='a'.repeat(40);
+  assert.equal(acceptedSHA('ACCEPTED SHA '+sha,sha),false);
+  assert.equal(acceptedSHA('ACCEPTED SHA '+sha+'\n  ',sha),false);
+  assert.equal(acceptedSHA('ACCEPTED SHA '+sha+'\n'+ 'Итог '.repeat(1000),sha),true);
+});
+
+test('installer verifies accepted independent copies without touching site or services', async () => {
+  const {execFileSync}=await import('node:child_process');
+  const {readFile}=await import('node:fs/promises');
+  const {createHash}=await import('node:crypto');
+  const source=path.resolve('deploy/reg-ru/owner-ai');
+  const digest=async file=>createHash('sha256').update(await readFile(file)).digest('hex');
+  const args=[source+'/install-queue.py','--verify-only','--source',source,'--manifest-sha256',await digest(source+'/queue.sha256'),'--node',process.execPath,'--node-sha256',await digest(process.execPath)];
+  assert.match(execFileSync('python3',args,{encoding:'utf8'}),/verified/);
+  const bad=[...args];bad[bad.length-1]='0'.repeat(64);
+  assert.throws(()=>execFileSync('python3',bad,{stdio:'ignore'}));
+  const unit=await readFile(source+'/okta-owner-ai.service','utf8');
+  assert.match(unit,/ExecStart=\/opt\/okta-owner-ai\/node \/opt\/okta-owner-ai\/service.mjs/);
+  assert.match(unit,/InaccessiblePaths=.*\/srv\/okta-desk/);
+  const instructions=await readFile(source+'/README.md','utf8');
+  const dropin=instructions.split("<<'CONF'")[1].split('CONF')[0];
+  assert.doesNotMatch(dropin,/SupplementaryGroups|ExecStart|Requires|BindsTo/);
+  assert.match(instructions,/usermod -aG okta-ai okta-desk/);
 });

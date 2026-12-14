@@ -4,20 +4,47 @@
 
 ## Установка очереди оператором
 
-1. Проверить локальный commit и полный release:check. Выполнить штатный package.sh. server.mjs сохранён без изменений. Скопировать проверенный bundle и каталог owner-ai в новую версию `/srv/okta-desk/current` штатной процедурой с сохранением предыдущей версии. Подключение включается отдельно доверенным Node preloader.
-2. Создать системного пользователя/группу `okta-ai`. Установить приведённый unit. Добавить пользователя web-службы в группу `okta-ai` ТОЛЬКО для socket. Не добавлять `okta-ai` в группу сайта. SQLite /var/lib/okta-owner-ai mode 0700, socket 0660. Уточнить реальные каталоги сайта в InaccessiblePaths unit до включения. Передать web-службе OWNER_AI_SOCKET=/run/okta-owner-ai/team.sock. Web-служба должна иметь доступ к socket, но не к каталогу SQLite. Создать `/etc/systemd/system/okta-desk.service.d/owner-ai.conf`:
+Сайт работает независимо от компьютера и очереди. Никаких preload, NODE_OPTIONS, замены ExecStart или новых импортов при запуске сайта нет. Приватный HTTP adapter вызывается лениво только в маршрутах ИИ через Node 24 getBuiltinModule. Требуются штатные REG.RU env и строго OWNER_AI_SOCKET=/run/okta-owner-ai/team.sock. При отсутствующей службе только маршруты ИИ возвращают 503.
 
-```ini
-[Service]
-SupplementaryGroups=okta-ai
-Environment=OWNER_AI_SOCKET=/run/okta-owner-ai/team.sock
-ExecStart=
-ExecStart=/usr/bin/env node --import /srv/okta-desk/current/deploy/reg-ru/owner-ai/preload.mjs /srv/okta-desk/current/deploy/reg-ru/server.mjs
+Каталоги /srv/okta-desk и releases защищены 0750 root:okta-desk. Не расширять их права и не добавлять пользователя очереди в группу сайта. Штатный runtime находится в /srv/okta-desk/node; /usr/bin/node может отсутствовать. Publisher доставляет ASSETS; установку очереди выполнять отдельно из принятого исходного комплекта оператором.
+
+На проверенной машине ревьюера сформировать SHA256 manifest и записать два независимых значения: SHA256 файла queue.sha256 из принятого комплекта и SHA256 принятого Node бинарника. Не брать ожидаемый digest из непроверенного комплекта на сервере. Пример сверки (SOURCE — root-owned каталог извлечённого принятого комплекта):
+
+```sh
+SOURCE=/root/accepted-kit/deploy/reg-ru/owner-ai
+sha256sum "$SOURCE/queue.sha256"
+(cd "$SOURCE" && sha256sum --strict -c queue.sha256)
+sha256sum /srv/okta-desk/node
+# Подставить digests, сверенные с принятым комплектом и установленным runtime:
+MANIFEST_SHA=REVIEWED_MANIFEST_SHA256
+NODE_SHA=REVIEWED_NODE_SHA256
+python3 "$SOURCE/install-queue.py" --source "$SOURCE" --manifest-sha256 "$MANIFEST_SHA" --node-sha256 "$NODE_SHA" --verify-only
 ```
 
-Preloader устанавливает единственный приватный вызов очереди. Без него раздел честно сообщает, что служба не подключена. Worker endpoint обрабатывается до сессии сотрудника: только шесть команд capability-протокола и ограниченное чтение JSON (160 KiB). Он не принимает owner-команды и не обращается к БД сайта.
-3. systemctl daemon-reload; systemctl enable --now okta-owner-ai; перезапустить web-службу. Публичных портов очереди нет. Ограничить reverse proxy worker route до 160 KiB тела и разумной частоты запросов по IP. Не журналировать тела, коды и токены. Проверить HTTPS, cookie session и основной owner; делегаты раздела не видят.
-4. Пока клиент не подключён, отправить синтетическое поручение, проверить ожидание, перезагрузку страницы и паузу/стоп.
+Перед повторной установкой остановить только очередь, сохранить прежние модули для отката. На первой установке резервная копия отсутствует:
+
+```sh
+sudo systemctl stop okta-owner-ai.service  # только если уже установлена
+sudo cp -a /opt/okta-owner-ai /opt/okta-owner-ai.rollback  # только при существующем каталоге; не перезаписывать прежнюю копию
+sudo python3 "$SOURCE/install-queue.py" --source "$SOURCE" --manifest-sha256 "$MANIFEST_SHA" --node-sha256 "$NODE_SHA"
+```
+
+Скрипт копирует только проверенные Node, service.mjs, protocol.mjs, unit и сам installer в /opt/okta-owner-ai (root-owned 0755 каталог/бинарник, 0644 модули). Он не запускает службы и не меняет дерево сайта, пароли или ключи. Для первой установки создать отдельного системного пользователя okta-ai с одноимённой группой, без shell и входа. Пользователю сайта дать дополнительное членство в группе через учётную запись, без SupplementaryGroups в unit: удаление группы тогда не блокирует старт сайта. Затем:
+
+```sh
+sudo usermod -aG okta-ai okta-desk
+sudo install -o root -g root -m 0644 /opt/okta-owner-ai/okta-owner-ai.service /etc/systemd/system/okta-owner-ai.service
+sudo install -d -o root -g root -m 0755 /etc/systemd/system/okta-desk.service.d
+sudo tee /etc/systemd/system/okta-desk.service.d/owner-ai.conf >/dev/null <<'CONF'
+[Service]
+Environment=OWNER_AI_SOCKET=/run/okta-owner-ai/team.sock
+CONF
+sudo systemctl daemon-reload
+sudo systemctl enable --now okta-owner-ai.service
+sudo systemctl restart okta-desk.service
+```
+
+Drop-in добавляет только опциональный env; членство в группе задаётся через usermod и применяется после перезапуска, штатный ExecStart сайта остаётся без изменений. Не добавлять dependency Requires/BindsTo между сайтом и очередью. StateDirectory /var/lib/okta-owner-ai имеет 0700, RuntimeDirectory 0750, socket 0660; пользователь сайта не читает SQLite. Unit запрещает очереди доступ к /srv/okta-desk, /etc/okta-desk и рабочей БД сайта. Не журналировать тела, коды и токены. Проверить работу сайта при остановленной очереди и сохранение синтетического поручения при выключенном компьютере. Установка в этой сессии не выполнялась.
 
 ## Личный компьютер: WSL Linux
 
@@ -57,7 +84,7 @@ unset OWNER_AI_PAIR_CODE
 
 Локальные синтетические проверки: `node --test tests/owner-ai.test.mjs`; отдельная проверка client bundle через build-client.mjs; полный `npm run release:check`. Первичная сборка пройдена с базами ClamAV 28211, браузерные проверки выполнены в Chromium и WebKit в тестовом окружении. Физического телефона в проверке не было. Протокол с фиктивным app-server проверяется без реального аккаунта. Регион, доступность моделей, подписку и реальный sandbox оператор проверяет до разрешения реальных поручений. Не считайте имитацию доказательством реального подключения.
 
-Откат: сначала отозвать подключение в приложении, остановить клиент, остановить okta-owner-ai; вернуть предыдущий web bundle штатным способом и удалить systemd drop-in owner-ai.conf, затем systemctl daemon-reload, затем перезапустить web. SQLite отдельно от рабочей БД, не мигрирует её; сохранить её с mode 0600 для последующего восстановления. Не удалять рабочие каталоги исполнителя до приёмки. Не откатывать БД сайта.
+Откат: отозвать подключение в приложении и остановить клиент, затем остановить только okta-owner-ai. Для возврата прежнего комплекта сохранить новую версию отдельно и вернуть /opt/okta-owner-ai.rollback в /opt/okta-owner-ai, установить прежний unit и выполнить daemon-reload/start очереди. Для полного отключения удалить только /etc/systemd/system/okta-desk.service.d/owner-ai.conf, выполнить daemon-reload и перезапустить сайт его штатным unit. Никогда не заменять дерево сайта или /srv/okta-desk/node и не менять ключи. SQLite отдельно от рабочей БД; сохранить её с mode 0600. Не откатывать БД сайта. Клиент хранит изменения и git-коммиты только локально на компьютере; автоматической публикации, передачи изменений на сайт или в GitHub нет.
 
 
 Перед запуском поручений оператор должен подтвердить поддержку профилей текущей версией CLI и проверить в выделенной WSL, что инструменты не могут читать `.codex`, `/mnt/c` и connection.json либо изменять `.git`. В тестовой среде выбор профилей проверен CLI 0.172.0-alpha.2; полноценный запуск sandbox здесь заблокирован NETLINK_ROUTE EPERM. Это не является проверкой изоляции на компьютере владельца. Подробности профилей: https://developers.openai.com/codex/permissions/ .

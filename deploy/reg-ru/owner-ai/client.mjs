@@ -92,7 +92,7 @@ while (!stopped) {
         if (stage !== 2 && status) throw Error("Рабочая копия содержит непроверенные изменения.");
         const t = await client.call("thread/start", { model, cwd, approvalPolicy: "never", permissions: stage === 2 && !job.prompt.startsWith("[Проверка]") ? "okta-write" : "okta-read", ephemeral: true });
         if (t.activePermissionProfile?.id !== (stage === 2 && !job.prompt.startsWith("[Проверка]") ? "okta-write" : "okta-read")) throw Error("Профиль изоляции не подтверждён.");
-        const answer = await client.turn(t.thread.id, `Роль: ${role}. Руководитель: первая строка ответа должна быть ровно DESIGN_REQUIRED: yes, если нужна работа дизайнера UI, иначе DESIGN_REQUIRED: no. ${stage === 2 && !job.prompt.startsWith("[Проверка]") ? "Единственный редактор файлов. Коммит сделает launcher." : "Только анализ, не изменяй файлы."} Только синтетика. Публикация и сеть запрещены. Проверяемый SHA ${sha}. При провале проверки явно напиши REJECTED. Для успешного QA и приёмки ПЕРВАЯ строка ответа должна быть ровно ACCEPTED SHA ${sha}.
+        const answer = await client.turn(t.thread.id, `Роль: ${role}. Руководитель: первая строка ответа должна быть ровно DESIGN_REQUIRED: yes, если нужна работа дизайнера UI, иначе DESIGN_REQUIRED: no. ${stage === 2 && !job.prompt.startsWith("[Проверка]") ? "Единственный редактор файлов. Коммит сделает launcher." : "Только анализ, не изменяй файлы."} Только синтетика. Публикация и сеть запрещены. Проверяемый SHA ${sha}. При провале проверки явно напиши REJECTED. Для успешного QA и приёмки ПЕРВАЯ строка ответа должна быть ровно ACCEPTED SHA ${sha}. После неё обязателен содержательный итог. Ответ должен быть до 16000 байт UTF-8.
 Поручение: ${job.prompt}
 Контекст: ${context}`, model, effort, cwd, stage === 2 && !job.prompt.startsWith("[Проверка]"));
         if (cancelled || stopped) break;
@@ -104,9 +104,9 @@ while (!stopped) {
         if (stage !== 2 && (sha !== after || git(cwd, ["status", "--porcelain"]))) throw Error("Изменения вне роли редактора.");
         if (stage === 0 && !["DESIGN_REQUIRED: yes", "DESIGN_REQUIRED: no"].includes(answer.split(/\r?\n/, 1)[0])) throw Error("Руководитель не определил необходимость дизайна.");
         if (stage >= 3 && (!acceptedSHA(answer, sha))) throw Error("Проверка отклонена. Изучите вывод проверки на компьютере.");
-        events = [...events, { role, model, effort, sha: after, skipped:false, answer: answer.slice(0, 2500) }];
+        events = [...events, { role, model, effort, sha: after, skipped:false, answer }];
         context = events.map((e) => e.role + ": " + e.answer).join("\n");
-        const r = await send("worker-progress", { stage: stage + 1, events, result: stage === 4 ? answer.slice(0, 12000) : "" });
+        const r = await send("worker-progress", { stage: stage + 1, events, result: stage === 4 ? answer : "" });
         if (r.cancelled) {
           cancelled = true;
           break;

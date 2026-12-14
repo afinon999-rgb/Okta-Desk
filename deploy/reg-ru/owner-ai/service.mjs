@@ -79,10 +79,10 @@ function execute(b) {
     }
     if (b.action === "worker-progress") {
       const previous = JSON.parse(j.events);
-      if (!Number.isInteger(b.stage) || b.stage !== j.stage + 1 || b.stage > roles.length || !Array.isArray(b.events) || b.events.length !== b.stage || typeof b.result !== 'string' || b.result.length > 16000 || JSON.stringify(b.events).length > 24000) throw Error('Неверный этап.');
+      if (!Number.isInteger(b.stage) || b.stage !== j.stage + 1 || b.stage > roles.length || !Array.isArray(b.events) || b.events.length !== b.stage || typeof b.result !== 'string' || b.result.length > 16000 || new TextEncoder().encode(JSON.stringify(b.events)).length > 100000) throw Error('Неверный этап.');
       if (JSON.stringify(b.events.slice(0, -1)) !== JSON.stringify(previous)) throw Error('История этапов изменена.');
       const event = b.events.at(-1), [role, model, effort] = roles[j.stage];
-      if (!event || event.role !== role || event.model !== model || event.effort !== effort || !/^[a-f0-9]{40}$/.test(event.sha) || typeof event.answer !== 'string' || event.answer.length > 2500 || typeof event.skipped !== 'boolean') throw Error('Неверное событие этапа.');
+      if (!event || event.role !== role || event.model !== model || event.effort !== effort || !/^[a-f0-9]{40}$/.test(event.sha) || typeof event.answer !== 'string' || new TextEncoder().encode(event.answer).length > 16000 || typeof event.skipped !== 'boolean') throw Error('Неверное событие этапа.');
       if (j.stage === 0 && !['DESIGN_REQUIRED: yes', 'DESIGN_REQUIRED: no'].includes(event.answer.split(/\r?\n/, 1)[0])) throw Error('Решение руководителя об этапе дизайна отсутствует.');
       if (event.skipped !== skipStage(j.stage, j.prompt, previous)) throw Error('Неверный статус пропуска этапа.');
       if (j.stage > 0 && (j.stage !== 2 || event.skipped) && event.sha !== previous.at(-1)?.sha) throw Error('SHA этапа изменён вне роли редактора.');

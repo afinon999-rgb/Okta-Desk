@@ -88,10 +88,11 @@ class Codex {
           return;
         }
         if (m.params?.threadId !== threadId) return;
-        if (m.method === "item/completed" && m.params.item?.type === "agentMessage" && m.params.item?.phase === "final_answer") output = String(m.params.item.text || "").slice(0, 12000);
-        if (m.method === "item/completed" && m.params.item?.type === "agentMessage" && m.params.item.phase == null) legacy = String(m.params.item.text || "").slice(0, 12000);
+        if (m.method === "item/completed" && m.params.item?.type === "agentMessage" && m.params.item?.phase === "final_answer") output = String(m.params.item.text || "");
+        if (m.method === "item/completed" && m.params.item?.type === "agentMessage" && m.params.item.phase == null) legacy = String(m.params.item.text || "");
         if (m.method === "turn/completed") {
           cleanup();
+          if (new TextEncoder().encode(output || legacy).length > 16000) { reject(Error("Итог этапа превышает лимит 16000 байт. Сократите ответ.")); return; }
           m.params.turn?.status === "completed" && (output || legacy).trim() ? resolve(output || legacy) : reject(Error("Этап не завершён или итоговый ответ отсутствует."));
         }
       };
@@ -123,5 +124,5 @@ export function skipStage(stage, prompt, events) {
 }
 
 export function acceptedSHA(answer, sha) {
-  return typeof answer === 'string' && answer.split(/\r?\n/, 1)[0] === 'ACCEPTED SHA ' + sha && !answer.includes('REJECTED');
+  return typeof answer === 'string' && answer.split(/\r?\n/, 1)[0] === 'ACCEPTED SHA ' + sha && !answer.includes('REJECTED') && answer.split(/\r?\n/).slice(1).join('\n').trim().length > 0;
 }
