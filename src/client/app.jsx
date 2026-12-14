@@ -8,7 +8,7 @@ import {isNewsDesk} from '../broadcast.js';
 import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-options.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote, Warehouse } from 'lucide-react';
+import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote, Warehouse, BotMessageSquare } from 'lucide-react';
 import { cafeDay,titleDay,onDay } from '../shared.js';
 import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,MenuChoice } from './ui.jsx';
 // Keep the shared stylesheet order while loading staff views on demand.
@@ -64,6 +64,7 @@ const OwnerProfile=deferredPage(()=>import('./owner-profile.jsx'),null,'OwnerPro
 import staffDeskStyle from './staff-desk.css?stylesheet';
 import expensesStyle from './expenses.css?stylesheet';
 const Expenses=deferredPage(()=>import('./expenses.jsx'),expensesStyle);
+const OwnerAI=deferredPage(()=>import('./owner-ai.jsx'),staffDeskStyle);
 const StaffDesk=deferredPage(()=>import('./staff-desk.jsx'),staffDeskStyle);
 const Poker=deferredPage(()=>import('./poker.jsx'),pokerStyle);
 const RecipeCatalog=deferredPage(()=>import('./recipe-catalog.jsx'),recipeStyle);
@@ -81,6 +82,7 @@ const Writeoffs=deferredPage(()=>import('./writeoffs.jsx'),null);
 const InvoiceArchive=deferredPage(()=>import('./invoices.jsx'),null,'InvoiceArchive');
 const Assistants=deferredPage(()=>import('./assistants.jsx'),null,'Assistants');
 const pages={
+ 'owner-ai':{name:'Команда ИИ',icon:BotMessageSquare,detail:'Личные поручения команде'},
  achievements:{name:'Достижения',icon:Award,detail:'Награды за вклад в команду и стаж'},
  support:{name:'Сообщить о проблеме',icon:CircleHelp,detail:'Обращения и ответы специалиста'},
  notebook:{name:'Мои записи',icon:NotebookPen},
@@ -105,7 +107,7 @@ const pages={
 };
 const primaryPages=['overview','topics','materials','tasks','more'];
 const shortcuts=['invoices','writeoffs'];
-const extraPages=[...shortcuts,'warehouses','payroll','addresses','achievements','poker','support','settings'];
+const extraPages=[...shortcuts,'warehouses','payroll','addresses','achievements','poker','support','owner-ai','settings'];
 function MaterialTabs({viewer,active='materials'}){
  const hasLibrary=materialAreas(viewer,'recipes').length||materialAreas(viewer,'training').length;
  const tabs=[...(hasLibrary?[['materials','ТК и Обучение',BookOpen]]:[]),['documents','Инструкции и чек-листы',ListChecks],
@@ -128,7 +130,7 @@ function TaskTabs({active,viewer,hasExpenses}){
  </nav>;
 }
 function WorkspaceLinks({compact=false,viewer}){
- const keys=compact?shortcuts:extraPages.filter(key=>(key!=='payroll'||isLeader(viewer))&&(key!=='warehouses'||viewer.active_format==='brew'));
+ const keys=compact?shortcuts:extraPages.filter(key=>(key!=='owner-ai'||viewer.personal_owner)&&(key!=='payroll'||isLeader(viewer))&&(key!=='warehouses'||viewer.active_format==='brew'));
  return <nav className={compact?'workspace-shortcuts':'workspace-links'} aria-label={compact?'Разделы смены':'Рабочие разделы'}>
    {keys.map(key=>{const page=pages[key];return <button key={key} onClick={()=>goto(key)}><span className="work-link-icon"><page.icon size={compact?19:22}/></span>
      <span><strong>{page.name}</strong>{!compact&&<small>{page.detail}</small>}</span></button>;})}
@@ -187,7 +189,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const participantId=viewer?.staff_access?viewer.id:'';
  const isFest=viewer?.active_format==='fest';
  const hasExpenses=Boolean(viewer?.expense_access);
- const route=requestedRoute.name==='expenses'&&viewer&&!hasExpenses?{name:'more',id:'',day:''}:(requestedRoute.name==='letters'||requestedRoute.name==='notebook'&&viewer&&!isLeader(viewer))?{name:'overview',id:'',day:''}:requestedRoute.name==='assistants'&&!viewer?.is_owner ? {name:'settings',id:'',day:''} : requestedRoute;
+ const route=requestedRoute.name==='owner-ai'&&!viewer?.personal_owner?{name:'overview',id:'',day:''}:requestedRoute.name==='expenses'&&viewer&&!hasExpenses?{name:'more',id:'',day:''}:(requestedRoute.name==='letters'||requestedRoute.name==='notebook'&&viewer&&!isLeader(viewer))?{name:'overview',id:'',day:''}:requestedRoute.name==='assistants'&&!viewer?.is_owner ? {name:'settings',id:'',day:''} : requestedRoute;
  // Animate navigation while keeping the open page, focus and unsent drafts mounted.
  React.useLayoutEffect(()=>{
    const main=document.getElementById('main-workspace');
@@ -423,7 +425,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {reportCount>0&&<MenuChoice icon={CircleHelp} title={'Новые обращения · '+reportCount} onClick={()=>selectPage('support')}/>}
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
- const deskPage=route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
+ const deskPage=route.name==='owner-ai'&&viewer.personal_owner?<OwnerAI key={deskKey}/>:route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
  const notificationSummary=[
    activity.feed.total&&'новых сообщений '+activity.feed.total,securityCount&&'предупреждений безопасности '+securityCount,
    reportCount&&'новых обращений '+reportCount,noteCount&&'личных напоминаний '+noteCount,
@@ -443,6 +445,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    const links=<>
      <button className="button secondary" onClick={()=>goto('topics')}><MessageSquare size={17}/>Чат</button>
      {recipeDepartment(viewer)!=='none'&&<button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>}
+     {viewer.personal_owner&&<button className="button secondary" onClick={()=>goto('owner-ai')}><BotMessageSquare size={17}/>Команда ИИ</button>}
      {(isLeader(viewer)||hasExpenses)&&<button className="button secondary" onClick={()=>goto(isLeader(viewer)?'notebook':'expenses')}><NotebookPen size={17}/>Дневник</button>}
      <button className="button secondary" onClick={()=>goto('poker')}><Club size={17}/>Покер</button>
      <button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button>

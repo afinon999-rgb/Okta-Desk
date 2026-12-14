@@ -1,3 +1,4 @@
+import {ownerAI,personalOwner} from './owner-ai.js';
 import {withReactions,setReaction} from './chat-reactions.js';
 import {announcementRoom} from '../broadcast.js';
 import {commonChatId} from '../topics.js';
@@ -108,8 +109,10 @@ export async function handleApi(req,env,ctx){
       check(!origin||origin===url.origin,'Откройте приложение заново.',403);
       check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
-    const needsSeed=action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/');
+    const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/');
     const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
+    v.personal_owner=personalOwner(v,env);
+    if(action==='owner-ai')return await ownerAI(req,env,v);
     if(v.staff_access)actingStaff=v;
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
     if(action==='account/password')return await changePassword(req,env,v);

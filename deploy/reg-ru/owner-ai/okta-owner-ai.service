@@ -1,0 +1,24 @@
+[Unit]
+Description=Okta owner AI durable queue (no executor)
+After=network.target
+[Service]
+User=okta-ai
+Group=okta-ai
+WorkingDirectory=/srv/okta-desk/current
+Environment=OWNER_AI_STATE=/var/lib/okta-owner-ai
+Environment=OWNER_AI_SOCKET=/run/okta-owner-ai/team.sock
+ExecStart=/usr/bin/node /srv/okta-desk/current/deploy/reg-ru/owner-ai/service.mjs
+RuntimeDirectory=okta-owner-ai
+RuntimeDirectoryMode=0750
+StateDirectory=okta-owner-ai
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+InaccessiblePaths=-/var/lib/okta-desk -/etc/okta-desk
+RestrictAddressFamilies=AF_UNIX
+[Install]
+WantedBy=multi-user.target
