@@ -56,10 +56,13 @@ export async function buildClient(root, directory) {
   await cp(path.join(root,'public'),directory,{recursive:true});
   const heif=path.join(root,'node_modules/libheif-js');
   const heifAssets=path.join(directory,'photo-decoder');
+  const {version}=JSON.parse(await readFile(path.join(heif,'package.json'),'utf8'));
   await mkdir(heifAssets,{recursive:true});
   await Promise.all([
     cp(path.join(heif,'libheif-wasm/libheif-bundle.mjs'),path.join(heifAssets,'libheif-worker-library.js')),
     cp(path.join(heif,'libheif-wasm/LICENSE'),path.join(heifAssets,'LICENSE.txt')),
+    writeFile(path.join(heifAssets,'SOURCE.txt'),
+      `libheif-js ${version} (LGPL-3.0)\nhttps://www.npmjs.com/package/libheif-js/v/${version}\nhttps://github.com/catdad-experiments/libheif-js/tree/58e826020e6d52021d9351427a4c037cbc554212\nhttps://github.com/strukturag/libheif\n`),
     cp(path.join(root,'src/client/heic-worker.js'),path.join(heifAssets,'heic-worker.js'))
   ]);
   const assets={};
