@@ -14,7 +14,7 @@ export function useMentionPush(viewer){
   const installed=!onAppleMobile()||fromHomeScreen();
   const supported=!isDeskAndroid()&&installed&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
   const [state,setState]=useState(initial),[busy,setBusy]=useState(false),[test,setTest]=useState('');
-  const session=useRef(null),active=useRef(false),read=useRef(0);
+  const session=useRef(null),active=useRef(false),read=useRef(0),testId=useRef(null);
   const update=useCallback(change=>setState(previous=>({...previous,...change})),[]);
 
   const check=useCallback(async()=>{
@@ -35,7 +35,7 @@ export function useMentionPush(viewer){
     }catch(e){if(current())update({error:e.message});}
   },[account,member,supported,update]);
   useEffect(()=>{
-    session.current={};active.current=false;setState(initial);setBusy(false);setTest('');
+    session.current={};active.current=false;testId.current=null;setState(initial);setBusy(false);setTest('');
     if(account&&supported)check();
     return ()=>{session.current=null;};
   },[account,supported,check]);
@@ -53,7 +53,10 @@ export function useMentionPush(viewer){
   },[test]);
   useEffect(()=>{
     if(!supported||!account)return;
-    const receipt=e=>{if(e.data?.kind==='okta-push-test')setTest(previous=>previous?'received':'');};
+    const receipt=e=>{
+      if(e.data?.kind==='okta-push-test'&&testId.current&&e.data.id===testId.current)
+        setTest(previous=>previous?'received':'');
+    };
     navigator.serviceWorker.addEventListener('message',receipt);
     return ()=>navigator.serviceWorker.removeEventListener('message',receipt);
   },[account,supported]);
@@ -61,7 +64,8 @@ export function useMentionPush(viewer){
   async function act(action){
     if(!account||!supported||active.current)return;
     const owner=session.current,current=()=>owner&&session.current===owner;
-    active.current=true;read.current++;setBusy(true);setTest(action==='test'?'sending':'');update({error:''});
+    active.current=true;read.current++;setBusy(true);testId.current=null;
+    setTest(action==='test'?'sending':'');update({error:''});
     try{
       if(action==='enable'){
         if(!state.config?.enabled)throw Error('Сервис уведомлений пока недоступен.');
@@ -89,7 +93,11 @@ export function useMentionPush(viewer){
             update({enabled:false,permission:Notification.permission});throw Error('Включите уведомления на этом устройстве ещё раз.');
           }
           let result;
-          try{result=await api('push/test',{subscription:sub.toJSON()});}
+          try{
+            const id=crypto.randomUUID();
+            testId.current=id;
+            result=await api('push/test',{id,subscription:sub.toJSON()});
+          }
           catch(e){
             if(e.status===410&&current()){
               update({enabled:false,stale:true});
@@ -109,7 +117,7 @@ export function useMentionPush(viewer){
     }catch(e){
       if(!current())return;
       if(action==='test'){
-        setTest('');
+        testId.current=null;setTest('');
         if(e.status===410||e.status===409)update({enabled:false});
       }
       update({error:e.name==='NotAllowedError'?'Разрешите уведомления для Okta-Desk в настройках телефона или браузера.':e.message});
@@ -121,23 +129,23 @@ export function useMentionPush(viewer){
 }
 
 export function MentionPushSetting({push,sound}){
-  const native=isDeskAndroid(),ios=onAppleMobile(),denied=push.permission==='denied';
+  const native=isDeskAndroid(),trusted=Boolean(trustedTabCode()),ios=onAppleMobile(),denied=push.permission==='denied';
   const [soundError,setSoundError]=useState(''),[permissionHelp,setPermissionHelp]=useState(false);
   const label=push.ownerApplications?'Сообщения, новости и заявки':'Сообщения и новости';
-  const detail=push.enabled?'Подписка подключена на этом устройстве':push.stale?'Подключите это устройство заново':denied?'Запрещены в настройках устройства':'Уведомления при свёрнутом приложении';
+  const detail=native?'Доставка через браузер':push.enabled?'Подписка подключена на этом устройстве':push.stale?'Подключите это устройство заново':denied?'Запрещены в настройках устройства':'Уведомления при свёрнутом приложении';
   return <div className="push-setting"><div className="setting-line"><BellRing size={20}/><div><strong>{label}</strong><small>{detail}</small></div>
     {push.supported&&!denied&&<button type="button" role="switch" className={'switch'+(push.enabled?' on':'')} aria-label={label} aria-checked={push.enabled}
       disabled={push.busy||(!push.available&&!push.enabled)} onClick={push.toggle}><i/></button>}
-    {push.supported&&denied&&!trustedTabCode()&&<button type="button" className="text-button" aria-expanded={permissionHelp} onClick={()=>setPermissionHelp(p=>!p)}>Как разрешить</button>}</div>
+    {push.supported&&denied&&<button type="button" className="text-button" aria-expanded={permissionHelp} onClick={()=>setPermissionHelp(p=>!p)}>Как разрешить</button>}</div>
     {native&&<AndroidNoticeSetup/>}
-    <DevicePermissionLinks/>
-    {push.enabled&&<><p className="muted">Все доступные темы, группы и личные чаты присылают уведомления. В меню каждой переписки можно бессрочно включить «Без звука»; @упоминания всё равно придут со звуком и уведомлением.</p>
+    {trusted&&<DevicePermissionLinks/>}
+    {push.enabled&&<><p className="muted">Уведомления приходят о сообщениях в доступных чатах, новостях и назначенных вам задачах. Режим «Без звука» настраивается в каждом чате. Упоминания приходят и в приглушённых чатах.</p>
       <label className="setting-line"><input type="checkbox" checked={Boolean(push.preview)} disabled={push.busy} onChange={push.togglePreview}/>
         <span>Имя и текст в уведомлениях<small>На всех ваших устройствах, в том числе на экране блокировки</small></span></label>
       <button className="text-button" type="button" disabled={push.busy||!push.available} onClick={push.sendTest}>Проверить доставку</button>
-      {push.test&&<p role="status" className="muted">{push.test==='received'?'Устройство получило проверочное уведомление.':push.test==='accepted'?'Служба приняла уведомление. Ожидаем подтверждение устройства.':push.test==='unconfirmed'?'Подтверждение ещё не пришло. Проверьте уведомления и фоновую работу браузера в настройках телефона. Откройте Okta-Desk заново и повторите проверку.':'Отправляем проверочное уведомление…'}</p>}
+      {push.test&&<p role="status" className="muted">{push.test==='received'?'Браузер получил проверочное уведомление. Проверьте его в шторке телефона.':push.test==='accepted'?'Служба приняла уведомление. Ждём ответа от устройства.':push.test==='unconfirmed'?'Устройство пока не подтвердило доставку. Проверьте разрешение на уведомления и фоновую работу приложения или браузера, через который вы их подключили.':'Отправляем проверочное уведомление…'}</p>}
       <p className="muted">Звук в фоне зависит от громкости уведомлений и режима «Не беспокоить» на телефоне.</p></>}
-    {push.supported&&denied&&permissionHelp&&!trustedTabCode()&&<p className="muted">{ios?'На iPhone или iPad откройте «Настройки» → «Уведомления» → Okta-Desk и включите «Допуск уведомлений».':'Откройте сведения о сайте рядом с адресной строкой, выберите «Разрешения» → «Уведомления» и разрешите показ. На Android также проверьте уведомления самого браузера.'} Затем вернитесь сюда и нажмите «Проверить настройки».</p>}
+    {push.supported&&denied&&permissionHelp&&<p className="muted">{ios?'На iPhone или iPad откройте «Настройки» → «Уведомления» → Okta-Desk и включите «Допуск уведомлений».':trusted?'Откройте «Уведомления в Android» и разрешите их для Okta-Desk. Если запрет сохраняется, проверьте разрешение для сайта desk.oktabrew.ru в браузере, который открывает приложение.':'Откройте сведения о сайте рядом с адресной строкой, выберите «Разрешения» → «Уведомления» и разрешите показ. На Android также проверьте уведомления самого браузера.'} Затем вернитесь сюда и нажмите «Проверить настройки».</p>}
     {!push.supported&&!native&&<><p className="muted">{ios?(fromHomeScreen()?'Для уведомлений нужна iOS или iPadOS 16.4 или новее.':'На iOS и iPadOS 16.4 или новее уведомления подключаются из приложения на экране «Домой».'):'Откройте Okta-Desk в браузере с поддержкой Web Push.'}</p>{ios&&!fromHomeScreen()&&<AppleInstallGuide/>}</>}
     {push.supported&&push.available===false&&<p className="muted">Сервис уведомлений временно недоступен.</p>}
     <FormError message={push.error}/>

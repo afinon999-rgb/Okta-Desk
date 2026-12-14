@@ -167,6 +167,26 @@ test('a background push removes only old Android notices the server confirms as 
   await push();assert.deepEqual(closed,[]);status=200;await push();assert.deepEqual(closed,[10]);assert.equal(shown.length,2);
 });
 
+test('a delivery test echoes its ID only after the browser displays the notification',async()=>{
+  const handlers={},posted=[];
+  let release,done;
+  const shown=new Promise(resolve=>{release=resolve;});
+  const self={
+    registration:{getNotifications:async()=>[],showNotification:()=>shown},
+    clients:{matchAll:async()=>[{postMessage:event=>posted.push(event)}]},
+    addEventListener:(name,fn)=>handlers[name]=fn
+  };
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL});
+  const id='4060e814-9dc0-4df2-8e14-964350180e59';
+  handlers.push({data:{json:()=>({kind:'test',path:'/#topics',id})},waitUntil:promise=>done=promise});
+  await Promise.resolve();
+  assert.equal(posted.length,0);
+  release();await done;
+  assert.equal(posted.length,1);
+  assert.equal(posted[0].kind,'okta-push-test');
+  assert.equal(posted[0].id,id);
+});
+
 test('a late chat push respects read state while a fresh push keeps its preview and foreground event',async()=>{
   const handlers={},posted=[],shown=[],tray=new Map(),requests=[];
   function display(title,options){
