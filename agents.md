@@ -1,5 +1,11 @@
 # Выпуск Okta-Desk
 
+### №90 · Совместимость с актуальным main
+
+Ветка объединена с `b95f5f1815b87dc96b1000aa10ef6c424ca25ad9`, включающим PR №195. До объединения на `559931453bf30341d3ba4b22c8103891560f092a` полный release:check прошёл сборку, 481 тест и браузерные проверки Chromium/WebKit. Для объединённой версии нужен отдельный полный прогон. Системный Safari пока заблокирован выдачей машин. Отказ входа в этой проверке не затрагивает канал GitHub.
+
+Рабочий web-v115 подтверждён [проверкой 49378601368](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49378601368). Публикация №90 не выполнена.
+
 ### 14 декабря 2026 · Состояние web-v116
 
 Для базы `e83725f8aa5e28c80e593ced912802393c401c6a` официальный verify-candidate завершил 481 тест и проверки Chromium/WebKit. Проверка Android подтвердила обновление точного подписанного APK на эмуляторе. Тег web-v116 опубликован в GitHub. Комплект сверён и принят REG.RU. На рабочем домене пока web-v115.
@@ -1304,15 +1310,27 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Сохранить автономную работу сайта при отключённой команде ИИ</code> [c4d47774](https://github.com/afinon999-rgb/Okta-Desk/commit/c4d47774f6f90bce49d8f30ab748b4f23153d2df)
+- 14.12.2026 · <code>Добавить личную «Команду ИИ» с очередью Okta-Desk и отдельным исполнителем Codex</code> [08b53fb7](https://github.com/afinon999-rgb/Okta-Desk/commit/08b53fb720e808b20b78a02b195727fe73d3a8e9)
 - 14.12.2026 · <code>Ускорить подготовку браузеров для выпуска web-v116</code> [db1b831a](https://github.com/afinon999-rgb/Okta-Desk/commit/db1b831a57848399fefa2187df2547ccd3498f0f)
 - 14.12.2026 · <code>Стабилизировать проверку накладных и сборку Android</code> [892a4397](https://github.com/afinon999-rgb/Okta-Desk/commit/892a439749a6198493ab100aa7f8efbcddb2e11e)
 - 14.12.2026 · <code>Проверять операции установки в Android и архив Mobile</code> [5ffd1cb1](https://github.com/afinon999-rgb/Okta-Desk/commit/5ffd1cb1ec1927c78109f75dff6b6b4c8395ada0)
 - 14.12.2026 · <code>Подготовить подписанный Mobile 2.0.2 к выпуску</code> [8cb7e72e](https://github.com/afinon999-rgb/Okta-Desk/commit/8cb7e72e71889778d0c8a412bbc4fd0e0442cde1)
 - 14.12.2026 · <code>Записать проверку обновления Mobile на Android 15</code> [bbd185c5](https://github.com/afinon999-rgb/Okta-Desk/commit/bbd185c53632aa584a87ade3fa853921c8e0875a)
 - 14.12.2026 · <code>Уточнить статус подписи Mobile 2.0.2</code> [b2f9fced](https://github.com/afinon999-rgb/Okta-Desk/commit/b2f9fced5efadc5877ad4f68aa4d8e2f9bf9204b)
-- 14.12.2026 · <code>Record live Firebase access and signer review</code> [4f7c9fb4](https://github.com/afinon999-rgb/Okta-Desk/commit/4f7c9fb4b77b30d91cbe9da68291f1b4cdf6d394)
-- 14.12.2026 · <code>Save Firebase handoff within Cloud Shell download directory</code> [df372c42](https://github.com/afinon999-rgb/Okta-Desk/commit/df372c42edcd07f224c07390ad085e6639f53b41)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
 <!-- okta-git-log:end -->
+
+## 14.12.2026 — локальная команда ИИ владельца
+
+Подготовлена ветка codex/owner-ai-team: личный owner gate, раздел web/Android, отдельная SQLite очередь REG.RU и Unix adapter, одноразовое сопряжение/отзыв, WSL HTTPS исполнитель без inbound портов. Сервер не запускает Codex в неподдерживаемом регионе. Только синтетическая проверка; реальных аккаунтов, секретов и публикации не было. Статус выпуска определяется независимым QA на зафиксированном SHA. Тесты очереди используют stdio harness, так как Unix listen в среде запрещён EPERM; реальный socket и установка требуют операторской проверки.
+
+### Второй цикл проверки команды ИИ
+
+Штатный server.mjs восстановлен без изменений; opt-in подключение вынесено в доверенный Node preloader и systemd drop-in. Добавлены статусы pairing/last_seen, видимый lease timeout, идемпотентный resume, ошибки Dialog, строгие события и приёмка на SHA QA. Проверка пропускает редактора; дизайнер вызывается только по явному решению руководителя. Исполнитель использует проверяемые permission profiles (deny .codex, /mnt, read-only .git) и сохраняет только итоговые сообщения. Семь синтетических тестов прошли; dist не изменялся. Первичная сборка пройдена руководителем с ClamAV 28211, браузерный контроль — Chromium/WebKit, без физического телефона.
+
+### Финальная проверка независимости сайта
+
+Удалены preload и дополнительные startup-зависимости сайта. Ленивая приватная интеграция включается только фиксированным socket env REG.RU; недоступная очередь возвращает 503 только маршрутам ИИ. Очередь устанавливается отдельными проверенными копиями runtime/модулей в /opt/okta-owner-ai, сохраняя защиту дерева сайта. Добавлен verify-only installer с SHA256 manifest, без запуска служб. UI честно показывает неизвестную связь при сбое; приёмка требует содержательный итог после SHA, длинные ответы проверяются по лимиту без усечения. Изменения исполнителя остаются локальными. dist и сервер не изменялись, публикации не было.

@@ -1,3 +1,4 @@
+import {personalOwner} from './owner-ai.js';
 import {savePrivateGroup} from './private-groups.js';
 import {groupTopicOrdersStatement,saveGroupTopic,saveGroupTopicOrder,setGroupTopicPin} from './group-topics.js';
 import {applyPreferences,topicPreferencesStatement} from './chat-preferences.js';
@@ -147,7 +148,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     const summary=viewer.is_owner&&viewer.staff_access?await applicationSummaryStatement(db,viewer.id).first():null;
     const notes=overview&&homeNotes(db,viewer);
     const chat=includeChat&&fmt==='fest'&&viewer.staff_access?await festChatSnapshot(db,viewer,region):{};
-    return {viewer:{...viewer,expense_access:canUseExpenses(viewer)},day,region,...(notes?{home_notes:await list(notes)}:{}),topics:[],materials:[],tasks:[],members:[],completions:[],...(alarmDay?{alarm_completions:[]}:{}),...summary,...chat};
+    return {viewer:{...viewer,personal_owner:personalOwner(viewer,env),expense_access:canUseExpenses(viewer)},day,region,...(notes?{home_notes:await list(notes)}:{}),topics:[],materials:[],tasks:[],members:[],completions:[],...(alarmDay?{alarm_completions:[]}:{}),...summary,...chat};
   }
   if(branch!==null)check(typeof branch==='string'&&branch.length>0&&branch.length<=80,'Сначала выберите точку.');
   const taskScope=scoped?'(branch=? OR id=?)':'(? IS NULL OR branch=?)';
@@ -195,7 +196,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   }
   const sheet=scheduleRecipeArea(viewer)?undefined:googleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
-  return {viewer:{...viewer,expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,...chatSnapshot(rows,viewer,catalog),...(materialCardsOnly?{material_cards_only:true}:{}),
+  return {viewer:{...viewer,personal_owner:personalOwner(viewer,env),expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,...chatSnapshot(rows,viewer,catalog),...(materialCardsOnly?{material_cards_only:true}:{}),
     ...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),

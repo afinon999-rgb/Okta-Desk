@@ -1,5 +1,11 @@
 # Okta-Desk
 
+### №90 · Совместимость с актуальным main
+
+Ветка объединена с `b95f5f1815b87dc96b1000aa10ef6c424ca25ad9`, включающим PR №195. До объединения на `559931453bf30341d3ba4b22c8103891560f092a` полный release:check прошёл сборку, 481 тест и браузерные проверки Chromium/WebKit. Для объединённой версии нужен отдельный полный прогон. Системный Safari пока заблокирован выдачей машин. Отказ входа в этой проверке не затрагивает канал GitHub.
+
+Рабочий web-v115 подтверждён [проверкой 49378601368](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49378601368). Публикация №90 не выполнена.
+
 ### 14 декабря 2026 · Состояние web-v116
 
 Для базы `e83725f8aa5e28c80e593ced912802393c401c6a` официальный verify-candidate завершил 481 тест и проверки Chromium/WebKit. Проверка Android подтвердила обновление точного подписанного APK на эмуляторе. Тег web-v116 опубликован в GitHub. Комплект сверён и принят REG.RU. На рабочем домене пока web-v115.
@@ -1372,6 +1378,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 14.12.2026 · <code>Merge pull request &#35;195 from afinon999-rgb/codex/owner-ai-team</code> [f1c91adc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1c91adc0a4086954426d48bdcf95ec4e6aab053)
+- 14.12.2026 · <code>Сохранить автономную работу сайта при отключённой команде ИИ</code> [c4d47774](https://github.com/afinon999-rgb/Okta-Desk/commit/c4d47774f6f90bce49d8f30ab748b4f23153d2df)
+- 14.12.2026 · <code>Добавить личную «Команду ИИ» с очередью Okta-Desk и отдельным исполнителем Codex</code> [08b53fb7](https://github.com/afinon999-rgb/Okta-Desk/commit/08b53fb720e808b20b78a02b195727fe73d3a8e9)
 - 14.12.2026 · <code>Merge pull request &#35;194 from afinon999-rgb/fix/web116-ubuntu-runner</code> [b388e26e](https://github.com/afinon999-rgb/Okta-Desk/commit/b388e26efeb9f05bd0be927d1f1a27ec9e956c06)
 - 14.12.2026 · <code>Ускорить подготовку браузеров для выпуска web-v116</code> [db1b831a](https://github.com/afinon999-rgb/Okta-Desk/commit/db1b831a57848399fefa2187df2547ccd3498f0f)
 - 14.12.2026 · <code>Merge pull request &#35;193 from afinon999-rgb/fix/webkit-invoice-reload-check</code> [cf4a5f83](https://github.com/afinon999-rgb/Okta-Desk/commit/cf4a5f83da2a38569e812080f14cb99154b033a1)
@@ -1389,10 +1398,19 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Record live Firebase access and signer review</code> [4f7c9fb4](https://github.com/afinon999-rgb/Okta-Desk/commit/4f7c9fb4b77b30d91cbe9da68291f1b4cdf6d394)
 - 14.12.2026 · <code>Merge pull request &#35;186 from afinon999-rgb/fix/firebase-cloudshell-download</code> [f2518029](https://github.com/afinon999-rgb/Okta-Desk/commit/f25180299bf6095dc6b49aaa0460f8af0074e63b)
 - 14.12.2026 · <code>Save Firebase handoff within Cloud Shell download directory</code> [df372c42](https://github.com/afinon999-rgb/Okta-Desk/commit/df372c42edcd07f224c07390ad085e6639f53b41)
-- 14.12.2026 · <code>Merge pull request &#35;185 from afinon999-rgb/codex/mobile-firebase-handoff</code> [7efaed21](https://github.com/afinon999-rgb/Okta-Desk/commit/7efaed21c5a5c3d237a5d900eebc8542c33a0a61)
-- 14.12.2026 · <code>Prepare an encrypted Firebase handoff and clarify signer review</code> [7ec80f29](https://github.com/afinon999-rgb/Okta-Desk/commit/7ec80f29e40d5761f24c149bf5f77442b7286adb)
-- 14.12.2026 · <code>Merge pull request &#35;184 from afinon999-rgb/codex/native-notifications-75</code> [cba48894](https://github.com/afinon999-rgb/Okta-Desk/commit/cba48894c708114d919abb68985551f22a7b321b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
 <!-- okta-git-log:end -->
+
+## 14.12.2026 — Команда ИИ (локально, не выпущено)
+
+Добавлен закрытый раздел для основного владельца: поручения, история, результат, этапы, подтверждение остановки и отзыва. Очередь живёт вне БД сайта; WSL исполнитель забирает назначенную попытку по HTTPS и исполняет роли через Codex app-server stdio только на подтверждённой поддерживаемой территории. Проверки ChatGPT Pro/лимитов/моделей, отдельный редактор, SHA QA/приёмки, локальная ветка без автоматической публикации. Инструкция и unit: deploy/reg-ru/owner-ai/README.md. Оператор должен отдельно обновить server.mjs, установить очередь и настроить изоляцию WSL; обычный web asset deploy недостаточен. Пять синтетических тестов и сборка client bundle прошли; полную release:check и браузерную проверку проводит руководитель.
+
+### Второй цикл интеграции
+
+REG.RU фасад активируется только через --import preload.mjs, штатный server.mjs не меняется. Компьютер имеет отдельную привязку и индикатор реальной связи за 30 секунд; задача возвращается в ожидание по истечении lease даже без новых обращений клиента. Переходы, неизменность прошлых событий и финальный SHA проверяются сервером. Владелец получает отдельный итог приёмки. Новые permission profiles требуют экспериментального app-server API; неподдерживаемая конфигурация блокирует исполнение. Проверка реальных профилей на WSL и установка/откат остаются операторскими действиями. Выпуск не выполнен.
+
+### Отдельная установка очереди и отказоустойчивость
+
+Основной сайт не зависит от службы ИИ и личного компьютера: без очереди штатные страницы продолжают отвечать, задача без компьютера хранится в серверной SQLite. Нет preload/замены ExecStart; opt-in drop-in содержит только Environment, доступ к socket задаётся дополнительным членством web-пользователя в группе (без директивы SupplementaryGroups). Отдельный комплект /opt/okta-owner-ai использует копию принятого /srv/okta-desk/node и не читает дерево сайта. Проверены независимость на реальном Worker с синтетическими assets, JSON-маршрут, durable очередь и verify-only установки. Физический телефон, VPS и реальная авторизация не использовались; изменения клиента доступны только в его локальной ветке.
