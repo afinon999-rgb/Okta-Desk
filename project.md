@@ -1556,6 +1556,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Оставить тёмный «Кобальт», выровнять края на телефонах и сохранить место чтения в чате (&#35;211)</code> [f987c077](https://github.com/afinon999-rgb/Okta-Desk/commit/f987c077626472d14bf5fe7cb18faa31c0b47c98)
+- 15.12.2026 · <code>Оставить тёмный «Кобальт», выровнять края на телефонах и сохранить место чтения в чате</code> [f35d436d](https://github.com/afinon999-rgb/Okta-Desk/commit/f35d436daec2be18eb19c8a8f665dec70da672ca)
 - 15.12.2026 · <code>Зафиксировать выпуск web-v121 на REG.RU и повторную проверку сайта (&#35;210)</code> [52f8c819](https://github.com/afinon999-rgb/Okta-Desk/commit/52f8c819850d0958195ef498f0e06817545e4c92)
 - 15.12.2026 · <code>Clarify deployed chat module verification without reading conversations</code> [5dd8183d](https://github.com/afinon999-rgb/Okta-Desk/commit/5dd8183d1d58096fdf1a960aa70575bda08508af)
 - 15.12.2026 · <code>Record successful external web-v121 verification</code> [c666a0df](https://github.com/afinon999-rgb/Okta-Desk/commit/c666a0dfc5609b38f1945dc9941990420b7ae479)
@@ -1574,8 +1576,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Record verified web-v119 and Mobile 2.0.3 release</code> [dc8aaa73](https://github.com/afinon999-rgb/Okta-Desk/commit/dc8aaa73f5bd559f65d348b759080033f7146137)
 - 15.12.2026 · <code>Mobile 2.0.3 — установка поверх 2.0.2 и реестр подписанных APK (&#35;205)</code> [a94c312b](https://github.com/afinon999-rgb/Okta-Desk/commit/a94c312b3d8327df82037b4f25e60da33bfeea9a)
 - 15.12.2026 · <code>Prepare verified signed Mobile 2.0.3 distribution and archive 2.0.2</code> [64478494](https://github.com/afinon999-rgb/Okta-Desk/commit/64478494ab61b0e750018f39a09a2d79e1aa60e8)
-- 15.12.2026 · <code>Зафиксировать проверку Mobile 2.0.3 и отзыв первой заявки (&#35;204)</code> [40c2e4e1](https://github.com/afinon999-rgb/Okta-Desk/commit/40c2e4e1a823943a529001b521e5b618d1bc6de7)
-- 15.12.2026 · <code>Обновить результаты проверки Mobile 2.0.3 и отметить отзыв первой заявки</code> [752ad5b6](https://github.com/afinon999-rgb/Okta-Desk/commit/752ad5b6e61c942d2bcbcd9f76736b33e1c24be0)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
