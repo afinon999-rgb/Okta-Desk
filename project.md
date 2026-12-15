@@ -1496,6 +1496,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Журнал выпуска web-v119 и Mobile 2.0.3 (&#35;206)</code> [59e5f167](https://github.com/afinon999-rgb/Okta-Desk/commit/59e5f167533faf3c986c2715382c18114dbda075)
+- 15.12.2026 · <code>Clarify confirmed web-v119 publication rollback limits</code> [0ae7c6f0](https://github.com/afinon999-rgb/Okta-Desk/commit/0ae7c6f08c18d585483d2176d8af31a25bb5ead8)
+- 15.12.2026 · <code>Record verified web-v119 and Mobile 2.0.3 release</code> [dc8aaa73](https://github.com/afinon999-rgb/Okta-Desk/commit/dc8aaa73f5bd559f65d348b759080033f7146137)
 - 15.12.2026 · <code>Mobile 2.0.3 — установка поверх 2.0.2 и реестр подписанных APK (&#35;205)</code> [a94c312b](https://github.com/afinon999-rgb/Okta-Desk/commit/a94c312b3d8327df82037b4f25e60da33bfeea9a)
 - 15.12.2026 · <code>Prepare verified signed Mobile 2.0.3 distribution and archive 2.0.2</code> [64478494](https://github.com/afinon999-rgb/Okta-Desk/commit/64478494ab61b0e750018f39a09a2d79e1aa60e8)
 - 15.12.2026 · <code>Зафиксировать проверку Mobile 2.0.3 и отзыв первой заявки (&#35;204)</code> [40c2e4e1](https://github.com/afinon999-rgb/Okta-Desk/commit/40c2e4e1a823943a529001b521e5b618d1bc6de7)
@@ -1513,9 +1516,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Merge pull request &#35;199 from afinon999-rgb/codex/mobile-update-prompt</code> [b3b94f65](https://github.com/afinon999-rgb/Okta-Desk/commit/b3b94f65ec17b29d2c6262fe73c463a2b42dc70a)
 - 15.12.2026 · <code>Offer Mobile TWA updates in a draft-safe dialog</code> [454dacce](https://github.com/afinon999-rgb/Okta-Desk/commit/454dacced0b203b4528e07ed69979b4f92b91cae)
 - 15.12.2026 · <code>Merge pull request &#35;198 from afinon999-rgb/codex/mobile-delivery-copy-guard</code> [b2fea4a1](https://github.com/afinon999-rgb/Okta-Desk/commit/b2fea4a1f8386a1f59a2c7f653ac0710a21809f5)
-- 15.12.2026 · <code>Name browser notification denial clearly in Android tabs</code> [22618213](https://github.com/afinon999-rgb/Okta-Desk/commit/226182131f34bf5cf85c5f6e7fb0c2db0fe1fe52)
-- 15.12.2026 · <code>Clarify Android notification setup and protect canonical HTML embedding</code> [e06c57b4](https://github.com/afinon999-rgb/Okta-Desk/commit/e06c57b454f72812adaa394cd33edf462c0e9f6d)
-- 15.12.2026 · <code>Merge pull request &#35;196 from afinon999-rgb/codex/chat-media-display-90</code> [8edecaf5](https://github.com/afinon999-rgb/Okta-Desk/commit/8edecaf5a4513775cadb36f9e558b507f88a87c8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
