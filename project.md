@@ -1541,6 +1541,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Ускорить чтение чата и начало загрузки, защитить вложения при повторе и усилить защиту страниц (&#35;209)</code> [5f75e61e](https://github.com/afinon999-rgb/Okta-Desk/commit/5f75e61edb6aba1ec5c6980957e9b1c327995830)
+- 15.12.2026 · <code>Restore registration document position after keyboard dismissal</code> [e74a5ff5](https://github.com/afinon999-rgb/Okta-Desk/commit/e74a5ff5822c1bc7e5d7ae0dbf8b71b00c5a80b7)
+- 15.12.2026 · <code>Bound owner polling, index chat edits and retain reliable upload cleanup</code> [8db890b7](https://github.com/afinon999-rgb/Okta-Desk/commit/8db890b7d6a973ef1e61d7062a6d5a0715e42657)
 - 15.12.2026 · <code>Зафиксировать выпуск web-v120 на REG.RU и результаты проверок (&#35;208)</code> [d6aa765c](https://github.com/afinon999-rgb/Okta-Desk/commit/d6aa765c8e161142edf9de5ca48ed5b178f56d41)
 - 15.12.2026 · <code>Record confirmed web-v120 publication and verification</code> [e6635eb4](https://github.com/afinon999-rgb/Okta-Desk/commit/e6635eb4c2e6d0f57b5233499a6810791b3ba922)
 - 15.12.2026 · <code>Исправить отправку JPEG в чате и добавить ставки по сменам (&#35;207)</code> [3803a5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3803a5ed1be5223b9aab1644f1213e2cbe71915b)
@@ -1558,9 +1561,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Bind old WebView update fallback to authorized same-origin session tags</code> [0d23309f](https://github.com/afinon999-rgb/Okta-Desk/commit/0d23309f939bb9e7bf257b6401266ac927f58cd7)
 - 15.12.2026 · <code>Restore one verified private APK across source-permission recreation</code> [3dd64952](https://github.com/afinon999-rgb/Okta-Desk/commit/3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51)
 - 15.12.2026 · <code>Prepare distribution checks for Mobile 14 and future native updates</code> [3d1512ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3d1512eebb3cb44fe0cca69620c76374310e6389)
-- 15.12.2026 · <code>Merge &#35;201: open the Android system installer for verified Mobile updates</code> [dd265949](https://github.com/afinon999-rgb/Okta-Desk/commit/dd265949b0148491ca4eb8affc097a8ffb6b94b6)
-- 15.12.2026 · <code>Preserve native update taps and paused results without background installation</code> [683c96a9](https://github.com/afinon999-rgb/Okta-Desk/commit/683c96a92de0b5a9bd2bd85eb584f485712d9be4)
-- 15.12.2026 · <code>Pin historical Android inputs and test installer policy boundaries</code> [4f460d8f](https://github.com/afinon999-rgb/Okta-Desk/commit/4f460d8ff80831314063533bd66fd89a8cfbc12b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
