@@ -1,3 +1,5 @@
+import {matrixForWeek,pinnedMatrix} from './payroll-matrix.js';
+import {matrixLegs} from '../payroll-matrix.js';
 import {cities} from '../collections.js';
 import {isLeader} from '../roles.js';
 import {cafeDay,dayDelta,validDay} from '../shared.js';
@@ -56,16 +58,17 @@ async function saveWeek(db,week,now){
   if(!owner)return false;
   const [people,venues]=await Promise.all([directory(db),list(db.prepare("SELECT id,city FROM venues WHERE workspace='brew'"))]);
   const cityByBranch=new Map(venues.map(row=>[row.id,row.city])),emptyAliases=new Map();
+  const matrix=await matrixForWeek(db,week.start);
   const rows=[];
   for(const [branch,days] of Object.entries(JSON.parse(source.rosters))){
-    if(branch==='yam')continue; // This source was approved for the schedule display only.
+    if(branch==='yam'&&!matrix?.rules?.includeYam)continue; // This source was approved for the schedule display only.
     for(const [day,entries] of Object.entries(days))if(day>=week.start&&day<=week.end)for(const item of entries){
       const person=findPerson(week.start,{...item,branch},people,emptyAliases);
       rows.push({day,branch,city:cityByBranch.get(branch)||'',...item,...person&&{person}});
     }
   }
-  const review=source.review?JSON.parse(source.review).filter(item=>item.branch!=='yam'&&item.day>=week.start&&item.day<=week.end):[];
-  await insertRecord(db,{id,kind:'payroll-week',day:week.start,body:{end:week.end,revision:source.revision,rows,review},author:owner.id,now}).run();
+  const review=source.review?JSON.parse(source.review).filter(item=>(item.branch!=='yam'||matrix?.rules?.includeYam)&&item.day>=week.start&&item.day<=week.end):[];
+  await insertRecord(db,{id,kind:'payroll-week',day:week.start,body:{end:week.end,revision:source.revision,rows,review,matrixId:matrix?.id||null},author:owner.id,now}).run();
   return true;
 }
 export async function payrollTick(db,now=Date.now()){
@@ -90,7 +93,7 @@ export async function payrollTick(db,now=Date.now()){
 }
 const ratesQuery="SELECT title role,branch city,day,body FROM board_entries WHERE workspace='brew' AND kind='payroll-rate' AND status='ready'";
 export async function salaryRates(db,v,role,input){
-  check(v.is_owner,'Ставки настраивает владелец.',403);
+  check(v.is_owner&&v.active_format==='brew','Ставки настраивает владелец.',403);
   check(Object.hasOwn(await roleCatalog(db),role),'Должность не найдена.',404);
   if(!input)return {rates:(await list(db.prepare(ratesQuery+' AND title=? ORDER BY day DESC,branch').bind(role))).map(r=>({...r,values:JSON.parse(r.body)}))};
   const {city,day}=input;check(Object.hasOwn(cities,city)&&validDay(day),'Укажите город и дату начала действия.');
@@ -146,6 +149,8 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
     list(db.prepare(`SELECT e.title person,json_extract(e.body,'$') text,COALESCE(s.full_name,m.name) author FROM board_entries e
       JOIN members m ON m.id=e.author LEFT JOIN staff_registration s ON s.member_id=m.id
       WHERE e.kind='payroll-comment' AND e.workspace='brew' AND e.day=? ORDER BY e.created_at,e.id`).bind(start))]);
+  const matrix=await pinnedMatrix(db,source.matrixId);
+  const catalog=await roleCatalog(db);
   const grouped=new Map(),unknown=new Map();
   function groupFor(id,name){
     if(!grouped.has(id))grouped.set(id,{id,name,bar:0,kitchen:0,unpaid:0,total:0,pending:[],lines:[]});
@@ -160,18 +165,20 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
       continue;
     }
     const group=groupFor(person.id,person.full_name);
-    const legs=payLegs(row,person.role,row.city);
+    const managed=matrix&&Object.values(matrix.roles).includes(person.role);
+    const legacy=payLegs(row,person.role,row.city);
+    const legs=matrix?(managed||legacy.some(l=>l.unpaid)?matrixLegs(row,person,matrix):legacy.map(l=>({...l,role:person.role}))):legacy;
     if(!legs.length){group.pending.push(row.day+' · '+row.code+' · Требует уточнения');continue;}
     for(const leg of legs){
       const amount=rates.find(r=>r.role===leg.role&&r.city===leg.city&&r.day<=row.day);
       const values=amount?JSON.parse(amount.body):{};
-      const rate=values[leg.period]??values.base;
+      const rate=matrix&&managed?matrix.amounts[leg.key]:values[leg.period]??values.base;
       const units=leg.halfUnits/2;group[row.area]+=units;
       if(leg.unpaid)group.unpaid+=units;
       const paid=leg.unpaid?0:rate==null?null:Math.round(rate*units);
       if(paid==null)group.pending.push(row.day+' · '+row.code+' · Ставка не указана');
       else group.total+=paid;
-      group.lines.push({day:row.day,area:row.area,code:row.code,branch:row.branch,role:leg.role,period:leg.period,units,paid});
+      group.lines.push({day:row.day,area:row.area,code:row.code,branch:row.branch,role:leg.role,roleTitle:catalog[leg.role]?.title||leg.role,period:leg.period,units,paid});
     }
   }
   addManualTotals(manual,groupFor);

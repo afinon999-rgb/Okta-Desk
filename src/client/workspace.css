@@ -392,8 +392,8 @@
 .role-row {width:100%;text-align:left;padding:12px 2px;border-top:1px solid var(--line-light)}
 .role-row .row-copy {flex:1}.role-row .row-copy small {font-size:.84rem}.role-row>svg {color:var(--brand)}
 .permission-group {margin:2px 0 0;padding:3px 0 0;border:0;min-width:0}.permission-group legend {font-weight:650;color:var(--brand)}
-.permission-group label {display:flex;align-items:center;gap:12px;padding:8px 1px;min-height:43px;border-bottom:1px solid var(--line-light);line-height:1.35}
-.permission-group input {accent-color:var(--brand);width:19px;height:19px;flex:none}
+.permission-group > label {display:flex;align-items:center;gap:12px;padding:8px 1px;min-height:43px;border-bottom:1px solid var(--line-light);line-height:1.35}
+.permission-group input[type="checkbox"] {accent-color:var(--brand);width:19px;height:19px;flex:none}
 .format-picker .field {margin:0}.role-editor input[readonly] {background:var(--surface)}
 @media(max-width:760px){
   .page-overview .workspace-shortcuts {margin-top:13px}
@@ -744,3 +744,34 @@
 
 .mobile-update-dialog {display:grid;gap:8px}
 .mobile-update-dialog p {margin:0}
+
+.permission-group .field {width:100%;min-width:0}
+.permission-group .field input {width:100%;min-width:0}
+.upload-form > .field > p, .upload-form .form-error, .upload-progress > span {min-width:0;overflow-wrap:anywhere}
+.chat-photo-recovery {max-height:24vh;overflow:auto;min-width:0;overflow-wrap:anywhere}
+
+.role-rates-toggle {min-height:44px}
+.payroll-matrix-fields {border:0;padding:0;min-width:0;display:grid;gap:12px}
+.payroll-matrix-fields details {min-width:0}
+.payroll-matrix-fields .field,.payroll-matrix-fields input,.payroll-matrix-fields select {min-width:0;width:100%}
+.payroll-matrix-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}
+.matrix-checkbox {display:flex;align-items:center;gap:8px;min-height:44px}
+.payroll-matrix-fields .matrix-checkbox input {width:20px;flex:none}
+@media(max-width:480px){.payroll-matrix-fields > button {width:100%}}
+
+.chat-photo-recovery {padding:4px 2px;max-height:24dvh}
+.chat-photo-recovery p {margin:0 0 8px;line-height:1.35}
+.chat-photo-actions {display:flex;flex-wrap:wrap;gap:8px}
+.chat-photo-actions button {min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:8px}
+
+[data-compact-viewport] .chat-photo-recovery {display:flex;flex-direction:column;max-height:clamp(52px,calc(var(--visible-height,100dvh)*.20),105px);overflow-y:auto;padding:0 2px}
+[data-compact-viewport] .chat-photo-recovery .chat-photo-actions {order:-1;flex:none;flex-wrap:nowrap;gap:6px;margin-bottom:4px}
+[data-compact-viewport] .chat-photo-recovery p {flex:none;margin-bottom:0;font-size:.78rem}
+[data-compact-viewport] .chat-photo-actions button {padding:6px 8px;font-size:.8rem;min-width:0}
+[data-compact-viewport] .chat-photo-actions button:first-child {flex:1}
+[data-compact-viewport] .chat-photo-actions button:last-child {flex:none}
+
+[data-compact-viewport] .chat-screen .composer {padding-top:2px;padding-bottom:2px}
+[data-compact-viewport] .composer .chat-file-draft {padding-block:0;margin-bottom:2px}
+
+[data-compact-viewport] .composer .form-error {max-height:44px;overflow-y:auto;padding:4px 8px;margin-bottom:4px}

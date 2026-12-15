@@ -6,8 +6,10 @@ import {defaultRoles,isLeader} from '../roles.js';
 import {dayDelta,cafeDay,titleDay,validDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,Select} from './ui.jsx';
 
+import PayrollMatrix from './payroll-matrix.jsx';
 import PayrollEntry from './payroll-entry.jsx';
 
+const units=value=>String(value).replace('.',',');
 const money=cents=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(cents/100);
 const date=day=>titleDay(day,{day:'numeric',month:'short',year:'numeric'});
 const departments={bar:'Бар',kitchen:'Кухня'};
@@ -15,7 +17,7 @@ const fields={base:'За смену',morning:'Утро',evening:'Вечер'};
 function defaultStart(){const today=cafeDay(),daysSinceSaturday=(new Date(today+'T12:00:00Z').getUTCDay()+1)%7;return dayDelta(today,-(daysSinceSaturday||7));}
 export function RoleRates({role}){
   const [open,setOpen]=useState(false),[city,setCity]=useState('pyatigorsk'),[day,setDay]=useState(defaultStart);
-  const [rates,setRates]=useState(null),[values,setValues]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0);
+  const [rates,setRates]=useState(null),[values,setValues]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[revision,setRevision]=useState(0),[status,setStatus]=useState('');
   useEffect(()=>{if(!open)return;let active=true;setRates(null);
     api('payroll/rates?role='+encodeURIComponent(role.id)).then(r=>{if(active)setRates(r.rates);}).catch(e=>{if(active)setError(e.message);});
     return ()=>{active=false;};
@@ -23,20 +25,22 @@ export function RoleRates({role}){
   const exact=rates?.find(x=>x.city===city&&x.day===day);
   useEffect(()=>{setValues(Object.fromEntries(Object.keys(fields).map(k=>[k,exact?.values[k]==null?'':String(exact.values[k]/100)])));},[exact,day,city]);
   async function save(){
-    if(busy||!rates)return;setBusy(true);setError('');
-    try{await api('payroll/rates',{role:role.id,city,day,...values,previous:exact?.body});setRevision(n=>n+1);}
-    catch(e){setError(e.message);}finally{setBusy(false);}
+    if(busy||!rates)return;setBusy(true);setError('');setStatus('Сохраняем ставку…');
+    try{await api('payroll/rates',{role:role.id,city,day,...values,previous:exact?.body});setStatus('Ставка сохранена.');setRevision(n=>n+1);}
+    catch(e){setError(e.message);setStatus('');}finally{setBusy(false);}
   }
-  return <fieldset className="permission-group"><legend>Ставка за смену</legend><button type="button" className="text-button" aria-expanded={open} onClick={()=>setOpen(!open)}><Banknote size={17}/>{open?'Свернуть':'Ставки по городам'}</button>
+  return <fieldset className="permission-group"><legend>Ставка за смену</legend><button type="button" className="text-button role-rates-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}><Banknote size={17}/>{open?'Свернуть':'Ставки по городам'}</button>
     {open&&<div className="ops-pay-form"><Field label="Город"><Select value={city} onChange={e=>setCity(e.target.value)}>{Object.entries(cities).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field>
       <Field label="Действует с"><input type="date" value={day} onChange={e=>setDay(e.target.value)}/></Field>
       {Object.entries(fields).map(([key,label])=><Field key={key} label={label+', ₽'}><input inputMode="decimal" maxLength={11} value={values[key]||''} onChange={e=>setValues(v=>({...v,[key]:e.target.value}))}/></Field>)}
+      <small>Для выбранных должностей с выбранной даты приоритет у ставок из «ЗП → Ставки и квалификация». Пустые ставки там требуют уточнения.</small>
       <small>Если утро или вечер оплачиваются по общей ставке, заполните только «За смену».</small>
       <button type="button" className="button secondary" disabled={busy||!rates||!day} onClick={save}><Save size={16}/>Сохранить ставку</button>
       {rates?.filter(r=>r.city===city).map(r=><small key={r.day}>С {date(r.day)} · {Object.entries(r.values).filter(([,n])=>n!=null).map(([k,n])=>fields[k]+' '+money(n)).join(' · ')}</small>)}
-      <FormError message={error}/></div>}</fieldset>;
+      <p role="status">{error||status}</p></div>}</fieldset>;
 }
 export default function Payroll({viewer}){
+  const [matrixOpen,setMatrixOpen]=useState(false);
   const [week,setWeek]=useState(''),[data,setData]=useState(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
   const [comment,setComment]=useState(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[fault,setFault]=useState('');
   const [draft,setDraft]=useState(null),[chosenDay,setChosenDay]=useState(cafeDay);
@@ -54,6 +58,8 @@ export default function Payroll({viewer}){
   }
   if(!allowed)return <Empty icon={Banknote} title="Раздел доступен руководству"/>;
   return <section className="ops-materials" aria-label="Заработная плата"><p className="muted"><CalendarDays size={16}/> Суббота — пятница. Отчёт формируется в субботу в 15:00 МСК.</p>
+    {canWrite&&<button type="button" className="button secondary" onClick={()=>setMatrixOpen(true)}>Ставки и квалификация</button>}
+    {matrixOpen&&canWrite&&<PayrollMatrix close={()=>setMatrixOpen(false)}/>}
     {canWrite&&<details><summary>Открыть другую неделю</summary><div className="ops-pay-form">
       <Field label="Дата нужной недели"><input type="date" value={chosenDay} onChange={e=>setChosenDay(e.target.value)}/></Field>
       <button type="button" className="button secondary" disabled={!validDay(chosenDay)} onClick={()=>{
@@ -68,12 +74,12 @@ export default function Payroll({viewer}){
         <button type="button" className="button secondary" onClick={()=>begin('manual-shift')}><CalendarPlus size={16}/>Добавить смену</button>
         <button type="button" className="button secondary" onClick={()=>begin('bonus')}><Banknote size={16}/>Начислить премию</button></div>}
       <div className="panel ops-records">{report.employees.length===0&&!report.unmatched.length&&<p>На этой неделе смен нет.</p>}
-      {report.employees.map(person=><article key={person.id}><h3>{person.name}</h3><p>Бар · {person.bar} &nbsp; Кухня · {person.kitchen}{person.unpaid>0&&' · Не оплачивается '+person.unpaid}</p>
+      {report.employees.map(person=><article key={person.id}><h3>{person.name}</h3><p>Бар · {units(person.bar)} &nbsp; Кухня · {units(person.kitchen)}{person.unpaid>0&&' · Не оплачивается '+units(person.unpaid)}</p>
         <strong>{person.pending.length&&!person.lines.some(row=>row.paid!=null)&&!person.manual?.some(row=>row.status==='ready')?'Сумма ожидает уточнения':(person.pending.length?'По рассчитанным начислениям · ':'')+money(person.total)}</strong>
-        <details><summary>Смены и расчёт</summary>{person.lines.map((row,i)=><p key={i}>{date(row.day)} · {departments[row.area]} · {branchLabel(row.branch)} · {row.code} · {defaultRoles[row.role]?.title||'Назначенная должность'} · {row.paid==null?'Ставка не указана':money(row.paid)}</p>)}
+        <details><summary>Смены и расчёт</summary>{person.lines.map((row,i)=><p key={i}>{date(row.day)} · {departments[row.area]} · {branchLabel(row.branch)} · {row.code} · {row.roleTitle||defaultRoles[row.role]?.title||row.role} · {row.paid==null?'Ставка не указана':money(row.paid)}</p>)}
           {person.pending.map((p,i)=><small key={i}>{p}</small>)}</details>
         {person.bonuses>0&&<p>В том числе премии · {money(person.bonuses)}</p>}
-        {person.manual?.map(entry=><div key={entry.id}><p>{date(entry.date)} · {entry.action==='bonus'?'Премия':'Ручная смена · '+departments[entry.area]+' · '+branchLabel(entry.branch)+' · '+entry.units}
+        {person.manual?.map(entry=><div key={entry.id}><p>{date(entry.date)} · {entry.action==='bonus'?'Премия':'Ручная смена · '+departments[entry.area]+' · '+branchLabel(entry.branch)+' · '+units(entry.units)}
           {' · '+money(entry.paid)}{entry.status==='withdrawn'&&' · Отменено'}</p><small>{entry.author}{entry.note&&' · '+entry.note}</small>
           {canWrite&&entry.status==='ready'&&<button type="button" className="text-button" onClick={()=>{setFault('');setDraft({action:'void-manual',id:entry.id.slice('pay-event:'.length),summary:person.name+' · '+date(entry.date)+' · '+money(entry.paid)});}}>Отменить запись</button>}</div>)}
         {report.comments.filter(c=>c.person===person.id).map((c,i)=><p key={i}>{c.author} · {c.text}</p>)}
