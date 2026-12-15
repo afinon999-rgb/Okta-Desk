@@ -1575,6 +1575,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Проверять Mobile 16 на стенде Android и зафиксировать web-v122 (&#35;214)</code> [69ba4683](https://github.com/afinon999-rgb/Okta-Desk/commit/69ba4683e4ac3ac637328a2f5f45c1868a09b333)
+- 15.12.2026 · <code>Поддержать Mobile 16 на стенде обновлений и записать выпуск web-v122</code> [6eb8ddbb](https://github.com/afinon999-rgb/Okta-Desk/commit/6eb8ddbb77d3cb6ac9a179fd69e946cd3061c014)
 - 15.12.2026 · <code>Ручная публикация только проверенного пакета web-v122 (&#35;213)</code> [e56b8489](https://github.com/afinon999-rgb/Okta-Desk/commit/e56b84897f33ced0dadd8baf8e1cbd903fcd3c6e)
 - 15.12.2026 · <code>Добавить ограниченный ручной выпуск проверенного web-v122</code> [b6d837b9](https://github.com/afinon999-rgb/Okta-Desk/commit/b6d837b90fe403b740cf06907cf9f778df633751)
 - 15.12.2026 · <code>Компактные панели и системные зоны мобильного Okta-Desk (&#35;212)</code> [00d5b8cd](https://github.com/afinon999-rgb/Okta-Desk/commit/00d5b8cdcb4d3ae6b1617d11bb6f3cfe3a8c346a)
@@ -1593,8 +1595,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Исправить отправку JPEG в чате и добавить ставки по сменам (&#35;207)</code> [3803a5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3803a5ed1be5223b9aab1644f1213e2cbe71915b)
 - 15.12.2026 · <code>Refresh inherited payroll drafts and discard stale editable qualifications</code> [1cb4d378](https://github.com/afinon999-rgb/Okta-Desk/commit/1cb4d378cb92922b52f45c2b151f211aad1c4505)
 - 15.12.2026 · <code>Show JPEG preparation errors and fit compact recovery controls</code> [25596f45](https://github.com/afinon999-rgb/Okta-Desk/commit/25596f4592ea3003e4de2ece952b1e54acc9e906)
-- 15.12.2026 · <code>Prepare explicit chat JPEG recovery and versioned private payroll rules</code> [80b36a9f](https://github.com/afinon999-rgb/Okta-Desk/commit/80b36a9f1e8ca35baa5df7edce5306e84e8f5ca3)
-- 15.12.2026 · <code>Журнал выпуска web-v119 и Mobile 2.0.3 (&#35;206)</code> [59e5f167](https://github.com/afinon999-rgb/Okta-Desk/commit/59e5f167533faf3c986c2715382c18114dbda075)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

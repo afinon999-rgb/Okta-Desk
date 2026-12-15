@@ -1495,6 +1495,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Поддержать Mobile 16 на стенде обновлений и записать выпуск web-v122</code> [6eb8ddbb](https://github.com/afinon999-rgb/Okta-Desk/commit/6eb8ddbb77d3cb6ac9a179fd69e946cd3061c014)
 - 15.12.2026 · <code>Добавить ограниченный ручной выпуск проверенного web-v122</code> [b6d837b9](https://github.com/afinon999-rgb/Okta-Desk/commit/b6d837b90fe403b740cf06907cf9f778df633751)
 - 15.12.2026 · <code>Keep mobile bars usable below 320px</code> [b98530d7](https://github.com/afinon999-rgb/Okta-Desk/commit/b98530d71fdc364215247a475882a4f573da6906)
 - 15.12.2026 · <code>Оставить тёмный «Кобальт», выровнять края на телефонах и сохранить место чтения в чате</code> [f35d436d](https://github.com/afinon999-rgb/Okta-Desk/commit/f35d436daec2be18eb19c8a8f665dec70da672ca)
@@ -1502,7 +1503,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 15.12.2026 · <code>Record successful external web-v121 verification</code> [c666a0df](https://github.com/afinon999-rgb/Okta-Desk/commit/c666a0dfc5609b38f1945dc9941990420b7ae479)
 - 15.12.2026 · <code>Record confirmed web-v121 publication and release checks</code> [f9d76571](https://github.com/afinon999-rgb/Okta-Desk/commit/f9d76571486e043c0b89cdcd78466af8bd53b84b)
 - 15.12.2026 · <code>Restore registration document position after keyboard dismissal</code> [e74a5ff5](https://github.com/afinon999-rgb/Okta-Desk/commit/e74a5ff5822c1bc7e5d7ae0dbf8b71b00c5a80b7)
-- 15.12.2026 · <code>Bound owner polling, index chat edits and retain reliable upload cleanup</code> [8db890b7](https://github.com/afinon999-rgb/Okta-Desk/commit/8db890b7d6a973ef1e61d7062a6d5a0715e42657)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
