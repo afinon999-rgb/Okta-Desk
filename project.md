@@ -1472,6 +1472,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Mobile 2.0.3 — восстановление установки после настроек Android и проверка сессии WebView (&#35;203)</code> [9442b91a](https://github.com/afinon999-rgb/Okta-Desk/commit/9442b91aa0d5820db7756c8fa51b4b4faad33701)
+- 15.12.2026 · <code>Bind old WebView update fallback to authorized same-origin session tags</code> [0d23309f](https://github.com/afinon999-rgb/Okta-Desk/commit/0d23309f939bb9e7bf257b6401266ac927f58cd7)
+- 15.12.2026 · <code>Restore one verified private APK across source-permission recreation</code> [3dd64952](https://github.com/afinon999-rgb/Okta-Desk/commit/3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51)
+- 15.12.2026 · <code>Prepare distribution checks for Mobile 14 and future native updates</code> [3d1512ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3d1512eebb3cb44fe0cca69620c76374310e6389)
 - 15.12.2026 · <code>Merge &#35;201: open the Android system installer for verified Mobile updates</code> [dd265949](https://github.com/afinon999-rgb/Okta-Desk/commit/dd265949b0148491ca4eb8affc097a8ffb6b94b6)
 - 15.12.2026 · <code>Preserve native update taps and paused results without background installation</code> [683c96a9](https://github.com/afinon999-rgb/Okta-Desk/commit/683c96a92de0b5a9bd2bd85eb584f485712d9be4)
 - 15.12.2026 · <code>Pin historical Android inputs and test installer policy boundaries</code> [4f460d8f](https://github.com/afinon999-rgb/Okta-Desk/commit/4f460d8ff80831314063533bd66fd89a8cfbc12b)
@@ -1488,10 +1492,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 14.12.2026 · <code>Wait for a drawable video frame in browser verification</code> [be14b930](https://github.com/afinon999-rgb/Okta-Desk/commit/be14b93064be2c01f4e7071680acc07c83643cb6)
 - 14.12.2026 · <code>Recognize car tuning and poker in automatic expense categories</code> [d49e3c1f](https://github.com/afinon999-rgb/Okta-Desk/commit/d49e3c1f7b2207979c8af5ba6381af58a2337915)
 - 14.12.2026 · <code>Merge current main into chat media display branch</code> [e5e1a72f](https://github.com/afinon999-rgb/Okta-Desk/commit/e5e1a72f44064340e2e37512e91ddb795ed8486b)
-- 14.12.2026 · <code>Merge pull request &#35;195 from afinon999-rgb/codex/owner-ai-team</code> [f1c91adc](https://github.com/afinon999-rgb/Okta-Desk/commit/f1c91adc0a4086954426d48bdcf95ec4e6aab053)
-- 14.12.2026 · <code>Show compact original chat media without outer frames</code> [55993145](https://github.com/afinon999-rgb/Okta-Desk/commit/559931453bf30341d3ba4b22c8103891560f092a)
-- 14.12.2026 · <code>Сохранить автономную работу сайта при отключённой команде ИИ</code> [c4d47774](https://github.com/afinon999-rgb/Okta-Desk/commit/c4d47774f6f90bce49d8f30ab748b4f23153d2df)
-- 14.12.2026 · <code>Добавить личную «Команду ИИ» с очередью Okta-Desk и отдельным исполнителем Codex</code> [08b53fb7](https://github.com/afinon999-rgb/Okta-Desk/commit/08b53fb720e808b20b78a02b195727fe73d3a8e9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

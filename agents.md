@@ -1398,14 +1398,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Bind old WebView update fallback to authorized same-origin session tags</code> [0d23309f](https://github.com/afinon999-rgb/Okta-Desk/commit/0d23309f939bb9e7bf257b6401266ac927f58cd7)
+- 15.12.2026 · <code>Restore one verified private APK across source-permission recreation</code> [3dd64952](https://github.com/afinon999-rgb/Okta-Desk/commit/3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51)
+- 15.12.2026 · <code>Prepare distribution checks for Mobile 14 and future native updates</code> [3d1512ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3d1512eebb3cb44fe0cca69620c76374310e6389)
 - 15.12.2026 · <code>Preserve native update taps and paused results without background installation</code> [683c96a9](https://github.com/afinon999-rgb/Okta-Desk/commit/683c96a92de0b5a9bd2bd85eb584f485712d9be4)
 - 15.12.2026 · <code>Pin historical Android inputs and test installer policy boundaries</code> [4f460d8f](https://github.com/afinon999-rgb/Okta-Desk/commit/4f460d8ff80831314063533bd66fd89a8cfbc12b)
 - 15.12.2026 · <code>Prepare opt-in system installer flow for Mobile 15 and later</code> [e2156f73](https://github.com/afinon999-rgb/Okta-Desk/commit/e2156f735cd0fdd113b7874b85c54d811418e142)
 - 15.12.2026 · <code>Зафиксировать выпуск web-v118 и проверку обновления Mobile</code> [ae520ddc](https://github.com/afinon999-rgb/Okta-Desk/commit/ae520ddcc0fdb2f3b55afbb673228f8d4621e705)
 - 15.12.2026 · <code>Offer Mobile TWA updates in a draft-safe dialog</code> [454dacce](https://github.com/afinon999-rgb/Okta-Desk/commit/454dacced0b203b4528e07ed69979b4f92b91cae)
-- 15.12.2026 · <code>Name browser notification denial clearly in Android tabs</code> [22618213](https://github.com/afinon999-rgb/Okta-Desk/commit/226182131f34bf5cf85c5f6e7fb0c2db0fe1fe52)
-- 15.12.2026 · <code>Clarify Android notification setup and protect canonical HTML embedding</code> [e06c57b4](https://github.com/afinon999-rgb/Okta-Desk/commit/e06c57b454f72812adaa394cd33edf462c0e9f6d)
-- 14.12.2026 · <code>Bound browser push enrollment and allow safe retry</code> [b03ad217](https://github.com/afinon999-rgb/Okta-Desk/commit/b03ad217224cd71604c8854ba996bb3f66c553f6)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
