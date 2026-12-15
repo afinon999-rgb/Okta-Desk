@@ -216,7 +216,7 @@ jobs:
           [[ "$GITHUB_REPOSITORY_ID" == 1480515662 && "$GITHUB_REF" == refs/heads/qa/mobile-install-dialog ]]
           [[ "$PAIR_REQUEST" =~ ^pair-([0-9a-f]{40})$ ]]
           source="${BASH_REMATCH[1]}"
-          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/codex/mobile-2.0.3-release" --jq .object.sha)
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/codex/mobile-2.0.3-distribution" --jq .object.sha)
           [[ "$current" =~ ^[0-9a-f]{40}$ && "$source" == "$current" ]]
           printf 'sha=%s\n' "$source" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
