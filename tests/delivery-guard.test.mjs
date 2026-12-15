@@ -12,8 +12,8 @@ test('canonical REG.RU HTML alone gets frame, base and object restrictions',asyn
  const result=await build({entryPoints:['src/server/worker.js'],write:false,bundle:true,format:'esm',platform:'node',plugins:[{name:'fixtures',setup(p){
  p.onResolve({filter:/^virtual:/},a=>({path:a.path,namespace:'fixture'}));p.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:JSON.stringify(data[a.path]),loader:'json'}));}}]});
  const worker=(await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'))).default;
- const origin='https://desk.oktabrew.ru',policy="frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
- for(const method of ['GET','HEAD'])for(const path of ['/','/index.html','/register','/recover']){
+ const origin='https://desk.oktabrew.ru',policy="frame-ancestors 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; worker-src 'self'";
+ for(const method of ['GET','HEAD'])for(const path of ['/','/index.html','/register','/recover','/android-mobile/install','/register/','/recover/']){
   const response=await worker.fetch(new Request(origin+path,{method}),{OKTA_PUBLIC_ORIGIN:origin},{});
   assert.equal(response.status,200);assert.equal(response.headers.get('X-Frame-Options'),'SAMEORIGIN');assert.equal(response.headers.get('Content-Security-Policy'),policy);
  }

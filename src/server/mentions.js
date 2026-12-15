@@ -87,13 +87,13 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
       AND (? IS NULL OR EXISTS(SELECT 1 FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}))
       AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}
       ${source===null?'':writeForwardGuard}
-      ${source!==null&&file?`AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
+      ${file&&!file.device&&!file.video?`AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
       ${voice||file?.video?`AND t.kind='direct' AND EXISTS(SELECT 1 FROM members p WHERE p.id=CASE WHEN t.peer_a=? THEN t.peer_b ELSE t.peer_a END AND ${chatMember})
         AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
       AND NOT EXISTS(SELECT 1 FROM json_each(?) mention WHERE NOT EXISTS(
         SELECT 1 FROM members recipient WHERE recipient.id=json_extract(mention.value,'$.id') AND recipient.role<>'assistant') AND NOT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.workspace=t.workspace AND 'assistant/'||g.id=json_extract(mention.value,'$.id') AND '🤖 '||g.name=json_extract(mention.value,'$.label') AND ${readableBot}))`)
       .bind(token,storageId,body,material,Date.now(),region,encoded,Number(publishing),v.id,topic.id,region,
-        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,...(source===null?[]:[v.id,source,storageId]),...(source!==null&&file?[file.key]:[]),...(voice||file?.video?[v.id,(voice||file).key]:[]),encoded),
+        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,...(source===null?[]:[v.id,source,storageId]),...(file&&!file.device&&!file.video?[file.key]:[]),...(voice||file?.video?[v.id,(voice||file).key]:[]),encoded),
     ...(file?.device?[storeDeviceManifest(db,token,file)]:[]),
     ...(file&&!file.device&&!file.storageId?[db.prepare(`INSERT INTO chat_files(message_seq,object_key,name,size,digest)
       SELECT seq,?,?,?,? FROM messages WHERE token=? AND changes()=1`).bind(file.key,file.name,file.size,file.digest,token)]:[]),
@@ -108,7 +108,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
     ...(source===null?[]:[recordForward(db,token,source)]),
     ...(parent===null?[]:[recordReply(db,token,parent)]),
     recipientStatement(db,token,topic.kind),
-    ...((source!==null&&file)||file?.video?[db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM chat_files WHERE object_key=?)').bind(file.key,file.key)]:[]),
+    ...(file&&!file.device?[db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM chat_files WHERE object_key=?)').bind(file.key,file.key)]:[]),
     ...(voice?[db.prepare(`DELETE FROM voice_object_cleanup WHERE object_key=?
       AND EXISTS(SELECT 1 FROM direct_voice_notes WHERE object_key=?)`).bind(voice.key,voice.key)]:[]),
   ]);
@@ -139,9 +139,9 @@ export async function editChatMessage(db,v,topic,b){
   const [updated]=await db.batch([
     db.prepare('UPDATE messages SET body=?,mentions=? WHERE seq=? AND topic_id=? AND author=? AND created_at>=?')
       .bind(body,encoded,seq,storageId,v.id,now-120000),
-    db.prepare('INSERT INTO settings(id) SELECT ? WHERE changes()=1').bind(marker),
+    db.prepare('INSERT INTO settings(id) SELECT ? WHERE changes()=1 ON CONFLICT(id) DO NOTHING').bind(marker),
     db.prepare("UPDATE message_mentions SET kind='mention',read_at=NULL WHERE message_seq=? AND kind='message' AND EXISTS(SELECT 1 FROM json_each(?) s WHERE json_extract(s.value,'$.id')=member_id)").bind(seq,encoded),
-    db.prepare("DELETE FROM settings WHERE id LIKE 'message-edit/'||?||'/%' AND id<>? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(seq,marker,marker)
+    db.prepare("DELETE FROM settings WHERE id>=? AND id<? AND id<>? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind('message-edit/'+seq+'/', 'message-edit/'+seq+'0',marker,marker)
   ]);
   check(updated.meta.changes===1,'Время редактирования истекло. Обновите чат.',410);
   return {seq,edited_at:now};

@@ -5,6 +5,7 @@ import {accessibleTopic} from './conversations.js';
 import {assertChatCanPost} from './chat-moderation.js';
 import {inspectObject,openInspectedObject,inspectBytes,withFileBudget} from './inspected-files.js';
 import {mutate} from './team-data.js';
+import {sweepVoiceObjects} from './voice-cleanup.js';
 import {rangeFor} from './media.js';
 
 const maxBody=chatFileLimit+96*1024;
@@ -55,6 +56,7 @@ async function saveFileMessage(req,env,v,topic,length){
     return mutate('message',message,env.DB,v,{device:true,name,size:file.size,mime:type,digest});
   }
   const key='chat/'+crypto.randomUUID();
+  await env.DB.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(key,Date.now()+3600000).run();
   let keep=false;
   try{
     const stored=await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
@@ -63,13 +65,12 @@ async function saveFileMessage(req,env,v,topic,length){
     keep=Boolean(result.deliver);
     return result;
   }finally{
-    // A database error may follow a successful commit. Preserve a linked object.
-    if(!keep){
-      try{
-        const linked=await env.DB.prepare('SELECT 1 AS linked FROM chat_files WHERE object_key=?').bind(key).first();
-        if(!linked)await env.BUCKET.delete(key);
-      }catch(e){console.error('Chat file cleanup deferred',e?.name);}
-    }
+    // A committed reference wins even if a later read or response failed.
+    if(!keep)try{
+      await env.DB.prepare(`INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after)
+        SELECT ?,0 WHERE NOT EXISTS(SELECT 1 FROM chat_files WHERE object_key=?)`).bind(key,key).run();
+      await sweepVoiceObjects(env);
+    }catch(e){console.error('Chat file cleanup deferred',e?.name);}
   }
 }
 

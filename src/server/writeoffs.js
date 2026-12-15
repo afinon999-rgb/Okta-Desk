@@ -9,7 +9,7 @@ function requireLocation(viewer,branch){
   check(viewer.locations.some(place=>place.id===branch),'Выберите точку списания.');
 }
 
-export async function saveWriteoff(env,viewer,input,now=Date.now()){
+export async function saveWriteoff(env,viewer,input,now=Date.now(),ctx){
   check(canParticipate(viewer),'Для вашей должности доступен только просмотр.',403);
   const db=env.DB;
   const id=uuid(input.id),item=str(input.item,160),{branch,unit}=input;
@@ -24,7 +24,7 @@ export async function saveWriteoff(env,viewer,input,now=Date.now()){
     // The automatic business day is not part of a user's request. A retry across
     // midnight must keep the original draft and its already uploaded photo.
     const draft=await db.prepare("SELECT day FROM board_entries WHERE id=? AND kind='writeoff' AND author=? AND workspace=?").bind(id,viewer.id,viewer.active_format).first();
-    return beginEntry({id,kind:'writeoff',area:'',branch,day:draft?.day||cafeDay(now),title:item,body,files},env,viewer);
+    return beginEntry({id,kind:'writeoff',area:'',branch,day:draft?.day||cafeDay(now),title:item,body,files},env,viewer,ctx);
   }
   // Journal entries use the existing indexed, workspace-scoped board storage.
   // The item is its title. Its structured measurement belongs to this entry only.

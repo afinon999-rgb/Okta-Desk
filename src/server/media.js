@@ -51,8 +51,10 @@ export function normalizeAttachments(kind,input){
   check(new Set(files.map(f=>f.id)).size===files.length,'Файл указан дважды.');
   return files;
 }
-export async function beginEntry(value,env,v) {
-  await clearDiscarded(env).catch(()=>{});
+export async function beginEntry(value,env,v,ctx) {
+  await env.DB.prepare("UPDATE board_entries SET status='discarded' WHERE id IN (SELECT id FROM board_entries WHERE status='draft' AND created_at<? LIMIT 4)").bind(Date.now()-2*86400000).run().catch(()=>{});
+  const cleanup=clearDiscarded(env).catch(()=>{});
+  if(ctx?.waitUntil)ctx.waitUntil(cleanup);else await cleanup;
   const {id,kind,area,branch,day,title,body,files}=value;
   check(!files.length||env.BUCKET,'Файловое хранилище временно недоступно.',503);
   const signature=await sha256(JSON.stringify(value)), db=env.DB;
@@ -66,9 +68,16 @@ export async function beginEntry(value,env,v) {
   for(const f of uploads)if(f.object_key)await inspectObject(env,{...f,kind,workspace:v.active_format});
   return {id,ready:row.status==='ready',uploaded:uploads.filter(f=>f.object_key).map(f=>f.id)};
 }
-async function clearDiscarded(env) {
+const discardedCleanups=new WeakMap();
+function clearDiscarded(env){
   const db=env.DB;
-  await db.prepare("UPDATE board_entries SET status='discarded' WHERE id IN (SELECT id FROM board_entries WHERE status='draft' AND created_at<? LIMIT 4)").bind(Date.now()-2*86400000).run();
+  if(discardedCleanups.has(db))return discardedCleanups.get(db);
+  const pending=removeDiscarded(env).finally(()=>discardedCleanups.delete(db));
+  discardedCleanups.set(db,pending);
+  return pending;
+}
+async function removeDiscarded(env) {
+  const db=env.DB;
   const old=await list(db.prepare("SELECT id FROM board_entries WHERE status='discarded' LIMIT 4"));
   for(const {id} of old){
     const files=await list(db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=? AND object_key IS NOT NULL').bind(id));
@@ -76,9 +85,9 @@ async function clearDiscarded(env) {
     await db.prepare("DELETE FROM board_entries WHERE id=? AND status='discarded'").bind(id).run();
   }
 }
-export async function collectionChange(action,b,env,v) {
+export async function collectionChange(action,b,env,v,ctx) {
   if(action==='begin'){
-    return beginEntry(normalized(b,v),env,v);
+    return beginEntry(normalized(b,v),env,v,ctx);
   }
   const id=uuid(b.id), db=env.DB;
   const entry=await db.prepare('SELECT author,status,kind,area FROM board_entries WHERE id=? AND workspace=?').bind(id,v.active_format).first();
@@ -215,7 +224,7 @@ export async function serveUpload(req,env,id,workspace,known) {
   check(object,'Файл недоступен.',404);return new Response(object.body,{status:range?206:200,headers});
 }
 
-export async function guideMedia(env,viewer,materialId,input){
+export async function guideMedia(env,viewer,materialId,input,ctx){
   const db=env.DB;
   const guide=await db.prepare("SELECT id,area FROM materials WHERE id=? AND workspace=? AND kind='guide'").bind(str(materialId,90),viewer.active_format).first();
   check(guide,'Инструкция не найдена.',404);
@@ -228,7 +237,7 @@ export async function guideMedia(env,viewer,materialId,input){
   if(input.action==='begin'){
     check(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=maxFiles,'Выберите от одного до восьми файлов.');
     const files=normalizeAttachments('guide-media',input.files);
-    return beginEntry({id,kind:'guide-media',area:guide.area,branch:guide.id,day:'',title:'',body:'',files},env,viewer);
+    return beginEntry({id,kind:'guide-media',area:guide.area,branch:guide.id,day:'',title:'',body:'',files},env,viewer,ctx);
   }
   check(input.action==='publish','Неизвестное действие.');
   const guard=`id=? AND kind='guide-media' AND branch=? AND workspace=? AND author=? AND area=?

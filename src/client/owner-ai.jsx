@@ -2,6 +2,9 @@ import React, {useEffect, useRef, useState} from 'react';
 import {BotMessageSquare, Send} from 'lucide-react';
 import {api, Field, Select, Dialog, FormError, Empty, MetaTime} from './ui.jsx';
 
+import {apiWithTimeout} from './api.js';
+import {pollWhileVisible, refreshRequests} from './refresh.js';
+
 const labels = {queued:'Ожидает компьютера', running:'В работе', paused:'Пауза', stopped:'Остановлено', completed:'Завершено'};
 const finished = job => ['completed', 'stopped'].includes(job.status);
 
@@ -26,34 +29,45 @@ export default function OwnerAI() {
     }
   }
   const id = useRef(crypto.randomUUID());
-  const mounted = useRef(true), revision = useRef(0), working = useRef(false);
+  const mounted = useRef(true), pendingRead = useRef(null), working = useRef(false);
 
-  async function load() {
-    if (working.current) return;
-    const rev = revision.current;
-    try {
-      const result = await api('owner-ai');
-      if (mounted.current && rev === revision.current && !working.current) {
-        apply(result);
-        setConnectionError('');
+  const [reads] = useState(refreshRequests);
+
+  function cancelReads(){
+    reads.invalidate();
+    pendingRead.current?.abort();
+    pendingRead.current=null;
+  }
+  function load() {
+    if (document.hidden || working.current || !mounted.current) return;
+    return reads.run(async current => {
+      if (!current() || document.hidden || working.current || !mounted.current) return;
+      const request=apiWithTimeout('owner-ai');
+      pendingRead.current=request;
+      try {
+        const result = await request.result;
+        if (current() && mounted.current && !working.current) {
+          apply(result);
+          setConnectionError('');
+        }
+      } catch (e) {
+        if (current() && mounted.current) setConnectionError(e.message);
+      } finally {
+        if(pendingRead.current===request)pendingRead.current=null;
+        if (current() && mounted.current) setLoading(false);
       }
-    } catch (e) {
-      if (mounted.current && rev === revision.current) setConnectionError(e.message);
-    } finally {
-      if (mounted.current) setLoading(false);
-    }
+    }, true);
   }
   useEffect(() => {
     mounted.current = true;
-    load();
-    const timer = setInterval(load, 5000);
-    return () => { mounted.current = false; clearInterval(timer); };
+    const stop = pollWhileVisible(5000, load, cancelReads);
+    return () => { mounted.current = false; cancelReads(); stop(); };
   }, []);
 
   async function send(action, jobId) {
     if (working.current) return;
     working.current = true;
-    revision.current++;
+    cancelReads();
     setBusy(action);
     setError('');
     try {
@@ -62,6 +76,7 @@ export default function OwnerAI() {
         ...(action === 'pair' && device.paired ? {replace:true} : {}),
         ...(action === 'create' ? {prompt:(checkOnly ? '[Проверка] ' : '') + prompt} : {})
       });
+      if (!mounted.current) return;
       apply(result);
       if (result.code) {setPairCode(result.code); setCodeExpires(result.expires);}
       if (action === 'revoke') setPairCode('');
@@ -72,10 +87,11 @@ export default function OwnerAI() {
       }
       setConfirm(null);
     } catch (e) {
-      setError(e.message);
+      if (mounted.current) setError(e.message);
     } finally {
       working.current = false;
-      setBusy('');
+      if (mounted.current) setBusy('');
+      load();
     }
   }
 

@@ -1,5 +1,5 @@
 import * as esbuild from 'esbuild';
-import {cp,mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
+import {cp,mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {packagedAsset,stampWebRelease} from './web-release.mjs';
 
@@ -41,6 +41,15 @@ export async function buildClient(root, directory) {
     external:['/fonts/*'],define:{'process.env.NODE_ENV':'"production"'}});
   const outputs=js.metafile.outputs;
   const [entry,main]=Object.entries(outputs).find(([,metadata])=>metadata.entryPoint==='src/client/app.jsx');
+  // esbuild emits CSS companions for lazy JS even when the shell already includes
+  // every input. Keep independent stylesheet assets and the shell's CSS untouched.
+  const mainStyleInputs=new Set(Object.keys(outputs[main.cssBundle]?.inputs||{}));
+  for(const metadata of Object.values(outputs)){
+    const css=metadata.cssBundle;
+    if(!css||css===main.cssBundle)continue;
+    const inputs=Object.keys(outputs[css]?.inputs||{});
+    if(inputs.length&&inputs.every(input=>mainStyleInputs.has(input)))await rm(path.resolve(root,css),{force:true});
+  }
   const url=file=>'/'+path.relative(directory,path.resolve(root,file)).split(path.sep).join('/');
   const preload=new Set();
   function staticImports(file){
