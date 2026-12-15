@@ -39,6 +39,8 @@ def apply_fixture(request, origin):
 
 
 def check_keyboard(browser, origin, guest, options, top, height, pending_state):
+    if options["viewport"]["width"] == 820:
+        check_registration_root_pan(browser, guest)
     with browser.new_context(**options, service_workers="block") as context:
         page = context.new_page()
         page.goto(guest + "/register")
@@ -145,3 +147,62 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
         page.evaluate(KEYBOARD, [None, None])
         assert draft.input_value() == "Текст в рабочем чате"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+
+def check_registration_root_pan(browser, origin):
+    with browser.new_context(viewport={"width": 820, "height": 1052}, locale="ru-RU",
+                             service_workers="block", has_touch=True, is_mobile=True) as context:
+        page = context.new_page()
+        page.goto(origin + "/register")
+        email = page.locator("input[type=email]").first
+        note = page.locator("textarea").first
+        email.fill("draft@example.test")
+        page.set_viewport_size({"width": 820, "height": 715})
+        note.fill("Черновик")
+        note.blur()
+        page.set_viewport_size({"width": 820, "height": 1052})
+        page.evaluate("document.body.style.minHeight='1067px'")
+
+        def pan():
+            page.evaluate("window.scrollTo(window.scrollX,15);visualViewport.dispatchEvent(new Event('resize'))")
+            page.wait_for_timeout(100)
+
+        # Editing, zoom, keyboard coverage and other pages retain their document position.
+        email.focus()
+        pan()
+        assert page.evaluate("window.scrollY") == 15
+        email.blur()
+        page.evaluate(KEYBOARD, [0, 1052 / 1.25, 1.25])
+        pan()
+        assert page.evaluate("window.scrollY") == 15
+        page.evaluate(KEYBOARD, [0, 715, 1])
+        pan()
+        assert page.evaluate("window.scrollY") == 15
+        page.evaluate(KEYBOARD, [None, None, None])
+        page.locator(".email-screen").evaluate("el => el.classList.replace('email-screen','pan-fixture')")
+        pan()
+        assert page.evaluate("window.scrollY") == 15
+        page.locator(".pan-fixture").evaluate("el => el.classList.replace('pan-fixture','email-screen')")
+        pan()
+        page.wait_for_function("window.scrollY === 0")
+        box = page.locator(".email-screen").bounding_box()
+        assert abs(box["y"]) <= 1 and abs(box["y"] + box["height"] - 1052) <= 1, box
+        assert email.input_value() == "draft@example.test" and note.input_value() == "Черновик"
+
+        # Root recovery must leave the form's own scroll position intact at the same height.
+        scroller = page.locator(".email-scroll")
+        scroller.evaluate("el => { el.style.flex='none'; el.style.height='200px'; el.scrollTop=37; }")
+        scroll_before = scroller.evaluate("el => el.scrollTop")
+        assert scroll_before > 0
+        pan()
+        page.wait_for_function("window.scrollY === 0")
+        assert scroller.evaluate("el => el.scrollTop") == scroll_before
+
+        # A late document pan after the first frame must also settle without a size change.
+        email.focus()
+        email.blur()
+        page.wait_for_timeout(150)
+        page.evaluate("window.scrollTo(window.scrollX,15)")
+        page.wait_for_timeout(600)
+        assert page.evaluate("window.scrollY") == 0
+        assert email.input_value() == "draft@example.test" and note.input_value() == "Черновик"

@@ -46,6 +46,11 @@ export function useMobileViewport() {
       const height = restoring ? unscaledHeight : Math.floor(visibleHeight);
       const top = restoring ? 0 : Math.max(0, Math.round(viewport?.offsetTop || 0));
       const bottom = Math.max(0, layoutHeight - top - height);
+      // Safari can leave the document panned after dismissing the keyboard even
+      // though VisualViewport has returned to zero. The form scrolls internally.
+      if (!zoomed && !editing && top === 0 && covered < 100 && window.scrollY > 0 && document.querySelector('.email-screen')) {
+        window.scrollTo(window.scrollX, 0);
+      }
       const editingChat = active?.matches('.chat-tools input,.direct-tools input,.composer textarea');
       chatKeyboardOpen = height < 470 && (editingChat || chatKeyboardOpen) && covered >= 100;
       if (!zoomed && !editing && !chatKeyboardOpen) restingHeight = height;
