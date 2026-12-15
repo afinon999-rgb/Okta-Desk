@@ -2,26 +2,43 @@ name: Publish verified release files
 on:
   push:
     tags: ['web-v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Confirm the verified web-v122 release
+        required: true
+        type: choice
+        options: ['web-v122']
 
 permissions:
   contents: write
 
 jobs:
   publish:
-    if: github.repository_id == '1480515662'
+    if: github.repository_id == '1480515662' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag == 'web-v122'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && '0d5065703ee52a307c89b5e3feab4d129855505e' || github.sha }}
+          fetch-depth: 2
           persist-credentials: false
       - name: Verify the APK and server package, then attach both to the tag
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          CONFIRMED_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REPOSITORY_ID" == 1480515662 && "$GITHUB_REF" == refs/heads/main && "$CONFIRMED_TAG" == web-v122 ]]
+            tag="$CONFIRMED_TAG"
+            candidate=0d5065703ee52a307c89b5e3feab4d129855505e
+            [[ "$(git rev-parse HEAD)" == "$candidate" && "$(git rev-parse HEAD^)" == 38b84b4f2ff14e3223aa78d5da7fa7e89cf75c7e ]]
+            [[ "$(gh api "repos/$GH_REPO/git/ref/heads/release-candidates/$tag" --jq '.object.type + " " + .object.sha')" == "commit $candidate" ]]
+          fi
           [[ "$tag" =~ ^web-v([0-9]+)$ ]]
           web="${BASH_REMATCH[1]}"
           kit="Okta-Desk-REG-RU-web${web}.tar.gz"
@@ -31,9 +48,23 @@ jobs:
           approved=$(jq -er 'select(.scan.detections == 0 and .scan.sha256 == .sha256) | .sha256' android/release.json)
           [[ "$(sha256sum "android/artifacts/$apk" | cut -d' ' -f1)" == "$approved" ]]
           jq -e --arg sha "$approved" 'index($sha) == null' android/quarantine.json >/dev/null
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$approved" == 6f9a6eae8baab7796717355da62e79bc532c7d5eec253d0462f124fb49373d53 ]]
+            [[ "$(sha256sum "distribution/$kit" | cut -d' ' -f1)" == 3ad06ad4ac39b94be8f6e33d1b142a37ca45dc4c96e54004951f6f333773aa42 ]]
+            [[ "$(tar -xzOf "distribution/$kit" dist/client/desk-version.json | jq -er .build)" == f111432b4edafcd8026c7d56fc1cd52e3e54f3183ab148e52f29f815a45b5933 ]]
+            gh api "repos/$GH_REPO/contents/android/quarantine.json?ref=main" --jq .content | base64 -d | jq -e --arg sha "$approved" 'index($sha) == null' >/dev/null
+          fi
           staging=$(mktemp -d)
           cp -- "android/artifacts/$apk" "distribution/$kit" distribution/SHA256SUMS.txt "$staging/"
           cd "$staging"
           sha256sum "$apk" "$kit" | cmp - SHA256SUMS.txt
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            refs=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag")
+            count=$(jq --arg ref "refs/tags/$tag" '[.[] | select(.ref == $ref)] | length' <<< "$refs")
+            if [[ "$count" == 0 ]]; then
+              gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$tag" -f "sha=$candidate" >/dev/null
+            fi
+            [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha')" == "commit $candidate" ]]
+          fi
           gh release create "$tag" "$apk" "$kit" SHA256SUMS.txt --verify-tag \
             --title "Okta-Desk · веб $web и Android $version" --notes-file "$GITHUB_WORKSPACE/distribution/RELEASE.md"
