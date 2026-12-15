@@ -1581,6 +1581,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Mobile 2.0.4 (16) и проверенная поставка поверх 2.0.3 (&#35;215)</code> [78142130](https://github.com/afinon999-rgb/Okta-Desk/commit/78142130192deaf87d1d40e275163168b56d621e)
+- 16.12.2026 · <code>Записать результаты проверки подписи 2.0.4 в project.md</code> [003a68ec](https://github.com/afinon999-rgb/Okta-Desk/commit/003a68ec9eac32817b0210cd4d2facbe679b61b6)
+- 16.12.2026 · <code>Записать результаты проверки подписи 2.0.4 в agents.md</code> [bd969c6a](https://github.com/afinon999-rgb/Okta-Desk/commit/bd969c6aabfe92be0847dcc1c77f00a069306ab8)
+- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.4 distribution and archive 2.0.3</code> [f265ad87](https://github.com/afinon999-rgb/Okta-Desk/commit/f265ad87e22540b92ff1bd9861aa7b5c236d9b13)
 - 15.12.2026 · <code>Проверять Mobile 16 на стенде Android и зафиксировать web-v122 (&#35;214)</code> [69ba4683](https://github.com/afinon999-rgb/Okta-Desk/commit/69ba4683e4ac3ac637328a2f5f45c1868a09b333)
 - 15.12.2026 · <code>Поддержать Mobile 16 на стенде обновлений и записать выпуск web-v122</code> [6eb8ddbb](https://github.com/afinon999-rgb/Okta-Desk/commit/6eb8ddbb77d3cb6ac9a179fd69e946cd3061c014)
 - 15.12.2026 · <code>Ручная публикация только проверенного пакета web-v122 (&#35;213)</code> [e56b8489](https://github.com/afinon999-rgb/Okta-Desk/commit/e56b84897f33ced0dadd8baf8e1cbd903fcd3c6e)
@@ -1597,10 +1601,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Restore registration document position after keyboard dismissal</code> [e74a5ff5](https://github.com/afinon999-rgb/Okta-Desk/commit/e74a5ff5822c1bc7e5d7ae0dbf8b71b00c5a80b7)
 - 15.12.2026 · <code>Bound owner polling, index chat edits and retain reliable upload cleanup</code> [8db890b7](https://github.com/afinon999-rgb/Okta-Desk/commit/8db890b7d6a973ef1e61d7062a6d5a0715e42657)
 - 15.12.2026 · <code>Зафиксировать выпуск web-v120 на REG.RU и результаты проверок (&#35;208)</code> [d6aa765c](https://github.com/afinon999-rgb/Okta-Desk/commit/d6aa765c8e161142edf9de5ca48ed5b178f56d41)
-- 15.12.2026 · <code>Record confirmed web-v120 publication and verification</code> [e6635eb4](https://github.com/afinon999-rgb/Okta-Desk/commit/e6635eb4c2e6d0f57b5233499a6810791b3ba922)
-- 15.12.2026 · <code>Исправить отправку JPEG в чате и добавить ставки по сменам (&#35;207)</code> [3803a5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3803a5ed1be5223b9aab1644f1213e2cbe71915b)
-- 15.12.2026 · <code>Refresh inherited payroll drafts and discard stale editable qualifications</code> [1cb4d378](https://github.com/afinon999-rgb/Okta-Desk/commit/1cb4d378cb92922b52f45c2b151f211aad1c4505)
-- 15.12.2026 · <code>Show JPEG preparation errors and fit compact recovery controls</code> [25596f45](https://github.com/afinon999-rgb/Okta-Desk/commit/25596f4592ea3003e4de2ece952b1e54acc9e906)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
