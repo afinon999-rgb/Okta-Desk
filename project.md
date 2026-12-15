@@ -1516,6 +1516,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Исправить отправку JPEG в чате и добавить ставки по сменам (&#35;207)</code> [3803a5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3803a5ed1be5223b9aab1644f1213e2cbe71915b)
+- 15.12.2026 · <code>Refresh inherited payroll drafts and discard stale editable qualifications</code> [1cb4d378](https://github.com/afinon999-rgb/Okta-Desk/commit/1cb4d378cb92922b52f45c2b151f211aad1c4505)
+- 15.12.2026 · <code>Show JPEG preparation errors and fit compact recovery controls</code> [25596f45](https://github.com/afinon999-rgb/Okta-Desk/commit/25596f4592ea3003e4de2ece952b1e54acc9e906)
+- 15.12.2026 · <code>Prepare explicit chat JPEG recovery and versioned private payroll rules</code> [80b36a9f](https://github.com/afinon999-rgb/Okta-Desk/commit/80b36a9f1e8ca35baa5df7edce5306e84e8f5ca3)
 - 15.12.2026 · <code>Журнал выпуска web-v119 и Mobile 2.0.3 (&#35;206)</code> [59e5f167](https://github.com/afinon999-rgb/Okta-Desk/commit/59e5f167533faf3c986c2715382c18114dbda075)
 - 15.12.2026 · <code>Clarify confirmed web-v119 publication rollback limits</code> [0ae7c6f0](https://github.com/afinon999-rgb/Okta-Desk/commit/0ae7c6f08c18d585483d2176d8af31a25bb5ead8)
 - 15.12.2026 · <code>Record verified web-v119 and Mobile 2.0.3 release</code> [dc8aaa73](https://github.com/afinon999-rgb/Okta-Desk/commit/dc8aaa73f5bd559f65d348b759080033f7146137)
@@ -1532,10 +1536,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Pin historical Android inputs and test installer policy boundaries</code> [4f460d8f](https://github.com/afinon999-rgb/Okta-Desk/commit/4f460d8ff80831314063533bd66fd89a8cfbc12b)
 - 15.12.2026 · <code>Prepare opt-in system installer flow for Mobile 15 and later</code> [e2156f73](https://github.com/afinon999-rgb/Okta-Desk/commit/e2156f735cd0fdd113b7874b85c54d811418e142)
 - 15.12.2026 · <code>Merge pull request &#35;200 from afinon999-rgb/codex/web118-result</code> [8a41b65b](https://github.com/afinon999-rgb/Okta-Desk/commit/8a41b65b02ab5be0e7160cc29d6e87ae53714def)
-- 15.12.2026 · <code>Зафиксировать выпуск web-v118 и проверку обновления Mobile</code> [ae520ddc](https://github.com/afinon999-rgb/Okta-Desk/commit/ae520ddcc0fdb2f3b55afbb673228f8d4621e705)
-- 15.12.2026 · <code>Merge pull request &#35;199 from afinon999-rgb/codex/mobile-update-prompt</code> [b3b94f65](https://github.com/afinon999-rgb/Okta-Desk/commit/b3b94f65ec17b29d2c6262fe73c463a2b42dc70a)
-- 15.12.2026 · <code>Offer Mobile TWA updates in a draft-safe dialog</code> [454dacce](https://github.com/afinon999-rgb/Okta-Desk/commit/454dacced0b203b4528e07ed69979b4f92b91cae)
-- 15.12.2026 · <code>Merge pull request &#35;198 from afinon999-rgb/codex/mobile-delivery-copy-guard</code> [b2fea4a1](https://github.com/afinon999-rgb/Okta-Desk/commit/b2fea4a1f8386a1f59a2c7f653ac0710a21809f5)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

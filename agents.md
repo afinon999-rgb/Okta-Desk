@@ -1438,14 +1438,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Refresh inherited payroll drafts and discard stale editable qualifications</code> [1cb4d378](https://github.com/afinon999-rgb/Okta-Desk/commit/1cb4d378cb92922b52f45c2b151f211aad1c4505)
+- 15.12.2026 · <code>Show JPEG preparation errors and fit compact recovery controls</code> [25596f45](https://github.com/afinon999-rgb/Okta-Desk/commit/25596f4592ea3003e4de2ece952b1e54acc9e906)
+- 15.12.2026 · <code>Prepare explicit chat JPEG recovery and versioned private payroll rules</code> [80b36a9f](https://github.com/afinon999-rgb/Okta-Desk/commit/80b36a9f1e8ca35baa5df7edce5306e84e8f5ca3)
 - 15.12.2026 · <code>Clarify confirmed web-v119 publication rollback limits</code> [0ae7c6f0](https://github.com/afinon999-rgb/Okta-Desk/commit/0ae7c6f08c18d585483d2176d8af31a25bb5ead8)
 - 15.12.2026 · <code>Record verified web-v119 and Mobile 2.0.3 release</code> [dc8aaa73](https://github.com/afinon999-rgb/Okta-Desk/commit/dc8aaa73f5bd559f65d348b759080033f7146137)
 - 15.12.2026 · <code>Prepare verified signed Mobile 2.0.3 distribution and archive 2.0.2</code> [64478494](https://github.com/afinon999-rgb/Okta-Desk/commit/64478494ab61b0e750018f39a09a2d79e1aa60e8)
 - 15.12.2026 · <code>Обновить результаты проверки Mobile 2.0.3 и отметить отзыв первой заявки</code> [752ad5b6](https://github.com/afinon999-rgb/Okta-Desk/commit/752ad5b6e61c942d2bcbcd9f76736b33e1c24be0)
 - 15.12.2026 · <code>Bind old WebView update fallback to authorized same-origin session tags</code> [0d23309f](https://github.com/afinon999-rgb/Okta-Desk/commit/0d23309f939bb9e7bf257b6401266ac927f58cd7)
-- 15.12.2026 · <code>Restore one verified private APK across source-permission recreation</code> [3dd64952](https://github.com/afinon999-rgb/Okta-Desk/commit/3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51)
-- 15.12.2026 · <code>Prepare distribution checks for Mobile 14 and future native updates</code> [3d1512ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3d1512eebb3cb44fe0cca69620c76374310e6389)
-- 15.12.2026 · <code>Preserve native update taps and paused results without background installation</code> [683c96a9](https://github.com/afinon999-rgb/Okta-Desk/commit/683c96a92de0b5a9bd2bd85eb584f485712d9be4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
