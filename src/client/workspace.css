@@ -83,18 +83,18 @@
   .main-content {width:100%;min-width:0;min-height:0;overflow:auto;overscroll-behavior-y:contain;margin:0;padding-bottom:22px}
   .mobile-nav {
     display:flex;position:relative;inset:auto;z-index:2;align-items:stretch;min-width:0;justify-content:space-around;border-top:1px solid var(--line);
-    padding:3px max(4px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
+    padding:3px max(4px,env(safe-area-inset-right,0px)) max(14px,env(safe-area-inset-bottom,0px)) max(4px,env(safe-area-inset-left,0px));
     background:var(--paper);
   }
   .mobile-nav button {flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;min-height:45px;font-size:.72rem;line-height:1.22}
   .chat-screen .main-content.page-topics {
-    display:flex;flex-direction:column;overflow:hidden;padding:14px var(--gutter) 8px;
+    display:flex;flex-direction:column;overflow:hidden;padding:14px max(var(--gutter),env(safe-area-inset-right,0px)) 8px max(var(--gutter),env(safe-area-inset-left,0px));
   }
   .chat-screen .page-heading,.chat-screen .connection-error,.chat-tools,.thread-head,.composer,.chat-readonly {flex:0 0 auto}
   .chat-screen .page-heading {margin-bottom:10px}
   .chat-screen .topic-open .page-heading {display:none}
   .chat-screen .mobile-back {display:inline-grid}
-  .chat-screen .main-content.topic-open {padding:5px var(--gutter) 6px}
+  .chat-screen .main-content.topic-open {padding:5px max(var(--gutter),env(safe-area-inset-right,0px)) 6px max(var(--gutter),env(safe-area-inset-left,0px))}
   .chat-screen .chat-layout {display:flex;flex-direction:column;flex:1 1 0;min-height:0;height:auto;max-height:none;min-width:0}
   .chat-screen .chat-layout.no-chat .room-list,.chat-screen .chat-layout.in-chat .thread {
     display:flex;flex-direction:column;flex:1 1 0;min-height:0;height:auto;min-width:0;
@@ -105,7 +105,7 @@
   .chat-screen .compose-line {min-width:0}.chat-screen .compose-line textarea {min-width:0}
   .chat-screen .composer {max-height:52%;overflow-y:auto}
   .chat-screen .thread-head small {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .scrim .dialog {padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  .scrim .dialog {padding-bottom:max(16px,env(safe-area-inset-bottom,0px))}
   .workspace-shortcuts {gap:6px;margin:0 0 13px}
   .workspace-shortcuts button {flex-direction:column;justify-content:center;gap:4px;padding:7px 3px;border-radius:9px}
   .workspace-shortcuts strong {font-size:.79rem}.workspace-shortcuts svg {width:17px;height:17px}
@@ -193,7 +193,7 @@
 .email-screen {position:absolute}
 .format-welcome,.fest-team-page,.scrim .dialog {overscroll-behavior-y:contain;scroll-padding-block:10px}
 .scrim .dialog {max-height:100%}
-.format-welcome {display:flex;flex-direction:column;align-items:center;overflow:auto;padding:max(16px,env(safe-area-inset-top)) max(clamp(15px,4vw,48px),env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(clamp(15px,4vw,48px),env(safe-area-inset-left));background:var(--canvas)}
+.format-welcome {display:flex;flex-direction:column;align-items:center;overflow:auto;padding:max(16px,env(safe-area-inset-top,0px)) max(clamp(15px,4vw,48px),env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(clamp(15px,4vw,48px),env(safe-area-inset-left,0px));background:var(--canvas)}
 .format-welcome>.format-sheet {flex:none;margin-block:auto;min-width:0}
 .approval-actions {display:flex;align-items:stretch;flex-wrap:wrap;gap:10px;margin-top:16px}
 .approval-actions>.button,.approval-actions>.account-menu {flex:1 1 max-content;min-width:0}
@@ -265,7 +265,7 @@
 .mention-picker [role=option] {border:0;background:transparent;color:var(--ink);padding:6px 10px;min-height:38px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;cursor:pointer;font:inherit}
 .mention-picker [role=option][aria-selected=true],.mention-picker [role=option]:hover {background:var(--soft);color:var(--brand)}
 .mention-picker small,.mention-picker p {color:var(--muted);font-size:.78rem}.mention-picker p {margin:5px 10px 10px}
-.mention-banner {position:fixed;z-index:85;right:max(14px,env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:10px;max-width:min(390px,calc(100vw - 28px));padding:9px 9px 9px 14px;border:1px solid var(--blue-line);border-radius:13px;background:var(--paper);color:var(--brand);box-shadow:0 5px 22px #17334829}
+.mention-banner {position:fixed;z-index:85;right:max(14px,env(safe-area-inset-right,0px));top:calc(64px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:10px;max-width:min(390px,calc(100vw - 28px));padding:9px 9px 9px 14px;border:1px solid var(--blue-line);border-radius:13px;background:var(--paper);color:var(--brand);box-shadow:0 5px 22px #17334829}
 .mention-banner-open {background:transparent;border:0;cursor:pointer;min-width:0;flex:1;text-align:left;font:inherit;color:inherit}
 .mention-banner-open strong,.mention-banner-open small {display:block;overflow-wrap:anywhere}
 .mention-banner-open small,.mention-inbox-item small,.mention-inbox-item time {color:var(--muted);font-size:.77rem}
@@ -487,13 +487,6 @@
 .email-sheet .ios-install {border-top:1px solid var(--line-light);margin:16px 0 0}
 .fest-home .android-release,.fest-home .ios-install {text-align:left;border-top:1px solid var(--line-light);margin-top:18px;padding-top:10px}
 
-@media (display-mode:standalone) {
-  .board-header {padding-top:env(safe-area-inset-top,0px);padding-inline:env(safe-area-inset-left,0px) env(safe-area-inset-right,0px)}
-  .app-shell:not(.thread-open) .main-content {
-    padding-left:max(var(--gutter),env(safe-area-inset-left,0px));
-    padding-right:max(var(--gutter),env(safe-area-inset-right,0px));
-  }
-}
 
 /* Use the café lettering for titles and leave the working surfaces quiet. */
 :root {
@@ -525,7 +518,7 @@
 
 
 @media (min-width:761px) and (max-width:1060px) {
-  .board-header-inner {min-height:64px;padding-inline:16px;gap:8px}
+  .board-header-inner {min-height:64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));gap:8px}
   .board-identity {align-items:flex-start;flex-direction:column;gap:1px}
   .board-identity .board-wordmark {min-height:25px;font-size:1.45rem}
   .board-identity .brand-format {font-size:.7rem;margin:0}
@@ -641,7 +634,7 @@
 }
 
 @media (max-width: 340px) {
-  .board-header-inner { padding-inline: 5px; gap: 3px }
+  .board-header-inner { padding-left: max(5px,env(safe-area-inset-left,0px)); padding-right: max(5px,env(safe-area-inset-right,0px)); gap: 3px }
   .board-identity .board-wordmark { font-size: clamp(1.06rem, 6vw, 1.27rem) }
   .board-actions .icon-button,.board-actions .account-button { width: 44px }
 }
@@ -713,8 +706,8 @@
 .material-paragraph {white-space:pre-wrap}
 .material-preview {padding:10px;border-inline-start:3px solid var(--line)}
 .text-size-small {font-size:.875em}.text-size-large {font-size:1.2em}.text-size-heading {font-size:1.4em}
-.text-color-red {color:light-dark(#a22631,#ff9da5)}.text-color-green {color:light-dark(#17673e,#85dfa9)}
-.text-color-blue {color:light-dark(#205aa2,#9cc8ff)}.text-color-purple {color:light-dark(#70309b,#ddb0ff)}
+.text-color-red {color:#ff9da5}.text-color-green {color:#85dfa9}
+.text-color-blue {color:#9cc8ff}.text-color-purple {color:#ddb0ff}
 .material-table-scroll {overflow:auto;max-width:100%;margin-block:8px}
 .material-table-scroll table {border-collapse:collapse;min-width:100%}
 .material-table-scroll :is(td,th) {border:1px solid var(--control-edge);padding:6px 9px;text-align:start;white-space:pre-wrap}

@@ -1,13 +1,16 @@
+import {chatSymbol} from './chat-symbol.js';
 import {taskRecipient} from '../shared.js';
 import React,{useEffect,useRef,useState} from 'react';
-import { BookOpen, Check, X, ClipboardCheck, FileText, StickyNote, Pin, Inbox, LoaderCircle } from 'lucide-react';
+import { BookOpen, Check, X, ClipboardCheck, FileText, StickyNote, Pin, Inbox, LoaderCircle, Repeat2, Coffee, ChefHat, Paintbrush, Megaphone, MessagesSquare } from 'lucide-react';
 import {Select} from './choice-field.jsx';
 import {defaultRoles} from '../roles.js';
 import { areas,kinds } from '../shared.js';
 import { emojiGroups, topicEmoji } from '../topics.js';
 
 export const kindIcon={recipe:BookOpen,checklist:ClipboardCheck,guide:FileText,note:StickyNote};
-export function TopicIcon({topic,size='normal'}){
+export function TopicIcon({topic,size='normal',chat=false}){
+  const Symbol=chat?({handover:Repeat2,coffee:Coffee,kitchen:ChefHat,service:Paintbrush,announcement:Megaphone,conversation:MessagesSquare}[chatSymbol(topic)]):null;
+  if(Symbol)return <span className={'icon-tile topic-emoji topic-symbol '+size} role="img" aria-label={topicEmoji(topic)}><Symbol aria-hidden="true"/></span>;
   return <span className={'icon-tile topic-emoji '+size} aria-hidden="true">{topicEmoji(topic)}</span>;
 }
 function FullEmojiLibrary({onPick,selected}){

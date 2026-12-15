@@ -15,9 +15,9 @@
 .pk-training {grid-area:training;position:relative;isolation:isolate;padding:clamp(14px,2.2vw,24px);background:var(--soft)}
 .pk-training>div {position:relative;width:76%;z-index:1}
 .pk-training img {position:absolute;right:-7%;bottom:7px;width:38%;height:82%;object-fit:contain;object-position:right bottom;mix-blend-mode:multiply}
-@media (prefers-color-scheme:dark) {
+
   .pk-training img {mix-blend-mode:normal;filter:brightness(0) saturate(100%) invert(81%) sepia(17%) saturate(610%) hue-rotate(166deg)}
-}
+
 .pk-training h2 {font-size:clamp(1.02rem,1.6vw,1.26rem);color:var(--ink)}
 .pk-training p,.pk-session-note {font-size:.86rem;line-height:1.45;color:var(--muted);margin:5px 0 9px}
 .pk-training button,.pk-start-practice {min-height:44px;display:inline-flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 12px;border-radius:10px;background:var(--pk-blue);color:var(--on-brand);font-weight:600;font-size:.88rem}
@@ -93,9 +93,9 @@
 .pk-seat-badge b {font:inherit;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .pk-seat-badge>span {white-space:nowrap}
 .pk-seat-badge.action-check {background:#dfebe5;color:#33584d}
-@media (prefers-color-scheme:dark) {
+
   .pk-seat-badge.action-check {background:#244138;color:#b9dcc8}
-}
+
 .pk-seat-badge.action-fold {background:var(--surface);color:var(--muted)}
 .pk-seat-badge.action-allin {background:var(--danger-surface);color:var(--danger-ink)}
 .pk-seat-badge.pk-prize {background:var(--sand);color:var(--sand-ink);box-shadow:inset 0 0 0 1px var(--control-edge)}

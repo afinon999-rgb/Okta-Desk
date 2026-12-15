@@ -1,5 +1,6 @@
-import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
-import { Check, CheckCheck, ArrowDown, SendHorizontal, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
+import {ChatPlane,ChatClip,ChatSticker,ChatSmile} from './chat-icons.jsx';
+import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {commonChatId} from '../topics.js';
 import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
@@ -23,7 +24,7 @@ import {ChatTopicMenu} from './chat-topic-menu.jsx';
 import {useTopicPress} from './topic-press.js';
 import {DeviceAttachment} from './device-attachment.jsx';
 import {saveLocalFile} from './device-files.js';
-import {ImagePlus,Sticker as StickerIcon} from 'lucide-react';
+import {ImagePlus} from 'lucide-react';
 import {Video} from 'lucide-react';
 import {VideoPlayback} from './video-playback.jsx';
 import {VoicePlayback} from './voice-playback.jsx';
@@ -313,6 +314,34 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const mention=useMentionComposer({text:draft,spans:mentions,people,viewer:data.viewer.id,input:composerText,edit:values=>editDraft(key,values),shared});
   const focused=useRef(false),acknowledged=useRef(false),checkVisible=useRef(null);
   const feed=useRef(), sticking=useRef(true),read=useRef(0),alive=useRef(true),lock=useRef(false),readBusy=useRef(false);
+  const [historyPlace,setHistoryPlace]=useState(null),restoredPlace=useRef(null);
+  useLayoutEffect(()=>{
+    const el=feed.current;
+    if(!el)return;
+    if(historyPlace&&historyPlace!==restoredPlace.current){
+      restoredPlace.current=historyPlace;
+      if(historyPlace.feed===el){
+        const row=el.querySelector('[data-message-seq="'+historyPlace.seq+'"]');
+        // Correct only the residual displacement, including native scroll anchoring.
+        el.scrollTop=row?el.scrollTop+row.getBoundingClientRect().top-el.getBoundingClientRect().top-historyPlace.offset:
+          historyPlace.top+el.scrollHeight-historyPlace.height;
+      }
+    }
+    if(anchor&&!focused.current){
+      const target=el.querySelector('[data-message-seq="'+anchor+'"]');
+      if(target){
+        el.scrollTop+=target.getBoundingClientRect().top-el.getBoundingClientRect().top-(el.clientHeight-target.getBoundingClientRect().height)/2;
+        focused.current=true;
+      }
+    }
+  },[messages,historyPlace,anchor]);
+  const committedTail=useRef(0),tailSeq=messages.at(-1)?.seq||0;
+  useLayoutEffect(()=>{
+    const newTail=tailSeq>committedTail.current;
+    committedTail.current=tailSeq;
+    // Follow a new tail only after React commits its rows.
+    if(newTail&&sticking.current&&!anchor&&feed.current)feed.current.scrollTop=feed.current.scrollHeight;
+  },[tailSeq,anchor]);
   useEffect(()=>{
     const el=feed.current;
     if(!el||!window.ResizeObserver)return;
@@ -364,13 +393,15 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         const freshTail=!before&&!anchor&&sticking.current&&lastVisibleSeq.current>0&&
           r.more&&r.messages[0]?.seq>lastVisibleSeq.current+1;
         setRanges(previous=>!before&&!anchor&&!r.messages.length?[]:mergeThreadRanges(freshTail?[]:previous,r,before));
-        const place=before&&feed.current?{height:feed.current.scrollHeight,top:feed.current.scrollTop}:null;
+        if(before&&feed.current){
+          const el=feed.current,rect=el.getBoundingClientRect();
+          const row=[...el.querySelectorAll('[data-message-seq]')].find(row=>row.getBoundingClientRect().bottom>rect.top);
+          setHistoryPlace({feed:el,seq:row?.dataset.messageSeq,offset:row?row.getBoundingClientRect().top-rect.top:0,
+            height:el.scrollHeight,top:el.scrollTop});
+        }
         const {from,to}=threadPageBounds(r,before,anchor);
         setMessages(previous=>mergeMessages(freshTail?[]:previous,r.messages,from,to));setLoaded(true);
-        const scroll=!!place||(anchor?!focused.current:seq>lastVisibleSeq.current);
         if(!before)lastVisibleSeq.current=Math.max(lastVisibleSeq.current,seq);
-        if(scroll)requestAnimationFrame(()=>{if(!feed.current)return;if(place)feed.current.scrollTop=place.top+feed.current.scrollHeight-place.height;else if(anchor&&!focused.current){const el=document.getElementById('chat-msg-'+anchor);if(el){el.scrollIntoView?.({block:'center'});focused.current=true;}}
-          else if(!anchor&&sticking.current)feed.current.scrollTop=feed.current.scrollHeight;});
       }
       setFault('');
       read.current=Math.max(read.current,r.read_through||0);
@@ -549,7 +580,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const canReply=moderation&&!selfMute&&!readOnly;
   const openMessageMenu=useCallback(message=>{setReactionPalette(false);setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
-    {personal?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+    {personal?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic} chat/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
@@ -664,19 +695,19 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       </div>}
       <div className="compose-line">
         <div className="compose-field">
-          <IconButton className="compose-attach" icon={Paperclip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>
+          <IconButton className="compose-attach" icon={ChatClip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>
           <div className="compose-input">
           <span aria-hidden="true" className="compose-measure">{draft+'\u200b'}</span>
           <textarea ref={composerText} aria-label="Сообщение" placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props}
             onClick={e=>{setPanel(null);mention.props.onClick(e);}}
             onChange={e=>{setPanel(null);mention.props.onChange(e);}}
             onKeyDown={e=>{if(mention.onKeyDown(e))return;if(!e.nativeEvent.isComposing&&e.key==='Enter'&&(e.ctrlKey||e.metaKey))send(e);}}/>
-        </div><IconButton icon={StickerIcon} label="Отправить стикер" aria-expanded={panel==='stickers'} aria-controls="message-stickers" onClick={e=>togglePanel('stickers',e)}/><IconButton icon={Smile} label="Добавить эмодзи в сообщение" aria-expanded={panel==='emoji'} aria-controls="message-emoji" onMouseDown={keepCaret} onClick={e=>togglePanel('emoji',e)}/></div>
+        </div><IconButton icon={ChatSticker} label="Отправить стикер" aria-expanded={panel==='stickers'} aria-controls="message-stickers" onClick={e=>togglePanel('stickers',e)}/><IconButton icon={ChatSmile} label="Добавить эмодзи в сообщение" aria-expanded={panel==='emoji'} aria-controls="message-emoji" onMouseDown={keepCaret} onClick={e=>togglePanel('emoji',e)}/></div>
         {personal&&!draft.trim()&&!material&&!fileHint&&!saving?
           <><IconButton className="send-button compose-video" icon={Video} label="Видеосообщение" title="Видеокружок: нажмите или удерживайте для записи" {...videoPress.button}/>
           <IconButton className="send-button compose-record" icon={Mic} label="Голосовое сообщение" title="Нажать для записи, удерживать для быстрой отправки" {...voicePress.button}/></>:
           <button type="submit" disabled={saving||preparingJpeg||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?'Отправляем сообщение':'Отправить сообщение'}>
-            {saving?<LoaderCircle className="spin" size={20} aria-hidden="true"/>:<SendHorizontal size={20} aria-hidden="true"/>}
+            {saving?<LoaderCircle className="spin" size={20} aria-hidden="true"/>:<ChatPlane size={24} aria-hidden="true"/>}
           </button>}
       </div>
     </form>}</section>;
@@ -732,7 +763,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
-        <SearchBox value={filters.query} onChange={query => changeFilter({query})} placeholder="Название темы или эмодзи"/>
+        <SearchBox value={filters.query} onChange={query => changeFilter({query})} placeholder="Тема или эмодзи"/>
         <div className="chat-filter-row">
           <Select aria-label="Раздел чата" value={filters.area} onChange={e=>changeFilter({area:e.target.value})}>
             <option value="*">Все разделы</option>

@@ -92,6 +92,24 @@ def prepare(source, version_name, version_code, test_ca):
     values = source / "res/values/app.xml"
     text = edit_once(values.read_text(), '>Okta-Desk<', '>Okta-Desk · Тест<' if test_ca else '>Okta-Desk Mobile<')
     values.write_text(text.replace(SITE, TEST_SITE) if test_ca else text)
+    if version_code >= 16:
+        # Preserve every generated legacy input; only future Mobile variants pin
+        # the dark shell used by the web client.
+        palette_edits = {
+            "values": [("#E5D5B8", "#101B35"), ("#172D40", "#F6F1E4"),
+                       ("#003B82", "#AFC5FF"),
+                       ("Theme.Material.Light.NoActionBar", "Theme.Material.NoActionBar"),
+                       ('windowLightStatusBar">true', 'windowLightStatusBar">false'),
+                       ('navigationBarColor">#172128', 'navigationBarColor">@color/desk_canvas')],
+            "values-night": [("#172128", "#101B35"), ("#ECE4D5", "#F6F1E4"),
+                             ("#9FC5E5", "#AFC5FF")],
+        }
+        for directory, edits in palette_edits.items():
+            palette = source / "res" / directory / "app.xml"
+            text = palette.read_text()
+            for old, new in edits:
+                text = edit_once(text, old, new)
+            palette.write_text(text)
     rules = source / "twa/keep-rules.pro"
     rules.write_text(edit_once(rules.read_text(), LEGACY + ".**", MOBILE + ".**"))
     java = source / "src" / Path(*MOBILE.split("."))
@@ -181,6 +199,12 @@ def prepare(source, version_name, version_code, test_ca):
         replacements["DeskWebActivity"].append((
             'installerGuard.open(this, web, () -> openBrowserPage(DeskNet.ORIGIN + "/android-mobile/install"));',
             'installerGuard.open(this, web, () -> installerGate.open(this, web, installerGuard, null));'))
+    if version_code >= 16:
+        replacements["DeskWebActivity"].extend([
+            ('        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;\n', ''),
+            ('!night && Build.VERSION.SDK_INT < 26 ? 0xff172128 : canvas', 'canvas'),
+            ('night ? flags & ~light : flags | light', 'flags & ~light'),
+        ])
     if not test_ca:
         # External links can reach the verified native activity on an installed phone.
         old = '"/api/install/android".equals(path) || path.startsWith("/android/Okta-Desk-")'
