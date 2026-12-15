@@ -214,9 +214,9 @@ export async function handleApi(req,env,ctx){
       if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams,b));
       if(action==='warehouses')return json(await warehouseLinks(db,v,b));
       if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,b,true));
-      if(action==='material/media')return json(await guideMedia(env,v,b.material,b));
+      if(action==='material/media')return json(await guideMedia(env,v,b.material,b,ctx));
       if(action==='material/remove')return json(await removeMaterial(db,v,b));
-      if(action==='writeoffs')return json(await saveWriteoff(env,v,b));
+      if(action==='writeoffs')return json(await saveWriteoff(env,v,b,undefined,ctx));
       if(action==='writeoffs/remove')return json(await removeWriteoff(env,v,b));
       if(action==='expenses')return json(await writeExpense(db,v,b));
       if(action==='direct/hide')return json(await hideDirect(db,v,b));
@@ -286,7 +286,7 @@ export async function handleApi(req,env,ctx){
         if(deliver)await queueTaskCommentPush(env,url.origin,seq,ctx);
         return json({seq});
       }
-      if(action.startsWith('entry/'))return json(await collectionChange(action.slice(6),b,env,v));
+      if(action.startsWith('entry/'))return json(await collectionChange(action.slice(6),b,env,v,ctx));
       if(action.startsWith('grants/'))return json(await changeGrant(action.slice(7),b,db,v,env.BUCKET));
       return json(await mutate(action,b,db,v));
     }
@@ -369,7 +369,7 @@ export async function handleApi(req,env,ctx){
       const voiceColumns=direct?",CASE WHEN video.id IS NOT NULL THEN json_object('mime',json_extract(video.body,'$.mime'),'duration_ms',json_extract(video.body,'$.duration_ms'),'size',COALESCE(f.size,clip_file.size)) END video_json,device.title device_name,device.body device_json,CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
       const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "+replyJoin+(direct?'':forwardJoin)
         +(direct?"LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq LEFT JOIN board_entries video ON video.id='direct-video:'||m.token AND video.kind='direct-video' LEFT JOIN board_uploads clip_file ON clip_file.entry_id=video.id AND clip_file.position=0 LEFT JOIN board_entries device ON device.id='device-file:'||m.token AND device.kind='device-file' ":'')+"WHERE m.topic_id=? AND "+(archive?"m.region='both'":cityMessage())+view.filter;
-      const select="SELECT m.*,p.name,p.role,"+avatarField('p.id')+" avatar_version,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id LIKE 'message-edit/'||m.seq||'/%'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded")+scope;
+      const select="SELECT m.*,p.name,p.role,"+avatarField('p.id')+" avatar_version,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id>='message-edit/'||m.seq||'/' AND s.id<'message-edit/'||m.seq||'0'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded")+scope;
       const args=archive?[view.id]:[view.id,topic.region,v.region];
       const pages=[];
       if(around!==null){

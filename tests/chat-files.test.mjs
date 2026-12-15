@@ -123,3 +123,38 @@ test('file sends are atomic and retryable; downloads follow current thread membe
   assert.equal((await request('ben','direct-file/request?seq='+dm.seq,{})).status,404);
   assert.equal(await db.prepare("SELECT COUNT(*) n FROM board_entries WHERE id='device-file:'||?").bind(message.token).first('n'),0);
 });
+
+test('ordinary upload leases survive PUT/delete/commit failures and retries preserve the original',async t=>{
+  const {sweepVoiceObjects}=await import('../src/server/voice-cleanup.js');
+  const folder=await mkdtemp(path.join(tmpdir(),'desk-chat-cleanup-')),db=database(),bucket=localBucket(folder);
+  const env={DB:db,BUCKET:bucket,TEAM_OWNER_EMAIL:'owner@desk.test'};
+  t.after(async()=>{db.close();await rm(folder,{recursive:true,force:true});});
+  const headers={'oai-authenticated-user-id':'alice','oai-authenticated-user-email':'alice@desk.test'};
+  async function json(route,body){return handleApi(new Request('https://desk.test/api/'+route,{headers:{...headers,'Content-Type':'application/json'},method:'POST',body:JSON.stringify(body)}),env);}
+  assert.equal((await json('format/choose',{...registrationDetails('alice@desk.test'),format:'brew',role:'barista'})).status,200);await approveFixture(db,'alice');
+  await handleApi(new Request('https://desk.test/api/state',{headers}),env);
+  async function send(token){const form=new FormData();form.append('file',new Blob([pdfFile()]),'sample.pdf');form.append('message',JSON.stringify({token,body:''}));return handleApi(new Request('https://desk.test/api/chat-file-message?topic=bar',{headers,method:'POST',body:form}),env);}
+  const token=crypto.randomUUID();assert.equal((await send(token)).status,200);
+  const original=await db.prepare('SELECT object_key FROM chat_files').first('object_key');
+  let failDelete=true;env.BUCKET={...bucket,delete:async keys=>{if(failDelete)throw Error('synthetic delete failure');return bucket.delete(keys);}};
+  assert.equal((await send(token)).status,200);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup WHERE collect_after=0').first('n'),1);
+  assert(await bucket.head(original));
+  failDelete=false;await sweepVoiceObjects(env);await sweepVoiceObjects(env);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);assert(await bucket.head(original));
+  env.BUCKET={...bucket,put:async(key,bytes)=>{await bucket.put(key,bytes);throw Error('synthetic PUT failure after storing');},delete:async()=>{throw Error('synthetic deletion failure');}};
+  assert.equal((await send(crypto.randomUUID())).status,500);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup WHERE collect_after=0').first('n'),1);
+  env.BUCKET=bucket;await sweepVoiceObjects(env);assert.equal((await readdir(path.join(folder,'chat'))).length,1);
+  // Expired lease cannot be linked by a transaction after the collector becomes eligible.
+  env.BUCKET={...bucket,put:async(key,bytes)=>{const saved=await bucket.put(key,bytes);await db.prepare('UPDATE voice_object_cleanup SET collect_after=0 WHERE object_key=?').bind(key).run();return saved;}};
+  assert.equal((await send(crypto.randomUUID())).status,403);assert.equal((await readdir(path.join(folder,'chat'))).length,1);
+  env.BUCKET=bucket;
+  const batch=db.batch.bind(db);let failCommit=true;
+  db.batch=async statements=>{const result=await batch(statements);if(failCommit&&await db.prepare('SELECT COUNT(*) n FROM chat_files').first('n')===2){failCommit=false;throw Error('synthetic error after commit');}return result;};
+  const committedToken=crypto.randomUUID();assert.equal((await send(committedToken)).status,500);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM chat_files').first('n'),2);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup').first('n'),0);
+  assert.equal((await send(committedToken)).status,200);await sweepVoiceObjects(env);
+  assert.equal((await readdir(path.join(folder,'chat'))).length,2);assert(await bucket.head(original));
+});

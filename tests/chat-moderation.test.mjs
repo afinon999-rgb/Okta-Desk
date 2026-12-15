@@ -61,7 +61,7 @@ test('one chat and region stay read-only, mentions and queued sends are denied, 
   const base=await (await post('chef')).json(),objects=new Set();
   let putCount=0;
   env.BUCKET={put:async(key,bytes)=>{putCount++;objects.add(key);assert.equal((await manage('chef','barista','unlimited')).status,200);return {size:bytes.byteLength};},
-    delete:async key=>{objects.delete(key);}};
+    delete:async keys=>{for(const key of Array.isArray(keys)?keys:[keys])objects.delete(key);}};
   function file(){const form=new FormData();form.append('file',new Blob([pdfFile()]),'Файл.pdf');form.append('message',JSON.stringify({body:'',token:crypto.randomUUID()}));return form;}
   const before=await db.prepare('SELECT count(*) n FROM messages').first('n');
   // The moderator acts while storage is writing, after the initial upload permission check.

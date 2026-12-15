@@ -85,3 +85,44 @@ test('authors delete their own messages for two minutes with retries, pin, reply
   assert(!(await ok('barista','thread?region=kmv&id=announcements')).messages.some(message=>message.seq===news.seq));
 });
 
+
+test('edit marker ranges isolate decimal prefixes and retain one marker across ordinary and around pages',async t=>{
+  const {db,request,ok}=await fixture(t);
+  for(const seq of [1,10,100]){
+    await db.prepare("INSERT INTO messages(seq,token,topic_id,author,body,created_at,region) VALUES(?,?,'handover','pastry','initial',?,'kmv')").bind(seq,crypto.randomUUID(),Date.now()).run();
+    for(const stamp of [1,2])await db.prepare('INSERT INTO settings(id) VALUES(?)').bind('message-edit/'+seq+'/'+stamp).run();
+  }
+  for(const seq of [1,10,100]){
+    const before=await request('pastry','thread?id=handover&around='+seq);
+    const edited=await ok('pastry','message/edit',{topic_id:'handover',seq,body:'edited '+seq});
+    const again=await ok('pastry','message/edit',{topic_id:'handover',seq,body:'final '+seq});
+    const markers=(await db.prepare('SELECT id FROM settings WHERE id>=? AND id<?').bind('message-edit/'+seq+'/', 'message-edit/'+seq+'0').all()).results;
+    assert.deepEqual(markers.map(row=>row.id),['message-edit/'+seq+'/'+again.edited_at]);
+    for(const page of ['thread?id=handover&around='+seq,'thread?id=handover&before='+(seq+1)]){
+      const response=await request('pastry',page),data=await response.json();
+      const row=data.messages.find(m=>m.seq===seq);
+      assert.equal(row.edited_at,again.edited_at);assert.equal(row.body,'final '+seq);
+      assert.notEqual(response.headers.get('ETag'),before.headers.get('ETag'));
+    }
+    assert(edited.edited_at<=again.edited_at);
+    for(const other of [1,10,100].filter(other=>other>seq))assert.equal(await db.prepare('SELECT COUNT(*) n FROM settings WHERE id>=? AND id<?').bind('message-edit/'+other+'/', 'message-edit/'+other+'0').first('n'),2);
+  }
+});
+
+test('same-millisecond edits remain idempotent while authorization and expiry still apply',async t=>{
+ const {db,request,ok}=await fixture(t);
+ const sent=await ok('pastry','message',{topic_id:'handover',token:crypto.randomUUID(),body:'initial'});
+ const now=Date.now(),clock=Date.now;Date.now=()=>now;
+ try{
+  const first=await ok('pastry','message/edit',{topic_id:'handover',seq:sent.seq,body:'first'});
+  const before=await request('pastry','thread?id=handover');
+  const second=await ok('pastry','message/edit',{topic_id:'handover',seq:sent.seq,body:'second'});
+  assert.equal(first.edited_at,second.edited_at);
+  const after=await request('pastry','thread?id=handover');assert.notEqual(before.headers.get('ETag'),after.headers.get('ETag'));
+  assert.equal((await after.json()).messages.find(m=>m.seq===sent.seq).body,'second');
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM settings WHERE id>=? AND id<?').bind('message-edit/'+sent.seq+'/', 'message-edit/'+sent.seq+'0').first('n'),1);
+  assert.equal((await request('owner','message/edit',{topic_id:'handover',seq:sent.seq,body:'foreign'})).status,403);
+  await db.prepare('UPDATE messages SET created_at=? WHERE seq=?').bind(now-120001,sent.seq).run();
+  assert.equal((await request('pastry','message/edit',{topic_id:'handover',seq:sent.seq,body:'late'})).status,410);
+ }finally{Date.now=clock;}
+});
