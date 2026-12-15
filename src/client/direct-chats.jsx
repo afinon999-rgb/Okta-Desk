@@ -28,7 +28,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
   }
   return <><aside className="room-list direct-list" aria-label="Личные переписки">
     <div className="chat-tools">
-      <SearchBox value={query} onChange={search} placeholder="Имя или последнее сообщение"/>
+      <SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/>
       {canParticipate(data.viewer)&&<button type="button" className="button secondary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
         <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
       </button>}

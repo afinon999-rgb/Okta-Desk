@@ -204,7 +204,7 @@ def workspace(page, origin, android_code=None):
     assert search.input_value() == "проверка"
     capture("Поиск руководства", search)
     modes.get_by_role("button", name="Личные").click()
-    direct = page.get_by_placeholder("Имя или последнее сообщение")
+    direct = page.get_by_placeholder("Имя или сообщение")
     direct.fill("проверка")
     capture("Личные сообщения", direct)
 
