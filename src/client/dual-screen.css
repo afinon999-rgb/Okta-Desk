@@ -44,14 +44,14 @@
   }
   .app-shell > .main-content { width: 100%; min-width: 0; min-height: 0; margin: 0; overflow: auto }
   .app-shell .desktop-nav { display: none }
-  .app-shell .board-header-inner { gap: 6px; min-height: 50px; padding-inline: 8px; flex-wrap: wrap }
+  .app-shell .board-header-inner { gap: 6px; min-height: 50px; padding-left: max(8px, env(safe-area-inset-left,0px)); padding-right: max(8px, env(safe-area-inset-right,0px)); flex-wrap: wrap }
   .app-shell .board-grid { display: flex; flex-direction: column }
   .app-shell > .mobile-nav {
     position: static;
     display: flex;
     gap: 2px;
     justify-content: space-around;
-    padding: 3px 4px max(3px, env(safe-area-inset-bottom));
+    padding: 3px max(4px, env(safe-area-inset-right,0px)) max(3px, env(safe-area-inset-bottom,0px)) max(4px, env(safe-area-inset-left,0px));
     background: var(--paper);
     border-top: 1px solid var(--line);
   }

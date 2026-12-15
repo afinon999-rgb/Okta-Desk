@@ -197,9 +197,9 @@ def workspace(page, origin, android_code=None):
     modes.get_by_role("button", name="Чат руководства").click()
     page.get_by_role("complementary", name="Темы руководства").wait_for()
     filters = page.get_by_role("button", name="Поиск и фильтры")
-    if not page.get_by_placeholder("Название темы или эмодзи").is_visible():
+    if not page.get_by_placeholder("Тема или эмодзи").is_visible():
         filters.click()
-    search = page.get_by_placeholder("Название темы или эмодзи")
+    search = page.get_by_placeholder("Тема или эмодзи")
     search.fill("проверка")
     assert search.input_value() == "проверка"
     capture("Поиск руководства", search)

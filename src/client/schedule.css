@@ -73,10 +73,10 @@
 .schedule-note-column {width:min(7.1rem,58vw)}
 .roster-pay-note {display:block;color:var(--ink);font-size:.8125rem;font-weight:550;line-height:1.25;margin:.15rem .15rem .25rem;overflow-wrap:anywhere}
 .schedule-line {display:block;margin-top:2px;color:var(--muted);font-size:.8rem;font-weight:400}
-@media(prefers-color-scheme:dark){
+
   .roster-chip,.roster-mark {--employee-bg:hsl(var(--employee-hue) 25% 25%);--employee-edge:hsl(var(--employee-hue) 50% 70%)}
   .roster-chip,.roster-mark {color:#f6f0e5}
-}
+
 @media(max-width:550px){
   .schedule-source-row:has(.schedule-source) .schedule-snapshot {flex-basis:100%}
   .schedule-source {flex:1;min-height:48px}
