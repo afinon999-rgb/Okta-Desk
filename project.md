@@ -1470,6 +1470,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Зафиксировать проверку Mobile 2.0.3 и отзыв первой заявки (&#35;204)</code> [40c2e4e1](https://github.com/afinon999-rgb/Okta-Desk/commit/40c2e4e1a823943a529001b521e5b618d1bc6de7)
+- 15.12.2026 · <code>Обновить результаты проверки Mobile 2.0.3 и отметить отзыв первой заявки</code> [752ad5b6](https://github.com/afinon999-rgb/Okta-Desk/commit/752ad5b6e61c942d2bcbcd9f76736b33e1c24be0)
 - 15.12.2026 · <code>Mobile 2.0.3 — восстановление установки после настроек Android и проверка сессии WebView (&#35;203)</code> [9442b91a](https://github.com/afinon999-rgb/Okta-Desk/commit/9442b91aa0d5820db7756c8fa51b4b4faad33701)
 - 15.12.2026 · <code>Bind old WebView update fallback to authorized same-origin session tags</code> [0d23309f](https://github.com/afinon999-rgb/Okta-Desk/commit/0d23309f939bb9e7bf257b6401266ac927f58cd7)
 - 15.12.2026 · <code>Restore one verified private APK across source-permission recreation</code> [3dd64952](https://github.com/afinon999-rgb/Okta-Desk/commit/3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51)
@@ -1488,8 +1490,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Merge pull request &#35;196 from afinon999-rgb/codex/chat-media-display-90</code> [8edecaf5](https://github.com/afinon999-rgb/Okta-Desk/commit/8edecaf5a4513775cadb36f9e558b507f88a87c8)
 - 14.12.2026 · <code>Bound browser push enrollment and allow safe retry</code> [b03ad217](https://github.com/afinon999-rgb/Okta-Desk/commit/b03ad217224cd71604c8854ba996bb3f66c553f6)
 - 14.12.2026 · <code>Wait for a drawable video frame in browser verification</code> [be14b930](https://github.com/afinon999-rgb/Okta-Desk/commit/be14b93064be2c01f4e7071680acc07c83643cb6)
-- 14.12.2026 · <code>Recognize car tuning and poker in automatic expense categories</code> [d49e3c1f](https://github.com/afinon999-rgb/Okta-Desk/commit/d49e3c1f7b2207979c8af5ba6381af58a2337915)
-- 14.12.2026 · <code>Merge current main into chat media display branch</code> [e5e1a72f](https://github.com/afinon999-rgb/Okta-Desk/commit/e5e1a72f44064340e2e37512e91ddb795ed8486b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
