@@ -15,7 +15,7 @@ permissions:
   actions: read
 jobs:
   platforms:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/qa/')
+    if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/qa/') && github.ref != 'refs/heads/qa/mobile15-to-16')
     strategy:
       fail-fast: false
       matrix:
@@ -122,3 +122,177 @@ jobs:
           set -euo pipefail
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
           "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
+
+  handoff:
+    if: github.ref == 'refs/heads/qa/mobile15-to-16' && github.repository_id == '1480515662' && inputs.platform == 'android' && inputs.run_id == 'from15'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      POLICY_SHA: 12adb069151242baf64d3686319c68d51616cfc9
+      OKTA_REHEARSAL_SOURCE_SHA: fc9f9b124a6df1dbd2c4e6cb5c9c2e1f1c53edff
+      OKTA_REHEARSAL_VERSION_NAME: 2.0.4
+      OKTA_REHEARSAL_VERSION_CODE: '16'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: afinon999-rgb/Okta-Desk-Android-Signer
+          ref: ${{ env.POLICY_SHA }}
+          path: policy
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: fc9f9b124a6df1dbd2c4e6cb5c9c2e1f1c53edff
+          path: candidate
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-android-maven-v2-${{ hashFiles('candidate/android/twa/libraries.lock.json', 'candidate/android/mobile/push/libraries.lock.json') }}
+          restore-keys: okta-android-maven-v2-
+      - name: Rehearse 15 to 16 and measure synthetic system bar colors
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$POLICY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C policy rev-parse HEAD)" = "$POLICY_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = "$OKTA_REHEARSAL_SOURCE_SHA"
+          cmp policy/tools/sign.py candidate/android/mobile/sign.py
+          (cd policy && python3 -m unittest discover -s tests -p 'test_*.py' -v)
+          python3 - <<'PYFROM15'
+          from pathlib import Path
+          replacements = {
+              "policy/tests/rehearse.py": [
+                  ('((12, "2.0.0"), (a.version_code, a.version_name))', '((15, "2.0.3"), (a.version_code, a.version_name))', 1),
+                  ('if code == 12:', 'if code == 15:', 1),
+                  ('"versions": [12, a.version_code]', '"versions": [15, a.version_code]', 1),
+              ],
+              "policy/tests/committed_upgrade.py": [
+                  ('condition = b"if (build === 12)"', 'condition = b"if (build === 15)"', 1),
+                  ('open_and_read(12)', 'open_and_read(15)', 2),
+              ],
+              "candidate/tests/android/mobile_fixture.py": [
+                  ('if (build === 12)', 'if (build === 15)', 2),
+              ],
+              "candidate/tests/android/mobile_upgrade.py": [
+                  ('check_fixture(12)', 'check_fixture(15)', 1),
+                  ('before["version"] == 12', 'before["version"] == 15', 1),
+                  ('"mobileVersions":[12,args.next_code]', '"mobileVersions":[15,args.next_code]', 1),
+              ],
+          }
+          for name, changes in replacements.items():
+              path = Path(name)
+              text = path.read_text()
+              for old, new, count in changes:
+                  assert text.count(old) == count, "Review exact test replacement in " + name
+                  text = text.replace(old, new)
+              compile(text, name, "exec")
+              path.write_text(text)
+          PYFROM15
+          git -C candidate diff --exit-code "$OKTA_REHEARSAL_SOURCE_SHA" -- . ':(exclude)tests/android/mobile_fixture.py' ':(exclude)tests/android/mobile_upgrade.py'
+          git -C policy diff --exit-code "$POLICY_SHA" -- . ':(exclude)tests/rehearse.py' ':(exclude)tests/committed_upgrade.py'
+          python3 -m pip --disable-pip-version-check install 'Pillow==11.3.0'
+          cat > "$RUNNER_TEMP/measure-bars.py" <<'PYMEASURE'
+          import io, json, re, subprocess, sys, time, xml.etree.ElementTree as ET
+          from PIL import Image
+          adb = [sys.argv[1], "-s", "emulator-5554"]
+          component = re.compile(r"ru\.oktabrew\.desk\.mobile/(?:ru\.oktabrew\.desk\.mobile)?\.DeskWebActivity(?=[\s}])")
+          def foreground(service, fields):
+              dump = subprocess.check_output([*adb, "shell", "dumpsys", *service], text=True, timeout=3)
+              return any(any(field in line for field in fields) and component.search(line) for line in dump.splitlines())
+          deadline = time.monotonic() + 10
+          while True:
+              if foreground(["window"], ("mCurrentFocus=", "mFocusedApp=")) or foreground(["activity", "activities"], ("mResumedActivity:", "topResumedActivity=")):
+                  break
+              assert time.monotonic() < deadline, "Expected Mobile DeskWebActivity foreground"
+              time.sleep(0.5)
+          raw = subprocess.check_output([*adb, "exec-out", "screencap", "-p"])
+          image = Image.open(io.BytesIO(raw)).convert("RGB")
+          w, h = image.size
+          assert w > 0 and h > w, "Expected portrait screenshot"
+          colors = {"topBlue": (29, 55, 147), "bottomDark": (25, 40, 73)}
+          def fractions(y0, y1):
+              pixels = list(image.crop((w//10, y0, w-w//10, y1)).getdata())
+              return {name: round(sum(max(abs(a-b) for a,b in zip(pixel,color)) <= 3 for pixel in pixels)/len(pixels), 4) for name,color in colors.items()}
+          bands = {"topEdge0to1pct": (0, max(1,h//100)), "statusRegion1to3pct": (h//100,3*h//100), "upperContent8to12pct": (8*h//100,12*h//100), "aboveGesture94to97pct": (94*h//100,97*h//100), "bottomRegion97to99pct": (97*h//100,99*h//100), "gestureEdge99to100pct": (99*h//100,h)}
+          # Geometric samples remain distinct even when gesture navigation has a transparent area.
+          # Report measurements only. Insets and color coverage are not a device acceptance claim.
+          row_fractions = [fractions(y,y+1) for y in range(h)]
+          profiles = {}
+          for name, color in colors.items():
+              rows = [y for y in range(h) if row_fractions[y][name] >= 0.8]
+              runs = []
+              for y in rows:
+                  if runs and runs[-1][1] == y: runs[-1][1] = y+1
+                  else: runs.append([y,y+1])
+              profiles[name] = runs
+          print("OKTA_MOBILE16_BAR_COLORS", json.dumps({"width":w,"height":h,"rgb":colors,"tolerance":3,"sampleX":[w//10,w-w//10],"bands":{name:{"y":[a,b],"fractions":fractions(a,b)} for name,(a,b) in bands.items()},"rowsAtLeast80pct":profiles,"measurementOnly":True}), flush=True)
+          # Read fresh synthetic UI geometry only. Never print XML, node text, IDs, or pixels.
+          def visible_insets(dump):
+              frames = {"statusBars": [], "navigationBars": []}
+              for line in dump.splitlines():
+                  if "InsetsSource" not in line or not re.search(r"\b(?:mVisible|visible)=true\b", line): continue
+                  kind = re.search(r"\b(?:mType|type)=(statusBars|navigationBars)\b", line)
+                  match = re.search(r"\b(?:mFrame|frame)=\[(\d+),(\d+)\]\[(\d+),(\d+)\]", line)
+                  if not kind or not match: continue
+                  x0,y0,x1,y1 = map(int, match.groups())
+                  if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h): continue
+                  box = [x0,y0,x1,y1]
+                  if box not in frames[kind[1]]: frames[kind[1]].append(box)
+              return frames
+          insets = {"statusBars": [], "navigationBars": []}
+          try:
+              display_dump = subprocess.check_output([*adb, "shell", "dumpsys", "window", "displays"], text=True, timeout=10)
+              insets = visible_insets(display_dump)
+          except (subprocess.SubprocessError, OSError):
+              pass
+          print("OKTA_MOBILE16_VISIBLE_INSETS", json.dumps({"frames":insets,"sizes":{kind:[[b[2]-b[0],b[3]-b[1]] for b in boxes] for kind,boxes in insets.items()},"available":bool(insets["statusBars"] and insets["navigationBars"])}), flush=True)
+          remote = "/sdcard/okta-qa15to16-window.xml"
+          try:
+              subprocess.check_output([*adb, "shell", "uiautomator", "dump", remote], stderr=subprocess.DEVNULL, timeout=30)
+              xml = subprocess.check_output([*adb, "exec-out", "cat", remote], timeout=10)
+              tree = ET.fromstring(xml)
+              webviews, status, navigation = [], [], []
+              for node in tree.iter("node"):
+                  match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+                  if not match or node.get("visible-to-user") == "false": continue
+                  box = list(map(int, match.groups()))
+                  x0,y0,x1,y1 = box
+                  if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h): continue
+                  if node.get("package") == "ru.oktabrew.desk.mobile" and node.get("class") == "android.webkit.WebView": webviews.append(box)
+                  if node.get("package") != "com.android.systemui": continue
+                  identity = node.get("resource-id", "").lower()
+                  if any(key in identity for key in ("clock", "battery", "status_bar")) and y1 <= h*0.15: status.append(box)
+                  if any(key in identity for key in ("navigation", "nav_bar", "gesture_handle", "home_handle", "home_button", "back_button", "recent_apps")) and y0 >= h*0.85: navigation.append(box)
+              web = max(webviews, key=lambda b:(b[2]-b[0])*(b[3]-b[1])) if webviews else None
+              status_frames = insets["statusBars"] or status
+              nav_frames = insets["navigationBars"] or navigation
+              known = bool(web and status_frames and nav_frames)
+              safe = [max(b[3] for b in status_frames), min(b[1] for b in nav_frames)] if known else None
+              known = known and safe[0] <= safe[1]
+              top_runs = profiles["topBlue"]
+              bottom_runs = profiles["bottomDark"]
+              top_end = next((b for a,b in top_runs if a == 0), None)
+              bottom_start = next((a for a,b in bottom_runs if b == h), None)
+              print("OKTA_MOBILE16_WEBVIEW_GEOMETRY", json.dumps({"webViewBounds":web,"statusBounds":status_frames,"navigationBounds":nav_frames,"uiStatusBounds":status,"uiNavigationBounds":navigation,"statusFromInsets":bool(insets["statusBars"]),"navigationFromInsets":bool(insets["navigationBars"]),"safeVerticalRange":safe,"insideSystemFreeArea":(web[1]>=safe[0] and web[3]<=safe[1]) if known else None,"colorEdgeRows":[top_end,bottom_start],"insideColorEdges":(web[1]>=top_end and web[3]<=bottom_start) if web and top_end is not None and bottom_start is not None else None,"measurementOnly":not known}), flush=True)
+          except (subprocess.SubprocessError, ET.ParseError, OSError):
+              print("OKTA_MOBILE16_WEBVIEW_GEOMETRY", json.dumps({"measurementOnly":True,"geometryAvailable":False}), flush=True)
+          finally:
+              subprocess.run([*adb, "shell", "rm", "-f", remote], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
+          PYMEASURE
+          python3 - <<'PYPATCH'
+          from pathlib import Path
+          import os, re
+          root = Path("policy/tests")
+          source = (root/"android15.sh").read_text()
+          assert len(re.findall(r"(?m)^\s*exit 0\s*$", source)) == 1, "Review rehearsal success exit"
+          marker = "  exit 0\nfi\n"
+          assert source.count(marker) == 1, "Expected success branch after rehearsal"
+          assert '--serial emulator-5554 --adb "$adb" --trials 5; then\n' + marker in source
+          patched = source.replace(marker, '  python3 "$RUNNER_TEMP/measure-bars.py" "$adb"\n' + marker)
+          (root/"android15-bars.sh").write_text(patched)
+          PYPATCH
+          python3 -m py_compile "$RUNNER_TEMP/measure-bars.py"
+          bash -n policy/tests/android15-bars.sh
+          bash policy/tests/android15-bars.sh candidate
