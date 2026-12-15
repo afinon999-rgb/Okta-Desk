@@ -9,6 +9,7 @@ import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,revalidatePage,S
 import { SearchBox } from './search-box.jsx';
 import {chatFileAccept,chatFileLimit,chatFileType,chatMediaAccept,chatMediaType} from '../chat-files.js';
 import {ChatMedia} from './chat-media.jsx';
+import {prepareChatJpeg,canPrepareChatJpeg} from './chat-photo.js';
 import { bytesLabel,chatRegions } from '../collections.js';
 import { goto,gotoChatView,backToChatList } from './navigation.js';
 import {ListOrdered} from 'lucide-react';
@@ -254,6 +255,24 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   },[regular,publishing,personal,topic.peer_id,group,nested,topic.group_members,topic.department_access,members,moderation?.bots]);
   const subscribe = useCallback(fn=>watchDraft(key,fn),[key]);
   const {text:draft,material,mentions,file,fileHint} = useSyncExternalStore(subscribe,()=>readDraft(key));
+  const [jpegReady,setJpegReady]=useState(null);
+  const [jpegRecovery,setJpegRecovery]=useState(null),[preparingJpeg,setPreparingJpeg]=useState(false);
+  const photoAttempt=useRef(0),currentDraftKey=useRef(key);currentDraftKey.current=key;
+  useEffect(()=>{photoAttempt.current++;setJpegRecovery(null);setJpegReady(null);setPreparingJpeg(false);},[key]);
+  useEffect(()=>()=>{photoAttempt.current++;},[]);
+  const recoverable=jpegRecovery?.key===key&&jpegRecovery.file===file;
+  async function prepareJpegCopy(){
+    if(!recoverable||preparingJpeg||saving)return;
+    const attempt=++photoAttempt.current,source=file;
+    setPreparingJpeg(true);setSaveError('');
+    try{
+      const copy=await prepareChatJpeg(source);
+      if(attempt!==photoAttempt.current||currentDraftKey.current!==key||readDraft(key).file!==source)return;
+      editDraft(key,{file:copy});setJpegRecovery(null);
+      setJpegReady(copy);
+    }catch(error){if(attempt===photoAttempt.current&&currentDraftKey.current===key&&readDraft(key).file===source)setSaveError(error.message);}
+    finally{if(attempt===photoAttempt.current)setPreparingJpeg(false);}
+  }
   const setMaterial = material=>editDraft(key,{material});
   const [attaching,setAttaching]=useState(false),[moving,setMoving]=useState(false),[moveBusy,setMoveBusy]=useState(false),[moveError,setMoveError]=useState('');
   const otherRegion=data.region==='kmv'?'domodedovo':'kmv';
@@ -450,8 +469,8 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     }catch(e){if(alive.current)setMarkError(e.message);}
     finally{markLock.current=false;if(alive.current)setMarkBusy(false);}
   }
-  async function send(e){e.preventDefault();if(lock.current||readOnly||!moderation||selfMute||fileHint&&!file||!draft.trim()&&!material&&!file)return;
-    lock.current=true;setSaving(true);setSaveError('');
+  async function send(e){e.preventDefault();if(lock.current||preparingJpeg||readOnly||!moderation||selfMute||fileHint&&!file||!draft.trim()&&!material&&!file)return;
+    lock.current=true;setSaving(true);setSaveError('');setJpegRecovery(null);
     const outgoing = prepareSend(key);
     try {
       const payload={topic_id:topic.id,token:outgoing.token,...normalizedMessage(outgoing),material_id:outgoing.material||null,...reply&&{reply_to:reply.seq}};
@@ -466,7 +485,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       if(!alive.current)return;
       setAttaching(false);setPanel(null);sticking.current=true;setAway(false);if(anchor){goto('topics',topic.id,'',data.region);refresh();}else if(!await load())refresh();
     }
-    catch(err){if(alive.current){setSaveError(err.message);if(err.status===403)await load();}}finally{lock.current=false;if(alive.current)setSaving(false);}
+    catch(err){if(alive.current&&currentDraftKey.current===key){setSaveError(err.message);if(canPrepareChatJpeg(err,outgoing.file)&&readDraft(key).file===outgoing.file)setJpegRecovery({key,file:outgoing.file});if(err.status===403)await load();}}finally{lock.current=false;if(alive.current)setSaving(false);}
   }
   async function sendSticker(sticker){
     if(lock.current||readOnly||!moderation||selfMute)return;
@@ -607,17 +626,21 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
         <VoiceRecorder topic={topic} replyTo={reply?.seq} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>
-      <FormError message={saveError}/>
+      <FormError message={recoverable?'':saveError}/>
       <input type="file" hidden ref={filePicker} accept={chatFileAccept} aria-label="Файл для чата" onChange={e=>{
         const selected=e.target.files?.[0];e.target.value='';if(!selected)return;
         if(!selected.size||selected.size>chatFileLimit){setSaveError('Размер файла должен быть от 1 байта до 15 МБ.');return;}
         if(!chatFileType(selected.name)){setSaveError('Выберите фото, видео, обычный PDF или текстовый файл TXT/CSV.');return;}
-        editDraft(key,{file:selected});setSaveError('');
+        photoAttempt.current++;setPreparingJpeg(false);setJpegRecovery(null);setJpegReady(null);editDraft(key,{file:selected});setSaveError('');
       }}/>
-      {fileHint&&personal&&<small>Для первого получения держите приложение открытым на этом устройстве.</small>}
+      {fileHint&&personal&&!chatMediaType(fileHint.name)&&<small>Для первого получения держите приложение открытым на этом устройстве.</small>}
       {fileHint&&<div className="attach-row chat-file-draft"><Paperclip size={17}/><span>{fileHint.name}<small>{file?saving?'Отправляем…':bytesLabel(fileHint.size):'Выберите файл ещё раз после обновления страницы'}</small></span>
         {!file&&<button type="button" className="text-button" onClick={()=>filePicker.current?.click()}>Выбрать</button>}
-        <IconButton label="Убрать файл" icon={X} disabled={saving} onClick={()=>editDraft(key,{file:null})}/></div>}
+        <IconButton label="Убрать файл" icon={X} disabled={saving} onClick={()=>{photoAttempt.current++;setPreparingJpeg(false);setJpegRecovery(null);setJpegReady(null);setSaveError('');editDraft(key,{file:null});}}/></div>}
+      {jpegReady===file&&file&&<small role="status">JPEG-копия готова. Нажмите «Отправить сообщение».</small>}
+      {recoverable&&<div className="chat-photo-recovery"><p>Обычный кадр без движения, HDR и метаданных. Оригинал на устройстве сохранится.</p>
+        <div className="chat-photo-actions"><button type="button" className="text-button" disabled={saving||preparingJpeg} onClick={prepareJpegCopy}>{preparingJpeg?'Готовим JPEG-копию…':'Подготовить JPEG-копию'}</button>
+        <button type="button" className="text-button" onClick={()=>{photoAttempt.current++;setPreparingJpeg(false);setJpegRecovery(null);}}>Отмена</button></div></div>}
       {(attaching||material)&&<div className="attach-row"><label htmlFor="message-material">Материал</label><Select id="message-material" value={material} onChange={e=>setMaterial(e.target.value)}><option value="">Выберите материал</option>{data.materials.map(c=><option value={c.id} key={c.id}>{c.title}</option>)}</Select><IconButton label="Убрать вложение" icon={X} onClick={()=>{setMaterial('');setAttaching(false);}}/></div>}
       {reply&&<div className="ops-reply">Ответ для {reply.name} · {(reply.body||reply.file_name||'Вложение').slice(0,100)} <button type="button" aria-label="Отменить ответ" onClick={()=>setReply(null)}>×</button></div>}
       {!panel&&mention.menu}
@@ -647,7 +670,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         {personal&&!draft.trim()&&!material&&!fileHint&&!saving?
           <><IconButton className="send-button compose-video" icon={Video} label="Видеосообщение" title="Видеокружок: нажмите или удерживайте для записи" {...videoPress.button}/>
           <IconButton className="send-button compose-record" icon={Mic} label="Голосовое сообщение" title="Нажать для записи, удерживать для быстрой отправки" {...voicePress.button}/></>:
-          <button type="submit" disabled={saving||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?'Отправляем сообщение':'Отправить сообщение'}>
+          <button type="submit" disabled={saving||preparingJpeg||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?'Отправляем сообщение':'Отправить сообщение'}>
             {saving?<LoaderCircle className="spin" size={20} aria-hidden="true"/>:<SendHorizontal size={20} aria-hidden="true"/>}
           </button>}
       </div>

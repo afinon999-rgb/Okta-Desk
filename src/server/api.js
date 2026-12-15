@@ -33,6 +33,7 @@ import {taskComments} from './task-comments.js';
 import {staffAttachment,materialFile,documentPage} from './staff-files.js';
 import { collectionQuery,collectionChange,uploadFile } from './media.js';
 import { listGrants,changeGrant,externalAssistant,rejectStaffBotAccess,chatBotReaderStatement } from './assistant.js';
+import {payrollMatrix} from './payroll-matrix.js';
 import {payrollReport,salaryRates} from './payroll.js';
 import {setTopicPreference} from './chat-preferences.js';
 import {workMaterials} from './work-materials.js';
@@ -209,6 +210,7 @@ export async function handleApi(req,env,ctx){
       }
       if(action==='payroll')return json(await payrollReport(db,v,b.week,b));
       if(action==='payroll/rates')return json(await salaryRates(db,v,b.role,b));
+      if(action==='payroll/matrix')return json(await payrollMatrix(db,v,b));
       if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams,b));
       if(action==='warehouses')return json(await warehouseLinks(db,v,b));
       if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,b,true));
@@ -337,6 +339,7 @@ export async function handleApi(req,env,ctx){
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));
     if(action==='payroll/rates')return json(await salaryRates(db,v,url.searchParams.get('role')));
+    if(action==='payroll/matrix')return json(await payrollMatrix(db,v));
     if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams));
     if(action==='warehouses')return json(await warehouseLinks(db,v));
     if(action==='support/messages')return json(await reportMessages(db,v,Object.fromEntries(url.searchParams)));

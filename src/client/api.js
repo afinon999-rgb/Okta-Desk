@@ -35,7 +35,7 @@ async function requestJson(path,data,previous,signal){
   catch{throw Object.assign(new Error(responseError(response.status,Boolean(data))),{status:response.status});}
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,Boolean(data));
-    throw Object.assign(new Error(message),{status:response.status});
+    throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code}});
   }
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
 }

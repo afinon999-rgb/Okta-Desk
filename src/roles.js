@@ -13,6 +13,7 @@ const appointedRoles = {
   kitchenTrainer:'Тренер кухни',
   sousChef:'Су-шеф',
   prepCook:'Заготовщик',
+  barTrainee:'Стажёр бара',kitchenTrainee:'Стажёр кухни',
   techSpecialist:'Технический специалист'
 };
 export const roleFunctions = {
@@ -42,7 +43,7 @@ export const leadRoles=['manager','barChef','kitchenChef'];
 export const materialWriterRoles=[...leadRoles,'sousChef'];
 const titles={manager:'Руководитель кофейни',barChef:'Шеф бара',kitchenChef:'Шеф кухни',...signupRoles,...appointedRoles,member:'Сотрудник'};
 const departments={
-  barChef:'bar',barista:'bar',waiter:'bar',barTrainer:'bar',
+  barTrainee:'bar',kitchenTrainee:'kitchen',barChef:'bar',barista:'bar',waiter:'bar',barTrainer:'bar',
   kitchenChef:'kitchen',cook:'kitchen',kitchenTrainer:'kitchen',sousChef:'kitchen',prepCook:'kitchen',
   utility:'service'
 };

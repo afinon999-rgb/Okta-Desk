@@ -17,7 +17,7 @@ const groups=[
   ['Файлы и публикации',['invoices.upload','entries.moderate','files.download']]
 ];
 const managementGroup=['Модерация команды',moderationPermissions];
-function RoleEditor({role,creating,showGroups,close,saved}){
+function RoleEditor({role,creating,showGroups,canSetRates,close,saved}){
   const [title,setTitle]=useState(role.title),[area,setArea]=useState(role.area),[lead,setLead]=useState(role.lead);
   const [displayGroup,setDisplayGroup]=useState(role.display_group||'');
   const [selected,setSelected]=useState(role.permissions);
@@ -48,7 +48,7 @@ function RoleEditor({role,creating,showGroups,close,saved}){
       {(lead?[...groups,managementGroup]:groups).map(([label,keys])=><fieldset className="permission-group" key={label}><legend>{label}</legend>
         {keys.filter(key=>(lead||!leadershipPermissions.includes(key)||role.id==='sousChef'&&['materials.manage','materials.delete'].includes(key))&&(!['materials.manage','materials.delete'].includes(key)||materialWriterRoles.includes(role.id))&&(role.id!=='sousChef'||sousChefPermissions.includes(key))).map(key=><label key={key}><input type="checkbox" checked={selected.includes(key)} onChange={e=>setSelected(previous=>e.target.checked?[...previous,key]:previous.filter(k=>k!==key))}/><span>{role.id==='sousChef'&&key==='materials.manage'?'Кухонные инструкции и чек-листы: создавать и изменять':role.id==='sousChef'&&key==='materials.delete'?'Кухонные инструкции и чек-листы: удалять':roleFunctions[key]}</span></label>)}
       </fieldset>)}
-      {!creating&&<RoleRates role={role}/>}<FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
+      {!creating&&canSetRates&&<RoleRates role={role}/>}<FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
     </form></Dialog>;
 }
 export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify,applicationsOpen}){
@@ -70,7 +70,7 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
       {Object.values(catalog).filter(role=>!showGroups||roleDisplayGroup(role)===id).map(role=>{const Icon=role.lead?ShieldCheck:BriefcaseBusiness;return <button className="role-row" key={role.id} onClick={()=>setEditing(role)}>
         <span className="icon-tile all"><Icon size={19}/></span><span className="row-copy"><strong>{role.title}</strong><small>{role.lead?'Руководство':Object.hasOwn(signupRoles,role.id)?'Выбор при регистрации':'Назначают владелец и управляющий'} · {role.area==='all'?'Все направления':areas[role.area]} · Включено функций — {role.permissions.length}</small></span><ChevronRight size={17}/>
       </button>;})}</section>)}</section>}
-    {canEdit&&editing&&<RoleEditor key={editing.id} role={editing} showGroups={showGroups} creating={!!editing.creating} close={()=>setEditing(null)}
+    {canEdit&&editing&&<RoleEditor key={editing.id} role={editing} showGroups={showGroups} canSetRates={data.viewer.is_owner&&showGroups} creating={!!editing.creating} close={()=>setEditing(null)}
       saved={async()=>{await refresh();setEditing(null);notify(editing.creating?'Роль создана':'Функции роли сохранены');}}/>}
   </>;
 }
