@@ -100,7 +100,7 @@ def prepare(source, version_name, version_code, test_ca):
     if version_code >= 15:
         shutil.copyfile(ANDROID / "mobile/installer/MobileUpdateGuard.java", java / "MobileUpdateGuard.java")
     if version_code >= 15:
-        for name in ("MobileInstallerActivity","MobileUpdateActivity","MobileUpdateFiles","MobileInstallerGate","MobileInstallerCheckpoint"):
+        for name in ("MobileInstallerActivity","MobileUpdateActivity","MobileUpdateFiles","MobileInstallerGate","MobileInstallerCheckpoint","MobileWebRelease"):
             shutil.copyfile(ANDROID / "mobile" / (name+".java"),java / (name+".java"))
     replacements = {
         "CameraFiles": [(LEGACY + ".capture", MOBILE + ".capture")],
@@ -161,6 +161,16 @@ def prepare(source, version_name, version_code, test_ca):
             ('this.code = code;', 'this.metadata=metadata;\n        this.code = code;'),
             ('new UpdateRelease(code, name)', 'new UpdateRelease(code, name, new org.json.JSONObject(data.toString()))')]
         replacements["DeskUpdates"].append(('app.openUpdateSite();','app.openConfirmedUpdate(release.metadata);'))
+        replacements["DeskUpdates"].append(('if (who.isEmpty()) {\n            if (manual) app.notice("Войдите в рабочий аккаунт для проверки обновлений.");\n            return;\n        }',
+            'if (who.isEmpty()) {\n            if(android.text.TextUtils.isEmpty(DeskNet.session()))app.checkWebInstaller(manual);\n            else if(manual)app.notice("Войдите в рабочий аккаунт для проверки обновлений.");\n            return;\n        }'))
+        replacements["DeskWebActivity"].extend([
+            ('web = new WebView(this);', 'if(webRelease!=null)webRelease.cancel();\n        webRelease=null;\n        installerStateSeen=false;\n        web = new WebView(this);'),
+            ('private WebView web;', 'private WebView web;\n    private MobileWebRelease webRelease;\n    private boolean installerStateSeen;\n    void checkWebInstaller(boolean manual){if(web!=null&&(manual||installerStateSeen)){if(webRelease==null)webRelease=new MobileWebRelease(this,web,installerGuard);webRelease.check(manual);}}'),
+            ('view.post(() -> { if (!isDestroyed() && !isFinishing()) updates.check(false); });', 'view.post(() -> { if (!isDestroyed() && !isFinishing()){installerStateSeen=true;updates.check(false);} });'),
+            ('super.onStop();', 'if(webRelease!=null)webRelease.cancel();\n        super.onStop();'),
+            ('super.onDestroy();', 'if(webRelease!=null)webRelease.cancel();\n        super.onDestroy();'),
+            ('if (view != web) return;\n                finishMicrophone(false);', 'if (view != web) return;\n                installerStateSeen=false;\n                if(webRelease!=null)webRelease.cancel();\n                finishMicrophone(false);')])
+
         replacements["DeskWebActivity"].extend([
             ('private WebView web;', 'private WebView web;\n    private final MobileInstallerGate installerGate=new MobileInstallerGate();\n    private boolean installerResumed;\n    boolean installerForeground(){return installerResumed;}\n    void openConfirmedUpdate(org.json.JSONObject item){installerGate.open(this,web,installerGuard,item);}'),
             ('super.onResume();', 'super.onResume();\n        installerResumed=true;\n        installerGate.resume(this);'),
