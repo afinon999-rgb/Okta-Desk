@@ -26,11 +26,11 @@ test('fixed dark shell matches first paint and keeps text and field outlines leg
   assert.match(html, /name="color-scheme" content="dark"/);
   assert.doesNotMatch(html + css, /prefers-color-scheme|color-scheme:\s*light/);
   const colors = Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[\da-f]{6})\b/gi)].map(([, token, value]) => [token, value]));
-  assert.ok(html.match(/<meta[^>]+name="theme-color"[^>]+>/)[0].includes('content="' + colors.canvas + '"'));
+  assert.ok(html.match(/<meta[^>]+name="theme-color"[^>]+>/)[0].includes('content="' + colors.masthead + '"'));
   assert.ok(critical.includes('background:' + colors.canvas));
   assert.ok(critical.includes('color:' + colors.ink));
   assert.equal(manifest.background_color, colors.canvas);
-  assert.equal(manifest.theme_color, colors.canvas);
+  assert.equal(manifest.theme_color, colors.masthead);
   for (const [foreground, background, minimum] of [
     ['ink', 'canvas', 4.5], ['muted', 'canvas', 4.5], ['muted', 'paper', 4.5],
     ['brand', 'soft', 4.5], ['on-brand', 'brand', 4.5], ['control-edge', 'paper', 3],
@@ -58,13 +58,23 @@ with tempfile.TemporaryDirectory() as temp:
     const xml = generated[directory];
     assert.match(xml, /name="desk_canvas">#101B35</);
     assert.match(xml, /name="desk_text">#F6F1E4</);
+    assert.match(xml, /name="desk_status">#1D3793</);
+    assert.match(xml, /name="desk_navigation">#192849</);
+    assert.match(xml, /statusBarColor">@color\/desk_status</);
     assert.match(xml, /windowLightStatusBar">false</);
-    assert.match(xml, /navigationBarColor">@color\/desk_canvas</);
+    assert.match(xml, /navigationBarColor">@color\/desk_navigation</);
     assert.doesNotMatch(xml, /Theme.Material.Light/);
   }
   const activity = generated.activity;
-  assert.match(activity, /setStatusBarColor\(canvas\)/);
-  assert.match(activity, /setNavigationBarColor\(canvas\)/);
+  assert.match(activity, /setStatusBarColor\(0xff1d3793\)/);
+  assert.match(activity, /setNavigationBarColor\(0xff192849\)/);
+  assert.match(activity, /systemBars = insets.getInsets\(WindowInsets.Type.systemBars\(\)\)/);
+  assert.match(activity, /statusInset = systemBars.top; navigationInset = systemBars.bottom/);
+  assert.match(activity, /view.setPadding\(bars.left, bars.top, bars.right, bars.bottom\)/);
+  assert.match(activity, /bounds.top \+ statusInset, paint/);
+  assert.match(activity, /bounds.bottom - navigationInset/);
+  assert.match(activity, /setNavigationBarContrastEnforced\(false\)/);
+  assert.doesNotMatch(activity, /statusInset = bars|navigationInset = bars/);
   assert.match(activity, /SYSTEM_UI_FLAG_LIGHT_STATUS_BAR/);
   assert.match(activity, /SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR/);
   assert.doesNotMatch(activity, /UI_MODE_NIGHT/);

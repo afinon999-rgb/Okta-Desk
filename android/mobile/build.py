@@ -109,6 +109,9 @@ def prepare(source, version_name, version_code, test_ca):
             text = palette.read_text()
             for old, new in edits:
                 text = edit_once(text, old, new)
+            text = edit_once(text, 'statusBarColor">@color/desk_canvas', 'statusBarColor">@color/desk_status')
+            text = edit_once(text, 'navigationBarColor">@color/desk_canvas', 'navigationBarColor">@color/desk_navigation')
+            text = edit_once(text, '</resources>', '    <color name="desk_status">#1D3793</color>\n    <color name="desk_navigation">#192849</color>\n</resources>')
             palette.write_text(text)
     rules = source / "twa/keep-rules.pro"
     rules.write_text(edit_once(rules.read_text(), LEGACY + ".**", MOBILE + ".**"))
@@ -204,6 +207,32 @@ def prepare(source, version_name, version_code, test_ca):
             ('        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;\n', ''),
             ('!night && Build.VERSION.SDK_INT < 26 ? 0xff172128 : canvas', 'canvas'),
             ('night ? flags & ~light : flags | light', 'flags & ~light'),
+            ('private FrameLayout root;', 'private FrameLayout root;\n    private int statusInset, navigationInset;'),
+            ('            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);',
+             '            android.graphics.Insets systemBars = insets.getInsets(WindowInsets.Type.systemBars());\n'
+             '            statusInset = systemBars.top; navigationInset = systemBars.bottom;\n'
+             '            root.invalidate();\n'
+             '            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);'),
+            ('root.setBackgroundColor(canvas);', '''root.setBackground(new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint paint = new android.graphics.Paint();
+            @Override public void draw(android.graphics.Canvas target) {
+                android.graphics.Rect bounds = getBounds();
+                target.drawColor(canvas);
+                paint.setColor(0xff1d3793);
+                target.drawRect(bounds.left, bounds.top, bounds.right, bounds.top + statusInset, paint);
+                paint.setColor(0xff192849);
+                target.drawRect(bounds.left, bounds.bottom - navigationInset, bounds.right, bounds.bottom, paint);
+            }
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
+            @Override public int getOpacity() { return android.graphics.PixelFormat.OPAQUE; }
+        });'''),
+            ('getWindow().setStatusBarColor(canvas);', 'getWindow().setStatusBarColor(0xff1d3793);'),
+            ('getWindow().setNavigationBarColor(canvas);', '''getWindow().setNavigationBarColor(0xff192849);
+        if (Build.VERSION.SDK_INT >= 29) {
+            getWindow().setStatusBarContrastEnforced(false);
+            getWindow().setNavigationBarContrastEnforced(false);
+        }'''),
         ])
     if not test_ca:
         # External links can reach the verified native activity on an installed phone.
