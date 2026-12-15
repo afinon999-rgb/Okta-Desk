@@ -1404,6 +1404,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Prepare verified signed Mobile 2.0.3 distribution and archive 2.0.2</code> [64478494](https://github.com/afinon999-rgb/Okta-Desk/commit/64478494ab61b0e750018f39a09a2d79e1aa60e8)
 - 15.12.2026 · <code>Обновить результаты проверки Mobile 2.0.3 и отметить отзыв первой заявки</code> [752ad5b6](https://github.com/afinon999-rgb/Okta-Desk/commit/752ad5b6e61c942d2bcbcd9f76736b33e1c24be0)
 - 15.12.2026 · <code>Bind old WebView update fallback to authorized same-origin session tags</code> [0d23309f](https://github.com/afinon999-rgb/Okta-Desk/commit/0d23309f939bb9e7bf257b6401266ac927f58cd7)
 - 15.12.2026 · <code>Restore one verified private APK across source-permission recreation</code> [3dd64952](https://github.com/afinon999-rgb/Okta-Desk/commit/3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51)
@@ -1411,7 +1412,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 15.12.2026 · <code>Preserve native update taps and paused results without background installation</code> [683c96a9](https://github.com/afinon999-rgb/Okta-Desk/commit/683c96a92de0b5a9bd2bd85eb584f485712d9be4)
 - 15.12.2026 · <code>Pin historical Android inputs and test installer policy boundaries</code> [4f460d8f](https://github.com/afinon999-rgb/Okta-Desk/commit/4f460d8ff80831314063533bd66fd89a8cfbc12b)
 - 15.12.2026 · <code>Prepare opt-in system installer flow for Mobile 15 and later</code> [e2156f73](https://github.com/afinon999-rgb/Okta-Desk/commit/e2156f735cd0fdd113b7874b85c54d811418e142)
-- 15.12.2026 · <code>Зафиксировать выпуск web-v118 и проверку обновления Mobile</code> [ae520ddc](https://github.com/afinon999-rgb/Okta-Desk/commit/ae520ddcc0fdb2f3b55afbb673228f8d4621e705)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
