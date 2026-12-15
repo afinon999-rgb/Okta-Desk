@@ -1,17 +1,17 @@
 {
-  "file": "Okta-Desk-2.0.3.apk",
+  "file": "Okta-Desk-2.0.4.apk",
   "packageName": "ru.oktabrew.desk.mobile",
-  "versionName": "2.0.3",
-  "versionCode": 15,
+  "versionName": "2.0.4",
+  "versionCode": 16,
   "size": 1123335,
-  "sha256": "6f9a6eae8baab7796717355da62e79bc532c7d5eec253d0462f124fb49373d53",
+  "sha256": "66ec68be875f92029e0aeb004687a2b507b8017082080e7fcada42f8f6a7fe36",
   "signerSha256": "fe315aeb41d54d5f85c83d1208588b674bf7c0d9917abcdb25abfce89e38c5d9",
   "scan": {
     "engine": "ClamAV 1.5.5",
-    "date": "2026-12-15",
-    "daily": 28211,
+    "date": "2026-12-16",
+    "daily": 28212,
     "files": 96,
     "detections": 0,
-    "sha256": "6f9a6eae8baab7796717355da62e79bc532c7d5eec253d0462f124fb49373d53"
+    "sha256": "66ec68be875f92029e0aeb004687a2b507b8017082080e7fcada42f8f6a7fe36"
   }
 }
