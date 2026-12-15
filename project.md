@@ -1565,6 +1565,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Ручная публикация только проверенного пакета web-v122 (&#35;213)</code> [e56b8489](https://github.com/afinon999-rgb/Okta-Desk/commit/e56b84897f33ced0dadd8baf8e1cbd903fcd3c6e)
+- 15.12.2026 · <code>Добавить ограниченный ручной выпуск проверенного web-v122</code> [b6d837b9](https://github.com/afinon999-rgb/Okta-Desk/commit/b6d837b90fe403b740cf06907cf9f778df633751)
 - 15.12.2026 · <code>Компактные панели и системные зоны мобильного Okta-Desk (&#35;212)</code> [00d5b8cd](https://github.com/afinon999-rgb/Okta-Desk/commit/00d5b8cdcb4d3ae6b1617d11bb6f3cfe3a8c346a)
 - 15.12.2026 · <code>Keep mobile bars usable below 320px</code> [b98530d7](https://github.com/afinon999-rgb/Okta-Desk/commit/b98530d71fdc364215247a475882a4f573da6906)
 - 15.12.2026 · <code>Оставить тёмный «Кобальт», выровнять края на телефонах и сохранить место чтения в чате (&#35;211)</code> [f987c077](https://github.com/afinon999-rgb/Okta-Desk/commit/f987c077626472d14bf5fe7cb18faa31c0b47c98)
@@ -1583,8 +1585,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Show JPEG preparation errors and fit compact recovery controls</code> [25596f45](https://github.com/afinon999-rgb/Okta-Desk/commit/25596f4592ea3003e4de2ece952b1e54acc9e906)
 - 15.12.2026 · <code>Prepare explicit chat JPEG recovery and versioned private payroll rules</code> [80b36a9f](https://github.com/afinon999-rgb/Okta-Desk/commit/80b36a9f1e8ca35baa5df7edce5306e84e8f5ca3)
 - 15.12.2026 · <code>Журнал выпуска web-v119 и Mobile 2.0.3 (&#35;206)</code> [59e5f167](https://github.com/afinon999-rgb/Okta-Desk/commit/59e5f167533faf3c986c2715382c18114dbda075)
-- 15.12.2026 · <code>Clarify confirmed web-v119 publication rollback limits</code> [0ae7c6f0](https://github.com/afinon999-rgb/Okta-Desk/commit/0ae7c6f08c18d585483d2176d8af31a25bb5ead8)
-- 15.12.2026 · <code>Record verified web-v119 and Mobile 2.0.3 release</code> [dc8aaa73](https://github.com/afinon999-rgb/Okta-Desk/commit/dc8aaa73f5bd559f65d348b759080033f7146137)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
