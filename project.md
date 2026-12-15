@@ -1524,6 +1524,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Зафиксировать выпуск web-v120 на REG.RU и результаты проверок (&#35;208)</code> [d6aa765c](https://github.com/afinon999-rgb/Okta-Desk/commit/d6aa765c8e161142edf9de5ca48ed5b178f56d41)
+- 15.12.2026 · <code>Record confirmed web-v120 publication and verification</code> [e6635eb4](https://github.com/afinon999-rgb/Okta-Desk/commit/e6635eb4c2e6d0f57b5233499a6810791b3ba922)
 - 15.12.2026 · <code>Исправить отправку JPEG в чате и добавить ставки по сменам (&#35;207)</code> [3803a5ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3803a5ed1be5223b9aab1644f1213e2cbe71915b)
 - 15.12.2026 · <code>Refresh inherited payroll drafts and discard stale editable qualifications</code> [1cb4d378](https://github.com/afinon999-rgb/Okta-Desk/commit/1cb4d378cb92922b52f45c2b151f211aad1c4505)
 - 15.12.2026 · <code>Show JPEG preparation errors and fit compact recovery controls</code> [25596f45](https://github.com/afinon999-rgb/Okta-Desk/commit/25596f4592ea3003e4de2ece952b1e54acc9e906)
@@ -1542,8 +1544,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Merge &#35;201: open the Android system installer for verified Mobile updates</code> [dd265949](https://github.com/afinon999-rgb/Okta-Desk/commit/dd265949b0148491ca4eb8affc097a8ffb6b94b6)
 - 15.12.2026 · <code>Preserve native update taps and paused results without background installation</code> [683c96a9](https://github.com/afinon999-rgb/Okta-Desk/commit/683c96a92de0b5a9bd2bd85eb584f485712d9be4)
 - 15.12.2026 · <code>Pin historical Android inputs and test installer policy boundaries</code> [4f460d8f](https://github.com/afinon999-rgb/Okta-Desk/commit/4f460d8ff80831314063533bd66fd89a8cfbc12b)
-- 15.12.2026 · <code>Prepare opt-in system installer flow for Mobile 15 and later</code> [e2156f73](https://github.com/afinon999-rgb/Okta-Desk/commit/e2156f735cd0fdd113b7874b85c54d811418e142)
-- 15.12.2026 · <code>Merge pull request &#35;200 from afinon999-rgb/codex/web118-result</code> [8a41b65b](https://github.com/afinon999-rgb/Okta-Desk/commit/8a41b65b02ab5be0e7160cc29d6e87ae53714def)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
