@@ -33,6 +33,7 @@ export function RoleRates({role}){
     {open&&<div className="ops-pay-form"><Field label="Город"><Select value={city} onChange={e=>setCity(e.target.value)}>{Object.entries(cities).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field>
       <Field label="Действует с"><input type="date" value={day} onChange={e=>setDay(e.target.value)}/></Field>
       {Object.entries(fields).map(([key,label])=><Field key={key} label={label+', ₽'}><input inputMode="decimal" maxLength={11} value={values[key]||''} onChange={e=>setValues(v=>({...v,[key]:e.target.value}))}/></Field>)}
+      <small>Для выбранных должностей с выбранной даты приоритет у ставок из «ЗП → Ставки и квалификация». Пустые ставки там требуют уточнения.</small>
       <small>Если утро или вечер оплачиваются по общей ставке, заполните только «За смену».</small>
       <button type="button" className="button secondary" disabled={busy||!rates||!day} onClick={save}><Save size={16}/>Сохранить ставку</button>
       {rates?.filter(r=>r.city===city).map(r=><small key={r.day}>С {date(r.day)} · {Object.entries(r.values).filter(([,n])=>n!=null).map(([k,n])=>fields[k]+' '+money(n)).join(' · ')}</small>)}

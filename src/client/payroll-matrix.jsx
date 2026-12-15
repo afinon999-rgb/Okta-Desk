@@ -22,7 +22,7 @@ export default function PayrollMatrix({close}){
     catch(e){if(active.current){setError(e.message);setStatus('');}}finally{if(active.current)setBusy(false);}
   }
   return <Dialog title="Ставки и квалификация" onClose={()=>{if(!busy)close();}}><form className="form payroll-matrix-form" onSubmit={e=>{e.preventDefault();save();}}>
-    <p>Только для расчёта Окта-Брю. Квалификация не меняет права сотрудника. Пустая сумма означает «Уточнить». Все суммы в рублях.</p>
+    <p>Только для расчёта Окта-Брю. Квалификация не меняет права сотрудника. Для выбранных должностей с выбранной даты эти ставки имеют приоритет над разделом «Ставка за смену». Пустая сумма означает «Уточнить». Все суммы в рублях.</p>
     <div role="status" aria-live="polite">{!data?(error||'Загружаем настройки…'):''}</div>
     {data&&<fieldset disabled={busy} className="payroll-matrix-fields"><legend>Новая версия</legend>
       <Field label="Действует с"><Select value={day} onChange={e=>{requestId.current=null;setStatus('');setError('');setDay(e.target.value);}}><option value={data.day}>{data.day} · открытая неделя</option><option value={data.nextDay}>{data.nextDay} · следующая неделя</option></Select></Field>
