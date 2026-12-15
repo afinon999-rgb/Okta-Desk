@@ -15,7 +15,7 @@ permissions:
   actions: read
 jobs:
   platforms:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/qa/')
+    if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/qa/') && github.ref != 'refs/heads/qa/mobile16-bars')
     strategy:
       fail-fast: false
       matrix:
@@ -122,3 +122,93 @@ jobs:
           set -euo pipefail
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
           "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
+
+  handoff:
+    if: github.ref == 'refs/heads/qa/mobile16-bars' && github.repository_id == '1480515662' && inputs.platform == 'android' && inputs.run_id == 'handoff16'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      POLICY_SHA: 12adb069151242baf64d3686319c68d51616cfc9
+      OKTA_REHEARSAL_SOURCE_SHA: fc9f9b124a6df1dbd2c4e6cb5c9c2e1f1c53edff
+      OKTA_REHEARSAL_VERSION_NAME: 2.0.4
+      OKTA_REHEARSAL_VERSION_CODE: '16'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: afinon999-rgb/Okta-Desk-Android-Signer
+          ref: ${{ env.POLICY_SHA }}
+          path: policy
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: fc9f9b124a6df1dbd2c4e6cb5c9c2e1f1c53edff
+          path: candidate
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-android-maven-v2-${{ hashFiles('candidate/android/twa/libraries.lock.json', 'candidate/android/mobile/push/libraries.lock.json') }}
+          restore-keys: okta-android-maven-v2-
+      - name: Rehearse 12 to 16 and measure synthetic system bar colors
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$POLICY_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git -C policy rev-parse HEAD)" = "$POLICY_SHA"
+          test "$(git -C candidate rev-parse HEAD)" = "$OKTA_REHEARSAL_SOURCE_SHA"
+          cmp policy/tools/sign.py candidate/android/mobile/sign.py
+          (cd policy && python3 -m unittest discover -s tests -p 'test_*.py' -v)
+          python3 -m pip --disable-pip-version-check install 'Pillow==11.3.0'
+          cat > "$RUNNER_TEMP/measure-bars.py" <<'PYMEASURE'
+          import io, json, re, subprocess, sys, time
+          from PIL import Image
+          adb = [sys.argv[1], "-s", "emulator-5554"]
+          component = re.compile(r"ru\.oktabrew\.desk\.mobile/(?:ru\.oktabrew\.desk\.mobile)?\.DeskWebActivity(?=[\s}])")
+          def foreground(service, fields):
+              dump = subprocess.check_output([*adb, "shell", "dumpsys", *service], text=True, timeout=3)
+              return any(any(field in line for field in fields) and component.search(line) for line in dump.splitlines())
+          deadline = time.monotonic() + 10
+          while True:
+              if foreground(["window"], ("mCurrentFocus=", "mFocusedApp=")) or foreground(["activity", "activities"], ("mResumedActivity:", "topResumedActivity=")):
+                  break
+              assert time.monotonic() < deadline, "Expected Mobile DeskWebActivity foreground"
+              time.sleep(0.5)
+          raw = subprocess.check_output([*adb, "exec-out", "screencap", "-p"])
+          image = Image.open(io.BytesIO(raw)).convert("RGB")
+          w, h = image.size
+          assert w > 0 and h > w, "Expected portrait screenshot"
+          colors = {"topBlue": (29, 55, 147), "bottomDark": (25, 40, 73)}
+          def fractions(y0, y1):
+              pixels = list(image.crop((w//10, y0, w-w//10, y1)).getdata())
+              return {name: round(sum(max(abs(a-b) for a,b in zip(pixel,color)) <= 3 for pixel in pixels)/len(pixels), 4) for name,color in colors.items()}
+          bands = {"topEdge0to1pct": (0, max(1,h//100)), "statusRegion1to3pct": (h//100,3*h//100), "upperContent8to12pct": (8*h//100,12*h//100), "aboveGesture94to97pct": (94*h//100,97*h//100), "bottomRegion97to99pct": (97*h//100,99*h//100), "gestureEdge99to100pct": (99*h//100,h)}
+          # Geometric samples remain distinct even when gesture navigation has a transparent area.
+          # Report measurements only. Insets and color coverage are not a device acceptance claim.
+          row_fractions = [fractions(y,y+1) for y in range(h)]
+          profiles = {}
+          for name, color in colors.items():
+              rows = [y for y in range(h) if row_fractions[y][name] >= 0.8]
+              runs = []
+              for y in rows:
+                  if runs and runs[-1][1] == y: runs[-1][1] = y+1
+                  else: runs.append([y,y+1])
+              profiles[name] = runs
+          print("OKTA_MOBILE16_BAR_COLORS", json.dumps({"width":w,"height":h,"rgb":colors,"tolerance":3,"sampleX":[w//10,w-w//10],"bands":{name:{"y":[a,b],"fractions":fractions(a,b)} for name,(a,b) in bands.items()},"rowsAtLeast80pct":profiles,"measurementOnly":True}), flush=True)
+          PYMEASURE
+          python3 - <<'PYPATCH'
+          from pathlib import Path
+          import os, re
+          root = Path("policy/tests")
+          source = (root/"android15.sh").read_text()
+          assert len(re.findall(r"(?m)^\s*exit 0\s*$", source)) == 1, "Review rehearsal success exit"
+          marker = "  exit 0\nfi\n"
+          assert source.count(marker) == 1, "Expected success branch after rehearsal"
+          assert '--serial emulator-5554 --adb "$adb" --trials 5; then\n' + marker in source
+          patched = source.replace(marker, '  python3 "$RUNNER_TEMP/measure-bars.py" "$adb"\n' + marker)
+          (root/"android15-bars.sh").write_text(patched)
+          PYPATCH
+          python3 -m py_compile "$RUNNER_TEMP/measure-bars.py"
+          bash -n policy/tests/android15-bars.sh
+          bash policy/tests/android15-bars.sh candidate
