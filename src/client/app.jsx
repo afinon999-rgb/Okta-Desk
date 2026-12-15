@@ -43,6 +43,7 @@ import './choice-field.css';
 import './board.css';
 import './workspace.css';
 import './dual-screen.css';
+import './visual-system.css';
 import chatStyle from './conversation.css?stylesheet';
 const allMaterials={area:'*',query:''};
 const loadViews=()=>import('./views.jsx');
@@ -472,7 +473,6 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
      <main id="main-workspace" tabIndex={-1} onClickCapture={localTabTransition} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
-       {route.name==='overview'&&<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>}
        {nativeUpdate}
        {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={()=>show('chatSettings')}/>}
        {viewer.is_owner&&!applicationsOpen&&pendingApplications>0&&<div className="application-notice-row" aria-live="polite">{applicationsButton}</div>}

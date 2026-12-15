@@ -30,7 +30,7 @@ function NewsCover({item, loading, open, region}) {
   const title = item ? (firstLine || item.file_name || item.material_title || item.topic_title) :
     (loading ? 'Загружаем новости…' : 'Новостей пока нет');
   const summary = rest.join(' ').trim();
-  return <div className="bulletin-poster">
+  return <div className={'bulletin-poster'+(!item?' bulletin-poster-empty':'')}>
     <div className="bulletin-lead">
       <h3 className="bulletin-headline">{title}</h3>
       {summary && <p className="bulletin-summary">{summary}</p>}
@@ -73,7 +73,7 @@ export const NewsPanel = React.memo(function NewsPanel({news, region}) {
   }
 
   return <section className="news-panel" aria-labelledby="team-news-heading">
-    <div className="bulletin-glass"><div className="bulletin-cover">
+    <div className="bulletin-glass"><div className="bulletin-cover" style={{'--okta-engraving':'url("/photos/okta-octopus.webp")'}}>
       <header className="bulletin-masthead">
         <h2 id="team-news-heading">Новости</h2>
         <div className="bulletin-tools">

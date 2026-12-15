@@ -38,3 +38,18 @@ test('day and night shell colors match the first paint and keep text and field o
     }
   }
 });
+
+test('royal blue and sand identity remains legible in both work themes', async () => {
+  const visual = await read('src/client/visual-system.css');
+  for (const [ink,paper,minimum] of [
+    ['#ffffff','#2345c5',4.5], ['#efe1bb','#2345c5',4.5],
+    ['#142443','#efe1bb',4.5], ['#ffffff','#233e9c',4.5],
+    ['#afc5ff','#192849',4.5],
+  ]) assert.ok(contrast(ink,paper)>=minimum, `${ink} on ${paper}`);
+  assert.ok(visual.includes("mask:var(--okta-engraving) right center / contain no-repeat"));
+  const [entry,board,news] = await Promise.all([read('src/client/app.jsx'),read('src/client/board.css'),read('src/client/news.css')]);
+  assert.ok(!entry.includes('className="overview-backdrop"'));
+  assert.ok(!board.includes('--display: OktaStroke'));
+  assert.ok(!news.includes('blur('));
+  assert.ok(visual.includes('prefers-reduced-motion:reduce'));
+});

@@ -1,42 +1,3 @@
-.main-content.page-overview {
-  position:relative;
-  isolation:isolate;
-}
-.overview-backdrop {
-  position:absolute;
-  z-index:-1;
-  inset:0 0 auto;
-  height:clamp(26rem,43vw,37rem);
-  pointer-events:none;
-  overflow:hidden;
-  background:linear-gradient(116deg,#172e82 4%,#2345c5 64%,#637bcb 100%);
-  -webkit-mask-image:linear-gradient(#000 78%,transparent);
-  mask-image:linear-gradient(#000 78%,transparent);
-}
-.overview-latte {
-  position:absolute;
-  top:clamp(1rem,3vw,2.4rem);
-  right:clamp(-4.5rem,-3vw,-1rem);
-  width:clamp(15rem,42%,32rem);
-  aspect-ratio:1;
-  border-radius:50%;
-  overflow:hidden;
-  box-shadow:0 0 0 1px #e0e9ff80,0 0 0 2.4rem #cfdeff12,0 0 0 calc(2.4rem + 1px) #dbe5ff55;
-  transform:rotate(-16deg);
-  filter:blur(2px);
-  opacity:.64;
-}
-.overview-latte img {position:absolute;left:50%;top:50%;width:184%;max-width:none;height:auto;transform:translate(-50%,-50%)}
-.overview-backdrop::after {
-  content:"";
-  position:absolute;
-  inset:0;
-  background:linear-gradient(100deg,#152b75c4 5%,#233a8b7a 50%,#b5c6e833 95%);
-}
-.page-overview .page-heading h1,.page-overview .page-heading .heading-date {color:#fff}
-@media (max-width:600px) {
-  .overview-latte {top:2.5rem;right:-3rem;width:64%}
-}
 .news-panel {
   --bulletin-cover:#2345c5;
   --bulletin-paper:#f8f2de;
@@ -46,9 +7,9 @@
   border-radius:var(--radius);
 }
 .bulletin-glass {
-  background:linear-gradient(110deg,rgba(18,35,102,.83),rgba(22,42,110,.67));
-  -webkit-backdrop-filter:blur(7px);
-  backdrop-filter:blur(7px);
+  background:#2345c5;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
   border:1px solid rgba(255,255,255,.25);
   border-radius:var(--radius);
   color:#fff;
@@ -166,8 +127,8 @@
 .bulletin-attachment {color:var(--brand);font-weight:600}
 .bulletin-attachment svg {vertical-align:-.15em;margin-right:.375rem}
 .bulletin-byline {justify-content:space-between}
-.bulletin-briefs {--muted:#e0e9fa;--brand:#fce7ac;--ink:#fff;--line-light:rgba(255,255,255,.26);display:flex;margin:0;padding:0;list-style:none;border-top:1px solid var(--line-light)}
-.bulletin-briefs button:focus-visible {outline:3px solid #ffdb82;outline-offset:-3px}
+.bulletin-briefs {display:flex;margin:0;padding:0;list-style:none;border-top:1px solid var(--line-light)}
+.bulletin-briefs button:focus-visible {outline:3px solid var(--brand);outline-offset:-3px}
 @media (prefers-reduced-transparency:reduce){.bulletin-glass{background:#1b3275;backdrop-filter:none;-webkit-backdrop-filter:none}}
 .bulletin-briefs > li {flex:1;min-width:0}
 .bulletin-briefs > li + li {border-left:1px solid var(--line-light)}

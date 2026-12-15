@@ -241,10 +241,10 @@
   .page-poker:has(.pk-table)>.page-heading {display:none}
   .pk-lobby,.pk-game-grid {grid-template-columns:minmax(0,1fr);gap:10px}
   .pk-lobby {grid-template-areas:"wallet" "training" "tables"}
-  .pk-welcome {min-height:104px;padding:11px 15px}.pk-welcome>div {gap:0}.pk-welcome small {max-width:none}
+  .pk-welcome {min-height:104px;padding:11px 15px}.pk-welcome>div {gap:0;min-width:0;width:100%}.pk-welcome small {max-width:none}
   .pk-wallet-label {font-size:.84rem}.pk-wallet-number {font-size:2.28rem}
-  .pk-welcome .pk-rules-link {position:absolute;top:50%;left:calc(100% + 12px);margin:0;white-space:nowrap;font-size:.78rem}
-  .pk-chip-stack {bottom:26%;right:13px;width:45px}
+  .pk-welcome .pk-rules-link {position:static;align-self:flex-start;min-height:44px;margin:6px 0 0;white-space:normal;font-size:.875rem;max-width:100%}
+  .pk-welcome .pk-chip-stack {display:none}
   .pk-training {padding:13px 15px}.pk-training img {right:0;width:28%;height:88%}
   .pk-training>div {width:75%}.pk-training h2 {font-size:1rem}.pk-training p {margin:3px 0 8px}
   .pk-tables>header {padding:11px 13px}.pk-table-link {padding:8px 12px;min-height:62px;gap:9px}

@@ -5,8 +5,8 @@
   font-size: 16px;
   font-synthesis: none;
   color-scheme: light;
-  --canvas: #edf0fa;
-  --paper: #fffcf3;
+  --canvas: #f7f5ef;
+  --paper: #ffffff;
   --surface: #e8ebf6;
   --ink: #142443;
   --muted: #475570;
@@ -25,7 +25,7 @@
   --success-ink: #2e593e;
   --masthead: #2345c5;
   --masthead-text: #fffaf0;
-  --nav-paper: #f9f4e5;
+  --nav-paper: #ffffff;
   --nav-ink: #455370;
   --nav-active: #2244b9;
   --nav-on-active: #ffffff;

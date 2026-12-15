@@ -455,10 +455,6 @@
 .fest-cover-photo img {
   display:block;width:100%;height:100%;border-radius:inherit;object-fit:cover;object-position:68% 50%;
 }
-.fest-cover-photo::before,.fest-cover-photo::after {
-  content:"";position:absolute;inset:-15%;border-radius:50%;border:1px solid #e1e9ffad;pointer-events:none;
-}
-.fest-cover-photo::after {inset:-34%;opacity:.48}
 .fest-home .fest-links {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));
   gap:8px;margin-block:14px;
@@ -605,16 +601,6 @@
 .board-header .desktop-nav .nav-link { border-radius: 12px }
 .board-header :focus-visible { outline-color: #ffe3a3 }
 
-.home-screen { background: var(--masthead) }
-.page-overview > .page-heading h1,
-.page-overview .heading-date,
-.page-overview .heading-date svg,
-.page-overview > .loading-shell,
-.page-overview > .connection-error,
-.page-overview > .connection-error .text-button { color: var(--masthead-text) }
-.page-overview > .page-heading .primary { background: #f8f2dd; color: #142443 }
-.page-overview > .page-heading .primary:hover { background: #fffaf0 }
-.page-overview > .page-heading .primary:focus-visible { outline-color: #ffe3a3 }
 
 .mobile-nav {
   --paper: var(--nav-paper);
