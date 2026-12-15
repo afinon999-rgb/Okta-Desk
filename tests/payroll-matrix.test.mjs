@@ -101,3 +101,10 @@ test('new trainee roles are assignable from the existing catalog without changin
   }
   assert.equal(await db.prepare('SELECT role FROM members WHERE id=?').bind(v.id).first('role'),'manager');
 });
+
+test('archived qualifications do not assign cook pay to an employee with another current role',()=>{
+  const rules=emptyMatrix();rules.qualifications['cook-a']='senior';rules.amounts['kmv.kitchen.senior']=99999;
+  const row={area:'kitchen',branch:'kirova',city:'pyatigorsk',code:'1'};
+  assert.deepEqual(matrixLegs(row,{id:'cook-a',role:'barista'},rules),[]);
+  assert.deepEqual(matrixLegs(row,{id:'cook-a',role:'kitchenTrainer'},rules),[]);
+});

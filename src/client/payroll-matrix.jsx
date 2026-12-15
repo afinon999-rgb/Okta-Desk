@@ -1,24 +1,28 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {api,Dialog,Field,Select} from './ui.jsx';
 import {emptyMatrix,matrixFields,matrixRoles,qualifications} from '../payroll-matrix.js';
-const editable=rules=>rules?{...rules,amounts:Object.fromEntries(matrixFields.map(([key])=>[key,rules.amounts[key]==null?'':String(rules.amounts[key]/100)]))}:emptyMatrix();
+import {cleanMatrixQualifications,editableMatrix,reconcileMatrixDrafts,sameMatrixDraft} from './payroll-matrix-drafts.js';
 export default function PayrollMatrix({close}){
   const [data,setData]=useState(null),[drafts,setDrafts]=useState({}),[day,setDay]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState('');
-  const requestId=useRef(null),active=useRef(true);
+  const requestId=useRef(null),active=useRef(true),dirtyDays=useRef(new Set());
   useEffect(()=>{active.current=true;load();return ()=>{active.current=false;};},[]);
   const rules=drafts[day]||emptyMatrix();
   async function load(savedDay){
-    try{const value=await api('payroll/matrix');if(!active.current)return;setData(value);setDay(previous=>previous||value.day);
-      setDrafts(previous=>savedDay?{...previous,[savedDay]:editable(value.byDay[savedDay].rules)}:
-        Object.fromEntries([value.day,value.nextDay].map(d=>[d,previous[d]||editable(value.byDay[d].rules)])));
+    try{const value=await api('payroll/matrix');if(!active.current)return;setData(value);setDay(previous=>[value.day,value.nextDay].includes(previous)?previous:value.day);
+      setDrafts(previous=>{
+        const next=reconcileMatrixDrafts(previous,dirtyDays.current,value,savedDay);
+        dirtyDays.current=next.dirty;return next.drafts;
+      });
       requestId.current=null;return true;
     }catch(e){if(active.current)setError(e.message);return false;}
   }
-  function edit(update){requestId.current=null;setStatus('');setError('');setDrafts(all=>({...all,[day]:{...rules,...update}}));}
+  function edit(update){requestId.current=null;setStatus('');setError('');setDrafts(all=>{const next=cleanMatrixQualifications({...all[day],...update},data.people);
+      if(sameMatrixDraft(next,editableMatrix(data.byDay[day].rules,data.people)))dirtyDays.current.delete(day);else dirtyDays.current.add(day);
+      return {...all,[day]:next};});}
   async function save(action='save'){
     if(busy||!data)return;setBusy(true);setError('');setStatus('Сохраняем настройки…');
     requestId.current??=crypto.randomUUID();
-    try{await api('payroll/matrix',{id:requestId.current,previous:data.head,day,action,...action==='save'&&{rules}});const loaded=await load(day);if(active.current)setStatus(loaded?(action==='undo'?'Предыдущие настройки восстановлены.':'Настройки сохранены. Закрытые недели не изменились.'):'');}
+    try{await api('payroll/matrix',{id:requestId.current,previous:data.head,day,action,...action==='save'&&{rules:cleanMatrixQualifications(rules,data.people)}});const loaded=await load(day);if(active.current)setStatus(loaded?(action==='undo'?'Предыдущие настройки восстановлены.':'Настройки сохранены. Закрытые недели не изменились.'):'');}
     catch(e){if(active.current){setError(e.message);setStatus('');}}finally{if(active.current)setBusy(false);}
   }
   return <Dialog title="Ставки и квалификация" onClose={()=>{if(!busy)close();}}><form className="form payroll-matrix-form" onSubmit={e=>{e.preventDefault();save();}}>
