@@ -93,7 +93,13 @@ class Fixture(BaseHTTPRequestHandler):
                 meta.update(versionCode=17,versionName='2.0.5')
             if not self.server.offer:
                 meta.update(versionCode=14,versionName='2.0.2')
-            return self.reply(json.dumps(meta).encode())
+            headers={}
+            if self.headers.get('X-Okta-Mobile-Session')=='1':
+                # Match the production domain separation without exposing a session value.
+                identity=b'fixture-changed' if getattr(self.server,'session_change',False) else b'fixture'
+                digest=hashlib.sha256(identity).hexdigest().encode()
+                headers['X-Okta-Mobile-Session']=hashlib.sha256(b'okta/mobile-webview-release-session/v1\0'+digest).hexdigest()
+            return self.reply(json.dumps(meta).encode(),headers=headers)
         if path=='/download/android/mobile.apk':
             if self.headers.get('Cookie') or self.headers.get('Authorization'):
                 self.server.bad_headers=True
@@ -342,6 +348,17 @@ def test(server):
     assert server.downloads==start and info()==(15,*before[1:])
     print('PASS manual retry in same WebView after draft; changed offer did not download')
     server.change=False
+    if os.environ.get('PLATFORM_API')=='27':
+        tap(button('Save and retry'))
+        update=button('Обновить')
+        server.session_change=True
+        previous=server.lookups
+        tap(update)
+        wait_for(lambda:server.lookups>previous,'No session recheck after approving fallback offer')
+        time.sleep(1)
+        assert server.downloads==start and info()==(15,*before[1:])
+        print('PASS old WebView changed session tag rejected without downloading')
+        server.session_change=False
     tap(button('Save and retry'))
     update=button('Обновить')
     screen('05-webview')
