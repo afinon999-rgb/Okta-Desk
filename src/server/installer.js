@@ -1,6 +1,7 @@
+import {localSessionDigest} from './local-auth.js';
 import {memberFor} from './team-data.js';
 import {requireStaff} from './staff-approval.js';
-import {ApiError,json} from './common.js';
+import {ApiError,json,sha256 as digestText} from './common.js';
 
 async function checkInstallerAccess(request,env){
   try{
@@ -22,7 +23,14 @@ export async function mobileRelease(request,env,release){
   if(denied)return denied;
   if(!release)return pausedInstaller();
   const {versionCode,versionName,sha256,size}=release;
-  return json({versionCode,versionName,sha256,size});
+  const response=json({versionCode,versionName,sha256,size});
+  if(new URL(request.url).pathname==='/api/mobile/release/mobile'&&request.headers.get('X-Okta-Mobile-Session')==='1'){
+    const digest=await localSessionDigest(request);
+    if(digest){
+      response.headers.set('X-Okta-Mobile-Session',await digestText('okta/mobile-webview-release-session/v1\0'+digest));
+    }
+  }
+  return response;
 }
 
 // Historical binaries and the native updater keep their original staff-only access.
