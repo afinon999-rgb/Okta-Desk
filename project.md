@@ -1552,6 +1552,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Зафиксировать выпуск web-v121 на REG.RU и повторную проверку сайта (&#35;210)</code> [52f8c819](https://github.com/afinon999-rgb/Okta-Desk/commit/52f8c819850d0958195ef498f0e06817545e4c92)
+- 15.12.2026 · <code>Clarify deployed chat module verification without reading conversations</code> [5dd8183d](https://github.com/afinon999-rgb/Okta-Desk/commit/5dd8183d1d58096fdf1a960aa70575bda08508af)
+- 15.12.2026 · <code>Record successful external web-v121 verification</code> [c666a0df](https://github.com/afinon999-rgb/Okta-Desk/commit/c666a0dfc5609b38f1945dc9941990420b7ae479)
+- 15.12.2026 · <code>Record confirmed web-v121 publication and release checks</code> [f9d76571](https://github.com/afinon999-rgb/Okta-Desk/commit/f9d76571486e043c0b89cdcd78466af8bd53b84b)
 - 15.12.2026 · <code>Ускорить чтение чата и начало загрузки, защитить вложения при повторе и усилить защиту страниц (&#35;209)</code> [5f75e61e](https://github.com/afinon999-rgb/Okta-Desk/commit/5f75e61edb6aba1ec5c6980957e9b1c327995830)
 - 15.12.2026 · <code>Restore registration document position after keyboard dismissal</code> [e74a5ff5](https://github.com/afinon999-rgb/Okta-Desk/commit/e74a5ff5822c1bc7e5d7ae0dbf8b71b00c5a80b7)
 - 15.12.2026 · <code>Bound owner polling, index chat edits and retain reliable upload cleanup</code> [8db890b7](https://github.com/afinon999-rgb/Okta-Desk/commit/8db890b7d6a973ef1e61d7062a6d5a0715e42657)
@@ -1568,10 +1572,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Prepare verified signed Mobile 2.0.3 distribution and archive 2.0.2</code> [64478494](https://github.com/afinon999-rgb/Okta-Desk/commit/64478494ab61b0e750018f39a09a2d79e1aa60e8)
 - 15.12.2026 · <code>Зафиксировать проверку Mobile 2.0.3 и отзыв первой заявки (&#35;204)</code> [40c2e4e1](https://github.com/afinon999-rgb/Okta-Desk/commit/40c2e4e1a823943a529001b521e5b618d1bc6de7)
 - 15.12.2026 · <code>Обновить результаты проверки Mobile 2.0.3 и отметить отзыв первой заявки</code> [752ad5b6](https://github.com/afinon999-rgb/Okta-Desk/commit/752ad5b6e61c942d2bcbcd9f76736b33e1c24be0)
-- 15.12.2026 · <code>Mobile 2.0.3 — восстановление установки после настроек Android и проверка сессии WebView (&#35;203)</code> [9442b91a](https://github.com/afinon999-rgb/Okta-Desk/commit/9442b91aa0d5820db7756c8fa51b4b4faad33701)
-- 15.12.2026 · <code>Bind old WebView update fallback to authorized same-origin session tags</code> [0d23309f](https://github.com/afinon999-rgb/Okta-Desk/commit/0d23309f939bb9e7bf257b6401266ac927f58cd7)
-- 15.12.2026 · <code>Restore one verified private APK across source-permission recreation</code> [3dd64952](https://github.com/afinon999-rgb/Okta-Desk/commit/3dd6495259cdbb7dc93a6d9e01ce9a070bb11b51)
-- 15.12.2026 · <code>Prepare distribution checks for Mobile 14 and future native updates</code> [3d1512ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3d1512eebb3cb44fe0cca69620c76374310e6389)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

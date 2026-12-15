@@ -1472,14 +1472,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 15.12.2026 · <code>Clarify deployed chat module verification without reading conversations</code> [5dd8183d](https://github.com/afinon999-rgb/Okta-Desk/commit/5dd8183d1d58096fdf1a960aa70575bda08508af)
+- 15.12.2026 · <code>Record successful external web-v121 verification</code> [c666a0df](https://github.com/afinon999-rgb/Okta-Desk/commit/c666a0dfc5609b38f1945dc9941990420b7ae479)
+- 15.12.2026 · <code>Record confirmed web-v121 publication and release checks</code> [f9d76571](https://github.com/afinon999-rgb/Okta-Desk/commit/f9d76571486e043c0b89cdcd78466af8bd53b84b)
 - 15.12.2026 · <code>Restore registration document position after keyboard dismissal</code> [e74a5ff5](https://github.com/afinon999-rgb/Okta-Desk/commit/e74a5ff5822c1bc7e5d7ae0dbf8b71b00c5a80b7)
 - 15.12.2026 · <code>Bound owner polling, index chat edits and retain reliable upload cleanup</code> [8db890b7](https://github.com/afinon999-rgb/Okta-Desk/commit/8db890b7d6a973ef1e61d7062a6d5a0715e42657)
 - 15.12.2026 · <code>Record confirmed web-v120 publication and verification</code> [e6635eb4](https://github.com/afinon999-rgb/Okta-Desk/commit/e6635eb4c2e6d0f57b5233499a6810791b3ba922)
 - 15.12.2026 · <code>Refresh inherited payroll drafts and discard stale editable qualifications</code> [1cb4d378](https://github.com/afinon999-rgb/Okta-Desk/commit/1cb4d378cb92922b52f45c2b151f211aad1c4505)
 - 15.12.2026 · <code>Show JPEG preparation errors and fit compact recovery controls</code> [25596f45](https://github.com/afinon999-rgb/Okta-Desk/commit/25596f4592ea3003e4de2ece952b1e54acc9e906)
-- 15.12.2026 · <code>Prepare explicit chat JPEG recovery and versioned private payroll rules</code> [80b36a9f](https://github.com/afinon999-rgb/Okta-Desk/commit/80b36a9f1e8ca35baa5df7edce5306e84e8f5ca3)
-- 15.12.2026 · <code>Clarify confirmed web-v119 publication rollback limits</code> [0ae7c6f0](https://github.com/afinon999-rgb/Okta-Desk/commit/0ae7c6f08c18d585483d2176d8af31a25bb5ead8)
-- 15.12.2026 · <code>Record verified web-v119 and Mobile 2.0.3 release</code> [dc8aaa73](https://github.com/afinon999-rgb/Okta-Desk/commit/dc8aaa73f5bd559f65d348b759080033f7146137)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
