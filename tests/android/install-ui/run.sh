@@ -53,4 +53,13 @@ fi
 echo ANDROID_INSTALLER_EMULATOR_READY
 bash "$GITHUB_WORKSPACE/tests/android/install-ui/prepare.sh"
 [[ "$TEST_MODE" == check || "$TEST_MODE" == chrome ]]
-python3 -u "$GITHUB_WORKSPACE/tests/android/install-ui/$TEST_MODE.py"
+if python3 -u "$GITHUB_WORKSPACE/tests/android/install-ui/$TEST_MODE.py"; then
+  exit 0
+else
+  result=$?
+  if [[ "$PLATFORM_API" == 27 && "$TEST_MODE" == check ]]; then
+    # The original failure remains the job result. This APK is separate and diagnostic only.
+    python3 -u "$GITHUB_WORKSPACE/tests/android/install-ui/diagnose27.py" || true
+  fi
+  exit "$result"
+fi

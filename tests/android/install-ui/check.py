@@ -27,6 +27,10 @@ window.oktaMobileUpdateStatus = () => {
 const v=Number((/OktaDesk\\/(\\d+)/.exec(navigator.userAgent)||[])[1]);
 if(v===14)localStorage.setItem("sample","saved");
 fetch('/session-probe');
+if(window.qaStateProbe)fetch('/api/state',{credentials:'same-origin'}).then(function(response){
+    if(!response.ok)throw new Error('synthetic session unavailable');
+    return response.json();
+});
 fetch('/proof/'+v+'/'+(localStorage.getItem('sample')==='saved'?'yes':'no'));
 </script>'''
 
@@ -53,10 +57,17 @@ class Fixture(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path=='/':
             body=WEB.replace(b"<script>window.hasDraft=false",b"<script>window.hasDraft=true") if self.server.draft else WEB
+            if os.environ.get('PLATFORM_API')=='27':
+                body=body.replace(b'<script>window.hasDraft=',b'<script>window.qaStateProbe=true;window.hasDraft=')
             cookies=['__Host-okta-desk=fixture; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600']
             if os.environ.get('PLATFORM_API')=='27':
                 cookies.append('__Host-qa-strict=fixture; Path=/; Secure; HttpOnly; SameSite=Strict')
             return self.reply(body,'text/html; charset=utf-8',headers={'Set-Cookie':cookies})
+        if path=='/api/state':
+            self.server.state_requests+=1
+            valid='__Host-okta-desk=fixture' in self.headers.get('Cookie','')
+            self.server.state_valid+=int(valid)
+            return self.reply(json.dumps({'viewer':{'staff_access':True}}).encode() if valid else b'{}',status=200 if valid else 401)
         if path=='/session-probe':
             self.server.session_probes+=1
             cookie=self.headers.get('Cookie','')
@@ -94,7 +105,7 @@ class Fixture(BaseHTTPRequestHandler):
             if self.command=='GET':
                 self.server.downloads+=1
                 if self.server.slow:
-                    time.sleep(2)
+                    time.sleep(getattr(self.server,'loading_delay',0) or 2)
                 if self.server.break_hash:raw=raw[:-1]+bytes([raw[-1]^1])
             return self.reply(raw,'application/vnd.android.package-archive',headers={
                 'Content-Digest':'sha-256=:'+digest+':',
@@ -169,7 +180,7 @@ def process_ids():
     except sp.CalledProcessError:return []
 
 def diagnostic_counts(server):
-    return dict(downloads=server.downloads,release_requests=server.release_total,
+    return dict(downloads=server.downloads,state_requests=server.state_requests,state_valid=server.state_valid,release_requests=server.release_total,
                 release_unauthorized=server.release_unauthorized,release_valid=server.lookups,
                 session_probes=server.session_probes,session_valid=server.session_valid,
                 old_strict_valid=server.strict_probe_valid,webview_major=server.webview_major)
@@ -211,6 +222,31 @@ def installer_update_button(timeout=34):
                 return node
         time.sleep(.25)
     raise RuntimeError('No system installer update confirmation')
+def automatic_offer(server):
+    try:return button('Обновить')
+    except RuntimeError:
+        if os.environ.get('PLATFORM_API')=='27':
+            # This diagnostic runs only after automatic acceptance has failed. Never
+            # click Update or Later, and never convert a manual success into PASS.
+            print('DIAG automatic offer failed',diagnostic_counts(server))
+            try:
+                tap(button('Save and retry',timeout=8))
+                end=time.monotonic()+8
+                classes=set()
+                while time.monotonic()<end:
+                    for node in nodes():
+                        if node.get('package')!=PKG:continue
+                        value=label(node)
+                        if value=='Обновить':classes.add('manual-offer')
+                        elif 'Войдите в рабочий аккаунт' in value:classes.add('native-session-unavailable')
+                        elif 'Не удалось проверить' in value:classes.add('native-check-error')
+                    time.sleep(.3)
+                print('DIAG manual check classes',sorted(classes))
+                print('DIAG manual counters',diagnostic_counts(server))
+            except Exception as invalid:
+                print('DIAG manual check exception',type(invalid).__name__)
+        raise
+
 def test(server):
     assert os.environ.get('GITHUB_REPOSITORY_ID')=='1480515662'
     assert shell('getprop','ro.kernel.qemu')=='1' or shell('getprop','ro.boot.qemu')=='1'
@@ -258,9 +294,12 @@ def test(server):
     start=server.downloads
     launch_external('16')
     server.slow=True
+    server.loading_delay=8
     tap(button('Загрузить|Скачать'))
     wait_for(lambda:server.downloads>start,'No download after confirmation')
+    button('Загружаем обновление…',timeout=12)
     screen('02-loading')
+    server.loading_delay=0
     server.slow=False
     button('Настройки|Открыть настройки|Разрешить')
     screen('03-source')
@@ -287,7 +326,7 @@ def test(server):
     start=server.downloads
     server.draft=True
     launch_webview()
-    tap(button('Обновить'))
+    tap(automatic_offer(server))
     wait_for(lambda:'/guard/draft' in server.guards,'No WebView draft check after tapping update')
     time.sleep(1)
     assert server.downloads==start and info()==(15,*before[1:])
@@ -324,6 +363,7 @@ if __name__=='__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
         server.socket=ctx.wrap_socket(server.socket,server_side=True)
         server.downloads=server.lookups=0
+        server.state_requests=server.state_valid=0
         server.release_total=server.release_unauthorized=0
         server.session_probes=server.session_valid=server.strict_probe_valid=0
         server.webview_major=0
