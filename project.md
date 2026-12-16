@@ -1731,6 +1731,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Сверять прежние сборки Android без истории Git (&#35;225)</code> [61be9bf6](https://github.com/afinon999-rgb/Okta-Desk/commit/61be9bf601e53ac7f06e78bc2520d90cdbf3a9d0)
+- 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
 - 16.12.2026 · <code>Okta-Desk 2.0.5 для Android и согласованные надписи обновления (&#35;223)</code> [fbb22787](https://github.com/afinon999-rgb/Okta-Desk/commit/fbb227872fc89636e6015c2efc1b6ce60f3e1732)
 - 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
 - 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
@@ -1749,8 +1751,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Обработать новое касание меню тем на Apple без события click</code> [66814243](https://github.com/afinon999-rgb/Okta-Desk/commit/668142430d5a6ae36da5c972c0924899e18998d3)
 - 16.12.2026 · <code>Устранить перекрытия узких вкладок чата и проверить реальные касания</code> [c6698bed](https://github.com/afinon999-rgb/Okta-Desk/commit/c6698bed26814818349e72e69a5a02056cea13b9)
 - 16.12.2026 · <code>Подготовить имя Okta-Desk и отдельный значок уведомлений Mobile 17</code> [3a75125e](https://github.com/afinon999-rgb/Okta-Desk/commit/3a75125ee36239a0637b959cb738cce91deac8e4)
-- 16.12.2026 · <code>Показать участников доступных групп и уточнить мобильное оформление</code> [f0c54621](https://github.com/afinon999-rgb/Okta-Desk/commit/f0c54621bef072d84b92741bfceafc7d0898a512)
-- 16.12.2026 · <code>Добавить разбивку ЗП и исправить мобильное стекло и удержание меню</code> [50ecae78](https://github.com/afinon999-rgb/Okta-Desk/commit/50ecae78738bbce58f63a9daf4202aab23354b1c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
