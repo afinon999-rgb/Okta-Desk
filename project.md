@@ -8,6 +8,49 @@ Mobile генератор накладывает android/mobile/icon18/res то�
 
 Целевые Node проверки — 17/17; handoff_history — 2/2; оба render check успешны. Mobile 17/18 регрессии повторены с недоступной командой git. В чистом venv без PIL полный `npm test` прошёл 562/562. Release regression проверяет: SHA-256 всех мастер/производных ресурсов, PNG IHDR и побайтовое соответствие мастер PNG не требуют Pillow. Явные проверки пикселей/альфы сохранены в отдельном dev check `python3 scripts/render-app-icons.py --check`, использующем Pillow; npm test не запускает renderer. Unsigned APK 18 собран; aapt2 dump подтвердил пять PNG-конфигураций small icon для API23 и vector anydpi-v24. SHA-256 локального unsigned APK — `2362f59b8158b7d77155dfc82f7c47530029757b5fb640c864d17f313aeaaa08`. Runtime на API23 не проверялся. Полный release:check, сборки APK 12–18/legacy, независимый Android 15 прогон и рабочая подпись остаются отдельными порогами координатора. Публичный release.json остаётся прежним; кандидат 18 не опубликован, полномочия и signing workflow не менялись. Проверки исходников не подтверждают поведение на физическом устройстве.
 
+### 16 декабря 2026 года · Подтверждён выпуск web-v126
+
+REG.RU фактически переключён с web-v125 на web-v126 в 14:59:57 UTC, итоговая проверка выполнена в 15:02 UTC. [PR #223](https://github.com/afinon999-rgb/Okta-Desk/pull/223) принят QA и руководителем на `6ca1820e9e6b86050b036e4038cd9381c6fad52e`, merge — `fbb227872fc89636e6015c2efc1b6ce60f3e1732`. После сбоя [CI 49819679180](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49819679180) исправлен только тест в [PR #225](https://github.com/afinon999-rgb/Okta-Desk/pull/225), принят `067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630`, merge — `61be9bf601e53ac7f06e78bc2520d90cdbf3a9d0`. Исходник выпуска — `de88e55daaf01c6c2080abe8158abe10dca0d91d`, тег web-v126 — `6e9bde8493b586734b47183ce36eaa5f839e5965`, build — `f84dd02e97f08e2f58e9dc1984805bca01f9a849cf318e6c64bb48886c38c296`.
+
+По №97 выпущена Okta-Desk 2.0.5 (17) без Mobile в имени. Монохромный знак OD стал крупнее, цвет выбирает ОС. Рабочая подпись получена через [заявку подписанта №12](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/pull/12) и [защищённый запуск 49805526065](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/actions/runs/49805526065). Стабильные ссылки latest.apk и mobile.apk сверены по SHA-256 `75d5b942f6d61ff3634db105afe4633cdffc76425126e081b99c29f5f92129a2`, подтверждены v1/v2/v3, прежние права и сертификат. Обновление двух настоящих подписанных версий 16→17 прошло на эмуляторах [Android 15 49808323827](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49808323827) и [Android 14 49825772646](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49825772646). На реальном устройстве проверок не было.
+
+Баннеры сохраняют целые слова, действия высотой от 44 px, отсрочку и повторную проверку. Прошла 21 проверка баннеров на разных ширинах. Дважды успешно выполнен локальный release:check, [CI 49822612803](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49822612803) прошёл 564/564, audit показал 0 уязвимостей, проверки Chromium и WebKit прошли. ClamAV с daily 28213 от 16 декабря 06:28 UTC не обнаружил угроз. Изменений схемы нет, сверены 117 файлов и 81 файл схемы, независимая пересборка побайтно совпала.
+
+Успешны [подготовка 49825798830](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49825798830), [релиз 49826445849](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49826445849), [передача 49826517075](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49826517075) и [активация 49826622298](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49826622298). SHA-256 архива — `f57bd024024af8869d622ff89b98cd3c7751b7107632a1b0e4a3ea6cb1a8dfe5`, хеш передачи и активации — `d624b1f94316fee7a92f81448adacaadbe714aeb263b68793f2e62de3d0ddd2a`. [HTTPS 49826756657](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49826756657), независимая сверка файлов и ответы 401 без входа подтверждены.
+
+Ответ по №97 и статус ожидания автора после перезагрузки подтверждены. В Окта-Брю новых обращений 0, в работе 7, включая 5 ожидающих автора. №94 и №95 ещё в работе. В Окта-Фест обращений 0. Отдельный прежний сайт не публиковался, параллельный PR #224 не затрагивался. Подробный результат сохранён в [журнале №84](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7775205273).
+
+С разрешения владельца Safari перенесён из-за отсутствия Mac в запусках [49809599263](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49809599263), [49815820181](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49815820181) и [49819716420](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49819716420). После публикации в 15:00 UTC запрошен [49826829479](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49826829479) на точном исходнике `de88e55daaf01c6c2080abe8158abe10dca0d91d`. В 15:15 UTC запуск завершился без Mac. Обе задачи отменены без исполнителя, выполнено ноль шагов, причина — job was not acquired by Runner. Системный Safari не проверен, WebKit прошёл отдельно.
+
+
+### №97 · Автономный эталон проверки Mobile 17 после #223
+
+После слияния [#223](https://github.com/afinon999-rgb/Okta-Desk/pull/223) в main `092c177c28e20a809e0d56db19e33cbcfea7029f` полный локальный release:check прошёл, но [Actions 49819679180](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49819679180) завершился 563/564. Единственный сбой был в тесте Mobile 17: checkout без полной истории не содержал старую ревизию для git show. Тест теперь автономно сверяет SHA-256 всех подготовленных файлов для десяти вариантов 12–16 с тестовым CA и без него. Эталоны вычислены при разработке именно старой prepare из `ad9ecf892a904f9e7b2deaf4bf683b03bb7d49e8`, SHA-256 её исходника — `a01e8c5007691c9ef8f4f35613941cb3d12a089449928b51dc2251e13d737d32`. Хеш включает упорядоченные относительные пути и полные байты файлов с однозначным кодированием длин. При запуске теста Git и старый исполняемый код не нужны, проверки 17/18 сохранены без пропусков.
+
+Изменены только тест и эта запись в двух журналах. Рабочий код, подписанный APK, Actions и разрешения не менялись. На сайте остаётся web-v125, публикации не было. Целевой тест, handoff_history 2/2 и git diff --check проверены локально. Новый полный прогон и выпуск остаются отдельными этапами.
+
+
+### web-v126 · Исправлен узкий баннер уведомлений
+
+Для ширин до 420 px баннеры уведомлений и перехода на Android получили отдельную полную строку текста и две колонки действий высотой не меньше 44 px. Для длинной ссылки «Настроить в браузере» такое расположение применяется также на 421–480 px, значок в этой строке скрыт. Ссылка переносится по словам. Прежнее правило flex-basis в controls.css могло перекрываться поздним flex:1 из workspace.css. Узкие правила перенесены к базовым правилам баннера в workspace.css и используют grid, поэтому этот конфликт устранён. Навигация, широкие экраны, Android-код, жесты, механизм и разметка диалога не менялись.
+
+В существующую проверку интерфейса добавлен реальный смонтированный баннер на 280 и 320 px с коротким действием и длинной ссылкой, а также на 430 px в настройках старой оболочки. Проверяются полная строка текста, отсутствие разрыва русских слов, пересечений и горизонтального обрезания, высота действий, ограниченная высота двух баннеров и сохранение скрытия в чате при клавиатуре. Тест использует синтетическую учётную запись и настоящие ветви оболочки с действиями «Настроить» и «Настроить в браузере», разрешения браузера не имитируются и уведомления не отправляются. Локальная изолированная проверка порядка CSS в Chromium подтвердила сетку на 280/320/430 px, прежний flex на 600 px и скрытие при клавиатуре. Полный прогон и новые кадры объединённой ревизии остаются этапом координатора. Рабочим остаётся web-v125.
+
+
+### web-v126 · Объединённый кандидат Mobile 2.0.5 и веб-надписей
+
+Кандидат объединяет проверяемый коммит подписанной поставки `fc666d9340f58dac8342604f974d271cc284d4ef` и коммит веб-надписей `81cf34f861a333bd84f55ab026c26a2e53a25896` без изменения их истории. Для предлагаемого APK с кодом 17 и выше веб-предложения, настройки и страница скачивания используют имя Okta-Desk. Для версий до 16 включительно сохранены прежние подписи. Прямая ссылка остаётся «Скачать APK · версия», заголовок страницы — «Приложение для Android». URL, механизм установки и обновления, отсрочка, повторная проверка, стили и интерфейс iOS не менялись. В репозитории согласован и шаблон перехода Sites, отдельный сайт перехода не публикуется.
+
+В исходном коммите веб-надписей прошли 12/12 целевых тестов с синтетическими метаданными 16/17/18, включая отсутствие Mobile в новых подписях и сохранность ссылок. Проверки Chromium и WebKit прошли с предложением версии 17 на ширине 280 px, iOS-контролы сохранены. Действующими остаются web-v125 на REG.RU и Mobile 2.0.4 (16). Подписанная 2.0.5 (17) входит только в этот кандидат и ещё не опубликована. Приёмка объединённой ревизии, проверка подписанной пары на Android 15 и CI остаются отдельными этапами координатора. В этой подготовке внешних действий и публикации не было.
+
+
+### Mobile 2.0.5 (17) · Подготовлена проверенная подписанная поставка
+
+В отдельной ветке от main `3e6a62763acb7c21c5fab2e4d83c3ed7c7885532` подготовлен APK 2.0.5 (17) для `ru.oktabrew.desk.mobile` из принятого исходника `c6816392bf3b5a14b6f9e75dbd78f9b2871cd370`. [Заявка подписанта №12](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/pull/12) принята коммитом `a0b730222144dc46a887c459c75e8e02db8ef61c`. [Защищённый запуск 49805526065](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/actions/runs/49805526065) успешно прошёл репетицию 12→17 на эмуляторе с временной подписью, личное подтверждение и рабочую подпись. Переданный APK проверен штатными tools/mobile.py open и verify-android-release.py --mobile-candidate 2.0.5 17. Подтверждены прежний сертификат Mobile, схемы v1/v2/v3, имя Okta-Desk, пакет, код 17 и разрешения. Размер — 1123415 байт, SHA-256 — `75d5b942f6d61ff3634db105afe4633cdffc76425126e081b99c29f5f92129a2`. ClamAV 1.5.5 с базой 28213 от 16 декабря 2026 года проверил 97 объектов, обнаружений нет.
+
+Прежняя запись подписанной 2.0.4 (16) целиком перенесена первой в архив, её SHA закреплён в проверяющем скрипте. Следующий отдельный этап — проверка пары рабочих подписанных APK 16→17 на пустом Android 15 (API 35), включая сохранение идентичности установки и отдельную прежнюю 1.8.0. Этот этап ещё не выполнен. Действующими остаются web-v125 на REG.RU и Mobile 2.0.4 (16). Новая поставка пока не опубликована. В этой ветке нет изменений веб-надписей, внешних действий и персональных данных.
+
+
 ### 16 декабря 2026 года, 15:42 МСК · Подтверждён выпуск web-v125
 
 REG.RU переключён с web-v124 на web-v125. [PR #221](https://github.com/afinon999-rgb/Okta-Desk/pull/221) принят после положительной проверки QA и допуска руководителя на `5416ec6743a8f8887a4c238939036d74162bed98`. Merge — `3164010adbca1c8180256e49c804b1d85df36ee3`, исходник выпуска — `7646f9479083b7a6b5cb7935dc6ed26e88cd0869`, тег web-v125 — `d717edce6b6c3f91cab58783913d1707700d93e1`.
@@ -1711,6 +1754,15 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Подтвердить выпуск web-v126 и Okta-Desk 2.0.5 (&#35;226)</code> [6527f009](https://github.com/afinon999-rgb/Okta-Desk/commit/6527f00926ef78429ab30a18465a032d22c77e30)
+- 16.12.2026 · <code>Подтвердить выпуск web-v126 и ожидание проверки Safari</code> [69d9c6ee](https://github.com/afinon999-rgb/Okta-Desk/commit/69d9c6eec2b397318b20ab6964bb55dd34be6604)
+- 16.12.2026 · <code>Сверять прежние сборки Android без истории Git (&#35;225)</code> [61be9bf6](https://github.com/afinon999-rgb/Okta-Desk/commit/61be9bf601e53ac7f06e78bc2520d90cdbf3a9d0)
+- 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
+- 16.12.2026 · <code>Okta-Desk 2.0.5 для Android и согласованные надписи обновления (&#35;223)</code> [fbb22787](https://github.com/afinon999-rgb/Okta-Desk/commit/fbb227872fc89636e6015c2efc1b6ce60f3e1732)
+- 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
+- 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
+- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.5 distribution and archive 2.0.4</code> [fc666d93](https://github.com/afinon999-rgb/Okta-Desk/commit/fc666d9340f58dac8342604f974d271cc284d4ef)
+- 16.12.2026 · <code>Use Okta-Desk name for Android 17 and later web offers</code> [81cf34f8](https://github.com/afinon999-rgb/Okta-Desk/commit/81cf34f861a333bd84f55ab026c26a2e53a25896)
 - 16.12.2026 · <code>Зафиксировать проверку и публикацию web-v125 на REG.RU (&#35;222)</code> [2bf4bda8](https://github.com/afinon999-rgb/Okta-Desk/commit/2bf4bda82245f0fd128c2e0848f6e8b49102de6d)
 - 16.12.2026 · <code>Подтвердить выпуск web-v125 на REG.RU и отделить подготовку Mobile 17</code> [b1d9a205](https://github.com/afinon999-rgb/Okta-Desk/commit/b1d9a2053e00e20b52d43c3f9cce945b535f0604)
 - 16.12.2026 · <code>Подготовить название и системный значок Okta-Desk для Mobile 2.0.5 (&#35;219)</code> [487bb3d6](https://github.com/afinon999-rgb/Okta-Desk/commit/487bb3d61237fd4282c406d7cc1f8e4190fb769c)
@@ -1722,15 +1774,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Подтвердить фактический выпуск web-v124 и результаты приёмки</code> [3e416dff](https://github.com/afinon999-rgb/Okta-Desk/commit/3e416dff04a9950d8da4aeafba1fb98533b37309)
 - 16.12.2026 · <code>Унифицировать значки и кнопки, исправить меню чатов на iPhone и добавить фильтры ЗП (&#35;218)</code> [33de4afe](https://github.com/afinon999-rgb/Okta-Desk/commit/33de4afe68c20f59bb6409f13bcedaa959167aa7)
 - 16.12.2026 · <code>Обработать новое касание меню тем на Apple без события click</code> [66814243](https://github.com/afinon999-rgb/Okta-Desk/commit/668142430d5a6ae36da5c972c0924899e18998d3)
-- 16.12.2026 · <code>Устранить перекрытия узких вкладок чата и проверить реальные касания</code> [c6698bed](https://github.com/afinon999-rgb/Okta-Desk/commit/c6698bed26814818349e72e69a5a02056cea13b9)
-- 16.12.2026 · <code>Подготовить имя Okta-Desk и отдельный значок уведомлений Mobile 17</code> [3a75125e](https://github.com/afinon999-rgb/Okta-Desk/commit/3a75125ee36239a0637b959cb738cce91deac8e4)
-- 16.12.2026 · <code>Показать участников доступных групп и уточнить мобильное оформление</code> [f0c54621](https://github.com/afinon999-rgb/Okta-Desk/commit/f0c54621bef072d84b92741bfceafc7d0898a512)
-- 16.12.2026 · <code>Добавить разбивку ЗП и исправить мобильное стекло и удержание меню</code> [50ecae78](https://github.com/afinon999-rgb/Okta-Desk/commit/50ecae78738bbce58f63a9daf4202aab23354b1c)
-- 16.12.2026 · <code>Унифицировать значки тем и стеклянные действия, удержать меню после жеста</code> [8a8dbbea](https://github.com/afinon999-rgb/Okta-Desk/commit/8a8dbbea0ccee59fa2b7e2641d0fa105cea65b2d)
-- 16.12.2026 · <code>Записать выпуск web-v123 и Mobile 2.0.4 (&#35;217)</code> [c0dbf984](https://github.com/afinon999-rgb/Okta-Desk/commit/c0dbf984159962e8833c8c700171a2e62fb2431b)
-- 16.12.2026 · <code>Зафиксировать включение web-v123 и Mobile 16 на REG.RU</code> [909506b2](https://github.com/afinon999-rgb/Okta-Desk/commit/909506b290ea181318354a4c6c90f817f28e0683)
-- 16.12.2026 · <code>Закрепить проверенные файлы выпуска web-v123 (&#35;216)</code> [e7e1b47e](https://github.com/afinon999-rgb/Okta-Desk/commit/e7e1b47e1678350c8f96e1db93f8153f19cba539)
-- 16.12.2026 · <code>Указать проверенные файлы web-v123 в project.md</code> [b6a91ffb](https://github.com/afinon999-rgb/Okta-Desk/commit/b6a91ffbc8525b9027fda651e3e8e086eb6e1459)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

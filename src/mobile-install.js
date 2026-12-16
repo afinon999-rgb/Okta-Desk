@@ -7,6 +7,16 @@ export const androidChannels={
   mobile:{id:mobileAndroidId,metadata:'/api/mobile/release/mobile',download:'/download/android/mobile.apk'}
 };
 
+// Display identity follows the offered APK, including future metadata-only offers.
+export function androidAppName(apk){
+  return apk?.versionCode>=17||apk?.versionCode<12||apk?.packageName===legacyAndroidId?'Okta-Desk':'Okta-Desk Mobile';
+}
+export function androidInstallHint(apk){
+  return apk?.versionCode>=17
+    ?'Откройте скачанный APK и подтвердите установку в Android. Версии 2.0 и новее обновляются без удаления. Для версии 1.x установится отдельное приложение.'
+    :'Откройте скачанный APK и подтвердите установку в Android. Если Okta-Desk Mobile уже установлена, Android предложит обновить её.';
+}
+
 // Old APKs baked this metadata endpoint into their native code. Even after a
 // migration it may only advertise a file that installs over the old package.
 export function installerHeads(current,archive){

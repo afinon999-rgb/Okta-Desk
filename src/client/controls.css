@@ -56,11 +56,6 @@
 
 .chat-topic-menu .dialog-head h2 {text-align:center}
 
-@media(max-width:420px){
- .chat-push-offer {flex-wrap:wrap;justify-content:flex-end;gap:4px;padding-block:6px}
- .chat-push-offer>span {flex-basis:100%}
- .chat-push-offer :is(button,a) {padding-inline:10px}
-}
 
 
 .dialog ul.group-detail-members>li {display:grid;grid-template-columns:32px minmax(0,1fr) 44px;align-items:center;gap:8px}
