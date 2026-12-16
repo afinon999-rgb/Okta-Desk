@@ -1703,6 +1703,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Зафиксировать проверку и публикацию web-v125 на REG.RU (&#35;222)</code> [2bf4bda8](https://github.com/afinon999-rgb/Okta-Desk/commit/2bf4bda82245f0fd128c2e0848f6e8b49102de6d)
+- 16.12.2026 · <code>Подтвердить выпуск web-v125 на REG.RU и отделить подготовку Mobile 17</code> [b1d9a205](https://github.com/afinon999-rgb/Okta-Desk/commit/b1d9a2053e00e20b52d43c3f9cce945b535f0604)
 - 16.12.2026 · <code>Подготовить название и системный значок Okta-Desk для Mobile 2.0.5 (&#35;219)</code> [487bb3d6](https://github.com/afinon999-rgb/Okta-Desk/commit/487bb3d61237fd4282c406d7cc1f8e4190fb769c)
 - 16.12.2026 · <code>Синхронизировать Mobile 17 с main и записать проверки Android 15</code> [c6816392](https://github.com/afinon999-rgb/Okta-Desk/commit/c6816392bf3b5a14b6f9e75dbd78f9b2871cd370)
 - 16.12.2026 · <code>Вернуть прежние кнопки и добавить управление участниками личных групп (&#35;221)</code> [3164010a](https://github.com/afinon999-rgb/Okta-Desk/commit/3164010adbca1c8180256e49c804b1d85df36ee3)
@@ -1721,8 +1723,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Зафиксировать включение web-v123 и Mobile 16 на REG.RU</code> [909506b2](https://github.com/afinon999-rgb/Okta-Desk/commit/909506b290ea181318354a4c6c90f817f28e0683)
 - 16.12.2026 · <code>Закрепить проверенные файлы выпуска web-v123 (&#35;216)</code> [e7e1b47e](https://github.com/afinon999-rgb/Okta-Desk/commit/e7e1b47e1678350c8f96e1db93f8153f19cba539)
 - 16.12.2026 · <code>Указать проверенные файлы web-v123 в project.md</code> [b6a91ffb](https://github.com/afinon999-rgb/Okta-Desk/commit/b6a91ffbc8525b9027fda651e3e8e086eb6e1459)
-- 16.12.2026 · <code>Указать проверенные файлы web-v123 в agents.md</code> [d44d9f7a](https://github.com/afinon999-rgb/Okta-Desk/commit/d44d9f7ab65b00d7efad39ee0c82dfd22494649a)
-- 16.12.2026 · <code>Закрепить проверенные файлы ручного выпуска web-v123</code> [e5c78c77](https://github.com/afinon999-rgb/Okta-Desk/commit/e5c78c771237997c084d66485e2fa51674d2d1c1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
