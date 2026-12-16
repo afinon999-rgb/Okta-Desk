@@ -15,6 +15,7 @@ def check(browser,origin):
     page.goto(origin+'/#topics/'+room.json()['id']+'?view=direct')
     composer=page.locator('.composer textarea')
     expect(composer).to_be_visible()
+    composer.evaluate('el => window.jpegComposer = el')
     composer.fill('Кадр для ответа')
     page.get_by_role('button',name='Отправить сообщение',exact=True).click()
     bubble=page.locator('.bubble').filter(has_text='Кадр для ответа').last
@@ -46,6 +47,9 @@ def check(browser,origin):
     expect(page.locator('.composer .ops-reply')).to_be_visible()
     send_bounds=page.get_by_role('button',name='Отправить сообщение',exact=True).bounding_box()
     assert send_bounds['y']>=-1 and send_bounds['y']+send_bounds['height']<=265,send_bounds
+    assert send_bounds['height']>=44,send_bounds
+    assert composer.evaluate('el => el === window.jpegComposer')
+    assert page.locator('.compose-line').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     # Invalid selections report their own error and keep the original photograph.
     picker.set_input_files({'name':'replacement.exe','mimeType':'application/octet-stream','buffer':b'no'})
     expect(page.locator('.composer .form-error')).to_contain_text('Выберите фото')
@@ -111,6 +115,16 @@ def check(browser,origin):
     page.get_by_role('button',name='Убрать файл',exact=True).click()
     expect(page.locator('.composer .form-error')).to_have_count(0)
     expect(composer).to_have_value('Не терять подпись')
+    page.set_viewport_size({"width":390,"height":390})
+    composer.fill('Три строки\nБез вложения\nШирокий ввод')
+    composer.focus()
+    field=composer.bounding_box()
+    capsule=page.locator('.compose-line').bounding_box()
+    assert field['width']>=capsule['width']-40,(field,capsule)
+    assert composer.evaluate('el => el === window.jpegComposer && document.activeElement === el')
+    for control in page.locator('.compose-line button').all():
+        box=control.bounding_box()
+        assert box['height']>=44 and box['y']>=field['y']+field['height']-1 and box['y']+box['height']<=391,box
     expect(page.locator('.composer .ops-reply')).to_be_visible()
     page.close()
 

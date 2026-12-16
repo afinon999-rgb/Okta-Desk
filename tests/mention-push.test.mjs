@@ -396,10 +396,25 @@ test('browser subscription changes preserve an opt-in and its scope without recr
   const renew=(id,previous,subscription)=>post(id,'push/device',{mode:'renew',previous,subscription,scope:'all'});
   const stored=endpoint=>DB.prepare('SELECT member_id,p256dh,auth,all_messages FROM mention_push_devices WHERE endpoint=?').bind(endpoint).first();
   const original=await stored(old.endpoint),otherState=await stored(other.endpoint);
+  for(const [id,member,endpoint] of [['own','employee',old.endpoint],['browser','employee',other.endpoint],['foreign','colleague',old.endpoint]]){
+    await DB.prepare('INSERT OR IGNORE INTO local_accounts(member_id,email,password_hash,version) VALUES(?,?,?,1)').bind(member,member+'@example.test','synthetic').run();
+    await DB.prepare('INSERT INTO local_sessions(digest,member_id,version,created_at,expires_at) VALUES(?,?,1,1,?)').bind(id,member,Date.now()+60000).run();
+    await DB.prepare('INSERT INTO android_push_devices(id,session_digest,pairing_expires_at,web_endpoint) VALUES(?,?,?,?)').bind(id,id,Date.now()+60000,endpoint).run();
+  }
+  const bindings=()=>DB.prepare('SELECT id,web_endpoint FROM android_push_devices ORDER BY id').all();
+  const beforeBindings=await bindings();
+  const existing={...other,endpoint:'https://fcm.googleapis.com/fcm/send/another-browser'};
+  await DB.prepare('INSERT INTO mention_push_devices(endpoint,member_id,p256dh,auth) VALUES(?,?,?,?)').bind(existing.endpoint,'employee',existing.keys.p256dh,existing.keys.auth).run();
+  assert.equal((await renew('employee',old,existing)).status,200);
+  assert.deepEqual(await stored(old.endpoint),original);
+  assert.deepEqual(await bindings(),beforeBindings);
+
+
   for(const id of [null,'colleague'])assert.equal((await renew(id,old,fresh)).status,id?409:401);
   assert.equal((await renew('employee',{...old,keys:{...old.keys,auth:other.keys.auth}},fresh)).status,409);
   assert.equal((await renew('employee',old,other)).status,409);
   assert.deepEqual(await stored(old.endpoint),original);assert.deepEqual(await stored(other.endpoint),otherState);
+  assert.deepEqual(await bindings(),beforeBindings);
 
   let listener,job,allowed='granted';const calls=[];
   const sub=json=>({toJSON:()=>json});
@@ -413,6 +428,7 @@ test('browser subscription changes preserve an opt-in and its scope without recr
   await change(null,sub(fresh));allowed='denied';await change(sub(old),sub(fresh));assert.equal(calls.length,0);
   allowed='granted';await change(sub(old),null);assert.deepEqual(calls,['renew']);
   assert.equal(await stored(old.endpoint),null);const updated=await stored(fresh.endpoint);
+  assert.deepEqual((await bindings()).results.map(r=>({...r})),[{id:'browser',web_endpoint:other.endpoint},{id:'foreign',web_endpoint:old.endpoint},{id:'own',web_endpoint:fresh.endpoint}]);
   assert.equal(updated.member_id,'employee');assert.equal(updated.all_messages,0);assert.equal(updated.auth,fresh.keys.auth);
   assert.equal((await renew('employee',old,fresh)).status,200);
   const newAuth={...fresh,keys:{...fresh.keys,auth:randomBytes(16).toString('base64url')}};

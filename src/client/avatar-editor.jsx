@@ -64,7 +64,7 @@ export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
     {remove&&<p className="muted">После сохранения вместо фотографии будут показаны инициалы.</p>}
     <FormError message={error}/>
     {stale&&!committed&&<button type="button" className="text-button" disabled={busy} onClick={reload}>Открыть актуальные данные</button>}
-    <div className="button-row"><button className="button primary" disabled={busy||preparing||!file&&!remove}>{busy?'Сохраняем…':committed?'Проверить и обновить':'Сохранить фотографию'}</button>
-      {onCancel&&<button type="button" className="button secondary" disabled={busy} onClick={onCancel}>Отмена</button>}</div>
+    {(kind!=='group'||file||remove||committed)&&<div className="button-row"><button className="button primary" disabled={busy||preparing||!file&&!remove}>{busy?'Сохраняем…':committed?'Проверить и обновить':'Сохранить фотографию'}</button>
+      {onCancel&&<button type="button" className="button secondary" disabled={busy} onClick={onCancel}>Отмена</button>}</div>}
   </form>;
 }

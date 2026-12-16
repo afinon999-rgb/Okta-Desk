@@ -63,6 +63,7 @@ export async function sendFirebase(env,token,receipt,ttl,send=fetch){
   if(!access)return 'configuration';
   const data=receipt?{receipt}:{reconcile:'1'};
   const android={priority:receipt?'high':'normal',ttl:ttl+'s',...!receipt&&{collapse_key:'okta-read-state'}};
+  for(let attempt=0;attempt<2;attempt++){
   try{
     const response=await send(`https://fcm.googleapis.com/v1/projects/${config.project}/messages:send`,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
@@ -77,7 +78,20 @@ export async function sendFirebase(env,token,receipt,ttl,send=fetch){
       if(error?.error?.details?.some(item=>item['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError'&&item.errorCode==='UNREGISTERED'))return 'expired';
       return 'configuration';
     }
+    if(response.status===429){await response.body?.cancel().catch(()=>{});return 'deferred';}
+    if(response.status===503){
+      const retryHeader=response.headers.get('Retry-After');
+      const retry=/^\d+$/.test(retryHeader||'')?Number(retryHeader):Math.ceil((Date.parse(retryHeader)-Date.now())/1000);
+      const error=await response.json().catch(()=>null);
+      // Retry only an explicit rejection, never an ambiguous timeout/lost response.
+      // Keep the same receipt so native acknowledgement suppresses duplicates.
+      if(attempt===0&&error?.error?.status==='UNAVAILABLE'&&Number.isInteger(retry)&&retry>=1&&retry<=5&&retry<ttl){
+        await new Promise(resolve=>setTimeout(resolve,retry*1000));continue;
+      }
+      return Number.isFinite(retry)&&retry>5?'deferred':'unavailable';
+    }
     await response.body?.cancel().catch(()=>{});
     return response.status>=500?'unavailable':'refused';
   }catch{return 'unavailable';}
+  }
 }

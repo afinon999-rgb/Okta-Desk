@@ -1,3 +1,4 @@
+import {useAndroidPush,AndroidPushOffer} from './android-push.jsx';
 import {isMobileWebView,initializeMobileSettings,loadLetterSettings,mobileSaveState} from './mobile-settings.js';
 import {hasUnsentMobileDraft} from './drafts.js';
 import {updateGuard} from './web-update.js';
@@ -186,7 +187,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const personalLetters=useMyLetters(viewer?.staff_access?viewer.id:null);
  const sound=useChatSound(viewer?.staff_access?viewer:null);
  const activity=useActivity(viewer?.staff_access?viewer:null,sound.play);
- const push=useMentionPush(viewer?.staff_access?viewer:null);
+ const androidPush=useAndroidPush(viewer?.staff_access?viewer.id:null);
+ const webPush=useMentionPush(viewer?.staff_access?viewer:null);
+ const push={...webPush,android:androidPush};
  const participantId=viewer?.staff_access?viewer.id:'';
  const isFest=viewer?.active_format==='fest';
  const hasExpenses=Boolean(viewer?.expense_access);
@@ -437,7 +440,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    onClick={openNotifications}>
    {notificationCount>0&&<span className="activity-count" aria-hidden="true">{notificationCount>99?'99+':notificationCount}</span>}</IconButton>;
  const securityInbox=viewer.is_owner&&<PageContent><SecurityAlerts key={viewer.id+'/'+viewer.active_format} unread={securityCount} refresh={activity.refresh}/></PageContent>;
- const nativeUpdate=<AndroidPackageUpdate android={androidPackage} blocked={!!dialogName}/>;
+ const nativeUpdate=<><AndroidPackageUpdate android={androidPackage} blocked={!!dialogName}/><AndroidPushOffer id={participantId} push={androidPush} blocked={!!dialogName||androidPackage.offered}/></>;
  if(isFest&&!chatPage){
    if(route.name==='recipes')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><PageContent><RecipeCatalog key={deskKey+'/'+route.region} route={route} viewer={viewer}/></PageContent></div></main></>;
    if(deskPage)return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pages[route.name].name}</h1>}<PageContent>{deskPage}</PageContent></div></main></>;
