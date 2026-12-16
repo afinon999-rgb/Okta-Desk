@@ -18,7 +18,7 @@ test('each PWA, Apple, favicon and notification reference serves the requested d
     assert.deepEqual(entries.map(icon=>icon.sizes).sort(),['192x192','512x512']);
     for(const entry of entries){
       const bytes=await png(publicPath(entry.src),Number(entry.sizes.split('x')[0]));
-      assert.equal(bytes[25],purpose==='maskable'?2:6,'Maskable launchers use an opaque RGB tile');
+      assert.equal(bytes[25],6,'Approved master PNG uses RGBA; opacity is checked by the icon18 regression');
     }
   }
   const html=await read('src/index.html','utf8');
@@ -26,7 +26,7 @@ test('each PWA, Apple, favicon and notification reference serves the requested d
   assert.deepEqual(icons.map(([,rel,size])=>[rel,Number(size)]),[['icon',16],['icon',32],['apple-touch-icon',180]]);
   for(const [,rel,size,src] of icons){
     const bytes=await png(publicPath(src),Number(size));
-    assert.equal(bytes[25],rel==='apple-touch-icon'?2:6);
+    assert.equal(bytes[25],6);
   }
   for(const file of ['public/sw.js','src/client/alarms.jsx']){
     const code=await read(file,'utf8');

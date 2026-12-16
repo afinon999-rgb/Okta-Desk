@@ -1,0 +1,43 @@
+{
+  "source": "3e6a62763acb7c21c5fab2e4d83c3ed7c7885532",
+  "digest": "sha256(sorted(path UTF-8 + NUL + sha256(file bytes) raw digest)); file paths relative to prepared root",
+  "testCA": "-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n",
+  "versions": [
+    {
+      "versionCode": 12,
+      "versionName": "2.0.0",
+      "production": "0f9b3990d55ff345a3286d9b7b89ed831f42789475cd1f889515cefc244c4d26",
+      "testCA": "771e11a487c06d125309d79e05d0dabc3ab0682facaa45f8ea8f07eea227f6f3"
+    },
+    {
+      "versionCode": 13,
+      "versionName": "2.0.1",
+      "production": "829e7699c14d9ee87d2013c6673b824cbb81a13bf454ece8b459ee23875b1c04",
+      "testCA": "a769305f85e9f0017a373a09b95c9d17173547109c8aed1e9386cc4f414fd6c3"
+    },
+    {
+      "versionCode": 14,
+      "versionName": "2.0.2",
+      "production": "a62e901966e2bdeda297a4d1f301288262c649ef4091cccd285a7b1b2443cb86",
+      "testCA": "75139ba94c14f013a54eaa5d903f309d322d54e18dd5ff9f77c689bb83cbe09c"
+    },
+    {
+      "versionCode": 15,
+      "versionName": "2.0.3",
+      "production": "d472f82acc1236373fb4727d9b3ed40da3f1c2aff2c9b07e6aa7dc5047e157c9",
+      "testCA": "787a9ff1fdf082bbc0e2d3a01b8be55916c91550cb837872a417c94e5103e003"
+    },
+    {
+      "versionCode": 16,
+      "versionName": "2.0.4",
+      "production": "af6bdf033aacafb7bfbb18c42dad14eb80d8d6632a07c0a5b6ec381b6d190b4a",
+      "testCA": "b39cab0b9da4e6b05605b591be64fffaf91227bcba14c5768ccf142196ac8258"
+    },
+    {
+      "versionCode": 17,
+      "versionName": "2.0.5",
+      "production": "e54302d4b8876e43a915b2f1b720676a7d4fc52594ef120c29d0aa186f827d76",
+      "testCA": "97565d0c245ccd4092543b680e008a58956c3a39c6e9e7a74587aa5dd42b8016"
+    }
+  ]
+}
