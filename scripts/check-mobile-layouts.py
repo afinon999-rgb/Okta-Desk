@@ -348,7 +348,219 @@ def apple_diary_tap(page, origin):
     print("WebKit: stationary touch without click opened expenses once")
 
 
+def apple_topic_menu_release(page, origin):
+    # Synthetic Safari compatibility mouse events must be hit-tested after the menu mounts.
+    for header in [False, True]:
+        for cancelable in [False, True]:
+            for command in [False, True]:
+                page.goto(origin + ("/#topics/bar" if header else "/#topics"))
+                target = page.locator(".thread-topic-title" if header else ".room-results .chat-list-row:visible").first
+                target.scroll_into_view_if_needed()
+                posts = []
+                def record(request):
+                    if request.method == "POST" and any(action in request.url for action in ["topic/preference", "group-topic/pin", "topic/archive-news", "topic/delete"]):
+                        posts.append(request.url)
+                page.on("request", record)
+                try:
+                    target.evaluate("""async (el, options) => {
+                        const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+                        const finger={identifier:41,target:el,clientX:x,clientY:y};
+                        const touch=(type,touches,cancelable)=>{const event=new Event(type,{bubbles:true,cancelable});Object.assign(event,{touches,changedTouches:[finger]});el.dispatchEvent(event);};
+                        touch('touchstart',[finger],true);
+                        el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
+                        await new Promise(resolve=>setTimeout(resolve,450));
+                        const menu=document.querySelector('.chat-topic-menu');
+                        if(!menu)throw Error('hold did not open topic menu');
+                        el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
+                        touch('touchend',[],options.cancelable);
+                        let px=x, py=y;
+                        if(options.command){
+                            const button=[...menu.querySelectorAll('button')].find(b=>b.textContent==='Без звука');
+                            if(!button)throw Error('missing mute command');
+                            const b=button.getBoundingClientRect();px=b.x+b.width/2;py=b.y+b.height/2;
+                        }
+                        for(const type of ['mousedown','mouseup','click']){
+                            const hit=document.elementFromPoint(px,py);
+                            if(!hit)throw Error('missing hit target');
+                            hit.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,detail:1,clientX:px,clientY:py}));
+                        }
+                    }""", {"cancelable": cancelable, "command": command})
+                    page.locator(".chat-topic-menu").wait_for()
+                    assert not posts, posts
+                    # The next real tap must work immediately, without a cooldown.
+                    page.get_by_role("button", name="Закрыть", exact=True).tap()
+                    page.locator(".chat-topic-menu").wait_for(state="hidden")
+                finally:
+                    page.remove_listener("request", record)
+
+
+def apple_menu_tap_without_click(control, mode="tap"):
+    return control.evaluate("""(el, mode) => {
+        const box=el.getBoundingClientRect(), scrim=el.classList.contains('scrim');
+        const finger={identifier:71,clientX:scrim?box.x+2:box.x+box.width/2,clientY:scrim?box.y+2:box.y+box.height/2};
+        const start=performance.now();
+        function touch(type,touches,changed=[finger],cancelable=true,at=start){
+            const event=new Event(type,{bubbles:true,cancelable});
+            Object.assign(event,{touches,changedTouches:changed});
+            Object.defineProperty(event,'timeStamp',{value:at});
+            el.dispatchEvent(event);return event.defaultPrevented;
+        }
+        if(mode==='release')return touch('touchend',[]);
+        touch('touchstart',[finger]);
+        if(mode==='move')touch('touchmove',[{...finger,clientX:finger.clientX+25}]);
+        if(mode==='pinch')touch('touchstart',[finger,{...finger,identifier:72}]);
+        if(mode==='cancel')touch('touchcancel',[]);
+        if(mode==='scroll')document.dispatchEvent(new Event('scroll'));
+        if(mode==='rotate')window.dispatchEvent(new Event('orientationchange'));
+        return touch('touchend',[],[finger],mode!=='uncancelable',start+(mode==='long'?450:50));
+    }""", mode)
+
+
+def apple_topic_menu_intended_tap(page, origin):
+    calls = []
+    def preference(route):
+        # A local response exercises the existing command handler without changing settings.
+        calls.append(route.request.post_data_json)
+        route.fulfill(status=200, json={"ok": True})
+    page.route("**/api/topic/preference?*", preference)
+    try:
+        for header in [False, True]:
+            for real_tap in [False, True]:
+                for action in ["close", "backdrop", "mute", "pin"]:
+                    page.goto(origin + ("/#topics/bar" if header else "/#topics"))
+                    opener = page.locator(".thread-topic-title" if header else ".room-results .chat-list-row:visible").first
+                    opener.scroll_into_view_if_needed()
+                    initial = page.evaluate("location.hash")
+                    before = len(calls)
+                    opener.evaluate("""async el => {
+                        const r=el.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;
+                        const finger={identifier:41,clientX:x,clientY:y};
+                        const start=new Event('touchstart',{bubbles:true,cancelable:true});
+                        Object.assign(start,{touches:[finger],changedTouches:[finger]});el.dispatchEvent(start);
+                        el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
+                        await new Promise(resolve=>setTimeout(resolve,450));
+                        el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
+                        const end=new Event('touchend',{bubbles:true,cancelable:false});
+                        Object.assign(end,{touches:[],changedTouches:[finger]});el.dispatchEvent(end);
+                    }""")
+                    menu = page.locator(".chat-topic-menu")
+                    menu.wait_for()
+                    close = menu.get_by_role("button", name="Закрыть", exact=True)
+                    if not real_tap and action == "close":
+                        for invalid in ["release", "move", "pinch", "cancel", "scroll", "rotate", "uncancelable", "long"]:
+                            prevented = apple_menu_tap_without_click(close, invalid)
+                            if invalid == "release":
+                                assert prevented, "The opening gesture must still be consumed by its guard"
+                            assert menu.is_visible(), invalid
+                            assert len(calls) == before
+                    target = (close if action == "close" else page.locator(".scrim:has(>.chat-topic-menu)") if action == "backdrop"
+                              else menu.get_by_role("button", name="Без звука" if action == "mute" else "Закрепить у меня", exact=True))
+                    if real_tap:
+                        if action == "backdrop":
+                            target.tap(position={"x": 2, "y": 2})
+                        else:
+                            target.tap()
+                    else:
+                        assert apple_menu_tap_without_click(target), action
+                    menu.wait_for(state="hidden")
+                    assert page.evaluate("location.hash") == initial
+                    assert len(calls) == before + (1 if action in ["mute", "pin"] else 0), calls
+                    if action in ["mute", "pin"]:
+                        assert calls[-1]["flag"] == ("muted" if action == "mute" else "pinned"), calls[-1]
+                if real_tap:
+                    for method in ["keyboard", "mouse"]:
+                        before = len(calls)
+                        opener.dispatch_event("contextmenu")
+                        menu.wait_for()
+                        if method == "keyboard":
+                            page.keyboard.press("Escape")
+                        else:
+                            menu.get_by_role("button", name="Закрыть", exact=True).click()
+                        menu.wait_for(state="hidden")
+                        assert len(calls) == before
+                        assert page.evaluate("location.hash") == initial
+        print("WebKit: fresh native nonpassive touch without click and real tap close the topic menu, backdrop and commands exactly once")
+    finally:
+        page.unroute("**/api/topic/preference?*", preference)
+
+
+def chat_mode_hit_targets(browser, origin):
+    with browser.new_context(viewport={"width": 280, "height": 760}, is_mobile=True,
+                             has_touch=True, locale="ru-RU", reduced_motion="reduce") as context:
+        page = context.new_page()
+        for width in [280, 320, 335, 336, 344, 375, 390]:
+            page.set_viewport_size({"width": width, "height": 760})
+            for arrange in [False, True]:
+                for unread in [False, True]:
+                    heights = []
+                    for mode in ["topic", "lead", "direct"]:
+                        page.goto(origin + "/#topics" + ("?view=" + mode if mode != "topic" else ""))
+                        page.get_by_role("navigation", name="Виды переписок").wait_for()
+                        page.wait_for_function("getComputedStyle(document.querySelector('.chat-mode-bar')).display === 'grid'")
+                        page.evaluate("document.fonts.ready")
+                        # Reproduce WebKit retaining the wider viewport's gutter after resize.
+                        page.set_viewport_size({"width": 760, "height": 760})
+                        page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                        page.set_viewport_size({"width": width, "height": 760})
+                        page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                        result = page.evaluate("""({arrange, unread}) => {
+                            const bar=document.querySelector('.chat-mode-bar');
+                            bar.classList.toggle('arrange-topics',arrange);
+                            const order=bar.querySelector('.topic-order-toggle');
+                            if(order)order.style.display=arrange?'':'none';
+                            const nav=bar.querySelector('.chat-modes');
+                            nav.querySelectorAll('b').forEach(el=>el.remove());
+                            if(unread)nav.dataset.modeUnread='true';else delete nav.dataset.modeUnread;
+                            if(unread)[...nav.querySelectorAll('button')].slice(1).forEach(button=>{
+                                const badge=document.createElement('b');badge.textContent='99+';button.append(badge);
+                            });
+                            const filter=bar.querySelector('.topic-filter-toggle');
+                            if(unread&&filter){const badge=document.createElement('b');badge.textContent='99';filter.append(badge);}
+                            const inspect=()=>{
+                            const buttons=[...bar.querySelectorAll('button')].filter(el=>el.offsetWidth);
+                            for(const button of buttons){
+                                const r=button.getBoundingClientRect();
+                                if(r.left<0||r.right>innerWidth||r.width<44||r.height<44||button.scrollWidth>button.clientWidth+1)throw Error('cropped target '+button.ariaLabel);
+                                if(!button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))throw Error('covered target '+button.ariaLabel);
+                                for(const other of buttons.filter(el=>el!==button)){
+                                    const n=other.getBoundingClientRect();
+                                    if(Math.min(r.right,n.right)>Math.max(r.left,n.left)+0.4&&Math.min(r.bottom,n.bottom)>Math.max(r.top,n.top)+0.4)throw Error('intersecting targets');
+                                }
+                                for(const label of button.querySelectorAll('.mode-short,b')){
+                                    const n=label.getBoundingClientRect();
+                                    if(n.width&&(n.left<r.left-1||n.right>r.right+1||n.top<r.top-1||n.bottom>r.bottom+1))throw Error('cropped label or badge');
+                                    if(!unread&&label.matches('.mode-short')&&n.width&&Math.abs((n.top+n.bottom-r.top-r.bottom)/2)>1)throw Error('uncentered label');
+                                }
+                            }
+                            };
+                            inspect();
+                            const lead=nav.querySelector('button[aria-label="Чат руководства"]'),afterLead=lead?.nextSibling;
+                            if(lead){
+                                lead.remove();nav.dataset.modeCount='2';inspect();
+                                const widths=[...nav.querySelectorAll('button')].map(button=>button.getBoundingClientRect().width);
+                                if(Math.abs(widths[0]-widths[1])>1)throw Error('uneven two-tab navigation');
+                                nav.insertBefore(lead,afterLead);nav.dataset.modeCount='3';
+                            }
+                            return bar.getBoundingClientRect().height;
+                        }""", {"arrange": arrange, "unread": unread})
+                        heights.append(result)
+                        nav = page.get_by_role("navigation", name="Виды переписок")
+                        nav.get_by_role("button", name="Личные", exact=True).click()
+                        nav.get_by_role("button", name="Личные", exact=True, pressed=True).wait_for()
+                    assert max(heights) - min(heights) <= 1, (width, arrange, unread, heights)
+        page.goto(origin + "/#topics/bar")
+        compose = page.get_by_role("textbox", name="Сообщение", exact=True)
+        page.set_viewport_size({"width": 280, "height": 760})
+        compose.fill("")
+        assert compose.evaluate("el=>getComputedStyle(el).whiteSpace") == "nowrap"
+        compose.fill("Синтетическое длинное сообщение " * 20)
+        assert compose.evaluate("el=>getComputedStyle(el).whiteSpace") == "pre-wrap"
+        print("Chat modes: labels, 99+ badges and hit targets remain separate, 44px and stable across narrow folders")
+
+
 def apple_chat_tap(page, origin):
+    apple_topic_menu_release(page, origin)
+    apple_topic_menu_intended_tap(page, origin)
     page.goto(origin + "/#topics")
     row = page.locator(".room-results .chat-list-row:visible").first
     row.scroll_into_view_if_needed()
@@ -512,6 +724,7 @@ def main():
                 with shared["staff_preview"](with_roster=True) as roster_origin:
                     shared["reactions_and_shared_schedule"](browser, roster_origin)
                     payroll_actions(browser, roster_origin)
+                chat_mode_hit_targets(browser, origin)
                 route_indicator(browser, origin)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.

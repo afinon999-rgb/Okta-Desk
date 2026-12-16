@@ -1,0 +1,85 @@
+/* Cobalt controls share a finish without changing geometry or navigation. */
+.icon-tile.topic-emoji,
+.chat-screen .thread .icon-tile.topic-emoji,
+.chat-screen .room-results .chat-row-icon>.icon-tile.topic-emoji,
+.topic-identity .topic-symbol-input {
+  display:inline-grid;place-items:center;flex-shrink:0;
+  border-radius:14px!important;
+  background:linear-gradient(145deg,#2c4b90,#19346e)!important;
+  box-shadow:inset 0 0 0 1px #ffffff30,inset 0 1px 0 #ffffff24;
+}
+
+/* One finish on functional fills. Only the image needs priority over lazy CSS. */
+:is(button,a.button,a.chat-push-allow,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,[style*="background"],[class*="preview"],[class*="sticker"],[class*="swatch"],[class*="color"],[class*="pattern"],.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]) {
+  --control-sheen:linear-gradient(160deg,#ffffff32 0%,#dceaff16 42%,#9fbaff05 67%,#0718401a);
+  background-image:var(--control-sheen)!important;
+  box-shadow:inset 0 1px #ffffff57,inset 0 0 0 1px #cbdfff30,0 2px 4px #03143d24;
+}
+:is(button,a.button,a.chat-push-allow,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,[style*="background"],[class*="preview"],[class*="sticker"],[class*="swatch"],[class*="color"],[class*="pattern"],.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:active,[aria-pressed=true],[aria-selected=true]) {--control-sheen:linear-gradient(160deg,#ffffff18,#ffffff03)}
+:is(button,a.button,a.chat-push-allow,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,[style*="background"],[class*="preview"],[class*="sticker"],[class*="swatch"],[class*="color"],[class*="pattern"],.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:disabled,[aria-disabled=true]) {--control-sheen:none;box-shadow:none}
+:is(button,a.button,a.chat-push-allow,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,[style*="background"],[class*="preview"],[class*="sticker"],[class*="swatch"],[class*="color"],[class*="pattern"],.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(.button,.icon-button,.text-button,.back,[role=option],.choice-option,.topic-order-toggle),
+.filters button,.chat-modes button,.task-venues button,.ops-topic-menu button {border-radius:12px}
+:is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):not(.mobile-nav *) {background-image:none;box-shadow:none;position:relative;isolation:isolate;--control-sheen:linear-gradient(160deg,#ffffff32 0%,#dceaff16 42%,#9fbaff05 67%,#0718401a)}
+:is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true])::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  border-radius:12px;background-image:var(--control-sheen)!important;
+  box-shadow:inset 0 1px #ffffff57,inset 0 0 0 1px #cbdfff30,0 2px 4px #03143d24;
+}
+.scrim:has(>.chat-topic-menu) {padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.dialog.chat-topic-menu {width:340px;max-width:100%;max-height:100%;overflow:auto;padding:12px;border-radius:18px;border-bottom:1px solid var(--line);position:relative}
+.chat-topic-menu .dialog-head {gap:8px;margin-bottom:12px;align-items:center}
+.chat-topic-menu .dialog-head h2 {flex:1;font-size:16px;line-height:1.35;overflow-wrap:anywhere;min-width:0}
+.chat-topic-menu .dialog-head .icon-button {flex-shrink:0;width:44px;height:44px}
+.chat-topic-menu .ops-topic-menu {display:flex;flex-direction:column;gap:6px}
+.chat-topic-menu .ops-topic-menu button {min-height:44px;white-space:normal;border-radius:12px}
+.chat-topic-menu .ops-topic-menu button svg {width:18px;height:18px;flex-shrink:0}
+.chat-topic-menu .ops-topic-menu p {font-size:12px;line-height:1.5;margin:4px 0}
+.chat-topic-menu .ops-topic-menu .danger {margin-top:8px;background-color:#932f3d24}
+.chat-topic-menu .topic-menu-busy {position:absolute;top:7px;left:7px;pointer-events:none;color:var(--muted)}
+/* Keep the labels and counts in separate, reserved rows on phones. */
+@media(max-width:760px){
+ .chat-screen .chat-mode-bar .chat-modes {display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr)}
+ .chat-screen .chat-mode-bar .chat-modes button {display:grid;grid-template-rows:18px 14px;align-content:center;justify-items:center;row-gap:1px;min-height:44px;padding:4px 3px}
+ .chat-screen .chat-mode-bar .chat-modes .mode-short {grid-row:1}
+ .chat-screen .chat-mode-bar .chat-modes b {grid-row:2;margin:0;padding:0 4px;line-height:14px;font-size:10px}
+ .chat-screen .chat-mode-bar .chat-modes:not([data-mode-unread]) button {grid-template-rows:18px}
+ .chat-screen .chat-mode-bar .chat-modes[data-mode-count="2"] {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:480px){
+ .chat-screen .chat-mode-bar,.chat-screen .chat-mode-bar.arrange-topics {grid-template-columns:minmax(0,1fr) 44px 44px;grid-template-rows:44px 44px;gap:0 4px}
+ .chat-screen .chat-mode-bar .chat-modes {grid-area:1/1/2/-1}
+ .chat-screen .chat-mode-bar .chat-modes .mode-long {display:none}
+ .chat-screen .chat-mode-bar .chat-modes .mode-short {display:inline}
+ .chat-screen .chat-mode-bar .chat-scope {grid-area:2/1/3/2;flex-wrap:nowrap;border:0;gap:2px;min-width:0}
+ .chat-screen .chat-mode-bar .chat-scope .city-switch {flex:none;gap:2px}
+ .chat-screen .chat-mode-bar .chat-scope .city-switch button {font-size:12px;padding-inline:3px;min-width:44px}
+ .chat-screen .chat-mode-bar>.icon-button,.chat-screen .chat-mode-bar.arrange-topics>.icon-button {grid-area:2/3;margin:0}
+ .chat-screen .chat-mode-bar .topic-order-toggle,.chat-screen .chat-mode-bar.arrange-topics .topic-order-toggle {grid-area:2/2;margin:0;padding:0}
+ .chat-screen .chat-mode-bar .topic-filter-toggle {margin-left:0;flex:none;width:44px;padding:0}
+ .chat-screen .chat-mode-bar .topic-filter-toggle>span {display:none}
+ .chat-screen .chat-mode-bar .topic-filter-toggle>b {position:absolute;right:0;top:0;font-size:10px}
+}
+@media(max-width:319px){
+ .chat-screen .chat-mode-bar {
+  margin-left:calc(max(12px,env(safe-area-inset-left,0px)) - max(var(--gutter),env(safe-area-inset-left,0px)));
+  margin-right:calc(max(12px,env(safe-area-inset-right,0px)) - max(var(--gutter),env(safe-area-inset-right,0px)));
+ }
+ .chat-screen .chat-mode-bar,.chat-screen .chat-mode-bar.arrange-topics {column-gap:0}
+ .chat-screen .chat-mode-bar .chat-scope,.chat-screen .chat-mode-bar .chat-scope .city-switch {gap:0}
+ .chat-screen .chat-mode-bar .chat-scope .city-switch button {padding-inline:0}
+ .chat-screen .thread .compose-line textarea:placeholder-shown {white-space:nowrap;overflow-wrap:normal;text-overflow:ellipsis}
+}
+
+:is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:disabled,[aria-disabled=true]) {--control-sheen:none}
+.chat-screen .chat-mode-bar .chat-modes button {border-radius:12px}
+.chat-topic-menu .dialog-head h2 {text-align:center}
+
+.chat-screen :is(.chat-push-allow,.chat-push-later,.topic-filter-toggle),.personal-home .personal-home-add {border-radius:12px}
+.chat-push-offer :is(.chat-push-allow,.chat-push-later),button.personal-home-add {border-radius:12px}
+@media(max-width:420px){
+ .chat-push-offer {flex-wrap:wrap;justify-content:flex-end;gap:4px;padding-block:6px}
+ .chat-push-offer>span {flex-basis:100%}
+ .chat-push-offer :is(button,a) {padding-inline:10px}
+}
+
+.personal-home-heading button {border-radius:12px}

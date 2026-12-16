@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {AtSign,X,MessageCircle} from 'lucide-react';
+import {AtSign,X,MessagesSquare} from 'lucide-react';
 import {api,MetaTime,IconButton} from './ui.jsx';
 import {offerLocalFile} from './device-files.js';
 import {chatRegions} from '../collections.js';
@@ -70,7 +70,7 @@ function contextFor(item){
   return item.view==='direct'?'Личная переписка':item.view==='lead'?'Руководство':(chatRegions[item.region]||'Оба региона')+' · '+item.topic;
 }
 export function MentionBanner({item,open,hide,children}){
-  const Icon=item.kind==='message'?MessageCircle:AtSign;
+  const Icon=item.kind==='message'?MessagesSquare:AtSign;
   return <aside className="mention-banner"  aria-live="polite"><Icon size={21}/><button className="mention-banner-open" onClick={()=>open(item)}>
     <strong>{item.author}{item.kind==='mention'?' упоминает вас':''}</strong><small>{contextFor(item)}</small></button>
     <IconButton icon={X} label="Скрыть уведомление чата" onClick={hide}/>{children}</aside>;
@@ -85,7 +85,7 @@ export function MentionInbox({activity,open}){
     try{const r=await api('activity?chat=all&before='+next);setExtra(old=>[...old,...r.items]);setCursor(r.cursor);}
     catch(e){setLoadError(e.message);}finally{setBusy(false);}
   }
-  return <section className="mention-inbox"><h3><MessageCircle size={17}/>Новые сообщения {feed.total>0&&<span>{feed.total}</span>}</h3>
+  return <section className="mention-inbox"><h3><MessagesSquare size={17}/>Новые сообщения {feed.total>0&&<span>{feed.total}</span>}</h3>
     {error&&<p role="alert">{error} <button className="text-button" onClick={refresh}>Повторить</button></p>}
     {!error&&!items.length&&<p className="muted">Новых сообщений нет.</p>}
     {items.map(m=><button key={m.seq} className="mention-inbox-item" onClick={()=>open(m)}><strong>{m.author}</strong><MetaTime at={m.created_at}/><span>{m.body}</span><small>{contextFor(m)}{m.kind==='mention'?' · @упоминание':''}</small></button>)}

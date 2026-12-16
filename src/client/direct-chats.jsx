@@ -5,6 +5,7 @@ import {SearchBox,qFilter} from './search-box.jsx';
 import {roleName,canParticipate} from '../roles.js';
 import {filterDirectChats} from '../topics.js';
 import {goto} from './navigation.js';
+import {GroupMembers} from './group-members.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 
 export function DirectChats({data,selected,refresh,lastQuery}){
@@ -34,7 +35,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
       </button>}
       {data.viewer.staff_access&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}
     </div>
-    <div className="room-results">{rooms.map(r=><ChatListRow key={r.id} topic={r} childUnread={childUnread.get(r.id)} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
+    <div className="room-results">{rooms.map(r=><ChatListRow data={data} key={r.id} topic={r} childUnread={childUnread.get(r.id)} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
     {group&&<GroupForm data={data} refresh={refresh} close={()=>setGroup(false)}/>}
@@ -61,6 +62,7 @@ export function GroupForm({data,topic,refresh,close}){
   }
   return <Dialog title={topic?'Добавить участников':'Новая группа'} onClose={()=>{if(!busy)close();}}>
     <form className="form group-people-form" onSubmit={submit}>
+      {topic&&<GroupMembers topic={topic} viewer={data.viewer} people={data.chat_members||[]}/>}
       {!topic&&<Field label="Название группы"><input required maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/></Field>}
       <SearchBox value={query} onChange={setQuery} placeholder="Найти коллегу"/>
       <div className="person-choices">{people.map(p=><label className="group-member-choice" key={p.id}><input type="checkbox" checked={members.includes(p.id)}

@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ChevronRight,Coins,History,Info,MessageCircle,Send,LogOut,Spade,Trophy,UserPlus,Users} from 'lucide-react';
+import {ArrowLeft,ChevronRight,Coins,History,Info,MessagesSquare,Send,LogOut,Spade,Trophy,UserPlus,Users} from 'lucide-react';
 import {Dialog,FormError,IconButton} from './ui.jsx';
 import {apiWithTimeout} from './api.js';
 import {parseRoute} from './navigation.js';
@@ -435,7 +435,7 @@ function TableChat({table,viewer,command,busy,error,onChatSound}){
     event.preventDefault();
     if(!busy&&draft.trim())event.currentTarget.form?.requestSubmit();
   }
-  return <><button type="button" className="button secondary pk-chat-open" onClick={()=>{follow.current=true;setOpen(true);}}><MessageCircle size={17}/>Чат стола</button>
+  return <><button type="button" className="button secondary pk-chat-open" onClick={()=>{follow.current=true;setOpen(true);}}><MessagesSquare size={17}/>Чат стола</button>
     {open&&<Dialog title={'Чат стола '+table.id} onClose={()=>setOpen(false)}>
       <ol className="pk-chat-log" role="log" aria-label="Сообщения за столом" aria-live="polite" ref={list}
         onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<48;}}>

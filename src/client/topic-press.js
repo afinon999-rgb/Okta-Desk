@@ -1,11 +1,13 @@
 import {useEffect,useRef} from 'react';
 import {appleTouchBrowser} from './apple-chat-back.js';
 
+import {guardTopicGesture} from './topic-gesture-guard.js';
+
 export function useTopicPress(onOpen,onMenu){
   const tap=useRef(null);
-  const press=useRef(null),suppress=useRef(false);
+  const press=useRef(null),suppress=useRef(false),releaseGuard=useRef(null);
   function stopPress(){clearTimeout(press.current?.timer);press.current=null;}
-  useEffect(()=>stopPress,[]);
+  useEffect(()=>()=>{stopPress();releaseGuard.current?.();},[]);
   const target=useRef(null);
   useEffect(()=>{
     const button=target.current;
@@ -17,6 +19,7 @@ export function useTopicPress(onOpen,onMenu){
     stopPress();tap.current=null;suppress.current=true;
     const selection=window.getSelection();
     if(selection&&!selection.isCollapsed&&target.current?.closest('.chat-layout,.thread')?.contains(selection.anchorNode))selection.removeAllRanges();
+    releaseGuard.current=guardTopicGesture(target.current);
     onMenu();
   }
   function startPress(e){
@@ -28,6 +31,7 @@ export function useTopicPress(onOpen,onMenu){
     if(!suppress.current||event?.detail===0)onOpen();
   }
   function startTap(event) {
+    suppress.current=false;
     tap.current=null;
     if(event.touches.length!==1)stopPress();
     if (!appleTouchBrowser() || event.touches.length!==1) return;
@@ -57,6 +61,7 @@ export function useTopicPress(onOpen,onMenu){
     tap.current=null;
     if (!completed) return;
     event.preventDefault();
+    releaseGuard.current=guardTopicGesture(target.current);
     open();
   }
   return {ref:target,'aria-haspopup':'dialog',onPointerDown:startPress,onPointerMove:movePress,

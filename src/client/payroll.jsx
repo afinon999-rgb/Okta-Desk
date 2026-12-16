@@ -8,9 +8,10 @@ import {api,Dialog,Empty,Field,FormError,Select} from './ui.jsx';
 
 import PayrollMatrix from './payroll-matrix.jsx';
 import PayrollEntry from './payroll-entry.jsx';
+import {payrollBreakdown,payrollPlaces,payrollAreas} from './payroll-breakdown.js';
 
 const units=value=>String(value).replace('.',',');
-const money=cents=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(cents/100);
+const money=cents=>cents==null?'Сумма требует уточнения':new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(cents/100);
 const date=day=>titleDay(day,{day:'numeric',month:'short',year:'numeric'});
 const departments={bar:'Бар',kitchen:'Кухня'};
 const fields={base:'За смену',morning:'Утро',evening:'Вечер'};
@@ -41,6 +42,7 @@ export function RoleRates({role}){
 }
 export default function Payroll({viewer}){
   const [matrixOpen,setMatrixOpen]=useState(false);
+  const [place,setPlace]=useState(''),[department,setDepartment]=useState('');
   const [week,setWeek]=useState(''),[data,setData]=useState(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
   const [comment,setComment]=useState(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[fault,setFault]=useState('');
   const [draft,setDraft]=useState(null),[chosenDay,setChosenDay]=useState(cafeDay);
@@ -51,6 +53,7 @@ export default function Payroll({viewer}){
     return ()=>{active=false;};
   },[week,revision,allowed]);
   const report=data?.report,period=report?.start;
+  const breakdown=report?payrollBreakdown(report,place,department):null;
   async function mutate(input){
     if(busy)return;setBusy(true);setFault('');
     try{await api('payroll',{...input,week:period});setComment(null);setDraft(null);setRevision(n=>n+1);}
@@ -73,9 +76,20 @@ export default function Payroll({viewer}){
       {canWrite&&<div className="form-actions"><button type="button" className="button secondary" onClick={()=>begin('add-person')}><UserPlus size={16}/>Добавить человека</button>
         <button type="button" className="button secondary" onClick={()=>begin('manual-shift')}><CalendarPlus size={16}/>Добавить смену</button>
         <button type="button" className="button secondary" onClick={()=>begin('bonus')}><Banknote size={16}/>Начислить премию</button></div>}
-      <div className="panel ops-records">{report.employees.length===0&&!report.unmatched.length&&<p>На этой неделе смен нет.</p>}
-      {report.employees.map(person=><article key={person.id}><h3>{person.name}</h3><p>Бар · {units(person.bar)} &nbsp; Кухня · {units(person.kitchen)}{person.unpaid>0&&' · Не оплачивается '+units(person.unpaid)}</p>
-        <strong>{person.pending.length&&!person.lines.some(row=>row.paid!=null)&&!person.manual?.some(row=>row.status==='ready')?'Сумма ожидает уточнения':(person.pending.length?'По рассчитанным начислениям · ':'')+money(person.total)}</strong>
+      <div className="payroll-filters"><div className="filters" role="group" aria-label="Точка расчёта">{payrollPlaces.map(([id,label])=><button type="button" key={id} aria-pressed={place===id} className={place===id?'selected':''} onClick={()=>setPlace(id)}>{label}</button>)}</div>
+        <div className="filters" role="group" aria-label="Отдел расчёта">{payrollAreas.map(([id,label])=><button type="button" key={id} aria-pressed={department===id} className={department===id?'selected':''} onClick={()=>setDepartment(id)}>{label}</button>)}</div></div>
+      <section aria-label="Сводка расчёта" className="panel ops-records payroll-summary"><h3>По выбранным условиям</h3>
+        <p className="payroll-total">{money(breakdown.unknown&&breakdown.known===0?null:breakdown.known)}</p>
+        {(breakdown.unknown>0||breakdown.withdrawn>0)&&<p className="payroll-note">{[breakdown.unknown>0&&'Есть суммы, требующие уточнения',breakdown.withdrawn>0&&'Отменённых записей '+breakdown.withdrawn].filter(Boolean).join(' · ')}</p>}
+        <p className="payroll-reconcile">Общий итог ведомости · {money(breakdown.sourceTotal)} · {breakdown.difference===0?'Распределённые начисления сходятся с итогом':breakdown.difference==null?'Сверка требует уточнения':'Нераспределённая разница · '+money(breakdown.difference)}</p>
+        {breakdown.buckets.map(row=><div className="payroll-breakdown-item" key={JSON.stringify([row.branch,row.area])}><p className="payroll-breakdown-row"><span>{row.branch?payrollPlaces.find(([id])=>id===row.branch)?.[1]||row.branch:'Без точки'} · {departments[row.area]||row.area||'Без отдела'}</span><strong>{row.unknown&&row.known===0?'—':money(row.known)}</strong></p>
+          {(row.unknown>0||row.withdrawn>0||row.bonuses>0)&&<small>{[row.unknown>0&&'Есть незаполненные суммы',row.bonuses>0&&(row.bonuses===row.known?'Нераспределённая премия':'В том числе премии '+money(row.bonuses)),row.withdrawn>0&&'Отменено '+row.withdrawn].filter(Boolean).join(' · ')}</small>}
+        </div>)}
+        {(place||department)&&<small>Нераспределённые премии и начисления без точки или отдела входят в общий итог недели. Для их просмотра выберите «Все точки» и «Все». Общие замечания остаются ниже.</small>}
+      </section>
+      <div className="panel ops-records">{breakdown.employees.length===0&&!breakdown.unmatched.length&&<p>{place||department?'По выбранным условиям записей нет.':'На этой неделе смен нет.'}</p>}
+      {breakdown.employees.map(person=><article key={person.id}><h3>{person.name}</h3><p>Бар · {units(person.bar)} &nbsp; Кухня · {units(person.kitchen)}{person.unpaid>0&&' · Не оплачивается '+units(person.unpaid)}</p>
+        <strong>{person.pending.length&&!person.lines.some(row=>Number.isSafeInteger(row.paid))&&!person.manual?.some(row=>row.status==='ready'&&Number.isSafeInteger(row.paid))?'Сумма ожидает уточнения':(person.pending.length?'По рассчитанным начислениям · ':'')+money(person.total)}</strong>
         <details><summary>Смены и расчёт</summary>{person.lines.map((row,i)=><p key={i}>{date(row.day)} · {departments[row.area]} · {branchLabel(row.branch)} · {row.code} · {row.roleTitle||defaultRoles[row.role]?.title||row.role} · {row.paid==null?'Ставка не указана':money(row.paid)}</p>)}
           {person.pending.map((p,i)=><small key={i}>{p}</small>)}</details>
         {person.bonuses>0&&<p>В том числе премии · {money(person.bonuses)}</p>}
@@ -84,10 +98,11 @@ export default function Payroll({viewer}){
           {canWrite&&entry.status==='ready'&&<button type="button" className="text-button" onClick={()=>{setFault('');setDraft({action:'void-manual',id:entry.id.slice('pay-event:'.length),summary:person.name+' · '+date(entry.date)+' · '+money(entry.paid)});}}>Отменить запись</button>}</div>)}
         {report.comments.filter(c=>c.person===person.id).map((c,i)=><p key={i}>{c.author} · {c.text}</p>)}
         <button className="text-button" onClick={()=>{setComment({person:person.id,name:person.name,id:crypto.randomUUID()});setText('');setFault('');}}><MessageSquarePlus size={16}/>Комментарий</button></article>)}</div>
-      {(report.unmatched.length>0||report.review.length>0)&&<section className="panel ops-records"><h3>Требует уточнения</h3>
-        {report.unmatched.map(item=><article key={JSON.stringify([item.area,item.branch,item.line,item.name])}><Field label={item.name+' · '+departments[item.area]+' · '+branchLabel(item.branch)+(item.line?' · строка '+item.line:'')}><Select value="" disabled={busy} onChange={e=>{if(e.target.value)mutate({action:'alias',...item,person:e.target.value});}}>
+      {(breakdown.unmatched.length>0||breakdown.review.length>0)&&<section className="panel ops-records"><h3>Требует уточнения</h3>
+        {breakdown.unmatched.map(item=><article key={JSON.stringify([item.area,item.branch,item.line,item.name])}><Field label={item.name+' · '+departments[item.area]+' · '+branchLabel(item.branch)+(item.line?' · строка '+item.line:'')}><Select value="" disabled={busy} onChange={e=>{if(e.target.value)mutate({action:'alias',...item,person:e.target.value});}}>
           <option value="">Сопоставить по ФИО</option>{data.people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field><small>{item.shifts.map(s=>date(s.day)+' · '+s.code).join(' / ')}</small></article>)}
-        {report.review.map((r,i)=><small key={i}>{r.day} · {r.name||r.cell} · {rosterReviewLabels[r.reason]||r.reason}</small>)}</section>}
+        {breakdown.review.map((r,i)=><small key={i}>{r.day} · {r.name||r.cell} · {rosterReviewLabels[r.reason]||r.reason}</small>)}</section>}
+      {(place||department)&&<details><summary>Общие замечания и комментарии недели</summary>{report.employees.map(person=><div key={person.id}><strong>{person.name}</strong>{person.pending.map((text,i)=><p key={i}>{text}</p>)}{report.comments.filter(c=>c.person===person.id).map((c,i)=><p key={i}>{c.author} · {c.text}</p>)}</div>)}</details>}
       {!comment&&!draft&&<FormError message={fault}/>}</>}
     {draft&&report&&<PayrollEntry key={draft.id} draft={draft} report={report} people={data.manualPeople} locations={viewer.locations||[]}
       busy={busy} fault={fault} save={mutate} close={()=>{if(!busy)setDraft(null);}}/>}
