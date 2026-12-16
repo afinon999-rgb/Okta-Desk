@@ -38,11 +38,20 @@ function AndroidDownload({direct=false}){
     </details></div>;
 }
 
+function DesktopWebAppUpdateGuide(){
+  const chrome=/Chrome\//.test(navigator.userAgent)&&!/Android|Edg\/|OPR\/|SamsungBrowser\//.test(navigator.userAgent);
+  if(!chrome||!fromHomeScreen())return null;
+  return <details className="ios-install"><summary>Обновить значок веб-приложения</summary>
+    <p>Если в меню ⋮ окна Okta-Desk доступно обновление приложения, выберите просмотр обновления и подтвердите замену значка. Удалять приложение не нужно.</p>
+  </details>;
+}
+
 export function PublicInstallOptions(){
   const installed=onAppleMobile()&&fromHomeScreen();
   const androidHref=webViewCode()?migrationPage:latestAndroidPath;
   return <section className="email-install" aria-labelledby="install-heading">
     <h2 id="install-heading">Установить приложение</h2>
+    <DesktopWebAppUpdateGuide/>
     {quarantine.includes(release.sha256)?<p className="email-intro">APK временно снят с загрузки на время проверки.</p>:
       <a className="install-choice" href={androidHref} download={androidHref===latestAndroidPath}>
         <Download size={18} aria-hidden="true"/><strong>Android</strong><small>Скачать APK · {release.versionName}</small></a>}
@@ -85,7 +94,8 @@ export function InstallOptions({android}){
     if(appleRelease.url)return <a className="menu-choice" href={appleRelease.url}><Smartphone size={21}/>Установить для iPhone и iPad</a>;
     if(!fromHomeScreen())return <AppleInstallGuide/>;
     return <details className="ios-install"><summary>Обновления Okta-Desk</summary>
-      <p>При новом запуске загружается свежая версия. Если вы уже работаете в приложении, при появлении обновления можно выбрать «Обновить» или «Позже».</p></details>;
+      <p>При новом запуске загружается свежая версия. Если вы уже работаете в приложении, при появлении обновления можно выбрать «Обновить» или «Позже».</p>
+      <p>iOS может сохранить прежний значок на экране «Домой» после обновления приложения.</p></details>;
   }
   if(quarantine.includes(release.sha256))return <AndroidHold/>;
   if(android?.migration)return <div className="android-release">
@@ -101,7 +111,7 @@ export function InstallOptions({android}){
       {available&&<a className="button primary" href={installerLink||compatibleDownload()} download={!installerLink}>{installerLink?(latest.versionCode>=17?'Обновить':'Обновить Mobile'):'Скачать APK'} {latest.versionName}</a>}
       <p className="install-migration">{installedAndroidChannel()==='mobile'&&installedCode>=15?'После загрузки Android попросит подтвердить обновление.':'Интерфейс обновляется через сайт. При выходе новой сборки APK откройте скачанный файл и подтвердите обновление в Android.'}</p></div>;
   }
-  return <AndroidDownload/>;
+  return <><DesktopWebAppUpdateGuide/><AndroidDownload/></>;
 }
 
 function MobileUpdateDialog({android,blocked}){

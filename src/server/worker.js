@@ -17,7 +17,7 @@ for(const [name,channel] of Object.entries(androidChannels)){
   channelRoutes.set(channel.metadata,{name,metadata:true});
   channelRoutes.set(channel.download,{name,metadata:false});
 }
-const types={html:'text/html; charset=utf-8',js:'application/javascript; charset=utf-8',json:'application/json; charset=utf-8',css:'text/css; charset=utf-8',webmanifest:'application/manifest+json',svg:'image/svg+xml',webp:'image/webp',png:'image/png',woff:'font/woff',woff2:'font/woff2',txt:'text/plain; charset=utf-8'};
+const types={html:'text/html; charset=utf-8',js:'application/javascript; charset=utf-8',json:'application/json; charset=utf-8',css:'text/css; charset=utf-8',webmanifest:'application/manifest+json',ico:'image/vnd.microsoft.icon',svg:'image/svg+xml',webp:'image/webp',png:'image/png',woff:'font/woff',woff2:'font/woff2',txt:'text/plain; charset=utf-8'};
 function assetCacheControl(path){
   if(path==='/desk-version.json')return 'no-store';
   if(path.startsWith('/assets/'))return 'private, max-age=31536000, immutable';
@@ -62,7 +62,9 @@ export default {async scheduled(_,env,ctx){
   if(url.pathname==='/android/check-update'||retiredDownload){
     return new Response(null,{status:302,headers:{Location:'/?install=android#','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
   }
-  const path=['/','/register','/register/','/recover','/recover/',mobileInstallPage].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
+  // Standard Apple discovery paths reuse the approved PNG and its byte-based ETag.
+  const iconAliases={'/apple-touch-icon.png':'/app-180.png','/apple-touch-icon-precomposed.png':'/app-180.png'};
+  const path=Object.hasOwn(iconAliases,url.pathname)?iconAliases[url.pathname]:['/','/register','/register/','/recover','/recover/',mobileInstallPage].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
   if(!asset)return new Response('Страница не найдена',{status:404});
   const type=path.split('.').at(-1),headers={'Content-Type':types[type]||'application/octet-stream',
     'Cache-Control':assetCacheControl(path),
