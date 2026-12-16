@@ -1514,6 +1514,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Зафиксировать включение web-v123 и Mobile 16 на REG.RU</code> [909506b2](https://github.com/afinon999-rgb/Okta-Desk/commit/909506b290ea181318354a4c6c90f817f28e0683)
 - 16.12.2026 · <code>Указать проверенные файлы web-v123 в agents.md</code> [d44d9f7a](https://github.com/afinon999-rgb/Okta-Desk/commit/d44d9f7ab65b00d7efad39ee0c82dfd22494649a)
 - 16.12.2026 · <code>Закрепить проверенные файлы ручного выпуска web-v123</code> [e5c78c77](https://github.com/afinon999-rgb/Okta-Desk/commit/e5c78c771237997c084d66485e2fa51674d2d1c1)
 - 16.12.2026 · <code>Записать результаты проверки подписи 2.0.4 в agents.md</code> [bd969c6a](https://github.com/afinon999-rgb/Okta-Desk/commit/bd969c6aabfe92be0847dcc1c77f00a069306ab8)
@@ -1521,7 +1522,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 15.12.2026 · <code>Добавить ограниченный ручной выпуск проверенного web-v122</code> [b6d837b9](https://github.com/afinon999-rgb/Okta-Desk/commit/b6d837b90fe403b740cf06907cf9f778df633751)
 - 15.12.2026 · <code>Keep mobile bars usable below 320px</code> [b98530d7](https://github.com/afinon999-rgb/Okta-Desk/commit/b98530d71fdc364215247a475882a4f573da6906)
 - 15.12.2026 · <code>Оставить тёмный «Кобальт», выровнять края на телефонах и сохранить место чтения в чате</code> [f35d436d](https://github.com/afinon999-rgb/Okta-Desk/commit/f35d436daec2be18eb19c8a8f665dec70da672ca)
-- 15.12.2026 · <code>Clarify deployed chat module verification without reading conversations</code> [5dd8183d](https://github.com/afinon999-rgb/Okta-Desk/commit/5dd8183d1d58096fdf1a960aa70575bda08508af)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
