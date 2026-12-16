@@ -1754,14 +1754,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Scope expense drafts and preserve chat gestures around private contacts</code> [320b5c5c](https://github.com/afinon999-rgb/Okta-Desk/commit/320b5c5c9da85f90fb953af8a32b6fea4f0af937)
+- 16.12.2026 · <code>Improve expense entry and private staff contacts for web v130</code> [d69f95de](https://github.com/afinon999-rgb/Okta-Desk/commit/d69f95de0f0e03ba885affc5d11f7db106bfd98b)
 - 16.12.2026 · <code>Restore confirmed Android browser notification fallback</code> [1631cb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/1631cb8f56b96db784bbfc3fae27bd2f4bb45227)
 - 16.12.2026 · <code>Preserve moderation contracts and keep compact photo replies reachable</code> [3ad56ce6](https://github.com/afinon999-rgb/Okta-Desk/commit/3ad56ce6feefb022ba7c93afd8415e1758058894)
 - 16.12.2026 · <code>Restore Android receipt delivery and refine chat notification controls</code> [07b07c63](https://github.com/afinon999-rgb/Okta-Desk/commit/07b07c6311c3dd94823ef6f1c7c857bb97f92fc6)
 - 16.12.2026 · <code>Зафиксировать завершение выпуска иконки без новости</code> [7d34021c](https://github.com/afinon999-rgb/Okta-Desk/commit/7d34021c6f3cb3365ca0fa4202e24961b52bcd46)
 - 16.12.2026 · <code>Document verified web-v128 and official Android 18 delivery</code> [f6f6115e](https://github.com/afinon999-rgb/Okta-Desk/commit/f6f6115e5cb431b618c1876ec14e5323a8c074f6)
 - 16.12.2026 · <code>Prepare verified signed Mobile 2.0.6 distribution and archive 2.0.5</code> [96e308ac](https://github.com/afinon999-rgb/Okta-Desk/commit/96e308ac83865a3fd7ac59b21de5458cde7e1174)
-- 16.12.2026 · <code>Document verified web-v127 and pending Android 18 release</code> [02390bfa](https://github.com/afinon999-rgb/Okta-Desk/commit/02390bfa8b75a97a3bd7967f29ea63f895a3124e)
-- 16.12.2026 · <code>Merge current main into icon18 candidate and preserve release history</code> [9d7666ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9d7666ac0de9273a418cf255d9fbcb00102c521c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

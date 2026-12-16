@@ -1828,6 +1828,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Уточнить категории расходов, открыть справочник сотрудников и ограничить удаление аккаунтов (&#35;232)</code> [f13be804](https://github.com/afinon999-rgb/Okta-Desk/commit/f13be8047a32bdd321c5e4601710a7d0fa606078)
+- 16.12.2026 · <code>Scope expense drafts and preserve chat gestures around private contacts</code> [320b5c5c](https://github.com/afinon999-rgb/Okta-Desk/commit/320b5c5c9da85f90fb953af8a32b6fea4f0af937)
+- 16.12.2026 · <code>Align regression coverage with fixed staff deletion and safe directory access</code> [7d33707a](https://github.com/afinon999-rgb/Okta-Desk/commit/7d33707ab430eced6b7efdadad66e8c46b26a5f3)
+- 16.12.2026 · <code>Improve expense entry and private staff contacts for web v130</code> [d69f95de](https://github.com/afinon999-rgb/Okta-Desk/commit/d69f95de0f0e03ba885affc5d11f7db106bfd98b)
 - 16.12.2026 · <code>Уведомления Android, управление участниками и ввод сообщений на телефоне (&#35;231)</code> [b233785b](https://github.com/afinon999-rgb/Okta-Desk/commit/b233785beb1da3ebfa840e10fef4e68674911a37)
 - 16.12.2026 · <code>Restore confirmed Android browser notification fallback</code> [1631cb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/1631cb8f56b96db784bbfc3fae27bd2f4bb45227)
 - 16.12.2026 · <code>Preserve moderation contracts and keep compact photo replies reachable</code> [3ad56ce6](https://github.com/afinon999-rgb/Okta-Desk/commit/3ad56ce6feefb022ba7c93afd8415e1758058894)
@@ -1844,10 +1848,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Merge current main into icon18 candidate and preserve release history</code> [9d7666ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9d7666ac0de9273a418cf255d9fbcb00102c521c)
 - 16.12.2026 · <code>Подтвердить выпуск web-v126 и Okta-Desk 2.0.5 (&#35;226)</code> [6527f009](https://github.com/afinon999-rgb/Okta-Desk/commit/6527f00926ef78429ab30a18465a032d22c77e30)
 - 16.12.2026 · <code>Подтвердить выпуск web-v126 и ожидание проверки Safari</code> [69d9c6ee](https://github.com/afinon999-rgb/Okta-Desk/commit/69d9c6eec2b397318b20ab6964bb55dd34be6604)
-- 16.12.2026 · <code>Сверять прежние сборки Android без истории Git (&#35;225)</code> [61be9bf6](https://github.com/afinon999-rgb/Okta-Desk/commit/61be9bf601e53ac7f06e78bc2520d90cdbf3a9d0)
-- 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
-- 16.12.2026 · <code>Okta-Desk 2.0.5 для Android и согласованные надписи обновления (&#35;223)</code> [fbb22787](https://github.com/afinon999-rgb/Okta-Desk/commit/fbb227872fc89636e6015c2efc1b6ce60f3e1732)
-- 16.12.2026 · <code>Remove optional Pillow dependency from release icon regression</code> [c061aea0](https://github.com/afinon999-rgb/Okta-Desk/commit/c061aea06229a18bee1fdcde63db4e5ab57529b4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
