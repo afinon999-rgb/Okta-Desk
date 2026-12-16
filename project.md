@@ -1784,6 +1784,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Merge pull request &#35;230 from afinon999-rgb/codex/close-octopus-handoff</code> [673003fd](https://github.com/afinon999-rgb/Okta-Desk/commit/673003fd0197b1d1deadb602546595d4885f4dca)
+- 16.12.2026 · <code>Зафиксировать завершение выпуска иконки без новости</code> [7d34021c](https://github.com/afinon999-rgb/Okta-Desk/commit/7d34021c6f3cb3365ca0fa4202e24961b52bcd46)
 - 16.12.2026 · <code>Merge pull request &#35;229 from afinon999-rgb/codex/web128-octopus-verification</code> [57fed881](https://github.com/afinon999-rgb/Okta-Desk/commit/57fed881e1c9a6f2d4aab5e73192b4902cf54baf)
 - 16.12.2026 · <code>Document verified web-v128 and official Android 18 delivery</code> [f6f6115e](https://github.com/afinon999-rgb/Okta-Desk/commit/f6f6115e5cb431b618c1876ec14e5323a8c074f6)
 - 16.12.2026 · <code>Merge pull request &#35;228 from afinon999-rgb/codex/publish-octopus-mobile18</code> [be78d1c6](https://github.com/afinon999-rgb/Okta-Desk/commit/be78d1c6b53641835a2b2c885a5d5a6a336ae857)
@@ -1802,8 +1804,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Add approved white octopus A assets and isolated Mobile 18 icons</code> [201cbfad](https://github.com/afinon999-rgb/Okta-Desk/commit/201cbfad08e9d8a4a3f79b323f25d40b5e152836)
 - 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
 - 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
-- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.5 distribution and archive 2.0.4</code> [fc666d93](https://github.com/afinon999-rgb/Okta-Desk/commit/fc666d9340f58dac8342604f974d271cc284d4ef)
-- 16.12.2026 · <code>Use Okta-Desk name for Android 17 and later web offers</code> [81cf34f8](https://github.com/afinon999-rgb/Okta-Desk/commit/81cf34f861a333bd84f55ab026c26a2e53a25896)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
