@@ -30,7 +30,7 @@ public final class SystemUiProbe extends Instrumentation {
                 finish(-1, result);
                 return;
             }
-            if (!"verify".equals(phase)) throw new AssertionError("Unknown probe phase");
+            if (!"verify".equals(phase) && !"inspect".equals(phase)) throw new AssertionError("Unknown probe phase");
             if (!"synthetic-offline-16-to-17".equals(target.getSharedPreferences("disposable-upgrade-probe", Context.MODE_PRIVATE)
                     .getString("marker", ""))) throw new AssertionError("SharedPreferences did not survive update");
             if (info.getLongVersionCode() != 17 || !"2.0.5".equals(info.versionName))
@@ -46,7 +46,7 @@ public final class SystemUiProbe extends Instrumentation {
                 .put("title", "Проверка системного значка")
                 .put("body", "Синтетическое уведомление · Android 15")
                 .put("preview", true);
-            if (!Boolean.TRUE.equals(show.invoke(null, target, "disposable-system-ui", event)))
+            if ("verify".equals(phase) && !Boolean.TRUE.equals(show.invoke(null, target, "disposable-system-ui", event)))
                 throw new AssertionError("Notification was not posted");
             NotificationManager manager = target.getSystemService(NotificationManager.class);
             StatusBarNotification[] notices = manager.getActiveNotifications();

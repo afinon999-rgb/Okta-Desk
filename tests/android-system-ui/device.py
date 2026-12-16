@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+import uuid
 
 PACKAGE = 'ru.oktabrew.desk.mobile'
 PROBE = 'ru.oktabrew.desk.systemuitest'
@@ -12,8 +13,8 @@ PROBE = 'ru.oktabrew.desk.systemuitest'
 
 def check(adb, work, output):
     device = [adb, '-s', 'emulator-5554']
-    def run(*args):
-        return subprocess.check_output([*device, *args]).decode().strip().replace('\r', '')
+    def run(*args, timeout=30):
+        return subprocess.check_output([*device, *args], timeout=timeout).decode().strip().replace('\r', '')
     def shell(*args): return run('shell', *args)
     assert shell('getprop', 'ro.build.version.sdk') == '35'
     assert shell('getprop', 'ro.kernel.qemu') == '1' or shell('getprop', 'ro.boot.qemu') == '1'
@@ -50,28 +51,69 @@ def check(adb, work, output):
         data = subprocess.check_output([*device, 'exec-out', 'screencap', '-p'])
         assert data.startswith(b'\x89PNG\r\n\x1a\n')
         (output / name).write_bytes(data)
+    def hierarchy():
+        # adb shell has no controlling tty. Never print or retain a hierarchy.
+        temporary = '/data/local/tmp/okta-system-ui-' + uuid.uuid4().hex + '.xml'
+        try:
+            shell('uiautomator', 'dump', temporary)
+            return shell('cat', temporary)
+        finally:
+            shell('rm', '-f', temporary)
+    def wait_hierarchy(predicate, description):
+        stable = 0
+        for attempt in range(8):
+            try:
+                current = hierarchy()
+                stable = stable + 1 if predicate(current) else 0
+                if stable >= 2: return current
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                stable = 0
+            time.sleep(0.5)
+        raise AssertionError(description)
+    def notice_exists():
+        result = shell('am', 'instrument', '-w', '-e', 'phase', 'inspect', PROBE + '/.SystemUiProbe')
+        assert 'INSTRUMENTATION_RESULT: ok=true' in result and 'INSTRUMENTATION_CODE: -1' in result, 'Posted notice no longer exists'
+    failures = []
     # No app activity or notification PendingIntent is opened at any point.
     for mode, name in [('no', 'notification-light.png'), ('yes', 'notification-dark.png')]:
+        try:
+            shell('cmd', 'statusbar', 'collapse')
+            shell('cmd', 'uimode', 'night', mode)
+            for attempt in range(20):
+                requested = re.search(r'Night mode:\s*' + mode + r'\b', shell('cmd', 'uimode', 'night'), re.I)
+                configuration = shell('am', 'get-config').splitlines()[0]
+                expected = 'notnight' if mode == 'no' else 'night'
+                if requested and re.search(r'(?:^|-)' + expected + r'(?:-|$)', configuration): break
+                time.sleep(0.25)
+            else: raise AssertionError('System night mode did not settle')
+            notice_exists()
+            shell('cmd', 'statusbar', 'expand-notifications')
+            wait_hierarchy(lambda text: 'Проверка системного значка' in text and 'Okta-Desk' in text,
+                           'System notification not visible in ' + mode + ' night mode')
+        except (AssertionError, subprocess.SubprocessError) as error:
+            failures.append(str(error))
+        finally:
+            # At most these three fixed PNG names, even on a failed UI assertion.
+            screenshot(name)
+    try:
+        notice_exists()
         shell('cmd', 'statusbar', 'collapse')
-        shell('cmd', 'uimode', 'night', mode)
-        assert ('no' if mode == 'no' else 'yes') in shell('cmd', 'uimode', 'night')
-        shell('cmd', 'statusbar', 'expand-notifications')
-        time.sleep(2)
-        hierarchy = shell('uiautomator', 'dump', '/dev/tty')
-        assert 'Проверка системного значка' in hierarchy and 'Okta-Desk' in hierarchy, 'System notification not visible'
-        screenshot(name)
-    shell('cmd', 'statusbar', 'collapse')
-    shell('input', 'keyevent', 'KEYCODE_HOME')
-    time.sleep(1)
-    shell('input', 'swipe', '540', '1750', '540', '350', '500')
-    time.sleep(2)
-    for attempt in range(5):
-        hierarchy = shell('uiautomator', 'dump', '/dev/tty')
-        if 'Okta-Desk' in hierarchy: break
-        shell('input', 'swipe', '540', '1500', '540', '500', '400')
+        shell('input', 'keyevent', 'KEYCODE_HOME')
         time.sleep(1)
-    assert 'Okta-Desk' in hierarchy, 'Launcher label not visible after bounded drawer scroll'
-    screenshot('launcher-label.png')
+        shell('input', 'swipe', '540', '1750', '540', '350', '500')
+        time.sleep(1)
+        for attempt in range(5):
+            current = hierarchy()
+            if 'Okta-Desk' in current: break
+            shell('input', 'swipe', '540', '1500', '540', '500', '400')
+            time.sleep(1)
+        assert 'Okta-Desk' in current, 'Launcher label not visible after bounded drawer scroll'
+        notice_exists()  # Foregrounding Home/drawer must not remove the notice.
+    except (AssertionError, subprocess.SubprocessError) as error:
+        failures.append(str(error))
+    finally:
+        screenshot('launcher-label.png')
+    assert not failures, '; '.join(failures)
     assert shell('settings', 'get', 'global', 'airplane_mode_on') == '1'
     assert sorted(path.name for path in output.iterdir()) == ['launcher-label.png', 'notification-dark.png', 'notification-light.png']
     print('Offline API 35: 16→17, uid, firstInstallTime, label and real notification resource verified.')
