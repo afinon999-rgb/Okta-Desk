@@ -24,7 +24,6 @@ PROBE_STORE_PASSWORD=$(openssl rand -hex 24)
 keytool -genkeypair -keystore "$work/disposable.p12" -storetype PKCS12 -storepass:env PROBE_STORE_PASSWORD -keypass:env PROBE_STORE_PASSWORD -alias disposable -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Disposable Emulator Only' -noprompt
 for code in 16 17 probe; do
   input="$work/$code-unsigned.apk"
-  if [[ $code == 17 ]]; then input="$work/17-raw.apk"; fi
   if [[ $code == probe ]]; then input="$work/probe-aligned.apk"; fi
   "$ANDROID_BUILD_TOOLS_DIR/apksigner" sign --ks "$work/disposable.p12" --ks-pass env:PROBE_STORE_PASSWORD --ks-key-alias disposable --out "$work/$code-signed.apk" "$input"
   "$ANDROID_BUILD_TOOLS_DIR/apksigner" verify "$work/$code-signed.apk"

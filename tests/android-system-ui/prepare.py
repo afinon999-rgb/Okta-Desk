@@ -62,8 +62,7 @@ def prepare(source, work):
         apk = work / f'{code}-unsigned.apk'
         subprocess.run(['python3', str(source / 'android/mobile/build.py'), '--version-name', version,
                         '--version-code', str(code), str(work / f'{code}-raw.apk')], check=True)
-        if code == 17:
-            assert hashlib.sha256((work / '17-raw.apk').read_bytes()).hexdigest() == '24326e66853331c7e182dd761ba4c114fcfc739cfd8dc69fb4e6665ed5079fe8'
+        print(f'Raw {code} SHA-256: ' + hashlib.sha256((work / f'{code}-raw.apk').read_bytes()).hexdigest())
         normalize(work / f'{code}-raw.apk', apk, tools)
         assert hashlib.sha256(apk.read_bytes()).hexdigest() == DIGESTS[code], f'Unsigned {code} differs'
         if code == 17:

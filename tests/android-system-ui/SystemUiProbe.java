@@ -3,6 +3,11 @@ package ru.oktabrew.desk.systemuitest;
 import android.app.Instrumentation;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.SystemClock;
+import java.util.concurrent.atomic.AtomicBoolean;
 import android.content.pm.PackageInfo;
 import android.os.Bundle;
 import android.service.notification.StatusBarNotification;
@@ -11,8 +16,8 @@ import org.json.JSONObject;
 
 /** Test-only instrumentation: no activity, pairing, credentials or network calls. */
 public final class SystemUiProbe extends Instrumentation {
-    private String phase;
-    @Override public void onCreate(Bundle args) { super.onCreate(args); phase = args.getString("phase"); start(); }
+    private String phase, nonce;
+    @Override public void onCreate(Bundle args) { super.onCreate(args); phase = args.getString("phase"); nonce = args.getString("nonce"); start(); }
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
@@ -30,7 +35,7 @@ public final class SystemUiProbe extends Instrumentation {
                 finish(-1, result);
                 return;
             }
-            if (!"verify".equals(phase) && !"inspect".equals(phase)) throw new AssertionError("Unknown probe phase");
+            if (!"verify".equals(phase)) throw new AssertionError("Unknown probe phase");
             if (!"synthetic-offline-16-to-17".equals(target.getSharedPreferences("disposable-upgrade-probe", Context.MODE_PRIVATE)
                     .getString("marker", ""))) throw new AssertionError("SharedPreferences did not survive update");
             if (info.getLongVersionCode() != 17 || !"2.0.5".equals(info.versionName))
@@ -46,16 +51,36 @@ public final class SystemUiProbe extends Instrumentation {
                 .put("title", "Проверка системного значка")
                 .put("body", "Синтетическое уведомление · Android 15")
                 .put("preview", true);
-            if ("verify".equals(phase) && !Boolean.TRUE.equals(show.invoke(null, target, "disposable-system-ui", event)))
+            if (nonce == null || nonce.isEmpty()) throw new AssertionError("Missing finish nonce");
+            AtomicBoolean done = new AtomicBoolean(false);
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context context, Intent intent) {
+                    if (nonce.equals(intent.getStringExtra("nonce"))) done.set(true);
+                }
+            };
+            target.registerReceiver(receiver, new IntentFilter("ru.oktabrew.desk.systemuitest.FINISH"), Context.RECEIVER_EXPORTED);
+            try {
+            if (!Boolean.TRUE.equals(show.invoke(null, target, "disposable-system-ui", event)))
                 throw new AssertionError("Notification was not posted");
             NotificationManager manager = target.getSystemService(NotificationManager.class);
             StatusBarNotification[] notices = manager.getActiveNotifications();
+            long appearedBy = SystemClock.elapsedRealtime() + 10000;
+            while (notices.length == 0 && SystemClock.elapsedRealtime() < appearedBy) {
+                Thread.sleep(100);
+                notices = manager.getActiveNotifications();
+            }
             if (notices.length != 1) throw new AssertionError("Unexpected notification count");
             if (!pkg.equals(notices[0].getNotification().getSmallIcon().getResPackage()))
                 throw new AssertionError("Icon does not belong to the target application");
             int resource = notices[0].getNotification().getSmallIcon().getResId();
             if (!"desk_notification".equals(target.getResources().getResourceEntryName(resource)))
                 throw new AssertionError("Not the real Mobile 17 small icon");
+            long finishBy = SystemClock.elapsedRealtime() + 360000;
+            while (!done.get() && SystemClock.elapsedRealtime() < finishBy) Thread.sleep(100);
+            if (!done.get()) throw new AssertionError("Timed out waiting for screenshot completion");
+            if (manager.getActiveNotifications().length != 1)
+                throw new AssertionError("Notification disappeared during screenshots");
+            } finally { target.unregisterReceiver(receiver); }
             result.putString("ok", "true");
             finish(-1, result);
         } catch (Throwable error) {
