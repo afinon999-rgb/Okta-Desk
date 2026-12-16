@@ -1770,6 +1770,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Merge pull request &#35;228 from afinon999-rgb/codex/publish-octopus-mobile18</code> [be78d1c6](https://github.com/afinon999-rgb/Okta-Desk/commit/be78d1c6b53641835a2b2c885a5d5a6a336ae857)
+- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.6 distribution and archive 2.0.5</code> [96e308ac](https://github.com/afinon999-rgb/Okta-Desk/commit/96e308ac83865a3fd7ac59b21de5458cde7e1174)
 - 16.12.2026 · <code>Merge pull request &#35;227 from afinon999-rgb/codex/web127-octopus-verification</code> [939322ff](https://github.com/afinon999-rgb/Okta-Desk/commit/939322ff1519c082f6e8d20b4ee7c6b6b7a9f93f)
 - 16.12.2026 · <code>Document verified web-v127 and pending Android 18 release</code> [02390bfa](https://github.com/afinon999-rgb/Okta-Desk/commit/02390bfa8b75a97a3bd7967f29ea63f895a3124e)
 - 16.12.2026 · <code>Merge pull request &#35;224 from afinon999-rgb/codex/octopus-a-white-mobile18</code> [a75da741](https://github.com/afinon999-rgb/Okta-Desk/commit/a75da741210aa5f789d04f09e6526063219b9127)
@@ -1788,8 +1790,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Use Okta-Desk name for Android 17 and later web offers</code> [81cf34f8](https://github.com/afinon999-rgb/Okta-Desk/commit/81cf34f861a333bd84f55ab026c26a2e53a25896)
 - 16.12.2026 · <code>Зафиксировать проверку и публикацию web-v125 на REG.RU (&#35;222)</code> [2bf4bda8](https://github.com/afinon999-rgb/Okta-Desk/commit/2bf4bda82245f0fd128c2e0848f6e8b49102de6d)
 - 16.12.2026 · <code>Подтвердить выпуск web-v125 на REG.RU и отделить подготовку Mobile 17</code> [b1d9a205](https://github.com/afinon999-rgb/Okta-Desk/commit/b1d9a2053e00e20b52d43c3f9cce945b535f0604)
-- 16.12.2026 · <code>Подготовить название и системный значок Okta-Desk для Mobile 2.0.5 (&#35;219)</code> [487bb3d6](https://github.com/afinon999-rgb/Okta-Desk/commit/487bb3d61237fd4282c406d7cc1f8e4190fb769c)
-- 16.12.2026 · <code>Синхронизировать Mobile 17 с main и записать проверки Android 15</code> [c6816392](https://github.com/afinon999-rgb/Okta-Desk/commit/c6816392bf3b5a14b6f9e75dbd78f9b2871cd370)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
