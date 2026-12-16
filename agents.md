@@ -1704,6 +1704,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Document verified web-v128 and official Android 18 delivery</code> [f6f6115e](https://github.com/afinon999-rgb/Okta-Desk/commit/f6f6115e5cb431b618c1876ec14e5323a8c074f6)
 - 16.12.2026 · <code>Prepare verified signed Mobile 2.0.6 distribution and archive 2.0.5</code> [96e308ac](https://github.com/afinon999-rgb/Okta-Desk/commit/96e308ac83865a3fd7ac59b21de5458cde7e1174)
 - 16.12.2026 · <code>Document verified web-v127 and pending Android 18 release</code> [02390bfa](https://github.com/afinon999-rgb/Okta-Desk/commit/02390bfa8b75a97a3bd7967f29ea63f895a3124e)
 - 16.12.2026 · <code>Merge current main into icon18 candidate and preserve release history</code> [9d7666ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9d7666ac0de9273a418cf255d9fbcb00102c521c)
@@ -1711,7 +1712,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
 - 16.12.2026 · <code>Remove optional Pillow dependency from release icon regression</code> [c061aea0](https://github.com/afinon999-rgb/Okta-Desk/commit/c061aea06229a18bee1fdcde63db4e5ab57529b4)
 - 16.12.2026 · <code>Make icon regressions history-independent and preserve API23 notification masks</code> [9c7476ad](https://github.com/afinon999-rgb/Okta-Desk/commit/9c7476ad75a331e5192f18f2f703177e6afa91ce)
-- 16.12.2026 · <code>Add approved white octopus A assets and isolated Mobile 18 icons</code> [201cbfad](https://github.com/afinon999-rgb/Okta-Desk/commit/201cbfad08e9d8a4a3f79b323f25d40b5e152836)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
