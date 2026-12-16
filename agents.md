@@ -1644,14 +1644,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
+- 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
+- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.5 distribution and archive 2.0.4</code> [fc666d93](https://github.com/afinon999-rgb/Okta-Desk/commit/fc666d9340f58dac8342604f974d271cc284d4ef)
 - 16.12.2026 · <code>Подтвердить выпуск web-v125 на REG.RU и отделить подготовку Mobile 17</code> [b1d9a205](https://github.com/afinon999-rgb/Okta-Desk/commit/b1d9a2053e00e20b52d43c3f9cce945b535f0604)
 - 16.12.2026 · <code>Синхронизировать Mobile 17 с main и записать проверки Android 15</code> [c6816392](https://github.com/afinon999-rgb/Okta-Desk/commit/c6816392bf3b5a14b6f9e75dbd78f9b2871cd370)
 - 16.12.2026 · <code>Add private group roles and guarded membership management</code> [5416ec67](https://github.com/afinon999-rgb/Okta-Desk/commit/5416ec6743a8f8887a4c238939036d74162bed98)
 - 16.12.2026 · <code>Синхронизировать черновик Mobile 17 с main после web-v124</code> [cec69809](https://github.com/afinon999-rgb/Okta-Desk/commit/cec6980955545a77a70fbc134944cda2d60baeea)
 - 16.12.2026 · <code>Подтвердить фактический выпуск web-v124 и результаты приёмки</code> [3e416dff](https://github.com/afinon999-rgb/Okta-Desk/commit/3e416dff04a9950d8da4aeafba1fb98533b37309)
-- 16.12.2026 · <code>Обработать новое касание меню тем на Apple без события click</code> [66814243](https://github.com/afinon999-rgb/Okta-Desk/commit/668142430d5a6ae36da5c972c0924899e18998d3)
-- 16.12.2026 · <code>Устранить перекрытия узких вкладок чата и проверить реальные касания</code> [c6698bed](https://github.com/afinon999-rgb/Okta-Desk/commit/c6698bed26814818349e72e69a5a02056cea13b9)
-- 16.12.2026 · <code>Подготовить имя Okta-Desk и отдельный значок уведомлений Mobile 17</code> [3a75125e](https://github.com/afinon999-rgb/Okta-Desk/commit/3a75125ee36239a0637b959cb738cce91deac8e4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

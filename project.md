@@ -1724,6 +1724,11 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Okta-Desk 2.0.5 для Android и согласованные надписи обновления (&#35;223)</code> [fbb22787](https://github.com/afinon999-rgb/Okta-Desk/commit/fbb227872fc89636e6015c2efc1b6ce60f3e1732)
+- 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
+- 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
+- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.5 distribution and archive 2.0.4</code> [fc666d93](https://github.com/afinon999-rgb/Okta-Desk/commit/fc666d9340f58dac8342604f974d271cc284d4ef)
+- 16.12.2026 · <code>Use Okta-Desk name for Android 17 and later web offers</code> [81cf34f8](https://github.com/afinon999-rgb/Okta-Desk/commit/81cf34f861a333bd84f55ab026c26a2e53a25896)
 - 16.12.2026 · <code>Зафиксировать проверку и публикацию web-v125 на REG.RU (&#35;222)</code> [2bf4bda8](https://github.com/afinon999-rgb/Okta-Desk/commit/2bf4bda82245f0fd128c2e0848f6e8b49102de6d)
 - 16.12.2026 · <code>Подтвердить выпуск web-v125 на REG.RU и отделить подготовку Mobile 17</code> [b1d9a205](https://github.com/afinon999-rgb/Okta-Desk/commit/b1d9a2053e00e20b52d43c3f9cce945b535f0604)
 - 16.12.2026 · <code>Подготовить название и системный значок Okta-Desk для Mobile 2.0.5 (&#35;219)</code> [487bb3d6](https://github.com/afinon999-rgb/Okta-Desk/commit/487bb3d61237fd4282c406d7cc1f8e4190fb769c)
@@ -1739,11 +1744,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Подготовить имя Okta-Desk и отдельный значок уведомлений Mobile 17</code> [3a75125e](https://github.com/afinon999-rgb/Okta-Desk/commit/3a75125ee36239a0637b959cb738cce91deac8e4)
 - 16.12.2026 · <code>Показать участников доступных групп и уточнить мобильное оформление</code> [f0c54621](https://github.com/afinon999-rgb/Okta-Desk/commit/f0c54621bef072d84b92741bfceafc7d0898a512)
 - 16.12.2026 · <code>Добавить разбивку ЗП и исправить мобильное стекло и удержание меню</code> [50ecae78](https://github.com/afinon999-rgb/Okta-Desk/commit/50ecae78738bbce58f63a9daf4202aab23354b1c)
-- 16.12.2026 · <code>Унифицировать значки тем и стеклянные действия, удержать меню после жеста</code> [8a8dbbea](https://github.com/afinon999-rgb/Okta-Desk/commit/8a8dbbea0ccee59fa2b7e2641d0fa105cea65b2d)
-- 16.12.2026 · <code>Записать выпуск web-v123 и Mobile 2.0.4 (&#35;217)</code> [c0dbf984](https://github.com/afinon999-rgb/Okta-Desk/commit/c0dbf984159962e8833c8c700171a2e62fb2431b)
-- 16.12.2026 · <code>Зафиксировать включение web-v123 и Mobile 16 на REG.RU</code> [909506b2](https://github.com/afinon999-rgb/Okta-Desk/commit/909506b290ea181318354a4c6c90f817f28e0683)
-- 16.12.2026 · <code>Закрепить проверенные файлы выпуска web-v123 (&#35;216)</code> [e7e1b47e](https://github.com/afinon999-rgb/Okta-Desk/commit/e7e1b47e1678350c8f96e1db93f8153f19cba539)
-- 16.12.2026 · <code>Указать проверенные файлы web-v123 в project.md</code> [b6a91ffb](https://github.com/afinon999-rgb/Okta-Desk/commit/b6a91ffbc8525b9027fda651e3e8e086eb6e1459)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
