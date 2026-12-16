@@ -1,25 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-test('Mobile 17 has its own notification silhouette and name while legacy generated inputs remain byte-identical',()=>{
+test('Mobile 17 keeps its notification silhouette and name independently of icon18',()=>{
  const result=spawnSync('python3',['-c',String.raw`
-import runpy, subprocess, tempfile, pathlib, xml.etree.ElementTree as ET, re, ast
+import runpy, tempfile, pathlib, xml.etree.ElementTree as ET, re, ast
 path=pathlib.Path('android/mobile/build.py').resolve()
 current=runpy.run_path(str(path))
-base={'__file__':str(path),'__name__':'legacy_prepare'}
-exec(compile(subprocess.check_output(['git','show','ad9ecf892a904f9e7b2deaf4bf683b03bb7d49e8:android/mobile/build.py']).decode(),str(path),'exec'),base)
-
 attr=current['ATTR']
-def tree(root):return {str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file()}
 with tempfile.TemporaryDirectory() as work:
  root=pathlib.Path(work)
  ca=root/'synthetic.pem';ca.write_text('-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n'.replace('\\n','\n'))
- for code in range(12,17):
-  for test_ca in (None,ca):
-   old=root/('old'+str(code)+str(bool(test_ca)));old.mkdir()
-   new=root/('new'+str(code)+str(bool(test_ca)));new.mkdir()
-   base['prepare'](old,'2.0.4',code,test_ca);current['prepare'](new,'2.0.4',code,test_ca)
-   assert tree(old)==tree(new), (code,test_ca)
  for test_ca in (None,ca):
   target=root/('future'+str(bool(test_ca)));target.mkdir()
   current['prepare'](target,'2.0.5',17,test_ca)

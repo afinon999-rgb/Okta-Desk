@@ -7,24 +7,36 @@ import runpy, subprocess, tempfile, pathlib, hashlib, xml.etree.ElementTree as E
 from PIL import Image
 path=pathlib.Path('android/mobile/build.py').resolve()
 current=runpy.run_path(str(path))
-base={'__file__':str(path),'__name__':'baseline'}
-exec(compile(subprocess.check_output(['git','show','3e6a62763acb7c21c5fab2e4d83c3ed7c7885532:android/mobile/build.py']).decode(),str(path),'exec'),base)
+baseline=__import__('json').loads(pathlib.Path('tests/android/mobile-input-sha256.json').read_text())
+assert [(r['versionCode'],r['versionName']) for r in baseline['versions']]==[(c,f'2.0.{c-12}') for c in range(12,18)]
 assert hashlib.sha256(pathlib.Path('design/octopus-a-white/A-Ribbon/Icon.svg').read_bytes()).hexdigest()=='cc323211081e38e98c6dba6a576d2b231090d3b99d6c6977071eaa2e4b852081'
 subprocess.run(['python3','scripts/render-app-icons.py','--check'],check=True)
-def tree(root):return {str(p.relative_to(root)):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+def digest(root):
+ h=hashlib.sha256()
+ for p in sorted(root.rglob('*')):
+  if p.is_file():h.update(p.relative_to(root).as_posix().encode()+b'\0'+hashlib.sha256(p.read_bytes()).digest())
+ return h.hexdigest()
 with tempfile.TemporaryDirectory() as work:
  root=pathlib.Path(work)
- ca=root/'ca.pem';ca.write_text('-----BEGIN CERTIFICATE-----\nAQID\n-----END CERTIFICATE-----\n')
+ ca=root/'ca.pem';ca.write_text(baseline['testCA'])
  for code in range(12,19):
   for test_ca in (None,ca):
    new=root/f'new{code}{bool(test_ca)}';new.mkdir()
-   current['prepare'](new,'2.0.6' if code==18 else '2.0.5',code,test_ca)
+   current['prepare'](new,f'2.0.{code-12}',code,test_ca)
    if code<18:
-    old=root/f'old{code}{bool(test_ca)}';old.mkdir();base['prepare'](old,'2.0.5',code,test_ca)
-    assert tree(old)==tree(new),code
+    row=next(row for row in baseline['versions'] if row['versionCode']==code)
+    assert digest(new)==row['testCA' if test_ca else 'production'],code
    else:
     for p in pathlib.Path('android/mobile/icon18/res').rglob('*'):
      if p.is_file():assert p.read_bytes()==(new/'res'/p.relative_to('android/mobile/icon18/res')).read_bytes()
+    assert not (new/'res/drawable/desk_notification.xml').exists(), 'API23 must select an alpha PNG, not the historical evenOdd vector'
+    assert (new/'res/drawable-anydpi-v24/desk_notification.xml').is_file()
+    for density,size in [('mdpi',24),('hdpi',36),('xhdpi',48),('xxhdpi',72),('xxxhdpi',96)]:
+     png=new/f'res/drawable-{density}/desk_notification.png'
+     assert png.read_bytes()==pathlib.Path(f'design/octopus-a-white/Common/Notification-{size}.png').read_bytes()
+     image=Image.open(png).convert('RGBA')
+     assert image.size==(size,size) and image.getchannel('A').getextrema()==(0,255)
+     assert all((r,g,b)==(255,255,255) for r,g,b,a in image.getdata() if a)
     manifest=(new/'AndroidManifest.xml').read_text()
     assert 'ru.oktabrew.desk.mobile' in manifest and 'versionCode="18"' in manifest and 'versionName="2.0.6"' in manifest
     assert '@drawable/desk_notification' in manifest

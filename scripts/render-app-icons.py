@@ -58,7 +58,11 @@ def assets(tmp):
         result[ANDROID+f'mipmap-{density}/app_icon.png']=resized('A-Ribbon/Icon-1024.png',size)
     result[ANDROID+'drawable/desk_mark.xml']=vector('A-Ribbon/Foreground.svg')
     result[ANDROID+'drawable/desk_monochrome.xml']=vector('Common/Monochrome.svg')
-    result[ANDROID+'drawable/desk_notification.xml']=vector('Common/Notification.svg')
+    # API23 ignores fillType=evenOdd: use the approved alpha mask PNG at each density.
+    # API24+ prefers the density-independent vector with the original evenOdd geometry.
+    result[ANDROID+'drawable-anydpi-v24/desk_notification.xml']=vector('Common/Notification.svg')
+    for density,size in [('mdpi',24),('hdpi',36),('xhdpi',48),('xxhdpi',72),('xxxhdpi',96)]:
+        result[ANDROID+f'drawable-{density}/desk_notification.png']=(MASTER/f'Common/Notification-{size}.png').read_bytes()
     result[ANDROID+'values/desk_icon_colors.xml']=b'<resources><color name="desk_icon_background">#FFFFFF</color></resources>\n'
     for version in (26,33):
         mono='    <monochrome android:drawable="@drawable/desk_monochrome"/>\n' if version==33 else ''
