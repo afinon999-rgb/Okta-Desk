@@ -10,10 +10,13 @@ const base=`FROM topics t CROSS JOIN members p WHERE t.id=? AND ${managedRoom} A
 export async function roomParticipants(db,v,id){
   const topic=await accessibleTopic(db,id,v);
   check(['topic','department','lead'].includes(topic.kind),'Участники этого чата недоступны.',404);
-  if(!v.is_owner&&v.role!=='manager')return {count:await roomParticipantCount(db,v,id),members:[]};
+  if(!v.is_owner&&v.role!=='manager'){
+    const members=await list(db.prepare('SELECT p.id,p.name,p.role '+base.replace(originalChatAudience,chatAudience)+' ORDER BY p.name COLLATE NOCASE').bind(id));
+    return {count:members.length,members};
+  }
   const members=await list(db.prepare(`SELECT p.id,p.name,p.role,${owner('p.id')} AS is_owner,
     EXISTS(SELECT 1 FROM settings WHERE id=${roomExclusionKey('p.id','t.id')}) excluded,
-    ${actor} AS manageable `+base+' ORDER BY p.name COLLATE NOCASE,p.id').bind(v.id,id));
+    (NOT ${owner('p.id')} AND ${actor}) AS manageable `+base+' ORDER BY p.name COLLATE NOCASE,p.id').bind(v.id,id));
   check(members.length,'Участники этого чата недоступны.',404);
   const manage=v.is_owner||v.role==='manager';
   return {count:members.filter(p=>!p.excluded).length,members:manage?members:[]};

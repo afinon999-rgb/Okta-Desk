@@ -1,3 +1,4 @@
+import {StaffPhoneEditor} from './staff-contact.jsx';
 import {useAndroidPush,AndroidPushOffer} from './android-push.jsx';
 import {isMobileWebView,initializeMobileSettings,loadLetterSettings,mobileSaveState} from './mobile-settings.js';
 import {hasUnsentMobileDraft} from './drafts.js';
@@ -109,7 +110,7 @@ const pages={
 };
 const primaryPages=['overview','topics','materials','tasks','more'];
 const shortcuts=['invoices','writeoffs'];
-const extraPages=[...shortcuts,'warehouses','payroll','addresses','achievements','poker','support','owner-ai','settings'];
+const extraPages=[...shortcuts,'warehouses','payroll','addresses','achievements','poker','support','owner-ai','team','settings'];
 function MaterialTabs({viewer,active='materials'}){
  const hasLibrary=materialAreas(viewer,'recipes').length||materialAreas(viewer,'training').length;
  const tabs=[...(hasLibrary?[['materials','ТК и Обучение',BookOpen]]:[]),['documents','Инструкции и чек-листы',ListChecks],
@@ -445,7 +446,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(route.name==='recipes')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><PageContent><RecipeCatalog key={deskKey+'/'+route.region} route={route} viewer={viewer}/></PageContent></div></main></>;
    if(deskPage)return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pages[route.name].name}</h1>}<PageContent>{deskPage}</PageContent></div></main></>;
    if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</div></main></>;
-   if(canManageTeam(viewer)&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</>;
+   if(viewer.staff_access&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</>;
    const links=<>
      <button className="button secondary" onClick={()=>goto('topics')}><MessagesSquare size={17}/>Чат</button>
      {recipeDepartment(viewer)!=='none'&&<button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>}
@@ -456,13 +457,13 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    </>;
    return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={bellButton} workLinks={links}
      installOptions={<>{nativeUpdate}<InstallOptions android={androidPackage}/></>}
-     teamButton={!viewer.is_owner&&(canManageTeam(viewer)?<button className="button secondary" onClick={()=>selectPage('team')}><Users size={17}/>Сотрудники и роли</button>:isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<button className="button secondary" onClick={()=>show('directory')}><Users size={17}/>Сотрудники</button>)}
+     teamButton={viewer.staff_access?<button className="button secondary" onClick={()=>selectPage('team')}><Users size={17}/>Сотрудники и роли</button>:null}
      settings={()=>show('format')} mailButton={mailButton} applicationsButton={applicationsButton} emailSettings={canEnrollEmail?()=>show('emailLogin'):null}/>{mailDialog}
      {dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/></Dialog>}
      {dialogName==='directory'&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<Dialog title="Сотрудники" onClose={close}><FestDirectory viewer={viewer}/></Dialog>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<Dialog title={dialogTitles.emailLogin} onClose={close}><PageContent><EmailLoginSettings viewer={viewer}/></PageContent></Dialog>}
      {dialogName==='storage'&&viewer.is_owner&&<Dialog title="Хранилище приложения" onClose={close}><PageContent><StorageUsage/></PageContent></Dialog>}
-     {dialogName==='format'&&Boolean(canManageTeam(viewer)||viewer.dual_access)&&<Dialog title="Настройки" onClose={close}><div className="detail-stack">{canManageTeam(viewer)&&<MenuChoice icon={Users} title="Сотрудники и роли" onClick={()=>selectPage('team')}/>}{viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" onClick={()=>selectPage('assistants')}/>}{storageChoice}<FormatChoice viewer={viewer} onSaved={formatChanged}/></div></Dialog>}
+     {dialogName==='format'&&Boolean(canManageTeam(viewer)||viewer.dual_access)&&<Dialog title="Настройки" onClose={close}><div className="detail-stack">{viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" onClick={()=>selectPage('assistants')}/>}{storageChoice}<FormatChoice viewer={viewer} onSaved={formatChanged}/></div></Dialog>}
      {activity.banner&&!dialogName&&overview&&<MentionBanner item={activity.banner} open={openMention} hide={activity.hide}/>}</>;
  }
  const navPages=isFest?['overview','topics']:primaryPages;
@@ -500,7 +501,6 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='settings'&&<section className="panel settings-list">
            <MenuChoice icon={NotebookPen} title="Профиль" sub={viewer.is_owner?'Владелец · '+viewer.account_email:viewer.name} onClick={()=>show('profile')}/>
            {canEnrollEmail&&<MenuChoice icon={MailPlus} title="Вход по электронной почте" sub="Подключить пароль к своему аккаунту" onClick={()=>show('emailLogin')}/>}
-           <MenuChoice icon={Users} title="Сотрудники и роли" sub="Команда и права сотрудников" onClick={()=>goto('team')}/>
            {Boolean(viewer.dual_access||viewer.is_owner)&&<MenuChoice icon={Layers} title="Рабочий формат" sub={formats[viewer.active_format]} onClick={()=>show('format')}/>}
            <MenuChoice icon={securityCount?BellRing:Bell} title="Уведомления" sub={notificationSummary||'Новых уведомлений нет'} onClick={openNotifications}/>
            <MenuChoice icon={Clock3} title="Звук и напоминания" sub="Сообщения, @упоминания и задачи" onClick={()=>show('alarm')}/>
@@ -526,8 +526,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} data={data} onRemoved={async()=>{await refresh();returnFromDetail('materials');}} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
          {route.name==='tasks'&&<><VenuePicker locations={viewer.task_locations||viewer.locations} workplaces={viewer.workplaces} branch={branch} choose={chooseVenue}/>{branch&&data.task_branch!==branch&&<p role="status">Загружаем задачи точки…</p>}{branch&&data.task_branch===branch&&<Tasks addToShift={canTask?time=>setDialog({type:'taskForm',initialTime:time}):null} data={data} filters={taskFilters} setFilters={setTaskFilters} pending={pending} day={day} setDay={d=>gotoTasks(branch,'',d)} openTask={openTask} onToggle={toggle} settings={()=>show('alarm')}/>} {route.id&&!task&&data.task_branch===(branch||null)&&<p className="note">Напоминание недоступно или удалено.</p>}</>}
          {route.name==='addresses'&&<Coffeehouses viewer={viewer} refresh={refresh}/>}
-         {route.name==='team'&&<button className="archive-back" onClick={()=>goto('settings')}><ChevronLeft size={17}/>Настройки</button>}
-         {route.name==='team'&&<TeamSettings applicationsOpen={applicationsOpen} refresh={refresh} notify={notify} data={data} removeAccount={m=>show('removeAccount',m)} editRole={m=>show('role',m)} profile={()=>show('profile')}/>}
+         {route.name==='team'&&<FestTeamSettings embedded viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/>}
        </PageContent>}
      </main>
    <nav className="mobile-nav" aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
@@ -548,7 +547,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='chatSettings'&&<MentionPushSetting push={push} sound={sound}/>}
      {dialogName==='alarm'&&<><MentionPushSetting push={push} sound={sound}/><AlarmSettings alarm={alarm}/></>}
      {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}<button className="button secondary" onClick={()=>show('alarm')}><Settings2 size={16}/>Настроить сигнал</button></div>}
-     {dialogName==='profile'&&<div className="detail-stack"><AccountIdentity viewer={viewer}/><ProfilePhoto viewer={viewer} refresh={refresh}/>{!viewer.is_owner&&mailButton}<MenuChoice icon={NotebookPen} title="Редактировать профиль" onClick={()=>viewer.is_owner?show('role',viewer):show('editProfile')}/><MenuChoice icon={Settings2} title="Настройки" onClick={()=>selectPage('settings')}/>{accountActions}</div>}
+     {dialogName==='profile'&&<div className="detail-stack"><AccountIdentity viewer={viewer}/><StaffPhoneEditor/><ProfilePhoto viewer={viewer} refresh={refresh}/>{!viewer.is_owner&&mailButton}<MenuChoice icon={NotebookPen} title="Редактировать профиль" onClick={()=>viewer.is_owner?show('role',viewer):show('editProfile')}/><MenuChoice icon={Settings2} title="Настройки" onClick={()=>selectPage('settings')}/>{accountActions}</div>}
      {dialogName==='delete'&&<div className="detail-stack"><p>Задание «{dialog.item.title}», его расписание и отметки выполнения будут удалены.</p><FormError message={deleteError}/><div className="button-row"><button className="button secondary" disabled={busyDelete} onClick={close}>Отмена</button><button className="button danger-bg" disabled={busyDelete} onClick={async()=>{setBusyDelete(true);try{await api('removeTask',{id:dialog.item.id,version:dialog.item.version});await refresh();setDialog(null);goto('tasks','',day);notify('Напоминание удалено');}catch(e){setDeleteError(e.message);}finally{setBusyDelete(false);}}}>Удалить</button></div></div>}
      </PageContent>
    </Dialog>}

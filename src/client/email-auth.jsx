@@ -26,6 +26,7 @@ function FormatField({format,onSelect}){
 function ApplicantFields(){
   const [role,setRole]=useState('');
   return <><Field label="ФИО" requiredMark><input name="full_name" autoComplete="name" required maxLength={120} placeholder="Фамилия, имя, отчество (если есть)"/></Field>
+    <Field label="Телефон" requiredMark><input name="phone" type="tel" autoComplete="tel" required maxLength={40}/></Field><small>Номер виден сотрудникам вашего формата в справочнике и участникам совместных чатов, в том числе сотрудникам другого формата.</small>
     <div className="email-pair"><DateInput label="Дата рождения" name="birth_date" autoComplete="bday" required requiredMark max={cafeDay()}/>
       <Field label="Пол" requiredMark><Select name="gender" aria-label="Пол" required defaultValue=""><option value="" disabled>Выберите</option>{Object.entries(genders).map(([id,title])=><option key={id} value={id}>{title}</option>)}</Select></Field></div>
     <Field label="Должность" requiredMark><Select name="role" aria-label="Должность" required value={role} onChange={e=>setRole(e.target.value)}><option value="" disabled>Выберите должность</option>{Object.entries(signupRoles).map(([id,title])=><option key={id} value={id}>{title}</option>)}</Select></Field>

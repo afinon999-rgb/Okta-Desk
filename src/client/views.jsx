@@ -1,3 +1,4 @@
+import {StaffContact} from './staff-contact.jsx';
 import {GuideMedia} from './guide-media.jsx';
 import {MaterialText} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
@@ -212,15 +213,15 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
     {(lead||canDelete)&&<div className="detail-admin">{lead&&<button className="text-button" onClick={()=>edit(t)}><Pencil size={15}/>Редактировать</button>}{canDelete&&<button className="text-button danger" onClick={()=>remove(t)}><Trash2 size={15}/>Удалить</button>}</div>}</div>;
 }
 export function Team({data,editRole,profile,removeAccount}){
-  const [q,setQ]=useState('');
+  const [q,setQ]=useState(''),[contact,setContact]=useState(null);
   const members=data.members.filter(m=>qFilter(m.name+' '+roleName(m)+' '+(m.workplace_name?workplaceDescription(m):''),q));
   return <div className="team-roster team-directory"><div className="view-tools">
-    <SearchBox value={q} onChange={setQ} placeholder="Сотрудник, должность или точка"/></div>
+    <SearchBox value={q} onChange={setQ} placeholder="Имя, роль или точка"/></div>
     <section className="panel"><SectionTitle icon={Users} title={'Сотрудники · '+data.members.length}/>
-      {members.map(m=><div key={m.id} className="member-row"><Avatar id={m.id} version={m.avatar_version} name={m.name}/><span className="row-copy">
-        <strong>{m.name}{m.id===data.viewer.id&&<small className="inline-hint">Вы</small>}</strong><small>{roleName(m)} · {m.dual_access||m.is_owner?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
-        {!data.viewer.is_owner&&m.id===data.viewer.id?<IconButton icon={Pencil} label="Открыть профиль" onClick={profile}/>:
+      {members.map(m=><div key={m.id} className="member-row"><button type="button" className="text-button" aria-label={'Профиль · '+m.name} disabled={m.contact_available===false} onClick={()=>setContact(m.id)}><Avatar id={m.id} version={m.avatar_version} name={m.name}/></button><span className="row-copy">
+        <button className="text-button" disabled={m.contact_available===false} onClick={()=>setContact(m.id)}>{m.name}{m.id===data.viewer.id&&<small className="inline-hint">Вы</small>}</button><small>{roleName(m)} · {m.dual_access||m.is_owner?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
+        {!data.viewer.is_owner&&m.id===data.viewer.id&&profile?<IconButton icon={Pencil} label="Открыть профиль" onClick={profile}/>:
           <div className="member-controls">{canManageTeam(data.viewer)&&(data.viewer.is_owner||!m.is_owner)&&<IconButton icon={Pencil} label={'Редактировать профиль · '+m.name} onClick={()=>editRole(m)}/>}{m.id!==data.viewer.id&&canRemoveMember(data.viewer,m)&&<IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>removeAccount(m)}/>}</div>}</div>)}
       {!members.length && <Empty icon={Users} title="Сотрудник не найден" action={<button className="text-button" onClick={()=>setQ('')}>Очистить поиск</button>}/>}
-    </section><p className="roster-note">Сотрудник появится в списке после первого входа по приглашению.</p></div>;
+    </section>{contact&&<StaffContact id={contact} onClose={()=>setContact(null)}/>}<p className="roster-note">Сотрудник появится в списке после первого входа по приглашению.</p></div>;
 }

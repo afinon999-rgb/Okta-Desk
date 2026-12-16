@@ -1,3 +1,4 @@
+import {normalizeStaffPhone,phoneWrite} from './staff-phone.js';
 import {formats} from '../collections.js';
 import {genders,normalizeName,validBirthDate,validFullName} from '../registration.js';
 import {signupRoles} from '../roles.js';
@@ -28,9 +29,9 @@ const fullProfile=b=>{
 const fields=(b,allowed)=>check(Object.keys(b).every(k=>allowed.includes(k)),'Проверьте поля запроса.');
 
 async function apply(req,env,b,email){
-  fields(b,['email','password','full_name','birth_date','gender','role','format','workplace','workplaces','note']);
+  fields(b,['email','password','phone','full_name','birth_date','gender','role','format','workplace','workplaces','note']);
   check(email,'Введите корректный адрес электронной почты.');
-  const p=fullProfile(b),db=env.DB,now=Date.now();
+  const p=fullProfile(b),db=env.DB,now=Date.now(),phone=normalizeStaffPhone(b.phone,true);
   const {workplace,workplace_name,extra}=await validateWorkplaces(db,p.format,b);
   const signed=await resolveLocalSession(req,env);
   if(signed?.email===email){
@@ -46,7 +47,8 @@ async function apply(req,env,b,email){
         AND EXISTS(SELECT 1 FROM local_accounts WHERE member_id=? AND password_hash=?)`)
         .bind(p.name,p.birth,p.gender,workplace,workplace_name,extra,p.note,now,signed.id,email,signed.id,credential),
       db.prepare('UPDATE members SET name=?,role=?,home_format=?,active_format=?,dual_access=0 WHERE changes()=1 AND id=?')
-        .bind(p.display,p.role,p.format,p.format,signed.id)
+        .bind(p.display,p.role,p.format,p.format,signed.id),
+      phoneWrite(db,signed.id,phone,{conditional:true})
     ]);
     return changes(updated)>0;
   }
@@ -62,7 +64,8 @@ async function apply(req,env,b,email){
       AND NOT EXISTS(SELECT 1 FROM local_accounts WHERE email=?)`).bind(id,p.display,p.role,now,p.format,p.format,email,email),
     db.prepare(`INSERT INTO staff_registration(member_id,email,full_name,birth_date,gender,workplace,workplace_name,extra_workplaces,contact_note,contacted_at,mailbox_code)
       SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE changes()=1`).bind(id,email,p.name,p.birth,p.gender,workplace,workplace_name,extra,p.note,now,code),
-    db.prepare(`INSERT INTO local_accounts(member_id,email,password_hash) SELECT ?,?,? WHERE changes()=1`).bind(id,email,passwordHash)
+    db.prepare(`INSERT INTO local_accounts(member_id,email,password_hash) SELECT ?,?,? WHERE changes()=1`).bind(id,email,passwordHash),
+    phoneWrite(db,id,phone,{conditional:true})
   ]);
   return changes(created)>0;
 }

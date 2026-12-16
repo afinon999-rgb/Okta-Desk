@@ -858,3 +858,14 @@
 .android-push-invitation .button-row>*{flex:1;min-width:0;min-height:44px;box-shadow:none;text-align:center;justify-content:center;white-space:normal}
 @media(max-width:540px){.scrim:has(.android-push-invitation){align-items:flex-end}.android-push-invitation{width:100%;margin:0;border-radius:20px 20px 0 0}}
 @media(max-width:320px){.android-push-invitation .button-row:has(a){flex-direction:column}.android-push-invitation .button-row>*{width:100%}}
+
+.team-directory .member-row {display:flex;align-items:center;flex-wrap:wrap;gap:10px;min-width:0}
+.team-directory .member-row > .row-copy {flex:1 1 120px;min-width:0;overflow-wrap:anywhere;text-align:left}
+.team-directory .row-copy > .text-button {display:block;max-width:100%;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;padding-left:0;padding-right:0}
+.team-directory .member-controls {display:flex;flex-shrink:0;margin-left:auto}
+.team-section {min-width:0}
+
+.staff-contact-dialog {margin:auto;width:min(470px,calc(100% - 28px));color:var(--ink)}
+.staff-contact-dialog::backdrop {background:#172d4575}
+.staff-contact-dialog .dialog-head {align-items:flex-start}
+.staff-contact-dialog h2,.chat-participants .setting-line > div,.chat-participants .text-button,.bubble-author {min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}

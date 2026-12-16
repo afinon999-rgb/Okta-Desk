@@ -194,7 +194,7 @@
   gap: 6px;
   padding: 14px clamp(14px,3vw,24px);
   background: var(--surface);
-  border-top: 1px solid var(--line);
+  border: 1px solid var(--line);
 }
 .expense-composer > label { font-size: .85rem; font-weight: 600; color: var(--ink); }
 .expense-message-input { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: 8px; }
@@ -296,3 +296,5 @@
   .expense-entries li { gap: 7px; }
   .expense-composer .expense-message-input { gap: 6px; }
 }
+
+.expense-message-input > button { width:44px; height:44px; min-height:44px; padding:0; }

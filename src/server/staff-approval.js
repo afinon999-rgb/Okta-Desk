@@ -119,7 +119,7 @@ export async function decideApplication(db,viewer,b,emailDecision=false){
         home_format=CASE WHEN ?='both' THEN home_format ELSE ? END,
         active_format=CASE WHEN ?='both' THEN home_format ELSE ? END,dual_access=?
         WHERE id=? AND changes()=1`).bind(role,format,format,format,format,Number(format==='both'),id)]);
-    }else await saveDecision.run();
+    }else await db.batch([saveDecision,db.prepare("DELETE FROM board_entries WHERE author=? AND kind='staff-phone' AND changes()=1").bind(id)]);
   }
   const saved=await record.first();
   check(saved?.approval_status===status&&(!approve||(saved.approved_format===format&&saved.approved_role===role)),stale,409);
