@@ -1507,14 +1507,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Указать проверенные файлы web-v123 в agents.md</code> [d44d9f7a](https://github.com/afinon999-rgb/Okta-Desk/commit/d44d9f7ab65b00d7efad39ee0c82dfd22494649a)
+- 16.12.2026 · <code>Закрепить проверенные файлы ручного выпуска web-v123</code> [e5c78c77](https://github.com/afinon999-rgb/Okta-Desk/commit/e5c78c771237997c084d66485e2fa51674d2d1c1)
 - 16.12.2026 · <code>Записать результаты проверки подписи 2.0.4 в agents.md</code> [bd969c6a](https://github.com/afinon999-rgb/Okta-Desk/commit/bd969c6aabfe92be0847dcc1c77f00a069306ab8)
 - 15.12.2026 · <code>Поддержать Mobile 16 на стенде обновлений и записать выпуск web-v122</code> [6eb8ddbb](https://github.com/afinon999-rgb/Okta-Desk/commit/6eb8ddbb77d3cb6ac9a179fd69e946cd3061c014)
 - 15.12.2026 · <code>Добавить ограниченный ручной выпуск проверенного web-v122</code> [b6d837b9](https://github.com/afinon999-rgb/Okta-Desk/commit/b6d837b90fe403b740cf06907cf9f778df633751)
 - 15.12.2026 · <code>Keep mobile bars usable below 320px</code> [b98530d7](https://github.com/afinon999-rgb/Okta-Desk/commit/b98530d71fdc364215247a475882a4f573da6906)
 - 15.12.2026 · <code>Оставить тёмный «Кобальт», выровнять края на телефонах и сохранить место чтения в чате</code> [f35d436d](https://github.com/afinon999-rgb/Okta-Desk/commit/f35d436daec2be18eb19c8a8f665dec70da672ca)
 - 15.12.2026 · <code>Clarify deployed chat module verification without reading conversations</code> [5dd8183d](https://github.com/afinon999-rgb/Okta-Desk/commit/5dd8183d1d58096fdf1a960aa70575bda08508af)
-- 15.12.2026 · <code>Record successful external web-v121 verification</code> [c666a0df](https://github.com/afinon999-rgb/Okta-Desk/commit/c666a0dfc5609b38f1945dc9941990420b7ae479)
-- 15.12.2026 · <code>Record confirmed web-v121 publication and release checks</code> [f9d76571](https://github.com/afinon999-rgb/Okta-Desk/commit/f9d76571486e043c0b89cdcd78466af8bd53b84b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

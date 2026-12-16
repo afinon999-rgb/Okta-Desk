@@ -1587,6 +1587,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Закрепить проверенные файлы выпуска web-v123 (&#35;216)</code> [e7e1b47e](https://github.com/afinon999-rgb/Okta-Desk/commit/e7e1b47e1678350c8f96e1db93f8153f19cba539)
+- 16.12.2026 · <code>Указать проверенные файлы web-v123 в project.md</code> [b6a91ffb](https://github.com/afinon999-rgb/Okta-Desk/commit/b6a91ffbc8525b9027fda651e3e8e086eb6e1459)
+- 16.12.2026 · <code>Указать проверенные файлы web-v123 в agents.md</code> [d44d9f7a](https://github.com/afinon999-rgb/Okta-Desk/commit/d44d9f7ab65b00d7efad39ee0c82dfd22494649a)
+- 16.12.2026 · <code>Закрепить проверенные файлы ручного выпуска web-v123</code> [e5c78c77](https://github.com/afinon999-rgb/Okta-Desk/commit/e5c78c771237997c084d66485e2fa51674d2d1c1)
 - 16.12.2026 · <code>Mobile 2.0.4 (16) и проверенная поставка поверх 2.0.3 (&#35;215)</code> [78142130](https://github.com/afinon999-rgb/Okta-Desk/commit/78142130192deaf87d1d40e275163168b56d621e)
 - 16.12.2026 · <code>Записать результаты проверки подписи 2.0.4 в project.md</code> [003a68ec](https://github.com/afinon999-rgb/Okta-Desk/commit/003a68ec9eac32817b0210cd4d2facbe679b61b6)
 - 16.12.2026 · <code>Записать результаты проверки подписи 2.0.4 в agents.md</code> [bd969c6a](https://github.com/afinon999-rgb/Okta-Desk/commit/bd969c6aabfe92be0847dcc1c77f00a069306ab8)
@@ -1603,10 +1607,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Clarify deployed chat module verification without reading conversations</code> [5dd8183d](https://github.com/afinon999-rgb/Okta-Desk/commit/5dd8183d1d58096fdf1a960aa70575bda08508af)
 - 15.12.2026 · <code>Record successful external web-v121 verification</code> [c666a0df](https://github.com/afinon999-rgb/Okta-Desk/commit/c666a0dfc5609b38f1945dc9941990420b7ae479)
 - 15.12.2026 · <code>Record confirmed web-v121 publication and release checks</code> [f9d76571](https://github.com/afinon999-rgb/Okta-Desk/commit/f9d76571486e043c0b89cdcd78466af8bd53b84b)
-- 15.12.2026 · <code>Ускорить чтение чата и начало загрузки, защитить вложения при повторе и усилить защиту страниц (&#35;209)</code> [5f75e61e](https://github.com/afinon999-rgb/Okta-Desk/commit/5f75e61edb6aba1ec5c6980957e9b1c327995830)
-- 15.12.2026 · <code>Restore registration document position after keyboard dismissal</code> [e74a5ff5](https://github.com/afinon999-rgb/Okta-Desk/commit/e74a5ff5822c1bc7e5d7ae0dbf8b71b00c5a80b7)
-- 15.12.2026 · <code>Bound owner polling, index chat edits and retain reliable upload cleanup</code> [8db890b7](https://github.com/afinon999-rgb/Okta-Desk/commit/8db890b7d6a973ef1e61d7062a6d5a0715e42657)
-- 15.12.2026 · <code>Зафиксировать выпуск web-v120 на REG.RU и результаты проверок (&#35;208)</code> [d6aa765c](https://github.com/afinon999-rgb/Okta-Desk/commit/d6aa765c8e161142edf9de5ca48ed5b178f56d41)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
