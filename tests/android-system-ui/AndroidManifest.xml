@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.oktabrew.desk.systemuitest" android:versionCode="1" android:versionName="1">
+  <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="35"/>
+  <application android:label="Disposable system UI probe" android:allowBackup="false"/>
+  <instrumentation android:name="ru.oktabrew.desk.systemuitest.SystemUiProbe" android:targetPackage="ru.oktabrew.desk.mobile" android:functionalTest="true"/>
+</manifest>
