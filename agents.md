@@ -1,5 +1,12 @@
 # Выпуск Okta-Desk
 
+### 16 декабря 2026 года, 03:47 МСК · Выпущен web-v123
+
+REG.RU переключён с web-v122 на web-v123 с Mobile 2.0.4 (16). Успешны [публикация GitHub](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49685411663) и [приём](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49686346916).
+[Включение](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49686628871) и [внешняя проверка](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49686792759) успешны. APK и build соответствуют блоку подготовки ниже, API без входа вернул 401.
+[Safari](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49676910999) прошёл 14/14 на симуляторах iPhone и iPad. Подписанное обновление APK 16 поверх 15 проверено на эмуляторах Android 14 и 15, приложение запустилось, отдельная 1.8.0 сохранилась.
+На физических телефонах не проверяли.
+
 ### web-v123 · Подготовлен ограниченный ручной выпуск
 
 [CI 49677822419, попытка 1](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49677822419) прошёл 547/547; [подготовка 49680102197](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49680102197) создала кандидат `81dd0e2d3146bbef351bc0dbb13f779804a8466f` с родителем `7567ef87eae717ad82798f106844b8710271d9c7`.
