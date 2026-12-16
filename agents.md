@@ -1688,6 +1688,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Document verified web-v127 and pending Android 18 release</code> [02390bfa](https://github.com/afinon999-rgb/Okta-Desk/commit/02390bfa8b75a97a3bd7967f29ea63f895a3124e)
 - 16.12.2026 · <code>Merge current main into icon18 candidate and preserve release history</code> [9d7666ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9d7666ac0de9273a418cf255d9fbcb00102c521c)
 - 16.12.2026 · <code>Подтвердить выпуск web-v126 и ожидание проверки Safari</code> [69d9c6ee](https://github.com/afinon999-rgb/Okta-Desk/commit/69d9c6eec2b397318b20ab6964bb55dd34be6604)
 - 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
@@ -1695,7 +1696,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 16.12.2026 · <code>Make icon regressions history-independent and preserve API23 notification masks</code> [9c7476ad](https://github.com/afinon999-rgb/Okta-Desk/commit/9c7476ad75a331e5192f18f2f703177e6afa91ce)
 - 16.12.2026 · <code>Add approved white octopus A assets and isolated Mobile 18 icons</code> [201cbfad](https://github.com/afinon999-rgb/Okta-Desk/commit/201cbfad08e9d8a4a3f79b323f25d40b5e152836)
 - 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
-- 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

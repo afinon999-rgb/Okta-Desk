@@ -1764,6 +1764,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Merge pull request &#35;227 from afinon999-rgb/codex/web127-octopus-verification</code> [939322ff](https://github.com/afinon999-rgb/Okta-Desk/commit/939322ff1519c082f6e8d20b4ee7c6b6b7a9f93f)
+- 16.12.2026 · <code>Document verified web-v127 and pending Android 18 release</code> [02390bfa](https://github.com/afinon999-rgb/Okta-Desk/commit/02390bfa8b75a97a3bd7967f29ea63f895a3124e)
 - 16.12.2026 · <code>Merge pull request &#35;224 from afinon999-rgb/codex/octopus-a-white-mobile18</code> [a75da741](https://github.com/afinon999-rgb/Okta-Desk/commit/a75da741210aa5f789d04f09e6526063219b9127)
 - 16.12.2026 · <code>Merge current main into icon18 candidate and preserve release history</code> [9d7666ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9d7666ac0de9273a418cf255d9fbcb00102c521c)
 - 16.12.2026 · <code>Подтвердить выпуск web-v126 и Okta-Desk 2.0.5 (&#35;226)</code> [6527f009](https://github.com/afinon999-rgb/Okta-Desk/commit/6527f00926ef78429ab30a18465a032d22c77e30)
@@ -1782,8 +1784,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Подтвердить выпуск web-v125 на REG.RU и отделить подготовку Mobile 17</code> [b1d9a205](https://github.com/afinon999-rgb/Okta-Desk/commit/b1d9a2053e00e20b52d43c3f9cce945b535f0604)
 - 16.12.2026 · <code>Подготовить название и системный значок Okta-Desk для Mobile 2.0.5 (&#35;219)</code> [487bb3d6](https://github.com/afinon999-rgb/Okta-Desk/commit/487bb3d61237fd4282c406d7cc1f8e4190fb769c)
 - 16.12.2026 · <code>Синхронизировать Mobile 17 с main и записать проверки Android 15</code> [c6816392](https://github.com/afinon999-rgb/Okta-Desk/commit/c6816392bf3b5a14b6f9e75dbd78f9b2871cd370)
-- 16.12.2026 · <code>Вернуть прежние кнопки и добавить управление участниками личных групп (&#35;221)</code> [3164010a](https://github.com/afinon999-rgb/Okta-Desk/commit/3164010adbca1c8180256e49c804b1d85df36ee3)
-- 16.12.2026 · <code>Add private group roles and guarded membership management</code> [5416ec67](https://github.com/afinon999-rgb/Okta-Desk/commit/5416ec6743a8f8887a4c238939036d74162bed98)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
