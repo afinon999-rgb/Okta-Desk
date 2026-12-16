@@ -722,3 +722,30 @@
 [data-compact-viewport] .chat-screen .thread .compose-field{padding-block:0}
 [data-compact-viewport] .chat-screen .thread .compose-line .send-button{width:44px;height:44px;min-width:44px}
 .dialog:has(.message-quote) .message-actions button.danger{color:#ffc1b5;background:#ffb5a312}
+
+/* Cobalt controls share a finish without changing geometry or navigation. */
+.icon-tile.topic-emoji,
+.chat-screen .thread .icon-tile.topic-emoji,
+.chat-screen .room-results .chat-row-icon>.topic-emoji {
+  display:inline-grid;place-items:center;flex-shrink:0;
+  border-radius:14px!important;
+  background:linear-gradient(145deg,#2c4b90,#19346e)!important;
+  box-shadow:inset 0 0 0 1px #ffffff30,inset 0 1px 0 #ffffff24;
+}
+:where(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.text-button,.back) {
+  background-image:linear-gradient(to bottom,#ffffff17,#ffffff04);
+  box-shadow:inset 0 0 0 1px #ffffff24,inset 0 -1px 0 #00000045;
+}
+:where(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.text-button,.back):is(:active,[aria-pressed="true"],[aria-selected="true"]) {
+  background-image:linear-gradient(to bottom,#ffffff09,#ffffff02);
+}
+:where(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *):is(:disabled,[aria-disabled="true"]) {background-image:none}
+.dialog.chat-topic-menu {width:340px;max-width:100%;padding:12px}
+.chat-topic-menu .dialog-head {gap:8px;margin-bottom:12px;align-items:flex-start}
+.chat-topic-menu .dialog-head h2 {font-size:16px;line-height:1.35;overflow-wrap:anywhere;min-width:0}
+.chat-topic-menu .dialog-head .icon-button {flex-shrink:0}
+.chat-topic-menu .ops-topic-menu {display:flex;flex-direction:column;gap:6px}
+.chat-topic-menu .ops-topic-menu button {min-height:44px;white-space:normal}
+.chat-topic-menu .ops-topic-menu button svg {width:18px;height:18px;flex-shrink:0}
+.chat-topic-menu .ops-topic-menu p {font-size:12px;line-height:1.5;margin:4px 0}
+.chat-topic-menu .ops-topic-menu .danger {margin-top:8px;border-top:1px solid var(--line)}

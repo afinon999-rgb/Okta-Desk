@@ -4,7 +4,7 @@ import {DateInput} from './date-input.jsx';
 import React,{useEffect,useState} from 'react';
 import {useRecipeSearch} from './recipe-search.js';
 import {workplaceDescription} from '../internal-workplaces.js';
-import { MessageSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
+import { MessagesSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
 import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay,recipeSections } from '../shared.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,canEditMaterials,canManageTeam,canRemoveMaterial,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
@@ -204,7 +204,7 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
   return <div className="detail-stack"><div className="doc-tags"><span className="task-venue-tag">{branchLabel(t.branch)}</span><Area code={t.area} label="Раздел"/>{!!t.sample&&<span className="sample-tag">Пример задания</span>}</div><h3 className="task-detail-title">{t.title}</h3>
     <div className="facts"><div><Clock3/><span>Время</span><strong>{t.time} МСК · {shiftForTime(t.time)?.label||'Вне смен'}</strong></div><div><CalendarDays/><span>Расписание</span><strong>{repeats[t.repeat_mode]} · {titleDay(calendarDay,{day:'numeric',month:'short'})}</strong></div><div><Users/><span>Для кого</span><strong>{taskTarget(t,data)}</strong></div></div>
     {t.details&&<p className="body-text">{t.details}</p>}{card&&<button className="linked-card" onClick={()=>goto('materials',card.id)}><BookOpen size={20}/><span><small>Материал к задаче</small><strong>{card.title}</strong></span></button>}
-    {t.id==='handoff'&&<button className="button secondary" onClick={()=>goto('topics','handover')}><MessageSquare size={16}/>Открыть передачу смены</button>}
+    {t.id==='handoff'&&<button className="button secondary" onClick={()=>goto('topics','handover')}><MessagesSquare size={16}/>Открыть передачу смены</button>}
     {done&&<p className="done-note"><Check size={15}/>Отметка о выполнении · {done.name}, <MetaTime at={done.done_at}/></p>}
     {canParticipate(data.viewer)&&onDay(t,day)&&day<=cafeDay()&&<button className={'button '+(done?'secondary':'primary')} disabled={pending.has(t.id+'@'+day)||!!done&&done.member_id!==data.viewer.id&&!lead} onClick={()=>onToggle(t,!done,day)}><Check size={16}/>{done?'Снять отметку':'Отметить выполненным'}</button>}
     {canParticipate(data.viewer)&&<details className="calendar-details"><summary><CalendarPlus size={17}/>Добавить в календарь телефона</summary><div><p>Сохраните событие и проверьте время оповещения в календаре. Календарь сможет напомнить и при закрытом приложении. Изменённое расписание нужно перенести повторно.</p><div className="button-row"><a className="button secondary" href={'/api/calendar?id='+encodeURIComponent(t.id)+'&day='+calendarDay}>Файл для календаря (.ics)</a><a className="button secondary" href={google.href} target="_blank" rel="noreferrer">Google Календарь</a></div></div></details>}

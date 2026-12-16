@@ -348,7 +348,53 @@ def apple_diary_tap(page, origin):
     print("WebKit: stationary touch without click opened expenses once")
 
 
+def apple_topic_menu_release(page, origin):
+    # Synthetic Safari compatibility mouse events must be hit-tested after the menu mounts.
+    for header in [False, True]:
+        for cancelable in [False, True]:
+            for command in [False, True]:
+                page.goto(origin + ("/#topics/bar" if header else "/#topics"))
+                target = page.locator(".thread-topic-title" if header else ".room-results .chat-list-row:visible").first
+                target.scroll_into_view_if_needed()
+                posts = []
+                def record(request):
+                    if request.method == "POST":
+                        posts.append(request.url)
+                page.on("request", record)
+                try:
+                    target.evaluate("""async (el, options) => {
+                        const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
+                        const finger=new Touch({identifier:41,target:el,clientX:x,clientY:y});
+                        el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[finger],changedTouches:[finger]}));
+                        el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
+                        await new Promise(resolve=>setTimeout(resolve,450));
+                        const menu=document.querySelector('.chat-topic-menu');
+                        if(!menu)throw Error('hold did not open topic menu');
+                        el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
+                        el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:options.cancelable,touches:[],changedTouches:[finger]}));
+                        let px=x, py=y;
+                        if(options.command){
+                            const button=[...menu.querySelectorAll('button')].find(b=>b.textContent==='Без звука');
+                            if(!button)throw Error('missing mute command');
+                            const b=button.getBoundingClientRect();px=b.x+b.width/2;py=b.y+b.height/2;
+                        }
+                        for(const type of ['mousedown','mouseup','click']){
+                            const hit=document.elementFromPoint(px,py);
+                            if(!hit)throw Error('missing hit target');
+                            hit.dispatchEvent(new MouseEvent(type,{bubbles:true,cancelable:true,detail:1,clientX:px,clientY:py}));
+                        }
+                    }""", {"cancelable": cancelable, "command": command})
+                    page.locator(".chat-topic-menu").wait_for()
+                    assert not posts, posts
+                    # The next real tap must work immediately, without a cooldown.
+                    page.get_by_role("button", name="Закрыть", exact=True).tap()
+                    page.locator(".chat-topic-menu").wait_for(state="hidden")
+                finally:
+                    page.remove_listener("request", record)
+
+
 def apple_chat_tap(page, origin):
+    apple_topic_menu_release(page, origin)
     page.goto(origin + "/#topics")
     row = page.locator(".room-results .chat-list-row:visible").first
     row.scroll_into_view_if_needed()

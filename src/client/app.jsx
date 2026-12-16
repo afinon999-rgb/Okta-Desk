@@ -8,7 +8,7 @@ import {isNewsDesk} from '../broadcast.js';
 import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-options.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Plus, CalendarDays, Settings2, Clock3, X, MessageSquare, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote, Warehouse, BotMessageSquare } from 'lucide-react';
+import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Plus, CalendarDays, Settings2, Clock3, X, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote, Warehouse, BotMessageSquare } from 'lucide-react';
 import { cafeDay,titleDay,onDay } from '../shared.js';
 import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,MenuChoice } from './ui.jsx';
 // Keep the shared stylesheet order while loading staff views on demand.
@@ -443,7 +443,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</div></main></>;
    if(canManageTeam(viewer)&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</>;
    const links=<>
-     <button className="button secondary" onClick={()=>goto('topics')}><MessageSquare size={17}/>Чат</button>
+     <button className="button secondary" onClick={()=>goto('topics')}><MessagesSquare size={17}/>Чат</button>
      {recipeDepartment(viewer)!=='none'&&<button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>}
      {viewer.personal_owner&&<button className="button secondary" onClick={()=>goto('owner-ai')}><BotMessageSquare size={17}/>Команда ИИ</button>}
      {(isLeader(viewer)||hasExpenses)&&<button className="button secondary" onClick={()=>goto(isLeader(viewer)?'notebook':'expenses')}><NotebookPen size={17}/>Дневник</button>}
@@ -530,7 +530,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {mailDialog}
    {data&&dialogName&&!['letters','writeLetter'].includes(dialogName)&&<Dialog key={dialogName+(dialog?.item?.id||dialog?.initialTime||'')} title={dialogTitles[dialogName]} onClose={close} wide={['materialForm','taskForm'].includes(dialogName)}>
      <PageContent>
-     {dialogName==='create'&&<div className="menu-list">{canTopic&&<MenuChoice icon={MessageSquare} title="Тема обсуждения" sub="Открыть разговор с коллегами" onClick={newTopic}/>} {canMaterial&&<MenuChoice icon={FilePlus2} title="Материал" sub={!viewer.is_owner&&viewer.role==='sousChef'?'Инструкция или чек-лист для кухни':'Инструкция, чек-лист или заметка'} onClick={()=>show('materialForm')}/>} {canTask&&<MenuChoice icon={BellPlus} title="Напоминание" sub="Задача со временем и исполнителем" onClick={startTask}/>}</div>}
+     {dialogName==='create'&&<div className="menu-list">{canTopic&&<MenuChoice icon={MessagesSquare} title="Тема обсуждения" sub="Открыть разговор с коллегами" onClick={newTopic}/>} {canMaterial&&<MenuChoice icon={FilePlus2} title="Материал" sub={!viewer.is_owner&&viewer.role==='sousChef'?'Инструкция или чек-лист для кухни':'Инструкция, чек-лист или заметка'} onClick={()=>show('materialForm')}/>} {canTask&&<MenuChoice icon={BellPlus} title="Напоминание" sub="Задача со временем и исполнителем" onClick={startTask}/>}</div>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<PageContent><EmailLoginSettings viewer={viewer}/></PageContent>}
      {dialogName==='format'&&Boolean(viewer.is_owner||viewer.dual_access)&&<FormatChoice viewer={viewer} onSaved={formatChanged}/>}
      {dialogName==='topicForm'&&<TopicForm kind={dialog.item.kind} initialRegion={dialog.item.region} initialArea={dialog.item.area} onSaved={r=>saved('topic',r)}/>}
