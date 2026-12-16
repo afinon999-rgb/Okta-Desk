@@ -1,3 +1,4 @@
+import {expenseDraftKey,clearSentExpenseDraft} from './expense-drafts.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,CarFront,Check,Coffee,Dices,House,LockKeyhole,Pencil,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,Trash2,UserPlus,Users,Wallet,X} from 'lucide-react';
 import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
@@ -149,18 +150,17 @@ function PeopleDialog({members,close,onChanged}){
   </Dialog>;
 }
 
-const expenseDrafts=new Map();
-function ExpenseComposer({wallet,day,month,openEditor,added}){
+function ExpenseComposer({wallet,day,month,openEditor,added,drafts,draftKey}){
   const [chosenDay,setChosenDay]=useState(day);
   const effectiveDay=chosenDay.startsWith(month)?chosenDay:month+'-01';
-  const [text,setDraftText]=useState(()=>expenseDrafts.get(wallet.id)||''),requestId=useRef(null);
-  const setText=value=>{expenseDrafts.set(wallet.id,value);setDraftText(value);};
+  const [text,setDraftText]=useState(()=>drafts.get(draftKey)||''),requestId=useRef(null);
+  const setText=value=>{if(value)drafts.set(draftKey,value);else drafts.delete(draftKey);setDraftText(value);};
   const parsed=parseExpenseMessage(text);
   const form=useSubmit(()=>{
     if(!parsed)throw Error('Укажите покупку и сумму, например «Аптека 850 ₽».');
     if(!requestId.current)requestId.current=crypto.randomUUID();
     return api('expenses',{action:'add',wallet:wallet.id,id:requestId.current,text:text.trim(),day:effectiveDay});
-  },()=>{setText('');requestId.current=null;added(effectiveDay);});
+  },()=>{clearSentExpenseDraft(drafts,draftKey,text);setDraftText(drafts.get(draftKey)||'');requestId.current=null;added(effectiveDay);});
   return <form className="expense-composer panel" data-swipe-draft={Boolean(text.trim())} onSubmit={form.submit}>
     <label htmlFor="expense-message">Записать расход</label>
     <div className="expense-message-input"><input id="expense-message" value={text} maxLength={280} autoComplete="off" placeholder="Аптека 850 ₽" disabled={form.busy}
@@ -196,7 +196,8 @@ function DeleteExpense({wallet,entry,close,deleted}){
   </Dialog>;
 }
 
-function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId}){
+function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId,drafts}){
+  const draftKey=expenseDraftKey(viewerId,wallet.id,month);
   const [page,setPage]=useState(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[editor,setEditor]=useState(null),[deleting,setDeleting]=useState(null);
   const [composerVersion,setComposerVersion]=useState(0);
   const sequence=useRef(0),pending=useRef(false),pageRef=useRef(null),scroll=useRef(null),position=useRef(null);
@@ -248,7 +249,7 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId}){
 
   function saved(day,clearComposer=false){
     setEditor(null);pageRef.current=null;
-    if(clearComposer)setComposerVersion(value=>value+1);
+    if(clearComposer&&editor?.fromComposer){clearSentExpenseDraft(drafts,draftKey,editor.sentText);setComposerVersion(value=>value+1);}
     if(day.slice(0,7)!==month)setMonth(day.slice(0,7));
     else load();
   }
@@ -256,7 +257,7 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId}){
   function more(){return <button className="text-button expense-more" disabled={busy} onClick={()=>load(page.next_before)}>{shared?'Более ранние покупки':'Показать ещё'}</button>;}
   return <>
     <div className="expense-period"><MonthControl month={month} setMonth={setMonth}/>{month!==currentMonth&&<button className="text-button" onClick={()=>setMonth(currentMonth)}>Текущий месяц</button>}</div>
-    <ExpenseComposer key={composerVersion} wallet={wallet} day={today} month={month} openEditor={draft=>setEditor({draft})} added={day=>saved(day)}/>
+    <ExpenseComposer key={composerVersion} wallet={wallet} day={today} month={month} drafts={drafts} draftKey={draftKey} openEditor={draft=>setEditor({draft,fromComposer:true,sentText:drafts.get(draftKey)})} added={day=>saved(day)}/>
     <FormError message={error}/>
     {error&&<button className="button secondary" disabled={busy} onClick={()=>load()}>Повторить загрузку</button>}
     {!page&&busy&&<p role="status" className="muted">Загрузка расходов…</p>}
@@ -282,14 +283,16 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId}){
             </li>)}</ul>
           </div>}
       </section>
-      {editor&&<ExpenseEditor wallet={wallet} month={month} draft={editor.draft} entry={editor.entry} close={()=>setEditor(null)} saved={day=>saved(day,true)}/>}
       {deleting&&<DeleteExpense wallet={wallet} entry={deleting} close={()=>setDeleting(null)} deleted={()=>{setDeleting(null);pageRef.current=null;load();}}/>}
       {manage&&shared&&wallet.can_manage&&<PeopleDialog members={page.members} close={closeManage} onChanged={()=>load()}/>}
     </>}
+      {editor&&<ExpenseEditor wallet={wallet} month={month} draft={editor.draft} entry={editor.entry} close={()=>setEditor(null)} saved={day=>saved(day,true)}/>}
   </>;
 }
 
 export default function Expenses({viewer,onActivity}){
+  const draftStore=useRef({viewer:viewer.id,entries:new Map()});
+  if(draftStore.current.viewer!==viewer.id)draftStore.current={viewer:viewer.id,entries:new Map()};
   const [books,setBooks]=useState(null),[walletId,setWalletId]=useState(''),[month,setMonth]=useState(()=>cafeDay().slice(0,7));
   const [manage,setManage]=useState(false),[error,setError]=useState(''),[responding,setResponding]=useState(false);
   const current=useRef(0),lock=useRef(false),selection=useRef({viewer:viewer.id,wallet:'',revision:0});
@@ -357,6 +360,6 @@ export default function Expenses({viewer,onActivity}){
         {w.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>}<span>{walletTitle(w)}</span>
       </button>)}
     </div>}
-    {wallet&&<Ledger key={wallet.id+'/'+month} wallet={wallet} month={month} setMonth={setMonth} manage={manage} closeManage={closeManage} removed={load} viewerId={viewer.id}/>}
+    {wallet&&<Ledger key={viewer.id+'/'+wallet.id+'/'+month} wallet={wallet} month={month} setMonth={setMonth} manage={manage} closeManage={closeManage} removed={load} viewerId={viewer.id} drafts={draftStore.current.entries}/>}
   </div>;
 }

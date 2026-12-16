@@ -2,8 +2,9 @@ import {check,str} from './common.js';
 import {accessibleTopic} from './conversations.js';
 export function normalizeStaffPhone(value,required=false){
   const raw=str(value??'',40,false);
-  check(!raw||/^[+\d\s()-]+$/.test(raw),'Проверьте номер телефона.');
-  const digits=raw.replace(/\D/g,'').replace(/^8(?=\d{10}$)/,'7');
+  check(!raw||/^\+?[\d\s()-]+$/.test(raw),'Проверьте номер телефона.');
+  const inputDigits=raw.replace(/\D/g,'');
+  const digits=raw.startsWith('+')?inputDigits:inputDigits.replace(/^8(?=\d{10}$)/,'7');
   check((!required&&!raw)||(/^[1-9]\d{10,14}$/.test(digits)&&(raw.startsWith('+')||/^[78]\d{10}$/.test(raw.replace(/\D/g,'')))),'Введите номер с кодом страны.');
   return digits?'+'+digits:'';
 }

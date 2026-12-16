@@ -50,7 +50,7 @@ export function FormatChoice({viewer,first,onSaved,accountMenu}){
       <p id="registration-email-help">Адрес получен при входе через ChatGPT.</p>
       <Field label="ФИО" requiredMark><input name="full_name" autoComplete="name" required maxLength={120} value={name} disabled={busy}
         placeholder="Фамилия, имя и отчество (если есть)" onChange={e=>setName(e.target.value)}/></Field>
-      <Field label="Телефон" requiredMark><input name="phone" type="tel" autoComplete="tel" required maxLength={40}/></Field><small>Номер виден сотрудникам вашего формата в справочнике и профиле участника доступного чата.</small>
+      <Field label="Телефон" requiredMark><input name="phone" type="tel" autoComplete="tel" required maxLength={40}/></Field><small>Номер виден сотрудникам вашего формата в справочнике и участникам совместных чатов, в том числе сотрудникам другого формата.</small>
       <div className="registration-pair">
         <DateInput label="Дата рождения" name="birth_date" autoComplete="bday" required requiredMark max={cafeDay()} value={birthDate} disabled={busy} onChange={setBirthDate}/>
         <Field label="Пол" requiredMark><Select name="gender" required value={gender} disabled={busy} onChange={e=>setGender(e.target.value)}><option value="" disabled>Выберите</option>

@@ -864,3 +864,8 @@
 .team-directory .row-copy > .text-button {display:block;max-width:100%;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;padding-left:0;padding-right:0}
 .team-directory .member-controls {display:flex;flex-shrink:0;margin-left:auto}
 .team-section {min-width:0}
+
+.staff-contact-dialog {margin:auto;width:min(470px,calc(100% - 28px));color:var(--ink)}
+.staff-contact-dialog::backdrop {background:#172d4575}
+.staff-contact-dialog .dialog-head {align-items:flex-start}
+.staff-contact-dialog h2,.chat-participants .setting-line > div,.chat-participants .text-button,.bubble-author {min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}

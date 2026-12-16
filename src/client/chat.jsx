@@ -55,7 +55,7 @@ function sameGroup(first,second){
 const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
 const replySwipe=(horizontal,vertical)=>horizontal>=44&&vertical<=42&&horizontal>vertical*1.35;
 const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap,shared,onContact}){
-  const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null);
+  const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null),contactSuppressed=useRef(false);
   function quickReact(){
     if(onReact&&!m.reactions?.some(r=>r.mine&&r.emoji===defaultReaction))onReact(m,defaultReaction);
   }
@@ -65,13 +65,14 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     hold.current=null;
   }
   useEffect(()=>cancelHold,[]);
-  function showHeldMessage(){lastTap.current=null;cancelHold();if(openMenu){held.current=true;openMenu(m);}}
+  function showHeldMessage(){contactSuppressed.current=true;lastTap.current=null;cancelHold();if(openMenu){held.current=true;openMenu(m);}}
   function startHold(event){
     if(!event.currentTarget.contains(event.target))return;
+    contactSuppressed.current=false;
     pointerType.current=event.pointerType;
     held.current=false;
     if(lastTap.current?.seq!==m.seq)lastTap.current=null;
-    if(!openMenu||event.pointerType==='mouse'||!event.isPrimary||event.button!==0||event.target.closest(messageControls)){
+    if(!openMenu||event.pointerType==='mouse'||!event.isPrimary||event.button!==0||event.target.closest(messageControls)&&!event.target.closest('[data-contact]')){
       lastTap.current=null;cancelHold();return;
     }
     const onBubble=bubble.current?.contains(event.target);
@@ -86,7 +87,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     const press=hold.current;if(!press||event.pointerId!==press.id)return;
     const dx=press.x-event.clientX,dy=Math.abs(press.y-event.clientY);
     if(Math.hypot(dx,dy)<=8)return;
-    press.moved=true;lastTap.current=null;
+    contactSuppressed.current=true;press.moved=true;lastTap.current=null;
     clearTimeout(press.timer);
     if(!press.swipe||dx<-12||dy>42||dy>14&&dy>dx*.8){cancelHold();return;}
     if(dx<12||dx<=dy) return;
@@ -126,11 +127,11 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
       onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
       onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
       onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}>
-      {!mine&&!personal&&<span className="message-avatar">{last&&<button type="button" className="text-button" aria-label={'Профиль · '+m.name} onClick={()=>onContact?.(m.author)}><Avatar chat={shared} small id={m.author} version={m.avatar_version} name={m.name}/></button>}</span>}
+      {!mine&&!personal&&<span className="message-avatar">{last&&(onContact?<button type="button" className="text-button" data-contact="true" aria-label={'Профиль · '+m.name} onClick={()=>{if(!contactSuppressed.current)onContact(m.author);}}><Avatar chat={shared} small id={m.author} version={m.avatar_version} name={m.name}/></button>:<Avatar chat={shared} small id={m.author} version={m.avatar_version} name={m.name}/>)}</span>}
       <div ref={bubble} className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')}
         onDoubleClick={onReact?e=>{if(pointerType.current==='mouse'&&e.button===0&&!e.target.closest(messageControls))quickReact();}:undefined}
         onContextMenu={e=>{if(openMenu&&window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();showHeldMessage();}}}>
-        {!mine&&!personal&&first&&<button type="button" className="text-button bubble-author" onClick={()=>onContact?.(m.author)}>{m.name}</button>}
+        {!mine&&!personal&&first&&(onContact?<button type="button" className="text-button bubble-author" data-contact="true" onClick={()=>{if(!contactSuppressed.current)onContact(m.author);}}>{m.name}</button>:<strong className="bubble-author">{m.name}</strong>)}
         {m.forwarded&&<small className="forwarded-label"><Forward size={14} aria-hidden="true"/>Пересланное сообщение</small>}
         {m.reply_to&&<blockquote className="ops-reply"><strong>{m.reply_name}</strong> {m.reply_quote||'Вложение'}</blockquote>}
         <div className="bubble-line">
@@ -588,7 +589,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const canReply=moderation&&!selfMute&&!readOnly;
   const openMessageMenu=useCallback(message=>{setReactionPalette(false);setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
-    {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...(personal?{onClick:()=>setContact(topic.peer_id)}:titlePress)}><span>{topic.title}</span></button></h2><small>{participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+    {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
