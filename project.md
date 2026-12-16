@@ -17,6 +17,19 @@
 
 Повторная проверка доработки Edge: SSR обеих точек установки на восьми состояниях — 16/16; installed-pwa/app-icons/theme/web-release — 12/12; handoff_history — 2/2. Клиентская сборка успешна.
 
+### 17 декабря 2026 года МСК · Подтверждена публикация web-v130
+
+После web-v129 из PR #231 с Android-приглашением, ограниченным повтором пропущенного уведомления и доработками чатов опубликован web-v130 из PR #232. Для v129 подтверждены 567/567 и публикация 49892897041. Итог выпуска отражён в [истории №84](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7789083293).
+
+В v130 появился отдельный справочник сотрудников с доступом к карточке из совместного чата. По №103 телефон обязателен новым сотрудникам, действующие добавляют его добровольно. По №104 удаление доступно четырём разрешённым ролям своего формата, кроме удаления себя и владельцев, с отзывом сеансов и новым одобрением при регистрации. Сохранена защита владельцев по №96, улучшены категории и ввод расходов по №102 и №105.
+
+Исходник выпуска `98194fe14548686b1f7eaba469a89fe39b557bca`, проверенный SHA `320b5c5c9da85f90fb953af8a32b6fea4f0af937`, build `06f7633d0baead61e6d0ad611ef255112057ef236422ea11bf0006f15e1ba0b7`. Подключение на REG.RU подтверждено запуском 49930395798, публичный HTTPS запуском 49930504374. Оба URL выдали совпадающий APK 2.0.6 (18), подпись совпала. Нового APK и миграций нет.
+
+Подтверждены 571/571, audit 0 и 11 дополнительных регрессий в Chromium и WebKit. Системный Safari на симуляторах iPhone в запуске 49917032459 и iPad в job 153782975667 прошёл по 7/7 на проверенном SHA. Повтор Android 14 (API 34) на эмуляторе в запуске 49929255134 успешен, проверены установка поверх сборки 17 и очистка шторки после прочтения. Физический телефон под блокировкой и реальный звонок не проверялись.
+
+В Окта-Брю новых обращений нет, 12 ответов ожидают авторов, восемь по предыдущему этапу и четыре по текущему. В Окта-Фест новых и открытых обращений нет. Обращения не закрыты. Ставки №94 и реальные аккаунты не менялись.
+
+
 
 ### 16 декабря 2026 года · Уточнение кандидата web-v130 перед приёмкой
 
@@ -37,7 +50,7 @@
 
 Целевые проверки расходов прошли 14/14, контактов и удаления 7/7, сборка успешна. UI-фикстуры дополнены синтетическим телефоном. Общий прогон, визуальную и независимую приёмку проводит координатор. APK не менялся, публикации не было.
 
-Для предыдущего web-v129 координатор подтвердил включение на REG.RU через PR #231 из c6fb96d9, выпуск 49892897041, проверки 567/567, подпись Android 2.0.6 (18) и HTTPS. Повтор Android 15 прошёл, ответы по восьми обращениям переданы авторам. Реальные устройства не проверялись. Связанный GitHub #84.
+Для предыдущего web-v129 координатор подтвердил включение на REG.RU через PR #231 из c6fb96d9, выпуск 49892897041, проверки 567/567, подпись Android 2.0.6 (18) и HTTPS. Повтор Android 14 (API 34) прошёл, ответы по восьми обращениям переданы авторам. Реальные устройства не проверялись. Связанный GitHub #84.
 
 ### 16 декабря 2026 года · Резервное приглашение уведомлений web-v129
 
@@ -1845,6 +1858,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Зафиксировать публикацию web-v129 и web-v130 и результаты проверок (&#35;234)</code> [ed9c5554](https://github.com/afinon999-rgb/Okta-Desk/commit/ed9c55542bf5614e8a9baf82b614b46709f47b3b)
+- 17.12.2026 · <code>Уточнить платформу v129 и итог поставки</code> [e33d6073](https://github.com/afinon999-rgb/Okta-Desk/commit/e33d6073d2156eb764c5d49492d8b55e738db243)
+- 17.12.2026 · <code>Подтвердить публикацию web-v130 в журналах</code> [a2056cbe](https://github.com/afinon999-rgb/Okta-Desk/commit/a2056cbe61c2352dc2e716690fcf1334fa6abcf2)
 - 17.12.2026 · <code>Уточнить категории расходов, открыть справочник сотрудников и ограничить удаление аккаунтов (&#35;232)</code> [f13be804](https://github.com/afinon999-rgb/Okta-Desk/commit/f13be8047a32bdd321c5e4601710a7d0fa606078)
 - 16.12.2026 · <code>Scope expense drafts and preserve chat gestures around private contacts</code> [320b5c5c](https://github.com/afinon999-rgb/Okta-Desk/commit/320b5c5c9da85f90fb953af8a32b6fea4f0af937)
 - 16.12.2026 · <code>Align regression coverage with fixed staff deletion and safe directory access</code> [7d33707a](https://github.com/afinon999-rgb/Okta-Desk/commit/7d33707ab430eced6b7efdadad66e8c46b26a5f3)
@@ -1862,9 +1878,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Merge pull request &#35;227 from afinon999-rgb/codex/web127-octopus-verification</code> [939322ff](https://github.com/afinon999-rgb/Okta-Desk/commit/939322ff1519c082f6e8d20b4ee7c6b6b7a9f93f)
 - 16.12.2026 · <code>Document verified web-v127 and pending Android 18 release</code> [02390bfa](https://github.com/afinon999-rgb/Okta-Desk/commit/02390bfa8b75a97a3bd7967f29ea63f895a3124e)
 - 16.12.2026 · <code>Merge pull request &#35;224 from afinon999-rgb/codex/octopus-a-white-mobile18</code> [a75da741](https://github.com/afinon999-rgb/Okta-Desk/commit/a75da741210aa5f789d04f09e6526063219b9127)
-- 16.12.2026 · <code>Merge current main into icon18 candidate and preserve release history</code> [9d7666ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9d7666ac0de9273a418cf255d9fbcb00102c521c)
-- 16.12.2026 · <code>Подтвердить выпуск web-v126 и Okta-Desk 2.0.5 (&#35;226)</code> [6527f009](https://github.com/afinon999-rgb/Okta-Desk/commit/6527f00926ef78429ab30a18465a032d22c77e30)
-- 16.12.2026 · <code>Подтвердить выпуск web-v126 и ожидание проверки Safari</code> [69d9c6ee](https://github.com/afinon999-rgb/Okta-Desk/commit/69d9c6eec2b397318b20ab6964bb55dd34be6604)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
