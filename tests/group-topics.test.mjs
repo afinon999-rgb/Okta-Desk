@@ -134,3 +134,54 @@ test('deleting a private group cascades all nested history and rejects a stale a
   assert.equal(await DB.prepare("SELECT COUNT(*) n FROM chat_topic_orders WHERE kind='group:'||?").bind(group.id).first('n'),0);
   assert.ok(!(await ok('member','state')).rooms.some(room=>[group.id,first.id,second.id].includes(room.id)));
 });
+
+test('private group roles are visible and revocable without granting membership or replaying removal',async t=>{
+  const {DB,request,ok,group}=await groupFixture(t,['creator','member','outsider','invited','owner']);
+  await DB.prepare("INSERT OR IGNORE INTO settings(id) VALUES('owner/owner')").run();
+  await ok('creator','direct/group-invite',{id:group.id,members:['owner']});
+  const version=async()=> (await room(ok,'owner',group.id)).group_version||'';
+  const change=async(actor,target,operation,v)=>request(actor,'direct/group-member',{id:group.id,target,operation,version:v??await version()});
+  assert.equal((await change('owner','outsider','admin')).status,409);
+  assert.equal((await change('member','creator','remove')).status,409);
+  assert.equal((await change('owner','member','admin')).status,200);
+  assert.deepEqual((await room(ok,'creator',group.id)).group_admins,['member']);
+  const oldRoleVersion=await version();
+  assert.equal((await change('owner','member','member')).status,200);
+  assert.deepEqual((await room(ok,'creator',group.id)).group_admins,[]);
+  assert.equal((await change('owner','member','admin',oldRoleVersion)).status,409);
+  assert.equal((await change('owner','member','admin')).status,200);
+  assert.equal((await request('owner','direct/group-member',{id:group.id,target:'member',operation:'member'})).status,409);
+  const invite={id:group.id,members:['invited'],version:await version()};
+  await ok('member','direct/group-invite',invite);
+  assert.equal((await change('member','invited','remove')).status,409);
+  await DB.prepare("UPDATE members SET role='manager' WHERE id='owner'").run();
+  const child=await ok('member','group-topic',{id:id(),parent_id:group.id,title:'История',emoji:'📋'});
+  await ok('member','message',{token:id(),topic_id:child.id,body:'Сохраняется'});
+  const stale=await version();
+  assert.equal((await change('owner','member','remove')).status,200);
+  assert.equal((await request('member','thread?id='+child.id)).status,404);
+  assert.equal((await request('member','direct/group-invite',invite)).status,403);
+  assert.equal((await change('owner','member','admin',stale)).status,409);
+  assert.equal((await request('creator','direct/group-invite',{id:group.id,members:['member']})).status,409);
+  await ok('creator','direct/group-invite',{id:group.id,members:['member'],version:await version()});
+  assert.deepEqual((await room(ok,'member',group.id)).group_admins,[]);
+  assert.equal((await ok('member','thread?id='+child.id)).messages[0].body,'Сохраняется');
+  for(const target of ['creator','owner'])assert.equal((await change('owner',target,'remove')).status,409);
+});
+
+test('only the three fixed management roles remove members, without acquiring invitation or admin rights',async t=>{
+ const {DB,request,ok,group}=await groupFixture(t,['creator','member','outsider','invited']);
+ await ok('creator','direct/group-invite',{id:group.id,members:['invited']});
+ const current=async()=> (await room(ok,'member',group.id)).group_version||'';
+ for(const role of ['barista','cook','manager','barChef','kitchenChef']){
+  await DB.prepare('UPDATE members SET role=? WHERE id=?').bind(role,'member').run();
+  const version=await current();
+  assert.equal((await request('member','direct/group-member',{id:group.id,target:'invited',operation:'admin',version})).status,409);
+  assert.equal((await request('member','direct/group-invite',{id:group.id,members:['outsider'],version})).status,403);
+  const response=await request('member','direct/group-member',{id:group.id,target:'invited',operation:'remove',version});
+  assert.equal(response.status,['manager','barChef','kitchenChef'].includes(role)?200:409);
+  if(response.status===200)await ok('creator','direct/group-invite',{id:group.id,members:['invited'],version:await current()});
+ }
+ await DB.prepare("UPDATE members SET role='manager' WHERE id='outsider'").run();
+ assert.equal((await request('outsider','direct/group-member',{id:group.id,target:'invited',operation:'remove',version:await current()})).status,409);
+});
