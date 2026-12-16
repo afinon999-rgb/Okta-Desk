@@ -358,20 +358,21 @@ def apple_topic_menu_release(page, origin):
                 target.scroll_into_view_if_needed()
                 posts = []
                 def record(request):
-                    if request.method == "POST":
+                    if request.method == "POST" and any(action in request.url for action in ["topic/preference", "group-topic/pin", "topic/archive-news", "topic/delete"]):
                         posts.append(request.url)
                 page.on("request", record)
                 try:
                     target.evaluate("""async (el, options) => {
                         const r=el.getBoundingClientRect(), x=r.x+r.width/2, y=r.y+r.height/2;
-                        const finger=new Touch({identifier:41,target:el,clientX:x,clientY:y});
-                        el.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,cancelable:true,touches:[finger],changedTouches:[finger]}));
+                        const finger={identifier:41,target:el,clientX:x,clientY:y};
+                        const touch=(type,touches,cancelable)=>{const event=new Event(type,{bubbles:true,cancelable});Object.assign(event,{touches,changedTouches:[finger]});el.dispatchEvent(event);};
+                        touch('touchstart',[finger],true);
                         el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
                         await new Promise(resolve=>setTimeout(resolve,450));
                         const menu=document.querySelector('.chat-topic-menu');
                         if(!menu)throw Error('hold did not open topic menu');
                         el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
-                        el.dispatchEvent(new TouchEvent('touchend',{bubbles:true,cancelable:options.cancelable,touches:[],changedTouches:[finger]}));
+                        touch('touchend',[],options.cancelable);
                         let px=x, py=y;
                         if(options.command){
                             const button=[...menu.querySelectorAll('button')].find(b=>b.textContent==='Без звука');

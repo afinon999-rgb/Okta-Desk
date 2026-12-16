@@ -7,7 +7,7 @@ import { areas,kinds } from '../shared.js';
 import { emojiGroups, topicEmoji } from '../topics.js';
 
 export const kindIcon={recipe:BookOpen,checklist:ClipboardCheck,guide:FileText,note:StickyNote};
-export function TopicIcon({topic,size='normal',chat=false}){
+export function TopicIcon({topic,size='normal'}){
   return <span className={'icon-tile topic-emoji '+size} aria-hidden="true">{topicEmoji(topic)}</span>;
 }
 function FullEmojiLibrary({onPick,selected}){

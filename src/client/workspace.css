@@ -772,7 +772,7 @@
 /* Compact phone bars retain the complete system safe areas and 44px targets. */
 @media (max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px) {
   .board-header-inner {
-    min-height:48px;gap:6px;
+    min-height:44px;gap:6px;
     padding-left:max(var(--gutter),env(safe-area-inset-left,0px));
     padding-right:max(var(--gutter),env(safe-area-inset-right,0px));
   }
@@ -812,4 +812,24 @@
   .board-identity .board-wordmark::before {content:'OD';font-size:1.35rem;line-height:1}
   .mobile-nav {gap:2px}
   .mobile-nav button {font-size:10px}
+}
+
+.payroll-filters {display:grid;gap:4px;margin:0}
+.payroll-filters .filters {display:flex;flex-wrap:nowrap;gap:4px;margin:0;padding:0}
+.payroll-filters button {min-height:44px;min-width:44px;flex:1 1 auto;padding-inline:3px;font-size:13px;line-height:16px;white-space:normal}
+.payroll-filters .filters button[aria-pressed=true] {background-color:var(--brand);color:var(--on-brand)}
+.payroll-summary .payroll-total {font-size:1.35rem;font-weight:650}
+.payroll-summary .payroll-reconcile {font-size:12px;color:var(--muted)}
+.payroll-breakdown-row {display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.payroll-breakdown-row strong {text-align:right}
+@media(max-width:760px){
+ .payroll-filters .filters:first-child {display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+ .payroll-filters .filters:first-child button {grid-column:span 4}
+ .payroll-filters .filters:first-child button:nth-child(4),.payroll-filters .filters:first-child button:nth-child(7) {grid-column:span 3}
+ .payroll-filters .filters:first-child button:nth-child(6) {grid-column:span 2}
+}
+@media(max-width:319px){
+ .payroll-filters .filters:first-child button:nth-child(n) {grid-column:span 6}
+ .payroll-filters .filters:first-child button:nth-child(5),.payroll-filters .filters:first-child button:nth-child(7) {grid-column:span 5}
+ .payroll-filters .filters:first-child button:nth-child(6) {grid-column:span 2}
 }

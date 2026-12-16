@@ -1,0 +1,50 @@
+/* Cobalt controls share a finish without changing geometry or navigation. */
+.icon-tile.topic-emoji,
+.chat-screen .thread .icon-tile.topic-emoji,
+.chat-screen .room-results .chat-row-icon>.topic-emoji {
+  display:inline-grid;place-items:center;flex-shrink:0;
+  border-radius:14px!important;
+  background:linear-gradient(145deg,#2c4b90,#19346e)!important;
+  box-shadow:inset 0 0 0 1px #ffffff30,inset 0 1px 0 #ffffff24;
+}
+
+/* One finish on functional fills. Only the image needs priority over lazy CSS. */
+:is(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]) {
+  --control-sheen:linear-gradient(160deg,#ffffff32 0%,#dceaff16 42%,#9fbaff05 67%,#0718401a);
+  background-image:var(--control-sheen)!important;
+  box-shadow:inset 0 1px #ffffff57,inset 0 0 0 1px #cbdfff30,0 2px 4px #03143d24;
+}
+:is(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:active,[aria-pressed=true],[aria-selected=true]) {--control-sheen:linear-gradient(160deg,#ffffff18,#ffffff03)}
+:is(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:disabled,[aria-disabled=true]) {--control-sheen:none;box-shadow:none}
+:is(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(.button,.icon-button,.text-button,.back,[role=option],.choice-option,.topic-order-toggle),
+.filters button,.chat-modes button,.task-venues button,.ops-topic-menu button {border-radius:12px}
+:is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):not(.mobile-nav *) {background-image:none;box-shadow:none;position:relative;isolation:isolate;--control-sheen:linear-gradient(160deg,#ffffff32 0%,#dceaff16 42%,#9fbaff05 67%,#0718401a)}
+:is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true])::before {
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  border-radius:12px;background-image:var(--control-sheen)!important;
+  box-shadow:inset 0 1px #ffffff57,inset 0 0 0 1px #cbdfff30,0 2px 4px #03143d24;
+}
+.scrim:has(>.chat-topic-menu) {padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
+.dialog.chat-topic-menu {width:340px;max-width:100%;max-height:100%;overflow:auto;padding:12px;border-radius:18px;border-bottom:1px solid var(--line);position:relative}
+.chat-topic-menu .dialog-head {gap:8px;margin-bottom:12px;align-items:center}
+.chat-topic-menu .dialog-head h2 {flex:1;font-size:16px;line-height:1.35;overflow-wrap:anywhere;min-width:0}
+.chat-topic-menu .dialog-head .icon-button {flex-shrink:0;width:44px;height:44px}
+.chat-topic-menu .ops-topic-menu {display:flex;flex-direction:column;gap:6px}
+.chat-topic-menu .ops-topic-menu button {min-height:44px;white-space:normal;border-radius:12px}
+.chat-topic-menu .ops-topic-menu button svg {width:18px;height:18px;flex-shrink:0}
+.chat-topic-menu .ops-topic-menu p {font-size:12px;line-height:1.5;margin:4px 0}
+.chat-topic-menu .ops-topic-menu .danger {margin-top:8px;background-color:#932f3d24}
+.chat-topic-menu .topic-menu-busy {position:absolute;top:7px;left:7px;pointer-events:none;color:var(--muted)}
+@media(max-width:335px){
+ .chat-screen .chat-mode-bar {grid-template-columns:minmax(0,1fr) 44px 44px}
+ .chat-screen .chat-mode-bar .chat-modes {grid-area:1/1/2/-1}
+ .chat-screen .chat-mode-bar .chat-modes button {flex:1 1 0;padding-inline:3px}
+ .chat-screen .chat-mode-bar .chat-scope {grid-area:2/1/3/2;flex-wrap:wrap;border:0}
+ .chat-screen .chat-mode-bar>.icon-button {grid-area:2/3;margin:0}
+ .chat-screen .chat-mode-bar.arrange-topics .topic-order-toggle {grid-area:2/2}
+ .chat-screen .chat-mode-bar .topic-filter-toggle {margin-left:0}
+}
+
+:is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:disabled,[aria-disabled=true]) {--control-sheen:none}
+.chat-screen .chat-mode-bar .chat-modes button {border-radius:12px}
+.chat-topic-menu .dialog-head h2 {text-align:center}

@@ -1,12 +1,14 @@
-import React,{useState} from 'react';
-import {Bell,BellOff,Pin,PinOff,Trash2} from 'lucide-react';
+import React,{useEffect,useState} from 'react';
+import {Bell,BellOff,Pin,PinOff,Trash2,LoaderCircle} from 'lucide-react';
 import {api,Dialog,FormError} from './ui.jsx';
 import {ChatRemoval} from './chat-removal.jsx';
 import {canDo,isLeader} from '../roles.js';
 import {announcementRoom,newsDesk} from '../broadcast.js';
 import {commonChatId} from '../topics.js';
+import {releaseTopicGesture} from './topic-gesture-guard.js';
 import {goto} from './navigation.js';
 export function ChatTopicMenu({topic,viewer,region,refresh,close}){
+  useEffect(()=>()=>releaseTopicGesture(),[]);
   const [remove,setRemove]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   async function change(flag,enabled){
     if(busy)return;setBusy(true);setError('');
@@ -33,7 +35,7 @@ export function ChatTopicMenu({topic,viewer,region,refresh,close}){
   const canRemove=topic.kind==='direct'||topic.kind==='private_group'&&topic.group_creator===viewer.id
     ||nested&&(topic.topic_creator===viewer.id||topic.group_creator===viewer.id)
     ||viewer.active_format==='brew'&&topic.id!==commonChatId&&!['private_group','group_topic'].includes(topic.kind)&&isLeader(viewer)&&canDo(viewer,'topics.delete');
-  return <Dialog title={topic.title} onClose={()=>{if(!busy)close();}} busy={busy} className="chat-topic-menu"><div className="menu-list ops-topic-menu">
+  return <Dialog title={topic.title} onClose={()=>{if(!busy)close();}} busy={busy} className="chat-topic-menu">{busy&&<LoaderCircle className="spin topic-menu-busy" size={14} aria-label="Выполняем действие"/>}<div className="menu-list ops-topic-menu">
     {nested&&topic.group_creator===viewer.id&&<button type="button" disabled={busy} onClick={toggleGroupPin}><GroupPinIcon size={18}/>{topic.pinned?'Открепить в группе':'Закрепить в группе'}</button>}
     <button type="button" disabled={busy} onClick={()=>change('pinned',!topic.personal_pinned)}><PinIcon size={18}/>{topic.personal_pinned?'Открепить у меня':'Закрепить у меня'}</button>
     <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить звук и уведомления':'Без звука'}</button>

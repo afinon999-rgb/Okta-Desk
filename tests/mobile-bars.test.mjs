@@ -7,7 +7,7 @@ test('phone bars keep format switching, three action targets and system safe are
   const [css,jsx,app]=await Promise.all([read('src/client/workspace.css'),read('src/client/workspaces.jsx'),read('src/client/app.jsx')]);
   const phone=css.slice(css.indexOf('/* Compact phone bars'),css.indexOf('/* Extra narrow screens'));
   assert.match(phone, /@media \(max-width:760px\)/);
-  assert.match(phone, /min-height:48px;gap:6px/);
+  assert.match(phone, /min-height:44px;gap:6px/);
   assert.match(phone, /pointer:coarse\) and \(orientation:landscape\) and \(max-width:1000px\) and \(max-height:550px/);
   assert.match(phone, /@media \(max-width:340px\)/);
   assert.match(phone, /@media \(min-width:366px\) and \(max-width:760px\)/);

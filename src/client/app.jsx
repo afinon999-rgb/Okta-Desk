@@ -40,6 +40,7 @@ import {UpdateNotice} from './update-notice.jsx';
 import {AccountActions,AccountIdentity,FestDirectory,ProfileButton,ProfilePhoto,RemoveAccount} from './account-controls.jsx';
 import './style.css';
 import './choice-field.css';
+import './controls.css';
 import './board.css';
 import './workspace.css';
 import './dual-screen.css';
