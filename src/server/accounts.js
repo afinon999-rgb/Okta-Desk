@@ -51,6 +51,7 @@ function reassign(db,id,former,now){
     db.prepare('DELETE FROM direct_voice_notes WHERE message_seq IN (SELECT seq FROM messages WHERE author=?)').bind(id),
     db.prepare("DELETE FROM settings WHERE id='push-preview/'||hex(?)").bind(id),
     db.prepare("DELETE FROM settings WHERE id>='private-group/'||hex(?)||'/' AND id<'private-group/'||hex(?)||'0'").bind(id,id),
+    db.prepare("DELETE FROM settings WHERE id>='private-group-admin/'||hex(?)||'/' AND id<'private-group-admin/'||hex(?)||'0'").bind(id,id),
     move('topics','author'),move('topics','peer_a'),move('topics','peer_b'),move('messages','author'),move('materials','editor'),move('recipe_edits','editor'),
     // Preserve authored text, even when someone mentioned a former colleague. Remove the
     // structured profile links and notification targets. Other UTF-16 mention offsets stay valid.

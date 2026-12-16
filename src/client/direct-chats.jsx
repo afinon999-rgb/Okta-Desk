@@ -54,7 +54,7 @@ export function GroupForm({data,topic,refresh,close}){
     event.preventDefault();if(busy)return;
     setBusy(true);setError('');
     try{
-      const result=await api(topic?'direct/group-invite':'direct/group',{id:topic?.id||id,title,members});
+      const result=await api(topic?'direct/group-invite':'direct/group',{id:topic?.id||id,title,members,version:topic?.group_version||''});
       const fresh=await refresh();
       if(!fresh)throw Error('Не удалось обновить список переписок. Попробуйте ещё раз.');
       close();goto('topics',result.id);
@@ -62,7 +62,7 @@ export function GroupForm({data,topic,refresh,close}){
   }
   return <Dialog title={topic?'Добавить участников':'Новая группа'} onClose={()=>{if(!busy)close();}}>
     <form className="form group-people-form" onSubmit={submit}>
-      {topic&&<GroupMembers topic={topic} viewer={data.viewer} people={data.chat_members||[]}/>}
+      {topic&&<GroupMembers topic={topic} viewer={data.viewer} people={data.chat_members||[]} refresh={refresh}/>}
       {!topic&&<Field label="Название группы"><input required maxLength={80} value={title} onChange={e=>setTitle(e.target.value)}/></Field>}
       <SearchBox value={query} onChange={setQuery} placeholder="Найти коллегу"/>
       <div className="person-choices">{people.map(p=><label className="group-member-choice" key={p.id}><input type="checkbox" checked={members.includes(p.id)}

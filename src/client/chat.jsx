@@ -15,6 +15,7 @@ import { bytesLabel,chatRegions } from '../collections.js';
 import { goto,gotoChatView,backToChatList } from './navigation.js';
 import {ListOrdered} from 'lucide-react';
 import {TopicOrderDialog} from './topic-order.jsx';
+import {canInviteGroup} from './group-members.js';
 import {GroupMembers} from './group-members.jsx';
 import {DirectChats,GroupForm} from './direct-chats.jsx';
 import {GroupTopics} from './group-topics.jsx';
@@ -592,10 +593,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
     {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
-      <p className="thread-description">{topic.description||subtitle}</p>
+      <p className="thread-description">{topic.description||((group||nested)?'Группа «'+(nested?topic.parent_title:topic.title)+'»':subtitle)}</p>
       {Boolean(topic.has_region_archive)&&<button className="button secondary" onClick={()=>{setDetails(false);setArchive(true);}}>Общий архив до разделения</button>}
-      {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<AvatarEditor key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}<GroupMembers topic={topic} viewer={data.viewer} people={members}/>
-      {topic.group_creator===data.viewer.id&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}</>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
+      {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<AvatarEditor key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
+      {canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}</>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
         <button type="button" onClick={()=>{setDetails(false);settings();}}><BellRing size={18}/>Уведомления чата</button>
         {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
         {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}

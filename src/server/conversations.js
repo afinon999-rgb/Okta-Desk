@@ -137,8 +137,9 @@ export async function removeTopic(env,v,b,ctx){
     db.prepare("DELETE FROM board_entries WHERE id=? AND kind='group-avatar' AND "+removed).bind(avatarEntry,...args),
     db.prepare(`DELETE FROM board_entries WHERE kind='chat-reaction' AND branch IN (SELECT CAST(seq AS TEXT) FROM messages WHERE topic_id IN (${removalIds})) AND `+removed).bind(...scopeArgs),
     db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file') AND branch IN (${removalIds}) AND `+removed).bind(...scopeArgs),
-    db.prepare("DELETE FROM settings WHERE id LIKE 'private-group/%' AND substr(id,-?)=? AND "+removed)
+    db.prepare("DELETE FROM settings WHERE (id LIKE 'private-group/%' OR id LIKE 'private-group-admin/%' OR id LIKE 'private-group-revoked/%') AND substr(id,-?)=? AND "+removed)
       .bind(String(id).length+1,'/'+id,...args),
+    db.prepare("DELETE FROM settings WHERE id>='private-group-version/'||hex(?)||'/' AND id<'private-group-version/'||hex(?)||'0' AND "+removed).bind(id,id,...args),
     db.prepare("DELETE FROM chat_topic_orders WHERE workspace=? AND kind='group:'||? AND "+removed).bind(chatWorkspace,id,...args),
     ...['chat_pins','chat_mutes','regional_reads','reads','messages'].map(table=>
       db.prepare(`DELETE FROM ${table} WHERE topic_id IN (${removalIds}) AND `+removed).bind(...scopeArgs))
@@ -174,6 +175,8 @@ export function lastBodySql(short){
 }
 export function privateRoomsStatement(db,v,short=false){
   return db.prepare(`SELECT t.id,t.kind,t.region,t.area,t.emoji,t.description,t.pinned,t.parent_id,t.created_at,${roomName} AS title,
+    CASE WHEN t.kind IN ('private_group','group_topic') THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id='private-group-admin/'||hex(g.id)||'/'||${groupRoomId}) END group_admins,
+    CASE WHEN t.kind IN ('private_group','group_topic') THEN COALESCE((SELECT id FROM settings WHERE id>='private-group-version/'||hex(${groupRoomId})||'/' AND id<'private-group-version/'||hex(${groupRoomId})||'0'),'') END group_version,
     CASE WHEN t.kind IN ('private_group','group_topic') THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id=${privateGroupKey('g.id',groupRoomId)}) END group_members,
     CASE WHEN t.kind='private_group' THEN t.author WHEN t.kind='group_topic' THEN (SELECT author FROM topics parent WHERE parent.id=t.parent_id) END group_creator,
     CASE WHEN t.kind='group_topic' THEN t.author END topic_creator,

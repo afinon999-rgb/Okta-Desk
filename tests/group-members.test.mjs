@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {groupRoster} from '../src/client/group-members.js';
+import {groupRoster,groupActions,canInviteGroup} from '../src/client/group-members.js';
 const people=[{id:'owner',name:'Синтетический создатель',role:'barista'},{id:'member',name:'Синтетический участник',role:'manager'},{id:'outsider',name:'Синтетический посторонний',role:'cook'}];
 const topic={id:'synthetic-group',kind:'private_group',group_creator:'owner',group_members:['owner','member','archived','member']};
 test('private groups and nested topics show only their members, preserving company roles',()=>{
@@ -24,5 +24,20 @@ test('row menus, header menus, parameters and existing invite form share the ros
  for(const name of ['chat.jsx','direct-chats.jsx','chat-topic-menu.jsx'])assert.match(read(name),/<GroupMembers topic=\{topic\}/);
  assert.match(read('chat-list-row.jsx'),/<ChatTopicMenu data=\{data\}/);
  for(const name of ['chat.jsx','direct-chats.jsx','group-topics.jsx'])assert.match(read(name),/<ChatListRow data=\{data\}/);
- assert.match(read('chat-topic-menu.jsx'),/parent\.group_creator===viewer.id/);
+ assert.match(read('chat-topic-menu.jsx'),/canInviteGroup\(parent,viewer\)/);
+});
+
+test('group permissions stay separate from company roles and require membership',()=>{
+ const group={...topic,group_admins:['member']};
+ assert.equal(canInviteGroup(group,{id:'member'}),true);
+ assert.equal(canInviteGroup(group,{id:'owner'}),true);
+ assert.equal(canInviteGroup(group,{id:'outsider',is_owner:true}),false);
+ assert.equal(canInviteGroup({...group,group_admins:[]},{id:'member',is_owner:true}),false);
+ const target={id:'archived'};
+ assert.deepEqual(groupActions(group,{id:'member',role:'barista'},target),[]);
+ for(const role of ['manager','barChef','kitchenChef'])assert.deepEqual(groupActions(group,{id:'member',role},target),['remove']);
+ for(const role of ['owner','lead','barista','cook'])assert.deepEqual(groupActions(group,{id:'member',role},target),[]);
+ assert.deepEqual(groupActions(group,{id:'member',is_owner:true},target),['admin','remove']);
+ for(const protectedTarget of [{id:'owner'},{id:'member'},{id:'archived',is_owner:true},{id:'outsider'}])assert.deepEqual(groupActions(group,{id:'member',is_owner:true},protectedTarget),[]);
+ assert.deepEqual(groupActions(group,{id:'outsider',is_owner:true},target),[]);
 });
