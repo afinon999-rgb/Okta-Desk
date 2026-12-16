@@ -1,5 +1,9 @@
 # Okta-Desk
 
+### 16 декабря 2026 года · Этап с новой иконкой завершён
+
+По решению владельца выпуск завершён без новости на главной. Разовая задача отключена. Сотрудникам доступна [Okta-Desk 2.0.6 (18)](https://desk.oktabrew.ru/download/android/latest.apk). Обе ссылки сайта повторно выдали официальный APK. Проверка обновления с 2.0.5 на эмуляторе Android 15 подтвердила сохранение данных. Действующий веб-выпуск — [web-v128](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v128).
+
 ### 16 декабря 2026 года · Подтверждён выпуск web-v128 и Okta-Desk 2.0.6 (18)
 
 REG.RU переключён на web-v128. Основа приложения объединена в [PR #228](https://github.com/afinon999-rgb/Okta-Desk/pull/228), merge — `be78d1c6b53641835a2b2c885a5d5a6a336ae857`. Исходник выпуска — main `82ddd77dc8dc5ee71f63698aac60d073d3ec1189`, тег web-v128 — `b258710e429582c0083d8bd01d5b8d40692e6c0a`, build — `c07df68a7ee1aff231258edd3c6c43546e27cc704955a7f0547ee7c4dbad7659`.
