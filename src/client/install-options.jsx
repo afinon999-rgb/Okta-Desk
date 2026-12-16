@@ -39,10 +39,10 @@ function AndroidDownload({direct=false}){
 }
 
 function DesktopWebAppUpdateGuide(){
-  const chrome=/Chrome\//.test(navigator.userAgent)&&!/Android|Edg\/|OPR\/|SamsungBrowser\//.test(navigator.userAgent);
-  if(!chrome||!fromHomeScreen())return null;
+  const desktopChromium=/Chrome\//.test(navigator.userAgent)&&!/Android|OPR\/|SamsungBrowser\//.test(navigator.userAgent);
+  if(!desktopChromium||!fromHomeScreen())return null;
   return <details className="ios-install"><summary>Обновить значок веб-приложения</summary>
-    <p>Если в меню ⋮ окна Okta-Desk доступно обновление приложения, выберите просмотр обновления и подтвердите замену значка. Удалять приложение не нужно.</p>
+    <p>Если в меню окна Okta-Desk доступно обновление приложения, выберите просмотр обновления и подтвердите замену значка. Удалять приложение не нужно.</p>
   </details>;
 }
 
