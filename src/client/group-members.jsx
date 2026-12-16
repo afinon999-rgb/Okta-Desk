@@ -1,11 +1,22 @@
-import React from 'react';
-import {Avatar} from './ui.jsx';
+import React,{useState,useRef} from 'react';
+import {Ellipsis} from 'lucide-react';
+import {Avatar,IconButton,api,FormError} from './ui.jsx';
 import {roleName} from '../roles.js';
-import {groupRoster} from './group-members.js';
-export function GroupMembers({topic,viewer,people}){
+import {groupRoster,groupActions} from './group-members.js';
+export function GroupMembers({topic,viewer,people,refresh}){
+  const [selected,setSelected]=useState(null),[confirm,setConfirm]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),lock=useRef(false);
   const roster=groupRoster(topic,viewer,people);
+  const questions={admin:'Назначить администратором?',member:'Снять права администратора?',remove:'Исключить из группы?'};
+  const labels={admin:'Назначить администратором',member:'Снять администратора',remove:'Исключить из группы'};
+  async function change(){
+    if(lock.current)return;lock.current=true;setBusy(true);setError('');
+    try{await api('direct/group-member',{id:topic.kind==='group_topic'?topic.parent_id:topic.id,target:confirm.id,operation:confirm.operation,version:confirm.version});if(!await refresh())throw Error('Изменение сохранено, но состав не загрузился. Обновите группу.');setConfirm(null);setSelected(null);}
+    catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+  }
   if(!roster.length)return null;
-  return <section aria-label="Участники группы"><h3>Участники группы · {roster.length}</h3><ul className="group-detail-members">{roster.map(({id,person,creator})=><li key={id}>
-    <Avatar chat small id={id} version={person?.avatar_version} name={person?.name||'Участник'}/><span>{person?.name||'Участник недоступен'}<small>{creator&&'Создатель группы'}{creator&&person&&' · '}{person&&roleName(person)}</small></span>
-  </li>)}</ul></section>;
+  return <section aria-label="Участники группы"><h3>Участники группы · {roster.length}</h3><ul className="group-detail-members">{roster.map(({id,person,creator,admin})=>{const actions=refresh?groupActions(topic,viewer,{...person,id}):[];return <li key={id}>
+    <Avatar chat small id={id} version={person?.avatar_version} name={person?.name||'Участник'}/><span>{person?.name||'Участник недоступен'}<small>{creator?'Создатель группы':admin?'Администратор группы':'Участник группы'}{person&&' · '+roleName(person)}</small></span>
+    {actions.length>0&&<IconButton icon={Ellipsis} label={'Действия: '+(person?.name||'участник')} disabled={busy} onClick={()=>{setSelected(selected===id?null:id);setConfirm(null);setError('');}}/>}{selected===id&&!confirm&&<div className="group-member-actions">{actions.map(operation=><button type="button" className="button secondary" disabled={busy} key={operation} onClick={()=>setConfirm({id,operation,name:person?.name||'Участник',version:topic.group_version||''})}>{labels[operation]}</button>)}</div>}
+{confirm?.id===id&&<div className="group-member-confirm"><p>Группа «{topic.parent_title||topic.title}» · {confirm.name}</p><p>{questions[confirm.operation]}</p><p>{confirm.operation==='remove'?'Доступ к переписке, всем темам, файлам и уведомлениям группы будет закрыт.':confirm.operation==='admin'?'Администратор сможет приглашать участников в эту группу.':'Участник больше не сможет приглашать коллег в эту группу.'}</p><div className="group-confirm-buttons"><button type="button" className="button primary" disabled={busy} onClick={change}>{busy?'Сохранение…':'Подтвердить'}</button><button type="button" className="button secondary" disabled={busy} onClick={()=>setConfirm(null)}>Отмена</button></div></div>}{selected===id&&<FormError message={error}/>}
+  </li>;})}</ul></section>;
 }

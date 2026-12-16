@@ -1,5 +1,5 @@
 import {personalOwner} from './owner-ai.js';
-import {savePrivateGroup} from './private-groups.js';
+import {savePrivateGroup,changeGroupMember} from './private-groups.js';
 import {groupTopicOrdersStatement,saveGroupTopic,saveGroupTopicOrder,setGroupTopicPin} from './group-topics.js';
 import {applyPreferences,topicPreferencesStatement} from './chat-preferences.js';
 import {homeNotes,homeTasks} from './overview-personal.js';
@@ -120,7 +120,7 @@ function chatSnapshot(rows,viewer,catalog){
   const groupOrders=Object.fromEntries(rows.groupOrders.map(order=>[order.kind,order]));
   const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
-  const parseGroup=room=>({...room,group_members:JSON.parse(room.group_members)});
+  const parseGroup=room=>({...room,group_members:JSON.parse(room.group_members),group_admins:JSON.parse(room.group_admins||'[]')});
   const parents=rows.rooms.filter(room=>room.kind==='direct'||room.kind==='private_group').map(room=>room.kind==='private_group'?{...parseGroup(room),group_order_version:groupOrders['group:'+room.id]?.version||0}:room);
   const children=rows.rooms.filter(room=>room.kind==='group_topic').map(parseGroup);
   const nested=parents.filter(room=>room.kind==='private_group').flatMap(parent=>{
@@ -330,6 +330,7 @@ async function mutate(action,b,db,v,chatFile=null){
   if(action==='group-topic')return saveGroupTopic(db,v,b);
   if(action==='group-topic/pin')return setGroupTopicPin(db,v,b);
   if(action==='group-topic/order')return saveGroupTopicOrder(db,v,b);
+  if(action==='direct/group-member')return changeGroupMember(db,v,b);
   if(action==='direct/group'||action==='direct/group-invite')return savePrivateGroup(db,v,b,action==='direct/group-invite');
   if(action==='direct')return openDirect(db,v,b.person_id);
   if(action==='topic'){

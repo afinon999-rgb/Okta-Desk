@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Bell,BellOff,Pin,PinOff,Trash2,LoaderCircle,Users} from 'lucide-react';
 import {api,Dialog,FormError} from './ui.jsx';
 import {GroupMembers} from './group-members.jsx';
-import {groupRoster} from './group-members.js';
+import {groupRoster,canInviteGroup} from './group-members.js';
 import {GroupForm} from './direct-chats.jsx';
 import {ChatRemoval} from './chat-removal.jsx';
 import {canDo,isLeader} from '../roles.js';
@@ -40,10 +40,10 @@ export function ChatTopicMenu({topic,viewer,region,refresh,close,data}){
     try{await api('topic/archive-news',{id:topic.id,archived:!topic.archived});await refresh();close();}
     catch(e){setError(e.message);}finally{requestLock.current=false;setBusy(false);}
   }
-  if(inviting&&parent&&hasRoster&&parent.group_creator===viewer.id)return <GroupForm data={data} topic={parent} refresh={refresh} close={close}/>;
+  if(inviting&&parent&&hasRoster&&canInviteGroup(parent,viewer))return <GroupForm data={data} topic={parent} refresh={refresh} close={close}/>;
   if(participants&&hasRoster)return <Dialog title={topic.kind==='group_topic'?topic.parent_title:topic.title} onClose={close}>
-    <GroupMembers topic={topic} viewer={viewer} people={people}/>
-    {parent?.group_creator===viewer.id&&<button type="button" className="button secondary" onClick={()=>setInviting(true)}>Добавить участников</button>}
+    <GroupMembers topic={topic} viewer={viewer} people={people} refresh={refresh}/>
+    {canInviteGroup(parent,viewer)&&<button type="button" className="button secondary" onClick={()=>setInviting(true)}>Добавить участников</button>}
   </Dialog>;
   if(remove&&system)return <Dialog title={topic.archived?'Вернуть тему в чаты?':'Убрать тему из списка чатов команды?'} onClose={close}>
     <p>Новости по-прежнему будут доступны на главной. Руководитель может вернуть тему в список.</p><FormError message={error}/>

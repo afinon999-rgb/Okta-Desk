@@ -62,7 +62,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,
 import {androidPushApp,androidPushSettings,queueAndroidReadState} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['thread','read','direct','direct/hide','direct/group','direct/group-invite',
+const sharedChatRoutes=new Set(['thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications',
