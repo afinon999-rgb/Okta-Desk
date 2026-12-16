@@ -1806,6 +1806,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Уведомления Android, управление участниками и ввод сообщений на телефоне (&#35;231)</code> [b233785b](https://github.com/afinon999-rgb/Okta-Desk/commit/b233785beb1da3ebfa840e10fef4e68674911a37)
+- 16.12.2026 · <code>Restore confirmed Android browser notification fallback</code> [1631cb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/1631cb8f56b96db784bbfc3fae27bd2f4bb45227)
+- 16.12.2026 · <code>Preserve moderation contracts and keep compact photo replies reachable</code> [3ad56ce6](https://github.com/afinon999-rgb/Okta-Desk/commit/3ad56ce6feefb022ba7c93afd8415e1758058894)
+- 16.12.2026 · <code>Restore Android receipt delivery and refine chat notification controls</code> [07b07c63](https://github.com/afinon999-rgb/Okta-Desk/commit/07b07c6311c3dd94823ef6f1c7c857bb97f92fc6)
 - 16.12.2026 · <code>Merge pull request &#35;230 from afinon999-rgb/codex/close-octopus-handoff</code> [673003fd](https://github.com/afinon999-rgb/Okta-Desk/commit/673003fd0197b1d1deadb602546595d4885f4dca)
 - 16.12.2026 · <code>Зафиксировать завершение выпуска иконки без новости</code> [7d34021c](https://github.com/afinon999-rgb/Okta-Desk/commit/7d34021c6f3cb3365ca0fa4202e24961b52bcd46)
 - 16.12.2026 · <code>Merge pull request &#35;229 from afinon999-rgb/codex/web128-octopus-verification</code> [57fed881](https://github.com/afinon999-rgb/Okta-Desk/commit/57fed881e1c9a6f2d4aab5e73192b4902cf54baf)
@@ -1822,10 +1826,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
 - 16.12.2026 · <code>Okta-Desk 2.0.5 для Android и согласованные надписи обновления (&#35;223)</code> [fbb22787](https://github.com/afinon999-rgb/Okta-Desk/commit/fbb227872fc89636e6015c2efc1b6ce60f3e1732)
 - 16.12.2026 · <code>Remove optional Pillow dependency from release icon regression</code> [c061aea0](https://github.com/afinon999-rgb/Okta-Desk/commit/c061aea06229a18bee1fdcde63db4e5ab57529b4)
-- 16.12.2026 · <code>Make icon regressions history-independent and preserve API23 notification masks</code> [9c7476ad](https://github.com/afinon999-rgb/Okta-Desk/commit/9c7476ad75a331e5192f18f2f703177e6afa91ce)
-- 16.12.2026 · <code>Add approved white octopus A assets and isolated Mobile 18 icons</code> [201cbfad](https://github.com/afinon999-rgb/Okta-Desk/commit/201cbfad08e9d8a4a3f79b323f25d40b5e152836)
-- 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
-- 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
