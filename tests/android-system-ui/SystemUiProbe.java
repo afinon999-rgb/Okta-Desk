@@ -26,19 +26,19 @@ public final class SystemUiProbe extends Instrumentation {
             if (!pkg.equals(target.getPackageName())) throw new AssertionError("Wrong target");
             PackageInfo info = target.getPackageManager().getPackageInfo(pkg, 0);
             if ("seed".equals(phase)) {
-                if (info.getLongVersionCode() != 16 || !"2.0.4".equals(info.versionName))
+                if (info.getLongVersionCode() != 17 || !"2.0.5".equals(info.versionName))
                     throw new AssertionError("Wrong baseline version");
                 if (!target.getSharedPreferences("disposable-upgrade-probe", Context.MODE_PRIVATE).edit()
-                        .putString("marker", "synthetic-offline-16-to-17").commit())
+                        .putString("marker", "synthetic-offline-17-to-18").commit())
                     throw new AssertionError("Could not seed the synthetic marker");
                 result.putString("ok", "true");
                 finish(-1, result);
                 return;
             }
             if (!"verify".equals(phase)) throw new AssertionError("Unknown probe phase");
-            if (!"synthetic-offline-16-to-17".equals(target.getSharedPreferences("disposable-upgrade-probe", Context.MODE_PRIVATE)
+            if (!"synthetic-offline-17-to-18".equals(target.getSharedPreferences("disposable-upgrade-probe", Context.MODE_PRIVATE)
                     .getString("marker", ""))) throw new AssertionError("SharedPreferences did not survive update");
-            if (info.getLongVersionCode() != 17 || !"2.0.5".equals(info.versionName))
+            if (info.getLongVersionCode() != 18 || !"2.0.6".equals(info.versionName))
                 throw new AssertionError("Wrong installed version");
             if (!"Okta-Desk".contentEquals(target.getApplicationInfo().loadLabel(target.getPackageManager())))
                 throw new AssertionError("Wrong system application label");
@@ -74,7 +74,7 @@ public final class SystemUiProbe extends Instrumentation {
                 throw new AssertionError("Icon does not belong to the target application");
             int resource = notices[0].getNotification().getSmallIcon().getResId();
             if (!"desk_notification".equals(target.getResources().getResourceEntryName(resource)))
-                throw new AssertionError("Not the real Mobile 17 small icon");
+                throw new AssertionError("Not the real Mobile 18 small icon");
             long finishBy = SystemClock.elapsedRealtime() + 360000;
             while (!done.get() && SystemClock.elapsedRealtime() < finishBy) Thread.sleep(100);
             if (!done.get()) throw new AssertionError("Timed out waiting for screenshot completion");

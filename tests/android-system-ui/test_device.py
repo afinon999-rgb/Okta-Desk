@@ -14,13 +14,13 @@ spec.loader.exec_module(device)
 class DeviceFlow(unittest.TestCase):
     def run_flow(self, visible=True, uid_field='appId'):
         calls, pending = [], set()
-        state = {'version': 16, 'mode': 'no', 'shade': False}
+        state = {'version': 17, 'mode': 'no', 'shade': False}
         def output(command, **kwargs):
             args = command[3:]
             calls.append(args)
             if args[:2] == ['exec-out', 'screencap']: return b'\x89PNG\r\n\x1a\nfixture'
             if args[0] == 'install':
-                if '17-signed.apk' in args[-1]: state['version'] = 17
+                if '18-signed.apk' in args[-1]: state['version'] = 18
                 return b'Success'
             args = args[1:]
             if args[:2] == ['getprop', 'ro.build.version.sdk']: return b'35'
@@ -28,7 +28,7 @@ class DeviceFlow(unittest.TestCase):
             if args[:3] == ['settings', 'get', 'global']: return b'1'
             if args[:2] == ['dumpsys', 'package']:
                 code = state['version']
-                return f'versionCode={code}\nversionName=2.0.{4 if code == 16 else 5}\n{uid_field}=10001\nfirstInstallTime=2026-01-01\n'.encode()
+                return f'versionCode={code}\nversionName=2.0.{5 if code == 17 else 6}\n{uid_field}=10001\nfirstInstallTime=2026-01-01\n'.encode()
             if args[:3] == ['cmd', 'statusbar', 'expand-notifications']: state['shade'] = True
             if args[:3] == ['cmd', 'statusbar', 'collapse']: state['shade'] = False
             if args[:3] == ['cmd', 'notification', 'list']: return b'0|ru.oktabrew.desk.mobile|749|okta.android.disposable-system-ui|10001'

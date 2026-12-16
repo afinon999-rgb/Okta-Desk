@@ -2,7 +2,7 @@
 # Disposable hosted runner only. Nothing here is an application release.
 set -euo pipefail
 [[ ${GITHUB_REPOSITORY_ID:?} == 1480515662 ]]
-[[ ${GITHUB_REF:?} == refs/heads/codex/mobile17-system-ui-check ]]
+[[ ${GITHUB_REF:?} == refs/heads/qa/octopus-mobile18-system-ui ]]
 [[ ${GITHUB_EVENT_NAME:?} == push ]]
 source_root=$(realpath -- "${1:?exact source checkout}")
 test_root=$(cd -- "$(dirname -- "$0")" && pwd)
@@ -22,7 +22,7 @@ python3 "$test_root/prepare.py" "$source_root" "$work"
 export PROBE_STORE_PASSWORD
 PROBE_STORE_PASSWORD=$(openssl rand -hex 24)
 keytool -genkeypair -keystore "$work/disposable.p12" -storetype PKCS12 -storepass:env PROBE_STORE_PASSWORD -keypass:env PROBE_STORE_PASSWORD -alias disposable -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Disposable Emulator Only' -noprompt
-for code in 16 17 probe; do
+for code in 17 18 probe; do
   input="$work/$code-unsigned.apk"
   if [[ $code == probe ]]; then input="$work/probe-aligned.apk"; fi
   "$ANDROID_BUILD_TOOLS_DIR/apksigner" sign --ks "$work/disposable.p12" --ks-pass env:PROBE_STORE_PASSWORD --ks-key-alias disposable --out "$work/$code-signed.apk" "$input"

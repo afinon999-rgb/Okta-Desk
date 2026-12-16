@@ -30,19 +30,19 @@ def check(adb, work, output):
     def identity(code):
         info = shell('dumpsys', 'package', PACKAGE)
         assert re.search(r'\bversionCode=' + str(code) + r'\b', info)
-        assert 'versionName=2.0.' + ('4' if code == 16 else '5') in info
+        assert 'versionName=2.0.' + ('5' if code == 17 else '6') in info
         uid = re.search(r'\b(?:userId|appId)=(\d+)', info).group(1)
         installed = re.search(r'\bfirstInstallTime=([^\n]+)', info).group(1)
         return uid, installed
-    assert 'Success' in run('install', str(work / '16-signed.apk'))
-    before = identity(16)
+    assert 'Success' in run('install', str(work / '17-signed.apk'))
+    before = identity(17)
     assert 'Success' in run('install', str(work / 'probe-signed.apk'))
     seeded = shell('am', 'instrument', '-w', '-e', 'phase', 'seed', PROBE + '/.SystemUiProbe')
     assert 'INSTRUMENTATION_RESULT: ok=true' in seeded and 'INSTRUMENTATION_CODE: -1' in seeded, seeded
     # Separate timestamps ensure reinstall cannot accidentally pass within one second.
     time.sleep(2)
-    assert 'Success' in run('install', '-r', str(work / '17-signed.apk'))
-    assert identity(17) == before
+    assert 'Success' in run('install', '-r', str(work / '18-signed.apk'))
+    assert identity(18) == before
     shell('pm', 'grant', PACKAGE, 'android.permission.POST_NOTIFICATIONS')
     nonce = uuid.uuid4().hex
     probe = subprocess.Popen([*device, 'shell', 'am', 'instrument', '-w', '-e', 'phase', 'verify',
@@ -134,7 +134,7 @@ def check(adb, work, output):
             probe.communicate(timeout=10)
             raise
         assert probe.returncode == 0 and 'INSTRUMENTATION_RESULT: ok=true' in result and 'INSTRUMENTATION_CODE: -1' in result, 'Notification instrumentation did not finish successfully'
-    print('Offline API 35: 16→17, uid, firstInstallTime, label and real notification resource verified.')
+    print('Offline API 35: 17→18, uid, firstInstallTime, label and real notification resource verified.')
 
 
 if __name__ == '__main__':

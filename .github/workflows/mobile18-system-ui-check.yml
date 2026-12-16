@@ -1,7 +1,7 @@
-name: Disposable Mobile 17 system UI check
+name: Disposable Mobile 18 system UI check
 on:
   push:
-    branches: [codex/mobile17-system-ui-check]
+    branches: [qa/octopus-mobile18-system-ui]
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          ref: cec6980955545a77a70fbc134944cda2d60baeea
+          ref: 9c7476ad75a331e5192f18f2f703177e6afa91ce
           path: application
           persist-credentials: false
       - name: Restore dependencies without saving a cache
@@ -24,14 +24,14 @@ jobs:
           path: .sites-runtime/android-maven
           key: okta-android-maven-v2-${{ hashFiles('application/android/twa/libraries.lock.json', 'application/android/mobile/push/libraries.lock.json') }}
           fail-on-cache-miss: true
-      - name: Check exact 16→17 on a fresh offline API 35 emulator
+      - name: Check exact 17→18 on a fresh offline API 35 emulator
         shell: bash
         run: bash tests/android-system-ui/run.sh application
       - name: Keep only the three emulator screenshots for one day
         if: ${{ always() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mobile17-system-ui
+          name: mobile18-system-ui
           path: |
             system-ui-images/notification-light.png
             system-ui-images/notification-dark.png

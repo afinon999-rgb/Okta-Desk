@@ -1,4 +1,4 @@
-"""Build checked unmodified 16/17 and a separate, disposable instrumentation APK."""
+"""Build checked unmodified 17/18 and a separate, disposable instrumentation APK."""
 import argparse
 import hashlib
 import json
@@ -8,9 +8,9 @@ import subprocess
 import urllib.parse
 import zipfile
 
-SOURCE = 'cec6980955545a77a70fbc134944cda2d60baeea'
-DIGESTS = {16: 'd07c09a143eade187a7f4d6521127a0acee2d281ec62f8c8dd735d836bf40cea',
-           17: '481097c60b1661af2ea31e258e61a27dfb58b5548792ca0afef30ffdb2dfce68'}
+SOURCE = '9c7476ad75a331e5192f18f2f703177e6afa91ce'
+DIGESTS = {17: '481097c60b1661af2ea31e258e61a27dfb58b5548792ca0afef30ffdb2dfce68',
+           18: '79de0bae4693375d9486f6a0e1b5a0653abf29e076e32fd581574ed58fcff989'}
 HERE = Path(__file__).resolve().parent
 
 
@@ -58,14 +58,14 @@ def prepare(source, work):
     tools = Path(os.environ['ANDROID_BUILD_TOOLS_DIR'])
     platform = Path(os.environ.get('ANDROID_PLATFORM', str(Path(os.environ.get('ANDROID_HOME', '/nonexistent')) / 'platforms/android-35'))) / 'android.jar'
     work.mkdir(parents=True, exist_ok=True)
-    for code, version in [(16, '2.0.4'), (17, '2.0.5')]:
+    for code, version in [(17, '2.0.5'), (18, '2.0.6')]:
         apk = work / f'{code}-unsigned.apk'
         subprocess.run(['python3', str(source / 'android/mobile/build.py'), '--version-name', version,
                         '--version-code', str(code), str(work / f'{code}-raw.apk')], check=True)
         print(f'Raw {code} SHA-256: ' + hashlib.sha256((work / f'{code}-raw.apk').read_bytes()).hexdigest())
         normalize(work / f'{code}-raw.apk', apk, tools)
         assert hashlib.sha256(apk.read_bytes()).hexdigest() == DIGESTS[code], f'Unsigned {code} differs'
-        if code == 17:
+        if code == 18:
             with zipfile.ZipFile(apk) as archive:
                 inspection = work / 'inspection.dex'
                 inspection.write_bytes(archive.read('classes.dex'))
@@ -78,7 +78,7 @@ def prepare(source, work):
             inspection.unlink()
         assert f"versionCode='{code}' versionName='{version}'" in run([tools / 'aapt2', 'dump', 'badging', apk])
     build_probe(tools, platform, work)
-    print('Exact unsigned 16/17 and instrumentation compilation verified.')
+    print('Exact unsigned 17/18 and instrumentation compilation verified.')
 
 
 def build_probe(tools, platform, work):
