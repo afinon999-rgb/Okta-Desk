@@ -1,5 +1,15 @@
 # Okta-Desk
 
+### 16 декабря 2026 года, 16:12 UTC · Подтверждён выпуск web-v127
+
+**Итог.** Иконка «Осьминог А — Лента» на белом фоне выпущена для Web/PWA. QA и руководитель приняли `9d7666ac0de9273a418cf255d9fbcb00102c521c`; [PR #224](https://github.com/afinon999-rgb/Okta-Desk/pull/224) объединён коммитом `a75da741210aa5f789d04f09e6526063219b9127`. Исходник веб-выпуска — `c024af0773d3d6ebbde1e3d5acbadde73cde462d`, тег web-v127 — `885959b6c33e153d34ad2e1bd4527270222c5c70`, build — `82b070bc2d322b7b8fab6966126024af0fc9a034315273c42a06cb5d1bdd6d49`. SHA-256 пакета REG.RU — `29c78c119ca07875374da14c369729721b0c38ab92a90013f4339c82374d30b7`.
+
+Успешны [candidate 49838811509](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49838811509), [подготовка 49841831741](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49841831741), [релиз 49842109047](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49842109047), [передача 49842196608](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49842196608), [активация 49842314264](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49842314264) и [публичная проверка 49842445414, попытка 2](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49842445414/attempts/2). Первая попытка публичной проверки остановилась по таймауту внешней страницы кофейни. Подтверждена реальная отдача семи favicon/Apple/PWA ресурсов, badge, SW и brand. Официальные latest.apk и mobile.apk по-прежнему отдают Okta-Desk 2.0.5 (17), SHA-256 `75d5b942f6d61ff3634db105afe4633cdffc76425126e081b99c29f5f92129a2`.
+
+Полный прогон прошёл 565/565, проверки UI/mobile, WebKit и Chromium успешны; Android 15 проверен в [CI 49812004630](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49812004630). Две ветки форка публичных данных зафиксированы в [журнале #84](https://github.com/afinon999-rgb/Okta-Desk/issues/84#issuecomment-7776939326).
+
+**Ограничение и следующий шаг.** Системный Safari отдельно для статичных файлов не запускался. Android 2.0.6 (18) подготовлен, но ожидает независимой репетиции, рабочей подписи и проверки официального обновления 17→18. Официальной Android-поставкой остаётся 2.0.5 (17). Новость сотрудникам следует отправить после обеих проверок; эта запись не подтверждает её отправку.
+
 ### 16 декабря 2026 года · Локальный кандидат · Осьминог А «Лента», белый фон · Mobile 2.0.6 (18)
 
 Подготовлены утверждённые Web/PWA, Apple touch, favicon, web push badge и Android launcher/adaptive/monochrome ресурсы. Мастера сохранены в design/octopus-a-white; исходный ZIP SHA-256 `090b16efdb6207fecc64858a8b63b4928481cabc62aa412b0e252c243866c49c`, A-Ribbon/Icon.svg SHA-256 `cc323211081e38e98c6dba6a576d2b231090d3b99d6c6977071eaa2e4b852081`. PNG web взяты побайтово из комплекта, производные launcher/brand воспроизводятся scripts/render-app-icons.py; SVG слои переводятся в Android vector с сохранением вложенных преобразований и геометрии. URL иконок получили версию octopus-a-white-18 для обновления кеша.
