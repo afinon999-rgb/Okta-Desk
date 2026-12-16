@@ -1678,14 +1678,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Merge current main into icon18 candidate and preserve release history</code> [9d7666ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9d7666ac0de9273a418cf255d9fbcb00102c521c)
 - 16.12.2026 · <code>Подтвердить выпуск web-v126 и ожидание проверки Safari</code> [69d9c6ee](https://github.com/afinon999-rgb/Okta-Desk/commit/69d9c6eec2b397318b20ab6964bb55dd34be6604)
 - 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
+- 16.12.2026 · <code>Remove optional Pillow dependency from release icon regression</code> [c061aea0](https://github.com/afinon999-rgb/Okta-Desk/commit/c061aea06229a18bee1fdcde63db4e5ab57529b4)
+- 16.12.2026 · <code>Make icon regressions history-independent and preserve API23 notification masks</code> [9c7476ad](https://github.com/afinon999-rgb/Okta-Desk/commit/9c7476ad75a331e5192f18f2f703177e6afa91ce)
+- 16.12.2026 · <code>Add approved white octopus A assets and isolated Mobile 18 icons</code> [201cbfad](https://github.com/afinon999-rgb/Okta-Desk/commit/201cbfad08e9d8a4a3f79b323f25d40b5e152836)
 - 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
 - 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
-- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.5 distribution and archive 2.0.4</code> [fc666d93](https://github.com/afinon999-rgb/Okta-Desk/commit/fc666d9340f58dac8342604f974d271cc284d4ef)
-- 16.12.2026 · <code>Подтвердить выпуск web-v125 на REG.RU и отделить подготовку Mobile 17</code> [b1d9a205](https://github.com/afinon999-rgb/Okta-Desk/commit/b1d9a2053e00e20b52d43c3f9cce945b535f0604)
-- 16.12.2026 · <code>Синхронизировать Mobile 17 с main и записать проверки Android 15</code> [c6816392](https://github.com/afinon999-rgb/Okta-Desk/commit/c6816392bf3b5a14b6f9e75dbd78f9b2871cd370)
-- 16.12.2026 · <code>Add private group roles and guarded membership management</code> [5416ec67](https://github.com/afinon999-rgb/Okta-Desk/commit/5416ec6743a8f8887a4c238939036d74162bed98)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

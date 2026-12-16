@@ -1754,11 +1754,16 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Merge pull request &#35;224 from afinon999-rgb/codex/octopus-a-white-mobile18</code> [a75da741](https://github.com/afinon999-rgb/Okta-Desk/commit/a75da741210aa5f789d04f09e6526063219b9127)
+- 16.12.2026 · <code>Merge current main into icon18 candidate and preserve release history</code> [9d7666ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9d7666ac0de9273a418cf255d9fbcb00102c521c)
 - 16.12.2026 · <code>Подтвердить выпуск web-v126 и Okta-Desk 2.0.5 (&#35;226)</code> [6527f009](https://github.com/afinon999-rgb/Okta-Desk/commit/6527f00926ef78429ab30a18465a032d22c77e30)
 - 16.12.2026 · <code>Подтвердить выпуск web-v126 и ожидание проверки Safari</code> [69d9c6ee](https://github.com/afinon999-rgb/Okta-Desk/commit/69d9c6eec2b397318b20ab6964bb55dd34be6604)
 - 16.12.2026 · <code>Сверять прежние сборки Android без истории Git (&#35;225)</code> [61be9bf6](https://github.com/afinon999-rgb/Okta-Desk/commit/61be9bf601e53ac7f06e78bc2520d90cdbf3a9d0)
 - 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
 - 16.12.2026 · <code>Okta-Desk 2.0.5 для Android и согласованные надписи обновления (&#35;223)</code> [fbb22787](https://github.com/afinon999-rgb/Okta-Desk/commit/fbb227872fc89636e6015c2efc1b6ce60f3e1732)
+- 16.12.2026 · <code>Remove optional Pillow dependency from release icon regression</code> [c061aea0](https://github.com/afinon999-rgb/Okta-Desk/commit/c061aea06229a18bee1fdcde63db4e5ab57529b4)
+- 16.12.2026 · <code>Make icon regressions history-independent and preserve API23 notification masks</code> [9c7476ad](https://github.com/afinon999-rgb/Okta-Desk/commit/9c7476ad75a331e5192f18f2f703177e6afa91ce)
+- 16.12.2026 · <code>Add approved white octopus A assets and isolated Mobile 18 icons</code> [201cbfad](https://github.com/afinon999-rgb/Okta-Desk/commit/201cbfad08e9d8a4a3f79b323f25d40b5e152836)
 - 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
 - 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
 - 16.12.2026 · <code>Prepare verified signed Mobile 2.0.5 distribution and archive 2.0.4</code> [fc666d93](https://github.com/afinon999-rgb/Okta-Desk/commit/fc666d9340f58dac8342604f974d271cc284d4ef)
@@ -1769,11 +1774,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Синхронизировать Mobile 17 с main и записать проверки Android 15</code> [c6816392](https://github.com/afinon999-rgb/Okta-Desk/commit/c6816392bf3b5a14b6f9e75dbd78f9b2871cd370)
 - 16.12.2026 · <code>Вернуть прежние кнопки и добавить управление участниками личных групп (&#35;221)</code> [3164010a](https://github.com/afinon999-rgb/Okta-Desk/commit/3164010adbca1c8180256e49c804b1d85df36ee3)
 - 16.12.2026 · <code>Add private group roles and guarded membership management</code> [5416ec67](https://github.com/afinon999-rgb/Okta-Desk/commit/5416ec6743a8f8887a4c238939036d74162bed98)
-- 16.12.2026 · <code>Синхронизировать черновик Mobile 17 с main после web-v124</code> [cec69809](https://github.com/afinon999-rgb/Okta-Desk/commit/cec6980955545a77a70fbc134944cda2d60baeea)
-- 16.12.2026 · <code>Записать результаты публикации web-v124 (&#35;220)</code> [2da321ae](https://github.com/afinon999-rgb/Okta-Desk/commit/2da321ae3cc10819be54086394fdad091336170b)
-- 16.12.2026 · <code>Подтвердить фактический выпуск web-v124 и результаты приёмки</code> [3e416dff](https://github.com/afinon999-rgb/Okta-Desk/commit/3e416dff04a9950d8da4aeafba1fb98533b37309)
-- 16.12.2026 · <code>Унифицировать значки и кнопки, исправить меню чатов на iPhone и добавить фильтры ЗП (&#35;218)</code> [33de4afe](https://github.com/afinon999-rgb/Okta-Desk/commit/33de4afe68c20f59bb6409f13bcedaa959167aa7)
-- 16.12.2026 · <code>Обработать новое касание меню тем на Apple без события click</code> [66814243](https://github.com/afinon999-rgb/Okta-Desk/commit/668142430d5a6ae36da5c972c0924899e18998d3)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
