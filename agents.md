@@ -1767,14 +1767,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Уточнить платформу v129 и итог поставки</code> [e33d6073](https://github.com/afinon999-rgb/Okta-Desk/commit/e33d6073d2156eb764c5d49492d8b55e738db243)
+- 17.12.2026 · <code>Подтвердить публикацию web-v130 в журналах</code> [a2056cbe](https://github.com/afinon999-rgb/Okta-Desk/commit/a2056cbe61c2352dc2e716690fcf1334fa6abcf2)
 - 16.12.2026 · <code>Scope expense drafts and preserve chat gestures around private contacts</code> [320b5c5c](https://github.com/afinon999-rgb/Okta-Desk/commit/320b5c5c9da85f90fb953af8a32b6fea4f0af937)
 - 16.12.2026 · <code>Improve expense entry and private staff contacts for web v130</code> [d69f95de](https://github.com/afinon999-rgb/Okta-Desk/commit/d69f95de0f0e03ba885affc5d11f7db106bfd98b)
 - 16.12.2026 · <code>Restore confirmed Android browser notification fallback</code> [1631cb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/1631cb8f56b96db784bbfc3fae27bd2f4bb45227)
 - 16.12.2026 · <code>Preserve moderation contracts and keep compact photo replies reachable</code> [3ad56ce6](https://github.com/afinon999-rgb/Okta-Desk/commit/3ad56ce6feefb022ba7c93afd8415e1758058894)
 - 16.12.2026 · <code>Restore Android receipt delivery and refine chat notification controls</code> [07b07c63](https://github.com/afinon999-rgb/Okta-Desk/commit/07b07c6311c3dd94823ef6f1c7c857bb97f92fc6)
 - 16.12.2026 · <code>Зафиксировать завершение выпуска иконки без новости</code> [7d34021c](https://github.com/afinon999-rgb/Okta-Desk/commit/7d34021c6f3cb3365ca0fa4202e24961b52bcd46)
-- 16.12.2026 · <code>Document verified web-v128 and official Android 18 delivery</code> [f6f6115e](https://github.com/afinon999-rgb/Okta-Desk/commit/f6f6115e5cb431b618c1876ec14e5323a8c074f6)
-- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.6 distribution and archive 2.0.5</code> [96e308ac](https://github.com/afinon999-rgb/Okta-Desk/commit/96e308ac83865a3fd7ac59b21de5458cde7e1174)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
