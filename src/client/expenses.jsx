@@ -51,7 +51,7 @@ function MonthControl({month,setMonth}){
 
 function ExpenseEditor({wallet,month,draft,entry,close,saved}){
   const today=cafeDay();
-  const [day,setDay]=useState(entry?.day||(today.startsWith(month)?today:month+'-01'));
+  const [day,setDay]=useState(entry?.day||draft?.day||(today.startsWith(month)?today:month+'-01'));
   const [amount,setAmount]=useState((entry||draft)?.amount_kopecks?String((entry||draft).amount_kopecks/100).replace('.',','):'');
   const [description,setDescription]=useState((entry||draft)?.description||''),[category,setCategory]=useState(entry?.category??null);
   const [id]=useState(()=>crypto.randomUUID());
@@ -149,24 +149,29 @@ function PeopleDialog({members,close,onChanged}){
   </Dialog>;
 }
 
-function ExpenseComposer({wallet,day,openEditor,added}){
-  const [text,setText]=useState(''),requestId=useRef(null);
+const expenseDrafts=new Map();
+function ExpenseComposer({wallet,day,month,openEditor,added}){
+  const [chosenDay,setChosenDay]=useState(day);
+  const effectiveDay=chosenDay.startsWith(month)?chosenDay:month+'-01';
+  const [text,setDraftText]=useState(()=>expenseDrafts.get(wallet.id)||''),requestId=useRef(null);
+  const setText=value=>{expenseDrafts.set(wallet.id,value);setDraftText(value);};
   const parsed=parseExpenseMessage(text);
   const form=useSubmit(()=>{
     if(!parsed)throw Error('Укажите покупку и сумму, например «Аптека 850 ₽».');
     if(!requestId.current)requestId.current=crypto.randomUUID();
-    return api('expenses',{action:'add',wallet:wallet.id,id:requestId.current,text:text.trim(),day});
-  },()=>{setText('');requestId.current=null;added();});
-  return <form className="expense-composer" data-swipe-draft={Boolean(text.trim())} onSubmit={form.submit}>
-    <label htmlFor="expense-message">Записать покупку</label>
+    return api('expenses',{action:'add',wallet:wallet.id,id:requestId.current,text:text.trim(),day:effectiveDay});
+  },()=>{setText('');requestId.current=null;added(effectiveDay);});
+  return <form className="expense-composer panel" data-swipe-draft={Boolean(text.trim())} onSubmit={form.submit}>
+    <label htmlFor="expense-message">Записать расход</label>
     <div className="expense-message-input"><input id="expense-message" value={text} maxLength={280} autoComplete="off" placeholder="Аптека 850 ₽" disabled={form.busy}
       onChange={e=>{setText(e.target.value);requestId.current=null;}} aria-describedby="expense-preview"/>
       <button className="button primary" aria-label="Отправить расход" title="Отправить расход" disabled={!parsed||form.busy}><Send size={18}/></button>
     </div>
     <div className="expense-composer-foot">
       <small id="expense-preview" aria-live="polite">{parsed?money(parsed.amount_kopecks)+' · '+expenseCategories[parsed.category]:text.trim()?'Введите название покупки и сумму':'Название покупки и сумма в рублях'}</small>
-      <button type="button" className="text-button" disabled={form.busy} onClick={()=>openEditor(parsed||{description:text.trim().slice(0,240)})}>Подробно</button>
+      <button type="button" className="text-button" disabled={form.busy} onClick={()=>openEditor({...parsed||{description:text.trim().slice(0,240)},day:effectiveDay})}>Подробно</button>
     </div>
+    {month!==day.slice(0,7)&&<Field label="Дата расхода"><input type="date" required min={month+'-01'} max={month+'-'+new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate()} value={effectiveDay} disabled={form.busy} onChange={e=>{setChosenDay(e.target.value);requestId.current=null;}}/></Field>}
     <FormError message={form.error}/>
   </form>;
 }
@@ -251,6 +256,7 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId}){
   function more(){return <button className="text-button expense-more" disabled={busy} onClick={()=>load(page.next_before)}>{shared?'Более ранние покупки':'Показать ещё'}</button>;}
   return <>
     <div className="expense-period"><MonthControl month={month} setMonth={setMonth}/>{month!==currentMonth&&<button className="text-button" onClick={()=>setMonth(currentMonth)}>Текущий месяц</button>}</div>
+    <ExpenseComposer key={composerVersion} wallet={wallet} day={today} month={month} openEditor={draft=>setEditor({draft})} added={day=>saved(day)}/>
     <FormError message={error}/>
     {error&&<button className="button secondary" disabled={busy} onClick={()=>load()}>Повторить загрузку</button>}
     {!page&&busy&&<p role="status" className="muted">Загрузка расходов…</p>}
@@ -275,7 +281,6 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId}){
               </div>}
             </li>)}</ul>
           </div>}
-        {month===currentMonth&&<ExpenseComposer key={composerVersion} wallet={wallet} day={today} openEditor={draft=>setEditor({draft})} added={()=>saved(today)}/>}
       </section>
       {editor&&<ExpenseEditor wallet={wallet} month={month} draft={editor.draft} entry={editor.entry} close={()=>setEditor(null)} saved={day=>saved(day,true)}/>}
       {deleting&&<DeleteExpense wallet={wallet} entry={deleting} close={()=>setDeleting(null)} deleted={()=>{setDeleting(null);pageRef.current=null;load();}}/>}

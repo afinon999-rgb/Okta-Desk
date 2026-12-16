@@ -27,7 +27,7 @@ function fixture(t){
   return {req,ok,add,remove,rows,env,DB};
 }
 
-test('self-deletion revokes current and remote logins, erases private data, preserves anonymized work and protects against provider recreation',async t=>{
+test('authorized deletion revokes current and remote logins, erases private data, preserves anonymized work and protects against provider recreation',async t=>{
   const {DB,add,req,ok,remove,rows,env}=fixture(t);
   await add('owner');await add('worker');await add('other');
   await DB.prepare("UPDATE members SET name='Сотрудник Смены' WHERE id='worker'").run();
@@ -53,8 +53,9 @@ test('self-deletion revokes current and remote logins, erases private data, pres
   const cookie={Cookie:(await createSession(DB,'worker',1)).split(';')[0]},remote={Cookie:(await createSession(DB,'worker',1)).split(';')[0]};
   await issueToken(DB,'worker','reset');
   assert.equal((await remove(cookie,'worker',false)).status,400);
-  const result=await remove(cookie,'worker');assert.equal(result.status,200,await result.clone().text());
-  assert.deepEqual(await result.json(),{removed:true,self:true});assert.match(result.headers.get('Set-Cookie'),/signed-out/);
+  assert.equal((await remove(cookie,'worker')).status,403);
+  const result=await remove('owner','worker');assert.equal(result.status,200,await result.clone().text());
+  assert.deepEqual(await result.json(),{removed:true,self:false});
   for(const identity of ['worker',cookie,remote])assert.equal((await req(identity,'state')).status,401);
   const tomb=(await rows('members')).find(m=>m.role==='removed');
   assert(tomb?.id.startsWith('removed:'));assert.equal(tomb.name,'Удалённый сотрудник');assert.equal(tomb.home_format,null);
@@ -66,13 +67,20 @@ test('self-deletion revokes current and remote logins, erases private data, pres
   assert.equal((await rows('chat_mutes'))[0].moderator_id,null);assert.equal((await rows('chat_mutes')).length,1);
   assert.equal((await rows('completions')).find(c=>c.task_id==='task-record').member_id,tomb.id);
   assert.equal((await rows('tasks')).find(c=>c.id==='task-record').person_id,tomb.id);
-  assert.deepEqual((await rows('board_entries')).map(e=>[e.id,e.author]),[['arch',tomb.id]]);
+  assert.deepEqual((await rows('board_entries')).filter(e=>e.kind!=='staff-phone').map(e=>[e.id,e.author]),[['arch',tomb.id]]);
   assert.equal((await ok('other','thread?id=bar')).messages.find(m=>m.body==='Рабочий журнал').name,'Удалённый сотрудник');
   const mention=(await ok('other','thread?id=bar')).messages.find(m=>m.body.startsWith('@'));
   assert.deepEqual(JSON.parse(mention.mentions),[]);
   assert.equal((await ok('other','thread?id='+dm.id)).messages[0].name,'Удалённый сотрудник');
   assert.equal((await req('other','message',{token:crypto.randomUUID(),topic_id:dm.id,body:'Отправить?',mentions:[]})).status,403);
   assert(!(await ok('other','state')).members.some(m=>m.id===tomb.id||m.id==='worker'));
+  const replacement={'oai-authenticated-user-id':'replacement','oai-authenticated-user-email':'worker@team.test'};
+  await ok(replacement,'format/choose',{...registrationDetails('worker@team.test'),format:'brew',role:'barista'});
+  assert.equal((await ok(replacement,'state')).viewer.staff_access,false);
+  assert.equal((await req('worker','state')).status,401);
+  await DB.prepare("UPDATE staff_registration SET approval_status='approved' WHERE member_id='replacement'").run();
+  assert.equal((await ok(replacement,'state')).viewer.staff_access,true);
+
 });
 
 test('an owner, pending applicant, managerial scope and explicit confirmation are enforced by deletion endpoints',async t=>{
@@ -81,13 +89,13 @@ test('an owner, pending applicant, managerial scope and explicit confirmation ar
   await add('line');await add('festline','barista','fest');await add('dual');
   await DB.prepare("UPDATE members SET dual_access=1 WHERE id='dual'").run();
   await add('pending','barista','fest','pending');await add('declined','cook','fest','declined');
-  assert.equal((await remove('owner','owner')).status,409);
+  assert.equal((await remove('owner','owner')).status,403);
   assert.equal((await remove('manager','owner')).status,403);
-  assert.equal((await remove('manager','peer')).status,403);
+  assert.equal((await remove('chef','peer')).status,200);
   const stale={'oai-authenticated-user-id':'manager','oai-authenticated-user-email':'manager@team.test','X-Okta-Format':'fest'};
   assert.equal((await remove(stale,'line')).status,409);
   assert.equal((await remove('manager','festline')).status,403);
-  assert.equal((await remove('manager','dual')).status,403);
+  assert.equal((await remove('manager','dual')).status,200);
   assert.equal((await remove('line','manager')).status,403);
   assert.equal((await remove('manager','pending')).status,403);
   assert.equal((await remove('pending','manager')).status,403);
@@ -97,13 +105,13 @@ test('an owner, pending applicant, managerial scope and explicit confirmation ar
   assert.deepEqual(team.map(m=>m.id).sort(),['chef','line']);
   assert(!team.some(m=>Object.hasOwn(m,'email')||Object.hasOwn(m,'snapshot')));
   assert.equal((await remove('manager','chef')).status,200);
-  assert.equal((await remove('pending','pending')).status,200);
-  assert.equal((await req('pending','state')).status,401);
+  assert.equal((await remove('pending','pending')).status,403);
+  assert.equal((await req('pending','state')).status,200);
   await ok('owner','format/switch',{format:'fest'});
-  assert.equal((await remove('owner','declined')).status,200);
-  assert.equal((await remove('owner','peer')).status,200);
-  assert.equal((await req('declined','state')).status,401);
-  assert.equal((await remove('festline','festline')).status,200);
+  assert.equal((await remove('owner','declined')).status,403);
+  assert.equal((await remove('owner','line')).status,403);
+  assert.equal((await req('declined','state')).status,200);
+  assert.equal((await remove('festline','festline')).status,403);
 });
 
 
@@ -133,7 +141,7 @@ test('an in-flight write cannot restore a deleted editor, topic author or struct
   env.DB={...DB,batch:async stmts=>{
     if(!once)return native(stmts);
     once=false;env.DB=DB;
-    assert.equal((await remove('former','former')).status,200);
+    assert.equal((await remove('owner','former')).status,200);
     return native(stmts);
   }};
   const message={token:crypto.randomUUID(),topic_id:'bar',body:'@'+former.name+', проверьте рецепт.',

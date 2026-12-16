@@ -1,3 +1,4 @@
+import {staffContact,normalizeStaffPhone,phoneWrite} from './staff-phone.js';
 import {roomParticipants,setRoomParticipant,roomParticipantCount} from './chat-participants.js';
 import {ownerAI,personalOwner} from './owner-ai.js';
 import {withReactions,setReaction} from './chat-reactions.js';
@@ -119,6 +120,17 @@ export async function handleApi(req,env,ctx){
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
     if(action==='account/password')return await changePassword(req,env,v);
     if(action==='account/delete')return await removeAccount(req,env,ctx,v);
+    if(action==='account/contact'){
+      v.region=pick(url.searchParams.get('region')||req.headers.get('X-Okta-Region')||'kmv',chatRegions);
+      check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
+      return json(await staffContact(db,v,str(url.searchParams.get('id'),200),url.searchParams.get('topic_id')));
+    }
+    if(action==='account/phone'){
+      requireStaff(v);requireFormat(v,req);
+      if(req.method==='GET')return json(await staffContact(db,v,v.id));
+      check(req.method==='POST','Метод недоступен.',405);
+      const b=await req.json();check(typeof b.phone==='string'&&Object.keys(b).length===1,'Укажите телефон.');await phoneWrite(db,v.id,normalizeStaffPhone(b.phone)).run();return json({ok:true});
+    }
     if(action==='account/team'){
       check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
       return json(await removalDirectory(env,v));

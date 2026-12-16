@@ -1,3 +1,5 @@
+import {StaffPhoneEditor} from './staff-contact.jsx';
+import {ProfileForm} from './forms.jsx';
 import {roleDisplayGroup,roleDisplayGroups} from '../roles.js';
 import {RoleRates} from './payroll.jsx';
 import {OwnerProfile} from './owner-profile.jsx';
@@ -75,7 +77,8 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
   </>;
 }
 
-export function FestTeamSettings({viewer,applicationsOpen,refresh,notify}){
+export function FestTeamSettings({viewer,applicationsOpen,refresh,notify,embedded=false}){
+  const [selfProfile,setSelfProfile]=useState(false);
   const [records,setRecords]=useState(null),[error,setError]=useState(''),[editing,setEditing]=useState(null),[removing,setRemoving]=useState(null);
   const load=React.useCallback(()=>api('account/owner-directory'),[]);
   React.useEffect(()=>{
@@ -87,10 +90,11 @@ export function FestTeamSettings({viewer,applicationsOpen,refresh,notify}){
     const [result]=await Promise.all([load(),refresh()]);
     setError('');setRecords(result);
   }
-  return <main className="fest-team-page"><header><button className="text-button" onClick={()=>goto('overview')}>На главную</button><h1>Сотрудники и роли</h1></header>
+  return <section className={embedded?'team-section':'fest-team-page'}>{!embedded&&<header><button className="text-button" onClick={()=>goto('overview')}>На главную</button><h1>Сотрудники и роли</h1></header>}
     {error&&<div><FormError message={error}/><button className="text-button" onClick={()=>reload().catch(e=>setError(e.message))}>Повторить</button></div>}
-    {records?<TeamSettings data={{viewer,...records}} applicationsOpen={applicationsOpen} refresh={reload} notify={notify} editRole={setEditing} removeAccount={setRemoving}/>:!error&&<p role="status">Открываем список сотрудников…</p>}
+    {records?<TeamSettings data={{viewer,...records}} applicationsOpen={applicationsOpen} refresh={reload} notify={notify} editRole={setEditing} removeAccount={setRemoving} profile={()=>setSelfProfile(true)}/>:!error&&<p role="status">Открываем список сотрудников…</p>}
+    {selfProfile&&<Dialog title="Редактировать профиль" onClose={()=>setSelfProfile(false)}><StaffPhoneEditor/><ProfileForm viewer={viewer} onSaved={async()=>{await reload();setSelfProfile(false);}}/></Dialog>}
     {editing&&<Dialog title="Профиль сотрудника" onClose={()=>setEditing(null)}><OwnerProfile id={editing.id} onSaved={async()=>{await reload();setEditing(null);notify('Профиль сохранён');}}/></Dialog>}
     {removing&&<Dialog title="Удалить аккаунт?" onClose={()=>setRemoving(null)}><RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{await reload();setRemoving(null);notify('Аккаунт удалён');}}/></Dialog>}
-  </main>;
+  </section>;
 }

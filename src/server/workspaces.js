@@ -1,3 +1,4 @@
+import {normalizeStaffPhone,phoneWrite} from './staff-phone.js';
 import {genders,normalizeName,validFullName,validBirthDate} from '../registration.js';
 import {signupRoles} from '../roles.js';
 import { branches,formats,invoiceLocations } from '../collections.js';
@@ -80,7 +81,7 @@ export async function chooseFormat(db,viewer,b,first){
 
     const email=str(b.email,254).toLowerCase();
     check(/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)&&email===viewer.account_email,'Почта должна совпадать с адресом аккаунта, с которым вы вошли.');
-    const name=normalizeName(b.full_name);
+    const name=normalizeName(b.full_name),phone=normalizeStaffPhone(b.phone,true);
     check(validFullName(name),'Введите фамилию и имя. Отчество добавьте, если оно есть.');
     check(validBirthDate(b.birth_date),'Укажите дату рождения в прошлом или сегодня.');
     check(typeof b.gender==='string'&&Object.hasOwn(genders,b.gender),'Выберите значение в поле «Пол».');
@@ -97,7 +98,8 @@ export async function chooseFormat(db,viewer,b,first){
       db.prepare(`UPDATE members SET home_format=COALESCE(home_format,?),active_format=COALESCE(active_format,?),
         role=CASE WHEN role='member' AND role_confirmed=0 THEN ? ELSE role END,role_confirmed=1 WHERE `+pending+
         ' AND EXISTS(SELECT 1 FROM staff_registration p WHERE p.member_id=members.id AND lower(p.email)=?)')
-        .bind(format,format,role,viewer.id,format,email)
+        .bind(format,format,role,viewer.id,format,email),
+      phoneWrite(db,viewer.id,phone,{conditional:true})
     ]);
     const selected=await db.prepare(`SELECT m.home_format,m.role,p.full_name,p.email,p.birth_date,p.gender,p.workplace,p.extra_workplaces
       FROM members m JOIN staff_registration p ON p.member_id=m.id WHERE m.id=?`).bind(viewer.id).first();

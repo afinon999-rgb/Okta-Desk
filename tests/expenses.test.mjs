@@ -100,7 +100,7 @@ test('Russian expense messages use integer kopecks and reject ambiguous input',(
     ['АЗС — 2500 руб.',250000,'car'],['1\u202f250,50 ₽ продукты',125050,'groceries'],
     ['Аптека 850',85000,'pharmacy'],['кофе - 85,3',8530,'cafe'],['автобус 50р',5000,'transport'],
     ['Озон 1555 рублей',155500,'shops'],['Аптека 36,6 — 500 ₽',50000,'pharmacy'],
-    ['2 кг яблок за 80 рублей',8000,'other'],['500 ремонт квартиры',50000,'home']
+    ['2 кг яблок за 80 рублей',8000,'groceries'],['500 ремонт квартиры',50000,'home']
   ]){const entry=parseExpenseMessage(text);assert.ok(entry,text);assert.equal(entry.amount_kopecks,amount);assert.equal(entry.category,category);}
   for(const text of ['кофе','150','еда 0','кофе -80','- 80 кофе','аптека 400 и кофе 125','аптека 400₽ и кофе 125₽',
     'аптека 500 и кафе 125 ₽','аптека 10 руб. 50 коп.','2 шт хлеба',
@@ -325,7 +325,16 @@ test('closed reports, pagination and retry isolation survive consent changes and
   await db.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='peer'").run();
   assert.equal((await request('peer',where)).status,403);assert.equal((await request('peer','expenses',{action:'add',id:id(),wallet,text:'чай 2'})).status,403);
   assert.equal((await ok('peer','state')).viewer.expense_access,false);
+  await db.prepare("DELETE FROM board_entries WHERE author='peer' AND kind='staff-phone'").run();
   await db.prepare("DELETE FROM members WHERE id='peer'").run();
   const retained=await ok('owner',where);assert.equal(retained.total_kopecks,55);assert.deepEqual(retained.members,[]);
   assert.ok(retained.items.every(row=>row.author_name==='Удалённый участник'));
+});
+
+test('support 102 common purchases and explicit typos share conservative suggestions',()=>{
+  const cases=[['Апетка','pharmacy'],['Апткеа у дома','pharmacy'],['Гемотест','pharmacy'],['Коффе','cafe'],['Каппучино','cafe'],['Додо пицца','cafe'],['Пяторочка','groceries'],['Кефир и творог','groceries'],['Макароны','groceries'],['Бенизн','car'],['Яндексго','transport'],['Вайлдберис','shops'],['Отопление','home'],['Бассейн','leisure'],['Непонятная покупка зюзя','other'],['Зюзя','other'],['Газета','other'],['Кофейный стол','other']];
+  for(const [description,expected] of cases){
+    assert.equal(suggestExpenseCategory(description),expected,description);
+    assert.equal(parseExpenseMessage(description+' 850 ₽')?.category,expected,description);
+  }
 });

@@ -60,7 +60,7 @@ export const extendedRolePermissions=['topics.delete','tasks.delete','materials.
 const chief=[...staff,'topics.create','topics.delete','chat.mute','topics.pin','messages.pin',
   'news.publish','tasks.manage','tasks.delete','schedule.manage','materials.manage',
   'duties.manage','warehouses.manage','training.publish','files.download'];
-export const moderationPermissions=['chat.mute','accounts.remove'];
+export const moderationPermissions=['chat.mute'];
 export const leadershipPermissions=['topics.create','topics.delete','tasks.delete',
   'schedule.manage','materials.manage','materials.delete','duties.manage',
   'warehouses.manage','news.publish','files.download',...moderationPermissions];

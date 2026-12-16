@@ -1,3 +1,4 @@
+import {StaffContact} from './staff-contact.jsx';
 const participantLabel=n=>`${n} ${n%10===1&&n%100!==11?'участник':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'участника':'участников'}`;
 import {ChatParticipants} from './chat-participants.jsx';
 import {ChatPlane,ChatClip,ChatSticker,ChatSmile} from './chat-icons.jsx';
@@ -53,7 +54,7 @@ function sameGroup(first,second){
 }
 const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
 const replySwipe=(horizontal,vertical)=>horizontal>=44&&vertical<=42&&horizontal>vertical*1.35;
-const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap,shared}){
+const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap,shared,onContact}){
   const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null);
   function quickReact(){
     if(onReact&&!m.reactions?.some(r=>r.mine&&r.emoji===defaultReaction))onReact(m,defaultReaction);
@@ -125,11 +126,11 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
       onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
       onPointerUp={openMenu?finishPress:undefined} onPointerCancel={openMenu?cancelPointer:undefined} onPointerLeave={cancelHold}
       onTouchEnd={e=>{if(held.current&&e.cancelable)e.preventDefault();held.current=false;}}>
-      {!mine&&!personal&&<span className="message-avatar">{last&&<Avatar chat={shared} small id={m.author} version={m.avatar_version} name={m.name}/>}</span>}
+      {!mine&&!personal&&<span className="message-avatar">{last&&<button type="button" className="text-button" aria-label={'Профиль · '+m.name} onClick={()=>onContact?.(m.author)}><Avatar chat={shared} small id={m.author} version={m.avatar_version} name={m.name}/></button>}</span>}
       <div ref={bubble} className={'bubble'+(onReply?' reply-enabled':'')+(onReact?' reaction-enabled':'')}
         onDoubleClick={onReact?e=>{if(pointerType.current==='mouse'&&e.button===0&&!e.target.closest(messageControls))quickReact();}:undefined}
         onContextMenu={e=>{if(openMenu&&window.matchMedia('(pointer:coarse)').matches&&!e.target.closest('a,button,video,audio')&&(m.body||allowMenu)){e.preventDefault();showHeldMessage();}}}>
-        {!mine&&!personal&&first&&<strong className="bubble-author">{m.name}</strong>}
+        {!mine&&!personal&&first&&<button type="button" className="text-button bubble-author" onClick={()=>onContact?.(m.author)}>{m.name}</button>}
         {m.forwarded&&<small className="forwarded-label"><Forward size={14} aria-hidden="true"/>Пересланное сообщение</small>}
         {m.reply_to&&<blockquote className="ops-reply"><strong>{m.reply_name}</strong> {m.reply_quote||'Вложение'}</blockquote>}
         <div className="bubble-line">
@@ -297,6 +298,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       await load();refresh();refreshActivity?.();
     }catch(e){setMarkError(e.message);}finally{setMarkBusy(false);}
   }
+  const [contact,setContact]=useState(null);
   const [panel,setPanel]=useState(null),[details,setDetails]=useState(false),[away,setAway]=useState(false);
   const composer=useRef(null),composerText=useRef(null),filePicker=useRef(null);
   const voiceInput=useRef(null),videoInput=useRef(null);
@@ -586,11 +588,12 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const canReply=moderation&&!selfMute&&!readOnly;
   const openMessageMenu=useCallback(message=>{setReactionPalette(false);setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
-    {personal?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+    {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...(personal?{onClick:()=>setContact(topic.peer_id)}:titlePress)}><span>{topic.title}</span></button></h2><small>{participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
+    {contact&&<StaffContact id={contact} topic={topic.id} onClose={()=>setContact(null)}/>}
     {topicMenu&&<ChatTopicMenu data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={nested?data.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic} refresh={refresh} close={()=>setInviting(false)}/>}
     {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
@@ -658,7 +661,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       {fault&&<p className="form-error" role="alert">{fault} <button className="text-button" onClick={()=>load()}>Повторить</button></p>}
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':group||nested?'Переписку видят участники этой группы.':'Здесь появятся сообщения руководства.'}</Empty>}
-      <MessageList messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region} shared={shared}
+      <MessageList onContact={setContact} messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region} shared={shared}
         personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage||canForward||Boolean(canReact)} openMenu={openMessageMenu} onReact={canReact?reactTo:null} onReply={canReply?chooseReply:null}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);

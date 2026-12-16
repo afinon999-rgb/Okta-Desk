@@ -1,3 +1,4 @@
+import {StaffPhoneEditor} from './staff-contact.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowLeftRight,ImagePlus,LogOut,Trash2,UserRound} from 'lucide-react';
 import {canRemoveMember} from '../account-rights.js';
@@ -31,28 +32,25 @@ export function ProfilePhoto({viewer,refresh}){
 }
 export function RemoveAccount({viewer,person,onCancel,onRemoved}){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),lock=useRef(false);
-  const self=person.id===viewer.id;
   async function remove(){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
     try{
       const result=await api('account/delete',{id:person.id,confirm:true});
       if(!result.removed)throw new Error('Не удалось подтвердить удаление. Проверьте список сотрудников.');
       await forgetAccountOnDevice(person.id);broadcastRemoval(person.id);
-      if(self)void stopDevicePush(viewer,null);
       await onRemoved();
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
   return <section className="account-confirm" aria-label="Подтверждение удаления аккаунта">
     <div><Avatar id={person.id} version={person.avatar_version} name={person.name}/><span><strong>{person.name}</strong><small>{roleName(person)}</small></span></div>
     <p>Профиль и достижения будут удалены. Вход прекратится на всех устройствах. В рабочих сообщениях и документах вместо имени появится «Удалённый сотрудник».</p>
-    {self&&<p>Черновики чатов и сохранённые на этом устройстве коды анонимных писем будут очищены.</p>}
-    <p><strong>Восстановить этот аккаунт не получится.</strong></p>
+    <p><strong>Восстановить этот аккаунт не получится. Для возвращения потребуется новая регистрация и одобрение владельца.</strong></p>
     <FormError message={error}/><div className="button-row"><button type="button" className="button secondary" data-initial-focus="true" onClick={onCancel} disabled={busy}>Отмена</button>
       <button type="button" className="button danger-bg" onClick={remove} disabled={busy}>{busy?'Удаляем…':'Удалить навсегда'}</button></div>
   </section>;
 }
 export function AccountActions({viewer,onSignedOut,refresh,showEnrollment=true}){
-  const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),lock=useRef(false);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),lock=useRef(false);
   async function leave(switching){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
     try{
@@ -60,20 +58,19 @@ export function AccountActions({viewer,onSignedOut,refresh,showEnrollment=true})
       await emailAuth('logout',{});onSignedOut({sites:viewer.auth_method==='sites',switching,pushStopped:stopped});
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
-  if(confirm)return <RemoveAccount viewer={viewer} person={viewer} onCancel={()=>setConfirm(false)} onRemoved={()=>onSignedOut({sites:viewer.auth_method==='sites',deleted:true})}/>;
   return <section className="account-actions email-logout" aria-label="Управление аккаунтом"><div>
     <button type="button" className="button secondary" disabled={busy} onClick={()=>leave(true)}><ArrowLeftRight size={17}/>Сменить аккаунт</button>
     <button type="button" className="button secondary" disabled={busy} onClick={()=>leave(false)}><LogOut size={17}/>Выйти из аккаунта</button></div>
     <DevicePermissionLinks/>
     {viewer.staff_access&&viewer.home_format&&<WorkplaceSetting key={viewer.id+'/'+viewer.home_format} viewer={viewer} refresh={refresh}/>}
     <PageContent><AccountPassword viewer={viewer} showEnrollment={showEnrollment}/></PageContent>
-    {viewer.is_owner?<p className="account-owner-note">Аккаунт основного владельца защищён от удаления.</p>:<button type="button" className="account-delete-link" disabled={busy} onClick={()=>{setError('');setConfirm(true);}}><Trash2 size={16}/>Удалить мой аккаунт</button>}
+
     <FormError message={error}/></section>;
 }
 export function ProfileButton({viewer,onSignedOut,refresh}){
   const [open,setOpen]=useState(false);
   return <div className="account-menu"><button className="button secondary" type="button" aria-haspopup="dialog" onClick={()=>setOpen(true)}><UserRound size={17}/>Профиль</button>
-    {open&&<Dialog title="Профиль" onClose={()=>setOpen(false)}><div className="detail-stack"><AccountIdentity viewer={viewer}/><ProfilePhoto viewer={viewer} refresh={refresh}/><AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/></div></Dialog>}</div>;
+    {open&&<Dialog title="Профиль" onClose={()=>setOpen(false)}><div className="detail-stack"><AccountIdentity viewer={viewer}/>{viewer.staff_access&&<StaffPhoneEditor/>}<ProfilePhoto viewer={viewer} refresh={refresh}/><AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/></div></Dialog>}</div>;
 }
 export function FestDirectory({viewer}){
   const [members,setMembers]=useState(null),[error,setError]=useState(''),[target,setTarget]=useState(null),[attempt,setAttempt]=useState(0),[query,setQuery]=useState('');

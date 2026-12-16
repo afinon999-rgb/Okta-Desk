@@ -1,7 +1,7 @@
 import {sweepVoiceObjects} from './voice-cleanup.js';
 import {profileWorkplaces} from '../internal-workplaces.js';
 import {canRemoveMember} from '../account-rights.js';
-import {canDo,defaultRoles,isLeader} from '../roles.js';
+import {defaultRoles} from '../roles.js';
 import {cafeDay} from '../shared.js';
 import {pokerRemovalStatements} from '../poker-service.js';
 import {ApiError,avatarField,check,json,list,sha256,str} from './common.js';
@@ -26,7 +26,7 @@ function asMember(record,catalog){
     is_lead:Boolean(record.is_owner||profile.lead),staff_access:record.staff_approval==='approved'&&!!record.home_format};
 }
 export async function removalDirectory(env,viewer){
-  check(viewer.staff_access&&isLeader(viewer)&&canDo(viewer,'accounts.remove'),'Управление аккаунтами недоступно.',403);
+  check(viewer.staff_access&&(viewer.is_owner||['manager','barChef','kitchenChef'].includes(viewer.role)),'Управление аккаунтами недоступно.',403);
   const [rows,catalog]=await Promise.all([list(env.DB.prepare(members+`
     WHERE m.id<>? AND m.home_format IS NOT NULL AND r.approval_status='approved' ORDER BY m.name COLLATE NOCASE`)
     .bind(ownerEmail(env),viewer.id)),roleCatalog(env.DB)]);
@@ -72,6 +72,7 @@ function reassign(db,id,former,now){
     db.prepare(`UPDATE board_entries SET status='discarded',title='',body='',signature=''
       WHERE author=? AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
     db.prepare(`UPDATE board_uploads SET name='Файл' WHERE entry_id IN(SELECT id FROM board_entries WHERE author=? AND status='discarded')`).bind(id),
+    db.prepare("DELETE FROM board_entries WHERE author=? AND kind='staff-phone'").bind(id),
     move('board_entries','author'),
     db.prepare('DELETE FROM assistant_grants WHERE requested_by=? OR approved_by=?').bind(id,id),
     move('employment_starts','updated_by'),move('staff_merits','awarded_by'),
@@ -104,9 +105,9 @@ export async function removeAccount(req,env,ctx,viewer){
   const b=await readAuthBody(req,1024);
   check(b.confirm===true&&Object.keys(b).every(k=>k==='id'||k==='confirm'),'Подтвердите удаление аккаунта.');
   const id=str(b.id,200),self=id===viewer.id,db=env.DB;
-  if(self&&viewer.is_owner)throw new ApiError(409,protection);
-  if(!self){
-    check(viewer.staff_access&&isLeader(viewer)&&canDo(viewer,'accounts.remove'),'Нет права на удаление аккаунтов.',403);
+  check(!self,'Удаление собственного аккаунта недоступно.',403);
+  {
+    check(viewer.staff_access&&(viewer.is_owner||['manager','barChef','kitchenChef'].includes(viewer.role)),'Нет права на удаление аккаунтов.',403);
     requireFormat(viewer,req);
   }
   const owner=ownerEmail(env);
@@ -118,7 +119,7 @@ export async function removeAccount(req,env,ctx,viewer){
   check(team.every(p=>p.policy_version===p.profile.version),'Роли изменились. Обновите экран.',409);
   // A marker can protect a former owner; it must never confer rights to the caller.
   const actor={...person,is_owner:viewer.is_owner};
-  check(!target.is_owner,protection,self?409:403);
+  check(!target.is_owner,protection,403);
   check(canRemoveMember(actor,target),'Вы не можете удалить этот аккаунт.',403);
   const former='removed:'+crypto.randomUUID(),now=Date.now();
   const guard='EXISTS(SELECT 1 FROM ('+members+') current WHERE current.id=? AND current.snapshot=?)';
@@ -143,6 +144,5 @@ export async function removeAccount(req,env,ctx,viewer){
   const cleanup=Promise.all([discardUploads(env,former),sweepVoiceObjects(env,{drain:true})]).catch(()=>{});
   if(ctx?.waitUntil)ctx.waitUntil(cleanup);else await cleanup;
   const result=json({removed:true,self});
-  if(self)result.headers.set('Set-Cookie',signedOutCookie());
   return result;
 }
