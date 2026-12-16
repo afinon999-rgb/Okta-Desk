@@ -15,7 +15,7 @@ permissions:
   actions: read
 jobs:
   platforms:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/qa/')
+    if: github.ref == 'refs/heads/main' || (startsWith(github.ref, 'refs/heads/qa/') && github.ref != 'refs/heads/qa/mobile18-signed-pair')
     strategy:
       fail-fast: false
       matrix:
@@ -122,3 +122,180 @@ jobs:
           set -euo pipefail
           if [[ "$PLATFORM" == windows ]]; then py=.checks/Scripts/python; else py=.checks/bin/python; fi
           "$py" scripts/check-storage-platform.py "$PLATFORM" "$(cat platform-build.txt)"
+
+  signed-pair-35:
+    if: github.ref == 'refs/heads/qa/mobile18-signed-pair' && github.repository_id == '1480515662' && inputs.platform == 'android' && startsWith(inputs.run_id, 'pair-')
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      PAIR_REQUEST: ${{ inputs.run_id }}
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 18b9058e53c062f075f3e3a633a232d083a72181
+          persist-credentials: false
+      - name: Validate the requested distribution SHA before checkout
+        id: distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY_ID" == 1480515662 && "$GITHUB_REF" == refs/heads/qa/mobile18-signed-pair ]]
+          [[ "$PAIR_REQUEST" =~ ^pair-([0-9a-f]{40})$ ]]
+          source="${BASH_REMATCH[1]}"
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/codex/publish-octopus-mobile18" --jq .object.sha)
+          [[ "$current" =~ ^[0-9a-f]{40}$ && "$source" == "$current" && "$source" == 96e308ac83865a3fd7ac59b21de5458cde7e1174 ]]
+          printf 'sha=%s\n' "$source" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ steps.distribution.outputs.sha }}
+          path: distribution
+          persist-credentials: false
+      - name: Check the six distribution files and unchanged source
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=18b9058e53c062f075f3e3a633a232d083a72181
+          git -C distribution fetch --no-tags --depth=1 "$GITHUB_WORKSPACE" "$base"
+          python3 - <<'PY'
+          import subprocess
+          expected={'agents.md','project.md','android/archive.json','android/release.json',
+                    'android/artifacts/Okta-Desk-2.0.6.apk','scripts/verify-android-release.py'}
+          base='18b9058e53c062f075f3e3a633a232d083a72181'
+          changed=subprocess.check_output(['git','-C','distribution','diff','--name-only','--no-renames',base,'HEAD'],text=True).splitlines()
+          assert set(changed)==expected, changed
+          PY
+      - name: Check registry versions, APK hashes and the unchanged installation test
+        env:
+          SOURCE_SHA: ${{ steps.distribution.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git -C distribution rev-parse HEAD)" == "$SOURCE_SHA" ]]
+          python3 - <<'PY'
+          import hashlib,json,pathlib,re
+          root=pathlib.Path('distribution')
+          test='tests/android/install_release_pair.py'
+          expected_test='2ced3a5eee3a368156da91489654768971b6012a331f8d0bf519c49222e59694'
+          assert hashlib.sha256(pathlib.Path(test).read_bytes()).hexdigest()==expected_test
+          assert hashlib.sha256((root/test).read_bytes()).hexdigest()==expected_test
+          release=json.loads((root/'android/release.json').read_text())
+          archive=json.loads((root/'android/archive.json').read_text())
+          withdrawn=json.loads((root/'android/quarantine.json').read_text())
+          package='ru.oktabrew.desk.mobile'
+          signer='fe315aeb41d54d5f85c83d1208588b674bf7c0d9917abcdb25abfce89e38c5d9'
+          assert release['packageName']==package and type(release['versionCode']) is int and release['versionCode']==18
+          assert release['versionName']=='2.0.6' and release['file']=='Okta-Desk-2.0.6.apk'
+          assert release['sha256']=='05fa908c60cdc9f89c149da79bae8166b20689ef2ab427af6a0df380e22dd365'
+          assert release['signerSha256']==signer
+          prior,=[item for item in archive if item.get('packageName')==package and item.get('versionCode')==17]
+          assert type(prior['versionCode']) is int
+          assert prior['versionName']=='2.0.5' and prior['file']=='Okta-Desk-2.0.5.apk'
+          assert prior['sha256']=='75d5b942f6d61ff3634db105afe4633cdffc76425126e081b99c29f5f92129a2'
+          assert prior['signerSha256']==signer
+          compatible=[item for item in archive if item.get('packageName')==package and type(item.get('versionCode')) is int and 0<item['versionCode']<18 and item['sha256'] not in withdrawn]
+          assert max(compatible,key=lambda item:item['versionCode'])==prior
+          for item in [release,prior]:
+              assert re.fullmatch(r'[0-9a-f]{64}',item['sha256']) and item['sha256'] not in withdrawn
+              data=(root/'android/artifacts'/item['file']).read_bytes()
+              assert type(item['size']) is int and 0<len(data)==item['size']<=24*1024*1024
+              assert hashlib.sha256(data).hexdigest()==item['sha256']
+          legacy=root/'android/artifacts/Okta-Desk-1.8.0.apk'
+          assert hashlib.sha256(legacy.read_bytes()).hexdigest()=='68d82d358fd664c1b8f792d17d336b680233808b0b91d85ff43c6b907704057f'
+          PY
+      - name: Prepare Android 15 tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_USER_HOME="$RUNNER_TEMP/signed-pair-35"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$sdk/sdkmanager" 'system-images;android-35;google_apis;x86_64' 'build-tools;35.0.0' emulator platform-tools
+          echo "ANDROID_BUILD_TOOLS_DIR=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - name: Verify both APK signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,re,subprocess
+          signer='fe315aeb41d54d5f85c83d1208588b674bf7c0d9917abcdb25abfce89e38c5d9'
+          for name in ['2.0.5','2.0.6']:
+              report=subprocess.check_output([os.environ['ANDROID_BUILD_TOOLS_DIR']+'/apksigner','verify','-Werr','--verbose','--print-certs','distribution/android/artifacts/Okta-Desk-'+name+'.apk'],text=True)
+              assert re.findall(r'^Signer #\d+ certificate SHA-256 digest: (\w+)$',report,re.M)==[signer]
+              assert 'Number of signers: 1' in report.splitlines()
+              for scheme in ['v1','v2','v3']:
+                  assert re.search(r'^Verified using '+scheme+r' scheme [^\n]+: true$',report,re.M)
+          PY
+      - name: Verify actual APK package and versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os,re,subprocess
+          for name in ['2.0.5','2.0.6']:
+              badging=subprocess.check_output([os.environ['ANDROID_BUILD_TOOLS_DIR']+'/aapt2','dump','badging','distribution/android/artifacts/Okta-Desk-'+name+'.apk'],text=True)
+              identity=re.search(r"^package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'",badging,re.M)
+              assert identity and identity.groups()==('ru.oktabrew.desk.mobile','17' if name=='2.0.5' else '18',name)
+          PY
+      - name: Run the unchanged pair test on empty Android 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          echo no | "$sdk/avdmanager" create avd --name signed-pair --path "$ANDROID_AVD_HOME/pair.avd" --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          if [[ ! -s "$ANDROID_AVD_HOME/signed-pair.ini" ]]; then
+            printf '%s\n' 'avd.ini.encoding=UTF-8' "path=$ANDROID_AVD_HOME/pair.avd" 'target=android-35' > "$ANDROID_AVD_HOME/signed-pair.ini"
+          fi
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd signed-pair -port 5554 -no-window -no-snapshot -wipe-data -no-audio -no-boot-anim -gpu swiftshader_indirect -memory 3072 > "$RUNNER_TEMP/signed-pair-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 120 adb -s emulator-5554 wait-for-device
+          for i in {1..120}; do
+            if [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$(adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          [[ "$(adb -s emulator-5554 shell getprop ro.build.version.sdk | tr -d '\r')" == 35 ]]
+          export ANDROID_SERIAL=emulator-5554
+          adb shell input keyevent 82
+          cd distribution
+          python3 tests/android/install_release_pair.py android/artifacts/Okta-Desk-2.0.6.apk
+          # On this disposable emulator, repeat the upgrade with a file in the app's private directory.
+          package=ru.oktabrew.desk.mobile
+          [[ "$ANDROID_SERIAL" == emulator-5554 && "$(adb shell getprop ro.kernel.qemu | tr -d '\r')$(adb shell getprop ro.boot.qemu | tr -d '\r')" == *1* ]]
+          adb uninstall "$package" | grep -Fx Success
+          adb install -g android/artifacts/Okta-Desk-2.0.5.apk | grep -Fx Success
+          adb shell am start -W -n "$package/.DeskActivity" | grep -F 'Status: ok'
+          adb root
+          timeout 45 adb wait-for-device
+          [[ "$(adb shell id -u | tr -d '\r')" == 0 ]]
+          data_dir="/data/user/0/$package"
+          marker="$data_dir/files/qa-octopus-upgrade.txt"
+          marker_value=okta-synthetic-data-17-to-18
+          owner=$(adb shell stat -c '%u:%g' "$data_dir" | tr -d '\r')
+          [[ "$owner" =~ ^[0-9]+:[0-9]+$ ]]
+          adb shell mkdir -p "$data_dir/files"
+          adb shell chown "$owner" "$data_dir/files"
+          adb shell "echo $marker_value > $marker && chown $owner $marker && chmod 600 $marker && restorecon $marker"
+          [[ "$(adb shell cat "$marker" | tr -d '\r')" == "$marker_value" ]]
+          before_time=$(adb shell dumpsys package "$package" | sed -n 's/.*firstInstallTime=//p' | tr -d '\r')
+          [[ -n "$before_time" ]]
+          adb install -r android/artifacts/Okta-Desk-2.0.6.apk | grep -Fx Success
+          adb shell am start -W -n "$package/.DeskActivity" | grep -F 'Status: ok'
+          [[ "$(adb shell cat "$marker" | tr -d '\r')" == "$marker_value" ]]
+          [[ "$(adb shell stat -c '%u:%g' "$marker" | tr -d '\r')" == "$owner" ]]
+          [[ "$(adb shell dumpsys package "$package" | sed -n 's/.*firstInstallTime=//p' | tr -d '\r')" == "$before_time" ]]
+          adb shell dumpsys package "$package" | grep 'versionCode=18 ' > /dev/null
+          echo OKTA_OFFICIAL_MOBILE_17_TO_18_PRIVATE_DATA_PRESERVED
