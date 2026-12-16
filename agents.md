@@ -1589,6 +1589,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Add private group roles and guarded membership management</code> [5416ec67](https://github.com/afinon999-rgb/Okta-Desk/commit/5416ec6743a8f8887a4c238939036d74162bed98)
 - 16.12.2026 · <code>Подтвердить фактический выпуск web-v124 и результаты приёмки</code> [3e416dff](https://github.com/afinon999-rgb/Okta-Desk/commit/3e416dff04a9950d8da4aeafba1fb98533b37309)
 - 16.12.2026 · <code>Обработать новое касание меню тем на Apple без события click</code> [66814243](https://github.com/afinon999-rgb/Okta-Desk/commit/668142430d5a6ae36da5c972c0924899e18998d3)
 - 16.12.2026 · <code>Устранить перекрытия узких вкладок чата и проверить реальные касания</code> [c6698bed](https://github.com/afinon999-rgb/Okta-Desk/commit/c6698bed26814818349e72e69a5a02056cea13b9)
@@ -1596,7 +1597,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 16.12.2026 · <code>Добавить разбивку ЗП и исправить мобильное стекло и удержание меню</code> [50ecae78](https://github.com/afinon999-rgb/Okta-Desk/commit/50ecae78738bbce58f63a9daf4202aab23354b1c)
 - 16.12.2026 · <code>Унифицировать значки тем и стеклянные действия, удержать меню после жеста</code> [8a8dbbea](https://github.com/afinon999-rgb/Okta-Desk/commit/8a8dbbea0ccee59fa2b7e2641d0fa105cea65b2d)
 - 16.12.2026 · <code>Зафиксировать включение web-v123 и Mobile 16 на REG.RU</code> [909506b2](https://github.com/afinon999-rgb/Okta-Desk/commit/909506b290ea181318354a4c6c90f817f28e0683)
-- 16.12.2026 · <code>Указать проверенные файлы web-v123 в agents.md</code> [d44d9f7a](https://github.com/afinon999-rgb/Okta-Desk/commit/d44d9f7ab65b00d7efad39ee0c82dfd22494649a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
