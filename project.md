@@ -1746,6 +1746,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Подтвердить выпуск web-v126 и Okta-Desk 2.0.5 (&#35;226)</code> [6527f009](https://github.com/afinon999-rgb/Okta-Desk/commit/6527f00926ef78429ab30a18465a032d22c77e30)
+- 16.12.2026 · <code>Подтвердить выпуск web-v126 и ожидание проверки Safari</code> [69d9c6ee](https://github.com/afinon999-rgb/Okta-Desk/commit/69d9c6eec2b397318b20ab6964bb55dd34be6604)
 - 16.12.2026 · <code>Сверять прежние сборки Android без истории Git (&#35;225)</code> [61be9bf6](https://github.com/afinon999-rgb/Okta-Desk/commit/61be9bf601e53ac7f06e78bc2520d90cdbf3a9d0)
 - 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
 - 16.12.2026 · <code>Okta-Desk 2.0.5 для Android и согласованные надписи обновления (&#35;223)</code> [fbb22787](https://github.com/afinon999-rgb/Okta-Desk/commit/fbb227872fc89636e6015c2efc1b6ce60f3e1732)
@@ -1764,8 +1766,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Подтвердить фактический выпуск web-v124 и результаты приёмки</code> [3e416dff](https://github.com/afinon999-rgb/Okta-Desk/commit/3e416dff04a9950d8da4aeafba1fb98533b37309)
 - 16.12.2026 · <code>Унифицировать значки и кнопки, исправить меню чатов на iPhone и добавить фильтры ЗП (&#35;218)</code> [33de4afe](https://github.com/afinon999-rgb/Okta-Desk/commit/33de4afe68c20f59bb6409f13bcedaa959167aa7)
 - 16.12.2026 · <code>Обработать новое касание меню тем на Apple без события click</code> [66814243](https://github.com/afinon999-rgb/Okta-Desk/commit/668142430d5a6ae36da5c972c0924899e18998d3)
-- 16.12.2026 · <code>Устранить перекрытия узких вкладок чата и проверить реальные касания</code> [c6698bed](https://github.com/afinon999-rgb/Okta-Desk/commit/c6698bed26814818349e72e69a5a02056cea13b9)
-- 16.12.2026 · <code>Подготовить имя Okta-Desk и отдельный значок уведомлений Mobile 17</code> [3a75125e](https://github.com/afinon999-rgb/Okta-Desk/commit/3a75125ee36239a0637b959cb738cce91deac8e4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

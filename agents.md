@@ -1666,6 +1666,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Подтвердить выпуск web-v126 и ожидание проверки Safari</code> [69d9c6ee](https://github.com/afinon999-rgb/Okta-Desk/commit/69d9c6eec2b397318b20ab6964bb55dd34be6604)
 - 16.12.2026 · <code>Make Mobile 17 identity regression independent of Git history</code> [067eaa8f](https://github.com/afinon999-rgb/Okta-Desk/commit/067eaa8f3b09b9d4d6ab9e02fe8339a36eba2630)
 - 16.12.2026 · <code>Keep narrow notification offers readable without splitting words</code> [6ca1820e](https://github.com/afinon999-rgb/Okta-Desk/commit/6ca1820e9e6b86050b036e4038cd9381c6fad52e)
 - 16.12.2026 · <code>Combine signed Mobile 2.0.5 candidate with version-aware web labels</code> [dee33e67](https://github.com/afinon999-rgb/Okta-Desk/commit/dee33e675121182b734496c99051d79c357cfeef)
@@ -1673,7 +1674,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 16.12.2026 · <code>Подтвердить выпуск web-v125 на REG.RU и отделить подготовку Mobile 17</code> [b1d9a205](https://github.com/afinon999-rgb/Okta-Desk/commit/b1d9a2053e00e20b52d43c3f9cce945b535f0604)
 - 16.12.2026 · <code>Синхронизировать Mobile 17 с main и записать проверки Android 15</code> [c6816392](https://github.com/afinon999-rgb/Okta-Desk/commit/c6816392bf3b5a14b6f9e75dbd78f9b2871cd370)
 - 16.12.2026 · <code>Add private group roles and guarded membership management</code> [5416ec67](https://github.com/afinon999-rgb/Okta-Desk/commit/5416ec6743a8f8887a4c238939036d74162bed98)
-- 16.12.2026 · <code>Синхронизировать черновик Mobile 17 с main после web-v124</code> [cec69809](https://github.com/afinon999-rgb/Okta-Desk/commit/cec6980955545a77a70fbc134944cda2d60baeea)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
