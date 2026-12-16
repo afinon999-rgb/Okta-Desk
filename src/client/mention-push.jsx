@@ -131,13 +131,14 @@ export function useMentionPush(viewer){
 
 export function MentionPushSetting({push,sound}){
   const native=isDeskAndroid(),trusted=Boolean(trustedTabCode()),ios=onAppleMobile(),denied=push.permission==='denied';
-  const android=useAndroidPush(push.account);
+  const android=push.android;
   const [soundError,setSoundError]=useState(''),[permissionHelp,setPermissionHelp]=useState(false);
   const label=push.ownerApplications?'Сообщения, новости и заявки':'Сообщения и новости';
   const detail=native?(!push.enabled?(android.available?'Запасной способ — через браузер':'Через браузер'):'Доставка через браузер'):push.enabled?(trusted?'Браузер доставляет, Okta-Desk показывает в Android':'Подписка подключена на этом устройстве'):push.stale?'Подключите это устройство заново':denied?(trusted?'Уведомления в браузере запрещены':'Запрещены в настройках устройства'):android.available?'Запасной способ — через браузер':'Уведомления при свёрнутом приложении';
   const receipt=trusted?'Браузер обработал проверочное уведомление. Если оно видно только в шторке, проверьте всплывающий показ в настройках категории.':'Браузер обработал проверочное уведомление. Проверьте уведомления устройства.';
   return <div className="push-setting"><AndroidPushSetting push={android}/>
-    {android.enabled?<DevicePermissionLinks/>:<><div className="setting-line"><BellRing size={20}/><div><strong>{label}</strong><small>{detail}</small></div>
+    {!native&&/Android/i.test(navigator.userAgent)&&push.enabled&&<p className="muted">Если одно уведомление приходит от этого браузера и от приложения Okta-Desk, выключите переключатель «{label}» ниже только в этом браузере. Уведомления приложения сохранятся. Для другого браузера откройте эти настройки именно в нём.</p>}
+    {android.enabled?<><DevicePermissionLinks/>{push.enabled&&<p className="muted">В этом браузере также включены Web Push. Если уведомления повторяются, выключите их здесь. Уведомления приложения останутся включены.</p>}{push.enabled&&<button type="button" className="text-button" disabled={push.busy} onClick={push.toggle}>Выключить Web Push в этом браузере</button>}</>:<><div className="setting-line"><BellRing size={20}/><div><strong>{label}</strong><small>{detail}</small></div>
     {push.supported&&!denied&&<button type="button" role="switch" className={'switch'+(push.enabled?' on':'')} aria-label={label} aria-checked={push.enabled}
       disabled={push.busy||(!push.available&&!push.enabled)} onClick={push.toggle}><i/></button>}
     {push.supported&&denied&&<button type="button" className="text-button" aria-expanded={permissionHelp} onClick={()=>setPermissionHelp(p=>!p)}>Как разрешить</button>}</div>

@@ -847,3 +847,14 @@
 .payroll-summary .payroll-note,.payroll-breakdown-item>small {font-size:12px;color:var(--muted);line-height:1.4}
 .payroll-breakdown-row>span {min-width:0;overflow-wrap:anywhere}
 .payroll-breakdown-row>strong {flex-shrink:0;white-space:nowrap}
+
+.android-push-invitation{display:grid;gap:12px}
+.android-push-invitation .dialog-head{margin:0;gap:8px;align-items:flex-start}
+.android-push-invitation .dialog-head h2{display:flex;align-items:center;gap:10px;min-width:0}
+.android-push-invitation .dialog-head h2 svg{color:var(--brand);flex:none}
+.android-push-invitation .dialog-head>.icon-button{width:44px;height:44px;min-width:44px}
+.android-push-invitation p{margin:0;line-height:1.45}
+.android-push-invitation .button-row{display:flex;gap:8px;margin:0}
+.android-push-invitation .button-row>*{flex:1;min-width:0;min-height:44px;box-shadow:none;text-align:center;justify-content:center;white-space:normal}
+@media(max-width:540px){.scrim:has(.android-push-invitation){align-items:flex-end}.android-push-invitation{width:100%;margin:0;border-radius:20px 20px 0 0}}
+@media(max-width:320px){.android-push-invitation .button-row:has(a){flex-direction:column}.android-push-invitation .button-row>*{width:100%}}

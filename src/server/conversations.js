@@ -30,13 +30,17 @@ export const roomView="CASE WHEN t.kind='department' THEN 'topic' WHEN t.kind IN
 // Settings markers use a hex member prefix, so the primary key covers membership checks and account removal.
 export const privateGroupKey=(member,topic)=>"'private-group/'||hex("+member+")||'/'||"+topic;
 export const groupRoomId="CASE WHEN t.kind='group_topic' THEN t.parent_id ELSE t.id END";
-export const roomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='group_topic' AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.workspace=t.workspace AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))) OR (t.kind='lead' AND ${leading}))`;
+export const originalRoomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='group_topic' AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.workspace=t.workspace AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))) OR (t.kind='lead' AND ${leading}))`;
+export const roomExclusionKey=(member,topic)=>"'room-excluded/'||hex("+member+")||'/'||"+topic;
+export const managedRoom="t.kind IN ('topic','department','lead')";
+export const roomAccess=`(${originalRoomAccess} AND (NOT ${managedRoom} OR NOT EXISTS(SELECT 1 FROM settings WHERE id=${roomExclusionKey('p.id','t.id')})))`;
 // Keep the common room outside the legacy Brew bot scope, including on rollback.
 // Private conversations keep their existing storage keys and participant checks.
 export const commonChatRoom=`(t.workspace='fest' AND t.id='${commonChatId}' AND t.kind='topic' AND t.author IS NULL)`;
 const brewAudience=`(t.workspace='${chatWorkspace}' AND ${brewMember})`;
 const sharedAudience=`(${chatMember} AND (${commonChatRoom} OR
   t.workspace='${chatWorkspace}' AND t.kind IN ('direct','private_group','group_topic')))`;
+export const originalChatAudience=`(${originalRoomAccess} AND (${brewAudience} OR ${sharedAudience}))`;
 export const chatAudience=`(${roomAccess} AND (${brewAudience} OR ${sharedAudience}))`;
 export const chatRoomAccess=`(${roomAccess} AND ((p.active_format='brew' AND ${brewAudience}) OR ${sharedAudience}))`;
 // The Android launcher badge follows active system notifications, so push delivery,

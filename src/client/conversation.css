@@ -719,3 +719,45 @@
 [data-compact-viewport] .chat-screen .thread .compose-field{padding-block:0}
 [data-compact-viewport] .chat-screen .thread .compose-line .send-button{width:44px;height:44px;min-width:44px}
 .dialog:has(.message-quote) .message-actions button.danger{color:#ffc1b5;background:#ffb5a312}
+
+/* The textarea stays mounted: only its grid placement changes while writing. */
+.chat-screen .thread .compose-line.compose-expanded {
+  display:grid;grid-template-columns:44px minmax(0,1fr) 44px 44px 44px;
+  gap:0;border:1px solid var(--line);border-radius:24px;background:var(--paper);align-items:end;
+}
+.chat-screen .thread .compose-expanded:focus-within {border-color:var(--brand)}
+.chat-screen .thread .compose-expanded .compose-field {display:contents}
+.chat-screen .thread .compose-expanded .compose-input {grid-column:1/-1;grid-row:1;margin:0 12px}
+.chat-screen .thread .compose-expanded .compose-attach {grid-column:1;grid-row:2}
+.chat-screen .thread .compose-expanded .compose-field>.icon-button:not(.compose-attach) {grid-row:2;grid-column:3}
+.chat-screen .thread .compose-expanded .compose-field>.icon-button:last-child {grid-column:4}
+.chat-screen .thread .compose-expanded>.send-button {grid-column:5;grid-row:2;margin:0}
+.chat-screen .thread .compose-expanded .compose-measure {max-height:clamp(44px,calc(var(--visible-height,100dvh) * .22),7rem)}
+.group-details-content {display:grid;gap:16px;min-width:0}
+.group-details .thread-description {margin:0}
+.group-details .avatar-editor {padding:12px;box-shadow:none}
+.group-details .avatar-editor-main {flex-wrap:wrap}
+.group-details .avatar-editor-copy {flex:1;min-width:120px}
+.group-details .avatar-editor .button-row {flex-wrap:wrap}
+.group-details .avatar-editor :is(button,.avatar-choose) {min-height:44px;max-width:100%;white-space:normal}
+.group-details .group-detail-members {margin:8px 0 0;padding:0;list-style:none}
+.group-details ul.group-detail-members>li {padding:8px 0;border-bottom:1px solid var(--line-light)}
+.group-details .group-detail-members small {display:block;color:var(--muted);margin-top:3px}
+.group-details .message-actions {display:flex;flex-direction:column;gap:0}
+.group-details .message-actions>button {display:flex;align-items:center;gap:12px;min-height:44px;text-align:left;background:transparent;border:0;border-radius:0;box-shadow:none;padding:10px 0}
+.group-details .message-actions>.group-remove-action {order:10;color:var(--danger);margin-top:16px;border-top:1px solid var(--line-light)}
+
+.chat-participants .setting-line>div{min-width:0;flex:1;overflow-wrap:anywhere}
+.chat-participants .setting-line>button{flex:none;min-height:44px}
+.chat-participants>input{width:100%;margin:12px 0;min-width:0}
+
+.chat-screen .thread .compose-line.compose-expanded{grid-template-columns:44px minmax(0,1fr) 44px 44px 46px;padding:0 4px 4px 0}
+.chat-screen .thread .compose-expanded .compose-input{margin:0 8px 4px 12px}
+.group-details .message-actions{gap:8px}
+.group-details .message-actions>.group-remove-action{color:var(--danger-ink)}
+
+.chat-participants{display:grid;gap:12px;min-width:0;margin:16px 0}
+.chat-participants h3,.chat-participants h4,.chat-participants p{margin:0}
+.chat-participants .field input{min-height:44px;border-radius:12px}
+.chat-participants .setting-line{padding:10px 0;margin:0;border-bottom:1px solid var(--line-light);gap:12px}
+.chat-participant-name{overflow-wrap:anywhere;font-weight:600}

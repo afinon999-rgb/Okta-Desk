@@ -4,7 +4,7 @@ import {generateKeyPairSync} from 'node:crypto';
 import {database} from '../scripts/local-db.mjs';
 import {approveFixture} from './registration-fixture.mjs';
 import {createSession,localAuthEndpoint} from '../src/server/local-auth.js';
-import {androidPushApp,androidPushSettings,sendAndroidNotice} from '../src/server/android-push.js';
+import {androidPushApp,androidPushSettings,sendAndroidNotice,pruneAndroidPush} from '../src/server/android-push.js';
 import {readMention} from '../src/server/mentions.js';
 
 const origin='https://desk.test';
@@ -92,6 +92,10 @@ test('FCM receives a reference and only the paired app can fetch or acknowledge 
   assert.deepEqual(await one.settings('test-status',{receipt}),{received:false});
   await mobile('presented',{receipt},first.device);
   assert.deepEqual(await one.settings('test-status',{receipt}),{received:true});
+  assert.deepEqual((await mobile('deliver',{receipt},first.device)).body,{notice:null});
+  const timestamp=await DB.prepare('SELECT presented_at FROM android_push_receipts WHERE id=?').bind(receipt).first('presented_at');
+  await mobile('presented',{receipt},first.device);
+  assert.equal(await DB.prepare('SELECT presented_at FROM android_push_receipts WHERE id=?').bind(receipt).first('presented_at'),timestamp);
   assert.equal(calls.at(-1),`https://fcm.googleapis.com/v1/projects/${project}/messages:send`);
   const row=await DB.prepare('SELECT id,token FROM android_push_devices WHERE device_digest IS NOT NULL AND token=?').bind(first.token).first();
   const result=await sendAndroidNotice(env,{device_id:row.id,native_token:row.token},{kind:'test',path:'/#topics'},
@@ -115,7 +119,14 @@ test('native chat previews follow the current preference, membership and read st
     preview:{sender:'Коллега',room:'Рабочий чат',text:'Проверочный текст'}},async url=>url.endsWith('/token')?
       Response.json({access_token:'synthetic_firebase_access_token',expires_in:3600}):Response.json({name:'sample'}));
   const saved=await DB.prepare('SELECT payload FROM android_push_receipts WHERE id=?').bind(receipt).first('payload');
-  assert.deepEqual(JSON.parse(saved),{kind:'mention',seq:1,path:'/#topics/sample-room?message=1'});
+  const {retryAt,...opaque}=JSON.parse(saved);
+  assert.ok(retryAt>Date.now());
+  assert.deepEqual(opaque,{kind:'mention',seq:1,path:'/#topics/sample-room?message=1'});
+  let retries=0;
+  const retrySend=async(url,request)=>{assert.equal(JSON.parse(request.body).message.data.receipt,receipt);retries++;return Response.json({name:'retry'});};
+  await pruneAndroidPush(env,Date.now()+10000,retrySend);assert.equal(retries,0);
+  await Promise.all([pruneAndroidPush(env,Date.now()+26000,retrySend),pruneAndroidPush(env,Date.now()+26000,retrySend)]);assert.equal(retries,1);
+  await pruneAndroidPush(env,Date.now()+50000,retrySend);assert.equal(retries,1);
   const notice=async()=>(await mobile('deliver',{receipt},phone.device)).body.notice;
   assert.equal((await notice()).preview,false);
   await viewer.settings('preview',{enabled:true});
@@ -125,4 +136,41 @@ test('native chat previews follow the current preference, membership and read st
   await DB.prepare("UPDATE members SET active_format='brew' WHERE id='android-reader'").run();
   await readMention(DB,{id:'android-reader'},{seq:1});
   assert.equal(await notice(),null);
+  for(const reason of ['read','presented','delivered','revoked','old']){
+    const receiptId=crypto.randomUUID(),now=Date.now();
+    await DB.prepare('UPDATE message_mentions SET read_at=? WHERE message_seq=1').bind(reason==='read'?now:null).run();
+    const payload={...opaque,retryAt:now-(reason==='old'?180000:1000)};
+    await DB.prepare('INSERT INTO android_push_receipts(id,device_id,payload,expires_at,presented_at) VALUES(?,?,?,?,?)')
+      .bind(receiptId,target.device_id,JSON.stringify(payload),now+86400000,reason==='presented'?now:null).run();
+    if(reason==='delivered')assert.ok((await mobile('deliver',{receipt:receiptId},phone.device)).body.notice);
+    if(reason==='revoked')await DB.prepare("UPDATE members SET active_format='fest' WHERE id='android-reader'").run();
+    let sent=0;
+    await pruneAndroidPush(env,now,async()=>{sent++;return Response.json({name:'unexpected'});});assert.equal(sent,0,reason);
+    await DB.prepare("UPDATE members SET active_format='brew' WHERE id='android-reader'").run();
+    await DB.prepare('DELETE FROM android_push_receipts WHERE id=?').bind(receiptId).run();
+  }
+});
+
+test('only an explicit temporary FCM rejection permits one retry with the same receipt',async t=>{
+  const {DB,env,employee,pair}=await fixture(t);
+  const user=await employee('retry-user','brew');
+  const phone=await pair(user,'d'.repeat(64),'synthetic_fcm_retry_token_for_first_app_1');
+  const device=await DB.prepare('SELECT id FROM android_push_devices WHERE token=?').bind(phone.token).first();
+  const receipts=[];
+  const result=await sendAndroidNotice(env,{device_id:device.id,native_token:phone.token},{kind:'test',path:'/#topics'},async(url,request)=>{
+    if(url.includes('oauth2'))return Response.json({access_token:'synthetic_access_token_for_retry',expires_in:3600});
+    receipts.push(JSON.parse(request.body).message.data.receipt);
+    return receipts.length===1?Response.json({error:{status:'UNAVAILABLE'}},{status:503,headers:{'Retry-After':'1'}}):Response.json({name:'accepted'});
+  });
+  assert.equal(result.status,'accepted');assert.deepEqual(receipts,[result.receipt,result.receipt]);
+  let attempts=0;
+  const uncertain=await sendAndroidNotice(env,{device_id:device.id,native_token:phone.token},{kind:'test',path:'/#topics'},async()=>{attempts++;throw Error('response lost');});
+  assert.equal(uncertain.status,'unavailable');assert.equal(attempts,1);
+  assert.ok(await DB.prepare('SELECT id FROM android_push_receipts WHERE id=?').bind(uncertain.receipt).first());
+  for(const [status,retry] of [[429,'120'],[503,new Date(Date.now()+120000).toUTCString()]]){
+    let rejected=0;
+    const deferred=await sendAndroidNotice(env,{device_id:device.id,native_token:phone.token},{kind:'message',seq:1,path:'/#topics/test?message=1'},async()=>{rejected++;return Response.json({error:{status:'UNAVAILABLE'}},{status,headers:{'Retry-After':retry}});});
+    assert.equal(deferred.status,'deferred');assert.equal(rejected,1);
+    assert.equal(await DB.prepare('SELECT id FROM android_push_receipts WHERE id=?').bind(deferred.receipt).first(),null);
+  }
 });

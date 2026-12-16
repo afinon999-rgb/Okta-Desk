@@ -1,3 +1,5 @@
+const participantLabel=n=>`${n} ${n%10===1&&n%100!==11?'участник':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'участника':'участников'}`;
+import {ChatParticipants} from './chat-participants.jsx';
 import {ChatPlane,ChatClip,ChatSticker,ChatSmile} from './chat-icons.jsx';
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
@@ -582,7 +584,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const canReply=moderation&&!selfMute&&!readOnly;
   const openMessageMenu=useCallback(message=>{setReactionPalette(false);setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
-    {personal?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+    {personal?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{moderation?.participant_count>0&&`${participantLabel(moderation.participant_count)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
@@ -592,18 +594,19 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
-    {details&&<Dialog title={topic.title} onClose={()=>setDetails(false)}>
-      <p className="thread-description">{topic.description||((group||nested)?'Группа «'+(nested?topic.parent_title:topic.title)+'»':subtitle)}</p>
+    {details&&<Dialog title={topic.title} className={group||nested?"group-details":""} onClose={()=>setDetails(false)}>
+      <div className="group-details-content">      {(topic.description||!(group||nested))&&<p className="thread-description">{topic.description||subtitle}</p>}
+      {['topic','department','lead'].includes(topic.kind)&&<ChatParticipants topic={topic} refresh={refresh} roles={data.role_catalog}/>}
       {Boolean(topic.has_region_archive)&&<button className="button secondary" onClick={()=>{setDetails(false);setArchive(true);}}>Общий архив до разделения</button>}
-      {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<AvatarEditor key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
-      {canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}</>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
+      {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<AvatarEditor key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}{canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
+      </>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
         <button type="button" onClick={()=>{setDetails(false);settings();}}><BellRing size={18}/>Уведомления чата</button>
         {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
         {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}
         <button type="button" onClick={()=>{setDetails(false);writeOwner();}}><MailPlus size={18}/>Анонимно владельцу</button>
-        {(personal||group&&topic.group_creator===data.viewer.id||nested&&(topic.topic_creator===data.viewer.id||topic.group_creator===data.viewer.id)||brew&&!shared&&!mirror&&!publishing&&isLeader(data.viewer))&&<button type="button" onClick={()=>{setDetails(false);setRemoving(true);}}>{personal?'Скрыть личный чат':group?'Удалить группу для всех':'Удалить тему для всех'}</button>}
+        {(personal||group&&topic.group_creator===data.viewer.id||nested&&(topic.topic_creator===data.viewer.id||topic.group_creator===data.viewer.id)||brew&&!shared&&!mirror&&!publishing&&isLeader(data.viewer))&&<button type="button" className="group-remove-action" onClick={()=>{setDetails(false);setRemoving(true);}}><Trash2 size={18}/>{personal?'Скрыть личный чат':group?'Удалить группу для всех':'Удалить тему для всех'}</button>}
         {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" onClick={()=>{setDetails(false);setMoving(true);}}><MapPin size={18}/>Перенести тему</button>}
-      </div></Dialog>}
+      </div></div></Dialog>}
     {manageMutes&&moderation?.can_manage&&<ChatModeration topic={topic} region={data.region} scope={regular?topic.title+' · '+chatRegions[data.region]:topic.title} onClose={()=>setManageMutes(false)}/>}
     {removing&&<ChatRemoval topic={topic} region={data.region} through={Math.max(topic.last_seq||0,messages.at(-1)?.seq||0)} onClose={()=>setRemoving(false)} onDone={()=>{
       setRemoving(false);if(nested)goto('topics',topic.parent_id);else if(personal||group)gotoChatView('direct');else goto('topics','','',data.region);
@@ -695,7 +698,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         </>}
         <button type="button" onClick={()=>{setPanel(null);mention.insertAt();}}><AtSign size={18}/>Упомянуть через @</button>
       </div>}
-      <div className="compose-line">
+      <div className={"compose-line"+(draft.trim()?" compose-expanded":"")}>
         <div className="compose-field">
           <IconButton className="compose-attach" icon={ChatClip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>
           <div className="compose-input">

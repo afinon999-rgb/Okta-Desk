@@ -9,7 +9,7 @@ import {mayOfferPush,offerKey,rememberPushChoice} from './chat-push-offer.js';
 export function ChatPushOffer({id,push,settings}){
   const directAndroid=supportsAndroidPush(),android=isDeskAndroid(),appleInstall=onAppleMobile()&&!fromHomeScreen();
   const web=push.supported&&push.available===true&&push.permission!=='denied';
-  const eligible=!push.enabled&&(directAndroid||web||android||appleInstall);
+  const eligible=!directAndroid&&!push.enabled&&(directAndroid||web||android||appleInstall);
   const [open,setOpen]=useState(false);
   useEffect(()=>{
     if(!eligible||!id)return;

@@ -51,13 +51,15 @@ export async function pushDevice(db,v,b,env){
     // A provider refresh inherits the old account and scope. Never claim another
     // device or restore a subscription that the employee has already removed.
     await db.batch([
+      db.prepare(`UPDATE android_push_devices SET web_endpoint=? WHERE web_endpoint=?
+        AND session_digest IN (SELECT digest FROM local_sessions WHERE member_id=?)
+        AND EXISTS(SELECT 1 FROM mention_push_devices WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=?)
+        AND NOT EXISTS(SELECT 1 FROM mention_push_devices WHERE endpoint=? AND endpoint<>?)`)
+        .bind(endpoint,previous.endpoint,v.id,v.id,previous.endpoint,previous.p256dh,previous.auth,endpoint,previous.endpoint),
       db.prepare(`UPDATE mention_push_devices SET endpoint=?,p256dh=?,auth=?
         WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=?
         AND NOT EXISTS(SELECT 1 FROM mention_push_devices WHERE endpoint=? AND endpoint<>?)`)
-        .bind(...args,v.id,previous.endpoint,previous.p256dh,previous.auth,endpoint,previous.endpoint),
-      db.prepare(`DELETE FROM mention_push_devices WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=? AND endpoint<>?
-        AND EXISTS(SELECT 1 FROM mention_push_devices WHERE member_id=? AND endpoint=? AND p256dh=? AND auth=?)`)
-        .bind(v.id,previous.endpoint,previous.p256dh,previous.auth,endpoint,v.id,...args)
+        .bind(...args,v.id,previous.endpoint,previous.p256dh,previous.auth,endpoint,previous.endpoint)
     ]);
   }else{
     check(b.mode==='enable','Неизвестная настройка.');check(['brew','fest'].includes(v.active_format),'Сначала выберите формат заведения.',403);check(pushConfig(env).enabled,'Системные уведомления пока недоступны.',503);

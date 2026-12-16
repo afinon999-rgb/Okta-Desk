@@ -1,3 +1,4 @@
+import {roomParticipants,setRoomParticipant,roomParticipantCount} from './chat-participants.js';
 import {ownerAI,personalOwner} from './owner-ai.js';
 import {withReactions,setReaction} from './chat-reactions.js';
 import {announcementRoom} from '../broadcast.js';
@@ -62,7 +63,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,
 import {androidPushApp,androidPushSettings,queueAndroidReadState} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
+const sharedChatRoutes=new Set(['chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications',
@@ -243,6 +244,7 @@ export async function handleApi(req,env,ctx){
       if(action==='staff/application-edit')return json(await editApplication(db,v,b));
       if(action==='staff/decision'||action==='staff/email-decision')return json(await decideApplication(db,v,b,action==='staff/email-decision'));
       if(['staff/email-self','staff/email-link','staff/email-dismiss'].includes(action))return json(await emailStaffApi(req,env,ctx,v,action,b));
+      if(action==='chat/participants')return json(await setRoomParticipant(db,v,b));
       if(action==='chat/moderation')return json(await setChatMute(db,v,b));
       if(action==='recipes/connect')return json(await connectDrive(env.BUCKET,v,b));
       if(action==='recipes/refresh')return json(await refreshDrive(env.BUCKET,v,b.slot));
@@ -357,6 +359,7 @@ export async function handleApi(req,env,ctx){
     }
     if(action==='news')return json(await newsPage(db,v.active_format,url.searchParams.get('before')));
     if(action==='chat/forward-targets')return json(await forwardTargets(db,v,Number(url.searchParams.get('source'))));
+    if(action==='chat/participants')return json(await roomParticipants(db,v,url.searchParams.get('topic_id')));
     if(action==='chat/moderation')return json(await moderationRoster(db,v,url.searchParams.get('topic_id')));
     if(action==='thread'){
       const id=str(url.searchParams.get('id'),100);const topic=await requireTopic(db,id,v,true);
@@ -387,7 +390,7 @@ export async function handleApi(req,env,ctx){
       const pinned=pin.results[0]||null;
       if(pinned&&v.active_format==='fest'){pinned.material_id=null;pinned.material_title=null;}
       const header={pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
-        moderation:{...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:v.active_format==='brew'&&canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
+        moderation:{participant_count:['topic','department','lead'].includes(topic.kind)?await roomParticipantCount(db,v,topic.id):null,...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:v.active_format==='brew'&&canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
       const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
       const shared=Math.max(others.kmv||0,others.domodedovo||0);
       function pageRows(result){

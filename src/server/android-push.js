@@ -25,7 +25,7 @@ export async function sendAndroidNotice(env,device,event,send=fetch){
   const {kind,path,seq,id:noteId,table,category}=event;
   const inserted=await db.prepare(`INSERT INTO android_push_receipts(id,device_id,payload,expires_at)
     SELECT ?,id,?,? FROM connected_android_push_devices WHERE id=? AND token=?`)
-    .bind(id,JSON.stringify({kind,path,seq,id:noteId,table,category}),Date.now()+ttl*1000,device.device_id,device.native_token).run();
+    .bind(id,JSON.stringify({kind,path,seq,id:noteId,table,category,...(['message','mention'].includes(kind)&&{retryAt:Date.now()+25000})}),Date.now()+ttl*1000,device.device_id,device.native_token).run();
   if(!changes(inserted))return {status:'expired'};
   const status=await sendFirebase(env,device.native_token,id,ttl,send);
   // A slow connection can lose a response even though Google accepted delivery.
@@ -215,20 +215,38 @@ export async function androidPushApp(req,env){
     check(typeof body.receipt==='string'&&identifier.test(body.receipt),appMessage);
     const now=Date.now(),args=[body.receipt,device.id,now];
     if(body.mode==='presented'){
-      await db.prepare('UPDATE android_push_receipts SET presented_at=? WHERE id=? AND device_id=? AND expires_at>?').bind(now,...args).run();
+      await db.prepare('UPDATE android_push_receipts SET presented_at=? WHERE presented_at IS NULL AND id=? AND device_id=? AND expires_at>?').bind(now,...args).run();
       return json({ok:true});
     }
     check(body.mode==='deliver',appMessage);
-    const event=await db.prepare('SELECT payload FROM android_push_receipts WHERE id=? AND device_id=? AND expires_at>?').bind(...args).first('payload');
-    return json({notice:event?await renderAndroidNotice(db,device,JSON.parse(event),now):null});
+    const event=await db.prepare('SELECT payload FROM android_push_receipts WHERE presented_at IS NULL AND id=? AND device_id=? AND expires_at>?').bind(...args).first('payload');
+    const notice=event?await renderAndroidNotice(db,device,JSON.parse(event),now):null;
+    if(event)await db.prepare("UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryAt') WHERE id=? AND device_id=? AND expires_at>?").bind(...args).run();
+    return json({notice});
   }catch(error){
     if(error instanceof ApiError)return json({error:error.message},error.status);
     return json({error:'Не удалось проверить уведомления Android.'},503);
   }
 }
 
-export async function pruneAndroidPush(env,now=Date.now()){
+export async function pruneAndroidPush(env,now=Date.now(),send=fetch){
   if(!firebaseMessaging(env))return;
+  const retry=await list(env.DB.prepare(`SELECT r.id,r.payload,r.device_id FROM android_push_receipts r
+    JOIN connected_android_push_devices d ON d.id=r.device_id
+    WHERE r.presented_at IS NULL AND r.expires_at>? AND json_extract(r.payload,'$.retryAt')<=?
+      AND json_extract(r.payload,'$.retryAt')>? AND json_extract(r.payload,'$.kind') IN ('message','mention')
+    ORDER BY json_extract(r.payload,'$.retryAt') LIMIT 10`).bind(now,now,now-155000));
+  await Promise.all(retry.map(async row=>{
+    const claimed=await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryAt')
+      WHERE id=? AND payload=? AND presented_at IS NULL AND expires_at>?
+      AND EXISTS(SELECT 1 FROM connected_android_push_devices WHERE id=device_id)`).bind(row.id,row.payload,now).run();
+    if(!changes(claimed))return;
+    const device=await env.DB.prepare('SELECT * FROM connected_android_push_devices WHERE id=?').bind(row.device_id).first();
+    if(!device||!await renderAndroidNotice(env.DB,device,JSON.parse(row.payload),now))return;
+    if(!await env.DB.prepare('SELECT 1 FROM android_push_receipts WHERE id=? AND presented_at IS NULL AND expires_at>?').bind(row.id,now).first())return;
+    // Same opaque reference; claiming before I/O prevents simultaneous clocks or lost responses repeating it.
+    await sendFirebase(env,device.token,row.id,Math.max(1,Math.floor((180000-(now-(JSON.parse(row.payload).retryAt-25000)))/1000)),send);
+  }));
   await env.DB.batch([
     env.DB.prepare('DELETE FROM android_push_devices WHERE token IS NULL AND pairing_expires_at<=?').bind(now),
     env.DB.prepare('DELETE FROM android_push_receipts WHERE expires_at<=?').bind(now)
