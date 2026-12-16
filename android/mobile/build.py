@@ -87,10 +87,15 @@ def prepare(source, version_name, version_code, test_ca):
             '<network-security-config><domain-config cleartextTrafficPermitted="false">'
             '<domain includeSubdomains="false">localhost</domain><trust-anchors>'
             '<certificates src="@raw/pilot_ca"/></trust-anchors></domain-config></network-security-config>\n')
+    if version_code >= 17:
+        icon = app.find("service[@" + ATTR + "name='.DeskNotifications']/meta-data")
+        if icon is None or icon.get(ATTR + "resource") != "@drawable/desk_mark":
+            raise ValueError("Unexpected delegated notification icon")
+        icon.set(ATTR + "resource", "@drawable/desk_notification")
     manifest.write(source / "AndroidManifest.xml", encoding="utf-8", xml_declaration=True)
 
     values = source / "res/values/app.xml"
-    text = edit_once(values.read_text(), '>Okta-Desk<', '>Okta-Desk · Тест<' if test_ca else '>Okta-Desk Mobile<')
+    text = edit_once(values.read_text(), '>Okta-Desk<', '>Okta-Desk · Тест<' if test_ca else '>Okta-Desk<' if version_code >= 17 else '>Okta-Desk Mobile<')
     values.write_text(text.replace(SITE, TEST_SITE) if test_ca else text)
     if version_code >= 16:
         # Preserve every generated legacy input; only future Mobile variants pin
@@ -253,6 +258,15 @@ def prepare(source, version_name, version_code, test_ca):
         for old, new in replacements.pop(path.stem, []):
             text = edit_once(text, old, new)
         (java / path.name).write_text(text)
+    if version_code >= 17:
+        shutil.copyfile(ANDROID / "mobile/desk_notification.xml", source / "res/drawable/desk_notification.xml")
+        push_client = java / "DeskPushClient.java"
+        push_client.write_text(edit_once(push_client.read_text(), "setSmallIcon(R.drawable.desk_mark)",
+                                         "setSmallIcon(R.drawable.desk_notification)"))
+        label = "Okta-Desk · Тест" if test_ca else "Okta-Desk"
+        for name in ("DeskUpdates", "MobileInstallerActivity", "MobileWebRelease"):
+            path = java / (name + ".java")
+            path.write_text(path.read_text().replace("Okta-Desk Mobile", label))
     if replacements:
         raise ValueError(f"Missing Android components: {', '.join(replacements)}")
 
