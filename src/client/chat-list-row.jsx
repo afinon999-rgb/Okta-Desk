@@ -12,7 +12,7 @@ const clock=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',tim
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'Europe/Moscow'});
 const fullDate=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'});
 
-export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh,onOpen,childUnread=0}) {
+export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh,onOpen,childUnread=0,data}) {
   const [menu,setMenu]=useState(false);
   const press=useTopicPress(()=>{goto('topics',topic.id,'',region);onOpen?.();},()=>setMenu(true));
   const key=draftKey(viewer,topic.id,region);
@@ -23,7 +23,7 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
   const stamp=topic.last_at;
   const summary=topic.last_body||topic.description||(direct?'Личная переписка':nested?'Тема группы':areas[topic.area]);
   return <><button type="button" {...press} className={'topic-row chat-list-row topic-press-target'+(active?' active':'')} aria-current={active?'page':undefined}>
-    <span className="chat-row-icon">{direct?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic} chat/>}
+    <span className="chat-row-icon">{direct?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}
       {(group||nested)&&unread>0&&<i className="group-unread-dot" aria-hidden="true"/>}</span>
     <span className="chat-list-lines">
       <span className="chat-list-line">
@@ -38,5 +38,5 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
         {unread>0&&<span className="unread" aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</span>}
       </span>
     </span>
-  </button>{menu&&<ChatTopicMenu viewer={actor} topic={topic} region={region} refresh={refresh} close={()=>setMenu(false)}/>}</>;
+  </button>{menu&&<ChatTopicMenu data={data} viewer={actor} topic={topic} region={region} refresh={refresh} close={()=>setMenu(false)}/>}</>;
 });

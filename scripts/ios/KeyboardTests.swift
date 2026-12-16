@@ -258,6 +258,36 @@ final class KeyboardTests: XCTestCase {
         XCTAssertTrue(common.waitForExistence(timeout: 12), safari.debugDescription)
         swipe(towardRight: false)
         XCTAssertTrue(folder.waitForExistence(timeout: 12), safari.debugDescription)
+        let list = webLabel("label BEGINSWITH %@", "Личные переписки")
+        let topic = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
+                                                                        "Мария Тестовая", "Проверка возврата из уведомления")).firstMatch
+        XCTAssertTrue(topic.waitForExistence(timeout: 15), safari.debugDescription)
+        var topicFrame = CGRect.null
+        var topicStableSince: TimeInterval = 0
+        let topicReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard topic.exists && topic.isHittable && folder.exists else { return false }
+            let current = topic.frame
+            let now = ProcessInfo.processInfo.systemUptime
+            if current != topicFrame { topicFrame = current; topicStableSince = now }
+            return !current.isEmpty && now - topicStableSince >= 0.35
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [topicReady], timeout: 12), .completed, safari.debugDescription)
+        point(x: topic.frame.midX, y: topic.frame.midY).press(forDuration: 0.65)
+        let mute = webLabel("label == %@", "Без звука")
+        let pin = webLabel("label == %@", "Закрепить у меня")
+        XCTAssertTrue(mute.waitForExistence(timeout: 12), safari.debugDescription)
+        XCTAssertTrue(pin.waitForExistence(timeout: 12), safari.debugDescription)
+        let releasedAt = ProcessInfo.processInfo.systemUptime
+        let stable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            return ProcessInfo.processInfo.systemUptime - releasedAt >= 0.35 && mute.exists && mute.isHittable && pin.exists && pin.isHittable
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 5), .completed, safari.debugDescription)
+        let close = webLabel("label == %@", "Закрыть")
+        XCTAssertTrue(close.isHittable, safari.debugDescription)
+        close.tap()
+        XCTAssertTrue(folder.waitForExistence(timeout: 12), safari.debugDescription)
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !mute.exists }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 12), .completed, safari.debugDescription)
     }
 
     func testSystemSwipeFromColdChatNotification() throws {

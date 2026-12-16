@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {chatSymbol} from '../src/client/chat-symbol.js';
+import {readFileSync} from 'node:fs';
 import {topicEmoji} from '../src/topics.js';
 
-test('built-in chat symbols accept API materialized defaults and preserve custom choices',()=>{
-  for(const topic of [{id:'handover',area:'all'},{id:'bar',area:'bar'},{id:'kitchen',area:'kitchen'},{id:'service',area:'service'},{id:'announcements',official:true},{id:'dept:brew:kitchen',area:'kitchen'}]){
-    assert.ok(chatSymbol(topic));
-    assert.equal(chatSymbol({...topic,emoji:topicEmoji(topic)}),chatSymbol(topic));
-    assert.equal(chatSymbol({...topic,emoji:'🐙'}),null);
+test('TopicIcon keeps the original emoji for every entry point and future topics',()=>{
+  const source=readFileSync(new URL('../src/client/ui.jsx',import.meta.url),'utf8');
+  const component=source.slice(source.indexOf('export function TopicIcon'),source.indexOf('function FullEmojiLibrary'));
+  assert.match(component,/{topicEmoji\(topic\)}/);
+  assert.doesNotMatch(source,/chatSymbol/);
+  assert.doesNotMatch(component,/Symbol|svg|chat\?/);
+  for(const id of ['handover','bar','kitchen','service','announcements','future-topic']){
+    const topic={id,area:'all',emoji:'🐙'};
+    assert.equal(topicEmoji(topic),'🐙');
   }
-  for(const topic of [{id:'custom',area:'bar'},{id:'private:1',kind:'private_group',area:'all'},{id:'okta-cooks',area:'kitchen',emoji:'🐙'}])assert.equal(chatSymbol(topic),null);
 });

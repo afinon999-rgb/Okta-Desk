@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Archive, ArrowUpRight, BookOpen, MapPin, MessageSquareText, Paperclip} from 'lucide-react';
+import {Archive, ArrowUpRight, BookOpen, MapPin, MessagesSquare, Paperclip} from 'lucide-react';
 import {chatRegions} from '../collections.js';
 import {goto} from './navigation.js';
 import {api, Dialog, FormError, MetaTime} from './ui.jsx';
@@ -18,7 +18,7 @@ function NewsItem({item, open}) {
     <span className="bulletin-byline">
       <span>{item.name}</span>
       <span className="bulletin-open" title="Открыть в чате">
-        <MessageSquareText size={16} aria-hidden="true"/><span className="bulletin-sr">Открыть в чате</span>
+        <MessagesSquare size={16} aria-hidden="true"/><span className="bulletin-sr">Открыть в чате</span>
       </span>
     </span>
   </button>;
