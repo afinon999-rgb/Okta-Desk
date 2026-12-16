@@ -826,7 +826,9 @@ test('owner and manager edit employee details while owner-only fields and unrela
   for(const user of ['staff','fast']){
     assert.equal((await request(user,endpoint+'?id=staff')).status,403);
     assert.equal((await request(user,endpoint,{id:'staff'})).status,403);
-    assert.equal((await request(user,'account/owner-directory')).status,403);
+    const safe=await (await request(user,'account/owner-directory')).json();
+    assert(Array.isArray(safe.members));assert.equal(safe.role_catalog,undefined);
+    for(const person of safe.members)for(const key of ['email','full_name','birth_date','gender','owner_note','phone','workplace','workplace_name','extra_workplaces'])assert(!Object.hasOwn(person,key),key);
   }
   assert.equal((await request(null,endpoint+'?id=staff')).status,401);
   const first=(await read('staff')).person;

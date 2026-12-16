@@ -119,7 +119,7 @@ def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_name
                 yield origin
                 return
             form = {"format": "brew", "role": "barista", "email": "manager@coffee.test",
-                    "full_name": "Тестовый Профиль", "birth_date": "1996-02-29",
+                    "phone": "+79990000000", "full_name": "Тестовый Профиль", "birth_date": "1996-02-29",
                     "gender": "female", "workplace": "kirova"}
             with contextlib.closing(http.client.HTTPConnection("127.0.0.1", port, timeout=15)) as connection:
                 connection.request("POST", "/api/format/choose", body=json.dumps(form),
@@ -575,7 +575,7 @@ def approved_employee(owner, employee, origin):
     headers = {"origin": origin}
     email = uuid.uuid4().hex + "@example.test"
     form = {"email": email, "password": "test-letter-session", "role": "barista", "format": "brew",
-            "workplace": "kirova", "full_name": "Проверочный Сотрудник", "gender": "female", "birth_date": "1996-02-29"}
+            "workplace": "kirova", "phone": "+79990000000", "full_name": "Проверочный Сотрудник", "gender": "female", "birth_date": "1996-02-29"}
     assert employee.request.post(origin + "/api/auth/apply", headers=headers, data=form).ok
     login = employee.request.post(origin + "/api/auth/login", headers=headers, data={"email": email, "password": form["password"]})
     assert login.ok

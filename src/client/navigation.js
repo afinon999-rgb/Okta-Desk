@@ -48,7 +48,6 @@ export function currentChatRegion(){
   try{return window.sessionStorage.getItem('okta-region')==='domodedovo'?'domodedovo':'kmv';}catch{return 'kmv';}
 }
 function routeHash(page, id, day, region, message) {
-  if(page==='team')page='settings/team';
   if(page==='topics'){
     const selected=region||currentChatRegion();
     const params=new URLSearchParams();

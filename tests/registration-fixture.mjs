@@ -1,5 +1,5 @@
 export function registrationDetails(email,format='brew'){
-  return {email,full_name:'Иванова Мария Сергеевна',birth_date:'1996-02-29',gender:'female',
+  return {email,phone:'+79990000000',full_name:'Иванова Мария Сергеевна',birth_date:'1996-02-29',gender:'female',
     workplace:format==='fest'?'Тестовая точка Окта-Фест':'kirova'};
 }
 

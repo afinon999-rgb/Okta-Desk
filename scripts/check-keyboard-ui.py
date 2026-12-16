@@ -26,7 +26,7 @@ def inside(control, top, height):
 def apply_fixture(request, origin):
     email = f"layout-{uuid.uuid4().hex[:12]}@example.test"
     form = {"email": email, "password": "test-pass-47", "role": "barista", "format": "brew",
-            "workplace": "kirova", "full_name": "Пробная Анкета", "gender": "female",
+            "workplace": "kirova", "phone": "+79990000000", "full_name": "Пробная Анкета", "gender": "female",
             "birth_date": "1996-02-29"}
     assert request.post(origin + "/api/auth/apply", headers={"origin": origin}, data=form).ok
     session = request.post(origin + "/api/auth/login", headers={"origin": origin},

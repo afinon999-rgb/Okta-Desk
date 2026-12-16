@@ -864,7 +864,7 @@ def header_expenses_and_notifications(page, origin):
     wallet.click()
     expect(page.get_by_role("heading", name="Мои расходы", exact=True)).to_be_visible()
     expect(wallet).to_have_attribute("aria-current", "page")
-    expense_input = page.get_by_label("Записать покупку", exact=True)
+    expense_input = page.get_by_label("Записать расход", exact=True)
     for text, category in [("Тюнинг", "Авто"), ("Ремонт двигателя", "Авто"),
                            ("Ремонт машины", "Авто"), ("Покер", "Казино"),
                            ("На покер", "Казино"), ("В покер", "Казино"),
@@ -907,7 +907,7 @@ def choose_application_value(page, card, label, option):
 def application_correction(page, origin):
     application = {
         "email": "browser-correction@desk.test", "password": "лимонады",
-        "full_name": "Петрова Анна Сергеевна", "birth_date": "1996-02-29",
+        "phone": "+79990000000", "full_name": "Петрова Анна Сергеевна", "birth_date": "1996-02-29",
         "gender": "female", "role": "barista", "format": "brew", "workplace": "kirova",
         "note": "Синтетическая заявка для проверки интерфейса"
     }
@@ -963,7 +963,7 @@ def application_correction(page, origin):
 def local_staff_account(browser, owner_page, origin, email, name, fmt="brew"):
     context = browser.new_context(viewport={"width": 1000, "height": 760})
     page = context.new_page()
-    application = {"email": email, "password": "лимонады", "full_name": name,
+    application = {"email": email, "password": "лимонады", "phone": "+79990000000", "full_name": name,
                    "birth_date": "1996-02-29", "gender": "female", "role": "barista",
                    "format": fmt, "workplace": "Тестовая точка Окта-Фест" if fmt == "fest" else "kirova",
                    "note": "Синтетический аккаунт"}

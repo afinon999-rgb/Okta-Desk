@@ -777,7 +777,7 @@ test('private groups isolate the roster and messages and allow the creator to in
   assert.equal((await request('pending','direct/group',{...payload,id:id()})).status,403);
   const count=async member=>db.prepare("SELECT COUNT(*) n FROM settings WHERE id>='private-group/'||hex(?)||'/' AND id<'private-group/'||hex(?)||'0'").bind(member,member).first('n');
   assert.equal(await count('other'),1);
-  const own=await request('other','account/delete',{id:'other',confirm:true},{Origin:'https://desk.test'});
+  const own=await request('owner','account/delete',{id:'other',confirm:true},{Origin:'https://desk.test'});
   assert.equal(own.status,200,await own.clone().text());
   assert.equal(await count('other'),0);
   assert((await count('lead'))>=1);
@@ -837,7 +837,7 @@ test('profile avatars are versioned, visible only to colleagues and erased with 
   assert.deepEqual(await ok('other','avatar',avatarForm('profile',3)),{version:4});
   const finalKey=await db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=?').bind(entry).first('object_key');
   assert.notEqual(finalKey,secondKey);assert.notEqual(await env.BUCKET.head(finalKey),null);
-  const removed=await request('other','account/delete',{id:'other',confirm:true},{Origin:'https://desk.test'});
+  const removed=await request('owner','account/delete',{id:'other',confirm:true},{Origin:'https://desk.test'});
   assert.equal(removed.status,200,await removed.clone().text());assert.equal(await env.BUCKET.head(finalKey),null);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_entries WHERE id=?').bind(entry).first('n'),0);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_uploads WHERE entry_id=?').bind(entry).first('n'),0);
