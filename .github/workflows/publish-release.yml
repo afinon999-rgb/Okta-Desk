@@ -5,23 +5,23 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Confirm the verified web-v122 release
+        description: Confirm the verified web-v123 release
         required: true
         type: choice
-        options: ['web-v122']
+        options: ['web-v123']
 
 permissions:
   contents: write
 
 jobs:
   publish:
-    if: github.repository_id == '1480515662' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag == 'web-v122'))
+    if: github.repository_id == '1480515662' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag == 'web-v123'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && '0d5065703ee52a307c89b5e3feab4d129855505e' || github.sha }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && '81dd0e2d3146bbef351bc0dbb13f779804a8466f' || github.sha }}
           fetch-depth: 2
           persist-credentials: false
       - name: Verify the APK and server package, then attach both to the tag
@@ -33,10 +33,10 @@ jobs:
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            [[ "$GITHUB_REPOSITORY_ID" == 1480515662 && "$GITHUB_REF" == refs/heads/main && "$CONFIRMED_TAG" == web-v122 ]]
+            [[ "$GITHUB_REPOSITORY_ID" == 1480515662 && "$GITHUB_REF" == refs/heads/main && "$CONFIRMED_TAG" == web-v123 ]]
             tag="$CONFIRMED_TAG"
-            candidate=0d5065703ee52a307c89b5e3feab4d129855505e
-            [[ "$(git rev-parse HEAD)" == "$candidate" && "$(git rev-parse HEAD^)" == 38b84b4f2ff14e3223aa78d5da7fa7e89cf75c7e ]]
+            candidate=81dd0e2d3146bbef351bc0dbb13f779804a8466f
+            [[ "$(git rev-parse HEAD)" == "$candidate" && "$(git rev-parse HEAD^)" == 7567ef87eae717ad82798f106844b8710271d9c7 ]]
             [[ "$(gh api "repos/$GH_REPO/git/ref/heads/release-candidates/$tag" --jq '.object.type + " " + .object.sha')" == "commit $candidate" ]]
           fi
           [[ "$tag" =~ ^web-v([0-9]+)$ ]]
@@ -49,9 +49,9 @@ jobs:
           [[ "$(sha256sum "android/artifacts/$apk" | cut -d' ' -f1)" == "$approved" ]]
           jq -e --arg sha "$approved" 'index($sha) == null' android/quarantine.json >/dev/null
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            [[ "$approved" == 6f9a6eae8baab7796717355da62e79bc532c7d5eec253d0462f124fb49373d53 ]]
-            [[ "$(sha256sum "distribution/$kit" | cut -d' ' -f1)" == 3ad06ad4ac39b94be8f6e33d1b142a37ca45dc4c96e54004951f6f333773aa42 ]]
-            [[ "$(tar -xzOf "distribution/$kit" dist/client/desk-version.json | jq -er .build)" == f111432b4edafcd8026c7d56fc1cd52e3e54f3183ab148e52f29f815a45b5933 ]]
+            [[ "$approved" == 66ec68be875f92029e0aeb004687a2b507b8017082080e7fcada42f8f6a7fe36 ]]
+            [[ "$(sha256sum "distribution/$kit" | cut -d' ' -f1)" == 4aefac64a6f0bbc27ff69ad4383a1bd555d7895c99e3b33ccfddaeeb5748fbcf ]]
+            [[ "$(tar -xzOf "distribution/$kit" dist/client/desk-version.json | jq -er .build)" == da6992631129dbec5fadd520937bad2f0cefee8d1023ebd57999857fc97e694c ]]
             gh api "repos/$GH_REPO/contents/android/quarantine.json?ref=main" --jq .content | base64 -d | jq -e --arg sha "$approved" 'index($sha) == null' >/dev/null
           fi
           staging=$(mktemp -d)

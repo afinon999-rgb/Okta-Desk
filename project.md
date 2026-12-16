@@ -1,5 +1,11 @@
 # Okta-Desk
 
+### web-v123 · Подготовлен ограниченный ручной выпуск
+
+[CI 49677822419, попытка 1](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49677822419) прошёл 547/547; [подготовка 49680102197](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49680102197) создала кандидат `81dd0e2d3146bbef351bc0dbb13f779804a8466f` с родителем `7567ef87eae717ad82798f106844b8710271d9c7`.
+[Подписанный Android 15, 49676854091](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/49676854091): APK 2.0.4 (16) установлен поверх 2.0.3 (15) и запустился; отдельная установка 1.8.0 сохранилась. Это проверка на эмуляторе.
+Ручной запуск подготовлен только для web-v123 из main репозитория 1480515662: закреплены кандидат, родитель, SHA-256 APK `66ec68be875f92029e0aeb004687a2b507b8017082080e7fcada42f8f6a7fe36`, пакета `4aefac64a6f0bbc27ff69ad4383a1bd555d7895c99e3b33ccfddaeeb5748fbcf` и build `da6992631129dbec5fadd520937bad2f0cefee8d1023ebd57999857fc97e694c`. Механика, права и автоматический push tags сохранены; запуск и публикация пока не выполнены.
+
 ### Mobile 2.0.4 (16) · Подготовлена подписанная поставка
 
 [Подпись 49668177573](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/actions/runs/49668177573) успешна; APK — 1 123 335 байт, SHA-256 `66ec68be875f92029e0aeb004687a2b507b8017082080e7fcada42f8f6a7fe36`.
