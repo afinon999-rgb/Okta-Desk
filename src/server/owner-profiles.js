@@ -20,7 +20,7 @@ export async function ownerDirectory(env,viewer){
   const [members,role_catalog]=await Promise.all([list(env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
     ${canManageTeam(viewer)?'r.workplace_name,r.workplace,r.extra_workplaces,':''}${ownerMarker} is_owner,${avatarField('m.id')} avatar_version ${people} AND r.approval_status='approved'
     AND (?=1 OR m.home_format=? OR m.dual_access=1 OR ${ownerMarker}) ORDER BY m.name COLLATE NOCASE`).bind(Number(Boolean(viewer.is_owner)),viewer.active_format)),roleCatalog(env.DB)]);
-  return {role_catalog:canManageTeam(viewer)?role_catalog:undefined,members:members.map(m=>({...profileWorkplaces(m),contact_available:Boolean(m.id===viewer.id||m.home_format===viewer.active_format||m.dual_access),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
+  return {role_catalog:canManageTeam(viewer)?role_catalog:undefined,members:members.map(m=>({...canManageTeam(viewer)?profileWorkplaces(m):m,contact_available:Boolean(m.id===viewer.id||m.home_format===viewer.active_format||m.dual_access),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
 }
 async function readPerson(env,viewer,id){
   requireTeamManager(viewer);

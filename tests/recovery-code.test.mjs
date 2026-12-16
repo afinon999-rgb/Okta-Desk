@@ -118,7 +118,7 @@ test('authenticated password changes, emailed resets and account removal render 
   await ok('auth/reset',{token:new URL(link.url).hash.split('/').at(-1),password});
   assert.equal((await recover('staff',second)).status,400);
   const third=await getCode('staff',native('staff'));
-  await ok('account/delete',{id:'staff',confirm:true},native('staff'));
+  await ok('account/delete',{id:'staff',confirm:true},native('owner'));
   assert.equal((await recover('staff',third)).status,400);
   assert.equal(await DB.prepare("SELECT member_id FROM local_accounts WHERE member_id='staff'").first(),null);
 });

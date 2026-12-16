@@ -43,7 +43,9 @@ test('owner and manager share employee administration without exposing owner-onl
   assert(directory.members.find(person=>person.id==='employee').workplaces.length>0);
   assert(!directory.members.some(person=>person.id==='fest-only'));
   for(const actor of ['chef','employee']){
-    assert.equal((await request(actor,'account/owner-directory')).status,403);
+    const safe=await (await request(actor,'account/owner-directory')).json();
+    assert(Array.isArray(safe.members));assert.equal(safe.role_catalog,undefined);
+    for(const person of safe.members)for(const key of ['email','full_name','birth_date','gender','owner_note','phone','workplace','workplace_name','extra_workplaces'])assert(!Object.hasOwn(person,key),key);
     assert.equal((await request(actor,'role/profile',{})).status,403);
   }
   const managed=await ok('manager',endpoint+'?id=employee');

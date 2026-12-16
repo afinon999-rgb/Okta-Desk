@@ -84,7 +84,7 @@ test('account removal hides an author’s recording atomically and retries faile
   await db.prepare('INSERT INTO scheduled_direct_messages(id,topic_id,author,body,due_at,created_at) VALUES(?,?,?,?,?,?)')
     .bind(draft,dm,'ben','Сообщение',Date.now()+60000,Date.now()).run();
   const original=env.BUCKET.delete;env.BUCKET.delete=async()=>{throw Error('Temporary outage');};
-  await ok('alice','account/delete',{id:'alice',confirm:true},{Origin:'https://desk.test'});
+  await ok('owner','account/delete',{id:'alice',confirm:true},{Origin:'https://desk.test'});
   assert.equal((await request('ben','voice-note?message='+mine.seq)).status,404);
   const retained=await request('ben','voice-note?message='+peer.seq);
   assert.equal(retained.status,200);assert.deepEqual(Buffer.from(await retained.arrayBuffer()),mp4);
