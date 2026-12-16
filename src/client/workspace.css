@@ -572,6 +572,17 @@
 @media(max-width:420px){.chat-push-offer {gap:.3rem;padding-inline:.45rem}.chat-push-offer>svg {display:none}}
 [data-chat-keyboard] .chat-screen .chat-push-offer {display:none}
 .main-content>.chat-push-offer {margin:0 0 .75rem;padding-inline:.75rem;border:1px solid var(--line);border-radius:.65rem}
+@media(max-width:420px){
+ .chat-push-offer {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding-block:6px}
+ .chat-push-offer>span {grid-column:1/-1;overflow-wrap:normal;word-break:normal}
+ .chat-push-offer :is(button,a) {min-width:0;max-width:100%;min-height:44px;padding-inline:10px;white-space:normal;overflow-wrap:normal;word-break:normal}
+}
+@media(min-width:421px) and (max-width:480px){
+ .chat-push-offer:has(>a[href="/?notifications=android"]) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding-block:6px}
+ .chat-push-offer:has(>a[href="/?notifications=android"])>svg {display:none}
+ .chat-push-offer:has(>a[href="/?notifications=android"])>span {grid-column:1/-1;overflow-wrap:normal;word-break:normal}
+ .chat-push-offer:has(>a[href="/?notifications=android"]) :is(button,a) {min-width:0;max-width:100%;min-height:44px;padding-inline:10px;white-space:normal;overflow-wrap:normal;word-break:normal}
+}
 .device-permission-links {display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem}
 .device-permission-links small {flex-basis:100%}
 

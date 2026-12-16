@@ -1138,6 +1138,59 @@ def touch_section_tabs(browser, origin):
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
+def narrow_push_offers(browser, origin):
+    # Exercise the actual mounted offers, including the long legacy-WebView action.
+    geometry = """el => {
+      const span=el.querySelector(':scope > span'),copy=span.getBoundingClientRect(),box=el.getBoundingClientRect();
+      const style=getComputedStyle(el),actions=[...el.querySelectorAll(':scope > button,:scope > a')];
+      if(copy.width<box.width-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-2)throw Error('Offer text lost its full row');
+      for(const action of actions){
+        const r=action.getBoundingClientRect();
+        if(r.height<44||r.top<copy.bottom-1||r.right>box.right+1||action.scrollWidth>action.clientWidth+1)throw Error('Offer action clipped or overlaps text');
+      }
+      for(const target of [span,...actions]){
+        const walker=document.createTreeWalker(target,NodeFilter.SHOW_TEXT);
+        while(walker.nextNode()){
+          const node=walker.currentNode;
+          for(const match of node.textContent.matchAll(/[А-Яа-яЁё]+/g)){
+            const range=document.createRange();range.setStart(node,match.index);range.setEnd(node,match.index+match[0].length);
+            if(range.getClientRects().length>1)throw Error('Offer breaks a Russian word');
+          }
+        }
+      }
+      if(box.height>144)throw Error('Offer leaves too little chat space');
+    }"""
+    cases=[(width, suffix, label, route) for width in [280, 320]
+           for suffix, label, route in [(" OktaDesk/17 OktaDeskMobile", "Настроить", "settings"),
+                                        (" OktaDesk/17 OktaDeskMobile", "Настроить", "topics/handover?region=kmv"),
+                                        (" OktaDesk/14", "Настроить в браузере", "topics/handover?region=kmv")]]
+    cases.append((430, " OktaDesk/13 OktaDeskMobile", "Настроить в браузере", "settings"))
+    for width, suffix, label, route in cases:
+        with browser.new_context(user_agent=ANDROID_AGENT + suffix, viewport={"width": width, "height": 882}, is_mobile=True, has_touch=True) as context:
+            page=context.new_page()
+            page.goto(origin + "/#" + route)
+            offer=page.get_by_role("complementary", name="Уведомления о сообщениях и упоминаниях", exact=True)
+            offer.get_by_role("link" if label == "Настроить в браузере" else "button", name=label, exact=True).wait_for()
+            offer.evaluate(geometry)
+            migration=page.get_by_role("complementary", name="Обновление для Android", exact=True)
+            if suffix == " OktaDesk/14":
+                release=json.loads((ROOT / "android/release.json").read_text())
+                if release.get("packageName") == "ru.oktabrew.desk.mobile": expect(migration).to_be_visible()
+            if migration.is_visible():
+                migration.evaluate(geometry)
+                assert offer.bounding_box()["height"] + migration.bounding_box()["height"] <= 240
+            if route.startswith("topics"):
+                assert offer.evaluate("""el => {
+                  document.documentElement.setAttribute('data-chat-keyboard','');
+                  try{const banners=[...document.querySelectorAll('.chat-screen .chat-push-offer')];return banners.length>0&&banners.every(banner=>getComputedStyle(banner).display==='none'&&banner.getBoundingClientRect().height===0);}
+                  finally{document.documentElement.removeAttribute('data-chat-keyboard');}
+                }""")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            offer.get_by_role("button", name="Не сейчас", exact=True).click()
+            expect(offer).to_be_hidden()
+    print("Real offers preserve Russian words and 44px actions at 280/320/430px, hide with the chat keyboard and keep two banners compact", flush=True)
+
+
 def android_package_offers(browser, origin):
     release = json.loads((ROOT / "android/release.json").read_text())
     code = release["versionCode"]
@@ -1337,6 +1390,7 @@ def main():
                 with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                                          user_agent=ANDROID_AGENT) as context:
                     followups["launcher_badge"](context.new_page(), badge_origin)
+            narrow_push_offers(browser, origin)
             android_package_offers(browser, origin)
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)
