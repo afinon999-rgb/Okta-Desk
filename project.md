@@ -1660,6 +1660,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Записать результаты публикации web-v124 (&#35;220)</code> [2da321ae](https://github.com/afinon999-rgb/Okta-Desk/commit/2da321ae3cc10819be54086394fdad091336170b)
+- 16.12.2026 · <code>Подтвердить фактический выпуск web-v124 и результаты приёмки</code> [3e416dff](https://github.com/afinon999-rgb/Okta-Desk/commit/3e416dff04a9950d8da4aeafba1fb98533b37309)
 - 16.12.2026 · <code>Унифицировать значки и кнопки, исправить меню чатов на iPhone и добавить фильтры ЗП (&#35;218)</code> [33de4afe](https://github.com/afinon999-rgb/Okta-Desk/commit/33de4afe68c20f59bb6409f13bcedaa959167aa7)
 - 16.12.2026 · <code>Обработать новое касание меню тем на Apple без события click</code> [66814243](https://github.com/afinon999-rgb/Okta-Desk/commit/668142430d5a6ae36da5c972c0924899e18998d3)
 - 16.12.2026 · <code>Устранить перекрытия узких вкладок чата и проверить реальные касания</code> [c6698bed](https://github.com/afinon999-rgb/Okta-Desk/commit/c6698bed26814818349e72e69a5a02056cea13b9)
@@ -1678,8 +1680,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Prepare verified signed Mobile 2.0.4 distribution and archive 2.0.3</code> [f265ad87](https://github.com/afinon999-rgb/Okta-Desk/commit/f265ad87e22540b92ff1bd9861aa7b5c236d9b13)
 - 15.12.2026 · <code>Проверять Mobile 16 на стенде Android и зафиксировать web-v122 (&#35;214)</code> [69ba4683](https://github.com/afinon999-rgb/Okta-Desk/commit/69ba4683e4ac3ac637328a2f5f45c1868a09b333)
 - 15.12.2026 · <code>Поддержать Mobile 16 на стенде обновлений и записать выпуск web-v122</code> [6eb8ddbb](https://github.com/afinon999-rgb/Okta-Desk/commit/6eb8ddbb77d3cb6ac9a179fd69e946cd3061c014)
-- 15.12.2026 · <code>Ручная публикация только проверенного пакета web-v122 (&#35;213)</code> [e56b8489](https://github.com/afinon999-rgb/Okta-Desk/commit/e56b84897f33ced0dadd8baf8e1cbd903fcd3c6e)
-- 15.12.2026 · <code>Добавить ограниченный ручной выпуск проверенного web-v122</code> [b6d837b9](https://github.com/afinon999-rgb/Okta-Desk/commit/b6d837b90fe403b740cf06907cf9f778df633751)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
