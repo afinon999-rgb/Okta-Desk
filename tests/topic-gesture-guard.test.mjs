@@ -12,6 +12,9 @@ test('topic menu swallows the released gesture until a fresh input',()=>{
       listeners.get(type)({type,target,cancelable,detail:1,preventDefault(){prevented=true;},stopImmediatePropagation(){stopped=true;}});
       assert.equal(stopped,true);assert.equal(prevented,cancelable);
     }
+    for(const type of ['touchend','mousedown','mouseup']){
+      let blocked=false;listeners.get(type)({type,target:row,cancelable:false,detail:0,stopImmediatePropagation(){blocked=true;}});assert.equal(blocked,true);
+    }
     let stopped=false;
     listeners.get('click')({type:'click',target:row,detail:0,stopImmediatePropagation(){stopped=true;}});
     assert.equal(stopped,false);

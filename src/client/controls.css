@@ -1,7 +1,8 @@
 /* Cobalt controls share a finish without changing geometry or navigation. */
 .icon-tile.topic-emoji,
 .chat-screen .thread .icon-tile.topic-emoji,
-.chat-screen .room-results .chat-row-icon>.topic-emoji {
+.chat-screen .room-results .chat-row-icon>.icon-tile.topic-emoji,
+.topic-identity .topic-symbol-input {
   display:inline-grid;place-items:center;flex-shrink:0;
   border-radius:14px!important;
   background:linear-gradient(145deg,#2c4b90,#19346e)!important;
@@ -9,14 +10,14 @@
 }
 
 /* One finish on functional fills. Only the image needs priority over lazy CSS. */
-:is(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]) {
+:is(button,a.button,a.chat-push-allow,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,[style*="background"],[class*="preview"],[class*="sticker"],[class*="swatch"],[class*="color"],[class*="pattern"],.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]) {
   --control-sheen:linear-gradient(160deg,#ffffff32 0%,#dceaff16 42%,#9fbaff05 67%,#0718401a);
   background-image:var(--control-sheen)!important;
   box-shadow:inset 0 1px #ffffff57,inset 0 0 0 1px #cbdfff30,0 2px 4px #03143d24;
 }
-:is(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:active,[aria-pressed=true],[aria-selected=true]) {--control-sheen:linear-gradient(160deg,#ffffff18,#ffffff03)}
-:is(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:disabled,[aria-disabled=true]) {--control-sheen:none;box-shadow:none}
-:is(button,a.button,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(.button,.icon-button,.text-button,.back,[role=option],.choice-option,.topic-order-toggle),
+:is(button,a.button,a.chat-push-allow,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,[style*="background"],[class*="preview"],[class*="sticker"],[class*="swatch"],[class*="color"],[class*="pattern"],.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:active,[aria-pressed=true],[aria-selected=true]) {--control-sheen:linear-gradient(160deg,#ffffff18,#ffffff03)}
+:is(button,a.button,a.chat-push-allow,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,[style*="background"],[class*="preview"],[class*="sticker"],[class*="swatch"],[class*="color"],[class*="pattern"],.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:disabled,[aria-disabled=true]) {--control-sheen:none;box-shadow:none}
+:is(button,a.button,a.chat-push-allow,[role="button"],[role="option"]):not(.mobile-nav,.mobile-nav *,.board-wordmark,[style*="background"],[class*="preview"],[class*="sticker"],[class*="swatch"],[class*="color"],[class*="pattern"],.account-button,.avatar,.message,.message *,.topic-row,.task-text,.menu-choice,.card-tile,.thread-topic-title,.linked-card,.mini-task,.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(.button,.icon-button,.text-button,.back,[role=option],.choice-option,.topic-order-toggle),
 .filters button,.chat-modes button,.task-venues button,.ops-topic-menu button {border-radius:12px}
 :is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):not(.mobile-nav *) {background-image:none;box-shadow:none;position:relative;isolation:isolate;--control-sheen:linear-gradient(160deg,#ffffff32 0%,#dceaff16 42%,#9fbaff05 67%,#0718401a)}
 :is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true])::before {
@@ -48,3 +49,11 @@
 :is(.chat-owner-action,.page-topics .create-button,.city-switch button[aria-pressed=true],.topic-filter-toggle[aria-expanded=true]):is(:disabled,[aria-disabled=true]) {--control-sheen:none}
 .chat-screen .chat-mode-bar .chat-modes button {border-radius:12px}
 .chat-topic-menu .dialog-head h2 {text-align:center}
+
+.chat-screen :is(.chat-push-allow,.chat-push-later,.topic-filter-toggle),.personal-home .personal-home-add {border-radius:12px}
+.chat-push-offer :is(.chat-push-allow,.chat-push-later),button.personal-home-add {border-radius:12px}
+@media(max-width:420px){
+ .chat-push-offer {flex-wrap:wrap;justify-content:flex-end;gap:4px;padding-block:6px}
+ .chat-push-offer>span {flex-basis:100%}
+ .chat-push-offer :is(button,a) {padding-inline:10px}
+}

@@ -12,7 +12,7 @@ const clock=new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',tim
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'Europe/Moscow'});
 const fullDate=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Moscow'});
 
-export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh,onOpen,childUnread=0}) {
+export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh,onOpen,childUnread=0,data}) {
   const [menu,setMenu]=useState(false);
   const press=useTopicPress(()=>{goto('topics',topic.id,'',region);onOpen?.();},()=>setMenu(true));
   const key=draftKey(viewer,topic.id,region);
@@ -38,5 +38,5 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
         {unread>0&&<span className="unread" aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</span>}
       </span>
     </span>
-  </button>{menu&&<ChatTopicMenu viewer={actor} topic={topic} region={region} refresh={refresh} close={()=>setMenu(false)}/>}</>;
+  </button>{menu&&<ChatTopicMenu data={data} viewer={actor} topic={topic} region={region} refresh={refresh} close={()=>setMenu(false)}/>}</>;
 });

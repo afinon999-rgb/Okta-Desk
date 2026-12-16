@@ -825,11 +825,14 @@
 @media(max-width:760px){
  .payroll-filters .filters:first-child {display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
  .payroll-filters .filters:first-child button {grid-column:span 4}
- .payroll-filters .filters:first-child button:nth-child(4),.payroll-filters .filters:first-child button:nth-child(7) {grid-column:span 3}
- .payroll-filters .filters:first-child button:nth-child(6) {grid-column:span 2}
 }
 @media(max-width:319px){
  .payroll-filters .filters:first-child button:nth-child(n) {grid-column:span 6}
- .payroll-filters .filters:first-child button:nth-child(5),.payroll-filters .filters:first-child button:nth-child(7) {grid-column:span 5}
- .payroll-filters .filters:first-child button:nth-child(6) {grid-column:span 2}
 }
+
+.group-detail-members li>span {min-width:0;overflow-wrap:anywhere}
+.group-detail-members li small {display:block;color:var(--muted);font-size:12px;line-height:1.4}
+
+.payroll-summary .payroll-note,.payroll-breakdown-item>small {font-size:12px;color:var(--muted);line-height:1.4}
+.payroll-breakdown-row>span {min-width:0;overflow-wrap:anywhere}
+.payroll-breakdown-row>strong {flex-shrink:0;white-space:nowrap}

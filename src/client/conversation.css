@@ -589,7 +589,7 @@
 .chat-screen .thread .composer{background:var(--land)}
 .chat-screen .thread .thread-head :is(.topic-pin-toggle,.icon-button){color:var(--nav);border-radius:16px}
 .chat-screen .thread .thread-head :is(.topic-pin-toggle[aria-pressed=true],.icon-button:hover){background:var(--pressed)}
-.chat-screen .thread :is(.avatar,.icon-tile),.chat-screen .room-results .chat-row-icon>.topic-emoji{background:var(--tile);color:var(--tint);box-shadow:inset 0 1px 0 #ffffff60}
+.chat-screen .thread :is(.avatar,.icon-tile){background:var(--tile);color:var(--tint);box-shadow:inset 0 1px 0 #ffffff60}
 .chat-screen .thread-head .icon-tile{border-radius:12px}
 .chat-screen .thread .thread-head h2{color:var(--ink);letter-spacing:0;font-size:1.07rem}
 .chat-screen .thread :is(.thread-head h2,.thread-head .row-copy small,.avatar,.bubble-author,.date-divider,.chat-receipt small,.bubble-meta time,.compose-measure,.compose-line textarea),
@@ -691,9 +691,6 @@
 .chat-screen .thread .message-feed .media-message .bubble-copy{max-width:100%}
 .chat-screen .thread .message-feed .message .voice-play{color:var(--actiontext);background:var(--action)}
 .chat-screen .thread .message-feed .message.mine .voice-play{color:#f5ead2;background:#163784}
-.chat-screen .topic-symbol{border-radius:14px!important;background:linear-gradient(145deg,#2c4b90,#19346e)!important;color:#f5dfac!important;box-shadow:inset 0 1px 0 #ffffff24}
-.chat-screen .topic-symbol svg{width:25px;height:25px;stroke-width:1.7}
-.chat-screen .topic-symbol svg :nth-child(even){stroke:#adcaff}
 .chat-screen .thread .thread-head{padding-top:max(7px,env(safe-area-inset-top,0px));padding-bottom:7px;min-height:62px;gap:7px;box-shadow:0 1px 0 #9cbbff16,0 4px 18px #00124b20}
 .chat-screen .thread .thread-head small{color:var(--muted);font-size:13px;font-weight:400;line-height:18px;margin-top:3px}
 .chat-screen .thread .composer{padding-top:7px;padding-bottom:max(8px,env(safe-area-inset-bottom,0px));border-top:1px solid #a6c1ff40;box-shadow:0 -4px 18px #00124b20}

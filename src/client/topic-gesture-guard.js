@@ -11,7 +11,7 @@ export function guardTopicGesture(target){
     if(activeRelease===release)activeRelease=null;
   };
   const block=event=>{
-    if(event.detail===0)return;
+    if(event.type==='click'&&event.detail===0)return;
     if(target?.contains(event.target)||event.target.closest?.('.scrim')?.querySelector('.chat-topic-menu')){
       if(event.cancelable)event.preventDefault();
       event.stopImmediatePropagation();
