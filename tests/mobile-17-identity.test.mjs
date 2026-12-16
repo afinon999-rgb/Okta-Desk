@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as work:
  client= [int(x) for x in re.search(r'if \(!\[(.*?)\]\.includes',fixture).group(1).split(',')]
  server=ast.literal_eval('('+re.search(r'not in \((.*?)\)',fixture).group(1)+')')
  cli=ast.literal_eval('('+re.search(r'choices=\((.*?)\)',pathlib.Path('tests/android/mobile_upgrade.py').read_text()).group(1)+')')
- for values in (client,server,cli):assert 17 in values and 18 not in values
+ for values in (client,server,cli):assert 17 in values and 18 in values
 `],{encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);
 });

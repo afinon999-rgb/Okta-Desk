@@ -173,7 +173,7 @@ self.addEventListener('push',event=>{
     if(!isTest)tellWindows();
     // Hidden/closed apps use the system notification sound; visible apps play their own short chime.
     await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent,
-      icon:'/app-192.png?v=ink',badge:'/desk-badge-96.png?v=ink',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
+      icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
       data:{path:message.path,kind:notice.event.kind,room:notice.event.room,seq:notice.event.seq}});
     if(isTest)tellWindows();
     await cleanup;

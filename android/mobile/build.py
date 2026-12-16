@@ -267,6 +267,9 @@ def prepare(source, version_name, version_code, test_ca):
         for name in ("DeskUpdates", "MobileInstallerActivity", "MobileWebRelease"):
             path = java / (name + ".java")
             path.write_text(path.read_text().replace("Okta-Desk Mobile", label))
+    if version_code >= 18:
+        # Overlay only the new generation; 12–17 and legacy retain frozen input bytes.
+        shutil.copytree(ANDROID / "mobile/icon18/res", source / "res", dirs_exist_ok=True)
     if replacements:
         raise ValueError(f"Missing Android components: {', '.join(replacements)}")
 

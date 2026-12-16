@@ -53,7 +53,7 @@ export function useAlarms(data,alert){
             const privateScreen=document.hidden||document.getElementById('root')?.hidden;
             const title=privateScreen?'Напоминание Okta-Desk':t.title;
             const body=privateScreen?'Откройте приложение, чтобы посмотреть задачу.':branchLabel(t.branch)+' · '+t.time+' МСК';
-            return reg?.showNotification(title,{body,tag:'smena-'+tag,icon:'/app-192.png?v=ink',badge:'/desk-badge-96.png?v=ink',data:{path:'/#tasks/'+encodeURIComponent(t.id)+'?'+new URLSearchParams({day,...(t.branch?{branch:t.branch}:{})})}});
+            return reg?.showNotification(title,{body,tag:'smena-'+tag,icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',data:{path:'/#tasks/'+encodeURIComponent(t.id)+'?'+new URLSearchParams({day,...(t.branch?{branch:t.branch}:{})})}});
           }).catch(()=>{});
         }
       }

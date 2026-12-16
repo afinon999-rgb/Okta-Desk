@@ -1,5 +1,13 @@
 # Выпуск Okta-Desk
 
+### Локальный кандидат · Осьминог А «Лента», белый фон · Mobile 2.0.6 (18)
+
+Подготовлены утверждённые Web/PWA, Apple touch, favicon, web push badge и Android launcher/adaptive/monochrome ресурсы. Мастера сохранены в design/octopus-a-white; исходный ZIP SHA-256 `090b16efdb6207fecc64858a8b63b4928481cabc62aa412b0e252c243866c49c`, A-Ribbon/Icon.svg SHA-256 `cc323211081e38e98c6dba6a576d2b231090d3b99d6c6977071eaa2e4b852081`. PNG web взяты побайтово из комплекта, производные launcher/brand воспроизводятся scripts/render-app-icons.py; SVG слои переводятся в Android vector с сохранением вложенных преобразований и геометрии. URL иконок получили версию octopus-a-white-18 для обновления кеша.
+
+Mobile генератор накладывает android/mobile/icon18/res только начиная с 18, сохраняя пакет ru.oktabrew.desk.mobile, SDK и схему подписи. Нативные и делегированные уведомления используют новый отдельный белый силуэт desk_notification; Android 13 monochrome использует отдельный мастер. Исторические android/res и mobile/desk_notification.xml не изменены. Генерируемые входы Mobile 12–17 побайтово сравнены с исходником 3e6a62763acb7c21c5fab2e4d83c3ed7c7885532 в обычном и test CA режимах. Исторический renderer доступен как scripts/render-legacy-app-icons.py --android-only --check. Тестовые fixture/CLI допускают 18 без изменения критериев приёмки.
+
+Целевые Node проверки — 17/17; handoff_history — 2/2; оба render check успешны. Полный release:check, сборки APK 12–18/legacy, независимый Android 15 прогон и рабочая подпись остаются отдельными порогами координатора. Публичный release.json остаётся прежним; кандидат 18 не опубликован, полномочия и signing workflow не менялись. Проверки исходников не подтверждают поведение на физическом устройстве.
+
 ### 16 декабря 2026 года, 15:42 МСК · Подтверждён выпуск web-v125
 
 REG.RU переключён с web-v124 на web-v125. [PR #221](https://github.com/afinon999-rgb/Okta-Desk/pull/221) принят после положительной проверки QA и допуска руководителя на `5416ec6743a8f8887a4c238939036d74162bed98`. Merge — `3164010adbca1c8180256e49c804b1d85df36ee3`, исходник выпуска — `7646f9479083b7a6b5cb7935dc6ed26e88cd0869`, тег web-v125 — `d717edce6b6c3f91cab58783913d1707700d93e1`.
