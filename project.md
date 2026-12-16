@@ -1645,6 +1645,12 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 16.12.2026 · <code>Унифицировать значки и кнопки, исправить меню чатов на iPhone и добавить фильтры ЗП (&#35;218)</code> [33de4afe](https://github.com/afinon999-rgb/Okta-Desk/commit/33de4afe68c20f59bb6409f13bcedaa959167aa7)
+- 16.12.2026 · <code>Обработать новое касание меню тем на Apple без события click</code> [66814243](https://github.com/afinon999-rgb/Okta-Desk/commit/668142430d5a6ae36da5c972c0924899e18998d3)
+- 16.12.2026 · <code>Устранить перекрытия узких вкладок чата и проверить реальные касания</code> [c6698bed](https://github.com/afinon999-rgb/Okta-Desk/commit/c6698bed26814818349e72e69a5a02056cea13b9)
+- 16.12.2026 · <code>Показать участников доступных групп и уточнить мобильное оформление</code> [f0c54621](https://github.com/afinon999-rgb/Okta-Desk/commit/f0c54621bef072d84b92741bfceafc7d0898a512)
+- 16.12.2026 · <code>Добавить разбивку ЗП и исправить мобильное стекло и удержание меню</code> [50ecae78](https://github.com/afinon999-rgb/Okta-Desk/commit/50ecae78738bbce58f63a9daf4202aab23354b1c)
+- 16.12.2026 · <code>Унифицировать значки тем и стеклянные действия, удержать меню после жеста</code> [8a8dbbea](https://github.com/afinon999-rgb/Okta-Desk/commit/8a8dbbea0ccee59fa2b7e2641d0fa105cea65b2d)
 - 16.12.2026 · <code>Записать выпуск web-v123 и Mobile 2.0.4 (&#35;217)</code> [c0dbf984](https://github.com/afinon999-rgb/Okta-Desk/commit/c0dbf984159962e8833c8c700171a2e62fb2431b)
 - 16.12.2026 · <code>Зафиксировать включение web-v123 и Mobile 16 на REG.RU</code> [909506b2](https://github.com/afinon999-rgb/Okta-Desk/commit/909506b290ea181318354a4c6c90f817f28e0683)
 - 16.12.2026 · <code>Закрепить проверенные файлы выпуска web-v123 (&#35;216)</code> [e7e1b47e](https://github.com/afinon999-rgb/Okta-Desk/commit/e7e1b47e1678350c8f96e1db93f8153f19cba539)
@@ -1659,12 +1665,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 15.12.2026 · <code>Поддержать Mobile 16 на стенде обновлений и записать выпуск web-v122</code> [6eb8ddbb](https://github.com/afinon999-rgb/Okta-Desk/commit/6eb8ddbb77d3cb6ac9a179fd69e946cd3061c014)
 - 15.12.2026 · <code>Ручная публикация только проверенного пакета web-v122 (&#35;213)</code> [e56b8489](https://github.com/afinon999-rgb/Okta-Desk/commit/e56b84897f33ced0dadd8baf8e1cbd903fcd3c6e)
 - 15.12.2026 · <code>Добавить ограниченный ручной выпуск проверенного web-v122</code> [b6d837b9](https://github.com/afinon999-rgb/Okta-Desk/commit/b6d837b90fe403b740cf06907cf9f778df633751)
-- 15.12.2026 · <code>Компактные панели и системные зоны мобильного Okta-Desk (&#35;212)</code> [00d5b8cd](https://github.com/afinon999-rgb/Okta-Desk/commit/00d5b8cdcb4d3ae6b1617d11bb6f3cfe3a8c346a)
-- 15.12.2026 · <code>Keep mobile bars usable below 320px</code> [b98530d7](https://github.com/afinon999-rgb/Okta-Desk/commit/b98530d71fdc364215247a475882a4f573da6906)
-- 15.12.2026 · <code>Оставить тёмный «Кобальт», выровнять края на телефонах и сохранить место чтения в чате (&#35;211)</code> [f987c077](https://github.com/afinon999-rgb/Okta-Desk/commit/f987c077626472d14bf5fe7cb18faa31c0b47c98)
-- 15.12.2026 · <code>Оставить тёмный «Кобальт», выровнять края на телефонах и сохранить место чтения в чате</code> [f35d436d](https://github.com/afinon999-rgb/Okta-Desk/commit/f35d436daec2be18eb19c8a8f665dec70da672ca)
-- 15.12.2026 · <code>Зафиксировать выпуск web-v121 на REG.RU и повторную проверку сайта (&#35;210)</code> [52f8c819](https://github.com/afinon999-rgb/Okta-Desk/commit/52f8c819850d0958195ef498f0e06817545e4c92)
-- 15.12.2026 · <code>Clarify deployed chat module verification without reading conversations</code> [5dd8183d](https://github.com/afinon999-rgb/Okta-Desk/commit/5dd8183d1d58096fdf1a960aa70575bda08508af)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
