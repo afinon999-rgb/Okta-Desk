@@ -742,7 +742,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   const canArrange=brew&&data.viewer.is_owner&&active!=='direct';
   return <>{orderRoute===orderScope&&canArrange&&<TopicOrderDialog key={active} data={data} kind={active} refresh={refresh} onClose={()=>setOrderRoute(null)}/>}
     <div className={'chat-mode-bar'+(canArrange?' arrange-topics':'')}>
-    <nav className="chat-modes" data-swipe-tabs aria-label="Виды переписок">
+    <nav className="chat-modes" data-swipe-tabs data-mode-count={leadership?3:2} data-mode-unread={privateUnread('lead')||privateUnread('direct')?true:undefined} aria-label="Виды переписок">
       {Object.entries({topic:'Общие чаты',...(leadership?{lead:'Чат руководства'}:{}),direct:'Личные'}).map(([key,label])=><button type="button" key={key} aria-label={label} aria-pressed={active===key} onClick={()=>gotoChatView(key)}>
         <span className="mode-long">{label}</span><span aria-hidden="true" className="mode-short">{{topic:'Общие',lead:'Руководство',direct:'Личные'}[key]}</span>
         {key!=='topic'&&privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
