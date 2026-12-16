@@ -761,3 +761,9 @@
 .chat-participants .field input{min-height:44px;border-radius:12px}
 .chat-participants .setting-line{padding:10px 0;margin:0;border-bottom:1px solid var(--line-light);gap:12px}
 .chat-participant-name{overflow-wrap:anywhere;font-weight:600}
+/* Reserve the 44px action row when the keyboard leaves very little height. */
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-line.compose-expanded{display:flex;gap:0;padding:0 2px 2px 0}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-expanded .compose-field{display:flex;flex:1;min-width:0;border:0;background:transparent}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-expanded .compose-input{margin:0;flex:1;min-width:0}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-expanded .compose-measure{max-height:44px}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-expanded>.send-button{flex:none}

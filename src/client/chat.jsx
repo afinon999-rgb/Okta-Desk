@@ -244,6 +244,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const markLock=useRef(false),pinRequest=useRef(0),accessVersion=useRef(0),lastVisibleSeq=useRef(0),stickerTokens=useRef(new Map());
   const [reads]=useState(refreshRequests);
   const latestPage=useRef(null);
+  const [participantCount,setParticipantCount]=useState(null);
   const [moderation,setModeration]=useState(null),[manageMutes,setManageMutes]=useState(false);
   const selfMute=moderation?.self;
   const participates=canParticipate(data.viewer);
@@ -390,6 +391,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       if(revision===pinRequest.current){
         if(personal)setPeerReadThrough(r.peer_read_through||0);
         setPinned(previous=>shareSnapshot(previous,r.pinned||null));
+        setParticipantCount(r.participant_count??null);
         setModeration(previous=>shareSnapshot(previous,r.moderation||{can_manage:false,self:null}));
         if(!r.moderation?.can_manage)setManageMutes(false);
       }
@@ -416,7 +418,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       if([401,403,404].includes(e.status)){
         accessVersion.current++;reads.invalidate();latestPage.current=null;
         acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
-        setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setDeleting(null);setModeration(null);setManageMutes(false);setRanges([]);
+        setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setDeleting(null);setModeration(null);setParticipantCount(null);setManageMutes(false);setRanges([]);
       }
     }
   },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
@@ -584,7 +586,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const canReply=moderation&&!selfMute&&!readOnly;
   const openMessageMenu=useCallback(message=>{setReactionPalette(false);setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
-    {personal?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{moderation?.participant_count>0&&`${participantLabel(moderation.participant_count)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+    {personal?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}

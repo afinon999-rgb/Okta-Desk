@@ -1074,10 +1074,14 @@ test('chat exclusions persist per room, close all reader surfaces and preserve r
   const message=await send('owner',commonChatId);
   await DB.prepare('INSERT INTO chat_files(message_seq,object_key,name,size,digest) VALUES(?,?,?,?,?)').bind(message.seq,'synthetic-excluded-file','image.png',4,'a'.repeat(64)).run();
   const before=await ok('employee','state');
+  const initialCount=(await ok('manager','thread?id='+commonChatId)).participant_count;
+  await ok('manager','read',{topic_id:commonChatId,seq:message.seq});
+  assert.equal((await ok('manager','thread?id='+commonChatId)).participant_count,initialCount);
   assert.ok((await ok('employee','chat/participants?topic_id='+commonChatId)).count>=4);
   for(const target of ['manager','owner'])assert.equal((await request('manager','chat/participants',{topic_id:commonChatId,member_id:target,excluded:true})).status,403);
   assert.equal((await request('employee','chat/participants',{topic_id:commonChatId,member_id:'chief',excluded:true})).status,403);
   await ok('manager','chat/participants',{topic_id:commonChatId,member_id:'employee',excluded:true});
+  assert.equal((await ok('manager','thread?id='+commonChatId)).participant_count,initialCount-1);
   await ok('manager','chat/participants',{topic_id:commonChatId,member_id:'employee',excluded:true});
   for(const path of ['thread?id='+commonChatId,'chat/participants?topic_id='+commonChatId,'chat-file?message='+message.seq,'chat/target?seq='+message.seq])assert.equal((await request('employee',path)).status,404,path);
   for(const [path,body] of [['message',{topic_id:commonChatId,body:'Закрытый чат',token:id()}],['read',{topic_id:commonChatId,seq:message.seq}],['message/reaction',{topic_id:commonChatId,seq:message.seq,emoji:'👍'}]])assert.equal((await request('employee',path,body)).status,404,path);
@@ -1095,6 +1099,7 @@ test('chat exclusions persist per room, close all reader surfaces and preserve r
   }
   await ok('manager','chat/participants',{topic_id:commonChatId,member_id:'employee',excluded:false});
   assert.equal((await request('employee','thread?id='+commonChatId)).status,200);
+  assert.equal((await ok('manager','thread?id='+commonChatId)).participant_count,initialCount);
   await ok('owner','chat/participants',{topic_id:'lead:brew',member_id:'chief',excluded:true});
   assert.equal((await request('chief','thread?id=lead:brew')).status,404);
   await ok('owner','chat/participants',{topic_id:'lead:brew',member_id:'chief',excluded:false});

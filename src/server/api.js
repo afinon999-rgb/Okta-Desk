@@ -390,7 +390,8 @@ export async function handleApi(req,env,ctx){
       const pinned=pin.results[0]||null;
       if(pinned&&v.active_format==='fest'){pinned.material_id=null;pinned.material_title=null;}
       const header={pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
-        moderation:{participant_count:['topic','department','lead'].includes(topic.kind)?await roomParticipantCount(db,v,topic.id):null,...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:v.active_format==='brew'&&canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
+        ...(['topic','department','lead'].includes(topic.kind)&&{participant_count:await roomParticipantCount(db,v,topic.id)}),
+        moderation:{...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:v.active_format==='brew'&&canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
       const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
       const shared=Math.max(others.kmv||0,others.domodedovo||0);
       function pageRows(result){

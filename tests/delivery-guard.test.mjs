@@ -51,11 +51,15 @@ test('notification copy and the first action preserve native setup and browser f
  html=renderToStaticMarkup(MentionPushSetting({push}));assert.doesNotMatch(html,/Запасной способ|Доставка через браузер/);
  globalThis.__android={available:false,enabled:false};navigator.userAgent='Android OktaDesk/7';
  html=renderToStaticMarkup(MentionPushSetting({push}));assert.match(html,/Через браузер/);assert.doesNotMatch(html,/Запасной способ/);
+ navigator.userAgent='Android OktaDesk/14 OktaDeskMobile';
+ html=renderToStaticMarkup(MentionPushSetting({push:{...push,android:{available:true,enabled:false}}}));assert.match(html,/Запасной способ — через браузер/);
+ navigator.userAgent='Android OktaDesk/7';
  html=renderToStaticMarkup(AndroidNoticePage({viewer:{name:'Synthetic'},push:{...push,error:'Ошибка'},accountMenu:null}));
  assert.match(html,/Если включить уведомления здесь, этот браузер сможет получать их/);assert.doesNotMatch(html,/Уведомления приходят через этот браузер, даже/);
- for(const [agent,direct,browserLink] of [['Android OktaDesk/14 OktaDeskMobile',true,false],['Android OktaDesk/7',false,true],['Desktop',false,false]]){
+ for(const [agent,direct,browserLink] of [['Android OktaDesk/14 OktaDeskMobile',true,false],['Android OktaDesk/7',false,true],['Android OktaDesk/13 OktaDeskMobile',false,true],['Desktop',false,false]]){
   navigator.userAgent=agent;let enabled=0,settings=0;
   const offer=ChatPushOffer({id:'synthetic',push:{...push,supported:true,enablePriority:()=>enabled++},settings:()=>settings++});
+  if(direct){assert.equal(offer,null);assert.equal(enabled,0);assert.equal(settings,0);continue;}
   const action=offer.props.children.find(child=>child?.props?.className==='chat-push-allow');
   assert.equal(action.type,browserLink?'a':'button');
   if(browserLink){assert.equal(action.props.children,'Настроить в браузере');assert(action.props.href);}
@@ -68,7 +72,6 @@ test('notification copy and the first action preserve native setup and browser f
  assert.match(html,/Уведомления в браузере запрещены/);assert.doesNotMatch(html,/Запрещены в настройках устройства/);
  html=renderToStaticMarkup(twa.MentionPushSetting({push}));assert.match(html,/Запасной способ — через браузер/);
  const offer=twa.ChatPushOffer({id:'twa',push:{...push,supported:false,permission:'denied',enablePriority:()=>enabled++},settings:()=>settings++});
- assert(offer);const action=offer.props.children.find(child=>child?.props?.className==='chat-push-allow');
- assert.equal(action.type,'button');assert.equal(action.props.children,'Настроить');action.props.onClick();assert.equal(settings,1);assert.equal(enabled,0);
+ assert.equal(offer,null);assert.equal(settings,0);assert.equal(enabled,0);
  assert.equal(twa.ChatPushOffer({id:'twa',push:{...push,enabled:true},settings:()=>{}}),null);
 });

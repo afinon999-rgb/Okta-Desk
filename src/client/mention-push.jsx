@@ -130,6 +130,13 @@ export function useMentionPush(viewer){
 }
 
 export function MentionPushSetting({push,sound}){
+  return push.android?<MentionPushControls push={push} sound={sound}/>:<LegacyMentionPushSetting push={push} sound={sound}/>;
+}
+function LegacyMentionPushSetting({push,sound}){
+  const android=useAndroidPush(push.account);
+  return <MentionPushControls push={{...push,android}} sound={sound}/>;
+}
+function MentionPushControls({push,sound}){
   const native=isDeskAndroid(),trusted=Boolean(trustedTabCode()),ios=onAppleMobile(),denied=push.permission==='denied';
   const android=push.android;
   const [soundError,setSoundError]=useState(''),[permissionHelp,setPermissionHelp]=useState(false);
