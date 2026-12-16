@@ -44,6 +44,19 @@ def vector(file):
 
 def assets(tmp):
     result = {}
+    # Optional designer/dev check: keep explicit pixel contracts outside release CI.
+    for name,size in [('A-Ribbon/Icon-180.png',180),('A-Ribbon/Icon-192.png',192),
+                      ('A-Ribbon/Icon-512.png',512),('A-Ribbon/Maskable-192.png',192),
+                      ('A-Ribbon/Maskable-512.png',512)]:
+        with Image.open(MASTER/name) as source:
+            image=source.convert('RGBA')
+            assert image.size==(size,size) and image.getchannel('A').getextrema()==(255,255),name
+            assert image.getpixel((0,0))==(255,255,255,255),name
+    for size in (24,36,48,72,96):
+        with Image.open(MASTER/f'Common/Notification-{size}.png') as source:
+            image=source.convert('RGBA')
+            assert image.size==(size,size) and image.getchannel('A').getextrema()==(0,255)
+            assert all((r,g,b)==(255,255,255) for r,g,b,a in image.getdata() if a)
     for src,dest in [('A-Ribbon/Icon-180.png','app-180.png'),('A-Ribbon/Icon-192.png','app-192.png'),
                      ('A-Ribbon/Icon-512.png','app-512.png'),('A-Ribbon/Maskable-192.png','desk-maskable-192.png'),
                      ('A-Ribbon/Maskable-512.png','desk-maskable-512.png'),('Common/Favicon-16.png','desk-favicon-16.png'),
