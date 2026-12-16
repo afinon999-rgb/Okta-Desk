@@ -8,7 +8,7 @@ const choiceKey=id=>`okta-android-push-choice/${id}`;
 function choice(id){try{return localStorage.getItem(choiceKey(id));}catch{return null;}}
 function remember(id,value){try{localStorage.setItem(choiceKey(id),value);}catch{}}
 
-const empty={available:false,enabled:false,preview:false,link:'',receipt:'',status:'',error:''};
+const empty={available:null,enabled:false,preview:false,link:'',receipt:'',status:'',error:''};
 async function browserSubscription(){
   const registration=await navigator.serviceWorker?.getRegistration().catch(()=>null);
   return (await registration?.pushManager?.getSubscription().catch(()=>null))?.toJSON();
@@ -37,7 +37,7 @@ export function useAndroidPush(account){
       try{
         const config=await api('push/config',undefined,lifetime.signal);
         const status=config.android?await request('status',{subscription:await browserSubscription()}):empty;
-        if(current()&&version===revision.current)setState(previous=>({...previous,available:!!config.android,...status,
+        if(current()&&version===revision.current)setState(previous=>({...previous,...status,available:!!config.android,
           error:'',...(status.enabled&&{link:''})}));
       }catch(error){if(current()&&version===revision.current)setState(previous=>({...previous,error:error.message}));}
       finally{reading=false;}

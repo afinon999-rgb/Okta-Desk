@@ -1138,6 +1138,49 @@ def touch_section_tabs(browser, origin):
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
+def android_notification_offers(browser, origin):
+    # Hold the real config request to prove that an unknown result cannot trigger the fallback.
+    release=json.loads((ROOT / "android/release.json").read_text())
+    code=release["versionCode"]
+    for native in (True, False):
+        for state in ("unavailable", "available", "enabled", "off", "error"):
+            agent=ANDROID_AGENT+(f" OktaDesk/{code} OktaDeskMobile" if native else "")
+            query="" if native else android_query(code)
+            with browser.new_context(user_agent=agent, viewport={"width":280,"height":750}, is_mobile=True, has_touch=True) as context:
+                account=context.request.get(origin+"/api/state").json()["viewer"]["id"]
+                if state=="off":
+                    context.add_init_script("localStorage.setItem("+json.dumps("okta-android-push-choice/"+account)+",'off')")
+                page=context.new_page()
+                pending=[]
+                page.route("**/api/push/config*", lambda route: pending.append(route))
+                page.route("**/api/push/android", lambda route: route.fulfill(json={"enabled":state=="enabled","preview":False}))
+                page.goto(origin+"/"+query+"#overview")
+                page.wait_for_timeout(700)
+                dialog=page.get_by_role("dialog", name="Включить уведомления?", exact=True)
+                fallback=page.get_by_role("complementary", name="Уведомления о сообщениях и упоминаниях", exact=True)
+                expect(dialog).to_have_count(0)
+                expect(fallback).to_have_count(0)
+                assert pending
+                for route in pending:
+                    if state=="error": route.abort()
+                    else: route.fulfill(json={"enabled":False, **({"android":True} if state!="unavailable" else {})})
+                if state=="available":
+                    expect(dialog).to_be_visible()
+                    expect(fallback).to_have_count(0)
+                    expect(dialog.get_by_role("button", name="Включить", exact=True)).to_be_visible()
+                    dialog.get_by_role("button", name="Не сейчас", exact=True).click()
+                    expect(dialog).to_have_count(0)
+                elif state=="unavailable":
+                    # No android field is the production server's explicit unavailable response.
+                    expect(fallback.get_by_role("button", name="Настроить", exact=True)).to_be_visible()
+                    expect(dialog).to_have_count(0)
+                else:
+                    page.wait_for_timeout(700)
+                    expect(dialog).to_have_count(0)
+                    expect(fallback).to_have_count(0)
+    print("Android offers: unknown and failed config stay quiet, unavailable config restores fallback, direct setup takes priority", flush=True)
+
+
 def narrow_push_offers(browser, origin):
     # Exercise the actual mounted offers, including the long legacy-WebView action.
     geometry = """el => {
@@ -1390,6 +1433,7 @@ def main():
                 with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                                          user_agent=ANDROID_AGENT) as context:
                     followups["launcher_badge"](context.new_page(), badge_origin)
+            android_notification_offers(browser, origin)
             narrow_push_offers(browser, origin)
             android_package_offers(browser, origin)
             working_bot_permissions(browser, origin)

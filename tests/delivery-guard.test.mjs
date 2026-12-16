@@ -59,7 +59,13 @@ test('notification copy and the first action preserve native setup and browser f
  for(const [agent,direct,browserLink] of [['Android OktaDesk/14 OktaDeskMobile',true,false],['Android OktaDesk/7',false,true],['Android OktaDesk/13 OktaDeskMobile',false,true],['Desktop',false,false]]){
   navigator.userAgent=agent;let enabled=0,settings=0;
   const offer=ChatPushOffer({id:'synthetic',push:{...push,supported:true,enablePriority:()=>enabled++},settings:()=>settings++});
-  if(direct){assert.equal(offer,null);assert.equal(enabled,0);assert.equal(settings,0);continue;}
+  if(direct){
+   assert.equal(offer,null);assert.equal(enabled,0);assert.equal(settings,0);
+   for(const available of [null,true])assert.equal(ChatPushOffer({id:'modern',push:{...push,android:{available}},settings:()=>settings++}),null);
+   const fallback=ChatPushOffer({id:'fallback',push:{...push,android:{available:false}},settings:()=>settings++});
+   fallback.props.children.find(child=>child?.props?.className==='chat-push-allow').props.onClick();
+   assert.equal(settings,1);assert.equal(enabled,0);continue;
+  }
   const action=offer.props.children.find(child=>child?.props?.className==='chat-push-allow');
   assert.equal(action.type,browserLink?'a':'button');
   if(browserLink){assert.equal(action.props.children,'Настроить в браузере');assert(action.props.href);}
