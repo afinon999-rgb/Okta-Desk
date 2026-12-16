@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import release from '../android/release.json' with {type:'json'};
+import {build} from 'esbuild';
 import {execFileSync} from 'node:child_process';
 import {database} from '../scripts/local-db.mjs';
 import {createSession} from '../src/server/local-auth.js';
@@ -55,7 +57,7 @@ test('old links open fixed destinations without forwarding credentials, private 
     const html = await result.text();
     assert.ok(html.includes('href="https://desk.oktabrew.ru/download/android/latest.apk">Скачать обновление'));
     assert.ok(html.includes('href="https://desk.oktabrew.ru/">Открыть веб-версию'));
-    assert.match(html,/Скачайте Okta-Desk Mobile/);
+    if(release.versionCode>=17){assert.match(html,/Скачайте Okta-Desk\./);assert.doesNotMatch(html,/Mobile/);}else assert.match(html,/Скачайте Okta-Desk Mobile/);
     assert.doesNotMatch(html,/рядом|сохраните прежн|1\.8\.0/i);
   }
   const links=await (await handoff.fetch(request('/.well-known/assetlinks.json'),{})).json();
@@ -86,4 +88,20 @@ test('the legacy Android client discovers the signed update only in an approved 
       assert.equal(approved.headers.get('Location'),current+'/?install=android#');
     }
   }
+});
+
+test('Sites handoff uses the offered 17+ name and retains safe fixed destinations',async()=>{
+ for(const versionCode of [17,18]){
+  const metadata={...release,versionCode,versionName:versionCode===17?'2.0.5':'3.0.0'};
+  const output=await build({entryPoints:['deploy/sites-handoff/worker.mjs'],bundle:true,write:false,platform:'node',format:'esm',define:{HANDOFF_BUILD:JSON.stringify('0'.repeat(64))},plugins:[{name:'synthetic-release',setup(p){p.onLoad({filter:/android\/release\.json$/},()=>({contents:JSON.stringify(metadata),loader:'json'}));}}]});
+  const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].contents).toString('base64')+'#'+versionCode);
+  const response=await worker.fetch(request('/?desk_android=11',{headers:{'User-Agent':'Android'}}),{});
+  assert.equal(response.status,200);
+  const html=await response.text();
+  assert.ok(html.includes('<h1>Обновите приложение</h1>'));
+  assert.doesNotMatch(html,/Mobile|1\.8\.0|рядом|удалите/i);
+  assert.match(html,/2\.0 и новее/);
+  assert.match(html,/href="https:\/\/desk\.oktabrew\.ru\/download\/android\/latest\.apk">Скачать обновление/);
+  assert.match(html,/href="https:\/\/desk\.oktabrew\.ru\/">Открыть веб-версию/);
+ }
 });

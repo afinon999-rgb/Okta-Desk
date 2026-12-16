@@ -1141,6 +1141,7 @@ def touch_section_tabs(browser, origin):
 def android_package_offers(browser, origin):
     release = json.loads((ROOT / "android/release.json").read_text())
     code = release["versionCode"]
+    app_name = "Okta-Desk" if code >= 17 else "Okta-Desk Mobile"
     mobile = release.get("packageName") == "ru.oktabrew.desk.mobile"
     metadata_path = "/api/mobile/release/mobile" if mobile else "/api/mobile/release"
     if mobile:
@@ -1150,13 +1151,13 @@ def android_package_offers(browser, origin):
                 page = context.new_page()
                 page.goto(f"{origin}/{query}#settings")
                 banner = page.get_by_role("complementary", name="Обновление для Android")
-                link = banner.get_by_role("link", name="Установить Mobile")
+                link = banner.get_by_role("link", name="Установить" if code >= 17 else "Установить Mobile", exact=True)
                 link.wait_for()
                 assert link.get_attribute("href") == "/?install=android"
                 banner.get_by_role("button", name="Позже").click()
                 banner.wait_for(state="hidden")
                 page.reload()
-                choice = page.get_by_role("link", name="Установить Okta-Desk Mobile", exact=False)
+                choice = page.get_by_role("link", name="Установить " + app_name, exact=False)
                 choice.wait_for()
                 assert not banner.is_visible()
                 choice.click()
@@ -1173,7 +1174,7 @@ def android_package_offers(browser, origin):
                     assert response.ok, response.text()
                 page.goto(origin + "/" + android_query(12) + "#" + route_name)
                 dialog = page.get_by_role("dialog", name="Доступно обновление", exact=True)
-                expect(dialog).to_contain_text("Okta-Desk Mobile " + release["versionName"])
+                expect(dialog).to_contain_text(app_name + " " + release["versionName"])
                 expect(dialog).to_contain_text("Удалять приложение не нужно")
                 for label in ["Позже", "Обновить"]:
                     control = dialog.get_by_role("button" if label == "Позже" else "link", name=label, exact=True)
@@ -1207,12 +1208,16 @@ def android_package_offers(browser, origin):
         for installed, advertised in [(14, max(15, code)), (max(15, code), max(15, code) + 1)]:
             upcoming = {"versionName": f"{major}.{minor}.{patch + advertised - code}",
                         "versionCode": advertised, "sha256": release["sha256"], "size": release["size"]}
-            with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": 344, "height": 882}, is_mobile=True, has_touch=True) as context:
+            with browser.new_context(user_agent=ANDROID_AGENT, viewport={"width": 280 if advertised >= 17 else 344, "height": 882}, is_mobile=True, has_touch=True) as context:
                 page = context.new_page()
                 page.route("**" + metadata_path, lambda request: request.fulfill(json=upcoming))
                 page.goto(origin + "/" + android_query(installed) + "#settings")
                 dialog = page.get_by_role("dialog", name="Доступно обновление", exact=True)
                 expect(dialog).to_contain_text(upcoming["versionName"])
+                expect(dialog).to_contain_text(("Okta-Desk" if advertised >= 17 else "Okta-Desk Mobile") + " " + upcoming["versionName"])
+                if advertised >= 17:
+                    assert not re.search(r'Okta-Desk Mobile|Обновить Mobile|1\.8\.0|рядом', dialog.inner_text(), re.I)
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
                 action = dialog.get_by_role("link", name="Обновить", exact=True)
                 if installed < 15:
                     expect(action).to_have_attribute("href", "/download/android/mobile.apk")
