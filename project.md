@@ -1901,6 +1901,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Подтвердить выпуск web-v132 и статусы обращений за 17 декабря (&#35;237)</code> [ec2f10db](https://github.com/afinon999-rgb/Okta-Desk/commit/ec2f10dba8bad8d6a770182e46fff18e6d1e4a50)
+- 17.12.2026 · <code>Clarify archive verification and iPad retry results</code> [944abf4f](https://github.com/afinon999-rgb/Okta-Desk/commit/944abf4f111edf798754e45f96bc7036384f34ad)
+- 17.12.2026 · <code>Record confirmed web-v132 delivery and support handoff</code> [09fb4e5c](https://github.com/afinon999-rgb/Okta-Desk/commit/09fb4e5c9641d9d59ad2e8f9dcd16cf58661936c)
 - 17.12.2026 · <code>Мобильные панели, история расходов и единые настройки уведомлений (&#35;236)</code> [dda5d99b](https://github.com/afinon999-rgb/Okta-Desk/commit/dda5d99bfb16f566d46ef1fee07606fbb166b0eb)
 - 17.12.2026 · <code>Verify photo editor cancellation and restricted group controls</code> [29e5c99b](https://github.com/afinon999-rgb/Okta-Desk/commit/29e5c99bbeeb738c614f5bed0b492ceaed976e21)
 - 17.12.2026 · <code>Constrain Apple standalone safe-area presentation test</code> [078d23c6](https://github.com/afinon999-rgb/Okta-Desk/commit/078d23c6d25b7e39c28ad1152486d23880bad7e6)
@@ -1918,9 +1921,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Preserve installed PWA identity and support icon discovery and review</code> [9aaae125](https://github.com/afinon999-rgb/Okta-Desk/commit/9aaae1251bb8991f0b595be9825c852ccbe3eb2f)
 - 16.12.2026 · <code>Scope expense drafts and preserve chat gestures around private contacts</code> [320b5c5c](https://github.com/afinon999-rgb/Okta-Desk/commit/320b5c5c9da85f90fb953af8a32b6fea4f0af937)
 - 16.12.2026 · <code>Align regression coverage with fixed staff deletion and safe directory access</code> [7d33707a](https://github.com/afinon999-rgb/Okta-Desk/commit/7d33707ab430eced6b7efdadad66e8c46b26a5f3)
-- 16.12.2026 · <code>Improve expense entry and private staff contacts for web v130</code> [d69f95de](https://github.com/afinon999-rgb/Okta-Desk/commit/d69f95de0f0e03ba885affc5d11f7db106bfd98b)
-- 16.12.2026 · <code>Уведомления Android, управление участниками и ввод сообщений на телефоне (&#35;231)</code> [b233785b](https://github.com/afinon999-rgb/Okta-Desk/commit/b233785beb1da3ebfa840e10fef4e68674911a37)
-- 16.12.2026 · <code>Restore confirmed Android browser notification fallback</code> [1631cb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/1631cb8f56b96db784bbfc3fae27bd2f4bb45227)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
