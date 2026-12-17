@@ -1867,6 +1867,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Merge pull request &#35;235 from afinon999-rgb/codex/handoff-installed-pwa-web131</code> [9d847157](https://github.com/afinon999-rgb/Okta-Desk/commit/9d84715761006b0f7c9b8ad0ac0a5e2a523932fb)
+- 17.12.2026 · <code>Зафиксировать публикацию web-v131 и проверку системных ярлыков</code> [50b28e9b](https://github.com/afinon999-rgb/Okta-Desk/commit/50b28e9b7f2edf736559843931552e4e802926f9)
 - 17.12.2026 · <code>Merge pull request &#35;233 from afinon999-rgb/codex/installed-pwa-octopus</code> [2ae848bf](https://github.com/afinon999-rgb/Okta-Desk/commit/2ae848bfef1f04062a312e4ff35280eff9004ca1)
 - 17.12.2026 · <code>Сохранить опубликованные итоги web-v130 в журналах передачи</code> [abcff952](https://github.com/afinon999-rgb/Okta-Desk/commit/abcff952742d8798f96d9d934ad77dcd9cd938f4)
 - 17.12.2026 · <code>Зафиксировать публикацию web-v129 и web-v130 и результаты проверок (&#35;234)</code> [ed9c5554](https://github.com/afinon999-rgb/Okta-Desk/commit/ed9c55542bf5614e8a9baf82b614b46709f47b3b)
@@ -1885,8 +1887,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Restore Android receipt delivery and refine chat notification controls</code> [07b07c63](https://github.com/afinon999-rgb/Okta-Desk/commit/07b07c6311c3dd94823ef6f1c7c857bb97f92fc6)
 - 16.12.2026 · <code>Merge pull request &#35;230 from afinon999-rgb/codex/close-octopus-handoff</code> [673003fd](https://github.com/afinon999-rgb/Okta-Desk/commit/673003fd0197b1d1deadb602546595d4885f4dca)
 - 16.12.2026 · <code>Зафиксировать завершение выпуска иконки без новости</code> [7d34021c](https://github.com/afinon999-rgb/Okta-Desk/commit/7d34021c6f3cb3365ca0fa4202e24961b52bcd46)
-- 16.12.2026 · <code>Merge pull request &#35;229 from afinon999-rgb/codex/web128-octopus-verification</code> [57fed881](https://github.com/afinon999-rgb/Okta-Desk/commit/57fed881e1c9a6f2d4aab5e73192b4902cf54baf)
-- 16.12.2026 · <code>Document verified web-v128 and official Android 18 delivery</code> [f6f6115e](https://github.com/afinon999-rgb/Okta-Desk/commit/f6f6115e5cb431b618c1876ec14e5323a8c074f6)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

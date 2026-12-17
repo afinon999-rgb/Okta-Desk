@@ -1793,6 +1793,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Зафиксировать публикацию web-v131 и проверку системных ярлыков</code> [50b28e9b](https://github.com/afinon999-rgb/Okta-Desk/commit/50b28e9b7f2edf736559843931552e4e802926f9)
 - 17.12.2026 · <code>Сохранить опубликованные итоги web-v130 в журналах передачи</code> [abcff952](https://github.com/afinon999-rgb/Okta-Desk/commit/abcff952742d8798f96d9d934ad77dcd9cd938f4)
 - 17.12.2026 · <code>Уточнить платформу v129 и итог поставки</code> [e33d6073](https://github.com/afinon999-rgb/Okta-Desk/commit/e33d6073d2156eb764c5d49492d8b55e738db243)
 - 17.12.2026 · <code>Подтвердить публикацию web-v130 в журналах</code> [a2056cbe](https://github.com/afinon999-rgb/Okta-Desk/commit/a2056cbe61c2352dc2e716690fcf1334fa6abcf2)
@@ -1800,7 +1801,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 17.12.2026 · <code>Include verified desktop Edge in installed app icon guidance</code> [7d3f3b80](https://github.com/afinon999-rgb/Okta-Desk/commit/7d3f3b805e232e7d61792af80176cdf297872372)
 - 16.12.2026 · <code>Preserve installed PWA identity and support icon discovery and review</code> [9aaae125](https://github.com/afinon999-rgb/Okta-Desk/commit/9aaae1251bb8991f0b595be9825c852ccbe3eb2f)
 - 16.12.2026 · <code>Scope expense drafts and preserve chat gestures around private contacts</code> [320b5c5c](https://github.com/afinon999-rgb/Okta-Desk/commit/320b5c5c9da85f90fb953af8a32b6fea4f0af937)
-- 16.12.2026 · <code>Improve expense entry and private staff contacts for web v130</code> [d69f95de](https://github.com/afinon999-rgb/Okta-Desk/commit/d69f95de0f0e03ba885affc5d11f7db106bfd98b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
