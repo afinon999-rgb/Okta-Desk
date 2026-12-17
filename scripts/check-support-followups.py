@@ -289,7 +289,29 @@ def profile_avatar(page, origin):
     picker.set_input_files(str(Path(__file__).resolve().parents[1] / "tests/fixtures/avatar-test.heic"))
     expect(preview).to_have_js_property("naturalWidth", 90, timeout=18000)
     expect(preview).to_have_js_property("naturalHeight", 126)
-    form.get_by_role("button", name="Отменить выбор", exact=True).click()
+    # Cancel exits the editor; reopening must not retain the prepared HEIC draft
+    # or write a revision before the employee explicitly saves another choice.
+    before_cancel = page.request.get(origin + "/api/state").json()["viewer"]
+    avatar_writes = []
+    def record_avatar_write(request):
+        if request.method == "POST" and request.url.endswith("/api/avatar"):
+            avatar_writes.append(request.url)
+    page.on("request", record_avatar_write)
+    expect(form.get_by_role("button", name="Отмена", exact=True)).to_have_count(1)
+    expect(form.get_by_role("button", name="Отменить выбор", exact=True)).to_have_count(0)
+    form.get_by_role("button", name="Отмена", exact=True).click()
+    expect(form).to_have_count(0)
+    expect(dialog.locator(".profile-line .avatar img")).to_have_count(0)
+    dialog.get_by_role("button", name="Добавить фотографию", exact=True).click()
+    expect(form).to_be_visible()
+    expect(preview).to_have_count(0)
+    expect(form.get_by_role("button", name="Сохранить фотографию", exact=True)).to_be_disabled()
+    assert picker.evaluate("input => input.files.length") == 0
+    after_cancel = page.request.get(origin + "/api/state").json()["viewer"]
+    for field in ("avatar_version", "avatar_revision"):
+        assert after_cancel.get(field) == before_cancel.get(field), field
+    assert avatar_writes == []
+    page.remove_listener("request", record_avatar_write)
     picker.set_input_files({
         "name": "profile.png", "mimeType": "image/png", "buffer": screenshot()})
     preview.wait_for()
@@ -1186,6 +1208,7 @@ def group_removal_accounts(browser, owner, origin):
         details = member.get_by_role("dialog", name="Проверка удаления группы", exact=True)
         expect(details.get_by_role("button", name="Удалить группу для всех", exact=True)).to_have_count(0)
         expect(details.get_by_role("form", name="Фотография группы", exact=True)).to_have_count(0)
+        expect(details.get_by_role("button", name=re.compile("^(Добавить|Изменить) фото группы$"))).to_have_count(0)
         details.get_by_role("button", name="Закрыть", exact=True).click()
         member.locator(".composer textarea").fill("Ответ участника")
         member.locator(".composer button[type=submit]").click()
