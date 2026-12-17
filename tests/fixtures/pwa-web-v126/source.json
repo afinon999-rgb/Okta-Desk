@@ -1,0 +1,13 @@
+{
+  "release": "web-v126",
+  "source": "de88e55daaf01c6c2080abe8158abe10dca0d91d",
+  "manifestHref": "/manifest.webmanifest",
+  "htmlSha256": "567fad6eb9fe3a62e2d9596e67d8ca13734a1e1c440860e8dab1712e84895a49",
+  "manifestSha256": "06729ea4f87bbae0994e089f02637c8ffd4701b8d7d0ec9b01f4969451a85b2f",
+  "iconETags": {
+    "/app-192.png?v=ink": "\"DrSYgXn_eQVAoFSryt3t86SeOjzRmqh0GlT22SE4zpA\"",
+    "/app-512.png?v=ink": "\"Lq_Ki6bhr_TW2c54dH65xzbwr5tUdc_qv9RadREDgPs\"",
+    "/desk-maskable-192.png?v=ink": "\"Gm8A0xty0uNSYC_92N3QKoaYEJ-RxYlKQLMkODXPiis\"",
+    "/desk-maskable-512.png?v=ink": "\"5JsZ3wUzSRMg45Q7uMgC2rM7qyR3wLBzxcD_K_VYq0g\""
+  }
+}
