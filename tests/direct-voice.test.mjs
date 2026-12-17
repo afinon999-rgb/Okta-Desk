@@ -251,3 +251,18 @@ test('large private video stays inside its conversation, supports retry and rang
   assert.equal(await env.BUCKET.head(upload.object_key),null);
   assert.equal((await request('ben',route)).status,404);
 });
+
+test('support 113 iOS camera MP4 and declared MOV preserve verified bytes and reject corrupt containers',async t=>{
+  const {dm,request,form}=await fixture(t);
+  const bytes=await readFile(new URL('./fixtures/ios-camera-note.mp4',import.meta.url));
+  for(const mime of ['video/mp4','video/quicktime']){
+    const container=mime==='video/mp4'?bytes:await readFile(new URL('./fixtures/ios-camera-note.mov',import.meta.url));
+    const sent=await request('alice','video-message?topic='+encodeURIComponent(dm),form({file:container,mime,duration:'1000',token:crypto.randomUUID()}));
+    assert.equal(sent.status,200,await sent.clone().text());
+    const reply=await request('ben','video-note?message='+(await sent.json()).seq);
+    assert.equal(reply.headers.get('Content-Type'),mime);assert.deepEqual(Buffer.from(await reply.arrayBuffer()),container);
+  }
+  const broken=Buffer.from(bytes);broken.writeUInt32BE(0x7fffffff,0);
+  const sent=await request('alice','video-message?topic='+encodeURIComponent(dm),form({file:broken,mime:'video/quicktime',duration:'1000',token:crypto.randomUUID()}));
+  assert.equal(sent.status,415);
+});

@@ -42,8 +42,8 @@ export function useAndroidPush(account){
       }catch(error){if(current()&&version===revision.current)setState(previous=>({...previous,error:error.message}));}
       finally{reading=false;}
     }
-    read();window.addEventListener('focus',read);document.addEventListener('visibilitychange',read);
-    return ()=>{lifetime.abort();session.current=null;window.removeEventListener('focus',read);document.removeEventListener('visibilitychange',read);};
+    read();window.addEventListener('online',read);window.addEventListener('focus',read);document.addEventListener('visibilitychange',read);
+    return ()=>{lifetime.abort();session.current=null;window.removeEventListener('online',read);window.removeEventListener('focus',read);document.removeEventListener('visibilitychange',read);};
   },[account,supported]);
 
   useEffect(()=>{
@@ -94,7 +94,7 @@ export function AndroidPushSetting({push}){
   if(!push.available)return null;
   return <section aria-label="Уведомления приложения Android">
     <div className="setting-line"><BellRing size={20}/><div><strong>Уведомления Android</strong>
-      <small>{push.enabled?'Okta-Desk получает уведомления на этом телефоне':'Доставка в установленное приложение'}</small></div>
+      <small>{push.enabled?'Подключено на этом телефоне · доставку можно проверить':'Доставка в установленное приложение'}</small></div>
       {push.enabled&&<button type="button" className="switch on" role="switch" aria-label="Уведомления Android" aria-checked="true"
         disabled={push.busy} onClick={()=>push.change('disable')}><i/></button>}</div>
     {!push.enabled&&(push.link?<a className="button secondary" href={push.link}>Подтвердить в Android</a>:

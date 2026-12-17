@@ -88,5 +88,5 @@ export function MailButton({owner,account,count=0,onClick,compact=false}){
   const label=owner?'Анонимные письма владельцу':stored(account).length?'Мои письма и ответы':'Написать владельцу';
   const accessible=label+(count?' · непрочитанных '+count:'');
   if(owner||compact)return <IconButton className="mailbox-button" icon={owner?Mail:MailPlus} label={accessible} onClick={onClick}>{badge}</IconButton>;
-  return <button className="button secondary write-owner" aria-label={accessible} onClick={onClick}><Mail size={17}/>{label}{count>0&&<b className="unread-letter">{count}</b>}</button>;
+  return <button className="menu-choice write-owner" aria-label={accessible} onClick={onClick}><span className="icon-tile all"><Mail size={21}/></span><span><strong>{label}{count>0&&<b className="unread-letter">{count}</b>}</strong></span></button>;
 }

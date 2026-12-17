@@ -32,7 +32,7 @@ export function AccountPassword({viewer,showEnrollment=true}){
   }
   if(!hasPassword&&!showEnrollment)return null;
   if(!hasPassword&&(!viewer.staff_access||viewer.auth_method!=='sites'))return <p className="account-owner-note">Вы вошли через ChatGPT. Подключить пароль Okta-Desk можно после одобрения заявки.</p>;
-  if(!page)return <div className="account-password-start"><button ref={opener} type="button" className="account-password-link" onClick={()=>open(hasPassword?'change':'enroll')}><KeyRound size={17}/>{hasPassword?'Сменить пароль':'Подключить вход по почте'}</button>
+  if(!page)return <div className="account-password-start"><button ref={opener} type="button" className="menu-choice account-password-link" onClick={()=>open(hasPassword?'change':'enroll')}><span className="icon-tile all"><KeyRound size={21}/></span><span><strong>{hasPassword?'Сменить пароль':'Подключить вход по почте'}</strong></span></button>
     {notice&&<p role="status" className="account-password-notice">{notice}</p>}</div>;
   const title=page==='change'?'Смена пароля':page==='recovery'?'Восстановление пароля':'Подключить вход по почте';
   return <section className="account-password" aria-label={title}>

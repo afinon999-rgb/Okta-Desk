@@ -2,6 +2,7 @@ import {ApiError,changes,check,json,list,sha256} from './common.js';
 import {checkAuthRate,localSessionDigest} from './local-auth.js';
 import {messagePreview,reconcileChatNotifications,unreadChatNotice} from './mentions.js';
 import {firebaseMessaging,sendFirebase} from './fcm.js';
+import {pendingApplicationsSummary} from './staff-approval.js';
 import {roleCatalog} from './role-profiles.js';
 import {canParticipate,isLeader} from '../roles.js';
 import {inScope} from '../shared.js';
@@ -137,7 +138,8 @@ const defaultBodies={
   test:['Проверка уведомлений Okta-Desk','Этот телефон получает уведомления от Okta-Desk.']
 };
 
-async function renderAndroidNotice(db,device,event,now){
+export async function renderAndroidNotice(db,device,event,now){
+  if(!event||typeof event.kind!=='string'||typeof event.path!=='string')return null;
   const chat=chatEntry(event);
   if(chat){
     const row=await unreadChatNotice(db,device.member_id,chat.room,chat.seq);
@@ -154,7 +156,8 @@ async function renderAndroidNotice(db,device,event,now){
   if(!Object.hasOwn(defaultBodies,event.kind))return null;
   if(event.kind==='application'||event.kind==='support'){
     if(!await db.prepare("SELECT 1 FROM settings WHERE id='owner/'||?").bind(device.member_id).first())return null;
-    if(event.kind==='application'&&event.path!==applicationPath)return null;
+    if(event.kind==='application'&&(event.path!==applicationPath||!(await pendingApplicationsSummary(db,device.member_id))?.pending_applications))return null;
+    if(event.kind==='support'&&(event.path!=='/#support'||!await db.prepare("SELECT 1 FROM support_reports WHERE status='new' LIMIT 1").first()))return null;
   }
   if(event.kind==='personal-note'||event.kind.startsWith('task-')){
     const viewer={id:device.member_id,role:device.role,profile:(await roleCatalog(db))[device.role],
@@ -221,7 +224,7 @@ export async function androidPushApp(req,env){
     check(body.mode==='deliver',appMessage);
     const event=await db.prepare('SELECT payload FROM android_push_receipts WHERE presented_at IS NULL AND id=? AND device_id=? AND expires_at>?').bind(...args).first('payload');
     const notice=event?await renderAndroidNotice(db,device,JSON.parse(event),now):null;
-    if(event)await db.prepare("UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryAt') WHERE id=? AND device_id=? AND expires_at>?").bind(...args).run();
+    if(event&&!notice)await db.prepare("UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryAt') WHERE id=? AND device_id=? AND expires_at>?").bind(...args).run();
     return json({notice});
   }catch(error){
     if(error instanceof ApiError)return json({error:error.message},error.status);

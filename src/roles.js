@@ -117,6 +117,9 @@ export function canDo(person,key,area){
 export function canEditMaterials(person,area,kind){
   return Boolean(person&&(person.is_owner||materialWriterRoles.includes(person.role)&&canDo(person,'materials.manage',area)&&(person.role!=='sousChef'||!kind||['guide','checklist'].includes(kind))));
 }
+export function canEditTraining(person,area){
+  return Boolean(person?.staff_access&&person.active_format==='brew'&&person.role!=='assistant'&&materialAreas(person,'training').includes(area)&&canEditMaterials(person,area,'guide'));
+}
 export function canRemoveMaterial(person,area){
   return Boolean(person&&(person.is_owner||
     materialWriterRoles.includes(person.role)&&canDo(person,'materials.delete',area)));

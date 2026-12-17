@@ -1,3 +1,4 @@
+import {MapPin} from 'lucide-react';
 import React,{useEffect,useRef,useState} from 'react';
 import {Field,FormError,RequiredMark,Select,api} from './ui.jsx';
 import {workplaceDescription} from '../internal-workplaces.js';
@@ -80,6 +81,6 @@ export function WorkplaceSetting({viewer,refresh}){
     <WorkplaceField format={viewer.home_format} initial={viewer.workplace} initialPlaces={viewer.workplaces} disabled={busy}/>
     <FormError message={error}/><div className="button-row"><button type="submit" className="button primary" disabled={busy}>{busy?'Сохраняем…':'Сохранить'}</button>
       <button type="button" className="button secondary" disabled={busy} onClick={()=>setEditing(false)}>Отмена</button></div></form>:
-    <div className="workplace-summary"><span><strong>Места работы</strong><small>{viewer.workplace_name?workplaceDescription(viewer):'Не указано'}</small></span>
-      <button type="button" className="text-button" aria-label="Изменить места работы" onClick={()=>{setError('');setEditing(true);}}>{viewer.workplace_name?'Изменить':'Указать'}</button></div>;
+    <div className="workplace-summary"><span className="icon-tile all"><MapPin size={21} aria-hidden="true"/></span><span className="workplace-copy"><strong>Места работы</strong><small>{viewer.workplace_name?workplaceDescription(viewer):'Не указано'}</small>
+      <button type="button" className="text-button" aria-label="Изменить места работы" onClick={()=>{setError('');setEditing(true);}}>{viewer.workplace_name?'Изменить':'Указать'}</button></span></div>;
 }

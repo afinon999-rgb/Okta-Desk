@@ -113,42 +113,64 @@ function notificationFor(message){
   return {title,body:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.',
     tag:'okta-chat-'+message.seq,event:{kind:'okta-chat',category,room,seq:message.seq}};
 }
-async function reconcileBackgroundNotices(incoming){
-  if(!self.registration.getNotifications)return {deliver:true,verified:false};
-  const pending=incoming?{data:incoming}:null;
-  let deliver=true,verified=false;
+async function notificationSnapshot(options){
+  try{return self.registration.getNotifications?await self.registration.getNotifications(options):[];}catch{return [];}
+}
+function storedEvent(notice){
+  const data=notice.data||{};
+  if(data.event)return data.event;
+  if(data.kind==='okta-chat'&&Number.isSafeInteger(data.seq)&&typeof data.room==='string')
+    return {kind:'message',seq:data.seq,path:'/#topics/'+encodeURIComponent(data.room)+'?message='+data.seq};
+  const kind={'okta-support':'support','okta-application':'application','okta-personal-note':'personal-note','okta-task-assigned':'task-assigned','okta-task-comment':'task-comment','okta-poker-invite':'poker-invite','okta-push-test':'test'}[data.kind];
+  if(!kind)return null;
+  return {kind,path:data.path,table:data.table,id:kind==='personal-note'?notice.tag?.slice('okta-note-'.length):data.id};
+}
+function messageRecord(message){
+  return {kind:message.kind,path:message.path,seq:message.seq,id:message.id,table:message.table,category:message.category};
+}
+function eventIdentity(event){
+  if(['message','mention'].includes(event?.kind)&&Number.isSafeInteger(event.seq))return 'chat/'+event.seq;
+  if(['personal-note','test'].includes(event?.kind)&&typeof event.id==='string')return event.kind+'/'+event.id;
+  return null;
+}
+async function verifyNotices(message,snapshot){
+  // Current delivery is first and shares one deadline with at most 99 old cards.
+  const old=snapshot.map(notice=>({notice,event:storedEvent(notice)})).filter(item=>item.event).slice(0,99);
+  const entries=[{event:message},...old];
   try{
-    const snapshot=(await self.registration.getNotifications()).filter(n=>n.data?.kind==='okta-chat'&&Number.isSafeInteger(n.data.seq)&&typeof n.data.room==='string');
-    // Include the push itself: another device may have read it before delivery.
-    if(pending)snapshot.unshift(pending);
     const signal=typeof AbortSignal==='undefined'?undefined:AbortSignal.timeout?.(2500);
-    for(let i=0;i<snapshot.length;i+=100){
-      const batch=snapshot.slice(i,i+100),notifications=batch.map(n=>({seq:n.data.seq,room:n.data.room}));
-      const response=await fetch('/api/activity/notifications',{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({notifications}),signal});
-      if(!response.ok){
-        if(response.status===401||response.status===403)deliver=false;
-        break;
+    let response=await fetch('/api/activity/notices',{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({events:entries.map(item=>item.event)}),signal});
+    // Old servers retain their strict chat-only contract. Never trust an old payload preview.
+    if([400,404].includes(response.status)&&['message','mention'].includes(message.kind)){
+      const chat=entries.filter(item=>['message','mention'].includes(item.event.kind)).map(item=>{
+        const notice=notificationFor(item.event);return {...item,room:notice?.event.room};
+      }).filter(item=>item.room);
+      response=await fetch('/api/activity/notifications',{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
+        headers:{'Content-Type':'application/json'},body:JSON.stringify({notifications:chat.map(item=>({seq:item.event.seq,room:item.room}))}),signal});
+      if(response.ok){
+        const result=await response.json();
+        if(!Array.isArray(result.keep)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=chat.length))return {};
+        chat.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))item.notice.close();});
+        return {deliver:result.keep.includes(0)};
       }
-      const {keep}=await response.json();
-      if(!Array.isArray(keep)||keep.some(index=>!Number.isInteger(index)||index<0||index>=batch.length))break;
-      const active=new Set(keep);
-      batch.forEach((notice,index)=>{
-        if(notice===pending){deliver=active.has(index);verified=deliver;}
-        else if(!active.has(index))notice.close();
-      });
     }
-  }catch{
-    // Preserve unconfirmed notifications when the connection is unavailable.
-  }
-  return {deliver,verified};
+    if(response.status===401||response.status===403){for(const notice of snapshot)notice.close();return {deliver:false};}
+    if(!response.ok)return {};
+    const result=await response.json();
+    if(!Array.isArray(result.keep)||!Array.isArray(result.notices)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=entries.length))return {};
+    old.forEach((item,i)=>{if(!result.keep.includes(i+1))item.notice.close();});
+    return {deliver:result.keep.includes(0),notice:result.notices.find(n=>n.index===0)};
+  }catch{return {};}
 }
 
 async function dismissLatePush(tag){
   // Browsers require a visible notification for Web Push. Acknowledge it silently
   // without the message preview, then clear only this delivery from the tray.
   await self.registration.showNotification('Okta-Desk',{tag,silent:true,data:{path:'/#topics'}});
-  for(const item of await self.registration.getNotifications({tag})){
+  // The OS tray can lag showNotification resolution. Let it register before closing.
+  if(typeof setTimeout==='function'&&self.registration.getNotifications)await new Promise(resolve=>setTimeout(resolve,175));
+  for(const item of await notificationSnapshot({tag})){
     if(item.tag===tag)item.close();
   }
 }
@@ -157,25 +179,30 @@ self.addEventListener('push',event=>{
   let notice=notificationFor(message);if(!notice)return;
   event.waitUntil((async()=>{
     const chat=notice.event.kind==='okta-chat';
-    const cleanup=reconcileBackgroundNotices(chat?notice.event:null);
+    const snapshot=await notificationSnapshot();
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    const validation=await verifyNotices(message,snapshot);
+    if(validation.deliver===false){await dismissLatePush(notice.tag+'-dismiss-'+crypto.randomUUID());return;}
     if(chat){
-      const {deliver,verified}=await cleanup;
-      if(!deliver){await dismissLatePush(notice.tag);return;}
-      // The service worker can be awakened after the previous session ended.
-      // Show a generic alert when access could not be checked on the current connection.
-      if(!verified&&message.preview)notice=notificationFor({...message,preview:null});
+      notice=notificationFor({...message,preview:null});
+      if(validation.notice&&typeof Notification!=='undefined'&&Notification.permission==='granted')notice={...notice,title:validation.notice.title,body:validation.notice.body};
     }
-    const isTest=message.kind==='test',silent=!isTest&&windows.some(w=>w.visibilityState==='visible');
+    const isTest=message.kind==='test' ,silent=!isTest&&windows.some(w=>w.visibilityState==='visible');
     function tellWindows(){
       for(const win of windows){try{win.postMessage(notice.event);}catch{}}
+    }
+    const identity=eventIdentity(message);
+    const duplicate=!isTest&&identity&&snapshot.some(n=>eventIdentity(storedEvent(n))===identity);
+    if(duplicate){
+      await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent:true,data:{path:message.path,...notice.event,event:messageRecord(message)}});
+      return;
     }
     if(!isTest)tellWindows();
     // Hidden/closed apps use the system notification sound; visible apps play their own short chime.
     await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent,
       icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
-      data:{path:message.path,kind:notice.event.kind,room:notice.event.room,seq:notice.event.seq}});
+      data:{path:message.path,kind:notice.event.kind,table:notice.event.table,room:notice.event.room,seq:notice.event.seq,event:messageRecord(message)}});
     if(isTest)tellWindows();
-    await cleanup;
+
   })());
 });

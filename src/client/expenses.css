@@ -317,3 +317,8 @@
 .expense-history>summary h2 {display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px}
 .expense-expand {flex:none;transition:transform .15s}
 .expense-history[open]>summary .expense-expand,.expense-receipt[open]>summary .expense-expand {transform:rotate(180deg)}
+
+.expense-wallet-group {display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.expense-wallet-group>strong {width:100%;font-size:.875rem}
+.expense-wallet-group:has(>strong:only-child) {display:none}
+.expense-category-suggestion {font-size:.8rem;white-space:normal;text-align:left;overflow-wrap:anywhere}

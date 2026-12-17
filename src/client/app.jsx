@@ -11,7 +11,7 @@ import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-o
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import { LayoutDashboard, MessagesSquare, BookOpen, Bell, Users, Plus, CalendarDays, Settings2, Clock3, X, FilePlus2, BellPlus, NotebookPen, Check, TriangleAlert, BellRing, LoaderCircle, ListChecks, CheckCheck, CircleHelp, Grid2x2, GraduationCap, ClipboardMinus, ReceiptText, Bot, MapPin, UserRoundPlus, Mail, MailPlus, Layers, Award, Club, ChevronLeft, Wallet, HardDrive, BriefcaseBusiness, WineOff, Banknote, Warehouse, BotMessageSquare } from 'lucide-react';
-import { cafeDay,titleDay,onDay } from '../shared.js';
+import { cafeDay,titleDay,onDay,plural } from '../shared.js';
 import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,MenuChoice } from './ui.jsx';
 // Keep the shared stylesheet order while loading staff views on demand.
 import './news.css';
@@ -427,13 +427,13 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const storageChoice=viewer.is_owner&&<MenuChoice icon={HardDrive} title="Хранилище приложения" onClick={()=>show('storage')}/>;
  const notificationCount=activity.feed.total+securityCount+reportCount+noteCount+replyCount+Number(Boolean(storageWarning));
  const deskNotices=<>{storageWarning&&<MenuChoice icon={HardDrive} title="Вложения заняли 80% запланированного места" onClick={()=>show('storage')}/>}{replyCount>0&&<MenuChoice icon={MailPlus} title={'Ответы владельца · '+replyCount} onClick={openMail}/>}
-   {reportCount>0&&<MenuChoice icon={CircleHelp} title={'Новые обращения · '+reportCount} onClick={()=>selectPage('support')}/>}
+   {reportCount>0&&<MenuChoice icon={CircleHelp} title={'Обращения · '+reportCount} sub="Статус «Новое» · оба формата" onClick={()=>selectPage('support')}/>}
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
  const deskPage=route.name==='owner-ai'&&viewer.personal_owner?<OwnerAI key={deskKey}/>:route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
  const notificationSummary=[
    activity.feed.total&&'новых сообщений '+activity.feed.total,securityCount&&'предупреждений безопасности '+securityCount,
-   reportCount&&'новых обращений '+reportCount,noteCount&&'личных напоминаний '+noteCount,
+   reportCount&&reportCount+' '+plural(reportCount,['новое обращение','новых обращения','новых обращений']),noteCount&&'личных напоминаний '+noteCount,
    replyCount&&'ответов владельца '+replyCount,storageWarning&&'заканчивается место для файлов'
  ].filter(Boolean).join(' · ');
  const openNotifications=()=>{activity.hide();show('bell');};
@@ -502,7 +502,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            <MenuChoice icon={NotebookPen} title="Профиль" sub={viewer.is_owner?'Владелец · '+viewer.account_email:viewer.name} onClick={()=>show('profile')}/>
            {canEnrollEmail&&<MenuChoice icon={MailPlus} title="Вход по электронной почте" sub="Подключить пароль к своему аккаунту" onClick={()=>show('emailLogin')}/>}
            {Boolean(viewer.dual_access||viewer.is_owner)&&<MenuChoice icon={Layers} title="Рабочий формат" sub={formats[viewer.active_format]} onClick={()=>show('format')}/>}
-           <MenuChoice icon={securityCount?BellRing:Bell} title="Уведомления" sub={notificationSummary||'Новых уведомлений нет'} onClick={openNotifications}/>
+           <MenuChoice icon={Bell} title="Уведомления" sub={notificationSummary||'Новых уведомлений нет'} onClick={openNotifications}/>
            <MenuChoice icon={Clock3} title="Звук и напоминания" sub="Сообщения, @упоминания и задачи" onClick={()=>show('alarm')}/>
            <InstallOptions android={androidPackage}/>
            <AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh} showEnrollment={false}/>

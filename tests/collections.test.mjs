@@ -760,3 +760,27 @@ test('owner can set independent read access for recipes and teaching, including 
   assert.equal((await request('barista','/api/recipes/drive?section=kitchen')).status,403);
   assert.equal((await request('owner','/api/recipes/drive?section=kitchen')).status,200);
 });
+
+test('support 109 edits lesson text with scoped roles, a version guard and immutable attachments',async t=>{
+  const {DB,api,post,begin,file,upload}=await fixture(t);
+  const photo=file();
+  const lesson=begin('training',{area:'kitchen',body:'Первый текст'},[photo]);
+  await api('owner','entry/begin',lesson);assert.equal((await upload('owner',photo,png)).status,200);await api('owner','entry/publish',{id:lesson.id});
+  for(const [user,role] of [['sous','sousChef'],['bar','barChef'],['kitchen','kitchenChef'],['manager','manager'],['staff','cook']]){
+    await api(user,'state');await api('owner','role',{id:user,role});
+  }
+  const read=async()=> (await api('sous','entries?kind=training&area=kitchen')).entries.find(e=>e.id===lesson.id);
+  const original=await read(),patch={id:lesson.id,version:original.version,title:'Обновлённый урок',body:'Новый текст'};
+  assert.equal((await post('bar','entry/edit',patch)).status,403);
+  assert.equal((await post('staff','entry/edit',patch)).status,403);
+  assert.equal((await post('sous','entry/edit',{...patch,files:[]})).status,400);
+  await api('sous','entry/edit',patch);
+  assert.equal((await post('kitchen','entry/edit',patch)).status,409);
+  const changed=await read();assert.equal(changed.title,patch.title);assert.equal(changed.body,patch.body);assert.notEqual(changed.version,original.version);
+  assert.equal(changed.author,original.author);assert.equal(changed.created_at,original.created_at);assert.deepEqual(changed.files,original.files);
+  await api('manager','entry/edit',{...patch,version:changed.version,body:'Текст руководителя'});
+  assert.equal((await post('sous','entry/remove',{id:lesson.id})).status,403);
+  const publish=begin('training',{area:'kitchen',body:'Новый урок'});assert.equal((await post('sous','entry/begin',publish)).status,403);
+  await DB.prepare("UPDATE members SET active_format='fest' WHERE id='sous'").run();
+  assert.equal((await post('sous','entry/edit',{...patch,version:changed.version})).status,403);
+});

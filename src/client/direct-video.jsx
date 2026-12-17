@@ -181,12 +181,12 @@ export default function VideoRecorder({topic,press,replyTo,onClose,onSent}){
         <button type="button" className="button secondary" onClick={()=>library.current.click()}>Выбрать видео</button></div>
         {canRecord&&<button type="button" className="text-button" onClick={()=>camera.current.click()}>Камера устройства</button>}
         {embedded>0&&embedded<13&&<p className="muted">Снимите видео камерой телефона и выберите его здесь. В Chrome можно записать прямо в чате.</p>}</>}
-      {['requesting','recording','finishing'].includes(phase)&&<><video className="round-video live-video" ref={live} autoPlay muted playsInline aria-label="Предпросмотр камеры"/>
+      {['requesting','recording','finishing'].includes(phase)&&<><span className="round-video-frame"><video className="round-video live-video" ref={live} autoPlay muted playsInline aria-label="Предпросмотр камеры"/></span>
         {phase==='requesting'&&<p role="status">Ожидаем разрешения на камеру и микрофон…</p>}
         {phase==='recording'&&<><span>{elapsed} из {videoDurationLimit/1000} с</span><progress value={elapsed} max={videoDurationLimit/1000} aria-label="Длительность записи"/>{held&&<small>Отпустите для просмотра, сдвиньте влево для отмены или вверх для продолжения записи.</small>}<button type="button" className="button primary" onClick={()=>stop(current.current)}>Остановить запись</button></>}
         {phase==='finishing'&&<p role="status">Сохраняем запись…</p>}</>}
       {phase==='checking'&&<p role="status">Проверяем видео…</p>}
-      {clip&&<><video className="round-video" src={clip.url} controls playsInline aria-label="Просмотреть видеокружок перед отправкой"/>
+      {clip&&<><span className="round-video-frame"><video className="round-video" src={clip.url} controls playsInline aria-label="Просмотреть видеокружок перед отправкой"/></span>
         <div className="button-row"><button type="button" className="button primary" disabled={sending.current} onClick={send}>{sending.current?'Отправляем…':'Отправить видеокружок'}</button>
         <button type="button" className="button secondary" disabled={sending.current} onClick={reset}>Выбрать заново</button></div></>}
       <FormError message={error}/>

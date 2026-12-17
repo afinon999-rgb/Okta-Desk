@@ -29,7 +29,7 @@
 .backup-code-result input {min-width:0;width:100%;font-family:monospace;font-size:.95rem}
 .backup-code-result .button-row {display:flex;gap:8px;flex-wrap:wrap}
 
-.account-actions .workplace-summary {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.account-actions .workplace-summary {display:grid;grid-template-columns:39px minmax(0,1fr);align-items:start;gap:12px}
 .workplace-summary>span {min-width:0}
 .workplace-summary .text-button {flex:none}
 .workplace-summary strong,.workplace-summary small {display:block;overflow-wrap:anywhere}

@@ -1,5 +1,5 @@
 import React,{useState} from 'react';
-import {ExternalLink} from 'lucide-react';
+import {ExternalLink,BellRing,ShieldCheck} from 'lucide-react';
 import {androidNoticePath} from './email-session.js';
 
 import {webViewCode,permissionLink} from './android-client.js';
@@ -25,7 +25,7 @@ export function DevicePermissionLinks(){
   const notifications=permissionLink(true);
   if(!notifications)return null;
   return <div className="device-permission-links">
-    <a className="button secondary" href={notifications}><ExternalLink size={21} aria-hidden="true"/>Уведомления в Android</a>
-    <a className="text-button" href={permissionLink(false)}><ExternalLink size={21} aria-hidden="true"/>Все разрешения приложения</a>
+    <a className="menu-choice" href={notifications}><span className="icon-tile all"><BellRing size={21} aria-hidden="true"/></span><span><strong>Уведомления в Android</strong></span></a>
+    <a className="menu-choice" href={permissionLink(false)}><span className="icon-tile all"><ShieldCheck size={21} aria-hidden="true"/></span><span><strong>Все разрешения приложения</strong></span></a>
   </div>;
 }
