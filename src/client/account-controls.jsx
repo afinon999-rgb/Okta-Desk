@@ -28,7 +28,7 @@ export function ProfilePhoto({viewer,refresh}){
   const [editing,setEditing]=useState(false);
   if(!viewer.staff_access)return null;
   if(editing)return <AvatarEditor key={viewer.id+'/'+(viewer.avatar_revision||0)} kind="profile" target={viewer} refresh={refresh} onCancel={()=>setEditing(false)} onSaved={()=>setEditing(false)}/>;
-  return <button type="button" className="button secondary" onClick={()=>setEditing(true)}><ImagePlus size={17}/>{viewer.avatar_version?'Изменить фотографию':'Добавить фотографию'}</button>;
+  return <button type="button" className="menu-choice" onClick={()=>setEditing(true)}><span className="icon-tile all"><ImagePlus size={21}/></span><span><strong>{viewer.avatar_version?'Изменить фотографию':'Добавить фотографию'}</strong></span></button>;
 }
 export function RemoveAccount({viewer,person,onCancel,onRemoved}){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),lock=useRef(false);
@@ -58,13 +58,13 @@ export function AccountActions({viewer,onSignedOut,refresh,showEnrollment=true})
       await emailAuth('logout',{});onSignedOut({sites:viewer.auth_method==='sites',switching,pushStopped:stopped});
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
-  return <section className="account-actions email-logout" aria-label="Управление аккаунтом"><div>
-    <button type="button" className="button secondary" disabled={busy} onClick={()=>leave(true)}><ArrowLeftRight size={17}/>Сменить аккаунт</button>
-    <button type="button" className="button secondary" disabled={busy} onClick={()=>leave(false)}><LogOut size={17}/>Выйти из аккаунта</button></div>
-    <DevicePermissionLinks/>
+  return <section className="account-actions email-logout" aria-label="Управление аккаунтом">    <DevicePermissionLinks/>
     {viewer.staff_access&&viewer.home_format&&<WorkplaceSetting key={viewer.id+'/'+viewer.home_format} viewer={viewer} refresh={refresh}/>}
     <PageContent><AccountPassword viewer={viewer} showEnrollment={showEnrollment}/></PageContent>
 
+<div className="account-session-actions">
+    <button type="button" className="menu-choice" disabled={busy} onClick={()=>leave(true)}><span className="icon-tile all"><ArrowLeftRight size={21}/></span><span><strong>Сменить аккаунт</strong></span></button>
+    <button type="button" className="menu-choice" disabled={busy} onClick={()=>leave(false)}><span className="icon-tile all"><LogOut size={21}/></span><span><strong>Выйти из аккаунта</strong></span></button></div>
     <FormError message={error}/></section>;
 }
 export function ProfileButton({viewer,onSignedOut,refresh}){

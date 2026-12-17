@@ -25,7 +25,7 @@ export function DevicePermissionLinks(){
   const notifications=permissionLink(true);
   if(!notifications)return null;
   return <div className="device-permission-links">
-    <a className="button secondary" href={notifications}>Уведомления в Android</a>
-    <a className="text-button" href={permissionLink(false)}>Все разрешения приложения</a>
+    <a className="button secondary" href={notifications}><ExternalLink size={21} aria-hidden="true"/>Уведомления в Android</a>
+    <a className="text-button" href={permissionLink(false)}><ExternalLink size={21} aria-hidden="true"/>Все разрешения приложения</a>
   </div>;
 }

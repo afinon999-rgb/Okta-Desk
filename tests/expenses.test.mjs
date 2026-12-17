@@ -338,3 +338,23 @@ test('support 102 common purchases and explicit typos share conservative suggest
     assert.equal(parseExpenseMessage(description+' 850 ₽')?.category,expected,description);
   }
 });
+
+test('support 106 closed history crosses gaps and years with bounded pages and wallet ACL',async t=>{
+  const {db,ok,request}=await fixture(t);
+  const months=['2026-11','2026-09','2026-01','2025-12','2025-10','2025-08','2025-06','2025-04','2025-02','2024-12','2024-10','2024-08','2024-06','2024-04'];
+  for(const scope of ['personal','shared']){
+    for(const month of months)await ok('owner','expenses',{action:'add',id:id(),wallet:scope+':owner',day:month+'-15',description:'Синтетическая покупка',amount_kopecks:12300,category:'other'});
+    const viewer={...(await ok('owner','state')).viewer,staff_access:true};
+    const params=new URLSearchParams({wallet:scope+':owner',month:'2027-01'});
+    const first=await expenseLedger(db,viewer,params,Date.parse('2026-12-31T21:30:00Z'));
+    assert.equal(first.items.length,0);
+    assert.equal(first.closed_month.month,'2026-12');assert.equal(first.closed_month.total_kopecks,0);
+    assert.deepEqual(first.closed_months.map(x=>x.month),months.slice(0,12));
+    assert.equal(first.next_history_before,months[11]);
+    params.set('history_before',first.next_history_before);
+    const second=await expenseLedger(db,viewer,params,Date.parse('2026-12-31T21:30:00Z'));
+    assert.deepEqual(second.closed_months.map(x=>x.month),months.slice(12));assert.equal(second.next_history_before,null);
+    assert.equal(second.closed_months[0].total_kopecks,12300);
+    assert.equal((await request('outsider','expenses/ledger?'+params)).status,404);
+  }
+});

@@ -36,48 +36,34 @@ async function components(seed="default"){
  }}]});
  return import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64')+'#'+seed);
 }
-test('notification copy and the first action preserve native setup and browser fallback',async t=>{
+test('notification actions isolate APK native setup from browser Web Push',async t=>{
  const original=Object.getOwnPropertyDescriptor(globalThis,'navigator');
  globalThis.window={location:{origin:'https://desk.oktabrew.ru',search:''},matchMedia:()=>({matches:false})};
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'Android OktaDesk/14 OktaDeskMobile'}});
- globalThis.__android={available:true,enabled:false};
- t.after(()=>{delete globalThis.window;delete globalThis.__android;if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator;});
- const {MentionPushSetting,AndroidNoticePage,ChatPushOffer}=await components();
- const push={account:'synthetic',enabled:false,supported:false,permission:'granted',available:true,togglePreview:()=>{}};
- let html=renderToStaticMarkup(MentionPushSetting({push}));
- assert.match(html,/Запасной способ — через браузер/);assert.match(html,/Если не удалось подключить уведомления в приложении/);
- html=renderToStaticMarkup(MentionPushSetting({push:{...push,enabled:true}}));assert.match(html,/Доставка через браузер/);assert.doesNotMatch(html,/Запасной способ/);
- globalThis.__android={available:true,enabled:true};
- html=renderToStaticMarkup(MentionPushSetting({push}));assert.doesNotMatch(html,/Запасной способ|Доставка через браузер/);
- globalThis.__android={available:false,enabled:false};navigator.userAgent='Android OktaDesk/7';
- html=renderToStaticMarkup(MentionPushSetting({push}));assert.match(html,/Через браузер/);assert.doesNotMatch(html,/Запасной способ/);
- navigator.userAgent='Android OktaDesk/14 OktaDeskMobile';
- html=renderToStaticMarkup(MentionPushSetting({push:{...push,android:{available:true,enabled:false}}}));assert.match(html,/Запасной способ — через браузер/);
- navigator.userAgent='Android OktaDesk/7';
- html=renderToStaticMarkup(AndroidNoticePage({viewer:{name:'Synthetic'},push:{...push,error:'Ошибка'},accountMenu:null}));
- assert.match(html,/Если включить уведомления здесь, этот браузер сможет получать их/);assert.doesNotMatch(html,/Уведомления приходят через этот браузер, даже/);
- for(const [agent,direct,browserLink] of [['Android OktaDesk/14 OktaDeskMobile',true,false],['Android OktaDesk/7',false,true],['Android OktaDesk/13 OktaDeskMobile',false,true],['Desktop',false,false]]){
-  navigator.userAgent=agent;let enabled=0,settings=0;
-  const offer=ChatPushOffer({id:'synthetic',push:{...push,supported:true,enablePriority:()=>enabled++},settings:()=>settings++});
-  if(direct){
-   assert.equal(offer,null);assert.equal(enabled,0);assert.equal(settings,0);
-   for(const available of [null,true])assert.equal(ChatPushOffer({id:'modern',push:{...push,android:{available}},settings:()=>settings++}),null);
-   const fallback=ChatPushOffer({id:'fallback',push:{...push,android:{available:false}},settings:()=>settings++});
-   fallback.props.children.find(child=>child?.props?.className==='chat-push-allow').props.onClick();
-   assert.equal(settings,1);assert.equal(enabled,0);continue;
+ globalThis.sessionStorage={getItem:()=>null,setItem:()=>{}};
+ t.after(()=>{delete globalThis.window;delete globalThis.__android;delete globalThis.sessionStorage;if(original)Object.defineProperty(globalThis,'navigator',original);else delete globalThis.navigator;});
+ const push={account:'synthetic',enabled:false,supported:true,permission:'granted',available:true,togglePreview:()=>{}};
+ for(const [index,agent,query] of [[0,'Android OktaDesk/14 OktaDeskMobile',''],[1,'Android OktaDesk/7',''],[2,'Android OktaDesk/13 OktaDeskMobile',''],[3,'Android','?desk_android=14&desk_package=mobile']]){
+  navigator.userAgent=agent;window.location.search=query;
+  const c=await components(String(index));
+  for(const available of [null,false,true])for(const enabled of [false,true]){
+   globalThis.__android={available,enabled};
+   const html=renderToStaticMarkup(c.MentionPushSetting({push:{...push,permission:'denied'}}));
+   assert.doesNotMatch(html,/Web Push|Запасной способ|Доставка через браузер|Через браузер|Уведомления в браузере запрещены/);
+   if(index===1||index===2)assert.match(html,/обновите приложение/);
+   let settings=0,webEnabled=0;
+   const offer=c.ChatPushOffer({id:'synthetic',push:{...push,android:{available,enabled},enablePriority:()=>webEnabled++},settings:()=>settings++});
+   assert.equal(offer,null);assert.equal(settings,0);assert.equal(webEnabled,0);
   }
-  const action=offer.props.children.find(child=>child?.props?.className==='chat-push-allow');
-  assert.equal(action.type,browserLink?'a':'button');
-  if(browserLink){assert.equal(action.props.children,'Настроить в браузере');assert(action.props.href);}
-  else{action.props.onClick();assert.equal(settings,1);assert.equal(enabled,direct?0:1);}
  }
- navigator.userAgent='Android';window.location.search='?desk_android=14&desk_package=mobile';
- const twa=await components('twa');let settings=0,enabled=0;
- globalThis.__android={available:true,enabled:false};
- html=renderToStaticMarkup(twa.MentionPushSetting({push:{...push,permission:'denied'}}));
- assert.match(html,/Уведомления в браузере запрещены/);assert.doesNotMatch(html,/Запрещены в настройках устройства/);
- html=renderToStaticMarkup(twa.MentionPushSetting({push}));assert.match(html,/Запасной способ — через браузер/);
- const offer=twa.ChatPushOffer({id:'twa',push:{...push,supported:false,permission:'denied',enablePriority:()=>enabled++},settings:()=>settings++});
- assert.equal(offer,null);assert.equal(settings,0);assert.equal(enabled,0);
- assert.equal(twa.ChatPushOffer({id:'twa',push:{...push,enabled:true},settings:()=>{}}),null);
+ navigator.userAgent='Desktop';window.location.search='';globalThis.__android={available:false,enabled:false};
+ const browser=await components('browser');
+ let settings=0,enabled=0;
+ const offer=browser.ChatPushOffer({id:'web',push:{...push,enablePriority:()=>enabled++},settings:()=>settings++});
+ const action=offer.props.children.find(child=>child?.props?.className==='chat-push-allow');assert.equal(action.type,'button');
+ action.props.onClick();assert.equal(settings,1);assert.equal(enabled,1);
+ for(const available of [null,false])assert.equal(browser.ChatPushOffer({id:'web',push:{...push,available},settings:()=>{}}),null);
+ assert.equal(browser.ChatPushOffer({id:'web',push:{...push,permission:'denied'},settings:()=>{}}),null);
+ const html=renderToStaticMarkup(browser.AndroidNoticePage({viewer:{name:'Synthetic'},push:{...push,error:'Ошибка'},accountMenu:null}));
+ assert.match(html,/Если включить уведомления здесь, этот браузер сможет получать их/);assert.doesNotMatch(html,/Уведомления приходят через этот браузер, даже/);
 });

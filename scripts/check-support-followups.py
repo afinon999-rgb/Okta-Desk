@@ -289,7 +289,29 @@ def profile_avatar(page, origin):
     picker.set_input_files(str(Path(__file__).resolve().parents[1] / "tests/fixtures/avatar-test.heic"))
     expect(preview).to_have_js_property("naturalWidth", 90, timeout=18000)
     expect(preview).to_have_js_property("naturalHeight", 126)
-    form.get_by_role("button", name="Отменить выбор", exact=True).click()
+    # Cancel exits the editor; reopening must not retain the prepared HEIC draft
+    # or write a revision before the employee explicitly saves another choice.
+    before_cancel = page.request.get(origin + "/api/state").json()["viewer"]
+    avatar_writes = []
+    def record_avatar_write(request):
+        if request.method == "POST" and request.url.endswith("/api/avatar"):
+            avatar_writes.append(request.url)
+    page.on("request", record_avatar_write)
+    expect(form.get_by_role("button", name="Отмена", exact=True)).to_have_count(1)
+    expect(form.get_by_role("button", name="Отменить выбор", exact=True)).to_have_count(0)
+    form.get_by_role("button", name="Отмена", exact=True).click()
+    expect(form).to_have_count(0)
+    expect(dialog.locator(".profile-line .avatar img")).to_have_count(0)
+    dialog.get_by_role("button", name="Добавить фотографию", exact=True).click()
+    expect(form).to_be_visible()
+    expect(preview).to_have_count(0)
+    expect(form.get_by_role("button", name="Сохранить фотографию", exact=True)).to_be_disabled()
+    assert picker.evaluate("input => input.files.length") == 0
+    after_cancel = page.request.get(origin + "/api/state").json()["viewer"]
+    for field in ("avatar_version", "avatar_revision"):
+        assert after_cancel.get(field) == before_cancel.get(field), field
+    assert avatar_writes == []
+    page.remove_listener("request", record_avatar_write)
     picker.set_input_files({
         "name": "profile.png", "mimeType": "image/png", "buffer": screenshot()})
     preview.wait_for()
@@ -501,6 +523,7 @@ def private_group_conversation(page, origin, title, touch_device=None):
     # The group creator gets the same prepared-photo flow on the narrow Android layout.
     page.get_by_role("button", name="Параметры чата").click()
     expect(details.locator(".group-detail-members")).to_be_visible()
+    details.get_by_role("button", name=re.compile("^(Добавить|Изменить) фото группы$"), exact=False).click()
     form = details.locator('form[aria-label="Фотография группы"]')
     form.get_by_label("Выбрать фотографию группы", exact=True).set_input_files({
         "name": "group.png", "mimeType": "image/png", "buffer": screenshot((76, 132, 22))})
@@ -526,6 +549,7 @@ def private_group_conversation(page, origin, title, touch_device=None):
     page.reload()
     header_image.wait_for()
     page.get_by_role("button", name="Параметры чата").click()
+    details.get_by_role("button", name=re.compile("^(Добавить|Изменить) фото группы$"), exact=False).click()
     form = details.locator('form[aria-label="Фотография группы"]')
     form.get_by_role("button", name="Удалить фотографию", exact=True).click()
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as removed:
@@ -1184,6 +1208,7 @@ def group_removal_accounts(browser, owner, origin):
         details = member.get_by_role("dialog", name="Проверка удаления группы", exact=True)
         expect(details.get_by_role("button", name="Удалить группу для всех", exact=True)).to_have_count(0)
         expect(details.get_by_role("form", name="Фотография группы", exact=True)).to_have_count(0)
+        expect(details.get_by_role("button", name=re.compile("^(Добавить|Изменить) фото группы$"))).to_have_count(0)
         details.get_by_role("button", name="Закрыть", exact=True).click()
         member.locator(".composer textarea").fill("Ответ участника")
         member.locator(".composer button[type=submit]").click()
@@ -1293,6 +1318,7 @@ def group_removal_accounts(browser, owner, origin):
 
         owner.get_by_role("button", name="Параметры чата", exact=True).click()
         details = owner.get_by_role("dialog", name="Проверка удаления группы", exact=True)
+        details.get_by_role("button", name=re.compile("^(Добавить|Изменить) фото группы$"), exact=False).click()
         avatar = details.get_by_role("form", name="Фотография группы", exact=True)
         avatar.get_by_label("Выбрать фотографию группы", exact=True).set_input_files({
             "name": "group.png", "mimeType": "image/png", "buffer": screenshot((76, 132, 22))})
@@ -1861,3 +1887,42 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         assert box and box["x"] >= 0 and box["x"] + box["width"] <= 320, box
         path = "system camera input" if system_camera else "gallery"
         print(f"{filename}: {path}, preview, send and playback passed")
+
+
+def compact_expense_history(browser, origin):
+    """Support 106: revealed history survives refresh and drafts stay mounted."""
+    from datetime import datetime, timezone
+    today = datetime(2021,3,15,tzinfo=timezone.utc)
+    months = []
+    for offset in range(1, 15):
+        serial = today.year * 12 + today.month - 1 - offset
+        months.append(f"{serial // 12:04d}-{serial % 12 + 1:02d}")
+    with browser.new_context(viewport={"width": 320, "height": 852}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        for scope in ("personal", "shared"):
+            for month in months:
+                response = page.request.post(origin + "/api/expenses", data={"action":"add","id":str(uuid.uuid4()),"wallet":scope+":preview-manager","day":month+"-15","description":"Синтетическая история","amount_kopecks":12000,"category":"other"},headers={"Origin":origin})
+                assert response.ok, response.text()
+        for wallet in ("Личные расходы", "Мой общий счёт"):
+            page.goto(origin + "/#expenses")
+            current=page.get_by_role("button",name="Текущий месяц",exact=True)
+            if current.is_visible(): current.click()
+            page.get_by_role("button",name=wallet,exact=True).click()
+            receipts=page.locator("details.expense-receipt")
+            expect(receipts).to_have_count(12)
+            page.get_by_role("button",name="Более ранние месяцы",exact=True).click()
+            expect(receipts).to_have_count(14)
+            page.locator("#expense-message").fill("Несохранённая покупка 150 ₽")
+            page.locator("details.expense-history > summary").click()
+            assert not page.locator("details.expense-history").evaluate("el=>el.open")
+            with page.expect_response(lambda response: "/api/expenses/ledger?" in response.url):
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(receipts).to_have_count(14)
+            expect(page.locator("#expense-message")).to_have_value("Несохранённая покупка 150 ₽")
+            receipts.last.locator("summary").click()
+            receipts.last.get_by_role("button",name="Открыть записи месяца",exact=True).click()
+            expect(page.locator(".expense-entries")).to_contain_text("Синтетическая история")
+            # The selected month is represented by its current ledger, never twice below it.
+            expect(page.locator("details.expense-receipt")).to_have_count(12)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    print("SUPPORT106_HISTORY_REFRESH_DRAFTS_BOTH_WALLETS_OK",flush=True)

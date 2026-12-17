@@ -104,4 +104,4 @@ export function CardTile({card,onClick}){
     {image?<img src={image} alt="" loading="lazy"/>:<span className={'tile-placeholder '+card.area}><I size={30}/></span>}
     <span className="tile-copy"><small><I size={13}/>{kinds[card.kind]}</small><strong>{card.title}</strong><span><Area code={card.area}/></span></span></button>;
 }
-export function MenuChoice({icon:I,title,sub,onClick}){return <button className="menu-choice" onClick={onClick}><span className="icon-tile all"><I size={21}/></span><span><strong>{title}</strong>{sub&&<small>{sub}</small>}</span></button>;}
+export function MenuChoice({icon:I,title,sub,onClick}){return <button className="menu-choice" onClick={onClick}><span className="icon-tile all"><I size={21}/></span><span><strong>{title}</strong>{sub&&sub!==title&&<small>{sub}</small>}</span></button>;}

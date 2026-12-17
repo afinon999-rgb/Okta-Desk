@@ -54,3 +54,15 @@ test('below 320px the short mark preserves the home accessible name and targets'
   assert.match(micro, /\.mobile-nav button \{font-size:10px\}/);
   assert.doesNotMatch(micro, /display:none|visibility:hidden|\.board-actions/);
 });
+
+test('support 95 installed Apple bars separate system fill without changing Android geometry',async()=>{
+  const css=await read('src/client/workspace.css');
+  const apple=css.slice(css.indexOf('@supports (-webkit-touch-callout:none)'));
+  assert.match(apple,/@media \(display-mode:standalone\) and \(max-width:760px\)/);
+  assert.match(apple,/\.board-header \{background:var\(--canvas\)\}/);
+  assert.match(apple,/\.board-header-inner \{background:var\(--masthead\)\}/);
+  assert.match(apple,/\.mobile-nav \{background:var\(--canvas\);border-top:0;padding-top:0\}/);
+  assert.match(apple,/justify-content:flex-end;padding-bottom:1px;gap:1px/);
+  assert.match(apple,/height:24px;min-height:24px/);
+  assert.doesNotMatch(apple,/safe-area-inset|height:4[0-3]px|min-height:4[0-3]px/);
+});

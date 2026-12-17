@@ -1,5 +1,5 @@
 .account-actions {min-width:0;display:grid;gap:5px}
-.account-actions>div:first-child {display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.account-session-actions {display:flex;align-items:center;flex-wrap:wrap;gap:7px}
 .account-owner-note {color:var(--muted);font-size:.84rem;line-height:1.45;margin:4px 0 0}
 .account-actions .button,.account-menu .button {min-height:44px}
 .account-menu {display:inline-flex;align-items:center}
@@ -43,3 +43,5 @@
 .fest-team-page {max-width:860px;margin-inline:auto;padding:max(20px,env(safe-area-inset-top,0px)) max(clamp(16px,4vw,35px),env(safe-area-inset-right,0px)) max(30px,env(safe-area-inset-bottom,0px)) max(clamp(16px,4vw,35px),env(safe-area-inset-left,0px));overflow:auto}
 .fest-team-page>header {margin-bottom:15px}
 .fest-team-page h1 {font-size:clamp(1.5rem,4vw,2rem);margin:.6rem 0}
+.account-session-actions {flex-direction:column;align-items:stretch;gap:0}
+.account-session-actions>.button {justify-content:flex-start;text-align:left;border-radius:0;border:0;border-bottom:1px solid var(--line-light);background:var(--paper);box-shadow:none}

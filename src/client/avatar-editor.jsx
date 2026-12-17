@@ -59,12 +59,12 @@ export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
       </div>
     </div>
     {preparing&&<p role="status">Подготавливаем фотографию…</p>}
-    {(file||preparing)&&<button type="button" className="text-button" disabled={busy} onClick={clearSelection}><X size={16}/>Отменить выбор</button>}
+    {!onCancel&&(file||preparing)&&<button type="button" className="text-button" disabled={busy} onClick={clearSelection}><X size={16}/>Отменить выбор</button>}
     {!file&&!preparing&&hasCurrent&&<button type="button" className="text-button danger" disabled={busy} onClick={()=>{setRemove(value=>!value);setCommitted(false);setStale(false);setError('');}}><Trash2 size={16}/>{remove?'Оставить фотографию':'Удалить фотографию'}</button>}
     {remove&&<p className="muted">После сохранения вместо фотографии будут показаны инициалы.</p>}
     <FormError message={error}/>
     {stale&&!committed&&<button type="button" className="text-button" disabled={busy} onClick={reload}>Открыть актуальные данные</button>}
-    {(kind!=='group'||file||remove||committed)&&<div className="button-row"><button className="button primary" disabled={busy||preparing||!file&&!remove}>{busy?'Сохраняем…':committed?'Проверить и обновить':'Сохранить фотографию'}</button>
+    {(onCancel||kind!=='group'||file||remove||committed)&&<div className="button-row"><button className="button primary" disabled={busy||preparing||!file&&!remove}>{busy?'Сохраняем…':committed?'Проверить и обновить':'Сохранить фотографию'}</button>
       {onCancel&&<button type="button" className="button secondary" disabled={busy} onClick={onCancel}>Отмена</button>}</div>}
   </form>;
 }
