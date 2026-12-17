@@ -1815,14 +1815,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Verify photo editor cancellation and restricted group controls</code> [29e5c99b](https://github.com/afinon999-rgb/Okta-Desk/commit/29e5c99bbeeb738c614f5bed0b492ceaed976e21)
+- 17.12.2026 · <code>Constrain Apple standalone safe-area presentation test</code> [078d23c6](https://github.com/afinon999-rgb/Okta-Desk/commit/078d23c6d25b7e39c28ad1152486d23880bad7e6)
+- 17.12.2026 · <code>Compact mobile bars, expense history and notification menus</code> [f8226d40](https://github.com/afinon999-rgb/Okta-Desk/commit/f8226d40b7c0c3db4e07aceccb1010101630768c)
 - 17.12.2026 · <code>Зафиксировать публикацию web-v131 и проверку системных ярлыков</code> [50b28e9b](https://github.com/afinon999-rgb/Okta-Desk/commit/50b28e9b7f2edf736559843931552e4e802926f9)
 - 17.12.2026 · <code>Сохранить опубликованные итоги web-v130 в журналах передачи</code> [abcff952](https://github.com/afinon999-rgb/Okta-Desk/commit/abcff952742d8798f96d9d934ad77dcd9cd938f4)
 - 17.12.2026 · <code>Уточнить платформу v129 и итог поставки</code> [e33d6073](https://github.com/afinon999-rgb/Okta-Desk/commit/e33d6073d2156eb764c5d49492d8b55e738db243)
 - 17.12.2026 · <code>Подтвердить публикацию web-v130 в журналах</code> [a2056cbe](https://github.com/afinon999-rgb/Okta-Desk/commit/a2056cbe61c2352dc2e716690fcf1334fa6abcf2)
 - 17.12.2026 · <code>Сверить обновление значка PWA с принятой веткой расходов и сотрудников</code> [cf3e1124](https://github.com/afinon999-rgb/Okta-Desk/commit/cf3e11249fab13ad4ded95a41b36ab5c1668d93a)
-- 17.12.2026 · <code>Include verified desktop Edge in installed app icon guidance</code> [7d3f3b80](https://github.com/afinon999-rgb/Okta-Desk/commit/7d3f3b805e232e7d61792af80176cdf297872372)
-- 16.12.2026 · <code>Preserve installed PWA identity and support icon discovery and review</code> [9aaae125](https://github.com/afinon999-rgb/Okta-Desk/commit/9aaae1251bb8991f0b595be9825c852ccbe3eb2f)
-- 16.12.2026 · <code>Scope expense drafts and preserve chat gestures around private contacts</code> [320b5c5c](https://github.com/afinon999-rgb/Okta-Desk/commit/320b5c5c9da85f90fb953af8a32b6fea4f0af937)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

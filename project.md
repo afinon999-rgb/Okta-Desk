@@ -1891,6 +1891,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Мобильные панели, история расходов и единые настройки уведомлений (&#35;236)</code> [dda5d99b](https://github.com/afinon999-rgb/Okta-Desk/commit/dda5d99bfb16f566d46ef1fee07606fbb166b0eb)
+- 17.12.2026 · <code>Verify photo editor cancellation and restricted group controls</code> [29e5c99b](https://github.com/afinon999-rgb/Okta-Desk/commit/29e5c99bbeeb738c614f5bed0b492ceaed976e21)
+- 17.12.2026 · <code>Constrain Apple standalone safe-area presentation test</code> [078d23c6](https://github.com/afinon999-rgb/Okta-Desk/commit/078d23c6d25b7e39c28ad1152486d23880bad7e6)
+- 17.12.2026 · <code>Compact mobile bars, expense history and notification menus</code> [f8226d40](https://github.com/afinon999-rgb/Okta-Desk/commit/f8226d40b7c0c3db4e07aceccb1010101630768c)
 - 17.12.2026 · <code>Merge pull request &#35;235 from afinon999-rgb/codex/handoff-installed-pwa-web131</code> [9d847157](https://github.com/afinon999-rgb/Okta-Desk/commit/9d84715761006b0f7c9b8ad0ac0a5e2a523932fb)
 - 17.12.2026 · <code>Зафиксировать публикацию web-v131 и проверку системных ярлыков</code> [50b28e9b](https://github.com/afinon999-rgb/Okta-Desk/commit/50b28e9b7f2edf736559843931552e4e802926f9)
 - 17.12.2026 · <code>Merge pull request &#35;233 from afinon999-rgb/codex/installed-pwa-octopus</code> [2ae848bf](https://github.com/afinon999-rgb/Okta-Desk/commit/2ae848bfef1f04062a312e4ff35280eff9004ca1)
@@ -1907,10 +1911,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Improve expense entry and private staff contacts for web v130</code> [d69f95de](https://github.com/afinon999-rgb/Okta-Desk/commit/d69f95de0f0e03ba885affc5d11f7db106bfd98b)
 - 16.12.2026 · <code>Уведомления Android, управление участниками и ввод сообщений на телефоне (&#35;231)</code> [b233785b](https://github.com/afinon999-rgb/Okta-Desk/commit/b233785beb1da3ebfa840e10fef4e68674911a37)
 - 16.12.2026 · <code>Restore confirmed Android browser notification fallback</code> [1631cb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/1631cb8f56b96db784bbfc3fae27bd2f4bb45227)
-- 16.12.2026 · <code>Preserve moderation contracts and keep compact photo replies reachable</code> [3ad56ce6](https://github.com/afinon999-rgb/Okta-Desk/commit/3ad56ce6feefb022ba7c93afd8415e1758058894)
-- 16.12.2026 · <code>Restore Android receipt delivery and refine chat notification controls</code> [07b07c63](https://github.com/afinon999-rgb/Okta-Desk/commit/07b07c6311c3dd94823ef6f1c7c857bb97f92fc6)
-- 16.12.2026 · <code>Merge pull request &#35;230 from afinon999-rgb/codex/close-octopus-handoff</code> [673003fd](https://github.com/afinon999-rgb/Okta-Desk/commit/673003fd0197b1d1deadb602546595d4885f4dca)
-- 16.12.2026 · <code>Зафиксировать завершение выпуска иконки без новости</code> [7d34021c](https://github.com/afinon999-rgb/Okta-Desk/commit/7d34021c6f3cb3365ca0fa4202e24961b52bcd46)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
