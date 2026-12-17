@@ -869,3 +869,37 @@
 .staff-contact-dialog::backdrop {background:#172d4575}
 .staff-contact-dialog .dialog-head {align-items:flex-start}
 .staff-contact-dialog h2,.chat-participants .setting-line > div,.chat-participants .text-button,.bubble-author {min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left}
+
+/* Menus share opaque theme surfaces and full touch targets. */
+.menu-choice,.device-permission-links>a,.device-permission-links>button,.account-session-actions>button,.group-details .message-actions>button {
+  min-height:44px;justify-content:flex-start;text-align:left;border-radius:0;border:0;border-bottom:1px solid var(--line-light);background:var(--paper);box-shadow:none;
+}
+.device-permission-links,.account-session-actions,.group-details .message-actions {display:flex;flex-direction:column;align-items:stretch;gap:0}
+.menu-choice {width:100%}
+.dialog-head .icon-button {width:44px;height:44px;flex:none}
+.switch {position:relative}
+.switch::before {content:'';position:absolute;inset:-10px -2px;min-width:44px;min-height:44px}
+.avatar-editor {background:var(--paper);box-shadow:none}
+.avatar-editor-main {align-items:center}
+.avatar-editor-preview {max-width:64px;max-height:64px}
+.expense-balance>summary,.expense-history>summary {min-height:44px;cursor:pointer;padding:10px 16px}
+.expense-receipt>summary {min-height:44px;cursor:pointer}
+@supports (-webkit-touch-callout:none) {
+  @media (display-mode:standalone) and (max-width:760px) {
+    .board-header {background:var(--canvas)}
+    .board-header-inner {background:var(--masthead)}
+    .mobile-nav {background:var(--canvas);border-top:0;padding-top:0}
+    .mobile-nav button {justify-content:flex-end;padding-bottom:1px;gap:1px}
+    .mobile-nav button .mobile-nav-icon {height:24px;min-height:24px}
+  }
+}
+.push-setting,.push-setting>section {display:grid;gap:12px}
+.push-help>summary {min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted)}
+.push-help>summary::after {content:'⌄';margin-left:8px}
+.push-help[open]>summary::after {transform:rotate(180deg)}
+.group-details .avatar-editor {padding:0;border:0;border-radius:0;background:var(--paper)}
+.group-details .avatar-editor>.text-button {min-height:44px}
+
+.device-permission-links>a {display:flex;align-items:center;justify-content:flex-start;padding:10px 0;gap:12px;color:var(--ink);font-size:.9rem;font-weight:585;text-decoration:none;background:var(--paper)}
+.account-session-actions .menu-choice {padding:13px 0}
+.detail-stack>.menu-choice {padding:13px 0}

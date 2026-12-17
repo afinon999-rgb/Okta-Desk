@@ -501,6 +501,7 @@ def private_group_conversation(page, origin, title, touch_device=None):
     # The group creator gets the same prepared-photo flow on the narrow Android layout.
     page.get_by_role("button", name="Параметры чата").click()
     expect(details.locator(".group-detail-members")).to_be_visible()
+    details.get_by_role("button", name=re.compile("^(Добавить|Изменить) фото группы$"), exact=False).click()
     form = details.locator('form[aria-label="Фотография группы"]')
     form.get_by_label("Выбрать фотографию группы", exact=True).set_input_files({
         "name": "group.png", "mimeType": "image/png", "buffer": screenshot((76, 132, 22))})
@@ -526,6 +527,7 @@ def private_group_conversation(page, origin, title, touch_device=None):
     page.reload()
     header_image.wait_for()
     page.get_by_role("button", name="Параметры чата").click()
+    details.get_by_role("button", name=re.compile("^(Добавить|Изменить) фото группы$"), exact=False).click()
     form = details.locator('form[aria-label="Фотография группы"]')
     form.get_by_role("button", name="Удалить фотографию", exact=True).click()
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as removed:
@@ -1293,6 +1295,7 @@ def group_removal_accounts(browser, owner, origin):
 
         owner.get_by_role("button", name="Параметры чата", exact=True).click()
         details = owner.get_by_role("dialog", name="Проверка удаления группы", exact=True)
+        details.get_by_role("button", name=re.compile("^(Добавить|Изменить) фото группы$"), exact=False).click()
         avatar = details.get_by_role("form", name="Фотография группы", exact=True)
         avatar.get_by_label("Выбрать фотографию группы", exact=True).set_input_files({
             "name": "group.png", "mimeType": "image/png", "buffer": screenshot((76, 132, 22))})
@@ -1861,3 +1864,42 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         assert box and box["x"] >= 0 and box["x"] + box["width"] <= 320, box
         path = "system camera input" if system_camera else "gallery"
         print(f"{filename}: {path}, preview, send and playback passed")
+
+
+def compact_expense_history(browser, origin):
+    """Support 106: revealed history survives refresh and drafts stay mounted."""
+    from datetime import datetime, timezone
+    today = datetime(2021,3,15,tzinfo=timezone.utc)
+    months = []
+    for offset in range(1, 15):
+        serial = today.year * 12 + today.month - 1 - offset
+        months.append(f"{serial // 12:04d}-{serial % 12 + 1:02d}")
+    with browser.new_context(viewport={"width": 320, "height": 852}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        for scope in ("personal", "shared"):
+            for month in months:
+                response = page.request.post(origin + "/api/expenses", data={"action":"add","id":str(uuid.uuid4()),"wallet":scope+":preview-manager","day":month+"-15","description":"Синтетическая история","amount_kopecks":12000,"category":"other"},headers={"Origin":origin})
+                assert response.ok, response.text()
+        for wallet in ("Личные расходы", "Мой общий счёт"):
+            page.goto(origin + "/#expenses")
+            current=page.get_by_role("button",name="Текущий месяц",exact=True)
+            if current.is_visible(): current.click()
+            page.get_by_role("button",name=wallet,exact=True).click()
+            receipts=page.locator("details.expense-receipt")
+            expect(receipts).to_have_count(12)
+            page.get_by_role("button",name="Более ранние месяцы",exact=True).click()
+            expect(receipts).to_have_count(14)
+            page.locator("#expense-message").fill("Несохранённая покупка 150 ₽")
+            page.locator("details.expense-history > summary").click()
+            assert not page.locator("details.expense-history").evaluate("el=>el.open")
+            with page.expect_response(lambda response: "/api/expenses/ledger?" in response.url):
+                page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+            expect(receipts).to_have_count(14)
+            expect(page.locator("#expense-message")).to_have_value("Несохранённая покупка 150 ₽")
+            receipts.last.locator("summary").click()
+            receipts.last.get_by_role("button",name="Открыть записи месяца",exact=True).click()
+            expect(page.locator(".expense-entries")).to_contain_text("Синтетическая история")
+            # The selected month is represented by its current ledger, never twice below it.
+            expect(page.locator("details.expense-receipt")).to_have_count(12)
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    print("SUPPORT106_HISTORY_REFRESH_DRAFTS_BOTH_WALLETS_OK",flush=True)

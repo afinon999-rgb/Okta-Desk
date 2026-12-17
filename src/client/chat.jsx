@@ -3,7 +3,7 @@ const participantLabel=n=>`${n} ${n%10===1&&n%100!==11?'участник':n%10>=
 import {ChatParticipants} from './chat-participants.jsx';
 import {ChatPlane,ChatClip,ChatSticker,ChatSmile} from './chat-icons.jsx';
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
-import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis } from 'lucide-react';
+import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, Pin, PinOff, Ellipsis} from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {commonChatId} from '../topics.js';
 import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
@@ -601,12 +601,11 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
     {details&&<Dialog title={topic.title} className={group||nested?"group-details":""} onClose={()=>setDetails(false)}>
-      <div className="group-details-content">      {(topic.description||!(group||nested))&&<p className="thread-description">{topic.description||subtitle}</p>}
+      <div className="group-details-content">      {(topic.description!==topic.title&&(topic.description||!(group||nested)))&&<p className="thread-description">{topic.description||subtitle}</p>}
       {['topic','department','lead'].includes(topic.kind)&&<ChatParticipants topic={topic} refresh={refresh} roles={data.role_catalog}/>}
       {Boolean(topic.has_region_archive)&&<button className="button secondary" onClick={()=>{setDetails(false);setArchive(true);}}>Общий архив до разделения</button>}
-      {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<AvatarEditor key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}{canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
+      {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<GroupPhoto key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}{canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
       </>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
-        <button type="button" onClick={()=>{setDetails(false);settings();}}><BellRing size={18}/>Уведомления чата</button>
         {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
         {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}
         <button type="button" onClick={()=>{setDetails(false);writeOwner();}}><MailPlus size={18}/>Анонимно владельцу</button>
@@ -761,7 +760,6 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}>
       <ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span>
     </button>}
-    <IconButton icon={BellRing} label="Уведомления чата" onClick={settings}/>
     {active!=='direct'&&<div className="chat-scope">
       {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
       <button type="button" className="topic-filter-toggle" aria-expanded={filtersOpen} aria-controls="topic-filters"
@@ -803,4 +801,9 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
           {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
         </Empty></div>}
   </div></>;
+}
+
+function GroupPhoto(props){
+  const [editing,setEditing]=useState(false);
+  return editing?<AvatarEditor {...props} onSaved={()=>{setEditing(false);props.onSaved?.();}} onCancel={()=>setEditing(false)}/>:<button type="button" className="menu-choice" onClick={()=>setEditing(true)}><span className="icon-tile all"><ImagePlus size={21}/></span><span><strong>{props.target.avatar_version?'Изменить фото группы':'Добавить фото группы'}</strong></span></button>;
 }

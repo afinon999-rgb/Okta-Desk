@@ -1,6 +1,6 @@
 import {expenseDraftKey,clearSentExpenseDraft} from './expense-drafts.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,CarFront,Check,Coffee,Dices,House,LockKeyhole,Pencil,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,Trash2,UserPlus,Users,Wallet,X} from 'lucide-react';
+import {ArrowLeft,ArrowRight,ChevronDown,CarFront,Check,Coffee,Dices,House,LockKeyhole,Pencil,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,Trash2,UserPlus,Users,Wallet,X} from 'lucide-react';
 import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
 import {cafeDay,titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,SaveButton,Select,useSubmit} from './ui.jsx';
@@ -84,8 +84,8 @@ function ExpenseEditor({wallet,month,draft,entry,close,saved}){
 
 function SpendingBreakdown({data,closed}){
   const groups=[...data.categories].sort((a,b)=>b.amount_kopecks-a.amount_kopecks);
-  return <section className="expense-balance panel" aria-label="Расходы за месяц">
-    <div className="expense-total"><span>{closed?'Итог за месяц':'Потрачено за месяц'}</span><strong>{money(data.total_kopecks)}</strong></div>
+  return <details className="expense-balance panel" aria-label="Расходы за месяц">
+    <summary className="expense-total"><span>{closed?'Итог за месяц':'Потрачено за месяц'}</span><strong>{money(data.total_kopecks)}</strong><ChevronDown className="expense-expand" size={18} aria-hidden="true"/></summary>
     {groups.length>0&&<ul className="expense-breakdown" aria-label="Суммы по категориям">
       {groups.map(row=><li key={row.category}>
         <CategoryIcon category={row.category}/>
@@ -95,7 +95,7 @@ function SpendingBreakdown({data,closed}){
         </div>
       </li>)}
     </ul>}
-  </section>;
+  </details>;
 }
 
 function PeopleDialog({members,close,onChanged}){
@@ -176,10 +176,11 @@ function ExpenseComposer({wallet,day,month,openEditor,added,drafts,draftKey}){
   </form>;
 }
 
-function MonthReceipt({summary}){
-  return <details className="expense-receipt" open={summary.total_kopecks>0}>
+function MonthReceipt({summary,setMonth}){
+  return <details className="expense-receipt">
     <summary><span><ReceiptText size={18}/><strong>Итог за {monthName.format(new Date(summary.month+'-01T12:00:00Z')).replace(/\s*г\.$/,'')}</strong></span>
-      <b>{money(summary.total_kopecks)}</b></summary>
+      <b>{money(summary.total_kopecks)}</b><ChevronDown className="expense-expand" size={18} aria-hidden="true"/></summary>
+    <button type="button" className="text-button" onClick={()=>setMonth(summary.month)}>Открыть записи месяца</button>
     {summary.categories.length>0?<ul>{summary.categories.map(group=><li key={group.category}><span>{expenseCategories[group.category]}</span><strong>{money(group.amount_kopecks)}</strong></li>)}</ul>:<p>За этот месяц расходов нет.</p>}
   </details>;
 }
@@ -202,17 +203,32 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId,draft
   const [composerVersion,setComposerVersion]=useState(0);
   const sequence=useRef(0),pending=useRef(false),pageRef=useRef(null),scroll=useRef(null),position=useRef(null);
   const shared=wallet.scope==='shared';
-  const load=useCallback(async(before=null)=>{
+  const load=useCallback(async(before=null,historyBefore=null)=>{
     const seq=++sequence.current;
     pending.current=true;setBusy(true);
     try{
       const params=new URLSearchParams({wallet:wallet.id,month});
       if(before!=null)params.set('before',String(before));
+      if(historyBefore)params.set('history_before',historyBefore);
       const result=await api('expenses/ledger?'+params);
+      // Refresh every already revealed month, so old pages survive focus/polling
+      // while deletions and access changes still come from the current snapshot.
+      const previous=pageRef.current;
+      if(!before&&!historyBefore&&previous?.closed_months?.length>12){
+        const oldest=previous.closed_months.at(-1).month;
+        while(result.next_history_before&&result.closed_months.at(-1)?.month>oldest){
+          if(sequence.current!==seq)return;
+          params.set('history_before',result.next_history_before);
+          const older=await api('expenses/ledger?'+params);
+          result.closed_months.push(...older.closed_months);
+          result.next_history_before=older.next_history_before;
+        }
+      }
       if(sequence.current!==seq)return;
       const old=pageRef.current;
       let next=result;
-      if(old&&before!=null){
+      if(old&&historyBefore){next={...old,closed_months:[...(old.closed_months||[]),...result.closed_months],next_history_before:result.next_history_before};}
+      else if(old&&before!=null){
         const seen=new Set(old.items.map(item=>item.id));
         next={...old,items:[...old.items,...result.items.filter(item=>!seen.has(item.id))],next_before:result.next_before};
       }else if(old?.items.length&&result.items.some(item=>item.seq===old.items[0].seq)){
@@ -263,11 +279,9 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId,draft
     {!page&&busy&&<p role="status" className="muted">Загрузка расходов…</p>}
     {page&&<>
       <SpendingBreakdown data={page} closed={closed}/>
-      {shared&&page.closed_month&&page.closed_month.month!==month&&<MonthReceipt summary={page.closed_month}/>}
-      <section className="expense-history panel expense-chat">
-        <div className="expense-history-head"><h2>{shared?'Чат общих расходов':'Чат личных расходов'}</h2>
-          {month!==currentMonth&&<button className="button primary" onClick={()=>setEditor({})}><Plus size={16}/>Добавить расход</button>}
-        </div>
+      <details className="expense-history panel expense-chat" open>
+        <summary className="expense-history-head"><h2>{shared?'Чат общих расходов':'Чат личных расходов'}<ChevronDown className="expense-expand" size={18} aria-hidden="true"/></h2>
+        </summary>
         {!page.items.length?<Empty icon={ReceiptText} title="Покупок за месяц пока нет"/>:
           <div className="expense-entries" ref={scroll} tabIndex={0} aria-label={shared?'История общих покупок':'История личных покупок'}>
             {page.next_before!=null&&more()}
@@ -282,7 +296,9 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId,draft
               </div>}
             </li>)}</ul>
           </div>}
-      </section>
+      </details>
+      {(page.closed_months||[]).filter(summary=>summary.month!==month).map(summary=><MonthReceipt key={summary.month} summary={summary} setMonth={setMonth}/>)}
+      {page.next_history_before&&<button className="text-button" disabled={busy} onClick={()=>load(null,page.next_history_before)}>Более ранние месяцы</button>}
       {deleting&&<DeleteExpense wallet={wallet} entry={deleting} close={()=>setDeleting(null)} deleted={()=>{setDeleting(null);pageRef.current=null;load();}}/>}
       {manage&&shared&&wallet.can_manage&&<PeopleDialog members={page.members} close={closeManage} onChanged={()=>load()}/>}
     </>}

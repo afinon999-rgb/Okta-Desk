@@ -112,12 +112,22 @@ export async function expenseLedger(db,v,params,now=Date.now()) {
     ORDER BY m.name,s.member_id`).bind(wallet.owner));
   const close = !params.has('before');
   if (close && closedMonth!==month) queries.push(aggregate(monthBounds(closedMonth)));
+  const historyBefore=params.get('history_before')??current;
+  monthBounds(historyBefore);
+  queries.push(db.prepare(`SELECT substr(day,1,7) month,category,SUM(amount_kopecks) amount_kopecks FROM expense_entries
+    WHERE owner_id=? AND scope=? AND day<? AND day<? AND ${wallet.predicate}
+      AND substr(day,1,7) IN (SELECT DISTINCT substr(day,1,7) FROM expense_entries WHERE owner_id=? AND scope=? AND day<? AND day<? ORDER BY 1 DESC LIMIT 13)
+    GROUP BY substr(day,1,7),category ORDER BY month DESC,amount_kopecks DESC,category`)
+    .bind(wallet.owner,wallet.scope,current+'-01',historyBefore+'-01',...wallet.args,wallet.owner,wallet.scope,current+'-01',historyBefore+'-01'));
   const result = await db.batch(queries);
   check(result[0].results[0].allowed,'Счёт не найден.',404);
   const page = result[1].results, items = page.slice(0,limit);
   const summary = totals(result[2].results);
-  return {items,...summary,members:withMembers?result[3].results:[],next_before:page.length>limit?items.at(-1).seq:null,
-    ...(close ? {closed_month:{month:closedMonth,...(closedMonth===month?summary:totals(result.at(-1).results))}} : {})};
+  const history=new Map();
+  for(const row of result.at(-1).results){if(!history.has(row.month))history.set(row.month,[]);history.get(row.month).push({category:row.category,amount_kopecks:row.amount_kopecks});}
+  const months=[...history.keys()],closed_months=months.slice(0,12).map(month=>({month,...totals(history.get(month))}));
+  return {items,...summary,closed_months,next_history_before:months.length>12?months[11]:null,members:withMembers?result[3].results:[],next_before:page.length>limit?items.at(-1).seq:null,
+    ...(close ? {closed_month:{month:closedMonth,...(closedMonth===month?summary:totals(result[withMembers?4:3].results))}} : {})};
 }
 
 async function addExpense(db,v,b) {

@@ -1172,13 +1172,13 @@ def android_notification_offers(browser, origin):
                     expect(dialog).to_have_count(0)
                 elif state=="unavailable":
                     # No android field is the production server's explicit unavailable response.
-                    expect(fallback.get_by_role("button", name="Настроить", exact=True)).to_be_visible()
+                    expect(fallback).to_have_count(0)
                     expect(dialog).to_have_count(0)
                 else:
                     page.wait_for_timeout(700)
                     expect(dialog).to_have_count(0)
                     expect(fallback).to_have_count(0)
-    print("Android offers: unknown and failed config stay quiet, unavailable config restores fallback, direct setup takes priority", flush=True)
+    print("Android offers: unknown and failed config stay quiet, unavailable config never falls back to Web, direct setup takes priority", flush=True)
 
 
 def narrow_push_offers(browser, origin):
@@ -1208,11 +1208,30 @@ def narrow_push_offers(browser, origin):
                                         (" OktaDesk/17 OktaDeskMobile", "Настроить", "topics/handover?region=kmv"),
                                         (" OktaDesk/14", "Настроить в браузере", "topics/handover?region=kmv")]]
     cases.append((430, " OktaDesk/13 OktaDeskMobile", "Настроить в браузере", "settings"))
+    cases.extend((width, "", "Включить", "topics/handover?region=kmv") for width in [280,320])
     for width, suffix, label, route in cases:
+        print("Push offer case", width, suffix or "browser", route, flush=True)
         with browser.new_context(user_agent=ANDROID_AGENT + suffix, viewport={"width": width, "height": 882}, is_mobile=True, has_touch=True) as context:
+            if not suffix: context.grant_permissions(["notifications"])
             page=context.new_page()
+            if not suffix:
+                page.route("**/api/push/config*", lambda routed: routed.fulfill(json={"enabled":True,"publicKey":"B" + "A"*86}))
             page.goto(origin + "/#" + route)
             offer=page.get_by_role("complementary", name="Уведомления о сообщениях и упоминаниях", exact=True)
+            if "OktaDesk/" in suffix:
+                expect(offer).to_have_count(0)
+                page.goto(origin + "/#settings")
+                expect(page.get_by_role("heading", name="Настройки", exact=True)).to_be_visible()
+                page.wait_for_timeout(500)
+                update=page.get_by_role("dialog", name="Доступно обновление", exact=True)
+                if update.is_visible(): update.get_by_role("button", name="Позже", exact=True).click()
+                page.get_by_role("button", name=re.compile("^Уведомления")).first.click()
+                notification=page.get_by_role("dialog", name="Уведомления", exact=True)
+                expect(notification.get_by_role("switch", name="Сообщения и новости", exact=True)).to_have_count(0)
+                expect(notification.get_by_text("Запасной способ", exact=False)).to_have_count(0)
+                if "/13 " in suffix or suffix == " OktaDesk/14":
+                    expect(notification.get_by_text("Для уведомлений обновите приложение Okta-Desk.", exact=True)).to_be_visible()
+                continue
             offer.get_by_role("link" if label == "Настроить в браузере" else "button", name=label, exact=True).wait_for()
             offer.evaluate(geometry)
             migration=page.get_by_role("complementary", name="Обновление для Android", exact=True)
@@ -1433,6 +1452,8 @@ def main():
                 with browser.new_context(is_mobile=True, has_touch=True, viewport={"width": 393, "height": 852},
                                          user_agent=ANDROID_AGENT) as context:
                     followups["launcher_badge"](context.new_page(), badge_origin)
+            with staff_preview() as compact_expense_origin:
+                followups["compact_expense_history"](browser, compact_expense_origin)
             android_notification_offers(browser, origin)
             narrow_push_offers(browser, origin)
             android_package_offers(browser, origin)
