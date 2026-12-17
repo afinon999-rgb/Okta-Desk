@@ -1858,10 +1858,15 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 17.12.2026 · <code>Merge pull request &#35;233 from afinon999-rgb/codex/installed-pwa-octopus</code> [2ae848bf](https://github.com/afinon999-rgb/Okta-Desk/commit/2ae848bfef1f04062a312e4ff35280eff9004ca1)
+- 17.12.2026 · <code>Сохранить опубликованные итоги web-v130 в журналах передачи</code> [abcff952](https://github.com/afinon999-rgb/Okta-Desk/commit/abcff952742d8798f96d9d934ad77dcd9cd938f4)
 - 17.12.2026 · <code>Зафиксировать публикацию web-v129 и web-v130 и результаты проверок (&#35;234)</code> [ed9c5554](https://github.com/afinon999-rgb/Okta-Desk/commit/ed9c55542bf5614e8a9baf82b614b46709f47b3b)
 - 17.12.2026 · <code>Уточнить платформу v129 и итог поставки</code> [e33d6073](https://github.com/afinon999-rgb/Okta-Desk/commit/e33d6073d2156eb764c5d49492d8b55e738db243)
 - 17.12.2026 · <code>Подтвердить публикацию web-v130 в журналах</code> [a2056cbe](https://github.com/afinon999-rgb/Okta-Desk/commit/a2056cbe61c2352dc2e716690fcf1334fa6abcf2)
+- 17.12.2026 · <code>Сверить обновление значка PWA с принятой веткой расходов и сотрудников</code> [cf3e1124](https://github.com/afinon999-rgb/Okta-Desk/commit/cf3e11249fab13ad4ded95a41b36ab5c1668d93a)
 - 17.12.2026 · <code>Уточнить категории расходов, открыть справочник сотрудников и ограничить удаление аккаунтов (&#35;232)</code> [f13be804](https://github.com/afinon999-rgb/Okta-Desk/commit/f13be8047a32bdd321c5e4601710a7d0fa606078)
+- 17.12.2026 · <code>Include verified desktop Edge in installed app icon guidance</code> [7d3f3b80](https://github.com/afinon999-rgb/Okta-Desk/commit/7d3f3b805e232e7d61792af80176cdf297872372)
+- 16.12.2026 · <code>Preserve installed PWA identity and support icon discovery and review</code> [9aaae125](https://github.com/afinon999-rgb/Okta-Desk/commit/9aaae1251bb8991f0b595be9825c852ccbe3eb2f)
 - 16.12.2026 · <code>Scope expense drafts and preserve chat gestures around private contacts</code> [320b5c5c](https://github.com/afinon999-rgb/Okta-Desk/commit/320b5c5c9da85f90fb953af8a32b6fea4f0af937)
 - 16.12.2026 · <code>Align regression coverage with fixed staff deletion and safe directory access</code> [7d33707a](https://github.com/afinon999-rgb/Okta-Desk/commit/7d33707ab430eced6b7efdadad66e8c46b26a5f3)
 - 16.12.2026 · <code>Improve expense entry and private staff contacts for web v130</code> [d69f95de](https://github.com/afinon999-rgb/Okta-Desk/commit/d69f95de0f0e03ba885affc5d11f7db106bfd98b)
@@ -1873,11 +1878,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 16.12.2026 · <code>Зафиксировать завершение выпуска иконки без новости</code> [7d34021c](https://github.com/afinon999-rgb/Okta-Desk/commit/7d34021c6f3cb3365ca0fa4202e24961b52bcd46)
 - 16.12.2026 · <code>Merge pull request &#35;229 from afinon999-rgb/codex/web128-octopus-verification</code> [57fed881](https://github.com/afinon999-rgb/Okta-Desk/commit/57fed881e1c9a6f2d4aab5e73192b4902cf54baf)
 - 16.12.2026 · <code>Document verified web-v128 and official Android 18 delivery</code> [f6f6115e](https://github.com/afinon999-rgb/Okta-Desk/commit/f6f6115e5cb431b618c1876ec14e5323a8c074f6)
-- 16.12.2026 · <code>Merge pull request &#35;228 from afinon999-rgb/codex/publish-octopus-mobile18</code> [be78d1c6](https://github.com/afinon999-rgb/Okta-Desk/commit/be78d1c6b53641835a2b2c885a5d5a6a336ae857)
-- 16.12.2026 · <code>Prepare verified signed Mobile 2.0.6 distribution and archive 2.0.5</code> [96e308ac](https://github.com/afinon999-rgb/Okta-Desk/commit/96e308ac83865a3fd7ac59b21de5458cde7e1174)
-- 16.12.2026 · <code>Merge pull request &#35;227 from afinon999-rgb/codex/web127-octopus-verification</code> [939322ff](https://github.com/afinon999-rgb/Okta-Desk/commit/939322ff1519c082f6e8d20b4ee7c6b6b7a9f93f)
-- 16.12.2026 · <code>Document verified web-v127 and pending Android 18 release</code> [02390bfa](https://github.com/afinon999-rgb/Okta-Desk/commit/02390bfa8b75a97a3bd7967f29ea63f895a3124e)
-- 16.12.2026 · <code>Merge pull request &#35;224 from afinon999-rgb/codex/octopus-a-white-mobile18</code> [a75da741](https://github.com/afinon999-rgb/Okta-Desk/commit/a75da741210aa5f789d04f09e6526063219b9127)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
