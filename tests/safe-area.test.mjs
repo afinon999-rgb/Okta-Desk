@@ -20,27 +20,27 @@ function cssBlock(css, opening) {
 }
 function checkAppleStandalonePresentation(css) {
   const modes = [...css.matchAll(/display-mode\s*:\s*standalone/g)];
-  assert.equal(modes.length, 1, 'one standalone presentation exception');
+  assert.equal(modes.length, 2, 'one standalone media block with portrait and landscape branches');
   const supports = [...css.matchAll(/@supports\s*\(\s*-webkit-touch-callout\s*:\s*none\s*\)\s*\{/g)];
   assert.equal(supports.length, 1, 'one WebKit capability gate');
   const start = supports[0].index, opening = css.indexOf('{', start);
   const apple = cssBlock(css, opening);
-  assert.ok(modes[0].index > opening && modes[0].index < apple.end, 'standalone remains inside WebKit gate');
-  const media = /^\s*@media\s*\(\s*display-mode\s*:\s*standalone\s*\)\s+and\s*\(\s*max-width\s*:\s*760px\s*\)\s*\{/.exec(apple.body);
+  assert.ok(modes.every(mode => mode.index > opening && mode.index < apple.end), 'standalone remains inside WebKit gate');
+  const media = /^\s*@media\s+\(display-mode:standalone\) and \(max-width:760px\),\s+\(display-mode:standalone\) and \(pointer:coarse\) and \(orientation:landscape\) and \(max-width:1000px\) and \(max-height:550px\)\s*\{/.exec(apple.body);
   assert.ok(media, 'standalone exception is limited to phone width');
   const scoped = cssBlock(apple.body, apple.body.indexOf('{'));
   assert.equal(apple.body.slice(scoped.end).trim(), '', 'no siblings outside the phone media gate');
-  assert.doesNotMatch(scoped.body, /@|safe-area|(?:^|[;{])\s*(?:margin|inset|left|right|top|bottom|width|transform|position|padding-(?:left|right|inline))\s*:/, 'system insets and side boundaries remain untouched');
+  assert.doesNotMatch(scoped.body.replace(/\/\*[\s\S]*?\*\//g, ''), /@|safe-area-inset-(?:top|right|left)|(?:^|[;{])\s*(?:margin|inset|left|right|top|bottom|width|transform|position|padding-(?:left|right|inline))\s*:/, 'system insets and side boundaries remain untouched');
   // Exact presentation allowlist forbids shrinking a button, resetting a safe
   // padding shorthand, or adding another selector. The icon is not the target.
   const allowed = new Map([
     ['.board-header', {'background':'var(--canvas)'}],
     ['.board-header-inner', {'background':'var(--masthead)'}],
-    ['.mobile-nav', {'background':'var(--canvas)','border-top':'0','padding-top':'0'}],
+    ['.mobile-nav', {'background':'var(--canvas)','border-top':'0','padding-top':'0','padding-bottom':'max(2px,calc(env(safe-area-inset-bottom,0px) - var(--covered-bottom,0px)))'}],
     ['.mobile-nav button', {'justify-content':'flex-end','padding-bottom':'1px','gap':'1px'}],
     ['.mobile-nav button .mobile-nav-icon', {'height':'24px','min-height':'24px'}],
   ]);
-  const rules = [...scoped.body.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const rules = [...scoped.body.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)];
   assert.equal(rules.length, allowed.size);
   for (const [, rawSelector, body] of rules) {
     const selector = rawSelector.trim().replace(/\s+/g, ' ');

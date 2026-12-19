@@ -61,8 +61,8 @@ test('support 95 installed Apple bars separate system fill without changing Andr
   assert.match(apple,/@media \(display-mode:standalone\) and \(max-width:760px\)/);
   assert.match(apple,/\.board-header \{background:var\(--canvas\)\}/);
   assert.match(apple,/\.board-header-inner \{background:var\(--masthead\)\}/);
-  assert.match(apple,/\.mobile-nav \{background:var\(--canvas\);border-top:0;padding-top:0\}/);
+  assert.match(apple,/\.mobile-nav \{[^}]*background:var\(--canvas\);border-top:0;padding-top:0;\s*padding-bottom:max\(2px,calc\(env\(safe-area-inset-bottom,0px\) - var\(--covered-bottom,0px\)\)\);/);
   assert.match(apple,/justify-content:flex-end;padding-bottom:1px;gap:1px/);
   assert.match(apple,/height:24px;min-height:24px/);
-  assert.doesNotMatch(apple,/safe-area-inset|height:4[0-3]px|min-height:4[0-3]px/);
+  assert.doesNotMatch(apple,/safe-area-inset-(?:top|right|left)|height:4[0-3]px|min-height:4[0-3]px/);
 });
