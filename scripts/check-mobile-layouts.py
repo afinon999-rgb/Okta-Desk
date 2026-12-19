@@ -46,6 +46,62 @@ def route_indicator(browser, origin):
             })"""), route
 
 
+def bottom_navigation_geometry(browser, origin, engine):
+    """Model the part of the system inset already outside the visual viewport."""
+    apple = engine == "webkit"
+    sizes = [(320, 568, 0), (393, 852, 34), (430, 932, 34), (852, 393, 21)] if apple else [
+        (344, 882, 0), (673, 841, 24), (915, 412, 16)]
+    for width, height, safe_bottom in sizes:
+        with browser.new_context(viewport={"width": width, "height": height},
+                                 is_mobile=True, has_touch=True) as context:
+            if apple:
+                context.add_init_script("""(() => {
+                    let trim = 0;
+                    const viewport = window.visualViewport;
+                    const height = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height').get;
+                    Object.defineProperty(viewport, 'height', {get: () => height.call(viewport) - trim});
+                    window.setTestBottomTrim = pixels => {
+                        trim = pixels;
+                        viewport.dispatchEvent(new Event('resize'));
+                    };
+                })()""")
+
+            def model_system_inset(route):
+                response = route.fetch()
+                css = response.text().replace("env(safe-area-inset-bottom,0px)", f"{safe_bottom}px")
+                if apple:
+                    # Playwright WebKit runs a Linux tab, not an installed iOS app.
+                    # Activate the iOS-only rules explicitly for this geometry model.
+                    css = (css.replace("(display-mode:standalone)", "(min-width:0px)")
+                           .replace("(-webkit-touch-callout:none)", "(display:grid)"))
+                route.fulfill(response=response, body=css)
+
+            context.route("**/*.css", model_system_inset)
+            page = context.new_page()
+            page.goto(origin + "/#overview")
+            nav = page.get_by_role("navigation", name="Нижнее меню")
+            nav.wait_for()
+            for route in ("overview", "topics", "materials", "notebook", "expenses", "more", "settings"):
+                page.evaluate("route => {location.hash=route}", route)
+                # Lazy pages retain the shell during loading; wait for this route.
+                page.locator("main.page-" + route).wait_for()
+                for trim in ((0, 12, 34, 52) if apple and safe_bottom else (0,)):
+                    if apple:
+                        page.evaluate("pixels => window.setTestBottomTrim(pixels)", trim)
+                    expected = max(2, safe_bottom - trim) if apple else max(2, safe_bottom)
+                    page.wait_for_function("""([trim, expected]) => {
+                        const nav = document.querySelector('.mobile-nav');
+                        const buttons = Array.from(nav.querySelectorAll('button'));
+                        const edge = nav.getBoundingClientRect().bottom;
+                        return Math.abs(edge - (innerHeight - trim)) < 2 && buttons.length === 5 &&
+                          buttons.every(button => {
+                            const rect = button.getBoundingClientRect();
+                            return rect.height >= 44 && Math.abs(edge - rect.bottom - expected) < 1;
+                          });
+                    }""", arg=[trim, expected], timeout=4000)
+            print(f"{engine} {width}×{height}: bottom navigation geometry passed", flush=True)
+
+
 def check_roster_period(browser, origin):
     with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True, has_touch=True) as context:
         page = context.new_page()
@@ -726,6 +782,7 @@ def main():
                     payroll_actions(browser, roster_origin)
                 chat_mode_hit_targets(browser, origin)
                 route_indicator(browser, origin)
+                bottom_navigation_geometry(browser, origin, engine)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.
                 with browser.new_context(viewport={"width": 1366, "height": 900}, locale="ru-RU") as desktop:

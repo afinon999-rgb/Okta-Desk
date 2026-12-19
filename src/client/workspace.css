@@ -885,10 +885,16 @@
 .expense-balance>summary,.expense-history>summary {min-height:44px;cursor:pointer;padding:10px 16px}
 .expense-receipt>summary {min-height:44px;cursor:pointer}
 @supports (-webkit-touch-callout:none) {
-  @media (display-mode:standalone) and (max-width:760px) {
+  @media (display-mode:standalone) and (max-width:760px),
+         (display-mode:standalone) and (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px) {
     .board-header {background:var(--canvas)}
     .board-header-inner {background:var(--masthead)}
-    .mobile-nav {background:var(--canvas);border-top:0;padding-top:0}
+    .mobile-nav {
+      /* The shell ends at the visual viewport. Keep only the part of the
+         bottom system inset still inside that viewport. */
+      background:var(--canvas);border-top:0;padding-top:0;
+      padding-bottom:max(2px,calc(env(safe-area-inset-bottom,0px) - var(--covered-bottom,0px)));
+    }
     .mobile-nav button {justify-content:flex-end;padding-bottom:1px;gap:1px}
     .mobile-nav button .mobile-nav-icon {height:24px;min-height:24px}
   }
