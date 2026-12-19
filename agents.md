@@ -1827,6 +1827,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 19.12.2026 · <code>fix: avoid counting the iPhone bottom inset twice</code> [4f0bfe65](https://github.com/afinon999-rgb/Okta-Desk/commit/4f0bfe65eca7294f965b7cc6c6d8b4696d9ef8cb)
 - 17.12.2026 · <code>Clarify archive verification and iPad retry results</code> [944abf4f](https://github.com/afinon999-rgb/Okta-Desk/commit/944abf4f111edf798754e45f96bc7036384f34ad)
 - 17.12.2026 · <code>Record confirmed web-v132 delivery and support handoff</code> [09fb4e5c](https://github.com/afinon999-rgb/Okta-Desk/commit/09fb4e5c9641d9d59ad2e8f9dcd16cf58661936c)
 - 17.12.2026 · <code>Verify photo editor cancellation and restricted group controls</code> [29e5c99b](https://github.com/afinon999-rgb/Okta-Desk/commit/29e5c99bbeeb738c614f5bed0b492ceaed976e21)
@@ -1834,7 +1835,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 17.12.2026 · <code>Compact mobile bars, expense history and notification menus</code> [f8226d40](https://github.com/afinon999-rgb/Okta-Desk/commit/f8226d40b7c0c3db4e07aceccb1010101630768c)
 - 17.12.2026 · <code>Зафиксировать публикацию web-v131 и проверку системных ярлыков</code> [50b28e9b](https://github.com/afinon999-rgb/Okta-Desk/commit/50b28e9b7f2edf736559843931552e4e802926f9)
 - 17.12.2026 · <code>Сохранить опубликованные итоги web-v130 в журналах передачи</code> [abcff952](https://github.com/afinon999-rgb/Okta-Desk/commit/abcff952742d8798f96d9d934ad77dcd9cd938f4)
-- 17.12.2026 · <code>Уточнить платформу v129 и итог поставки</code> [e33d6073](https://github.com/afinon999-rgb/Okta-Desk/commit/e33d6073d2156eb764c5d49492d8b55e738db243)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
