@@ -1,0 +1,89 @@
+name: QA preflight PR 238 (no deployment)
+on:
+  push:
+    branches: ['dot/qa-238-runner']
+    paths: ['.github/workflows/dot-qa-238.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dot-qa-238-runner
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'afinon999-rgb/Okta-Desk' && github.ref == 'refs/heads/dot/qa-238-runner'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: '4f0bfe65eca7294f965b7cc6c6d8b4696d9ef8cb'
+      - name: Confirm exact candidate SHA
+        run: test "$(git rev-parse HEAD)" = 4f0bfe65eca7294f965b7cc6c6d8b4696d9ef8cb
+      - name: Установить проверенный пакет ClamAV
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' \
+            https://github.com/Cisco-Talos/clamav/releases/download/clamav-1.5.5/clamav-1.5.5.linux.x86_64.deb -o engine.deb
+          echo 'fff17fb1f8917d1ea1308c9736dabe376077458aba000a5dadcce7193a8c538c  engine.deb' | sha256sum --check --strict
+          sudo dpkg -i engine.deb
+          sudo ldconfig
+          echo "/usr/local/bin" >> "$GITHUB_PATH"
+          echo "CLAMAV_DB_DIR=$RUNNER_TEMP/clamdb" >> "$GITHUB_ENV"
+          echo "CVD_CERTS_DIR=/usr/local/etc/certs" >> "$GITHUB_ENV"
+      - name: Обновить официальные базы и проверить подписи и возраст
+        id: refresh
+        run: bash scripts/update-release-definitions.sh
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Проверить и подготовить зависимости TWA и Firebase
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import runpy
+
+          artifact = runpy.run_path('android/twa/dependencies.py')['artifact']
+          cache = Path('.sites-runtime/android-maven')
+          for lock in ('android/twa/libraries.lock.json', 'android/mobile/push/libraries.lock.json'):
+              for library in json.loads(Path(lock).read_text()):
+                  artifact(library['url'], library['sha256'], cache)
+          PY
+      - name: Подготовить Android SDK 35
+        run: |
+          set -euo pipefail
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_BUILD_TOOLS_DIR=$ANDROID_HOME/build-tools/35.0.0" >> "$GITHUB_ENV"
+          echo "ANDROID_PLATFORM=$ANDROID_HOME/platforms/android-35" >> "$GITHUB_ENV"
+      - name: Подготовить Chromium и WebKit
+        run: |
+          set -euo pipefail
+          if curl --fail --silent --head --max-time 8 --proto '=https' \
+              https://archive.ubuntu.com/ubuntu/dists/noble/InRelease > /dev/null; then
+            for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              if [[ -f "$source" ]]; then
+                sudo sed -i -E 's#https?://azure\.archive\.ubuntu\.com/ubuntu#https://archive.ubuntu.com/ubuntu#g' "$source"
+              fi
+            done
+          fi
+          python3 -m venv "$RUNNER_TEMP/pw"
+          source "$RUNNER_TEMP/pw/bin/activate"
+          python -m pip install 'playwright==1.62.0'
+          python -m playwright install --with-deps chromium webkit
+          python - <<'PY' >> "$GITHUB_ENV"
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as pw:
+              print('CHROMIUM_PATH=' + pw.chromium.executable_path)
+          PY
+          echo "$RUNNER_TEMP/pw/bin" >> "$GITHUB_PATH"
+          npm ci --ignore-scripts
+      - name: Проверить приложение, APK, миграцию и восстановление
+        run: npm run release:check
