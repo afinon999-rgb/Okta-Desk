@@ -2019,6 +2019,14 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Стабилизировать вкладки и нижнюю панель, улучшить расходы и разделить полномочия (&#35;242)</code> [a0cbbb01](https://github.com/afinon999-rgb/Okta-Desk/commit/a0cbbb01b0e53e0f13e37477a72ae7f89d80f719)
+- 20.12.2026 · <code>Сохранить прежнюю границу полей справочника</code> [e826467a](https://github.com/afinon999-rgb/Okta-Desk/commit/e826467afb23c364e622b5c07638d0cb25a652c3)
+- 20.12.2026 · <code>Разместить действие под узким заголовком секции</code> [b1cf4747](https://github.com/afinon999-rgb/Okta-Desk/commit/b1cf4747ad5e195ef6456bf63686b618dc24b994)
+- 20.12.2026 · <code>Сохранить доступность кнопок при крупном тексте</code> [ca3c01ff](https://github.com/afinon999-rgb/Okta-Desk/commit/ca3c01ffceceab314309c54423467cd501011395)
+- 20.12.2026 · <code>Унифицировать навигацию разделов и геометрию ввода</code> [8d0ebd0b](https://github.com/afinon999-rgb/Okta-Desk/commit/8d0ebd0b2a67775fcf0a8ba2129012123942d65d)
+- 20.12.2026 · <code>Исправить крупный текст и подтверждение полномочий</code> [10057190](https://github.com/afinon999-rgb/Okta-Desk/commit/100571900649888cdfbe61865822d8e6bd946fd2)
+- 20.12.2026 · <code>Восстановить действие сброса категории расхода</code> [5895b18f](https://github.com/afinon999-rgb/Okta-Desk/commit/5895b18fb2ad2c413414da7816b92ccc0b4eb9ba)
+- 20.12.2026 · <code>Доработать мобильную навигацию и явные полномочия</code> [5a741fc3](https://github.com/afinon999-rgb/Okta-Desk/commit/5a741fc3611ab5e5e6c88243d98b6a886d55da20)
 - 20.12.2026 · <code>Загружать большие видео по частям и исправить выбор медиа на телефоне (&#35;241)</code> [6b516664](https://github.com/afinon999-rgb/Okta-Desk/commit/6b516664bfc7011e4d7e1a8766fb357304f3e406)
 - 20.12.2026 · <code>Сохранить пакетное удаление и повтор уборки медиа</code> [386229a9](https://github.com/afinon999-rgb/Okta-Desk/commit/386229a960f3bebe78bf420e1b469fb422114ed1)
 - 20.12.2026 · <code>Добавить безопасную загрузку и просмотр больших медиа</code> [de50470a](https://github.com/afinon999-rgb/Okta-Desk/commit/de50470a8cab2ff6742f59a05b0e5b76a46ff50c)
@@ -2031,14 +2039,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 17.12.2026 · <code>Подтвердить выпуск web-v132 и статусы обращений за 17 декабря (&#35;237)</code> [ec2f10db](https://github.com/afinon999-rgb/Okta-Desk/commit/ec2f10dba8bad8d6a770182e46fff18e6d1e4a50)
 - 17.12.2026 · <code>Clarify archive verification and iPad retry results</code> [944abf4f](https://github.com/afinon999-rgb/Okta-Desk/commit/944abf4f111edf798754e45f96bc7036384f34ad)
 - 17.12.2026 · <code>Record confirmed web-v132 delivery and support handoff</code> [09fb4e5c](https://github.com/afinon999-rgb/Okta-Desk/commit/09fb4e5c9641d9d59ad2e8f9dcd16cf58661936c)
-- 17.12.2026 · <code>Мобильные панели, история расходов и единые настройки уведомлений (&#35;236)</code> [dda5d99b](https://github.com/afinon999-rgb/Okta-Desk/commit/dda5d99bfb16f566d46ef1fee07606fbb166b0eb)
-- 17.12.2026 · <code>Verify photo editor cancellation and restricted group controls</code> [29e5c99b](https://github.com/afinon999-rgb/Okta-Desk/commit/29e5c99bbeeb738c614f5bed0b492ceaed976e21)
-- 17.12.2026 · <code>Constrain Apple standalone safe-area presentation test</code> [078d23c6](https://github.com/afinon999-rgb/Okta-Desk/commit/078d23c6d25b7e39c28ad1152486d23880bad7e6)
-- 17.12.2026 · <code>Compact mobile bars, expense history and notification menus</code> [f8226d40](https://github.com/afinon999-rgb/Okta-Desk/commit/f8226d40b7c0c3db4e07aceccb1010101630768c)
-- 17.12.2026 · <code>Merge pull request &#35;235 from afinon999-rgb/codex/handoff-installed-pwa-web131</code> [9d847157](https://github.com/afinon999-rgb/Okta-Desk/commit/9d84715761006b0f7c9b8ad0ac0a5e2a523932fb)
-- 17.12.2026 · <code>Зафиксировать публикацию web-v131 и проверку системных ярлыков</code> [50b28e9b](https://github.com/afinon999-rgb/Okta-Desk/commit/50b28e9b7f2edf736559843931552e4e802926f9)
-- 17.12.2026 · <code>Merge pull request &#35;233 from afinon999-rgb/codex/installed-pwa-octopus</code> [2ae848bf](https://github.com/afinon999-rgb/Okta-Desk/commit/2ae848bfef1f04062a312e4ff35280eff9004ca1)
-- 17.12.2026 · <code>Сохранить опубликованные итоги web-v130 в журналах передачи</code> [abcff952](https://github.com/afinon999-rgb/Okta-Desk/commit/abcff952742d8798f96d9d934ad77dcd9cd938f4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
