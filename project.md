@@ -2044,6 +2044,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Зафиксировать выпуск web-v135 и проверку нижней панели (&#35;245)</code> [fefd15f2](https://github.com/afinon999-rgb/Okta-Desk/commit/fefd15f2f1d3333b1dbf4533481664f55642526e)
+- 20.12.2026 · <code>Record web-v135 release handoff</code> [fbd2ea95](https://github.com/afinon999-rgb/Okta-Desk/commit/fbd2ea954591cccc92127b3d29d549f456be51bd)
 - 20.12.2026 · <code>Вернуть нижнюю панель к доступному краю экрана на iPhone (&#35;244)</code> [c061ab00](https://github.com/afinon999-rgb/Okta-Desk/commit/c061ab008fa1c9d080703002425828bf01d7c9ab)
 - 20.12.2026 · <code>Correct installed mobile viewport insets</code> [a150d313](https://github.com/afinon999-rgb/Okta-Desk/commit/a150d3136f4191a8336d728bbc6e2c39209422ee)
 - 20.12.2026 · <code>Зафиксировать установку web-v134 и проверку обращений (&#35;243)</code> [3598fe4e](https://github.com/afinon999-rgb/Okta-Desk/commit/3598fe4e55ca3c4e72631decf4e3ff39b10e41ab)
@@ -2062,8 +2064,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Подтвердить рабочий web-v133 и записать результаты проверки обращений (&#35;240)</code> [f880702e](https://github.com/afinon999-rgb/Okta-Desk/commit/f880702eb17740237ec49714a6850455db3201c2)
 - 20.12.2026 · <code>Подтвердить выпуск web-v133 и передачу работы</code> [3c86c546](https://github.com/afinon999-rgb/Okta-Desk/commit/3c86c546ca2bee2af233a4919a9e98639ed939f5)
 - 20.12.2026 · <code>Уточнить доставку уведомлений, выровнять настройки и исправить чат, обучение и расходы (&#35;239)</code> [c50402ec](https://github.com/afinon999-rgb/Okta-Desk/commit/c50402ecb6bc3b98220bea6b5f92453041163998)
-- 20.12.2026 · <code>Address support follow-ups and strengthen notification delivery</code> [ff616bff](https://github.com/afinon999-rgb/Okta-Desk/commit/ff616bff29492d30e6da869bed336f97c3ecfe93)
-- 20.12.2026 · <code>Убрать повторный нижний отступ в установленной версии для iPhone (&#35;238)</code> [152a6cad](https://github.com/afinon999-rgb/Okta-Desk/commit/152a6cad3872fcce0ce055fe950f96a986a86ef0)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
