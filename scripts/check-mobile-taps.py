@@ -106,14 +106,17 @@ def check_mobile_taps(browser,origin,names=None):
         ('iphone-full',393,852,852,59,34,'iphone',True,False,16),
         ('iphone-zero',393,852,852,0,0,'iphone',True,False,2),
         ('ios-chrome',393,852,852,0,34,'ios-chrome',False,False,16),
-        ('android-reserved',393,780,852,24,48,'native',False,False,2),
+        ('android-reserved',393,780,852,24,48,'native18',False,False,2),
+        ('android19-reserved',393,780,852,24,48,'native19',False,False,2),
+        ('android19-full-inset',393,852,852,0,48,'native19',False,False,48),
         ('android-web-inset',360,800,800,0,48,'android',False,False,48),
         ('android-web-zero',360,800,800,0,0,'android',False,False,2),
         ('ipad-narrow',744,1133,1133,0,34,'ipad',False,False,34),
     ]
     for name,width,height,screen_height,top,bottom,device,installed,response,inset in cases:
         if names and name not in names:continue
-        ua=(shared['ANDROID_AGENT']+(' OktaDesk/18 OktaDeskMobile' if device=='native' else '') if device in ('android','native') else
+        native_code={'native18':18,'native19':19}.get(device,0)
+        ua=(shared['ANDROID_AGENT']+(' OktaDeskMobile OktaDesk/'+str(native_code) if native_code else '') if device in ('android','native18','native19') else
             'Mozilla/5.0 ('+('iPad' if device=='ipad' else 'iPhone')+'; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 '+
             ('CriOS/130.0 ' if device=='ios-chrome' else 'Version/18.0 ')+'Mobile/15E148 Safari/604.1')
         with browser.new_context(viewport={'width':width,'height':height},screen={'width':width,'height':screen_height},
@@ -157,6 +160,13 @@ def check_mobile_taps(browser,origin,names=None):
             direct=page.request.post(origin+'/api/direct',headers={'Origin':origin},data={'person_id':'chat-alpha'})
             assert direct.ok,direct.text();direct_id=direct.json()['id']
             page.goto(origin+'/#overview');page.locator('.board-grid').wait_for()
+            if native_code:
+                assert page.evaluate('navigator.userAgent').endswith(' OktaDeskMobile OktaDesk/'+str(native_code))
+                assert page.locator('html').get_attribute('data-mobile-native18') is not None
+                # WebView delegates APK updates to its native shell, even when the registry is newer.
+                page.wait_for_timeout(450)
+                assert page.get_by_role('dialog',name='Доступно обновление',exact=True).count()==0
+                assert page.get_by_role('complementary',name='Обновление для Android',exact=True).count()==0
             if name in ('iphone-auto','android-web-zero'):home_first_taps(page)
             legacy=installed and screen_height-height==top and top>0
             if legacy:page.wait_for_function("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=auto')")
@@ -208,6 +218,13 @@ def check_mobile_taps(browser,origin,names=None):
                 if width<760:assert head.bounding_box()['height']<=max(62,max(7,0 if legacy and response else top)+7+44)+1,(name,head.bounding_box())
                 page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=inset)
                 if name=='iphone-auto':assert len(page.evaluate('metaWrites'))==1
+                if native_code:
+                    assert (page.locator('html').get_attribute('data-nav-native-inset-reserved') is not None)==(height<screen_height)
+                    page.evaluate("Object.defineProperty(visualViewport,'scale',{configurable:true,value:1.25});visualViewport.dispatchEvent(new Event('resize'))")
+                    page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=bottom)
+                    assert page.locator('html').get_attribute('data-nav-native-inset-reserved') is None
+                    page.evaluate("delete visualViewport.scale;visualViewport.dispatchEvent(new Event('resize'))")
+                    page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=inset)
                 draft='Первая строка\nВторая строка\nТретья строка'
                 field.fill(draft);page.evaluate('testKeyboard(330,20)')
                 if device!='ipad':page.wait_for_function('parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)===2')

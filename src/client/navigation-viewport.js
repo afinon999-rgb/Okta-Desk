@@ -8,7 +8,7 @@ export function createNavigationViewportSession(win=window,nativeCode=webViewCod
   const iphone=/iPhone/.test(ua)&&win.CSS?.supports('-webkit-touch-callout','none');
   const installed=iphone&&(win.navigator.standalone||win.matchMedia('(display-mode:standalone)').matches);
   const safari=iphone&&!installed&&/Safari/.test(ua)&&!/(?:CriOS|FxiOS|EdgiOS)/.test(ua);
-  const android=/Android/.test(ua),native=android&&nativeCode()===18;
+  const android=/Android/.test(ua),native=android&&[18,19].includes(nativeCode());
   if(!iphone&&!android)return {attach:()=>undefined,destroy:()=>{}};
   if(installed)root.setAttribute('data-installed-iphone','');
   if(iphone)root.setAttribute('data-iphone-app','');

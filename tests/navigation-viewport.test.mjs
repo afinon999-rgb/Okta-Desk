@@ -63,17 +63,30 @@ test('hidden, input, zoom, missing proof and unstable dimensions cannot activate
  f.stop();assert.equal(f.state.content,original);
 });
 
-test('native v18 consumes only independently proven duplicate bottom inset and never writes viewport metadata',()=>{
- for(const [code,available,safeBottom,portrait,width,expected] of [
-  [18,780,48,true,393,true],[18,780,0,true,393,false],
-  [18,852,48,true,393,false],[17,780,48,true,393,false],
-  [18,780,48,false,393,false],[18,780,48,true,380,false],
- ]){
-  const f=fixture({agent:'Android OktaDesk/'+code,installed:false,code,available,safeTop:24,safeBottom,reserved:false});
-  f.state.portrait=portrait;f.win.screen.width=width;f.measure();
-  assert.equal(f.attrs.has('data-nav-native-inset-reserved'),expected);
-  assert.equal(f.state.hitReads,0);assert.equal(f.observations.length,0);
-  f.tick(500);assert.deepEqual(f.state.writes,[]);f.stop();
+test('native builds 18 and 19 consume only proven duplicate inset, preserving genuine inset, keyboard, zoom and browser modes',()=>{
+ for(const code of [0,17,18,19,20]){
+  const supported=code===18||code===19;
+  for(const [name,available,safeBottom,portrait,width,keyboard,scale,duplicate,input] of [
+   ['reserved window',780,48,true,393,false,1,true,2],
+   ['genuine system inset',852,48,true,393,false,1,false,48],
+   ['zero inset',780,0,true,393,false,1,false,2],
+   ['landscape',780,48,false,393,false,1,false,48],
+   ['narrow window',780,48,true,380,false,1,false,48],
+   ['keyboard',560,48,true,393,true,1,false,2],
+   ['zoom',780,48,true,393,false,1.25,false,48],
+  ]){
+   const f=fixture({agent:code?'Android OktaDeskMobile OktaDesk/'+code:'Android Chrome',installed:false,code,available,safeTop:24,safeBottom,reserved:false});
+   f.state.portrait=portrait;f.win.screen.width=width;f.win.visualViewport.scale=scale;
+   if(keyboard)f.attrs.add('data-viewport-pan');
+   f.measure();
+   const label='build '+code+' '+name;
+   assert.equal(f.attrs.has('data-mobile-native18'),supported,label);
+   assert.equal(f.attrs.has('data-nav-native-inset-reserved'),supported&&duplicate,label);
+   assert.equal(f.styles.get('--chat-input-bottom'),(!supported&&duplicate?safeBottom:input)+'px',label);
+   assert.equal(f.state.hitReads,0);assert.equal(f.observations.length,0);
+   f.tick(500);assert.deepEqual(f.state.writes,[],label);assert.equal(f.state.content,original,label);
+   f.stop();assert(!f.attrs.has('data-mobile-native18'),label);assert(!f.attrs.has('data-nav-native-inset-reserved'),label);
+  }
  }
 });
 
