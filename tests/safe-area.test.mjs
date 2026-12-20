@@ -36,7 +36,8 @@ function checkAppleStandalonePresentation(css) {
   const allowed = new Map([
     ['.board-header', {'background':'var(--canvas)'}],
     ['.board-header-inner', {'background':'var(--masthead)'}],
-    ['.mobile-nav', {'background':'var(--canvas)','border-top':'0','padding-top':'0','padding-bottom':'max(2px,calc(env(safe-area-inset-bottom,0px) - var(--covered-bottom,0px)))'}],
+    ['.mobile-nav', {'background':'var(--canvas)','border-top':'0','padding-top':'0','padding-bottom':'max(2px,calc(min(44px,env(safe-area-inset-bottom,0px)) - var(--covered-bottom,0px)))'}],
+    ['[data-system-inset-reserved] .mobile-nav', {'padding-bottom':'2px'}],
     ['.mobile-nav button', {'justify-content':'flex-end','padding-bottom':'1px','gap':'1px'}],
     ['.mobile-nav button .mobile-nav-icon', {'height':'24px','min-height':'24px'}],
   ]);
