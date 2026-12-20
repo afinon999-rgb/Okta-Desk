@@ -2094,6 +2094,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Восстановить первое нажатие в нижнем меню и ограничить время баннера чата (&#35;250)</code> [784401a1](https://github.com/afinon999-rgb/Okta-Desk/commit/784401a1ce57e9fd25d998c604cd999c831168e4)
+- 20.12.2026 · <code>Fix first Home taps and expire internal chat banners</code> [dad158f4](https://github.com/afinon999-rgb/Okta-Desk/commit/dad158f471719708dd9ae1721536389c7ca80f87)
 - 20.12.2026 · <code>Зафиксировать выпуск web-v137 и результаты проверки касаний (&#35;249)</code> [5f763020](https://github.com/afinon999-rgb/Okta-Desk/commit/5f7630200610bb0f658e69ccc66e644c3ff01751)
 - 20.12.2026 · <code>Record web-v137 release handoff</code> [8fb30eb3](https://github.com/afinon999-rgb/Okta-Desk/commit/8fb30eb31de9812ffd5ee2441e17257d90531e5c)
 - 20.12.2026 · <code>Исправить касания на телефонах, отступ под полем чата и значок iPhone (&#35;248)</code> [0b08fb24](https://github.com/afinon999-rgb/Okta-Desk/commit/0b08fb24224a7552ac7bf490cb524cbf19641a01)
@@ -2112,8 +2114,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Стабилизировать вкладки и нижнюю панель, улучшить расходы и разделить полномочия (&#35;242)</code> [a0cbbb01](https://github.com/afinon999-rgb/Okta-Desk/commit/a0cbbb01b0e53e0f13e37477a72ae7f89d80f719)
 - 20.12.2026 · <code>Сохранить прежнюю границу полей справочника</code> [e826467a](https://github.com/afinon999-rgb/Okta-Desk/commit/e826467afb23c364e622b5c07638d0cb25a652c3)
 - 20.12.2026 · <code>Разместить действие под узким заголовком секции</code> [b1cf4747](https://github.com/afinon999-rgb/Okta-Desk/commit/b1cf4747ad5e195ef6456bf63686b618dc24b994)
-- 20.12.2026 · <code>Сохранить доступность кнопок при крупном тексте</code> [ca3c01ff](https://github.com/afinon999-rgb/Okta-Desk/commit/ca3c01ffceceab314309c54423467cd501011395)
-- 20.12.2026 · <code>Унифицировать навигацию разделов и геометрию ввода</code> [8d0ebd0b](https://github.com/afinon999-rgb/Okta-Desk/commit/8d0ebd0b2a67775fcf0a8ba2129012123942d65d)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

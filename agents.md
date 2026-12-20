@@ -1980,6 +1980,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Fix first Home taps and expire internal chat banners</code> [dad158f4](https://github.com/afinon999-rgb/Okta-Desk/commit/dad158f471719708dd9ae1721536389c7ca80f87)
 - 20.12.2026 · <code>Record web-v137 release handoff</code> [8fb30eb3](https://github.com/afinon999-rgb/Okta-Desk/commit/8fb30eb31de9812ffd5ee2441e17257d90531e5c)
 - 20.12.2026 · <code>Wait for portrait policy before testing format dialog</code> [48041226](https://github.com/afinon999-rgb/Okta-Desk/commit/4804122638e5ef85a7e0a678c40d47f92859165b)
 - 20.12.2026 · <code>Stabilize mobile controls and Apple icon discovery</code> [c487237f](https://github.com/afinon999-rgb/Okta-Desk/commit/c487237f043bb3a16468e4bd724523784b3f2189)
@@ -1987,7 +1988,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 20.12.2026 · <code>Align navigation with available mobile edges</code> [8d34fa7d](https://github.com/afinon999-rgb/Okta-Desk/commit/8d34fa7db2b2637db4233c5ea2c35cc9694e2f44)
 - 20.12.2026 · <code>Record web-v135 release handoff</code> [fbd2ea95](https://github.com/afinon999-rgb/Okta-Desk/commit/fbd2ea954591cccc92127b3d29d549f456be51bd)
 - 20.12.2026 · <code>Correct installed mobile viewport insets</code> [a150d313](https://github.com/afinon999-rgb/Okta-Desk/commit/a150d3136f4191a8336d728bbc6e2c39209422ee)
-- 20.12.2026 · <code>Подтвердить установку web-v134 и передачу работы</code> [c9d8f584](https://github.com/afinon999-rgb/Okta-Desk/commit/c9d8f5842e58d6b4a13364b953b6af30deec11aa)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
