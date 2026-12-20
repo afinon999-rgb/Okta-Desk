@@ -21,13 +21,15 @@ async function allowed(db,v){const a=uploadActor(v);check(await db.prepare('SELE
 async function authorize(env,v,m){
   await allowed(env.DB,v);
   if(m.target==='entry'){
-    const f=await env.DB.prepare(`SELECT f.*,e.kind,e.area,e.branch,e.signature,e.status,e.author FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?`).bind(uuid(m.file.id),v.active_format).first();
+    const f=await env.DB.prepare(`SELECT f.*,e.kind,e.area,e.branch,e.signature,e.status,e.author,e.body FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?`).bind(uuid(m.file.id),v.active_format).first();
     check(f&&f.author===v.id&&['draft','ready'].includes(f.status)&&['training','guide-media','invoices','writeoff','training-files'].includes(f.kind),'Загрузка недоступна.',404);
     canPublish(v,f.kind,f.area);check(!['training','training-files'].includes(f.kind)||isLeader(v),'Вложения обучения доступны руководству.',403);
     let version=f.signature;
     if(f.kind==='guide-media'){
       const g=await env.DB.prepare("SELECT area,version FROM materials WHERE id=? AND workspace=? AND kind='guide'").bind(f.branch,v.active_format).first();
-      check(g&&g.area===f.area,'Инструкция изменилась.',409);version+='/'+g.version;
+      const staged=f.body?JSON.parse(f.body):null;
+      const creating=!g&&f.status==='draft'&&staged?.edit===false&&staged.id===f.branch&&staged.kind==='guide'&&staged.area===f.area;
+      check(creating||g&&g.area===f.area,'Инструкция изменилась.',409);version+='/'+(g?.version||'new');
     }
     if(m.bound)check(m.bound===version,'Материал изменился. Откройте новую загрузку.',409);
     return {file:{id:f.id,name:f.name,mime:f.mime,size:f.size,kind:f.kind==='training-files'?'training':f.kind},bound:version,entry:f};

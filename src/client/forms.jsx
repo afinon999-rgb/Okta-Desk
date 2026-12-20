@@ -1,12 +1,14 @@
+import {upload} from './collections.jsx';
+import {cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 import {prepareCameraPhoto} from './camera-photo.js';
 import {prepareUploadFile} from './upload-file.js';
 import {MaterialTextEditor} from './material-text.jsx';
 import {areaAudience} from '../shared.js';
 import {DateInput} from './date-input.jsx';
-import {branchLabel,fileType,photoLimit} from '../collections.js';
+import {allowedFile,bytesLabel,collectionFileLimit,maxFiles,branchLabel,fileType,photoLimit} from '../collections.js';
 import {canAssignTaskTo,canDo,canEditMaterials,defaultRoles,isLeader} from '../roles.js';
 import {shifts,shiftForTime} from '../shared.js';
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import { Paperclip, X, Trash2 } from 'lucide-react';
 import { areas,kinds,repeats,cafeDay } from '../shared.js';
 import { Field,Select,SaveButton,FormError,useSubmit,api,IconButton,EmojiChoices } from './ui.jsx';
@@ -71,16 +73,61 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
   const kind=Object.hasOwn(availableKinds,initialKind)?initialKind:'guide';
   const area=Object.hasOwn(allowed,initialArea)?initialArea:Object.keys(allowed)[0];
   const [v,f,setValues]=useEditor(card||{title:'',summary:'',area,kind,steps:''}),[id]=useState(()=>card?.id||uid());
-  const [file,setFile]=useState(null),[remove,setRemove]=useState(false);
-  const {busy,error,submit}=useSubmit(async()=>api('material',{...v,id,edit:!!card,file:await readAttachment(file),removeFile:remove}),onSaved);
-  return <form onSubmit={submit} className="form"><Field label="Название"><input {...f('title')} required maxLength={100} placeholder={v.kind==='guide'?'Например, настройка помола':v.kind==='checklist'?'Например, закрытие кухни':'Название материала'}/></Field>
+  const [file,setFile]=useState(null),[remove,setRemove]=useState(false),[batch,setBatch]=useState([]),[selectError,setSelectError]=useState(''),[progress,setProgress]=useState('');
+  const pending=useRef(null),selecting=useRef(false),completed=useRef(null);
+  useEffect(()=>()=>{for(const item of pending.current?.files||[])cancelFileUploads(item.file);},[]);
+  function clearMedia(){for(const item of pending.current?.files||[])cancelFileUploads(item.file);if(pending.current)api('entry/cancel-upload',{id:pending.current.id}).catch(()=>{});pending.current=null;setBatch([]);setSelectError('');}
+  useEffect(()=>{if(v.kind!=='guide')clearMedia();else setFile(null);},[v.kind]);
+  async function chooseMedia(event){
+    const incoming=Array.from(event.target.files||[]);event.target.value='';if(!incoming.length||selecting.current)return;
+    selecting.current=true;setSelectError('');
+    try{
+      if(incoming.length>maxFiles)throw Error('За раз можно добавить до восьми файлов.');
+      const files=await Promise.all(incoming.map(async raw=>{
+        const {file,mime}=await prepareUploadFile(raw),limit=collectionFileLimit('guide-media',mime);
+        if(!allowedFile('guide-media',mime)||!file.size||file.size>limit)throw Error('Выберите другой файл «'+file.name+'». Максимум '+bytesLabel(limit)+'.');
+        return {id:crypto.randomUUID(),file,mime};
+      }));
+      for(const item of pending.current?.files||[])cancelFileUploads(item.file);
+      pending.current={id:crypto.randomUUID(),files};setBatch(files);
+    }catch(e){setSelectError(e.message);}finally{selecting.current=false;}
+  }
+  const {busy,error,submit}=useSubmit(async()=>{
+    if(selecting.current||selectError)throw Error(selectError||'Дождитесь подготовки файлов.');
+    const payload={...v,id,edit:!!card,file:await readAttachment(file),removeFile:remove},payloadKey=JSON.stringify(payload);
+    if(completed.current?.key===payloadKey)return completed.current.result;
+    const draft=pending.current;let result;
+    if(draft&&draft.key!==JSON.stringify(payload)){
+      if(draft.key){api('entry/cancel-upload',{id:draft.id}).catch(()=>{});for(const item of draft.files)cancelFileUploads(item.file);draft.id=crypto.randomUUID();draft.files=draft.files.map(item=>({...item,id:crypto.randomUUID()}));}
+      draft.key=JSON.stringify(payload);
+    }
+    if(draft){
+      try{
+        const target={id:draft.id,material:id,materialData:payload,files:draft.files.map(({id,file,mime})=>({id,name:file.name,size:file.size,mime}))},total=draft.files.reduce((n,item)=>n+item.file.size,0);let sent=0;
+        const ready=await api('material/media',{...target,action:'begin-form'});
+        if(!ready.ready){
+          for(const [index,item] of draft.files.entries()){
+            if(!ready.uploaded.includes(item.id))await upload(item.id,item.file,(n,phase)=>setProgress(phase==='checking'?'Проверяем содержимое…':progressText(index+1,draft.files.length,sent+n,total)));
+            sent+=item.file.size;
+          }
+          setProgress('Сохраняем материал…');
+        }
+        result=await api('material/media',{...target,action:'save-form'});
+        for(const item of draft.files)forgetFileUploads(item.file);pending.current=null;setBatch([]);
+      }catch(e){throw Error(e.message+' Повторите сохранение для продолжения загрузки.');}
+      finally{setProgress('');}
+    }
+    result ||= await api('material',payload);completed.current={key:payloadKey,result};return result;
+  },onSaved);
+  return <form onSubmit={submit} className="form"><fieldset disabled={busy} className="material-form-fields"><Field label="Название"><input {...f('title')} required maxLength={100} placeholder={v.kind==='guide'?'Например, настройка помола':v.kind==='checklist'?'Например, закрытие кухни':'Название материала'}/></Field>
     <div className={initialKind?'':'form-grid'}>{!initialKind&&<Field label="Тип материала"><Select {...f('kind')}>{options(availableKinds)}</Select></Field>}<Field label="Раздел"><Select {...f('area')}>{options(allowed)}</Select></Field></div>
     <Field label="Краткое описание"><input {...f('summary')} maxLength={360} placeholder="Что сотрудник найдёт в карточке"/></Field>
     {!card&&v.kind==='guide'&&v.area==='kitchen'&&canEditMaterials(viewer,'kitchen','guide')&&<><p className="muted">Черновик ТК сохраняется как кухонная инструкция. Утверждённые техкарты публикуются через каталог.</p><button type="button" className="text-button" disabled={!!v.steps?.trim()} onClick={()=>setValues(prev=>({...prev,title:prev.title||'Черновик ТК кухни',steps:'Черновик ТК кухни — не утверждённая техкарта\n\nСостав и количество:\n\nТехнология приготовления:\n\nВыход готового блюда:\n\nПодача и хранение:'}))}>Шаблон черновика ТК кухни</button></>}
     <MaterialTextEditor label={v.kind==='checklist'?'Пункты чек-листа':'Содержание'} value={v.steps} onChange={steps=>setValues(prev=>({...prev,steps}))} maxLength={14000}/>
-    {isLeader(viewer)&&(!card?.file_name||viewer.is_owner)&&<Field label="Фото или PDF"><input type="file" accept=".jpg,.jpeg,.jfif,.png,.webp,.gif,.avif,.heic,.heif,.pdf" onChange={e=>{setFile(e.target.files[0]||null);setRemove(false);}}/></Field>}
+    {v.kind!=='guide'&&isLeader(viewer)&&(!card?.file_name||viewer.is_owner)&&<div className="field"><span>Фото или PDF</span><label className="button secondary file-pick"><Paperclip size={17} aria-hidden="true"/>Выбрать фото или PDF<input type="file" aria-label="Фото или PDF" accept=".jpg,.jpeg,.jfif,.png,.webp,.gif,.avif,.heic,.heif,.pdf" onChange={e=>{setFile(e.target.files[0]||null);setRemove(false);}}/></label>{file&&<small>{file.name} · {bytesLabel(file.size)}</small>}</div>}
     {viewer.is_owner&&card?.file_name&&!remove&&!file&&<div className="file-line"><Paperclip size={15}/>{card.file_name}<IconButton label="Убрать вложение" icon={X} onClick={()=>setRemove(true)}/></div>}
-    <FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{card?'Сохранить изменения':'Добавить материал'}</SaveButton></div></form>;
+    {v.kind==='guide'&&<><div className="field"><span>Фото, видео или PDF</span><label className="button secondary file-pick"><Paperclip size={17} aria-hidden="true"/>Выбрать фото, видео или PDF<input type="file" aria-label="Фото, видео или PDF" multiple accept="image/*,video/*,application/pdf,.jfif,.heic,.heif,.m4v,.mov,.mp4,.webm,.pdf" onChange={chooseMedia}/></label></div><small>Фото и PDF до 20 МиБ. Видео MP4, MOV, WebM до 800 МиБ. Материал и вложения будут опубликованы после сохранения.</small>{(batch.length>0||selectError)&&<button type="button" className="text-button" onClick={clearMedia}>Убрать выбранные файлы</button>}{batch.length>0&&<ul className="selected-files">{batch.map(item=><li key={item.id}>{item.file.name} · {bytesLabel(item.file.size)}</li>)}</ul>}</>}
+    </fieldset>{progress&&<p role="status">{progress}</p>}<FormError message={selectError||error}/><div className="form-actions"><SaveButton busy={busy}>{card?'Сохранить изменения':'Добавить материал'}</SaveButton></div></form>;
 }
 export function TaskForm({data,task,day,onSaved,initialTime,branch}){
   const viewer=data.viewer,allowed=editAreas(viewer,'tasks.manage');

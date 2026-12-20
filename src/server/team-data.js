@@ -249,7 +249,7 @@ export async function removeMaterial(db,v,b){
   check(touched.at(-1).meta.changes,'Материал уже изменился. Откройте его заново.',409);
   return {id};
 }
-async function saveMaterial(db,v,b){
+export async function saveMaterial(db,v,b,media=null){
   const area=pick(b.area,areas),kind=pick(b.kind,kinds);requireMaterialWriter(v,area);
   const id=b.edit?str(b.id,90):token(b.id);
   const old=b.edit?await requireRow(db,'materials',id,v.active_format):null;
@@ -259,7 +259,7 @@ async function saveMaterial(db,v,b){
   const title=str(b.title,100),summary=str(b.summary,360,false),ingredients=str(b.ingredients,6500,false),steps=materialBody(b.steps,14000),portion=str(b.yield_text,110,false);
   const file=b.file?await makeFile(b.file):null, remove=b.removeFile===true;
   if(old?.file_name&&(remove||file))check(v.is_owner,'Заменять или удалять имеющееся вложение может только владелец.',403);
-  check(steps||ingredients||file||old?.file_name&&!remove,'Добавьте текст или прикрепите файл.');
+  check(steps||ingredients||file||old?.file_name&&!remove||media,'Добавьте текст или прикрепите файл.');
   if(old?.file_name&&!file&&!remove){
     const retained=await db.prepare('SELECT contents FROM files WHERE material_id=?').bind(old.id).first('contents');
     check(retained,'Вложение нужно заменить или удалить.',415);
@@ -269,18 +269,20 @@ async function saveMaterial(db,v,b){
   const now=Date.now(), version=old?Number(b.version)+1:1;
   if(old)check(Number.isInteger(b.version)&&b.version===old.version,'Материал изменился. Откройте актуальную версию.',409);
   const binds=[title,area,kind,null,summary,ingredients,steps,portion,fName,fType,now,v.id];
-  const writer=materialWriterArgs(v);
+  const writer=[...materialWriterArgs(v),...(media?[media.id,v.id,v.active_format,id,area]:[])];
+  const writeGuard=materialWriterWhere+(media?" AND EXISTS(SELECT 1 FROM board_entries WHERE id=? AND author=? AND workspace=? AND branch=? AND area=? AND kind='guide-media' AND status='draft')":'');
   const statements=[old?
-    db.prepare('UPDATE materials SET title=?,area=?,kind=?,recipe_region=?,summary=?,ingredients=?,steps=?,yield_text=?,file_name=?,file_type=?,updated_at=?,editor=?,sample=0,version=version+1 WHERE id=? AND workspace=? AND version=? AND '+materialWriterWhere).bind(...binds,id,v.active_format,b.version,...writer):
-    db.prepare('INSERT OR IGNORE INTO materials(title,area,kind,recipe_region,summary,ingredients,steps,yield_text,file_name,file_type,updated_at,editor,id,workspace,version,sample) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0 WHERE '+materialWriterWhere).bind(...binds,id,v.active_format,...writer)
+    db.prepare('UPDATE materials SET title=?,area=?,kind=?,recipe_region=?,summary=?,ingredients=?,steps=?,yield_text=?,file_name=?,file_type=?,updated_at=?,editor=?,sample=0,version=version+1 WHERE id=? AND workspace=? AND version=? AND '+writeGuard).bind(...binds,id,v.active_format,b.version,...writer):
+    db.prepare('INSERT OR IGNORE INTO materials(title,area,kind,recipe_region,summary,ingredients,steps,yield_text,file_name,file_type,updated_at,editor,id,workspace,version,sample) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0 WHERE '+writeGuard).bind(...binds,id,v.active_format,...writer)
   ];
+  if(media)statements.push(db.prepare("UPDATE board_entries SET status='ready' WHERE id=? AND author=? AND workspace=? AND kind='guide-media' AND status='draft' AND changes()=1").bind(media.id,v.id,v.active_format));
   // changes() refers to the preceding write inside the atomic D1 batch.
   if(file) statements.push(db.prepare('INSERT OR REPLACE INTO files(material_id,contents) SELECT ?,? WHERE changes()=1').bind(id,file.bytes));
   else if(remove) statements.push(db.prepare('DELETE FROM files WHERE material_id=? AND changes()=1').bind(id));
   const res=await db.batch(statements);
   if(!changes(res[0])){
     await recheckMaterialWriter(db,v);
-    if(old)throw new ApiError(409,'Материал изменился. Откройте актуальную версию.');
+    if(old||media)throw new ApiError(409,'Материал изменился. Откройте актуальную версию.');
     const stored=await requireRow(db,'materials',id,v.active_format);
     check(stored.version===1&&stored.editor===v.id&&stored.title===title&&stored.area===area&&stored.kind===kind&&stored.recipe_region===null&&
       stored.summary===summary&&stored.ingredients===ingredients&&stored.steps===steps&&stored.yield_text===portion&&stored.file_name===fName&&stored.file_type===fType,

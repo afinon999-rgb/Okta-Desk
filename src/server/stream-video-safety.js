@@ -48,8 +48,8 @@ async function isoMedia(r,mime,clock){
         const count=(await r.u32(start+4));requireValid(count<=64);
         for(let i=0;i<count;i++){
           requireValid(item+12<=next);const size=(await r.u32(item));
-          // A self-contained URL entry can have an empty, NUL-terminated string in Chromium MP4.
-          requireValid((size===12||size===13&&item+13<=next&&(await r.byte(item+12))===0)&&(await r.at(item+4,'url '))&&(await r.u32(item+8))===1);
+          // Only self-contained entries: Chromium URL may have one NUL; Apple alias must have no payload.
+          requireValid((await r.u32(item+8))===1&&((await r.at(item+4,'url '))&&(size===12||size===13&&item+13<=next&&(await r.byte(item+12))===0)||size===12&&(await r.at(item+4,'alis'))));
           item+=size;
         }
         requireValid(item===next);
@@ -60,7 +60,7 @@ async function isoMedia(r,mime,clock){
       if(id==='iloc'&&parent==='meta'&&next-start>=8)offsets=true;
       if(id==='pitm'&&parent==='meta'&&next-start>=6)primary=true;
       clock?.observe(id,start,next,parent);
-      if(nested.has(id)){if(id==='meta')meta=true;await boxes(start+(id==='meta'?4:0),next,id,depth+1);}
+      if(nested.has(id)){if(id==='meta')meta=true;await boxes(start+(id==='meta'&&!(mime.startsWith('video/')&&next-start>=8&&(await r.at(start+4,'hdlr')))?4:0),next,id,depth+1);}
       p=next;
     }
     requireValid(p===end);
@@ -70,7 +70,7 @@ async function isoMedia(r,mime,clock){
     const allowed=mime==='image/avif'?['avif','avis']:['heic','heix','hevc','hevx','mif1','msf1'];
     requireValid(data&&meta&&items&&offsets&&primary&&brands.some(x=>allowed.includes(x)));
   }else{
-    requireValid(data&&track&&header&&description&&(mime==='video/quicktime'?(!brands.length||brands.some(x=>['qt  ','isom','mp42'].includes(x))):brands.some(x=>/^(isom|iso[2-9]|mp4[12v]|avc1|M4V |MSNV|dash|3gp.)$/.test(x))));
+    requireValid(data&&track&&header&&description&&(mime==='video/quicktime'?(!brands.length||brands.some(x=>['qt  ','isom','mp42'].includes(x))):brands.some(x=>/^(isom|iso[2-9]|mp4[12v]|avc1|M4V |MSNV|dash|qt  |3gp.)$/.test(x))));
   }
 }
 async function webm(r,clock){

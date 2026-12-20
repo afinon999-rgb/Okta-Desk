@@ -24,7 +24,7 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
   const summary=topic.last_body||topic.description||(direct?'Личная переписка':nested?'Тема группы':areas[topic.area]);
   return <><button type="button" {...press} className={'topic-row chat-list-row topic-press-target'+(active?' active':'')} aria-current={active?'page':undefined}>
     <span className="chat-row-icon">{direct?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}
-      {(group||nested)&&unread>0&&<i className="group-unread-dot" aria-hidden="true"/>}</span>
+      {unread>0&&<i className="group-unread-dot" aria-hidden="true"/>}</span>
     <span className="chat-list-lines">
       <span className="chat-list-line">
         <strong className="chat-list-title">{topic.title}</strong>

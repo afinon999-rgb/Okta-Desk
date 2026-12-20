@@ -102,3 +102,6 @@
 .schedule-extra-hours {min-width:0;max-width:100%}
 .schedule-extra-hours .section-heading {flex-wrap:wrap;min-width:0}
 .schedule-extra-hours .section-heading>* {min-width:0;max-width:100%}
+
+.schedule-source-row .drive-refresh {display:flex;flex-direction:column-reverse;width:auto;min-width:72px;min-height:62px;gap:4px;padding:6px}
+.schedule-source-row .drive-refresh span {font-size:.75rem}

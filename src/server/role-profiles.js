@@ -15,7 +15,7 @@ export function unpackRole(row){
   for(const key of extendedRolePermissions){
     if(stored.includes(key)||stored.includes('!'+key))continue;
     const inherited=key==='topics.delete'?row.lead:
-      key==='tasks.delete'?permissions.includes('tasks.manage'):
+      key==='tasks.delete'?Boolean(row.lead)&&permissions.includes('tasks.manage'):
       key==='materials.delete'?row.id==='sousChef'&&permissions.includes('materials.manage'):
       leadRoles.includes(row.id)&&row.lead;
     if(inherited)permissions.push(key);
@@ -60,7 +60,7 @@ export async function saveRoleProfile(db,viewer,b){
     for(const key of extendedRolePermissions){
       const inherited=current?current.permissions.includes(key):
         key==='topics.delete'?b.lead:
-        key==='tasks.delete'?permissions.includes('tasks.manage'):
+        key==='tasks.delete'?b.lead&&permissions.includes('tasks.manage'):
         key==='materials.delete'?id==='sousChef'&&permissions.includes('materials.manage'):
         leadRoles.includes(id)&&b.lead;
       const allowedType=b.lead||!leadershipPermissions.includes(key)||

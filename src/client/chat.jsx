@@ -471,8 +471,8 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         read.current=Math.max(read.current,seq);
         navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-chat-read',room:publishing?announcementRoom:topic.id,seq})).catch(()=>{});
         if(anchor)acknowledged.current=true;
-        // A read receipt is passive: join a post-write refresh instead of invalidating it.
-        refresh({join:true});refreshActivity();checkVisible.current?.();
+        // A committed receipt supersedes any snapshot requested before it.
+        refresh();refreshActivity();checkVisible.current?.();
       }catch{/* The next visible poll retries a receipt. */}
       finally{readBusy.current=false;}
     }
@@ -749,7 +749,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   const groupId=room?.kind==='private_group'?room.id:room?.kind==='group_topic'?room.parent_id:'';
   useEffect(()=>{setGroupPanel(open=>open===groupId?open:'');},[groupId]);
   const selectedGroup=active==='direct'&&groupId?data.rooms.find(t=>t.kind==='private_group'&&t.id===groupId):null;
-  const privateUnread=kind=>data.rooms.filter(r=>(r.kind===kind||kind==='direct'&&['private_group','group_topic'].includes(r.kind))&&!r.archived).reduce((n,r)=>n+r.unread,0);
+  const privateUnread=kind=>kind==='topic'?data.topics.filter(t=>!t.archived).reduce((n,t)=>n+t.unread,0):data.rooms.filter(r=>(r.kind===kind||kind==='direct'&&['private_group','group_topic'].includes(r.kind))&&!r.archived).reduce((n,r)=>n+r.unread,0);
   const folderTopics=useMemo(()=>{
     if(active==='lead')return data.rooms.filter(room=>room.kind==='lead');
     return active==='topic'?data.topics:[];
@@ -761,10 +761,10 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   const canArrange=brew&&data.viewer.is_owner&&active!=='direct';
   return <>{orderRoute===orderScope&&canArrange&&<TopicOrderDialog key={active} data={data} kind={active} refresh={refresh} onClose={()=>setOrderRoute(null)}/>}
     <div className={'chat-mode-bar'+(canArrange?' arrange-topics':'')}>
-    <nav className="chat-modes" data-swipe-tabs data-mode-count={leadership?3:2} data-mode-unread={privateUnread('lead')||privateUnread('direct')?true:undefined} aria-label="Виды переписок">
+    <nav className="chat-modes" data-swipe-tabs data-mode-count={leadership?3:2} data-mode-unread={privateUnread('topic')||privateUnread('lead')||privateUnread('direct')?true:undefined} aria-label="Виды переписок">
       {Object.entries({topic:'Общие чаты',...(leadership?{lead:'Чат руководства'}:{}),direct:'Личные'}).map(([key,label])=><button type="button" key={key} aria-label={label} aria-pressed={active===key} onClick={()=>gotoChatView(key)}>
         <span className="mode-long">{label}</span><span aria-hidden="true" className="mode-short">{{topic:'Общие',lead:'Руководство',direct:'Личные'}[key]}</span>
-        {key!=='topic'&&privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
+        {privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
       </button>)}
     </nav>
     <div className="chat-search-row">
@@ -772,10 +772,11 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       <button type="button" className="icon-button chat-search-toggle" aria-label="Поиск и фильтры" aria-expanded={active==='direct'?undefined:filtersOpen} aria-controls={active==='direct'?undefined:'topic-filters'} onClick={event=>{if(active==='direct')event.currentTarget.parentElement.querySelector('input')?.focus();else setOpenByFolder(current=>({...current,[active]:!current[active]}));}}><Search size={19} aria-hidden="true"/></button>
     </div>
     </div>
-    {(active==='topic'||canArrange||createTopic)&&<div className="chat-context-actions">
+    {(active==='topic'||canArrange||createTopic||writeOwner)&&<div className="chat-context-actions">
       {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
+      <div className="chat-context-buttons">{writeOwner&&<IconButton icon={MailPlus} label="Анонимно владельцу" aria-haspopup="dialog" onClick={writeOwner}/>}
       {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}><ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span></button>}
-      {createTopic&&<button className="button primary create-button" onClick={createTopic}><Plus size={18}/>Новая тема</button>}
+      {createTopic&&<IconButton className="button primary create-button" icon={Plus} label="Новая тема" onClick={createTopic}/>}</div>
     </div>}
     <div className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
     {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}

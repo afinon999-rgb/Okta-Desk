@@ -245,7 +245,26 @@ export async function serveUpload(req,env,id,workspace,known) {
   check(object,'Файл недоступен.',404);return new Response(object.body,{status:range?206:200,headers});
 }
 
+async function saveGuideFormMedia(env,viewer,materialId,input,ctx){
+  const db=env.DB,data=input.materialData;
+  check(data&&typeof data==='object'&&data.id===materialId&&data.kind==='guide'&&!data.file,'Проверьте данные инструкции.');
+  requireMaterialWriter(viewer,data.area);
+  const guide=await db.prepare('SELECT id,area,kind FROM materials WHERE id=? AND workspace=?').bind(str(materialId,90),viewer.active_format).first();
+  if(data.edit){check(guide&&guide.kind==='guide','Инструкция недоступна.',404);requireMaterialWriter(viewer,guide.area);}
+  check(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=maxFiles,'Выберите от одного до восьми файлов.');
+  const draft={id:uuid(input.id),kind:'guide-media',area:data.area,branch:materialId,day:'',title:'',body:JSON.stringify(data),files:normalizeAttachments('guide-media',input.files)};
+  const ready=await beginEntry(draft,env,viewer,ctx);
+  if(input.action==='begin-form')return ready;
+  check(input.action==='save-form','Неизвестное действие.');
+  if(ready.ready){const stored=await db.prepare('SELECT version FROM materials WHERE id=? AND workspace=?').bind(materialId,viewer.active_format).first();check(stored,'Инструкция недоступна.',404);return {id:materialId,version:stored.version};}
+  check(ready.uploaded.length===draft.files.length,'Дождитесь загрузки всех файлов.',409);
+  // beginEntry re-inspects each exact stored object. Parent and attachment visibility
+  // change together only after all uploads pass and the material ACL/version is rechecked.
+  const {saveMaterial}=await import('./team-data.js');
+  return saveMaterial(db,viewer,data,{id:draft.id});
+}
 export async function guideMedia(env,viewer,materialId,input,ctx){
+  if(['begin-form','save-form'].includes(input?.action))return saveGuideFormMedia(env,viewer,materialId,input,ctx);
   const db=env.DB;
   const guide=await db.prepare("SELECT id,area FROM materials WHERE id=? AND workspace=? AND kind='guide'").bind(str(materialId,90),viewer.active_format).first();
   check(guide,'Инструкция не найдена.',404);
