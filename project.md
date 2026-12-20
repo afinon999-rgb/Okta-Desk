@@ -1,5 +1,16 @@
 # Okta-Desk
 
+### 21.12.2026 МСК · web-v140 и Mobile 2.0.7 (сборка 19) опубликованы
+
+По №133 принят [PR #255](https://github.com/afinon999-rgb/Okta-Desk/pull/255) с проверенным f0bf5e326947c70a2fda524d3bcf47d17cf48e23. После слияния и передачи main зафиксирована на e9ce4cadb4f69ad8bd0ccc0c17b4e1edf54f68c8. REG.RU web-v140 и Mobile 2.0.7 (сборка 19) опубликованы 21.12.2026 в 02:47 МСК. Сборка сайта имеет сумму 0ba83b755817939c7336c157d7ef157f0b5a81530dc39cece5ff74b2188d74f9. APK из [GitHub Release web-v140](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v140) и по путям /download/android/mobile.apk и /download/android/latest.apk побайтно совпал с SHA-256 5510738b42db8d1fddc23ad21c0e49b4dc4eb5616b340533eabee527534c1e01. Прежний сертификат подписи сохранён.
+
+Правило коррекции доказанного дублирования нижнего отступа WebView сборки 18 распространено на сборку 19. В Mobile 2.0.7 доступны новые окна подключения уведомлений. FCM и права не менялись. [Android 15 50691056012](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50691056012) проверил обновление 18→19 с сохранением синтетических данных. [Safari 50691056172](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50691056172) прошёл по 7/7 на симуляторах iPhone и iPad. [Проверка 50694629177](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50694629177) прошла 665/665, аудит не выявил уязвимостей. ClamAV daily 28217 не обнаружила угроз. Миграция БД не требовалась.
+
+Успешны [Android 14 и Chrome 50696229872](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50696229872), [выпуск 50696578339](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50696578339), [переключение 50696663890](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50696663890) и [публичная проверка 50696723986](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50696723986). Разовый тайм-аут дополнительной проверки WebKit android-web-zero не повторился за шесть повторов, а также в узком и полном прогонах. Причина не установлена.
+
+Физические телефоны и доставка FCM на заблокированном телефоне не проверены. Автору №133 после публикации отправлен один запрос проверки. Обращение не закрыто, повторный ответ требует свежего чтения переписки. Эта документационная запись фиксирует состоявшийся выпуск и не требует повторной сборки или публикации.
+
+
 ### 21.12.2026 МСК · №133 · Подписанный Mobile 2.0.7 (сборка 19) подготовлен к проверке
 
 [Защищённый запуск 50689347022](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/actions/runs/50689347022) завершил личное одобрение и подпись исходника d59fe4cf799ce0de2a80a3e56d085ea0ad399fa3 с unsigned SHA-256 ee995bebba732ad16d40fee0ccb98ebee661d3748791af8a251bc4f87e074f08. Подтверждённый APK имеет размер 1123950 байт и SHA-256 5510738b42db8d1fddc23ad21c0e49b4dc4eb5616b340533eabee527534c1e01. Официальная verify-android-release.py прошла 20.12.2026 в 22:44 UTC для 103 файлов с ClamAV 1.5.5 и daily 28217 без обнаружений. Прежние пакет и подписант сохранены. Реестр обновлён на сборку 19, полная запись 18 первой перенесена в архив, её SHA-256 закреплён в ARCHIVE_HASHES.
