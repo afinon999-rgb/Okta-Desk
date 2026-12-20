@@ -1,3 +1,4 @@
+.navigation-insets {position:fixed;top:0;left:0;width:0;height:100dvh;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none}
 .viewport-edge {position:fixed;top:0;left:0;width:0;height:100vh;height:100dvh;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);visibility:hidden;pointer-events:none}
 .workspace-shortcuts,.workspace-links {display:grid;gap:10px}
 .workspace-shortcuts {grid-template-columns:repeat(2,minmax(0,1fr));margin:-4px 0 20px}
@@ -972,6 +973,17 @@
     .mobile-nav button {justify-content:flex-end;padding-bottom:1px;gap:1px}
     .mobile-nav button .mobile-nav-icon {height:24px;min-height:24px}
   }
+}
+/* Keep compact navigation inside the available window. Other app surfaces
+   retain their own viewport and inset policy when this navigation is hidden. */
+@media (max-width:760px) and (orientation:portrait) {
+  :is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav {padding-bottom:min(16px,env(safe-area-inset-bottom,0px))}
+  [data-installed-iphone][data-system-inset-reserved]:not([data-viewport-pan]) .mobile-nav {padding-bottom:0}
+  :is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button {justify-content:flex-end;padding-bottom:0}
+  :is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button>span {white-space:normal;overflow-wrap:anywhere}
+  [data-installed-iphone][data-iphone-nav-auto-fit]:not([data-viewport-pan]) .mobile-nav {padding-bottom:0}
+  [data-installed-iphone][data-iphone-nav-auto-fit][data-iphone-nav-auto-clear]:not([data-viewport-pan]) .mobile-nav {padding-bottom:16px}
+  [data-nav-native-inset-reserved]:not([data-viewport-pan]) .mobile-nav {padding-bottom:2px}
 }
 .push-setting,.push-setting>section {display:grid;gap:12px}
 .push-help>summary {min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted)}

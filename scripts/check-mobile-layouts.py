@@ -49,13 +49,23 @@ def route_indicator(browser, origin):
 def bottom_navigation_geometry(browser, origin, engine):
     """Separate stale VisualViewport reports, real browser resizing and a focused keyboard."""
     apple = engine == "webkit"
-    sizes = [(320, 568, 0), (393, 852, 34), (430, 932, 34), (852, 393, 21)] if apple else [
+    sizes = [(320, 568, 0), (393, 852, 34), (430, 932, 34), (852, 393, 21), (744, 1133, 34)] if apple else [
         (344, 882, 0), (673, 841, 24), (915, 412, 16)]
     trims = (0, 12, 34, 52, 90)
     for width, height, safe_bottom in sizes:
         for installed in ((False, True) if apple else (False,)):
-            with browser.new_context(viewport={"width": width, "height": height},
+            tablet = apple and width == 744
+            compact = apple and not tablet and width < height and (installed or safe_bottom > 16)
+            agent = ('Mozilla/5.0 (' + ('iPad' if tablet else 'iPhone') +
+                     '; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1') if apple else shared['ANDROID_AGENT']
+            with browser.new_context(viewport={"width": width, "height": height}, user_agent=agent,
                                      is_mobile=True, has_touch=True) as context:
+                if apple:
+                    context.add_init_script("""(() => {
+                        const media=window.matchMedia.bind(window), supports=CSS.supports.bind(CSS);
+                        window.matchMedia=q=>q==='(display-mode:standalone)'?{matches:INSTALLED}:media(q);
+                        CSS.supports=(...args)=>args[0]==='-webkit-touch-callout'?true:supports(...args);
+                    })()""".replace("INSTALLED", "true" if installed else "false"))
                 context.add_init_script("""(() => {
                     let trim = 0;
                     const viewport = window.visualViewport;
@@ -82,8 +92,12 @@ def bottom_navigation_geometry(browser, origin, engine):
                 page.goto(origin + "/#overview")
                 page.get_by_role("navigation", name="Нижнее меню").wait_for()
 
+                page.wait_for_function("expected=>document.documentElement.hasAttribute('data-installed-iphone')===expected", arg=bool(apple and installed and not tablet))
+                page.wait_for_function("expected=>document.documentElement.hasAttribute('data-iphone-safari-nav')===expected", arg=bool(apple and not installed and not tablet and width < height and safe_bottom > 16))
+
                 def geometry(cover, expected):
-                    page.wait_for_function("""([cover, expected]) => {
+                    label_inset = expected if compact and cover == 0 else expected + 1 if installed else -1
+                    page.wait_for_function("""([cover, expected, labelInset]) => {
                         const nav = document.querySelector('.mobile-nav');
                         const buttons = Array.from(nav.querySelectorAll('button'));
                         const edge = nav.getBoundingClientRect().bottom;
@@ -94,11 +108,14 @@ def bottom_navigation_geometry(browser, origin, engine):
                             return rect.height >= 44 && rect.width >= 44 && rect.left>=-1 && rect.right<=innerWidth+1 &&
                               Math.abs(edge - rect.bottom - expected) < 1 && button.scrollWidth<=button.clientWidth+1 &&
                               label.left>=rect.left-1 && label.right<=rect.right+1 &&
+                              (labelInset<0 || Math.abs(edge-label.bottom-labelInset)<1) &&
                               (!i || labels[i-1].right<=label.left+0.4) &&
-                              button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+                              button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)) &&
+                              button.contains(document.elementFromPoint(label.x+label.width/2,label.bottom-.5));
                           });
-                    }""", arg=[cover, expected], timeout=4000)
+                    }""", arg=[cover, expected, label_inset], timeout=4000)
 
+                resting_inset = min(16, safe_bottom) if compact else max(2, safe_bottom)
                 for route in ("overview", "topics", "materials", "notebook", "expenses", "more", "settings"):
                     page.evaluate("route => {location.hash=route}", route)
                     page.locator("main.page-" + route).wait_for()
@@ -116,12 +133,12 @@ def bottom_navigation_geometry(browser, origin, engine):
                     for trim in trims:
                         # A stale report without focus never lifts the resting bar.
                         page.evaluate("pixels => window.setTestBottomTrim(pixels)", trim)
-                        geometry(0, max(2, safe_bottom))
+                        geometry(0, resting_inset)
                     page.evaluate("window.setTestBottomTrim(0)")
                     for trim in trims:
                         # Dynamic browser chrome resizes the actual viewport, rather than faking a keyboard.
                         page.set_viewport_size({"width":width,"height":height-trim})
-                        geometry(0, max(2, safe_bottom))
+                        geometry(0, resting_inset)
                     page.set_viewport_size({"width":width,"height":height})
                     page.evaluate("""() => {
                         const input=document.createElement('textarea');input.id='geometry-keyboard';
@@ -133,7 +150,7 @@ def bottom_navigation_geometry(browser, origin, engine):
                         page.evaluate("pixels => window.setTestBottomTrim(pixels)", cover)
                         geometry(cover, max(2, safe_bottom-cover) if installed else max(2, safe_bottom))
                     page.evaluate("document.getElementById('geometry-keyboard').remove();window.setTestBottomTrim(0)")
-                    geometry(0,max(2,safe_bottom))
+                    geometry(0,resting_inset)
                 print(f"{engine} {width}×{height} installed={installed}: stale, browser and keyboard bottom geometry passed", flush=True)
 
 
@@ -836,7 +853,9 @@ def main():
                 route_indicator(browser, origin)
                 bottom_navigation_geometry(browser, origin, engine)
                 if engine == "webkit":
-                    runpy.run_path(str(ROOT / "scripts/check-bottom135-ui.py"))["check_bottom_navigation"](browser, origin)
+                    bottom_checks=runpy.run_path(str(ROOT / "scripts/check-bottom135-ui.py"))
+                    bottom_checks["check_bottom_navigation"](browser, origin)
+                    bottom_checks["check_native_navigation"](browser, origin)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.
                 with browser.new_context(viewport={"width": 1366, "height": 900}, locale="ru-RU") as desktop:
