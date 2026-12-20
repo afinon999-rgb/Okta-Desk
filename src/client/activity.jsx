@@ -5,6 +5,7 @@ import {offerLocalFile} from './device-files.js';
 import {chatRegions} from '../collections.js';
 import {announcementRoom} from '../broadcast.js';
 import {pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
+import {expireMentionBanner} from './mention-banner-lifetime.js';
 import {createChatNotificationSync} from './notification-sync.js';
 
 const empty={items:[],total:0,cursor:null,unread_letters:0};
@@ -51,6 +52,11 @@ export function useActivity(viewer,ring){
     navigator.serviceWorker?.addEventListener('message',onPush);
     return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();window.removeEventListener('online',wake);window.removeEventListener('focus',wake);};
   },[account,refresh]);
+  useEffect(()=>{
+    if(!banner)return;
+    const {seq,account:scope}=banner;
+    return expireMentionBanner(()=>setBanner(old=>old?.seq===seq&&old.account===scope?null:old));
+  },[banner?.seq,banner?.account]);
   const transfers=useRef(new Map()),offers=state?.account===account?state.device_requests:null;
   useEffect(()=>()=>{for(const request of transfers.current.values())request.abort();transfers.current.clear();},[account]);
   useEffect(()=>{

@@ -43,6 +43,14 @@ export function parseRoute(hash = window.location.hash) {
   return route;
 }
 
+// Read after subscribing: a hash changed between render and effect must not
+// leave the visible page behind the URL (especially on the first Home tap).
+export function subscribeRoute(listener,win=window){
+  win.addEventListener('hashchange',listener);
+  listener({detail:{preserveScroll:true}});
+  return()=>win.removeEventListener('hashchange',listener);
+}
+
 export function currentChatRegion(){
   if(window.location.hash.startsWith('#topics')&&parseRoute().view==='topic')return parseRoute().region;
   try{return window.sessionStorage.getItem('okta-region')==='domodedovo'?'domodedovo':'kmv';}catch{return 'kmv';}

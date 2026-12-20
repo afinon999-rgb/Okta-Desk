@@ -233,3 +233,13 @@ test('a late chat push respects read state while a fresh push keeps its preview 
   malformed=false;status=403;await push(24);
   assert.ok(!tray.has('okta-chat-24'));assert.deepEqual(posted,[20,22,23]);
 });
+
+test('route subscription catches a hash changed since render, without adding history or scrolling',async t=>{
+ const {subscribeRoute,parseRoute}=await import('../src/client/navigation.js');
+ const {win,stack}=browser(t,'#overview');const rendered=parseRoute();
+ win.history.replaceState(null,'','#materials');const routes=[];
+ const stop=subscribeRoute(event=>routes.push({route:parseRoute().name,preserve:event.detail?.preserveScroll}),win);
+ assert.equal(rendered.name,'overview');assert.deepEqual(routes,[{route:'materials',preserve:true}]);assert.equal(stack.length,1);
+ win.history.replaceState(null,'','#overview');win.dispatchEvent(new Event('hashchange'));assert.equal(routes.at(-1).route,'overview');
+ stop();win.dispatchEvent(new Event('hashchange'));assert.equal(routes.length,2);
+});
