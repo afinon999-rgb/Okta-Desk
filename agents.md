@@ -1950,6 +1950,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Align navigation with available mobile edges</code> [8d34fa7d](https://github.com/afinon999-rgb/Okta-Desk/commit/8d34fa7db2b2637db4233c5ea2c35cc9694e2f44)
 - 20.12.2026 · <code>Record web-v135 release handoff</code> [fbd2ea95](https://github.com/afinon999-rgb/Okta-Desk/commit/fbd2ea954591cccc92127b3d29d549f456be51bd)
 - 20.12.2026 · <code>Correct installed mobile viewport insets</code> [a150d313](https://github.com/afinon999-rgb/Okta-Desk/commit/a150d3136f4191a8336d728bbc6e2c39209422ee)
 - 20.12.2026 · <code>Подтвердить установку web-v134 и передачу работы</code> [c9d8f584](https://github.com/afinon999-rgb/Okta-Desk/commit/c9d8f5842e58d6b4a13364b953b6af30deec11aa)
@@ -1957,7 +1958,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 20.12.2026 · <code>Разместить действие под узким заголовком секции</code> [b1cf4747](https://github.com/afinon999-rgb/Okta-Desk/commit/b1cf4747ad5e195ef6456bf63686b618dc24b994)
 - 20.12.2026 · <code>Сохранить доступность кнопок при крупном тексте</code> [ca3c01ff](https://github.com/afinon999-rgb/Okta-Desk/commit/ca3c01ffceceab314309c54423467cd501011395)
 - 20.12.2026 · <code>Унифицировать навигацию разделов и геометрию ввода</code> [8d0ebd0b](https://github.com/afinon999-rgb/Okta-Desk/commit/8d0ebd0b2a67775fcf0a8ba2129012123942d65d)
-- 20.12.2026 · <code>Исправить крупный текст и подтверждение полномочий</code> [10057190](https://github.com/afinon999-rgb/Okta-Desk/commit/100571900649888cdfbe61865822d8e6bd946fd2)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
