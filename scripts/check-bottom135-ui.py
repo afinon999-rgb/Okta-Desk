@@ -189,10 +189,21 @@ def check_bottom_navigation(browser, origin):
             page.set_viewport_size({'width':393,'height':available})
             physical_screen(393,screen_height)
             geometry()
+            # Geometry may match before the post-rotation policy settles. A
+            # covering dialog intentionally defers a not-yet-active auto policy.
+            # Wait on the policy while its surface is still visible, then verify
+            # that opening the dialog preserves it without another metadata write.
+            page.wait_for_function("expected=>document.querySelector('meta[name=viewport]').content===(expected?testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto'):testViewportOriginal)",arg=legacy)
+            if legacy:
+                page.wait_for_function("document.documentElement.hasAttribute('data-iphone-nav-auto-fit')")
+            settled_meta=page.locator('meta[name=viewport]').get_attribute('content')
+            settled_writes=len(page.evaluate('testViewportWrites'))
             # Fest has two targets in the same grid, with actual navigation taps.
             page.get_by_role('button',name='Сменить формат · Окта-Брю').click()
             dialog=page.get_by_role('dialog')
-            page.wait_for_function("expected=>document.querySelector('meta[name=viewport]').content===(expected?testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto'):testViewportOriginal)",arg=legacy)
+            dialog.wait_for()
+            assert page.locator('meta[name=viewport]').get_attribute('content')==settled_meta
+            assert len(page.evaluate('testViewportWrites'))==settled_writes
             dialog.locator('.format-option.fest').click()
             dialog.get_by_role('button',name='Открыть формат').click()
             page.locator('.fest-home').wait_for()
