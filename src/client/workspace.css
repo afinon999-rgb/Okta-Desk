@@ -838,6 +838,19 @@
   .chat-screen .main-content.page-topics:not(.topic-open) {overflow-y:auto}
   .chat-screen .chat-layout.no-chat {flex:1 0 180px;min-height:180px}
 }
+/* Constrain only the controls found overflowing at large text sizes. */
+.folder-copy {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.invoice-folder .folder-chevron,.invoice-folder .folder-icon {flex:none}
+.task-days .day-head {flex-wrap:wrap}
+.task-days .day-head>.selectbox {flex:0 1 auto;min-width:min(100%,11rem);max-width:100%}
+.ops-materials[aria-label="Должностные"]>.section-heading h2 {font-size:min(1.5rem,8vw);overflow-wrap:normal}
+@media(max-width:760px) {
+  .page-overview .workspace-shortcuts {grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr))}
+  .workspace-shortcuts button>span {min-width:0;max-width:100%}
+}
+@media(max-width:300px) {
+  .chat-push-offer,.chat-push-offer:has(>a[href="/?notifications=android"]) {grid-template-columns:repeat(auto-fit,minmax(min(100%,6.5rem),1fr))}
+}
 /* Compact phone bars retain the complete system safe areas and 44px targets. */
 @media (max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px) {
   .board-header-inner {

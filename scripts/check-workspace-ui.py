@@ -1142,6 +1142,55 @@ def touch_section_tabs(browser, origin):
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
+def narrow_month_buttons(browser,origin):
+    with browser.new_context(viewport={"width":280,"height":700},is_mobile=True,has_touch=True,reduced_motion="reduce") as context:
+        context.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='175%')")
+        page=context.new_page()
+        for width in (280,320):
+            page.set_viewport_size({"width":width,"height":700})
+            page.goto(origin+'/#expenses')
+            months=page.get_by_role('group',name='Месяц расходов',exact=True)
+            months.wait_for()
+            months.scroll_into_view_if_needed()
+            previous=months.get_by_role('button',name='Предыдущий месяц',exact=True)
+            following=months.get_by_role('button',name='Следующий месяц',exact=True)
+            positions=[previous.bounding_box()["x"],following.bounding_box()["x"]]
+            def check():
+                months.scroll_into_view_if_needed()
+                for index,control in enumerate((previous,following)):
+                    assert abs(control.bounding_box()["x"]-positions[index])<1
+                    assert control.evaluate("""el=>{const r=el.getBoundingClientRect();return Math.abs(r.width-44)<1&&Math.abs(r.height-44)<1&&r.left>=0&&r.right<=innerWidth&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}""")
+                assert months.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            check()
+            label=months.locator(':scope > span')
+            initial=label.text_content()
+            previous.tap()
+            expect(label).not_to_have_text(initial)
+            check()
+            following.tap()
+            expect(label).to_have_text(initial)
+            check()
+        for label,route in [('Накладные','invoices'),('Списания','writeoffs')]:
+            page.goto(origin+'/#overview')
+            shortcut=page.locator('.workspace-shortcuts').get_by_role('button',name=label,exact=True)
+            shortcut.scroll_into_view_if_needed()
+            assert shortcut.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            shortcut.tap()
+            page.locator('main.page-'+route).wait_for()
+            assert page.locator('.invoice-folder').first.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        page.set_viewport_size({'width':393,'height':700})
+        page.goto(origin+'/#poker')
+        page.evaluate("document.documentElement.style.fontSize='130%'")
+        rules=page.get_by_role('button',name='Как играть',exact=True)
+        rules.scroll_into_view_if_needed()
+        assert rules.evaluate('el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44&&el.scrollWidth<=el.clientWidth+1}')
+        rules.tap()
+        dialog=page.get_by_role('dialog',name='Как играть',exact=True)
+        expect(dialog).to_be_visible()
+        dialog.get_by_role('button',name='Закрыть',exact=True).click()
+    print('Expense month arrows stay complete 44px targets at 280/320 and 175%, previous/next restores the month',flush=True)
+
+
 def stable_section_navigation(browser,origin):
     """Actions cannot move the common family tabs or the shared chat search row."""
     with browser.new_context(viewport={"width":320,"height":800},is_mobile=True,has_touch=True,reduced_motion="reduce") as context:
@@ -1575,6 +1624,7 @@ def main():
             anonymous_replies(browser, origin)
             material_writer_controls(browser)
             team_role_matrix_controls(browser)
+            narrow_month_buttons(browser,origin)
             stable_section_navigation(browser,origin)
             delegated_profile_confirmations(browser)
             touch_section_tabs(browser, origin)

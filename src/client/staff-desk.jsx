@@ -55,6 +55,7 @@ function ListFooter({page,moreLabel='Показать ещё'}){
 }
 const reportAttachmentUrl=(id,file,workspace)=>'/api/support/attachment?'+new URLSearchParams({id,file,workspace});
 const attachmentCountError='Можно приложить до восьми файлов.';
+const attachmentBytes=size=>bytesLabel(size).replace(/ МБ$/,' МиБ').replace(/ КБ$/,' КиБ');
 const attachmentSizeError='На одну отправку доступно 282 МиБ.';
 function SavedRecording({src,label}){
   const player=useRef(null),[opened,setOpened]=useState(false),[error,setError]=useState('');
@@ -189,7 +190,7 @@ function ReportEditor({item,workspace,close,saved}){
     {[...existing,...extras].map((record,i)=>{
       const mime=record.file?.type||record.mime,label=(mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
       return <div key={record.id} className="report-media-item"><AttachmentPreview file={record.file} src={record.file?'':reportAttachmentUrl(id,record.id,workspace)} mime={mime} label={label}/>
-        <div><small>{label} · {bytesLabel(record.file?.size||record.size)}</small><IconButton icon={X} label={'Убрать: '+label} disabled={uploadBusy} onClick={()=>{setExtraError('');if(record.file){cancelFileUploads(record.file);setExtras(old=>old.filter(f=>f.id!==record.id));}else setRemoved(old=>[...old,record.id]);}}/></div></div>;
+        <div><small>{label} · {attachmentBytes(record.file?.size||record.size)}</small><IconButton icon={X} label={'Убрать: '+label} disabled={uploadBusy} onClick={()=>{setExtraError('');if(record.file){cancelFileUploads(record.file);setExtras(old=>old.filter(f=>f.id!==record.id));}else setRemoved(old=>[...old,record.id]);}}/></div></div>;
     })}
     {removed.length>0&&<button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(false)}>Восстановить убранные вложения</button>}
     <p className="muted">{item?'Статус, ответ специалиста и переписка сохранятся.':'Обращение получат владелец и технический специалист.'}</p>
@@ -266,7 +267,7 @@ function ReportDetail({item,viewer,close,saved}){
     {item.attachments?.length>0&&<details className="report-media-list" onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>Вложения ({item.attachments.length})</summary>
       {mediaOpen&&item.attachments.map((f,i)=>{
         const label=(f.mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
-        return <figure key={f.id}><figcaption>{label} · {bytesLabel(f.size)}</figcaption><AttachmentPreview src={reportAttachmentUrl(item.id,f.id,viewer.active_format)} mime={f.mime} label={label}/></figure>;
+        return <figure key={f.id}><figcaption>{label} · {attachmentBytes(f.size)}</figcaption><AttachmentPreview src={reportAttachmentUrl(item.id,f.id,viewer.active_format)} mime={f.mime} label={label}/></figure>;
       })}</details>}
     {item.feedback&&<div className="desk-response"><strong>Последнее замечание сотрудника</strong><p className="desk-verbatim">{item.feedback}</p></div>}
     {Boolean(item.own_report)&&<button type="button" className="button secondary" onClick={()=>setEditing(true)}>Редактировать обращение</button>}

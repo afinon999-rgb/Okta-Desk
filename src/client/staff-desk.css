@@ -301,3 +301,7 @@
 .owner-ai .owner-ai-send {min-width:44px;max-width:100%;white-space:normal;justify-self:start}
 .owner-ai,.owner-ai .form {grid-template-columns:minmax(0,1fr)}
 .owner-ai .field,.owner-ai .selectbox,.owner-ai textarea {min-width:0;max-width:100%}
+
+.owner-ai .connection-error {flex-wrap:wrap;min-width:0}
+.owner-ai .connection-error>span {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.owner-ai .connection-error>.button {flex:none;max-width:100%;white-space:normal}
