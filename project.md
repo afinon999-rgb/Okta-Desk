@@ -1958,6 +1958,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Загружать большие видео по частям и исправить выбор медиа на телефоне (&#35;241)</code> [6b516664](https://github.com/afinon999-rgb/Okta-Desk/commit/6b516664bfc7011e4d7e1a8766fb357304f3e406)
+- 20.12.2026 · <code>Сохранить пакетное удаление и повтор уборки медиа</code> [386229a9](https://github.com/afinon999-rgb/Okta-Desk/commit/386229a960f3bebe78bf420e1b469fb422114ed1)
+- 20.12.2026 · <code>Добавить безопасную загрузку и просмотр больших медиа</code> [de50470a](https://github.com/afinon999-rgb/Okta-Desk/commit/de50470a8cab2ff6742f59a05b0e5b76a46ff50c)
 - 20.12.2026 · <code>Подтвердить рабочий web-v133 и записать результаты проверки обращений (&#35;240)</code> [f880702e](https://github.com/afinon999-rgb/Okta-Desk/commit/f880702eb17740237ec49714a6850455db3201c2)
 - 20.12.2026 · <code>Подтвердить выпуск web-v133 и передачу работы</code> [3c86c546](https://github.com/afinon999-rgb/Okta-Desk/commit/3c86c546ca2bee2af233a4919a9e98639ed939f5)
 - 20.12.2026 · <code>Уточнить доставку уведомлений, выровнять настройки и исправить чат, обучение и расходы (&#35;239)</code> [c50402ec](https://github.com/afinon999-rgb/Okta-Desk/commit/c50402ecb6bc3b98220bea6b5f92453041163998)
@@ -1975,9 +1978,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 17.12.2026 · <code>Зафиксировать публикацию web-v131 и проверку системных ярлыков</code> [50b28e9b](https://github.com/afinon999-rgb/Okta-Desk/commit/50b28e9b7f2edf736559843931552e4e802926f9)
 - 17.12.2026 · <code>Merge pull request &#35;233 from afinon999-rgb/codex/installed-pwa-octopus</code> [2ae848bf](https://github.com/afinon999-rgb/Okta-Desk/commit/2ae848bfef1f04062a312e4ff35280eff9004ca1)
 - 17.12.2026 · <code>Сохранить опубликованные итоги web-v130 в журналах передачи</code> [abcff952](https://github.com/afinon999-rgb/Okta-Desk/commit/abcff952742d8798f96d9d934ad77dcd9cd938f4)
-- 17.12.2026 · <code>Зафиксировать публикацию web-v129 и web-v130 и результаты проверок (&#35;234)</code> [ed9c5554](https://github.com/afinon999-rgb/Okta-Desk/commit/ed9c55542bf5614e8a9baf82b614b46709f47b3b)
-- 17.12.2026 · <code>Уточнить платформу v129 и итог поставки</code> [e33d6073](https://github.com/afinon999-rgb/Okta-Desk/commit/e33d6073d2156eb764c5d49492d8b55e738db243)
-- 17.12.2026 · <code>Подтвердить публикацию web-v130 в журналах</code> [a2056cbe](https://github.com/afinon999-rgb/Okta-Desk/commit/a2056cbe61c2352dc2e716690fcf1334fa6abcf2)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
