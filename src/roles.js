@@ -131,3 +131,5 @@ export function canAssignTaskTo(viewer,area,recipientIsLeader){
 }
 export const canDownloadWorkFiles=person=>canParticipate(person)||canDo(person,'files.download');
 export const roleName=person=>person?.is_owner?ownerTitle:(person?.role_label||roleProfile(person).title);
+
+export const canManageProfiles=person=>Boolean(canManageTeam(person)||person?.profile_grant);

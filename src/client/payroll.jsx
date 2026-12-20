@@ -46,7 +46,7 @@ export default function Payroll({viewer}){
   const [week,setWeek]=useState(''),[data,setData]=useState(null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
   const [comment,setComment]=useState(null),[text,setText]=useState(''),[busy,setBusy]=useState(false),[fault,setFault]=useState('');
   const [draft,setDraft]=useState(null),[chosenDay,setChosenDay]=useState(cafeDay);
-  const allowed=isLeader(viewer),canWrite=viewer.is_owner&&viewer.active_format==='brew';
+  const allowed=isLeader(viewer)||viewer.payroll_grant,canWrite=(viewer.is_owner||viewer.payroll_grant)&&viewer.active_format==='brew';
   function begin(action){setFault('');setDraft({action,id:crypto.randomUUID()});}
   useEffect(()=>{let active=true;if(!allowed)return;setError('');setData(null);
     api('payroll?week='+week).then(r=>{if(active)setData(r);}).catch(e=>{if(active)setError(e.message);});
@@ -61,8 +61,8 @@ export default function Payroll({viewer}){
   }
   if(!allowed)return <Empty icon={Banknote} title="Раздел доступен руководству"/>;
   return <section className="ops-materials" aria-label="Заработная плата"><p className="muted"><CalendarDays size={16}/> Суббота — пятница. Отчёт формируется в субботу в 15:00 МСК.</p>
-    {canWrite&&<button type="button" className="button secondary" onClick={()=>setMatrixOpen(true)}>Ставки и квалификация</button>}
-    {matrixOpen&&canWrite&&<PayrollMatrix close={()=>setMatrixOpen(false)}/>}
+    {viewer.is_owner&&<button type="button" className="button secondary" onClick={()=>setMatrixOpen(true)}>Ставки и квалификация</button>}
+    {matrixOpen&&viewer.is_owner&&<PayrollMatrix close={()=>setMatrixOpen(false)}/>}
     {canWrite&&<details><summary>Открыть другую неделю</summary><div className="ops-pay-form">
       <Field label="Дата нужной недели"><input type="date" value={chosenDay} onChange={e=>setChosenDay(e.target.value)}/></Field>
       <button type="button" className="button secondary" disabled={!validDay(chosenDay)} onClick={()=>{
@@ -95,12 +95,12 @@ export default function Payroll({viewer}){
         {person.bonuses>0&&<p>В том числе премии · {money(person.bonuses)}</p>}
         {person.manual?.map(entry=><div key={entry.id}><p>{date(entry.date)} · {entry.action==='bonus'?'Премия':'Ручная смена · '+departments[entry.area]+' · '+branchLabel(entry.branch)+' · '+units(entry.units)}
           {' · '+money(entry.paid)}{entry.status==='withdrawn'&&' · Отменено'}</p><small>{entry.author}{entry.note&&' · '+entry.note}</small>
-          {canWrite&&entry.status==='ready'&&<button type="button" className="text-button" onClick={()=>{setFault('');setDraft({action:'void-manual',id:entry.id.slice('pay-event:'.length),summary:person.name+' · '+date(entry.date)+' · '+money(entry.paid)});}}>Отменить запись</button>}</div>)}
+          {canWrite&&(viewer.is_owner||data.manualPeople.some(p=>p.id===person.id))&&entry.status==='ready'&&<button type="button" className="text-button" onClick={()=>{setFault('');setDraft({action:'void-manual',id:entry.id.slice('pay-event:'.length),summary:person.name+' · '+date(entry.date)+' · '+money(entry.paid)});}}>Отменить запись</button>}</div>)}
         {report.comments.filter(c=>c.person===person.id).map((c,i)=><p key={i}>{c.author} · {c.text}</p>)}
-        <button className="text-button" onClick={()=>{setComment({person:person.id,name:person.name,id:crypto.randomUUID()});setText('');setFault('');}}><MessageSquarePlus size={16}/>Комментарий</button></article>)}</div>
+        {isLeader(viewer)&&<button className="text-button" onClick={()=>{setComment({person:person.id,name:person.name,id:crypto.randomUUID()});setText('');setFault('');}}><MessageSquarePlus size={16}/>Комментарий</button>}</article>)}</div>
       {(breakdown.unmatched.length>0||breakdown.review.length>0)&&<section className="panel ops-records"><h3>Требует уточнения</h3>
-        {breakdown.unmatched.map(item=><article key={JSON.stringify([item.area,item.branch,item.line,item.name])}><Field label={item.name+' · '+departments[item.area]+' · '+branchLabel(item.branch)+(item.line?' · строка '+item.line:'')}><Select value="" disabled={busy} onChange={e=>{if(e.target.value)mutate({action:'alias',...item,person:e.target.value});}}>
-          <option value="">Сопоставить по ФИО</option>{data.people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field><small>{item.shifts.map(s=>date(s.day)+' · '+s.code).join(' / ')}</small></article>)}
+        {breakdown.unmatched.map(item=><article key={JSON.stringify([item.area,item.branch,item.line,item.name])}><Field label={item.name+' · '+departments[item.area]+' · '+branchLabel(item.branch)+(item.line?' · строка '+item.line:'')}>{isLeader(viewer)&&<Select value="" disabled={busy} onChange={e=>{if(e.target.value)mutate({action:'alias',...item,person:e.target.value});}}>
+          <option value="">Сопоставить по ФИО</option>{data.people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</Select>}</Field><small>{item.shifts.map(s=>date(s.day)+' · '+s.code).join(' / ')}</small></article>)}
         {breakdown.review.map((r,i)=><small key={i}>{r.day} · {r.name||r.cell} · {rosterReviewLabels[r.reason]||r.reason}</small>)}</section>}
       {(place||department)&&<details><summary>Общие замечания и комментарии недели</summary>{report.employees.map(person=><div key={person.id}><strong>{person.name}</strong>{person.pending.map((text,i)=><p key={i}>{text}</p>)}{report.comments.filter(c=>c.person===person.id).map((c,i)=><p key={i}>{c.author} · {c.text}</p>)}</div>)}</details>}
       {!comment&&!draft&&<FormError message={fault}/>}</>}

@@ -570,8 +570,8 @@ def chat_mode_hit_targets(browser, origin):
                             if(unread)[...nav.querySelectorAll('button')].slice(1).forEach(button=>{
                                 const badge=document.createElement('b');badge.textContent='99+';button.append(badge);
                             });
-                            const filter=bar.querySelector('.topic-filter-toggle');
-                            if(unread&&filter){const badge=document.createElement('b');badge.textContent='99';filter.append(badge);}
+                            const filter=bar.querySelector('.chat-search-toggle');
+                            if(!filter)throw Error('missing stable search target');
                             const inspect=()=>{
                             const buttons=[...bar.querySelectorAll('button')].filter(el=>el.offsetWidth);
                             for(const button of buttons){

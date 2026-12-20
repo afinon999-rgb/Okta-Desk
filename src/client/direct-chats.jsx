@@ -8,7 +8,7 @@ import {goto} from './navigation.js';
 import {GroupMembers} from './group-members.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 
-export function DirectChats({data,selected,refresh,lastQuery}){
+export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true}){
   const [group,setGroup]=useState(false);
   const [picking,setPicking]=useState(false),[query,setQuery]=useState(()=>lastQuery.current),[find,setFind]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -29,7 +29,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
   }
   return <><aside className="room-list direct-list" aria-label="Личные переписки">
     <div className="chat-tools">
-      <SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/>
+      <div id="direct-filters" hidden={!searchOpen}><SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/></div>
       {canParticipate(data.viewer)&&<button type="button" className="button secondary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
         <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
       </button>}

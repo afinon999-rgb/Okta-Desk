@@ -50,19 +50,25 @@ function MonthControl({month,setMonth}){
   </div>;
 }
 
+function useExpenseChoice(wallet,description){
+  const [choice,setChoice]=useState(null);
+  useEffect(()=>{let live=true;setChoice(null);const timer=setTimeout(()=>{if(description.trim())api('expenses/suggestion',{wallet:wallet.id,description}).then(value=>{if(live)setChoice(value);}).catch(()=>{});},150);return()=>{live=false;clearTimeout(timer);};},[wallet.id,description]);
+  return choice||{category:suggestExpenseCategory(description),learned:false};
+}
 function ExpenseEditor({wallet,month,draft,entry,close,saved}){
   const today=cafeDay();
   const [day,setDay]=useState(entry?.day||draft?.day||(today.startsWith(month)?today:month+'-01'));
   const [amount,setAmount]=useState((entry||draft)?.amount_kopecks?String((entry||draft).amount_kopecks/100).replace('.',','):'');
   const [description,setDescription]=useState((entry||draft)?.description||''),[category,setCategory]=useState(entry?.category??null);
   const [id]=useState(()=>crypto.randomUUID());
-  const suggestion=suggestExpenseCategory(description);
+  const [forget,setForget]=useState(false),[explicit,setExplicit]=useState(false);
+  const choice=useExpenseChoice(wallet,description),suggestion=forget?suggestExpenseCategory(description):choice.category;
   const form=useSubmit(()=>{
     const kopecks=parseAmount(amount);
     if(!kopecks)throw Error('Введите сумму больше нуля в рублях, например 249,90.');
     if(kopecks>maxExpenseKopecks)throw Error('Максимальная сумма покупки '+money(maxExpenseKopecks)+'.');
     return api('expenses',{action:entry?'edit':'add',id:entry?.id||id,wallet:wallet.id,amount_kopecks:kopecks,
-      description:description.trim(),category:category??'auto',day,...(entry?{revision:entry.revision}:{})});
+      description:description.trim(),category:forget&&category===null?suggestExpenseCategory(description):category??'auto',forget_choice:forget,learn_choice:explicit,day,...(entry?{revision:entry.revision}:{})});
   },()=>saved(day));
   return <Dialog title={entry?'Изменить расход':'Новый расход'} onClose={()=>{if(!form.busy)close();}}>
     <form className="form expense-form" onSubmit={form.submit}>
@@ -71,11 +77,12 @@ function ExpenseEditor({wallet,month,draft,entry,close,saved}){
       <Field label="На что потратили" requiredMark><input name="description" placeholder="Например, кофе в пекарне" maxLength={240} required value={description} onChange={e=>setDescription(e.target.value)}/></Field>
       <div className="expense-form-grid">
         <DateInput name="day" label="Дата покупки" required requiredMark value={day} onChange={setDay}/>
-        <Field label="Категория"><Select name="category" value={category??suggestion} onChange={e=>setCategory(e.target.value)}>
+        {choice.learned&&!forget&&<small>По вашему выбору</small>}
+        <Field label="Категория"><Select name="category" value={category??suggestion} onChange={e=>{setCategory(e.target.value);setExplicit(true);setForget(false);}}>
           {Object.entries(expenseCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}
         </Select></Field>
       </div>
-      {category!==null&&<button type="button" className="text-button" onClick={()=>setCategory(null)}>Определить по описанию</button>}
+      {(category!==null||choice.learned)&&<button type="button" className="text-button" onClick={()=>{setCategory(null);setForget(true);setExplicit(false);}}>Определить автоматически и отменить мой выбор</button>}
       <FormError message={form.error}/>
       <SaveButton busy={form.busy} disabled={!description.trim()||!amount.trim()}>{entry?'Сохранить изменения':'Добавить расход'}</SaveButton>
     </form>
@@ -156,6 +163,7 @@ function ExpenseComposer({wallet,day,month,openEditor,added,drafts,draftKey}){
   const [text,setDraftText]=useState(()=>drafts.get(draftKey)||''),requestId=useRef(null);
   const setText=value=>{if(value)drafts.set(draftKey,value);else drafts.delete(draftKey);setDraftText(value);};
   const parsed=parseExpenseMessage(text);
+  const choice=useExpenseChoice(wallet,parsed?.description||'');
   const form=useSubmit(()=>{
     if(!parsed)throw Error('Укажите покупку и сумму, например «Аптека 850 ₽».');
     if(!requestId.current)requestId.current=crypto.randomUUID();
@@ -168,7 +176,7 @@ function ExpenseComposer({wallet,day,month,openEditor,added,drafts,draftKey}){
       <button className="button primary" aria-label="Отправить расход" title="Отправить расход" disabled={!parsed||form.busy}><Send size={18}/></button>
     </div>
     <div className="expense-composer-foot">
-      <small id="expense-preview" aria-live="polite">{parsed?money(parsed.amount_kopecks)+' · '+expenseCategories[parsed.category]:text.trim()?'Введите название покупки и сумму':'Название покупки и сумма в рублях'}</small>
+      <small id="expense-preview" aria-live="polite">{parsed?money(parsed.amount_kopecks)+' · '+expenseCategories[choice.category]+(choice.learned?' · По вашему выбору':''):text.trim()?'Введите название покупки и сумму':'Название покупки и сумма в рублях'}</small>
       <button type="button" className="text-button" disabled={form.busy} onClick={()=>openEditor({...parsed||{description:text.trim().slice(0,240)},day:effectiveDay})}>Подробно</button>
     </div>
     {month!==day.slice(0,7)&&<Field label="Дата расхода"><input type="date" required min={month+'-01'} max={month+'-'+new Date(Number(month.slice(0,4)),Number(month.slice(5)),0).getDate()} value={effectiveDay} disabled={form.busy} onChange={e=>{setChosenDay(e.target.value);requestId.current=null;}}/></Field>}

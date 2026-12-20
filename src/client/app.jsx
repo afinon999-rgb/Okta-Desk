@@ -16,7 +16,7 @@ import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,Me
 // Keep the shared stylesheet order while loading staff views on demand.
 import './news.css';
 import './overview-materials.css';
-import {canDo,canEditMaterials,canManageTeam,isLeader,canReadStaffSchedule,materialAreas,recipeDepartment} from '../roles.js';
+import {canDo,canEditMaterials,canManageTeam,canManageProfiles,isLeader,canReadStaffSchedule,materialAreas,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {deferredPage,PageContent} from './deferred-page.jsx';
 import pokerStyle from './poker.css?stylesheet';
@@ -133,7 +133,7 @@ function TaskTabs({active,viewer,hasExpenses}){
  </nav>;
 }
 function WorkspaceLinks({compact=false,viewer}){
- const keys=compact?shortcuts:extraPages.filter(key=>(key!=='owner-ai'||viewer.personal_owner)&&(key!=='payroll'||isLeader(viewer))&&(key!=='warehouses'||viewer.active_format==='brew'));
+ const keys=compact?shortcuts:extraPages.filter(key=>(key!=='owner-ai'||viewer.personal_owner)&&(key!=='payroll'||isLeader(viewer)||viewer.payroll_grant)&&(key!=='warehouses'||viewer.active_format==='brew'));
  return <nav className={compact?'workspace-shortcuts':'workspace-links'} aria-label={compact?'Разделы смены':'Рабочие разделы'}>
    {keys.map(key=>{const page=pages[key];return <button key={key} onClick={()=>goto(key)}><span className="work-link-icon"><page.icon size={compact?19:22}/></span>
      <span><strong>{page.name}</strong>{!compact&&<small>{page.detail}</small>}</span></button>;})}
@@ -155,7 +155,7 @@ trustedTabCode();
 installChatNoticeNavigation();
 function animateWorkspace(main){
   if(!main?.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  return main.animate([{opacity:.84},{opacity:1}],{duration:155,easing:'ease-out'});
+  return main.animate([{opacity:.35,top:'6px'},{opacity:1,top:'0px'}],{duration:200,easing:'ease-out'});
 }
 function localTabTransition(event){
   const button=event.target.closest('button');
@@ -529,7 +529,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='team'&&<FestTeamSettings embedded viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/>}
        </PageContent>}
      </main>
-   <nav className="mobile-nav" aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
+   <nav className="mobile-nav" data-count={navPages.length} style={{'--nav-count':navPages.length}} aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
    {mailDialog}
    {data&&dialogName&&!['letters','writeLetter'].includes(dialogName)&&<Dialog key={dialogName+(dialog?.item?.id||dialog?.initialTime||'')} title={dialogTitles[dialogName]} onClose={close} wide={['materialForm','taskForm'].includes(dialogName)}>
      <PageContent>
@@ -539,7 +539,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='topicForm'&&<TopicForm kind={dialog.item.kind} initialRegion={dialog.item.region} initialArea={dialog.item.area} onSaved={r=>saved('topic',r)}/>}
      {dialogName==='materialForm'&&<MaterialForm initialKind={dialog.initialKind} initialArea={dialog.initialArea} viewer={viewer} card={dialog?.item} onSaved={r=>saved('material',r)}/>}
      {dialogName==='taskForm'&&<TaskForm branch={branch} initialTime={dialog?.initialTime} data={data} day={day} task={dialog?.item} onSaved={r=>saved('task',r)}/>}
-     {dialogName==='role'&&canManageTeam(viewer)&&<OwnerProfile id={dialog.item.id} onSaved={r=>saved('role',r)}/>}
+     {dialogName==='role'&&(canManageProfiles(viewer)||viewer.payroll_grant)&&<OwnerProfile viewer={viewer} id={dialog.item.id} onSaved={r=>saved('role',r)}/>}
      {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Аккаунт удалён');}}/>}
      {dialogName==='editProfile'&&<ProfileForm viewer={viewer} onSaved={r=>saved('profile',r)}/>}
      {dialogName==='taskDetail'&&task&&<TaskDetail t={task} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}

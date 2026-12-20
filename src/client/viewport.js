@@ -43,12 +43,14 @@ export function useMobileViewport() {
       keyboardAtZoom = zoomed && covered >= 100 && (editing || hadZoomKeyboard);
       if (zoomed && !keyboardAtZoom && !hadZoomKeyboard) return;
       const restoring = zoomed && !keyboardAtZoom;
-      const height = restoring ? unscaledHeight : Math.floor(visibleHeight);
-      const top = restoring ? 0 : Math.max(0, Math.round(viewport?.offsetTop || 0));
+      const keyboard = covered >= 100 && (editing || chatKeyboardOpen || keyboardAtZoom);
+      root.toggleAttribute('data-viewport-pan', Boolean(keyboard));
+      const height = keyboard ? (restoring ? unscaledHeight : Math.floor(visibleHeight)) : layoutHeight;
+      const top = keyboard && !restoring ? Math.max(0, Math.round(viewport?.offsetTop || 0)) : 0;
       const bottom = Math.max(0, layoutHeight - top - height);
       // Safari can leave the document panned after dismissing the keyboard even
       // though VisualViewport has returned to zero. The form scrolls internally.
-      if (!zoomed && !editing && top === 0 && covered < 100 && window.scrollY > 0 && document.querySelector('.email-screen')) {
+      if (!zoomed && !editing && (viewport?.offsetTop||0) === 0 && covered < 100 && window.scrollY > 0 && document.querySelector('.email-screen')) {
         window.scrollTo(window.scrollX, 0);
       }
       const editingChat = active?.matches('.chat-tools input,.direct-tools input,.composer textarea');
@@ -120,6 +122,7 @@ export function useMobileViewport() {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(revealFrame);
       for (const name of ['--visible-height', '--visible-top', '--covered-bottom']) root.style.removeProperty(name);
+      root.removeAttribute('data-viewport-pan');
       root.removeAttribute('data-compact-viewport');
       root.removeAttribute('data-chat-keyboard');
     };

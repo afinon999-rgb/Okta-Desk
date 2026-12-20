@@ -1,3 +1,4 @@
+import {revokeGrants} from './staff-delegation.js';
 import {areas} from '../shared.js';
 import {roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions,extendedRolePermissions,canManageTeam} from '../roles.js';
 import {check,changes,list,pick,str} from './common.js';
@@ -110,11 +111,13 @@ export async function assignRole(db,viewer,b){
   check(id!==viewer.id,'Собственную роль изменить нельзя.',403);
   if(b.dual_access!==undefined)check(typeof b.dual_access==='boolean','Проверьте доступ к форматам.');
   const dual=b.dual_access===undefined?null:Number(b.dual_access);
-  const saved=await db.prepare(`UPDATE members SET role=?,role_confirmed=1,dual_access=COALESCE(?,dual_access),
+  const previous=await db.prepare('SELECT role,dual_access FROM members WHERE id=?').bind(id).first();
+  const revoke=previous&&(previous.role!==role.id||dual!==null&&dual!==previous.dual_access);
+  const [saved]=await db.batch([db.prepare(`UPDATE members SET role=?,role_confirmed=1,dual_access=COALESCE(?,dual_access),
     active_format=CASE WHEN ?=0 THEN home_format ELSE active_format END
     WHERE id=? AND role<>'assistant' AND home_format IS NOT NULL AND EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=members.id AND sr.approval_status='approved') AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||members.id)
     AND (?=1 OR members.home_format=? OR members.dual_access=1)`)
-    .bind(role.id,dual,dual,id,Number(Boolean(viewer.is_owner)),viewer.active_format).run();
+    .bind(role.id,dual,dual,id,Number(Boolean(viewer.is_owner)),viewer.active_format),...(revoke?[revokeGrants(db,id)]:[])]);
   check(changes(saved),'Аккаунт недоступен для изменения.',403);
   return {};
 }

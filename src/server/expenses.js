@@ -1,3 +1,4 @@
+import {expenseChoice,rememberExpenseChoice} from './expense-choice.js';
 import {cafeDay,validDay} from '../shared.js';
 import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
 import {check,list,pick,str} from './common.js';
@@ -140,10 +141,10 @@ async function addExpense(db,v,b) {
   const description = str(fields.description,240), amount = fields.amount_kopecks;
   check(Number.isSafeInteger(amount) && amount>0 && amount<=maxExpenseKopecks,'Введите положительную сумму с точностью до копейки.');
   const automatic = b.category===undefined || b.category==='auto';
-  const category = automatic ? suggestExpenseCategory(description) : pick(b.category,expenseCategories);
+  const category = automatic ? (await expenseChoice(db,v,b.wallet,description)).category : pick(b.category,expenseCategories);
   const day = b.day ?? cafeDay();
   check(validDay(day),'Проверьте дату расхода.');
-  const [access,,saved] = await db.batch([
+  const [access,inserted,saved] = await db.batch([
     db.prepare('SELECT ('+wallet.predicate+') allowed').bind(...wallet.args),
     db.prepare(`INSERT INTO expense_entries(id,owner_id,scope,author,amount_kopecks,description,category,day)
       SELECT ?,?,?,?,?,?,?,? WHERE ${wallet.predicate} ON CONFLICT(id) DO NOTHING`)
@@ -155,6 +156,7 @@ async function addExpense(db,v,b) {
   const row=saved.results[0];
   check(row && row.day===day && row.amount_kopecks===amount && row.description===description && (automatic || row.category===category),
     'Этот расход уже записан с другими данными. Обновите список.',409);
+  if(inserted.meta.changes&&(b.learn_choice===true||b.forget_choice===true))await rememberExpenseChoice(db,v,b.wallet,description,b.forget_choice?'auto':category,id,wallet.predicate,wallet.args);
 }
 
 async function editableEntry(db,v,b) {
@@ -175,7 +177,7 @@ async function editExpense(db,v,b) {
   const description=str(fields.description,240),amount=fields.amount_kopecks;
   check(Number.isSafeInteger(amount)&&amount>0&&amount<=maxExpenseKopecks,'Введите положительную сумму с точностью до копейки.');
   const automatic=b.category===undefined||b.category==='auto';
-  const category=automatic?suggestExpenseCategory(description):pick(b.category,expenseCategories);
+  const category=automatic?(await expenseChoice(db,v,b.wallet,description)).category:pick(b.category,expenseCategories);
   const day=b.day??row.day;check(validDay(day),'Проверьте дату расхода.');
   const revision=Math.max(Date.now(),row.revision+1),marker=revisionMarker(id,revision);
   const statements=[
@@ -187,6 +189,7 @@ async function editExpense(db,v,b) {
   ];
   const [updated]=await db.batch(statements);
   check(updated.meta.changes===1,'Расход уже изменился. Обновите список.',409);
+  if(b.learn_choice===true||b.forget_choice===true)await rememberExpenseChoice(db,v,b.wallet,description,b.forget_choice?'auto':category,id+'-'+revision,wallet.predicate,wallet.args);
 }
 
 async function deleteExpense(db,v,b) {
@@ -238,3 +241,5 @@ export async function writeExpense(db,v,b) {
   else check(false,'Неизвестное действие.');
   return {ok:true};
 }
+
+export async function expenseSuggestion(db,v,params){checkStaff(v);const wallet=walletAccess(v,params.wallet);check(await db.prepare('SELECT ('+wallet.predicate+') ok').bind(...wallet.args).first('ok'),'Счёт не найден.',404);return expenseChoice(db,v,params.wallet,str(params.description,240));}

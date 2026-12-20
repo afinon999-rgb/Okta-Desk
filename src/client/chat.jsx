@@ -772,14 +772,12 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     </button>}
     {active!=='direct'&&<div className="chat-scope">
       {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
-      <button type="button" className="topic-filter-toggle" aria-expanded={filtersOpen} aria-controls="topic-filters"
-        aria-label={'Поиск и фильтры'+(filterCount?' · выбрано '+filterCount:'')} onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}>
-        <Search size={16} aria-hidden="true"/><span>Поиск и фильтры</span>{filterCount>0&&<b>{filterCount}</b>}
-      </button>
+
     </div>}
+    <button type="button" className="icon-button chat-search-toggle" aria-label="Поиск и фильтры" aria-expanded={filtersOpen} aria-controls={active==='direct'?'direct-filters':'topic-filters'} onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}><Search size={19} aria-hidden="true"/></button>
     </div>
     <div className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
-    {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery}/>}
+    {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
         <SearchBox value={filters.query} onChange={query => changeFilter({query})} placeholder="Тема или эмодзи"/>

@@ -3,7 +3,7 @@ import {uuid} from './media.js';
 import {validDay} from '../shared.js';
 
 const manual="kind='payroll-manual' AND workspace='brew'";
-const owner="EXISTS(SELECT 1 FROM settings s JOIN members m ON s.id='owner/'||m.id JOIN staff_registration r ON r.member_id=m.id WHERE m.id=? AND m.active_format='brew' AND r.approval_status='approved')";
+const baseWriter=`EXISTS(SELECT 1 FROM members actor WHERE actor.id=? AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||actor.id) OR EXISTS(SELECT 1 FROM settings WHERE id='staff-grant/brew/payroll/'||actor.role||'/'||actor.id) AND actor.home_format='brew' AND actor.role IN ('manager','kitchenChef','barChef','sousChef')) AND actor.active_format='brew' AND EXISTS(SELECT 1 FROM staff_registration WHERE member_id=actor.id AND approval_status='approved'))`;
 export const manualActions=new Set(['add-person','manual-shift','bonus','void-manual']);
 
 export function rublesToCents(value){
@@ -23,14 +23,21 @@ export async function manualPayrollRows(db,week){
 }
 
 export async function saveManualPayroll(db,v,start,end,input,people,rows,now){
-  check(v.is_owner&&v.active_format==='brew','Ручные начисления добавляет владелец Окта-Брю.',403);
+  check((v.is_owner||v.payroll_grant)&&v.active_format==='brew','Ручные начисления добавляет владелец Окта-Брю.',403);
   const action=input.action;
+  let target;
+  if(!v.is_owner){
+    target=action==='void-manual'?rows.find(r=>r.id==='pay-event:'+input.id)?.person:input.person;
+    check(target&&target!==v.id&&await db.prepare("SELECT id FROM members WHERE id=? AND home_format='brew' AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||members.id)").bind(target).first(),'Начисления себе, владельцам и вне Окта-Брю недоступны.',403);
+  }
+  const targetGuard="EXISTS(SELECT 1 FROM members target JOIN staff_registration tr ON tr.member_id=target.id WHERE target.id=? AND target.id<>? AND target.home_format='brew' AND tr.approval_status='approved' AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||target.id))";
+  const writer=v.is_owner?baseWriter:baseWriter+' AND '+targetGuard,writeArgs=v.is_owner?[v.id]:[v.id,target,v.id];
   if(action==='void-manual'){
     const id='pay-event:'+uuid(input.id);
     const [changed,current]=await db.batch([
       db.prepare(`UPDATE board_entries SET status='withdrawn',signature=json_object('voidBy',?,'voidAt',?)
-        WHERE ${manual} AND id=? AND day=? AND status='ready' AND ${owner}`).bind(v.id,now,id,start,v.id),
-      db.prepare(`SELECT status FROM board_entries WHERE ${manual} AND id=? AND day=? AND ${owner}`).bind(id,start,v.id)
+        WHERE ${manual} AND id=? AND day=? AND status='ready' AND ${writer}`).bind(v.id,now,id,start,...writeArgs),
+      db.prepare(`SELECT status FROM board_entries WHERE ${manual} AND id=? AND day=? AND ${writer}`).bind(id,start,...writeArgs)
     ]);
     check(changed.meta.changes||current.results[0]?.status==='withdrawn','Ручная запись недоступна.',409);
     return {id,status:'withdrawn'};
@@ -69,10 +76,10 @@ export async function saveManualPayroll(db,v,start,end,input,people,rows,now){
   const body=JSON.stringify(record);
   const [written,same]=await db.batch([
     db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
-      SELECT ?,'payroll-manual','','',?,?,?,?,?,'ready','','brew' WHERE ${owner} ON CONFLICT(id) DO NOTHING`)
-      .bind(id,start,person.id,body,v.id,now,v.id),
-    db.prepare(`SELECT status FROM board_entries WHERE ${manual} AND id=? AND day=? AND title=? AND (body=? OR ?='add-person') AND ${owner}`)
-      .bind(id,start,person.id,body,action,v.id)
+      SELECT ?,'payroll-manual','','',?,?,?,?,?,'ready','','brew' WHERE ${writer} ON CONFLICT(id) DO NOTHING`)
+      .bind(id,start,person.id,body,v.id,now,...writeArgs),
+    db.prepare(`SELECT status FROM board_entries WHERE ${manual} AND id=? AND day=? AND title=? AND (body=? OR ?='add-person') AND ${writer}`)
+      .bind(id,start,person.id,body,action,...writeArgs)
   ]);
   check(written.meta.changes||same.results.length,'Эта запись уже сохранена с другими данными. Обновите ведомость.',409);
   return {id,person:person.id,status:same.results[0]?.status||'ready'};
