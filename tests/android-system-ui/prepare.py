@@ -10,7 +10,7 @@ import urllib.parse
 import zipfile
 import xml.etree.ElementTree as ET
 
-SOURCE = '995cb3b1a983f7bb4057cda16deacefe46fb396b'
+SOURCE = 'd177fde16669c6f9c1098d94155d4965384353c8'
 DIALOG_SHA256 = '0e0fba997bc1fa3e82fdbfc43b95a9874f0ea2f95097576b9ba322dff1b7fad0'
 ACTIVITY_SHA256 = '3ee2ea1104faf14097a45fde182809148b8c5ac6eb0bc5bf484ca9002a15440a'
 HERE = Path(__file__).resolve().parent

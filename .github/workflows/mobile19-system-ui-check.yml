@@ -15,7 +15,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          ref: 995cb3b1a983f7bb4057cda16deacefe46fb396b
+          ref: d177fde16669c6f9c1098d94155d4965384353c8
           path: application
           persist-credentials: false
       - name: Exercise the unchanged Mobile 19 dialog in an offline SDK-only probe
@@ -39,7 +39,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      OKTA_REHEARSAL_SOURCE_SHA: 995cb3b1a983f7bb4057cda16deacefe46fb396b
+      OKTA_REHEARSAL_SOURCE_SHA: d177fde16669c6f9c1098d94155d4965384353c8
       OKTA_REHEARSAL_VERSION_NAME: 2.0.7
       OKTA_REHEARSAL_VERSION_CODE: '19'
     steps:
@@ -54,7 +54,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
-          ref: 995cb3b1a983f7bb4057cda16deacefe46fb396b
+          ref: d177fde16669c6f9c1098d94155d4965384353c8
           path: application
           persist-credentials: false
       - name: Restore dependencies without saving a cache

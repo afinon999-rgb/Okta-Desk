@@ -8,7 +8,7 @@ Workflow запускается только push этой ветки в пуб�
 Два независимых задания:
 
 - `system-ui` берёт приложение строго из
-  `995cb3b1a983f7bb4057cda16deacefe46fb396b` (PR #252). Сверяет SHA-256
+  `d177fde16669c6f9c1098d94155d4965384353c8` (исправление fixture поверх PR #252). Сверяет SHA-256
   `DeskPushActivity.java` и `DeskPushDialog.java`; компилирует неизменённый
   диалог вместе с минимальной synthetic Activity только средствами SDK.
   Настоящие строки согласия, загрузки после согласия, ошибки и кнопок
@@ -53,4 +53,11 @@ python3 -m py_compile tests/android-system-ui/prepare.py tests/android-system-ui
 
 Локально проверены SDK-компиляция, zipalign, aapt2 (отдельный пакет/API35,
 без permissions), наличие настоящего класса в DEX и одноразовая подпись
-`apksigner verify`. Эмулятор, CI и независимый rehearsal ещё не запускались.
+`apksigner verify`. Первый CI [50677956145](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50677956145)
+на предыдущем application SHA `995cb3b1a983f7bb4057cda16deacefe46fb396b`
+завершил UI-проверку успешно со всеми пятью PNG. Independent-upgrade
+остановился по timeout холодного чтения 19: JS/Python fixture и CLI ещё
+допускали версии только до 18. Новый закреплённый источник исправляет
+только этот тестовый контур. Обе проверки должны повториться на новой
+точной ревизии; их пороги, UI harness, signer и версия сохранены.
+Новый CI/rehearsal пока не запускался.

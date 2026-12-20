@@ -1,5 +1,12 @@
 # Okta-Desk
 
+### 20.12.2026 МСК · №133 · Новый pin после первой Android-диагностики
+
+Первый [CI 50677956145](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/50677956145) на диагностическом e77ee5a5beed5ad75e4a48ac66b245051e4b5d1a с application 995cb3b1a983f7bb4057cda16deacefe46fb396b завершил system-ui успешно, сохранив все пять synthetic PNG. Independent-upgrade не прошёл: холодное чтение build 19 истекло по timeout, поскольку JS/Python fixture допускал только 12–18, а CLI — цели 13–18. Это не итог успешной репетиции обновления.
+
+В YAML оба checkout application и OKTA_REHEARSAL_SOURCE_SHA, в prepare.py SOURCE и в действующей README закреплены на d177fde16669c6f9c1098d94155d4965384353c8. Эта ревизия добавляет допуск 19 только в тестовый контур и проверяет прежние коды и отказ 20. Java-исходники и их SHA, UI harness, thresholds, signer b09a7a8ee475932e82458a3f8f6d3d76072966d8 и версия 2.0.7 (19) сохранены. Локально probe успешно скомпилирован из нового pin с проверкой исходных Java SHA и отсутствия разрешений. Проверены синтаксис Python/bash, YAML, оба application pin, signer/version и побайтная неизменность device/run/Activity/manifest; git diff --check чистый. Требуется повтор обеих проверок на точной новой ревизии, без снижения порогов. Изменения локальны, без push или внешних действий; ветка остаётся диагностической, без слияния и выпуска.
+
+
 ### 20.12.2026 МСК · №133 · Подготовка одноразовой проверки UI Mobile 19
 
 От main d9fff3c411c6805f48f3c44bea3ef66b0821ef18 подготовлена отдельная диагностическая ветка codex/mobile19-system-ui-check. Workflow только push этой ветки, только публичный репозиторий 1480515662 и ubuntu-24.04, permissions contents:read, actions pinned и persist-credentials:false. Application закреплён на 995cb3b1a983f7bb4057cda16deacefe46fb396b (PR #252), независимый signer — b09a7a8ee475932e82458a3f8f6d3d76072966d8, версия 2.0.7 (19). Второе задание повторяет signer/tests/android15.sh с проверенным read-only Maven-кэшем; исходники приложения и signer не меняются.
