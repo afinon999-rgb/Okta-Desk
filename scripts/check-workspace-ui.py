@@ -1018,7 +1018,8 @@ def touch_section_tabs(browser, origin):
         page.get_by_role("option", name="Кафе", exact=True).click()
         description.fill("Бензин")
         assert category.input_value() == "cafe"
-        dialog.get_by_role("button", name="Определить по описанию").click()
+        dialog.get_by_role("button", name="Определить по описанию", exact=True).click()
+        expect(dialog.get_by_role("button", name="Определить по описанию", exact=True)).to_have_count(0)
         assert category.input_value() == "car"
         description.fill("Газ")
         assert category.input_value() == "home"

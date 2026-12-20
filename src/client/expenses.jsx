@@ -1,5 +1,5 @@
-import {expenseDraftKey,clearSentExpenseDraft} from './expense-drafts.js';
-import React,{useCallback,useEffect,useRef,useState} from 'react';
+import {expenseDraftKey,clearSentExpenseDraft,updateExpenseCategory} from './expense-drafts.js';
+import React,{useCallback,useEffect,useRef,useState,useReducer} from 'react';
 import {ArrowLeft,ArrowRight,ChevronDown,CarFront,Check,Coffee,Dices,House,LockKeyhole,Pencil,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,Trash2,UserPlus,Users,Wallet,X} from 'lucide-react';
 import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
 import {cafeDay,titleDay} from '../shared.js';
@@ -59,9 +59,9 @@ function ExpenseEditor({wallet,month,draft,entry,close,saved}){
   const today=cafeDay();
   const [day,setDay]=useState(entry?.day||draft?.day||(today.startsWith(month)?today:month+'-01'));
   const [amount,setAmount]=useState((entry||draft)?.amount_kopecks?String((entry||draft).amount_kopecks/100).replace('.',','):'');
-  const [description,setDescription]=useState((entry||draft)?.description||''),[category,setCategory]=useState(entry?.category??null);
+  const [description,setDescription]=useState((entry||draft)?.description||'');
+  const [{category,forget,explicit},changeCategory]=useReducer(updateExpenseCategory,{category:entry?.category??null,forget:false,explicit:false});
   const [id]=useState(()=>crypto.randomUUID());
-  const [forget,setForget]=useState(false),[explicit,setExplicit]=useState(false);
   const choice=useExpenseChoice(wallet,description),suggestion=forget?suggestExpenseCategory(description):choice.category;
   const form=useSubmit(()=>{
     const kopecks=parseAmount(amount);
@@ -74,15 +74,16 @@ function ExpenseEditor({wallet,month,draft,entry,close,saved}){
     <form className="form expense-form" onSubmit={form.submit}>
       <p className="expense-destination">{wallet.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>} {walletTitle(wallet)}</p>
       <Field label="Сумма, ₽" requiredMark><input name="amount" type="text" inputMode="decimal" autoComplete="off" placeholder="0,00" maxLength={18} required value={amount} onChange={e=>setAmount(e.target.value)}/></Field>
-      <Field label="На что потратили" requiredMark><input name="description" placeholder="Например, кофе в пекарне" maxLength={240} required value={description} onChange={e=>setDescription(e.target.value)}/></Field>
+      <Field label="На что потратили" requiredMark><input name="description" placeholder="Например, кофе в пекарне" maxLength={240} required value={description} onChange={e=>{setDescription(e.target.value);changeCategory({type:'description'});}}/></Field>
       <div className="expense-form-grid">
         <DateInput name="day" label="Дата покупки" required requiredMark value={day} onChange={setDay}/>
         {choice.learned&&!forget&&<small>По вашему выбору</small>}
-        <Field label="Категория"><Select name="category" value={category??suggestion} onChange={e=>{setCategory(e.target.value);setExplicit(true);setForget(false);}}>
+        <Field label="Категория"><Select name="category" value={category??suggestion} onChange={e=>changeCategory({type:'choose',category:e.target.value})}>
           {Object.entries(expenseCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}
         </Select></Field>
       </div>
-      {(category!==null||choice.learned)&&<button type="button" className="text-button" onClick={()=>{setCategory(null);setForget(true);setExplicit(false);}}>Определить автоматически и отменить мой выбор</button>}
+      {!forget&&(category!==null||choice.learned)&&<button type="button" className="text-button" onClick={()=>changeCategory({type:'reset'})}>Определить по описанию</button>}
+      {forget&&choice.learned&&<small role="status">Запомнённый выбор для этого описания сбросится при сохранении.</small>}
       <FormError message={form.error}/>
       <SaveButton busy={form.busy} disabled={!description.trim()||!amount.trim()}>{entry?'Сохранить изменения':'Добавить расход'}</SaveButton>
     </form>
