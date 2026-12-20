@@ -1142,6 +1142,48 @@ def touch_section_tabs(browser, origin):
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
+def stable_section_navigation(browser,origin):
+    """Actions cannot move the common family tabs or the shared chat search row."""
+    with browser.new_context(viewport={"width":320,"height":800},is_mobile=True,has_touch=True,reduced_motion="reduce") as context:
+        page=context.new_page()
+        errors=[]
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        for width in (280,320):
+            page.set_viewport_size({"width":width,"height":800})
+            for font in (100,175):
+                page.goto(origin+"/#overview")
+                page.locator('#main-workspace').wait_for()
+                page.evaluate("font=>document.documentElement.style.fontSize=font+'%'",font)
+                for selector,routes,title in [('.desk-task-tabs',['tasks','notebook','expenses'],'Дневник'),('.ops-material-tabs',['materials','materials/training/bar','materials/duties','materials/breakage','materials/schedule/kitchen'],'Материалы')]:
+                    positions=[]
+                    for route in routes:
+                        page.evaluate('route=>location.hash=route',route)
+                        resolved=route.split('/')[1] if route.startswith('materials/') else route
+                        page.locator('#main-workspace.page-'+resolved).wait_for()
+                        nav=page.locator(selector)
+                        nav.wait_for()
+                        expect(page.locator('#main-workspace>.page-heading h1')).to_have_text(title)
+                        assert nav.count()==1
+                        page.evaluate("document.fonts.ready")
+                        page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                        positions.append(nav.evaluate("el=>{const m=el.closest('main'),r=el.getBoundingClientRect();return [r.x,r.y+m.scrollTop-m.getBoundingClientRect().top]}"))
+                    assert all(abs(p[0]-positions[0][0])<1 and abs(p[1]-positions[0][1])<1 for p in positions), (selector,width,font,positions)
+                page.evaluate("location.hash='topics'")
+                modes=page.get_by_role('navigation',name='Виды переписок')
+                modes.wait_for()
+                positions=[]
+                for name in ['Общие чаты','Чат руководства','Личные']:
+                    selected=modes.get_by_role('button',name=name,exact=True)
+                    selected.click()
+                    expect(selected).to_have_attribute('aria-pressed','true')
+                    page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                    search=page.locator('.chat-search-toggle')
+                    positions.append(search.evaluate("el=>{const m=el.closest('main'),r=el.getBoundingClientRect();return [r.x,r.y+m.scrollTop-m.getBoundingClientRect().top]}"))
+                assert all(abs(p[0]-positions[0][0])<1 and abs(p[1]-positions[0][1])<1 for p in positions), (width,font,positions)
+        assert not errors,errors
+    print('Common diary/material headings, family tabs and chat search positions remain stable at 280/320 and 100/175%',flush=True)
+
+
 def delegated_profile_confirmations(browser):
     """A rate checkbox cannot authorize any grant; each grant requires its own confirmation."""
     with staff_preview() as origin, browser.new_context() as owner, browser.new_context() as employee:
@@ -1533,6 +1575,7 @@ def main():
             anonymous_replies(browser, origin)
             material_writer_controls(browser)
             team_role_matrix_controls(browser)
+            stable_section_navigation(browser,origin)
             delegated_profile_confirmations(browser)
             touch_section_tabs(browser, origin)
             fingerprints = set()

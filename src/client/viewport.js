@@ -8,7 +8,7 @@ export function useMobileViewport() {
     let settleUntil = 0;
     let lastWidth = 0, restingHeight = 0, chatKeyboardOpen = false;
     let lastHeight = -1, lastTop = -1, lastBottom = -1;
-    let keyboardAtZoom = false;
+    let keyboardAtZoom = false, keyboardOpen = false;
 
     function measure() {
       frame = 0;
@@ -34,7 +34,7 @@ export function useMobileViewport() {
       if (width !== lastWidth) {
         lastWidth = width;
         restingHeight = unscaledHeight;
-        chatKeyboardOpen = false;
+        chatKeyboardOpen = false;keyboardOpen=false;
       }
       // A pinch alone makes visualViewport.height smaller without covering the screen.
       // The keyboard also removes space after scaling the height back to screen units.
@@ -43,7 +43,8 @@ export function useMobileViewport() {
       keyboardAtZoom = zoomed && covered >= 100 && (editing || hadZoomKeyboard);
       if (zoomed && !keyboardAtZoom && !hadZoomKeyboard) return;
       const restoring = zoomed && !keyboardAtZoom;
-      const keyboard = covered >= 100 && (editing || chatKeyboardOpen || keyboardAtZoom);
+      const keyboard = covered >= 100 && (editing || chatKeyboardOpen || keyboardAtZoom || keyboardOpen || (viewport?.offsetTop||0)>0);
+      keyboardOpen=keyboard;
       root.toggleAttribute('data-viewport-pan', Boolean(keyboard));
       const height = keyboard ? (restoring ? unscaledHeight : Math.floor(visibleHeight)) : layoutHeight;
       const top = keyboard && !restoring ? Math.max(0, Math.round(viewport?.offsetTop || 0)) : 0;
@@ -53,7 +54,7 @@ export function useMobileViewport() {
       if (!zoomed && !editing && (viewport?.offsetTop||0) === 0 && covered < 100 && window.scrollY > 0 && document.querySelector('.email-screen')) {
         window.scrollTo(window.scrollX, 0);
       }
-      const editingChat = active?.matches('.chat-tools input,.direct-tools input,.composer textarea');
+      const editingChat = active?.matches('.chat-tools input,.direct-tools input,.chat-search-row input,.composer textarea');
       chatKeyboardOpen = height < 470 && (editingChat || chatKeyboardOpen) && covered >= 100;
       if (!zoomed && !editing && !chatKeyboardOpen) restingHeight = height;
       root.toggleAttribute('data-chat-keyboard', Boolean(chatKeyboardOpen));

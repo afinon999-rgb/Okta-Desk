@@ -285,7 +285,7 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
     <button className="button danger-bg" disabled={busy} onClick={remove}>{busy?'Удаляем…':'Удалить'}</button></div></div></Dialog>;
 }
 
-export function CollectionsPage({route,viewer,today,notify,materialTabs}) {
+export function CollectionsPage({route,viewer,today,notify}) {
   const kind='training',meta=labels.training;
   const allowed=materialAreas(viewer,'training');
   const area=allowed.includes(route.id)?route.id:allowed.length===1?allowed[0]:'';
@@ -298,8 +298,7 @@ export function CollectionsPage({route,viewer,today,notify,materialTabs}) {
     setForm(false);goto(kind,payload.area);reload();notify(message||'Урок опубликован');
   }
   return <>
-    <div className="page-heading section-heading"><h1>Материалы</h1>{canAdd&&<button className="button primary" onClick={()=>setForm(true)}><Plus size={17}/>{meta.add}</button>}</div>
-    {materialTabs}
+    <header className="section-heading"><h2>Обучение</h2>{canAdd&&<button className="button primary" onClick={()=>setForm(true)}><Plus size={17}/>{meta.add}</button>}</header>
     <Filters label="Направление обучения" value={area} setValue={v=>goto(kind,v)} items={choices}/>
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button className="text-button" onClick={reload}>Повторить</button></div>}
     {!current&&!error&&<p className="list-loading" role="status">Загружаем записи…</p>}

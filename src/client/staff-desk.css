@@ -296,3 +296,8 @@
 
 .desk-conversation > .section-heading + form {border-top:0}
 @media(max-width:480px){.desk-conversation > form > button {width:100%;justify-self:stretch}}
+
+.owner-ai .form {min-width:0;max-width:100%}
+.owner-ai .owner-ai-send {min-width:44px;max-width:100%;white-space:normal;justify-self:start}
+.owner-ai,.owner-ai .form {grid-template-columns:minmax(0,1fr)}
+.owner-ai .field,.owner-ai .selectbox,.owner-ai textarea {min-width:0;max-width:100%}

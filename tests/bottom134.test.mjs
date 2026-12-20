@@ -82,8 +82,10 @@ test('mobile viewport ignores resting visual gaps and restores after keyboard an
  function measure(){events.get('resize')({type:'resize'});while(frames.length)frames.shift()();}
  assert.equal(attributes.get('data-viewport-pan'),false);assert.equal(styles.get('--visible-height'),'852px');
  editing=true;viewport.height=420;measure();assert.equal(attributes.get('data-viewport-pan'),true);assert.equal(styles.get('--visible-height'),'420px');
- editing=false;viewport.height=762;measure();assert.equal(attributes.get('data-viewport-pan'),false);assert.equal(styles.get('--covered-bottom'),'0px');
+ editing=false;measure();assert.equal(attributes.get('data-viewport-pan'),true);assert.equal(styles.get('--visible-height'),'420px');
+ viewport.height=762;measure();assert.equal(attributes.get('data-viewport-pan'),false);assert.equal(styles.get('--covered-bottom'),'0px');
  root.clientWidth=852;root.clientHeight=393;viewport.height=303;measure();assert.equal(attributes.get('data-viewport-pan'),false);assert.equal(styles.get('--visible-height'),'393px');
+ viewport.height=193;viewport.offsetTop=40;measure();assert.equal(attributes.get('data-viewport-pan'),true);assert.equal(styles.get('--visible-top'),'40px');
 });
 
 test('payroll delegation retains existing leader comments while keeping them closed to nonleaders',async t=>{

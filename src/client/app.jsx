@@ -379,10 +379,12 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  },[viewer?.active_format,viewer?.staff_access,route.name,route.message,route.id,data?.region,region,openTopic,waitingForChat]);
  const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
-   tasks:canTask&&branch&&['Добавить задачу',startTask],
    overview:(canTopic||canTask||canMaterial)&&['Создать',()=>show('create')]}[route.name];
  const selectPage=key=>{setDialog(null);goto(key==='tasks'&&isLeader(viewer)?'notebook':key);};
  const selectedNav=['notebook','expenses'].includes(route.name)?'tasks':['schedule','training','recipes','duties','breakage'].includes(route.name)?'materials':extraPages.includes(route.name)||['assistants','team'].includes(route.name)?'more':route.name;
+ const diaryGroup=['tasks','notebook','expenses'].includes(route.name);
+ const materialGroup=['materials','recipes','training','schedule','duties','breakage'].includes(route.name);
+ const materialActive=['schedule','duties','breakage'].includes(route.name)?route.name:documents||card&&['guide','checklist'].includes(card.kind)?'documents':'materials';
  const customHeading=trainingPage||['recipes','training','invoices','assistants','writeoffs','duties','breakage'].includes(route.name);
  const navButton = ([key,page]) => <button key={key} className={'nav-link '+(selectedNav===key?'active':'')}
    aria-current={selectedNav===key?'page':undefined} onClick={()=>selectPage(key)}>
@@ -481,20 +483,23 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {nativeUpdate}
        {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={openNotifications}/>}
        {viewer.is_owner&&!applicationsOpen&&pendingApplications>0&&<div className="application-notice-row" aria-live="polite">{applicationsButton}</div>}
-       {!customHeading&&!(route.name==='materials'&&card)&&<div key={'heading/'+route.name} className="page-heading"><div>
+       {(!customHeading||materialGroup)&&<div key={'heading/'+(diaryGroup?'diary':materialGroup?'materials':route.name)} className="page-heading"><div>
          {route.name==='overview'&&<p className="heading-date"><CalendarDays size={15}/><time dateTime={today}>{titleDay(today)}</time></p>}
-         <h1>{['notebook','expenses'].includes(route.name)?'Дневник':info.name}</h1></div>
+         <h1>{diaryGroup?'Дневник':materialGroup?'Материалы':info.name}</h1></div>
          <div className="heading-actions">
            {route.name==='topics'&&<button type="button" className="chat-owner-action" aria-label="Анонимно владельцу" aria-haspopup="dialog" onClick={()=>show('writeLetter')}>
              <Mail size={18} strokeWidth={1.8} aria-hidden="true"/>
              <span className="letter-caption">Анонимно владельцу</span>
            </button>}
-           {createForPage&&<button className="button primary create-button" onClick={createForPage[1]}><Plus size={18}/>{createForPage[0]}</button>}
+           {createForPage&&route.name!=='topics'&&<button className="button primary create-button" onClick={createForPage[1]}><Plus size={18}/>{createForPage[0]}</button>}
          </div></div>}
+       {diaryGroup&&<TaskTabs key="diary-tabs" active={route.name} viewer={viewer} hasExpenses={hasExpenses}/>}
+       {materialGroup&&<MaterialTabs key="material-tabs" viewer={viewer} active={materialActive}/>}
+       {materialGroup&&(trainingPage||route.name==='materials'&&!route.id&&!documents)&&<LearningTabs viewer={viewer} active={trainingPage?'training':'materials'}/>}
        {fault&&<div className="connection-error" role="alert"><TriangleAlert size={18}/><span>{fault.message}</span><button className="text-button" onClick={refresh}>Повторить</button></div>}
        {(data?.day!==day||data?.region!==region||waitingForChat)&&!fault&&<div className="loading-shell" role="status"><LoaderCircle className="spin" size={22}/>{waitingForChat?'Открываем чат…':'Открываем смену…'}</div>}
        {data&&data.day===day&&data.region===region&&!waitingForChat&&<PageContent key={'content/'+route.name}>
-         {['tasks','notebook','expenses'].includes(route.name)&&<TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/>}{deskPage}
+         {deskPage}
          {route.name==='achievements'&&<Achievements data={data} viewer={viewer}/>}
          {route.name==='overview'&&<><Overview data={data} day={day} onToggle={toggle} openTask={openTask} pending={pending}/><WorkspaceLinks compact viewer={viewer}/>{!viewer.is_owner&&<div className="overview-mail">{mailButton}</div>}</>}
          {route.name==='more'&&<WorkspaceLinks viewer={viewer}/>}
@@ -509,22 +514,21 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            {storageChoice}
            {viewer.is_owner&&<MenuChoice icon={Bot} title="Боты и токены" sub="Подключения и права доступа" onClick={()=>goto('assistants')}/>}
          </section>}
-         {trainingPage&&(canReadTraining?<CollectionsPage key={[viewer.id,viewer.profile?.version].join('/')} route={route} viewer={viewer} today={today} notify={notify} materialTabs={<><MaterialTabs viewer={viewer}/><LearningTabs viewer={viewer} active="training"/></>}/>:<><MaterialTabs viewer={viewer}/><Empty title="Для вашей роли обучение недоступно"/></>)}
+         {trainingPage&&(canReadTraining?<CollectionsPage key={[viewer.id,viewer.profile?.version].join('/')} route={route} viewer={viewer} today={today} notify={notify}/>:<Empty title="Для вашей роли обучение недоступно"/>)}
          {route.name==='payroll'&&<Payroll viewer={viewer}/>}
          {route.name==='warehouses'&&viewer.active_format==='brew'&&<Warehouses/>}
-         {['duties','breakage'].includes(route.name)&&<><MaterialTabs viewer={viewer} active={route.name}/><WorkMaterials key={route.name} kind={route.name} viewer={viewer}/></>}
+         {['duties','breakage'].includes(route.name)&&<WorkMaterials key={route.name} kind={route.name} viewer={viewer}/>}
          {route.name==='writeoffs'&&<Writeoffs key={viewer.active_format+'/'+route.id} viewer={viewer} route={route} notify={notify}/>}
          {route.name==='invoices'&&<InvoiceArchive key={route.id} route={route} viewer={viewer} today={today} notify={notify}/>}
          {route.name==='assistants'&&viewer.is_owner&&<Assistants viewer={viewer} members={data.members} notify={notify}/>}
          {route.name==='recipes'&&<RecipeCatalog key={viewer.id+'/'+route.region} route={route} viewer={viewer}/>}
-         {route.name==='schedule'&&<><MaterialTabs viewer={viewer} active="schedule"/><StaffSchedule viewer={viewer} route={route} today={today}/></>}
-         {route.name==='materials'&&!route.id&&!trainingPage&&<><MaterialTabs viewer={viewer} active={documents?'documents':'materials'}/>{!documents&&<LearningTabs viewer={viewer} active="materials"/>}</>}
-         {route.name==='topics'&&<Chats view={route.view} settings={openNotifications} writeOwner={()=>show('writeLetter')} key={viewer.id+'/'+viewer.active_format+'/'+region} data={data} id={route.id} anchor={route.message} refreshActivity={activity.refresh} filters={folderFilters} setFilters={inLeadFolder?setLeadFilters:setChatFilters} refresh={refresh}
+         {route.name==='schedule'&&<StaffSchedule viewer={viewer} route={route} today={today}/>}
+         {route.name==='topics'&&<Chats createTopic={createForPage&&route.name==='topics'?createForPage[1]:null} view={route.view} settings={openNotifications} writeOwner={()=>show('writeLetter')} key={viewer.id+'/'+viewer.active_format+'/'+region} data={data} id={route.id} anchor={route.message} refreshActivity={activity.refresh} filters={folderFilters} setFilters={inLeadFolder?setLeadFilters:setChatFilters} refresh={refresh}
            />}
          {route.name==='materials'&&!route.id&&!trainingPage&&<Materials key={documents?'documents':'recipes'} data={data} initialKind={documents?(route.libraryKind||'guide'):undefined} createDocument={canMaterial?(initialKind,initialArea)=>setDialog({type:'materialForm',initialKind,initialArea}):null} filters={materialFilters} setFilters={setMaterialFilters} select={c=>goto('materials',c.id)}/>}
          {route.name==='materials'&&route.id&&data.material_cards_only&&!fault&&<p className="muted" role="status">Загружаем материал…</p>}
          {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} data={data} onRemoved={async()=>{await refresh();returnFromDetail('materials');}} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
-         {route.name==='tasks'&&<><VenuePicker locations={viewer.task_locations||viewer.locations} workplaces={viewer.workplaces} branch={branch} choose={chooseVenue}/>{branch&&data.task_branch!==branch&&<p role="status">Загружаем задачи точки…</p>}{branch&&data.task_branch===branch&&<Tasks addToShift={canTask?time=>setDialog({type:'taskForm',initialTime:time}):null} data={data} filters={taskFilters} setFilters={setTaskFilters} pending={pending} day={day} setDay={d=>gotoTasks(branch,'',d)} openTask={openTask} onToggle={toggle} settings={()=>show('alarm')}/>} {route.id&&!task&&data.task_branch===(branch||null)&&<p className="note">Напоминание недоступно или удалено.</p>}</>}
+         {route.name==='tasks'&&<><div className="task-venue-actions"><VenuePicker locations={viewer.task_locations||viewer.locations} workplaces={viewer.workplaces} branch={branch} choose={chooseVenue}/>{canTask&&branch&&<button className="button primary create-button" onClick={startTask}><Plus size={18}/>Добавить задачу</button>}</div>{branch&&data.task_branch!==branch&&<p role="status">Загружаем задачи точки…</p>}{branch&&data.task_branch===branch&&<Tasks addToShift={canTask?time=>setDialog({type:'taskForm',initialTime:time}):null} data={data} filters={taskFilters} setFilters={setTaskFilters} pending={pending} day={day} setDay={d=>gotoTasks(branch,'',d)} openTask={openTask} onToggle={toggle} settings={()=>show('alarm')}/>} {route.id&&!task&&data.task_branch===(branch||null)&&<p className="note">Напоминание недоступно или удалено.</p>}</>}
          {route.name==='addresses'&&<Coffeehouses viewer={viewer} refresh={refresh}/>}
          {route.name==='team'&&<FestTeamSettings embedded viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/>}
        </PageContent>}

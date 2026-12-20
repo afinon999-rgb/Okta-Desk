@@ -459,7 +459,8 @@ def apple_topic_menu_release(page, origin):
                         const touch=(type,touches,cancelable)=>{const event=new Event(type,{bubbles:true,cancelable});Object.assign(event,{touches,changedTouches:[finger]});el.dispatchEvent(event);};
                         touch('touchstart',[finger],true);
                         el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
-                        await new Promise(resolve=>setTimeout(resolve,450));
+                        const deadline=performance.now()+1400;
+                        while(!document.querySelector('.chat-topic-menu')&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
                         const menu=document.querySelector('.chat-topic-menu');
                         if(!menu)throw Error('hold did not open topic menu');
                         el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
@@ -529,7 +530,9 @@ def apple_topic_menu_intended_tap(page, origin):
                         const start=new Event('touchstart',{bubbles:true,cancelable:true});
                         Object.assign(start,{touches:[finger],changedTouches:[finger]});el.dispatchEvent(start);
                         el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
-                        await new Promise(resolve=>setTimeout(resolve,450));
+                        const deadline=performance.now()+1400;
+                        while(!document.querySelector('.chat-topic-menu')&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+                        if(!document.querySelector('.chat-topic-menu'))throw Error('hold did not open topic menu');
                         el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
                         const end=new Event('touchend',{bubbles:true,cancelable:false});
                         Object.assign(end,{touches:[],changedTouches:[finger]});el.dispatchEvent(end);
@@ -587,7 +590,7 @@ def chat_mode_hit_targets(browser, origin):
                     for mode in ["topic", "lead", "direct"]:
                         page.goto(origin + "/#topics" + ("?view=" + mode if mode != "topic" else ""))
                         page.get_by_role("navigation", name="Виды переписок").wait_for()
-                        page.wait_for_function("getComputedStyle(document.querySelector('.chat-mode-bar')).display === 'grid'")
+                        page.wait_for_function("getComputedStyle(document.querySelector('.chat-mode-bar')).display === 'flex'")
                         page.evaluate("document.fonts.ready")
                         # Reproduce WebKit retaining the wider viewport's gutter after resize.
                         page.set_viewport_size({"width": 760, "height": 760})
@@ -639,6 +642,16 @@ def chat_mode_hit_targets(browser, origin):
                             return bar.getBoundingClientRect().height;
                         }""", {"arrange": arrange, "unread": unread})
                         heights.append(result)
+                        assert page.locator('.chat-context-actions button:visible').evaluate_all("""buttons=>buttons.every(button=>{
+                            const r=button.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth&&button.scrollWidth<=button.clientWidth+1&&button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                        })""")
+                        order=page.get_by_role('button',name='Порядок тем',exact=True)
+                        if arrange and not unread and mode=='topic' and order.count():
+                            order.click()
+                            dialog=page.get_by_role('dialog',name='Порядок тем',exact=True)
+                            expect(dialog).to_be_visible()
+                            dialog.get_by_role('button',name='Закрыть',exact=True).click()
+                            expect(dialog).to_have_count(0)
                         nav = page.get_by_role("navigation", name="Виды переписок")
                         nav.get_by_role("button", name="Личные", exact=True).click()
                         nav.get_by_role("button", name="Личные", exact=True, pressed=True).wait_for()
