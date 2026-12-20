@@ -1687,6 +1687,7 @@ def main():
             android_package_offers(browser, origin)
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)
+            runpy.run_path(str(ROOT / "scripts/check-avatar-fallback.py"))["verify"](browser)
             material_writer_controls(browser)
             team_role_matrix_controls(browser)
             section_title_text_bounds(browser,origin)
