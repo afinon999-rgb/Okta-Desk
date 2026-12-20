@@ -29,7 +29,7 @@ export const avatarImageLimit=1024*1024;
 export const trainingVideoLimit = 170*1024*1024;
 export function collectionFileLimit(kind,mime){
   if(!mime.startsWith('video/'))return photoLimit;
-  return ['training','guide-media'].includes(kind)?trainingVideoLimit:videoLimit;
+  return ['training','guide-media'].includes(kind)?800*1024*1024:videoLimit;
 }
 const extensions = {jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif',heic:'image/heic',heif:'image/heif',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
 export const officeTypes=[extensions.docx,extensions.xlsx];

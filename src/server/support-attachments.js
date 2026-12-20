@@ -1,4 +1,5 @@
-import {reportBundleLimit,reportFileCount,reportImageLimit,reportVideoLimit,recordingNames,screenshotNames} from '../support.js';
+import {completedSupportUpload} from './uploads.js';
+import {reportBundleLimit,reportMultipartLimit,reportFileCount,reportImageLimit,reportVideoLimit,recordingNames,screenshotNames} from '../support.js';
 import {check,changes,sha256,str} from './common.js';
 import {multipart} from './chat-files.js';
 import {uuid} from './media.js';
@@ -30,19 +31,21 @@ async function parseFile(file,primary=false){
   return {id:crypto.randomUUID(),name,mime,size:file.size,digest,bytes};
 }
 export async function saveReportBundle(req,env,v,edit){
-  const maximum=reportBundleLimit+128*1024,length=Number(req.headers.get('Content-Length')||maximum);
+  const maximum=reportMultipartLimit+128*1024,length=Number(req.headers.get('Content-Length')||maximum);
   check(Number.isSafeInteger(length)&&length>0&&length<=maximum,'На одну отправку доступно 32 МБ.',413);
   return withFileBudget(length*3+1048576,async()=>{
     const form=await multipart(req,length),id=uuid(form.get('id')),operation=uuid(form.get('operation')),description=str(form.get('description'),3000);
     const version=edit?Number(form.get('version')):0,removeImage=form.get('remove_image')==='1';
     check(!edit||Number.isSafeInteger(version)&&version>=1,'Обновите обращение.');
-    const primary=form.getAll('file'),files=form.getAll('attachment'),removed=form.getAll('remove_attachment').map(uuid);
-    check(primary.length<=1&&files.length+primary.length<=reportFileCount&&removed.length<=reportFileCount,'Можно приложить до восьми файлов.');
+    const primary=form.getAll('file'),files=form.getAll('attachment'),removed=form.getAll('remove_attachment').map(uuid),staged=form.getAll('upload_session').map(uuid);
+    check(primary.length<=1&&files.length+primary.length+staged.length<=reportFileCount&&removed.length<=reportFileCount,'Можно приложить до восьми файлов.');
     check((edit||!removed.length&&!removeImage)&&!(removeImage&&primary.length)&&new Set(removed).size===removed.length,'Проверьте выбранные файлы.');
     const total=[...primary,...files].reduce((n,f)=>n+f.size,0);
-    check(Number.isSafeInteger(total)&&total<=reportBundleLimit,'На одну отправку доступно 32 МБ.',413);
+    check(Number.isSafeInteger(total)&&total<=reportMultipartLimit,'На одну отправку доступно 32 МБ обычных вложений.',413);
     const main=primary.length?await parseFile(primary[0],true):null,extra=[];
     for(const file of files)extra.push(await parseFile(file));
+    for(const session of staged)extra.push(await completedSupportUpload(env,v,session,id,version));
+    check(total+extra.filter(f=>f.staged).reduce((sum,f)=>sum+f.size,0)<=reportBundleLimit,'На одну отправку доступно 282 МиБ.',413);
     const signature=JSON.stringify([operation,version,description,main?.digest||'',removeImage,extra.map(f=>[f.mime,f.digest]),removed.toSorted()]);
     const receipt=await sha256(signature);
     return storeBundle(env,v,{id,description,version,removeImage,removed,main,extra,receipt});
@@ -65,7 +68,7 @@ async function storeBundle(env,v,{id,description,version,removeImage,removed,mai
   for(const fileId of removed)delete hashes[fileId];
   for(const f of extra)hashes[f.id]=f.digest;
   const upload=main?[main,...extra]:extra,keys=[];
-  for(const f of upload){f.key='files/'+(f===main?id:f.id)+'/'+crypto.randomUUID();keys.push(f.key);}
+  for(const f of upload){if(!f.staged)f.key='files/'+(f===main?id:f.id)+'/'+crypto.randomUUID();keys.push(f.key);}
   const primary=main||(removeImage?null:current?.object_key?{key:current.object_key,mime:current.mime,size:current.size,digest:current.digest}:null);
   check(existing.length-removed.length+extra.length+Number(!!primary)<=reportFileCount,'В обращении может быть до восьми файлов.');
   const discarded=removedFiles.map(f=>f.object_key);
@@ -81,10 +84,12 @@ async function storeBundle(env,v,{id,description,version,removeImage,removed,mai
   const guardArgs=[entry,marker];
   if(keys.length){
     check(env.BUCKET,'Хранилище вложений временно недоступно.',503);
-    await db.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) SELECT value,? FROM json_each(?)').bind(now+3600000,JSON.stringify(keys)).run();
+    const fresh=upload.filter(f=>!f.staged).map(f=>f.key);
+    if(fresh.length)await db.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) SELECT value,? FROM json_each(?)').bind(now+3600000,JSON.stringify(fresh)).run();
   }
   try{
     for(const f of upload){
+      if(f.staged)continue;
       const o=await env.BUCKET.put(f.key,f.bytes,{httpMetadata:{contentType:f.mime}});
       check(o?.size===f.size&&o.version&&o.etag,'Не удалось сохранить вложение целиком.',503);
     }

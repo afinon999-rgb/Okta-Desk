@@ -1,3 +1,5 @@
+import {prepareUploadFile} from './upload-file.js';
+import {fileType} from '../collections.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {videoByteLimit,videoDurationLimit,videoNames} from '../video-notes.js';
 import {webViewCode} from './android-client.js';
@@ -21,7 +23,7 @@ function startRecorder(stream,types){
   return recorder;
 }
 const usableType=file=>{
-  const declared=file.type.split(';')[0].toLowerCase();
+  const declared=fileType(file.name,file.type);
   if(Object.hasOwn(videoNames,declared))return declared;
   if(declared&&declared!=='application/octet-stream')return '';
   return Object.keys(videoNames).find(type=>file.name.toLowerCase().endsWith(videoNames[type].slice(videoNames[type].lastIndexOf('.'))));
@@ -145,9 +147,9 @@ export default function VideoRecorder({topic,press,replyTo,onClose,onSent}){
     }
   }
   async function select(event){
-    const file=event.target.files?.[0];event.target.value='';
+    let file=event.target.files?.[0];event.target.value='';
     if(!file||current.current||checking.current||sending.current)return;
-    const type=usableType(file);setError('');
+    let type;try{const prepared=await prepareUploadFile(file);file=prepared.file;type=usableType(file);}catch{setError('Не удалось прочитать файл. Выберите его снова.');return;}setError('');
     if(!type||!file.size||file.size>videoByteLimit){setError('Выберите MP4, MOV или WebM до 24 МБ.');return;}
     const task=new AbortController(),url=URL.createObjectURL(file);checking.current=task;setPhase('checking');
     try{

@@ -297,3 +297,7 @@
 @media(hover:hover){.recipe-lookup li button:hover{background:var(--surface)}}
 
 [data-swipe-tabs] {touch-action:pan-y}
+
+.attachment .media-video-start {display:flex;align-items:center;text-align:left;white-space:normal;overflow-wrap:anywhere;max-width:100%;width:100%;min-width:0;gap:8px}
+.attachment .media-video-start svg {flex:none}
+.attachment .media-video-start span {min-width:0;flex:1}

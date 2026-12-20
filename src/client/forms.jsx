@@ -1,3 +1,5 @@
+import {prepareCameraPhoto} from './camera-photo.js';
+import {prepareUploadFile} from './upload-file.js';
 import {MaterialTextEditor} from './material-text.jsx';
 import {areaAudience} from '../shared.js';
 import {DateInput} from './date-input.jsx';
@@ -49,19 +51,15 @@ export function TopicForm({ onSaved, kind='topic', initialArea = 'all',initialRe
 }
 async function readAttachment(file){
   if(!file)return null;
+  ({file}=await prepareUploadFile(file));
   const type=fileType(file.name,''),declared=file.type==='image/jpg'?'image/jpeg':file.type;
   if(!(type.startsWith('image/')||type==='application/pdf')||(declared&&declared!=='application/octet-stream'&&declared!==type))
     throw new Error('Выберите фотографию или PDF с подходящим расширением.');
   if(file.size>photoLimit)throw new Error('Выберите фотографию или PDF размером до 20 МБ.');
   let name=file.name,blob=declared===type?file:file.slice(0,file.size,type);
   if(type.startsWith('image/')&&(file.size>1250000||!['image/jpeg','image/png','image/webp'].includes(type))){
-    const objectUrl=URL.createObjectURL(blob);let img=new Image();
-    try{img.src=objectUrl;await img.decode();const size=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
-      const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.naturalWidth*size));c.height=Math.max(1,Math.round(img.naturalHeight*size));
-      const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
-      blob=await new Promise(resolve=>c.toBlob(resolve,'image/jpeg',.77));
-      name=file.name.replace(/\.[^.]+$/,'')+'.jpg';
-    }catch{throw new Error('Сохраните фото в формате JPEG или PNG и выберите его снова.');}finally{URL.revokeObjectURL(objectUrl);}
+    const prepared=await prepareCameraPhoto(file,1250000,{normalize:true,jpegOnly:true});
+    blob=prepared.file;name=prepared.file.name;
   }
   if(!blob||blob.size>1350000)throw new Error('Выберите файл до 1,3 МБ. Фотографии приложение уменьшает автоматически.');
   const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(new Error('Не удалось прочитать файл.'));r.readAsDataURL(blob);});
@@ -80,7 +78,7 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
     <Field label="Краткое описание"><input {...f('summary')} maxLength={360} placeholder="Что сотрудник найдёт в карточке"/></Field>
     {!card&&v.kind==='guide'&&v.area==='kitchen'&&canEditMaterials(viewer,'kitchen','guide')&&<><p className="muted">Черновик ТК сохраняется как кухонная инструкция. Утверждённые техкарты публикуются через каталог.</p><button type="button" className="text-button" disabled={!!v.steps?.trim()} onClick={()=>setValues(prev=>({...prev,title:prev.title||'Черновик ТК кухни',steps:'Черновик ТК кухни — не утверждённая техкарта\n\nСостав и количество:\n\nТехнология приготовления:\n\nВыход готового блюда:\n\nПодача и хранение:'}))}>Шаблон черновика ТК кухни</button></>}
     <MaterialTextEditor label={v.kind==='checklist'?'Пункты чек-листа':'Содержание'} value={v.steps} onChange={steps=>setValues(prev=>({...prev,steps}))} maxLength={14000}/>
-    {isLeader(viewer)&&(!card?.file_name||viewer.is_owner)&&<Field label="Фото или PDF"><input type="file" accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,.pdf" onChange={e=>{setFile(e.target.files[0]||null);setRemove(false);}}/></Field>}
+    {isLeader(viewer)&&(!card?.file_name||viewer.is_owner)&&<Field label="Фото или PDF"><input type="file" accept=".jpg,.jpeg,.jfif,.png,.webp,.gif,.avif,.heic,.heif,.pdf" onChange={e=>{setFile(e.target.files[0]||null);setRemove(false);}}/></Field>}
     {viewer.is_owner&&card?.file_name&&!remove&&!file&&<div className="file-line"><Paperclip size={15}/>{card.file_name}<IconButton label="Убрать вложение" icon={X} onClick={()=>setRemove(true)}/></div>}
     <FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{card?'Сохранить изменения':'Добавить материал'}</SaveButton></div></form>;
 }

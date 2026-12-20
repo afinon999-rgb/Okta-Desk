@@ -1,3 +1,6 @@
+import {beginLessonFiles,publishLessonFiles} from './lesson-files.js';
+import {beginUpload,uploadPart,uploadStatus,finishUpload,cancelUpload} from './uploads.js';
+import {mediaEnvironment} from './segmented-bucket.js';
 import {staffContact,normalizeStaffPhone,phoneWrite} from './staff-phone.js';
 import {roomParticipants,setRoomParticipant,roomParticipantCount} from './chat-participants.js';
 import {ownerAI,personalOwner} from './owner-ai.js';
@@ -83,6 +86,7 @@ async function threadResponse(request,pageScope,data){
 }
 
 export async function handleApi(req,env,ctx){
+  env=mediaEnvironment(env);
   const url=new URL(req.url),action=url.pathname.slice(5);
   let actingStaff;
   try{
@@ -103,16 +107,16 @@ export async function handleApi(req,env,ctx){
       check(origin?origin===url.origin:req.headers.get('Sec-Fetch-Site')==='same-origin','Откройте приложение в своём браузере.',403);
     }
     if(req.method==='PUT'){
-      check(action==='entry/upload','Маршрут не найден.',404);
+      check(['entry/upload','uploads/part'].includes(action),'Маршрут не найден.',404);
       const origin=req.headers.get('Origin');check(!origin||origin===url.origin,'Откройте приложение заново.',403);
-      const viewer=await memberFor(req,env);requireStaff(viewer);actingStaff=viewer;requireFormat(viewer,req);check(viewer.active_format==='brew','Раздел недоступен в выбранном формате.',403);return json(await uploadFile(req,env,viewer,url.searchParams.get('id')));
+      const viewer=await memberFor(req,env);requireStaff(viewer);actingStaff=viewer;requireFormat(viewer,req);if(action==='uploads/part')return json(await uploadPart(req,env,viewer,url.searchParams.get('session'),url.searchParams.get('index')));check(viewer.active_format==='brew','Раздел недоступен в выбранном формате.',403);return json(await uploadFile(req,env,viewer,url.searchParams.get('id')));
     }
     if(req.method==='POST'){
       const origin=req.headers.get('Origin');
       check(!origin||origin===url.origin,'Откройте приложение заново.',403);
       check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
-    const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/');
+    const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/')&&!action.startsWith('uploads/');
     const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
     v.personal_owner=personalOwner(v,env);
     if(action==='owner-ai')return await ownerAI(req,env,v);
@@ -138,6 +142,14 @@ export async function handleApi(req,env,ctx){
     if(action==='mobile/home'){check(req.method==='GET','Метод недоступен.',405);return json(await mobileHome(db,v));}
     v.region=pick(url.searchParams.get('region')||req.headers.get('X-Okta-Region')||'kmv',chatRegions);
     if(!(req.method==='POST'&&['format/choose','staff/contact'].includes(action))&&action!=='state'){requireStaff(v);requireFormat(v,req);}
+    if(action.startsWith('uploads/')){
+      if(req.method==='GET'&&action==='uploads/status')return json(await uploadStatus(env,v,url.searchParams.get('id')));
+      check(req.method==='POST','Метод недоступен.',405);const input=await req.json();
+      if(action==='uploads/begin')return json(await beginUpload(env,v,input));
+      if(action==='uploads/finish')return json(await finishUpload(env,v,input.id,ctx));
+      if(action==='uploads/cancel')return json(await cancelUpload(env,v,input.id));
+      check(false,'Маршрут не найден.',404);
+    }
     if(action.startsWith('direct-file/'))return await deviceTransfer(req,db,v,url);
     if(action==='storage/usage'){check(req.method==='GET','Метод недоступен.',405);return json(await storageUsage(db,v,{manual:true}));}
     if(action==='chat-file'||action==='invoice-download')check(canDownloadWorkFiles(v),'Скачивание файлов закрыто для вашей должности.',403);
@@ -310,6 +322,8 @@ export async function handleApi(req,env,ctx){
         if(deliver)await queueTaskCommentPush(env,url.origin,seq,ctx);
         return json({seq});
       }
+      if(action==='entry/files-begin')return json(await beginLessonFiles(env,v,b));
+      if(action==='entry/files-publish')return json(await publishLessonFiles(env,v,b));
       if(action.startsWith('entry/'))return json(await collectionChange(action.slice(6),b,env,v,ctx));
       if(action.startsWith('grants/'))return json(await changeGrant(action.slice(7),b,db,v,env.BUCKET));
       return json(await mutate(action,b,db,v));

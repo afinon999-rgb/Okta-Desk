@@ -1,3 +1,5 @@
+import {sweepUploads} from './uploads.js';
+import {mediaEnvironment} from './segmented-bucket.js';
 import {ownerAIWorker} from './owner-ai.js';
 import {purgeResolvedReports} from './support-retention.js';
 import {payrollTick} from './payroll.js';
@@ -26,6 +28,8 @@ function assetCacheControl(path){
 }
 let clockObserved=false;
 export default {async scheduled(_,env,ctx){
+  env=mediaEnvironment(env);
+  await sweepUploads(env);
   await retireLocalRecipes(env.DB);
   const origin=env.OKTA_PUBLIC_ORIGIN||'https://desk.oktabrew.ru';
   ctx.waitUntil(maintainJournalData(env));
@@ -35,6 +39,7 @@ export default {async scheduled(_,env,ctx){
     if(!clockObserved){clockObserved=true;console.info('Okta-Desk direct delivery timer is active');}
   }));
 },async fetch(request,env,ctx){
+  env=mediaEnvironment(env);
   const url=new URL(request.url);
   if(url.pathname==='/api/owner-ai-worker')return ownerAIWorker(request,env);
   if(url.pathname.startsWith('/oauth/')||url.pathname.startsWith('/.well-known/oauth-'))return mcpOAuth(request,env);

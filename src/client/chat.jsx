@@ -1,3 +1,4 @@
+import {prepareUploadFile} from './upload-file.js';
 import {StaffContact} from './staff-contact.jsx';
 const participantLabel=n=>`${n} ${n%10===1&&n%100!==11?'участник':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'участника':'участников'}`;
 import {ChatParticipants} from './chat-participants.jsx';
@@ -588,6 +589,21 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const chooseReply=useCallback(message=>{setReply(message);setActionMessage(null);setPanel(null);requestAnimationFrame(()=>composerText.current?.focus({preventScroll:true}));},[]);
   const canReply=moderation&&!selfMute&&!readOnly;
   const openMessageMenu=useCallback(message=>{setReactionPalette(false);setSelectingText(false);setMarkError('');setActionMessage(message);},[]);
+  async function chooseComposerFile(selected){
+    if(!selected||saving)return;
+    const turn=++photoAttempt.current;setPreparingJpeg(false);setJpegRecovery(null);setJpegReady(null);
+    if(!selected.size||selected.size>chatFileLimit){setSaveError('Размер файла должен быть от 1 байта до 15 МБ.');return;}
+    try{selected=(await prepareUploadFile(selected)).file;}catch{setSaveError('Не удалось прочитать файл. Выберите его снова.');return;}
+    if(turn!==photoAttempt.current)return;
+    if(!chatFileType(selected.name)){setSaveError('Выберите фото, видео, обычный PDF или текстовый файл TXT/CSV.');return;}
+    editDraft(key,{file:selected});setSaveError('');
+  }
+  function pasteComposerFile(event){
+    let files=Array.from(event.clipboardData?.files||[]);
+    if(!files.length)files=Array.from(event.clipboardData?.items||[]).filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);
+    if(files.length!==1){mention.props.onPaste?.(event);return;}
+    event.preventDefault();chooseComposerFile(files[0]);
+  }
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
     {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span></button></h2><small>{participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
@@ -672,13 +688,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         <VoiceRecorder topic={topic} replyTo={reply?.seq} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>
       <FormError message={saveError}/>
-      <input type="file" hidden ref={filePicker} accept={chatFileAccept} aria-label="Файл для чата" onChange={e=>{
-        const selected=e.target.files?.[0];e.target.value='';if(!selected)return;
-        photoAttempt.current++;setPreparingJpeg(false);setJpegRecovery(null);setJpegReady(null);
-        if(!selected.size||selected.size>chatFileLimit){setSaveError('Размер файла должен быть от 1 байта до 15 МБ.');return;}
-        if(!chatFileType(selected.name)){setSaveError('Выберите фото, видео, обычный PDF или текстовый файл TXT/CSV.');return;}
-        editDraft(key,{file:selected});setSaveError('');
-      }}/>
+      <input type="file" hidden ref={filePicker} accept={chatFileAccept+',.jfif'} aria-label="Файл для чата" onChange={e=>{const selected=e.target.files?.[0];e.target.value='';chooseComposerFile(selected);}}/>
       {fileHint&&personal&&!chatMediaType(fileHint.name)&&<small>Для первого получения держите приложение открытым на этом устройстве.</small>}
       {fileHint&&<div className="attach-row chat-file-draft"><Paperclip size={17}/><span>{fileHint.name}<small>{file?saving?'Отправляем…':bytesLabel(fileHint.size):'Выберите файл ещё раз после обновления страницы'}</small></span>
         {!file&&<button type="button" className="text-button" onClick={()=>filePicker.current?.click()}>Выбрать</button>}
@@ -708,7 +718,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
           <IconButton className="compose-attach" icon={ChatClip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>
           <div className="compose-input">
           <span aria-hidden="true" className="compose-measure">{draft+'\u200b'}</span>
-          <textarea ref={composerText} aria-label="Сообщение" placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props}
+          <textarea ref={composerText} aria-label="Сообщение" placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props} onPaste={pasteComposerFile}
             onClick={e=>{setPanel(null);mention.props.onClick(e);}}
             onChange={e=>{setPanel(null);mention.props.onChange(e);}}
             onKeyDown={e=>{if(mention.onKeyDown(e))return;if(!e.nativeEvent.isComposing&&e.key==='Enter'&&(e.ctrlKey||e.metaKey))send(e);}}/>
