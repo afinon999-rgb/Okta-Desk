@@ -1,5 +1,14 @@
 # Okta-Desk
 
+### 20.12.2026 МСК · №133 · Подготовка одноразовой проверки UI Mobile 19
+
+От main d9fff3c411c6805f48f3c44bea3ef66b0821ef18 подготовлена отдельная диагностическая ветка codex/mobile19-system-ui-check. Workflow только push этой ветки, только публичный репозиторий 1480515662 и ubuntu-24.04, permissions contents:read, actions pinned и persist-credentials:false. Application закреплён на 995cb3b1a983f7bb4057cda16deacefe46fb396b (PR #252), независимый signer — b09a7a8ee475932e82458a3f8f6d3d76072966d8, версия 2.0.7 (19). Второе задание повторяет signer/tests/android15.sh с проверенным read-only Maven-кэшем; исходники приложения и signer не меняются.
+
+Первое задание собирает минимальную SDK-only synthetic Activity с побайтно неизменённым DeskPushDialog.java из application/android/mobile/push19. SHA обоих Java-исходников проверяются, настоящие строки извлекаются из DeskPushActivity; имя аккаунта синтетическое. Отдельный пакет без permissions и сети использует случайную одноразовую подпись. Device harness для пустого offline API 35 проверяет согласие/отмену/Back, загрузку после согласия, ошибку и закрытие, ширину 320 dp, шрифт 2x, прокрутку до обеих кнопок и цели от 48 dp. Только пять фиксированных synthetic PNG сохраняются один день; APK, ключи, XML и логи не загружаются.
+
+Локально успешно выполнены SDK-компиляция, zipalign, aapt2-проверка отдельного пакета/API35 и отсутствия разрешений, DEX-проверка настоящего класса, одноразовая тестовая подпись и apksigner verify. Проверены Python/bash syntax, YAML, trigger/public runner/read-only/action pin guards, локальные lock-хеши Maven-кэша для independent-upgrade и git diff --check. Пакеты не скачивались. Эмулятор/API35 UI, independent-upgrade и CI не запускались; визуальную оценку PNG и фактические нажатия должен подтвердить отдельный запуск. Ветка не отправлялась и не предназначена для слияния; это не выпуск APK или приложения.
+
+
 ### 20.12.2026 МСК · web-v138 опубликован и проверен
 
 Выпуск опубликован на REG.RU 20.12.2026 в 18:56 МСК. В [№250](https://github.com/afinon999-rgb/Okta-Desk/pull/250) проверен `dad158f471719708dd9ae1721536389c7ca80f87`, merge `784401a1ce57e9fd25d998c604cd999c831168e4`, исходник `f19581adcb9b2400ee8ff248b299ffb15bd8ea98`. Тег [web-v138](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v138) указывает на `d605bd5fca0447958f5e47361d6ef585cc6cb8ef`. Сборка `b731927d06d8c962c2b458f6807dbf149bfc766e409b900cdaee1f53d8fbcf95`, SHA-256 архива `d3208f989029f93874877d7256ec6e8996a71f2ce422f3f98789139d2134ded4`, SHA-256 передачи `d190a1b901fdb8d73dde6f7930b125638faa9bfe3842f09f8fab4e76670a3933`.

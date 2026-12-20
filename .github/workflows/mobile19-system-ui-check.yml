@@ -1,0 +1,80 @@
+name: Disposable Mobile 19 system UI check
+on:
+  push:
+    branches: [codex/mobile19-system-ui-check]
+permissions:
+  contents: read
+jobs:
+  system-ui:
+    if: github.repository_id == '1480515662' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: 995cb3b1a983f7bb4057cda16deacefe46fb396b
+          path: application
+          persist-credentials: false
+      - name: Exercise the unchanged Mobile 19 dialog in an offline SDK-only probe
+        shell: bash
+        run: bash tests/android-system-ui/run.sh application
+      - name: Keep only synthetic dialog screenshots for one day
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mobile19-system-ui
+          path: |
+            system-ui-images/consent.png
+            system-ui-images/loading.png
+            system-ui-images/error.png
+            system-ui-images/narrow-large-top.png
+            system-ui-images/narrow-large-buttons.png
+          retention-days: 1
+          if-no-files-found: warn
+  independent-upgrade:
+    if: github.repository_id == '1480515662' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OKTA_REHEARSAL_SOURCE_SHA: 995cb3b1a983f7bb4057cda16deacefe46fb396b
+      OKTA_REHEARSAL_VERSION_NAME: 2.0.7
+      OKTA_REHEARSAL_VERSION_CODE: '19'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          repository: Okta-Desk/Okta-Desk-Android-Signer
+          ref: b09a7a8ee475932e82458a3f8f6d3d76072966d8
+          path: signer
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: 995cb3b1a983f7bb4057cda16deacefe46fb396b
+          path: application
+          persist-credentials: false
+      - name: Restore dependencies without saving a cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .sites-runtime/android-maven
+          key: okta-android-maven-v2-${{ hashFiles('application/android/twa/libraries.lock.json', 'application/android/mobile/push/libraries.lock.json') }}
+          fail-on-cache-miss: true
+      - name: Verify the restored pins and make the cache read-only
+        shell: bash
+        env:
+          DESK_ANDROID_MAVEN_CACHE: ${{ github.workspace }}/.sites-runtime/android-maven
+        run: |
+          python3 - <<'PY'
+          import os, runpy
+          from pathlib import Path
+          helper = runpy.run_path('tests/android-system-ui/prepare.py')
+          helper['check_cache'](Path('application'))
+          PY
+          chmod -R a-w .sites-runtime/android-maven
+      - name: Run the unchanged disposable 12→19 Android 15 rehearsal
+        shell: bash
+        run: bash signer/tests/android15.sh application
