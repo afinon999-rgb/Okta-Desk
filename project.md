@@ -2102,6 +2102,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Записать результаты выпуска web-v138 и проверки первого касания (&#35;251)</code> [1bd6f359](https://github.com/afinon999-rgb/Okta-Desk/commit/1bd6f359de2be39a8d3fada055ddb638a315cb62)
+- 20.12.2026 · <code>Record verified web-v138 publication</code> [66f30a25](https://github.com/afinon999-rgb/Okta-Desk/commit/66f30a25212ddb9ac0ea0d2fab3341df5cb0194f)
 - 20.12.2026 · <code>Восстановить первое нажатие в нижнем меню и ограничить время баннера чата (&#35;250)</code> [784401a1](https://github.com/afinon999-rgb/Okta-Desk/commit/784401a1ce57e9fd25d998c604cd999c831168e4)
 - 20.12.2026 · <code>Fix first Home taps and expire internal chat banners</code> [dad158f4](https://github.com/afinon999-rgb/Okta-Desk/commit/dad158f471719708dd9ae1721536389c7ca80f87)
 - 20.12.2026 · <code>Зафиксировать выпуск web-v137 и результаты проверки касаний (&#35;249)</code> [5f763020](https://github.com/afinon999-rgb/Okta-Desk/commit/5f7630200610bb0f658e69ccc66e644c3ff01751)
@@ -2120,8 +2122,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Зафиксировать установку web-v134 и проверку обращений (&#35;243)</code> [3598fe4e](https://github.com/afinon999-rgb/Okta-Desk/commit/3598fe4e55ca3c4e72631decf4e3ff39b10e41ab)
 - 20.12.2026 · <code>Подтвердить установку web-v134 и передачу работы</code> [c9d8f584](https://github.com/afinon999-rgb/Okta-Desk/commit/c9d8f5842e58d6b4a13364b953b6af30deec11aa)
 - 20.12.2026 · <code>Стабилизировать вкладки и нижнюю панель, улучшить расходы и разделить полномочия (&#35;242)</code> [a0cbbb01](https://github.com/afinon999-rgb/Okta-Desk/commit/a0cbbb01b0e53e0f13e37477a72ae7f89d80f719)
-- 20.12.2026 · <code>Сохранить прежнюю границу полей справочника</code> [e826467a](https://github.com/afinon999-rgb/Okta-Desk/commit/e826467afb23c364e622b5c07638d0cb25a652c3)
-- 20.12.2026 · <code>Разместить действие под узким заголовком секции</code> [b1cf4747](https://github.com/afinon999-rgb/Okta-Desk/commit/b1cf4747ad5e195ef6456bf63686b618dc24b994)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
