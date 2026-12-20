@@ -20,6 +20,12 @@ const descriptions = [
 
 export function suggestExpenseCategory(description) {
   const normalized = String(description ?? '').toLowerCase().replaceAll('ё', 'е').replace(/[^\p{L}0-9]+/gu, ' ').trim().split(/ +/).map(word=>spellingVariants[word]||word).join(' ');
+  // A ride keeps its purpose separate from the destination (e.g. taxi to an ultrasound).
+  if(descriptions[0][1].test(normalized))return 'transport';
+  // Exact household/medical/pet context precedes broader legacy prefixes.
+  if(/^(?:оплата )?газ(?:а)?(?: за (?:дом|квартиру|месяц))?$|(?:^| )(?:коммунал(?:ка|ку|ьные(?: услуги| платежи)?)|жкх|газоснабжение|газ за квартиру)(?: |$)/u.test(normalized))return 'home';
+  if(/^(?:медицинские )?анализ(?:ы|ов)?$|(?:^| )(?:узи|ультразвуковое исследование|анализ(?:ы|ов)? (?:крови|мочи|на гормоны|в клинике)|лабораторные анализы)(?: |$)/u.test(normalized))return 'pharmacy';
+  if(/(?:^| )(?:корм(?:а)? (?:для )?(?:кош(?:ки|ек|ке)|кот(?:а|ов|у)|собак(?:и|е)?|щенк(?:а|ов)|питомц(?:а|ев)|рыб(?:ок)?|попуга(?:я|ев))|(?:кошачий|собачий) корм)(?: |$)/u.test(normalized))return 'groceries';
   return descriptions.find(([,pattern]) => pattern.test(normalized))?.[0] || 'other';
 }
 

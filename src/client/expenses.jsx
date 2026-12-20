@@ -12,7 +12,7 @@ const fractionalRubles=new Intl.NumberFormat('ru-RU',{style:'currency',currency:
 const monthName=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
 const shortDay={day:'numeric',month:'short'};
 const money=kopecks=>(kopecks%100?fractionalRubles:wholeRubles).format(kopecks/100);
-const walletTitle=wallet=>wallet.scope==='personal'?'Личные расходы':wallet.can_manage?'Мой общий счёт':'Общие расходы · '+wallet.owner_name;
+const walletTitle=wallet=>wallet.scope==='personal'?'Личные расходы':wallet.can_manage?'Мой общий счёт':'Общий · владелец '+wallet.owner_name;
 const walletStorageKey=viewerId=>'okta-expense-wallet/'+viewerId;
 function storedWallet(viewerId){
   try{return window.localStorage.getItem(walletStorageKey(viewerId))||'';}catch{return '';}
@@ -238,7 +238,7 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId,draft
       }
       if(scroll.current){
         const box=scroll.current;
-        position.current=before!=null?{height:box.scrollHeight,top:box.scrollTop}:{bottom:box.scrollHeight-box.clientHeight-box.scrollTop<50};
+        position.current=before!=null?{top:box.scrollTop}:old&&box.scrollTop>50?{top:box.scrollTop,height:box.scrollHeight}:{top:0};
       }
       pageRef.current=next;setPage(next);setError('');
     }catch(e){
@@ -257,10 +257,9 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId,draft
   },[load,shared]);
   React.useLayoutEffect(()=>{
     const box=scroll.current;
-    if(!box||!shared)return;
+    if(!box)return;
     const pos=position.current;position.current=null;
-    if(pos&&pos.height!=null)box.scrollTop=pos.top+box.scrollHeight-pos.height;
-    else if(!pos||pos.bottom)box.scrollTop=box.scrollHeight;
+    box.scrollTop=pos?.height!=null?pos.top+box.scrollHeight-pos.height:pos?.top??0;
   },[page,shared]);
 
   function saved(day,clearComposer=false){
@@ -284,17 +283,18 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId,draft
         </summary>
         {!page.items.length?<Empty icon={ReceiptText} title="Покупок за месяц пока нет"/>:
           <div className="expense-entries" ref={scroll} tabIndex={0} aria-label={shared?'История общих покупок':'История личных покупок'}>
-            {page.next_before!=null&&more()}
-            <ul>{[...page.items].reverse().map(item=><li key={item.id}>
+            <ul>{page.items.map(item=><li key={item.id}>
               <CategoryIcon category={item.category}/><div className="expense-entry-copy">
                 {shared&&<strong className="expense-author">{item.author_name}</strong>}
                 <span className="expense-entry-title">{item.description}</span><small><time dateTime={item.day}>{titleDay(item.day,shortDay)}</time> · {expenseCategories[item.category]}</small>
+                {item.author===viewerId&&suggestExpenseCategory(item.description)!=='other'&&suggestExpenseCategory(item.description)!==item.category&&<button type="button" className="text-button expense-category-suggestion" onClick={()=>setEditor({entry:item})}>Предложенная категория: {expenseCategories[suggestExpenseCategory(item.description)]}. Изменить</button>}
               </div><b>{money(item.amount_kopecks)}</b>
               {item.author===viewerId&&<div className="expense-entry-actions">
                 <IconButton icon={Pencil} label={'Изменить расход · '+item.description} onClick={()=>setEditor({entry:item})}/>
                 <IconButton icon={Trash2} label={'Удалить расход · '+item.description} onClick={()=>setDeleting(item)}/>
               </div>}
             </li>)}</ul>
+            {page.next_before!=null&&more()}
           </div>}
       </details>
       {(page.closed_months||[]).filter(summary=>summary.month!==month).map(summary=><MonthReceipt key={summary.month} summary={summary} setMonth={setMonth}/>)}
@@ -372,9 +372,9 @@ export default function Expenses({viewer,onActivity}){
     </section>)}
     {books&&books.wallets.length===0&&books.invitations.length===0&&<Empty icon={Wallet} title="Общих расходов пока нет">Здесь появятся приглашения к совместному учёту.</Empty>}
     {books?.wallets.length>0&&<div className="expense-wallets" data-swipe-tabs role="group" aria-label="Выбор расходов">
-      {books.wallets.map(w=><button type="button" key={w.id} aria-pressed={w.id===walletId} onClick={()=>{select(w.id);setManage(false);}}>
+      {['mine','invited'].filter(group=>group==='mine'||books.wallets.some(w=>!w.can_manage)).map(group=><div key={group} className="expense-wallet-group"><strong>{group==='mine'?'Мои счета':'По приглашению'}</strong>{books.wallets.filter(w=>group==='mine'?w.can_manage&&(w.scope==='personal'||w.id===walletId||!books.wallets.some(x=>!x.can_manage)||w.has_activity):!w.can_manage).map(w=><button type="button" key={w.id} aria-pressed={w.id===walletId} onClick={()=>{select(w.id);setManage(false);}}>
         {w.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>}<span>{walletTitle(w)}</span>
-      </button>)}
+      </button>)}</div>)}
     </div>}
     {wallet&&<Ledger key={viewer.id+'/'+wallet.id+'/'+month} wallet={wallet} month={month} setMonth={setMonth} manage={manage} closeManage={closeManage} removed={load} viewerId={viewer.id} drafts={draftStore.current.entries}/>}
   </div>;

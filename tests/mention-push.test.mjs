@@ -1,3 +1,4 @@
+import {renderAndroidNotice} from '../src/server/android-push.js';
 import {dispatchNoteReminders} from '../src/server/personal-notes.js';
 import {approveFixture,registrationDetails} from './registration-fixture.mjs';
 import test from 'node:test';
@@ -274,7 +275,7 @@ test('an opted-in device receives an encrypted deep link. Account binding, inact
   assert.equal(received,1);assert.deepEqual(notice,{kind:'mention',seq:1,path:'/#topics/bar?region=domodedovo&message=1'});
   let listener,shown;const self={location:{origin:'https://board.test'},addEventListener:(name,fn)=>{if(name==='push')listener=fn;},
     clients:{matchAll:async()=>[]},registration:{getNotifications:async()=>[],showNotification:async(title,options)=>{shown={title,...options};}}};
-  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,AbortSignal,fetch:async()=>Response.json({keep:[0]})});
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,AbortSignal,Notification:{permission:'granted'},fetch:async(url,options)=>{if(url==='/api/activity/notices'){const event=JSON.parse(options.body).events[0],n=await renderAndroidNotice(DB,{member_id:'a',role:'member',active_format:'brew'},event,Date.now());return Response.json({keep:n?[0]:[],notices:n?[{index:0,title:n.title,body:n.body}]:[]});}return Response.json({keep:[0]});}});
   let pending;listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.data.path,notice.path);assert.match(shown.title,/упомянули/);
   await assert.rejects(pushDevice(DB,b,{mode:'preview',enabled:true,detail:true,subscription:sub},env));
@@ -286,6 +287,8 @@ test('an opted-in device receives an encrypted deep link. Account binding, inact
   listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.title,'b · Бар');assert.equal(shown.body,'@a');
   await preview(false);
+  listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
+  assert.notEqual(shown.title,'b · Бар');assert.notEqual(shown.body,'@a');
   assert.deepEqual(await pushDevice(DB,a,{mode:'enable',scope:'all',detail:true,subscription:sub},env),{enabled:true,scope:'all'});
   await deliverMentions(env,'https://board.test',1,send);assert.equal(received,3);
   assert.equal(await DB.prepare("SELECT COUNT(*) n FROM message_mentions WHERE message_seq=1 AND member_id='a' AND kind='message' AND read_at IS NULL").first('n'),1);
@@ -514,4 +517,21 @@ test('Android provider renewal recreates a missing endpoint only for a granted p
   await change(null);allowed='denied';await change(previous);assert.equal(subscribed,0);
   allowed='granted';await change(previous);assert.equal(sent,1);assert.equal(released,0);
   status=409;await change(previous);assert.equal(sent,2);assert.equal(released,1);
+});
+
+test('partial task delivery persists accepted-device markers across dispatcher retries',async t=>{
+  const {DB,env,origin,staff,post}=pushFixture(t);
+  await staff('chief');await staff('employee');
+  await DB.prepare("INSERT INTO mention_push_devices(endpoint,member_id,p256dh,auth) SELECT endpoint||'-second',member_id,p256dh,auth FROM mention_push_devices WHERE member_id='employee'").run();
+  const id=crypto.randomUUID();
+  const response=await post('chief','task',{id,branch:'internal:prep-kitchen',area:'bar',title:'Synthetic',person_id:'employee',repeat_mode:'once',start_date:'2031-02-20',time:'09:00'});
+  assert.equal(response.status,200,await response.text());
+  const attempts=[];let fail=true;
+  const send=async endpoint=>{attempts.push(endpoint);return new Response(null,{status:endpoint.endsWith('-second')&&fail?503:201});};
+  const now=Date.now();await dispatchTaskAssignments(env,origin,now,send);
+  assert.equal(attempts.filter(e=>!e.endsWith('-second')).length,1);
+  fail=false;await dispatchTaskAssignments(env,origin,now+300001,send);
+  assert.equal(attempts.filter(e=>!e.endsWith('-second')).length,1);
+  assert.equal(attempts.filter(e=>e.endsWith('-second')).length,3);
+  assert.equal(await DB.prepare('SELECT assignment_notice_at FROM tasks WHERE id=?').bind(id).first('assignment_notice_at'),null);
 });

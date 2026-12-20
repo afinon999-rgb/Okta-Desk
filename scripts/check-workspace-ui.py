@@ -1019,7 +1019,7 @@ def touch_section_tabs(browser, origin):
         dialog.get_by_role("button", name="Определить по описанию").click()
         assert category.input_value() == "car"
         description.fill("Газ")
-        assert category.input_value() == "car"
+        assert category.input_value() == "home"
         description.fill("Приём врача")
         assert category.input_value() == "pharmacy"
         description.fill("Аптека")

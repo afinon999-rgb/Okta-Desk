@@ -44,7 +44,7 @@
 .email-notice {padding:10px 12px; border-left:2px solid var(--brand); background:var(--soft); margin:0 0 15px; font-size:.9rem}
 .email-logout .button {min-height:44px}
 .format-sheet>.email-logout {margin-top:12px}
-.settings-list>.email-logout {padding:12px 16px}
+.settings-list>.email-logout {padding:0}
 .email-proof {display:grid;gap:8px;margin:14px 0;padding:12px;border-radius:10px;background:var(--surface);overflow-wrap:anywhere}
 .email-proof p,.email-proof small {font-size:.85rem;color:var(--muted)}
 .email-proof code {font:600 1rem/1.4 ui-monospace,monospace;user-select:all;color:var(--brand)}

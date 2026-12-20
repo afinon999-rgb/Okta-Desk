@@ -61,15 +61,15 @@ import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush,queueReportNotice} from './push.js';
-import {androidPushApp,androidPushSettings,queueAndroidReadState} from './android-push.js';
+import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
 const sharedChatRoutes=new Set(['chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
-  'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications',
+  'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
   'chat-file','chat-file-message','voice-note','voice-message','video-note','video-message']);
-const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
+const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','message/reaction','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -284,6 +284,16 @@ export async function handleApi(req,env,ctx){
       }
       if(action==='schedule/save')return json(await saveSchedule(db,v,b));
       if(action==='achievements/award'||action==='achievements/start')return json(await changeAchievement(db,v,action,b));
+      if(action==='activity/notices'){
+        check(Array.isArray(b.events)&&b.events.length<=100,'Проверьте уведомления.');
+        const keep=[],notices=[];
+        for(const [index,event] of b.events.entries()){
+          check(event&&typeof event==='object'&&typeof event.path==='string'&&event.path.length<=500,'Проверьте уведомление.');
+          const notice=await renderAndroidNotice(db,{member_id:v.id,role:v.role,active_format:v.active_format},event,Date.now());
+          if(notice){keep.push(index);notices.push({index,title:notice.title,body:notice.body});}
+        }
+        return json({keep,notices});
+      }
       if(action==='activity/notifications')return json(await reconcileChatNotifications(db,v,b));
       if(action==='push/device')return json(await pushDevice(db,v,b,env));
       if(action==='push/android')return json(await androidPushSettings(req,env,v,b));

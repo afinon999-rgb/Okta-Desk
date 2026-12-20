@@ -14,7 +14,7 @@ import './account-controls.css';
 import {DevicePermissionLinks} from './android-notice-setup.jsx';
 import {WorkplaceSetting} from './workplace.jsx';
 import {workplaceDescription} from '../internal-workplaces.js';
-import {AvatarEditor} from './avatar-editor.jsx';
+const AvatarEditor=deferredPage(()=>import('./avatar-editor.jsx'),null,'AvatarEditor');
 
 const AccountPassword=deferredPage(()=>import('./account-password.jsx'),null,'AccountPassword');
 
@@ -27,7 +27,7 @@ export function AccountIdentity({viewer}){
 export function ProfilePhoto({viewer,refresh}){
   const [editing,setEditing]=useState(false);
   if(!viewer.staff_access)return null;
-  if(editing)return <AvatarEditor key={viewer.id+'/'+(viewer.avatar_revision||0)} kind="profile" target={viewer} refresh={refresh} onCancel={()=>setEditing(false)} onSaved={()=>setEditing(false)}/>;
+  if(editing)return <PageContent><AvatarEditor key={viewer.id+'/'+(viewer.avatar_revision||0)} kind="profile" target={viewer} refresh={refresh} onCancel={()=>setEditing(false)} onSaved={()=>setEditing(false)}/></PageContent>;
   return <button type="button" className="menu-choice" onClick={()=>setEditing(true)}><span className="icon-tile all"><ImagePlus size={21}/></span><span><strong>{viewer.avatar_version?'Изменить фотографию':'Добавить фотографию'}</strong></span></button>;
 }
 export function RemoveAccount({viewer,person,onCancel,onRemoved}){

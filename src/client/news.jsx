@@ -26,10 +26,10 @@ function NewsItem({item, open}) {
 
 
 function NewsCover({item, loading, open, region}) {
-  const [firstLine, ...rest] = (item?.body || '').trim().split(/\n+/);
+  const [firstLine, ...rest] = (item?.body || '').trim().split('\n');
   const title = item ? (firstLine || item.file_name || item.material_title || item.topic_title) :
     (loading ? 'Загружаем новости…' : 'Новостей пока нет');
-  const summary = rest.join(' ').trim();
+  const summary = rest.join('\n').trim();
   return <div className="bulletin-poster">
     <div className="bulletin-lead">
       <h3 className="bulletin-headline">{title}</h3>

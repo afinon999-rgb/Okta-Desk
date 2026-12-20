@@ -14,3 +14,8 @@ test('TopicIcon keeps the original emoji for every entry point and future topics
     assert.equal(topicEmoji(topic),'🐙');
   }
 });
+
+test('support 116 requested reactions are accepted as complete joined emoji',async()=>{
+  const {validTopicEmoji,quickReactions,reactionNames}=await import('../src/topics.js');
+  for(const emoji of ['👎','🙅‍♂️','❌','✅']){assert(validTopicEmoji(emoji),emoji);assert(quickReactions.includes(emoji),emoji);assert(reactionNames.has(emoji),emoji);}
+});

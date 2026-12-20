@@ -107,3 +107,14 @@ test('notification reconciliation accepts an empty snapshot and rejects malforme
   ];
   for(const body of invalid){response=await post('reader','activity/notifications',body);assert.equal(response.status,400,JSON.stringify(body));}
 });
+
+
+test('new notice verification retains the strict legacy chat contract and protects revoked cards',async t=>{
+  const {post}=await fixture(t);
+  const event={kind:'message',seq:1,path:'/#topics/dm%3Atest?message=1'};
+  let response=await post('reader','activity/notices',{events:[event]});
+  assert.equal(response.status,200);assert.deepEqual((await response.json()).keep,[0]);
+  response=await post('outsider','activity/notices',{events:[event,{kind:'support',path:'/#support'}]});
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{keep:[],notices:[]});
+  response=await post(null,'activity/notices',{events:[event]});assert.equal(response.status,401);
+});

@@ -145,7 +145,7 @@ test('native chat previews follow the current preference, membership and read st
     if(reason==='delivered')assert.ok((await mobile('deliver',{receipt:receiptId},phone.device)).body.notice);
     if(reason==='revoked')await DB.prepare("UPDATE members SET active_format='fest' WHERE id='android-reader'").run();
     let sent=0;
-    await pruneAndroidPush(env,now,async()=>{sent++;return Response.json({name:'unexpected'});});assert.equal(sent,0,reason);
+    await pruneAndroidPush(env,now,async()=>{sent++;return Response.json({name:'unexpected'});});assert.equal(sent,reason==='delivered'?1:0,reason);
     await DB.prepare("UPDATE members SET active_format='brew' WHERE id='android-reader'").run();
     await DB.prepare('DELETE FROM android_push_receipts WHERE id=?').bind(receiptId).run();
   }

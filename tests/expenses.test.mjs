@@ -20,7 +20,7 @@ test('support 82 categories preserve stored ids and recognize the requested purc
   assert.equal(expenseCategories.car,'Авто');
   assert.equal(expenseCategories.pharmacy,'Врачи и аптека');
   assert.equal(expenseCategories.casino,'Казино');
-  for(const description of ['Машина','Ремонт авто','Бензин для машины','Газ','Газ 95']) {
+  for(const description of ['Машина','Ремонт авто','Бензин для машины','Газ 95']) {
     assert.equal(suggestExpenseCategory(description),'car',description);
   }
   for(const description of ['Аптека','Приём врача','Доктор','Поликлиника','Стоматолог','Медицинский анализ']) {
@@ -28,7 +28,7 @@ test('support 82 categories preserve stored ids and recognize the requested purc
   }
   for(const description of ['Казино','Casino']) assert.equal(suggestExpenseCategory(description),'casino',description);
   for(const description of ['Газета','Газировка']) assert.equal(suggestExpenseCategory(description),'other',description);
-  assert.equal(parseExpenseMessage('Газ 1200 ₽').category,'car');
+  assert.equal(parseExpenseMessage('Газ 1200 ₽').category,'home');
   assert.equal(parseExpenseMessage('Врач 1500 ₽').category,'pharmacy');
   assert.equal(parseExpenseMessage('Казино 2000 ₽').category,'casino');
 });
@@ -240,7 +240,7 @@ test('support 82 categories work through the existing API without changing store
   const wallet='personal:owner',day='2026-11-15';
   const purchases=[
     {text:'Аптека 100 ₽',expected:'pharmacy'},
-    {text:'Газ 120 ₽',expected:'car'},
+    {text:'Газ 120 ₽',expected:'home'},
     {text:'Казино 200 ₽',expected:'casino'},
     {description:'Приём врача',amount_kopecks:12500,category:'auto',expected:'pharmacy'},
     {description:'Развлечение',amount_kopecks:500,category:'casino',expected:'casino'}
@@ -254,7 +254,7 @@ test('support 82 categories work through the existing API without changing store
   assert.equal(ledger.total_kopecks,55000);
   assert.equal(ledger.items.length,purchases.length);
   assert.deepEqual(Object.fromEntries(ledger.items.map(item=>[item.description,item.category])),{
-    'Аптека':'pharmacy','Газ':'car','Казино':'casino','Приём врача':'pharmacy','Развлечение':'casino'
+    'Аптека':'pharmacy','Газ':'home','Казино':'casino','Приём врача':'pharmacy','Развлечение':'casino'
   });
 });
 
@@ -357,4 +357,18 @@ test('support 106 closed history crosses gaps and years with bounded pages and w
     assert.equal(second.closed_months[0].total_kopecks,12300);
     assert.equal((await request('outsider','expenses/ledger?'+params)).status,404);
   }
+});
+
+test('support 117 classifies explicit household, medical and pet purchases conservatively',()=>{
+  for(const [text,category] of [['Газ','home'],['Оплата газа','home'],['Газ за квартиру','home'],['Коммуналка','home'],['Анализы','pharmacy'],['УЗИ','pharmacy'],['Такси на УЗИ','transport'],['Анализ крови','pharmacy'],['Корм для кошки','groceries'],['Собачий корм','groceries'],['Газ для машины','car'],['Газ 95','car'],['Анализ рынка','other'],['УЗИльщик','other'],['Кормушка','other'],['Газировка','other'],['Газета','other']])assert.equal(suggestExpenseCategory(text),category,text);
+});
+
+test('support 119 own shared visibility metadata is scoped and never hides access or data',async t=>{
+  const {ok,db}=await fixture(t);
+  let books=await ok('peer','expenses');
+  assert.equal(books.wallets.find(w=>w.id==='shared:peer').has_activity,false);
+  await ok('peer','expenses',{action:'add',id:id(),wallet:'shared:peer',day:'2026-11-15',text:'Газ 250 ₽'});
+  books=await ok('peer','expenses');assert.equal(books.wallets.find(w=>w.id==='shared:peer').has_activity,true);
+  const ledger=await ok('peer','expenses/ledger?month=2026-11&wallet=shared:peer');assert.equal(ledger.total_kopecks,25000);
+  assert.equal((await db.prepare("SELECT COUNT(*) n FROM expense_entries WHERE owner_id='peer'").first()).n,1);
 });

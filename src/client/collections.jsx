@@ -1,10 +1,10 @@
 import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import { BookOpen,Camera,ChevronRight,Download,FileText,Film,Folder,Image as ImageIcon,Paperclip,Plus,Trash2,X } from 'lucide-react';
+import { BookOpen,Camera,ChevronRight,Download,FileText,Film,Folder,Image as ImageIcon,Paperclip,Pencil,Plus,Trash2,X } from 'lucide-react';
 import {prepareCameraPhoto} from './camera-photo.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas} from '../roles.js';
+import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas,canEditTraining} from '../roles.js';
 import { allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { titleDay } from '../shared.js';
@@ -152,7 +152,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
       {invoice&&<DateInput label="День накладной" required min="2000-01-01" max="2099-12-31" value={date} onChange={setDate}/>}
       <Field label={training?'Название урока':'Поставщик и номер накладной (необязательно)'}>
         <input required={training} maxLength={120} placeholder={invoice?'Например, Молочная ферма № 127':undefined} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
-      {training?<MaterialTextEditor label="Текст урока" withTable value={body} maxLength={16000} onChange={setBody}/>:<Field label="Комментарий (необязательно)"><textarea rows={2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>}
+      {training?<><p className="muted">Для большого видео используйте ссылку на файл в облаке ниже. Настройте доступ только нужным участникам.</p><MaterialTextEditor label="Текст урока" withTable value={body} maxLength={16000} onChange={setBody}/></>:<Field label="Комментарий (необязательно)"><textarea rows={2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>}
       {(invoice||isLeader(viewer))&&<><div className="file-picks"><label className="button secondary file-pick"><Paperclip size={17}/>Выбрать файлы<input type="file" multiple accept={accept} aria-label="Выбрать файлы" onChange={addFiles}/></label>
         {invoice&&<label className="button secondary file-pick"><Camera size={17}/>Снять фото<input type="file" accept="image/*" capture="environment" onChange={addFiles} aria-label="Снять фото накладной"/></label>}</div>
       <p className="upload-help">{invoice?'Фото, PDF, Word DOCX или Excel XLSX — до 8 файлов по 20 МБ.':`До 8 файлов. ${training?'Фото, PDF, DOCX и XLSX':'Фото'} по 20 МБ, видео до ${bytesLabel(collectionFileLimit(kind,'video/mp4'))}.`}</p></>}
@@ -181,7 +181,7 @@ export function Attachment({file,invoice=false,viewer=null,kind}) {
       {original&&!office&&<a href={src+'&download=1'} download={file.name} aria-label={'Скачать '+file.name}><Download size={17}/>{invoice&&'Скачать'}</a>}</figcaption>
   </figure>;
 }
-function Entry({entry,viewer,remove}) {
+function Entry({entry,viewer,remove,edit}) {
   const {kind,files}=entry;
   const title=entry.title;
   const long=entry.body.length>480;
@@ -189,11 +189,27 @@ function Entry({entry,viewer,remove}) {
   return <article className="panel collection-entry"><header><div><div className="entry-context">
     {workAreas[entry.area]}</div>
     <h2>{title}</h2><small>{entry.author_name} · <MetaTime at={entry.created_at}/></small></div>
+    {kind==='training'&&canEditTraining(viewer,entry.area)&&<IconButton icon={Pencil} label={'Редактировать урок «'+title+'»'} onClick={()=>edit(entry)}/>}
     {(kind==='training'?viewer.is_owner:entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate'))&&
       <IconButton icon={Trash2} label={'Удалить запись «'+title+'»'} onClick={()=>remove(entry)}/>}</header>
     {long?<details className="entry-reading"><summary>Читать полностью</summary>{content}</details>:entry.body&&content}
     {!!files.length&&<div className="attachment-grid">{files.map(file=><Attachment key={file.id} file={file} viewer={viewer} kind={kind}/>)}</div>}
   </article>;
+}
+function LessonEditor({entry,close,saved}){
+  const [title,setTitle]=useState(entry.title),[body,setBody]=useState(entry.body),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const lock=useRef(false);
+  async function submit(event){
+    event.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setError('');
+    try{await api('entry/edit',{id:entry.id,version:entry.version,title,body});saved();}
+    catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+  }
+  return <Dialog title="Редактировать урок" onClose={()=>{if(!busy)close();}}><form className="form" onSubmit={submit}><fieldset disabled={busy}>
+    <Field label="Заголовок"><input value={title} onChange={e=>setTitle(e.target.value)} maxLength={120} required/></Field>
+    <MaterialTextEditor label="Текст урока" value={body} onChange={setBody} maxLength={16000} withTable/>
+    <p className="muted">Вложения сохранятся. Большое видео можно открыть по ссылке на файл в облаке; доступ к нему настройте для нужных участников.</p>
+    <FormError message={error}/><button type="submit" className="button primary">{busy?'Сохраняем…':'Сохранить изменения'}</button>
+  </fieldset></form></Dialog>;
 }
 export function useCollectionListing(path,enabled=true) {
   const [revision,setRevision]=useState(0),[listing,setListing]=useState(null),[error,setError]=useState(''),[moreBusy,setMoreBusy]=useState(false);
@@ -236,7 +252,7 @@ export function CollectionsPage({route,viewer,today,notify,materialTabs}) {
   const allowed=materialAreas(viewer,'training');
   const area=allowed.includes(route.id)?route.id:allowed.length===1?allowed[0]:'';
   const choices=[...(allowed.length>1?[['','Все уроки']]:[]),...allowed.map(id=>[id,workAreas[id]])];
-  const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null);
+  const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null),[editing,setEditing]=useState(null);
   const query=new URLSearchParams({kind,...area&&{area}}).toString();
   const {current,error,moreBusy,more,reload}=useCollectionListing('entries?'+query);
   const canAdd=allowed.some(a=>canDo(viewer,'training.publish',a));
@@ -249,9 +265,10 @@ export function CollectionsPage({route,viewer,today,notify,materialTabs}) {
     <Filters label="Направление обучения" value={area} setValue={v=>goto(kind,v)} items={choices}/>
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button className="text-button" onClick={reload}>Повторить</button></div>}
     {!current&&!error&&<p className="list-loading" role="status">Загружаем записи…</p>}
-    {current&&<div className="collection-grid">{current.entries.length?current.entries.map(e=><Entry key={e.id} entry={e} viewer={viewer} remove={setDeleting}/>) :
+    {current&&<div className="collection-grid">{current.entries.length?current.entries.map(e=><Entry key={e.id} entry={e} viewer={viewer} remove={setDeleting} edit={setEditing}/>) :
       <div className="panel collection-empty"><Empty icon={meta.icon} title={meta.empty}>Здесь можно открыть урок с текстом, фото или видео.</Empty></div>}</div>}
     {current?.cursor&&<button className="button secondary load-next" onClick={more} disabled={moreBusy}>{moreBusy?'Загружаем…':'Показать ещё'}</button>}
+    {editing&&canEditTraining(viewer,editing.area)&&<LessonEditor entry={editing} close={()=>setEditing(null)} saved={()=>{setEditing(null);reload();notify('Урок обновлён');}}/>}
     {form&&canAdd&&<EntryForm kind={kind} viewer={viewer} day={today} area={area} close={()=>setForm(false)} onSaved={saved}/>}
     {deleting&&<DeleteEntryDialog entry={deleting} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Запись удалена');}}/>}
   </>;

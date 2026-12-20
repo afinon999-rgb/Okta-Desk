@@ -42,11 +42,11 @@ export function useMentionPush(viewer){
   },[account,supported,check]);
   useEffect(()=>{
     if(!supported||!account)return;
-    const permissionChanged=()=>{if(!document.hidden&&(trustedTabCode()||state.permission!==Notification.permission))check();};
+    const permissionChanged=()=>{if(!document.hidden&&(trustedTabCode()||state.error||state.permission!==Notification.permission))check();};
     // No polling while the app is in the background. Re-read when the OS permission changes.
-    document.addEventListener('visibilitychange',permissionChanged);window.addEventListener('focus',permissionChanged);
-    return ()=>{document.removeEventListener('visibilitychange',permissionChanged);window.removeEventListener('focus',permissionChanged);};
-  },[supported,account,state.permission,check]);
+    document.addEventListener('visibilitychange',permissionChanged);window.addEventListener('focus',permissionChanged);window.addEventListener('online',check);
+    return ()=>{document.removeEventListener('visibilitychange',permissionChanged);window.removeEventListener('focus',permissionChanged);window.removeEventListener('online',check);};
+  },[supported,account,state.permission,state.error,check]);
   useEffect(()=>{
     if(test!=='accepted')return;
     const timer=setTimeout(()=>setTest(previous=>previous==='accepted'?'unconfirmed':previous),20000);

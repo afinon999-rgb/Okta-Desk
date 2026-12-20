@@ -16,7 +16,7 @@ import {ChatMedia} from './chat-media.jsx';
 import {prepareChatJpeg,canPrepareChatJpeg} from './chat-photo.js';
 import { bytesLabel,chatRegions } from '../collections.js';
 import { goto,gotoChatView,backToChatList } from './navigation.js';
-import {ListOrdered} from 'lucide-react';
+import {ListOrdered,UserPlus} from 'lucide-react';
 import {TopicOrderDialog} from './topic-order.jsx';
 import {canInviteGroup} from './group-members.js';
 import {GroupMembers} from './group-members.jsx';
@@ -604,13 +604,13 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       <div className="group-details-content">      {(topic.description!==topic.title&&(topic.description||!(group||nested)))&&<p className="thread-description">{topic.description||subtitle}</p>}
       {['topic','department','lead'].includes(topic.kind)&&<ChatParticipants topic={topic} refresh={refresh} roles={data.role_catalog}/>}
       {Boolean(topic.has_region_archive)&&<button className="button secondary" onClick={()=>{setDetails(false);setArchive(true);}}>Общий архив до разделения</button>}
-      {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<GroupPhoto key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}{canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="button secondary" onClick={()=>{setDetails(false);setInviting(true);}}>Добавить участников</button>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
+      {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<GroupPhoto key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}{canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setInviting(true);}}><span className="icon-tile all"><UserPlus size={21}/></span><span><strong>Добавить участников</strong></span></button>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
       </>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
-        {personal&&moderation&&<button type="button" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><Clock size={18}/>Отложенные сообщения</button>}
-        {!mirror&&moderation?.can_manage&&<button type="button" onClick={()=>{setDetails(false);setManageMutes(true);}}><LockKeyhole size={18}/>Кто может писать</button>}
-        <button type="button" onClick={()=>{setDetails(false);writeOwner();}}><MailPlus size={18}/>Анонимно владельцу</button>
-        {(personal||group&&topic.group_creator===data.viewer.id||nested&&(topic.topic_creator===data.viewer.id||topic.group_creator===data.viewer.id)||brew&&!shared&&!mirror&&!publishing&&isLeader(data.viewer))&&<button type="button" className="group-remove-action" onClick={()=>{setDetails(false);setRemoving(true);}}><Trash2 size={18}/>{personal?'Скрыть личный чат':group?'Удалить группу для всех':'Удалить тему для всех'}</button>}
-        {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" onClick={()=>{setDetails(false);setMoving(true);}}><MapPin size={18}/>Перенести тему</button>}
+        {personal&&moderation&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><span className="icon-tile all"><Clock size={21}/></span><span><strong>Отложенные сообщения</strong></span></button>}
+        {!mirror&&moderation?.can_manage&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setManageMutes(true);}}><span className="icon-tile all"><LockKeyhole size={21}/></span><span><strong>Кто может писать</strong></span></button>}
+        <button type="button" className="menu-choice" onClick={()=>{setDetails(false);writeOwner();}}><span className="icon-tile all"><MailPlus size={21}/></span><span><strong>Анонимно владельцу</strong></span></button>
+        {(personal||group&&topic.group_creator===data.viewer.id||nested&&(topic.topic_creator===data.viewer.id||topic.group_creator===data.viewer.id)||brew&&!shared&&!mirror&&!publishing&&isLeader(data.viewer))&&<button type="button" className="menu-choice group-remove-action" onClick={()=>{setDetails(false);setRemoving(true);}}><span className="icon-tile all"><Trash2 size={21}/></span><span><strong>{personal?'Скрыть личный чат':group?'Удалить группу для всех':'Удалить тему для всех'}</strong></span></button>}
+        {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setMoving(true);}}><span className="icon-tile all"><MapPin size={21}/></span><span><strong>Перенести тему</strong></span></button>}
       </div></div></Dialog>}
     {manageMutes&&moderation?.can_manage&&<ChatModeration topic={topic} region={data.region} scope={regular?topic.title+' · '+chatRegions[data.region]:topic.title} onClose={()=>setManageMutes(false)}/>}
     {removing&&<ChatRemoval topic={topic} region={data.region} through={Math.max(topic.last_seq||0,messages.at(-1)?.seq||0)} onClose={()=>setRemoving(false)} onDone={()=>{

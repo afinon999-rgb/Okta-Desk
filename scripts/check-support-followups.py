@@ -879,8 +879,12 @@ def header_expenses_and_notifications(page, origin):
     page.goto(origin + "/#support")
     page.get_by_role("button", name="Новое обращение").click()
     form = page.get_by_role("dialog", name="Сообщить о проблеме")
-    form.locator("textarea").fill("Тест перехода из уведомлений")
-    form.get_by_role("button", name="Отправить обращение", exact=True).click()
+    subject = "Тест перехода из уведомлений " + uuid.uuid4().hex[:8]
+    form.locator("textarea").fill(subject)
+    with page.expect_response(lambda res: res.request.method == "POST" and res.url.split("?")[0].endswith("/api/support")) as submitted:
+        form.get_by_role("button", name="Отправить обращение", exact=True).click()
+    assert submitted.value.ok, submitted.value.text()
+    report_id = submitted.value.json()["id"]
     expect(form).to_have_count(0)
     header = page.get_by_role("banner")
     wallet = header.get_by_role("button", name="Открыть мои расходы")
@@ -913,11 +917,52 @@ def header_expenses_and_notifications(page, origin):
     expect(page.get_by_role("heading", name="Очередь обращений")).to_be_visible()
     page.goto(origin + "/#settings")
     notices = page.get_by_role("button", name=re.compile("^Уведомления"))
-    expect(notices).to_contain_text(re.compile("новых обращений [1-9]"))
+    state = page.request.get(origin + "/api/state")
+    assert state.ok, state.text()
+    viewer = state.json()["viewer"]
+    assert viewer["is_owner"] and viewer["staff_access"], viewer["role"]
+    # Count the actual new queue across all pages, independently of the activity badge.
+    new_reports, cursor = [], None
+    while True:
+        response = page.request.get(origin + "/api/support?status=new" + ("&before=" + str(cursor) if cursor else ""))
+        assert response.ok, response.text()
+        queue = response.json()
+        assert all(item["status"] == "new" for item in queue["items"]), queue
+        new_reports.extend(queue["items"])
+        following = queue["before"]
+        if following is None: break
+        assert cursor is None or following < cursor, queue
+        cursor = following
+    count = len(new_reports)
+    assert count > 0 and len({item["id"] for item in new_reports}) == count
+    created = next(item for item in new_reports if item["id"] == report_id)
+    assert created["description"] == subject and created["workspace"] == viewer["active_format"]
+    activity = page.request.get(origin + "/api/activity?chat=all")
+    assert activity.ok and activity.json()["open_reports"] == count, activity.text()
+    noun = "новых обращений" if 11 <= count % 100 <= 14 else "новое обращение" if count % 10 == 1 else "новых обращения" if 2 <= count % 10 <= 4 else "новых обращений"
+    expect(notices).to_have_count(1)
+    expect(notices.locator("strong")).to_have_text("Уведомления")
+    expect(notices.locator("small")).to_contain_text(re.compile(r"(?:^| · )" + re.escape(str(count) + " " + noun) + r"(?: · |$)"))
     notices.click()
     inbox = page.get_by_role("dialog", name="Уведомления", exact=True)
-    inbox.get_by_role("button", name=re.compile("^Новые обращения")).click()
-    expect(page.get_by_role("heading", name="Очередь обращений")).to_be_visible()
+    reports = inbox.get_by_role("button", name=re.compile(r"^Обращения · " + str(count) + r"\b"))
+    expect(reports).to_have_count(1)
+    expect(reports.locator("strong")).to_have_text("Обращения · " + str(count))
+    expect(reports.locator("small")).to_have_text("Статус «Новое» · оба формата")
+    with page.expect_response(lambda res: res.request.method == "GET" and res.url.split("?")[0].endswith("/api/support")) as opened:
+        reports.click()
+    assert opened.value.ok, opened.value.text()
+    assert any(item["id"] == report_id for item in opened.value.json()["items"])
+    expect(page).to_have_url(origin + "/#support")
+    expect(page.get_by_role("heading", name="Очередь обращений", exact=True)).to_be_visible()
+    record = page.locator("button.desk-record").filter(has_text=subject)
+    expect(record).to_have_count(1)
+    expect(record.locator(".desk-status")).to_have_text("Новое")
+    record.click()
+    detail = page.get_by_role("dialog", name="Обращение №" + str(created["seq"]), exact=True)
+    expect(detail.get_by_role("combobox", name=re.compile("^Статус,"))).to_be_visible()
+    expect(detail.get_by_label("Ответ сотруднику", exact=True)).to_be_visible()
+    detail.get_by_role("button", name="Закрыть", exact=True).click()
     page.goto(origin + "/#settings")
     page.get_by_role("button", name=re.compile("^Звук и напоминания")).click()
     expect(page.get_by_role("dialog", name="Настройки сигнала")).to_be_visible()
@@ -1054,7 +1099,7 @@ def shared_expenses_live_refresh(browser, origin):
         expect(invitation).to_be_visible(timeout=40000)
         invitation.get_by_role("button", name="Принять", exact=True).click()
         expect(member.locator(".expense-invite")).to_have_count(0)
-        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общий · владелец")
 
         owner.locator("#expense-message").fill("Синтетический кофе 123 ₽")
         owner.get_by_role("button", name="Отправить расход", exact=True).click()
@@ -1110,7 +1155,7 @@ def shared_expenses_wallet_restore(browser, origin):
         invitation.get_by_role("button", name="Принять", exact=True).click()
         expect(invitation).to_have_count(0)
         selected = member.locator('.expense-wallets button[aria-pressed="true"]')
-        expect(selected).to_contain_text("Общие расходы ·")
+        expect(selected).to_contain_text("Общий · владелец")
 
         owner_wallets = owner.request.get(origin + "/api/expenses").json()["wallets"]
         member_wallets = member.request.get(origin + "/api/expenses").json()["wallets"]
@@ -1120,7 +1165,7 @@ def shared_expenses_wallet_restore(browser, origin):
         assert member_invited == owner_shared and member_own != owner_shared
 
         member.reload()
-        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общий · владелец")
         assert add_expense(member, "Запись после перезагрузки 51 ₽") == owner_shared
         expect(member.locator(".expense-entries li").filter(has_text="Запись после перезагрузки")).to_have_count(1)
 
@@ -1129,11 +1174,14 @@ def shared_expenses_wallet_restore(browser, origin):
         expect(owner.locator(".expense-entries li").filter(has_text="Запись после перезагрузки")).to_have_count(1)
         assert add_expense(owner, "Запись владельца 52 ₽") == owner_shared
         member.reload()
-        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общий · владелец")
         expect(member.locator(".expense-entries li").filter(has_text="Запись владельца")).to_have_count(1)
 
         # A manual choice wins over the background index request and survives another reload.
-        member.get_by_role("button", name="Мой общий счёт", exact=True).click()
+        expect(member.get_by_role("button", name="Мой общий счёт", exact=True)).to_have_count(0)
+        member.get_by_role("button", name="Личные расходы", exact=True).click()
+        member.get_by_role("button", name="Пригласить коллегу", exact=True).click()
+        member.get_by_role("dialog", name="Участники общих расходов").get_by_role("button", name="Закрыть", exact=True).click()
         with member.expect_response(lambda r: r.request.method == "GET" and r.url.endswith("/api/expenses")):
             member.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
         expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_have_text("Мой общий счёт")
@@ -1143,7 +1191,7 @@ def shared_expenses_wallet_restore(browser, origin):
         # A revoked/stale stored id never hides the only accepted invitation.
         member.evaluate("""id => localStorage.setItem('okta-expense-wallet/' + id, 'shared:removed')""", member_id)
         member.reload()
-        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
+        expect(member.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общий · владелец")
 
         # A fresh browser has no saved choice. Expense storage is also blocked here:
         # the single accepted shared wallet must still be selected without a crash.
@@ -1165,8 +1213,10 @@ def shared_expenses_wallet_restore(browser, origin):
             headers={"Origin": origin, "Content-Type": "application/json"})
         assert login.status == 200, login.text()
         cold.goto(origin + "/#expenses")
-        expect(cold.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общие расходы ·")
-        expect(cold.get_by_role("button", name="Мой общий счёт", exact=True)).to_be_visible()
+        expect(cold.locator('.expense-wallets button[aria-pressed="true"]')).to_contain_text("Общий · владелец")
+        expect(cold.get_by_role("button", name="Мой общий счёт", exact=True)).to_have_count(0)
+        expect(cold.get_by_text("Мои счета", exact=True)).to_be_visible()
+        expect(cold.get_by_text("По приглашению", exact=True)).to_be_visible()
         assert cold.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         assert add_expense(cold, "Запись нового входа 53 ₽") == owner_shared
         owner.reload()
@@ -1372,6 +1422,10 @@ def prepare_badging(database_path, count=1):
             cursor = db.execute("""INSERT INTO messages(token,topic_id,author,body,created_at)
                                    VALUES(?,?,'chat-alpha','Проверка значка личного сообщения',?)""", (token, room, now))
             db.execute("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(?,'preview-manager','message')", (cursor.lastrowid,))
+        if count == 2:
+            db.execute("INSERT OR IGNORE INTO settings(id) VALUES('push-preview/'||hex('preview-manager'))")
+            row = db.execute("SELECT m.name, msg.body FROM messages msg JOIN members m ON m.id=msg.author WHERE msg.token='badge-browser'").fetchone()
+            assert row == ('Коллега Альфа', 'Проверка значка личного сообщения'), row
         db.commit()
 
 
@@ -1418,12 +1472,12 @@ def late_chat_push(page, origin, system_tray=None):
             raise AssertionError((label, tray()))
 
         deliver(fresh)
-        expected = [[f"okta-chat-{fresh}", "Тест", "Тестовое сообщение"]]
+        expected = [[f"okta-chat-{fresh}", "Коллега Альфа", "Проверка значка личного сообщения"]]
         wait_until(lambda: tray() == expected, "fresh notification with preview")
         if system_tray:
             wait_until(lambda: bool(system_tray() - original_cards), "fresh notification appeared in Android")
             fresh_cards = system_tray() - original_cards
-        timing = "() => performance.getEntriesByName(location.origin+'/api/activity/notifications').length"
+        timing = "() => performance.getEntriesByName(location.origin+'/api/activity/notices').length"
         count = worker.evaluate(timing)
         deliver(late)
         wait_until(lambda: worker.evaluate(timing) > count, "worker finished checking the delayed push")
@@ -1805,9 +1859,9 @@ def inline_chat_media(browser, origin):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
 
-def video_from_gallery(browser, origin, filename="round-stream.webm", system_camera=False):
+def video_from_gallery(browser, origin, filename="round-stream.webm", system_camera=False, viewport=None):
     """Read the real length of a local camera recording, send it and play the stored bytes."""
-    options = {"is_mobile": True, "has_touch": True, "viewport": {"width": 390, "height": 844}}
+    options = {"is_mobile": True, "has_touch": True, "viewport": viewport or {"width": 390, "height": 844}}
     if system_camera:
         options["user_agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"
     with browser.new_context(**options) as ctx:
@@ -1832,6 +1886,10 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
             picker.value.set_files(str(source))
         else:
             dialog.get_by_label("Выбрать видео для видеокружка").set_input_files(str(source))
+        preview = dialog.locator(".round-video-frame")
+        expect(preview).to_be_visible()
+        shape = preview.evaluate("el=>{const r=el.getBoundingClientRect();const s=getComputedStyle(el);return {w:r.width,h:r.height,clip:s.clipPath,overflow:s.overflow}}")
+        assert abs(shape["w"]-shape["h"]) <= 1 and shape["w"] > 0 and shape["clip"] == "circle(50%)" and shape["overflow"] == "hidden", shape
         with page.expect_response(lambda res: "/api/video-message?" in res.url) as reply:
             dialog.get_by_role("button", name="Отправить видеокружок").click()
         assert reply.value.ok, reply.value.text()
@@ -1884,6 +1942,7 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         page.set_viewport_size({"width": 320, "height": 568})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         box = play.bounding_box()
+        assert box and abs(box["width"]-box["height"]) <= 1, box
         assert box and box["x"] >= 0 and box["x"] + box["width"] <= 320, box
         path = "system camera input" if system_camera else "gallery"
         print(f"{filename}: {path}, preview, send and playback passed")

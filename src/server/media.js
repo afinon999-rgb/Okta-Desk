@@ -1,7 +1,7 @@
 import {materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
-import {canDo,isLeader,canParticipate,materialAreas} from '../roles.js';
+import {canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
 import { validDay } from '../shared.js';
 import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile,avatarImageLimit } from '../collections.js';
 import {screenshotNames} from '../support.js';
@@ -90,6 +90,19 @@ export async function collectionChange(action,b,env,v,ctx) {
     return beginEntry(normalized(b,v),env,v,ctx);
   }
   const id=uuid(b.id), db=env.DB;
+  if(action==='edit'){
+    check(Object.keys(b).every(key=>['id','version','title','body'].includes(key)),'Можно изменить только заголовок и текст урока.');
+    const entry=await db.prepare("SELECT area,signature FROM board_entries WHERE id=? AND workspace=? AND kind='training' AND status='ready'").bind(id,v.active_format).first();
+    check(entry,'Урок не найден.',404);
+    check(canEditTraining(v,entry.area),'Редактирование урока этого направления закрыто.',403);
+    check(typeof b.version==='string'&&b.version===entry.signature,'Урок изменился. Откройте актуальную версию.',409);
+    const title=str(b.title,120),body=materialBody(b.body,16000,true);
+    check(body||await db.prepare('SELECT 1 FROM board_uploads WHERE entry_id=?').bind(id).first(),'Добавьте текст урока.');
+    const version=crypto.randomUUID();
+    const saved=await db.prepare("UPDATE board_entries SET title=?,body=?,signature=? WHERE id=? AND workspace=? AND kind='training' AND status='ready' AND area=? AND signature=? AND "+materialWriterWhere).bind(title,body,version,id,v.active_format,entry.area,b.version,...materialWriterArgs(v)).run();
+    check(saved.meta.changes===1,'Урок или права изменились. Обновите раздел.',409);
+    return {id,version};
+  }
   const entry=await db.prepare('SELECT author,status,kind,area FROM board_entries WHERE id=? AND workspace=?').bind(id,v.active_format).first();
   check(entry&&(Object.hasOwn(sections,entry.kind)||entry.kind==='writeoff'&&action==='publish'),'Запись не найдена.',404);
   if(action==='publish'){
@@ -188,7 +201,7 @@ export async function collectionQuery(db,params,v) {
     check(/^\d{10,16}$/.test(stamp),'Неизвестная страница.');uuid(id);
     conditions.push('(e.created_at<? OR (e.created_at=? AND e.id<?))');args.push(Number(stamp),Number(stamp),id);
   }
-  const rows=await list(db.prepare('SELECT e.id,e.kind,e.area,e.branch,e.day,e.title,e.body,e.author,e.created_at,m.name AS author_name FROM board_entries e JOIN members m ON m.id=e.author WHERE '+conditions.join(' AND ')+' ORDER BY e.created_at DESC,e.id DESC LIMIT 25').bind(...args));
+  const rows=await list(db.prepare('SELECT e.id,e.kind,e.area,e.branch,e.day,e.title,e.body,e.author,e.created_at,CASE WHEN e.kind=\'training\' THEN e.signature END version,m.name AS author_name FROM board_entries e JOIN members m ON m.id=e.author WHERE '+conditions.join(' AND ')+' ORDER BY e.created_at DESC,e.id DESC LIMIT 25').bind(...args));
   const entries=rows.slice(0,24);
   if(kind==='invoices')for(const entry of entries){entry.payment=Object.hasOwn(invoicePayments,entry.area)?entry.area:null;entry.area='';}
   await attachFiles(db,entries);

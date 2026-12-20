@@ -44,6 +44,8 @@ export async function expenseIndex(db,v) {
   const wallets = ['personal','shared'].map(scope=>({
     id:walletId(scope,v.id),scope,owner_id:v.id,owner_name:v.name,can_manage:true
   }));
+  const ownActivity=await db.prepare(`SELECT EXISTS(SELECT 1 FROM expense_entries WHERE owner_id=? AND scope='shared') OR EXISTS(SELECT 1 FROM expense_memberships WHERE owner_id=? AND status IN ${memberStatuses}) used`).bind(v.id,v.id).first();
+  wallets[1].has_activity=Boolean(ownActivity.used);
   const invitations = [];
   for (const row of records) {
     if (row.status === 'pending') invitations.push({id:row.id,owner_name:row.owner_name,wallet_id:walletId('shared',row.owner_id)});

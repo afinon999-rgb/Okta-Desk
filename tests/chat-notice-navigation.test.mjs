@@ -1,3 +1,4 @@
+import {webcrypto} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -156,9 +157,9 @@ test('a background push removes only old Android notices the server confirms as 
   const self={registration:{getNotifications:async()=>notices,showNotification:async title=>shown.push(title)},clients:{matchAll:async()=>[]},addEventListener:(name,fn)=>handlers[name]=fn};
   let status=503;
   const fetch=async(url,init)=>{
-    assert.equal(url,'/api/activity/notifications');assert.equal(init.credentials,'same-origin');
-    assert.deepEqual(JSON.parse(init.body).notifications.map(n=>n.seq),[10,20]);
-    return new Response(JSON.stringify({keep:[1]}),{status});
+    assert.equal(url,'/api/activity/notices');assert.equal(init.credentials,'same-origin');
+    assert.deepEqual(JSON.parse(init.body).events.map(n=>n.seq),[undefined,10,20]);
+    return Response.json({keep:[0,2],notices:[]},{status});
   };
   runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,URL});
   async function push(){
@@ -191,7 +192,7 @@ test('a late chat push respects read state while a fresh push keeps its preview 
   const handlers={},posted=[],shown=[],tray=new Map(),requests=[];
   function display(title,options){
     shown.push({title,...options});
-    tray.set(options.tag,{...options,close(){tray.delete(options.tag);}});
+    tray.set(options.tag,{title,...options,close(){tray.delete(options.tag);}});
   }
   const registration={
     showNotification:async(title,options)=>display(title,options),
@@ -201,14 +202,14 @@ test('a late chat push respects read state while a fresh push keeps its preview 
     clients:{matchAll:async()=>[{visibilityState:'visible',postMessage:event=>posted.push(event.seq)}]}};
   let unread=new Set([20]),status=200,malformed=false;
   const fetch=async(url,init)=>{
-    assert.equal(url,'/api/activity/notifications');
-    const entries=JSON.parse(init.body).notifications;
-    assert.ok(entries.every(e=>e.room==='dm:test'));assert.ok(entries.length<=100);
+    assert.equal(url,'/api/activity/notices');
+    const entries=JSON.parse(init.body).events;
+    assert.ok(entries.every(e=>e.path.startsWith('/#topics/dm%3Atest?')));assert.ok(entries.length<=100);
     requests.push(entries.map(e=>e.seq));
     const keep=entries.flatMap((e,index)=>unread.has(e.seq)?[index]:[]);
-    return Response.json({keep:malformed?[entries.length]:keep},{status});
+    return Response.json({keep:malformed?[entries.length]:keep,notices:keep.map(index=>({index,title:'Проверено сервером',body:'Актуальное превью'}))},{status});
   };
-  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,URL,AbortSignal});
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,URL,AbortSignal,crypto:webcrypto,Notification:{permission:'granted'}});
   async function push(seq){
     const payload={kind:'message',category:'direct',seq,path:'/#topics/dm%3Atest?view=direct&message='+seq,
       preview:{sender:'Автор',text:'Текст сообщения'}};
@@ -217,7 +218,7 @@ test('a late chat push respects read state while a fresh push keeps its preview 
   await push(20);await push(21);
   assert.deepEqual(requests,[[20],[21,20]]);
   assert.deepEqual([...tray.keys()],['okta-chat-20']);assert.deepEqual(posted,[20]);
-  assert.equal(tray.get('okta-chat-20').body,'Текст сообщения');
+  assert.equal(tray.get('okta-chat-20').body,'Актуальное превью');assert.equal(tray.get('okta-chat-20').title,'Проверено сервером');
   assert.equal(shown.at(-1).title,'Okta-Desk');assert.equal(shown.at(-1).silent,true);
   assert.doesNotMatch(JSON.stringify(shown.at(-1)),/Автор|Текст сообщения/);
 

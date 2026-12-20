@@ -1,5 +1,5 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push';
-import {check,list} from './common.js';
+import {check,list,sha256} from './common.js';
 import {brewMember,chatRoomAccess,roomView,effectiveRegion,launcherNotification} from './conversations.js';
 import {messagePreview} from './mentions.js';
 import {announcementRoom} from '../broadcast.js';
@@ -126,7 +126,8 @@ export async function deliverNoteNotice(env,origin,devices,id,send=fetch){
 }
 export async function dispatchTaskAssignments(env,origin,now=Date.now(),send=fetch){
   const db=env.DB,lease=now+5*60000;
-  const pending=await list(db.prepare('SELECT id,person_id FROM tasks WHERE assignment_notice_at<=? ORDER BY assignment_notice_at LIMIT 30').bind(now));
+  await db.prepare("DELETE FROM settings WHERE id LIKE 'task-push/%' AND CAST(substr(id,11,13) AS INTEGER)<?").bind(now-86400000).run();
+  const pending=await list(db.prepare('SELECT id,person_id,assignment_notice_at FROM tasks WHERE assignment_notice_at<=? ORDER BY assignment_notice_at LIMIT 30').bind(now));
   for(const task of pending){
     const claimed=await db.prepare('UPDATE tasks SET assignment_notice_at=? WHERE id=? AND person_id=? AND assignment_notice_at<=?')
       .bind(lease,task.id,task.person_id,now).run();
@@ -135,7 +136,16 @@ export async function dispatchTaskAssignments(env,origin,now=Date.now(),send=fet
       JOIN ${pushTargets(env)} d ON d.member_id=p.id WHERE t.id=? AND t.assignment_notice_at=?
       AND t.person_id=? AND t.workspace='brew' AND p.active_format=t.workspace AND ${brewMember}`)
       .bind(task.id,lease,task.person_id));
-    const delivered=!devices.length||deliveryEnabled(env)&&await deliverToDevices(env,origin,devices,d=>({
+    const remaining=[];
+    for(const device of devices){
+      const key=await sha256(JSON.stringify([task.id,task.person_id,device.transport||'web',device.device_id||device.endpoint,device.native_token||device.p256dh,device.auth]));
+      const previous='task-push/'+task.assignment_notice_at+'/'+key;
+      device.delivery_marker='task-push/'+lease+'/'+key;
+      if(await db.prepare('SELECT 1 FROM settings WHERE id=?').bind(previous).first()){
+        await db.prepare('UPDATE OR IGNORE settings SET id=? WHERE id=?').bind(device.delivery_marker,previous).run();
+      }else remaining.push(device);
+    }
+    const delivered=!remaining.length||deliveryEnabled(env)&&await deliverToDevices(env,origin,remaining,d=>({
       kind:'task-assigned',path:'/#tasks/'+encodeURIComponent(task.id)+'?'+new URLSearchParams({day:d.start_date,...(d.branch&&{branch:d.branch})})
     }),send);
     if(delivered)await db.prepare('UPDATE tasks SET assignment_notice_at=NULL WHERE id=? AND person_id=? AND assignment_notice_at=?')
@@ -214,6 +224,7 @@ async function deliverToDevices(env,origin,devices,message,send){
           }
         }else result=await sendToDevice(env,origin,d,event,send,true);
       }catch{result='storage';}
+      if(result==='accepted'&&d.delivery_marker)await env.DB.prepare('INSERT OR IGNORE INTO settings(id) VALUES(?)').bind(d.delivery_marker).run();
       if(result!=='accepted'&&result!=='expired')failures[result]=(failures[result]||0)+1;
     }
   }
