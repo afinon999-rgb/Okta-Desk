@@ -2182,6 +2182,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Зафиксировать проверку web-v139 и готовность исходников Mobile 2.0.7 (&#35;254)</code> [b863885e](https://github.com/afinon999-rgb/Okta-Desk/commit/b863885e1018df3ee5d5a02856960b48e9271e46)
+- 21.12.2026 · <code>Clarify Mobile build naming and web-v139 verification wording</code> [ead8ab03](https://github.com/afinon999-rgb/Okta-Desk/commit/ead8ab0373528129eea67b8dd161a6a07dfef0db)
+- 21.12.2026 · <code>Record verified web-v139 publication and Android source handoff</code> [fd85154a](https://github.com/afinon999-rgb/Okta-Desk/commit/fd85154a31dc1548acebceb85355bd848e987974)
 - 21.12.2026 · <code>Обновить окна подключения уведомлений Mobile 19 и проверить сохранение данных (&#35;252)</code> [284da203](https://github.com/afinon999-rgb/Okta-Desk/commit/284da2039fc3fe598a82db881649aaf8b4879fa5)
 - 21.12.2026 · <code>Merge main after PR 253 into Mobile 19 source branch</code> [d59fe4cf](https://github.com/afinon999-rgb/Okta-Desk/commit/d59fe4cf799ce0de2a80a3e56d085ea0ad399fa3)
 - 21.12.2026 · <code>Исправить загрузку видео, профили, непрочитанные и переход к графику (&#35;253)</code> [d54ed413](https://github.com/afinon999-rgb/Okta-Desk/commit/d54ed4135604cd10c6e5820d41491079a9d7279b)
@@ -2199,9 +2202,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Fix first Home taps and expire internal chat banners</code> [dad158f4](https://github.com/afinon999-rgb/Okta-Desk/commit/dad158f471719708dd9ae1721536389c7ca80f87)
 - 20.12.2026 · <code>Зафиксировать выпуск web-v137 и результаты проверки касаний (&#35;249)</code> [5f763020](https://github.com/afinon999-rgb/Okta-Desk/commit/5f7630200610bb0f658e69ccc66e644c3ff01751)
 - 20.12.2026 · <code>Record web-v137 release handoff</code> [8fb30eb3](https://github.com/afinon999-rgb/Okta-Desk/commit/8fb30eb31de9812ffd5ee2441e17257d90531e5c)
-- 20.12.2026 · <code>Исправить касания на телефонах, отступ под полем чата и значок iPhone (&#35;248)</code> [0b08fb24](https://github.com/afinon999-rgb/Okta-Desk/commit/0b08fb24224a7552ac7bf490cb524cbf19641a01)
-- 20.12.2026 · <code>Wait for portrait policy before testing format dialog</code> [48041226](https://github.com/afinon999-rgb/Okta-Desk/commit/4804122638e5ef85a7e0a678c40d47f92859165b)
-- 20.12.2026 · <code>Stabilize mobile controls and Apple icon discovery</code> [c487237f](https://github.com/afinon999-rgb/Okta-Desk/commit/c487237f043bb3a16468e4bd724523784b3f2189)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

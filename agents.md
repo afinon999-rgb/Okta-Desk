@@ -2042,14 +2042,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Clarify Mobile build naming and web-v139 verification wording</code> [ead8ab03](https://github.com/afinon999-rgb/Okta-Desk/commit/ead8ab0373528129eea67b8dd161a6a07dfef0db)
+- 21.12.2026 · <code>Record verified web-v139 publication and Android source handoff</code> [fd85154a](https://github.com/afinon999-rgb/Okta-Desk/commit/fd85154a31dc1548acebceb85355bd848e987974)
 - 21.12.2026 · <code>Merge main after PR 253 into Mobile 19 source branch</code> [d59fe4cf](https://github.com/afinon999-rgb/Okta-Desk/commit/d59fe4cf799ce0de2a80a3e56d085ea0ad399fa3)
 - 20.12.2026 · <code>Allow Mobile 19 in upgrade fixture and verify real test entrypoints</code> [d177fde1](https://github.com/afinon999-rgb/Okta-Desk/commit/d177fde16669c6f9c1098d94155d4965384353c8)
 - 20.12.2026 · <code>Refresh open guide attachments after material edits</code> [c95150d7](https://github.com/afinon999-rgb/Okta-Desk/commit/c95150d7874685b2cac4b77da6420cc7c4bbfb80)
 - 20.12.2026 · <code>Pin inspected instruction uploads atomically and preserve valid media edits</code> [0ee211ca](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee211cabded0197e3d8af9f56e8a0a1a2f54bf3)
 - 20.12.2026 · <code>Hide avatar initials beneath transparent profile photos</code> [2c7333e9](https://github.com/afinon999-rgb/Okta-Desk/commit/2c7333e94e1f4a84d95c72e7e960aa07d4d3525a)
 - 20.12.2026 · <code>Clarify closing an accepted Android notification pairing</code> [995cb3b1](https://github.com/afinon999-rgb/Okta-Desk/commit/995cb3b1a983f7bb4057cda16deacefe46fb396b)
-- 20.12.2026 · <code>Align UI test transitions with schedule-first Materials navigation</code> [d757466e](https://github.com/afinon999-rgb/Okta-Desk/commit/d757466e20a7e206951173ba068b16fba17a94e4)
-- 20.12.2026 · <code>Style native push pairing cards for future Mobile 19</code> [f5322543](https://github.com/afinon999-rgb/Okta-Desk/commit/f53225434df82a3ef7009319b845493cbba3504a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
