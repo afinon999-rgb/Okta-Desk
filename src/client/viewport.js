@@ -4,6 +4,16 @@ export function useMobileViewport() {
   useEffect(() => {
     const root = document.documentElement;
     const viewport = window.visualViewport;
+    // CSS viewport units remain independent when WebKit shortens both the fixed
+    // containing block and its client/VisualViewport reports after restoring a PWA.
+    const installedApple = (window.matchMedia?.('(display-mode:standalone)').matches || window.navigator?.standalone) &&
+      window.CSS?.supports('-webkit-touch-callout', 'none');
+    const viewportEdge = installedApple ? document.createElement('div') : null;
+    if (viewportEdge) {
+      viewportEdge.setAttribute('aria-hidden', 'true');
+      viewportEdge.className = 'viewport-edge';
+      root.append(viewportEdge);
+    }
     let frame = 0, revealFrame = 0, settleTimer = 0, revealField = false;
     let settleUntil = 0;
     let lastWidth = 0, restingHeight = 0, chatKeyboardOpen = false;
@@ -14,7 +24,7 @@ export function useMobileViewport() {
       frame = 0;
       const active = document.activeElement;
       const editing = active?.matches('textarea,input:not([type=radio],[type=checkbox],[type=hidden],[type=button],[type=submit]),[contenteditable=true]');
-      const layoutHeight = root.clientHeight || window.innerHeight;
+      const layoutHeight = Math.round(viewportEdge?.getBoundingClientRect().height || 0) || root.clientHeight || window.innerHeight;
       const visibleHeight = viewport?.height ?? (window.innerHeight || layoutHeight);
       if (visibleHeight <= 0) {
         // Safari may report zero throughout its keyboard animation and omit the final
@@ -45,6 +55,14 @@ export function useMobileViewport() {
       const restoring = zoomed && !keyboardAtZoom;
       const keyboard = covered >= 100 && (editing || chatKeyboardOpen || keyboardAtZoom || keyboardOpen || (viewport?.offsetTop||0)>0);
       keyboardOpen=keyboard;
+      const safeTop = installedApple && !zoomed && !keyboard ? parseFloat(window.getComputedStyle(viewportEdge).paddingTop) || 0 : 0;
+      // Legacy installed Apple status-bar mode may reserve the top system band
+      // outside the available CSS viewport already. Screen is only corroboration:
+      // never use it to extend the app into that inaccessible region.
+      const systemInsetReserved = !zoomed && !keyboard && safeTop > 0 &&
+        window.screen.width < window.screen.height && Math.abs(window.screen.width - width) <= 1 &&
+        Math.abs(window.screen.height - layoutHeight - safeTop) <= 1;
+      root.toggleAttribute('data-system-inset-reserved', Boolean(systemInsetReserved));
       root.toggleAttribute('data-viewport-pan', Boolean(keyboard));
       const height = keyboard ? (restoring ? unscaledHeight : Math.floor(visibleHeight)) : layoutHeight;
       const top = keyboard && !restoring ? Math.max(0, Math.round(viewport?.offsetTop || 0)) : 0;
@@ -110,6 +128,8 @@ export function useMobileViewport() {
     viewport?.addEventListener('scroll', schedule);
     window.addEventListener('resize', schedule);
     window.addEventListener('pageshow', schedule);
+    window.addEventListener('orientationchange', schedule);
+    document.addEventListener('visibilitychange', schedule);
     document.addEventListener('focusin', schedule);
     document.addEventListener('focusout', schedule);
     return () => {
@@ -117,6 +137,9 @@ export function useMobileViewport() {
       viewport?.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('pageshow', schedule);
+      window.removeEventListener('orientationchange', schedule);
+      document.removeEventListener('visibilitychange', schedule);
+      viewportEdge?.remove();
       document.removeEventListener('focusin', schedule);
       document.removeEventListener('focusout', schedule);
       clearTimeout(settleTimer);
@@ -124,6 +147,7 @@ export function useMobileViewport() {
       cancelAnimationFrame(revealFrame);
       for (const name of ['--visible-height', '--visible-top', '--covered-bottom']) root.style.removeProperty(name);
       root.removeAttribute('data-viewport-pan');
+      root.removeAttribute('data-system-inset-reserved');
       root.removeAttribute('data-compact-viewport');
       root.removeAttribute('data-chat-keyboard');
     };

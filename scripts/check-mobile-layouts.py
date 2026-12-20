@@ -835,6 +835,8 @@ def main():
                 chat_mode_hit_targets(browser, origin)
                 route_indicator(browser, origin)
                 bottom_navigation_geometry(browser, origin, engine)
+                if engine == "webkit":
+                    runpy.run_path(str(ROOT / "scripts/check-bottom135-ui.py"))["check_bottom_navigation"](browser, origin)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.
                 with browser.new_context(viewport={"width": 1366, "height": 900}, locale="ru-RU") as desktop:
