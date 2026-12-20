@@ -2191,6 +2191,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Mobile 2.0.7 (19) · карточка уведомлений и нижний отступ Android (&#35;255)</code> [bd7d5c79](https://github.com/afinon999-rgb/Okta-Desk/commit/bd7d5c798acbd81781d9c018076fcf433cf0a132)
+- 21.12.2026 · <code>Prepare signed Mobile 2.0.7 build 19 and preserve native navigation insets</code> [f0bf5e32](https://github.com/afinon999-rgb/Okta-Desk/commit/f0bf5e326947c70a2fda524d3bcf47d17cf48e23)
 - 21.12.2026 · <code>Зафиксировать проверку web-v139 и готовность исходников Mobile 2.0.7 (&#35;254)</code> [b863885e](https://github.com/afinon999-rgb/Okta-Desk/commit/b863885e1018df3ee5d5a02856960b48e9271e46)
 - 21.12.2026 · <code>Clarify Mobile build naming and web-v139 verification wording</code> [ead8ab03](https://github.com/afinon999-rgb/Okta-Desk/commit/ead8ab0373528129eea67b8dd161a6a07dfef0db)
 - 21.12.2026 · <code>Record verified web-v139 publication and Android source handoff</code> [fd85154a](https://github.com/afinon999-rgb/Okta-Desk/commit/fd85154a31dc1548acebceb85355bd848e987974)
@@ -2209,8 +2211,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Record verified web-v138 publication</code> [66f30a25](https://github.com/afinon999-rgb/Okta-Desk/commit/66f30a25212ddb9ac0ea0d2fab3341df5cb0194f)
 - 20.12.2026 · <code>Восстановить первое нажатие в нижнем меню и ограничить время баннера чата (&#35;250)</code> [784401a1](https://github.com/afinon999-rgb/Okta-Desk/commit/784401a1ce57e9fd25d998c604cd999c831168e4)
 - 20.12.2026 · <code>Fix first Home taps and expire internal chat banners</code> [dad158f4](https://github.com/afinon999-rgb/Okta-Desk/commit/dad158f471719708dd9ae1721536389c7ca80f87)
-- 20.12.2026 · <code>Зафиксировать выпуск web-v137 и результаты проверки касаний (&#35;249)</code> [5f763020](https://github.com/afinon999-rgb/Okta-Desk/commit/5f7630200610bb0f658e69ccc66e644c3ff01751)
-- 20.12.2026 · <code>Record web-v137 release handoff</code> [8fb30eb3](https://github.com/afinon999-rgb/Okta-Desk/commit/8fb30eb31de9812ffd5ee2441e17257d90531e5c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
