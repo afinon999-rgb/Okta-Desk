@@ -156,7 +156,8 @@ trustedTabCode();
 installChatNoticeNavigation();
 function animateWorkspace(main){
   if(!main?.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  return main.animate([{opacity:.35,top:'6px'},{opacity:1,top:'0px'}],{duration:200,easing:'ease-out'});
+  const frames=window.matchMedia('(pointer:coarse)').matches?[{opacity:.35},{opacity:1}]:[{opacity:.35,top:'6px'},{opacity:1,top:'0px'}];
+  return main.animate(frames,{duration:200,easing:'ease-out'});
 }
 function localTabTransition(event){
   const button=event.target.closest('button');

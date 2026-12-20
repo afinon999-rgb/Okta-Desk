@@ -11,7 +11,7 @@ const oldBytes=await read('tests/fixtures/pwa-web-v126/manifest.webmanifest');
 const old=JSON.parse(oldBytes),source=JSON.parse(await read('tests/fixtures/pwa-web-v126/source.json'));
 const current=JSON.parse(await read('public/manifest.webmanifest'));
 const assets={};
-for(const path of ['/manifest.webmanifest','/sw.js','/favicon.ico','/app-180.png',...current.icons.map(icon=>new URL(icon.src,origin).pathname)])
+for(const path of ['/manifest.webmanifest','/sw.js','/favicon.ico','/app-180.png','/apple-touch-icon-octopus-180.png',...current.icons.map(icon=>new URL(icon.src,origin).pathname)])
   assets[path]=packagedAsset(await read('public'+path));
 assets['/index.html']=packagedAsset(await read('src/index.html'));
 // Exercise the real asset handler, without requiring unrelated APK signing tools or a database.
@@ -39,6 +39,8 @@ test('web-v126 identity and manifest URL survive the octopus update',async()=>{
 
 test('old icon queries and standard discovery paths serve current bytes with revalidation',async()=>{
   const pairs=[['/apple-touch-icon.png','/app-180.png'],['/apple-touch-icon-precomposed.png','/app-180.png'],
+    ...[57,72,76,114,120,144,152,167,180].flatMap(size=>[['/apple-touch-icon-'+size+'x'+size+'.png','/app-180.png'],['/apple-touch-icon-'+size+'x'+size+'-precomposed.png','/app-180.png']]),
+    ['/apple-touch-icon-octopus-180.png','/app-180.png'],
     ...old.icons.map(icon=>[icon.src,new URL(icon.src,origin).pathname]),['/favicon.ico','/favicon.ico'],['/sw.js','/sw.js'],[source.manifestHref,source.manifestHref]];
   for(const [path,target] of pairs){
     const response=await get(path),etag=response.headers.get('etag');
@@ -66,4 +68,12 @@ test('ICO contains exactly the approved 32px PNG in a valid single-image directo
   assert.equal(ico.readUInt16LE(10),1);assert.equal(ico.readUInt16LE(12),32);
   assert.equal(ico.readUInt32LE(14),png.length);assert.equal(ico.readUInt32LE(18),22);
   assert.deepEqual(ico.subarray(22),png);
+});
+
+test('stable no-query Apple PNG is the approved octopus and manifest identity is unchanged',async()=>{
+ const html=await read('src/index.html');
+ assert.match(html.toString(),/rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon-octopus-180\.png"/);
+ assert.deepEqual(await read('public/apple-touch-icon-octopus-180.png'),await read('public/app-180.png'));
+ assert.equal((await read('public/apple-touch-icon-octopus-180.png')).readUInt32BE(16),180);
+ for(const field of ['id','start_url','scope','name','short_name','display'])assert.equal(current[field],old[field]);
 });

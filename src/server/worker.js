@@ -68,8 +68,8 @@ export default {async scheduled(_,env,ctx){
     return new Response(null,{status:302,headers:{Location:'/?install=android#','Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
   }
   // Standard Apple discovery paths reuse the approved PNG and its byte-based ETag.
-  const iconAliases={'/apple-touch-icon.png':'/app-180.png','/apple-touch-icon-precomposed.png':'/app-180.png'};
-  const path=Object.hasOwn(iconAliases,url.pathname)?iconAliases[url.pathname]:['/','/register','/register/','/recover','/recover/',mobileInstallPage].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
+  const appleIcon=/^\/apple-touch-icon(?:-\d+x\d+)?(?:-precomposed)?\.png$/.test(url.pathname);
+  const path=appleIcon?'/app-180.png':['/','/register','/register/','/recover','/recover/',mobileInstallPage].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
   if(!asset)return new Response('Страница не найдена',{status:404});
   const type=path.split('.').at(-1),headers={'Content-Type':types[type]||'application/octet-stream',
     'Cache-Control':assetCacheControl(path),

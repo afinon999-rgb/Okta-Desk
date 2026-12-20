@@ -856,6 +856,8 @@ def main():
                     bottom_checks=runpy.run_path(str(ROOT / "scripts/check-bottom135-ui.py"))
                     bottom_checks["check_bottom_navigation"](browser, origin)
                     bottom_checks["check_native_navigation"](browser, origin)
+                    with shared["staff_preview"](chat_colleagues=True) as taps_origin:
+                        runpy.run_path(str(ROOT / "scripts/check-mobile-taps.py"))["check_mobile_taps"](browser, taps_origin)
                 check_roster_period(browser, origin)
                 # Exercise a fresh desktop profile opening a saved schedule link before any notification opt-in.
                 with browser.new_context(viewport={"width": 1366, "height": 900}, locale="ru-RU") as desktop:

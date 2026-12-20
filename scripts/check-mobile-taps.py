@@ -1,0 +1,151 @@
+"""Synthetic mobile input regression. It does not confirm physical iOS windows."""
+import os
+import argparse
+from pathlib import Path
+import runpy
+from playwright.sync_api import sync_playwright
+
+ROOT=Path(__file__).resolve().parents[1]
+shared=runpy.run_path(str(ROOT/'scripts/check-workspace-ui.py'))
+TOUCH="""el=>{
+    const r=el.getBoundingClientRect(),p={identifier:91,clientX:r.left+r.width/2,clientY:r.bottom-.5},at=performance.now();
+    for(const [type,touches,time] of [['touchstart',[p],at],['touchend',[],at+50]]){
+        const e=new Event(type,{bubbles:true,cancelable:true});Object.assign(e,{touches,changedTouches:[p]});
+        Object.defineProperty(e,'timeStamp',{value:time});el.dispatchEvent(e);
+    }
+}"""
+
+
+def check_mobile_taps(browser,origin,names=None):
+    cases=[
+        ('iphone-auto',393,793,852,59,34,'iphone',True,True,16),
+        ('iphone-no-response',393,793,852,59,34,'iphone',True,False,2),
+        ('iphone-full',393,852,852,59,34,'iphone',True,False,16),
+        ('iphone-zero',393,852,852,0,0,'iphone',True,False,2),
+        ('ios-chrome',393,852,852,0,34,'ios-chrome',False,False,16),
+        ('android-reserved',393,780,852,24,48,'native',False,False,2),
+        ('android-web-inset',360,800,800,0,48,'android',False,False,48),
+        ('android-web-zero',360,800,800,0,0,'android',False,False,2),
+        ('ipad-narrow',744,1133,1133,0,34,'ipad',False,False,34),
+    ]
+    for name,width,height,screen_height,top,bottom,device,installed,response,inset in cases:
+        if names and name not in names:continue
+        ua=(shared['ANDROID_AGENT']+(' OktaDesk/18 OktaDeskMobile' if device=='native' else '') if device in ('android','native') else
+            'Mozilla/5.0 ('+('iPad' if device=='ipad' else 'iPhone')+'; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 '+
+            ('CriOS/130.0 ' if device=='ios-chrome' else 'Version/18.0 ')+'Mobile/15E148 Safari/604.1')
+        with browser.new_context(viewport={'width':width,'height':height},screen={'width':width,'height':screen_height},
+                                 user_agent=ua,is_mobile=True,has_touch=True) as context:
+            context.add_init_script("""(()=>{
+                const media=matchMedia.bind(window),supports=CSS.supports.bind(CSS);
+                window.matchMedia=q=>q==='(display-mode:standalone)'?{matches:INSTALLED}:media(q);
+                CSS.supports=(...args)=>args[0]==='-webkit-touch-callout'?APPLE:supports(...args);
+                window.tapEvents=[];window.metaWrites=[];
+                document.addEventListener('click',e=>tapEvents.push({label:e.target.closest('button')?.getAttribute('aria-label')||e.target.closest('button')?.textContent?.trim(),trusted:e.isTrusted,detail:e.detail}),true);
+                document.addEventListener('DOMContentLoaded',()=>{
+                    const meta=document.querySelector('meta[name=viewport]');window.initialViewport=meta.content;
+                    new MutationObserver(()=>{
+                        metaWrites.push(meta.content);
+                        if(RESPONSE){
+                            const auto=meta.content.includes('viewport-fit=auto');
+                            for(const side of ['top','bottom']){
+                                if(auto)document.documentElement.style.setProperty('--test-'+side,'0px');
+                                else document.documentElement.style.removeProperty('--test-'+side);
+                            }
+                            dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));
+                        }
+                    }).observe(meta,{attributes:true,attributeFilter:['content']});
+                });
+                window.testKeyboard=(height,top=0)=>{
+                    for(const [key,value] of Object.entries({height,offsetTop:top}))Object.defineProperty(visualViewport,key,{configurable:true,value});
+                    visualViewport.dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('scroll'));
+                };
+                window.clearKeyboard=()=>{
+                    delete visualViewport.height;delete visualViewport.offsetTop;
+                    visualViewport.dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('scroll'));
+                };
+            })()""".replace('INSTALLED','true' if installed else 'false').replace('APPLE','true' if 'iphone' in device or device in ('ios-chrome','ipad') else 'false').replace('RESPONSE','true' if response else 'false'))
+            def model(route):
+                r=route.fetch();css=(r.text().replace('env(safe-area-inset-top,0px)',f'var(--test-top,{top}px)')
+                    .replace('env(safe-area-inset-bottom,0px)',f'var(--test-bottom,{bottom}px)'))
+                if installed:css=css.replace('(display-mode:standalone)','(min-width:0px)').replace('(-webkit-touch-callout:none)','(display:grid)')
+                route.fulfill(response=r,body=css)
+            context.route('**/*.css',model)
+            page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+            direct=page.request.post(origin+'/api/direct',headers={'Origin':origin},data={'person_id':'chat-alpha'})
+            assert direct.ok,direct.text();direct_id=direct.json()['id']
+            page.goto(origin+'/#overview');page.locator('.board-grid').wait_for()
+            legacy=installed and screen_height-height==top and top>0
+            if legacy:page.wait_for_function("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=auto')")
+            profile=page.locator('.board-actions .account-button')
+            if name=='iphone-auto':
+                for _ in range(3):
+                    profile.click();page.get_by_role('dialog').wait_for();page.get_by_role('button',name='Закрыть',exact=True).click()
+                    box=profile.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
+                    page.mouse.move(x,y);page.mouse.down();page.wait_for_timeout(235)
+                    assert page.evaluate('([el,x,y])=>el.contains(document.elementFromPoint(x,y))',[profile.element_handle(),x,y])
+                    assert abs(profile.bounding_box()['y']-box['y'])<.1
+                    page.mouse.up();page.get_by_role('dialog').wait_for();page.get_by_role('button',name='Закрыть',exact=True).click()
+                assert len(page.evaluate('metaWrites'))==1
+                accepted=profile.evaluate('''async el=>{
+                    let count=0;const listener=()=>count++;el.addEventListener('click',listener);
+                    const r=el.getBoundingClientRect(),p={identifier:91,clientX:r.left+r.width/2,clientY:r.bottom-.5},at=performance.now();
+                    for(const [type,touches,time] of [['touchstart',[p],at],['touchend',[],at+50]]){
+                        const e=new Event(type,{bubbles:true,cancelable:true});Object.assign(e,{touches,changedTouches:[p]});
+                        Object.defineProperty(e,'timeStamp',{value:time});el.dispatchEvent(e);
+                    }
+                    await new Promise(resolve=>setTimeout(resolve,450));
+                    const late=new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:p.clientX,clientY:p.clientY});
+                    el.dispatchEvent(late);el.removeEventListener('click',listener);
+                    return [count,late.defaultPrevented];
+                }''')
+                assert accepted==[1,True],accepted
+                page.get_by_role('dialog').wait_for(timeout=1500)
+                page.get_by_role('button',name='Закрыть',exact=True).click()
+                nav=page.locator('.mobile-nav button').nth(2);nav.evaluate(TOUCH);page.locator('main.page-materials').wait_for()
+                assert len(page.evaluate('metaWrites'))==1
+            sends=[];page.on('request',lambda r:sends.append(r.url) if r.method=='POST' and '/api/message?' in r.url else None)
+            for kind,route in [('shared','topics/bar'),('direct','topics/'+direct_id)]:
+                page.evaluate('route=>location.hash=route',route);field=page.get_by_role('textbox',name='Сообщение',exact=True);field.wait_for()
+                title=page.locator('.thread-topic-title');head=page.locator('.thread-head')
+                for button in [title,*([page.get_by_role('button',name='Профиль собеседника',exact=True)] if kind=='direct' else [])]:
+                    box=button.bounding_box();assert box['width']>=44 and box['height']>=44,(name,kind,box)
+                    assert button.evaluate('el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.left+r.width/2,r.bottom-.5))}')
+                page.wait_for_function("""()=>{
+                    const a=document.createRange(),b=document.createRange(),title=document.querySelector('.thread-topic-title span'),small=document.querySelector('.thread-head .row-copy small');
+                    a.selectNodeContents(title);b.selectNodeContents(small);
+                    return Math.max(...[...a.getClientRects()].map(r=>r.bottom))<=small.getBoundingClientRect().top+1;
+                }""")
+                if width<760:assert head.bounding_box()['height']<=max(62,max(7,0 if legacy and response else top)+7+44)+1,(name,head.bounding_box())
+                page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=inset)
+                if name=='iphone-auto':assert len(page.evaluate('metaWrites'))==1
+                draft='Первая строка\nВторая строка\nТретья строка'
+                field.fill(draft);page.evaluate('testKeyboard(330,20)')
+                if device!='ipad':page.wait_for_function('parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)===2')
+                for button in page.locator('.compose-line button').all():
+                    box=button.bounding_box();assert box['width']>=44 and box['height']>=44,(name,kind,box)
+                if device in ('iphone','ios-chrome'):
+                    emoji=page.get_by_role('button',name='Добавить эмодзи в сообщение',exact=True);emoji.evaluate(TOUCH)
+                    page.locator('#message-emoji').wait_for(timeout=1500)
+                    emoji.click();assert field.input_value()==draft
+                before=len(sends);page.get_by_role('button',name='Отправить сообщение',exact=True).evaluate(TOUCH)
+                page.wait_for_timeout(450);assert len(sends)==before,'send has no synthetic fallback'
+                page.get_by_role('button',name='Отправить сообщение',exact=True).tap()
+                page.wait_for_function('document.querySelector("textarea[aria-label=Сообщение]").value===""')
+                assert len(sends)==before+1,'native send runs once'
+                field.evaluate('el=>el.blur()');page.evaluate('clearKeyboard()')
+                page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=inset)
+            assert not errors,errors
+            if legacy:assert len(page.evaluate('metaWrites'))==1
+            else:assert page.evaluate('metaWrites')==[]
+            print(f'{name}: shared/direct targets44, input={inset}, keyboard2, native sends once, viewport stable',flush=True)
+
+
+def main():
+    args=argparse.ArgumentParser();args.add_argument('--case',action='append');selected=args.parse_args().case
+    with shared['staff_preview'](chat_colleagues=True) as origin,sync_playwright() as pw:
+        browser=pw.webkit.launch(executable_path=os.getenv('WEBKIT_PATH'))
+        try:check_mobile_taps(browser,origin,selected)
+        finally:browser.close()
+
+
+if __name__=='__main__':main()

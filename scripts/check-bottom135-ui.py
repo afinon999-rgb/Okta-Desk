@@ -189,23 +189,34 @@ def check_bottom_navigation(browser, origin):
             page.set_viewport_size({'width':393,'height':available})
             physical_screen(393,screen_height)
             geometry()
+            # Geometry may match before the post-rotation policy settles. A
+            # covering dialog intentionally defers a not-yet-active auto policy.
+            # Wait on the policy while its surface is still visible, then verify
+            # that opening the dialog preserves it without another metadata write.
+            page.wait_for_function("expected=>document.querySelector('meta[name=viewport]').content===(expected?testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto'):testViewportOriginal)",arg=legacy)
+            if legacy:
+                page.wait_for_function("document.documentElement.hasAttribute('data-iphone-nav-auto-fit')")
+            settled_meta=page.locator('meta[name=viewport]').get_attribute('content')
+            settled_writes=len(page.evaluate('testViewportWrites'))
             # Fest has two targets in the same grid, with actual navigation taps.
             page.get_by_role('button',name='Сменить формат · Окта-Брю').click()
             dialog=page.get_by_role('dialog')
-            page.wait_for_function("document.querySelector('meta[name=viewport]').content===testViewportOriginal")
+            dialog.wait_for()
+            assert page.locator('meta[name=viewport]').get_attribute('content')==settled_meta
+            assert len(page.evaluate('testViewportWrites'))==settled_writes
             dialog.locator('.format-option.fest').click()
             dialog.get_by_role('button',name='Открыть формат').click()
             page.locator('.fest-home').wait_for()
-            assert page.evaluate("document.querySelector('meta[name=viewport]').content===testViewportOriginal")
+            assert page.evaluate("expected=>document.querySelector('meta[name=viewport]').content===(expected?testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto'):testViewportOriginal)",legacy)
             page.locator('.fest-home').get_by_role('button',name='Чат',exact=True).click()
             geometry(count=2)
             tap_label(1)
             geometry(count=2)
             page.get_by_role('complementary',name='Темы чата').get_by_role('button',name='Общий чат двух форматов',exact=False).click()
             page.locator('.composer').wait_for()
-            page.wait_for_function("document.querySelector('meta[name=viewport]').content===testViewportOriginal")
+            page.wait_for_function("expected=>document.querySelector('meta[name=viewport]').content===(expected?testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto'):testViewportOriginal)",arg=legacy)
             assert page.locator('.navigation-insets').count()==(1 if device == 'iPhone' else 0)
-            assert page.locator('.composer').evaluate('el=>parseFloat(getComputedStyle(el).paddingBottom)') == max(8,safe_bottom)
+            assert page.locator('.composer').evaluate('el=>parseFloat(getComputedStyle(el).paddingBottom)') == (max(8,safe_bottom) if device == 'iPad' else max(2,expected))
             page.get_by_role('button',name='Список тем',exact=True).click()
             geometry(count=2)
             tap_label(0)

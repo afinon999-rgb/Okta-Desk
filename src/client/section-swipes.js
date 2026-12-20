@@ -1,4 +1,5 @@
 import {appleTouchBrowser} from './apple-chat-back.js';
+import {watchSafeNavigationTaps} from './safe-navigation-tap.js';
 
 // Use the same buttons as a tap so routing, roles and nested tabs stay in sync.
 const scopeSelector='[data-swipe-scope],main,dialog,[role="dialog"]';
@@ -23,6 +24,7 @@ function tabGroup(target){
   return Array.from(scope.querySelectorAll(tabSelector)).find(group=>group.closest(scopeSelector)===scope&&controls(group).length>1);
 }
 export function watchSectionSwipes(){
+  const stopTaps=appleTouchBrowser()?watchSafeNavigationTaps():()=>{};
   let gesture;
   function reset(){
     gesture=null;
@@ -87,7 +89,7 @@ export function watchSectionSwipes(){
   document.addEventListener('touchcancel',reset,passive);
   window.addEventListener('pagehide',reset);
   return ()=>{
-    reset();
+    stopTaps();reset();
     document.removeEventListener('touchstart',start,passive);
     document.removeEventListener('touchend',end,active);
     document.removeEventListener('touchcancel',reset,passive);
