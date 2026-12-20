@@ -204,7 +204,7 @@
 .bulletin-summary,.bulletin-body,.bulletin-attachment {display:block;overflow:visible;-webkit-line-clamp:unset;white-space:pre-wrap;overflow-wrap:anywhere}
 .bulletin-summary {font-size:16px;line-height:1.45}
 
-@media(max-width:760px) {
-  .overview-backdrop {position:fixed;top:calc(env(safe-area-inset-top,0px) + 50px);height:clamp(26rem,43vw,37rem)}
+@media(max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px) {
+  .overview-backdrop {position:fixed;top:calc(env(safe-area-inset-top,0px) + 44px);height:clamp(26rem,43vw,37rem)}
   .home-screen .board-header {background:var(--paper)}
 }

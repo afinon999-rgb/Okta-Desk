@@ -11,6 +11,7 @@ import re
 import runpy
 import shutil
 import sqlite3
+import time
 import subprocess
 import tempfile
 
@@ -1141,6 +1142,59 @@ def touch_section_tabs(browser, origin):
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
+def delegated_profile_confirmations(browser):
+    """A rate checkbox cannot authorize any grant; each grant requires its own confirmation."""
+    with staff_preview() as origin, browser.new_context() as owner, browser.new_context() as employee:
+        before={m["id"] for m in owner.request.get(origin+"/api/account/owner-directory").json()["members"]}
+        approved_employee(owner, employee, origin)
+        members=owner.request.get(origin+"/api/account/owner-directory").json()["members"]
+        target=[m for m in members if m["id"] not in before]
+        assert len(target)==1, target
+        person=target[0]
+        response=owner.request.post(origin+"/api/role", headers={"Origin":origin}, data={"id":person["id"],"role":"sousChef"})
+        assert response.ok, response.text()
+        page=owner.new_page()
+        page.goto(origin+"/#team")
+        page.get_by_role("button", name="Редактировать профиль · "+person["name"], exact=True).click()
+        dialog=page.get_by_role("dialog", name="Профиль сотрудника", exact=True)
+        checkbox=dialog.get_by_role("checkbox", name="Подтверждаю сохранение справочной ставки", exact=True)
+        save=dialog.get_by_role("button", name="Сохранить справочную ставку", exact=True)
+        writes=[]
+        page.on("request",lambda request:writes.append(request) if request.method=="POST" and request.url.endswith("/api/account/profile-extras") else None)
+        expected={"profiles":False,"payroll":False}
+        for scope,suffix in [("profiles","анкетам"),("payroll","ЗП")]:
+            for grant in (True,False):
+                action=("Выдать" if grant else "Отозвать")+" доступ к "+suffix
+                choice=dialog.get_by_role("button",name=action,exact=True)
+                expect(checkbox).not_to_be_checked()
+                checkbox.check()
+                expect(save).to_be_enabled()
+                before=len(writes)
+                choice.click()
+                group=dialog.get_by_role("group",name="Подтверждение полномочия",exact=True)
+                expect(group).to_contain_text(person["name"])
+                expect(group).to_contain_text(action)
+                expect(group).to_contain_text("всей Окта-Брю" if scope=="payroll" else "своего отдела")
+                expect(checkbox).not_to_be_checked()
+                expect(save).to_be_disabled()
+                group.get_by_role("button",name="Отмена",exact=True).click()
+                expect(group).to_have_count(0)
+                assert len(writes)==before
+                expect(checkbox).not_to_be_checked()
+                choice.click()
+                with page.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/api/account/profile-extras")) as changed:
+                    group.get_by_role("button",name="Подтвердить",exact=True).click()
+                assert changed.value.ok, changed.value.text()
+                expected[scope]=grant
+                assert changed.value.json()["granted"]==expected
+                expect(group).to_have_count(0)
+                expect(checkbox).not_to_be_checked()
+        assert len(writes)==4
+        extra=owner.request.get(origin+"/api/account/profile-extras?id="+person["id"])
+        assert extra.ok and extra.json()["rates"]==[], extra.text()
+    print("Profile delegation: rate checkbox, cancel and four separate grant/revoke confirmations remain independent",flush=True)
+
+
 def android_notification_offers(browser, origin):
     # Hold the real config request to prove that an unknown result cannot trigger the fallback.
     release=json.loads((ROOT / "android/release.json").read_text())
@@ -1153,12 +1207,27 @@ def android_notification_offers(browser, origin):
                 account=context.request.get(origin+"/api/state").json()["viewer"]["id"]
                 if state=="off":
                     context.add_init_script("localStorage.setItem("+json.dumps("okta-android-push-choice/"+account)+",'off')")
+                if native and state=="available":
+                    # Regression: a healthy cold start may request config later than 700 ms.
+                    context.add_init_script("""(() => {
+                        const original=window.fetch.bind(window);
+                        window.fetch=(input,init)=>{
+                            const url=typeof input==='string'?input:input.url||String(input);
+                            return url.includes('/api/push/config')
+                                ? new Promise(resolve=>setTimeout(resolve,950)).then(()=>original(input,init))
+                                : original(input,init);
+                        };
+                    })()""")
                 page=context.new_page()
                 pending=[]
                 page.route("**/api/push/config*", lambda route: pending.append(route))
                 page.route("**/api/push/android", lambda route: route.fulfill(json={"enabled":state=="enabled","preview":False}))
                 page.goto(origin+"/"+query+"#overview")
-                page.wait_for_timeout(700)
+                deadline=time.monotonic()+8
+                while not pending and time.monotonic()<deadline:
+                    expect(page.get_by_role("dialog", name="Включить уведомления?", exact=True)).to_have_count(0)
+                    expect(page.get_by_role("complementary", name="Уведомления о сообщениях и упоминаниях", exact=True)).to_have_count(0)
+                    page.wait_for_timeout(25)
                 dialog=page.get_by_role("dialog", name="Включить уведомления?", exact=True)
                 fallback=page.get_by_role("complementary", name="Уведомления о сообщениях и упоминаниях", exact=True)
                 expect(dialog).to_have_count(0)
@@ -1464,6 +1533,7 @@ def main():
             anonymous_replies(browser, origin)
             material_writer_controls(browser)
             team_role_matrix_controls(browser)
+            delegated_profile_confirmations(browser)
             touch_section_tabs(browser, origin)
             fingerprints = set()
             for width, height, theme in [(360, 740, "dark"), (768, 1024, "light")]:
