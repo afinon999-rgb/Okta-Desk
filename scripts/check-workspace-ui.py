@@ -212,6 +212,11 @@ def workspace(page, origin, android_code=None):
     capture("Личные сообщения", direct)
 
     tab("Материалы")
+    sections = page.get_by_role("navigation", name="Разделы материалов")
+    expect(sections.get_by_role("button", name="График смен", exact=True)).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("group", name="Направление графика")).to_be_visible()
+    assert "#materials/schedule" in page.url
+    sections.get_by_role("button", name="ТК и Обучение", exact=True).click()
     directory = page.get_by_role("navigation", name="Каталог техкарт")
     capture("Техкарты", directory)
     long_press_guard(page)
@@ -222,8 +227,12 @@ def workspace(page, origin, android_code=None):
     assert page.url.endswith("#materials/recipes/kitchen")
     tab("Материалы")
     sections = page.get_by_role("navigation", name="Разделы материалов")
+    expect(sections.get_by_role("button", name="График смен", exact=True)).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("group", name="Направление графика")).to_be_visible()
+    assert "#materials/schedule" in page.url
     assert sections.get_by_role("button").all_text_contents() == [
         "ТК и Обучение", "Инструкции и чек-листы", "График смен", "Должностные", "Бой посуды"]
+    sections.get_by_role("button", name="ТК и Обучение", exact=True).click()
     library = page.get_by_role("group", name="ТК и Обучение")
     library.get_by_role("button", name="Обучение", exact=True).click()
     page.get_by_role("group", name="Направление обучения").get_by_role("button", name="Кухня").click()
