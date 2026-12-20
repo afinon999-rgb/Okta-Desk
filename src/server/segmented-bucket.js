@@ -48,10 +48,12 @@ export function segmentedBucket(base,db){
       return {...meta,body,arrayBuffer:()=>new Response(body).arrayBuffer()};
     },
     async delete(keys){
-      for(const key of Array.isArray(keys)?keys:[keys]){
-        const m=await manifest(key);
-        if(m){const keys=m.parts.map(p=>p.key);await base.delete(keys);await db.prepare('DELETE FROM voice_object_cleanup WHERE object_key IN (SELECT value FROM json_each(?))').bind(JSON.stringify(keys)).run();await db.prepare('DELETE FROM board_entries WHERE id=?').bind('upload:'+m.session).run();}
-        await base.delete(key);
+      const batch=Array.isArray(keys),roots=batch?keys:[keys],manifests=await Promise.all(roots.map(manifest));
+      const objects=[...new Set(roots.flatMap((key,i)=>[...(manifests[i]?.parts.map(p=>p.key)||[]),key]))];
+      await base.delete(batch||manifests.some(Boolean)?objects:keys);
+      for(let i=0;i<roots.length;i++){
+        const key=roots[i],m=manifests[i];known.delete(key);
+        if(m){await db.prepare('DELETE FROM voice_object_cleanup WHERE object_key IN (SELECT value FROM json_each(?))').bind(JSON.stringify(m.parts.map(p=>p.key))).run();await db.prepare('DELETE FROM board_entries WHERE id=?').bind('upload:'+m.session).run();}
         await db.prepare("DELETE FROM board_entries WHERE id=? AND kind='segmented-file'").bind(manifestId(key)).run();
         await db.prepare('DELETE FROM file_inspections WHERE object_key=?').bind(key).run();
       }

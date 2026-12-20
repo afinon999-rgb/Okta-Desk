@@ -132,3 +132,31 @@ test('oversize declarations fail without storage and role withdrawal during chec
   const clock=Date.now;try{Date.now=()=>clock()+uploadLifetime+1;await sweepUploads(env);await sweepVoiceObjects(env,{drain:true});}finally{Date.now=clock;}
   assert.equal(await count(),0);
 });
+
+test('bucket deletion preserves scalar calls and batches ordinary and segmented objects once',async t=>{
+  const {segmentedBucket,manifestId}=await import('../src/server/segmented-bucket.js');
+  const {db}=await fixture(t);const calls=[];
+  const bucket=segmentedBucket({async delete(keys){calls.push(keys);}},db);
+  await bucket.delete('trash/one');await bucket.delete(['trash/two','trash/three']);
+  assert.deepEqual(calls,['trash/one',['trash/two','trash/three']]);calls.length=0;
+  const root='files/'+uid()+'/'+uid(),part='files/'+uid()+'/'+uid();
+  await db.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature) VALUES(?,'segmented-file','bar',?,'','','','owner',1,'ready','')").bind(manifestId(root),root).run();
+  await db.prepare('UPDATE board_entries SET body=? WHERE id=?').bind(JSON.stringify({size:1,session:uid(),parts:[{key:part,size:1,etag:'e',version:'v'}]}),manifestId(root)).run();
+  await bucket.delete(['trash/four',root,'trash/five']);
+  assert.deepEqual(calls,[['trash/four',part,root,'trash/five']]);
+  assert.equal(await db.prepare('SELECT id FROM board_entries WHERE id=?').bind(manifestId(root)).first(),null);
+});
+
+test('discarded empty sessions and temporary storage errors cannot block other upload cleanup',async t=>{
+  const {db,env}=await fixture(t),bad='upload:'+uid(),discarded='upload:'+uid(),good='upload:'+uid();
+  for(const [id,status,body] of [[bad,'draft',JSON.stringify({key:'trash/fail'})],[discarded,'discarded',''],[good,'draft',JSON.stringify({key:'trash/good'})]])
+    await db.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature) VALUES(?,'upload-session','bar','','','',?,'owner',1,?,'')").bind(id,body,status).run();
+  const deleted=[];env.BUCKET={async delete(keys){if([keys].flat().includes('trash/fail'))throw new Error('Temporary storage failure');deleted.push(...[keys].flat());}};
+  await sweepUploads(env);
+  assert(deleted.includes('trash/good'));
+  assert.equal(await db.prepare('SELECT id FROM board_entries WHERE id=?').bind(discarded).first(),null);
+  assert.equal(await db.prepare('SELECT id FROM board_entries WHERE id=?').bind(good).first(),null);
+  assert(await db.prepare('SELECT id FROM board_entries WHERE id=?').bind(bad).first());
+  env.BUCKET.delete=async keys=>deleted.push(...[keys].flat());await sweepUploads(env);
+  assert.equal(await db.prepare('SELECT id FROM board_entries WHERE id=?').bind(bad).first(),null);
+});

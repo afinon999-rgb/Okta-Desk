@@ -149,9 +149,16 @@ export async function cancelUpload(env,v,id){
 }
 export async function sweepUploads(env){
   if(!env.BUCKET)return;
-  const expired=(await env.DB.prepare("SELECT id,body FROM board_entries WHERE kind='upload-session' AND created_at<? LIMIT 4").bind(Date.now()-uploadLifetime).all()).results;
+  const expired=(await env.DB.prepare("SELECT id,body,status FROM board_entries WHERE kind='upload-session' AND (created_at<? OR status='discarded') LIMIT 4").bind(Date.now()-uploadLifetime).all()).results;
   for(const row of expired){
-    const m=JSON.parse(row.body),pendingParts=await parts(env.DB,row.id.slice(7));
+    try{
+    const pendingParts=await parts(env.DB,row.id.slice(7));
+    if(row.status==='discarded'&&!row.body){
+      if(pendingParts.length)await env.DB.prepare('UPDATE voice_object_cleanup SET collect_after=0 WHERE object_key IN (SELECT value FROM json_each(?))').bind(JSON.stringify(pendingParts.map(p=>p.object_key))).run();
+      await env.DB.prepare("DELETE FROM board_entries WHERE id=? AND status='discarded'").bind(row.id).run();
+      continue;
+    }
+    const m=JSON.parse(row.body);
     await env.DB.batch([
       env.DB.prepare("UPDATE board_entries SET status='canceled',title='' WHERE id=?").bind(row.id),
       env.DB.prepare('UPDATE voice_object_cleanup SET collect_after=0 WHERE object_key=?').bind(m.key),
@@ -160,13 +167,16 @@ export async function sweepUploads(env){
     if(!await env.DB.prepare('SELECT '+referenced+' ok').bind(m.key,m.key).first('ok'))await segmentedBucket(env.BUCKET,env.DB).delete(m.key);
     await env.DB.prepare('DELETE FROM board_entries WHERE id=?').bind(row.id).run();
     if(pendingParts.length)await env.DB.prepare('UPDATE voice_object_cleanup SET collect_after=0 WHERE object_key IN (SELECT value FROM json_each(?))').bind(JSON.stringify(pendingParts.map(p=>p.object_key))).run();
+    }catch{/* Keep failed cleanup eligible for a later sweep without blocking other sessions. */}
   }
-  const lessons=(await env.DB.prepare("SELECT id FROM board_entries WHERE kind='training-files' AND status='draft' AND created_at<? LIMIT 4").bind(Date.now()-uploadLifetime).all()).results;
+  const lessons=(await env.DB.prepare("SELECT id FROM board_entries WHERE kind='training-files' AND status IN ('draft','canceled') AND created_at<? LIMIT 4").bind(Date.now()-uploadLifetime).all()).results;
   for(const entry of lessons){
+    try{
     await env.DB.prepare("UPDATE board_entries SET status='canceled' WHERE id=? AND status='draft'").bind(entry.id).run();
     const files=(await env.DB.prepare('SELECT object_key FROM board_uploads WHERE entry_id=? AND object_key IS NOT NULL').bind(entry.id).all()).results;
     for(const f of files)await segmentedBucket(env.BUCKET,env.DB).delete(f.object_key);
     await env.DB.prepare("DELETE FROM board_entries WHERE id=? AND status='canceled'").bind(entry.id).run();
+    }catch{/* Retry this staging entry on the next sweep. */}
   }
-  await sweepVoiceObjects(env);
+  try{await sweepVoiceObjects(env);}catch{/* Temporary storage failures must not stop scheduled notifications. */}
 }
