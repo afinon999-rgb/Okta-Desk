@@ -2036,6 +2036,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Вернуть нижнюю панель к доступному краю экрана на iPhone (&#35;244)</code> [c061ab00](https://github.com/afinon999-rgb/Okta-Desk/commit/c061ab008fa1c9d080703002425828bf01d7c9ab)
+- 20.12.2026 · <code>Correct installed mobile viewport insets</code> [a150d313](https://github.com/afinon999-rgb/Okta-Desk/commit/a150d3136f4191a8336d728bbc6e2c39209422ee)
 - 20.12.2026 · <code>Зафиксировать установку web-v134 и проверку обращений (&#35;243)</code> [3598fe4e](https://github.com/afinon999-rgb/Okta-Desk/commit/3598fe4e55ca3c4e72631decf4e3ff39b10e41ab)
 - 20.12.2026 · <code>Подтвердить установку web-v134 и передачу работы</code> [c9d8f584](https://github.com/afinon999-rgb/Okta-Desk/commit/c9d8f5842e58d6b4a13364b953b6af30deec11aa)
 - 20.12.2026 · <code>Стабилизировать вкладки и нижнюю панель, улучшить расходы и разделить полномочия (&#35;242)</code> [a0cbbb01](https://github.com/afinon999-rgb/Okta-Desk/commit/a0cbbb01b0e53e0f13e37477a72ae7f89d80f719)
@@ -2054,8 +2056,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Уточнить доставку уведомлений, выровнять настройки и исправить чат, обучение и расходы (&#35;239)</code> [c50402ec](https://github.com/afinon999-rgb/Okta-Desk/commit/c50402ecb6bc3b98220bea6b5f92453041163998)
 - 20.12.2026 · <code>Address support follow-ups and strengthen notification delivery</code> [ff616bff](https://github.com/afinon999-rgb/Okta-Desk/commit/ff616bff29492d30e6da869bed336f97c3ecfe93)
 - 20.12.2026 · <code>Убрать повторный нижний отступ в установленной версии для iPhone (&#35;238)</code> [152a6cad](https://github.com/afinon999-rgb/Okta-Desk/commit/152a6cad3872fcce0ce055fe950f96a986a86ef0)
-- 19.12.2026 · <code>fix: avoid counting the iPhone bottom inset twice</code> [4f0bfe65](https://github.com/afinon999-rgb/Okta-Desk/commit/4f0bfe65eca7294f965b7cc6c6d8b4696d9ef8cb)
-- 17.12.2026 · <code>Подтвердить выпуск web-v132 и статусы обращений за 17 декабря (&#35;237)</code> [ec2f10db](https://github.com/afinon999-rgb/Okta-Desk/commit/ec2f10dba8bad8d6a770182e46fff18e6d1e4a50)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
