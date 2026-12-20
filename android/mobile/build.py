@@ -271,6 +271,10 @@ def prepare(source, version_name, version_code, test_ca):
         # Overlay only the new generation; 12–17 and legacy retain frozen input bytes.
         (source / "res/drawable/desk_notification.xml").unlink()
         shutil.copytree(ANDROID / "mobile/icon18/res", source / "res", dirs_exist_ok=True)
+    if version_code >= 19:
+        # Native notification cards only. Archive inputs through Mobile18 stay frozen.
+        for path in (ANDROID / "mobile/push19").glob("*.java"):
+            shutil.copyfile(path, java / path.name)
     if replacements:
         raise ValueError(f"Missing Android components: {', '.join(replacements)}")
 
