@@ -16,6 +16,89 @@ TOUCH="""el=>{
 }"""
 
 
+def home_first_taps(page):
+    # The first Home input must work before the deferred viewport-fit settles.
+    page.evaluate("window.homeTransitions=0;addEventListener('hashchange',()=>homeTransitions++)")
+    nav=page.locator('.mobile-nav button')
+    for index in [2,1,3,4]:
+        for part in ['svg path','span:last-child']:
+            page.locator('.mobile-nav button').first.tap()
+            page.locator('main.page-overview').wait_for()
+            page.evaluate("document.querySelector('#main-workspace').scrollTop=160")
+            page.wait_for_timeout(80)
+            page.evaluate('window.homeTransitions=0')
+            target=nav.nth(index)
+            target.evaluate("""(el,part)=>{
+                const target=el.querySelector(part)||el, r=target.getBoundingClientRect();
+                const p={identifier:91,clientX:r.left+r.width/2,clientY:r.top+r.height/2},at=performance.now();
+                if(!el.contains(document.elementFromPoint(p.clientX,p.clientY)))throw Error('Home target is obscured');
+                for(const [type,touches,time] of [['touchstart',[p],at],['touchend',[],at+50]]){
+                    const e=new Event(type,{bubbles:true,cancelable:type!=='touchend'});Object.assign(e,{touches,changedTouches:[p]});
+                    Object.defineProperty(e,'timeStamp',{value:time});target.dispatchEvent(e);
+                }
+            }""",part)
+            page.wait_for_function('index=>document.querySelectorAll(".mobile-nav button")[index].getAttribute("aria-current")==="page"',arg=index)
+            assert page.evaluate('homeTransitions')==1,(index,part)
+            page.wait_for_timeout(450)
+            assert page.evaluate('homeTransitions')==1,'no duplicate navigation'
+    nav.first.tap();page.locator('main.page-overview').wait_for()
+    page.evaluate("document.querySelector('#main-workspace').scrollTop=160;window.scrollTo(0,160)")
+    page.wait_for_timeout(80)
+    nav.first.tap()
+    assert page.evaluate('document.querySelector("#main-workspace").scrollTop+scrollY')==0
+    print('Home: first icon/SVG and label taps, scroll/return, no duplicate transitions',flush=True)
+
+
+def mention_deadline(page):
+    feed={'items':[],'total':0,'unread_letters':0}
+    def activity(route):route.fulfill(json=feed)
+    page.route('**/api/activity?*',activity)
+    def state(route):
+        response=route.fetch();data=response.json()
+        for topic in data.get('topics',[]):
+            if topic.get('id')=='bar':topic['unread']=1
+        route.fulfill(response=response,json=data)
+    page.route('**/api/state?*',state)
+    def show(seq,visible=True):
+        item={'seq':seq,'kind':'message','author':'Синтетический автор','topic':'Тест','topic_id':'bar','region':'kmv','created_at':9999999999999,'body':'Тест'}
+        feed.update(items=[item],latest=item,total=1)
+        refresh()
+        if visible:page.locator('.mention-banner').wait_for()
+    def refresh():
+        with page.expect_response(lambda r:'/api/activity?' in r.url):page.evaluate("dispatchEvent(new Event('online'))")
+    profile=page.locator('.board-actions .account-button')
+    show(900001)
+    start=page.evaluate('performance.now()')
+    page.locator('.mobile-nav button b').wait_for()
+    page.wait_for_timeout(2000);refresh()  # same seq must not restart the deadline
+    page.wait_for_timeout(1100);assert page.locator('.mention-banner').count()==1
+    page.locator('.mention-banner').wait_for(state='detached',timeout=650)
+    assert page.evaluate('performance.now()')-start<3800
+    assert page.locator('.mobile-nav button b').inner_text()=='1'
+    refresh();page.wait_for_timeout(150);assert page.locator('.mention-banner').count()==0
+    show(900002);profile.click();page.get_by_role('dialog').wait_for()
+    assert page.locator('.mention-banner').count()==0
+    page.wait_for_timeout(3600);page.get_by_role('button',name='Закрыть',exact=True).click()
+    assert page.locator('.mention-banner').count()==0
+    profile.click();page.get_by_role('dialog').wait_for();show(900003,visible=False)
+    page.wait_for_timeout(3600);page.get_by_role('button',name='Закрыть',exact=True).click()
+    assert page.locator('.mention-banner').count()==0
+    show(900004);page.get_by_role('button',name='Скрыть уведомление чата',exact=True).click();refresh()
+    assert page.locator('.mention-banner').count()==0
+    show(900005)
+    # Model suspended timers by jumping the wall clock, then dispatching resume.
+    page.evaluate("window.bannerNow=Date.now;Date.now=()=>bannerNow()+10000;document.dispatchEvent(new Event('visibilitychange'));dispatchEvent(new Event('pageshow'))")
+    page.locator('.mention-banner').wait_for(state='detached',timeout=500)
+    page.evaluate('Date.now=bannerNow');refresh();assert page.locator('.mention-banner').count()==0
+    show(900006);page.locator('.mention-banner-open').click()
+    page.wait_for_url('**/#topics/bar?message=900006')
+    assert page.locator('.mention-banner').count()==0
+    page.unroute_all(behavior='wait')
+    page.get_by_role('button',name='Список тем',exact=True).tap()
+    page.locator('.mobile-nav button').first.tap();page.locator('main.page-overview').wait_for()
+    print('Banner: <=3500ms, same seq, dialog, close, resume, new seq and click; counter retained',flush=True)
+
+
 def check_mobile_taps(browser,origin,names=None):
     cases=[
         ('iphone-auto',393,793,852,59,34,'iphone',True,True,16),
@@ -74,6 +157,7 @@ def check_mobile_taps(browser,origin,names=None):
             direct=page.request.post(origin+'/api/direct',headers={'Origin':origin},data={'person_id':'chat-alpha'})
             assert direct.ok,direct.text();direct_id=direct.json()['id']
             page.goto(origin+'/#overview');page.locator('.board-grid').wait_for()
+            if name in ('iphone-auto','android-web-zero'):home_first_taps(page)
             legacy=installed and screen_height-height==top and top>0
             if legacy:page.wait_for_function("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=auto')")
             profile=page.locator('.board-actions .account-button')
@@ -103,6 +187,9 @@ def check_mobile_taps(browser,origin,names=None):
                 page.get_by_role('button',name='Закрыть',exact=True).click()
                 nav=page.locator('.mobile-nav button').nth(2);nav.evaluate(TOUCH);page.locator('main.page-materials').wait_for()
                 assert len(page.evaluate('metaWrites'))==1
+            if name=='iphone-auto':
+                page.locator('.mobile-nav button').first.tap();page.locator('main.page-overview').wait_for()
+                mention_deadline(page)
             sends=[];page.on('request',lambda r:sends.append(r.url) if r.method=='POST' and '/api/message?' in r.url else None)
             for kind,route in [('shared','topics/bar'),('direct','topics/'+direct_id)]:
                 page.evaluate('route=>location.hash=route',route);field=page.get_by_role('textbox',name='Сообщение',exact=True);field.wait_for()

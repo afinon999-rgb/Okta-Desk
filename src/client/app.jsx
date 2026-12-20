@@ -26,7 +26,7 @@ import recipeStyle from './recipe-catalog.css?stylesheet';
 import scheduleStyle from './schedule.css?stylesheet';
 import { allTopics, topicEmoji, filterTopics } from '../topics.js';
 import { useAlarms,AlarmSettings } from './alarms.jsx';
-import { goto,gotoTasks,gotoRecipes,gotoMaterialLibrary, installChatNoticeNavigation, openChatNotice, parseRoute, previousRoute, replaceRoute, currentChatRegion, returnFromDetail, materialReturnLabel } from './navigation.js';
+import { goto,subscribeRoute,gotoTasks,gotoRecipes,gotoMaterialLibrary, installChatNoticeNavigation, openChatNotice, parseRoute, previousRoute, replaceRoute, currentChatRegion, returnFromDetail, materialReturnLabel } from './navigation.js';
 import {MailButton,useMyLetters} from './letter-access.jsx';
 import {useMentionPush,MentionPushSetting} from './mention-push.jsx';
 import {ChatPushOffer} from './chat-push-offer.jsx';
@@ -269,7 +269,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      else if(!document.getElementById('session-check')?.hidden)showSessionCheck(true,true);
    }return null;}
  },join),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
- useEffect(()=>{
+ React.useLayoutEffect(()=>{
    const nav=event=>{
      const next=parseRoute();
      if(next.libraryKind&&previousRoute()?.name==='overview')setMaterialFilters(allMaterials);
@@ -278,7 +278,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(event.detail?.preserveScroll)return;
      document.getElementById('main-workspace')?.scrollTo?.(0,0);window.scrollTo(0,0);
    };
-   window.addEventListener('hashchange',nav);return()=>window.removeEventListener('hashchange',nav);
+   return subscribeRoute(nav);
  },[]);
  useEffect(()=>{
    const lock=()=>{if(boundAccount.current)cover();else requests.invalidate();};
@@ -383,7 +383,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
    overview:(canTopic||canTask||canMaterial)&&['Создать',()=>show('create')]}[route.name];
- const selectPage=key=>{setDialog(null);goto(key==='tasks'&&isLeader(viewer)?'notebook':key);};
+ const selectPage=key=>{setDialog(null);if(key==='overview'&&route.name==='overview'){document.getElementById('main-workspace')?.scrollTo?.(0,0);window.scrollTo(0,0);}goto(key==='tasks'&&isLeader(viewer)?'notebook':key);};
  const selectedNav=['notebook','expenses'].includes(route.name)?'tasks':['schedule','training','recipes','duties','breakage'].includes(route.name)?'materials':extraPages.includes(route.name)||['assistants','team'].includes(route.name)?'more':route.name;
  const diaryGroup=['tasks','notebook','expenses'].includes(route.name);
  const materialGroup=['materials','recipes','training','schedule','duties','breakage'].includes(route.name);
