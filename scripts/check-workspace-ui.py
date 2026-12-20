@@ -1142,6 +1142,34 @@ def touch_section_tabs(browser, origin):
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
+
+def section_title_text_bounds(browser,origin):
+    with browser.new_context(viewport={"width":280,"height":826},is_mobile=True,has_touch=True,reduced_motion="reduce") as context:
+        page=context.new_page()
+        for width,scale in ((280,175),(320,175),(393,100)):
+            page.set_viewport_size({"width":width,"height":826})
+            page.goto(origin+'/#overview')
+            title=page.locator('.section-title').filter(has=page.get_by_role('heading',name='Материалы смены',exact=True))
+            title.wait_for()
+            page.evaluate("scale=>document.documentElement.style.fontSize=scale+'%'",scale)
+            page.evaluate('document.fonts.ready')
+            for attempt in range(2):
+                title.scroll_into_view_if_needed()
+                assert title.evaluate("""el=>{
+                    const heading=el.querySelector('h2'),button=el.querySelector('button'),range=document.createRange();
+                    range.selectNodeContents(heading);
+                    const text=[...range.getClientRects()],action=button.getBoundingClientRect();
+                    return text.length>0&&action.height>=44&&action.left>=0&&action.right<=innerWidth&&
+                        text.every(r=>r.left>=0&&r.right<=innerWidth&&!(r.left<action.right&&r.right>action.left&&r.top<action.bottom&&r.bottom>action.top));
+                }""")
+                title.get_by_role('button',name='Все материалы',exact=True).tap()
+                page.locator('main.page-materials').wait_for()
+                if attempt==0:
+                    page.goto(origin+'/#overview')
+                    title.wait_for()
+    print('Section title text does not overlap its 44px action at narrow widths and large text; materials opens',flush=True)
+
+
 def narrow_month_buttons(browser,origin):
     with browser.new_context(viewport={"width":280,"height":700},is_mobile=True,has_touch=True,reduced_motion="reduce") as context:
         context.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='175%')")
@@ -1624,6 +1652,7 @@ def main():
             anonymous_replies(browser, origin)
             material_writer_controls(browser)
             team_role_matrix_controls(browser)
+            section_title_text_bounds(browser,origin)
             narrow_month_buttons(browser,origin)
             stable_section_navigation(browser,origin)
             delegated_profile_confirmations(browser)

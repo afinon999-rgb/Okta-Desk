@@ -74,11 +74,14 @@
 .button {border-radius:10px}
 .primary {box-shadow:none}
 .page-heading .create-button {min-height:44px;padding:10px 16px}
-.section-title {padding:18px 22px 8px}
+.section-title {padding:18px 22px 8px;flex-wrap:wrap}
+.section-title>div {flex:1 1 auto;max-width:100%}
+.section-title>div>svg {flex:none}
+.section-title h2 {min-width:0;overflow-wrap:anywhere}
 .section-title h2,.houses-intro h2 {
   font-size:clamp(1.06rem,1.55vw,1.28rem);line-height:1.24;letter-spacing:-.035em;color:var(--ink)
 }
-.section-title .text-button {min-height:44px;padding:6px 0 6px 6px;font-size:.84rem}
+.section-title .text-button {min-height:44px;max-width:100%;padding:6px 0 6px 6px;font-size:.84rem;white-space:normal}
 .board-grid {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;align-items:stretch}
 .shift-tasks {grid-column:1}
 .handover-card {
