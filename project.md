@@ -2078,6 +2078,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Исправить касания на телефонах, отступ под полем чата и значок iPhone (&#35;248)</code> [0b08fb24](https://github.com/afinon999-rgb/Okta-Desk/commit/0b08fb24224a7552ac7bf490cb524cbf19641a01)
+- 20.12.2026 · <code>Wait for portrait policy before testing format dialog</code> [48041226](https://github.com/afinon999-rgb/Okta-Desk/commit/4804122638e5ef85a7e0a678c40d47f92859165b)
+- 20.12.2026 · <code>Stabilize mobile controls and Apple icon discovery</code> [c487237f](https://github.com/afinon999-rgb/Okta-Desk/commit/c487237f043bb3a16468e4bd724523784b3f2189)
 - 20.12.2026 · <code>Зафиксировать выпуск web-v136 и проверку нижнего меню (&#35;247)</code> [67a8038b](https://github.com/afinon999-rgb/Okta-Desk/commit/67a8038b6ab0894149622d2a549b76c9d7a57808)
 - 20.12.2026 · <code>Record web-v136 release handoff</code> [e710f693](https://github.com/afinon999-rgb/Okta-Desk/commit/e710f6934f64ae2571c7689e4c8a6166144e6b1f)
 - 20.12.2026 · <code>Подогнать нижнее меню под доступный экран iPhone и Android (&#35;246)</code> [2f751717](https://github.com/afinon999-rgb/Okta-Desk/commit/2f75171729c96130b844a9c6f187e823f303cc71)
@@ -2095,9 +2098,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Унифицировать навигацию разделов и геометрию ввода</code> [8d0ebd0b](https://github.com/afinon999-rgb/Okta-Desk/commit/8d0ebd0b2a67775fcf0a8ba2129012123942d65d)
 - 20.12.2026 · <code>Исправить крупный текст и подтверждение полномочий</code> [10057190](https://github.com/afinon999-rgb/Okta-Desk/commit/100571900649888cdfbe61865822d8e6bd946fd2)
 - 20.12.2026 · <code>Восстановить действие сброса категории расхода</code> [5895b18f](https://github.com/afinon999-rgb/Okta-Desk/commit/5895b18fb2ad2c413414da7816b92ccc0b4eb9ba)
-- 20.12.2026 · <code>Доработать мобильную навигацию и явные полномочия</code> [5a741fc3](https://github.com/afinon999-rgb/Okta-Desk/commit/5a741fc3611ab5e5e6c88243d98b6a886d55da20)
-- 20.12.2026 · <code>Загружать большие видео по частям и исправить выбор медиа на телефоне (&#35;241)</code> [6b516664](https://github.com/afinon999-rgb/Okta-Desk/commit/6b516664bfc7011e4d7e1a8766fb357304f3e406)
-- 20.12.2026 · <code>Сохранить пакетное удаление и повтор уборки медиа</code> [386229a9](https://github.com/afinon999-rgb/Okta-Desk/commit/386229a960f3bebe78bf420e1b469fb422114ed1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
