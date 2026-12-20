@@ -1,3 +1,4 @@
+import {checkedUploadSet} from './material-upload-guard.js';
 import {personalOwner} from './owner-ai.js';
 import {savePrivateGroup,changeGroupMember} from './private-groups.js';
 import {groupTopicOrdersStatement,saveGroupTopic,saveGroupTopicOrder,setGroupTopicPin} from './group-topics.js';
@@ -259,7 +260,10 @@ export async function saveMaterial(db,v,b,media=null){
   const title=str(b.title,100),summary=str(b.summary,360,false),ingredients=str(b.ingredients,6500,false),steps=materialBody(b.steps,14000),portion=str(b.yield_text,110,false);
   const file=b.file?await makeFile(b.file):null, remove=b.removeFile===true;
   if(old?.file_name&&(remove||file))check(v.is_owner,'Заменять или удалять имеющееся вложение может только владелец.',403);
-  check(steps||ingredients||file||old?.file_name&&!remove||media,'Добавьте текст или прикрепите файл.');
+  const hasContent=steps||ingredients||file||old?.file_name&&!remove||media;
+  const retainedMedia=!hasContent&&old?.kind==='guide'&&kind==='guide'?await db.prepare(`SELECT f.id,f.object_key,f.entry_id FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
+    WHERE e.kind='guide-media' AND e.status='ready' AND e.branch=? AND e.workspace=? AND f.object_key IS NOT NULL ORDER BY e.id,f.position LIMIT 1`).bind(id,v.active_format).first():null;
+  check(hasContent||retainedMedia,'Добавьте текст или прикрепите файл.');
   if(old?.file_name&&!file&&!remove){
     const retained=await db.prepare('SELECT contents FROM files WHERE material_id=?').bind(old.id).first('contents');
     check(retained,'Вложение нужно заменить или удалить.',415);
@@ -269,8 +273,19 @@ export async function saveMaterial(db,v,b,media=null){
   const now=Date.now(), version=old?Number(b.version)+1:1;
   if(old)check(Number.isInteger(b.version)&&b.version===old.version,'Материал изменился. Откройте актуальную версию.',409);
   const binds=[title,area,kind,null,summary,ingredients,steps,portion,fName,fType,now,v.id];
-  const writer=[...materialWriterArgs(v),...(media?[media.id,v.id,v.active_format,id,area]:[])];
-  const writeGuard=materialWriterWhere+(media?" AND EXISTS(SELECT 1 FROM board_entries WHERE id=? AND author=? AND workspace=? AND branch=? AND area=? AND kind='guide-media' AND status='draft')":'');
+  const writer=[...materialWriterArgs(v)];
+  let writeGuard=materialWriterWhere;
+  if(media){
+    check(media.files?.length&&media.files.every(f=>f.object_key),'Дождитесь загрузки всех файлов.',409);
+    const checked=checkedUploadSet(media.id,media.files);
+    writeGuard+=" AND EXISTS(SELECT 1 FROM board_entries WHERE id=? AND author=? AND workspace=? AND branch=? AND area=? AND signature=? AND kind='guide-media' AND status='draft') AND "+checked.sql;
+    writer.push(media.id,v.id,v.active_format,id,area,media.signature,...checked.args);
+  }
+  if(retainedMedia){
+    writeGuard+=` AND EXISTS(SELECT 1 FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND f.object_key=? AND e.id=?
+      AND e.branch=? AND e.workspace=? AND e.kind='guide-media' AND e.status='ready')`;
+    writer.push(retainedMedia.id,retainedMedia.object_key,retainedMedia.entry_id,id,v.active_format);
+  }
   const statements=[old?
     db.prepare('UPDATE materials SET title=?,area=?,kind=?,recipe_region=?,summary=?,ingredients=?,steps=?,yield_text=?,file_name=?,file_type=?,updated_at=?,editor=?,sample=0,version=version+1 WHERE id=? AND workspace=? AND version=? AND '+writeGuard).bind(...binds,id,v.active_format,b.version,...writer):
     db.prepare('INSERT OR IGNORE INTO materials(title,area,kind,recipe_region,summary,ingredients,steps,yield_text,file_name,file_type,updated_at,editor,id,workspace,version,sample) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,0 WHERE '+writeGuard).bind(...binds,id,v.active_format,...writer)

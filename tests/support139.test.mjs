@@ -43,7 +43,8 @@ test('instruction form stages PDF and video before atomic save; retries do not d
  await ok('material',edit);
  const video=await readFile(new URL('./fixtures/ios-camera-note.mp4',import.meta.url));
  const next={id:uid(),material:id,materialData:edit,files:[{id:uid(),name:'video.mp4',mime:'video/mp4',size:video.length}]};
- await ok('material/media',{...next,action:'begin-form'});await ok('entry/upload?id='+next.files[0].id,video,'owner','PUT');
+ assert.equal((await request('material/media',{...next,action:'begin-form'})).status,409);
+ assert.equal(await DB.prepare('SELECT COUNT(*) n FROM board_entries WHERE id=?').bind(next.id).first('n'),0);
  assert.equal((await request('material/media',{...next,action:'save-form'})).status,409);
  assert.equal(await DB.prepare('SELECT version FROM materials WHERE id=?').bind(id).first('version'),2);
  assert.equal((await ok('material/media?id='+id)).files.length,1);

@@ -1,3 +1,4 @@
+import {requireMaterialWriter} from './material-access.js';
 import {check,str,sha256} from './common.js';
 import {uuid,canPublish} from './media.js';
 import {collectionFileLimit} from '../collections.js';
@@ -28,8 +29,13 @@ async function authorize(env,v,m){
     if(f.kind==='guide-media'){
       const g=await env.DB.prepare("SELECT area,version FROM materials WHERE id=? AND workspace=? AND kind='guide'").bind(f.branch,v.active_format).first();
       const staged=f.body?JSON.parse(f.body):null;
-      const creating=!g&&f.status==='draft'&&staged?.edit===false&&staged.id===f.branch&&staged.kind==='guide'&&staged.area===f.area;
-      check(creating||g&&g.area===f.area,'Инструкция изменилась.',409);version+='/'+(g?.version||'new');
+      if(staged){
+        check(staged.id===f.branch&&staged.kind==='guide'&&staged.area===f.area,'Инструкция изменилась.',409);
+        if(f.status==='draft')check(staged.edit===false?!g:staged.edit===true&&g&&Number.isInteger(staged.version)&&g.version===staged.version,'Инструкция изменилась.',409);
+        else check(g&&g.area===f.area,'Инструкция изменилась.',409);
+        if(g)requireMaterialWriter(v,g.area);
+      }else check(g&&g.area===f.area,'Инструкция изменилась.',409);
+      version+='/'+(g?.version||'new');
     }
     if(m.bound)check(m.bound===version,'Материал изменился. Откройте новую загрузку.',409);
     return {file:{id:f.id,name:f.name,mime:f.mime,size:f.size,kind:f.kind==='training-files'?'training':f.kind},bound:version,entry:f};
