@@ -2141,6 +2141,12 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Исправить загрузку видео, профили, непрочитанные и переход к графику (&#35;253)</code> [d54ed413](https://github.com/afinon999-rgb/Okta-Desk/commit/d54ed4135604cd10c6e5820d41491079a9d7279b)
+- 20.12.2026 · <code>Refresh open guide attachments after material edits</code> [c95150d7](https://github.com/afinon999-rgb/Okta-Desk/commit/c95150d7874685b2cac4b77da6420cc7c4bbfb80)
+- 20.12.2026 · <code>Pin inspected instruction uploads atomically and preserve valid media edits</code> [0ee211ca](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee211cabded0197e3d8af9f56e8a0a1a2f54bf3)
+- 20.12.2026 · <code>Hide avatar initials beneath transparent profile photos</code> [2c7333e9](https://github.com/afinon999-rgb/Okta-Desk/commit/2c7333e94e1f4a84d95c72e7e960aa07d4d3525a)
+- 20.12.2026 · <code>Align UI test transitions with schedule-first Materials navigation</code> [d757466e](https://github.com/afinon999-rgb/Okta-Desk/commit/d757466e20a7e206951173ba068b16fba17a94e4)
+- 20.12.2026 · <code>Resolve staff web profile, media and unread support regressions</code> [28e60a47](https://github.com/afinon999-rgb/Okta-Desk/commit/28e60a4716f93e365c8418eae431180ff5dc56f8)
 - 20.12.2026 · <code>Записать результаты выпуска web-v138 и проверки первого касания (&#35;251)</code> [1bd6f359](https://github.com/afinon999-rgb/Okta-Desk/commit/1bd6f359de2be39a8d3fada055ddb638a315cb62)
 - 20.12.2026 · <code>Record verified web-v138 publication</code> [66f30a25](https://github.com/afinon999-rgb/Okta-Desk/commit/66f30a25212ddb9ac0ea0d2fab3341df5cb0194f)
 - 20.12.2026 · <code>Восстановить первое нажатие в нижнем меню и ограничить время баннера чата (&#35;250)</code> [784401a1](https://github.com/afinon999-rgb/Okta-Desk/commit/784401a1ce57e9fd25d998c604cd999c831168e4)
@@ -2155,12 +2161,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Подогнать нижнее меню под доступный экран iPhone и Android (&#35;246)</code> [2f751717](https://github.com/afinon999-rgb/Okta-Desk/commit/2f75171729c96130b844a9c6f187e823f303cc71)
 - 20.12.2026 · <code>Align navigation with available mobile edges</code> [8d34fa7d](https://github.com/afinon999-rgb/Okta-Desk/commit/8d34fa7db2b2637db4233c5ea2c35cc9694e2f44)
 - 20.12.2026 · <code>Зафиксировать выпуск web-v135 и проверку нижней панели (&#35;245)</code> [fefd15f2](https://github.com/afinon999-rgb/Okta-Desk/commit/fefd15f2f1d3333b1dbf4533481664f55642526e)
-- 20.12.2026 · <code>Record web-v135 release handoff</code> [fbd2ea95](https://github.com/afinon999-rgb/Okta-Desk/commit/fbd2ea954591cccc92127b3d29d549f456be51bd)
-- 20.12.2026 · <code>Вернуть нижнюю панель к доступному краю экрана на iPhone (&#35;244)</code> [c061ab00](https://github.com/afinon999-rgb/Okta-Desk/commit/c061ab008fa1c9d080703002425828bf01d7c9ab)
-- 20.12.2026 · <code>Correct installed mobile viewport insets</code> [a150d313](https://github.com/afinon999-rgb/Okta-Desk/commit/a150d3136f4191a8336d728bbc6e2c39209422ee)
-- 20.12.2026 · <code>Зафиксировать установку web-v134 и проверку обращений (&#35;243)</code> [3598fe4e](https://github.com/afinon999-rgb/Okta-Desk/commit/3598fe4e55ca3c4e72631decf4e3ff39b10e41ab)
-- 20.12.2026 · <code>Подтвердить установку web-v134 и передачу работы</code> [c9d8f584](https://github.com/afinon999-rgb/Okta-Desk/commit/c9d8f5842e58d6b4a13364b953b6af30deec11aa)
-- 20.12.2026 · <code>Стабилизировать вкладки и нижнюю панель, улучшить расходы и разделить полномочия (&#35;242)</code> [a0cbbb01](https://github.com/afinon999-rgb/Okta-Desk/commit/a0cbbb01b0e53e0f13e37477a72ae7f89d80f719)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -2013,14 +2013,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 20.12.2026 · <code>Refresh open guide attachments after material edits</code> [c95150d7](https://github.com/afinon999-rgb/Okta-Desk/commit/c95150d7874685b2cac4b77da6420cc7c4bbfb80)
+- 20.12.2026 · <code>Pin inspected instruction uploads atomically and preserve valid media edits</code> [0ee211ca](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee211cabded0197e3d8af9f56e8a0a1a2f54bf3)
+- 20.12.2026 · <code>Hide avatar initials beneath transparent profile photos</code> [2c7333e9](https://github.com/afinon999-rgb/Okta-Desk/commit/2c7333e94e1f4a84d95c72e7e960aa07d4d3525a)
+- 20.12.2026 · <code>Align UI test transitions with schedule-first Materials navigation</code> [d757466e](https://github.com/afinon999-rgb/Okta-Desk/commit/d757466e20a7e206951173ba068b16fba17a94e4)
+- 20.12.2026 · <code>Resolve staff web profile, media and unread support regressions</code> [28e60a47](https://github.com/afinon999-rgb/Okta-Desk/commit/28e60a4716f93e365c8418eae431180ff5dc56f8)
 - 20.12.2026 · <code>Record verified web-v138 publication</code> [66f30a25](https://github.com/afinon999-rgb/Okta-Desk/commit/66f30a25212ddb9ac0ea0d2fab3341df5cb0194f)
 - 20.12.2026 · <code>Fix first Home taps and expire internal chat banners</code> [dad158f4](https://github.com/afinon999-rgb/Okta-Desk/commit/dad158f471719708dd9ae1721536389c7ca80f87)
 - 20.12.2026 · <code>Record web-v137 release handoff</code> [8fb30eb3](https://github.com/afinon999-rgb/Okta-Desk/commit/8fb30eb31de9812ffd5ee2441e17257d90531e5c)
-- 20.12.2026 · <code>Wait for portrait policy before testing format dialog</code> [48041226](https://github.com/afinon999-rgb/Okta-Desk/commit/4804122638e5ef85a7e0a678c40d47f92859165b)
-- 20.12.2026 · <code>Stabilize mobile controls and Apple icon discovery</code> [c487237f](https://github.com/afinon999-rgb/Okta-Desk/commit/c487237f043bb3a16468e4bd724523784b3f2189)
-- 20.12.2026 · <code>Record web-v136 release handoff</code> [e710f693](https://github.com/afinon999-rgb/Okta-Desk/commit/e710f6934f64ae2571c7689e4c8a6166144e6b1f)
-- 20.12.2026 · <code>Align navigation with available mobile edges</code> [8d34fa7d](https://github.com/afinon999-rgb/Okta-Desk/commit/8d34fa7db2b2637db4233c5ea2c35cc9694e2f44)
-- 20.12.2026 · <code>Record web-v135 release handoff</code> [fbd2ea95](https://github.com/afinon999-rgb/Okta-Desk/commit/fbd2ea954591cccc92127b3d29d549f456be51bd)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
