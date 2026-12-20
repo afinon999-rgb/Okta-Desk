@@ -1,3 +1,5 @@
+import {validateStreamVideo} from './stream-video-safety.js';
+import {segmentedBucket,mediaEnvironment} from './segmented-bucket.js';
 import {reportImageLimit,reportVideoLimit,recordingNames,screenshotNames} from '../support.js';
 import {allowedFile,avatarImageLimit,collectionFileLimit} from '../collections.js';
 import {chatFileLimit} from '../chat-files.js';
@@ -7,7 +9,7 @@ import {THREAT_INDEX_REVISION,matchesThreatHash} from './threat-hashes.js';
 import {validateFileDeclaration,validateStoredFile} from './file-safety.js';
 
 // Bump whenever validation changes. Old attestations must never skip a newer inspection.
-const policy='structural-3/'+THREAT_INDEX_REVISION;
+const policy='structural-4/'+THREAT_INDEX_REVISION;
 const mib=1024*1024,scanBudget=85*mib;
 let reserved=0;
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
@@ -73,6 +75,29 @@ const readStamp=(db,key)=>db.prepare('SELECT * FROM file_inspections WHERE objec
 async function scan(db,bucket,f,s){
   // A second request may have completed the same inspection while this request waited.
   if(savedVerdict(await readStamp(db,s.key),f,s))return;
+  if(f.mime.startsWith('video/')&&f.kind!=='chat'){
+    const native=globalThis.process?.getBuiltinModule?.('node:crypto')?.createHash('sha256');
+    const hashing=native?null:typeof crypto.DigestStream==='function'?new crypto.DigestStream('SHA-256'):null,writer=hashing?.getWriter();
+    check(native||writer,'Потоковая проверка временно недоступна.',503);let received=0;
+    async function read(offset,length){
+      const page=await openInspectedObject(bucket,s,{offset,length});const bytes=new Uint8Array(await page.arrayBuffer());check(bytes.length===length,blocked,415);return bytes;
+    }
+    async function consume(bytes){if(native)native.update(bytes);else await writer.write(bytes);received+=bytes.length;}
+    async function page(offset,length){
+      while(received<offset)await consume(await read(received,Math.min(8*mib,offset-received)));
+      const bytes=await read(offset,length);if(offset===received)await consume(bytes);return bytes;
+    }
+    try{
+      await validateStreamVideo(s.size,f.mime,page);
+      while(received<s.size)await consume(await read(received,Math.min(8*mib,s.size-received)));
+      if(writer)await writer.close();
+    }catch(error){if(writer)await writer.abort().catch(()=>{});throw error;}finally{writer?.releaseLock();}
+    check(received===s.size,blocked,415);const digest=native?native.digest('hex'):hex(await hashing.digest);
+    if(matchesThreatHash(digest,s.size))throw blockedFileSignature(blocked);if(f.digest)check(f.digest===digest,blocked,415);
+    await db.prepare('INSERT OR REPLACE INTO file_inspections(object_key,object_version,etag,policy,workspace,kind,name,mime,size,expected_digest,verdict) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(s.key,s.version,s.etag,policy,f.workspace,f.kind,f.name,f.mime,f.size,f.digest||'','passed').run();
+    return digest;
+  }
   const obj=await openInspectedObject(bucket,s);
   const bytes=new Uint8Array(s.size), reader=obj.body.getReader();
   const hashing=typeof crypto.DigestStream==='function'?new crypto.DigestStream('SHA-256'):null;
@@ -104,13 +129,14 @@ async function scan(db,bucket,f,s){
   if(rejection)throw rejection;
 }
 export async function inspectObject(env,attachment){
-  const f=descriptor(attachment),bucket=env.BUCKET;
+  env=mediaEnvironment(env);
+  const f=descriptor(attachment),bucket=segmentedBucket(env.BUCKET,env.DB);
   check(bucket,'Файловое хранилище недоступно.',503);
   const [s,row]=await Promise.all([snapshot(bucket,f),readStamp(env.DB,f.object_key)]);
   if(savedVerdict(row,f,s))return s;
   // Include parser scratch space; media containers are inspected without decoding frames.
-  const estimate=f.mime.startsWith('video/')?s.size+2*mib:Math.min(scanBudget,s.size*3+2*mib);
-  await withFileBudget(estimate,()=>scan(env.DB,bucket,f,s));return s;
+  const estimate=f.mime.startsWith('video/')?26*mib:Math.min(scanBudget,s.size*3+2*mib);
+  const digest=await withFileBudget(estimate,()=>scan(env.DB,bucket,f,s));return {...s,...digest&&{digest}};
 }
 export async function forgetInspections(db,keys){
   if(keys.length)await db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+keys.map(()=>'?').join(',')+')').bind(...keys).run();

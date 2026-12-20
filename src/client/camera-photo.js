@@ -1,3 +1,4 @@
+import {prepareUploadFile} from './upload-file.js';
 import {bytesLabel,fileType,photoLimit} from '../collections.js';
 
 const portable=new Set(['image/jpeg','image/png','image/webp']);
@@ -31,6 +32,7 @@ async function decodeHeic(file,maxEdge){
 
 // Reports store a fresh raster so device-specific metadata never reaches the attachment validator.
 export async function prepareCameraPhoto(file,maxUploadBytes=photoLimit,{normalize=false,jpegOnly=false}={}){
+  ({file}=await prepareUploadFile(file));
   const extension=file.name?.split('.').pop()?.toLowerCase();
   let mime=fileType(file.name,file.type);
   if(normalize&&!mime){

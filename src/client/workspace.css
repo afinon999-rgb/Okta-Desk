@@ -948,3 +948,7 @@
   .board-identity .board-wordmark {width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;font-size:0}
   .board-identity .board-wordmark::before {content:'OD';font-size:1.35rem;line-height:1}
 }
+
+.lesson-edit-form,.lesson-edit-form fieldset {min-width:0;max-width:100%;margin:0;padding:0;border:0;display:grid;gap:13px}
+.lesson-edit-form .file-pick {max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.lesson-edit-form .material-editor,.lesson-edit-form .field {min-width:0;max-width:100%}

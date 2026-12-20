@@ -1,3 +1,7 @@
+import {PhotoImage} from './photo-image.jsx';
+import {MediaVideo} from './media-video.jsx';
+import {prepareUploadFile} from './upload-file.js';
+import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -33,7 +37,7 @@ export function BranchFolders({listing,open,locations,formatCount}){
   </nav>;
 }
 
-export function upload(id,file,onProgress) {
+function directUpload(id,file,onProgress) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
     req.open('PUT','/api/entry/upload?id='+encodeURIComponent(id));
@@ -51,6 +55,7 @@ export function upload(id,file,onProgress) {
     req.send(file);
   });
 }
+export function upload(id,file,onProgress){return file.size<=8*1024*1024||!file.type.startsWith('video/')&&file.size<=20*1024*1024?directUpload(id,file,onProgress):uploadChunks({target:'entry',file:{id}},file,onProgress);}
 export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const training=kind==='training',invoice=kind==='invoices';
   const choices=Object.entries(workAreas).filter(([key])=>materialAreas(viewer,'training').includes(key)&&canDo(viewer,'training.publish',key));
@@ -58,25 +63,26 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const points=invoice?invoiceLocations(viewer.task_locations||viewer.locations,viewer.active_format):[];
   const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
   const [date,setDate]=useState(day),[title,setTitle]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]);
-  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null);
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null),[adding,setAdding]=useState(false);
   const [unreadablePhoto,setUnreadablePhoto]=useState(null);
   const lock=useRef(false),attempt=useRef(null),mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
-  function addFiles(event) {
+  const currentFiles=useRef(files);currentFiles.current=files;
+  useEffect(()=>()=>{for(const item of currentFiles.current)cancelFileUploads(item.file);},[]);
+  async function addFiles(event) {
     const incoming=Array.from(event.target.files||[]);event.target.value='';
+    setAdding(true);
     try{
       if(files.length+incoming.length>maxFiles)throw new Error('В одну запись помещается до восьми файлов.');
-      const valid=incoming.map(file=>{
-        const detected=fileType(file.name,file.type),named=fileType(file.name,'');
-        // Camera pickers can report the wrong raster MIME. The server verifies bytes against this filename.
-        const mime=invoice&&named.startsWith('image/')&&detected.startsWith('image/')?named:detected;
+      const valid=await Promise.all(incoming.map(async raw=>{
+        const {file,mime}=await prepareUploadFile(raw);
         if(!allowedFile(kind,mime))throw new Error('Выберите подходящий формат для файла «'+file.name+'».');
         const limit=collectionFileLimit(kind,mime);
         if(!file.size||file.size>limit)throw new Error('Файл «'+file.name+'» должен быть непустым и не больше '+bytesLabel(limit)+'.');
         return {key:crypto.randomUUID(),file,mime};
-      });
+      }));
       setFiles(old=>[...old,...valid]);setError('');
-    }catch(e){setError(e.message);}
+    }catch(e){setError(e.message);}finally{setAdding(false);}
   }
   async function visualCopy(item){
     const {makeLessonPdf}=await import('./lesson-pdf.js');
@@ -96,7 +102,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     finally{lock.current=false;setBusy(false);setProgress(null);}
   }
   async function submit(event) {
-    event.preventDefault();if(lock.current)return;
+    event.preventDefault();if(lock.current||adding)return;
     if(!files.length&&(!training||!body.trim())){setError(training?'Добавьте текст урока или файл.':'Прикрепите файл.');return;}
     lock.current=true;setBusy(true);setError('');setUnreadablePhoto(null);
     let working=files.slice(),prepared=0;
@@ -116,7 +122,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
           for(const [i,item] of working.entries()){
             const id=payload.files[i].id;
             if(!started.uploaded.includes(id)){
-              const report=n=>setProgress({text:'Файл '+(i+1)+' из '+working.length+' · '+item.file.name,value:Math.round(100*(sent+n)/total)});
+              const report=(n,phase)=>setProgress({text:phase==='checking'?'Проверяем содержимое · '+item.file.name:progressText(i+1,working.length,sent+n,total),value:Math.round(100*(sent+n)/total)});
               report(0);
               try{await upload(id,item.file,report);}
               catch(e){
@@ -133,6 +139,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
           if(restart)continue uploadLoop;
           setProgress({text:'Сохраняем запись…',value:100});await api('entry/publish',{id:payload.id});
         }
+        for(const item of working)forgetFileUploads(item.file);
         if(mounted.current)onSaved(payload,prepared?'Урок опубликован. Неподдерживаемый PDF сохранён как визуальная копия.':undefined);
         break;
       }
@@ -140,7 +147,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     finally{lock.current=false;setBusy(false);}
   }
   const copyCandidate=files.find(item=>item.key===unreadablePhoto);
-  const photoAccept='.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif';
+  const photoAccept='.jpg,.jpeg,.jfif,.png,.gif,.webp,.heic,.heif,.avif';
   const officeAccept='.docx,.xlsx';
   const accept=photoAccept+(invoice?',.pdf,'+officeAccept:',.mp4,.mov,.m4v,.webm'+(training?',.pdf,'+officeAccept:''));
   return <Dialog title={labels[kind].add} onClose={()=>{if(!lock.current)close();}} wide>
@@ -152,17 +159,17 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
       {invoice&&<DateInput label="День накладной" required min="2000-01-01" max="2099-12-31" value={date} onChange={setDate}/>}
       <Field label={training?'Название урока':'Поставщик и номер накладной (необязательно)'}>
         <input required={training} maxLength={120} placeholder={invoice?'Например, Молочная ферма № 127':undefined} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
-      {training?<><p className="muted">Для большого видео используйте ссылку на файл в облаке ниже. Настройте доступ только нужным участникам.</p><MaterialTextEditor label="Текст урока" withTable value={body} maxLength={16000} onChange={setBody}/></>:<Field label="Комментарий (необязательно)"><textarea rows={2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>}
+      {training?<><p className="muted">Можно приложить файлы или указать ссылку на файл в облаке.</p><MaterialTextEditor label="Текст урока" withTable value={body} maxLength={16000} onChange={setBody}/></>:<Field label="Комментарий (необязательно)"><textarea rows={2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>}
       {(invoice||isLeader(viewer))&&<><div className="file-picks"><label className="button secondary file-pick"><Paperclip size={17}/>Выбрать файлы<input type="file" multiple accept={accept} aria-label="Выбрать файлы" onChange={addFiles}/></label>
         {invoice&&<label className="button secondary file-pick"><Camera size={17}/>Снять фото<input type="file" accept="image/*" capture="environment" onChange={addFiles} aria-label="Снять фото накладной"/></label>}</div>
-      <p className="upload-help">{invoice?'Фото, PDF, Word DOCX или Excel XLSX — до 8 файлов по 20 МБ.':`До 8 файлов. ${training?'Фото, PDF, DOCX и XLSX':'Фото'} по 20 МБ, видео до ${bytesLabel(collectionFileLimit(kind,'video/mp4'))}.`}</p></>}
-      {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>setFiles(old=>old.filter(f=>f.key!==item.key))}/></li>)}</ul>}
+      <p className="upload-help">{invoice?'Фото, PDF, Word DOCX или Excel XLSX — до 8 файлов по 20 МБ.':`До 8 файлов. ${training?'Фото, PDF, DOCX и XLSX':'Фото'} по 20 МБ, видео MP4, MOV, WebM до ${collectionFileLimit(kind,'video/mp4')/1024/1024} МиБ.`}</p></>}
+      {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>{cancelFileUploads(item.file);setFiles(old=>old.filter(f=>f.key!==item.key));}}/></li>)}</ul>}
     </fieldset>
     {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
     <FormError message={error}/>
     {copyCandidate&&<div className="field"><p>Для файла «{copyCandidate.file.name}» можно сохранить видимый кадр как JPEG до 4096 пикселей по длинной стороне.</p>
       <button type="button" className="button secondary" disabled={busy} onClick={()=>prepareInvoiceCopy(copyCandidate)}>Подготовить JPEG-копию</button></div>}
-    <button className="button primary" disabled={busy}>{busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}</button>
+    <button className="button primary" disabled={busy||adding}>{adding?'Подготавливаем файлы…':busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}</button>
     </form></Dialog>;
 }
 export function Attachment({file,invoice=false,viewer=null,kind}) {
@@ -174,8 +181,8 @@ export function Attachment({file,invoice=false,viewer=null,kind}) {
     {office?original?<a className="attachment-open" href={src+'&download=1'} download={file.name}><Icon size={24}/>Скачать {file.mime.endsWith('.document')?'Word DOCX':'Excel XLSX'}</a>:
       <p className="attachment-open"><Icon size={24}/>Документ доступен для скачивания руководителю.</p>:
       !original&&file.mime==='application/pdf'?<DocumentReader id={file.id} name={file.name} source={invoice?'invoices':kind}/>:!original&&failed?<p>Просмотр этого формата на устройстве недоступен.</p>:
-      !original&&image?<InlinePhoto src={src} name={file.name} onError={()=>setFailed(true)}/>:image&&!failed?<a href={src} target="_blank" rel="noreferrer" aria-label={'Открыть '+file.name}><img loading="lazy" alt={file.name} src={src} onError={()=>setFailed(true)}/></a>:
-      video&&!failed?<video controls onContextMenu={original?undefined:e=>e.preventDefault()} controlsList={original?undefined:"nodownload"} playsInline preload="metadata" aria-label={file.name} src={src} onError={()=>setFailed(true)}/>:
+      !original&&image?<InlinePhoto src={src} name={file.name} onError={()=>setFailed(true)}/>:image&&!failed?<a href={src} target="_blank" rel="noreferrer" aria-label={'Открыть '+file.name}><PhotoImage name={file.name} mime={file.mime} loading="lazy" alt={file.name} src={src} onError={()=>setFailed(true)}/></a>:
+      video&&!failed?<MediaVideo original={original} src={src} label={file.name} onError={()=>setFailed(true)}/>:
       <a className="attachment-open" href={src} target="_blank" rel="noreferrer"><Icon size={24}/>{failed?'Открыть оригинал':'Открыть PDF'}</a>}
     <figcaption><span>{file.name}<small>{bytesLabel(file.size)}</small></span>
       {original&&!office&&<a href={src+'&download=1'} download={file.name} aria-label={'Скачать '+file.name}><Download size={17}/>{invoice&&'Скачать'}</a>}</figcaption>
@@ -189,6 +196,7 @@ function Entry({entry,viewer,remove,edit}) {
   return <article className="panel collection-entry"><header><div><div className="entry-context">
     {workAreas[entry.area]}</div>
     <h2>{title}</h2><small>{entry.author_name} · <MetaTime at={entry.created_at}/></small></div>
+    {kind==='training'&&mayAttachLesson(viewer,entry.area)&&<IconButton icon={Paperclip} label={'Добавить файлы к уроку «'+title+'»'} onClick={()=>edit(entry)}/>}
     {kind==='training'&&canEditTraining(viewer,entry.area)&&<IconButton icon={Pencil} label={'Редактировать урок «'+title+'»'} onClick={()=>edit(entry)}/>}
     {(kind==='training'?viewer.is_owner:entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate'))&&
       <IconButton icon={Trash2} label={'Удалить запись «'+title+'»'} onClick={()=>remove(entry)}/>}</header>
@@ -196,20 +204,50 @@ function Entry({entry,viewer,remove,edit}) {
     {!!files.length&&<div className="attachment-grid">{files.map(file=><Attachment key={file.id} file={file} viewer={viewer} kind={kind}/>)}</div>}
   </article>;
 }
-function LessonEditor({entry,close,saved}){
-  const [title,setTitle]=useState(entry.title),[body,setBody]=useState(entry.body),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const lock=useRef(false);
-  async function submit(event){
-    event.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setError('');
-    try{await api('entry/edit',{id:entry.id,version:entry.version,title,body});saved();}
-    catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+function mayAttachLesson(viewer,area){return Boolean(viewer?.staff_access&&viewer.active_format==='brew'&&isLeader(viewer)&&materialAreas(viewer,'training').includes(area)&&canDo(viewer,'training.publish',area));}
+function LessonEditor({entry,viewer,close,saved}){
+  const [title,setTitle]=useState(entry.title),[body,setBody]=useState(entry.body),[busy,setBusy]=useState(false),[error,setError]=useState(''),[files,setFiles]=useState([]),[adding,setAdding]=useState(false),[progress,setProgress]=useState(null);
+  const lock=useRef(false),attempt=useRef(null),latestFiles=useRef([]);latestFiles.current=files;
+  const mayEdit=canEditTraining(viewer,entry.area),mayAttach=mayAttachLesson(viewer,entry.area);
+  useEffect(()=>()=>{for(const item of latestFiles.current)cancelFileUploads(item.file);if(attempt.current)api('entry/cancel-upload',{id:attempt.current.operation}).catch(()=>{});},[]);
+  async function add(event){
+    const incoming=Array.from(event.target.files||[]);event.target.value='';if(!incoming.length)return;setAdding(true);setError('');
+    try{
+      if((entry.files?.length||0)+files.length+incoming.length>maxFiles)throw Error('В уроке может быть до восьми файлов.');
+      const next=await Promise.all(incoming.map(async raw=>{const {file,mime}=await prepareUploadFile(raw),limit=collectionFileLimit('training',mime);if(!allowedFile('training',mime)||!file.size||file.size>limit)throw Error('Выберите другой файл «'+file.name+'». Максимум '+bytesLabel(limit)+'.');return {key:crypto.randomUUID(),file,mime};}));
+      setFiles(old=>[...old,...next]);
+    }catch(e){setError(e.message);}finally{setAdding(false);}
   }
-  return <Dialog title="Редактировать урок" onClose={()=>{if(!busy)close();}}><form className="form" onSubmit={submit}><fieldset disabled={busy}>
-    <Field label="Заголовок"><input value={title} onChange={e=>setTitle(e.target.value)} maxLength={120} required/></Field>
-    <MaterialTextEditor label="Текст урока" value={body} onChange={setBody} maxLength={16000} withTable/>
-    <p className="muted">Вложения сохранятся. Большое видео можно открыть по ссылке на файл в облаке; доступ к нему настройте для нужных участников.</p>
-    <FormError message={error}/><button type="submit" className="button primary">{busy?'Сохраняем…':'Сохранить изменения'}</button>
-  </fieldset></form></Dialog>;
+  async function submit(event){
+    event.preventDefault();if(lock.current||adding)return;lock.current=true;setBusy(true);setError('');
+    try{
+      if(!files.length){await api('entry/edit',{id:entry.id,version:entry.version,title,body});saved();return;}
+      const content=mayEdit?{title,body}:{},fingerprint=JSON.stringify([content,files.map(f=>f.key)]);
+      if(attempt.current?.fingerprint!==fingerprint){
+        if(attempt.current){for(const item of files)cancelFileUploads(item.file);await api('entry/cancel-upload',{id:attempt.current.operation});}
+        attempt.current={fingerprint,operation:crypto.randomUUID(),manifest:files.map(item=>({id:crypto.randomUUID(),name:item.file.name,mime:item.mime,size:item.file.size}))};
+      }
+      const {operation,manifest}=attempt.current,fields={id:entry.id,version:entry.version,operation,...content};
+      const started=await api('entry/files-begin',{...fields,files:manifest});
+      if(!started.ready){let sent=0;const total=files.reduce((n,f)=>n+f.file.size,0);
+        for(const [index,item] of files.entries()){
+          if(!started.uploaded.includes(manifest[index].id))await upload(manifest[index].id,item.file,(n,phase)=>setProgress({text:phase==='checking'?'Проверяем содержимое…':progressText(index+1,files.length,sent+n,total),value:Math.round((sent+n)*100/total)}));sent+=item.file.size;
+        }
+        setProgress({text:'Сохраняем…',value:100});await api('entry/files-publish',fields);
+      }
+      for(const item of files)forgetFileUploads(item.file);attempt.current=null;saved();
+    }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);setProgress(null);}
+  }
+  return <Dialog title="Редактировать урок" onClose={()=>{if(!busy)close();}}><form className="form lesson-edit-form upload-form" onSubmit={submit}><fieldset disabled={busy||adding}>
+    <fieldset disabled={!mayEdit}><Field label="Заголовок"><input value={title} onChange={e=>setTitle(e.target.value)} maxLength={120} required/></Field>
+    <MaterialTextEditor label="Текст урока" value={body} onChange={setBody} maxLength={16000} withTable/></fieldset>
+    {!!entry.files?.length&&<p className="muted">Прежние вложения сохранятся. Файлов в уроке — {entry.files.length}.</p>}
+    {mayAttach&&<><label className="button secondary file-pick"><Paperclip size={17}/>Добавить файлы к уроку<input aria-label="Добавить файлы к уроку" type="file" multiple accept="image/*,.jfif,.heic,.heif,.avif,.pdf,.docx,.xlsx,.mov,.mp4,.m4v,.webm" onChange={add}/></label><p className="upload-help">Фото, PDF, DOCX и XLSX до 20 МиБ. Видео MP4, MOV, WebM до 800 МиБ. До восьми файлов вместе с прежними.</p></>}
+    {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>{cancelFileUploads(item.file);setFiles(old=>old.filter(f=>f.key!==item.key));}}/></li>)}</ul>}
+  </fieldset>
+    {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
+    <FormError message={error}/><button type="submit" className="button primary" disabled={busy||adding||!mayEdit&&!files.length}>{busy?'Сохраняем…':error&&files.length?'Повторить загрузку':'Сохранить изменения'}</button>
+  </form></Dialog>;
 }
 export function useCollectionListing(path,enabled=true) {
   const [revision,setRevision]=useState(0),[listing,setListing]=useState(null),[error,setError]=useState(''),[moreBusy,setMoreBusy]=useState(false);
@@ -268,7 +306,7 @@ export function CollectionsPage({route,viewer,today,notify,materialTabs}) {
     {current&&<div className="collection-grid">{current.entries.length?current.entries.map(e=><Entry key={e.id} entry={e} viewer={viewer} remove={setDeleting} edit={setEditing}/>) :
       <div className="panel collection-empty"><Empty icon={meta.icon} title={meta.empty}>Здесь можно открыть урок с текстом, фото или видео.</Empty></div>}</div>}
     {current?.cursor&&<button className="button secondary load-next" onClick={more} disabled={moreBusy}>{moreBusy?'Загружаем…':'Показать ещё'}</button>}
-    {editing&&canEditTraining(viewer,editing.area)&&<LessonEditor entry={editing} close={()=>setEditing(null)} saved={()=>{setEditing(null);reload();notify('Урок обновлён');}}/>}
+    {editing&&(canEditTraining(viewer,editing.area)||mayAttachLesson(viewer,editing.area))&&<LessonEditor viewer={viewer} entry={editing} close={()=>setEditing(null)} saved={()=>{setEditing(null);reload();notify('Урок обновлён');}}/>}
     {form&&canAdd&&<EntryForm kind={kind} viewer={viewer} day={today} area={area} close={()=>setForm(false)} onSaved={saved}/>}
     {deleting&&<DeleteEntryDialog entry={deleting} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Запись удалена');}}/>}
   </>;

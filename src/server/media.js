@@ -1,3 +1,4 @@
+import {mediaEnvironment} from './segmented-bucket.js';
 import {materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
@@ -14,7 +15,8 @@ export function uuid(value) {
   check(typeof value==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value),'Неизвестный идентификатор.');
   return value.toLowerCase();
 }
-function canPublish(viewer,kind,area){
+export function canPublish(viewer,kind,area){
+  if(kind==='training-files')kind='training';
   if(kind==='guide-media')return requireMaterialWriter(viewer,area);
   if(kind==='writeoff'){
     check(canParticipate(viewer),'Для вашей должности доступен только просмотр.',403);return;
@@ -86,6 +88,11 @@ async function removeDiscarded(env) {
   }
 }
 export async function collectionChange(action,b,env,v,ctx) {
+  if(action==='cancel-upload'){
+    const id=uuid(b.id);
+    const canceled=await env.DB.prepare("UPDATE board_entries SET status='discarded' WHERE id=? AND author=? AND workspace=? AND status='draft' AND kind IN ('training','guide-media','invoices','writeoff','training-files')").bind(id,v.id,v.active_format).run();
+    if(canceled.meta.changes)await clearDiscarded(env);return {id};
+  }
   if(action==='begin'){
     return beginEntry(normalized(b,v),env,v,ctx);
   }
@@ -136,10 +143,10 @@ export async function collectionChange(action,b,env,v,ctx) {
 export async function uploadFile(req,env,v,id) {
   const db=env.DB,bucket=env.BUCKET;check(bucket,'Файловое хранилище недоступно.',503);
   const f=await db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(uuid(id),v.active_format).first();
-  check(f&&(Object.hasOwn(sections,f.kind)||['guide-media','writeoff'].includes(f.kind))&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
+  check(f&&(Object.hasOwn(sections,f.kind)||['guide-media','writeoff','training-files'].includes(f.kind))&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
   canPublish(v,f.kind,f.area);
-  check(f.kind!=='training'||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
-  if(f.object_key){await inspectObject(env,{...f,workspace:v.active_format});return {id:f.id};}
+  check(!['training','training-files'].includes(f.kind)||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
+  if(f.object_key){await inspectObject(env,{...f,kind:f.kind==='training-files'?'training':f.kind,workspace:v.active_format});return {id:f.id};}
   check(f.status==='draft'&&req.body,'Загрузка уже закрыта.',409);
   check(!req.headers.has('Content-Length')||Number(req.headers.get('Content-Length'))===f.size,'Размер файла изменился.',400);
   const key='files/'+f.id+'/'+crypto.randomUUID();
@@ -163,7 +170,7 @@ export async function uploadFile(req,env,v,id) {
       stored=await bucket.put(key,req.body.pipeThrough(bounded),{httpMetadata:{contentType:f.mime},declaredSize:f.size});
     }
     check(stored?.size===f.size,'Не удалось получить файл целиком.',400);
-    await inspectObject(env,{...f,object_key:key,workspace:v.active_format});
+    await inspectObject(env,{...f,kind:f.kind==='training-files'?'training':f.kind,object_key:key,workspace:v.active_format});
     committing=true;
     const result=await db.prepare("UPDATE board_uploads SET object_key=? WHERE id=? AND object_key IS NULL AND EXISTS(SELECT 1 FROM board_entries WHERE id=? AND status='draft')").bind(key,f.id,f.entry_id).run();
     if(!result.meta.changes){
@@ -224,6 +231,7 @@ export function rangeFor(header,size) {
   return Number.isSafeInteger(start)&&Number.isSafeInteger(end)&&start>=0&&start<=end&&start<size ? {offset:start,length:end-start+1} : null;
 }
 export async function serveUpload(req,env,id,workspace,known) {
+  env=mediaEnvironment(env);
   const f=known||await attachmentRecord(env.DB,id,workspace);
   check(env.BUCKET,'Файловое хранилище недоступно.',503);
   const verified=await inspectObject(env,f);

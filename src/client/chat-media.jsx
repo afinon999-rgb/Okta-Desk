@@ -1,3 +1,4 @@
+import {PhotoImage} from './photo-image.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ImageOff} from 'lucide-react';
@@ -20,10 +21,10 @@ export function ChatMedia({name,url,type}){
     {failed?<span className="chat-media-fallback"><ImageOff size={17} aria-hidden="true"/>Не удалось открыть {video?'видео':'фото'}</span>:
       video?<video aria-label={name} controls playsInline preload="metadata" src={visible?preview:undefined} onError={()=>setFailed(true)}/>:
         <button type="button" className="chat-media-photo" aria-label="Открыть фото" onClick={()=>setExpanded(true)}>
-          <img alt={name} src={preview} loading="lazy" decoding="async" onError={()=>setFailed(true)}/>
+          <PhotoImage name={name} mime={type} alt={name} src={preview} loading="lazy" decoding="async" onError={()=>setFailed(true)}/>
         </button>}
     {expanded&&createPortal(<Dialog title="Фото из чата" onClose={()=>setExpanded(false)}>
-      <img className="chat-media-full" alt={name} src={preview}/>
+      <PhotoImage name={name} mime={type} className="chat-media-full" alt={name} src={preview}/>
     </Dialog>,document.body)}
   </div>;
 }

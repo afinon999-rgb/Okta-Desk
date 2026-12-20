@@ -1,3 +1,5 @@
+import {prepareUploadFile} from './upload-file.js';
+import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Bell,Check,ChevronRight,Clock3,ImagePlus,Inbox,NotebookPen,Paperclip,Play,Plus,RefreshCw,RotateCcw,Trash2,X} from 'lucide-react';
 import {api,Dialog,Empty,Filters,FormError,IconButton,MetaTime,SaveButton,useSubmit} from './ui.jsx';
@@ -53,7 +55,7 @@ function ListFooter({page,moreLabel='Показать ещё'}){
 }
 const reportAttachmentUrl=(id,file,workspace)=>'/api/support/attachment?'+new URLSearchParams({id,file,workspace});
 const attachmentCountError='Можно приложить до восьми файлов.';
-const attachmentSizeError='На одну отправку доступно 32 МБ.';
+const attachmentSizeError='На одну отправку доступно 282 МиБ.';
 function SavedRecording({src,label}){
   const player=useRef(null),[opened,setOpened]=useState(false),[error,setError]=useState('');
   const failed='Не удалось воспроизвести запись.';
@@ -92,6 +94,8 @@ function ReportEditor({item,workspace,close,saved}){
   const [file,setFile]=useState(null),[fileError,setFileError]=useState(''),[removeImage,setRemoveImage]=useState(false);
   const [extras,setExtras]=useState([]),[removed,setRemoved]=useState([]),[adding,setAdding]=useState(false),[extraError,setExtraError]=useState('');
   const [operation]=useState(()=>crypto.randomUUID()),addLock=useRef(false);
+  const [progress,setProgress]=useState(null),activeFiles=useRef([]);activeFiles.current=extras;
+  useEffect(()=>()=>{for(const item of activeFiles.current)cancelFileUploads(item.file);},[]);
   const existing=(item?.attachments||[]).filter(f=>!removed.includes(f.id));
   const selection=useRef(0),[preparing,setPreparing]=useState(false),[preview,setPreview]=useState('');
   useEffect(()=>()=>{selection.current++;},[]);
@@ -105,10 +109,18 @@ function ReportEditor({item,workspace,close,saved}){
     const bundle=extras.length>0||removed.length>0||Boolean(file&&existing.length);
     if(bundle){
       form.set('operation',operation);
-      for(const f of extras)form.append('attachment',f.file);
+      let ordinary=extras.reduce((n,f)=>n+f.file.size,file?.size||0),confirmed=0;
+      const total=ordinary;
+      for(const [index,f] of extras.entries()){
+        if(f.file.type.startsWith('video/')&&(f.file.size>8*1024*1024||ordinary>32*1024*1024)){
+          const session=await uploadChunks({target:'support',report:id,version:item?.version||0,file:{id:f.id,name:f.file.name,mime:f.file.type,size:f.file.size}},f.file,(n,phase)=>setProgress({text:phase==='checking'?'Проверяем содержимое…':progressText(index+1,extras.length,confirmed+n,total),value:Math.round((confirmed+n)*100/total)}));
+          form.append('upload_session',session);ordinary-=f.file.size;confirmed+=f.file.size;
+        }else form.append('attachment',f.file);
+      }
       for(const fileId of removed)form.append('remove_attachment',fileId);
     }
-    return api((item?'support/edit':'support')+(bundle?'?media=1':''),form);
+    setProgress({text:'Сохраняем…',value:100});
+    try{const result=await api((item?'support/edit':'support')+(bundle?'?media=1':''),form);for(const f of extras)forgetFileUploads(f.file);return result;}finally{setProgress(null);}
   },saved);
   async function choose(attachment){
     if(!attachment||addLock.current)return;
@@ -135,9 +147,9 @@ function ReportEditor({item,workspace,close,saved}){
       const primary=Boolean(file||item?.has_image&&!removeImage);
       if(existing.length+extras.length+selected.length+Number(primary)>reportFileCount)throw Error(attachmentCountError);
       const next=[];
-      for(const raw of selected){
-        const type=fileType(raw.name,raw.type),video=type?.startsWith('video/');
-        if(video&&(!Object.hasOwn(recordingNames,type)||!raw.size||raw.size>reportVideoLimit))throw Error('Выберите запись MP4, MOV или WebM до 24 МБ.');
+      for(const source of selected){
+        const {file:raw,mime:type}=await prepareUploadFile(source),video=type?.startsWith('video/');
+        if(video&&(!Object.hasOwn(recordingNames,type)||!raw.size||raw.size>reportVideoLimit))throw Error('Выберите другую запись MP4, MOV или WebM до 250 МиБ.');
         const prepared=video?(raw.type===type?raw:new File([raw],recordingNames[type],{type})):(await prepareCameraPhoto(raw,reportImageLimit,{normalize:true})).file;
         next.push({id:crypto.randomUUID(),file:prepared});
       }
@@ -148,11 +160,12 @@ function ReportEditor({item,workspace,close,saved}){
   function pasteImage(event){
     if(busy||adding||preparing)return;
     const clipboard=event.clipboardData;
-    let images=Array.from(clipboard?.files||[]).filter(f=>f.type.startsWith('image/'));
-    if(!images.length)images=Array.from(clipboard?.items||[]).filter(i=>i.kind==='file'&&i.type.startsWith('image/')).map(i=>i.getAsFile()).filter(Boolean);
+    const media=f=>/^(image|video)\//.test(fileType(f.name,f.type));
+    let images=Array.from(clipboard?.files||[]).filter(media);
+    if(!images.length)images=Array.from(clipboard?.items||[]).filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(f=>f&&media(f));
     if(!images.length)return;
     event.preventDefault();
-    if(images.length===1&&!file&&(!item?.has_image||removeImage))choose(images[0]);else addAttachments(images);
+    if(images.length===1&&fileType(images[0].name,images[0].type).startsWith('image/')&&!file&&(!item?.has_image||removeImage))choose(images[0]);else addAttachments(images);
   }
   const existingImage=Boolean(item?.has_image)&&!file&&!removeImage;
   const primary=Boolean(file||existingImage),uploadBusy=busy||adding||preparing;
@@ -170,17 +183,18 @@ function ReportEditor({item,workspace,close,saved}){
     {file&&preview&&<img className="desk-screenshot" alt="Выбранный скриншот" src={preview}/>}
     {existingImage&&<img className="desk-screenshot" alt="Текущий скриншот" src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
     {removeImage&&<p className="muted">Скриншот будет удалён. <button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(true)}>Оставить прежний</button></p>}
-    <div className="desk-attachment"><label><Paperclip size={21}/><span>Добавить фото или записи экрана<small>До 8 файлов. Видео MP4, MOV или WebM до 24 МБ, всего за отправку до 32 МБ.</small></span><input aria-label="Добавить вложения" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.mov,.mp4,.webm" multiple disabled={busy||adding||preparing} onChange={e=>{const files=Array.from(e.target.files);e.target.value='';addAttachments(files);}}/></label></div>
+    <div className="desk-attachment"><label><Paperclip size={21}/><span>Добавить фото или записи экрана<small>До 8 файлов. Видео MP4, MOV или WebM до 250 МиБ, всего за отправку до 282 МиБ.</small></span><input aria-label="Добавить вложения" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.jfif,.mov,.m4v,.mp4,.webm" multiple disabled={busy||adding||preparing} onChange={e=>{const files=Array.from(e.target.files);e.target.value='';addAttachments(files);}}/></label></div>
     {adding&&<p role="status">Подготавливаем вложения…</p>}
     {(fileError||extraError)&&<div><FormError message={fileError||extraError}/><button type="button" className="button secondary" onClick={()=>{setFileError('');setExtraError('');}}>{primary||existing.length||extras.length?'Оставить выбранные файлы':'Продолжить без вложений'}</button></div>}
     {[...existing,...extras].map((record,i)=>{
       const mime=record.file?.type||record.mime,label=(mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
       return <div key={record.id} className="report-media-item"><AttachmentPreview file={record.file} src={record.file?'':reportAttachmentUrl(id,record.id,workspace)} mime={mime} label={label}/>
-        <div><small>{label} · {bytesLabel(record.file?.size||record.size)}</small><IconButton icon={X} label={'Убрать: '+label} disabled={uploadBusy} onClick={()=>{setExtraError('');if(record.file)setExtras(old=>old.filter(f=>f.id!==record.id));else setRemoved(old=>[...old,record.id]);}}/></div></div>;
+        <div><small>{label} · {bytesLabel(record.file?.size||record.size)}</small><IconButton icon={X} label={'Убрать: '+label} disabled={uploadBusy} onClick={()=>{setExtraError('');if(record.file){cancelFileUploads(record.file);setExtras(old=>old.filter(f=>f.id!==record.id));}else setRemoved(old=>[...old,record.id]);}}/></div></div>;
     })}
     {removed.length>0&&<button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(false)}>Восстановить убранные вложения</button>}
     <p className="muted">{item?'Статус, ответ специалиста и переписка сохранятся.':'Обращение получат владелец и технический специалист.'}</p>
-    <FormError message={error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||adding||Boolean(fileError||extraError)}>{item?'Сохранить изменения':'Отправить обращение'}</SaveButton>
+    {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
+    <FormError message={error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||adding||Boolean(fileError||extraError)}>{error&&extras.some(f=>f.file.type.startsWith('video/'))?'Повторить загрузку':item?'Сохранить изменения':'Отправить обращение'}</SaveButton>
   </form></Dialog>;
 }
 function ReportFeedback({item,saved,reopen=false,cancel}){

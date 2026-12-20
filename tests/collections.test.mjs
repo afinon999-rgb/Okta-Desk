@@ -11,7 +11,7 @@ import { database } from '../scripts/local-db.mjs';
 import { localBucket } from '../scripts/local-bucket.mjs';
 import { sha256 } from '../src/server/common.js';
 import { cafeDay,dayDelta } from '../src/shared.js';
-import {trainingVideoLimit,photoLimit} from '../src/collections.js';
+import {trainingVideoLimit,collectionFileLimit,photoLimit} from '../src/collections.js';
 import {readMaterialText,writeMaterialText} from '../src/material-text.js';
 import {commonChatId} from '../src/topics.js';
 
@@ -208,7 +208,7 @@ test('a 170 MiB training video can be uploaded, published and played; other coll
   const {request,api,post,begin,file}=await fixture(t);
   const video={...file('lesson.mp4','video/mp4'),size:trainingVideoLimit};
   for(const [kind,mime,name,size] of [
-    ['training','video/mp4','lesson.mp4',trainingVideoLimit+1],
+    ['training','video/mp4','lesson.mp4',collectionFileLimit('training','video/mp4')+1],
     ['invoices','application/pdf','invoice.pdf',photoLimit+1],
     ['training','image/png','photo.png',photoLimit+1],
     ['training','application/pdf','notes.pdf',photoLimit+1]

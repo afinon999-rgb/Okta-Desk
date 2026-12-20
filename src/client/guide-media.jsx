@@ -1,48 +1,46 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Paperclip} from 'lucide-react';
-import {api,FormError} from './ui.jsx';
+import {Paperclip,X} from 'lucide-react';
+import {api,FormError,IconButton} from './ui.jsx';
 import {Attachment,upload} from './collections.jsx';
-import {allowedFile,bytesLabel,collectionFileLimit,fileType,maxFiles} from '../collections.js';
+import {allowedFile,bytesLabel,collectionFileLimit,maxFiles} from '../collections.js';
 import {canEditMaterials} from '../roles.js';
-
+import {prepareUploadFile} from './upload-file.js';
+import {cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 export function GuideMedia({card,viewer}){
-  const [files,setFiles]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,reload]=useState(0);
-  const pending=useRef(null),lock=useRef(false);
-  useEffect(()=>{
-    let active=true;
-    api('material/media?id='+encodeURIComponent(card.id)).then(r=>{if(active)setFiles(r.files);}).catch(e=>{if(active)setError(e.message);});
-    return ()=>{active=false;};
-  },[card.id,version]);
+  const [files,setFiles]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,reload]=useState(0),[batch,setBatch]=useState([]),[progress,setProgress]=useState(null);
+  const pending=useRef(null),lock=useRef(false),selecting=useRef(false);
+  useEffect(()=>{let active=true;api('material/media?id='+encodeURIComponent(card.id)).then(r=>{if(active)setFiles(r.files);}).catch(e=>{if(active)setError(e.message);});return ()=>{active=false;};},[card.id,version]);
+  useEffect(()=>()=>{for(const item of pending.current?.files||[])cancelFileUploads(item.file);},[]);
   async function send(){
     if(lock.current||!pending.current)return;
     const draft=pending.current;lock.current=true;setBusy(true);setError('');
     try{
-      const data={id:draft.id,material:card.id};
+      const data={id:draft.id,material:card.id},total=draft.files.reduce((n,f)=>n+f.file.size,0);let sent=0;
       const ready=await api('material/media',{...data,action:'begin',files:draft.files.map(({id,file,mime})=>({id,name:file.name,size:file.size,mime}))});
       if(!ready.ready){
-        for(const item of draft.files)if(!ready.uploaded.includes(item.id))await upload(item.id,item.file,()=>{});
-        await api('material/media',{...data,action:'publish'});
+        for(const [index,item] of draft.files.entries()){
+          if(!ready.uploaded.includes(item.id))await upload(item.id,item.file,(n,phase)=>setProgress({text:phase==='checking'?'Проверяем содержимое…':progressText(index+1,draft.files.length,sent+n,total),value:Math.round((sent+n)*100/total)}));
+          sent+=item.file.size;
+        }
+        setProgress({text:'Сохраняем…',value:100});await api('material/media',{...data,action:'publish'});
       }
-      pending.current=null;reload(n=>n+1);
-    }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+      for(const item of draft.files)forgetFileUploads(item.file);pending.current=null;setBatch([]);reload(n=>n+1);
+    }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);setProgress(null);}
   }
-  function choose(e){
-    const incoming=Array.from(e.target.files);e.target.value='';if(!incoming.length)return;
+  async function choose(e){
+    const incoming=Array.from(e.target.files);e.target.value='';if(!incoming.length||selecting.current)return;selecting.current=true;
     try{
       if(incoming.length>maxFiles)throw Error('За раз можно добавить до восьми файлов.');
-      const files=incoming.map(file=>{
-        const mime=fileType(file.name,file.type),limit=collectionFileLimit('guide-media',mime);
-        if(!allowedFile('guide-media',mime)||!file.size||file.size>limit)throw Error('Проверьте формат и размер файла «'+file.name+'». Максимум '+bytesLabel(limit)+'.');
-        return {id:crypto.randomUUID(),file,mime};
-      });
-      pending.current={id:crypto.randomUUID(),files};send();
-    }catch(e){setError(e.message);}
+      const next=await Promise.all(incoming.map(async raw=>{const {file,mime}=await prepareUploadFile(raw),limit=collectionFileLimit('guide-media',mime);if(!allowedFile('guide-media',mime)||!file.size||file.size>limit)throw Error('Выберите другой файл «'+file.name+'». Максимум '+bytesLabel(limit)+'.');return {id:crypto.randomUUID(),file,mime};}));
+      for(const item of pending.current?.files||[])cancelFileUploads(item.file);pending.current={id:crypto.randomUUID(),files:next};setBatch(next);await send();
+    }catch(e){setError(e.message);}finally{selecting.current=false;}
   }
+  function remove(item){for(const old of batch)cancelFileUploads(old.file);if(pending.current)api('entry/cancel-upload',{id:pending.current.id}).catch(()=>{});const next=batch.filter(x=>x.id!==item.id).map(x=>({...x,id:crypto.randomUUID()}));setBatch(next);pending.current=next.length?{id:crypto.randomUUID(),files:next}:null;}
   return <section aria-label="Фото и видео инструкции">
     {files.length>0&&<div className="attachment-grid">{files.map(f=><Attachment key={f.id} file={f} viewer={viewer} kind="guide-media"/>)}</div>}
-    {canEditMaterials(viewer,card.area)&&<label className="button secondary file-pick"><Paperclip size={16}/>Добавить фото или видео
-      <input type="file" multiple accept="image/*,video/*" disabled={busy} onChange={choose}/></label>}
-    {busy&&<p role="status">Загружаем файлы…</p>}<FormError message={error}/>
+    {canEditMaterials(viewer,card.area)&&<><label className="button secondary file-pick"><Paperclip size={16}/>Добавить фото или видео<input type="file" multiple accept="image/*,video/*,.jfif,.heic,.heif,.m4v,.mov,.mp4,.webm" disabled={busy} onChange={choose}/></label><p className="upload-help">Фото до 20 МиБ. Видео MP4, MOV, WebM до 800 МиБ.</p></>}
+    {!!batch.length&&<ul className="selected-files">{batch.map(item=><li key={item.id}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} disabled={busy} onClick={()=>remove(item)}/></li>)}</ul>}
+    {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}<FormError message={error}/>
     {!busy&&error&&pending.current&&<button type="button" className="text-button" onClick={send}>Повторить загрузку</button>}
   </section>;
 }
