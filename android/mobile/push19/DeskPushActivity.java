@@ -39,7 +39,7 @@ public final class DeskPushActivity extends Activity {
             showError("Для доставки в APK нужны сервисы Google Play. На этом телефоне доступна настройка уведомлений браузера.");
             return;
         }
-        loading("Проверяем подключение телефона…");
+        loading("Проверяем подключение телефона…", "Отмена");
         DeskPushClient.execute(() -> {
             try {
                 JSONObject pair = DeskPushClient.request("review", new JSONObject().put("code", code), null);
@@ -74,7 +74,7 @@ public final class DeskPushActivity extends Activity {
             return;
         }
         Context context = getApplicationContext();
-        loading("Подключаем уведомления Android…");
+        loading("Подключаем уведомления Android… Можно закрыть окно, подключение продолжится.", "Закрыть");
         DeskPushClient.execute(() -> {
             try {
                 DeskPushClient.configure(context, application);
@@ -94,8 +94,8 @@ public final class DeskPushActivity extends Activity {
         });
     }
 
-    private void loading(String message) {
-        card("Уведомления Okta-Desk", message, "Отмена", this::finish, null, null);
+    private void loading(String message, String action) {
+        card("Уведомления Okta-Desk", message, action, this::finish, null, null);
     }
 
     private void onScreen(Runnable render) {

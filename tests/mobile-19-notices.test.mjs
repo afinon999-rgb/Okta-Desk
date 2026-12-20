@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as work:
 `],{encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);
 });
-test('native consent and notification permission callbacks are unchanged and cancellation never connects',async()=>{
+test('native consent and permission callbacks stay unchanged and dismissal only closes the screen',async()=>{
  const old=await readFile('android/mobile/push/DeskPushActivity.java','utf8');
  const current=await readFile('android/mobile/push19/DeskPushActivity.java','utf8');
  const method=(text,start,end)=>text.slice(text.indexOf(start),text.indexOf(end,text.indexOf(start)));
@@ -45,4 +45,21 @@ test('native consent and notification permission callbacks are unchanged and can
  assert.match(dialog,/extends|new ScrollView/);assert.match(dialog,/View\.MeasureSpec\.AT_MOST/);
  assert.match(dialog,/new LinearLayout\.LayoutParams\(-1, -2\)/);
  assert(!dialog.includes('requestPermissions'));assert(!dialog.includes('allowNotifications'));
+});
+
+test('review offers cancellation before consent while active pairing clearly continues after closing',async()=>{
+ const old=await readFile('android/mobile/push/DeskPushActivity.java','utf8');
+ const current=await readFile('android/mobile/push19/DeskPushActivity.java','utf8');
+ const review=current.slice(current.indexOf('public void onCreate('),current.indexOf('private void allowNotifications()'));
+ assert.match(review,/loading\("Проверяем подключение телефона…", "Отмена"\)/);
+ const connecting=current.slice(current.indexOf('private void connectDevice()'),current.indexOf('private void loading('));
+ assert.match(connecting,/loading\("Подключаем уведомления Android… Можно закрыть окно, подключение продолжится\.", "Закрыть"\)/);
+ assert(!connecting.includes('"Отмена"'));
+ assert.match(current,/card\("Уведомления Okta-Desk", message, action, this::finish, null, null\)/);
+ // Closing a screen does not cancel the accepted pending credential or completion.
+ // Compare the entire worker through the success callback with the archived path.
+ const worker=text=>text.slice(text.lastIndexOf('        DeskPushClient.execute(() -> {'),text.indexOf('                onScreen(() ->',text.lastIndexOf('        DeskPushClient.execute(() -> {')));
+ assert.equal(worker(current),worker(old));
+ assert.match(worker(current),/putString\("pending", pending\.toString\(\)\)\.commit\(\)/);
+ assert.match(worker(current),/DeskPushClient\.complete\(context\)/);
 });
