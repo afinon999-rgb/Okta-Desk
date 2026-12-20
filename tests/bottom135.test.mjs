@@ -52,3 +52,21 @@ test('new home-screen installs use standard status-bar behavior while retaining 
  assert.match(html,/viewport-fit=cover/);assert.match(html,/<link rel="manifest"/);
  assert.match(html,/<meta name="theme-color"/);
 });
+
+test('installed iPhone portrait labels have one exact compact bottom inset without changing target size',()=>{
+ const css=readFileSync(new URL('../src/client/workspace.css',import.meta.url),'utf8');
+ const compact=css.slice(css.indexOf('/* Keep compact navigation'),css.indexOf('.push-setting,.push-setting>section'));
+ assert.match(compact,/@media \(max-width:760px\) and \(orientation:portrait\)/);
+ const rules=[...compact.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([,selector,body])=>[selector.trim(),body.trim()]);
+ assert.deepEqual(rules,[
+  [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav','padding-bottom:min(16px,env(safe-area-inset-bottom,0px))'],
+  ['[data-installed-iphone][data-system-inset-reserved]:not([data-viewport-pan]) .mobile-nav','padding-bottom:0'],
+  [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button','justify-content:flex-end;padding-bottom:0'],
+  [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button>span','white-space:normal;overflow-wrap:anywhere'],
+  ['[data-installed-iphone][data-iphone-nav-auto-fit]:not([data-viewport-pan]) .mobile-nav','padding-bottom:0'],
+  ['[data-installed-iphone][data-iphone-nav-auto-fit][data-iphone-nav-auto-clear]:not([data-viewport-pan]) .mobile-nav','padding-bottom:16px'],
+  ['[data-nav-native-inset-reserved]:not([data-viewport-pan]) .mobile-nav','padding-bottom:2px'],
+ ]);
+ assert.doesNotMatch(compact,/height:|transform:|position:|safe-area-inset-(?:top|right|left)/);
+ assert.match(css,/\.mobile-nav button \{min-width:0;min-height:44px/);
+});

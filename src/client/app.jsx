@@ -1,3 +1,4 @@
+import {useNavigationViewport} from './navigation-viewport.js';
 import {StaffPhoneEditor} from './staff-contact.jsx';
 import {useAndroidPush,AndroidPushOffer} from './android-push.jsx';
 import {isMobileWebView,initializeMobileSettings,loadLetterSettings,mobileSaveState} from './mobile-settings.js';
@@ -166,6 +167,7 @@ function localTabTransition(event){
   });
 }
 function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
+ const navigationRef=useNavigationViewport();
  const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState('');
  const [chatFilters,setChatFilters]=useState(allTopics);
  const [leadFilters,setLeadFilters]=useState(allTopics);
@@ -533,7 +535,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='team'&&<FestTeamSettings embedded viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/>}
        </PageContent>}
      </main>
-   <nav className="mobile-nav" data-count={navPages.length} style={{'--nav-count':navPages.length}} aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
+   <nav ref={navigationRef} className="mobile-nav" data-count={navPages.length} style={{'--nav-count':navPages.length}} aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
    {mailDialog}
    {data&&dialogName&&!['letters','writeLetter'].includes(dialogName)&&<Dialog key={dialogName+(dialog?.item?.id||dialog?.initialTime||'')} title={dialogTitles[dialogName]} onClose={close} wide={['materialForm','taskForm'].includes(dialogName)}>
      <PageContent>
