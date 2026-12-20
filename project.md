@@ -2202,6 +2202,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Зафиксировать выпуск web-v140 и Mobile 2.0.7 на REG.RU (&#35;256)</code> [d43aa35a](https://github.com/afinon999-rgb/Okta-Desk/commit/d43aa35a774cc000ac2fde4b8c51b5918a6094ae)
+- 21.12.2026 · <code>Record verified web-v140 and Mobile 2.0.7 publication</code> [6e43b701](https://github.com/afinon999-rgb/Okta-Desk/commit/6e43b701f675c06ccb910dc90f96b06391c11861)
 - 21.12.2026 · <code>Mobile 2.0.7 (19) · карточка уведомлений и нижний отступ Android (&#35;255)</code> [bd7d5c79](https://github.com/afinon999-rgb/Okta-Desk/commit/bd7d5c798acbd81781d9c018076fcf433cf0a132)
 - 21.12.2026 · <code>Prepare signed Mobile 2.0.7 build 19 and preserve native navigation insets</code> [f0bf5e32](https://github.com/afinon999-rgb/Okta-Desk/commit/f0bf5e326947c70a2fda524d3bcf47d17cf48e23)
 - 21.12.2026 · <code>Зафиксировать проверку web-v139 и готовность исходников Mobile 2.0.7 (&#35;254)</code> [b863885e](https://github.com/afinon999-rgb/Okta-Desk/commit/b863885e1018df3ee5d5a02856960b48e9271e46)
@@ -2220,8 +2222,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Resolve staff web profile, media and unread support regressions</code> [28e60a47](https://github.com/afinon999-rgb/Okta-Desk/commit/28e60a4716f93e365c8418eae431180ff5dc56f8)
 - 20.12.2026 · <code>Записать результаты выпуска web-v138 и проверки первого касания (&#35;251)</code> [1bd6f359](https://github.com/afinon999-rgb/Okta-Desk/commit/1bd6f359de2be39a8d3fada055ddb638a315cb62)
 - 20.12.2026 · <code>Record verified web-v138 publication</code> [66f30a25](https://github.com/afinon999-rgb/Okta-Desk/commit/66f30a25212ddb9ac0ea0d2fab3341df5cb0194f)
-- 20.12.2026 · <code>Восстановить первое нажатие в нижнем меню и ограничить время баннера чата (&#35;250)</code> [784401a1](https://github.com/afinon999-rgb/Okta-Desk/commit/784401a1ce57e9fd25d998c604cd999c831168e4)
-- 20.12.2026 · <code>Fix first Home taps and expire internal chat banners</code> [dad158f4](https://github.com/afinon999-rgb/Okta-Desk/commit/dad158f471719708dd9ae1721536389c7ca80f87)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

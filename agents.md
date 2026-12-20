@@ -2056,6 +2056,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Record verified web-v140 and Mobile 2.0.7 publication</code> [6e43b701](https://github.com/afinon999-rgb/Okta-Desk/commit/6e43b701f675c06ccb910dc90f96b06391c11861)
 - 21.12.2026 · <code>Prepare signed Mobile 2.0.7 build 19 and preserve native navigation insets</code> [f0bf5e32](https://github.com/afinon999-rgb/Okta-Desk/commit/f0bf5e326947c70a2fda524d3bcf47d17cf48e23)
 - 21.12.2026 · <code>Clarify Mobile build naming and web-v139 verification wording</code> [ead8ab03](https://github.com/afinon999-rgb/Okta-Desk/commit/ead8ab0373528129eea67b8dd161a6a07dfef0db)
 - 21.12.2026 · <code>Record verified web-v139 publication and Android source handoff</code> [fd85154a](https://github.com/afinon999-rgb/Okta-Desk/commit/fd85154a31dc1548acebceb85355bd848e987974)
@@ -2063,7 +2064,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 20.12.2026 · <code>Allow Mobile 19 in upgrade fixture and verify real test entrypoints</code> [d177fde1](https://github.com/afinon999-rgb/Okta-Desk/commit/d177fde16669c6f9c1098d94155d4965384353c8)
 - 20.12.2026 · <code>Refresh open guide attachments after material edits</code> [c95150d7](https://github.com/afinon999-rgb/Okta-Desk/commit/c95150d7874685b2cac4b77da6420cc7c4bbfb80)
 - 20.12.2026 · <code>Pin inspected instruction uploads atomically and preserve valid media edits</code> [0ee211ca](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee211cabded0197e3d8af9f56e8a0a1a2f54bf3)
-- 20.12.2026 · <code>Hide avatar initials beneath transparent profile photos</code> [2c7333e9](https://github.com/afinon999-rgb/Okta-Desk/commit/2c7333e94e1f4a84d95c72e7e960aa07d4d3525a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
