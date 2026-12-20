@@ -40,7 +40,7 @@ export function fileType(name,type) {
   return Object.values(extensions).includes(declared) ? declared : extensions[(name||'').toLowerCase().split('.').pop()] || '';
 }
 export function allowedFile(kind,type) {
-  if(kind==='guide-media')return Object.values(extensions).includes(type)&&(type.startsWith('image/')||type.startsWith('video/'));
+  if(kind==='guide-media')return Object.values(extensions).includes(type)&&(type.startsWith('image/')||type.startsWith('video/')||type==='application/pdf');
   if(kind==='writeoff')return ['image/jpeg','image/png','image/webp'].includes(type);
   return Object.values(extensions).includes(type) && (type.startsWith('image/') ||
     (kind==='training' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && (type==='application/pdf'||officeTypes.includes(type))));

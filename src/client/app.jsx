@@ -383,7 +383,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
    overview:(canTopic||canTask||canMaterial)&&['Создать',()=>show('create')]}[route.name];
- const selectPage=key=>{setDialog(null);if(key==='overview'&&route.name==='overview'){document.getElementById('main-workspace')?.scrollTo?.(0,0);window.scrollTo(0,0);}goto(key==='tasks'&&isLeader(viewer)?'notebook':key);};
+ const selectPage=key=>{setDialog(null);if(key==='overview'&&route.name==='overview'){document.getElementById('main-workspace')?.scrollTo?.(0,0);window.scrollTo(0,0);}goto(key==='tasks'&&isLeader(viewer)?'notebook':key==='materials'&&canReadStaffSchedule(viewer)?'schedule':key);};
  const selectedNav=['notebook','expenses'].includes(route.name)?'tasks':['schedule','training','recipes','duties','breakage'].includes(route.name)?'materials':extraPages.includes(route.name)||['assistants','team'].includes(route.name)?'more':route.name;
  const diaryGroup=['tasks','notebook','expenses'].includes(route.name);
  const materialGroup=['materials','recipes','training','schedule','duties','breakage'].includes(route.name);
@@ -490,10 +490,6 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='overview'&&<p className="heading-date"><CalendarDays size={15}/><time dateTime={today}>{titleDay(today)}</time></p>}
          <h1>{diaryGroup?'Дневник':materialGroup?'Материалы':info.name}</h1></div>
          <div className="heading-actions">
-           {route.name==='topics'&&<button type="button" className="chat-owner-action" aria-label="Анонимно владельцу" aria-haspopup="dialog" onClick={()=>show('writeLetter')}>
-             <Mail size={18} strokeWidth={1.8} aria-hidden="true"/>
-             <span className="letter-caption">Анонимно владельцу</span>
-           </button>}
            {createForPage&&route.name!=='topics'&&<button className="button primary create-button" onClick={createForPage[1]}><Plus size={18}/>{createForPage[0]}</button>}
          </div></div>}
        {diaryGroup&&<TaskTabs key="diary-tabs" active={route.name} viewer={viewer} hasExpenses={hasExpenses}/>}

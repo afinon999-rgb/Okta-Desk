@@ -145,8 +145,8 @@ function isoMedia(b,mime,clock){
         const count=u32(b,start+4);requireValid(count<=64);
         for(let i=0;i<count;i++){
           requireValid(item+12<=next);const size=u32(b,item);
-          // A self-contained URL entry can have an empty, NUL-terminated string in Chromium MP4.
-          requireValid((size===12||size===13&&item+13<=next&&b[item+12]===0)&&at(b,item+4,'url ')&&u32(b,item+8)===1);
+          // Only self-contained entries: Chromium URL may have one NUL; Apple alias must have no payload.
+          requireValid(u32(b,item+8)===1&&(at(b,item+4,'url ')&&(size===12||size===13&&item+13<=next&&b[item+12]===0)||size===12&&at(b,item+4,'alis')));
           item+=size;
         }
         requireValid(item===next);
@@ -157,7 +157,7 @@ function isoMedia(b,mime,clock){
       if(id==='iloc'&&parent==='meta'&&next-start>=8)offsets=true;
       if(id==='pitm'&&parent==='meta'&&next-start>=6)primary=true;
       clock?.observe(id,start,next,parent);
-      if(nested.has(id)){if(id==='meta')meta=true;boxes(start+(id==='meta'?4:0),next,id,depth+1);}
+      if(nested.has(id)){if(id==='meta')meta=true;boxes(start+(id==='meta'&&!(mime.startsWith('video/')&&next-start>=8&&at(b,start+4,'hdlr'))?4:0),next,id,depth+1);}
       p=next;
     }
     requireValid(p===end);
@@ -167,7 +167,7 @@ function isoMedia(b,mime,clock){
     const allowed=mime==='image/avif'?['avif','avis']:['heic','heix','hevc','hevx','mif1','msf1'];
     requireValid(data&&meta&&items&&offsets&&primary&&brands.some(x=>allowed.includes(x)));
   }else{
-    requireValid(data&&track&&header&&description&&(mime==='video/quicktime'?(!brands.length||brands.some(x=>['qt  ','isom','mp42'].includes(x))):brands.some(x=>/^(isom|iso[2-9]|mp4[12v]|avc1|M4V |MSNV|dash|3gp.)$/.test(x))));
+    requireValid(data&&track&&header&&description&&(mime==='video/quicktime'?(!brands.length||brands.some(x=>['qt  ','isom','mp42'].includes(x))):brands.some(x=>/^(isom|iso[2-9]|mp4[12v]|avc1|M4V |MSNV|dash|qt  |3gp.)$/.test(x))));
   }
 }
 function webm(b,clock){
