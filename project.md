@@ -2169,11 +2169,16 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Обновить окна подключения уведомлений Mobile 19 и проверить сохранение данных (&#35;252)</code> [284da203](https://github.com/afinon999-rgb/Okta-Desk/commit/284da2039fc3fe598a82db881649aaf8b4879fa5)
+- 21.12.2026 · <code>Merge main after PR 253 into Mobile 19 source branch</code> [d59fe4cf](https://github.com/afinon999-rgb/Okta-Desk/commit/d59fe4cf799ce0de2a80a3e56d085ea0ad399fa3)
 - 21.12.2026 · <code>Исправить загрузку видео, профили, непрочитанные и переход к графику (&#35;253)</code> [d54ed413](https://github.com/afinon999-rgb/Okta-Desk/commit/d54ed4135604cd10c6e5820d41491079a9d7279b)
+- 20.12.2026 · <code>Allow Mobile 19 in upgrade fixture and verify real test entrypoints</code> [d177fde1](https://github.com/afinon999-rgb/Okta-Desk/commit/d177fde16669c6f9c1098d94155d4965384353c8)
 - 20.12.2026 · <code>Refresh open guide attachments after material edits</code> [c95150d7](https://github.com/afinon999-rgb/Okta-Desk/commit/c95150d7874685b2cac4b77da6420cc7c4bbfb80)
 - 20.12.2026 · <code>Pin inspected instruction uploads atomically and preserve valid media edits</code> [0ee211ca](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee211cabded0197e3d8af9f56e8a0a1a2f54bf3)
 - 20.12.2026 · <code>Hide avatar initials beneath transparent profile photos</code> [2c7333e9](https://github.com/afinon999-rgb/Okta-Desk/commit/2c7333e94e1f4a84d95c72e7e960aa07d4d3525a)
+- 20.12.2026 · <code>Clarify closing an accepted Android notification pairing</code> [995cb3b1](https://github.com/afinon999-rgb/Okta-Desk/commit/995cb3b1a983f7bb4057cda16deacefe46fb396b)
 - 20.12.2026 · <code>Align UI test transitions with schedule-first Materials navigation</code> [d757466e](https://github.com/afinon999-rgb/Okta-Desk/commit/d757466e20a7e206951173ba068b16fba17a94e4)
+- 20.12.2026 · <code>Style native push pairing cards for future Mobile 19</code> [f5322543](https://github.com/afinon999-rgb/Okta-Desk/commit/f53225434df82a3ef7009319b845493cbba3504a)
 - 20.12.2026 · <code>Resolve staff web profile, media and unread support regressions</code> [28e60a47](https://github.com/afinon999-rgb/Okta-Desk/commit/28e60a4716f93e365c8418eae431180ff5dc56f8)
 - 20.12.2026 · <code>Записать результаты выпуска web-v138 и проверки первого касания (&#35;251)</code> [1bd6f359](https://github.com/afinon999-rgb/Okta-Desk/commit/1bd6f359de2be39a8d3fada055ddb638a315cb62)
 - 20.12.2026 · <code>Record verified web-v138 publication</code> [66f30a25](https://github.com/afinon999-rgb/Okta-Desk/commit/66f30a25212ddb9ac0ea0d2fab3341df5cb0194f)
@@ -2184,11 +2189,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Исправить касания на телефонах, отступ под полем чата и значок iPhone (&#35;248)</code> [0b08fb24](https://github.com/afinon999-rgb/Okta-Desk/commit/0b08fb24224a7552ac7bf490cb524cbf19641a01)
 - 20.12.2026 · <code>Wait for portrait policy before testing format dialog</code> [48041226](https://github.com/afinon999-rgb/Okta-Desk/commit/4804122638e5ef85a7e0a678c40d47f92859165b)
 - 20.12.2026 · <code>Stabilize mobile controls and Apple icon discovery</code> [c487237f](https://github.com/afinon999-rgb/Okta-Desk/commit/c487237f043bb3a16468e4bd724523784b3f2189)
-- 20.12.2026 · <code>Зафиксировать выпуск web-v136 и проверку нижнего меню (&#35;247)</code> [67a8038b](https://github.com/afinon999-rgb/Okta-Desk/commit/67a8038b6ab0894149622d2a549b76c9d7a57808)
-- 20.12.2026 · <code>Record web-v136 release handoff</code> [e710f693](https://github.com/afinon999-rgb/Okta-Desk/commit/e710f6934f64ae2571c7689e4c8a6166144e6b1f)
-- 20.12.2026 · <code>Подогнать нижнее меню под доступный экран iPhone и Android (&#35;246)</code> [2f751717](https://github.com/afinon999-rgb/Okta-Desk/commit/2f75171729c96130b844a9c6f187e823f303cc71)
-- 20.12.2026 · <code>Align navigation with available mobile edges</code> [8d34fa7d](https://github.com/afinon999-rgb/Okta-Desk/commit/8d34fa7db2b2637db4233c5ea2c35cc9694e2f44)
-- 20.12.2026 · <code>Зафиксировать выпуск web-v135 и проверку нижней панели (&#35;245)</code> [fefd15f2](https://github.com/afinon999-rgb/Okta-Desk/commit/fefd15f2f1d3333b1dbf4533481664f55642526e)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
