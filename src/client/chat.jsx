@@ -17,7 +17,7 @@ import {ChatMedia} from './chat-media.jsx';
 import {prepareChatJpeg,canPrepareChatJpeg} from './chat-photo.js';
 import { bytesLabel,chatRegions } from '../collections.js';
 import { goto,gotoChatView,backToChatList } from './navigation.js';
-import {ListOrdered,UserPlus} from 'lucide-react';
+import {ListOrdered,UserPlus,Plus} from 'lucide-react';
 import {TopicOrderDialog} from './topic-order.jsx';
 import {canInviteGroup} from './group-members.js';
 import {GroupMembers} from './group-members.jsx';
@@ -732,9 +732,9 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       </div>
     </form>}</section>;
 }
-export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshActivity, view, settings,writeOwner }) {
+export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshActivity, view, settings,writeOwner,createTopic }) {
   const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null),[groupPanel,setGroupPanel]=useState('');
-  const lastDirectQuery=useRef('');
+  const lastDirectQuery=useRef(''),[directQuery,setDirectQuery]=useState('');
   const filterCount=Number(Boolean(filters.query.trim()))+Number(filters.area!=='*')+Number(filters.unreadOnly);
   const brew=data.viewer.active_format==='brew',leadership=brew&&isLeader(data.viewer);
   const active=view==='lead'&&!leadership?'topic':view||'topic';
@@ -767,23 +767,21 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
         {key!=='topic'&&privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
       </button>)}
     </nav>
-    {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}>
-      <ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span>
-    </button>}
-    {active!=='direct'&&<div className="chat-scope">
-      {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
-      <button type="button" className="topic-filter-toggle" aria-expanded={filtersOpen} aria-controls="topic-filters"
-        aria-label={'Поиск и фильтры'+(filterCount?' · выбрано '+filterCount:'')} onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}>
-        <Search size={16} aria-hidden="true"/><span>Поиск и фильтры</span>{filterCount>0&&<b>{filterCount}</b>}
-      </button>
-    </div>}
+    <div className="chat-search-row">
+      <SearchBox icon={false} value={active==='direct'?directQuery:filters.query} onChange={query=>{if(active==='direct'){lastDirectQuery.current=query;setDirectQuery(query);}else changeFilter({query});}} placeholder={active==='direct'?'Имя или сообщение':'Тема или эмодзи'}/>
+      <button type="button" className="icon-button chat-search-toggle" aria-label="Поиск и фильтры" aria-expanded={active==='direct'?undefined:filtersOpen} aria-controls={active==='direct'?undefined:'topic-filters'} onClick={event=>{if(active==='direct')event.currentTarget.parentElement.querySelector('input')?.focus();else setOpenByFolder(current=>({...current,[active]:!current[active]}));}}><Search size={19} aria-hidden="true"/></button>
     </div>
+    </div>
+    {(active==='topic'||canArrange||createTopic)&&<div className="chat-context-actions">
+      {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
+      {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}><ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span></button>}
+      {createTopic&&<button className="button primary create-button" onClick={createTopic}><Plus size={18}/>Новая тема</button>}
+    </div>}
     <div className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
-    {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery}/>}
+    {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
-        <SearchBox value={filters.query} onChange={query => changeFilter({query})} placeholder="Тема или эмодзи"/>
-        <div className="chat-filter-row">
+                <div className="chat-filter-row">
           <Select aria-label="Раздел чата" value={filters.area} onChange={e=>changeFilter({area:e.target.value})}>
             <option value="*">Все разделы</option>
             {Object.entries(areas).map(([key, name]) => <option key={key} value={key}>{name}</option>)}

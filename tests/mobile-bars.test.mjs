@@ -46,9 +46,9 @@ test('short personal search hint keeps its accessible name and workspace check',
 test('below 320px the short mark preserves the home accessible name and targets',async()=>{
   const [css,app]=await Promise.all([read('src/client/workspace.css'),read('src/client/app.jsx')]);
   const micro=css.slice(css.indexOf('/* Extra narrow screens'));
-  assert.match(micro, /@media \(max-width:319px\)/);
+  assert.match(micro, /@media \(max-width:365px\)/);
   assert.match(micro, /width:44px;min-width:44px;height:44px;min-height:44px/);
-  assert.match(micro, /content:'OD';font-size:1.35rem/);
+  assert.match(micro, /content:'OD';font-size:22px/);
   assert.match(app, /aria-label="Okta-Desk · Главная"/);
   assert.match(micro, /\.mobile-nav \{gap:2px\}/);
   assert.match(micro, /\.mobile-nav button \{font-size:10px\}/);

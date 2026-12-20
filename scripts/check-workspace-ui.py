@@ -11,6 +11,7 @@ import re
 import runpy
 import shutil
 import sqlite3
+import time
 import subprocess
 import tempfile
 
@@ -205,6 +206,8 @@ def workspace(page, origin, android_code=None):
     capture("Поиск руководства", search)
     modes.get_by_role("button", name="Личные").click()
     direct = page.get_by_placeholder("Имя или сообщение")
+    if not direct.is_visible():
+        filters.click()
     direct.fill("проверка")
     capture("Личные сообщения", direct)
 
@@ -1016,7 +1019,8 @@ def touch_section_tabs(browser, origin):
         page.get_by_role("option", name="Кафе", exact=True).click()
         description.fill("Бензин")
         assert category.input_value() == "cafe"
-        dialog.get_by_role("button", name="Определить по описанию").click()
+        dialog.get_by_role("button", name="Определить по описанию", exact=True).click()
+        expect(dialog.get_by_role("button", name="Определить по описанию", exact=True)).to_have_count(0)
         assert category.input_value() == "car"
         description.fill("Газ")
         assert category.input_value() == "home"
@@ -1138,6 +1142,178 @@ def touch_section_tabs(browser, origin):
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 
+
+def section_title_text_bounds(browser,origin):
+    with browser.new_context(viewport={"width":280,"height":826},is_mobile=True,has_touch=True,reduced_motion="reduce") as context:
+        page=context.new_page()
+        for width,scale in ((280,175),(320,175),(393,100)):
+            page.set_viewport_size({"width":width,"height":826})
+            page.goto(origin+'/#overview')
+            title=page.locator('.section-title').filter(has=page.get_by_role('heading',name='Материалы смены',exact=True))
+            title.wait_for()
+            page.evaluate("scale=>document.documentElement.style.fontSize=scale+'%'",scale)
+            page.evaluate('document.fonts.ready')
+            for attempt in range(2):
+                title.scroll_into_view_if_needed()
+                assert title.evaluate("""el=>{
+                    const heading=el.querySelector('h2'),button=el.querySelector('button'),range=document.createRange();
+                    range.selectNodeContents(heading);
+                    const text=[...range.getClientRects()],action=button.getBoundingClientRect();
+                    return text.length>0&&action.height>=44&&action.left>=0&&action.right<=innerWidth&&
+                        text.every(r=>r.left>=0&&r.right<=innerWidth&&!(r.left<action.right&&r.right>action.left&&r.top<action.bottom&&r.bottom>action.top));
+                }""")
+                title.get_by_role('button',name='Все материалы',exact=True).tap()
+                page.locator('main.page-materials').wait_for()
+                if attempt==0:
+                    page.goto(origin+'/#overview')
+                    title.wait_for()
+    print('Section title text does not overlap its 44px action at narrow widths and large text; materials opens',flush=True)
+
+
+def narrow_month_buttons(browser,origin):
+    with browser.new_context(viewport={"width":280,"height":700},is_mobile=True,has_touch=True,reduced_motion="reduce") as context:
+        context.add_init_script("document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.fontSize='175%')")
+        page=context.new_page()
+        for width in (280,320):
+            page.set_viewport_size({"width":width,"height":700})
+            page.goto(origin+'/#expenses')
+            months=page.get_by_role('group',name='Месяц расходов',exact=True)
+            months.wait_for()
+            months.scroll_into_view_if_needed()
+            previous=months.get_by_role('button',name='Предыдущий месяц',exact=True)
+            following=months.get_by_role('button',name='Следующий месяц',exact=True)
+            positions=[previous.bounding_box()["x"],following.bounding_box()["x"]]
+            def check():
+                months.scroll_into_view_if_needed()
+                for index,control in enumerate((previous,following)):
+                    assert abs(control.bounding_box()["x"]-positions[index])<1
+                    assert control.evaluate("""el=>{const r=el.getBoundingClientRect();return Math.abs(r.width-44)<1&&Math.abs(r.height-44)<1&&r.left>=0&&r.right<=innerWidth&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}""")
+                assert months.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            check()
+            label=months.locator(':scope > span')
+            initial=label.text_content()
+            previous.tap()
+            expect(label).not_to_have_text(initial)
+            check()
+            following.tap()
+            expect(label).to_have_text(initial)
+            check()
+        for label,route in [('Накладные','invoices'),('Списания','writeoffs')]:
+            page.goto(origin+'/#overview')
+            shortcut=page.locator('.workspace-shortcuts').get_by_role('button',name=label,exact=True)
+            shortcut.scroll_into_view_if_needed()
+            assert shortcut.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            shortcut.tap()
+            page.locator('main.page-'+route).wait_for()
+            assert page.locator('.invoice-folder').first.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        page.set_viewport_size({'width':393,'height':700})
+        page.goto(origin+'/#poker')
+        page.evaluate("document.documentElement.style.fontSize='130%'")
+        rules=page.get_by_role('button',name='Как играть',exact=True)
+        rules.scroll_into_view_if_needed()
+        assert rules.evaluate('el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44&&el.scrollWidth<=el.clientWidth+1}')
+        rules.tap()
+        dialog=page.get_by_role('dialog',name='Как играть',exact=True)
+        expect(dialog).to_be_visible()
+        dialog.get_by_role('button',name='Закрыть',exact=True).click()
+    print('Expense month arrows stay complete 44px targets at 280/320 and 175%, previous/next restores the month',flush=True)
+
+
+def stable_section_navigation(browser,origin):
+    """Actions cannot move the common family tabs or the shared chat search row."""
+    with browser.new_context(viewport={"width":320,"height":800},is_mobile=True,has_touch=True,reduced_motion="reduce") as context:
+        page=context.new_page()
+        errors=[]
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        for width in (280,320):
+            page.set_viewport_size({"width":width,"height":800})
+            for font in (100,175):
+                page.goto(origin+"/#overview")
+                page.locator('#main-workspace').wait_for()
+                page.evaluate("font=>document.documentElement.style.fontSize=font+'%'",font)
+                for selector,routes,title in [('.desk-task-tabs',['tasks','notebook','expenses'],'Дневник'),('.ops-material-tabs',['materials','materials/training/bar','materials/duties','materials/breakage','materials/schedule/kitchen'],'Материалы')]:
+                    positions=[]
+                    for route in routes:
+                        page.evaluate('route=>location.hash=route',route)
+                        resolved=route.split('/')[1] if route.startswith('materials/') else route
+                        page.locator('#main-workspace.page-'+resolved).wait_for()
+                        nav=page.locator(selector)
+                        nav.wait_for()
+                        expect(page.locator('#main-workspace>.page-heading h1')).to_have_text(title)
+                        assert nav.count()==1
+                        page.evaluate("document.fonts.ready")
+                        page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                        positions.append(nav.evaluate("el=>{const m=el.closest('main'),r=el.getBoundingClientRect();return [r.x,r.y+m.scrollTop-m.getBoundingClientRect().top]}"))
+                    assert all(abs(p[0]-positions[0][0])<1 and abs(p[1]-positions[0][1])<1 for p in positions), (selector,width,font,positions)
+                page.evaluate("location.hash='topics'")
+                modes=page.get_by_role('navigation',name='Виды переписок')
+                modes.wait_for()
+                positions=[]
+                for name in ['Общие чаты','Чат руководства','Личные']:
+                    selected=modes.get_by_role('button',name=name,exact=True)
+                    selected.click()
+                    expect(selected).to_have_attribute('aria-pressed','true')
+                    page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+                    search=page.locator('.chat-search-toggle')
+                    positions.append(search.evaluate("el=>{const m=el.closest('main'),r=el.getBoundingClientRect();return [r.x,r.y+m.scrollTop-m.getBoundingClientRect().top]}"))
+                assert all(abs(p[0]-positions[0][0])<1 and abs(p[1]-positions[0][1])<1 for p in positions), (width,font,positions)
+        assert not errors,errors
+    print('Common diary/material headings, family tabs and chat search positions remain stable at 280/320 and 100/175%',flush=True)
+
+
+def delegated_profile_confirmations(browser):
+    """A rate checkbox cannot authorize any grant; each grant requires its own confirmation."""
+    with staff_preview() as origin, browser.new_context() as owner, browser.new_context() as employee:
+        before={m["id"] for m in owner.request.get(origin+"/api/account/owner-directory").json()["members"]}
+        approved_employee(owner, employee, origin)
+        members=owner.request.get(origin+"/api/account/owner-directory").json()["members"]
+        target=[m for m in members if m["id"] not in before]
+        assert len(target)==1, target
+        person=target[0]
+        response=owner.request.post(origin+"/api/role", headers={"Origin":origin}, data={"id":person["id"],"role":"sousChef"})
+        assert response.ok, response.text()
+        page=owner.new_page()
+        page.goto(origin+"/#team")
+        page.get_by_role("button", name="Редактировать профиль · "+person["name"], exact=True).click()
+        dialog=page.get_by_role("dialog", name="Профиль сотрудника", exact=True)
+        checkbox=dialog.get_by_role("checkbox", name="Подтверждаю сохранение справочной ставки", exact=True)
+        save=dialog.get_by_role("button", name="Сохранить справочную ставку", exact=True)
+        writes=[]
+        page.on("request",lambda request:writes.append(request) if request.method=="POST" and request.url.endswith("/api/account/profile-extras") else None)
+        expected={"profiles":False,"payroll":False}
+        for scope,suffix in [("profiles","анкетам"),("payroll","ЗП")]:
+            for grant in (True,False):
+                action=("Выдать" if grant else "Отозвать")+" доступ к "+suffix
+                choice=dialog.get_by_role("button",name=action,exact=True)
+                expect(checkbox).not_to_be_checked()
+                checkbox.check()
+                expect(save).to_be_enabled()
+                before=len(writes)
+                choice.click()
+                group=dialog.get_by_role("group",name="Подтверждение полномочия",exact=True)
+                expect(group).to_contain_text(person["name"])
+                expect(group).to_contain_text(action)
+                expect(group).to_contain_text("всей Окта-Брю" if scope=="payroll" else "своего отдела")
+                expect(checkbox).not_to_be_checked()
+                expect(save).to_be_disabled()
+                group.get_by_role("button",name="Отмена",exact=True).click()
+                expect(group).to_have_count(0)
+                assert len(writes)==before
+                expect(checkbox).not_to_be_checked()
+                choice.click()
+                with page.expect_response(lambda r:r.request.method=="POST" and r.url.endswith("/api/account/profile-extras")) as changed:
+                    group.get_by_role("button",name="Подтвердить",exact=True).click()
+                assert changed.value.ok, changed.value.text()
+                expected[scope]=grant
+                assert changed.value.json()["granted"]==expected
+                expect(group).to_have_count(0)
+                expect(checkbox).not_to_be_checked()
+        assert len(writes)==4
+        extra=owner.request.get(origin+"/api/account/profile-extras?id="+person["id"])
+        assert extra.ok and extra.json()["rates"]==[], extra.text()
+    print("Profile delegation: rate checkbox, cancel and four separate grant/revoke confirmations remain independent",flush=True)
+
+
 def android_notification_offers(browser, origin):
     # Hold the real config request to prove that an unknown result cannot trigger the fallback.
     release=json.loads((ROOT / "android/release.json").read_text())
@@ -1150,12 +1326,27 @@ def android_notification_offers(browser, origin):
                 account=context.request.get(origin+"/api/state").json()["viewer"]["id"]
                 if state=="off":
                     context.add_init_script("localStorage.setItem("+json.dumps("okta-android-push-choice/"+account)+",'off')")
+                if native and state=="available":
+                    # Regression: a healthy cold start may request config later than 700 ms.
+                    context.add_init_script("""(() => {
+                        const original=window.fetch.bind(window);
+                        window.fetch=(input,init)=>{
+                            const url=typeof input==='string'?input:input.url||String(input);
+                            return url.includes('/api/push/config')
+                                ? new Promise(resolve=>setTimeout(resolve,950)).then(()=>original(input,init))
+                                : original(input,init);
+                        };
+                    })()""")
                 page=context.new_page()
                 pending=[]
                 page.route("**/api/push/config*", lambda route: pending.append(route))
                 page.route("**/api/push/android", lambda route: route.fulfill(json={"enabled":state=="enabled","preview":False}))
                 page.goto(origin+"/"+query+"#overview")
-                page.wait_for_timeout(700)
+                deadline=time.monotonic()+8
+                while not pending and time.monotonic()<deadline:
+                    expect(page.get_by_role("dialog", name="Включить уведомления?", exact=True)).to_have_count(0)
+                    expect(page.get_by_role("complementary", name="Уведомления о сообщениях и упоминаниях", exact=True)).to_have_count(0)
+                    page.wait_for_timeout(25)
                 dialog=page.get_by_role("dialog", name="Включить уведомления?", exact=True)
                 fallback=page.get_by_role("complementary", name="Уведомления о сообщениях и упоминаниях", exact=True)
                 expect(dialog).to_have_count(0)
@@ -1461,6 +1652,10 @@ def main():
             anonymous_replies(browser, origin)
             material_writer_controls(browser)
             team_role_matrix_controls(browser)
+            section_title_text_bounds(browser,origin)
+            narrow_month_buttons(browser,origin)
+            stable_section_navigation(browser,origin)
+            delegated_profile_confirmations(browser)
             touch_section_tabs(browser, origin)
             fingerprints = set()
             for width, height, theme in [(360, 740, "dark"), (768, 1024, "light")]:

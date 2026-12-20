@@ -144,9 +144,22 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
         page.evaluate(KEYBOARD, [top, height])
         inside(draft, top, height)
         inside(page.get_by_role("button", name="Отправить сообщение"), top, height)
+        if options['viewport']['width']<=760 or height<470:
+            assert page.locator('.chat-mode-bar:visible,.chat-context-actions:visible').count()==0
         page.evaluate(KEYBOARD, [None, None])
         assert draft.input_value() == "Текст в рабочем чате"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+        for route,hint in [('topics','Тема или эмодзи'),('topics?view=direct','Имя или сообщение')]:
+            page.goto(origin+'/#'+route)
+            search=page.get_by_placeholder(hint,exact=True)
+            search.fill('Сохранённый поиск')
+            page.evaluate(KEYBOARD,[top,height])
+            inside(search,top,height)
+            assert search.evaluate('el=>el===document.activeElement')
+            assert search.input_value()=='Сохранённый поиск'
+            page.evaluate(KEYBOARD,[None,None])
+            assert search.input_value()=='Сохранённый поиск'
 
 
 def check_registration_root_pan(browser, origin):

@@ -1,5 +1,6 @@
+import {grantSql,revokeGrants} from './staff-delegation.js';
 import {profileWorkplaces} from '../internal-workplaces.js';
-import {canManageTeam,ownerRoleId,ownerTitle} from '../roles.js';
+import {canManageProfiles,canManageTeam,ownerRoleId,ownerTitle} from '../roles.js';
 import {genders,normalizeName,validBirthDate,validFullName} from '../registration.js';
 import {avatarField,check,list,sha256,str} from './common.js';
 import {findRole,roleCatalog} from './role-profiles.js';
@@ -13,7 +14,7 @@ const snapshot=`json_array(m.name,m.role,m.home_format,m.dual_access,r.email,r.a
   r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,${ownerMarker})`;
 
 function requireTeamManager(viewer){
-  check(canManageTeam(viewer),'Анкеты и доступ сотрудников редактируют владелец и управляющий.',403);
+  check(canManageProfiles(viewer),'Анкеты и доступ сотрудников редактируют владелец и управляющий.',403);
 }
 export async function ownerDirectory(env,viewer){
   check(viewer.staff_access,'Справочник доступен сотрудникам.',403);
@@ -30,14 +31,20 @@ async function readPerson(env,viewer,id){
     AND (?=1 OR m.home_format=? OR m.dual_access=1 OR ${ownerMarker})`).bind(str(id,200),Number(Boolean(viewer.is_owner)),viewer.active_format).first();
   check(row,'Анкета недоступна.',404);
   check(viewer.is_owner||!row.is_owner,'Анкета владельца доступна только владельцу.',403);
+  if(viewer.profile_grant&&!viewer.is_owner&&viewer.role!=='manager'){
+    check(viewer.active_format==='brew'&&row.home_format==='brew'&&row.id!==viewer.id&&!row.is_owner&&row.role!=='manager','Анкета недоступна.',403);
+    const area=viewer.role==='barChef'?'bar':'kitchen';
+    check((await roleCatalog(env.DB))[row.role]?.area===area,'Анкета другого отдела недоступна.',403);
+  }
   const primary=row.email.toLowerCase()===(env.TEAM_OWNER_EMAIL||'').trim().toLowerCase();
-  const canAssign=row.approval_status==='approved'&&!primary&&(viewer.is_owner||row.id!==viewer.id&&!row.is_owner);
+  const canAssign=(!viewer.profile_grant||viewer.is_owner||viewer.role==='manager')&&row.approval_status==='approved'&&!primary&&(viewer.is_owner||row.id!==viewer.id&&!row.is_owner);
   return {...row,can_assign:canAssign,can_manage_owner:Boolean(viewer.is_owner&&canAssign),can_view_owner_note:Boolean(viewer.is_owner),primary,revision:await sha256(row.snapshot)};
 }
 export async function ownerProfile(env,viewer,id){
   const {snapshot,is_owner,primary,owner_note,...person}=await readPerson(env,viewer,id);
   const roles=person.can_assign?Object.values(await roleCatalog(env.DB)).map(({id,title})=>({id,title})):[];
   if(person.can_manage_owner)roles.unshift({id:ownerRoleId,title:ownerTitle});
+  if(viewer.profile_grant&&!viewer.is_owner&&viewer.role!=='manager')delete person.email;
   return {person:{...profileWorkplaces(person),...(viewer.is_owner?{owner_note}:{}),is_owner:Boolean(is_owner),dual_access:is_owner?1:person.dual_access},roles};
 }
 
@@ -71,10 +78,12 @@ export async function saveOwnerProfile(env,viewer,b){
     current.workplace===place&&current.workplace_name===placeName&&current.extra_workplaces===extra&&current.owner_note===note&&current.role===role&&current.dual_access===dual&&Boolean(current.is_owner)===owner)return {};
   check(b.revision===current.revision,conflict,409);
   const ownerMarker='owner/'+current.id;
+  const delegated=viewer.profile_grant&&!viewer.is_owner&&viewer.role!=='manager';
+  const writeGuard=delegated?' AND '+grantSql('profiles'):'';
   const statements=[
     env.DB.prepare(`UPDATE staff_registration SET full_name=?,birth_date=?,gender=?,workplace=?,workplace_name=?,extra_workplaces=?,owner_note=?
-      WHERE member_id=? AND (SELECT ${snapshot} ${people} AND m.id=?)=?`)
-      .bind(full,b.birth_date,b.gender,place,placeName,extra,note,current.id,current.id,current.snapshot),
+      WHERE member_id=? AND (SELECT ${snapshot} ${people} AND m.id=?)=?${writeGuard}`)
+      .bind(full,b.birth_date,b.gender,place,placeName,extra,note,current.id,current.id,current.snapshot,...(delegated?[viewer.id]:[])),
     env.DB.prepare(`UPDATE members SET name=?,role=?,dual_access=?,active_format=CASE
       WHEN dual_access=1 AND ?=0 AND ?=1 THEN home_format ELSE active_format END WHERE id=? AND changes()=1`)
       .bind(name,role,dual,dual,Number(current.can_assign),current.id)
@@ -82,8 +91,9 @@ export async function saveOwnerProfile(env,viewer,b){
   if(owner&&!current.is_owner)statements.push(env.DB.prepare('INSERT OR IGNORE INTO settings(id) SELECT ? WHERE changes()=1').bind(ownerMarker));
   if(!owner&&current.is_owner)statements.push(env.DB.prepare(`DELETE FROM settings WHERE id=? AND changes()=1
     AND EXISTS(SELECT 1 FROM settings other WHERE other.id LIKE 'owner/%' AND other.id<>?)`).bind(ownerMarker,ownerMarker));
+  if(role!==current.role||dual!==current.dual_access||owner!==Boolean(current.is_owner))statements.push(revokeGrants(env.DB,current.id));
   const [updated,member,ownerChanged]=await env.DB.batch(statements);
   check(updated.meta.changes===1&&member.meta.changes===1,conflict,409);
-  if(statements.length===3)check(ownerChanged.meta.changes===1,owner?'Не удалось назначить владельца. Откройте анкету заново.':'В приложении должен остаться хотя бы один другой владелец.',409);
+  if(owner!==Boolean(current.is_owner))check(ownerChanged.meta.changes===1,owner?'Не удалось назначить владельца. Откройте анкету заново.':'В приложении должен остаться хотя бы один другой владелец.',409);
   return {};
 }

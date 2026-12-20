@@ -1,3 +1,4 @@
+import {revokeGrants} from './staff-delegation.js';
 import {check,list,str,sha256} from './common.js';
 import {roleCatalog,findRole} from './role-profiles.js';
 import {internalWorkplaces,profileWorkplaces} from '../internal-workplaces.js';
@@ -78,7 +79,7 @@ export async function editApplication(db,viewer,b){
     .bind(format,role,...workplaceParams,id,row.approval_status,row.approved_format,row.approved_role,...(switchFormat?[row.workplace,row.extra_workplaces]:[]));
   await db.batch([save,db.prepare(`UPDATE members SET home_format=?,active_format=?,dual_access=?,role=?
     WHERE id=? AND changes()=1 AND home_format=? AND role=? AND dual_access=?`)
-    .bind(home,home,dual,role,id,row.home_format,row.role,row.dual_access)]);
+    .bind(home,home,dual,role,id,row.home_format,row.role,row.dual_access),revokeGrants(db,id)]);
   const saved=await record.first();
   check(matches(saved),stale,409);
   return {id,status:saved.approval_status,revision:await applicationRevision(saved)};
@@ -118,7 +119,7 @@ export async function decideApplication(db,viewer,b,emailDecision=false){
       await db.batch([saveDecision,db.prepare(`UPDATE members SET role=?,role_confirmed=1,
         home_format=CASE WHEN ?='both' THEN home_format ELSE ? END,
         active_format=CASE WHEN ?='both' THEN home_format ELSE ? END,dual_access=?
-        WHERE id=? AND changes()=1`).bind(role,format,format,format,format,Number(format==='both'),id)]);
+        WHERE id=? AND changes()=1`).bind(role,format,format,format,format,Number(format==='both'),id),revokeGrants(db,id)]);
     }else await db.batch([saveDecision,db.prepare("DELETE FROM board_entries WHERE author=? AND kind='staff-phone' AND changes()=1").bind(id)]);
   }
   const saved=await record.first();

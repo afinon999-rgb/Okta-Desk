@@ -1,3 +1,5 @@
+import {expenseSuggestion} from './expenses.js';
+import {staffGrants,profileExtras,saveProfileExtras} from './staff-delegation.js';
 import {beginLessonFiles,publishLessonFiles} from './lesson-files.js';
 import {beginUpload,uploadPart,uploadStatus,finishUpload,cancelUpload} from './uploads.js';
 import {mediaEnvironment} from './segmented-bucket.js';
@@ -65,7 +67,7 @@ import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
 import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush,queueReportNotice} from './push.js';
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
-const expenseRoutes=['expenses','expenses/ledger','expenses/people'];
+const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
 const sharedChatRoutes=new Set(['chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
@@ -119,6 +121,7 @@ export async function handleApi(req,env,ctx){
     const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/')&&!action.startsWith('uploads/');
     const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
     v.personal_owner=personalOwner(v,env);
+    if(['manager','kitchenChef','barChef','sousChef'].includes(v.role)&&['state','account/owner-directory','account/staff-profile','account/profile-extras','payroll'].includes(action))Object.assign(v,await staffGrants(db,v));
     if(action==='owner-ai')return await ownerAI(req,env,v);
     if(v.staff_access)actingStaff=v;
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
@@ -134,6 +137,10 @@ export async function handleApi(req,env,ctx){
       if(req.method==='GET')return json(await staffContact(db,v,v.id));
       check(req.method==='POST','Метод недоступен.',405);
       const b=await req.json();check(typeof b.phone==='string'&&Object.keys(b).length===1,'Укажите телефон.');await phoneWrite(db,v.id,normalizeStaffPhone(b.phone)).run();return json({ok:true});
+    }
+    if(action==='account/profile-extras'){
+      requireStaff(v);requireFormat(v,req);
+      return json(req.method==='GET'?await profileExtras(db,v,url.searchParams.get('id')):await saveProfileExtras(db,v,await req.json()));
     }
     if(action==='account/team'){
       check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
@@ -192,6 +199,7 @@ export async function handleApi(req,env,ctx){
       check(['GET','HEAD'].includes(req.method),'Метод недоступен.',405);
       return await reportImage(env,v,url.searchParams.get('id'),req.method==='HEAD');
     }
+    if(action==='expenses/suggestion'&&req.method==='POST')return json(await expenseSuggestion(db,v,await req.json()));
     if(expenseRoutes.includes(action) && !(action==='expenses' && req.method==='POST')){
       check(req.method==='GET','Метод недоступен.',405);
       if(action==='expenses/ledger')return json(await expenseLedger(db,v,url.searchParams));

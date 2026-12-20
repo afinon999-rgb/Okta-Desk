@@ -47,14 +47,15 @@ def route_indicator(browser, origin):
 
 
 def bottom_navigation_geometry(browser, origin, engine):
-    """Model the part of the system inset already outside the visual viewport."""
+    """Separate stale VisualViewport reports, real browser resizing and a focused keyboard."""
     apple = engine == "webkit"
     sizes = [(320, 568, 0), (393, 852, 34), (430, 932, 34), (852, 393, 21)] if apple else [
         (344, 882, 0), (673, 841, 24), (915, 412, 16)]
+    trims = (0, 12, 34, 52, 90)
     for width, height, safe_bottom in sizes:
-        with browser.new_context(viewport={"width": width, "height": height},
-                                 is_mobile=True, has_touch=True) as context:
-            if apple:
+        for installed in ((False, True) if apple else (False,)):
+            with browser.new_context(viewport={"width": width, "height": height},
+                                     is_mobile=True, has_touch=True) as context:
                 context.add_init_script("""(() => {
                     let trim = 0;
                     const viewport = window.visualViewport;
@@ -66,40 +67,74 @@ def bottom_navigation_geometry(browser, origin, engine):
                     };
                 })()""")
 
-            def model_system_inset(route):
-                response = route.fetch()
-                css = response.text().replace("env(safe-area-inset-bottom,0px)", f"{safe_bottom}px")
-                if apple:
-                    # Playwright WebKit runs a Linux tab, not an installed iOS app.
-                    # Activate the iOS-only rules explicitly for this geometry model.
-                    css = (css.replace("(display-mode:standalone)", "(min-width:0px)")
-                           .replace("(-webkit-touch-callout:none)", "(display:grid)"))
-                route.fulfill(response=response, body=css)
+                def model_system_inset(route):
+                    response = route.fetch()
+                    css = response.text().replace("env(safe-area-inset-bottom,0px)", f"{safe_bottom}px")
+                    if installed:
+                        # Linux WebKit models installed Apple presentation explicitly.
+                        css = (css.replace("(display-mode:standalone)", "(min-width:0px)")
+                               .replace("(display-mode:browser)", "(max-width:0px)")
+                               .replace("(-webkit-touch-callout:none)", "(display:grid)"))
+                    route.fulfill(response=response, body=css)
 
-            context.route("**/*.css", model_system_inset)
-            page = context.new_page()
-            page.goto(origin + "/#overview")
-            nav = page.get_by_role("navigation", name="Нижнее меню")
-            nav.wait_for()
-            for route in ("overview", "topics", "materials", "notebook", "expenses", "more", "settings"):
-                page.evaluate("route => {location.hash=route}", route)
-                # Lazy pages retain the shell during loading; wait for this route.
-                page.locator("main.page-" + route).wait_for()
-                for trim in ((0, 12, 34, 52) if apple and safe_bottom else (0,)):
-                    if apple:
-                        page.evaluate("pixels => window.setTestBottomTrim(pixels)", trim)
-                    expected = max(2, safe_bottom - trim) if apple else max(2, safe_bottom)
-                    page.wait_for_function("""([trim, expected]) => {
+                context.route("**/*.css", model_system_inset)
+                page = context.new_page()
+                page.goto(origin + "/#overview")
+                page.get_by_role("navigation", name="Нижнее меню").wait_for()
+
+                def geometry(cover, expected):
+                    page.wait_for_function("""([cover, expected]) => {
                         const nav = document.querySelector('.mobile-nav');
                         const buttons = Array.from(nav.querySelectorAll('button'));
                         const edge = nav.getBoundingClientRect().bottom;
-                        return Math.abs(edge - (innerHeight - trim)) < 2 && buttons.length === 5 &&
-                          buttons.every(button => {
-                            const rect = button.getBoundingClientRect();
-                            return rect.height >= 44 && Math.abs(edge - rect.bottom - expected) < 1;
+                        const labels=buttons.map(b=>b.lastElementChild.getBoundingClientRect());
+                        return Math.abs(edge - (innerHeight - cover)) < 2 && buttons.length === 5 &&
+                          buttons.every((button,i) => {
+                            const rect = button.getBoundingClientRect(),label=labels[i];
+                            return rect.height >= 44 && rect.width >= 44 && rect.left>=-1 && rect.right<=innerWidth+1 &&
+                              Math.abs(edge - rect.bottom - expected) < 1 && button.scrollWidth<=button.clientWidth+1 &&
+                              label.left>=rect.left-1 && label.right<=rect.right+1 &&
+                              (!i || labels[i-1].right<=label.left+0.4) &&
+                              button.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
                           });
-                    }""", arg=[trim, expected], timeout=4000)
-            print(f"{engine} {width}×{height}: bottom navigation geometry passed", flush=True)
+                    }""", arg=[cover, expected], timeout=4000)
+
+                for route in ("overview", "topics", "materials", "notebook", "expenses", "more", "settings"):
+                    page.evaluate("route => {location.hash=route}", route)
+                    page.locator("main.page-" + route).wait_for()
+                    if route=="overview":
+                        page.locator('.overview-backdrop').wait_for(state="attached")
+                        page.wait_for_function("""() => {
+                            const bg=document.querySelector('.overview-backdrop'),header=document.querySelector('.board-header');
+                            return getComputedStyle(bg).position==='fixed' &&
+                              Math.abs(bg.getBoundingClientRect().top-header.getBoundingClientRect().bottom+parseFloat(getComputedStyle(header).borderBottomWidth))<1;
+                        }""",timeout=4000)
+                        top=page.locator('.overview-backdrop').bounding_box()["y"]
+                        page.locator('#main-workspace').evaluate('main=>main.scrollTop=150')
+                        assert abs(page.locator('.overview-backdrop').bounding_box()["y"]-top)<1
+                        page.locator('#main-workspace').evaluate('main=>main.scrollTop=0')
+                    for trim in trims:
+                        # A stale report without focus never lifts the resting bar.
+                        page.evaluate("pixels => window.setTestBottomTrim(pixels)", trim)
+                        geometry(0, max(2, safe_bottom))
+                    page.evaluate("window.setTestBottomTrim(0)")
+                    for trim in trims:
+                        # Dynamic browser chrome resizes the actual viewport, rather than faking a keyboard.
+                        page.set_viewport_size({"width":width,"height":height-trim})
+                        geometry(0, max(2, safe_bottom))
+                    page.set_viewport_size({"width":width,"height":height})
+                    page.evaluate("""() => {
+                        const input=document.createElement('textarea');input.id='geometry-keyboard';
+                        input.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px';
+                        document.body.append(input);input.focus({preventScroll:true});
+                    }""")
+                    for trim in trims:
+                        cover=max(120,min(200,height-300))+trim
+                        page.evaluate("pixels => window.setTestBottomTrim(pixels)", cover)
+                        geometry(cover, max(2, safe_bottom-cover) if installed else max(2, safe_bottom))
+                    page.evaluate("document.getElementById('geometry-keyboard').remove();window.setTestBottomTrim(0)")
+                    geometry(0,max(2,safe_bottom))
+                print(f"{engine} {width}×{height} installed={installed}: stale, browser and keyboard bottom geometry passed", flush=True)
 
 
 def check_roster_period(browser, origin):
@@ -424,7 +459,8 @@ def apple_topic_menu_release(page, origin):
                         const touch=(type,touches,cancelable)=>{const event=new Event(type,{bubbles:true,cancelable});Object.assign(event,{touches,changedTouches:[finger]});el.dispatchEvent(event);};
                         touch('touchstart',[finger],true);
                         el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
-                        await new Promise(resolve=>setTimeout(resolve,450));
+                        const deadline=performance.now()+1400;
+                        while(!document.querySelector('.chat-topic-menu')&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
                         const menu=document.querySelector('.chat-topic-menu');
                         if(!menu)throw Error('hold did not open topic menu');
                         el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
@@ -494,7 +530,9 @@ def apple_topic_menu_intended_tap(page, origin):
                         const start=new Event('touchstart',{bubbles:true,cancelable:true});
                         Object.assign(start,{touches:[finger],changedTouches:[finger]});el.dispatchEvent(start);
                         el.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
-                        await new Promise(resolve=>setTimeout(resolve,450));
+                        const deadline=performance.now()+1400;
+                        while(!document.querySelector('.chat-topic-menu')&&performance.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+                        if(!document.querySelector('.chat-topic-menu'))throw Error('hold did not open topic menu');
                         el.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,pointerType:'touch',isPrimary:true,clientX:x,clientY:y}));
                         const end=new Event('touchend',{bubbles:true,cancelable:false});
                         Object.assign(end,{touches:[],changedTouches:[finger]});el.dispatchEvent(end);
@@ -552,7 +590,7 @@ def chat_mode_hit_targets(browser, origin):
                     for mode in ["topic", "lead", "direct"]:
                         page.goto(origin + "/#topics" + ("?view=" + mode if mode != "topic" else ""))
                         page.get_by_role("navigation", name="Виды переписок").wait_for()
-                        page.wait_for_function("getComputedStyle(document.querySelector('.chat-mode-bar')).display === 'grid'")
+                        page.wait_for_function("getComputedStyle(document.querySelector('.chat-mode-bar')).display === 'flex'")
                         page.evaluate("document.fonts.ready")
                         # Reproduce WebKit retaining the wider viewport's gutter after resize.
                         page.set_viewport_size({"width": 760, "height": 760})
@@ -570,8 +608,8 @@ def chat_mode_hit_targets(browser, origin):
                             if(unread)[...nav.querySelectorAll('button')].slice(1).forEach(button=>{
                                 const badge=document.createElement('b');badge.textContent='99+';button.append(badge);
                             });
-                            const filter=bar.querySelector('.topic-filter-toggle');
-                            if(unread&&filter){const badge=document.createElement('b');badge.textContent='99';filter.append(badge);}
+                            const filter=bar.querySelector('.chat-search-toggle');
+                            if(!filter)throw Error('missing stable search target');
                             const inspect=()=>{
                             const buttons=[...bar.querySelectorAll('button')].filter(el=>el.offsetWidth);
                             for(const button of buttons){
@@ -580,12 +618,16 @@ def chat_mode_hit_targets(browser, origin):
                                 if(!button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)))throw Error('covered target '+button.ariaLabel);
                                 for(const other of buttons.filter(el=>el!==button)){
                                     const n=other.getBoundingClientRect();
-                                    if(Math.min(r.right,n.right)>Math.max(r.left,n.left)+0.4&&Math.min(r.bottom,n.bottom)>Math.max(r.top,n.top)+0.4)throw Error('intersecting targets');
+                                    if(Math.min(r.right,n.right)>Math.max(r.left,n.left)+0.4&&Math.min(r.bottom,n.bottom)>Math.max(r.top,n.top)+0.4)throw Error('intersecting targets '+button.ariaLabel+' / '+other.ariaLabel+' '+JSON.stringify([r.toJSON(),n.toJSON()]));
                                 }
                                 for(const label of button.querySelectorAll('.mode-short,b')){
                                     const n=label.getBoundingClientRect();
                                     if(n.width&&(n.left<r.left-1||n.right>r.right+1||n.top<r.top-1||n.bottom>r.bottom+1))throw Error('cropped label or badge');
                                     if(!unread&&label.matches('.mode-short')&&n.width&&Math.abs((n.top+n.bottom-r.top-r.bottom)/2)>1)throw Error('uncentered label');
+                                    if(label.matches('.mode-short')&&n.width){
+                                        const text=document.createRange();text.selectNodeContents(label);
+                                        if(text.getClientRects().length!==1)throw Error('broken folder word');
+                                    }
                                 }
                             }
                             };
@@ -600,6 +642,16 @@ def chat_mode_hit_targets(browser, origin):
                             return bar.getBoundingClientRect().height;
                         }""", {"arrange": arrange, "unread": unread})
                         heights.append(result)
+                        assert page.locator('.chat-context-actions button:visible').evaluate_all("""buttons=>buttons.every(button=>{
+                            const r=button.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth&&button.scrollWidth<=button.clientWidth+1&&button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                        })""")
+                        order=page.get_by_role('button',name='Порядок тем',exact=True)
+                        if arrange and not unread and mode=='topic' and order.count():
+                            order.click()
+                            dialog=page.get_by_role('dialog',name='Порядок тем',exact=True)
+                            expect(dialog).to_be_visible()
+                            dialog.get_by_role('button',name='Закрыть',exact=True).click()
+                            expect(dialog).to_have_count(0)
                         nav = page.get_by_role("navigation", name="Виды переписок")
                         nav.get_by_role("button", name="Личные", exact=True).click()
                         nav.get_by_role("button", name="Личные", exact=True, pressed=True).wait_for()

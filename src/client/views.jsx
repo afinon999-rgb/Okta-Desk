@@ -9,7 +9,7 @@ import {workplaceDescription} from '../internal-workplaces.js';
 import { MessagesSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
 import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay,recipeSections } from '../shared.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,canEditMaterials,canManageTeam,canRemoveMaterial,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
+import {canDo,canEditMaterials,canManageTeam,canManageProfiles,canRemoveMaterial,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {HomeNotes,HomeTasks} from './home-personal.jsx';
 import {TaskComments} from './task-comments.jsx';
@@ -222,7 +222,7 @@ export function Team({data,editRole,profile,removeAccount}){
       {members.map(m=><div key={m.id} className="member-row"><button type="button" className="text-button" aria-label={'Профиль · '+m.name} disabled={m.contact_available===false} onClick={()=>setContact(m.id)}><Avatar id={m.id} version={m.avatar_version} name={m.name}/></button><span className="row-copy">
         <button className="text-button" disabled={m.contact_available===false} onClick={()=>setContact(m.id)}>{m.name}{m.id===data.viewer.id&&<small className="inline-hint">Вы</small>}</button><small>{roleName(m)} · {m.dual_access||m.is_owner?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
         {!data.viewer.is_owner&&m.id===data.viewer.id&&profile?<IconButton icon={Pencil} label="Открыть профиль" onClick={profile}/>:
-          <div className="member-controls">{canManageTeam(data.viewer)&&(data.viewer.is_owner||!m.is_owner)&&<IconButton icon={Pencil} label={'Редактировать профиль · '+m.name} onClick={()=>editRole(m)}/>}{m.id!==data.viewer.id&&canRemoveMember(data.viewer,m)&&<IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>removeAccount(m)}/>}</div>}</div>)}
+          <div className="member-controls">{(canManageProfiles(data.viewer)||data.viewer.payroll_grant)&&(data.viewer.is_owner||!m.is_owner&&m.id!==data.viewer.id)&&<IconButton icon={Pencil} label={'Редактировать профиль · '+m.name} onClick={()=>editRole(m)}/>}{m.id!==data.viewer.id&&canRemoveMember(data.viewer,m)&&<IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>removeAccount(m)}/>}</div>}</div>)}
       {!members.length && <Empty icon={Users} title="Сотрудник не найден" action={<button className="text-button" onClick={()=>setQ('')}>Очистить поиск</button>}/>}
     </section>{contact&&<StaffContact id={contact} onClose={()=>setContact(null)}/>}<p className="roster-note">Сотрудник появится в списке после первого входа по приглашению.</p></div>;
 }

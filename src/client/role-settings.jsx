@@ -94,7 +94,7 @@ export function FestTeamSettings({viewer,applicationsOpen,refresh,notify,embedde
     {error&&<div><FormError message={error}/><button className="text-button" onClick={()=>reload().catch(e=>setError(e.message))}>Повторить</button></div>}
     {records?<TeamSettings data={{viewer,...records}} applicationsOpen={applicationsOpen} refresh={reload} notify={notify} editRole={setEditing} removeAccount={setRemoving} profile={()=>setSelfProfile(true)}/>:!error&&<p role="status">Открываем список сотрудников…</p>}
     {selfProfile&&<Dialog title="Редактировать профиль" onClose={()=>setSelfProfile(false)}><StaffPhoneEditor/><ProfileForm viewer={viewer} onSaved={async()=>{await reload();setSelfProfile(false);}}/></Dialog>}
-    {editing&&<Dialog title="Профиль сотрудника" onClose={()=>setEditing(null)}><OwnerProfile id={editing.id} onSaved={async()=>{await reload();setEditing(null);notify('Профиль сохранён');}}/></Dialog>}
+    {editing&&<Dialog title="Профиль сотрудника" onClose={()=>setEditing(null)}><OwnerProfile viewer={viewer} id={editing.id} onSaved={async()=>{await reload();setEditing(null);notify('Профиль сохранён');}}/></Dialog>}
     {removing&&<Dialog title="Удалить аккаунт?" onClose={()=>setRemoving(null)}><RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{await reload();setRemoving(null);notify('Аккаунт удалён');}}/></Dialog>}
   </section>;
 }

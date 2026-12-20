@@ -910,6 +910,7 @@ def header_expenses_and_notifications(page, origin):
     editor.get_by_label("На что потратили", exact=False).fill("На покер")
     expect(category).to_have_accessible_name("Категория, Дом")
     editor.get_by_role("button", name="Определить по описанию", exact=True).click()
+    expect(editor.get_by_role("button", name="Определить по описанию", exact=True)).to_have_count(0)
     expect(category).to_have_accessible_name("Категория, Казино")
     editor.get_by_role("button", name="Закрыть", exact=True).click()
     expense_input.fill("")

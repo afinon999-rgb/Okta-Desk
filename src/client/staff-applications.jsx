@@ -83,7 +83,7 @@ export function StaffApplications({viewer,refresh,pendingCount,contactAt}){
   const applications=(data?.applications||[]).filter(p=>p.status===tab);
   const mailRequests=data?.email_requests||[],requests=mailRequests.filter(p=>p.status===tab);
   const availableFilters=Object.entries(filters).filter(([id])=>id!=='issued'||tab==='issued'||mailRequests.some(p=>p.status==='issued'));
-  if(profileId&&viewer?.is_owner)return <div className="detail-stack"><button className="text-button" onClick={()=>setProfileId(null)}>К заявкам</button><OwnerProfile id={profileId} onSaved={async()=>{await load();setProfileId(null);}}/></div>;
+  if(profileId&&viewer?.is_owner)return <div className="detail-stack"><button className="text-button" onClick={()=>setProfileId(null)}>К заявкам</button><OwnerProfile viewer={viewer} id={profileId} onSaved={async()=>{await load();setProfileId(null);}}/></div>;
   if(removing&&viewer?.is_owner)return <RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{setRemoving(null);setReceipt(null);setStatus('Аккаунт удалён');await load();await refresh?.();}}/>;
   return <section className="panel approval-list" data-swipe-scope>
     <header><h2>Заявки на доступ</h2><button type="button" className="text-button" disabled={busy} onClick={load}>Обновить</button></header>

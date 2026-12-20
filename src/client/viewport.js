@@ -8,7 +8,7 @@ export function useMobileViewport() {
     let settleUntil = 0;
     let lastWidth = 0, restingHeight = 0, chatKeyboardOpen = false;
     let lastHeight = -1, lastTop = -1, lastBottom = -1;
-    let keyboardAtZoom = false;
+    let keyboardAtZoom = false, keyboardOpen = false;
 
     function measure() {
       frame = 0;
@@ -34,7 +34,7 @@ export function useMobileViewport() {
       if (width !== lastWidth) {
         lastWidth = width;
         restingHeight = unscaledHeight;
-        chatKeyboardOpen = false;
+        chatKeyboardOpen = false;keyboardOpen=false;
       }
       // A pinch alone makes visualViewport.height smaller without covering the screen.
       // The keyboard also removes space after scaling the height back to screen units.
@@ -43,15 +43,18 @@ export function useMobileViewport() {
       keyboardAtZoom = zoomed && covered >= 100 && (editing || hadZoomKeyboard);
       if (zoomed && !keyboardAtZoom && !hadZoomKeyboard) return;
       const restoring = zoomed && !keyboardAtZoom;
-      const height = restoring ? unscaledHeight : Math.floor(visibleHeight);
-      const top = restoring ? 0 : Math.max(0, Math.round(viewport?.offsetTop || 0));
+      const keyboard = covered >= 100 && (editing || chatKeyboardOpen || keyboardAtZoom || keyboardOpen || (viewport?.offsetTop||0)>0);
+      keyboardOpen=keyboard;
+      root.toggleAttribute('data-viewport-pan', Boolean(keyboard));
+      const height = keyboard ? (restoring ? unscaledHeight : Math.floor(visibleHeight)) : layoutHeight;
+      const top = keyboard && !restoring ? Math.max(0, Math.round(viewport?.offsetTop || 0)) : 0;
       const bottom = Math.max(0, layoutHeight - top - height);
       // Safari can leave the document panned after dismissing the keyboard even
       // though VisualViewport has returned to zero. The form scrolls internally.
-      if (!zoomed && !editing && top === 0 && covered < 100 && window.scrollY > 0 && document.querySelector('.email-screen')) {
+      if (!zoomed && !editing && (viewport?.offsetTop||0) === 0 && covered < 100 && window.scrollY > 0 && document.querySelector('.email-screen')) {
         window.scrollTo(window.scrollX, 0);
       }
-      const editingChat = active?.matches('.chat-tools input,.direct-tools input,.composer textarea');
+      const editingChat = active?.matches('.chat-tools input,.direct-tools input,.chat-search-row input,.composer textarea');
       chatKeyboardOpen = height < 470 && (editingChat || chatKeyboardOpen) && covered >= 100;
       if (!zoomed && !editing && !chatKeyboardOpen) restingHeight = height;
       root.toggleAttribute('data-chat-keyboard', Boolean(chatKeyboardOpen));
@@ -120,6 +123,7 @@ export function useMobileViewport() {
       cancelAnimationFrame(frame);
       cancelAnimationFrame(revealFrame);
       for (const name of ['--visible-height', '--visible-top', '--covered-bottom']) root.style.removeProperty(name);
+      root.removeAttribute('data-viewport-pan');
       root.removeAttribute('data-compact-viewport');
       root.removeAttribute('data-chat-keyboard');
     };

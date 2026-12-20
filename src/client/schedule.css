@@ -98,3 +98,7 @@
 .schedule-review li{display:grid;gap:.22rem;padding:.65rem 0;overflow-wrap:anywhere}
 .schedule-review li+li{border-top:1px solid var(--line)}
 @media(min-width:900px){.schedule-columns{grid-template-columns:minmax(0,1fr) minmax(12rem,23%)}}
+
+.schedule-extra-hours {min-width:0;max-width:100%}
+.schedule-extra-hours .section-heading {flex-wrap:wrap;min-width:0}
+.schedule-extra-hours .section-heading>* {min-width:0;max-width:100%}

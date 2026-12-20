@@ -114,7 +114,7 @@ export async function salaryRates(db,v,role,input){
   return {id};
 }
 export async function payrollReport(db,v,week,input,now=Date.now()){
-  check(isLeader(v),'Раздел ЗП доступен руководству.',403);
+  check(isLeader(v)||v.payroll_grant,'Раздел ЗП доступен руководству.',403);
   await payrollTick(db,now);
   const weeks=await list(db.prepare("SELECT DISTINCT day FROM board_entries WHERE kind IN ('payroll-week','payroll-manual') AND workspace='brew' AND status IN ('ready','withdrawn') ORDER BY day DESC"));
   const start=week||weeks[0]?.day;
@@ -126,6 +126,7 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
   const source=base?JSON.parse(base.body):{end:dayDelta(start,6),revision:null,rows:[],review:[]};
   const manual=await manualPayrollRows(db,start);
   if(input){
+    if(v.payroll_grant&&!isLeader(v))check(manualActions.has(input.action),'Доступны только ручные начисления.',403);
     if(manualActions.has(input.action))return saveManualPayroll(db,v,start,source.end,input,await directory(db),manual,now);
     if(input.action==='alias'){
       const id=str(input.person,200),target=source.rows.find(r=>r.area===input.area&&r.name===input.name&&r.branch===input.branch&&(r.line||0)===(input.line||0));
@@ -185,11 +186,15 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
   const unmatched=[...unknown.values()];
   const peopleList=people.map(({id,full_name})=>({id,name:full_name}));
   const manualPeople=new Map();
-  if(v.is_owner){
+  if(v.is_owner||v.payroll_grant){
     for(const entry of manual)if(entry.status==='ready')manualPeople.set(entry.person,{id:entry.person,name:entry.name});
     for(const person of peopleList)manualPeople.set(person.id,person);
   }
 
+  if(v.payroll_grant&&!v.is_owner){
+    const allowed=new Set((await list(db.prepare("SELECT m.id FROM members m JOIN staff_registration r ON r.member_id=m.id WHERE m.home_format='brew' AND r.approval_status='approved' AND m.id<>? AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)").bind(v.id))).map(p=>p.id));
+    for(const id of manualPeople.keys())if(!allowed.has(id))manualPeople.delete(id);
+  }
   return {weeks,report:{start,end:source.end,revision:source.revision,employees:[...grouped.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru')),
     unmatched,review:source.review,comments},manualPeople:[...manualPeople.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru')),people:unmatched.length?peopleList:[]};
 }

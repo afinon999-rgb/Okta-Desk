@@ -8,10 +8,11 @@ import {goto} from './navigation.js';
 import {GroupMembers} from './group-members.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 
-export function DirectChats({data,selected,refresh,lastQuery}){
+export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true,searchQuery,onSearch}){
   const [group,setGroup]=useState(false);
-  const [picking,setPicking]=useState(false),[query,setQuery]=useState(()=>lastQuery.current),[find,setFind]=useState('');
+  const [picking,setPicking]=useState(false),[localQuery,setQuery]=useState(()=>lastQuery.current),[find,setFind]=useState('');
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const query=searchQuery??localQuery;
   const rooms=useMemo(()=>filterDirectChats(data.rooms,query),[data.rooms,query]);
   const childUnread=useMemo(()=>{
     const counts=new Map();
@@ -20,7 +21,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
     }
     return counts;
   },[data.rooms]);
-  function search(value){lastQuery.current=value;setQuery(value);}
+  function search(value){lastQuery.current=value;setQuery(value);onSearch?.(value);}
   const people=picking?(data.chat_members||[]).filter(p=>p.id!==data.viewer.id&&qFilter(p.name+' '+roleName(p),find)):[];
   async function open(person){
     if(busy)return;setBusy(true);setError('');
@@ -29,7 +30,7 @@ export function DirectChats({data,selected,refresh,lastQuery}){
   }
   return <><aside className="room-list direct-list" aria-label="Личные переписки">
     <div className="chat-tools">
-      <SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/>
+      {searchQuery===undefined&&<div id="direct-filters" hidden={!searchOpen}><SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/></div>}
       {canParticipate(data.viewer)&&<button type="button" className="button secondary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
         <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
       </button>}
