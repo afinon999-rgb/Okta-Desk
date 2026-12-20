@@ -1038,3 +1038,25 @@
 .lesson-edit-form,.lesson-edit-form fieldset {min-width:0;max-width:100%;margin:0;padding:0;border:0;display:grid;gap:13px}
 .lesson-edit-form .file-pick {max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .lesson-edit-form .material-editor,.lesson-edit-form .field {min-width:0;max-width:100%}
+
+.staff-contact-profile {align-items:center;text-align:center}
+.staff-contact-avatar.avatar {width:160px;height:160px;flex:none;font-size:3rem}
+.chat-context-actions .city-switch {width:auto;max-width:100%;margin:0}
+.chat-context-actions .city-switch button {flex:none;white-space:nowrap}
+.chat-context-buttons {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto}
+.chat-context-buttons .icon-button {width:44px;min-width:44px;min-height:44px}
+.material-format .desk-select {flex:0 1 auto;min-width:8rem}
+.material-format .desk-select select {padding-right:33px;min-height:44px;color:var(--ink)}
+.material-format .choice-trigger {background:transparent;border:0;padding:0;min-height:0}
+.material-editor>textarea {width:100%;min-width:0;max-width:100%;border:1px solid var(--control-edge);border-radius:8px;padding:10px 11px;background:var(--paper);color:var(--ink);font:inherit}
+
+.material-form-fields {display:flex;flex-direction:column;gap:15px;border:0;padding:0;margin:0;min-width:0}
+
+.material-form-fields input[type=file] {background:var(--paper);color:var(--ink)}
+.material-form-fields input[type=file]::file-selector-button {min-height:44px;background:var(--surface);color:var(--ink);border:1px solid var(--control-edge);border-radius:8px}
+.chat-context-buttons :is(.icon-button,.topic-order-toggle) {display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0;gap:0;flex:none;border-radius:9px}
+.chat-context-buttons .create-button {color:var(--on-brand)}
+.chat-context-buttons :is(.icon-button,.topic-order-toggle)>svg {display:block;width:20px;height:20px;flex:none;color:inherit}
+.chat-context-buttons .topic-order-toggle {border:1px solid var(--control-edge);background:var(--paper);color:var(--brand)}
+
+.material-form-fields .file-pick {align-self:flex-start;max-width:100%;min-height:44px;white-space:normal}

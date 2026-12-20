@@ -52,7 +52,7 @@ export function Avatar({name,small=false,id,kind='profile',version=0,src='',clas
   const [failed,setFailed]=useState(false);
   useEffect(()=>setFailed(false),[source]);
   const initials=(name||'С').trim().split(/\s+/).slice(0,2).map(x=>Array.from(x)[0]).join('').toUpperCase();
-  return <span className={'avatar'+(small?' small':'')+(className?' '+className:'')} aria-hidden="true">{initials}{source&&!failed&&<img src={source} alt="" decoding="async" draggable={false} onError={()=>setFailed(true)}/>}</span>;
+  return <span className={'avatar'+(small?' small':'')+(className?' '+className:'')} aria-hidden="true">{(!source||failed)&&initials}{source&&!failed&&<img src={source} alt="" decoding="async" draggable={false} onError={()=>setFailed(true)}/>}</span>;
 }
 export function IconButton({icon:Icon,label,className='',children,...rest}){return <button type="button" aria-label={label} title={label} className={'icon-button '+className} {...rest}><Icon size={19} aria-hidden="true"/>{children}</button>;}
 export function Empty({icon:Icon=Inbox,title,children,action}){return <div className="empty"><span className="empty-icon"><Icon size={25}/></span><h3>{title}</h3>{children&&<p>{children}</p>}{action}</div>;}

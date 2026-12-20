@@ -7,9 +7,9 @@ import {canEditMaterials} from '../roles.js';
 import {prepareUploadFile} from './upload-file.js';
 import {cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 export function GuideMedia({card,viewer}){
-  const [files,setFiles]=useState([]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[version,reload]=useState(0),[batch,setBatch]=useState([]),[progress,setProgress]=useState(null);
+  const [files,setFiles]=useState([]),[error,setError]=useState(''),[readError,setReadError]=useState(''),[busy,setBusy]=useState(false),[version,reload]=useState(0),[batch,setBatch]=useState([]),[progress,setProgress]=useState(null);
   const pending=useRef(null),lock=useRef(false),selecting=useRef(false);
-  useEffect(()=>{let active=true;api('material/media?id='+encodeURIComponent(card.id)).then(r=>{if(active)setFiles(r.files);}).catch(e=>{if(active)setError(e.message);});return ()=>{active=false;};},[card.id,version]);
+  useEffect(()=>{let active=true;api('material/media?id='+encodeURIComponent(card.id)).then(r=>{if(active){setFiles(r.files);setReadError('');}}).catch(e=>{if(active)setReadError(e.message);});return ()=>{active=false;};},[card.id,card.version,version]);
   useEffect(()=>()=>{for(const item of pending.current?.files||[])cancelFileUploads(item.file);},[]);
   async function send(){
     if(lock.current||!pending.current)return;
@@ -36,11 +36,11 @@ export function GuideMedia({card,viewer}){
     }catch(e){setError(e.message);}finally{selecting.current=false;}
   }
   function remove(item){for(const old of batch)cancelFileUploads(old.file);if(pending.current)api('entry/cancel-upload',{id:pending.current.id}).catch(()=>{});const next=batch.filter(x=>x.id!==item.id).map(x=>({...x,id:crypto.randomUUID()}));setBatch(next);pending.current=next.length?{id:crypto.randomUUID(),files:next}:null;}
-  return <section aria-label="Фото и видео инструкции">
+  return <section aria-label="Фото, видео и PDF инструкции">
     {files.length>0&&<div className="attachment-grid">{files.map(f=><Attachment key={f.id} file={f} viewer={viewer} kind="guide-media"/>)}</div>}
-    {canEditMaterials(viewer,card.area)&&<><label className="button secondary file-pick"><Paperclip size={16}/>Добавить фото или видео<input type="file" multiple accept="image/*,video/*,.jfif,.heic,.heif,.m4v,.mov,.mp4,.webm" disabled={busy} onChange={choose}/></label><p className="upload-help">Фото до 20 МиБ. Видео MP4, MOV, WebM до 800 МиБ.</p></>}
+    {canEditMaterials(viewer,card.area)&&<><label className="button secondary file-pick"><Paperclip size={16}/>Добавить фото, видео или PDF<input type="file" multiple accept="image/*,video/*,.jfif,.heic,.heif,.m4v,.mov,.mp4,.webm,.pdf,application/pdf" disabled={busy} onChange={choose}/></label><p className="upload-help">Фото и PDF до 20 МиБ. Видео MP4, MOV, WebM до 800 МиБ.</p></>}
     {!!batch.length&&<ul className="selected-files">{batch.map(item=><li key={item.id}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} disabled={busy} onClick={()=>remove(item)}/></li>)}</ul>}
-    {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}<FormError message={error}/>
+    {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}<FormError message={readError}/><FormError message={error}/>
     {!busy&&error&&pending.current&&<button type="button" className="text-button" onClick={send}>Повторить загрузку</button>}
   </section>;
 }

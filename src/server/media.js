@@ -1,3 +1,4 @@
+import {checkedUploadSet} from './material-upload-guard.js';
 import {mediaEnvironment} from './segmented-bucket.js';
 import {materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
@@ -53,7 +54,7 @@ export function normalizeAttachments(kind,input){
   check(new Set(files.map(f=>f.id)).size===files.length,'Файл указан дважды.');
   return files;
 }
-export async function beginEntry(value,env,v,ctx) {
+export async function beginEntry(value,env,v,ctx,verified=null) {
   await env.DB.prepare("UPDATE board_entries SET status='discarded' WHERE id IN (SELECT id FROM board_entries WHERE status='draft' AND created_at<? LIMIT 4)").bind(Date.now()-2*86400000).run().catch(()=>{});
   const cleanup=clearDiscarded(env).catch(()=>{});
   if(ctx?.waitUntil)ctx.waitUntil(cleanup);else await cleanup;
@@ -67,7 +68,7 @@ export async function beginEntry(value,env,v,ctx) {
   const results=await db.batch([insert,...add,db.prepare('SELECT author,signature,status,workspace FROM board_entries WHERE id=?').bind(id),db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id)]);
   const row=results.at(-2).results[0], uploads=results.at(-1).results;
   check(row?.author===v.id && row.workspace===v.active_format && row.signature===signature && ['draft','ready'].includes(row.status) && uploads.length===files.length,'Эта загрузка изменилась. Откройте новую форму.',409);
-  for(const f of uploads)if(f.object_key)await inspectObject(env,{...f,kind,workspace:v.active_format});
+  for(const f of uploads)if(f.object_key){await inspectObject(env,{...f,kind,workspace:v.active_format});verified?.push(f);}
   return {id,ready:row.status==='ready',uploaded:uploads.filter(f=>f.object_key).map(f=>f.id)};
 }
 const discardedCleanups=new WeakMap();
@@ -245,7 +246,29 @@ export async function serveUpload(req,env,id,workspace,known) {
   check(object,'Файл недоступен.',404);return new Response(object.body,{status:range?206:200,headers});
 }
 
+async function saveGuideFormMedia(env,viewer,materialId,input,ctx){
+  const db=env.DB,data=input.materialData;
+  check(data&&typeof data==='object'&&data.id===materialId&&data.kind==='guide'&&!data.file,'Проверьте данные инструкции.');
+  requireMaterialWriter(viewer,data.area);
+  const guide=await db.prepare('SELECT id,area,kind,version FROM materials WHERE id=? AND workspace=?').bind(str(materialId,90),viewer.active_format).first();
+  if(data.edit){check(guide&&guide.kind==='guide','Инструкция недоступна.',404);requireMaterialWriter(viewer,guide.area);}
+  check(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=maxFiles,'Выберите от одного до восьми файлов.');
+  const draft={id:uuid(input.id),kind:'guide-media',area:data.area,branch:materialId,day:'',title:'',body:JSON.stringify(data),files:normalizeAttachments('guide-media',input.files)};
+  const prior=await db.prepare("SELECT status FROM board_entries WHERE id=? AND author=? AND workspace=? AND kind='guide-media'").bind(draft.id,viewer.id,viewer.active_format).first();
+  if(prior?.status!=='ready')check(data.edit?Number.isInteger(data.version)&&guide.version===data.version:!guide,'Материал изменился. Откройте актуальную версию.',409);
+  const verified=[];
+  const ready=await beginEntry(draft,env,viewer,ctx,verified);
+  if(input.action==='begin-form')return ready;
+  check(input.action==='save-form','Неизвестное действие.');
+  if(ready.ready){const stored=await db.prepare('SELECT version FROM materials WHERE id=? AND workspace=?').bind(materialId,viewer.active_format).first();check(stored,'Инструкция недоступна.',404);return {id:materialId,version:stored.version};}
+  check(ready.uploaded.length===draft.files.length,'Дождитесь загрузки всех файлов.',409);
+  // beginEntry re-inspects each exact stored object. Parent and attachment visibility
+  // change together only after all uploads pass and the material ACL/version is rechecked.
+  const {saveMaterial}=await import('./team-data.js');
+  return saveMaterial(db,viewer,data,{id:draft.id,files:verified,signature:await sha256(JSON.stringify(draft))});
+}
 export async function guideMedia(env,viewer,materialId,input,ctx){
+  if(['begin-form','save-form'].includes(input?.action))return saveGuideFormMedia(env,viewer,materialId,input,ctx);
   const db=env.DB;
   const guide=await db.prepare("SELECT id,area FROM materials WHERE id=? AND workspace=? AND kind='guide'").bind(str(materialId,90),viewer.active_format).first();
   check(guide,'Инструкция не найдена.',404);
@@ -261,7 +284,7 @@ export async function guideMedia(env,viewer,materialId,input,ctx){
     return beginEntry({id,kind:'guide-media',area:guide.area,branch:guide.id,day:'',title:'',body:'',files},env,viewer,ctx);
   }
   check(input.action==='publish','Неизвестное действие.');
-  const guard=`id=? AND kind='guide-media' AND branch=? AND workspace=? AND author=? AND area=?
+  let guard=`id=? AND kind='guide-media' AND branch=? AND workspace=? AND author=? AND area=?
     AND EXISTS(SELECT 1 FROM materials m WHERE m.id=board_entries.branch AND m.workspace=board_entries.workspace AND m.kind='guide' AND m.area=board_entries.area)
     AND ${materialWriterWhere}`;
   const args=[id,guide.id,viewer.active_format,viewer.id,guide.area,...materialWriterArgs(viewer)];
@@ -270,6 +293,7 @@ export async function guideMedia(env,viewer,materialId,input,ctx){
   const files=await list(db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id));
   check(files.length&&files.every(f=>f.object_key),'Дождитесь загрузки всех файлов.',409);
   for(const file of files)await inspectObject(env,{...file,workspace:viewer.active_format,kind:'guide-media'});
+  const checked=checkedUploadSet(id,files);guard+=' AND '+checked.sql;args.push(...checked.args);
   const [written,stored]=await db.batch([db.prepare("UPDATE board_entries SET status='ready' WHERE status='draft' AND "+guard).bind(...args),
     db.prepare('SELECT status FROM board_entries WHERE '+guard).bind(...args)]);
   check(written.meta.changes||stored.results[0]?.status==='ready','Инструкция или права изменились.',409);

@@ -1,4 +1,5 @@
-import {check,str} from './common.js';
+import {profileWorkplaces} from '../internal-workplaces.js';
+import {avatarField,check,str} from './common.js';
 import {accessibleTopic} from './conversations.js';
 export function normalizeStaffPhone(value,required=false){
   const raw=str(value??'',40,false);
@@ -21,10 +22,10 @@ export async function staffContact(db,viewer,id,topicId){
     const {roomContactMember}=await import('./staff-phone-room.js');
     check(await roomContactMember(db,viewer,topicId,id),'Участник недоступен.',404);
   }
-  const person=await db.prepare(`SELECT m.id,m.name,m.role FROM members m JOIN staff_registration r ON r.member_id=m.id
+  const person=await db.prepare(`SELECT m.id,m.name,m.role,r.workplace,r.workplace_name,r.extra_workplaces,${avatarField('m.id')} avatar_version FROM members m JOIN staff_registration r ON r.member_id=m.id
     WHERE m.id=? AND m.role NOT IN ('assistant','removed') AND r.approval_status='approved'
     AND (?=1 OR m.id=? OR m.home_format=? OR m.dual_access=1)`).bind(id,Number(Boolean(topicId)),viewer.id,viewer.active_format).first();
   check(person,'Контакт недоступен.',404);
   const phone=await db.prepare("SELECT body FROM board_entries WHERE id=? AND author=? AND kind='staff-phone' AND status='private'").bind('staff-phone:'+id,id).first('body');
-  return {person:{...person,phone:phone||''}};
+  return {person:{...profileWorkplaces(person),phone:phone||''}};
 }

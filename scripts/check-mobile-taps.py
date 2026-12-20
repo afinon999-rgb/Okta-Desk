@@ -185,7 +185,10 @@ def check_mobile_taps(browser,origin,names=None):
                 assert accepted==[1,True],accepted
                 page.get_by_role('dialog').wait_for(timeout=1500)
                 page.get_by_role('button',name='Закрыть',exact=True).click()
-                nav=page.locator('.mobile-nav button').nth(2);nav.evaluate(TOUCH);page.locator('main.page-materials').wait_for()
+                nav=page.locator('.mobile-nav button').nth(2);nav.evaluate(TOUCH);page.locator('main.page-schedule').wait_for()
+                assert page.get_by_role('navigation',name='Разделы материалов').get_by_role('button',name='График смен',exact=True).get_attribute('aria-current')=='page'
+                assert '#materials/schedule' in page.url
+                page.get_by_role('group',name='Направление графика').wait_for()
                 assert len(page.evaluate('metaWrites'))==1
             if name=='iphone-auto':
                 page.locator('.mobile-nav button').first.tap();page.locator('main.page-overview').wait_for()

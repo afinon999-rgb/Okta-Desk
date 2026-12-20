@@ -212,6 +212,11 @@ def workspace(page, origin, android_code=None):
     capture("Личные сообщения", direct)
 
     tab("Материалы")
+    sections = page.get_by_role("navigation", name="Разделы материалов")
+    expect(sections.get_by_role("button", name="График смен", exact=True)).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("group", name="Направление графика")).to_be_visible()
+    assert "#materials/schedule" in page.url
+    sections.get_by_role("button", name="ТК и Обучение", exact=True).click()
     directory = page.get_by_role("navigation", name="Каталог техкарт")
     capture("Техкарты", directory)
     long_press_guard(page)
@@ -222,8 +227,12 @@ def workspace(page, origin, android_code=None):
     assert page.url.endswith("#materials/recipes/kitchen")
     tab("Материалы")
     sections = page.get_by_role("navigation", name="Разделы материалов")
+    expect(sections.get_by_role("button", name="График смен", exact=True)).to_have_attribute("aria-current", "page")
+    expect(page.get_by_role("group", name="Направление графика")).to_be_visible()
+    assert "#materials/schedule" in page.url
     assert sections.get_by_role("button").all_text_contents() == [
         "ТК и Обучение", "Инструкции и чек-листы", "График смен", "Должностные", "Бой посуды"]
+    sections.get_by_role("button", name="ТК и Обучение", exact=True).click()
     library = page.get_by_role("group", name="ТК и Обучение")
     library.get_by_role("button", name="Обучение", exact=True).click()
     page.get_by_role("group", name="Направление обучения").get_by_role("button", name="Кухня").click()
@@ -747,6 +756,8 @@ def material_writer_controls(browser):
         with contextlib.closing(sqlite3.connect(database)) as db, db:
             db.execute("""INSERT INTO materials(id,title,area,kind,summary,ingredients,steps,yield_text,version,updated_at,sample)
                           VALUES('ui-material-rights','Проверочная инструкция','bar','guide','','','Проверка','',1,1,0)""")
+            db.execute("""INSERT INTO materials(id,title,area,kind,summary,ingredients,steps,yield_text,version,updated_at,sample)
+                          VALUES('ui-bar-checklist-rights','Барный чек-лист','bar','checklist','','','Проверка','',1,1,0)""")
             db.executemany("""INSERT INTO materials(id,title,area,kind,summary,ingredients,steps,yield_text,version,updated_at,sample)
                               VALUES(?,?,'kitchen',?,'','','Проверка','',1,1,0)""", [
                 ("ui-kitchen-guide-rights", "Кухонная инструкция", "guide"),
@@ -784,16 +795,38 @@ def material_writer_controls(browser):
                 assert create.count() == (0 if label == "custom leadership" else 1), label
                 page.get_by_role("group", name="Направление документов").get_by_role("button", name="Кухня", exact=True).click()
                 assert create.count() == int(kitchen_create), label + " kitchen create"
+                if label == "sous chef":
+                    page.get_by_role("group", name="Вид документа").get_by_role("button", name="Чек-листы", exact=True).click()
+                    search = page.get_by_placeholder("Найти инструкцию или чек-лист", exact=True)
+                    search.fill("Несуществующий кухонный чек-лист")
+                    expect(page.locator(".sous-chef-checklist-hint")).to_contain_text("в разделе «Кухня»")
+                    page.get_by_role("button", name="Создать чек-лист", exact=True).click()
+                    editor = page.get_by_role("dialog", name="Новый чек-лист", exact=True)
+                    area_select = editor.locator("label.field").filter(has_text="Раздел").locator("select")
+                    expect(area_select).to_have_value("kitchen")
+                    expect(area_select.locator("option")).to_have_count(1)
+                    editor.get_by_role("button", name="Закрыть", exact=True).click()
                 page.goto(origin + "/#materials/ui-material-rights")
                 page.locator(".document h1").wait_for()
                 assert page.get_by_role("button", name="Редактировать материал", exact=True).count() == int(bar_edit), label + " edit"
                 assert page.get_by_role("button", name="Удалить материал", exact=True).count() == int(owner or role == "manager"), label + " delete"
+                if label == "sous chef":
+                    page.goto(origin + "/#materials/ui-bar-checklist-rights")
+                    expect(page.locator(".sous-chef-checklist-hint")).to_contain_text("доступен вам для чтения")
+                    assert page.get_by_role("button", name="Редактировать материал", exact=True).count() == 0
                 for material_id, material_title in (("ui-kitchen-guide-rights", "Кухонная инструкция"), ("ui-kitchen-checklist-rights", "Кухонный чек-лист")):
                     page.goto(origin + "/#materials/" + material_id)
                     expect(page.locator(".document h1")).to_have_text(material_title)
                     expected_edit = owner or role in ("manager", "kitchenChef", "sousChef")
                     expected_delete = owner or role in ("manager", "sousChef")
                     assert page.get_by_role("button", name="Редактировать материал", exact=True).count() == int(expected_edit), label + " kitchen edit"
+                    if label == "sous chef" and material_id == "ui-kitchen-checklist-rights":
+                        page.get_by_role("button", name="Редактировать материал", exact=True).click()
+                        editor = page.get_by_role("dialog", name="Редактировать материал", exact=True)
+                        editor.get_by_label("Пункты чек-листа", exact=True).fill("Проверка редактирования кухни через интерфейс")
+                        editor.get_by_role("button", name="Сохранить изменения", exact=True).click()
+                        expect(editor).to_have_count(0)
+                        expect(page.locator(".material-prose").first).to_contain_text("Проверка редактирования кухни через интерфейс")
                     assert page.get_by_role("button", name="Удалить материал", exact=True).count() == int(expected_delete), label + " kitchen delete"
                 page.goto(origin + "/#materials/ui-kitchen-note-rights")
                 expect(page.locator(".document h1")).to_have_text("Кухонная заметка")
@@ -1076,8 +1109,11 @@ def touch_section_tabs(browser, origin):
         selected("Задачи смены")
         sparse(86, True)
         selected("Мои записи")
-        page.goto(origin + "/#materials")
+        page.get_by_role("navigation", name="Нижнее меню").get_by_role("button", name="Материалы", exact=True).click()
         nav = page.get_by_role("navigation", name="Разделы материалов")
+        selected("График смен")
+        assert "#materials/schedule" in page.url
+        page.goto(origin + "/#materials")
         selected("ТК и Обучение")
         swipe_content(page.locator("main h1").first, -85)
         selected("Инструкции и чек-листы")
@@ -1163,7 +1199,8 @@ def section_title_text_bounds(browser,origin):
                         text.every(r=>r.left>=0&&r.right<=innerWidth&&!(r.left<action.right&&r.right>action.left&&r.top<action.bottom&&r.bottom>action.top));
                 }""")
                 title.get_by_role('button',name='Все материалы',exact=True).tap()
-                page.locator('main.page-materials').wait_for()
+                page.locator('main.page-schedule').wait_for()
+                assert '#materials/schedule' in page.url
                 if attempt==0:
                     page.goto(origin+'/#overview')
                     title.wait_for()
@@ -1650,6 +1687,8 @@ def main():
             android_package_offers(browser, origin)
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)
+            runpy.run_path(str(ROOT / "scripts/check-avatar-fallback.py"))["verify"](browser)
+            runpy.run_path(str(ROOT / "scripts/check-guide-media-refresh.py"))["verify"](browser)
             material_writer_controls(browser)
             team_role_matrix_controls(browser)
             section_title_text_bounds(browser,origin)
