@@ -20,7 +20,7 @@ import {saveLocalFile, readLocalFile} from '/device-files.js';
 (async () => {
   const match = /OktaDesk\/(\d+)/.exec(navigator.userAgent);
   const build = match ? Number(match[1]) : 0;
-  if (![12, 13, 14, 15, 16, 17, 18, 19].includes(build)) throw Error('Expected the pilot WebView');
+  if (![12, 13, 14, 15, 16, 17, 18, 19, 20].includes(build)) throw Error('Expected the pilot WebView');
   await initializeMobileSettings();
   const account = 'synthetic-staff', other = 'synthetic-other-staff', file = 'fixture.pdf';
   const attachment = new Uint8Array([13,54,91,123]);
@@ -72,7 +72,7 @@ class Fixture(BaseHTTPRequestHandler):
             if not 0 < length < 256:
                 return self.reply(400)
             data = json.loads(self.rfile.read(length))
-            if data.get("build") not in (12, 13, 14, 15, 16, 17, 18, 19):
+            if data.get("build") not in (12, 13, 14, 15, 16, 17, 18, 19, 20):
                 return self.reply(400)
             result = {"build": data["build"], "preference": data.get("preference") is True,
                       "attachment": data.get("attachment") is True, "rawLocalStorage": data.get("rawLocalStorage") is True}

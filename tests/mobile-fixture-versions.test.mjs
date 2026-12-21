@@ -9,7 +9,7 @@ function python(code,input){
  return result.stdout;
 }
 
-test('real fixture page and POST handler retain reports for 12–19, including two reads of 19, and reject 20',async()=>{
+test('real fixture page and POST handler retain reports for 12–20, including two reads of 20, and reject 21',async()=>{
  const page=python("import runpy;print(runpy.run_path('tests/android/mobile_fixture.py')['PAGE'].decode())");
  const module=page.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
  // Only imported storage boundaries are substituted; execute the complete real page body.
@@ -25,15 +25,15 @@ test('real fixture page and POST handler retain reports for 12–19, including t
   localStorage:{setItem:(key,value)=>storage.set(key,value),getItem:key=>storage.get(key)??null},
   fetch:async(path,options)=>{assert.equal(path,'/proof');assert.equal(options.method,'POST');reports.push(JSON.parse(options.body));return {ok:true};},
  };
- for(const build of [12,13,14,15,16,17,18,19,19,20]){
+ for(const build of [12,13,14,15,16,17,18,19,20,20,21]){
   const result={textContent:'Checking synthetic data'},before=reports.length,initialized=initializations;
   const context=vm.createContext({...shared,navigator:{userAgent:'Synthetic OktaDesk/'+build},window:{},document:{querySelector:selector=>{assert.equal(selector,'#result');return result;}}});
   await script.runInContext(context);
-  assert.equal(result.textContent,build===20?'Failed':'Recorded');
-  assert.equal(reports.length,before+(build===20?0:1));
-  assert.equal(initializations,initialized+(build===20?0:1));
+  assert.equal(result.textContent,build===21?'Failed':'Recorded');
+  assert.equal(reports.length,before+(build===21?0:1));
+  assert.equal(initializations,initialized+(build===21?0:1));
  }
- assert.deepEqual(reports.map(r=>r.build),[12,13,14,15,16,17,18,19,19]);
+ assert.deepEqual(reports.map(r=>r.build),[12,13,14,15,16,17,18,19,20,20]);
  for(const report of reports)assert.deepEqual(report,{build:report.build,preference:true,attachment:true,rawLocalStorage:true});
  const recorded=JSON.parse(python(String.raw`
 import io,json,runpy,sys,tempfile,threading
@@ -56,18 +56,18 @@ with tempfile.TemporaryDirectory() as work:
   return handler.status
  for report in reports:assert post(report)==200
  before=receipts.read_bytes()
- assert post({**reports[-1],'build':20})==400
+ assert post({**reports[-1],'build':21})==400
  assert post(reports[-1],origin='https://other.invalid')==403
  assert receipts.read_bytes()==before
  stored=[json.loads(line) for line in receipts.read_text().splitlines()]
- assert sum(row['build']==19 for row in stored)==2
+ assert sum(row['build']==20 for row in stored)==2
  assert stored==reports
  print(json.dumps(stored))
 `,JSON.stringify(reports)));
  assert.deepEqual(recorded,reports);
 });
 
-test('real upgrade CLI accepts every prior target and 19, reports 12→19, and rejects 12/20 before adb',()=>{
+test('real upgrade CLI accepts every prior target and 20, reports 12→20, and rejects 12/21 before adb',()=>{
  const result=JSON.parse(python(String.raw`
 import contextlib,io,json,runpy,sys,tempfile
 from pathlib import Path
@@ -77,7 +77,7 @@ upgrade=runpy.run_path('tests/android/mobile_upgrade.py')
 with tempfile.TemporaryDirectory() as work:
  root=Path(work);receipts=root/'receipts.jsonl';reports=[]
  official=Path('android/artifacts/Okta-Desk-1.8.0.apk').resolve()
- for code in range(13,20):
+ for code in range(13,21):
   receipts.write_text('');calls=[];state={'version':12}
   def transport(command,**kwargs):
    args=command[5:];calls.append(args)
@@ -102,7 +102,7 @@ with tempfile.TemporaryDirectory() as work:
   assert all(report[k] is True for k in ['legacyRetained','inPlaceMobileUpdate','committedPreferenceRetained','indexedDbRetained'])
   assert sum(call[:3]==['shell','am','start'] for call in calls)==2
   reports.append(report)
- for code in (12,20):
+ for code in (12,21):
   argv[argv.index('--next-code')+1]=str(code)
   with patch.object(sys,'argv',argv),patch('subprocess.check_output') as adb,contextlib.redirect_stderr(io.StringIO()) as error:
    try:upgrade['main']()
@@ -112,5 +112,5 @@ with tempfile.TemporaryDirectory() as work:
    adb.assert_not_called()
  print(json.dumps(reports))
 `));
- assert.deepEqual(result.map(r=>r.mobileVersions),[13,14,15,16,17,18,19].map(code=>[12,code]));
+ assert.deepEqual(result.map(r=>r.mobileVersions),[13,14,15,16,17,18,19,20].map(code=>[12,code]));
 });

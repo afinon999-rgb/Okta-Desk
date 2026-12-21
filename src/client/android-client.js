@@ -43,12 +43,20 @@ export function permissionLink(notifications){
   return '';
 }
 
+// The older metadata endpoint omits packageName. A supplied identity must match Mobile.
+export function validMobileInstallerRelease(release){
+  return !!release&&(release.file===undefined||release.file==='Okta-Desk-'+release.versionName+'.apk')&&(release.packageName===undefined||release.packageName===androidChannels.mobile.id)&&
+    Number.isSafeInteger(release.versionCode)&&release.versionCode>0&&release.versionCode<=2100000000&&
+    typeof release.versionName==='string'&&release.versionName.length<=32&&/^\d+\.\d+\.\d+$/.test(release.versionName)&&
+    typeof release.sha256==='string'&&/^[a-f0-9]{64}$/.test(release.sha256)&&
+    Number.isSafeInteger(release.size)&&release.size>=1&&release.size<=24*1024*1024;
+}
+
 // Only reviewed release metadata crosses to the native confirmation. No URL or credential is accepted.
 export function mobileInstallerLink(release){
   const installed=webViewCode()||trustedTabCode();
-  if(installedAndroidChannel()!=='mobile'||installed<15||
-    !Number.isSafeInteger(release?.versionCode)||release.versionCode<=installed||release.versionCode>2100000000||!/^\d+\.\d+\.\d+$/.test(release.versionName)||
-    !/^[a-f0-9]{64}$/.test(release.sha256)||!Number.isSafeInteger(release.size)||release.size<1||release.size>24*1024*1024)return '';
+  if(webViewCode()||installedAndroidChannel()!=='mobile'||installed<15||
+    !validMobileInstallerRelease(release)||release.versionCode<=installed)return '';
   return 'intent://update/mobile#Intent;scheme=oktadeskmobile;package='+androidChannels.mobile.id+
     ';i.versionCode='+release.versionCode+';S.versionName='+encodeURIComponent(release.versionName)+
     ';S.sha256='+release.sha256+';l.size='+release.size+';end';

@@ -1,5 +1,6 @@
 import {readDeviceSetting,writeDeviceSetting} from './mobile-settings.js';
 import {androidChannels} from '../mobile-install.js';
+import {validMobileInstallerRelease} from './android-client.js';
 
 // The foreground and manual checks share one request. The server serves signed release metadata.
 export function watchAndroidPackage(device,installed,account,notify,channel='legacy'){
@@ -26,7 +27,7 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
       if(!response.ok)throw new Error();
       const item=await response.json();
       if(item.packageName&&item.packageName!==androidChannels[channel].id||!Number.isSafeInteger(item.versionCode)||item.versionCode<1||item.versionCode>2100000000||
-        !/^\d+\.\d+\.\d+$/.test(item.versionName)||!/^[a-f0-9]{64}$/.test(item.sha256)||!Number.isSafeInteger(item.size)||item.size<=0)throw new Error();
+        !/^\d+\.\d+\.\d+$/.test(item.versionName)||!/^[a-f0-9]{64}$/.test(item.sha256)||!Number.isSafeInteger(item.size)||item.size<=0||channel==='mobile'&&installed>=15&&!validMobileInstallerRelease(item))throw new Error();
       if(!latest||latest.versionCode!==item.versionCode){
         latest=item;deferredUntil=0;
         deferredUntil=Number(readDeviceSetting(key(),device))||0;

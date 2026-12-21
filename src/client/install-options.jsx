@@ -7,7 +7,7 @@ import appleRelease from '../../ios/release.json';
 import {androidChannels,latestAndroidPath,mobileAndroidId,mobileInstallPage,androidAppName,androidInstallHint} from '../mobile-install.js';
 import quarantine from '../../android/quarantine.json';
 import {watchAndroidPackage} from './android-package.js';
-import {installedAndroidChannel,webViewCode,trustedTabCode,mobileInstallerLink} from './android-client.js';
+import {installedAndroidChannel,webViewCode,trustedTabCode,mobileInstallerLink,validMobileInstallerRelease} from './android-client.js';
 import {AppleInstallGuide,fromHomeScreen,onAppleMobile} from './apple-install.jsx';
 
 const mobilePublished=release.packageName===mobileAndroidId;
@@ -23,7 +23,30 @@ function AndroidHold(){
     <p className="install-migration">Проверяем установочный файл. Пока идёт проверка, вы можете пользоваться Okta-Desk в браузере.</p></div>;
 }
 
+function nativeMobileInstalled(){
+  return installedAndroidChannel()==='mobile'&&(webViewCode()||trustedTabCode())>=15;
+}
+
+function InstallerError({check}){
+  return <div role="alert"><p>Не удалось проверить обновление. Попробуйте ещё раз.</p>
+    <button type="button" className="text-button" onClick={check||(()=>window.location.reload())}>Повторить проверку</button></div>;
+}
+
+function InstalledMobileDownload({direct=false,publicEntry=false}){
+  const installed=webViewCode()||trustedTabCode(),link=mobileInstallerLink(release);
+  if(!validMobileInstallerRelease(release))return <InstallerError/>;
+  if(release.versionCode<=installed)return direct?<p className="install-migration">Уже установлено · Android</p>:<p className="install-choice"><Smartphone size={18}/><strong>Android</strong><small>Уже установлено</small></p>;
+  if(webViewCode())return publicEntry?<p className="install-choice"><Smartphone size={18}/><strong>Android</strong><small>Войдите, чтобы обновить</small></p>:
+    <p className="install-migration">Войдите, чтобы обновить</p>;
+  if(!link)return <InstallerError/>;
+  return <>
+    <a className={direct?'button primary':'install-choice'} href={link}><RefreshCw size={18}/>{direct?'Обновить · '+release.versionName:<><strong>Android</strong><small>Обновить · {release.versionName}</small></>}</a>
+    {direct&&<p className="install-migration">После загрузки Android попросит подтвердить обновление.</p>}</>;
+}
+
 function AndroidDownload({direct=false}){
+  if(nativeMobileInstalled())return <div className="android-release"><InstalledMobileDownload direct={direct}/>
+    {mobileInstallerLink(release)&&<AndroidFileDetails/>}</div>;
   const href=latestAndroidPath;
   return <div className="android-release">
     {direct?<a className="button primary" href={href} download><Download size={18}/>Скачать APK · {release.versionName}</a>:
@@ -32,10 +55,14 @@ function AndroidDownload({direct=false}){
     {(direct||/Android/i.test(navigator.userAgent))&&<p className="install-migration">{mobilePublished
       ?androidInstallHint(release)
       :'Откройте скачанный файл и подтвердите установку. Если Okta-Desk уже установлен, Android предложит обновить его.'}</p>}
-    <details><summary>Проверка установочного файла</summary>
+    <AndroidFileDetails/></div>;
+}
+
+function AndroidFileDetails(){
+  return <details><summary>Проверка установочного файла</summary>
       <p>{release.scan.date.split('-').reverse().join('.')} · {release.scan.engine}, база {release.scan.daily}. Сканер не обнаружил известных ему угроз в этом файле.</p>
       <p>Контрольная сумма файла (SHA-256)</p><code>{release.sha256}</code>
-    </details></div>;
+    </details>;
 }
 
 function DesktopWebAppUpdateGuide(){
@@ -53,7 +80,7 @@ export function PublicInstallOptions(){
     <h2 id="install-heading">Установить приложение</h2>
     <DesktopWebAppUpdateGuide/>
     {quarantine.includes(release.sha256)?<p className="email-intro">APK временно снят с загрузки на время проверки.</p>:
-      <a className="install-choice" href={androidHref} download={androidHref===latestAndroidPath}>
+      nativeMobileInstalled()?<InstalledMobileDownload publicEntry/>:<a className="install-choice" href={androidHref} download={androidHref===latestAndroidPath}>
         <Download size={18} aria-hidden="true"/><strong>Android</strong><small>Скачать APK · {release.versionName}</small></a>}
     {appleRelease.url?<a className="install-choice" href={appleRelease.url}><Smartphone size={18} aria-hidden="true"/><strong>iPhone и iPad</strong>
       <small>{appleRelease.url.startsWith('https://testflight.apple.com/')?'TestFlight':'App Store'}</small></a>:
@@ -103,12 +130,13 @@ export function InstallOptions({android}){
       <span><strong>Установить {androidAppName(offered)}</strong><small>Android · {offered.versionName}</small></span></a>
     <p className="install-migration">{offered.versionCode>=17?'Это отдельное приложение. После установки откройте Okta-Desk и войдите с рабочей почтой.':'После установки откройте Mobile и войдите с рабочей почтой.'}</p></div>;
   if(installedCode>=4){
-    const latest=android?.latest,installerLink=mobileInstallerLink(latest),available=latest?.versionCode>installedCode&&!quarantine.includes(latest.sha256);
+    const latest=android?.latest,installerLink=mobileInstallerLink(latest),nativeMobile=nativeMobileInstalled(),available=latest?.versionCode>installedCode&&!quarantine.includes(latest.sha256);
+    const invalid=nativeMobile&&latest&&(!validMobileInstallerRelease(latest)||(available&&!embedded&&!installerLink));
     return <div className="android-release">
       {embedded?<a className="menu-choice" href="/android/check-update"><span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>Версия для Android</strong><small>Проверить обновление APK</small></span></a>:
         <button type="button" className="menu-choice" disabled={android?.checking} onClick={android?.check}><span className="icon-tile all"><RefreshCw size={21}/></span><span><strong>Проверить обновление APK</strong><small>Установленная сборка {installedCode}</small></span></button>}
       {android?.message&&<p role="status">{android.message}</p>}
-      {available&&<a className="button primary" href={installerLink||compatibleDownload()} download={!installerLink}>{installerLink?(latest.versionCode>=17?'Обновить':'Обновить Mobile'):'Скачать APK'} {latest.versionName}</a>}
+      {invalid?<InstallerError check={android?.check}/>:available&&<a className="button primary" href={nativeMobile?(embedded?'/android/check-update':installerLink):compatibleDownload()} download={!nativeMobile}>{nativeMobile?'Обновить ·':'Скачать APK'} {latest.versionName}</a>}
       <p className="install-migration">{installedAndroidChannel()==='mobile'&&installedCode>=15?'После загрузки Android попросит подтвердить обновление.':'Интерфейс обновляется через сайт. При выходе новой сборки APK откройте скачанный файл и подтвердите обновление в Android.'}</p></div>;
   }
   return <><DesktopWebAppUpdateGuide/><AndroidDownload/></>;
@@ -126,17 +154,18 @@ function MobileUpdateDialog({android,blocked}){
     },300);
     return ()=>clearInterval(timer);
   },[android.offered,android.latest.versionCode,android.checking,blocked]);
-  const installerLink=mobileInstallerLink(android.latest);
+  const installerLink=mobileInstallerLink(android.latest),nativeMobile=nativeMobileInstalled();
   if(!open)return null;
+  const invalid=nativeMobile&&(!validMobileInstallerRelease(android.latest)||!installerLink);
   const later=()=>{setOpen(false);android.defer();};
   return createPortal(<Dialog title="Доступно обновление" onClose={later}>
     <div className="mobile-update-dialog">
-      <p><strong>{androidAppName(android.latest)} {android.latest.versionName}</strong></p>
-      <p>{installerLink?'После загрузки Android попросит подтвердить обновление.':'Удалять приложение не нужно. Откройте скачанный файл и подтвердите обновление в Android.'}</p>
+      <p><strong>{invalid?'Обновление Android':androidAppName(android.latest)+' '+android.latest.versionName}</strong></p>
+      {invalid?<InstallerError check={()=>{setOpen(false);android.check?.();}}/>:<p>{nativeMobile?'После загрузки Android попросит подтвердить обновление.':'Удалять приложение не нужно. Откройте скачанный файл и подтвердите обновление в Android.'}</p>}
 
       <p className="muted">Если загрузка не началась, нажмите «Проверить обновление APK» ещё раз.</p>
       <div className="button-row"><button type="button" className="button secondary" onClick={later}>Позже</button>
-        <a className="button primary" href={installerLink||compatibleDownload()} download={!installerLink} onClick={()=>setOpen(false)}><Download size={18} aria-hidden="true"/>Обновить</a></div>
+        {!invalid&&<a className="button primary" href={nativeMobile?installerLink:compatibleDownload()} download={!nativeMobile} onClick={()=>setOpen(false)}><Download size={18} aria-hidden="true"/>Обновить</a>}</div>
     </div>
   </Dialog>,document.body);
 }

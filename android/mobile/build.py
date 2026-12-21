@@ -275,6 +275,11 @@ def prepare(source, version_name, version_code, test_ca):
         # Native notification cards only. Archive inputs through Mobile18 stay frozen.
         for path in (ANDROID / "mobile/push19").glob("*.java"):
             shutil.copyfile(path, java / path.name)
+    if version_code >= 20:
+        # Installation handoff only. Archive inputs through Mobile19 stay frozen.
+        installer = (ANDROID / "mobile/installer20/MobileInstallerActivity.java").read_text()
+        label = "Okta-Desk · Тест" if test_ca else "Okta-Desk"
+        (java / "MobileInstallerActivity.java").write_text(installer.replace("Okta-Desk Mobile", label))
     if replacements:
         raise ValueError(f"Missing Android components: {', '.join(replacements)}")
 
