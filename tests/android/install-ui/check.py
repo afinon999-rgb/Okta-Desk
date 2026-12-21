@@ -10,17 +10,18 @@ import ssl
 import subprocess as sp
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 import xml.etree.ElementTree as ET
 
 PKG = 'ru.oktabrew.desk.mobile'
 OUT = Path(os.environ['RUNNER_TEMP']) / 'installer-ui'
+FIXTURE_MARK = 'mobile20-loopback-26a33d5'
 PAYLOAD = {name: Path(name+'.apk').read_bytes() for name in ('21','different')}
 WEB = b'''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <h1>Isolated update check</h1>
 <a style="display:block;padding:18px" onclick="window.hasDraft=false" href="/android/check-update">Save and retry</a>
 <button style="display:block;padding:18px" onclick="fetch('/api/qa/fallback',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error();location.reload();})">Use fallback session</button>
-<script>window.hasDraft=false;
+<script>window.hasDraft=false;window.qaFixture='mobile20-loopback-26a33d5';
 window.oktaMobileUpdateStatus = () => {
     fetch('/guard/'+(window.hasDraft?'draft':'ready'));
     return window.hasDraft?'draft':'ready';
@@ -32,7 +33,7 @@ fetch('/api/state',{credentials:'same-origin'}).then(function(response){
     if(!response.ok)throw new Error('synthetic session unavailable');
     return response.json();
 });
-fetch('/proof/'+v+'/'+(localStorage.getItem('sample')==='saved'?'yes':'no'));
+fetch('/proof/'+v+'/'+(localStorage.getItem('sample')==='saved'?'yes':'no')+'?fixture='+encodeURIComponent(window.qaFixture));
 </script>'''
 
 def record(name):
@@ -68,6 +69,10 @@ class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
         path=urlsplit(self.path).path
         if path=='/':
+            match=re.search(r'(?:^|\s)OktaDesk/([0-9]+)(?:\s|$)',self.headers.get('User-Agent',''))
+            self.server.web_loads.append({'build':int(match[1]) if match else 0,
+                'mobile':'OktaDeskMobile' in self.headers.get('User-Agent',''),
+                'host':self.headers.get('Host','')})
             body=WEB.replace(b"<script>window.hasDraft=false",b"<script>window.hasDraft=true") if self.server.draft else WEB
             cookies=session_cookies(self.server.fallback)
             return self.reply(body,'text/html; charset=utf-8',headers={'Set-Cookie':cookies})
@@ -95,6 +100,13 @@ class Fixture(BaseHTTPRequestHandler):
             return self.reply(b'{}')
         if path.startswith('/proof/'):
             self.server.proofs.append(path)
+            proof=re.fullmatch(r'/proof/([0-9]+)/(yes|no)',path)
+            agent=re.search(r'(?:^|\s)OktaDesk/([0-9]+)(?:\s|$)',self.headers.get('User-Agent',''))
+            self.server.proof_records.append({'build':int(proof[1]) if proof else 0,
+                'retained':bool(proof and proof[2]=='yes'),
+                'client_build':int(agent[1]) if agent else 0,
+                'fixture':parse_qs(urlsplit(self.path).query).get('fixture',[]),
+                'host':self.headers.get('Host','')})
             return self.reply(b'{}')
         if path=='/api/mobile/release/mobile':
             self.server.release_total+=1
@@ -210,7 +222,8 @@ def diagnostic_counts(server):
     return dict(downloads=server.downloads,state_requests=server.state_requests,state_valid=server.state_valid,release_requests=server.release_total,
                 release_unauthorized=server.release_unauthorized,release_valid=server.lookups,
                 session_probes=server.session_probes,root_cookie_leaks=server.root_cookie_leaks,
-                fallback_reads=server.release_tagged,native_reads=server.release_untagged,changed_session_reads=server.session_changed_reads,webview_major=server.webview_major)
+                fallback_reads=server.release_tagged,native_reads=server.release_untagged,changed_session_reads=server.session_changed_reads,webview_major=server.webview_major,
+                webview_loads=server.web_loads,proofs=server.proof_records)
 
 def source_settings():
     def settings():
@@ -252,6 +265,46 @@ def installer_update_button(timeout=34):
                 return node
         time.sleep(.25)
     raise RuntimeError('No system installer update confirmation')
+def focus_component():
+    report=shell('dumpsys','window')
+    match=re.search(r'mCurrentFocus=Window\{[^\r\n]*?\s([A-Za-z0-9._]+/[A-Za-z0-9._$]+)',report)
+    return match[1] if match else ''
+
+def finish_system_install():
+    # versionCode can change while InstallSuccess is still in front of our app.
+    # Wait for the real OS completion control and dismiss it before any launch.
+    button('App installed[.!]?|Приложение установлено[.!]?|Установлено[.!]?',OS,timeout=80)
+    done=button('Done|Готово',OS,timeout=80)
+    assert info()[0]==21, 'System completion did not install build 21'
+    screen('07-system-installed')
+    tap(done)
+    def closed():
+        current=focus_component()
+        return bool(current) and not re.fullmatch(OS+r'/.*',current)
+    wait_for(closed,'System installer did not close after its Done control',40)
+
+def verify_updated_webview(server):
+    first_load=len(server.web_loads)
+    first_proof=len(server.proof_records)
+    stop()
+    result=shell('am','start','-W','-n',PKG+'/.DeskActivity')
+    assert 'Error:' not in result and 'Status: ok' in result, 'Updated build launch failed'
+    wait_for(lambda:focus_component() in (PKG+'/.DeskWebActivity',PKG+'/'+PKG+'.DeskWebActivity'),
+        'Updated build did not put DeskWebActivity in the foreground',65)
+    wait_for(lambda:any(row['build']==21 for row in server.web_loads[first_load:]),
+        'Updated build 21 did not request the loopback document',65)
+    loads=[row for row in server.web_loads[first_load:] if row['build']==21]
+    assert all(row['mobile'] and row['host']=='localhost:8443' for row in loads), 'Updated build loaded an unexpected test origin or shell'
+    wait_for(lambda:any(row['build']==21 for row in server.proof_records[first_proof:]),
+        'Updated build 21 reached loopback but did not call /proof/21',65)
+    proofs=[row for row in server.proof_records[first_proof:] if row['build']==21]
+    assert all(row['client_build']==21 and row['fixture']==[FIXTURE_MARK] and row['host']=='localhost:8443' for row in proofs), 'Build 21 proof did not come from the expected loopback test page'
+    assert all(row['retained'] for row in proofs), 'Updated build 21 called /proof/21/no: synthetic preference was lost'
+    version=shell('dumpsys','package',PKG)
+    assert re.search(r'\bversionName=2\.0\.9(?:\s|$)',version), 'Updated test package has an unexpected version name'
+    screen('08-updated-webview')
+    print('PASS build 21 foreground WebView loaded the exact loopback fixture and returned retained preference proof')
+
 def assert_fallback(server):
     assert server.state_valid>0, 'WebView did not request authenticated /api/state'
     assert server.release_tagged>0, 'No MobileWebRelease metadata request with X-Okta-Mobile-Session'
@@ -427,9 +480,10 @@ def test(server):
     wait_for(lambda:info()[0]==21,'Android update did not finish',80)
     assert info()==(21,*before[1:]) and not server.bad_headers
     server.offer=False
-    stop()
-    launch_webview()
-    wait_for(lambda:'/proof/21/yes' in server.proofs,'Updated build lost the synthetic preference',65)
+    finish_system_install()
+    verify_updated_webview(server)
+    assert info()==(21,*before[1:]) and server.downloads==start+1 and not server.bad_headers
+    assert_fallback(server)
     print('PASS 20 => 21 via Android confirmation, UID, first install time and synthetic preference preserved, cookie-free APK retrieval')
 
 def initialize_fixture(server):
@@ -445,6 +499,8 @@ def initialize_fixture(server):
     server.guards=[]
     server.change=False
     server.proofs=[]
+    server.web_loads=[]
+    server.proof_records=[]
     server.offer=server.break_hash=server.bad_headers=False
     server.candidate='21'
 
