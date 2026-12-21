@@ -1,4 +1,4 @@
-import {prepareUploadFile} from './upload-file.js';
+import {prepareUploadFile,clipboardMediaFiles} from './upload-file.js';
 import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Bell,Check,ChevronRight,Clock3,ImagePlus,Inbox,NotebookPen,Paperclip,Play,Plus,RefreshCw,RotateCcw,Trash2,X} from 'lucide-react';
@@ -94,16 +94,17 @@ function ReportEditor({item,workspace,close,saved}){
   const [id]=useState(()=>item?.id||crypto.randomUUID()),[description,setDescription]=useState(item?.description||'');
   const [file,setFile]=useState(null),[fileError,setFileError]=useState(''),[removeImage,setRemoveImage]=useState(false);
   const [extras,setExtras]=useState([]),[removed,setRemoved]=useState([]),[adding,setAdding]=useState(false),[extraError,setExtraError]=useState('');
-  const [operation]=useState(()=>crypto.randomUUID()),addLock=useRef(false);
+  const [operation]=useState(()=>crypto.randomUUID()),addLock=useRef(false),pasteLock=useRef(false);
   const [progress,setProgress]=useState(null),activeFiles=useRef([]);activeFiles.current=extras;
   useEffect(()=>()=>{for(const item of activeFiles.current)cancelFileUploads(item.file);},[]);
   const existing=(item?.attachments||[]).filter(f=>!removed.includes(f.id));
   const selection=useRef(0),[preparing,setPreparing]=useState(false),[preview,setPreview]=useState('');
-  useEffect(()=>()=>{selection.current++;},[]);
+  const editorAlive=useRef(true);
+  useEffect(()=>{editorAlive.current=true;return()=>{editorAlive.current=false;selection.current++;};},[]);
   useEffect(()=>{if(!file){setPreview('');return;}const url=URL.createObjectURL(file);setPreview(url);return ()=>URL.revokeObjectURL(url);},[file]);
   const {busy,error,submit}=useSubmit(async()=>{
     if(fileError||extraError)throw Error(fileError||extraError);
-    if(preparing||adding)throw Error('Дождитесь подготовки файлов.');
+    if(preparing||adding||pasteLock.current)throw Error('Дождитесь подготовки файлов.');
     const form=new FormData();form.set('id',id);form.set('description',description.trim());
     if(item)form.set('version',String(item.version));
     if(file)form.set('file',file);else if(removeImage)form.set('remove_image','1');
@@ -126,7 +127,7 @@ function ReportEditor({item,workspace,close,saved}){
   async function choose(attachment){
     if(!attachment||addLock.current)return;
     const turn=++selection.current;
-    setFileError('');setPreparing(true);
+    setFileError('');setExtraError('');setPreparing(true);
     try{
       if(existing.length+extras.length+1>reportFileCount)throw Error(attachmentCountError);
       const prepared=await prepareCameraPhoto(attachment,reportImageLimit,{normalize:true});
@@ -158,15 +159,22 @@ function ReportEditor({item,workspace,close,saved}){
       setExtras(old=>[...old,...next]);
     }catch(e){setExtraError(e.message);}finally{addLock.current=false;setAdding(false);}
   }
-  function pasteImage(event){
-    if(busy||adding||preparing)return;
+  async function pasteImage(event){
+    if(busy||adding||preparing||pasteLock.current)return;
     const clipboard=event.clipboardData;
-    const media=f=>/^(image|video)\//.test(fileType(f.name,f.type));
-    let images=Array.from(clipboard?.files||[]).filter(media);
-    if(!images.length)images=Array.from(clipboard?.items||[]).filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(f=>f&&media(f));
-    if(!images.length)return;
-    event.preventDefault();
-    if(images.length===1&&fileType(images[0].name,images[0].type).startsWith('image/')&&!file&&(!item?.has_image||removeImage))choose(images[0]);else addAttachments(images);
+    let files=Array.from(clipboard?.files||[]);
+    if(!files.length)files=Array.from(clipboard?.items||[]).filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);
+    if(!files.length)return;
+    // Native text paste remains intact while unknown MIME is checked by signature.
+    const turn=selection.current;pasteLock.current=true;setAdding(true);
+    try{
+      const images=await clipboardMediaFiles(files);
+      if(selection.current!==turn||!images.length)return;
+      setExtraError('');
+      if(images.length===1&&images[0].type.startsWith('image/')&&!file&&(!item?.has_image||removeImage))await choose(images[0]);
+      else await addAttachments(images);
+    }catch(error){if(editorAlive.current&&selection.current===turn)setExtraError(error.message);}
+    finally{pasteLock.current=false;if(editorAlive.current)setAdding(false);}
   }
   const existingImage=Boolean(item?.has_image)&&!file&&!removeImage;
   const primary=Boolean(file||existingImage),uploadBusy=busy||adding||preparing;

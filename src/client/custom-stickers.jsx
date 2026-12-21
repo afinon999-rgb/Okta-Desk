@@ -3,6 +3,7 @@ import {ImagePlus,LoaderCircle,X} from 'lucide-react';
 import {avatarImageLimit,bytesLabel,photoLimit} from '../collections.js';
 import {stickers} from '../stickers.js';
 import {api,FormError,IconButton} from './ui.jsx';
+import {prepareUploadFile} from './upload-file.js';
 import {prepareCameraPhoto} from './camera-photo.js';
 
 export function StickerArt({sticker,chat=false}){
@@ -23,11 +24,12 @@ export function StickerPalette({onPick,disabled}){
   useEffect(()=>{load();},[load]);
   async function choose(file){
     if(!file||lock.current)return;
-    if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)){setError('Выберите изображение PNG, JPEG, GIF или WebP.');return;}
     if(!file.size||file.size>photoLimit){setError('Выберите исходное изображение до '+bytesLabel(photoLimit)+'.');return;}
     const label=file.name.replace(/\.[^.]+$/,'').trim().slice(0,40)||'Мой стикер';
     lock.current=true;setBusy(true);setError('');
     try{
+      ({file}=await prepareUploadFile(file));
+      if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type))throw Error('Выберите изображение PNG, JPEG, GIF или WebP.');
       if(file.type==='image/gif'||file.type==='image/webp'){
         // Canvas normalization keeps only the first frame. Keep these formats intact.
         if(file.size>avatarImageLimit)throw Error('Анимированный стикер должен быть до '+bytesLabel(avatarImageLimit)+'.');

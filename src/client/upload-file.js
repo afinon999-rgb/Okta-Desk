@@ -1,8 +1,36 @@
 import {fileType} from '../collections.js';
 const extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/heif':'heif','image/avif':'avif','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm'};
+// The chat endpoint allows 180 UTF-16 units. Preserve the final extension and
+// whole Unicode code points when shortening, without reading or changing bytes.
+export function uploadFileName(name,max=180){
+  if(name.length<=max)return name;
+  const suffix=/\.[^.]{1,12}$/.exec(name)?.[0]||'';
+  let stem='';
+  const original=name.slice(0,name.length-suffix.length);
+  const points=typeof Intl.Segmenter==='function'?Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(original),part=>part.segment):Array.from(original);
+  for(const point of points){
+    if(stem.length+point.length>max-suffix.length)break;
+    stem+=point;
+  }
+  return stem+suffix;
+}
 // Camera pickers can disagree on the name and MIME. Only known signatures select a canonical declaration.
 // This does not certify the file; the server still checks the entire container and hash.
-export async function prepareUploadFile(file){
+const preparedFiles=new WeakMap();
+export function prepareUploadFile(file){
+  const saved=preparedFiles.get(file);
+  if(saved)return Promise.resolve(saved);
+  // File contents are immutable. Reuse only the declaration, never a byte buffer
+  // or a server security verdict. Canonical aliases share the same preparation.
+  const pending=inspectUploadFile(file).then(result=>{
+    const prepared=Object.freeze(result);
+    preparedFiles.set(file,prepared);preparedFiles.set(prepared.file,prepared);
+    return prepared;
+  },error=>{preparedFiles.delete(file);throw error;});
+  preparedFiles.set(file,pending);
+  return pending;
+}
+async function inspectUploadFile(file){
   const b=new Uint8Array(await file.slice(0,1024).arrayBuffer()),text=(a,z)=>String.fromCharCode(...b.subarray(a,z));
   let mime=fileType(file.name,file.type);
   if(b[0]===137&&text(1,4)==='PNG')mime='image/png';
@@ -20,9 +48,19 @@ export async function prepareUploadFile(file){
     else if(brands.some(x=>/^(isom|iso[2-9]|mp4[12v]|avc1|M4V |MSNV|dash|3gp.)$/.test(x)))mime='video/mp4';
   }
   const suffix=extension[mime];
-  if(!suffix)return {file,mime};
-  const stem=(file.name||'camera').replace(/\.[^.]*$/,'').replace(/[\\/:\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'_').trim().slice(0,160)||'camera';
+  if(!suffix){const name=uploadFileName(file.name);return {file:name===file.name?file:new File([file],name,{type:file.type,lastModified:file.lastModified}),mime};}
+  const stem=(file.name||'camera').replace(/\.[^.]*$/,'').replace(/[\\/:\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'_').trim()||'camera';
   const originalExtension=/\.([a-z0-9]+)$/i.exec(file.name)?.[1];
-  const name=originalExtension&&fileType(file.name,'')===mime&&file.name.length<=200&&!/[\\/:\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(file.name)?file.name:stem+'.'+suffix;
+  const name=uploadFileName(originalExtension&&fileType(file.name,'')===mime&&!/[\\/:\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(file.name)?file.name:stem+'.'+suffix);
   return {mime,file:file.name===name&&file.type===mime?file:new File([file],name,{type:mime,lastModified:file.lastModified})};
+}
+
+export async function clipboardMediaFiles(files){
+  const prepared=await Promise.allSettled(files.map(prepareUploadFile));
+  const media=prepared.filter(result=>result.status==='fulfilled'&&/^(image|video)\//.test(result.value.mime)).map(result=>result.value.file);
+  if(!media.length&&prepared.some((result,index)=>{
+    const type=fileType(files[index].name,files[index].type);
+    return result.status==='rejected'&&(!type||/^(image|video)\//.test(type));
+  }))throw Error('Не удалось прочитать вложение из буфера. Вставьте его ещё раз или выберите файл с устройства.');
+  return media;
 }
