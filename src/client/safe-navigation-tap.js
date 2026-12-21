@@ -13,12 +13,28 @@ export function watchSafeNavigationTaps(doc=document,selector=safeNavigationButt
     const r=saved.button.getBoundingClientRect();
     return ['left','top','width','height'].every(k=>Math.abs(r[k]-saved.rect[k])<1);
   }
+  function workspaceAt(button){
+    const node=doc.getElementById?.('main-workspace');
+    return node?.isConnected&&button.closest('.mobile-nav,.board-header')&&!node.contains(button)?
+      {node,top:node.scrollTop,left:node.scrollLeft}:null;
+  }
+  function scroll(event){
+    const saved=tap||pending,workspace=saved?.workspace;
+    // WebKit can deliver the previous workspace scroll after a stationary tap.
+    // Only its identical, still-connected source may retain an outside target.
+    if(workspace&&event?.target===workspace.node&&workspace.node.isConnected&&
+      doc.getElementById?.('main-workspace')===workspace.node&&
+      workspace.node.scrollTop===workspace.top&&workspace.node.scrollLeft===workspace.left&&
+      !workspace.node.contains(saved.button)&&saved.button.closest('.mobile-nav,.board-header')&&saved.button.matches(selector)&&
+      enabled(saved.button)&&unchanged(saved)&&hit(saved.button,{clientX:saved.x,clientY:saved.y}))return;
+    cancel();
+  }
   function start(e){
     const pointer=tap;fresh();if(e.defaultPrevented||e.touches.length!==1||(win.visualViewport?.scale||1)>1.02)return;
     const button=e.target.closest?.('button'),p=e.touches[0];
     if(!button?.matches(selector)||!enabled(button)||!hit(button,p))return;
     const pointerId=pointer?.button===button&&Math.hypot(p.clientX-pointer.x,p.clientY-pointer.y)<=8?pointer.pointerId:undefined;
-    tap={button,pointerId,starts:[...(pointerId!==undefined?pointer.starts:[]),e],id:p.identifier,x:p.clientX,y:p.clientY,at:e.timeStamp,rect:button.getBoundingClientRect()};
+    tap={button,pointerId,workspace:pointerId!==undefined?pointer.workspace:workspaceAt(button),starts:[...(pointerId!==undefined?pointer.starts:[]),e],id:p.identifier,x:p.clientX,y:p.clientY,at:e.timeStamp,rect:button.getBoundingClientRect()};
   }
   function move(e){
     const p=e.touches[0];
@@ -68,7 +84,7 @@ export function watchSafeNavigationTaps(doc=document,selector=safeNavigationButt
   }
   const input=[['touchstart',start],['touchmove',move],['touchend',end],['touchcancel',cancel],['pointercancel',cancel],['pointerdown',pointerStart],['pointermove',pointerMove],['pointerup',pointerEnd],['keydown',fresh],['click',click]];
   for(const [type,fn] of input)doc.addEventListener(type,fn,{capture:true,passive:type!=='click'});
-  doc.addEventListener('scroll',cancel,true);doc.addEventListener('visibilitychange',fresh);
+  doc.addEventListener('scroll',scroll,true);doc.addEventListener('visibilitychange',fresh);
   // WebKit emits viewport settling events even when the target never moves.
   // Cancel actual geometry changes, but retain late-click deduplication.
   function viewport(){if((tap&&!unchanged(tap))||(pending&&!unchanged(pending))||(win.visualViewport?.scale||1)>1.02)cancel();}
@@ -78,7 +94,7 @@ export function watchSafeNavigationTaps(doc=document,selector=safeNavigationButt
   win.visualViewport?.addEventListener('resize',viewport);win.visualViewport?.addEventListener('scroll',viewport);
   return()=>{
     fresh();for(const [type,fn] of input)doc.removeEventListener(type,fn,true);
-    doc.removeEventListener('scroll',cancel,true);doc.removeEventListener('visibilitychange',fresh);
+    doc.removeEventListener('scroll',scroll,true);doc.removeEventListener('visibilitychange',fresh);
     for(const type of changes)win.removeEventListener(type,fresh);
     win.removeEventListener('resize',viewport);
     win.visualViewport?.removeEventListener('resize',viewport);win.visualViewport?.removeEventListener('scroll',viewport);
