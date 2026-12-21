@@ -210,12 +210,11 @@
 }
 
 /* Keep the iPhone backdrop out of the animated scrolling workspace. */
-.overview-frame {display:none}
+.overview-frame {display:block;position:relative;width:100%;max-width:var(--board-width);height:0;margin-inline:auto;pointer-events:none}
+.overview-frame>.overview-backdrop {position:absolute;top:0;z-index:auto}
 @media (max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px) {
-  [data-iphone-app] .home-screen>.overview-frame {display:block;grid-row:2;grid-column:1;position:relative;min-height:0;overflow:hidden;pointer-events:none}
-  [data-iphone-app] .overview-frame>.overview-backdrop {position:absolute;top:0;z-index:auto}
+  [data-iphone-app] .home-screen>.overview-frame {grid-row:2;grid-column:1;max-width:none;height:auto;min-height:0;overflow:hidden}
   [data-iphone-app] .home-screen>.main-content {grid-row:2;grid-column:1;background:transparent}
   [data-iphone-app] .home-screen>.board-header {grid-row:1;grid-column:1}
   [data-iphone-app] .home-screen>.mobile-nav {grid-row:3;grid-column:1}
-  [data-iphone-app] .page-overview>.overview-backdrop {display:none}
 }

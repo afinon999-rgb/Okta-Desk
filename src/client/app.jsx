@@ -233,6 +233,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const day=route.name==='tasks'&&route.day?route.day:today;
  const focusedTask=route.name==='tasks'?route.id:'';
  const overview=route.name==='overview';
+ const iphoneBackdrop=/iPhone/.test(navigator.userAgent)&&window.CSS?.supports('-webkit-touch-callout','none');
+ const overviewBackdrop=overview?<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>:null;
  const chatPage=route.name==='topics';
  const materialCardsOnly=route.name!=='materials'||(!route.id&&!materialFilters.query.trim());
  const notify=useCallback((message,task=null)=>{clearTimeout(toastTimer.current);setToast({message,task});if(!task)toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
@@ -501,9 +503,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
-     {overview&&<div className="overview-frame" hidden aria-hidden="true"><div className="overview-backdrop"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div></div>}
+     {iphoneBackdrop&&overview&&<div className="overview-frame" hidden aria-hidden="true">{overviewBackdrop}</div>}
      <main id="main-workspace" tabIndex={-1} onClickCapture={localTabTransition} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
-       {route.name==='overview'&&<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>}
+       {!iphoneBackdrop&&overviewBackdrop}
        {nativeUpdate}
        {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={openNotifications}/>}
        {viewer.is_owner&&!applicationsOpen&&pendingApplications>0&&<div className="application-notice-row" aria-live="polite">{applicationsButton}</div>}
