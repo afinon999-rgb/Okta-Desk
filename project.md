@@ -2222,6 +2222,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Зафиксировать выпуск web-v141 и проверку установки Mobile (&#35;258)</code> [73f6cc76](https://github.com/afinon999-rgb/Okta-Desk/commit/73f6cc76823aa135abafd68e36a374331240e61b)
+- 21.12.2026 · <code>Record verified web-v141 publication and pending Mobile 20 rehearsal</code> [6d381013](https://github.com/afinon999-rgb/Okta-Desk/commit/6d3810139a567f78b838b3268a37ce8e258e6743)
 - 21.12.2026 · <code>Открывать установщик Android после проверки обновления без поиска APK (&#35;257)</code> [92663e2e](https://github.com/afinon999-rgb/Okta-Desk/commit/92663e2e55c6abf6b7babca16f0ff993819e155f)
 - 21.12.2026 · <code>Hand verified Mobile updates directly to Android installer from build 20</code> [26a33d53](https://github.com/afinon999-rgb/Okta-Desk/commit/26a33d53ac5cd448b1e5a33b4e0d19072cbf7503)
 - 21.12.2026 · <code>Зафиксировать выпуск web-v140 и Mobile 2.0.7 на REG.RU (&#35;256)</code> [d43aa35a](https://github.com/afinon999-rgb/Okta-Desk/commit/d43aa35a774cc000ac2fde4b8c51b5918a6094ae)
@@ -2240,8 +2242,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 20.12.2026 · <code>Hide avatar initials beneath transparent profile photos</code> [2c7333e9](https://github.com/afinon999-rgb/Okta-Desk/commit/2c7333e94e1f4a84d95c72e7e960aa07d4d3525a)
 - 20.12.2026 · <code>Clarify closing an accepted Android notification pairing</code> [995cb3b1](https://github.com/afinon999-rgb/Okta-Desk/commit/995cb3b1a983f7bb4057cda16deacefe46fb396b)
 - 20.12.2026 · <code>Align UI test transitions with schedule-first Materials navigation</code> [d757466e](https://github.com/afinon999-rgb/Okta-Desk/commit/d757466e20a7e206951173ba068b16fba17a94e4)
-- 20.12.2026 · <code>Style native push pairing cards for future Mobile 19</code> [f5322543](https://github.com/afinon999-rgb/Okta-Desk/commit/f53225434df82a3ef7009319b845493cbba3504a)
-- 20.12.2026 · <code>Resolve staff web profile, media and unread support regressions</code> [28e60a47](https://github.com/afinon999-rgb/Okta-Desk/commit/28e60a4716f93e365c8418eae431180ff5dc56f8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
