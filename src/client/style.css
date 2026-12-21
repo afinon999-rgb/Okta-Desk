@@ -108,10 +108,12 @@
 }
 .chat-placeholder .empty-icon svg { width:31px; height:31px }
 .chat-placeholder .empty h3 { font-size:1.15rem; font-weight:620 }
-.topic-identity { display:grid; grid-template-columns:68px minmax(0,1fr); align-items:end; gap:12px }
+.topic-identity {display:flex;flex-wrap:wrap;align-items:end;gap:12px}
+.topic-identity>.field:first-child {flex:0 0 max(68px,4rem)}
+.topic-identity>.field:last-child {flex:1 1 7rem}
 .topic-identity .field input { height:46px }
 .topic-identity .topic-symbol-input {
-  text-align:center; font-size:1.46rem; line-height:1; padding:3px; background:var(--surface); color:var(--brand)
+  text-align:center; font-size:min(1.46rem,30px); line-height:1; padding:3px; background:var(--surface); color:var(--brand)
 }
 .emoji-choices {
   display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:3px;
@@ -144,7 +146,6 @@
 }
 @media (max-width:355px) {
   .emoji-choices { grid-template-columns:repeat(6,minmax(0,1fr)) }
-  .topic-identity { grid-template-columns:59px minmax(0,1fr) }
 }
 
 .date-entry {min-width:0}

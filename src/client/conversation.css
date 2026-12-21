@@ -420,7 +420,7 @@
 }
 .message.emoji-single .bubble-copy p {font-size:3.15rem}
 .emoji-only .bubble-meta {border-radius:1rem;background:var(--paper);padding:3px 7px}
-.chat-screen .emoji-choices span {font-family:var(--chat-emoji);font-size:1.55rem;line-height:1.2}
+.chat-screen .emoji-choices span {font-family:var(--chat-emoji);font-size:min(1.55rem,30px);line-height:1.2}
 .chat-screen .composer textarea {font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",var(--chat-emoji)}
 
 .chat-receipt{display:inline-flex;align-items:center;gap:3px;margin-inline:2px;color:var(--muted)}
