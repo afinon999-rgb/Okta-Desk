@@ -19,6 +19,7 @@ PAYLOAD = {name: Path(name+'.apk').read_bytes() for name in ('21','different')}
 WEB = b'''<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <h1>Isolated update check</h1>
 <a style="display:block;padding:18px" onclick="window.hasDraft=false" href="/android/check-update">Save and retry</a>
+<button style="display:block;padding:18px" onclick="fetch('/api/qa/fallback',{credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error();location.reload();})">Use fallback session</button>
 <script>window.hasDraft=false;
 window.oktaMobileUpdateStatus = () => {
     fetch('/guard/'+(window.hasDraft?'draft':'ready'));
@@ -27,7 +28,7 @@ window.oktaMobileUpdateStatus = () => {
 const v=Number((/OktaDesk\\/(\\d+)/.exec(navigator.userAgent)||[])[1]);
 if(v===19)localStorage.setItem("sample","saved");
 fetch('/session-probe');
-if(window.qaStateProbe)fetch('/api/state',{credentials:'same-origin'}).then(function(response){
+fetch('/api/state',{credentials:'same-origin'}).then(function(response){
     if(!response.ok)throw new Error('synthetic session unavailable');
     return response.json();
 });
@@ -37,6 +38,17 @@ fetch('/proof/'+v+'/'+(localStorage.getItem('sample')==='saved'?'yes':'no'));
 def record(name):
     raw = PAYLOAD[name]
     return dict(versionCode=21, versionName='2.0.9', size=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+
+def session_cookies(fallback):
+    if not fallback:return ['__Host-okta-desk=fixture; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600']
+    # __Host cookies cannot be scoped. Use a separate __Secure test cookie at /api
+    # and remove the root cookie before the document reload triggers /api/state.
+    return ['__Host-okta-desk=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0',
+            '__Secure-qa-session=fixture; Path=/api; HttpOnly; Secure; SameSite=Lax; Max-Age=3600']
+
+def valid_session(server,headers):
+    expected='__Secure-qa-session=fixture' if server.fallback else '__Host-okta-desk=fixture'
+    return expected in [item.strip() for item in headers.get('Cookie','').split(';')]
 
 class Fixture(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
@@ -57,18 +69,24 @@ class Fixture(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path=='/':
             body=WEB.replace(b"<script>window.hasDraft=false",b"<script>window.hasDraft=true") if self.server.draft else WEB
-            cookies=['__Host-okta-desk=fixture; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=3600']
+            cookies=session_cookies(self.server.fallback)
             return self.reply(body,'text/html; charset=utf-8',headers={'Set-Cookie':cookies})
+        if path=='/api/qa/fallback':
+            if not valid_session(self.server,self.headers):return self.reply(b'{}',status=401)
+            self.server.fallback=True
+            self.server.fallback_native_start=self.server.release_untagged
+            return self.reply(b'{}',headers={'Set-Cookie':session_cookies(True)})
         if path=='/api/state':
             self.server.state_requests+=1
-            valid='__Host-okta-desk=fixture' in self.headers.get('Cookie','')
+            valid=valid_session(self.server,self.headers)
             self.server.state_valid+=int(valid)
             return self.reply(json.dumps({'viewer':{'staff_access':True}}).encode() if valid else b'{}',status=200 if valid else 401)
         if path=='/session-probe':
             self.server.session_probes+=1
             cookie=self.headers.get('Cookie','')
-            self.server.session_valid+=int('__Host-okta-desk=fixture' in cookie)
-            self.server.strict_probe_valid+=int('__Host-qa-strict=fixture' in cookie)
+            if self.server.fallback:
+                self.server.root_probes+=1
+                self.server.root_cookie_leaks+=int(bool(cookie))
             major=re.search(r'Chrome/([0-9]+)',self.headers.get('User-Agent',''))
             if major:self.server.webview_major=int(major[1])
             return self.reply(b'{}')
@@ -80,10 +98,15 @@ class Fixture(BaseHTTPRequestHandler):
             return self.reply(b'{}')
         if path=='/api/mobile/release/mobile':
             self.server.release_total+=1
-            if '__Host-okta-desk=fixture' not in self.headers.get('Cookie',''):
+            tagged=self.headers.get('X-Okta-Mobile-Session')=='1'
+            if not tagged:self.server.release_untagged+=1
+            if self.server.fallback and not tagged:
+                return self.reply(b'{}',status=401)
+            if not valid_session(self.server,self.headers):
                 self.server.release_unauthorized+=1
                 return self.reply(b'{}',status=401)
             self.server.lookups+=1
+            self.server.release_tagged+=int(tagged)
             meta=record('21')
             if self.server.change:
                 meta.update(versionCode=22,versionName='2.0.10')
@@ -92,7 +115,9 @@ class Fixture(BaseHTTPRequestHandler):
             headers={}
             if self.headers.get('X-Okta-Mobile-Session')=='1':
                 # Match the production domain separation without exposing a session value.
-                identity=b'fixture-changed' if getattr(self.server,'session_change',False) else b'fixture'
+                changed=getattr(self.server,'session_change',False)
+                self.server.session_changed_reads+=int(changed)
+                identity=b'fixture-changed' if changed else b'fixture'
                 digest=hashlib.sha256(identity).hexdigest().encode()
                 headers['X-Okta-Mobile-Session']=hashlib.sha256(b'okta/mobile-webview-release-session/v1\0'+digest).hexdigest()
             return self.reply(json.dumps(meta).encode(),headers=headers)
@@ -184,8 +209,8 @@ def process_ids():
 def diagnostic_counts(server):
     return dict(downloads=server.downloads,state_requests=server.state_requests,state_valid=server.state_valid,release_requests=server.release_total,
                 release_unauthorized=server.release_unauthorized,release_valid=server.lookups,
-                session_probes=server.session_probes,session_valid=server.session_valid,
-                old_strict_valid=server.strict_probe_valid,webview_major=server.webview_major)
+                session_probes=server.session_probes,root_cookie_leaks=server.root_cookie_leaks,
+                fallback_reads=server.release_tagged,native_reads=server.release_untagged,changed_session_reads=server.session_changed_reads,webview_major=server.webview_major)
 
 def source_settings():
     def settings():
@@ -227,8 +252,18 @@ def installer_update_button(timeout=34):
                 return node
         time.sleep(.25)
     raise RuntimeError('No system installer update confirmation')
+def assert_fallback(server):
+    assert server.state_valid>0, 'WebView did not request authenticated /api/state'
+    assert server.release_tagged>0, 'No MobileWebRelease metadata request with X-Okta-Mobile-Session'
+    assert server.release_untagged==server.fallback_native_start, 'Unexpected DeskNet.release() path instead of fallback'
+    assert server.root_probes>0, 'No root probe after switching to scoped session'
+    assert server.root_cookie_leaks==0, 'Scoped session became visible at the native root URL'
+
 def automatic_offer(server):
-    return button('Обновить')
+    offer=button('Обновить')
+    if server.fallback:assert_fallback(server)
+    else:assert server.release_untagged>0 and server.release_tagged==0, 'Expected ordinary native metadata path'
+    return offer
 
 def test(server):
     assert os.environ.get('GITHUB_REPOSITORY_ID')=='1480515662'
@@ -321,22 +356,60 @@ def test(server):
     tap(button('Save and retry'))
     update=button('Обновить')
     server.change=True
-    previous=server.lookups
+    previous=server.release_untagged
     tap(update)
-    wait_for(lambda:server.lookups>previous,'No second check of release metadata after approval')
+    wait_for(lambda:server.release_untagged>previous,'No ordinary native recheck of release metadata after approval')
+    assert server.release_tagged==0, 'Native gate unexpectedly used fallback'
     time.sleep(1)
     assert server.downloads==start and info()==(20,*before[1:])
     print('PASS manual retry in same WebView after draft; changed offer did not download')
     server.change=False
     tap(button('Save and retry'))
-    update=button('Обновить')
-    server.session_change=True
-    previous=server.lookups
-    tap(update)
-    wait_for(lambda:server.lookups>previous,'No session recheck after approving fallback offer')
+    tap(button('Обновить'))
+    wait_for(lambda:server.downloads>start,'No ordinary native guarded download',35)
+    installer_update_button()
+    assert server.downloads==start+1 and info()==(20,*before[1:])
+    assert server.release_tagged==0 and server.release_untagged>0
+    tap(button('Cancel|Отмена',OS))
+    time.sleep(1)
+    assert info()==(20,*before[1:])
+    print('PASS ordinary native cookie gate opens system confirmation once, cancellation keeps 20')
+    start=server.downloads
+    server.draft=True
+    previous_state=server.state_valid
+    previous_fallback=server.release_tagged
+    tap(button('Use fallback session'))
+    wait_for(lambda:server.fallback and server.state_valid>previous_state and server.release_tagged>previous_fallback and server.root_probes>0,'Automatic fallback did not run after scoped-session reload and /api/state',65)
+    assert_fallback(server)
+    previous_guards=len(server.guards)
+    tap(automatic_offer(server))
+    wait_for(lambda:'/guard/draft' in server.guards[previous_guards:],'No fallback draft check')
     time.sleep(1)
     assert server.downloads==start and info()==(20,*before[1:])
-    print('PASS WebView changed session tag rejected without downloading')
+    print('PASS proven fallback rejects draft without downloading')
+    server.draft=False
+    tap(button('Save and retry'))
+    update=button('Обновить')
+    server.change=True
+    previous=server.release_tagged
+    tap(update)
+    wait_for(lambda:server.release_tagged>previous,'No fallback metadata recheck')
+    assert_fallback(server)
+    time.sleep(1)
+    assert server.downloads==start and info()==(20,*before[1:])
+    server.change=False
+    print('PASS proven fallback rejects changed release without downloading')
+    tap(button('Save and retry'))
+    update=button('Обновить')
+    server.session_change=True
+    previous_changed=server.session_changed_reads
+    previous=server.release_tagged
+    tap(update)
+    wait_for(lambda:server.release_tagged>previous and server.session_changed_reads>previous_changed,'No tagged session recheck after approving fallback offer')
+    assert_fallback(server)
+    time.sleep(1)
+    assert server.downloads==start and info()==(20,*before[1:])
+    print('PASS proven fallback X-Okta-Mobile-Session recheck rejects changed session tag without downloading')
     server.session_change=False
 
     tap(button('Save and retry'))
@@ -347,6 +420,7 @@ def test(server):
     time.sleep(1.0)
     accept=installer_update_button()
     assert server.downloads==start+1 and info()[0]==20 and '/guard/ready' in server.guards
+    assert_fallback(server)
     screen('06-android-confirm')
     print('PASS WebView guarded update opened Android confirmation directly')
     tap(accept)
@@ -358,22 +432,28 @@ def test(server):
     wait_for(lambda:'/proof/21/yes' in server.proofs,'Updated build lost the synthetic preference',65)
     print('PASS 20 => 21 via Android confirmation, UID, first install time and synthetic preference preserved, cookie-free APK retrieval')
 
+def initialize_fixture(server):
+    server.downloads=server.lookups=0
+    server.state_requests=server.state_valid=0
+    server.release_total=server.release_unauthorized=0
+    server.session_probes=server.root_cookie_leaks=server.session_changed_reads=0
+    server.release_tagged=server.release_untagged=0
+    server.fallback=False
+    server.fallback_native_start=server.root_probes=0
+    server.webview_major=0
+    server.draft=server.slow=False
+    server.guards=[]
+    server.change=False
+    server.proofs=[]
+    server.offer=server.break_hash=server.bad_headers=False
+    server.candidate='21'
+
 if __name__=='__main__':
     ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain('site.pem','site.key')
     with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
         server.socket=ctx.wrap_socket(server.socket,server_side=True)
-        server.downloads=server.lookups=0
-        server.state_requests=server.state_valid=0
-        server.release_total=server.release_unauthorized=0
-        server.session_probes=server.session_valid=server.strict_probe_valid=0
-        server.webview_major=0
-        server.draft=server.slow=False
-        server.guards=[]
-        server.change=False
-        server.proofs=[]
-        server.offer=server.break_hash=server.bad_headers=False
-        server.candidate='21'
+        initialize_fixture(server)
         threading.Thread(target=server.serve_forever,daemon=True).start()
         try:
             test(server)

@@ -79,9 +79,7 @@ ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain('site.pem','site.key')
 with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server, ThreadingHTTPServer(('127.0.0.1',0),ChromePage) as page:
     server.socket=ctx.wrap_socket(server.socket,server_side=True)
-    server.downloads=server.lookups=0
-    server.draft=server.slow=server.offer=server.break_hash=server.bad_headers=False
-    server.candidate='21'
+    initialize_fixture(server)
     for host in (server,page):threading.Thread(target=host.serve_forever,daemon=True).start()
     try:drive(server,page)
     except Exception:
