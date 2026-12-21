@@ -60,6 +60,7 @@ final class KeyboardTests: XCTestCase {
 
     private func blocked(_ reason: String) throws -> Never {
         print("OKTA_HOME_BLOCKED \(reason)")
+        logSystemMenuControls()
         capture("standalone-unavailable", app: safari)
         throw XCTSkip("Standalone infrastructure unavailable: " + reason)
     }
@@ -146,46 +147,127 @@ final class KeyboardTests: XCTestCase {
         try firstTap(kind, app: safari, row: row, mode: "SAFARI")
     }
 
-    private func action(_ predicate: String) -> XCUIElement {
-        safari.descendants(matching: .any).matching(NSPredicate(format: predicate)).firstMatch
+    private var nativeHosts: [(String, XCUIApplication)] {
+        [("Safari", safari), ("SpringBoard", springboard),
+         ("SharingViewService", XCUIApplication(bundleIdentifier: "com.apple.SharingViewService"))]
+    }
+
+    private func nativeControl(_ predicate: String, timeout: Double = 8) -> XCUIElement? {
+        let until = Date().addingTimeInterval(timeout)
+        repeat {
+            for (_, host) in nativeHosts where host.state != .notRunning {
+                let matches = host.descendants(matching: .any).matching(NSPredicate(format: predicate))
+                // Share can be a menuItem or cell, not a button. Resolve only a
+                // visible native item; do not assume the first AX match is usable.
+                for item in matches.allElementsBoundByIndex.prefix(20) where item.isHittable { return item }
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < until
+        return nil
+    }
+
+    private func logSystemMenuControls() {
+        let allowed = Set(["Share", "Поделиться", "More", "More Options", "More Actions", "Page Menu",
+            "Ещё", "Еще", "Меню страницы", "Add to Home Screen", "На экран «Домой»", "На экран Домой",
+            "Add", "Добавить", "Cancel", "Отменить", "Done", "Готово", "Copy", "Скопировать",
+            "Edit Actions", "Править действия", "Open as Web App", "Открывать как веб-приложение"])
+        let trim = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".…"))
+        var printed = 0
+        for (name, host) in nativeHosts where host.state != .notRunning {
+            for control in host.descendants(matching: .any).allElementsBoundByIndex {
+                let label = control.label.trimmingCharacters(in: trim)
+                guard allowed.contains(label) else { continue }
+                let rect = control.frame
+                print("OKTA_HOME_NATIVE_CONTROL host=\(name) type=\(control.elementType.rawValue) action=\(label) hittable=\(control.isHittable) rect=\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))")
+                printed += 1
+                if printed >= 35 { return }
+            }
+        }
+        if printed == 0 { print("OKTA_HOME_NATIVE_CONTROL no allowlisted system menu controls exposed") }
+    }
+
+    private func openNativeShare() throws {
+        let sharePredicate = "label == 'Share' OR label == 'Share…' OR label == 'Share...' OR label == 'Поделиться' OR identifier == 'ShareButton'"
+        if let share = nativeControl(sharePredicate, timeout: 2) { share.tap(); return }
+        let morePredicate = "label == 'More' OR label == 'More Options' OR label == 'More Actions' OR label == 'Page Menu' OR label == 'Меню страницы' OR label == 'Еще' OR label == 'Ещё' OR identifier == 'PageMenuButton'"
+        if let more = nativeControl(morePredicate, timeout: 3) {
+            more.tap()
+            print("OKTA_HOME_NATIVE_MENU opened via exposed More/Page control")
+        } else {
+            let env = ProcessInfo.processInfo.environment
+            let version = ProcessInfo.processInfo.operatingSystemVersion
+            let frame = safari.frame
+            let exactModel = env["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone18,3" || env["SIMULATOR_DEVICE_NAME"] == "iPhone 17"
+            // Evidence from attempt 1: iPhone 17, iOS 26.2, 1206x2622 screenshot
+            // (402x874 points), native ellipsis centre x=.855/y=.935. This never
+            // targets the web page and is forbidden for any other geometry/OS.
+            guard exactModel, version.majorVersion == 26, version.minorVersion == 2,
+                  abs(frame.width - 402) < 1, abs(frame.height - 874) < 1 else {
+                try blocked("Native More not exposed; measured iPhone 17 / iOS 26.2 fallback is inapplicable")
+            }
+            safari.coordinate(withNormalizedOffset: CGVector(dx: 0.855, dy: 0.935)).tap()
+            print("OKTA_HOME_NATIVE_MENU opened with measured iPhone17-26.2 ellipsis coordinate")
+        }
+        guard let share = nativeControl(sharePredicate, timeout: 10) else {
+            try blocked("Native More opened once, but Share/menuItem not exposed")
+        }
+        share.tap()
+    }
+
+    private func addHomeControl() -> XCUIElement? {
+        let predicate = "label == 'Add to Home Screen' OR label == 'На экран «Домой»' OR label == 'На экран Домой'"
+        if let item = nativeControl(predicate, timeout: 8) { return item }
+        // Scroll only an exposed native sheet/list, never the Safari web page.
+        for _ in 0..<3 {
+            var container: XCUIElement?
+            for (_, host) in nativeHosts where host.state != .notRunning {
+                let lists = host.sheets.allElementsBoundByIndex + host.tables.allElementsBoundByIndex + host.collectionViews.allElementsBoundByIndex
+                container = lists.first { $0.isHittable && $0.frame.height > 200 }
+                if container != nil { break }
+            }
+            guard let list = container else { return nil }
+            list.swipeUp()
+            if let item = nativeControl(predicate, timeout: 3) { return item }
+        }
+        return nil
     }
 
     private func installAndLaunch(_ kind: String, port: String) throws -> ([String: Any], XCUIApplication) {
         _ = try openRoot(port: port)
-        let share = safari.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Share' OR label BEGINSWITH 'Поделиться' OR identifier == 'ShareButton'")).firstMatch
-        if !share.waitForExistence(timeout: 5) || !share.isHittable {
-            // iOS 26 can put Share in the native Page/More toolbar menu.
-            let more = safari.toolbars.buttons.matching(NSPredicate(format:
-                "label == 'More' OR label == 'Page Menu' OR label == 'More Actions' OR label == 'Меню страницы' OR label == 'Еще' OR label == 'Ещё' OR identifier == 'PageMenuButton'")).firstMatch
-            if more.exists && more.isHittable { more.tap() }
-        }
-        guard share.waitForExistence(timeout: 5), share.isHittable else {
-            try blocked("Safari Share control not exposed by this runtime")
-        }
-        share.tap()
-        let addHome = action("label == 'Add to Home Screen' OR label == 'На экран «Домой»' OR label == 'На экран Домой'")
-        // Scroll only the native Share sheet; never touch/retry an application control.
-        for _ in 0..<4 {
-            if addHome.exists && addHome.isHittable { break }
-            safari.swipeUp()
-        }
-        guard addHome.exists, addHome.isHittable else {
-            try blocked("Add to Home Screen unavailable in native Share sheet")
+        try openNativeShare()
+        guard let addHome = addHomeControl() else {
+            try blocked("Native Share sheet lacks Add to Home Screen or exposes no scrollable native list")
         }
         addHome.tap()
         let name = "Okta QA " + kind
-        guard let title = safari.textFields.allElementsBoundByIndex.first(where: { $0.isHittable }) else {
-            try blocked("Add to Home Screen name field not exposed")
-        }
+        // Wait for the next native dialog instead of querying its fields in the
+        // animation frame of the previous sheet. Never type in Safari's URL bar.
+        let deadline = Date().addingTimeInterval(10)
+        var title: XCUIElement?
+        repeat {
+            for (_, host) in nativeHosts where host.state != .notRunning {
+                title = host.textFields.allElementsBoundByIndex.first {
+                    $0.isHittable && ($0.value as? String ?? "").contains("Okta")
+                }
+                if title != nil { break }
+            }
+            if title != nil { break }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < deadline
+        guard let title = title else { try blocked("Native A2HS title field not exposed after waiting") }
         title.tap()
         let length = (title.value as? String ?? "").count
         title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length))
         title.typeText(name)
-        let add = safari.buttons.matching(NSPredicate(format: "label == 'Add' OR label == 'Добавить'")).firstMatch
-        guard add.waitForExistence(timeout: 8), add.isHittable else {
+        guard let add = nativeControl("label == 'Add' OR label == 'Добавить'", timeout: 8) else {
             try blocked("Native Add confirmation unavailable")
         }
         add.tap()
+        // Observe native dismissal before pressing Home; never add a second time.
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !title.exists || !title.isHittable }, object: nil)
+        guard XCTWaiter.wait(for: [closed], timeout: 10) == .completed else {
+            try blocked("Native Add confirmation did not dismiss")
+        }
         XCUIDevice.shared.press(.home)
         let icon = springboard.icons[name].firstMatch
         guard icon.waitForExistence(timeout: 15) else {
