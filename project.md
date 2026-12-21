@@ -2242,6 +2242,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Исправить первые нажатия и выбор раздела при запуске с экрана «Домой» на iPhone (&#35;259)</code> [3020e612](https://github.com/afinon999-rgb/Okta-Desk/commit/3020e6122ba165ba4d6d99f87fbce5d8e27d4feb)
+- 21.12.2026 · <code>Сохранить первый тап при запоздавшей неподвижной прокрутке</code> [d84cc07a](https://github.com/afinon999-rgb/Okta-Desk/commit/d84cc07ae484d23b98420971dec236f2cd1ac352)
+- 21.12.2026 · <code>Разместить launch CSS вне защищённых хвостов стилей</code> [b43eda81](https://github.com/afinon999-rgb/Okta-Desk/commit/b43eda81699788588768d306e68bdf8e637958f0)
+- 21.12.2026 · <code>Исправить первое касание и защищённый запуск iPhone</code> [f188383b](https://github.com/afinon999-rgb/Okta-Desk/commit/f188383b700b88933f4035b50bbbe55156158d6e)
 - 21.12.2026 · <code>Зафиксировать выпуск web-v141 и проверку установки Mobile (&#35;258)</code> [73f6cc76](https://github.com/afinon999-rgb/Okta-Desk/commit/73f6cc76823aa135abafd68e36a374331240e61b)
 - 21.12.2026 · <code>Record verified web-v141 publication and pending Mobile 20 rehearsal</code> [6d381013](https://github.com/afinon999-rgb/Okta-Desk/commit/6d3810139a567f78b838b3268a37ce8e258e6743)
 - 21.12.2026 · <code>Открывать установщик Android после проверки обновления без поиска APK (&#35;257)</code> [92663e2e](https://github.com/afinon999-rgb/Okta-Desk/commit/92663e2e55c6abf6b7babca16f0ff993819e155f)
@@ -2258,10 +2262,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 21.12.2026 · <code>Исправить загрузку видео, профили, непрочитанные и переход к графику (&#35;253)</code> [d54ed413](https://github.com/afinon999-rgb/Okta-Desk/commit/d54ed4135604cd10c6e5820d41491079a9d7279b)
 - 20.12.2026 · <code>Allow Mobile 19 in upgrade fixture and verify real test entrypoints</code> [d177fde1](https://github.com/afinon999-rgb/Okta-Desk/commit/d177fde16669c6f9c1098d94155d4965384353c8)
 - 20.12.2026 · <code>Refresh open guide attachments after material edits</code> [c95150d7](https://github.com/afinon999-rgb/Okta-Desk/commit/c95150d7874685b2cac4b77da6420cc7c4bbfb80)
-- 20.12.2026 · <code>Pin inspected instruction uploads atomically and preserve valid media edits</code> [0ee211ca](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee211cabded0197e3d8af9f56e8a0a1a2f54bf3)
-- 20.12.2026 · <code>Hide avatar initials beneath transparent profile photos</code> [2c7333e9](https://github.com/afinon999-rgb/Okta-Desk/commit/2c7333e94e1f4a84d95c72e7e960aa07d4d3525a)
-- 20.12.2026 · <code>Clarify closing an accepted Android notification pairing</code> [995cb3b1](https://github.com/afinon999-rgb/Okta-Desk/commit/995cb3b1a983f7bb4057cda16deacefe46fb396b)
-- 20.12.2026 · <code>Align UI test transitions with schedule-first Materials navigation</code> [d757466e](https://github.com/afinon999-rgb/Okta-Desk/commit/d757466e20a7e206951173ba068b16fba17a94e4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
