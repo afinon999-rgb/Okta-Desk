@@ -2313,6 +2313,14 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Исправить первые касания панелей iPhone, шрифты и работу чатов (&#35;261)</code> [9892901f](https://github.com/afinon999-rgb/Okta-Desk/commit/9892901f8e8d5b785f656b6b3d2a60fbed520721)
+- 21.12.2026 · <code>Защитить диалоги от поздней mouse-цепочки iPhone</code> [f692ac02](https://github.com/afinon999-rgb/Okta-Desk/commit/f692ac02b2c1d4486be9097bc11d1f4c4e7ce548)
+- 21.12.2026 · <code>Выводить единственный фон Главной вне скроллера iPhone</code> [a5feea3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a5feea3c75ef0f2eb81aa7f87beca924610e0a1c)
+- 21.12.2026 · <code>Сохранить неподвижные касания панелей iPhone на Главной</code> [8ece633e](https://github.com/afinon999-rgb/Okta-Desk/commit/8ece633e6340107e7a3526860dab00f7f408b7e2)
+- 21.12.2026 · <code>Разместить поля темы без наложения при крупном тексте</code> [21ff5ee2](https://github.com/afinon999-rgb/Okta-Desk/commit/21ff5ee27c2cb4a998fcc10a6cea3e0bf0dad141)
+- 21.12.2026 · <code>Подтверждать созданную тему по актуальному списку группы</code> [c024df30](https://github.com/afinon999-rgb/Okta-Desk/commit/c024df30f7a8bc3ec75f42f11ac2f6628061487e)
+- 21.12.2026 · <code>Уточнить увеличенный текст кнопок и достижений</code> [f61f1f72](https://github.com/afinon999-rgb/Okta-Desk/commit/f61f1f727153a2251ecb620372fe9ecc1416a377)
+- 21.12.2026 · <code>Улучшить читаемость и первые действия мобильного интерфейса</code> [5c85e3de](https://github.com/afinon999-rgb/Okta-Desk/commit/5c85e3de49bc8968ce15079b169cc8d4ad137f40)
 - 21.12.2026 · <code>Зафиксировать проверку и публикацию web-v142 на REG.RU (&#35;260)</code> [eda7be87](https://github.com/afinon999-rgb/Okta-Desk/commit/eda7be874a882fbc8e5d04a28b96a7bb44c148f0)
 - 21.12.2026 · <code>Уточнить русский текст итогов web-v142</code> [a023139a](https://github.com/afinon999-rgb/Okta-Desk/commit/a023139a06029e6ec23b305acce43ae5904ec500)
 - 21.12.2026 · <code>Зафиксировать выпуск web-v142 и границы проверки iPhone</code> [07891623](https://github.com/afinon999-rgb/Okta-Desk/commit/078916233e4e07bfc8660f5538b497fea4055e35)
@@ -2325,14 +2333,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 21.12.2026 · <code>Открывать установщик Android после проверки обновления без поиска APK (&#35;257)</code> [92663e2e](https://github.com/afinon999-rgb/Okta-Desk/commit/92663e2e55c6abf6b7babca16f0ff993819e155f)
 - 21.12.2026 · <code>Hand verified Mobile updates directly to Android installer from build 20</code> [26a33d53](https://github.com/afinon999-rgb/Okta-Desk/commit/26a33d53ac5cd448b1e5a33b4e0d19072cbf7503)
 - 21.12.2026 · <code>Зафиксировать выпуск web-v140 и Mobile 2.0.7 на REG.RU (&#35;256)</code> [d43aa35a](https://github.com/afinon999-rgb/Okta-Desk/commit/d43aa35a774cc000ac2fde4b8c51b5918a6094ae)
-- 21.12.2026 · <code>Record verified web-v140 and Mobile 2.0.7 publication</code> [6e43b701](https://github.com/afinon999-rgb/Okta-Desk/commit/6e43b701f675c06ccb910dc90f96b06391c11861)
-- 21.12.2026 · <code>Mobile 2.0.7 (19) · карточка уведомлений и нижний отступ Android (&#35;255)</code> [bd7d5c79](https://github.com/afinon999-rgb/Okta-Desk/commit/bd7d5c798acbd81781d9c018076fcf433cf0a132)
-- 21.12.2026 · <code>Prepare signed Mobile 2.0.7 build 19 and preserve native navigation insets</code> [f0bf5e32](https://github.com/afinon999-rgb/Okta-Desk/commit/f0bf5e326947c70a2fda524d3bcf47d17cf48e23)
-- 21.12.2026 · <code>Зафиксировать проверку web-v139 и готовность исходников Mobile 2.0.7 (&#35;254)</code> [b863885e](https://github.com/afinon999-rgb/Okta-Desk/commit/b863885e1018df3ee5d5a02856960b48e9271e46)
-- 21.12.2026 · <code>Clarify Mobile build naming and web-v139 verification wording</code> [ead8ab03](https://github.com/afinon999-rgb/Okta-Desk/commit/ead8ab0373528129eea67b8dd161a6a07dfef0db)
-- 21.12.2026 · <code>Record verified web-v139 publication and Android source handoff</code> [fd85154a](https://github.com/afinon999-rgb/Okta-Desk/commit/fd85154a31dc1548acebceb85355bd848e987974)
-- 21.12.2026 · <code>Обновить окна подключения уведомлений Mobile 19 и проверить сохранение данных (&#35;252)</code> [284da203](https://github.com/afinon999-rgb/Okta-Desk/commit/284da2039fc3fe598a82db881649aaf8b4879fa5)
-- 21.12.2026 · <code>Merge main after PR 253 into Mobile 19 source branch</code> [d59fe4cf](https://github.com/afinon999-rgb/Okta-Desk/commit/d59fe4cf799ce0de2a80a3e56d085ea0ad399fa3)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
