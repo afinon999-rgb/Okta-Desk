@@ -182,3 +182,34 @@ test('aborting a rejected part fetch reports cancellation rather than a network 
  },fetch:async()=>{upload.cancelFileUploads(file);throw TypeError('Failed to fetch');}});
  await assert.rejects(upload.uploadChunks({target:'support'},file),error=>/Загрузка отменена/.test(error.message)&&!/Пропала связь/.test(error.message));
 });
+for(const reverse of [false,true])test(`mixed clipboard is atomic when expected MP4 is unreadable, order ${reverse?'MP4/JPEG':'JPEG/MP4'}`,async()=>{
+ const jpeg=await readFile(new URL('./fixtures/media134/scene.jpeg',import.meta.url)),mp4=await readFile(new URL('./fixtures/blue-frame.mp4',import.meta.url));
+ const photo=new File([jpeg],'fresh.jpg',{type:'image/jpeg'}),movie=new File([mp4],'fresh.mp4',{type:'application/octet-stream'});
+ let unreadable=true;const slice=movie.slice.bind(movie);movie.slice=(...args)=>unreadable?{arrayBuffer:async()=>{throw Error('unreadable MP4');}}:slice(...args);
+ const foreign=new File(['text'],'note.txt',{type:'text/plain'});
+ const files=reverse?[movie,photo,foreign]:[photo,movie,foreign];
+ const text=await source('staff-desk.jsx'),paste=text.slice(text.indexOf('  async function pasteImage'),text.indexOf('  const existingImage='));
+ const submitBody=/useSubmit\(async\(\)=>\{([\s\S]*?)\},saved\);/.exec(text.slice(text.indexOf('function ReportEditor')))[1];
+ const previous={id:'previous',file:new File(['old'],'previous.png',{type:'image/png'})};
+ const state={extraError:'',adding:false,extras:[previous],description:'Сохраняемый текст',sends:[],prevented:false};
+ const bindings={busy:false,adding:false,preparing:false,pasteLock:{current:false},selection:{current:0},editorAlive:{current:true},
+  setAdding:value=>state.adding=value,setExtraError:value=>state.extraError=value,clipboardMediaFiles,file:null,item:null,removeImage:false,
+  choose:async file=>{state.partial=file;},
+  addAttachments:async incoming=>{state.extras.push(...incoming.map(file=>({id:crypto.randomUUID(),file})));}};
+ const pasteImage=new Function(...Object.keys(bindings),paste+';return pasteImage;')(...Object.values(bindings));
+ const submit=()=>{
+  const values={...bindings,extraError:state.extraError,fileError:'',adding:state.adding,extras:state.extras,description:state.description,
+   id:'report',operation:'operation',removed:[],existing:[],setProgress:()=>{},forgetFileUploads:()=>{},
+   api:async(_path,form)=>{state.sends.push(form.getAll('attachment'));return {id:'report'};}};
+  return new Function(...Object.keys(values),'return (async()=>{'+submitBody+'})();')(...Object.values(values));
+ };
+ const event={clipboardData:{files,getData:()=>state.description},preventDefault(){state.prevented=true;}};
+ const first=pasteImage(event);await assert.rejects(submit(),/Дождитесь подготовки/);await first;
+ await assert.rejects(submit(),/Вставьте.*ещё раз/);assert.match(state.extraError,/прочитать вложение из буфера/);assert.equal(state.sends.length,0);assert.equal(state.partial,undefined);
+ assert.deepEqual(state.extras,[previous]);assert.equal(state.description,'Сохраняемый текст');assert.equal(state.prevented,false);
+ unreadable=false;await pasteImage(event);assert.equal(state.extraError,'');
+ assert.equal(state.extras.length,3);assert.equal(state.extras[0],previous);
+ assert.deepEqual(state.extras.slice(1).map(item=>item.file.name),reverse?['fresh.mp4','fresh.jpg']:['fresh.jpg','fresh.mp4']);
+ await submit();assert.equal(state.sends.length,1);assert.equal(state.sends[0].length,3);
+ assert.equal(new Set(state.sends[0].map(file=>file.name)).size,3);assert.equal(state.description,'Сохраняемый текст');assert.equal(state.prevented,false);
+});

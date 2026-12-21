@@ -58,7 +58,7 @@ async function inspectUploadFile(file){
 export async function clipboardMediaFiles(files){
   const prepared=await Promise.allSettled(files.map(prepareUploadFile));
   const media=prepared.filter(result=>result.status==='fulfilled'&&/^(image|video)\//.test(result.value.mime)).map(result=>result.value.file);
-  if(!media.length&&prepared.some((result,index)=>{
+  if(prepared.some((result,index)=>{
     const type=fileType(files[index].name,files[index].type);
     return result.status==='rejected'&&(!type||/^(image|video)\//.test(type));
   }))throw Error('Не удалось прочитать вложение из буфера. Вставьте его ещё раз или выберите файл с устройства.');
