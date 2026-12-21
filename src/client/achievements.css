@@ -32,7 +32,7 @@
 .achievement-work h2 {margin:0;font-size:1.13rem;line-height:1.3}
 .work-intro,.work-track>p {color:var(--muted);font-size:.88rem;line-height:1.5}
 .work-intro {margin:6px 0 16px;max-width:68ch}
-.work-tracks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));align-items:start;gap:9px}
+.work-tracks {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13.4375rem),1fr));align-items:start;gap:9px}
 .work-track {min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
 .work-track summary {display:grid;gap:7px;cursor:pointer;padding:13px 14px;list-style:none;border-radius:inherit}
 .work-track summary::-webkit-details-marker {display:none}

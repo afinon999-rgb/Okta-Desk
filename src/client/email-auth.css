@@ -23,7 +23,7 @@
 .email-form select {padding-right:32px}
 .email-form textarea {resize:vertical}
 .email-form {container-type:inline-size}
-.email-form .button {font-size:clamp(.75rem,8.5cqi,.88rem)}
+.email-form .button {font-size:clamp(.65rem,8.5cqi,.88rem);padding-inline:6px}
 .email-form .button,.email-result .button {min-width:0;max-width:100%;overflow-wrap:anywhere;min-height:45px; justify-content:center; width:100%}
 .email-form .button+.button {margin-top:-7px}
 .email-link:hover,.email-back:hover {text-decoration:underline}

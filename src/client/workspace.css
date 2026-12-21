@@ -857,7 +857,7 @@
   .material-tabs {display:flex;flex-wrap:wrap;align-items:stretch}
   .material-tabs:not(.desk-task-tabs) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));align-items:stretch}
   .material-tabs button,.material-tabs.desk-task-tabs button {flex:1 1 auto;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:normal;flex-direction:row;hyphens:none}
-  .material-tabs:not(.desk-task-tabs) button {flex-direction:column;gap:4px;overflow-wrap:anywhere}
+  .material-tabs:not(.desk-task-tabs) button {flex-direction:column;gap:4px;overflow-wrap:anywhere;padding-inline:3px}
   .page-topics .heading-actions {flex:1 0 100%;width:100%;margin-inline-start:0;justify-content:flex-start}
   .page-topics .heading-actions button {flex:0 0 auto;max-width:100%;overflow-wrap:normal}
   .page-topics .heading-actions .letter-caption {max-inline-size:none;min-width:0}
