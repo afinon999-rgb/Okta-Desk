@@ -39,6 +39,9 @@ export async function buildClient(root, directory) {
     publicPath:'/assets',chunkNames:'[name]-[hash]',assetNames:'[name]-[hash]',splitting:true,format:'esm',minify:true,bundle:true,
     target:['safari16','chrome104'],charset:'utf8',metafile:true,legalComments:'none',plugins:[routeStyles,shellHelpers],
     external:['/fonts/*'],define:{'process.env.NODE_ENV':'"production"'}});
+  const early=await esbuild.build({absWorkingDir:root,entryPoints:['src/client/launch-entry.js'],outdir:path.join(directory,'assets'),entryNames:'okta-launch-[hash]',
+    bundle:true,format:'iife',minify:true,target:['safari16','chrome104'],metafile:true,legalComments:'none'});
+  const [launch]=Object.keys(early.metafile.outputs);
   const outputs=js.metafile.outputs;
   const [entry,main]=Object.entries(outputs).find(([,metadata])=>metadata.entryPoint==='src/client/app.jsx');
   // esbuild emits CSS companions for lazy JS even when the shell already includes
@@ -60,8 +63,8 @@ export async function buildClient(root, directory) {
   }
   staticImports(entry);
   const html=(await readFile(path.join(root,'src/index.html'),'utf8'))
-    .replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
-    .replace('__PRELOADS__',[...preload].map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
+    .replace('__LAUNCH_JS__',url(launch)).replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
+    .replace('__PRELOADS__','<link rel="preload" as="script" href="'+url(launch)+'"/>\n  '+[...preload].map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
   await cp(path.join(root,'public'),directory,{recursive:true});
   const heif=path.join(root,'node_modules/libheif-js');
   const heifAssets=path.join(directory,'photo-decoder');

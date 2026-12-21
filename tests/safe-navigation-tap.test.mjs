@@ -43,7 +43,7 @@ test('unsafe actions, ordinary form buttons, overlays, changed geometry and inte
   if(invalid==='move'||invalid==='edge-swipe')f.fire('touchmove',{touches:[{...f.finger,clientX:120}]});
   if(invalid==='multi')f.fire('touchmove',{touches:[f.finger,{...f.finger,identifier:2}]});
   if(invalid==='cancel')f.fire('touchcancel');if(invalid==='scroll')f.listeners.get('scroll')();
-  if(invalid==='viewport')f.viewEvents.get('resize')();if(invalid==='hold')f.advance(450);
+  if(invalid==='viewport'){f.state.top=16;f.viewEvents.get('resize')();}if(invalid==='hold')f.advance(450);
   f.fire('touchend');
   if(invalid==='background'){f.state.hidden=true;f.listeners.get('visibilitychange')();}
   if(invalid==='removed')f.button.isConnected=false;
@@ -94,7 +94,7 @@ test('a partial touch/pointer sequence is cancelled by later touchcancel or prev
   f.fire('pointerdown',pointer);f.fire('touchstart');f.advance(50);
   f.fire('pointerup',{...pointer,defaultPrevented:invalid==='prevented'});
   if(invalid==='cancel')f.fire('touchcancel');if(invalid==='scroll')f.listeners.get('scroll')();
-  if(invalid==='viewport')f.viewEvents.get('resize')();if(invalid==='other-pointer')f.fire('pointerdown',{...pointer,pointerId:8,isPrimary:false});
+  if(invalid==='viewport'){f.state.top=16;f.viewEvents.get('resize')();}if(invalid==='other-pointer')f.fire('pointerdown',{...pointer,pointerId:8,isPrimary:false});
   f.advance(400);assert.deepEqual(f.state.actions,[],invalid);f.stop();
  }
 });
@@ -115,3 +115,14 @@ test('Android scope only recovers mobile navigation, leaving header/actions and 
   assert.deepEqual(f.state.actions,mobile?['fallback']:[]);f.stop();
  }
 });
+
+// Installed Safari reports viewport settling without moving the tapped target.
+for(const [surface,type] of [['windowEvents','resize'],['viewEvents','resize'],['viewEvents','scroll']]){
+ test(`stationary ${surface} ${type} preserves the first tap and late click deduplication`,()=>{
+  const f=fixture();f.fire('touchstart');f.advance(50);f.fire('touchend');
+  f[surface].get(type)?.({type});f.advance(400);
+  assert.deepEqual(f.state.actions,['fallback']);
+  f[surface].get(type)?.({type});assert(f.native().defaultPrevented);
+  assert.deepEqual(f.state.actions,['fallback']);f.stop();
+ });
+}

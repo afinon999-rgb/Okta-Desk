@@ -69,13 +69,18 @@ export function watchSafeNavigationTaps(doc=document,selector=safeNavigationButt
   const input=[['touchstart',start],['touchmove',move],['touchend',end],['touchcancel',cancel],['pointercancel',cancel],['pointerdown',pointerStart],['pointermove',pointerMove],['pointerup',pointerEnd],['keydown',fresh],['click',click]];
   for(const [type,fn] of input)doc.addEventListener(type,fn,{capture:true,passive:type!=='click'});
   doc.addEventListener('scroll',cancel,true);doc.addEventListener('visibilitychange',fresh);
-  const changes=['resize','orientationchange','blur','pagehide'];
+  // WebKit emits viewport settling events even when the target never moves.
+  // Cancel actual geometry changes, but retain late-click deduplication.
+  function viewport(){if((tap&&!unchanged(tap))||(pending&&!unchanged(pending))||(win.visualViewport?.scale||1)>1.02)cancel();}
+  const changes=['orientationchange','blur','pagehide'];
+  win.addEventListener('resize',viewport);
   for(const type of changes)win.addEventListener(type,fresh);
-  win.visualViewport?.addEventListener('resize',cancel);win.visualViewport?.addEventListener('scroll',cancel);
+  win.visualViewport?.addEventListener('resize',viewport);win.visualViewport?.addEventListener('scroll',viewport);
   return()=>{
     fresh();for(const [type,fn] of input)doc.removeEventListener(type,fn,true);
     doc.removeEventListener('scroll',cancel,true);doc.removeEventListener('visibilitychange',fresh);
     for(const type of changes)win.removeEventListener(type,fresh);
-    win.visualViewport?.removeEventListener('resize',cancel);win.visualViewport?.removeEventListener('scroll',cancel);
+    win.removeEventListener('resize',viewport);
+    win.visualViewport?.removeEventListener('resize',viewport);win.visualViewport?.removeEventListener('scroll',viewport);
   };
 }

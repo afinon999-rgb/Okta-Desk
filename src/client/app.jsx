@@ -1,3 +1,5 @@
+import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
+import {apiWithTimeout} from './api.js';
 import {useNavigationViewport} from './navigation-viewport.js';
 import {StaffPhoneEditor} from './staff-contact.jsx';
 import {useAndroidPush,AndroidPushOffer} from './android-push.jsx';
@@ -48,8 +50,12 @@ import './board.css';
 import './workspace.css';
 import './dual-screen.css';
 import chatStyle from './conversation.css?stylesheet';
+const launchGuard=installedApple(window)?updateGuard(document):null;
+const hasLaunchDraft=()=>launchGuard?.editing();
+const navigationPage=(key,viewer)=>key==='tasks'&&isLeader(viewer)?'notebook':key==='materials'&&canReadStaffSchedule(viewer)?'schedule':key;
 const allMaterials={area:'*',query:''};
 const loadViews=()=>import('./views.jsx');
+if(launchLocation())loadViews().catch(()=>{});
 const Overview=deferredPage(loadViews,null,'Overview');
 const Materials=deferredPage(loadViews,null,'Materials');
 const MaterialDetail=deferredPage(loadViews,null,'MaterialDetail');
@@ -149,7 +155,8 @@ function showSessionCheck(visible,error=false){
  document.getElementById('root').hidden=visible;gate.hidden=!visible;
  gate.classList.toggle('has-error',error);
  gate.querySelector('[role=status]').textContent=error?'Не удалось проверить вход. Проверьте подключение к интернету.':'Проверяем вход…';
- gate.querySelector('button').hidden=!error;
+ gate.querySelector('[data-launch-retry]').hidden=!error;
+ updateLaunchNavigation(visible&&(!gate.dataset.launchAllowed||!hasLaunchDraft()),error);
 }
 // Keep the launch context across email sign-in redirects in the same task.
 trustedTabCode();
@@ -169,6 +176,10 @@ function localTabTransition(event){
 }
 function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const navigationRef=useNavigationViewport();
+ React.useLayoutEffect(()=>{
+   initializeLaunchNavigation();
+   if(launchLocation())showSessionCheck(true);
+ },[]);
  const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState('');
  const [chatFilters,setChatFilters]=useState(allTopics);
  const [leadFilters,setLeadFilters]=useState(allTopics);
@@ -179,7 +190,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  React.useLayoutEffect(()=>{
    if(verified&&verified.epoch===privacyEpoch.current&&!document.hidden)showSessionCheck(false);
  },[verified]);
- const cover=useCallback(()=>{privacyEpoch.current++;requests.invalidate();showSessionCheck(true);},[requests]);
+ const cover=useCallback(()=>{clearLaunchChoice();privacyEpoch.current++;requests.invalidate();showSessionCheck(true);},[requests]);
  const reveal=useCallback(()=>{
    if(document.hidden)showSessionCheck(true);
    else if(document.getElementById('root')?.hidden)setVerified({epoch:privacyEpoch.current});
@@ -243,13 +254,14 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(branch)params.set('branch',branch);
      if(focusedTask)params.set('task_id',focusedTask);
      if(alarmDay)params.set('alarm_day',alarmDay);
-     const r=await api('state?'+params);
+     const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
+     const r=await (guarded?apiWithTimeout('state?'+params,undefined).result:api('state?'+params));
      if(!current())return null;
      if(expectedMember&&(r.viewer.auth_method!=='email'||r.viewer.id!==expectedMember)){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;
      }
      if(boundAccount.current&&boundAccount.current!==r.viewer.id){
-       cover();
+       forgetLaunchNavigation();cover();
        window.history.replaceState(null,'',window.location.pathname+window.location.search);
        window.location.reload();return null;
      }
@@ -261,9 +273,16 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(boundFormat.current&&boundFormat.current!==r.viewer.active_format)clearWorkspaceView();
      boundFormat.current=r.viewer.active_format;boundAccount.current=r.viewer.id;setClientWorkspace(r.viewer.active_format,r.viewer.id);
      if(alarmDay&&Array.isArray(r.alarm_completions))r.alarm_day=alarmDay;
-     setData(previous=>shareSnapshot(previous,r));setFault(null);reveal();return r;
+     if(guarded)await waitForLaunchNavigation();
+     if(!current())return null;
+     const launchChoice=confirmLaunchNavigation(r.viewer);
+     const preserveTarget=launchChoice&&hasLaunchDraft();
+     setData(previous=>shareSnapshot(previous,r));setFault(null);
+     if(launchChoice&&!preserveTarget)goto(navigationPage(launchChoice,r.viewer));
+     reveal();return r;
    }catch(e){if(current()){
      setFault(e);
+     if(e.status===401||e.status===403)forgetLaunchNavigation();
      if(e.status===401){onUnauthorized(expectedMember&&!boundAccount.current?'Не удалось подтвердить вход. Разрешите файлы cookie для Okta-Desk и попробуйте ещё раз.':'');return null;}
      if(e.status===403){setData(null);setDialog(null);setToast(null);setClientWorkspace('');reveal();}
      else if(!document.getElementById('session-check')?.hidden)showSessionCheck(true,true);
@@ -281,15 +300,15 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    return subscribeRoute(nav);
  },[]);
  useEffect(()=>{
-   const lock=()=>{if(boundAccount.current)cover();else requests.invalidate();};
-   const wake=()=>{if(!document.hidden){setToday(cafeDay());refresh({join:true});}};
+   const lock=()=>{clearLaunchChoice();if(boundAccount.current)cover();else requests.invalidate();};
+   const wake=()=>{if(!document.hidden){if(document.getElementById('session-check')?.classList.contains('has-error'))showSessionCheck(true);setToday(cafeDay());refresh({join:true});}};
    const restore=e=>{if(e.persisted){if(!document.getElementById('root')?.hidden)lock();wake();}};
    const onPush=({data})=>{
      if(document.hidden)return;
      if(data?.kind==='okta-application'||(data?.kind==='okta-chat'&&data.category==='news'&&parseRoute().name==='overview'))refresh({join:true});
    };
    navigator.serviceWorker?.addEventListener('message',onPush);
-   const stop=pollWhileVisible(15000,wake,lock),retry=document.querySelector('#session-check button');
+   const stop=pollWhileVisible(15000,wake,lock),retry=document.querySelector('[data-launch-retry]');
    retry?.addEventListener('click',wake);
    window.addEventListener('pagehide',lock);window.addEventListener('pageshow',restore);window.addEventListener('focus',wake);
    return ()=>{navigator.serviceWorker?.removeEventListener('message',onPush);stop();retry?.removeEventListener('click',wake);
@@ -383,7 +402,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
    overview:(canTopic||canTask||canMaterial)&&['Создать',()=>show('create')]}[route.name];
- const selectPage=key=>{setDialog(null);if(key==='overview'&&route.name==='overview'){document.getElementById('main-workspace')?.scrollTo?.(0,0);window.scrollTo(0,0);}goto(key==='tasks'&&isLeader(viewer)?'notebook':key==='materials'&&canReadStaffSchedule(viewer)?'schedule':key);};
+ const selectPage=key=>{setDialog(null);if(key==='overview'&&route.name==='overview'){document.getElementById('main-workspace')?.scrollTo?.(0,0);window.scrollTo(0,0);}goto(navigationPage(key,viewer));};
  const selectedNav=['notebook','expenses'].includes(route.name)?'tasks':['schedule','training','recipes','duties','breakage'].includes(route.name)?'materials':extraPages.includes(route.name)||['assistants','team'].includes(route.name)?'more':route.name;
  const diaryGroup=['tasks','notebook','expenses'].includes(route.name);
  const materialGroup=['materials','recipes','training','schedule','duties','breakage'].includes(route.name);
@@ -396,7 +415,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  async function formatChanged(){
    // The server has committed the selection. Unmount the previous workspace
    // before fetching the new one, including when the connection drops here.
-   cover();setData(null);clearWorkspaceView();
+   forgetLaunchNavigation();cover();setData(null);clearWorkspaceView();
    await refresh();
  }
  const androidPackage=useAndroidPackage(viewer?.staff_access?viewer.id:null);
@@ -558,6 +577,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  </div>;
 }
 function renderApp(){
+  const launch=document.getElementById('session-check');if(launch)launch.dataset.launchAppReady='true';
   createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);
 }
 if(isMobileWebView(window)){
