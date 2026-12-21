@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../src/client/chat.jsx',import.meta.url),'utf8');
-const effect=source.match(/useLayoutEffect\(\(\)=>\{([\s\S]*?)\},\[messages,historyPlace,anchor\]\)/)?.[1];
-assert.ok(effect);
+// Bound each candidate by the next effect before selecting its exact dependencies.
+// A different layout effect must never be swallowed into this isolated VM body.
+const hooks=[...source.matchAll(/\buse(?:Layout)?Effect\(/g)];
+const effects=hooks.map((hook,index)=>source.slice(hook.index,hooks[index+1]?.index??source.length)
+  .match(/^useLayoutEffect\(\(\)=>\{([\s\S]*?)\},\[messages,historyPlace,anchor\]\);/)).filter(Boolean);
+assert.equal(effects.length,1,'expected exactly one isolated history restoration layout effect');
+const effect=effects[0][1];
 function fixture(){
   const rows=new Map();
   const el={scrollTop:400,scrollHeight:1200,clientHeight:300,getBoundingClientRect:()=>({top:50}),
