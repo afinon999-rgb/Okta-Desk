@@ -2094,14 +2094,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Уточнить русский текст итогов web-v142</code> [a023139a](https://github.com/afinon999-rgb/Okta-Desk/commit/a023139a06029e6ec23b305acce43ae5904ec500)
+- 21.12.2026 · <code>Зафиксировать выпуск web-v142 и границы проверки iPhone</code> [07891623](https://github.com/afinon999-rgb/Okta-Desk/commit/078916233e4e07bfc8660f5538b497fea4055e35)
 - 21.12.2026 · <code>Сохранить первый тап при запоздавшей неподвижной прокрутке</code> [d84cc07a](https://github.com/afinon999-rgb/Okta-Desk/commit/d84cc07ae484d23b98420971dec236f2cd1ac352)
 - 21.12.2026 · <code>Разместить launch CSS вне защищённых хвостов стилей</code> [b43eda81](https://github.com/afinon999-rgb/Okta-Desk/commit/b43eda81699788588768d306e68bdf8e637958f0)
 - 21.12.2026 · <code>Исправить первое касание и защищённый запуск iPhone</code> [f188383b](https://github.com/afinon999-rgb/Okta-Desk/commit/f188383b700b88933f4035b50bbbe55156158d6e)
 - 21.12.2026 · <code>Record verified web-v141 publication and pending Mobile 20 rehearsal</code> [6d381013](https://github.com/afinon999-rgb/Okta-Desk/commit/6d3810139a567f78b838b3268a37ce8e258e6743)
 - 21.12.2026 · <code>Hand verified Mobile updates directly to Android installer from build 20</code> [26a33d53](https://github.com/afinon999-rgb/Okta-Desk/commit/26a33d53ac5cd448b1e5a33b4e0d19072cbf7503)
 - 21.12.2026 · <code>Record verified web-v140 and Mobile 2.0.7 publication</code> [6e43b701](https://github.com/afinon999-rgb/Okta-Desk/commit/6e43b701f675c06ccb910dc90f96b06391c11861)
-- 21.12.2026 · <code>Prepare signed Mobile 2.0.7 build 19 and preserve native navigation insets</code> [f0bf5e32](https://github.com/afinon999-rgb/Okta-Desk/commit/f0bf5e326947c70a2fda524d3bcf47d17cf48e23)
-- 21.12.2026 · <code>Clarify Mobile build naming and web-v139 verification wording</code> [ead8ab03](https://github.com/afinon999-rgb/Okta-Desk/commit/ead8ab0373528129eea67b8dd161a6a07dfef0db)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -2254,6 +2254,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Зафиксировать проверку и публикацию web-v142 на REG.RU (&#35;260)</code> [eda7be87](https://github.com/afinon999-rgb/Okta-Desk/commit/eda7be874a882fbc8e5d04a28b96a7bb44c148f0)
+- 21.12.2026 · <code>Уточнить русский текст итогов web-v142</code> [a023139a](https://github.com/afinon999-rgb/Okta-Desk/commit/a023139a06029e6ec23b305acce43ae5904ec500)
+- 21.12.2026 · <code>Зафиксировать выпуск web-v142 и границы проверки iPhone</code> [07891623](https://github.com/afinon999-rgb/Okta-Desk/commit/078916233e4e07bfc8660f5538b497fea4055e35)
 - 21.12.2026 · <code>Исправить первые нажатия и выбор раздела при запуске с экрана «Домой» на iPhone (&#35;259)</code> [3020e612](https://github.com/afinon999-rgb/Okta-Desk/commit/3020e6122ba165ba4d6d99f87fbce5d8e27d4feb)
 - 21.12.2026 · <code>Сохранить первый тап при запоздавшей неподвижной прокрутке</code> [d84cc07a](https://github.com/afinon999-rgb/Okta-Desk/commit/d84cc07ae484d23b98420971dec236f2cd1ac352)
 - 21.12.2026 · <code>Разместить launch CSS вне защищённых хвостов стилей</code> [b43eda81](https://github.com/afinon999-rgb/Okta-Desk/commit/b43eda81699788588768d306e68bdf8e637958f0)
@@ -2271,9 +2274,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 21.12.2026 · <code>Record verified web-v139 publication and Android source handoff</code> [fd85154a](https://github.com/afinon999-rgb/Okta-Desk/commit/fd85154a31dc1548acebceb85355bd848e987974)
 - 21.12.2026 · <code>Обновить окна подключения уведомлений Mobile 19 и проверить сохранение данных (&#35;252)</code> [284da203](https://github.com/afinon999-rgb/Okta-Desk/commit/284da2039fc3fe598a82db881649aaf8b4879fa5)
 - 21.12.2026 · <code>Merge main after PR 253 into Mobile 19 source branch</code> [d59fe4cf](https://github.com/afinon999-rgb/Okta-Desk/commit/d59fe4cf799ce0de2a80a3e56d085ea0ad399fa3)
-- 21.12.2026 · <code>Исправить загрузку видео, профили, непрочитанные и переход к графику (&#35;253)</code> [d54ed413](https://github.com/afinon999-rgb/Okta-Desk/commit/d54ed4135604cd10c6e5820d41491079a9d7279b)
-- 20.12.2026 · <code>Allow Mobile 19 in upgrade fixture and verify real test entrypoints</code> [d177fde1](https://github.com/afinon999-rgb/Okta-Desk/commit/d177fde16669c6f9c1098d94155d4965384353c8)
-- 20.12.2026 · <code>Refresh open guide attachments after material edits</code> [c95150d7](https://github.com/afinon999-rgb/Okta-Desk/commit/c95150d7874685b2cac4b77da6420cc7c4bbfb80)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
