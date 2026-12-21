@@ -1,3 +1,4 @@
+import {forgetLaunchNavigation} from './launch-navigation.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AndroidDownloadPage} from './install-options.jsx';
 import {useMobileViewport} from './viewport.js';
@@ -16,6 +17,7 @@ export function EmailEntry({Board,shield}){
   useEffect(watchLongPressGuard,[]);
   const [entry,setEntry]=useState(publicEntry),serial=useRef(0);
   const change=useCallback(next=>{
+    forgetLaunchNavigation();
     leavePublicEntry(window.location,window.history);
     // Keep the previous workspace hidden until the new account is checked.
     if(document.querySelector('.app-shell,.fest-home,.android-download-page,.android-notice-page'))shield(true);

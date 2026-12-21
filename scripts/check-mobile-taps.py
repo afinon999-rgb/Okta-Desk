@@ -67,13 +67,36 @@ def mention_deadline(page):
     def refresh():
         with page.expect_response(lambda r:'/api/activity?' in r.url):page.evaluate("dispatchEvent(new Event('online'))")
     profile=page.locator('.board-actions .account-button')
+    # Measure DOM lifetime in the browser, independent of host/HTTP round trips.
+    page.evaluate("""() => {
+        window.mentionDeadlineProbe=new Promise(resolve=>{
+            let current=null,shownAt=null,appearances=0,deadlineTimer;
+            const finish=elapsed=>{
+                observer.disconnect();clearTimeout(deadlineTimer);
+                resolve({elapsed,appearances});
+            };
+            const inspect=()=>{
+                const next=document.querySelector('.mention-banner');
+                if(next===current)return;
+                if(next){
+                    appearances++;
+                    if(shownAt===null){
+                        shownAt=performance.now();
+                        deadlineTimer=setTimeout(()=>finish(null),3800);
+                    }
+                }else if(current&&shownAt!==null)finish(performance.now()-shownAt);
+                current=next;
+            };
+            const observer=new MutationObserver(inspect);
+            observer.observe(document.body,{childList:true,subtree:true});inspect();
+        });
+    }""")
     show(900001)
-    start=page.evaluate('performance.now()')
     page.locator('.mobile-nav button b').wait_for()
-    page.wait_for_timeout(2000);refresh()  # same seq must not restart the deadline
-    page.wait_for_timeout(1100);assert page.locator('.mention-banner').count()==1
-    page.locator('.mention-banner').wait_for(state='detached',timeout=650)
-    assert page.evaluate('performance.now()')-start<3800
+    page.wait_for_timeout(2000);refresh()  # confirm the same-seq response without resetting the probe
+    timing=page.evaluate('mentionDeadlineProbe')
+    assert timing['appearances']==1,timing
+    assert timing['elapsed'] is not None and 3100<=timing['elapsed']<3800,timing
     assert page.locator('.mobile-nav button b').inner_text()=='1'
     refresh();page.wait_for_timeout(150);assert page.locator('.mention-banner').count()==0
     show(900002);profile.click();page.get_by_role('dialog').wait_for()
@@ -96,7 +119,7 @@ def mention_deadline(page):
     page.unroute_all(behavior='wait')
     page.get_by_role('button',name='Список тем',exact=True).tap()
     page.locator('.mobile-nav button').first.tap();page.locator('main.page-overview').wait_for()
-    print('Banner: <=3500ms, same seq, dialog, close, resume, new seq and click; counter retained',flush=True)
+    print(f'Banner: measured {timing["elapsed"]:.1f}ms, same seq, dialog, close, resume, new seq and click; counter retained',flush=True)
 
 
 def check_mobile_taps(browser,origin,names=None):
