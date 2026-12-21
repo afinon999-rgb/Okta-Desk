@@ -152,7 +152,7 @@ function Brand() {
 function showSessionCheck(visible,error=false){
  const gate=document.getElementById('session-check');
  if(!gate)return;
- document.getElementById('root').hidden=visible;gate.hidden=!visible;
+ document.getElementById('root').hidden=visible;gate.hidden=!visible;gate.inert=!visible;
  gate.classList.toggle('has-error',error);
  gate.querySelector('[role=status]').textContent=error?'Не удалось проверить вход. Проверьте подключение к интернету.':'Проверяем вход…';
  gate.querySelector('[data-launch-retry]').hidden=!error;
@@ -233,6 +233,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const day=route.name==='tasks'&&route.day?route.day:today;
  const focusedTask=route.name==='tasks'?route.id:'';
  const overview=route.name==='overview';
+ const iphoneBackdrop=/iPhone/.test(navigator.userAgent)&&window.CSS?.supports('-webkit-touch-callout','none');
+ const overviewBackdrop=overview?<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>:null;
  const chatPage=route.name==='topics';
  const materialCardsOnly=route.name!=='materials'||(!route.id&&!materialFilters.query.trim());
  const notify=useCallback((message,task=null)=>{clearTimeout(toastTimer.current);setToast({message,task});if(!task)toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
@@ -255,7 +257,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(focusedTask)params.set('task_id',focusedTask);
      if(alarmDay)params.set('alarm_day',alarmDay);
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
-     const r=await (guarded?apiWithTimeout('state?'+params,undefined).result:api('state?'+params));
+     // Only executable assets are warmed here. Chat data still waits for approved state.
+     if(chatPage)Chats.preload().catch(()=>{});
+     const r=await apiWithTimeout('state?'+params,undefined).result;
      if(!current())return null;
      if(expectedMember&&(r.viewer.auth_method!=='email'||r.viewer.id!==expectedMember)){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;
@@ -319,7 +323,6 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(!viewer?.staff_access)return;
    navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-route-viewed',path:window.location.pathname+(new URLSearchParams(window.location.search).get('notifications')==='android'?'?notifications=android':'')+window.location.hash})).catch(()=>{});
  },[route.name,route.id,route.day,viewer?.staff_access]);
- useEffect(()=>{const key=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('[role=dialog]')){e.preventDefault();setDialog({type:'search'});}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
  function openTask(t,d=day){gotoTasks(t.branch||branch,t.id,d);}
  function chooseVenue(id){
    gotoTasks(id,'',day);
@@ -500,8 +503,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
+     {iphoneBackdrop&&overview&&<div className="overview-frame" hidden aria-hidden="true">{overviewBackdrop}</div>}
      <main id="main-workspace" tabIndex={-1} onClickCapture={localTabTransition} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
-       {route.name==='overview'&&<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>}
+       {!iphoneBackdrop&&overviewBackdrop}
        {nativeUpdate}
        {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={openNotifications}/>}
        {viewer.is_owner&&!applicationsOpen&&pendingApplications>0&&<div className="application-notice-row" aria-live="polite">{applicationsButton}</div>}

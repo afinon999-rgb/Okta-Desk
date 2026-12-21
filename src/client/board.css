@@ -61,8 +61,8 @@
 .main-content {max-width:var(--board-width);margin:auto;padding:clamp(30px,4vw,52px) max(var(--gutter),env(safe-area-inset-right,0px)) max(48px,env(safe-area-inset-bottom,0px)) max(var(--gutter),env(safe-area-inset-left,0px))}
 .page-heading {align-items:center;gap:14px;margin-bottom:clamp(18px,2.35vw,31px)}
 .page-heading h1 {
-  font:500 clamp(2.8rem,4.8vw,4.4rem)/1.02 var(--display);
-  letter-spacing:-.032em;text-transform:uppercase;color:var(--brand);
+  font:700 clamp(1.5rem,3.8vw,2.5rem)/1.18 Inter,sans-serif;
+  min-width:0;overflow-wrap:anywhere;letter-spacing:-.025em;text-transform:none;color:var(--brand);
 }
 .page-heading .heading-date {
   display:flex;align-items:center;gap:8px;margin:0 0 8px;
@@ -99,8 +99,8 @@
   color:var(--brand);font:500 .76rem/1.35 var(--brand-body);
 }
 .handover-card h2 {
-  font:500 clamp(2.0rem,3.25vw,3.35rem)/1.01 var(--display);
-  text-transform:uppercase;letter-spacing:-.025em;color:var(--brand);
+  font:700 clamp(1.5rem,3.25vw,2.5rem)/1.18 Inter,sans-serif;
+  text-transform:none;letter-spacing:-.025em;color:var(--brand);
   margin:11px 0 8px;overflow-wrap:anywhere;
 }
 .handover-card p {max-width:27ch;color:var(--ink);font-size:.91rem;line-height:1.5;overflow-wrap:anywhere}
@@ -195,7 +195,7 @@
   .board-wordmark {font-size:1.62rem}
   .main-content {padding:23px max(var(--gutter),env(safe-area-inset-right,0px)) calc(78px + env(safe-area-inset-bottom)) max(var(--gutter),env(safe-area-inset-left,0px))}
   .page-heading {margin-bottom:17px}
-  .page-heading h1 {font-size:clamp(2.13rem,7.9vw,3rem)}
+  .page-heading h1 {font-size:clamp(1.5rem,4.6vw,1.75rem)}
   .page-heading .heading-date {font-size:.76rem;margin-bottom:5px}
   .page-heading .create-button {padding:8px 11px}
   .board-grid,.team-grid {grid-template-columns:1fr;gap:13px}
@@ -211,7 +211,7 @@
   .handover-card {min-height:195px}
   .handover-card>div {width:64%;padding:18px 4px 18px 19px}
   .handover-card>img {right:-4%;width:49%;height:100%}
-  .handover-card h2 {font-size:clamp(2.0rem,8.25vw,3.0rem);margin:7px 0}
+  .handover-card h2 {font-size:clamp(1.5rem,4.6vw,1.75rem);margin:7px 0}
   .handover-card p {font-size:.84rem}
   .handover-action {min-height:44px;padding:8px 11px;margin-top:12px}
   .mobile-nav {padding:3px max(3px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(3px,env(safe-area-inset-left));background:var(--paper);backdrop-filter:none}
@@ -282,7 +282,9 @@
 .open-task-filter {display:flex;align-items:center;gap:.5rem;font-size:.92rem}
 .open-task-filter input {accent-color:var(--brand);width:1.05rem;height:1.05rem}
 
-.icon-button.drive-refresh{width:44px;height:44px;min-width:44px;border-radius:50%;border:1px solid var(--line);background:var(--paper);color:var(--brand)}
+.drive-refresh{display:inline-flex;flex:none;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;padding:0;color:var(--brand);border-radius:8px}
+.drive-refresh-caption{font-size:.75rem;line-height:1.3;overflow-wrap:anywhere}
+.drive-refresh-circle{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:50%;border:1px solid var(--line);background:var(--paper)}
 @media(prefers-reduced-motion:no-preference){.drive-refresh[aria-busy=true] svg{animation:drive-turn .9s linear infinite}}
 @keyframes drive-turn{to{transform:rotate(360deg)}}
 

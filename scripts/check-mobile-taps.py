@@ -16,6 +16,26 @@ TOUCH="""el=>{
 }"""
 
 
+def cold_first_taps(page,origin):
+    # Each navigation starts a new document; no Home button warms hit testing.
+    for selector,expected in [('.board-actions .account-button','dialog'),('.mobile-nav button:nth-child(2)','chat')]:
+        page.goto('about:blank')
+        page.goto(origin+'/#overview')
+        page.locator('.board-grid').wait_for()
+        page.wait_for_function("document.querySelector('#session-check').hidden && document.querySelector('#session-check').inert")
+        assert page.evaluate('navigator.standalone===true && matchMedia("(display-mode: standalone)").matches')
+        assert page.evaluate('launchStates.some(state=>!state.hidden)'), 'real session-check was never shown'
+        target=page.locator(selector)
+        box=target.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
+        assert target.evaluate('(el)=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}')
+        page.touchscreen.tap(x,y)
+        if expected=='dialog':page.get_by_role('dialog').wait_for()
+        else:page.locator('.chat-screen').wait_for()
+    page.goto('about:blank')
+    page.goto(origin+'/#overview');page.locator('.board-grid').wait_for()
+    print('Cold document: first touchscreen tap on upper/lower button, real launch gate hidden and inert',flush=True)
+
+
 def home_first_taps(page):
     # The first Home input must work before the deferred viewport-fit settles.
     page.evaluate("window.homeTransitions=0;addEventListener('hashchange',()=>homeTransitions++)")
@@ -36,6 +56,8 @@ def home_first_taps(page):
                     const e=new Event(type,{bubbles:true,cancelable:type!=='touchend'});Object.assign(e,{touches,changedTouches:[p]});
                     Object.defineProperty(e,'timeStamp',{value:time});target.dispatchEvent(e);
                 }
+                document.dispatchEvent(new Event('scroll'));
+                el.closest('.mobile-nav').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1,clientX:p.clientX,clientY:p.clientY}));
             }""",part)
             page.wait_for_function('index=>document.querySelectorAll(".mobile-nav button")[index].getAttribute("aria-current")==="page"',arg=index)
             assert page.evaluate('homeTransitions')==1,(index,part)
@@ -144,13 +166,17 @@ def check_mobile_taps(browser,origin,names=None):
             ('CriOS/130.0 ' if device=='ios-chrome' else 'Version/18.0 ')+'Mobile/15E148 Safari/604.1')
         with browser.new_context(viewport={'width':width,'height':height},screen={'width':width,'height':screen_height},
                                  user_agent=ua,is_mobile=True,has_touch=True) as context:
-            context.add_init_script("""(()=>{
+            context.add_init_script(r"""(()=>{
                 const media=matchMedia.bind(window),supports=CSS.supports.bind(CSS);
-                window.matchMedia=q=>q==='(display-mode:standalone)'?{matches:INSTALLED}:media(q);
+                window.matchMedia=q=>/^\(display-mode:\s*standalone\)$/.test(q)?{matches:INSTALLED}:media(q);
+                Object.defineProperty(navigator,'standalone',{configurable:true,value:INSTALLED});
                 CSS.supports=(...args)=>args[0]==='-webkit-touch-callout'?APPLE:supports(...args);
-                window.tapEvents=[];window.metaWrites=[];
+                window.tapEvents=[];window.metaWrites=[];window.launchStates=[];
                 document.addEventListener('click',e=>tapEvents.push({label:e.target.closest('button')?.getAttribute('aria-label')||e.target.closest('button')?.textContent?.trim(),trusted:e.isTrusted,detail:e.detail}),true);
                 document.addEventListener('DOMContentLoaded',()=>{
+                    const gate=document.querySelector('#session-check');if(!gate)return;
+                    const record=()=>launchStates.push({hidden:gate.hidden,inert:gate.inert});record();
+                    new MutationObserver(record).observe(gate,{attributes:true,attributeFilter:['hidden','inert']});
                     const meta=document.querySelector('meta[name=viewport]');window.initialViewport=meta.content;
                     new MutationObserver(()=>{
                         metaWrites.push(meta.content);
@@ -190,6 +216,7 @@ def check_mobile_taps(browser,origin,names=None):
                 page.wait_for_timeout(450)
                 assert page.get_by_role('dialog',name='Доступно обновление',exact=True).count()==0
                 assert page.get_by_role('complementary',name='Обновление для Android',exact=True).count()==0
+            if name=='iphone-auto':cold_first_taps(page,origin)
             if name in ('iphone-auto','android-web-zero'):home_first_taps(page)
             legacy=installed and screen_height-height==top and top>0
             if legacy:page.wait_for_function("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=auto')")

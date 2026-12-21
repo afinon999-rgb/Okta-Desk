@@ -1,7 +1,8 @@
+import {DriveRefresh} from './drive-refresh.jsx';
 import {rosterReviewLabels as reviewLabels} from '../schedule-rules.js';
 import {DateInput} from './date-input.jsx';
 import React,{memo,useEffect,useMemo,useRef,useState} from 'react';
-import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,GripVertical,MapPin,RefreshCw} from 'lucide-react';
+import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,GripVertical,MapPin} from 'lucide-react';
 import {areas,dayDelta,titleDay} from '../shared.js';
 import {canDo,scheduleRecipeArea} from '../roles.js';
 import {centeredRosterPeriods,employeeHue,isUnpaidMorningHalf,isUnpaidKitchenShift,kitchenShiftHours,unpaidShiftLabel,weekDates} from '../schedule-rules.js';
@@ -211,7 +212,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
           {importedAt.format(new Date(publication.imported_at))} МСК</time></p>}
         {sheetUrl&&<a className="schedule-source" href={sheetUrl} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer">
           <ExternalLink size={16} aria-hidden="true"/>Открыть в Google Таблицах</a>}
-        <IconButton icon={RefreshCw} className="drive-refresh" label="Обновить график смен" disabled={sync==='loading'||sync==='checking'} aria-busy={sync==='loading'||sync==='checking'} onClick={refresh}><span>Обновить</span></IconButton>
+        <DriveRefresh label="Обновить график смен" disabled={sync==='loading'||sync==='checking'} aria-busy={sync==='loading'||sync==='checking'} onClick={refresh}/>
       </div>
       {publication&&week.dates[0]<publication.from&&<p className="schedule-message">Сохранённый график начинается {titleDay(publication.from,{day:'numeric',month:'long'})}.{canRefreshSource&&' Чтобы загрузить предыдущие смены, нажмите «Обновить график смен».'}</p>}
       {sync==='loading'&&<p className="schedule-message" role="status">Обновляем график…</p>}

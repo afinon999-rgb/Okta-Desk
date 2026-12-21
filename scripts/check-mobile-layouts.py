@@ -121,14 +121,29 @@ def bottom_navigation_geometry(browser, origin, engine):
                     page.locator("main.page-" + route).wait_for()
                     if route=="overview":
                         page.locator('.overview-backdrop').wait_for(state="attached")
-                        page.wait_for_function("""() => {
+                        assert page.locator('.overview-backdrop').count()==1, 'Home must render exactly one backdrop'
+                        iphone = apple and not tablet
+                        check_background = """iphone => {
                             const bg=document.querySelector('.overview-backdrop'),header=document.querySelector('.board-header');
-                            return getComputedStyle(bg).position==='fixed' &&
-                              Math.abs(bg.getBoundingClientRect().top-header.getBoundingClientRect().bottom+parseFloat(getComputedStyle(header).borderBottomWidth))<1;
-                        }""",timeout=4000)
-                        top=page.locator('.overview-backdrop').bounding_box()["y"]
+                            if(!bg||document.querySelectorAll('.overview-backdrop').length!==1)return false;
+                            const rect=bg.getBoundingClientRect();
+                            if(!iphone)return getComputedStyle(bg).position==='fixed' &&
+                              Math.abs(rect.top-header.getBoundingClientRect().bottom+parseFloat(getComputedStyle(header).borderBottomWidth))<1;
+                            const frame=bg.parentElement,nav=document.querySelector('.mobile-nav'),bounds=frame.getBoundingClientRect();
+                            return frame.matches('.overview-frame') && !frame.closest('main') &&
+                              getComputedStyle(bg).position==='absolute' && getComputedStyle(bg).pointerEvents==='none' &&
+                              getComputedStyle(frame).pointerEvents==='none' && getComputedStyle(frame).overflow==='hidden' &&
+                              Math.abs(bounds.top-header.getBoundingClientRect().bottom)<1 &&
+                              Math.abs(bounds.bottom-nav.getBoundingClientRect().top)<1 &&
+                              Math.abs(rect.top-bounds.top)<1 && Math.abs(rect.left-bounds.left)<1 &&
+                              Math.abs(rect.right-bounds.right)<1;
+                        }"""
+                        page.wait_for_function(check_background,arg=iphone,timeout=4000)
+                        before=page.locator('.overview-backdrop').bounding_box()
                         page.locator('#main-workspace').evaluate('main=>main.scrollTop=150')
-                        assert abs(page.locator('.overview-backdrop').bounding_box()["y"]-top)<1
+                        page.wait_for_function(check_background,arg=iphone,timeout=4000)
+                        after=page.locator('.overview-backdrop').bounding_box()
+                        assert all(abs(after[key]-before[key])<1 for key in ('x','y','width','height')), (before,after)
                         page.locator('#main-workspace').evaluate('main=>main.scrollTop=0')
                     for trim in trims:
                         # A stale report without focus never lifts the resting bar.
