@@ -95,6 +95,13 @@ export function watchSafeNavigationTaps(doc=document,selector=safeNavigationButt
     if(!tap||tap.pointerId!==e.pointerId)return;
     end({defaultPrevented:e.defaultPrevented,timeStamp:e.timeStamp,touches:[],changedTouches:[{identifier:tap.id,clientX:e.clientX,clientY:e.clientY}]},e);
   }
+  function compatibilityMouse(e){
+    // The old mouse chain can hit a newly opened scrim before its final click.
+    // Keep the reservation through down/up; only click or fresh input ends it.
+    if(late?.fast&&e.detail>0&&win.performance.now()<late.until&&Math.hypot(e.clientX-late.x,e.clientY-late.y)<=8){
+      if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();
+    }
+  }
   function click(e){
     if(dispatching)return;
     if(pending){
@@ -113,8 +120,8 @@ export function watchSafeNavigationTaps(doc=document,selector=safeNavigationButt
       if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();late=null;
     }
   }
-  const input=[['touchstart',start],['touchmove',move],['touchend',end],['touchcancel',cancel],['pointercancel',cancel],['pointerdown',pointerStart],['pointermove',pointerMove],['pointerup',pointerEnd],['keydown',fresh],['click',click]];
-  for(const [type,fn] of input)doc.addEventListener(type,fn,{capture:true,passive:type!=='click'});
+  const input=[['touchstart',start],['touchmove',move],['touchend',end],['touchcancel',cancel],['pointercancel',cancel],['pointerdown',pointerStart],['pointermove',pointerMove],['pointerup',pointerEnd],['keydown',fresh],['mousedown',compatibilityMouse],['mouseup',compatibilityMouse],['click',click]];
+  for(const [type,fn] of input)doc.addEventListener(type,fn,{capture:true,passive:!['click','mousedown','mouseup'].includes(type)});
   doc.addEventListener('scroll',scroll,true);doc.addEventListener('visibilitychange',fresh);
   // WebKit emits viewport settling events even when the target never moves.
   // Cancel actual geometry changes, but retain late-click deduplication.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {watchSafeNavigationTaps} from '../src/client/safe-navigation-tap.js';
 
-function fixture(scope='navigation'){
+function fixture(scope='navigation',installed=true,agent='iPhone Safari'){
  const events=new Map(),timers=new Map();let timerId=0;
  const workspace={isConnected:true,scrollTop:160,scrollLeft:0,contains:()=>scope==='inside'};
  const state={now:0,actions:0,top:700,overlay:false,current:workspace};
@@ -13,7 +13,7 @@ function fixture(scope='navigation'){
   closest:selector=>selector==='button'?button:selector==='.mobile-nav,.board-header'&&scope!=='other'?panel:null,
   contains:node=>node===button,getBoundingClientRect:()=>({left:0,top:state.top,width:100,height:50}),
   dispatchEvent:event=>{event.target=button;events.get('click')?.(event);if(!event.defaultPrevented)state.actions++;}};
- const win={navigator:{userAgent:'iPhone Safari',standalone:true},scrollX:0,scrollY:0,CSS:{supports:()=>true},performance:{now:()=>state.now},visualViewport:{scale:1,addEventListener(){},removeEventListener(){}},addEventListener(){},removeEventListener(){},
+ const win={navigator:{userAgent:agent,standalone:installed},scrollX:0,scrollY:0,CSS:{supports:()=>true},performance:{now:()=>state.now},visualViewport:{scale:1,addEventListener(){},removeEventListener(){}},addEventListener(){},removeEventListener(){},
   setTimeout:(fn,delay)=>{timers.set(++timerId,{fn,at:state.now+delay});return timerId;},clearTimeout:id=>timers.delete(id),
   MouseEvent:class{constructor(type,values){Object.assign(this,values,{type,defaultPrevented:false});}preventDefault(){this.defaultPrevented=true;}stopImmediatePropagation(){}}};
  const doc={scrollingElement:root,defaultView:win,hidden:false,addEventListener:(type,fn)=>events.set(type,fn),removeEventListener:type=>events.delete(type),
@@ -91,5 +91,45 @@ test('fast installed iPhone fallback suppresses a late dialog click but preserve
   const event={target:{},detail:source==='keyboard'?0:1,clientX:30,clientY:720,cancelable:true,
     preventDefault(){this.defaultPrevented=true;},stopImmediatePropagation(){this.stopped=true;}};
   f.events.get('click')(event);assert.equal(Boolean(event.defaultPrevented),source==='late',source);f.stop();
+ }
+});
+
+function mouseChain(f,{x=30,detail=1}={}){
+ return ['mousedown','mouseup','click'].map(type=>{
+  const event={target:{},detail,clientX:x,clientY:720,cancelable:true,
+   preventDefault(){this.defaultPrevented=true;},stopImmediatePropagation(){this.stopped=true;}};
+  f.events.get(type)(event);return event;
+ });
+}
+test('fast reservation protects a newly opened scrim through the full old mouse chain until click',()=>{
+ const f=fixture();f.fire('touchstart');f.advance(35);f.fire('touchend');f.advance(80);
+ assert.equal(f.state.actions,1);
+ for(const event of mouseChain(f)){
+  assert.equal(event.defaultPrevented,true);assert.equal(event.stopped,true);
+ }
+ // The final old click releases the reservation, rather than consuming another click.
+ for(const event of mouseChain(f)){assert(!event.defaultPrevented);assert(!event.stopped);}
+ f.stop();
+});
+test('full mouse chains remain native for fresh input, keyboard, different coordinates and expired reservations',()=>{
+ for(const source of ['pointer','touch','keydown','keyboard-click','elsewhere','expired']){
+  const f=fixture();f.fire('touchstart');f.advance(35);f.fire('touchend');f.advance(80);
+  if(source==='pointer')f.events.get('pointerdown')({pointerType:'mouse'});
+  if(source==='touch')f.fire('touchstart');
+  if(source==='keydown')f.events.get('keydown')({key:'Enter'});
+  if(source==='expired')f.advance(800);
+  for(const event of mouseChain(f,{x:source==='elsewhere'?130:30,detail:source==='keyboard-click'?0:1})){
+   assert(!event.defaultPrevented,source);assert(!event.stopped,source);
+  }
+  f.stop();
+ }
+});
+test('mouse down/up are never consumed before the fast reserve or on other platforms',()=>{
+ for(const [installed,agent,wait] of [[true,'iPhone Safari',0],[false,'iPhone Safari',400],[true,'iPad Safari',400],[true,'Android Chrome',400]]){
+  const f=fixture('navigation',installed,agent);f.fire('touchstart');f.advance(35);f.fire('touchend');f.advance(wait);
+  const chain=mouseChain(f);
+  for(const event of chain.slice(0,2)){assert(!event.defaultPrevented);assert(!event.stopped);}
+  // The fake dialog target is unrelated to the original button in ordinary modes.
+  assert(!chain[2].defaultPrevented);assert(!chain[2].stopped);f.stop();
  }
 });
