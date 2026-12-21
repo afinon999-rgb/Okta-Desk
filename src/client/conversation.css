@@ -792,3 +792,5 @@
 @media (max-width:300px) {
   .chat-screen .thread .thread-head {gap:2px}
 }
+
+.thread-head>.icon-tile.topic-emoji {font-size:min(1.28rem,26px);line-height:1;flex-shrink:0;min-width:0}

@@ -152,7 +152,7 @@ function Brand() {
 function showSessionCheck(visible,error=false){
  const gate=document.getElementById('session-check');
  if(!gate)return;
- document.getElementById('root').hidden=visible;gate.hidden=!visible;
+ document.getElementById('root').hidden=visible;gate.hidden=!visible;gate.inert=!visible;
  gate.classList.toggle('has-error',error);
  gate.querySelector('[role=status]').textContent=error?'Не удалось проверить вход. Проверьте подключение к интернету.':'Проверяем вход…';
  gate.querySelector('[data-launch-retry]').hidden=!error;
@@ -501,6 +501,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
+     {overview&&<div className="overview-frame" hidden aria-hidden="true"><div className="overview-backdrop"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div></div>}
      <main id="main-workspace" tabIndex={-1} onClickCapture={localTabTransition} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
        {route.name==='overview'&&<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>}
        {nativeUpdate}
