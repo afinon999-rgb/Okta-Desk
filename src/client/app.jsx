@@ -255,7 +255,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(focusedTask)params.set('task_id',focusedTask);
      if(alarmDay)params.set('alarm_day',alarmDay);
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
-     const r=await (guarded?apiWithTimeout('state?'+params,undefined).result:api('state?'+params));
+     // Only executable assets are warmed here. Chat data still waits for approved state.
+     if(chatPage)Chats.preload().catch(()=>{});
+     const r=await apiWithTimeout('state?'+params,undefined).result;
      if(!current())return null;
      if(expectedMember&&(r.viewer.auth_method!=='email'||r.viewer.id!==expectedMember)){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;
@@ -319,7 +321,6 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(!viewer?.staff_access)return;
    navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-route-viewed',path:window.location.pathname+(new URLSearchParams(window.location.search).get('notifications')==='android'?'?notifications=android':'')+window.location.hash})).catch(()=>{});
  },[route.name,route.id,route.day,viewer?.staff_access]);
- useEffect(()=>{const key=e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('[role=dialog]')){e.preventDefault();setDialog({type:'search'});}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[]);
  function openTask(t,d=day){gotoTasks(t.branch||branch,t.id,d);}
  function chooseVenue(id){
    gotoTasks(id,'',day);

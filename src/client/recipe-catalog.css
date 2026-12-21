@@ -1,6 +1,6 @@
 .recipe-title,.recipe-toolbar,.recipe-results-head,.recipe-title nav,.recipe-archive,.recipe-document footer{display:flex;align-items:center;gap:.65rem}
 .recipe-title{justify-content:space-between;flex-wrap:wrap;margin:.4rem 0 1rem}
-.recipe-title h1{margin:0;font:500 clamp(1.8rem,4vw,2.8rem)/1.12 var(--display);color:var(--brand)}
+.recipe-title h1{margin:0;font:700 clamp(1.5rem,4.6vw,2.5rem)/1.18 Inter,sans-serif;min-width:0;overflow-wrap:anywhere;color:var(--brand)}
 .recipe-title nav{gap:.2rem;background:var(--surface);border-radius:9px;padding:.15rem}
 .recipe-title nav button,.recipe-archive{min-height:40px;padding:.3rem .75rem;border-radius:7px;border:0;background:transparent;color:var(--muted);font:600 .9rem/1.2 var(--brand-body)}
 .recipe-title nav button[aria-current=page],.recipe-archive[aria-pressed=true]{color:var(--on-brand);background:var(--brand)}
@@ -25,7 +25,7 @@
 .recipe-document{max-width:920px}
 .recipe-document header,.recipe-document footer,.recipe-blocks{padding:clamp(1rem,3vw,2rem)}
 .recipe-document header{border-bottom:1px solid var(--line-light)}
-.recipe-document header h1{font:700 clamp(1.3rem,3vw,2rem)/1.25 var(--brand-body);color:var(--ink);margin:.35rem 0 0;overflow-wrap:anywhere}
+.recipe-document header h1{font:700 clamp(1.5rem,4.6vw,2.5rem)/1.18 Inter,sans-serif;color:var(--ink);margin:.35rem 0 0;overflow-wrap:anywhere}
 .recipe-document footer{border-top:1px solid var(--line-light);overflow-wrap:anywhere;padding-block:.8rem}
 .recipe-document footer svg{flex:none}
 .recipe-blocks{display:grid;gap:.9rem;min-width:0;line-height:1.55}
@@ -72,7 +72,8 @@
 .drive-cards details>div{padding:.2rem 1rem .7rem;line-height:1.55}
 .drive-cards p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.55em 0}
 .recipe-original{display:inline-flex;align-items:center;gap:.4rem;min-height:44px;color:var(--brand)}
-.recipe-photo-help{padding-inline:1rem;color:var(--muted)}
+.recipe-photo-help{min-width:0;padding-inline:1rem;color:var(--muted)}
+.recipe-photo-help p{overflow-wrap:anywhere}
 .recipe-photo-help summary{cursor:pointer;min-height:44px;align-content:center}
 .recipe-drive-search{max-width:40rem}
 .recipe-connection p,.recipe-import{margin:.5rem 1rem .8rem}

@@ -12,10 +12,14 @@ function stylesheet(href) {
 }
 
 export function deferredPage(load, css, name='default') {
-  return lazy(async()=>{
-    const [module]=await Promise.all([load(),css&&stylesheet(css)]);
-    return {default:module[name]};
-  });
+  let pending;
+  const preload=()=>pending??=(async()=>{
+    try{
+      const [module]=await Promise.all([load(),css&&stylesheet(css)]);
+      return {default:module[name]};
+    }catch(error){pending=null;throw error;}
+  })();
+  return Object.assign(lazy(preload),{preload});
 }
 
 export class PageContent extends Component {

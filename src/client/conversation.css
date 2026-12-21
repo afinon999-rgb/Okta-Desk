@@ -522,6 +522,7 @@
 }
 
 .chat-row-icon {position:relative;display:inline-flex;flex:none}
+.chat-row-icon>.topic-emoji {font-size:min(1.28rem,28px);line-height:1}
 .group-unread-dot {position:absolute;width:11px;height:11px;right:-1px;top:-1px;border-radius:50%;border:2px solid var(--paper);background:var(--brand)}
 .group-people-form {gap:16px}
 .group-people-form>.field {display:grid;gap:7px}

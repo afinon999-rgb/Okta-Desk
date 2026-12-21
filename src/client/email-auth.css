@@ -22,7 +22,9 @@
 .email-form input::placeholder,.email-form textarea::placeholder {color:var(--muted); opacity:1; font-size:.875rem}
 .email-form select {padding-right:32px}
 .email-form textarea {resize:vertical}
-.email-form .button,.email-result .button {min-height:45px; justify-content:center; width:100%}
+.email-form {container-type:inline-size}
+.email-form .button {font-size:clamp(.75rem,8.5cqi,.88rem)}
+.email-form .button,.email-result .button {min-width:0;max-width:100%;overflow-wrap:anywhere;min-height:45px; justify-content:center; width:100%}
 .email-form .button+.button {margin-top:-7px}
 .email-link:hover,.email-back:hover {text-decoration:underline}
 .email-forgot {align-self:flex-end; margin:-16px 0 -10px}
@@ -55,9 +57,9 @@
 
 .email-install {margin-top:18px;border-top:1px solid var(--line-light);padding-top:14px}
 .email-install h2 {margin:0 0 4px;font-size:.875rem;font-weight:600;line-height:1.4;color:var(--ink)}
-.email-install .install-choice {display:flex;align-items:center;gap:9px;min-height:44px;padding:6px 2px;color:var(--brand);text-decoration:none;font-size:.875rem;line-height:1.4}
-.email-install .install-choice strong {font-weight:600}
-.email-install .install-choice small {margin-inline-start:auto;text-align:end;color:var(--muted);font-size:.78rem}
+.email-install .install-choice {display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-height:44px;padding:6px 2px;color:var(--brand);text-decoration:none;font-size:.875rem;line-height:1.4}
+.email-install .install-choice strong {min-width:0;overflow-wrap:anywhere;font-weight:600}
+.email-install .install-choice small {display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;margin-inline-start:auto;text-align:end;color:var(--muted);font-size:.78rem}
 .email-install .install-choice svg {flex:none;vertical-align:middle}
 .email-sheet .email-install .ios-install {margin:0;border:0}
 .email-install .ios-install summary {display:block;padding:0;list-style:none}

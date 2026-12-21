@@ -201,9 +201,9 @@
 .approval-actions>.button,.approval-actions>.account-menu {flex:1 1 max-content;min-width:0}
 .approval-actions .button {justify-content:center;min-height:44px}
 .approval-actions>.account-menu>.button {width:100%;height:100%}
-.format-sheet {width:min(100%,470px);padding:clamp(23px,5vw,42px);border-radius:20px;background:var(--paper);border:1px solid var(--line)}
+.format-sheet {min-width:0;overflow-wrap:anywhere;width:min(100%,470px);padding:clamp(23px,5vw,42px);border-radius:20px;background:var(--paper);border:1px solid var(--line)}
 .login-brand {display:block;color:var(--brand);font:inherit;font-size:1.25rem;font-weight:740;letter-spacing:-.06em}
-.format-sheet h1,.fest-private h1 {margin:26px 0 8px;color:var(--ink);font-size:clamp(1.85rem,5vw,2.6rem);line-height:1.08;letter-spacing:-.045em}
+.format-sheet h1,.fest-private h1 {margin:26px 0 8px;min-width:0;max-width:100%;overflow-wrap:anywhere;color:var(--ink);font:700 clamp(1.5rem,4.6vw,2.5rem)/1.18 Inter,sans-serif;letter-spacing:-.025em}
 .format-sheet>p {color:var(--muted);line-height:1.55;margin:0 0 24px}
 .format-picker {display:grid;gap:16px}.format-picker fieldset {border:0;padding:0;margin:0;display:grid;gap:10px;min-width:0}
 .format-option {position:relative;cursor:pointer;width:100%;border:1px solid var(--line);background:var(--paper);border-radius:13px;display:flex;gap:14px;align-items:center;padding:14px;min-height:76px}
@@ -226,7 +226,7 @@
 .venue-card {padding:18px}.venue-head,.venue-links,.venue-phone,.letter-title,.letter-privacy {display:flex;align-items:center;gap:9px}
 .venue-head h2,.letter-title h2 {font-size:1.1rem;margin:0;overflow-wrap:anywhere}.venue-head .icon-button {margin-left:auto}
 .venue-card p {margin:8px 0;color:var(--muted)}.venue-links {justify-content:space-between;flex-wrap:wrap}
-.venue-phone {color:var(--brand);font-size:1.04rem;font-weight:650;text-decoration:none;min-height:44px;white-space:nowrap}
+.venue-phone {color:var(--brand);font-size:1.04rem;font-weight:650;text-decoration:none;min-width:0;max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .letter-center,.private-letter {max-width:780px}.letter-actions {margin:14px 0}.letter-privacy {align-items:flex-start;line-height:1.5;margin:0}.letter-privacy svg {flex:none;margin-top:3px;color:var(--brand)}
 .letter-list {padding:0 15px}.letter-list button {display:flex;align-items:center;text-align:left;gap:13px;width:100%;min-height:64px;background:transparent;border:0;color:var(--brand)}
 .letter-list button+button {border-top:1px solid var(--line-light)}.letter-list strong,.letter-list small {display:block}.letter-list strong {color:var(--ink);overflow-wrap:anywhere}.letter-list small {color:var(--muted);margin-top:4px}
@@ -404,7 +404,7 @@
 }
 
 @media(max-width:460px){
-  .material-tabs:not(.desk-task-tabs) {display:grid;grid-template-columns:1.2fr 1fr 1fr}
+  .material-tabs:not(.desk-task-tabs) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr))}
   .material-tabs:not(.desk-task-tabs) button {min-width:0;min-height:44px;padding:5px 3px;line-height:1.2}
   .material-tabs:not(.desk-task-tabs) button {flex-direction:column;gap:4px}
   .material-tabs:not(.desk-task-tabs) button svg {display:block;flex:none;width:18px;height:18px}
@@ -418,9 +418,17 @@
 
 .settings-list .android-release {border-top:1px solid var(--line-light);border-bottom:1px solid var(--line-light)}
 .android-release details {margin:0 0 12px 0;color:var(--muted);font-size:.875rem}
-.android-release summary {cursor:pointer;width:fit-content;padding:6px 0;color:var(--ink)}
+.android-release summary {cursor:pointer;min-height:44px;align-content:center;max-width:100%;padding:6px 0;color:var(--ink)}
+/* Installer disclosure markers follow text colour on Apple and Android. */
+.android-release summary,.ios-install>summary {list-style:none}
+.android-release summary::-webkit-details-marker,.ios-install>summary::-webkit-details-marker {display:none}
+.android-release summary::before,.ios-install>summary::before {content:"";display:inline-block;width:.45em;height:.45em;margin-inline:2px .65em;vertical-align:.12em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.android-release details[open]>summary::before,.ios-install[open]>summary::before {transform:rotate(45deg)}
+.email-install .ios-install>summary::before {display:none}
 .android-release p {margin:.5em 0}
 .android-release code {display:block;overflow-wrap:anywhere;user-select:all}
+.android-download-page .format-sheet {container-type:inline-size}
+.android-download-page .format-sheet h1 {font-size:min(clamp(1.5rem,4.6vw,2.5rem),clamp(1.1rem,12cqi,2.5rem))}
 .android-download-page .android-release {margin:18px 0 12px}
 .android-download-page .button.primary {display:inline-flex;min-height:44px;text-decoration:none}
 .android-download-page .android-release p {margin:12px 0;line-height:1.5}
@@ -447,8 +455,8 @@
   border-radius:16px;background:#254bce;color:#fff;
 }
 .fest-cover h1 {
-  z-index:1;margin:0;color:inherit;text-transform:uppercase;
-  font:500 clamp(1.9rem,7vw,4.2rem)/.98 var(--display);letter-spacing:-.035em;
+  z-index:1;margin:0;min-width:0;overflow-wrap:anywhere;color:inherit;text-transform:none;
+  font:700 clamp(1.5rem,4.6vw,2.5rem)/1.18 Inter,sans-serif;letter-spacing:-.025em;
 }
 .fest-cover-photo {
   position:relative;justify-self:center;width:78%;max-width:180px;aspect-ratio:1;
@@ -507,6 +515,7 @@
 .full-emoji-library {display:grid;gap:.45rem;max-height:min(42dvh,22rem);overflow:auto;overscroll-behavior:contain;padding:2px 4px}
 .full-emoji-library label {display:grid;gap:.2rem;font-size:.85rem}
 .emoji-picker {min-width:0}
+.emoji-picker .emoji-choices {grid-template-columns:repeat(auto-fit,minmax(min(100%,max(44px,2.1rem)),1fr))}
 .emoji-groups {display:flex;flex-wrap:wrap;gap:3px;padding:2px 4px 4px}
 .emoji-groups button {min-height:44px;padding:4px 12px;border-radius:9px;color:var(--muted);font-size:.85rem;font-weight:600}
 .emoji-groups button[aria-pressed=true] {color:var(--brand);background:var(--soft)}
@@ -514,7 +523,7 @@
   grid-template-columns:repeat(auto-fill,minmax(min(44px,100%),1fr));gap:2px;
   padding:3px 0 0;border:0;border-top:1px solid var(--line-light);border-radius:0;background:transparent;
 }
-.emoji-choices button {width:100%;height:44px;min-height:44px;max-height:none;aspect-ratio:auto;border-radius:9px;font-size:1.35rem}
+.emoji-choices button {display:grid;place-items:center;min-width:0;width:100%;height:44px;min-height:44px;max-height:none;padding:0;aspect-ratio:auto;border-radius:9px;font-size:1.35rem;line-height:1}
 .emoji-choices button:hover {background:var(--surface)}
 .topic-form .emoji-picker {padding:4px 6px 6px;border:1px solid var(--line-light);border-radius:12px}
 
@@ -842,11 +851,13 @@
 @media(max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px) {
   .page-heading {flex-wrap:wrap;min-width:0;max-width:100%}
   .page-heading>div {min-width:0;max-width:100%}
-  .page-heading h1 {max-width:100%;font-size:min(clamp(2rem,7.3vw,2.75rem),9vw);overflow-wrap:normal;white-space:normal;text-wrap:balance}
+  .page-heading h1 {max-width:100%;font-size:clamp(1.5rem,4.6vw,1.75rem);overflow-wrap:anywhere;white-space:normal;text-wrap:balance}
   .page-heading .heading-actions {flex-wrap:wrap;max-width:100%;min-width:0}
   .page-heading button {max-width:100%;white-space:normal;overflow-wrap:anywhere;min-height:44px}
-  .material-tabs,.material-tabs:not(.desk-task-tabs) {display:flex;flex-wrap:wrap;align-items:stretch}
+  .material-tabs {display:flex;flex-wrap:wrap;align-items:stretch}
+  .material-tabs:not(.desk-task-tabs) {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));align-items:stretch}
   .material-tabs button,.material-tabs.desk-task-tabs button {flex:1 1 auto;min-width:44px;max-width:100%;white-space:normal;overflow-wrap:normal;flex-direction:row;hyphens:none}
+  .material-tabs:not(.desk-task-tabs) button {flex-direction:column;gap:4px;overflow-wrap:anywhere}
   .page-topics .heading-actions {flex:1 0 100%;width:100%;margin-inline-start:0;justify-content:flex-start}
   .page-topics .heading-actions button {flex:0 0 auto;max-width:100%;overflow-wrap:normal}
   .page-topics .heading-actions .letter-caption {max-inline-size:none;min-width:0}
@@ -1035,7 +1046,7 @@
 .group-details-content .group-remove-action .icon-tile.all,.group-details-content .danger .icon-tile.all {color:var(--danger-ink);background:var(--danger-surface)}
 .group-details-content .group-member-actions {display:grid;gap:0}
 .settings-list .ios-install {margin:0;border-bottom:1px solid var(--line-light)}
-.settings-list .ios-install>summary {display:list-item;list-style-position:inside;min-height:66px;padding:20px 0;font-size:.94rem;color:var(--ink)}
+.settings-list .ios-install>summary {display:block;min-height:66px;padding:20px 0;font-size:.94rem;color:var(--ink)}
 .settings-list .ios-install>summary::marker {color:var(--sand-ink)}
 .settings-list .ios-install[open]>summary {color:var(--brand)}
 .settings-list .ios-install>ol {margin-inline-start:51px}
@@ -1043,7 +1054,7 @@
 .page-settings .page-heading>div:first-child {min-width:0}
 .page-settings .page-heading h1 {overflow-wrap:anywhere;white-space:normal;text-wrap:balance}
 @media (max-width:365px) {
-  .page-settings .page-heading h1 {font-size:min(clamp(2rem,7.3vw,2.75rem),calc((100vw - 32px)/6.3));white-space:nowrap}
+  .page-settings .page-heading h1 {font-size:clamp(1.5rem,4.6vw,1.75rem);white-space:normal}
   .board-identity .board-wordmark {width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;font-size:0}
   .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
 }

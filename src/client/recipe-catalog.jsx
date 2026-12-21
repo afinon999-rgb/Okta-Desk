@@ -1,5 +1,6 @@
+import {DriveRefresh} from './drive-refresh.jsx';
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {BookOpen,ChevronLeft,Coffee,ExternalLink,FileUp,RefreshCw,Search,Utensils} from 'lucide-react';
+import {BookOpen,ChevronLeft,Coffee,ExternalLink,FileUp,Search,Utensils} from 'lucide-react';
 import {recipeDepartment} from '../roles.js';
 import {recipeSourceUrl} from '../recipe-source.js';
 import {recipeSections,recipeCardId,recipeSearchWords,recipeSearchIndex} from '../shared.js';
@@ -76,7 +77,7 @@ function RecipeSource({source,query,openId,onUpdate}){
     <header><span className="recipe-mark"><Icon size={20}/></span><div><strong>Карточек · {cards.length}</strong>
       <small>Проверено <time dateTime={new Date(checkedAt).toISOString()}>{checkedDate.format(checkedAt)} МСК</time></small></div>
       <div className="drive-actions"><a href={original.href} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer"><ExternalLink size={16}/>Открыть в Google</a>
-        <IconButton icon={RefreshCw} className="drive-refresh" label={'Обновить техкарты · '+recipeSections[slot]} disabled={busy} aria-busy={busy} onClick={refresh}/></div></header>
+        <DriveRefresh label={'Обновить техкарты · '+recipeSections[slot]} disabled={busy} aria-busy={busy} onClick={refresh}/></div></header>
     {source.sheets&&!normalized&&<label className="kitchen-sheet"><span>Лист кухни</span><Select aria-label="Лист кухни" value={sheet} onChange={event=>{setSheetFilter(event.target.value);setLimit(40);}}>
       <option value="all">Все листы</option>{source.sheets.map(tab=><option key={tab.id} value={tab.id}>{tab.title}</option>)}
     </Select></label>}

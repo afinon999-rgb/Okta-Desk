@@ -199,8 +199,8 @@
 }
 
 /* Keep the complete announcement readable; only its first visual line is a headline. */
-.bulletin-headline {display:block;overflow:visible;white-space:pre-wrap;font:400 16px/1.45 var(--brand-body);letter-spacing:normal;text-transform:none;-webkit-line-clamp:unset}
-.bulletin-headline::first-line {font-family:var(--display);font-size:clamp(1.65rem,6.6vw,4rem);font-weight:500;line-height:1.15}
+.bulletin-headline {display:block;overflow:visible;white-space:pre-wrap;font:400 16px/1.45 Inter,sans-serif;letter-spacing:normal;text-transform:none;-webkit-line-clamp:unset}
+.bulletin-headline::first-line {font-family:Inter,sans-serif;font-size:clamp(1.5rem,4.6vw,2.5rem);font-weight:700;line-height:1.18}
 .bulletin-summary,.bulletin-body,.bulletin-attachment {display:block;overflow:visible;-webkit-line-clamp:unset;white-space:pre-wrap;overflow-wrap:anywhere}
 .bulletin-summary {font-size:16px;line-height:1.45}
 
