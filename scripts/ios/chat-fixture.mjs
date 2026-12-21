@@ -10,6 +10,7 @@ import {database} from '../local-db.mjs';
 import {localBucket} from '../local-bucket.mjs';
 import {registrationDetails,approveFixture} from '../../tests/registration-fixture.mjs';
 import {handleApi} from '../../src/server/api.js';
+import {nativeHosts} from './native-hosts.mjs';
 
 const origin='http://127.0.0.1:4866', assets='http://127.0.0.1:4865';
 const directory=mkdtempSync(path.join(os.tmpdir(),'okta-ios-chat-')),db=database();
@@ -65,6 +66,11 @@ function serveMember(port,member,destinations){
         if(!previous||data.sequence>previous.sequence)homeReports.set(data.documentId,{...data,received:Date.now()});
         if(homeReports.size>30)homeReports.delete(homeReports.keys().next().value);
         res.writeHead(204,{'Cache-Control':'no-store'}).end();return;
+      }
+      if([4866,4868].includes(port)&&url.pathname==='/__qa_home/native-hosts'&&req.method==='GET'){
+        const hosts=await nativeHosts(process.env.OKTA_IOS_SIMULATOR_UDID);
+        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+        res.end(JSON.stringify(hosts));return;
       }
       if([4866,4868].includes(port)&&url.pathname==='/__qa_home/latest'&&req.method==='GET'){
         res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});

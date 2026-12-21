@@ -37,3 +37,19 @@ test('observer is inactive on the registration/warm-up origin and caps diagnosti
  const f=probe();for(let i=0;i<60;i++)f.events.get('mousedown')({target:{},isTrusted:true});
  assert.equal(f.reports.at(-1).inputs.length,40);
 });
+
+import {parseNativeHosts,nativeHosts} from './native-hosts.mjs';
+test('native foreground candidates come only from observed UIKit labels or webapp entries',()=>{
+ assert.deepEqual(parseNativeHosts(`
+  42 0 UIKitApplication:com.apple.mobilesafari[abc][rb]
+  67 0 UIKitApplication:com.apple.webapp.synthetic[def][rb]
+  67 0 UIKitApplication:com.apple.webapp.synthetic[def][rb]
+  "com.apple.webapp.secondary" = {
+  0 0 unrelated.local.service
+ `),['com.apple.mobilesafari','com.apple.webapp.synthetic','com.apple.webapp.secondary']);
+ assert.deepEqual(parseNativeHosts('no launched app labels'),[]);
+});
+test('invalid simulator identifiers cannot reach the diagnostic CLI',async()=>{
+ assert.deepEqual(await nativeHosts(undefined),[]);
+ assert.deepEqual(await nativeHosts('untrusted; shell input'),[]);
+});

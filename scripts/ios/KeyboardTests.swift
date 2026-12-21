@@ -60,8 +60,9 @@ final class KeyboardTests: XCTestCase {
 
     private func blocked(_ reason: String) throws -> Never {
         print("OKTA_HOME_BLOCKED \(reason)")
+        // Preserve the screenshot before any potentially unstable AX query.
+        capture("standalone-unavailable")
         logSystemMenuControls()
-        capture("standalone-unavailable", app: safari)
         throw XCTSkip("Standalone infrastructure unavailable: " + reason)
     }
 
@@ -159,7 +160,7 @@ final class KeyboardTests: XCTestCase {
                 let matches = host.descendants(matching: .any).matching(NSPredicate(format: predicate))
                 // Share can be a menuItem or cell, not a button. Resolve only a
                 // visible native item; do not assume the first AX match is usable.
-                for item in matches.allElementsBoundByIndex.prefix(20) where item.isHittable { return item }
+                for item in matches.allElementsBoundByAccessibilityElement.prefix(20) where item.isHittable { return item }
             }
             Thread.sleep(forTimeInterval: 0.25)
         } while Date() < until
@@ -171,19 +172,45 @@ final class KeyboardTests: XCTestCase {
             "Ещё", "Еще", "Меню страницы", "Add to Home Screen", "На экран «Домой»", "На экран Домой",
             "Add", "Добавить", "Cancel", "Отменить", "Done", "Готово", "Copy", "Скопировать",
             "Edit Actions", "Править действия", "Open as Web App", "Открывать как веб-приложение"])
-        let trim = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".…"))
         var printed = 0
         for (name, host) in nativeHosts where host.state != .notRunning {
-            for control in host.descendants(matching: .any).allElementsBoundByIndex {
-                let label = control.label.trimmingCharacters(in: trim)
-                guard allowed.contains(label) else { continue }
-                let rect = control.frame
-                print("OKTA_HOME_NATIVE_CONTROL host=\(name) type=\(control.elementType.rawValue) action=\(label) hittable=\(control.isHittable) rect=\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))")
+            // Query only known system commands, bound by accessibility identity.
+            // Never enumerate a moving full tree by numeric index.
+            let controls = host.descendants(matching: .any).matching(NSPredicate(format: "label IN %@", Array(allowed)))
+            for control in controls.allElementsBoundByAccessibilityElement.prefix(20) {
+                guard let snapshot = try? control.snapshot() else { continue }
+                let rect = snapshot.frame
+                print("OKTA_HOME_NATIVE_CONTROL host=\(name) type=\(snapshot.elementType.rawValue) action=\(snapshot.label) enabled=\(snapshot.isEnabled) rect=\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))")
                 printed += 1
-                if printed >= 35 { return }
+                if printed >= 25 { return }
             }
         }
         if printed == 0 { print("OKTA_HOME_NATIVE_CONTROL no allowlisted system menu controls exposed") }
+    }
+
+    private func shareActionRowMore() -> XCUIElement? {
+        let until = Date().addingTimeInterval(6)
+        repeat {
+            for (_, host) in nativeHosts where host.state != .notRunning {
+                let copies = host.staticTexts.matching(NSPredicate(format: "label == 'Copy' OR label == 'Скопировать'"))
+                let mores = host.staticTexts.matching(NSPredicate(format: "label == 'More' OR label == 'Ещё' OR label == 'Еще'"))
+                for copy in copies.allElementsBoundByAccessibilityElement.prefix(5) {
+                    guard let left = try? copy.snapshot(), copy.isHittable,
+                          left.frame.midY > safari.frame.height * 0.75 else { continue }
+                    for more in mores.allElementsBoundByAccessibilityElement.prefix(8) {
+                        guard let right = try? more.snapshot(), more.isHittable else { continue }
+                        // Attempt 2: Copy (27,818,81,14), target More (292,818,82,14).
+                        // Reject the toolbar More and the other Share-row More.
+                        if abs(right.frame.midY - left.frame.midY) <= 12 && right.frame.minX > left.frame.maxX + 12 {
+                            print("OKTA_HOME_NATIVE_SHARE_MORE matched native More in Copy action row")
+                            return more
+                        }
+                    }
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < until
+        return nil
     }
 
     private func openNativeShare() throws {
@@ -216,12 +243,16 @@ final class KeyboardTests: XCTestCase {
 
     private func addHomeControl() -> XCUIElement? {
         let predicate = "label == 'Add to Home Screen' OR label == 'На экран «Домой»' OR label == 'На экран Домой'"
-        if let item = nativeControl(predicate, timeout: 8) { return item }
+        if let item = nativeControl(predicate, timeout: 3) { return item }
+        if let more = shareActionRowMore() {
+            more.tap() // One native action-sheet More, not the page-menu ellipsis.
+            if let item = nativeControl(predicate, timeout: 10) { return item }
+        }
         // Scroll only an exposed native sheet/list, never the Safari web page.
         for _ in 0..<3 {
             var container: XCUIElement?
             for (_, host) in nativeHosts where host.state != .notRunning {
-                let lists = host.sheets.allElementsBoundByIndex + host.tables.allElementsBoundByIndex + host.collectionViews.allElementsBoundByIndex
+                let lists = host.sheets.allElementsBoundByAccessibilityElement + host.tables.allElementsBoundByAccessibilityElement + host.collectionViews.allElementsBoundByAccessibilityElement
                 container = lists.first { $0.isHittable && $0.frame.height > 200 }
                 if container != nil { break }
             }
@@ -246,7 +277,7 @@ final class KeyboardTests: XCTestCase {
         var title: XCUIElement?
         repeat {
             for (_, host) in nativeHosts where host.state != .notRunning {
-                title = host.textFields.allElementsBoundByIndex.first {
+                title = host.textFields.allElementsBoundByAccessibilityElement.first {
                     $0.isHittable && ($0.value as? String ?? "").contains("Okta")
                 }
                 if title != nil { break }
@@ -255,10 +286,16 @@ final class KeyboardTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.25)
         } while Date() < deadline
         guard let title = title else { try blocked("Native A2HS title field not exposed after waiting") }
-        title.tap()
+        // Place the native field caret at its trailing edge (or its clear
+        // affordance), so deletion cannot leave a suffix after a middle tap.
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
         let length = (title.value as? String ?? "").count
         title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length))
         title.typeText(name)
+        let renamed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in title.value as? String == name }, object: nil)
+        guard XCTWaiter.wait(for: [renamed], timeout: 4) == .completed else {
+            try blocked("Native A2HS name could not be set exactly; refusing an ambiguous Home icon")
+        }
         guard let add = nativeControl("label == 'Add' OR label == 'Добавить'", timeout: 8) else {
             try blocked("Native Add confirmation unavailable")
         }
@@ -292,13 +329,31 @@ final class KeyboardTests: XCTestCase {
             throw NSError(domain: "OktaDiagnostic", code: 2)
         }
         XCTAssertEqual(ready["search"] as? String, "")
-        // Web apps normally use this system host. If this runtime uses a different
-        // AX host, report unavailable rather than guessing screen coordinates.
-        let webApp = XCUIApplication(bundleIdentifier: "com.apple.webapp")
-        guard webApp.wait(for: .runningForeground, timeout: 8), webApp.webViews.firstMatch.exists else {
-            try blocked("Actual standalone confirmed, but WebApp accessibility host is unavailable")
-        }
-        return (ready, webApp)
+        // Try the usual WebApp host first. Other runtime-specific hosts must be
+        // observed in the simulator's actual launch labels, never guessed input.
+        var candidates = ["com.apple.webapp"]
+        let semaphore = DispatchSemaphore(value: 0)
+        var observed = [String]()
+        var request = URLRequest(url: URL(string: "http://127.0.0.1:4866/__qa_home/native-hosts")!)
+        request.timeoutInterval = 12
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            defer { semaphore.signal() }
+            if let data = data, let value = try? JSONSerialization.jsonObject(with: data) as? [String] { observed = value }
+        }.resume()
+        _ = semaphore.wait(timeout: .now() + 13)
+        for identifier in observed where !candidates.contains(identifier) { candidates.append(identifier) }
+        let hostDeadline = Date().addingTimeInterval(10)
+        repeat {
+            for identifier in candidates {
+                let app = XCUIApplication(bundleIdentifier: identifier)
+                if app.state == .runningForeground && app.webViews.firstMatch.exists && target(kind, app: app).exists {
+                    print("OKTA_HOME_NATIVE_FOREGROUND_HOST found AX web host after actual standalone launch")
+                    return (ready, app)
+                }
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < hostDeadline
+        try blocked("Actual standalone confirmed, but no observed foreground AX web host exposes the target")
     }
 
     func testAFirstSafariChat() throws { try safariControl("chat", port: "4866") }
