@@ -47,12 +47,29 @@ if(!clip.ok)throw Error('Safari video fixture: '+clip.status+' '+await clip.text
 const videoLink='/?qa=video#topics/'+encodeURIComponent(videoRoom.id)+'?view=direct&message='+(await clip.json()).seq;
 
 // Keep Safari's simultaneously open tabs on independent sessions and origins.
+const homeReports=new Map();
 function serveMember(port,member,destinations){
   const origin='http://127.0.0.1:'+port;
   const server=http.createServer(async(req,res)=>{
     try{
       const url=new URL(req.url,origin);
       if(req.headers.host!==new URL(origin).host||url.origin!==origin){res.writeHead(400).end();return;}
+      if([4866,4868].includes(port)&&url.pathname==='/__qa_home/report'&&req.method==='POST'){
+        let body='';
+        for await(const chunk of req){body+=chunk;if(body.length>16000){res.writeHead(413).end();return;}}
+        const data=JSON.parse(body);
+        if(typeof data.documentId!=='string'||data.documentId.length>80||!Number.isInteger(data.sequence)){
+          res.writeHead(400).end();return;
+        }
+        const previous=homeReports.get(data.documentId);
+        if(!previous||data.sequence>previous.sequence)homeReports.set(data.documentId,{...data,received:Date.now()});
+        if(homeReports.size>30)homeReports.delete(homeReports.keys().next().value);
+        res.writeHead(204,{'Cache-Control':'no-store'}).end();return;
+      }
+      if([4866,4868].includes(port)&&url.pathname==='/__qa_home/latest'&&req.method==='GET'){
+        res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+        res.end(JSON.stringify([...homeReports.values()]));return;
+      }
       if(port===4869&&req.method==='GET'&&url.pathname==='/__qa_camera_movie.mp4'){
         res.writeHead(200,{'Content-Type':'video/mp4','Cache-Control':'no-store'});
         res.end(readFileSync(new URL('../../tests/fixtures/ios-camera-note.mp4',import.meta.url)));return;

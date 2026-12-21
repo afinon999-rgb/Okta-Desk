@@ -29,6 +29,13 @@ final class OpenRegistration: UIResponder, UIApplicationDelegate {
 
     @objc private func openPage() {
         let args = ProcessInfo.processInfo.arguments
+        // Temporary native diagnostic: an unmodified root URL is required for launchLocation.
+        if let root = args.first(where: { $0.hasPrefix("--home-port=") }),
+           let port = root.split(separator: "=").last, ["4866", "4868"].contains(String(port)) {
+            UIApplication.shared.open(URL(string: "http://127.0.0.1:\(port)/")!)
+            return
+        }
+
         let address: String
         if args.contains("--chat-notification") { address = "http://127.0.0.1:4866/open-chat" }
         else if args.contains("--chat-navigation-control") { address = "http://127.0.0.1:4868/chat-list-control" }
