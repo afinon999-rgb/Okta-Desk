@@ -8,6 +8,7 @@ export function useMobileViewport() {
     // containing block and its client/VisualViewport reports after restoring a PWA.
     const installedApple = (window.matchMedia?.('(display-mode:standalone)').matches || window.navigator?.standalone) &&
       window.CSS?.supports('-webkit-touch-callout', 'none');
+    const installedIphone = installedApple && /iPhone/.test(window.navigator?.userAgent || '');
     const viewportEdge = installedApple ? document.createElement('div') : null;
     if (viewportEdge) {
       viewportEdge.setAttribute('aria-hidden', 'true');
@@ -15,15 +16,18 @@ export function useMobileViewport() {
       root.append(viewportEdge);
     }
     let frame = 0, revealFrame = 0, settleTimer = 0, revealField = false;
-    let settleUntil = 0;
+    let settleUntil = installedIphone ? performance.now() + 3000 : 0;
+    let settlingKeyboard = false, editingField = null;
     let lastWidth = 0, restingHeight = 0, chatKeyboardOpen = false;
     let lastHeight = -1, lastTop = -1, lastBottom = -1;
     let keyboardAtZoom = false, keyboardOpen = false;
 
     function measure() {
       frame = 0;
+      if (installedIphone && document.hidden) return;
       const active = document.activeElement;
       const editing = active?.matches('textarea,input:not([type=radio],[type=checkbox],[type=hidden],[type=button],[type=submit]),[contenteditable=true]');
+      if (installedIphone && editing) editingField = active;
       const layoutHeight = Math.round(viewportEdge?.getBoundingClientRect().height || 0) || root.clientHeight || window.innerHeight;
       const visibleHeight = viewport?.height ?? (window.innerHeight || layoutHeight);
       if (visibleHeight <= 0) {
@@ -51,10 +55,21 @@ export function useMobileViewport() {
       const covered = Math.max(restingHeight, layoutHeight) - unscaledHeight;
       const hadZoomKeyboard = keyboardAtZoom;
       keyboardAtZoom = zoomed && covered >= 100 && (editing || hadZoomKeyboard);
-      if (zoomed && !keyboardAtZoom && !hadZoomKeyboard) return;
+      if (zoomed && !keyboardAtZoom && !hadZoomKeyboard) {
+        if (settlingKeyboard) retrySettling();
+        return;
+      }
       const restoring = zoomed && !keyboardAtZoom;
       const keyboard = covered >= 100 && (editing || chatKeyboardOpen || keyboardAtZoom || keyboardOpen || (viewport?.offsetTop||0)>0);
       keyboardOpen=keyboard;
+      if (installedIphone && keyboard) {
+        settlingKeyboard = true;
+        retrySettling();
+      } else if (installedIphone && settlingKeyboard) {
+        // Stop only after the measured viewport no longer covers the layout.
+        settlingKeyboard = false;
+        clearTimeout(settleTimer);settleTimer = 0;
+      }
       const safeTop = installedApple && !zoomed && !keyboard ? parseFloat(window.getComputedStyle(viewportEdge).paddingTop) || 0 : 0;
       // Legacy installed Apple status-bar mode may reserve the top system band
       // outside the available CSS viewport already. Screen is only corroboration:
@@ -112,17 +127,41 @@ export function useMobileViewport() {
       if (!frame) frame = requestAnimationFrame(measure);
     }
 
+    function retrySettling() {
+      const remaining = settleUntil - performance.now();
+      if (!installedIphone || document.hidden || remaining <= 0) return;
+      // A positive but stale VisualViewport height can outlive the 450ms read.
+      // Reads never renew the budget or force the keyboard state to clear.
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(() => {settleTimer = 0;queueMeasurement();}, Math.min(250, remaining));
+    }
+
     function schedule(event) {
+      if (installedIphone && document.hidden) {
+        clearTimeout(settleTimer);settleTimer = 0;settleUntil = 0;
+        cancelAnimationFrame(frame);frame = 0;
+        cancelAnimationFrame(revealFrame);revealFrame = 0;
+        return;
+      }
       if (event.type === 'focusin') revealField = true;
       if (event.type !== 'scroll') {
         // Safari can finish its keyboard animation after the last resize notification.
-        // Read once after the transition; ordinary scrolling does not start a timer.
+        // Start a finite settling window; ordinary scrolling never renews it.
         settleUntil = performance.now() + 3000;
         clearTimeout(settleTimer);
         settleTimer = setTimeout(queueMeasurement, 450);
       }
       queueMeasurement();
     }
+    // Removing a focused field need not emit focusout in WebKit. Observe only
+    // its disconnection, not every content update, to start one fresh budget.
+    const formChanges = installedIphone && window.MutationObserver ? new window.MutationObserver(() => {
+      if (editingField && !editingField.isConnected) {
+        editingField = null;
+        schedule({type:'fieldremoved'});
+      }
+    }) : null;
+    if (formChanges) formChanges.observe(document.body, {childList:true,subtree:true});
     measure();
     viewport?.addEventListener('resize', schedule);
     viewport?.addEventListener('scroll', schedule);
@@ -133,6 +172,7 @@ export function useMobileViewport() {
     document.addEventListener('focusin', schedule);
     document.addEventListener('focusout', schedule);
     return () => {
+      formChanges?.disconnect();
       viewport?.removeEventListener('resize', schedule);
       viewport?.removeEventListener('scroll', schedule);
       window.removeEventListener('resize', schedule);
