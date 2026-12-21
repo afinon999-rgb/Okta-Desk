@@ -27,7 +27,7 @@ def main():
     parser.add_argument("--official", type=Path, required=True)
     parser.add_argument("--first", type=Path, required=True)
     parser.add_argument("--next", type=Path, required=True)
-    parser.add_argument("--next-code", type=int, choices=(13, 14, 15, 16, 17, 18, 19), default=13)
+    parser.add_argument("--next-code", type=int, choices=(13, 14, 15, 16, 17, 18, 19, 20), default=13)
     parser.add_argument("--receipts", type=Path, required=True)
     parser.add_argument("--webview-timeout", type=int, default=90, help="Seconds allowed for each WebView proof")
     parser.add_argument("--fixture-port", type=int, default=8443, help="Port of this run's private loopback fixture")

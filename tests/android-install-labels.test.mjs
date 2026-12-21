@@ -9,9 +9,10 @@ import {build} from 'esbuild';
 import {androidAppName,androidInstallHint,legacyAndroidId,mobileAndroidId} from '../src/mobile-install.js';
 const require=createRequire(import.meta.url);
 const registered=JSON.parse(readFileSync(new URL('../android/release.json',import.meta.url)));
-async function components(code,installed=15){
- const metadata={...registered,versionCode:code,versionName:code===16?'2.0.4':code===17?'2.0.5':'3.0.0',packageName:mobileAndroidId};
- const result=await build({stdin:{contents:`export {InstallOptions,AndroidDownloadPage,AndroidPackageUpdate} from './src/client/install-options.jsx';`,loader:'jsx',resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm',plugins:[{name:'synthetic-android-labels',setup(p){
+async function components(code,installed=15,overrides={}){
+ const metadata={...registered,versionCode:code,versionName:code===16?'2.0.4':code===17?'2.0.5':'3.0.0',packageName:mobileAndroidId,...overrides};
+ metadata.file='Okta-Desk-'+metadata.versionName+'.apk';
+ const result=await build({stdin:{contents:`export {InstallOptions,AndroidDownloadPage,AndroidPackageUpdate,PublicInstallOptions} from './src/client/install-options.jsx';`,loader:'jsx',resolveDir:process.cwd()},bundle:true,write:false,platform:'node',format:'esm',plugins:[{name:'synthetic-android-labels',setup(p){
   p.onResolve({filter:/^react$/},()=>({path:'react',namespace:'fixture'}));
   p.onResolve({filter:/^react-dom$/},()=>({path:'portal',namespace:'fixture'}));
   p.onResolve({filter:/node_modules\/react\/index\.js$/},a=>({path:pathToFileURL(a.path).href,external:true}));
@@ -47,14 +48,15 @@ test('settings, offered metadata, update dialog and download page preserve links
   // Native entry contains metadata only. The package and URI must remain unchanged.
   const expected='intent://update/mobile#Intent;scheme=oktadeskmobile;package=ru.oktabrew.desk.mobile;i.versionCode='+code;
   assert.ok(settings.includes(expected));assert.ok(dialog.includes(expected));
-  assert.match(page,/href="\/download\/android\/latest\.apk"/);
-  assert.ok(page.includes('Скачать APK · '+latest.versionName));
+  assert.ok(page.includes(expected));
+  assert.ok(page.includes('Обновить · '+latest.versionName));
+  assert.doesNotMatch(page,/download=|Откройте скачанный файл|2\.0 и новее/);
   assert.match(dialog,/После загрузки Android попросит подтвердить обновление/);
   if(code<=16){
-   assert.match(settings,/Обновить Mobile/);assert.match(dialog,/Okta-Desk Mobile/);assert.match(page,/Okta-Desk Mobile/);
+   assert.match(settings,/Обновить ·/);assert.match(dialog,/Okta-Desk Mobile/);
   }else{
    for(const html of [settings,dialog,page])assert.doesNotMatch(html,/Okta-Desk Mobile|Обновить Mobile|Установить Mobile|1\.8\.0|рядом/i);
-   assert.match(page,/<h1>Приложение для Android/);assert.match(page,/2\.0 и новее/);
+   assert.match(page,/<h1>Приложение для Android/);
   }
   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'Android OktaDesk/11'}});
   const migration={...android,migration:true};
@@ -84,4 +86,50 @@ test('settings, offered metadata, update dialog and download page preserve links
   apple.push(renderToStaticMarkup(React.createElement(view.InstallOptions,{android:{latest:view.metadata}})));
  }
  assert.equal(apple[0],apple[1],'Android naming must not change iOS installation controls');
+});
+
+
+test('recognized Mobile update entries never download APK or emit an intent in WebView',async t=>{
+ const navigator=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+ const oldWindow=globalThis.window,oldDocument=globalThis.document;
+ globalThis.document={body:{}};
+ t.after(()=>{globalThis.window=oldWindow;globalThis.document=oldDocument;if(navigator)Object.defineProperty(globalThis,'navigator',navigator);else delete globalThis.navigator;});
+ const surface=(ua,installed)=>{
+  globalThis.window={location:{search:installed?'?desk_android='+installed+'&desk_package=mobile':'',pathname:'/android-mobile/install'},matchMedia:()=>({matches:false})};
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:ua}});
+ };
+ for(const installed of [15,19,20,21]){
+  surface('Android',installed);
+  const view=await components(20,installed);
+  for(const Component of [view.PublicInstallOptions,view.AndroidDownloadPage]){
+   const html=renderToStaticMarkup(React.createElement(Component));
+   assert.doesNotMatch(html,/download=|href="\/download\/android/);
+   if(installed<20){assert.match(html,/intent:\/\/update\/mobile/);assert.match(html,/Обновить · 3\.0\.0/);if(Component===view.AndroidDownloadPage){assert.match(html,/После загрузки Android попросит подтвердить обновление\./);assert.match(html,/Проверка установочного файла/);}}
+   else{assert.match(html,/Уже установлено/);assert.match(html,/Android/);assert.doesNotMatch(html,/intent:/);}
+  }
+ }
+ surface('Android OktaDeskMobile OktaDesk/19',0);
+ const embedded=await components(20,0);
+ for(const Component of [embedded.PublicInstallOptions,embedded.AndroidDownloadPage]){
+  const html=renderToStaticMarkup(React.createElement(Component));
+  assert.match(html,/Войдите, чтобы обновить/);assert.equal((html.match(/href="\/"/g)||[]).length,Component===embedded.AndroidDownloadPage?1:0);assert.doesNotMatch(html,/intent:|download=|href="\/download\/android/);
+ }
+ const profile=renderToStaticMarkup(React.createElement(embedded.InstallOptions,{android:{latest:embedded.metadata}}));
+ assert.match(profile,/href="\/android\/check-update"/);assert.doesNotMatch(profile,/intent:|download=/);
+ for(const [ua,installed] of [['Android',0],['Android',14],['Android OktaDesk/11',0]]){
+  surface(ua,installed);
+  const view=await components(20,installed);
+  const html=renderToStaticMarkup(React.createElement(view.AndroidDownloadPage));
+  assert.match(html,/href="\/download\/android\/latest\.apk" download/);assert.match(html,/Скачать APK/);
+ }
+ surface('Android',19);
+ const view=await components(20,19),valid=view.metadata;
+ for(const invalid of [{...valid,size:0},{...valid,size:'100'},{...valid,size:25*1024*1024},{...valid,versionName:{bad:true}},{...valid,versionName:'x;S.url=evil'},{...valid,packageName:'ru.oktabrew.desk'},{...valid,file:'other.apk'}]){
+  const android={latest:invalid,offered:true,check(){},defer(){}};
+  for(const Component of [view.InstallOptions,view.AndroidPackageUpdate]){
+   const html=renderToStaticMarkup(React.createElement(Component,{android}));
+   assert.match(html,/Не удалось проверить обновление/);assert.match(html,/Повторить проверку/);
+   assert.doesNotMatch(html,/intent:|href="\/download\/android/);
+  }
+ }
 });

@@ -41,3 +41,18 @@ test('current Mobile, wrong package, failed checks and late results do not produ
  let resolve;d.fetch=()=>new Promise(r=>{resolve=r;});watch=watchAndroidPackage(d,12,'one',s=>states.push(s),'mobile');await flush();watch.stop();const count=states.length;
  resolve({ok:true,json:async()=>release});await flush();assert.equal(states.length,count);
 });
+
+test('Mobile 15+ rejects malformed installer metadata and allows the prior endpoint without packageName',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','setInterval']});
+ const d=device(),states=[],current={versionCode:20,versionName:'2.0.8',sha256:'a'.repeat(64),size:100};
+ for(const item of [{...current,size:'100'},{...current,size:25*1024*1024},{...current,packageName:'ru.oktabrew.desk'},{...current,versionName:208},{...current,file:'other.apk'}]){
+  d.fetch=async()=>({ok:true,json:async()=>item});
+  const watch=watchAndroidPackage(d,19,'one',state=>states.push(state),'mobile');
+  await flush();await watch.check();
+  assert.equal(states.at(-1).offered,false);assert.equal(states.at(-1).latest,null);
+  assert.match(states.at(-1).message,/Не удалось проверить APK/);watch.stop();
+ }
+ d.fetch=async()=>({ok:true,json:async()=>current});
+ const watch=watchAndroidPackage(d,19,'one',state=>states.push(state),'mobile');
+ await flush();assert.equal(states.at(-1).offered,true);watch.stop();
+});
