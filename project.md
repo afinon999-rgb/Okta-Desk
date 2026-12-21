@@ -2328,6 +2328,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 22.12.2026 · <code>Восстановить высоту чата на iPhone после скрытия клавиатуры (&#35;262)</code> [960f3539](https://github.com/afinon999-rgb/Okta-Desk/commit/960f3539de73cda3f87dbb26c5ee15c76cd1287b)
+- 21.12.2026 · <code>Восстанавливать позднюю высоту viewport установленного iPhone</code> [d14dcf84](https://github.com/afinon999-rgb/Okta-Desk/commit/d14dcf84f3889cf6f7bfaad69e9fb5203f9c5fc1)
 - 21.12.2026 · <code>Исправить первые касания панелей iPhone, шрифты и работу чатов (&#35;261)</code> [9892901f](https://github.com/afinon999-rgb/Okta-Desk/commit/9892901f8e8d5b785f656b6b3d2a60fbed520721)
 - 21.12.2026 · <code>Защитить диалоги от поздней mouse-цепочки iPhone</code> [f692ac02](https://github.com/afinon999-rgb/Okta-Desk/commit/f692ac02b2c1d4486be9097bc11d1f4c4e7ce548)
 - 21.12.2026 · <code>Выводить единственный фон Главной вне скроллера iPhone</code> [a5feea3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a5feea3c75ef0f2eb81aa7f87beca924610e0a1c)
@@ -2346,8 +2348,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 21.12.2026 · <code>Зафиксировать выпуск web-v141 и проверку установки Mobile (&#35;258)</code> [73f6cc76](https://github.com/afinon999-rgb/Okta-Desk/commit/73f6cc76823aa135abafd68e36a374331240e61b)
 - 21.12.2026 · <code>Record verified web-v141 publication and pending Mobile 20 rehearsal</code> [6d381013](https://github.com/afinon999-rgb/Okta-Desk/commit/6d3810139a567f78b838b3268a37ce8e258e6743)
 - 21.12.2026 · <code>Открывать установщик Android после проверки обновления без поиска APK (&#35;257)</code> [92663e2e](https://github.com/afinon999-rgb/Okta-Desk/commit/92663e2e55c6abf6b7babca16f0ff993819e155f)
-- 21.12.2026 · <code>Hand verified Mobile updates directly to Android installer from build 20</code> [26a33d53](https://github.com/afinon999-rgb/Okta-Desk/commit/26a33d53ac5cd448b1e5a33b4e0d19072cbf7503)
-- 21.12.2026 · <code>Зафиксировать выпуск web-v140 и Mobile 2.0.7 на REG.RU (&#35;256)</code> [d43aa35a](https://github.com/afinon999-rgb/Okta-Desk/commit/d43aa35a774cc000ac2fde4b8c51b5918a6094ae)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

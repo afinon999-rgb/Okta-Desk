@@ -2166,6 +2166,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 21.12.2026 · <code>Восстанавливать позднюю высоту viewport установленного iPhone</code> [d14dcf84](https://github.com/afinon999-rgb/Okta-Desk/commit/d14dcf84f3889cf6f7bfaad69e9fb5203f9c5fc1)
 - 21.12.2026 · <code>Защитить диалоги от поздней mouse-цепочки iPhone</code> [f692ac02](https://github.com/afinon999-rgb/Okta-Desk/commit/f692ac02b2c1d4486be9097bc11d1f4c4e7ce548)
 - 21.12.2026 · <code>Выводить единственный фон Главной вне скроллера iPhone</code> [a5feea3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a5feea3c75ef0f2eb81aa7f87beca924610e0a1c)
 - 21.12.2026 · <code>Сохранить неподвижные касания панелей iPhone на Главной</code> [8ece633e](https://github.com/afinon999-rgb/Okta-Desk/commit/8ece633e6340107e7a3526860dab00f7f408b7e2)
@@ -2173,7 +2174,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 21.12.2026 · <code>Подтверждать созданную тему по актуальному списку группы</code> [c024df30](https://github.com/afinon999-rgb/Okta-Desk/commit/c024df30f7a8bc3ec75f42f11ac2f6628061487e)
 - 21.12.2026 · <code>Уточнить увеличенный текст кнопок и достижений</code> [f61f1f72](https://github.com/afinon999-rgb/Okta-Desk/commit/f61f1f727153a2251ecb620372fe9ecc1416a377)
 - 21.12.2026 · <code>Улучшить читаемость и первые действия мобильного интерфейса</code> [5c85e3de](https://github.com/afinon999-rgb/Okta-Desk/commit/5c85e3de49bc8968ce15079b169cc8d4ad137f40)
-- 21.12.2026 · <code>Уточнить русский текст итогов web-v142</code> [a023139a](https://github.com/afinon999-rgb/Okta-Desk/commit/a023139a06029e6ec23b305acce43ae5904ec500)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
