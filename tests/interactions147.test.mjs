@@ -97,3 +97,23 @@ test('a failed task toggle remains inline through modal lifetime and a successfu
   const material=views.slice(views.indexOf('export function MaterialDetail('),views.indexOf('function WeekPicker('));
   assert(material.indexOf('</article>')<material.indexOf('{confirm&&<Dialog'));
 });
+
+test('material save confirms only the matching card revision and preserves existing errors and reminders',async()=>{
+  const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
+  const action=app.slice(app.indexOf(' async function saved('),app.indexOf(' const unread='));
+  for(const previous of [{kind:'task',message:'Напоминание',task:{id:'local-task'}},{kind:'error',message:'offline'}]){
+    let notice=previous,confirmation=null,closed=false;const routes=[];
+    const ctx=vm.createContext({refresh:async()=>({}),setDialog:value=>{closed=value===null;},setMaterialConfirmation:value=>{confirmation=value;},goto:(...args)=>routes.push(args),notify:message=>{notice={message};}});
+    vm.runInContext(action,ctx);await ctx.saved('material',{id:'card-fixture',version:2});
+    assert.equal(notice,previous);assert.equal(closed,true);assert.equal(confirmation.id,'card-fixture');assert.equal(confirmation.version,2);
+    assert.deepEqual(routes,[['materials','card-fixture']]);
+    const expression=app.match(/<MaterialDetail card=\{card\} saved=\{([^}]+)\}/)[1];
+    for(const [card,expected] of [[{id:'card-fixture',version:2},true],[{id:'other-card',version:2},false],[{id:'card-fixture',version:3},false]]){
+      assert.equal(vm.runInNewContext(expression,{materialConfirmation:confirmation,card}),expected);
+    }
+  }
+  const views=readFileSync(new URL('../src/client/views.jsx',import.meta.url),'utf8');
+  assert.match(views,/<span aria-hidden="true" style=\{\{gridArea:'1 \/ 1',visibility:'hidden'\}\}>Материал сохранён<\/span>/);
+  assert.match(views,/<span role="status" style=\{\{gridArea:'1 \/ 1'\}\}>\{saved\?'Материал сохранён':null\}<\/span>/);
+  assert.match(app,/setMaterialConfirmation\(null\)/);
+});

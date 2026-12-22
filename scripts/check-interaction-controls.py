@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 STYLES = ["style", "choice-field", "controls", "board", "workspace", "dual-screen",
-          "conversation", "staff-desk", "poker"]
+          "conversation", "staff-desk", "poker", "expenses"]
 
 
 def verify(browser):
@@ -28,11 +28,11 @@ def verify(browser):
       <div class="button-row"><button class="button primary" id="primary">Сохранить</button>
         <button class="button danger" id="danger">Удалить</button><button class="button danger-bg" id="danger-bg">Удалить</button></div>
       <button class="text-button" id="free-action">Свободное действие</button><button class="archive-back" id="back">Назад</button>
-      <div class="material-detail"><article class="document"><div class="document-body"><section><h2>Содержание</h2>Текст</section></div></article>
+      <div class="material-detail"><article class="document"><div class="document-intro"><div class="doc-meta">Версия 2<div style="display:grid"><span aria-hidden="true" style="grid-area:1/1;visibility:hidden">Материал сохранён</span><span id="material-status" role="status" style="grid-area:1/1"></span></div></div></div><div class="document-body"><section><h2>Содержание</h2>Текст</section><button class="text-button danger" id="material-remove">Удалить материал</button></div></article>
       <div id="nested"><div class="scrim"><section class="dialog" role="dialog"><div class="dialog-head"><h2>Удалить материал?</h2><button class="icon-button">×</button></div>
         <p>Проверочный материал</p><p class="form-error" role="alert">Сохранённая ошибка</p><div class="button-row"><button class="button secondary" id="cancel">Отмена</button><button class="button danger" id="delete">Удалить</button></div></section></div></div></div>
     </main><div class="toast" data-kind="status"><span>Материал сохранён</span><button id="hide-toast">×</button></div>
-    <nav class="desktop-nav"><button class="nav-link">Чат</button></nav><i class="spin"></i>'''
+    <footer class="expense-composer-foot"><button class="text-button" id="expense-more">Подробно</button></footer><nav class="desktop-nav"><button class="nav-link">Чат</button></nav><i class="spin"></i>'''
     with browser.new_context(viewport={"width": 393, "height": 793}, is_mobile=True, has_touch=True) as context:
         context.route("**/*", lambda route: route.abort())
         page = context.new_page()
@@ -46,7 +46,16 @@ def verify(browser):
         assert page.locator("#remove-sticker").evaluate("el=>el.getBoundingClientRect().width") == 30
         page.locator("#send-sticker").scroll_into_view_if_needed()
         assert page.locator("#send-sticker").evaluate("el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===el;}")
-        page.evaluate("document.querySelector('.material-detail').append(window.__nested)")
+        page.evaluate("window.__notice=document.querySelector('.toast');window.__notice.remove()")
+        remove = page.locator("#material-remove")
+        remove.scroll_into_view_if_needed()
+        original_box = remove.bounding_box()
+        page.locator("#material-status").evaluate("el=>el.textContent='Материал сохранён'")
+        assert page.locator("#material-status").inner_text() == "Материал сохранён"
+        assert remove.bounding_box() == original_box
+        assert page.locator(".toast").count() == 0
+        assert remove.evaluate("el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest('button')===el;}")
+        page.evaluate("document.body.append(window.__notice);document.querySelector('.material-detail').append(window.__nested)")
         # The nested scrim is intentionally not an App dialog state variable.
         assert page.locator(".toast").evaluate("el=>getComputedStyle(el).display") == "none"
         for selector in ["#cancel", "#delete"]:
@@ -86,9 +95,14 @@ def verify(browser):
             page.set_viewport_size({"width": width, "height": 900})
             page.evaluate("font=>document.documentElement.style.fontSize=font+'px'", font)
             assert page.locator(".desk-list-tools").evaluate("""el=>{const box=el.getBoundingClientRect(),refresh=el.querySelector('#refresh').getBoundingClientRect(),filters=el.firstElementChild.getBoundingClientRect();return getComputedStyle(el).display==='grid'&&Math.abs(refresh.width-44)<1&&refresh.right<=box.right+1&&Math.abs(refresh.top-filters.top)<1&&el.scrollWidth<=el.clientWidth;}"""), (width, font)
+            page.locator("#material-status").evaluate("el=>el.textContent=''")
+            settled = remove.bounding_box()
+            page.locator("#material-status").evaluate("el=>el.textContent='Материал сохранён'")
+            assert remove.bounding_box() == settled, (width, font)
             if width >= 761:
                 assert page.locator(".desktop-nav .nav-link").evaluate("el=>el.getBoundingClientRect().width>=44")
         assert page.locator("#back").evaluate("el=>el.getBoundingClientRect().height>=44")
+        assert page.locator("#expense-more").evaluate("el=>el.getBoundingClientRect().height>=44")
         page.emulate_media(reduced_motion="reduce")
         assert page.locator(".spin").evaluate("el=>getComputedStyle(el).animationName") == "none"
     print("INTERACTION_CONTROLS_DENSE_MODAL_CONTRAST_LARGE_TEXT_OK", flush=True)

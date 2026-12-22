@@ -173,7 +173,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    initializeLaunchNavigation();
    if(launchLocation())showSessionCheck(true);
  },[]);
- const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState(''),[toggleErrors,setToggleErrors]=useState({});
+ const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState(''),[toggleErrors,setToggleErrors]=useState({}),[materialConfirmation,setMaterialConfirmation]=useState(null);
  const [chatFilters,setChatFilters]=useState(allTopics);
  const [leadFilters,setLeadFilters]=useState(allTopics);
  const [materialFilters,setMaterialFilters]=useState(allMaterials);
@@ -234,7 +234,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const due=useCallback(t=>notify(branchLabel(t.branch)+' · Пора выполнить задачу «'+t.title+'»',t),[notify]);
  const alarm=useAlarms(React.useMemo(()=>atVenue(board?.alarm_day?{...board,day:board.alarm_day,completions:board.alarm_completions}:board,branch),[board,branch]),due);
  const clearWorkspaceView=useCallback(()=>{
-   clearTimeout(toastTimer.current);setToast(null);setDialog(null);setDeleteError('');setBusyDelete(false);setToggleErrors({});
+   clearTimeout(toastTimer.current);setToast(null);setDialog(null);setDeleteError('');setBusyDelete(false);setToggleErrors({});setMaterialConfirmation(null);
    waitingForTaskVenue.current=false;togglePending.current.clear();setPending(new Set());
    setChatFilters(allTopics);setLeadFilters(allTopics);setMaterialFilters(allMaterials);setTaskFilters({mode:'day',area:'*'});
    replaceRoute('overview');
@@ -347,9 +347,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(result.kind==='lead')setLeadFilters(allTopics);else setChatFilters(allTopics);
      goto('topics',result.id,'',result.region);
    }
-   if(kind==='material')goto('materials',result.id);
+   if(kind==='material'){setMaterialConfirmation({id:result.id,version:result.version});goto('materials',result.id);return;}
    if(kind==='task'){const row=next?.tasks.find(t=>t.id===result.id);gotoTasks(result.branch||row?.branch||branch,result.id,row?(onDay(row,day)?day:row.start_date):result.start_date||day);}
-   notify(({topic:'Тема создана',material:'Материал сохранён',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
+   notify(({topic:'Тема создана',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
  const unread=data&&[...data.topics,...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
  const launcherUnread=viewer?.staff_access?Number(activity.feed.launcher_unread||0):0;
@@ -542,7 +542,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            />}
          {route.name==='materials'&&!route.id&&!trainingPage&&<Materials key={documents?'documents':'recipes'} data={data} initialKind={documents?(route.libraryKind||'guide'):undefined} createDocument={canMaterial?(initialKind,initialArea)=>setDialog({type:'materialForm',initialKind,initialArea}):null} filters={materialFilters} setFilters={setMaterialFilters} select={c=>goto('materials',c.id)}/>}
          {route.name==='materials'&&route.id&&data.material_cards_only&&!fault&&<p className="muted" role="status">Загружаем материал…</p>}
-         {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} data={data} onRemoved={async()=>{await refresh();returnFromDetail('materials');}} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
+         {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} saved={materialConfirmation?.id===card.id&&materialConfirmation.version===card.version} data={data} onRemoved={async()=>{await refresh();returnFromDetail('materials');}} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
          {route.name==='tasks'&&<><div className="task-venue-actions"><VenuePicker locations={viewer.task_locations||viewer.locations} workplaces={viewer.workplaces} branch={branch} choose={chooseVenue}/>{canTask&&branch&&<button className="button primary create-button" onClick={startTask}><Plus size={18}/>Добавить задачу</button>}</div>{branch&&data.task_branch!==branch&&<p role="status">Загружаем задачи точки…</p>}{branch&&data.task_branch===branch&&<Tasks addToShift={canTask?time=>setDialog({type:'taskForm',initialTime:time}):null} data={data} filters={taskFilters} setFilters={setTaskFilters} pending={pending} day={day} setDay={d=>gotoTasks(branch,'',d)} openTask={openTask} onToggle={toggle} settings={()=>show('alarm')}/>} {route.id&&!task&&data.task_branch===(branch||null)&&<p className="note">Напоминание недоступно или удалено.</p>}</>}
          {route.name==='addresses'&&<Coffeehouses viewer={viewer} refresh={refresh}/>}
          {route.name==='team'&&<FestTeamSettings embedded viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/>}

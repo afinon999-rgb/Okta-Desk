@@ -141,7 +141,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
     </section>
     {others.length>0&&(filtered?files:<details className="material-files-fold" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}><summary>Другие материалы</summary>{files}</details>)}</>;
 }
-export function MaterialDetail({card,data,edit,onRemoved}){
+export function MaterialDetail({card,data,edit,onRemoved,saved=false}){
   const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   async function remove(){
     if(busy)return;setBusy(true);setError('');
@@ -152,7 +152,7 @@ export function MaterialDetail({card,data,edit,onRemoved}){
   const image=card.file_type?.startsWith('image/')?'/api/material-preview?id='+encodeURIComponent(card.id):card.photo;
   return <div className="material-detail"><button className="back" onClick={()=>returnFromDetail('materials')}><ChevronLeft size={17}/>{materialReturnLabel()}</button>
     <article className="document"><div className="document-intro"><div><div className="doc-tags"><span className="type-tag"><I size={14}/>{kinds[card.kind]}</span><Area code={card.area}/></div>
-      <h1>{card.title}</h1>{card.summary&&<p>{card.summary}</p>}<div className="doc-meta">Версия {card.version} · {titleDay(cafeDay(card.updated_at),{day:'numeric',month:'long',year:'numeric'})}{card.editor&&' · '+(data.members.find(m=>m.id===card.editor)?.name||'Команда')}</div></div>{image&&<PhotoImage name={card.file_name} mime={card.file_type} src={image} alt=""/>}</div>
+      <h1>{card.title}</h1>{card.summary&&<p>{card.summary}</p>}<div className="doc-meta">Версия {card.version} · {titleDay(cafeDay(card.updated_at),{day:'numeric',month:'long',year:'numeric'})}{card.editor&&' · '+(data.members.find(m=>m.id===card.editor)?.name||'Команда')}<div style={{display:'grid'}}><span aria-hidden="true" style={{gridArea:'1 / 1',visibility:'hidden'}}>Материал сохранён</span><span role="status" style={{gridArea:'1 / 1'}}>{saved?'Материал сохранён':null}</span></div></div></div>{image&&<PhotoImage name={card.file_name} mime={card.file_type} src={image} alt=""/>}</div>
       <div className="document-body">{!!card.sample&&<div className="note"><FileText size={17}/><span>Образец для заполнения. Шеф может адаптировать его под рецептуру и стандарты кофейни.</span></div>}
       {card.kind==='recipe'&&card.yield_text&&<div className="portion"><span>Выход</span><strong>{card.yield_text}</strong></div>}
       {card.kind==='recipe'&&card.ingredients&&<section><h2>Ингредиенты</h2><ul className="ingredient-list">{lines(card.ingredients).map((s,i)=><li key={i}>{s}</li>)}</ul></section>}

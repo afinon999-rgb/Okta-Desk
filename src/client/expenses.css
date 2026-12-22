@@ -219,7 +219,7 @@
 }
 .expense-composer-foot { justify-content: space-between; flex-wrap: wrap; }
 .expense-composer-foot small { color: var(--muted); }
-.expense-composer-foot .text-button { min-height: 40px; }
+.expense-composer-foot .text-button { min-height: 44px; }
 .expense-receipt {
   border: 1px solid var(--line);
   border-radius: 12px;
