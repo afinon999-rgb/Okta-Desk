@@ -25,6 +25,9 @@ def cold_first_taps(page,origin):
         page.wait_for_function("document.querySelector('#session-check').hidden && document.querySelector('#session-check').inert")
         assert page.evaluate('navigator.standalone===true && matchMedia("(display-mode: standalone)").matches')
         assert page.evaluate('launchStates.some(state=>!state.hidden)'), 'real session-check was never shown'
+        launch=page.evaluate('launchStates.find(state=>!state.hidden && !state.navHidden)')
+        assert launch and launch['padding']==0 and abs(launch['bottom']-793)<1,launch
+        assert all(w>=44 and h>=44 for w,h in launch['targets']),launch
         target=page.locator(selector)
         box=target.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
         assert target.evaluate('(el)=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}')
@@ -37,7 +40,7 @@ def cold_first_taps(page,origin):
 
 
 def home_first_taps(page):
-    # The first Home input must work before the deferred viewport-fit settles.
+    # The first Home input must work with the original viewport metadata.
     page.evaluate("window.homeTransitions=0;addEventListener('hashchange',()=>homeTransitions++)")
     nav=page.locator('.mobile-nav button')
     for index in [2,1,3,4]:
@@ -146,8 +149,8 @@ def mention_deadline(page):
 
 def check_mobile_taps(browser,origin,names=None):
     cases=[
-        ('iphone-auto',393,793,852,59,34,'iphone',True,True,16),
-        ('iphone-no-response',393,793,852,59,34,'iphone',True,False,2),
+        ('iphone-external-insets',393,793,852,59,34,'iphone',True,True,2),
+        ('iphone-reserved',393,793,852,59,34,'iphone',True,False,2),
         ('iphone-full',393,852,852,59,34,'iphone',True,False,16),
         ('iphone-zero',393,852,852,0,0,'iphone',True,False,2),
         ('ios-chrome',393,852,852,0,34,'ios-chrome',False,False,16),
@@ -175,19 +178,16 @@ def check_mobile_taps(browser,origin,names=None):
                 document.addEventListener('click',e=>tapEvents.push({label:e.target.closest('button')?.getAttribute('aria-label')||e.target.closest('button')?.textContent?.trim(),trusted:e.isTrusted,detail:e.detail}),true);
                 document.addEventListener('DOMContentLoaded',()=>{
                     const gate=document.querySelector('#session-check');if(!gate)return;
-                    const record=()=>launchStates.push({hidden:gate.hidden,inert:gate.inert});record();
+                    const record=()=>{
+                        const nav=gate.querySelector('.launch-nav');
+                        launchStates.push({hidden:gate.hidden,inert:gate.inert,navHidden:nav.hidden,
+                            bottom:nav.getBoundingClientRect().bottom,padding:parseFloat(getComputedStyle(nav).paddingBottom),
+                            targets:[...nav.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return [r.width,r.height];})});
+                    };record();
                     new MutationObserver(record).observe(gate,{attributes:true,attributeFilter:['hidden','inert']});
                     const meta=document.querySelector('meta[name=viewport]');window.initialViewport=meta.content;
                     new MutationObserver(()=>{
                         metaWrites.push(meta.content);
-                        if(RESPONSE){
-                            const auto=meta.content.includes('viewport-fit=auto');
-                            for(const side of ['top','bottom']){
-                                if(auto)document.documentElement.style.setProperty('--test-'+side,'0px');
-                                else document.documentElement.style.removeProperty('--test-'+side);
-                            }
-                            dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));
-                        }
                     }).observe(meta,{attributes:true,attributeFilter:['content']});
                 });
                 window.testKeyboard=(height,top=0)=>{
@@ -198,7 +198,7 @@ def check_mobile_taps(browser,origin,names=None):
                     delete visualViewport.height;delete visualViewport.offsetTop;
                     visualViewport.dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('scroll'));
                 };
-            })()""".replace('INSTALLED','true' if installed else 'false').replace('APPLE','true' if 'iphone' in device or device in ('ios-chrome','ipad') else 'false').replace('RESPONSE','true' if response else 'false'))
+            })()""".replace('INSTALLED','true' if installed else 'false').replace('APPLE','true' if 'iphone' in device or device in ('ios-chrome','ipad') else 'false'))
             def model(route):
                 r=route.fetch();css=(r.text().replace('env(safe-area-inset-top,0px)',f'var(--test-top,{top}px)')
                     .replace('env(safe-area-inset-bottom,0px)',f'var(--test-bottom,{bottom}px)'))
@@ -216,12 +216,22 @@ def check_mobile_taps(browser,origin,names=None):
                 page.wait_for_timeout(450)
                 assert page.get_by_role('dialog',name='Доступно обновление',exact=True).count()==0
                 assert page.get_by_role('complementary',name='Обновление для Android',exact=True).count()==0
-            if name=='iphone-auto':cold_first_taps(page,origin)
-            if name in ('iphone-auto','android-web-zero'):home_first_taps(page)
+            if name=='iphone-external-insets':cold_first_taps(page,origin)
+            if name in ('iphone-external-insets','android-web-zero'):home_first_taps(page)
             legacy=installed and screen_height-height==top and top>0
-            if legacy:page.wait_for_function("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=auto')")
+            assert page.evaluate("document.querySelector('meta[name=viewport]').content===initialViewport")
+            assert page.evaluate('metaWrites')==[]
+            if response:
+                # Model an external iOS env change without any meta write.
+                page.evaluate("""()=>{
+                    for(const side of ['top','bottom'])document.documentElement.style.setProperty('--test-'+side,'0px');
+                    dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));
+                }""")
+                page.wait_for_function("!document.documentElement.hasAttribute('data-system-inset-reserved')")
+                page.wait_for_function("parseFloat(getComputedStyle(document.querySelector('.mobile-nav')).paddingBottom)===0")
+                assert page.evaluate('metaWrites')==[]
             profile=page.locator('.board-actions .account-button')
-            if name=='iphone-auto':
+            if name=='iphone-external-insets':
                 for _ in range(3):
                     profile.click();page.get_by_role('dialog').wait_for();page.get_by_role('button',name='Закрыть',exact=True).click()
                     box=profile.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
@@ -229,7 +239,7 @@ def check_mobile_taps(browser,origin,names=None):
                     assert page.evaluate('([el,x,y])=>el.contains(document.elementFromPoint(x,y))',[profile.element_handle(),x,y])
                     assert abs(profile.bounding_box()['y']-box['y'])<.1
                     page.mouse.up();page.get_by_role('dialog').wait_for();page.get_by_role('button',name='Закрыть',exact=True).click()
-                assert len(page.evaluate('metaWrites'))==1
+                assert page.evaluate('metaWrites')==[]
                 accepted=profile.evaluate('''async el=>{
                     let count=0;const listener=()=>count++;el.addEventListener('click',listener);
                     const r=el.getBoundingClientRect(),p={identifier:91,clientX:r.left+r.width/2,clientY:r.bottom-.5},at=performance.now();
@@ -249,8 +259,8 @@ def check_mobile_taps(browser,origin,names=None):
                 assert page.get_by_role('navigation',name='Разделы материалов').get_by_role('button',name='График смен',exact=True).get_attribute('aria-current')=='page'
                 assert '#materials/schedule' in page.url
                 page.get_by_role('group',name='Направление графика').wait_for()
-                assert len(page.evaluate('metaWrites'))==1
-            if name=='iphone-auto':
+                assert page.evaluate('metaWrites')==[]
+            if name=='iphone-external-insets':
                 page.locator('.mobile-nav button').first.tap();page.locator('main.page-overview').wait_for()
                 mention_deadline(page)
             sends=[];page.on('request',lambda r:sends.append(r.url) if r.method=='POST' and '/api/message?' in r.url else None)
@@ -267,7 +277,7 @@ def check_mobile_taps(browser,origin,names=None):
                 }""")
                 if width<760:assert head.bounding_box()['height']<=max(62,max(7,0 if legacy and response else top)+7+44)+1,(name,head.bounding_box())
                 page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=inset)
-                if name=='iphone-auto':assert len(page.evaluate('metaWrites'))==1
+                if name=='iphone-external-insets':assert page.evaluate('metaWrites')==[]
                 if native_code:
                     assert (page.locator('html').get_attribute('data-nav-native-inset-reserved') is not None)==(height<screen_height)
                     page.evaluate("Object.defineProperty(visualViewport,'scale',{configurable:true,value:1.25});visualViewport.dispatchEvent(new Event('resize'))")
@@ -292,8 +302,8 @@ def check_mobile_taps(browser,origin,names=None):
                 field.evaluate('el=>el.blur()');page.evaluate('clearKeyboard()')
                 page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=inset)
             assert not errors,errors
-            if legacy:assert len(page.evaluate('metaWrites'))==1
-            else:assert page.evaluate('metaWrites')==[]
+            assert page.evaluate('metaWrites')==[]
+            assert page.evaluate("document.querySelector('meta[name=viewport]').content===initialViewport")
             print(f'{name}: shared/direct targets44, input={inset}, keyboard2, native sends once, viewport stable',flush=True)
 
 

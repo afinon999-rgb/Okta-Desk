@@ -760,7 +760,9 @@
 @media (max-width:760px) and (orientation:portrait) {
  #session-check .launch-nav {padding-bottom:min(16px,env(safe-area-inset-bottom,0px))}
  [data-system-inset-reserved] #session-check .launch-nav {padding-bottom:0}
+ [data-installed-iphone] #session-check .launch-nav {position:absolute}
  #session-check .launch-nav button {padding-bottom:0}
+ #session-check .launch-nav button>span {max-width:100%;min-width:0;white-space:normal;overflow-wrap:anywhere}
 }
 
 @media(prefers-reduced-motion:reduce){.launch-progress::after {animation:none;width:100%}}
@@ -920,6 +922,8 @@
   }
   .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
   .mobile-nav {gap:2px}
+  [data-installed-iphone] #session-check .launch-nav {gap:2px}
+  [data-installed-iphone] #session-check .launch-nav button {font-size:10px}
   .mobile-nav button {font-size:10px}
 }
 
@@ -998,15 +1002,21 @@
     .mobile-nav button .mobile-nav-icon {height:24px;min-height:24px}
   }
 }
+/* The OS already owns the top band in the proven external-reserve mode.
+   Remove its duplicate only from the iPhone app header, retaining lateral env. */
+@media (max-width:760px) and (orientation:portrait) {
+  [data-installed-iphone][data-system-inset-reserved]:not([data-viewport-pan]) .board-header {padding-top:0}
+}
 /* Keep compact navigation inside the available window. Other app surfaces
    retain their own viewport and inset policy when this navigation is hidden. */
 @media (max-width:760px) and (orientation:portrait) {
+  [data-installed-iphone]:not([data-viewport-pan]) .mobile-nav {background:var(--canvas);border-top:0;padding-top:0}
+  [data-installed-iphone]:not([data-viewport-pan]) .mobile-nav button {gap:1px}
+  [data-installed-iphone]:not([data-viewport-pan]) .mobile-nav .mobile-nav-icon {height:24px;min-height:24px}
   :is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav {padding-bottom:min(16px,env(safe-area-inset-bottom,0px))}
   [data-installed-iphone][data-system-inset-reserved]:not([data-viewport-pan]) .mobile-nav {padding-bottom:0}
   :is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button {justify-content:flex-end;padding-bottom:0}
   :is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button>span {white-space:normal;overflow-wrap:anywhere}
-  [data-installed-iphone][data-iphone-nav-auto-fit]:not([data-viewport-pan]) .mobile-nav {padding-bottom:0}
-  [data-installed-iphone][data-iphone-nav-auto-fit][data-iphone-nav-auto-clear]:not([data-viewport-pan]) .mobile-nav {padding-bottom:16px}
   [data-nav-native-inset-reserved]:not([data-viewport-pan]) .mobile-nav {padding-bottom:2px}
 }
 .push-setting,.push-setting>section {display:grid;gap:12px}

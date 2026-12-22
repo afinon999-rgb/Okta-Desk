@@ -12,7 +12,7 @@ def check_bottom_navigation(browser, origin):
     # Accessible CSS viewport can differ from the physical screen. Never extend
     # the shell to screen/large-viewport height to make a geometric check pass.
     cases = [
-        ('auto-cleared-status-band', 793, 852, 59, 34, 0, 16, 'media', 'iPhone'),
+        ('external-insets-cleared', 793, 852, 59, 34, 0, 0, 'media', 'iPhone'),
         ('reserved-status-band', 793, 852, 59, 34, 0, 0, 'media', 'iPhone'),
         ('full-viewport', 852, 852, 59, 34, 0, 16, 'media', 'iPhone'),
         ('short-fixed-and-apis', 852, 852, 59, 34, 59, 16, 'media', 'iPhone'),
@@ -37,14 +37,6 @@ def check_bottom_navigation(browser, origin):
                     window.testViewportOriginal=meta.content;window.testViewportWrites=[];
                     new MutationObserver(()=>{
                         window.testViewportWrites.push(meta.content);
-                        if(REACT){
-                            const auto=meta.content.includes('viewport-fit=auto');
-                            for(const side of ['top','bottom']){
-                                if(auto)document.documentElement.style.setProperty('--test-safe-'+side,'0px');
-                                else document.documentElement.style.removeProperty('--test-safe-'+side);
-                            }
-                            dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));
-                        }
                     }).observe(meta,{attributes:true,attributeFilter:['content']});
                 });
                 const matchMedia = window.matchMedia.bind(window);
@@ -74,7 +66,7 @@ def check_bottom_navigation(browser, origin):
                     cover=next;top=pan;scale=zoom;
                     visualViewport.dispatchEvent(new Event('resize'));
                 };
-            })()'''.replace('STALE',str(stale)).replace('MEDIA','true' if mode == 'media' else 'false').replace('REACT','true' if name == 'auto-cleared-status-band' else 'false'))
+            })()'''.replace('STALE',str(stale)).replace('MEDIA','true' if mode == 'media' else 'false'))
 
             def model(route):
                 response=route.fetch()
@@ -136,14 +128,24 @@ def check_bottom_navigation(browser, origin):
                 label=nav.locator('button').nth(index).locator('span').last.bounding_box()
                 page.touchscreen.tap(label['x']+label['width']/2,label['y']+label['height']-.5)
 
-            geometry()
+            geometry(padding=0 if name=='external-insets-cleared' else expected)
+            if name=='external-insets-cleared':
+                # iOS may change its own reported insets; this is independent of
+                # viewport meta and must keep the genuine zero gap at zero.
+                page.evaluate("""()=>{
+                    for(const side of ['top','bottom'])document.documentElement.style.setProperty('--test-safe-'+side,'0px');
+                    dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));
+                }""")
+                safe_top=safe_bottom=0
+                page.wait_for_function("!document.documentElement.hasAttribute('data-system-inset-reserved')")
+                geometry()
             legacy=device=='iPhone' and safe_top>0 and screen_height-available==safe_top
-            if legacy:
-                page.wait_for_function("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=auto')")
-                assert page.evaluate('testViewportWrites') == [page.evaluate("testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto')")]
+            assert page.evaluate('testViewportWrites') == []
+            assert page.evaluate("document.querySelector('meta[name=viewport]').content===testViewportOriginal")
+            if device=='iPhone':
                 assert page.evaluate("document.querySelector('.navigation-insets').getBoundingClientRect().height") == available
-            else:
-                assert page.evaluate('testViewportWrites') == []
+                header_padding=0 if legacy else safe_top
+                assert page.locator('.board-header').evaluate('el=>parseFloat(getComputedStyle(el).paddingTop)')==header_padding
             for text_scale in ([1,1.75] if name in ('full-viewport','zero-bottom') else [1]):
                 if text_scale != 1:
                     nav.locator('button').evaluate_all("""buttons=>buttons.forEach(b=>{
@@ -166,8 +168,7 @@ def check_bottom_navigation(browser, origin):
             page.evaluate('''stale=>{setBottomModel(stale);window.dispatchEvent(new Event('pageshow'));
                 document.dispatchEvent(new Event('visibilitychange'));}''',stale)
             geometry()
-            if legacy:
-                assert len(page.evaluate('testViewportWrites'))==1
+            assert page.evaluate('testViewportWrites')==[]
             assert page.locator('#bottom-draft').input_value()=='Черновик'
             page.locator('#bottom-draft').evaluate('el=>el.remove()')
             page.evaluate('stale=>setBottomModel((innerHeight+stale)*(1-1/1.25),0,1.25)',stale)
@@ -189,13 +190,9 @@ def check_bottom_navigation(browser, origin):
             page.set_viewport_size({'width':393,'height':available})
             physical_screen(393,screen_height)
             geometry()
-            # Geometry may match before the post-rotation policy settles. A
-            # covering dialog intentionally defers a not-yet-active auto policy.
-            # Wait on the policy while its surface is still visible, then verify
-            # that opening the dialog preserves it without another metadata write.
-            page.wait_for_function("expected=>document.querySelector('meta[name=viewport]').content===(expected?testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto'):testViewportOriginal)",arg=legacy)
-            if legacy:
-                page.wait_for_function("document.documentElement.hasAttribute('data-iphone-nav-auto-fit')")
+            # Returning from rotation and opening a dialog preserve cover.
+            assert page.evaluate("document.querySelector('meta[name=viewport]').content===testViewportOriginal")
+            assert page.evaluate('testViewportWrites')==[]
             settled_meta=page.locator('meta[name=viewport]').get_attribute('content')
             settled_writes=len(page.evaluate('testViewportWrites'))
             # Fest has two targets in the same grid, with actual navigation taps.
@@ -207,14 +204,14 @@ def check_bottom_navigation(browser, origin):
             dialog.locator('.format-option.fest').click()
             dialog.get_by_role('button',name='Открыть формат').click()
             page.locator('.fest-home').wait_for()
-            assert page.evaluate("expected=>document.querySelector('meta[name=viewport]').content===(expected?testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto'):testViewportOriginal)",legacy)
+            assert page.evaluate("document.querySelector('meta[name=viewport]').content===testViewportOriginal")
             page.locator('.fest-home').get_by_role('button',name='Чат',exact=True).click()
             geometry(count=2)
             tap_label(1)
             geometry(count=2)
             page.get_by_role('complementary',name='Темы чата').get_by_role('button',name='Общий чат двух форматов',exact=False).click()
             page.locator('.composer').wait_for()
-            page.wait_for_function("expected=>document.querySelector('meta[name=viewport]').content===(expected?testViewportOriginal.replace('viewport-fit=cover','viewport-fit=auto'):testViewportOriginal)",arg=legacy)
+            page.wait_for_function("document.querySelector('meta[name=viewport]').content===testViewportOriginal")
             assert page.locator('.navigation-insets').count()==(1 if device == 'iPhone' else 0)
             assert page.locator('.composer').evaluate('el=>parseFloat(getComputedStyle(el).paddingBottom)') == (max(8,safe_bottom) if device == 'iPad' else max(2,expected))
             page.get_by_role('button',name='Список тем',exact=True).click()

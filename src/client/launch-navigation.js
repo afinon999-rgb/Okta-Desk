@@ -11,6 +11,21 @@ export function launchLocation(win=window){
  return installedApple(win)&&win.location.pathname==='/'&&!win.location.search&&
    (!win.location.hash||/^#(?:overview|topics|materials|tasks|more|materials\/schedule|notebook|settings)$/.test(win.location.hash));
 }
+// The anonymous nav may paint before React loads. Resolve the same external
+// top-band proof as useMobileViewport synchronously, before revealing it.
+export function prepareLaunchViewport(doc=document){
+ const win=doc.defaultView,root=doc.documentElement;
+ if(!root||!/iPhone/.test(win.navigator.userAgent)||!installedApple(win)||!win.CSS?.supports('-webkit-touch-callout','none'))return;
+ root.setAttribute('data-installed-iphone','');
+ const edge=doc.createElement('div');edge.className='viewport-edge';edge.setAttribute('aria-hidden','true');root.append(edge);
+ const height=edge.getBoundingClientRect().height,top=parseFloat(win.getComputedStyle(edge).paddingTop)||0;
+ const viewport=win.visualViewport,zoomed=Math.abs((viewport?.scale||1)-1)>.02;
+ const editing=doc.activeElement?.matches('textarea,input:not([type=radio],[type=checkbox],[type=hidden],[type=button],[type=submit]),[contenteditable=true]');
+ const keyboard=Boolean(editing&&height-(viewport?.height??height)>=100)||(viewport?.offsetTop||0)>0;
+ root.toggleAttribute('data-system-inset-reserved',!zoomed&&!keyboard&&top>0&&root.clientWidth<=760&&
+  win.screen.width<win.screen.height&&Math.abs(win.screen.width-root.clientWidth)<=1&&Math.abs(win.screen.height-height-top)<=1);
+ edge.remove();
+}
 export function clearLaunchChoice(doc=document){
  const gate=doc.getElementById('session-check');if(!gate)return;
  delete gate.dataset.launchChoice;delete gate.dataset.launchFrom;
@@ -77,7 +92,7 @@ export function initializeLaunchNavigation(doc=document){
   gate.dataset.launchFrom=win.location.hash;gate.dataset.launchChoice=route;updateLaunchNavigation(true,false,doc);
   gate.querySelector('[role=status]').textContent='Открываем '+labels[route]+'…';finish();
  });
- if(launchLocation(win)){doc.getElementById('root').hidden=true;gate.hidden=false;updateLaunchNavigation(true,false,doc);}
+ if(launchLocation(win)){prepareLaunchViewport(doc);doc.getElementById('root').hidden=true;gate.hidden=false;updateLaunchNavigation(true,false,doc);}
  win.setTimeout(()=>{
   if(gate.dataset.launchAppReady||gate.hidden||!launchLocation(win))return;
   gate.querySelector('[role=status]').textContent='Не удалось открыть приложение. Проверьте интернет и попробуйте снова.';

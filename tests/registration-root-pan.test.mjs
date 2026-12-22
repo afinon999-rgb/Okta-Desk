@@ -11,8 +11,8 @@ test('registration restores only vertical document pan after editing, including 
   addEventListener:(name,fn)=>events.set(name,fn)};
  const viewport={height:1052,offsetTop:0,scale:1,addEventListener:(name,fn)=>events.set(name,fn)};
  const win={innerHeight:1052,visualViewport:viewport,scrollY:0,scrollX:9,addEventListener:()=>{},scrollTo:(x,y)=>{scrolls.push([x,y]);win.scrollY=y;}};
- const source=readFileSync(new URL('../src/client/viewport.js',import.meta.url),'utf8').replace("import { useEffect } from 'react';",'').replace('export function','function');
- vm.runInNewContext(source+'\nuseMobileViewport();',{document:doc,window:win,useEffect:fn=>fn(),performance:{now:()=>0},
+ const source=readFileSync(new URL('../src/client/viewport.js',import.meta.url),'utf8').replace("import { useLayoutEffect } from 'react';",'').replace('export function','function');
+ vm.runInNewContext(source+'\nuseMobileViewport();',{document:doc,window:win,useLayoutEffect:fn=>fn(),performance:{now:()=>0},
   requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},setTimeout:(fn,delay)=>{timers.push({fn,delay});return timers.length;},clearTimeout:()=>{}});
  function measure(type='resize'){events.get(type)({type});while(frames.length)frames.shift()();}
  function negative(){win.scrollY=15;measure();assert.equal(win.scrollY,15);}

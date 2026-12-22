@@ -34,33 +34,36 @@ function fixture({agent='iPhone Safari',installed=true,mediaInstalled=installed,
  return {state,attrs,styles,nav,root,win,events,observations,tick,measure,detach,attach:()=>session.attach(nav),stop:()=>{stop?.();if(state.resize)assert(removed);else assert(!removed);}};
 }
 
-test('legacy installed iPhone switches only viewport-fit once after stable visible navigation and preserves all other metadata',()=>{
- const f=fixture();assert.equal(f.state.writes.length,0);f.tick(119);assert.equal(f.state.writes.length,0);f.tick(1);
- assert.deepEqual(f.state.writes,[original.replace('viewport-fit=cover','viewport-fit=auto')]);
- for(let i=0;i<8;i++){f.measure();f.tick(450);}assert.equal(f.state.writes.length,1);
- assert(f.attrs.has('data-iphone-nav-auto-fit'));assert(!f.attrs.has('data-iphone-nav-auto-clear'));
- f.state.safeTop=0;f.state.safeBottom=0;f.attrs.delete('data-system-inset-reserved');f.measure();
- assert(f.attrs.has('data-iphone-nav-auto-clear'));assert.equal(f.state.available,793);
- f.state.editing=true;f.attrs.add('data-viewport-pan');f.measure('focusin');assert.equal(f.state.writes.length,1);
- f.state.editing=false;f.attrs.delete('data-viewport-pan');f.measure('focusout');assert.equal(f.state.writes.length,1);
- f.state.overlay=true;f.state.mutation();f.tick();assert.equal(f.state.content,original.replace('viewport-fit=cover','viewport-fit=auto'));assert.equal(f.state.writes.length,1);
- f.stop();assert.equal(f.state.content,original);assert.equal(f.state.writes.length,2);assert(!f.attrs.has('data-iphone-nav-auto-fit'));
+test('cover metadata is immutable across startup, input, overlays, orientation, background, detachment and teardown',()=>{
+ for(const reserved of [true,false]){
+  const f=fixture({reserved});
+  const unchanged=()=>{assert.equal(f.state.content,original);assert.deepEqual(f.state.writes,[]);
+   assert(!f.attrs.has('data-iphone-nav-auto-fit'));assert(!f.attrs.has('data-iphone-nav-auto-clear'));};
+  unchanged();
+  for(const name of ['pointerdown','touchstart','pointerup','touchend','pointercancel','touchcancel']){
+   f.events.get(name)?.({type:name,pointerId:1,touches:[]});f.tick(500);unchanged();
+  }
+  for(const name of ['resize','focusin','focusout','pageshow','orientationchange','visibilitychange']){
+   f.state.editing=true;f.attrs.add('data-viewport-pan');f.state.portrait=false;f.measure(name);unchanged();
+   f.state.editing=false;f.attrs.delete('data-viewport-pan');f.state.portrait=true;f.measure(name);unchanged();
+  }
+  f.state.overlay=true;f.state.visible=false;f.state.mutation();f.tick();unchanged();
+  f.win.document.hidden=true;f.measure('visibilitychange');f.tick(3000);unchanged();
+  f.win.document.hidden=false;f.measure('pageshow');f.tick(4000);unchanged();
+  f.detach();f.nav.isConnected=false;f.measure();unchanged();
+  f.nav.isConnected=true;f.attach();f.tick(500);unchanged();
+  f.stop();unchanged();assert.equal(f.state.hitReads,0);
+ }
 });
 
-test('hidden, input, zoom, missing proof and unstable dimensions cannot activate the legacy policy',()=>{
- for(const field of ['visible','editing','zoom','reserved']){
-  const f=fixture();
-  if(field==='visible')f.state.visible=false;
-  if(field==='editing')f.state.editing=true;
-  if(field==='zoom')f.win.visualViewport.scale=1.25;
-  if(field==='reserved')f.attrs.delete('data-system-inset-reserved');
-  f.measure();f.tick(500);assert.deepEqual(f.state.writes,[],field);f.stop();
- }
- const f=fixture();f.tick(100);f.state.available=792;f.measure();f.tick(100);assert.equal(f.state.writes.length,0);
- f.tick(20);assert.equal(f.state.writes.length,1);f.state.portrait=false;f.measure('orientationchange');
- assert.equal(f.state.content,original);assert(!f.attrs.has('data-iphone-nav-auto-fit'));
- f.state.available=793;f.state.portrait=true;f.measure('orientationchange');f.tick(120);assert.equal(f.state.writes.length,3);
- f.stop();assert.equal(f.state.content,original);
+test('external iOS inset changes recalculate composer without mutating viewport or inventing a zero-inset gap',()=>{
+ const f=fixture();assert.equal(f.styles.get('--chat-input-bottom'),'2px');
+ f.state.safeTop=0;f.state.safeBottom=0;f.attrs.delete('data-system-inset-reserved');f.measure();
+ assert.equal(f.styles.get('--chat-input-bottom'),'2px');
+ f.state.safeBottom=34;f.measure();assert.equal(f.styles.get('--chat-input-bottom'),'16px');
+ f.attrs.add('data-viewport-pan');f.measure();assert.equal(f.styles.get('--chat-input-bottom'),'2px');
+ f.attrs.delete('data-viewport-pan');f.measure();assert.equal(f.styles.get('--chat-input-bottom'),'16px');
+ assert.deepEqual(f.state.writes,[]);f.stop();
 });
 
 test('native builds 18 and 19 consume only proven duplicate inset, preserving genuine inset, keyboard, zoom and browser modes',()=>{
@@ -111,36 +114,19 @@ test('viewport intervention is attached to the navigation ref and has no compose
  const source=readFileSync(new URL('../src/client/navigation-viewport.js',import.meta.url),'utf8');
  assert.match(source,/session\.current\.attach\(nav\)/);
  assert.match(source,/useLayoutEffect\(\(\)=>\(\)=>\{session\.current\?\.destroy\(\)/);
- assert.doesNotMatch(source,/subtree:true|screen\.height\s*\+|height\s*=\s*win\.screen/);
+ assert.doesNotMatch(source,/subtree:true|screen\.height\s*\+|height\s*=\s*win\.screen|setTimeout|setAttribute\('content'|querySelector\('meta/);
 });
 
-test('installed iPhone detection supports navigator standalone without enabling compact rules on iPad or browser pages',()=>{
- const fallback=fixture({installed:true,mediaInstalled:false});fallback.tick(120);
- assert(fallback.attrs.has('data-installed-iphone'));assert.equal(fallback.state.writes.length,1);
+test('installed iPhone supports navigator standalone while iPad and ordinary browsers retain their rules',()=>{
+ const fallback=fixture({installed:true,mediaInstalled:false});
+ assert(fallback.attrs.has('data-installed-iphone'));assert.deepEqual(fallback.state.writes,[]);
  fallback.stop();assert(!fallback.attrs.has('data-installed-iphone'));
  for(const [agent,installed,expected] of [['iPhone Safari',true,true],['iPhone Safari',false,false],['iPad Safari',true,false],['Android',false,false]]){
   const f=fixture({agent,installed});assert.equal(f.attrs.has('data-installed-iphone'),expected);f.stop();
  }
 });
 
-test('background retains the active App policy and logout cleanup restores the original metadata',()=>{
- const f=fixture();f.tick(120);assert.equal(f.state.writes.length,1);
- f.win.document.hidden=true;f.events.get('visibilitychange')({type:'visibilitychange'});
- assert.equal(f.state.writes.length,1);
- f.win.document.hidden=false;f.measure('visibilitychange');f.tick(500);
- assert.equal(f.state.writes.length,1);f.stop();assert.equal(f.state.content,original);
-});
-test('pointer and touch input postpone initial viewport mutation through the compatibility click window',()=>{
- const f=fixture();
- f.events.get('pointerdown')({type:'pointerdown',pointerId:1});
- f.events.get('touchstart')({type:'touchstart',touches:[{identifier:1}]});f.tick(500);
- assert.equal(f.state.writes.length,0);
- f.events.get('pointerup')({type:'pointerup',pointerId:1});f.tick(500);assert.equal(f.state.writes.length,0);
- f.events.get('touchend')({type:'touchend',touches:[]});f.tick(399);assert.equal(f.state.writes.length,0);
- f.tick(1);assert.equal(f.state.writes.length,0);f.tick(120);assert.equal(f.state.writes.length,1);
- f.stop();
-});
-test('composer insets distinguish real zero, reserved window, successful auto, keyboard and native system reservation',()=>{
+test('composer preserves existing zero, native reservation and real indicator insets',()=>{
  for(const [options,expected] of [[{reserved:false,safeBottom:34},16],[{reserved:false,safeBottom:0},2],
   [{reserved:true,safeBottom:34},2],[{agent:'Android OktaDesk/18',installed:false,code:18,available:780,safeTop:24,safeBottom:48,reserved:false},2],
   [{agent:'Android OktaDesk/18',installed:false,code:18,available:852,safeTop:0,safeBottom:48,reserved:false},48],
@@ -149,26 +135,4 @@ test('composer insets distinguish real zero, reserved window, successful auto, k
   [{agent:'iPhone CriOS Safari',installed:false,safeBottom:34,reserved:false},16]]){
   const f=fixture(options);assert.equal(f.styles.get('--chat-input-bottom'),expected+'px');f.stop();
  }
- const f=fixture();f.tick(120);f.state.safeTop=0;f.state.safeBottom=0;f.measure();assert.equal(f.styles.get('--chat-input-bottom'),'16px');
- f.attrs.add('data-viewport-pan');f.measure();assert.equal(f.styles.get('--chat-input-bottom'),'2px');f.stop();
-});
-
-test('keyboard-driven viewport orientation changes keep policy while a real orientation event restores it',()=>{
- const f=fixture();f.tick(120);f.state.editing=true;f.attrs.add('data-viewport-pan');f.state.portrait=false;f.measure('resize');
- assert.equal(f.state.writes.length,1);assert.equal(f.styles.get('--chat-input-bottom'),'2px');
- f.measure('orientationchange');assert.equal(f.state.content,original);f.stop();
-});
-
-test('temporary navigation removal and return preserve the one settled App policy',()=>{
- const f=fixture();f.tick(120);f.state.safeTop=0;f.state.safeBottom=0;f.measure();
- f.detach();f.nav.isConnected=false;f.measure();f.tick(500);
- assert.equal(f.state.writes.length,1);assert(f.attrs.has('data-iphone-nav-auto-clear'));
- f.nav.isConnected=true;f.attach();f.tick(500);assert.equal(f.state.writes.length,1);
- f.stop();assert.equal(f.state.content,original);assert.equal(f.state.writes.length,2);
-});
-
-test('pageshow releases an interrupted pointer chain without requiring a lost pointerup',()=>{
- const f=fixture();f.events.get('pointerdown')({type:'pointerdown',pointerId:8});
- f.events.get('touchstart')({type:'touchstart',touches:[{identifier:8}]});f.tick(500);assert.equal(f.state.writes.length,0);
- f.measure('pageshow');f.tick(400);f.tick(120);assert.equal(f.state.writes.length,1);f.stop();
 });

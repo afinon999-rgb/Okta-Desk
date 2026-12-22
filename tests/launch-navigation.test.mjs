@@ -81,3 +81,29 @@ test('early independent script defers after gate markup and before the main modu
  const builder=readFileSync(new URL('../scripts/build-client.mjs',import.meta.url),'utf8');
  assert(builder.indexOf('as="script"')<builder.indexOf('rel="modulepreload"'));
 });
+
+test('launch classifies the external top band before revealing the anonymous navigation',()=>{
+ for(const [name,available,top,bottom,width,screenWidth,screenHeight,scale,editing,visible,expected] of [
+  ['external reserve',793,59,34,393,393,852,1,false,793,true],
+  ['internal safe area',852,59,34,393,393,852,1,false,852,false],
+  ['real zero',852,0,0,393,393,852,1,false,852,false],
+  ['zero top external change',793,0,0,393,393,852,1,false,793,false],
+  ['partial window',750,59,34,393,393,852,1,false,750,false],
+  ['not full width',793,59,34,380,393,852,1,false,793,false],
+  ['landscape',334,59,34,852,852,393,1,false,334,false],
+  ['zoom',793,59,34,393,393,852,1.25,false,793/1.25,false],
+  ['keyboard',793,59,34,393,393,852,1,true,390,false],
+ ]){
+  const f=fixture(),attrs=new Set();let removed=false,reveals=0;
+  f.doc.documentElement={clientWidth:width,append(){},setAttribute:k=>attrs.add(k),toggleAttribute:(k,v)=>v?attrs.add(k):attrs.delete(k)};
+  f.doc.createElement=()=>({className:'',setAttribute(){},getBoundingClientRect:()=>({height:available}),remove(){removed=true;}});
+  f.doc.activeElement={matches:()=>editing};f.win.CSS={supports:()=>true};
+  f.win.screen={width:screenWidth,height:screenHeight};f.win.getComputedStyle=()=>({paddingTop:top+'px',paddingBottom:bottom+'px'});
+  Object.assign(f.win.visualViewport,{height:visible,offsetTop:0,scale});
+  let hidden=true;Object.defineProperty(f.gate,'hidden',{get:()=>hidden,set:value=>{
+   hidden=value;if(!value){reveals++;assert.equal(attrs.has('data-system-inset-reserved'),expected,name);assert(removed,name);}
+  }});
+  initializeLaunchNavigation(f.doc);
+  assert.equal(reveals,1,name);assert(attrs.has('data-installed-iphone'),name);assert(!f.nav.hidden,name);
+ }
+});

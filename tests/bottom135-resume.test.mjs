@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('../src/client/viewport.js',import.meta.url),'utf8')
- .replace("import { useEffect } from 'react';",'').replace('export function','function');
+ .replace("import { useLayoutEffect } from 'react';",'').replace('export function','function');
 function fixture({width=393,height=852,installed=true,agent='iPhone Safari'}={}){
  const timers=new Map(),frames=new Map(),styles=new Map(),attrs=new Map(),docEvents=new Map(),winEvents=new Map(),viewEvents=new Map();
  const state={now:0,available:height,visible:height,reads:0,disconnected:false,observer:null};let sequence=0,cleanup;
@@ -20,7 +20,7 @@ function fixture({width=393,height=852,installed=true,agent='iPhone Safari'}={})
  const runFrames=()=>{let calls=0;while(frames.size){assert(++calls<30);const [id,fn]=frames.entries().next().value;frames.delete(id);fn();}};
  const tick=ms=>{const end=state.now+ms;let calls=0;while(true){const next=[...timers].filter(([,timer])=>timer.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;
   assert(++calls<200,'bounded timer execution');state.now=next[1].at;timers.delete(next[0]);next[1].fn();runFrames();}state.now=end;runFrames();};
- vm.runInNewContext(source+'\nuseMobileViewport();',{document,window,useEffect:fn=>{cleanup=fn();},performance:{now:()=>state.now},
+ vm.runInNewContext(source+'\nuseMobileViewport();',{document,window,useLayoutEffect:fn=>{cleanup=fn();},performance:{now:()=>state.now},
   requestAnimationFrame:fn=>{frames.set(++sequence,fn);return sequence;},cancelAnimationFrame:id=>frames.delete(id),
   setTimeout:(fn,delay)=>{timers.set(++sequence,{fn,at:state.now+delay});return sequence;},clearTimeout:id=>timers.delete(id)});
  const fire=(type,target=docEvents)=>{target.get(type)?.({type});runFrames();};
