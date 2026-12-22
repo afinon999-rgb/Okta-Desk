@@ -164,7 +164,8 @@ export function MaterialDetail({card,data,edit,onRemoved}){
       {canEditMaterials(data.viewer,card.area,card.kind)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}
       {card.kind==='checklist'&&card.area==='bar'&&data.viewer.role==='sousChef'&&!data.viewer.is_owner&&canEditMaterials(data.viewer,'kitchen','checklist')&&<p className="muted sous-chef-checklist-hint">Этот чек-лист относится к разделу «Бар» и доступен вам для чтения. Создавать и редактировать чек-листы можно в разделе «Кухня».</p>}
       {canRemoveMaterial(data.viewer,card.area)&&['guide','checklist'].includes(card.kind)&&<button className="text-button danger" onClick={()=>setConfirm(true)}><Trash2 size={16}/>Удалить материал</button>}
-      {confirm&&<Dialog title="Удалить материал?" onClose={()=>{if(!busy)setConfirm(false);}}><p>{card.title}</p><FormError message={error}/><div className="button-row"><button className="button secondary" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button><button className="button danger" disabled={busy} onClick={remove}>Удалить</button></div></Dialog>}</div></article></div>;
+      </div></article>
+      {confirm&&<Dialog title="Удалить материал?" onClose={()=>{if(!busy)setConfirm(false);}}><p>{card.title}</p><FormError message={error}/><div className="button-row"><button className="button secondary" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button><button className="button danger" disabled={busy} onClick={remove}>Удалить</button></div></Dialog>}</div>;
 }
 function WeekPicker({day,setDay}){
   const weekday=(new Date(day+'T12:00:00Z').getUTCDay()+6)%7;
@@ -198,7 +199,7 @@ export function Tasks({data,day,setDay,openTask,onToggle,settings,pending,filter
         {!!outside.length&&<section className="task-shift"><header><Clock3 size={18}/><h2>Вне смен</h2></header><TaskList tasks={orderedTasks(outside,data.completions)} {...rowProps}/></section>}
       </>}</div><p className="muted timezone"><Clock3 size={14}/>Время кофейни · Москва (UTC+3)</p></>;
 }
-export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
+export function TaskDetail({t,data,day,edit,remove,onToggle,pending,error}){
   const done=data.completions.find(c=>c.task_id===t.id)&&onDay(t,day)?data.completions.find(c=>c.task_id===t.id):null;
   const card=data.materials.find(c=>c.id===t.material_id);const lead=canDo(data.viewer,'tasks.manage',t.area),canDelete=canDo(data.viewer,'tasks.delete',t.area);
   let calendarDay=t.repeat_mode==='once'?t.start_date:day<t.start_date?t.start_date:day;
@@ -213,6 +214,7 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
     {t.id==='handoff'&&<button className="button secondary" onClick={()=>goto('topics','handover')}><MessagesSquare size={16}/>Открыть передачу смены</button>}
     {done&&<p className="done-note"><Check size={15}/>Отметка о выполнении · {done.name}, <MetaTime at={done.done_at}/></p>}
     {canParticipate(data.viewer)&&onDay(t,day)&&day<=cafeDay()&&<button className={'button '+(done?'secondary':'primary')} disabled={pending.has(t.id+'@'+day)||!!done&&done.member_id!==data.viewer.id&&!lead} onClick={()=>onToggle(t,!done,day)}><Check size={16}/>{done?'Снять отметку':'Отметить выполненным'}</button>}
+    <FormError message={error}/>
     {canParticipate(data.viewer)&&<details className="calendar-details"><summary><CalendarPlus size={17}/>Добавить в календарь телефона</summary><div><p>Сохраните событие и проверьте время оповещения в календаре. Календарь сможет напомнить и при закрытом приложении. Изменённое расписание нужно перенести повторно.</p><div className="button-row"><a className="button secondary" href={'/api/calendar?id='+encodeURIComponent(t.id)+'&day='+calendarDay}>Файл для календаря (.ics)</a><a className="button secondary" href={google.href} target="_blank" rel="noreferrer">Google Календарь</a></div></div></details>}
     <TaskComments key={t.id} taskId={t.id} canPost={canParticipate(data.viewer)}/>
     {(lead||canDelete)&&<div className="detail-admin">{lead&&<button className="text-button" onClick={()=>edit(t)}><Pencil size={15}/>Редактировать</button>}{canDelete&&<button className="text-button danger" onClick={()=>remove(t)}><Trash2 size={15}/>Удалить</button>}</div>}</div>;

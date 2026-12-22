@@ -14,6 +14,7 @@ import zlib
 from playwright.sync_api import expect
 
 
+interaction_ui = runpy.run_path(str(Path(__file__).resolve().with_name("check-interaction-controls.py")))
 choice_ui = runpy.run_path(str(Path(__file__).resolve().with_name("check-choice-ui.py")))
 watch_native_contextmenu = choice_ui["watch_native_contextmenu"]
 emit_system_contextmenu = choice_ui["emit_system_contextmenu"]
@@ -778,6 +779,11 @@ def custom_stickers(page, origin):
     assert retried.value.status == 200 and retried.value.json() == committed[0]
     send_custom = palette.get_by_role("button", name="Отправить свой стикер «Проверка палитры»", exact=True)
     expect(send_custom).to_be_visible()
+    send_custom.scroll_into_view_if_needed()
+    assert send_custom.evaluate("""el => {
+      const box=el.getBoundingClientRect();
+      return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest('button')===el;
+    }"""), "Custom sticker removal intercepted the send target"
 
     sent = []
     def lose_message(route):
@@ -1763,6 +1769,7 @@ def badge_account_lifecycle(browser, owner, origin):
 
 
 def verify(browser, origin, agent):
+    interaction_ui["verify"](browser)
     with browser.new_context(permissions=["clipboard-read", "clipboard-write"]) as context:
         page = context.new_page()
         profile_avatar(page, origin)

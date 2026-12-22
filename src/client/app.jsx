@@ -173,7 +173,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    initializeLaunchNavigation();
    if(launchLocation())showSessionCheck(true);
  },[]);
- const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState('');
+ const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState(''),[toggleErrors,setToggleErrors]=useState({});
  const [chatFilters,setChatFilters]=useState(allTopics);
  const [leadFilters,setLeadFilters]=useState(allTopics);
  const [materialFilters,setMaterialFilters]=useState(allMaterials);
@@ -230,11 +230,11 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const overviewBackdrop=overview?<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>:null;
  const chatPage=route.name==='topics';
  const materialCardsOnly=route.name!=='materials'||(!route.id&&!materialFilters.query.trim());
- const notify=useCallback((message,task=null)=>{clearTimeout(toastTimer.current);setToast({message,task});if(!task)toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
+ const notify=useCallback((message,task=null,kind=task?'task':'status')=>{clearTimeout(toastTimer.current);setToast({message,task,kind});if(kind==='status')toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
  const due=useCallback(t=>notify(branchLabel(t.branch)+' · Пора выполнить задачу «'+t.title+'»',t),[notify]);
  const alarm=useAlarms(React.useMemo(()=>atVenue(board?.alarm_day?{...board,day:board.alarm_day,completions:board.alarm_completions}:board,branch),[board,branch]),due);
  const clearWorkspaceView=useCallback(()=>{
-   clearTimeout(toastTimer.current);setToast(null);setDialog(null);setDeleteError('');setBusyDelete(false);
+   clearTimeout(toastTimer.current);setToast(null);setDialog(null);setDeleteError('');setBusyDelete(false);setToggleErrors({});
    waitingForTaskVenue.current=false;togglePending.current.clear();setPending(new Set());
    setChatFilters(allTopics);setLeadFilters(allTopics);setMaterialFilters(allMaterials);setTaskFilters({mode:'day',area:'*'});
    replaceRoute('overview');
@@ -326,9 +326,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    else{waitingForTaskVenue.current=true;setDialog(null);gotoTasks('');}
  }
  async function toggle(t,done,selected=day){
-   const key=t.id+'@'+selected;if(togglePending.current.has(key))return;togglePending.current.add(key);setPending(new Set(togglePending.current));
+   const key=t.id+'@'+selected;if(togglePending.current.has(key))return;togglePending.current.add(key);setPending(new Set(togglePending.current));setToggleErrors(old=>({...old,[key]:''}));
    try{await api('done',{id:t.id,branch:t.branch,day:selected,done});await refresh();notify(done?'Выполнение отмечено':'Отметка снята');}
-   catch(e){notify(e.message);}finally{togglePending.current.delete(key);setPending(new Set(togglePending.current));}
+   catch(e){setToggleErrors(old=>({...old,[key]:e.message}));notify(e.message,null,'error');}finally{togglePending.current.delete(key);setPending(new Set(togglePending.current));}
  }
  const show=(type,item)=>{setDialog({type,item});setDeleteError('');};
  const inLeadFolder=chatPage&&!isFest&&route.view==='lead'&&isLeader(viewer);
@@ -465,8 +465,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  if(isFest&&!chatPage){
    if(route.name==='recipes')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><PageContent><RecipeCatalog key={deskKey+'/'+route.region} route={route} viewer={viewer}/></PageContent></div></main></>;
    if(deskPage)return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pages[route.name].name}</h1>}<PageContent>{deskPage}</PageContent></div></main></>;
-   if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</div></main></>;
-   if(viewer.staff_access&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</>;
+   if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</div></main></>;
+   if(viewer.staff_access&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</>;
    const links=<>
      <button className="button secondary" onClick={()=>goto('topics')}><MessagesSquare size={17}/>Чат</button>
      {recipeDepartment(viewer)!=='none'&&<button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>}
@@ -561,7 +561,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='role'&&(canManageProfiles(viewer)||viewer.payroll_grant)&&<OwnerProfile viewer={viewer} id={dialog.item.id} onSaved={r=>saved('role',r)}/>}
      {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Аккаунт удалён');}}/>}
      {dialogName==='editProfile'&&<ProfileForm viewer={viewer} onSaved={r=>saved('profile',r)}/>}
-     {dialogName==='taskDetail'&&task&&<TaskDetail t={task} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
+     {dialogName==='taskDetail'&&task&&<TaskDetail t={task} error={toggleErrors[task.id+'@'+day]} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
      {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}
      {dialogName==='alarm'&&<><AlarmSettings alarm={alarm}/></>}
      {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}<button className="button secondary" onClick={()=>show('alarm')}><Settings2 size={16}/>Настроить сигнал</button></div>}
@@ -570,7 +570,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      </PageContent>
    </Dialog>}
    {activity.banner&&!dialogName&&<MentionBanner item={activity.banner} open={openMention} hide={activity.hide}/>}
-   {toast&&<div className="toast" role="status">{toast.task?<Bell size={17}/>:<Check size={17}/>}<span>{toast.message}</span>{toast.task&&<button onClick={()=>{setDialog(null);openTask(toast.task,today);setToast(null);}}>Открыть</button>}<button aria-label="Скрыть уведомление" onClick={()=>setToast(null)}><X size={15}/></button></div>}
+   {toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.kind==='error'?<TriangleAlert size={17}/>:toast.task?<Bell size={17}/>:<Check size={17}/>}<span>{toast.message}</span>{toast.task&&<button onClick={()=>{setDialog(null);openTask(toast.task,today);setToast(null);}}>Открыть</button>}<button aria-label="Скрыть уведомление" onClick={()=>setToast(null)}><X size={15}/></button></div>}
  </div>;
 }
 function renderApp(){

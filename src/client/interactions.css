@@ -1,26 +1,47 @@
-/* Keep panel and grid geometry; enlarge the small controls inside content. */
-.main-content :is(.icon-button,.text-button,.filters button),
-.dialog :is(.icon-button,.text-button),.desk-work .icon-button,
-.expense-entry-actions .icon-button {
+/* Enlarge free actions, leaving overlay controls and dense grids to their own CSS. */
+:where(.main-content,.dialog) :is(.text-button,.filters button):not(:where(.thread *,.sticker-choices *,.emoji-choices *,.week-days *,.date-calendar *,.choice-dialog *,.schedule-grid *,.pk-room *,.topic-order-list *,[draggable=true] *)),
+.desk-work .icon-button,.staff-desk-form .icon-button,
+.expense-entry-actions .icon-button,.member-controls .icon-button,
+.member-row>.icon-button,.collection-entry>header>.icon-button,
+.selected-files>li>.icon-button,.file-line>.icon-button,
+.group-topic-tools>.icon-button,.dialog-head>.icon-button,
+.venue-head>.icon-button,.button-row>.icon-button,.custom-sticker-heading>.text-button {
   min-width:44px;min-height:44px;
 }
-.main-content .search-box .icon-button {width:44px;height:44px;margin-block:-1px}
+.main-content .search-box .icon-button,.dialog .search-box .icon-button {width:44px;min-width:44px;height:44px;min-height:44px;margin-block:-1px}
 .main-content .date-calendar {width:44px}
 .main-content .date-control input[type=text] {padding-right:46px}
 .dialog .dialog-head .icon-button {width:44px;height:44px}
 .main-content :is(.staff-contact-name,.member-name) {min-height:44px}
 .main-content summary {min-height:44px;align-content:center}
+.archive-back {min-height:44px}
+@media (min-width:761px) and (max-width:1060px) {
+  .desktop-nav .nav-link {min-width:44px}
+}
+/* Text keeps its semantic contrast; only the surface returns softly after a press. */
 :root :is(button:not(:disabled),a[href],summary):not([aria-disabled=true]) {
-  transition:background-color 120ms ease-out,color 120ms ease-out,border-color 120ms ease-out;
+  transition:background-color 120ms ease-out,border-color 120ms ease-out;
 }
-:root :is(button:not(:disabled),a[href],summary):not([aria-disabled=true]):active {
-  filter:none;transition-duration:0ms!important;background-color:var(--soft)!important;color:var(--brand)!important;
+:root :is(button:not(:disabled),a[href],summary):not([aria-disabled=true]):active {filter:none;transition-duration:0ms!important}
+:root :is(button:not(:disabled),a[href],summary):not([aria-disabled=true]):not(:where(.primary,.danger,.danger-bg,[aria-pressed],[aria-selected],[aria-current],.active,.selected,.nav-link,.mobile-nav button,[data-swipe-tabs] button)):active {
+  background-color:var(--soft)!important;
 }
+:root .primary:not(:disabled):not([aria-pressed],[aria-selected],[aria-current]):active {background-color:var(--brand-hover)!important;transition-duration:0ms!important}
+:root .danger:not(:disabled):active {background-color:var(--danger-surface)!important;transition-duration:0ms!important}
+:root .danger-bg:not(:disabled):active {background-color:#773027!important;transition-duration:0ms!important}
+/* Both the former and the new selection must settle in the same frame. */
+:root :is([aria-pressed],[aria-selected],.filters button,.nav-link,.mobile-nav button,[data-swipe-tabs] button,.chat-list-row) {transition:none!important}
 :where(button,a[href],summary):focus-visible {outline:3px solid var(--brand);outline-offset:3px}
 .chat-screen .thread .message-reactions button[aria-pressed=true],
 .chat-screen .thread .quick-reactions button[aria-pressed=true] {
   border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand);color:var(--brand);
 }
+/* Hidden notices cannot intercept modal actions. Tasks and errors retain their state. */
+body:has(.scrim,[role=dialog]:not([hidden]),dialog[open]) .toast {display:none}
+.toast>span {min-width:0;overflow-wrap:anywhere}
+.toast button {min-width:44px;min-height:44px;justify-content:center;flex-shrink:0}
+.toast[data-kind=error] {background:var(--danger-surface);color:var(--danger-ink)}
+.toast[data-kind=error] button {color:inherit}
 @media (prefers-reduced-motion:reduce) {
   .spin {animation:none!important}
   :where(button,a[href],summary) {transition:none!important}

@@ -67,3 +67,33 @@ test('activity hook persists an account watermark, suppresses historical restart
   await launch('first','fest');await launch('second');await launch('denied','brew',true);assert.equal(rings.length,2);
   assert.equal(storage.get('okta-chat-alert/first/brew'),'13');assert.equal(storage.get('okta-chat-alert/first/fest'),'13');
 });
+
+test('modal-hidden notices retain errors and task reminders while ordinary confirmations expire',()=>{
+  const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
+  const expression=app.match(/const notify=useCallback\((\(message,task=null,kind=task\?'task':'status'\)=>\{[^\n]*?\}),\[\]\);/)[1];
+  const timers=new Map();let value,counter=0;const toastTimer={current:null};
+  const ctx=vm.createContext({toastTimer,setToast:next=>{value=next;},clearTimeout:id=>timers.delete(id),setTimeout:(fn,delay)=>{const id=++counter;timers.set(id,{fn,delay});return id;}});
+  const notify=vm.runInContext(expression,ctx);
+  notify('Материал сохранён');assert.equal(timers.size,1);assert.equal([...timers.values()][0].delay,4200);
+  notify('Пора выполнить', {id:'task'});assert.equal(value.kind,'task');assert.equal(timers.size,0);
+  notify('Нет связи',null,'error');assert.equal(value.kind,'error');assert.equal(timers.size,0);
+  const css=readFileSync(new URL('../src/client/interactions.css',import.meta.url),'utf8');
+  assert.match(css,/body:has\(\.scrim,\[role=dialog\]:not\(\[hidden\]\),dialog\[open\]\) \.toast \{display:none\}/);
+  assert.doesNotMatch(css,/pointer-events:none/);
+});
+
+test('a failed task toggle remains inline through modal lifetime and a successful retry clears its contextual error',async()=>{
+  const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
+  const action=app.slice(app.indexOf(' async function toggle('),app.indexOf(' const show='));
+  const errors={},notices=[];let fail=true;
+  const ctx=vm.createContext({day:'2026-12-22',Set,togglePending:{current:new Set()},setPending:()=>{},setToggleErrors:update=>Object.assign(errors,update(errors)),
+    api:async()=>{if(fail)throw Error('offline');},refresh:async()=>{},notify:(...args)=>notices.push(args)});
+  vm.runInContext(action,ctx);await ctx.toggle({id:'local-task',branch:'fixture'},true);
+  assert.equal(errors['local-task@2026-12-22'],'offline');assert.equal(notices.at(-1)[2],'error');
+  fail=false;await ctx.toggle({id:'local-task',branch:'fixture'},true);assert.equal(errors['local-task@2026-12-22'],'');
+  assert.match(app,/error=\{toggleErrors\[task.id\+'@'\+day\]\}/);
+  const views=readFileSync(new URL('../src/client/views.jsx',import.meta.url),'utf8');
+  const detail=views.slice(views.indexOf('export function TaskDetail('),views.indexOf('export function Team('));assert.match(detail,/<FormError message=\{error\}\/>/);
+  const material=views.slice(views.indexOf('export function MaterialDetail('),views.indexOf('function WeekPicker('));
+  assert(material.indexOf('</article>')<material.indexOf('{confirm&&<Dialog'));
+});
