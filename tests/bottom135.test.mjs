@@ -21,7 +21,7 @@ function fixture(installed=true){
  const measure=()=>{events.get('resize')({type:'resize'});while(frames.length)frames.shift()();};
  return {root,viewport,window,attributes,styles,events,measure,available:v=>{available=v;},safeTop:v=>{safeTop=v;},editing:v=>{editing=v;},stop:()=>{cleanup();assert.equal(removed,installed);}};
 }
-test('legacy installed Apple reserved band changes only nav inset and never extends available viewport',()=>{
+test('legacy installed Apple reserved top band never extends the available viewport',()=>{
  const f=fixture();
  assert.equal(f.attributes.get('data-system-inset-reserved'),true);
  assert.equal(f.styles.get('--visible-height'),'793px');
@@ -63,7 +63,6 @@ test('installed iPhone portrait labels have one exact compact bottom inset witho
   ['[data-installed-iphone]:not([data-viewport-pan]) .mobile-nav button','gap:1px'],
   ['[data-installed-iphone]:not([data-viewport-pan]) .mobile-nav .mobile-nav-icon','height:24px;min-height:24px'],
   [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav','padding-bottom:min(16px,env(safe-area-inset-bottom,0px))'],
-  ['[data-installed-iphone][data-system-inset-reserved]:not([data-viewport-pan]) .mobile-nav','padding-bottom:0'],
   [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button','justify-content:flex-end;padding-bottom:0'],
   [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button>span','white-space:normal;overflow-wrap:anywhere'],
   ['[data-nav-native-inset-reserved]:not([data-viewport-pan]) .mobile-nav','padding-bottom:2px'],
@@ -78,4 +77,12 @@ test('only proven external iPhone top reservation removes the duplicate header i
  assert.doesNotMatch(css,/data-iphone-nav-auto/);
  const source=readFileSync(new URL('../src/client/viewport.js',import.meta.url),'utf8');
  assert.match(source,/useLayoutEffect\(\(\) =>/);assert.doesNotMatch(source,/useEffect/);
+});
+
+test('external top reservation never consumes the independent iPhone bottom indicator',()=>{
+ const css=readFileSync(new URL('../src/client/workspace.css',import.meta.url),'utf8');
+ assert.match(css,/\[data-system-inset-reserved\]:not\(\[data-installed-iphone\]\) #session-check \.launch-nav \{padding-bottom:0\}/);
+ assert.match(css,/\[data-installed-iphone\] #session-check \.launch-nav \{position:absolute\}/);
+ assert.doesNotMatch(css,/\[data-installed-iphone\]\[data-system-inset-reserved\][^{]*\.mobile-nav\s*\{/);
+ assert.match(css,/#session-check \.launch-nav \{padding-bottom:min\(16px,env\(safe-area-inset-bottom,0px\)\)\}/);
 });

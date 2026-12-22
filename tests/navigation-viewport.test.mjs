@@ -57,7 +57,7 @@ test('cover metadata is immutable across startup, input, overlays, orientation, 
 });
 
 test('external iOS inset changes recalculate composer without mutating viewport or inventing a zero-inset gap',()=>{
- const f=fixture();assert.equal(f.styles.get('--chat-input-bottom'),'2px');
+ const f=fixture();assert.equal(f.styles.get('--chat-input-bottom'),'16px');
  f.state.safeTop=0;f.state.safeBottom=0;f.attrs.delete('data-system-inset-reserved');f.measure();
  assert.equal(f.styles.get('--chat-input-bottom'),'2px');
  f.state.safeBottom=34;f.measure();assert.equal(f.styles.get('--chat-input-bottom'),'16px');
@@ -128,11 +128,23 @@ test('installed iPhone supports navigator standalone while iPad and ordinary bro
 
 test('composer preserves existing zero, native reservation and real indicator insets',()=>{
  for(const [options,expected] of [[{reserved:false,safeBottom:34},16],[{reserved:false,safeBottom:0},2],
-  [{reserved:true,safeBottom:34},2],[{agent:'Android OktaDesk/18',installed:false,code:18,available:780,safeTop:24,safeBottom:48,reserved:false},2],
+  [{reserved:true,safeBottom:34},16],[{agent:'Android OktaDesk/18',installed:false,code:18,available:780,safeTop:24,safeBottom:48,reserved:false},2],
   [{agent:'Android OktaDesk/18',installed:false,code:18,available:852,safeTop:0,safeBottom:48,reserved:false},48],
   [{agent:'Android Chrome',installed:false,safeBottom:0,reserved:false},2],
   [{agent:'Android Chrome',installed:false,safeBottom:48,reserved:false},48],
   [{agent:'iPhone CriOS Safari',installed:false,safeBottom:34,reserved:false},16]]){
   const f=fixture(options);assert.equal(f.styles.get('--chat-input-bottom'),expected+'px');f.stop();
+ }
+});
+
+test('installed iPhone composer indicator survives the external top reserve at every inset boundary',()=>{
+ for(const [safeBottom,expected] of [[0,2],[8,8],[16,16],[21,16],[34,16],[93,16]]){
+  for(const reserved of [false,true]){
+   const f=fixture({safeBottom,reserved});
+   assert.equal(f.styles.get('--chat-input-bottom'),expected+'px',`${safeBottom}, external top ${reserved}`);
+   f.attrs.add('data-viewport-pan');f.measure();assert.equal(f.styles.get('--chat-input-bottom'),'2px');
+   f.attrs.delete('data-viewport-pan');f.measure();assert.equal(f.styles.get('--chat-input-bottom'),expected+'px');
+   assert.deepEqual(f.state.writes,[]);f.stop();
+  }
  }
 });

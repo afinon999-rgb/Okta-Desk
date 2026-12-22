@@ -13,7 +13,7 @@ def check_bottom_navigation(browser, origin):
     # the shell to screen/large-viewport height to make a geometric check pass.
     cases = [
         ('external-insets-cleared', 793, 852, 59, 34, 0, 0, 'media', 'iPhone'),
-        ('reserved-status-band', 793, 852, 59, 34, 0, 0, 'media', 'iPhone'),
+        ('reserved-status-band', 793, 852, 59, 34, 0, 16, 'media', 'iPhone'),
         ('full-viewport', 852, 852, 59, 34, 0, 16, 'media', 'iPhone'),
         ('short-fixed-and-apis', 852, 852, 59, 34, 59, 16, 'media', 'iPhone'),
         ('anomalous-safe-area', 852, 852, 59, 93, 59, 16, 'media', 'iPhone'),
@@ -22,7 +22,7 @@ def check_bottom_navigation(browser, origin):
         ('zero-bottom', 852, 852, 0, 0, 0, 0, 'media', 'iPhone'),
         ('system-21', 852, 852, 0, 21, 0, 16, 'media', 'iPhone'),
         ('navigator-standalone', 852, 852, 59, 34, 0, 16, 'navigator', 'iPhone'),
-        ('navigator-reserved', 793, 852, 59, 34, 0, 0, 'navigator', 'iPhone'),
+        ('navigator-reserved', 793, 852, 59, 34, 0, 16, 'navigator', 'iPhone'),
         ('ipad-narrow-window', 852, 852, 59, 34, 0, 34, 'media', 'iPad'),
     ]
     for name, available, screen_height, safe_top, safe_bottom, stale, expected, mode, device in cases:
@@ -128,7 +128,7 @@ def check_bottom_navigation(browser, origin):
                 label=nav.locator('button').nth(index).locator('span').last.bounding_box()
                 page.touchscreen.tap(label['x']+label['width']/2,label['y']+label['height']-.5)
 
-            geometry(padding=0 if name=='external-insets-cleared' else expected)
+            geometry(padding=16 if name=='external-insets-cleared' else expected)
             if name=='external-insets-cleared':
                 # iOS may change its own reported insets; this is independent of
                 # viewport meta and must keep the genuine zero gap at zero.

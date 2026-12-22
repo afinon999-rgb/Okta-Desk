@@ -26,7 +26,7 @@ export function createNavigationViewportSession(win=window,nativeCode=webViewCod
     const consumed=native&&portrait&&!keyboard&&!zoomed&&safeBottom>0&&Math.abs(win.screen.width-root.clientWidth)<=1&&win.screen.height-height>=safeBottom;
     root.toggleAttribute('data-iphone-safari-nav',Boolean(safari&&portrait&&safeBottom>16));
     root.toggleAttribute('data-nav-native-inset-reserved',Boolean(consumed));
-    const external=root.hasAttribute('data-system-inset-reserved');
+    const external=!installed&&root.hasAttribute('data-system-inset-reserved');
     const inputBottom=keyboard?2:android?(consumed?2:Math.max(2,safeBottom)):
       external?2:Math.max(2,Math.min(16,safeBottom));
     root.style.setProperty('--chat-input-bottom',inputBottom+'px');
