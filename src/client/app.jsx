@@ -300,6 +300,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    const lock=()=>{clearLaunchChoice();if(boundAccount.current)cover();else requests.invalidate();};
    const wake=()=>{if(!document.hidden){if(document.getElementById('session-check')?.classList.contains('has-error'))showSessionCheck(true);setToday(cafeDay());refresh({join:true});}};
    const restore=e=>{if(e.persisted){if(!document.getElementById('root')?.hidden)lock();wake();}};
+   let reconnectedAt=-Infinity;
+   const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;requests.invalidate();wake();};
    const onPush=({data})=>{
      if(document.hidden)return;
      if(data?.kind==='okta-application'||(data?.kind==='okta-chat'&&data.category==='news'&&parseRoute().name==='overview'))refresh({join:true});
@@ -307,9 +309,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    navigator.serviceWorker?.addEventListener('message',onPush);
    const stop=pollWhileVisible(15000,wake,lock),retry=document.querySelector('[data-launch-retry]');
    retry?.addEventListener('click',wake);
-   window.addEventListener('pagehide',lock);window.addEventListener('pageshow',restore);window.addEventListener('focus',wake);
+   window.addEventListener('pagehide',lock);window.addEventListener('pageshow',restore);window.addEventListener('focus',wake);window.addEventListener('online',reconnect);
    return ()=>{navigator.serviceWorker?.removeEventListener('message',onPush);stop();retry?.removeEventListener('click',wake);
-     window.removeEventListener('pagehide',lock);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',wake);requests.invalidate();};
+     window.removeEventListener('pagehide',lock);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',wake);window.removeEventListener('online',reconnect);requests.invalidate();};
  },[refresh,requests,cover]);
  useEffect(()=>{document.title=(!viewer||viewer.needs_registration?'Регистрация':!viewer.staff_access?'Заявка на доступ':androidNoticeEntry(window.location)?'Уведомления на Android':viewer.active_format==='fest'?'Окта-Фест':pages[route.name]?.name||'Главная')+' · Okta-Desk';},[route.name,viewer?.active_format,viewer?.needs_registration,viewer?.staff_access]);
  useEffect(()=>{

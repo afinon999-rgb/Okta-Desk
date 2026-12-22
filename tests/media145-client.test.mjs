@@ -15,13 +15,14 @@ const element=(type,props,...children)=>({type,props:{...props,children:children
 function nodes(node){return !node||typeof node!=='object'?[]:[node,...(node.props?.children||[]).flatMap(nodes)];}
 async function composer(){
  const text=await source('chat.jsx'),state={error:'',pending:null,reply:{seq:3},sends:[],draft:{text:'Текст',file:new File(['old'],'previous.jpg'),token:'token',mentions:[]}};
- const bindings={photoAttempt:{current:0},currentDraftKey:{current:'room'},filePreparationRef:{current:null},key:'room',alive:{current:true},lock:{current:false},
+ const bindings={sendRequest:{current:null},photoAttempt:{current:0},currentDraftKey:{current:'room'},filePreparationRef:{current:null},key:'room',alive:{current:true},lock:{current:false},
   saving:false,preparingJpeg:false,readOnly:false,moderation:{},selfMute:null,fileHint:state.draft.file,file:state.draft.file,draft:'Текст',material:'',reply:state.reply,
   topic:{id:'room'},data:{region:'kmv'},personal:false,chatFileLimit,chatFileType,chatMediaType:()=>true,
   readDraft:()=>state.draft,editDraft:(_key,values)=>{Object.assign(state.draft,values);},prepareSend:()=>state.draft,
   normalizedMessage:row=>({body:row.text}),finishSend:()=>{},setReply:value=>{state.reply=value;},setSaving:()=>{},setPreparingJpeg:()=>{},setJpegRecovery:()=>{},setJpegReady:()=>{},
   setSaveError:value=>{state.error=value;},setFilePreparation:value=>{state.pending=value;},prepareUploadFile,
   api:async(_path,form)=>{state.sends.push(form.get('file'));bindings.alive.current=false;},FormData};
+ bindings.writeChatMessage=(...args)=>bindings.api(...args);
  const choose=text.slice(text.indexOf('  async function chooseComposerFile('),text.indexOf('  function pasteComposerFile'));
  const send=text.slice(text.indexOf('  async function send(e)'),text.indexOf('  async function sendSticker'));
  const build=()=>new Function(...Object.keys(bindings),choose+send+';return {choose:chooseComposerFile,send};')(...Object.values(bindings));
