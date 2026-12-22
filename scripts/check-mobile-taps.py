@@ -19,18 +19,36 @@ TOUCH="""el=>{
 def cold_first_taps(page,origin,height,screen_height,bottom):
     padding=min(16,bottom)
     physical=None
+    # A fast state reply can replace launch before it ever paints. Hold only
+    # this synthetic document's first state request until its first visible rAF.
+    page.add_init_script("""(()=>{
+        if(location.protocol!=='http:'||sessionStorage.getItem('check-launch-paint')!=='yes')return;
+        sessionStorage.removeItem('check-launch-paint');
+        const nativeFetch=fetch.bind(window);
+        const pending=new Promise(resolve=>{window.releaseLaunchState=resolve;});
+        let firstState=true;
+        window.fetch=async(request,...args)=>{
+            if(firstState&&new URL(request?.url||request,location.href).pathname==='/api/state'){
+                firstState=false;await pending;
+            }
+            return nativeFetch(request,...args);
+        };
+    })()""")
     # Each navigation starts a new document; no Home button warms hit testing.
     for selector,expected in [('.board-actions .account-button','dialog'),('.mobile-nav button:nth-child(2)','chat')]:
+        page.evaluate("sessionStorage.setItem('check-launch-paint','yes')")
         page.goto('about:blank')
         page.goto(origin+'/#overview')
+        page.wait_for_function('launchStates.some(state=>state.painted && !state.hidden && !state.navHidden)',timeout=5000)
+        launch=page.evaluate('launchStates.find(state=>state.painted && !state.hidden && !state.navHidden)')
+        assert launch and launch['padding']==padding and abs(launch['bottom']-height)<1,launch
+        assert launch['position']=='absolute' and abs(launch['width']-393)<1,launch
+        assert all(r[2]>=44 and r[3]>=44 for r in launch['targets']),launch
+        page.evaluate('releaseLaunchState()')
         page.locator('.board-grid').wait_for()
         page.wait_for_function("document.querySelector('#session-check').hidden && document.querySelector('#session-check').inert")
         assert page.evaluate('navigator.standalone===true && matchMedia("(display-mode: standalone)").matches')
         assert page.evaluate('launchStates.some(state=>!state.hidden)'), 'real session-check was never shown'
-        launch=page.evaluate('launchStates.find(state=>!state.hidden && !state.navHidden)')
-        assert launch and launch['padding']==padding and abs(launch['bottom']-height)<1,launch
-        assert launch['position']=='absolute' and abs(launch['width']-393)<1,launch
-        assert all(r[2]>=44 and r[3]>=44 for r in launch['targets']),launch
         main=page.locator('.mobile-nav button').evaluate_all('buttons=>buttons.map(b=>{const r=b.getBoundingClientRect();return [r.x,r.y,r.width,r.height];})')
         assert len(main)==len(launch['targets'])==5,(launch,main)
         for before,after in zip(launch['targets'],main):
@@ -189,12 +207,16 @@ def check_mobile_taps(browser,origin,names=None):
                 document.addEventListener('click',e=>tapEvents.push({label:e.target.closest('button')?.getAttribute('aria-label')||e.target.closest('button')?.textContent?.trim(),trusted:e.isTrusted,detail:e.detail}),true);
                 document.addEventListener('DOMContentLoaded',()=>{
                     const gate=document.querySelector('#session-check');if(!gate)return;
-                    const record=()=>{
+                    const record=(painted=false)=>{
                         const nav=gate.querySelector('.launch-nav');
-                        launchStates.push({hidden:gate.hidden,inert:gate.inert,navHidden:nav.hidden,
+                        launchStates.push({painted:painted===true,hidden:gate.hidden,inert:gate.inert,navHidden:nav.hidden,
                             bottom:nav.getBoundingClientRect().bottom,width:nav.getBoundingClientRect().width,position:getComputedStyle(nav).position,padding:parseFloat(getComputedStyle(nav).paddingBottom),
                             targets:[...nav.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return [r.x,r.y,r.width,r.height];})});
                     };record();
+                    // DOMContentLoaded may precede stylesheet loading in WebKit;
+                    // only the first rendering frame is the launch paint contract.
+                    function sample(){record(true);if(!gate.hidden)requestAnimationFrame(sample);}
+                    requestAnimationFrame(sample);
                     new MutationObserver(record).observe(gate,{attributes:true,attributeFilter:['hidden','inert']});
                     const meta=document.querySelector('meta[name=viewport]');window.initialViewport=meta.content;
                     new MutationObserver(()=>{
