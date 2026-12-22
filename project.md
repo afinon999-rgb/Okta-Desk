@@ -2373,6 +2373,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 22.12.2026 · <code>Подтвердить выпуск web-v145 и результаты проверки вложений (&#35;265)</code> [96dab086](https://github.com/afinon999-rgb/Okta-Desk/commit/96dab086eaf5ba3437b9dc9784c459a8cd69f655)
+- 22.12.2026 · <code>Зафиксировать проверку и выпуск web-v145</code> [7daa8452](https://github.com/afinon999-rgb/Okta-Desk/commit/7daa845233f4c891c02c20b67081dd19415d98d1)
 - 22.12.2026 · <code>Исправить выбор, вставку и повтор загрузки фото и видео (&#35;264)</code> [36970771](https://github.com/afinon999-rgb/Okta-Desk/commit/3697077102506650d054893a554e8685fbeae145)
 - 22.12.2026 · <code>Отклонять неполную смешанную вставку медиа целиком</code> [d5907321](https://github.com/afinon999-rgb/Okta-Desk/commit/d5907321ce4019fdd5d4a9fc8afd272bc2176f86)
 - 22.12.2026 · <code>Изолировать точный эффект восстановления истории в тесте</code> [cd956e05](https://github.com/afinon999-rgb/Okta-Desk/commit/cd956e0565a07b3a0ff3023828843ee666cf43b4)
@@ -2391,8 +2393,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 21.12.2026 · <code>Улучшить читаемость и первые действия мобильного интерфейса</code> [5c85e3de](https://github.com/afinon999-rgb/Okta-Desk/commit/5c85e3de49bc8968ce15079b169cc8d4ad137f40)
 - 21.12.2026 · <code>Зафиксировать проверку и публикацию web-v142 на REG.RU (&#35;260)</code> [eda7be87](https://github.com/afinon999-rgb/Okta-Desk/commit/eda7be874a882fbc8e5d04a28b96a7bb44c148f0)
 - 21.12.2026 · <code>Уточнить русский текст итогов web-v142</code> [a023139a](https://github.com/afinon999-rgb/Okta-Desk/commit/a023139a06029e6ec23b305acce43ae5904ec500)
-- 21.12.2026 · <code>Зафиксировать выпуск web-v142 и границы проверки iPhone</code> [07891623](https://github.com/afinon999-rgb/Okta-Desk/commit/078916233e4e07bfc8660f5538b497fea4055e35)
-- 21.12.2026 · <code>Исправить первые нажатия и выбор раздела при запуске с экрана «Домой» на iPhone (&#35;259)</code> [3020e612](https://github.com/afinon999-rgb/Okta-Desk/commit/3020e6122ba165ba4d6d99f87fbce5d8e27d4feb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
