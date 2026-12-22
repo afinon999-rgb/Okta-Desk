@@ -2362,6 +2362,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 22.12.2026 · <code>Исправить выбор, вставку и повтор загрузки фото и видео (&#35;264)</code> [36970771](https://github.com/afinon999-rgb/Okta-Desk/commit/3697077102506650d054893a554e8685fbeae145)
+- 22.12.2026 · <code>Отклонять неполную смешанную вставку медиа целиком</code> [d5907321](https://github.com/afinon999-rgb/Okta-Desk/commit/d5907321ce4019fdd5d4a9fc8afd272bc2176f86)
+- 22.12.2026 · <code>Изолировать точный эффект восстановления истории в тесте</code> [cd956e05](https://github.com/afinon999-rgb/Okta-Desk/commit/cd956e0565a07b3a0ff3023828843ee666cf43b4)
+- 22.12.2026 · <code>Защитить выбор медиа от гонок и повторных чтений</code> [2a6a6029](https://github.com/afinon999-rgb/Okta-Desk/commit/2a6a6029cabe04e6e997ae05fc7b76e5aa427160)
 - 22.12.2026 · <code>Зафиксировать проверку и публикацию web-v144 (&#35;263)</code> [d6a5baa4](https://github.com/afinon999-rgb/Okta-Desk/commit/d6a5baa4c2df1c4cdeebc4a3622f5b399abbde54)
 - 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v144</code> [9a857ea9](https://github.com/afinon999-rgb/Okta-Desk/commit/9a857ea9c4f388611806570146c991fbb6eec7ab)
 - 22.12.2026 · <code>Восстановить высоту чата на iPhone после скрытия клавиатуры (&#35;262)</code> [960f3539](https://github.com/afinon999-rgb/Okta-Desk/commit/960f3539de73cda3f87dbb26c5ee15c76cd1287b)
@@ -2378,10 +2382,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 21.12.2026 · <code>Уточнить русский текст итогов web-v142</code> [a023139a](https://github.com/afinon999-rgb/Okta-Desk/commit/a023139a06029e6ec23b305acce43ae5904ec500)
 - 21.12.2026 · <code>Зафиксировать выпуск web-v142 и границы проверки iPhone</code> [07891623](https://github.com/afinon999-rgb/Okta-Desk/commit/078916233e4e07bfc8660f5538b497fea4055e35)
 - 21.12.2026 · <code>Исправить первые нажатия и выбор раздела при запуске с экрана «Домой» на iPhone (&#35;259)</code> [3020e612](https://github.com/afinon999-rgb/Okta-Desk/commit/3020e6122ba165ba4d6d99f87fbce5d8e27d4feb)
-- 21.12.2026 · <code>Сохранить первый тап при запоздавшей неподвижной прокрутке</code> [d84cc07a](https://github.com/afinon999-rgb/Okta-Desk/commit/d84cc07ae484d23b98420971dec236f2cd1ac352)
-- 21.12.2026 · <code>Разместить launch CSS вне защищённых хвостов стилей</code> [b43eda81](https://github.com/afinon999-rgb/Okta-Desk/commit/b43eda81699788588768d306e68bdf8e637958f0)
-- 21.12.2026 · <code>Исправить первое касание и защищённый запуск iPhone</code> [f188383b](https://github.com/afinon999-rgb/Okta-Desk/commit/f188383b700b88933f4035b50bbbe55156158d6e)
-- 21.12.2026 · <code>Зафиксировать выпуск web-v141 и проверку установки Mobile (&#35;258)</code> [73f6cc76](https://github.com/afinon999-rgb/Okta-Desk/commit/73f6cc76823aa135abafd68e36a374331240e61b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

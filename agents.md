@@ -2200,14 +2200,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 22.12.2026 · <code>Отклонять неполную смешанную вставку медиа целиком</code> [d5907321](https://github.com/afinon999-rgb/Okta-Desk/commit/d5907321ce4019fdd5d4a9fc8afd272bc2176f86)
+- 22.12.2026 · <code>Изолировать точный эффект восстановления истории в тесте</code> [cd956e05](https://github.com/afinon999-rgb/Okta-Desk/commit/cd956e0565a07b3a0ff3023828843ee666cf43b4)
+- 22.12.2026 · <code>Защитить выбор медиа от гонок и повторных чтений</code> [2a6a6029](https://github.com/afinon999-rgb/Okta-Desk/commit/2a6a6029cabe04e6e997ae05fc7b76e5aa427160)
 - 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v144</code> [9a857ea9](https://github.com/afinon999-rgb/Okta-Desk/commit/9a857ea9c4f388611806570146c991fbb6eec7ab)
 - 21.12.2026 · <code>Восстанавливать позднюю высоту viewport установленного iPhone</code> [d14dcf84](https://github.com/afinon999-rgb/Okta-Desk/commit/d14dcf84f3889cf6f7bfaad69e9fb5203f9c5fc1)
 - 21.12.2026 · <code>Защитить диалоги от поздней mouse-цепочки iPhone</code> [f692ac02](https://github.com/afinon999-rgb/Okta-Desk/commit/f692ac02b2c1d4486be9097bc11d1f4c4e7ce548)
 - 21.12.2026 · <code>Выводить единственный фон Главной вне скроллера iPhone</code> [a5feea3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a5feea3c75ef0f2eb81aa7f87beca924610e0a1c)
 - 21.12.2026 · <code>Сохранить неподвижные касания панелей iPhone на Главной</code> [8ece633e](https://github.com/afinon999-rgb/Okta-Desk/commit/8ece633e6340107e7a3526860dab00f7f408b7e2)
-- 21.12.2026 · <code>Разместить поля темы без наложения при крупном тексте</code> [21ff5ee2](https://github.com/afinon999-rgb/Okta-Desk/commit/21ff5ee27c2cb4a998fcc10a6cea3e0bf0dad141)
-- 21.12.2026 · <code>Подтверждать созданную тему по актуальному списку группы</code> [c024df30](https://github.com/afinon999-rgb/Okta-Desk/commit/c024df30f7a8bc3ec75f42f11ac2f6628061487e)
-- 21.12.2026 · <code>Уточнить увеличенный текст кнопок и достижений</code> [f61f1f72](https://github.com/afinon999-rgb/Okta-Desk/commit/f61f1f727153a2251ecb620372fe9ecc1416a377)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
