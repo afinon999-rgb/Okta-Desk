@@ -16,23 +16,28 @@ export async function uploadChunks(target,file,onProgress=()=>{}){
       for(let index=0;index<Math.ceil(file.size/partSize);index++){
         if(controller.signal.aborted)throw Error('Загрузка отменена.');if(completed.has(index))continue;
         const body=file.slice(index*partSize,Math.min(file.size,(index+1)*partSize));
-        const response=await fetch('/api/uploads/part?session='+encodeURIComponent(state.id)+'&index='+index,{method:'PUT',body,headers:{...sessionHeaders(),'Content-Type':'application/octet-stream'},credentials:'same-origin',signal:controller.signal});
-        const answer=await response.json();if(!response.ok)throw Object.assign(Error(answer.error||'Часть не загружена. Повторите загрузку.'),{status:response.status,code:answer.code});
+        let response;
+        try{response=await fetch('/api/uploads/part?session='+encodeURIComponent(state.id)+'&index='+index,{method:'PUT',body,headers:{...sessionHeaders(),'Content-Type':'application/octet-stream'},credentials:'same-origin',signal:controller.signal});}
+        catch(error){if(controller.signal.aborted)throw error;throw Error('Пропала связь. Проверьте интернет и повторите загрузку.');}
+        let answer;
+        try{answer=await response.json();}catch{throw Object.assign(Error('Не удалось получить подтверждение загрузки. Повторите загрузку файла.'),{status:response.status});}
+        if(!response.ok)throw Object.assign(Error(answer?.error||'Часть не загружена. Повторите загрузку.'),{status:response.status,code:answer?.code});
         received+=body.size;onProgress(received);
       }
-      if(status.status!=='checking'||status.checking_stale)await api('uploads/finish',{id:state.id},controller.signal);
+      if(status.status!=='checking'||status.checking_stale)status=await api('uploads/finish',{id:state.id},controller.signal);
       const checkStarted=performance.now();let restarted=false;
-      for(;;){
+      for(;!status.complete;){
         if(controller.signal.aborted)throw Error('Загрузка отменена.');
         status=await api('uploads/status?id='+encodeURIComponent(state.id),undefined,controller.signal);
         if(status.complete)break;
         if(performance.now()-checkStarted>240000)throw Error('Проверка занимает больше времени. Нажмите «Повторить загрузку».');
-        if(status.checking_stale&&!restarted){restarted=true;await api('uploads/finish',{id:state.id},controller.signal);}
+        if(status.checking_stale&&!restarted){restarted=true;status=await api('uploads/finish',{id:state.id},controller.signal);if(status.complete)break;}
         if(status.error)throw Object.assign(Error(status.error.message),status.error);
         onProgress(file.size,'checking');
         await new Promise(resolve=>setTimeout(resolve,750));
       }
     }
+    if(controller.signal.aborted)throw Error('Загрузка отменена.');
     state.complete=true;onProgress(file.size);return state.id;
   }catch(e){if(controller.signal.aborted)throw Error('Загрузка отменена.');throw e;}
   finally{state.controller=null;}
