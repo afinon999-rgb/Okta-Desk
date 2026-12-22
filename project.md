@@ -2391,6 +2391,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 22.12.2026 · <code>Сохранить положение обеих панелей iPhone с первого кадра (&#35;266)</code> [ac20ff51](https://github.com/afinon999-rgb/Okta-Desk/commit/ac20ff51d2cd4c9094bad63ea78bd82b428224ee)
+- 22.12.2026 · <code>Измерять первый видимый кадр launch в проверке касаний</code> [65e6cca9](https://github.com/afinon999-rgb/Okta-Desk/commit/65e6cca9773ada3880cb4389967c75eb2735da10)
+- 22.12.2026 · <code>Сохранить нижний индикатор iPhone независимо от верхнего резерва</code> [4e5bc729](https://github.com/afinon999-rgb/Okta-Desk/commit/4e5bc729fb8d7ee655e24d69a778a4b155f3e598)
+- 22.12.2026 · <code>Сохранить viewport и посадку панелей iPhone с первого кадра</code> [f975e8c7](https://github.com/afinon999-rgb/Okta-Desk/commit/f975e8c7f16b5cbb117c2f201f20698745dd8ce0)
 - 22.12.2026 · <code>Подтвердить выпуск web-v145 и результаты проверки вложений (&#35;265)</code> [96dab086](https://github.com/afinon999-rgb/Okta-Desk/commit/96dab086eaf5ba3437b9dc9784c459a8cd69f655)
 - 22.12.2026 · <code>Зафиксировать проверку и выпуск web-v145</code> [7daa8452](https://github.com/afinon999-rgb/Okta-Desk/commit/7daa845233f4c891c02c20b67081dd19415d98d1)
 - 22.12.2026 · <code>Исправить выбор, вставку и повтор загрузки фото и видео (&#35;264)</code> [36970771](https://github.com/afinon999-rgb/Okta-Desk/commit/3697077102506650d054893a554e8685fbeae145)
@@ -2407,10 +2411,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 21.12.2026 · <code>Сохранить неподвижные касания панелей iPhone на Главной</code> [8ece633e](https://github.com/afinon999-rgb/Okta-Desk/commit/8ece633e6340107e7a3526860dab00f7f408b7e2)
 - 21.12.2026 · <code>Разместить поля темы без наложения при крупном тексте</code> [21ff5ee2](https://github.com/afinon999-rgb/Okta-Desk/commit/21ff5ee27c2cb4a998fcc10a6cea3e0bf0dad141)
 - 21.12.2026 · <code>Подтверждать созданную тему по актуальному списку группы</code> [c024df30](https://github.com/afinon999-rgb/Okta-Desk/commit/c024df30f7a8bc3ec75f42f11ac2f6628061487e)
-- 21.12.2026 · <code>Уточнить увеличенный текст кнопок и достижений</code> [f61f1f72](https://github.com/afinon999-rgb/Okta-Desk/commit/f61f1f727153a2251ecb620372fe9ecc1416a377)
-- 21.12.2026 · <code>Улучшить читаемость и первые действия мобильного интерфейса</code> [5c85e3de](https://github.com/afinon999-rgb/Okta-Desk/commit/5c85e3de49bc8968ce15079b169cc8d4ad137f40)
-- 21.12.2026 · <code>Зафиксировать проверку и публикацию web-v142 на REG.RU (&#35;260)</code> [eda7be87](https://github.com/afinon999-rgb/Okta-Desk/commit/eda7be874a882fbc8e5d04a28b96a7bb44c148f0)
-- 21.12.2026 · <code>Уточнить русский текст итогов web-v142</code> [a023139a](https://github.com/afinon999-rgb/Okta-Desk/commit/a023139a06029e6ec23b305acce43ae5904ec500)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
