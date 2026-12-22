@@ -626,7 +626,14 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
-    {contact&&<StaffContact id={contact} topic={topic.id} onClose={()=>setContact(null)}/>}
+    {contact&&<StaffContact key={data.viewer.id+'/'+data.viewer.active_format+'/'+data.region+'/'+topic.id+'/'+contact} id={contact} topic={topic.id} chat={{data,topic,refresh,blocked:()=>{
+      if(saving||lock.current)return 'Дождитесь окончания отправки в текущем чате.';
+      const current=readDraft(key);
+      if(filePreparationRef.current||preparingJpeg||current.file||current.fileHint||current.material)return 'Перед переходом отправьте или уберите вложения в текущем чате. Текст черновика останется здесь.';
+      if(panel==='stickers')return 'Сначала завершите работу со стикерами и закройте панель, чтобы не потерять выбранное изображение.';
+      if(reply)return 'Сначала отправьте или отмените ответ на сообщение. Текст черновика останется здесь.';
+      return '';
+    }}} onClose={()=>setContact(null)}/>}
     {topicMenu&&<ChatTopicMenu data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={nested?data.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic} refresh={refresh} close={()=>setInviting(false)}/>}
     {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
