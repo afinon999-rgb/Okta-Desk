@@ -10,6 +10,35 @@ STYLES = ["style", "choice-field", "controls", "board", "workspace", "dual-scree
           "conversation", "staff-desk", "poker", "expenses"]
 
 
+def reduced_transitions(browser):
+    styles = "\n".join((ROOT / f"src/client/{name}.css").read_text() for name in ["style", "interactions"])
+    probe = ".reduced-transition-probe,.reduced-transition-probe::before,.reduced-transition-probe::after{transition:opacity 130ms linear}.reduced-transition-probe::before,.reduced-transition-probe::after{content:''}"
+    with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
+        context.route("**/*", lambda route: route.abort())
+        page = context.new_page()
+        page.set_content('<html class="reduced-transition-probe"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+styles+probe+'</style></head><body class="reduced-transition-probe"><main class="reduced-transition-probe"><section class="reduced-transition-probe"><button class="button reduced-transition-probe" id="motion-button">Сохранить</button></section></main></body></html>')
+        inspect = """() => {
+          const rows=[];
+          for(let node=document.getElementById('motion-button');node;node=node.parentElement){
+            for(const pseudo of [null,'::before','::after']){
+              const style=getComputedStyle(node,pseudo);
+              rows.push({tag:node.tagName,pseudo,property:style.transitionProperty,duration:style.transitionDuration});
+            }
+          }
+          return rows;
+        }"""
+        page.emulate_media(reduced_motion="no-preference")
+        normal = page.evaluate(inspect)
+        assert len(normal) == 15 and {row["tag"] for row in normal} == {"BUTTON", "SECTION", "MAIN", "BODY", "HTML"}
+        assert all(row["property"] == "opacity" and row["duration"] == "0.13s" for row in normal if row["tag"] != "BUTTON"), normal
+        page.emulate_media(reduced_motion="reduce")
+        reduced = page.evaluate(inspect)
+        assert all(row["property"] == "none" and row["duration"] == "0s" for row in reduced), reduced
+        page.emulate_media(reduced_motion="no-preference")
+        assert page.evaluate(inspect) == normal
+    print("REDUCED_TRANSITIONS_BUTTON_ANCESTORS_HTML_PSEUDO_OK", flush=True)
+
+
 def verify(browser):
     styles = "\n".join((ROOT / f"src/client/{name}.css").read_text() for name in STYLES)
     interactions = (ROOT / "src/client/interactions.css").read_text()
@@ -106,17 +135,22 @@ def verify(browser):
         page.emulate_media(reduced_motion="reduce")
         assert page.locator(".spin").evaluate("el=>getComputedStyle(el).animationName") == "none"
     print("INTERACTION_CONTROLS_DENSE_MODAL_CONTRAST_LARGE_TEXT_OK", flush=True)
+    reduced_transitions(browser)
 
 
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--engine", choices=["chromium", "webkit"], default="chromium")
+    parser.add_argument("--reduced-transitions", action="store_true")
     args = parser.parse_args()
     with sync_playwright() as playwright:
         options = {"executable_path": os.getenv("CHROMIUM_PATH") or shutil.which("chromium")} if args.engine == "chromium" else {}
         browser = getattr(playwright, args.engine).launch(**options)
         try:
-            verify(browser)
+            if args.reduced_transitions:
+                reduced_transitions(browser)
+            else:
+                verify(browser)
         finally:
             browser.close()
