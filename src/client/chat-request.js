@@ -29,11 +29,15 @@ export const readChatReceipt=(path,body,signal)=>chatDeadline(own=>api(path,body
 export const prepareChatLocalFile=(start,signal)=>chatDeadline(start,{timeoutMs:chatLocalFileTimeout,signal,message:'Не удалось подготовить файл вовремя. Выбранный файл и текст остаются в черновике. Попробуйте ещё раз.'});
 export async function writeChatMessage(path,body,{signal,file=false,sticker=false}={}){
   const message=sticker?unknownStickerDelivery:unknownChatDelivery;
-  try{return await chatDeadline(own=>api(path,body,own),{timeoutMs:file?chatFileTimeout:chatTextTimeout,signal,message});}
+  try{return await chatDeadline(own=>api(path,body,own),{timeoutMs:file?chatFileTimeout:chatTextTimeout,signal,message:'Сервер долго отвечает. '+message});}
   catch(error){
     if(error.cancelled)throw error;
-    if(!error.status||error.status>=500||error.status>=200&&error.status<300)
-      throw Object.assign(new Error(message),{code:error.code||'chat_delivery_unknown',deliveryUnknown:true,...error.status&&{status:error.status}});
+    if(!error.status||error.status>=500||error.status>=200&&error.status<300){
+      const reason=error.code==='chat_timeout'?'timeout':!error.status?'network':error.status>=500?'server':'response';
+      const detail=typeof error.message==='string'?error.message.trim():'';
+      const description=detail?(detail.endsWith(message)?detail:detail+' '+message):message;
+      throw Object.assign(new Error(description),{code:error.code||'chat_delivery_unknown',reason,deliveryUnknown:true,...error.status&&{status:error.status}});
+    }
     throw error;
   }
 }

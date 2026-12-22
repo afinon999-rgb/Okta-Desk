@@ -189,3 +189,33 @@ for(const status of [401,403,404])test(`real thread HTTP ${status} clears privat
  assert.equal(h.state.messages.length,0);assert.equal(h.state.moderation,null);assert.equal(h.latestPage.current,null);assert.equal(h.readRequests.current.size,0);
  old.resolve(Response.json({messages:[{seq:90,body:'Старое'}],more:false}));await flush();assert.equal(h.state.messages.length,0);
 });
+
+for(const sticker of [false,true])test(`network failure preserves the original cause and the manual ${sticker?'sticker':'message'} delivery hint`,async t=>{
+ let posts=0;t.mock.method(globalThis,'fetch',async()=>{posts++;throw TypeError('synthetic disconnected transport');});
+ await assert.rejects(writeChatMessage('message',{body:'fixture'},{sticker}),error=>{
+  assert.equal(error.reason,'network');assert.equal(error.deliveryUnknown,true);assert.match(error.message,/^Нет связи с Okta-Desk/);
+  assert.match(error.message,/Проверьте чат и при необходимости повторите отправку/);
+  assert.doesNotMatch(error.message,/Сервер долго отвечает|Сервис временно недоступен/);
+  if(sticker){assert.match(error.message,/доставку стикера/);assert.doesNotMatch(error.message,/Черновик/);}else assert.match(error.message,/Черновик сохранён/);
+  return true;
+ });assert.equal(posts,1);
+});
+for(const sticker of [false,true])test(`deadline is distinct from a disconnected ${sticker?'sticker':'message'} request`,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});t.mock.method(globalThis,'fetch',()=>new Promise(()=>{}));
+ const pending=writeChatMessage('message',{body:'fixture'},{sticker});
+ const failed=assert.rejects(pending,error=>{
+  assert.equal(error.reason,'timeout');assert.equal(error.code,'chat_timeout');assert.match(error.message,/^Сервер долго отвечает/);assert.doesNotMatch(error.message,/Нет связи с Okta-Desk/);
+  assert.match(error.message,/Проверьте чат и при необходимости повторите отправку/);if(sticker)assert.doesNotMatch(error.message,/Черновик/);return true;
+ });await flush();t.mock.timers.tick(chatTextTimeout);await failed;
+});
+for(const sticker of [false,true])test(`HTTP 503 keeps its server reason and adds the ${sticker?'sticker':'message'} delivery hint`,async t=>{
+ t.mock.method(globalThis,'fetch',async()=>new Response('Unavailable',{status:503}));
+ await assert.rejects(writeChatMessage('message',{body:'fixture'},{sticker}),error=>{
+  assert.equal(error.reason,'server');assert.equal(error.status,503);assert.match(error.message,/^Сервис временно недоступен\. Попробуйте ещё раз\./);
+  assert.match(error.message,/Проверьте чат и при необходимости повторите отправку/);assert.doesNotMatch(error.message,/Нет связи с Okta-Desk|Сервер долго отвечает/);if(sticker)assert.doesNotMatch(error.message,/Черновик/);return true;
+ });
+});
+for(const status of [401,403,404])test(`known HTTP ${status} write failures keep their original message and status`,async t=>{
+ t.mock.method(globalThis,'fetch',async()=>Response.json({error:'Известный отказ'},{status}));
+ await assert.rejects(writeChatMessage('message',{body:'fixture'}),error=>error.status===status&&error.message==='Известный отказ'&&!error.deliveryUnknown);
+});
