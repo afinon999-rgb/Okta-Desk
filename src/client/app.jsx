@@ -49,6 +49,7 @@ import './controls.css';
 import './board.css';
 import './workspace.css';
 import './dual-screen.css';
+import './interactions.css';
 import chatStyle from './conversation.css?stylesheet';
 const launchGuard=installedApple(window)?updateGuard(document):null;
 const hasLaunchDraft=()=>launchGuard?.editing();
@@ -165,14 +166,6 @@ function animateWorkspace(main){
   if(!main?.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const frames=window.matchMedia('(pointer:coarse)').matches?[{opacity:.35},{opacity:1}]:[{opacity:.35,top:'6px'},{opacity:1,top:'0px'}];
   return main.animate(frames,{duration:200,easing:'ease-out'});
-}
-function localTabTransition(event){
-  const button=event.target.closest('button');
-  if(!button?.closest('[data-swipe-tabs]')||button.matches('[aria-pressed=true],[aria-selected=true],[aria-current]'))return;
-  const main=event.currentTarget,hash=window.location.hash;
-  requestAnimationFrame(()=>{
-    if(button.isConnected&&window.location.hash===hash&&button.matches('[aria-pressed=true],[aria-selected=true],[aria-current=page]'))animateWorkspace(main);
-  });
 }
 function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const navigationRef=useNavigationViewport();
@@ -504,7 +497,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
      {iphoneBackdrop&&overview&&<div className="overview-frame" hidden aria-hidden="true">{overviewBackdrop}</div>}
-     <main id="main-workspace" tabIndex={-1} onClickCapture={localTabTransition} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
+     <main id="main-workspace" tabIndex={-1} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
        {!iphoneBackdrop&&overviewBackdrop}
        {nativeUpdate}
        {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={openNotifications}/>}

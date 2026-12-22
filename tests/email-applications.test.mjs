@@ -271,3 +271,27 @@ test('owner safely corrects pending and declined application access before makin
   assert.equal((await request('staff/application-edit',{id,revision:declined.revision,format:'brew',role:'cook'},owner)).status,409);
   assert.equal((await DB.prepare('SELECT role FROM members WHERE id=?').bind(id).first('role')),'barista');
 });
+
+test('registration trims and folds the same mailbox, retries once, and permits the same full name at another address',async t=>{
+  const {ok,form,DB}=fixture(t);
+  await ok('auth/apply',form('unique@desk.test'));
+  const original=await DB.prepare("SELECT member_id FROM staff_registration WHERE email='unique@desk.test'").first('member_id');
+  await DB.prepare("UPDATE staff_registration SET email=' \tUNIQUE@DESK.TEST\r ' WHERE member_id=?").bind(original).run();
+  for(const email of [' UNIQUE@DESK.TEST ','unique@desk.test'])await ok('auth/apply',{...form(email),full_name:'  Иванова   Мария Сергеевна  '});
+  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM staff_registration').first('n'),1);
+  await ok('auth/apply',form('another@desk.test'));
+  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM staff_registration').first('n'),2);
+  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM local_accounts').first('n'),2);
+  assert.equal(await DB.prepare('SELECT email FROM staff_registration WHERE member_id=?').bind(original).first('email'),' \tUNIQUE@DESK.TEST\r ');
+});
+
+test('Sites signup cannot duplicate an existing trimmed mailbox via another identity',async t=>{
+  const {ok,registerSites,request,DB}=fixture(t);
+  await registerSites('same');
+  await DB.prepare("UPDATE staff_registration SET email=' SAME@DESK.TEST ' WHERE member_id='same'").run();
+  const identity={'oai-authenticated-user-id':'another-sites','oai-authenticated-user-email':'same@desk.test'};
+  const body={...registrationDetails(' SAME@DESK.TEST '),format:'brew',role:'barista'};
+  assert.equal((await request('format/choose',body,identity)).status,409);
+  assert.equal((await request('format/choose',body,identity)).status,409);
+  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM staff_registration').first('n'),1);
+});

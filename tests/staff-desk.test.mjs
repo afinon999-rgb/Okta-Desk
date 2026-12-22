@@ -1068,3 +1068,49 @@ test('a report reopened after cleanup selection keeps its conversation and files
   const kept=await db.prepare('SELECT status,object_key FROM support_reports WHERE id=?').bind(ticket).first();
   assert.equal(kept.status,'in_progress');assert(await env.BUCKET.head(kept.object_key));
 });
+
+test('owner-only custom kitchen document switches preserve existing role rights and stay scoped at current SQL revision',async t=>{
+  const {db,ok,request}=await fixture(t);
+  const role='custom:'+id(),rights=['tasks.manage','invoices.upload','materials.manage','materials.delete'];
+  const profile={id:role,title:'Су-Шеф',area:'kitchen',lead:true,permissions:rights,material_reads:['recipes.kitchen','training.bar','training.kitchen'],participates:true,version:0,permission_matrix:2};
+  // Legacy custom role existed before the built-in sousChef was introduced.
+  await db.prepare('INSERT INTO role_profiles(id,title,title_key,area,lead,permissions,version) VALUES(?,?,?,?,?,?,1)').bind(role,profile.title,profile.title.toLocaleLowerCase('ru'),'kitchen',1,JSON.stringify([...rights,'material-reads.v1',...profile.material_reads.map(key=>'read.'+key)])).run();
+  await ok('owner','role',{id:'peer',role});
+  assert.equal((await request('owner','role/profile',{...profile,id:'custom:'+id()})).status,409);
+  const make=(kind='guide',area='kitchen')=>({id:id(),kind,area,title:'Документ кухни',steps:'Синтетическое содержимое'});
+  assert.equal((await request('peer','material',make())).status,403);
+  let current=(await ok('owner','state')).role_catalog[role];
+  const enabled={...current,permissions:[...current.permissions,'kitchen-documents.manage','kitchen-documents.delete'],permission_matrix:2};
+  assert.equal((await request('lead','role/profile',enabled)).status,403);
+  await ok('owner','role/profile',enabled);
+  const viewer=(await ok('peer','state')).viewer;
+  assert(viewer.profile.permissions.includes('tasks.manage'));
+  assert.deepEqual(viewer.profile.material_reads,profile.material_reads);
+  for(const kind of ['guide','checklist']){
+    const card=make(kind);await ok('peer','material',card);
+    await ok('peer','material',{...card,edit:true,version:1,title:'Новая редакция'});
+    await ok('peer','material/remove',{id:card.id,version:2});
+  }
+  for(const [kind,area] of [['note','kitchen'],['recipe','kitchen'],['guide','bar'],['guide','service'],['guide','all']])assert.equal((await request('peer','material',make(kind,area))).status,403);
+  assert.equal((await request('peer','entry/begin',{id:id(),kind:'training',area:'kitchen',day:'2026-12-13',title:'Урок',body:'Текст',files:[]})).status,403);
+  const foreign=make('guide','bar');await ok('owner','material',foreign);
+  assert.equal((await request('peer','material/remove',{id:foreign.id,version:1})).status,403);
+  current=(await ok('owner','state')).role_catalog[role];
+  assert.equal((await request('lead','role/profile',{...current,area:'all',permission_matrix:2})).status,403);
+  assert.equal((await request('owner','role/profile',{...current,material_reads:[],permission_matrix:2})).status,400);
+  await ok('lead','role/profile',{...current,permissions:current.permissions.slice().reverse(),permission_matrix:2});
+  current=(await ok('owner','state')).role_catalog[role];
+  await ok('owner','role/profile',{...current,permissions:current.permissions.filter(key=>key!=='kitchen-documents.delete'),permission_matrix:2});
+  const draft=make();await ok('peer','material',draft);
+  assert.equal((await request('peer','material/remove',{id:draft.id,version:1})).status,403);
+  current=(await ok('owner','state')).role_catalog[role];
+  await ok('owner','role/profile',{...current,permissions:[...current.permissions,'kitchen-documents.delete'],permission_matrix:2});
+  const original=db.batch;let revoke=true;
+  db.batch=async statements=>{if(revoke){revoke=false;await db.prepare('UPDATE role_profiles SET permissions=?,version=version+1 WHERE id=?').bind(JSON.stringify(rights),role).run();}return original(statements);};
+  try{assert.equal((await request('peer','material',{...draft,edit:true,version:1,title:'Запрещено'})).status,403);}finally{db.batch=original;}
+  assert.equal((await db.prepare('SELECT title FROM materials WHERE id=?').bind(draft.id).first('title')),draft.title);
+  current=(await ok('owner','state')).role_catalog[role];
+  await ok('owner','role/profile',{...current,permissions:[...current.permissions,'kitchen-documents.delete'],permission_matrix:2});
+  assert.equal((await request('peer','material',make())).status,403);
+  await ok('peer','material/remove',{id:draft.id,version:1});
+});

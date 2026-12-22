@@ -20,6 +20,6 @@
 .choice-search{display:flex;align-items:center;gap:8px;padding:0 10px;margin:9px 3px 1px;border:1px solid var(--control-edge);border-radius:9px;color:var(--muted);background:var(--canvas)}
 .choice-search input{min-width:0;flex:1;min-height:42px;padding:6px 2px;font:inherit;color:var(--ink);border:0;background:transparent}
 .choice-group,.choice-list p{margin:0;padding:10px 12px 4px;color:var(--muted);font-size:.84rem}
-@media(hover:hover){.choice-list [role=option]:hover{background:var(--surface)}}
+@media(hover:hover) and (pointer:fine){.choice-list [role=option]:hover{background:var(--surface)}}
 @media(max-width:600px){.choice-dialog{inset:auto 0 var(--covered-bottom,0px);width:100%;max-height:84vh;max-height:calc(var(--visible-height,100dvh) * .84);border-radius:20px 20px 0 0;border-bottom:0}.choice-panel{padding:12px max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}.choice-panel::before{content:"";align-self:center;width:34px;height:4px;border-radius:100px;background:var(--control-edge);margin-bottom:5px}}
 @media(prefers-reduced-motion:no-preference){.choice-dialog[open]{animation:choice-in .13s ease-out}@keyframes choice-in{from{opacity:.5;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}}

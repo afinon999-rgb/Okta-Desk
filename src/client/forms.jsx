@@ -69,7 +69,7 @@ async function readAttachment(file){
 }
 export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}){
   const allowed=Object.fromEntries(Object.entries(areas).filter(([code])=>canEditMaterials(viewer,code)));
-  const availableKinds=Object.fromEntries(Object.entries(kinds).filter(([key])=>key!=='recipe'&&(viewer.is_owner||viewer.role!=='sousChef'||['guide','checklist'].includes(key))));
+  const availableKinds=Object.fromEntries(Object.entries(kinds).filter(([key])=>key!=='recipe'&&Object.keys(allowed).some(area=>canEditMaterials(viewer,area,key))));
   const kind=Object.hasOwn(availableKinds,initialKind)?initialKind:'guide';
   const area=Object.hasOwn(allowed,initialArea)?initialArea:Object.keys(allowed)[0];
   const [v,f,setValues]=useEditor(card||{title:'',summary:'',area,kind,steps:''}),[id]=useState(()=>card?.id||uid());

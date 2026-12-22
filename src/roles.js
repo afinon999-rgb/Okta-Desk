@@ -16,7 +16,10 @@ const appointedRoles = {
   barTrainee:'Стажёр бара',kitchenTrainee:'Стажёр кухни',
   techSpecialist:'Технический специалист'
 };
+export const kitchenDocumentPermissions=['kitchen-documents.manage','kitchen-documents.delete'];
 export const roleFunctions = {
+  'kitchen-documents.manage':'Кухонные инструкции и чек-листы: создавать и изменять',
+  'kitchen-documents.delete':'Кухонные инструкции и чек-листы: удалять',
   'topics.create':'Создавать темы',
   'topics.pin':'Закреплять темы в списке общих чатов',
   'topics.delete':'Удалять рабочие темы и чаты руководства',
@@ -70,7 +73,7 @@ export function defaultModerationPermission(key,id,lead){
 export const defaultRoles=Object.fromEntries(Object.entries(titles).map(([id,title])=>[id,{
   id,title,area:departments[id]||'all',lead:leadRoles.includes(id),version:0,
   participates:defaultParticipation(id),
-  permissions:!defaultParticipation(id)?[]:id==='manager'?Object.keys(roleFunctions):leadRoles.includes(id)?chief:id==='sousChef'?sousChefPermissions:staff
+  permissions:!defaultParticipation(id)?[]:id==='manager'?Object.keys(roleFunctions).filter(key=>!kitchenDocumentPermissions.includes(key)):leadRoles.includes(id)?chief:id==='sousChef'?sousChefPermissions:staff
 }]));
 export function roleProfile(person){
   return person?.profile||defaultRoles[person?.role]||defaultRoles.member;
@@ -114,14 +117,19 @@ export function canDo(person,key,area){
   return profile.permissions.includes(key)&&(!area||profile.area==='all'||profile.area===area||profile.area==='kitchen'&&area==='service');
 }
 // A custom leadership title must not turn the material permission into an extra writer role.
+export function canManageKitchenDocuments(person,key,area,kind){
+  const profile=roleProfile(person);
+  return Boolean(person?.staff_access&&person.active_format==='brew'&&person.role?.startsWith('custom:')&&profile.lead&&profile.area==='kitchen'&&
+    (!area||area==='kitchen')&&(!kind||['guide','checklist'].includes(kind))&&materialAreas(person,'training').includes('kitchen')&&profile.permissions.includes(key));
+}
 export function canEditMaterials(person,area,kind){
-  return Boolean(person&&(person.is_owner||materialWriterRoles.includes(person.role)&&canDo(person,'materials.manage',area)&&(person.role!=='sousChef'||!kind||['guide','checklist'].includes(kind))));
+  return canManageKitchenDocuments(person,'kitchen-documents.manage',area,kind)||Boolean(person&&(person.is_owner||materialWriterRoles.includes(person.role)&&canDo(person,'materials.manage',area)&&(person.role!=='sousChef'||!kind||['guide','checklist'].includes(kind))));
 }
 export function canEditTraining(person,area){
-  return Boolean(person?.staff_access&&person.active_format==='brew'&&person.role!=='assistant'&&materialAreas(person,'training').includes(area)&&canEditMaterials(person,area,'guide'));
+  return Boolean((person?.is_owner||materialWriterRoles.includes(person?.role))&&person?.staff_access&&person.active_format==='brew'&&person.role!=='assistant'&&materialAreas(person,'training').includes(area)&&canEditMaterials(person,area,'guide'));
 }
 export function canRemoveMaterial(person,area){
-  return Boolean(person&&(person.is_owner||
+  return canManageKitchenDocuments(person,'kitchen-documents.delete',area)||Boolean(person&&(person.is_owner||
     materialWriterRoles.includes(person.role)&&canDo(person,'materials.delete',area)));
 }
 export const canEditDuties=person=>Boolean(person&&(person.is_owner||canDo(person,'duties.manage')));

@@ -60,7 +60,7 @@ async function apply(req,env,b,email){
   // A retry never creates an orphan member or writes through an existing identity.
   const [created]=await db.batch([
     db.prepare(`INSERT INTO members(id,name,role,joined_at,home_format,active_format,role_confirmed)
-      SELECT ?,?,?,?,?,?,1 WHERE NOT EXISTS(SELECT 1 FROM staff_registration WHERE lower(email)=?)
+      SELECT ?,?,?,?,?,?,1 WHERE NOT EXISTS(SELECT 1 FROM staff_registration WHERE lower(trim(email,char(9)||char(10)||char(13)||' '))=?)
       AND NOT EXISTS(SELECT 1 FROM local_accounts WHERE email=?)`).bind(id,p.display,p.role,now,p.format,p.format,email,email),
     db.prepare(`INSERT INTO staff_registration(member_id,email,full_name,birth_date,gender,workplace,workplace_name,extra_workplaces,contact_note,contacted_at,mailbox_code)
       SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE changes()=1`).bind(id,email,p.name,p.birth,p.gender,workplace,workplace_name,extra,p.note,now,code),

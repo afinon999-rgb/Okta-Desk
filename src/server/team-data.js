@@ -23,7 +23,7 @@ import {ApiError,avatarField,check,list,changes,str,pick,token} from './common.j
 import {announcementRoom} from '../broadcast.js';
 import {cityMessage,roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
-import {materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
+import {documentWriterWhere,documentRemoverWhere,documentWriterArgs,materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
 import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,chatMember,chatRoomAccess,chatWorkspace} from './conversations.js';
@@ -237,8 +237,8 @@ export async function removeMaterial(db,v,b){
   check(old&&old.version===b.version,'Материал уже изменился. Откройте его заново.',409);
   if(!owner)check(['guide','checklist'].includes(old.kind)&&canRemoveMaterial(v,old.area),denied,403);
   check(['guide','checklist'].includes(old.kind),'Материал уже изменился. Откройте его заново.',409);
-  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) OR "+materialRemoverWhere+")";
-  const args=[id,v.active_format,b.version,v.id,...materialRemoverArgs(v)];
+  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) OR "+documentRemoverWhere+")";
+  const args=[id,v.active_format,b.version,v.id,...documentWriterArgs(v)];
   const touched=await db.batch([
     db.prepare("UPDATE home_material_selections SET selection=(SELECT json_group_array(json(CASE WHEN json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+") THEN NULL ELSE value END)) FROM json_each(selection)),version=version+1 WHERE EXISTS(SELECT 1 FROM json_each(selection) WHERE json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+"))").bind(...args,...args),
     db.prepare('UPDATE messages SET material_id=NULL WHERE material_id IN ('+material+')').bind(...args),
@@ -246,15 +246,15 @@ export async function removeMaterial(db,v,b){
     db.prepare("UPDATE board_entries SET status='discarded' WHERE kind='guide-media' AND workspace=? AND branch IN ("+material+")").bind(v.active_format,...args),
     db.prepare('DELETE FROM materials WHERE id IN ('+material+')').bind(...args)
   ]);
-  if(!touched.at(-1).meta.changes&&!owner)await recheckMaterialRemover(db,v);
+  if(!touched.at(-1).meta.changes&&!owner)await recheckMaterialRemover(db,v,true);
   check(touched.at(-1).meta.changes,'Материал уже изменился. Откройте его заново.',409);
   return {id};
 }
 export async function saveMaterial(db,v,b,media=null){
-  const area=pick(b.area,areas),kind=pick(b.kind,kinds);requireMaterialWriter(v,area);
+  const area=pick(b.area,areas),kind=pick(b.kind,kinds);requireMaterialWriter(v,area,kind);
   const id=b.edit?str(b.id,90):token(b.id);
   const old=b.edit?await requireRow(db,'materials',id,v.active_format):null;
-  if(old)requireMaterialWriter(v,old.area);
+  if(old)requireMaterialWriter(v,old.area,old.kind);
   check(v.is_owner||v.role!=='sousChef'||['guide','checklist'].includes(kind)&&(!old||['guide','checklist'].includes(old.kind)),'Су-шеф может создавать и редактировать только кухонные инструкции и чек-листы.',403);
   check(kind!=='recipe' && old?.kind!=='recipe','Загрузка техкарт в приложение закрыта.',410);
   const title=str(b.title,100),summary=str(b.summary,360,false),ingredients=str(b.ingredients,6500,false),steps=materialBody(b.steps,14000),portion=str(b.yield_text,110,false);
@@ -273,8 +273,8 @@ export async function saveMaterial(db,v,b,media=null){
   const now=Date.now(), version=old?Number(b.version)+1:1;
   if(old)check(Number.isInteger(b.version)&&b.version===old.version,'Материал изменился. Откройте актуальную версию.',409);
   const binds=[title,area,kind,null,summary,ingredients,steps,portion,fName,fType,now,v.id];
-  const writer=[...materialWriterArgs(v)];
-  let writeGuard=materialWriterWhere;
+  const writer=[...documentWriterArgs(v)];
+  let writeGuard=documentWriterWhere;
   if(media){
     check(media.files?.length&&media.files.every(f=>f.object_key),'Дождитесь загрузки всех файлов.',409);
     const checked=checkedUploadSet(media.id,media.files);
@@ -296,7 +296,7 @@ export async function saveMaterial(db,v,b,media=null){
   else if(remove) statements.push(db.prepare('DELETE FROM files WHERE material_id=? AND changes()=1').bind(id));
   const res=await db.batch(statements);
   if(!changes(res[0])){
-    await recheckMaterialWriter(db,v);
+    await recheckMaterialWriter(db,v,true);
     if(old||media)throw new ApiError(409,'Материал изменился. Откройте актуальную версию.');
     const stored=await requireRow(db,'materials',id,v.active_format);
     check(stored.version===1&&stored.editor===v.id&&stored.title===title&&stored.area===area&&stored.kind===kind&&stored.recipe_region===null&&

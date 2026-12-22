@@ -1,6 +1,6 @@
 .home-material-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 1.1rem .35rem;gap:.55rem}
-.home-material-card {min-width:0;display:flex;align-items:center;text-align:left;gap:.7rem;padding:.75rem .65rem;border:1px solid var(--line);background:var(--surface);border-radius:.7rem;color:var(--ink)}
-.home-material-card:hover,.home-library-tools button:hover {border-color:var(--control-edge);background:var(--soft)}
+.home-material-card {min-width:0;display:flex;align-items:center;text-align:left;gap:.7rem;padding:.75rem .65rem;border:1px solid var(--line);background:var(--surface);border-radius:.7rem;color:var(--ink)}@media(hover:hover) and (pointer:fine){
+.home-material-card:hover,.home-library-tools button:hover {border-color:var(--control-edge);background:var(--soft)}}
 .home-material-icon {display:grid;place-items:center;flex:0 0 2.25rem;height:2.25rem;border-radius:.65rem;background:var(--soft);color:var(--brand)}
 .home-material-icon.bar {background:var(--sand);color:var(--sand-ink)}
 .home-material-card strong,.home-material-card small,.home-material-options small {display:block;overflow-wrap:anywhere}

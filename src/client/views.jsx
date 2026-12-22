@@ -107,7 +107,9 @@ function MaterialFiles({cards,select}){
 }
 export function Materials({data,select,filters,setFilters,createDocument,initialKind}) {
   const [expanded,setExpanded]=useState(false);
-  const {area,query} = filters;
+  const {query} = filters;
+  const [choseArea,setChoseArea]=useState(false);
+  const area=!choseArea&&filters.area==='*'&&data.viewer.profile?.area==='kitchen'&&canEditMaterials(data.viewer,'kitchen')?'kitchen':filters.area;
   const documentKind=initialKind||'guide';
   const section=staffDocuments[documentKind];
   const change = values=>setFilters(current=>({...current,...values}));
@@ -126,7 +128,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
   return <><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти инструкцию или чек-лист"/>
     <section className="staff-documents" data-swipe-scope aria-label="Инструкции и чек-листы">
-      <Filters label="Направление документов" value={area} setValue={area=>change({area})}
+      <Filters label="Направление документов" value={area} setValue={area=>{setChoseArea(true);change({area});}}
         items={[['*','Все'],['bar','Бар'],['kitchen','Кухня'],...(data.materials.some(card=>card.area==='service'&&!card.sample)?[['service','Хозяйство']]:[])]}/>
       <div className="staff-document-controls">
         <div className="staff-document-switch" data-swipe-tabs role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>

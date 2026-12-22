@@ -1,4 +1,4 @@
-import {canEditMaterials,materialWriterRoles,roleProfile} from '../roles.js';
+import {canEditMaterials,canManageKitchenDocuments,materialWriterRoles,roleProfile} from '../roles.js';
 import {validMaterialText} from '../material-text.js';
 import {check,str} from './common.js';
 import {brewMember} from './conversations.js';
@@ -7,8 +7,8 @@ const denied='Материалы могут менять владелец, уп�
 export function canEditMaterial(viewer,area){
   return Boolean(viewer.staff_access&&viewer.active_format==='brew'&&viewer.role!=='assistant'&&canEditMaterials(viewer,area));
 }
-export function requireMaterialWriter(viewer,area){
-  check(canEditMaterial(viewer,area),denied,403);
+export function requireMaterialWriter(viewer,area,kind){
+  check(canEditMaterial(viewer,area)&&(viewer.is_owner||!viewer.role?.startsWith('custom:')||['guide','checklist'].includes(kind)&&canManageKitchenDocuments(viewer,'kitchen-documents.manage',area,kind)),denied,403);
 }
 // Used after the department and permission check, including when file inspection or
 // another request allowed registration, workspace, role or permission changes.
@@ -29,14 +29,23 @@ export const materialRemoverWhere=materialActorWhere+`
     OR p.role='sousChef' AND NOT EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='!materials.delete')
       AND EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='materials.manage')
   ) END)`;
+const customDocumentActor=key=>`EXISTS(SELECT 1 FROM members p JOIN role_profiles rp ON rp.id=p.role
+  WHERE p.id=? AND p.role=? AND rp.version=? AND ?=0 AND ?=0 AND p.active_format='brew' AND ${brewMember}
+    AND p.role GLOB 'custom:*' AND rp.lead=1 AND rp.area='kitchen'
+    AND EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='${key}')
+    AND (NOT EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='material-reads.v1')
+      OR EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='read.training.kitchen')))`;
+export const documentWriterWhere='('+materialWriterWhere+' OR '+customDocumentActor('kitchen-documents.manage')+')';
+export const documentRemoverWhere='('+materialRemoverWhere+' OR '+customDocumentActor('kitchen-documents.delete')+')';
+export const documentWriterArgs=v=>[...materialWriterArgs(v),...materialWriterArgs(v)];
 export const materialRemoverArgs=materialWriterArgs;
-export async function recheckMaterialRemover(db,viewer){
-  const account=await db.prepare('SELECT '+materialRemoverWhere+' AS active FROM members WHERE id=?').bind(...materialRemoverArgs(viewer),viewer.id).first();
+export async function recheckMaterialRemover(db,viewer,documents=false){
+  const account=await db.prepare('SELECT '+(documents?documentRemoverWhere:materialRemoverWhere)+' AS active FROM members WHERE id=?').bind(...(documents?documentWriterArgs(viewer):materialRemoverArgs(viewer)),viewer.id).first();
   check(account,'Сотрудник не найден.',404);
   check(account.active,'Право удаления материалов изменилось. Обновите раздел.',403);
 }
-export async function recheckMaterialWriter(db,viewer){
-  const account=await db.prepare('SELECT '+materialWriterWhere+' AS active FROM members WHERE id=?').bind(...materialWriterArgs(viewer),viewer.id).first();
+export async function recheckMaterialWriter(db,viewer,documents=false){
+  const account=await db.prepare('SELECT '+(documents?documentWriterWhere:materialWriterWhere)+' AS active FROM members WHERE id=?').bind(...(documents?documentWriterArgs(viewer):materialWriterArgs(viewer)),viewer.id).first();
   check(account,'Сотрудник не найден.',404);
   check(account.active,denied,403);
 }

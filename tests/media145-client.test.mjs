@@ -91,7 +91,7 @@ test('mixed clipboard preserves native text and discovers JPEG/MP4 with absent n
  const prepared=await clipboardMediaFiles(files);assert.deepEqual(prepared.map(file=>file.type),['image/jpeg','video/mp4']);assert.equal(await prepared[0].arrayBuffer().then(Buffer.from).then(bytes=>bytes.equals(jpeg)),true);
  const text=await source('staff-desk.jsx'),paste=text.slice(text.indexOf('  async function pasteImage'),text.indexOf('  const existingImage='));
  const chosen=[],extras=[];let prevented=false;
- const bindings={busy:false,adding:false,preparing:false,pasteLock:{current:false},selection:{current:0},editorAlive:{current:true},setAdding:()=>{},setExtraError:()=>{},clipboardMediaFiles,
+ const bindings={pending:()=>false,busy:false,adding:false,preparing:false,pasteLock:{current:false},selection:{current:0},editorAlive:{current:true},setAdding:()=>{},setExtraError:()=>{},clipboardMediaFiles,
   file:null,item:null,removeImage:false,choose:async file=>chosen.push(file),addAttachments:async files=>extras.push(...files)};
  const pasteImage=new Function(...Object.keys(bindings),paste+';return pasteImage;')(...Object.values(bindings));
  await pasteImage({clipboardData:{files,getData:()=> 'Preserve text'},preventDefault(){prevented=true;}});
@@ -166,7 +166,7 @@ test('all failed clipboard media reads show a retry error without consuming text
  await assert.rejects(clipboardMediaFiles([new File(['text'],'note.txt'),bad]),/прочитать вложение из буфера/);
  const text=await source('staff-desk.jsx'),paste=text.slice(text.indexOf('  async function pasteImage'),text.indexOf('  const existingImage='));
  let error='',prevented=false,calls=0;
- const bindings={busy:false,adding:false,preparing:false,pasteLock:{current:false},selection:{current:0},editorAlive:{current:true},setAdding:()=>{},setExtraError:value=>error=value,clipboardMediaFiles,
+ const bindings={pending:()=>false,busy:false,adding:false,preparing:false,pasteLock:{current:false},selection:{current:0},editorAlive:{current:true},setAdding:()=>{},setExtraError:value=>error=value,clipboardMediaFiles,
   file:null,item:null,removeImage:false,choose:async()=>{calls++;},addAttachments:async()=>{calls++;}};
  const pasteImage=new Function(...Object.keys(bindings),paste+';return pasteImage;')(...Object.values(bindings));
  await pasteImage({clipboardData:{files:[bad],getData:()=> 'Text'},preventDefault(){prevented=true;}});
@@ -189,10 +189,10 @@ for(const reverse of [false,true])test(`mixed clipboard is atomic when expected 
  const foreign=new File(['text'],'note.txt',{type:'text/plain'});
  const files=reverse?[movie,photo,foreign]:[photo,movie,foreign];
  const text=await source('staff-desk.jsx'),paste=text.slice(text.indexOf('  async function pasteImage'),text.indexOf('  const existingImage='));
- const submitBody=/useSubmit\(async\(\)=>\{([\s\S]*?)\},saved\);/.exec(text.slice(text.indexOf('function ReportEditor')))[1];
+ const submitBody=/useReportSubmit\(async\(\)=>\{([\s\S]*?)\},saved\);/.exec(text.slice(text.indexOf('function ReportEditor')))[1];
  const previous={id:'previous',file:new File(['old'],'previous.png',{type:'image/png'})};
  const state={extraError:'',adding:false,extras:[previous],description:'Сохраняемый текст',sends:[],prevented:false};
- const bindings={busy:false,adding:false,preparing:false,pasteLock:{current:false},selection:{current:0},editorAlive:{current:true},
+ const bindings={pending:()=>false,busy:false,adding:false,preparing:false,pasteLock:{current:false},selection:{current:0},editorAlive:{current:true},
   setAdding:value=>state.adding=value,setExtraError:value=>state.extraError=value,clipboardMediaFiles,file:null,item:null,removeImage:false,
   choose:async file=>{state.partial=file;},
   addAttachments:async incoming=>{state.extras.push(...incoming.map(file=>({id:crypto.randomUUID(),file})));}};

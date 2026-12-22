@@ -179,10 +179,10 @@
 .bulletin-archive .bulletin-body,.bulletin-archive .bulletin-attachment {display:block}
 .bulletin-archive > .button {justify-self:start;margin-top:14px}
 .bulletin-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-@media (hover:hover) {
-  .bulletin-story:hover .bulletin-open,.bulletin-archive-toggle:hover {text-decoration:underline;text-underline-offset:.2em}
-  .bulletin-briefs .bulletin-story:hover .bulletin-body,.bulletin-archive .bulletin-story:hover .bulletin-body {color:var(--brand)}
-  .bulletin-read:hover {background:#fffaf0}
+@media (hover:hover) {@media(hover:hover) and (pointer:fine){
+  .bulletin-story:hover .bulletin-open,.bulletin-archive-toggle:hover {text-decoration:underline;text-underline-offset:.2em}}@media(hover:hover) and (pointer:fine){
+  .bulletin-briefs .bulletin-story:hover .bulletin-body,.bulletin-archive .bulletin-story:hover .bulletin-body {color:var(--brand)}}@media(hover:hover) and (pointer:fine){
+  .bulletin-read:hover {background:#fffaf0}}
 }
 @media (max-width:600px) {
   .bulletin-masthead {gap:.2rem .6rem}
