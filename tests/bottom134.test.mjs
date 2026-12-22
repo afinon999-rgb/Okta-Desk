@@ -77,8 +77,8 @@ test('mobile viewport ignores resting visual gaps and restores after keyboard an
  const viewport={height:762,scale:1,offsetTop:0,addEventListener:(k,fn)=>events.set(k,fn)};
  const document={documentElement:root,activeElement:{matches:()=>editing,closest:()=>null},querySelector:()=>null,addEventListener:(k,fn)=>events.set(k,fn)};
  const window={visualViewport:viewport,innerHeight:852,addEventListener:()=>{}};
- const source=readFileSync(new URL('../src/client/viewport.js',import.meta.url),'utf8').replace("import { useEffect } from 'react';",'').replace('export function','function');
- vm.runInNewContext(source+'\nuseMobileViewport();',{document,window,useEffect:fn=>fn(),performance:{now:()=>0},requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},setTimeout:()=>1,clearTimeout:()=>{}});
+ const source=readFileSync(new URL('../src/client/viewport.js',import.meta.url),'utf8').replace("import { useLayoutEffect } from 'react';",'').replace('export function','function');
+ vm.runInNewContext(source+'\nuseMobileViewport();',{document,window,useLayoutEffect:fn=>fn(),performance:{now:()=>0},requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},setTimeout:()=>1,clearTimeout:()=>{}});
  function measure(){events.get('resize')({type:'resize'});while(frames.length)frames.shift()();}
  assert.equal(attributes.get('data-viewport-pan'),false);assert.equal(styles.get('--visible-height'),'852px');
  editing=true;viewport.height=420;measure();assert.equal(attributes.get('data-viewport-pan'),true);assert.equal(styles.get('--visible-height'),'420px');

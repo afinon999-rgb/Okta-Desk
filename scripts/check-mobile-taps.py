@@ -16,15 +16,45 @@ TOUCH="""el=>{
 }"""
 
 
-def cold_first_taps(page,origin):
+def cold_first_taps(page,origin,height,screen_height,bottom):
+    padding=min(16,bottom)
+    physical=None
+    # A fast state reply can replace launch before it ever paints. Hold only
+    # this synthetic document's first state request until its first visible rAF.
+    page.add_init_script("""(()=>{
+        if(location.protocol!=='http:'||sessionStorage.getItem('check-launch-paint')!=='yes')return;
+        sessionStorage.removeItem('check-launch-paint');
+        const nativeFetch=fetch.bind(window);
+        const pending=new Promise(resolve=>{window.releaseLaunchState=resolve;});
+        let firstState=true;
+        window.fetch=async(request,...args)=>{
+            if(firstState&&new URL(request?.url||request,location.href).pathname==='/api/state'){
+                firstState=false;await pending;
+            }
+            return nativeFetch(request,...args);
+        };
+    })()""")
     # Each navigation starts a new document; no Home button warms hit testing.
     for selector,expected in [('.board-actions .account-button','dialog'),('.mobile-nav button:nth-child(2)','chat')]:
+        page.evaluate("sessionStorage.setItem('check-launch-paint','yes')")
         page.goto('about:blank')
         page.goto(origin+'/#overview')
+        page.wait_for_function('launchStates.some(state=>state.painted && !state.hidden && !state.navHidden)',timeout=5000)
+        launch=page.evaluate('launchStates.find(state=>state.painted && !state.hidden && !state.navHidden)')
+        assert launch and launch['padding']==padding and abs(launch['bottom']-height)<1,launch
+        assert launch['position']=='absolute' and abs(launch['width']-393)<1,launch
+        assert all(r[2]>=44 and r[3]>=44 for r in launch['targets']),launch
+        page.evaluate('releaseLaunchState()')
         page.locator('.board-grid').wait_for()
         page.wait_for_function("document.querySelector('#session-check').hidden && document.querySelector('#session-check').inert")
         assert page.evaluate('navigator.standalone===true && matchMedia("(display-mode: standalone)").matches')
         assert page.evaluate('launchStates.some(state=>!state.hidden)'), 'real session-check was never shown'
+        main=page.locator('.mobile-nav button').evaluate_all('buttons=>buttons.map(b=>{const r=b.getBoundingClientRect();return [r.x,r.y,r.width,r.height];})')
+        assert len(main)==len(launch['targets'])==5,(launch,main)
+        for before,after in zip(launch['targets'],main):
+            assert all(abs(a-b)<=1 for a,b in zip(before,after)),('launch handoff',before,after)
+        physical=[[r[0],r[1]+screen_height-height,r[2],r[3]] for r in main]
+        assert all(abs(r[1]+r[3]-(screen_height-padding))<1 for r in physical),physical
         target=page.locator(selector)
         box=target.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
         assert target.evaluate('(el)=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}')
@@ -33,11 +63,12 @@ def cold_first_taps(page,origin):
         else:page.locator('.chat-screen').wait_for()
     page.goto('about:blank')
     page.goto(origin+'/#overview');page.locator('.board-grid').wait_for()
-    print('Cold document: first touchscreen tap on upper/lower button, real launch gate hidden and inert',flush=True)
+    print('Cold document: launch/main bounds match; first touchscreen taps on both panels, real gate hidden and inert',flush=True)
+    return physical
 
 
 def home_first_taps(page):
-    # The first Home input must work before the deferred viewport-fit settles.
+    # The first Home input must work with the original viewport metadata.
     page.evaluate("window.homeTransitions=0;addEventListener('hashchange',()=>homeTransitions++)")
     nav=page.locator('.mobile-nav button')
     for index in [2,1,3,4]:
@@ -146,8 +177,8 @@ def mention_deadline(page):
 
 def check_mobile_taps(browser,origin,names=None):
     cases=[
-        ('iphone-auto',393,793,852,59,34,'iphone',True,True,16),
-        ('iphone-no-response',393,793,852,59,34,'iphone',True,False,2),
+        ('iphone-external-insets',393,793,852,59,34,'iphone',True,True,2),
+        ('iphone-reserved',393,793,852,59,34,'iphone',True,False,16),
         ('iphone-full',393,852,852,59,34,'iphone',True,False,16),
         ('iphone-zero',393,852,852,0,0,'iphone',True,False,2),
         ('ios-chrome',393,852,852,0,34,'ios-chrome',False,False,16),
@@ -158,6 +189,7 @@ def check_mobile_taps(browser,origin,names=None):
         ('android-web-zero',360,800,800,0,0,'android',False,False,2),
         ('ipad-narrow',744,1133,1133,0,34,'ipad',False,False,34),
     ]
+    physical_positions={}
     for name,width,height,screen_height,top,bottom,device,installed,response,inset in cases:
         if names and name not in names:continue
         native_code={'native18':18,'native19':19}.get(device,0)
@@ -175,19 +207,20 @@ def check_mobile_taps(browser,origin,names=None):
                 document.addEventListener('click',e=>tapEvents.push({label:e.target.closest('button')?.getAttribute('aria-label')||e.target.closest('button')?.textContent?.trim(),trusted:e.isTrusted,detail:e.detail}),true);
                 document.addEventListener('DOMContentLoaded',()=>{
                     const gate=document.querySelector('#session-check');if(!gate)return;
-                    const record=()=>launchStates.push({hidden:gate.hidden,inert:gate.inert});record();
+                    const record=(painted=false)=>{
+                        const nav=gate.querySelector('.launch-nav');
+                        launchStates.push({painted:painted===true,hidden:gate.hidden,inert:gate.inert,navHidden:nav.hidden,
+                            bottom:nav.getBoundingClientRect().bottom,width:nav.getBoundingClientRect().width,position:getComputedStyle(nav).position,padding:parseFloat(getComputedStyle(nav).paddingBottom),
+                            targets:[...nav.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return [r.x,r.y,r.width,r.height];})});
+                    };record();
+                    // DOMContentLoaded may precede stylesheet loading in WebKit;
+                    // only the first rendering frame is the launch paint contract.
+                    function sample(){record(true);if(!gate.hidden)requestAnimationFrame(sample);}
+                    requestAnimationFrame(sample);
                     new MutationObserver(record).observe(gate,{attributes:true,attributeFilter:['hidden','inert']});
                     const meta=document.querySelector('meta[name=viewport]');window.initialViewport=meta.content;
                     new MutationObserver(()=>{
                         metaWrites.push(meta.content);
-                        if(RESPONSE){
-                            const auto=meta.content.includes('viewport-fit=auto');
-                            for(const side of ['top','bottom']){
-                                if(auto)document.documentElement.style.setProperty('--test-'+side,'0px');
-                                else document.documentElement.style.removeProperty('--test-'+side);
-                            }
-                            dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));
-                        }
                     }).observe(meta,{attributes:true,attributeFilter:['content']});
                 });
                 window.testKeyboard=(height,top=0)=>{
@@ -198,7 +231,7 @@ def check_mobile_taps(browser,origin,names=None):
                     delete visualViewport.height;delete visualViewport.offsetTop;
                     visualViewport.dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('scroll'));
                 };
-            })()""".replace('INSTALLED','true' if installed else 'false').replace('APPLE','true' if 'iphone' in device or device in ('ios-chrome','ipad') else 'false').replace('RESPONSE','true' if response else 'false'))
+            })()""".replace('INSTALLED','true' if installed else 'false').replace('APPLE','true' if 'iphone' in device or device in ('ios-chrome','ipad') else 'false'))
             def model(route):
                 r=route.fetch();css=(r.text().replace('env(safe-area-inset-top,0px)',f'var(--test-top,{top}px)')
                     .replace('env(safe-area-inset-bottom,0px)',f'var(--test-bottom,{bottom}px)'))
@@ -216,12 +249,23 @@ def check_mobile_taps(browser,origin,names=None):
                 page.wait_for_timeout(450)
                 assert page.get_by_role('dialog',name='Доступно обновление',exact=True).count()==0
                 assert page.get_by_role('complementary',name='Обновление для Android',exact=True).count()==0
-            if name=='iphone-auto':cold_first_taps(page,origin)
-            if name in ('iphone-auto','android-web-zero'):home_first_taps(page)
+            if device=='iphone' and installed:
+                physical_positions[name]=cold_first_taps(page,origin,height,screen_height,bottom)
+            if name in ('iphone-external-insets','android-web-zero'):home_first_taps(page)
             legacy=installed and screen_height-height==top and top>0
-            if legacy:page.wait_for_function("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=auto')")
+            assert page.evaluate("document.querySelector('meta[name=viewport]').content===initialViewport")
+            assert page.evaluate('metaWrites')==[]
+            if response:
+                # Model an external iOS env change without any meta write.
+                page.evaluate("""()=>{
+                    for(const side of ['top','bottom'])document.documentElement.style.setProperty('--test-'+side,'0px');
+                    dispatchEvent(new Event('resize'));visualViewport.dispatchEvent(new Event('resize'));
+                }""")
+                page.wait_for_function("!document.documentElement.hasAttribute('data-system-inset-reserved')")
+                page.wait_for_function("parseFloat(getComputedStyle(document.querySelector('.mobile-nav')).paddingBottom)===0")
+                assert page.evaluate('metaWrites')==[]
             profile=page.locator('.board-actions .account-button')
-            if name=='iphone-auto':
+            if name=='iphone-external-insets':
                 for _ in range(3):
                     profile.click();page.get_by_role('dialog').wait_for();page.get_by_role('button',name='Закрыть',exact=True).click()
                     box=profile.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
@@ -229,7 +273,7 @@ def check_mobile_taps(browser,origin,names=None):
                     assert page.evaluate('([el,x,y])=>el.contains(document.elementFromPoint(x,y))',[profile.element_handle(),x,y])
                     assert abs(profile.bounding_box()['y']-box['y'])<.1
                     page.mouse.up();page.get_by_role('dialog').wait_for();page.get_by_role('button',name='Закрыть',exact=True).click()
-                assert len(page.evaluate('metaWrites'))==1
+                assert page.evaluate('metaWrites')==[]
                 accepted=profile.evaluate('''async el=>{
                     let count=0;const listener=()=>count++;el.addEventListener('click',listener);
                     const r=el.getBoundingClientRect(),p={identifier:91,clientX:r.left+r.width/2,clientY:r.bottom-.5},at=performance.now();
@@ -249,8 +293,8 @@ def check_mobile_taps(browser,origin,names=None):
                 assert page.get_by_role('navigation',name='Разделы материалов').get_by_role('button',name='График смен',exact=True).get_attribute('aria-current')=='page'
                 assert '#materials/schedule' in page.url
                 page.get_by_role('group',name='Направление графика').wait_for()
-                assert len(page.evaluate('metaWrites'))==1
-            if name=='iphone-auto':
+                assert page.evaluate('metaWrites')==[]
+            if name=='iphone-external-insets':
                 page.locator('.mobile-nav button').first.tap();page.locator('main.page-overview').wait_for()
                 mention_deadline(page)
             sends=[];page.on('request',lambda r:sends.append(r.url) if r.method=='POST' and '/api/message?' in r.url else None)
@@ -267,7 +311,7 @@ def check_mobile_taps(browser,origin,names=None):
                 }""")
                 if width<760:assert head.bounding_box()['height']<=max(62,max(7,0 if legacy and response else top)+7+44)+1,(name,head.bounding_box())
                 page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=inset)
-                if name=='iphone-auto':assert len(page.evaluate('metaWrites'))==1
+                if name=='iphone-external-insets':assert page.evaluate('metaWrites')==[]
                 if native_code:
                     assert (page.locator('html').get_attribute('data-nav-native-inset-reserved') is not None)==(height<screen_height)
                     page.evaluate("Object.defineProperty(visualViewport,'scale',{configurable:true,value:1.25});visualViewport.dispatchEvent(new Event('resize'))")
@@ -292,9 +336,15 @@ def check_mobile_taps(browser,origin,names=None):
                 field.evaluate('el=>el.blur()');page.evaluate('clearKeyboard()')
                 page.wait_for_function('expected=>Math.abs(parseFloat(getComputedStyle(document.querySelector(".composer")).paddingBottom)-expected)<.1',arg=inset)
             assert not errors,errors
-            if legacy:assert len(page.evaluate('metaWrites'))==1
-            else:assert page.evaluate('metaWrites')==[]
+            assert page.evaluate('metaWrites')==[]
+            assert page.evaluate("document.querySelector('meta[name=viewport]').content===initialViewport")
             print(f'{name}: shared/direct targets44, input={inset}, keyboard2, native sends once, viewport stable',flush=True)
+
+    # The OS top band changes available CSS height, but the same real bottom
+    # indicator requires identical physical placement in full and short windows.
+    if all(name in physical_positions for name in ['iphone-full','iphone-reserved']):
+        for full,short in zip(physical_positions['iphone-full'],physical_positions['iphone-reserved']):
+            assert all(abs(a-b)<=1 for a,b in zip(full,short)),('physical bottom placement',full,short)
 
 
 def main():

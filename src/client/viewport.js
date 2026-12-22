@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useLayoutEffect } from 'react';
 
 export function useMobileViewport() {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     const viewport = window.visualViewport;
     // CSS viewport units remain independent when WebKit shortens both the fixed

@@ -81,3 +81,18 @@ test('early independent script defers after gate markup and before the main modu
  const builder=readFileSync(new URL('../scripts/build-client.mjs',import.meta.url),'utf8');
  assert(builder.indexOf('as="script"')<builder.indexOf('rel="modulepreload"'));
 });
+
+test('launch marks only installed iPhone before reveal without duplicating viewport measurements',()=>{
+ for(const [agent,standalone,expected] of [['iPhone',true,true],['iPhone',false,false],['iPad',true,false],['Android',false,false]]){
+  const f=fixture({apple:agent!=='Android',standalone}),attrs=new Set();let reveals=0;
+  f.win.navigator.userAgent=agent;f.win.CSS={supports:()=>true};
+  f.doc.documentElement={setAttribute:k=>attrs.add(k)};
+  f.doc.createElement=()=>{throw new Error('launch must not measure an inset');};
+  let hidden=true;Object.defineProperty(f.gate,'hidden',{get:()=>hidden,set:value=>{
+   hidden=value;if(!value){reveals++;assert.equal(attrs.has('data-installed-iphone'),expected,agent);}
+  }});
+  initializeLaunchNavigation(f.doc);
+  assert.equal(attrs.has('data-installed-iphone'),expected,agent);
+  if(expected)assert.equal(reveals,1);
+ }
+});

@@ -11,6 +11,13 @@ export function launchLocation(win=window){
  return installedApple(win)&&win.location.pathname==='/'&&!win.location.search&&
    (!win.location.hash||/^#(?:overview|topics|materials|tasks|more|materials\/schedule|notebook|settings)$/.test(win.location.hash));
 }
+// Anonymous launch and React navigation share the iPhone CSS from their first
+// visible frame. Bottom safe-area is independent of the external top band.
+export function prepareLaunchViewport(doc=document){
+ const win=doc.defaultView,root=doc.documentElement;
+ if(root&&/iPhone/.test(win.navigator.userAgent)&&installedApple(win)&&win.CSS?.supports('-webkit-touch-callout','none'))
+  root.setAttribute('data-installed-iphone','');
+}
 export function clearLaunchChoice(doc=document){
  const gate=doc.getElementById('session-check');if(!gate)return;
  delete gate.dataset.launchChoice;delete gate.dataset.launchFrom;
@@ -77,7 +84,7 @@ export function initializeLaunchNavigation(doc=document){
   gate.dataset.launchFrom=win.location.hash;gate.dataset.launchChoice=route;updateLaunchNavigation(true,false,doc);
   gate.querySelector('[role=status]').textContent='Открываем '+labels[route]+'…';finish();
  });
- if(launchLocation(win)){doc.getElementById('root').hidden=true;gate.hidden=false;updateLaunchNavigation(true,false,doc);}
+ if(launchLocation(win)){prepareLaunchViewport(doc);doc.getElementById('root').hidden=true;gate.hidden=false;updateLaunchNavigation(true,false,doc);}
  win.setTimeout(()=>{
   if(gate.dataset.launchAppReady||gate.hidden||!launchLocation(win))return;
   gate.querySelector('[role=status]').textContent='Не удалось открыть приложение. Проверьте интернет и попробуйте снова.';

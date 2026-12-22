@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
 const source=readFileSync(new URL('../src/client/viewport.js',import.meta.url),'utf8')
- .replace("import { useEffect } from 'react';",'').replace('export function','function');
+ .replace("import { useLayoutEffect } from 'react';",'').replace('export function','function');
 function fixture(installed=true){
  const events=new Map(),attributes=new Map(),styles=new Map(),frames=[];
  let available=793,safeTop=59,editing=false,cleanup,removed=false;
@@ -16,12 +16,12 @@ function fixture(installed=true){
  const document={documentElement:root,createElement:()=>edge,activeElement:{matches:()=>editing,closest:()=>null},querySelector:()=>null,...listen};
  const window={innerHeight:793,visualViewport:viewport,screen:{width:393,height:852},CSS:{supports:()=>true},
   matchMedia:()=>({matches:installed}),getComputedStyle:()=>({paddingTop:safeTop+'px'}),...listen};
- vm.runInNewContext(source+'\nuseMobileViewport();',{document,window,useEffect:fn=>{cleanup=fn();},performance:{now:()=>0},
+ vm.runInNewContext(source+'\nuseMobileViewport();',{document,window,useLayoutEffect:fn=>{cleanup=fn();},performance:{now:()=>0},
   requestAnimationFrame:fn=>{frames.push(fn);return frames.length;},cancelAnimationFrame:()=>{},setTimeout:()=>1,clearTimeout:()=>{}});
  const measure=()=>{events.get('resize')({type:'resize'});while(frames.length)frames.shift()();};
  return {root,viewport,window,attributes,styles,events,measure,available:v=>{available=v;},safeTop:v=>{safeTop=v;},editing:v=>{editing=v;},stop:()=>{cleanup();assert.equal(removed,installed);}};
 }
-test('legacy installed Apple reserved band changes only nav inset and never extends available viewport',()=>{
+test('legacy installed Apple reserved top band never extends the available viewport',()=>{
  const f=fixture();
  assert.equal(f.attributes.get('data-system-inset-reserved'),true);
  assert.equal(f.styles.get('--visible-height'),'793px');
@@ -59,14 +59,30 @@ test('installed iPhone portrait labels have one exact compact bottom inset witho
  assert.match(compact,/@media \(max-width:760px\) and \(orientation:portrait\)/);
  const rules=[...compact.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([,selector,body])=>[selector.trim(),body.trim()]);
  assert.deepEqual(rules,[
+  ['[data-installed-iphone]:not([data-viewport-pan]) .mobile-nav','background:var(--canvas);border-top:0;padding-top:0'],
+  ['[data-installed-iphone]:not([data-viewport-pan]) .mobile-nav button','gap:1px'],
+  ['[data-installed-iphone]:not([data-viewport-pan]) .mobile-nav .mobile-nav-icon','height:24px;min-height:24px'],
   [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav','padding-bottom:min(16px,env(safe-area-inset-bottom,0px))'],
-  ['[data-installed-iphone][data-system-inset-reserved]:not([data-viewport-pan]) .mobile-nav','padding-bottom:0'],
   [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button','justify-content:flex-end;padding-bottom:0'],
   [':is([data-installed-iphone],[data-iphone-safari-nav]):not([data-viewport-pan]) .mobile-nav button>span','white-space:normal;overflow-wrap:anywhere'],
-  ['[data-installed-iphone][data-iphone-nav-auto-fit]:not([data-viewport-pan]) .mobile-nav','padding-bottom:0'],
-  ['[data-installed-iphone][data-iphone-nav-auto-fit][data-iphone-nav-auto-clear]:not([data-viewport-pan]) .mobile-nav','padding-bottom:16px'],
   ['[data-nav-native-inset-reserved]:not([data-viewport-pan]) .mobile-nav','padding-bottom:2px'],
  ]);
- assert.doesNotMatch(compact,/height:|transform:|position:|safe-area-inset-(?:top|right|left)/);
+ assert.doesNotMatch(compact,/transform:|position:|safe-area-inset-(?:top|right|left)/);
  assert.match(css,/\.mobile-nav button \{min-width:0;min-height:44px/);
+});
+
+test('only proven external iPhone top reservation removes the duplicate header inset',()=>{
+ const css=readFileSync(new URL('../src/client/workspace.css',import.meta.url),'utf8');
+ assert.match(css,/@media \(max-width:760px\) and \(orientation:portrait\) \{\s*\[data-installed-iphone\]\[data-system-inset-reserved\]:not\(\[data-viewport-pan\]\) \.board-header \{padding-top:0\}/);
+ assert.doesNotMatch(css,/data-iphone-nav-auto/);
+ const source=readFileSync(new URL('../src/client/viewport.js',import.meta.url),'utf8');
+ assert.match(source,/useLayoutEffect\(\(\) =>/);assert.doesNotMatch(source,/useEffect/);
+});
+
+test('external top reservation never consumes the independent iPhone bottom indicator',()=>{
+ const css=readFileSync(new URL('../src/client/workspace.css',import.meta.url),'utf8');
+ assert.match(css,/\[data-system-inset-reserved\]:not\(\[data-installed-iphone\]\) #session-check \.launch-nav \{padding-bottom:0\}/);
+ assert.match(css,/\[data-installed-iphone\] #session-check \.launch-nav \{position:absolute\}/);
+ assert.doesNotMatch(css,/\[data-installed-iphone\]\[data-system-inset-reserved\][^{]*\.mobile-nav\s*\{/);
+ assert.match(css,/#session-check \.launch-nav \{padding-bottom:min\(16px,env\(safe-area-inset-bottom,0px\)\)\}/);
 });
