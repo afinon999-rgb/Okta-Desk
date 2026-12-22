@@ -2242,14 +2242,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 22.12.2026 · <code>Упростить записи о выпуске web-v146</code> [a7a85bd9](https://github.com/afinon999-rgb/Okta-Desk/commit/a7a85bd95d8ff23da12c6574628953d5cd65cc51)
+- 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v146</code> [e9f7d73d](https://github.com/afinon999-rgb/Okta-Desk/commit/e9f7d73ddbf38f12c2f9f21b6acfe43565a14742)
 - 22.12.2026 · <code>Измерять первый видимый кадр launch в проверке касаний</code> [65e6cca9](https://github.com/afinon999-rgb/Okta-Desk/commit/65e6cca9773ada3880cb4389967c75eb2735da10)
 - 22.12.2026 · <code>Сохранить нижний индикатор iPhone независимо от верхнего резерва</code> [4e5bc729](https://github.com/afinon999-rgb/Okta-Desk/commit/4e5bc729fb8d7ee655e24d69a778a4b155f3e598)
 - 22.12.2026 · <code>Сохранить viewport и посадку панелей iPhone с первого кадра</code> [f975e8c7](https://github.com/afinon999-rgb/Okta-Desk/commit/f975e8c7f16b5cbb117c2f201f20698745dd8ce0)
 - 22.12.2026 · <code>Зафиксировать проверку и выпуск web-v145</code> [7daa8452](https://github.com/afinon999-rgb/Okta-Desk/commit/7daa845233f4c891c02c20b67081dd19415d98d1)
 - 22.12.2026 · <code>Отклонять неполную смешанную вставку медиа целиком</code> [d5907321](https://github.com/afinon999-rgb/Okta-Desk/commit/d5907321ce4019fdd5d4a9fc8afd272bc2176f86)
 - 22.12.2026 · <code>Изолировать точный эффект восстановления истории в тесте</code> [cd956e05](https://github.com/afinon999-rgb/Okta-Desk/commit/cd956e0565a07b3a0ff3023828843ee666cf43b4)
-- 22.12.2026 · <code>Защитить выбор медиа от гонок и повторных чтений</code> [2a6a6029](https://github.com/afinon999-rgb/Okta-Desk/commit/2a6a6029cabe04e6e997ae05fc7b76e5aa427160)
-- 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v144</code> [9a857ea9](https://github.com/afinon999-rgb/Okta-Desk/commit/9a857ea9c4f388611806570146c991fbb6eec7ab)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

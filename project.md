@@ -2402,6 +2402,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 22.12.2026 · <code>Зафиксировать проверку и публикацию web-v146 (&#35;267)</code> [35f23518](https://github.com/afinon999-rgb/Okta-Desk/commit/35f23518fed30b29e02a95b278e2108ea2167a2d)
+- 22.12.2026 · <code>Упростить записи о выпуске web-v146</code> [a7a85bd9](https://github.com/afinon999-rgb/Okta-Desk/commit/a7a85bd95d8ff23da12c6574628953d5cd65cc51)
+- 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v146</code> [e9f7d73d](https://github.com/afinon999-rgb/Okta-Desk/commit/e9f7d73ddbf38f12c2f9f21b6acfe43565a14742)
 - 22.12.2026 · <code>Сохранить положение обеих панелей iPhone с первого кадра (&#35;266)</code> [ac20ff51](https://github.com/afinon999-rgb/Okta-Desk/commit/ac20ff51d2cd4c9094bad63ea78bd82b428224ee)
 - 22.12.2026 · <code>Измерять первый видимый кадр launch в проверке касаний</code> [65e6cca9](https://github.com/afinon999-rgb/Okta-Desk/commit/65e6cca9773ada3880cb4389967c75eb2735da10)
 - 22.12.2026 · <code>Сохранить нижний индикатор iPhone независимо от верхнего резерва</code> [4e5bc729](https://github.com/afinon999-rgb/Okta-Desk/commit/4e5bc729fb8d7ee655e24d69a778a4b155f3e598)
@@ -2419,9 +2422,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 21.12.2026 · <code>Исправить первые касания панелей iPhone, шрифты и работу чатов (&#35;261)</code> [9892901f](https://github.com/afinon999-rgb/Okta-Desk/commit/9892901f8e8d5b785f656b6b3d2a60fbed520721)
 - 21.12.2026 · <code>Защитить диалоги от поздней mouse-цепочки iPhone</code> [f692ac02](https://github.com/afinon999-rgb/Okta-Desk/commit/f692ac02b2c1d4486be9097bc11d1f4c4e7ce548)
 - 21.12.2026 · <code>Выводить единственный фон Главной вне скроллера iPhone</code> [a5feea3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a5feea3c75ef0f2eb81aa7f87beca924610e0a1c)
-- 21.12.2026 · <code>Сохранить неподвижные касания панелей iPhone на Главной</code> [8ece633e](https://github.com/afinon999-rgb/Okta-Desk/commit/8ece633e6340107e7a3526860dab00f7f408b7e2)
-- 21.12.2026 · <code>Разместить поля темы без наложения при крупном тексте</code> [21ff5ee2](https://github.com/afinon999-rgb/Okta-Desk/commit/21ff5ee27c2cb4a998fcc10a6cea3e0bf0dad141)
-- 21.12.2026 · <code>Подтверждать созданную тему по актуальному списку группы</code> [c024df30](https://github.com/afinon999-rgb/Okta-Desk/commit/c024df30f7a8bc3ec75f42f11ac2f6628061487e)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
