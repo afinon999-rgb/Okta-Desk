@@ -107,7 +107,9 @@ function MaterialFiles({cards,select}){
 }
 export function Materials({data,select,filters,setFilters,createDocument,initialKind}) {
   const [expanded,setExpanded]=useState(false);
-  const {area,query} = filters;
+  const {query} = filters;
+  const [choseArea,setChoseArea]=useState(false);
+  const area=!choseArea&&filters.area==='*'&&data.viewer.profile?.area==='kitchen'&&canEditMaterials(data.viewer,'kitchen')?'kitchen':filters.area;
   const documentKind=initialKind||'guide';
   const section=staffDocuments[documentKind];
   const change = values=>setFilters(current=>({...current,...values}));
@@ -126,7 +128,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
   return <><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти инструкцию или чек-лист"/>
     <section className="staff-documents" data-swipe-scope aria-label="Инструкции и чек-листы">
-      <Filters label="Направление документов" value={area} setValue={area=>change({area})}
+      <Filters label="Направление документов" value={area} setValue={area=>{setChoseArea(true);change({area});}}
         items={[['*','Все'],['bar','Бар'],['kitchen','Кухня'],...(data.materials.some(card=>card.area==='service'&&!card.sample)?[['service','Хозяйство']]:[])]}/>
       <div className="staff-document-controls">
         <div className="staff-document-switch" data-swipe-tabs role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>
@@ -139,7 +141,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
     </section>
     {others.length>0&&(filtered?files:<details className="material-files-fold" open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}><summary>Другие материалы</summary>{files}</details>)}</>;
 }
-export function MaterialDetail({card,data,edit,onRemoved}){
+export function MaterialDetail({card,data,edit,onRemoved,saved=false}){
   const [confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   async function remove(){
     if(busy)return;setBusy(true);setError('');
@@ -150,7 +152,7 @@ export function MaterialDetail({card,data,edit,onRemoved}){
   const image=card.file_type?.startsWith('image/')?'/api/material-preview?id='+encodeURIComponent(card.id):card.photo;
   return <div className="material-detail"><button className="back" onClick={()=>returnFromDetail('materials')}><ChevronLeft size={17}/>{materialReturnLabel()}</button>
     <article className="document"><div className="document-intro"><div><div className="doc-tags"><span className="type-tag"><I size={14}/>{kinds[card.kind]}</span><Area code={card.area}/></div>
-      <h1>{card.title}</h1>{card.summary&&<p>{card.summary}</p>}<div className="doc-meta">Версия {card.version} · {titleDay(cafeDay(card.updated_at),{day:'numeric',month:'long',year:'numeric'})}{card.editor&&' · '+(data.members.find(m=>m.id===card.editor)?.name||'Команда')}</div></div>{image&&<PhotoImage name={card.file_name} mime={card.file_type} src={image} alt=""/>}</div>
+      <h1>{card.title}</h1>{card.summary&&<p>{card.summary}</p>}<div className="doc-meta">Версия {card.version} · {titleDay(cafeDay(card.updated_at),{day:'numeric',month:'long',year:'numeric'})}{card.editor&&' · '+(data.members.find(m=>m.id===card.editor)?.name||'Команда')}<div style={{display:'grid'}}><span aria-hidden="true" style={{gridArea:'1 / 1',visibility:'hidden'}}>Материал сохранён</span><span role="status" style={{gridArea:'1 / 1'}}>{saved?'Материал сохранён':null}</span></div></div></div>{image&&<PhotoImage name={card.file_name} mime={card.file_type} src={image} alt=""/>}</div>
       <div className="document-body">{!!card.sample&&<div className="note"><FileText size={17}/><span>Образец для заполнения. Шеф может адаптировать его под рецептуру и стандарты кофейни.</span></div>}
       {card.kind==='recipe'&&card.yield_text&&<div className="portion"><span>Выход</span><strong>{card.yield_text}</strong></div>}
       {card.kind==='recipe'&&card.ingredients&&<section><h2>Ингредиенты</h2><ul className="ingredient-list">{lines(card.ingredients).map((s,i)=><li key={i}>{s}</li>)}</ul></section>}
@@ -162,7 +164,8 @@ export function MaterialDetail({card,data,edit,onRemoved}){
       {canEditMaterials(data.viewer,card.area,card.kind)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}
       {card.kind==='checklist'&&card.area==='bar'&&data.viewer.role==='sousChef'&&!data.viewer.is_owner&&canEditMaterials(data.viewer,'kitchen','checklist')&&<p className="muted sous-chef-checklist-hint">Этот чек-лист относится к разделу «Бар» и доступен вам для чтения. Создавать и редактировать чек-листы можно в разделе «Кухня».</p>}
       {canRemoveMaterial(data.viewer,card.area)&&['guide','checklist'].includes(card.kind)&&<button className="text-button danger" onClick={()=>setConfirm(true)}><Trash2 size={16}/>Удалить материал</button>}
-      {confirm&&<Dialog title="Удалить материал?" onClose={()=>{if(!busy)setConfirm(false);}}><p>{card.title}</p><FormError message={error}/><div className="button-row"><button className="button secondary" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button><button className="button danger" disabled={busy} onClick={remove}>Удалить</button></div></Dialog>}</div></article></div>;
+      </div></article>
+      {confirm&&<Dialog title="Удалить материал?" onClose={()=>{if(!busy)setConfirm(false);}}><p>{card.title}</p><FormError message={error}/><div className="button-row"><button className="button secondary" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button><button className="button danger" disabled={busy} onClick={remove}>Удалить</button></div></Dialog>}</div>;
 }
 function WeekPicker({day,setDay}){
   const weekday=(new Date(day+'T12:00:00Z').getUTCDay()+6)%7;
@@ -196,7 +199,7 @@ export function Tasks({data,day,setDay,openTask,onToggle,settings,pending,filter
         {!!outside.length&&<section className="task-shift"><header><Clock3 size={18}/><h2>Вне смен</h2></header><TaskList tasks={orderedTasks(outside,data.completions)} {...rowProps}/></section>}
       </>}</div><p className="muted timezone"><Clock3 size={14}/>Время кофейни · Москва (UTC+3)</p></>;
 }
-export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
+export function TaskDetail({t,data,day,edit,remove,onToggle,pending,error}){
   const done=data.completions.find(c=>c.task_id===t.id)&&onDay(t,day)?data.completions.find(c=>c.task_id===t.id):null;
   const card=data.materials.find(c=>c.id===t.material_id);const lead=canDo(data.viewer,'tasks.manage',t.area),canDelete=canDo(data.viewer,'tasks.delete',t.area);
   let calendarDay=t.repeat_mode==='once'?t.start_date:day<t.start_date?t.start_date:day;
@@ -211,6 +214,7 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending}){
     {t.id==='handoff'&&<button className="button secondary" onClick={()=>goto('topics','handover')}><MessagesSquare size={16}/>Открыть передачу смены</button>}
     {done&&<p className="done-note"><Check size={15}/>Отметка о выполнении · {done.name}, <MetaTime at={done.done_at}/></p>}
     {canParticipate(data.viewer)&&onDay(t,day)&&day<=cafeDay()&&<button className={'button '+(done?'secondary':'primary')} disabled={pending.has(t.id+'@'+day)||!!done&&done.member_id!==data.viewer.id&&!lead} onClick={()=>onToggle(t,!done,day)}><Check size={16}/>{done?'Снять отметку':'Отметить выполненным'}</button>}
+    <FormError message={error}/>
     {canParticipate(data.viewer)&&<details className="calendar-details"><summary><CalendarPlus size={17}/>Добавить в календарь телефона</summary><div><p>Сохраните событие и проверьте время оповещения в календаре. Календарь сможет напомнить и при закрытом приложении. Изменённое расписание нужно перенести повторно.</p><div className="button-row"><a className="button secondary" href={'/api/calendar?id='+encodeURIComponent(t.id)+'&day='+calendarDay}>Файл для календаря (.ics)</a><a className="button secondary" href={google.href} target="_blank" rel="noreferrer">Google Календарь</a></div></div></details>}
     <TaskComments key={t.id} taskId={t.id} canPost={canParticipate(data.viewer)}/>
     {(lead||canDelete)&&<div className="detail-admin">{lead&&<button className="text-button" onClick={()=>edit(t)}><Pencil size={15}/>Редактировать</button>}{canDelete&&<button className="text-button danger" onClick={()=>remove(t)}><Trash2 size={15}/>Удалить</button>}</div>}</div>;

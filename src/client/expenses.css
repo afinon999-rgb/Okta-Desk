@@ -47,8 +47,8 @@
   border-radius: 10px;
 }
 .expense-wallets button span { overflow-wrap: anywhere; }
-.expense-wallets button svg { flex: none; }
-.expense-wallets button:hover { background: var(--surface); }
+.expense-wallets button svg { flex: none; }@media(hover:hover) and (pointer:fine){
+.expense-wallets button:hover { background: var(--surface); }}
 .expense-wallets button[aria-pressed="true"] {
   color: var(--brand);
   background: var(--soft);
@@ -192,8 +192,8 @@
   overflow-wrap: anywhere;
 }
 .expense-entry-actions { display: flex; flex: none; gap: 2px; }
-.expense-entry-actions .icon-button { width: 38px; height: 38px; color: var(--muted); }
-.expense-entry-actions .icon-button:last-child:hover { color: var(--danger-ink); }
+.expense-entry-actions .icon-button { width: 38px; height: 38px; color: var(--muted); }@media(hover:hover) and (pointer:fine){
+.expense-entry-actions .icon-button:last-child:hover { color: var(--danger-ink); }}
 .expense-more { min-height: 44px; }
 .expense-composer {
   display: grid;
@@ -219,7 +219,7 @@
 }
 .expense-composer-foot { justify-content: space-between; flex-wrap: wrap; }
 .expense-composer-foot small { color: var(--muted); }
-.expense-composer-foot .text-button { min-height: 40px; }
+.expense-composer-foot .text-button { min-height: 44px; }
 .expense-receipt {
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -275,8 +275,8 @@
 }
 .expense-search-results p { padding: 8px 10px; color: var(--muted); }
 .expense-search-results button + button,
-.expense-members li + li { border-top: 1px solid var(--line-light); }
-.expense-search-results button:not(:disabled):hover { background: var(--surface); }
+.expense-members li + li { border-top: 1px solid var(--line-light); }@media(hover:hover) and (pointer:fine){
+.expense-search-results button:not(:disabled):hover { background: var(--surface); }}
 .expense-members > li { padding-inline: 0; flex-wrap: wrap; }
 .expense-members small { display: block; }
 .expense-inline-actions { flex-wrap: wrap; }

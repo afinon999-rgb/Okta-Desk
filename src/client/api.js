@@ -52,4 +52,4 @@ export function apiWithTimeout(path,data,timeoutMs=12000){
   return {result,abort:()=>controller.abort()};
 }
 // The caller retains its own page only for the lifetime of the open conversation.
-export const revalidatePage=(path,previous)=>requestJson(path,undefined,previous||null);
+export const revalidatePage=(path,previous,signal)=>requestJson(path,undefined,previous||null,signal);

@@ -12,8 +12,8 @@
 .recipe-results-head select{min-width:0;max-width:100%;padding-block:.4rem}
 .recipe-list{padding:0;margin:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);list-style:none;overflow:hidden}
 .recipe-list li+li{border-top:1px solid var(--line-light)}
-.recipe-list button{width:100%;border:0;background:transparent;display:flex;align-items:center;gap:.85rem;text-align:left;min-height:64px;padding:.65rem 1rem;color:var(--ink);font:inherit}
-.recipe-list button:hover,.recipe-list button:focus-visible{background:var(--surface)}
+.recipe-list button{width:100%;border:0;background:transparent;display:flex;align-items:center;gap:.85rem;text-align:left;min-height:64px;padding:.65rem 1rem;color:var(--ink);font:inherit}.recipe-list button:focus-visible{background:var(--surface)}@media(hover:hover) and (pointer:fine){
+.recipe-list button:hover{background:var(--surface)}}
 .recipe-mark{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:var(--soft);color:var(--brand)}
 .recipe-name{flex:1;min-width:0;overflow-wrap:anywhere}
 .recipe-name strong,.recipe-name small{display:block}

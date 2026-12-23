@@ -49,6 +49,7 @@ import './controls.css';
 import './board.css';
 import './workspace.css';
 import './dual-screen.css';
+import './interactions.css';
 import chatStyle from './conversation.css?stylesheet';
 const launchGuard=installedApple(window)?updateGuard(document):null;
 const hasLaunchDraft=()=>launchGuard?.editing();
@@ -166,21 +167,13 @@ function animateWorkspace(main){
   const frames=window.matchMedia('(pointer:coarse)').matches?[{opacity:.35},{opacity:1}]:[{opacity:.35,top:'6px'},{opacity:1,top:'0px'}];
   return main.animate(frames,{duration:200,easing:'ease-out'});
 }
-function localTabTransition(event){
-  const button=event.target.closest('button');
-  if(!button?.closest('[data-swipe-tabs]')||button.matches('[aria-pressed=true],[aria-selected=true],[aria-current]'))return;
-  const main=event.currentTarget,hash=window.location.hash;
-  requestAnimationFrame(()=>{
-    if(button.isConnected&&window.location.hash===hash&&button.matches('[aria-pressed=true],[aria-selected=true],[aria-current=page]'))animateWorkspace(main);
-  });
-}
 function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const navigationRef=useNavigationViewport();
  React.useLayoutEffect(()=>{
    initializeLaunchNavigation();
    if(launchLocation())showSessionCheck(true);
  },[]);
- const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState('');
+ const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState(''),[toggleErrors,setToggleErrors]=useState({}),[materialConfirmation,setMaterialConfirmation]=useState(null);
  const [chatFilters,setChatFilters]=useState(allTopics);
  const [leadFilters,setLeadFilters]=useState(allTopics);
  const [materialFilters,setMaterialFilters]=useState(allMaterials);
@@ -237,11 +230,11 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const overviewBackdrop=overview?<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>:null;
  const chatPage=route.name==='topics';
  const materialCardsOnly=route.name!=='materials'||(!route.id&&!materialFilters.query.trim());
- const notify=useCallback((message,task=null)=>{clearTimeout(toastTimer.current);setToast({message,task});if(!task)toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
+ const notify=useCallback((message,task=null,kind=task?'task':'status')=>{clearTimeout(toastTimer.current);setToast({message,task,kind});if(kind==='status')toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
  const due=useCallback(t=>notify(branchLabel(t.branch)+' · Пора выполнить задачу «'+t.title+'»',t),[notify]);
  const alarm=useAlarms(React.useMemo(()=>atVenue(board?.alarm_day?{...board,day:board.alarm_day,completions:board.alarm_completions}:board,branch),[board,branch]),due);
  const clearWorkspaceView=useCallback(()=>{
-   clearTimeout(toastTimer.current);setToast(null);setDialog(null);setDeleteError('');setBusyDelete(false);
+   clearTimeout(toastTimer.current);setToast(null);setDialog(null);setDeleteError('');setBusyDelete(false);setToggleErrors({});setMaterialConfirmation(null);
    waitingForTaskVenue.current=false;togglePending.current.clear();setPending(new Set());
    setChatFilters(allTopics);setLeadFilters(allTopics);setMaterialFilters(allMaterials);setTaskFilters({mode:'day',area:'*'});
    replaceRoute('overview');
@@ -307,6 +300,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    const lock=()=>{clearLaunchChoice();if(boundAccount.current)cover();else requests.invalidate();};
    const wake=()=>{if(!document.hidden){if(document.getElementById('session-check')?.classList.contains('has-error'))showSessionCheck(true);setToday(cafeDay());refresh({join:true});}};
    const restore=e=>{if(e.persisted){if(!document.getElementById('root')?.hidden)lock();wake();}};
+   let reconnectedAt=-Infinity;
+   const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;requests.invalidate();wake();};
    const onPush=({data})=>{
      if(document.hidden)return;
      if(data?.kind==='okta-application'||(data?.kind==='okta-chat'&&data.category==='news'&&parseRoute().name==='overview'))refresh({join:true});
@@ -314,9 +309,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    navigator.serviceWorker?.addEventListener('message',onPush);
    const stop=pollWhileVisible(15000,wake,lock),retry=document.querySelector('[data-launch-retry]');
    retry?.addEventListener('click',wake);
-   window.addEventListener('pagehide',lock);window.addEventListener('pageshow',restore);window.addEventListener('focus',wake);
+   window.addEventListener('pagehide',lock);window.addEventListener('pageshow',restore);window.addEventListener('focus',wake);window.addEventListener('online',reconnect);
    return ()=>{navigator.serviceWorker?.removeEventListener('message',onPush);stop();retry?.removeEventListener('click',wake);
-     window.removeEventListener('pagehide',lock);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',wake);requests.invalidate();};
+     window.removeEventListener('pagehide',lock);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',wake);window.removeEventListener('online',reconnect);requests.invalidate();};
  },[refresh,requests,cover]);
  useEffect(()=>{document.title=(!viewer||viewer.needs_registration?'Регистрация':!viewer.staff_access?'Заявка на доступ':androidNoticeEntry(window.location)?'Уведомления на Android':viewer.active_format==='fest'?'Окта-Фест':pages[route.name]?.name||'Главная')+' · Okta-Desk';},[route.name,viewer?.active_format,viewer?.needs_registration,viewer?.staff_access]);
  useEffect(()=>{
@@ -333,9 +328,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    else{waitingForTaskVenue.current=true;setDialog(null);gotoTasks('');}
  }
  async function toggle(t,done,selected=day){
-   const key=t.id+'@'+selected;if(togglePending.current.has(key))return;togglePending.current.add(key);setPending(new Set(togglePending.current));
+   const key=t.id+'@'+selected;if(togglePending.current.has(key))return;togglePending.current.add(key);setPending(new Set(togglePending.current));setToggleErrors(old=>({...old,[key]:''}));
    try{await api('done',{id:t.id,branch:t.branch,day:selected,done});await refresh();notify(done?'Выполнение отмечено':'Отметка снята');}
-   catch(e){notify(e.message);}finally{togglePending.current.delete(key);setPending(new Set(togglePending.current));}
+   catch(e){setToggleErrors(old=>({...old,[key]:e.message}));notify(e.message,null,'error');}finally{togglePending.current.delete(key);setPending(new Set(togglePending.current));}
  }
  const show=(type,item)=>{setDialog({type,item});setDeleteError('');};
  const inLeadFolder=chatPage&&!isFest&&route.view==='lead'&&isLeader(viewer);
@@ -354,9 +349,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(result.kind==='lead')setLeadFilters(allTopics);else setChatFilters(allTopics);
      goto('topics',result.id,'',result.region);
    }
-   if(kind==='material')goto('materials',result.id);
+   if(kind==='material'){setMaterialConfirmation({id:result.id,version:result.version});goto('materials',result.id);return;}
    if(kind==='task'){const row=next?.tasks.find(t=>t.id===result.id);gotoTasks(result.branch||row?.branch||branch,result.id,row?(onDay(row,day)?day:row.start_date):result.start_date||day);}
-   notify(({topic:'Тема создана',material:'Материал сохранён',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
+   notify(({topic:'Тема создана',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
  const unread=data&&[...data.topics,...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
  const launcherUnread=viewer?.staff_access?Number(activity.feed.launcher_unread||0):0;
@@ -472,8 +467,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  if(isFest&&!chatPage){
    if(route.name==='recipes')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><PageContent><RecipeCatalog key={deskKey+'/'+route.region} route={route} viewer={viewer}/></PageContent></div></main></>;
    if(deskPage)return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pages[route.name].name}</h1>}<PageContent>{deskPage}</PageContent></div></main></>;
-   if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</div></main></>;
-   if(viewer.staff_access&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" role="status">{toast.message}</div>}</>;
+   if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</div></main></>;
+   if(viewer.staff_access&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</>;
    const links=<>
      <button className="button secondary" onClick={()=>goto('topics')}><MessagesSquare size={17}/>Чат</button>
      {recipeDepartment(viewer)!=='none'&&<button className="button secondary" onClick={()=>gotoRecipes()}><BookOpen size={17}/>Техкарты</button>}
@@ -504,7 +499,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
      {iphoneBackdrop&&overview&&<div className="overview-frame" hidden aria-hidden="true">{overviewBackdrop}</div>}
-     <main id="main-workspace" tabIndex={-1} onClickCapture={localTabTransition} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
+     <main id="main-workspace" tabIndex={-1} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
        {!iphoneBackdrop&&overviewBackdrop}
        {nativeUpdate}
        {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={openNotifications}/>}
@@ -549,7 +544,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            />}
          {route.name==='materials'&&!route.id&&!trainingPage&&<Materials key={documents?'documents':'recipes'} data={data} initialKind={documents?(route.libraryKind||'guide'):undefined} createDocument={canMaterial?(initialKind,initialArea)=>setDialog({type:'materialForm',initialKind,initialArea}):null} filters={materialFilters} setFilters={setMaterialFilters} select={c=>goto('materials',c.id)}/>}
          {route.name==='materials'&&route.id&&data.material_cards_only&&!fault&&<p className="muted" role="status">Загружаем материал…</p>}
-         {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} data={data} onRemoved={async()=>{await refresh();returnFromDetail('materials');}} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
+         {route.name==='materials'&&route.id&&!data.material_cards_only&&(card?<MaterialDetail card={card} saved={materialConfirmation?.id===card.id&&materialConfirmation.version===card.version} data={data} onRemoved={async()=>{await refresh();returnFromDetail('materials');}} edit={c=>show('materialForm',c)}/>:<Empty title="Материал не найден" action={<button className="text-button" onClick={()=>returnFromDetail('materials')}>{materialReturnLabel()}</button>}/>)}
          {route.name==='tasks'&&<><div className="task-venue-actions"><VenuePicker locations={viewer.task_locations||viewer.locations} workplaces={viewer.workplaces} branch={branch} choose={chooseVenue}/>{canTask&&branch&&<button className="button primary create-button" onClick={startTask}><Plus size={18}/>Добавить задачу</button>}</div>{branch&&data.task_branch!==branch&&<p role="status">Загружаем задачи точки…</p>}{branch&&data.task_branch===branch&&<Tasks addToShift={canTask?time=>setDialog({type:'taskForm',initialTime:time}):null} data={data} filters={taskFilters} setFilters={setTaskFilters} pending={pending} day={day} setDay={d=>gotoTasks(branch,'',d)} openTask={openTask} onToggle={toggle} settings={()=>show('alarm')}/>} {route.id&&!task&&data.task_branch===(branch||null)&&<p className="note">Напоминание недоступно или удалено.</p>}</>}
          {route.name==='addresses'&&<Coffeehouses viewer={viewer} refresh={refresh}/>}
          {route.name==='team'&&<FestTeamSettings embedded viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/>}
@@ -568,7 +563,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='role'&&(canManageProfiles(viewer)||viewer.payroll_grant)&&<OwnerProfile viewer={viewer} id={dialog.item.id} onSaved={r=>saved('role',r)}/>}
      {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Аккаунт удалён');}}/>}
      {dialogName==='editProfile'&&<ProfileForm viewer={viewer} onSaved={r=>saved('profile',r)}/>}
-     {dialogName==='taskDetail'&&task&&<TaskDetail t={task} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
+     {dialogName==='taskDetail'&&task&&<TaskDetail t={task} error={toggleErrors[task.id+'@'+day]} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
      {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}
      {dialogName==='alarm'&&<><AlarmSettings alarm={alarm}/></>}
      {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}<button className="button secondary" onClick={()=>show('alarm')}><Settings2 size={16}/>Настроить сигнал</button></div>}
@@ -577,7 +572,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      </PageContent>
    </Dialog>}
    {activity.banner&&!dialogName&&<MentionBanner item={activity.banner} open={openMention} hide={activity.hide}/>}
-   {toast&&<div className="toast" role="status">{toast.task?<Bell size={17}/>:<Check size={17}/>}<span>{toast.message}</span>{toast.task&&<button onClick={()=>{setDialog(null);openTask(toast.task,today);setToast(null);}}>Открыть</button>}<button aria-label="Скрыть уведомление" onClick={()=>setToast(null)}><X size={15}/></button></div>}
+   {toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.kind==='error'?<TriangleAlert size={17}/>:toast.task?<Bell size={17}/>:<Check size={17}/>}<span>{toast.message}</span>{toast.task&&<button onClick={()=>{setDialog(null);openTask(toast.task,today);setToast(null);}}>Открыть</button>}<button aria-label="Скрыть уведомление" onClick={()=>setToast(null)}><X size={15}/></button></div>}
  </div>;
 }
 function renderApp(){

@@ -1,12 +1,12 @@
 import {revokeGrants} from './staff-delegation.js';
 import {areas} from '../shared.js';
-import {roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions,extendedRolePermissions,canManageTeam} from '../roles.js';
+import {kitchenDocumentPermissions,roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions,extendedRolePermissions,canManageTeam} from '../roles.js';
 import {check,changes,list,pick,str} from './common.js';
 
 export function unpackRole(row){
   const {title_key,...profile}=row;
   const stored=JSON.parse(row.permissions);
-  const permissions=stored.filter(key=>Object.hasOwn(roleFunctions,key)&&(row.lead||!leadershipPermissions.includes(key)||row.id==='sousChef'&&['materials.manage','materials.delete'].includes(key))&&(row.id!=='sousChef'||sousChefPermissions.includes(key)));
+  const permissions=stored.filter(key=>(!kitchenDocumentPermissions.includes(key)||row.id.startsWith('custom:')&&row.lead&&row.area==='kitchen')&&Object.hasOwn(roleFunctions,key)&&(row.lead||!leadershipPermissions.includes(key)||row.id==='sousChef'&&['materials.manage','materials.delete'].includes(key))&&(row.id!=='sousChef'||sousChefPermissions.includes(key)));
   // Older role profiles predate the schedule editor. Subsequent explicit revocations win.
   if(row.lead&&stored.includes('tasks.manage')&&!stored.includes('schedule.manage')&&!stored.includes('!schedule.manage'))permissions.push('schedule.manage');
   // Downloads were previously implicit for every leadership role.
@@ -83,7 +83,15 @@ export async function saveRoleProfile(db,viewer,b){
   if(Object.hasOwn(signupRoles,id))check(title===signupRoles[id],'Названия ролей для регистрации фиксированы.');
   const comparable=value=>value.normalize('NFKC').toLocaleLowerCase('ru');
   check(comparable(title)!==comparable(ownerTitle),'Это название закреплено за владельцем кофейни.');
-  check(!Object.values(catalog).some(role=>role.id!==id&&comparable(role.title)===comparable(title)),'Такое название роли уже есть.',409);
+  check(id.startsWith('custom:')&&current?.title===title||!Object.values(catalog).some(role=>role.id!==id&&comparable(role.title)===comparable(title)),'Такое название роли уже есть.',409);
+  const scoped=permissions.filter(key=>kitchenDocumentPermissions.includes(key));
+  const previousScoped=(current?.permissions||[]).filter(key=>kitchenDocumentPermissions.includes(key));
+  check(viewer.is_owner||JSON.stringify(scoped.slice().sort())===JSON.stringify(previousScoped.slice().sort()),'Кухонные права пользовательской роли настраивает только владелец.',403);
+  if(scoped.length){
+    check(viewer.active_format==='brew'&&id.startsWith('custom:')&&b.lead&&area==='kitchen','Кухонные права доступны только руководящей пользовательской роли кухни в Окта-Брю.',403);
+    check(!reads||reads.includes('training.kitchen'),'Для кухонных документов нужен просмотр «Обучение · Кухня».');
+    check(viewer.is_owner||current?.lead===b.lead&&current?.area===area&&JSON.stringify(current?.material_reads)===JSON.stringify(reads),'Область кухонных прав изменяет только владелец.',403);
+  }
   const version=current?.version||0;
   if(version!==b.version){
     if(version===b.version+1&&current.title===title&&current.area===area&&current.lead===b.lead&&current.participates===participates&&roleDisplayGroup(current)===roleDisplayGroup({display_group:group,lead:b.lead})&&JSON.stringify(current.material_reads)===JSON.stringify(reads)&&JSON.stringify([...current.permissions].sort())===JSON.stringify(permissions))return {id,version};

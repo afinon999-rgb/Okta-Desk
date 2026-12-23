@@ -6,7 +6,7 @@ import {api,Field,FormError,Select} from './ui.jsx';
 
 const normalize=text=>text.toLocaleLowerCase('ru-RU').replaceAll('ё','е').trim();
 export default function MaterialSelectionEditor({viewer,cards,team,onConflict,onSaved}){
-  const slots=cards.filter(card=>canEditMaterials(viewer,card.area));
+  const slots=cards.filter(card=>((viewer.is_owner||!viewer.role?.startsWith('custom:'))&&canEditMaterials(viewer,card.area)));
   const [slot,setSlot]=useState(slots[0]?.slot);
   const current=slots.find(card=>card.slot===slot)||slots[0];
   const [query,setQuery]=useState(''),[choice,choose]=useState(''),[limit,setLimit]=useState(20);
@@ -14,7 +14,7 @@ export default function MaterialSelectionEditor({viewer,cards,team,onConflict,on
   const visible=useMemo(()=>{
     const items=team.filter(card=>!card.sample&&['guide','checklist'].includes(card.kind));
     const needle=normalize(query);
-    return items.filter(card=>canEditMaterials(viewer,card.area)&&!card.archived&&
+    return items.filter(card=>((viewer.is_owner||!viewer.role?.startsWith('custom:'))&&canEditMaterials(viewer,card.area))&&!card.archived&&
       (!needle||normalize(card.title+' '+(card.category||'')).includes(needle)))
       .sort((a,b)=>a.title.localeCompare(b.title,'ru'));
   },[team,viewer,query]);

@@ -1,6 +1,6 @@
 import {checkedUploadSet} from './material-upload-guard.js';
 import {mediaEnvironment} from './segmented-bucket.js';
-import {materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
+import {documentWriterWhere,documentWriterArgs,materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
 import {canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
@@ -18,7 +18,7 @@ export function uuid(value) {
 }
 export function canPublish(viewer,kind,area){
   if(kind==='training-files')kind='training';
-  if(kind==='guide-media')return requireMaterialWriter(viewer,area);
+  if(kind==='guide-media')return requireMaterialWriter(viewer,area,'guide');
   if(kind==='writeoff'){
     check(canParticipate(viewer),'Для вашей должности доступен только просмотр.',403);return;
   }
@@ -249,9 +249,9 @@ export async function serveUpload(req,env,id,workspace,known) {
 async function saveGuideFormMedia(env,viewer,materialId,input,ctx){
   const db=env.DB,data=input.materialData;
   check(data&&typeof data==='object'&&data.id===materialId&&data.kind==='guide'&&!data.file,'Проверьте данные инструкции.');
-  requireMaterialWriter(viewer,data.area);
+  requireMaterialWriter(viewer,data.area,'guide');
   const guide=await db.prepare('SELECT id,area,kind,version FROM materials WHERE id=? AND workspace=?').bind(str(materialId,90),viewer.active_format).first();
-  if(data.edit){check(guide&&guide.kind==='guide','Инструкция недоступна.',404);requireMaterialWriter(viewer,guide.area);}
+  if(data.edit){check(guide&&guide.kind==='guide','Инструкция недоступна.',404);requireMaterialWriter(viewer,guide.area,'guide');}
   check(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=maxFiles,'Выберите от одного до восьми файлов.');
   const draft={id:uuid(input.id),kind:'guide-media',area:data.area,branch:materialId,day:'',title:'',body:JSON.stringify(data),files:normalizeAttachments('guide-media',input.files)};
   const prior=await db.prepare("SELECT status FROM board_entries WHERE id=? AND author=? AND workspace=? AND kind='guide-media'").bind(draft.id,viewer.id,viewer.active_format).first();
@@ -276,7 +276,7 @@ export async function guideMedia(env,viewer,materialId,input,ctx){
     return {files:await list(db.prepare(`SELECT f.id,f.name,f.mime,f.size FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
       WHERE e.workspace=? AND e.kind='guide-media' AND e.branch=? AND e.status='ready' ORDER BY e.created_at,f.position`).bind(viewer.active_format,guide.id))};
   }
-  requireMaterialWriter(viewer,guide.area);
+  requireMaterialWriter(viewer,guide.area,'guide');
   const id=uuid(input.id);
   if(input.action==='begin'){
     check(Array.isArray(input.files)&&input.files.length>0&&input.files.length<=maxFiles,'Выберите от одного до восьми файлов.');
@@ -286,8 +286,8 @@ export async function guideMedia(env,viewer,materialId,input,ctx){
   check(input.action==='publish','Неизвестное действие.');
   let guard=`id=? AND kind='guide-media' AND branch=? AND workspace=? AND author=? AND area=?
     AND EXISTS(SELECT 1 FROM materials m WHERE m.id=board_entries.branch AND m.workspace=board_entries.workspace AND m.kind='guide' AND m.area=board_entries.area)
-    AND ${materialWriterWhere}`;
-  const args=[id,guide.id,viewer.active_format,viewer.id,guide.area,...materialWriterArgs(viewer)];
+    AND ${documentWriterWhere}`;
+  const args=[id,guide.id,viewer.active_format,viewer.id,guide.area,...documentWriterArgs(viewer)];
   const current=await db.prepare('SELECT status FROM board_entries WHERE '+guard).bind(...args).first();
   check(current&&['draft','ready'].includes(current.status),'Загрузка недоступна.',404);
   const files=await list(db.prepare('SELECT * FROM board_uploads WHERE entry_id=?').bind(id));

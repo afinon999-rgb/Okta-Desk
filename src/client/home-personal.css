@@ -89,9 +89,9 @@
 .personal-home-card button:focus-visible {outline:2px solid currentColor;outline-offset:-2px;border-radius:6px}
 .personal-home-check:focus-visible svg {stroke:currentColor}
 .personal-home-row .personal-overdue {color:#96341c}
-@media (hover:hover) {
-  .personal-home-row:hover strong,.personal-home-add:hover {text-decoration:underline;text-underline-offset:.15em}
-  .personal-home-check:hover svg {stroke:var(--personal-accent)}
+@media (hover:hover) {@media(hover:hover) and (pointer:fine){
+  .personal-home-row:hover strong,.personal-home-add:hover {text-decoration:underline;text-underline-offset:.15em}}@media(hover:hover) and (pointer:fine){
+  .personal-home-check:hover svg {stroke:var(--personal-accent)}}
 }
 .board-grid:has(.personal-tasks):not(:has(.personal-notes)) .personal-tasks,.board-grid:has(.personal-tasks) .shifts-library {grid-column:1/-1}
 .fest-home .personal-notes {margin:1rem 0}

@@ -1,3 +1,4 @@
+import {readChatPage,readChatReceipt,writeChatMessage,prepareChatLocalFile} from './chat-request.js';
 import {prepareUploadFile} from './upload-file.js';
 import {StaffContact} from './staff-contact.jsx';
 const participantLabel=n=>`${n} ${n%10===1&&n%100!==11?'участник':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'участника':'участников'}`;
@@ -10,7 +11,7 @@ import {commonChatId} from '../topics.js';
 import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
 import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
-import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,revalidatePage,Select,EmojiChoices } from './ui.jsx';
+import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,Select,EmojiChoices } from './ui.jsx';
 import { SearchBox } from './search-box.jsx';
 import {chatFileAccept,chatFileLimit,chatFileType,chatMediaAccept,chatMediaType} from '../chat-files.js';
 import {ChatMedia} from './chat-media.jsx';
@@ -205,21 +206,23 @@ function EditMessage({message,region,close,saved}){
 
 function RegionalArchive({topic,data,anchor,close}){
   const [page,setPage]=useState({messages:[],more:false}),[busy,setBusy]=useState(true),[error,setError]=useState('');
-  const active=useRef(true);
+  const active=useRef(true),request=useRef(null),generation=useRef(0);
   async function load(before){
+    request.current?.abort();const controller=new AbortController(),turn=++generation.current;request.current=controller;
+    const current=()=>active.current&&generation.current===turn;
     setBusy(true);setError('');
     try{
       const query=new URLSearchParams({id:topic.id,region:data.region,history:'shared'});
       if(before)query.set('before',before);else if(anchor)query.set('around',anchor);
-      const next=await api('thread?'+query);
-      if(active.current){
+      const next=(await readChatPage('thread?'+query,null,controller.signal)).value;
+      if(current()){
         setPage(old=>({messages:before?[...next.messages,...old.messages]:next.messages,more:next.more}));
-        if(!before&&anchor)requestAnimationFrame(()=>document.querySelector('.region-archive #chat-msg-'+anchor)?.scrollIntoView({block:'center'}));
+        if(!before&&anchor)requestAnimationFrame(()=>{if(current())document.querySelector('.region-archive #chat-msg-'+anchor)?.scrollIntoView({block:'center'});});
       }
-    }catch(e){if(active.current)setError(e.message);}
-    finally{if(active.current)setBusy(false);}
+    }catch(e){if(current()&&!e.cancelled)setError(e.message);}
+    finally{if(request.current===controller)request.current=null;if(current())setBusy(false);}
   }
-  useEffect(()=>{active.current=true;load();return ()=>{active.current=false;};},[topic.id,data.region,anchor]);
+  useEffect(()=>{active.current=true;load();return ()=>{active.current=false;generation.current++;request.current?.abort();request.current=null;};},[topic.id,data.region,anchor]);
   return <Dialog title="Общий архив до разделения" onClose={close}><div className="region-archive">
     <p>Эти сообщения были общими для КМВ и Домодедово. Город отправки для них не записывался.</p>
     <FormError message={error}/>{(page.more||error)&&<button type="button" className="button secondary" disabled={busy} onClick={()=>load(page.messages[0]?.seq)}>{error?'Повторить':'Предыдущие сообщения'}</button>}
@@ -327,6 +330,9 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const mention=useMentionComposer({text:draft,spans:mentions,people,viewer:data.viewer.id,input:composerText,edit:values=>editDraft(key,values),shared});
   const focused=useRef(false),acknowledged=useRef(false),checkVisible=useRef(null);
   const feed=useRef(), sticking=useRef(true),read=useRef(0),alive=useRef(true),lock=useRef(false),readBusy=useRef(false);
+  const readRequests=useRef(new Set()),sendRequest=useRef(null);
+  const abortReads=useCallback(()=>{for(const request of readRequests.current)request.abort();readRequests.current.clear();},[]);
+  useLayoutEffect(()=>()=>{alive.current=false;accessVersion.current++;reads.invalidate();abortReads();sendRequest.current?.abort();sendRequest.current=null;},[abortReads,reads]);
   const [historyPlace,setHistoryPlace]=useState(null),restoredPlace=useRef(null);
   useLayoutEffect(()=>{
     const el=feed.current;
@@ -386,12 +392,14 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     if(document.activeElement===composerText.current&&event.target.closest('button'))event.preventDefault();
   }
   const fetchPage=useCallback(async(before,current)=>{
-    const revision=++pinRequest.current,access=accessVersion.current;
+    const revision=++pinRequest.current,access=accessVersion.current,controller=new AbortController();
+    readRequests.current.add(controller);
     const available=()=>alive.current&&current()&&access===accessVersion.current;
     try{
+      if(!available())return;
       const path='thread?region='+data.region+'&id='+encodeURIComponent(topic.id)+(before?'&before='+before:anchor?'&around='+anchor:'');
       const previous=before?null:latestPage.current;
-      const page=before?{value:await api(path)}:await revalidatePage(path,previous);
+      const page=await readChatPage(path,previous,controller.signal);
       if(!available())return;
       if(!before)latestPage.current=page;
       const r=page.value,seq=r.messages.at(-1)?.seq||0;
@@ -421,28 +429,31 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       read.current=Math.max(read.current,r.read_through||0);
       checkVisible.current?.();
     }catch(e){
-      if(!available())return;
+      if(!available()||e.cancelled)return;
       setFault(e.message);
       if([401,403,404].includes(e.status)){
-        accessVersion.current++;reads.invalidate();latestPage.current=null;
+        accessVersion.current++;reads.invalidate();abortReads();latestPage.current=null;
         acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
         setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setDeleting(null);setModeration(null);setParticipantCount(null);setManageMutes(false);setRanges([]);
       }
-    }
-  },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads]);
+    }finally{readRequests.current.delete(controller);}
+  },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads,abortReads]);
   const load=useCallback((before=0,join=false)=>before?fetchPage(before,()=>true):reads.run(current=>fetchPage(0,current),join),[reads,fetchPage]);
   const loadEarlier=useCallback(async before=>{
     setOlder(true);
     try{await load(before);}finally{if(alive.current)setOlder(false);}
   },[load]);
   useEffect(()=>{alive.current=true;
-    const stop=pollWhileVisible(5000,()=>load(0,true),()=>{accessVersion.current++;reads.invalidate();});
+    const stop=pollWhileVisible(5000,()=>load(0,true),()=>{accessVersion.current++;reads.invalidate();abortReads();});
+    let reconnectedAt=-Infinity;
+    const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;accessVersion.current++;reads.invalidate();abortReads();void load(0,true);};
+    window.addEventListener('online',reconnect);
     const onPush=({data:notice})=>{
       if(!document.hidden&&notice?.kind==='okta-chat'&&(notice.room===topic.id||(publishing&&notice.category==='news')))load(0,true);
     };
     navigator.serviceWorker?.addEventListener('message',onPush);
-    return ()=>{navigator.serviceWorker?.removeEventListener('message',onPush);alive.current=false;accessVersion.current++;reads.invalidate();stop();};
-  },[load,reads,topic.id,publishing]);
+    return ()=>{window.removeEventListener('online',reconnect);navigator.serviceWorker?.removeEventListener('message',onPush);alive.current=false;accessVersion.current++;reads.invalidate();abortReads();stop();};
+  },[load,reads,topic.id,publishing,abortReads]);
   useEffect(()=>{
     const root=feed.current;
     if(!root||!messages.length)return;
@@ -468,9 +479,9 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       }
       if(!seq||(anchor?acknowledged.current:seq<=read.current))return;
       readBusy.current=true;
-      const access=accessVersion.current;
+      const access=accessVersion.current,controller=new AbortController();readRequests.current.add(controller);
       try{
-        await api('read?region='+data.region,{topic_id:topic.id,seq});
+        await readChatReceipt('read?region='+data.region,{topic_id:topic.id,seq},controller.signal);
         if(!alive.current||access!==accessVersion.current)return;
         read.current=Math.max(read.current,seq);
         navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-chat-read',room:publishing?announcementRoom:topic.id,seq})).catch(()=>{});
@@ -478,7 +489,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         // A committed receipt supersedes any snapshot requested before it.
         refresh();refreshActivity();checkVisible.current?.();
       }catch{/* The next visible poll retries a receipt. */}
-      finally{readBusy.current=false;}
+      finally{readRequests.current.delete(controller);readBusy.current=false;}
     }
     const rows=anchor?root.querySelectorAll('#chat-msg-'+anchor):root.querySelectorAll('[data-message-seq]');
     const observer=window.IntersectionObserver&&new IntersectionObserver(entries=>{
@@ -516,39 +527,45 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   }
   async function send(e){e.preventDefault();if(currentDraftKey.current!==key||filePreparationRef.current?.key===key||lock.current||preparingJpeg||readOnly||!moderation||selfMute||fileHint&&!file||!draft.trim()&&!material&&!file)return;
     lock.current=true;setSaving(true);setSaveError('');setJpegRecovery(null);
-    const outgoing = prepareSend(key);
+    const outgoing = prepareSend(key),controller=new AbortController();sendRequest.current=controller;
     try {
       const payload={topic_id:topic.id,token:outgoing.token,...normalizedMessage(outgoing),material_id:outgoing.material||null,...reply&&{reply_to:reply.seq}};
       if(outgoing.file){
         if(chatMediaType(outgoing.file.name))payload.delivery='media';
-        else if(personal){await saveLocalFile(data.viewer.id,outgoing.token,outgoing.file);payload.delivery='device';}
+        else if(personal){await prepareChatLocalFile(()=>saveLocalFile(data.viewer.id,outgoing.token,outgoing.file),controller.signal);payload.delivery='device';}
         const form=new FormData();
         form.set('message',JSON.stringify(payload));form.set('file',outgoing.file,outgoing.file.name);
-        await api('chat-file-message?'+new URLSearchParams({region:data.region,topic:topic.id}),form);
-      }else await api('message?region='+data.region,payload);
-      finishSend(key,outgoing.token);setReply(null);
-      if(!alive.current)return;
-      setAttaching(false);setPanel(null);sticking.current=true;setAway(false);if(anchor){goto('topics',topic.id,'',data.region);refresh();}else if(!await load())refresh();
+        await writeChatMessage('chat-file-message?'+new URLSearchParams({region:data.region,topic:topic.id}),form,{signal:controller.signal,file:true});
+      }else await writeChatMessage('message?region='+data.region,payload,{signal:controller.signal});
+      if(!alive.current||currentDraftKey.current!==key||sendRequest.current!==controller)return;
+      const sameDraft=readDraft(key).token===outgoing.token;
+      finishSend(key,outgoing.token);
+      if(sameDraft){setReply(current=>current?.seq===reply?.seq?null:current);setAttaching(false);setPanel(null);}
+      sticking.current=true;setAway(false);
+      if(anchor){goto('topics',topic.id,'',data.region);void refresh({join:true});}
+      else void load().then(()=>{if(alive.current)void refresh({join:true});});
     }
     catch(err){if(alive.current&&currentDraftKey.current===key){
       if(canPrepareChatJpeg(err,outgoing.file)&&readDraft(key).file===outgoing.file){setSaveError('');setJpegRecovery({key,file:outgoing.file});}
       else setSaveError(err.message);
-      if(err.status===403)await load();
-    }}finally{lock.current=false;if(alive.current)setSaving(false);}
+      if(err.status===403)void load();
+    }}finally{if(sendRequest.current===controller)sendRequest.current=null;lock.current=false;if(alive.current)setSaving(false);}
   }
   async function sendSticker(sticker){
     if(lock.current||readOnly||!moderation||selfMute)return;
     lock.current=true;setSaving(true);setSaveError('');
+    const controller=new AbortController();sendRequest.current=controller;
     const tokenKey=topic.id+'/'+sticker.id;
     let outgoing=stickerTokens.current.get(tokenKey);
     if(!outgoing){outgoing=crypto.randomUUID();stickerTokens.current.set(tokenKey,outgoing);}
     try{
-      await api('message?region='+data.region,{topic_id:topic.id,token:outgoing,body:stickerBody(sticker.id),mentions:[],material_id:null,...reply&&{reply_to:reply.seq}});
-      setReply(null);setPanel(null);sticking.current=true;setAway(false);
-      if(!await load())refresh();
+      await writeChatMessage('message?region='+data.region,{topic_id:topic.id,token:outgoing,body:stickerBody(sticker.id),mentions:[],material_id:null,...reply&&{reply_to:reply.seq}},{signal:controller.signal,sticker:true});
+      if(!alive.current||currentDraftKey.current!==key||sendRequest.current!==controller)return;
+      setReply(current=>current?.seq===reply?.seq?null:current);setPanel(current=>current==='stickers'?null:current);sticking.current=true;setAway(false);
       stickerTokens.current.delete(tokenKey);
-    }catch(err){if(alive.current)setSaveError(err.message);}
-    finally{lock.current=false;if(alive.current)setSaving(false);}
+      void load().then(()=>{if(alive.current)void refresh({join:true});});
+    }catch(err){if(alive.current){setSaveError(err.message);if(err.status===403)void load();}}
+    finally{if(sendRequest.current===controller)sendRequest.current=null;lock.current=false;if(alive.current)setSaving(false);}
   }
   function afterDirectSend(){
     if(!alive.current)return;voiceInput.current=null;videoInput.current=null;setReply(null);setDirectTool(null);sticking.current=true;setAway(false);
@@ -626,7 +643,14 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
-    {contact&&<StaffContact id={contact} topic={topic.id} onClose={()=>setContact(null)}/>}
+    {contact&&<StaffContact key={data.viewer.id+'/'+data.viewer.active_format+'/'+data.region+'/'+topic.id+'/'+contact} id={contact} topic={topic.id} chat={{data,topic,refresh,blocked:()=>{
+      if(saving||lock.current)return 'Дождитесь окончания отправки в текущем чате.';
+      const current=readDraft(key);
+      if(filePreparationRef.current||preparingJpeg||current.file||current.fileHint||current.material)return 'Перед переходом отправьте или уберите вложения в текущем чате. Текст черновика останется здесь.';
+      if(panel==='stickers')return 'Сначала завершите работу со стикерами и закройте панель, чтобы не потерять выбранное изображение.';
+      if(reply)return 'Сначала отправьте или отмените ответ на сообщение. Текст черновика останется здесь.';
+      return '';
+    }}} onClose={()=>setContact(null)}/>}
     {topicMenu&&<ChatTopicMenu data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={nested?data.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic} refresh={refresh} close={()=>setInviting(false)}/>}
     {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}

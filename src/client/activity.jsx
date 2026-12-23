@@ -5,6 +5,7 @@ import {offerLocalFile} from './device-files.js';
 import {chatRegions} from '../collections.js';
 import {announcementRoom} from '../broadcast.js';
 import {pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
+import {activityNotice} from './activity-notice.js';
 import {expireMentionBanner} from './mention-banner-lifetime.js';
 import {createChatNotificationSync} from './notification-sync.js';
 
@@ -26,22 +27,22 @@ export function useActivity(viewer,ring){
       if(!current())return;
       setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
       void notificationSync.sync();
-      const newest=feed.latest||feed.items[0];
-      if(newest&&newest.seq>highest.current&&!document.hidden){
-        const previous=highest.current;highest.current=newest.seq;
-        try{sessionStorage.setItem('okta-chat-alert/'+account,String(newest.seq));}catch{}
-        if(!firstVisibleRead.current||newest.created_at>=started.current)ring(newest.seq);
-        const unread=feed.items.find(m=>m.seq>previous);setBanner(unread?{...unread,account}:null);
-      }else setBanner(old=>old&&feed.items.some(m=>m.seq===old.seq)?old:null);
+      if(!document.hidden){
+        const {through,item}=activityNotice(feed,highest.current,firstVisibleRead.current,started.current);
+        highest.current=through;
+        try{localStorage.setItem('okta-chat-alert/'+account,String(through));}catch{}
+        if(item){ring(item.seq);setBanner({...item,account});}
+        else setBanner(old=>old&&feed.items.some(m=>m.seq===old.seq)?old:null);
+      }
       firstVisibleRead.current=false;
     }catch(e){if(current())setError(e.message);}
   },join),[account,notificationSync,ring,requests]);
   useEffect(()=>{
     setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;
     if(!account)return;
-    try{highest.current=Number(sessionStorage.getItem('okta-chat-alert/'+account))||0;}catch{}
+    try{const stored=Number(localStorage.getItem('okta-chat-alert/'+account));highest.current=Number.isSafeInteger(stored)&&stored>0?stored:0;}catch{}
     const wake=()=>{if(!document.hidden)refresh({join:true});};
-    const hide=()=>{requests.invalidate();firstVisibleRead.current=true;};
+    const hide=()=>{requests.invalidate();};
     const visible=()=>{if(!document.hidden)started.current=Date.now();};
     document.addEventListener('visibilitychange',visible);
     const stop=pollWhileVisible(6000,wake,hide);window.addEventListener('online',wake);window.addEventListener('focus',wake);

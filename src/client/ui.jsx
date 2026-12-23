@@ -70,7 +70,7 @@ export function Dialog({title,onClose,children,wide=false,onPaste,className='',b
       if(e.defaultPrevented||document.querySelector('dialog[data-desk-picker][open]'))return;
       if(e.key==='Escape'){e.preventDefault();close.current();return;}
       if(e.key!=='Tab')return;
-      const f=[...p.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]')].filter(x=>x.getClientRects().length);
+      const f=[...p.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]')].filter(x=>x.tabIndex>=0&&!x.matches(':disabled')&&x.getClientRects().length);
       if(!f.length){e.preventDefault();return;}
       if(e.shiftKey&&(document.activeElement===f[0]||document.activeElement===p)){e.preventDefault();f.at(-1).focus();}
       else if(!e.shiftKey&&document.activeElement===f.at(-1)){e.preventDefault();f[0].focus();}
@@ -80,7 +80,7 @@ export function Dialog({title,onClose,children,wide=false,onPaste,className='',b
   },[]);
   return <div className="scrim" ref={surfaceRef} onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><section className={'dialog '+className+(wide?' wide-dialog':'')} ref={panel} onPaste={onPaste} tabIndex={-1} aria-modal="true" role="dialog" aria-labelledby="dialog-title"><div className="dialog-head"><h2 id="dialog-title">{title}</h2><IconButton icon={X} label="Закрыть" disabled={busy} onClick={onClose}/></div>{children}</section></div>;
 }
-export function SaveButton({busy,disabled,children}){return <button className="button primary" disabled={busy||disabled}>{busy?<LoaderCircle className="spin" size={17} aria-hidden="true"/>:<Check size={17} aria-hidden="true"/>} {children}</button>;}
+export function SaveButton({busy,disabled,children}){return <button className="button primary" disabled={busy||disabled} aria-busy={Boolean(busy)}>{busy?<LoaderCircle className="spin" size={17} aria-hidden="true"/>:<Check size={17} aria-hidden="true"/>} {busy?<>Сохраняем… <span className="sr-only">{children}</span></>:children}</button>;}
 export function Filters({value,setValue,items,label='Фильтр по разделу'}){return <div className="filters" data-swipe-tabs role="group" aria-label={label}>{items.map(([key,name])=><button key={key} aria-pressed={value===key} className={value===key?'selected':''} onClick={()=>setValue(key)}>{name}</button>)}</div>;}
 const metaDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
 export function MetaTime({at}){if(!at)return null;return <time dateTime={new Date(at).toISOString()}>{metaDate.format(at)}</time>;}

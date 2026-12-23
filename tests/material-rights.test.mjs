@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {requireMaterialWriter} from '../src/server/material-access.js';
 import {canDo,canEditDuties,canEditMaterials,canRemoveMaterial,defaultRoles} from '../src/roles.js';
 
 const person=(role,permissions)=>({role,profile:{...defaultRoles[role],...permissions&&{permissions}}});
@@ -42,4 +43,20 @@ test('sous chef writes and removes only kitchen materials without leadership pri
   const changedArea=person('sousChef');changedArea.profile.area='all';
   assert(canEditMaterials(changedArea,'kitchen'));assert(!canEditMaterials(changedArea,'bar'));assert(!canRemoveMaterial(changedArea,'bar'));
   assert(!canEditMaterials(null,'kitchen'));assert(!canRemoveMaterial(null,'kitchen'));
+});
+
+test('custom kitchen document access requires its explicit switch, approved Brew access and kitchen training view',()=>{
+  const base={role:'custom:synthetic',staff_access:true,active_format:'brew',profile:{id:'custom:synthetic',title:'Произвольное название',lead:true,area:'kitchen',permissions:['kitchen-documents.manage','kitchen-documents.delete'],material_reads:['training.kitchen']}};
+  assert(canEditMaterials(base,'kitchen','guide'));assert(canRemoveMaterial(base,'kitchen'));
+  for(const kind of ['note','recipe'])assert(!canEditMaterials(base,'kitchen',kind));
+  for(const patch of [{staff_access:false},{active_format:'fest'},{role:'cook'},{role:'sousChef'}])assert(!canEditMaterials({...base,...patch},'kitchen','guide'));
+  for(const patch of [{lead:false},{area:'all'},{area:'bar'},{material_reads:[]},{material_reads:['training.bar']},{permissions:['materials.manage','materials.delete']}])assert(!canEditMaterials({...base,profile:{...base.profile,...patch}},'kitchen','guide'));
+  assert(!canEditMaterials(base,'bar','guide'));assert(!canRemoveMaterial(base,'bar'));
+});
+
+
+test('owner priority survives a custom role identity in every material writer entry',()=>{
+  const owner={role:'custom:synthetic',is_owner:true,staff_access:true,active_format:'brew',profile:{area:'bar',lead:false,permissions:[]}};
+  assert(canEditMaterials(owner,'kitchen','note'));assert(canRemoveMaterial(owner,'bar'));
+  assert.doesNotThrow(()=>requireMaterialWriter(owner,'bar','note'));
 });

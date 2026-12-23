@@ -33,7 +33,7 @@ async function authorize(env,v,m){
         check(staged.id===f.branch&&staged.kind==='guide'&&staged.area===f.area,'Инструкция изменилась.',409);
         if(f.status==='draft')check(staged.edit===false?!g:staged.edit===true&&g&&Number.isInteger(staged.version)&&g.version===staged.version,'Инструкция изменилась.',409);
         else check(g&&g.area===f.area,'Инструкция изменилась.',409);
-        if(g)requireMaterialWriter(v,g.area);
+        if(g)requireMaterialWriter(v,g.area,'guide');
       }else check(g&&g.area===f.area,'Инструкция изменилась.',409);
       version+='/'+(g?.version||'new');
     }

@@ -92,7 +92,7 @@ export async function chooseFormat(db,viewer,b,first){
     const [application]=await db.batch([
       db.prepare(`INSERT OR IGNORE INTO staff_registration(member_id,email,full_name,birth_date,gender,workplace,workplace_name,extra_workplaces,approval_status,contact_note,contacted_at)
         SELECT id,?,?,?,?,?,?,?,?,?,? FROM members WHERE `+pending+`
-        AND NOT EXISTS(SELECT 1 FROM staff_registration other WHERE lower(other.email)=? AND other.member_id<>?)
+        AND NOT EXISTS(SELECT 1 FROM staff_registration other WHERE lower(trim(other.email,char(9)||char(10)||char(13)||' '))=? AND other.member_id<>?)
         AND NOT EXISTS(SELECT 1 FROM local_accounts a WHERE a.email=? AND a.member_id<>?)`)
         .bind(email,name,b.birth_date,b.gender,workplace,workplace_name,extra,viewer.is_owner?'approved':'pending',note,Date.now(),viewer.id,format,email,viewer.id,email,viewer.id),
       db.prepare(`UPDATE members SET home_format=COALESCE(home_format,?),active_format=COALESCE(active_format,?),
