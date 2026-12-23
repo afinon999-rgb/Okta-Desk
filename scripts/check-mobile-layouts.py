@@ -269,10 +269,11 @@ def other_sections(page, invoice_title):
             row.get_by_text("Повреждена упаковка").wait_for()
             assert not photos, photos
             row.get_by_role("button", name="Посмотреть фото").click()
-            img = row.locator("img")
+            photo_dialog = page.get_by_role("dialog", name="Фото списания", exact=True)
+            img = photo_dialog.locator("img")
             img.wait_for()
             assert img.evaluate("img => img.decode().then(() => img.naturalWidth === 32)")
-            row.get_by_role("button", name="Скрыть фото").click()
+            photo_dialog.get_by_role("button", name="Закрыть", exact=True).click()
         elif path == "achievements":
             main.locator(".achievements").wait_for()
         elif path == "poker":
