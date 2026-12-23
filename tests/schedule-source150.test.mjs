@@ -11,6 +11,14 @@ test('account chooser passes only checked document, gid and resourcekey without 
  for(const bad of ['https://docs.google.com.evil.test/spreadsheets/d/id/edit','https://user:pass@docs.google.com/spreadsheets/d/id/edit','http://docs.google.com/spreadsheets/d/id/edit','https://docs.google.com/other'])assert.equal(checkedScheduleUrl(bad),'');
  assert.equal(scheduleAccessUrl(url+'?gid=oops&resourcekey=%3Cbad%3E'),url);
 });
+test('published single-tab backup links retain only single=true with a valid gid',()=>{
+ const published='https://docs.google.com/spreadsheets/d/e/synthetic_fixture_150/pubhtml';
+ const raw=published+'?gid=123&single=true&authuser=secret';
+ assert.equal(scheduleAccessUrl(raw),published+'?gid=123&single=true');
+ assert.equal(new URL(scheduleAccountChooser(raw)).searchParams.get('continue'),published+'?gid=123&single=true');
+ for(const query of ['single=true','gid=bad&single=true','gid=123&single=false','gid=123&single=TRUE'])assert.equal(new URL(scheduleAccessUrl(published+'?'+query)).searchParams.has('single'),false);
+ assert.equal(scheduleAccessUrl(url+'?gid=123&single=true'),url+'?gid=123');
+});
 const source=readFileSync(new URL('../src/client/schedule-source-links.jsx',import.meta.url),'utf8');
 const code=(await transform(source+'\nexport {Access};',{loader:'jsx',format:'cjs'})).code;
 function fixture(android=false,copy=async()=>{throw Error('denied');}){
