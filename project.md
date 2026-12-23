@@ -2565,6 +2565,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 23.12.2026 · <code>Открывать фото списания целиком без ухода на главную (&#35;275)</code> [41c929d1](https://github.com/afinon999-rgb/Okta-Desk/commit/41c929d11e9881f283f92c6c3ee49bc822a6e438)
+- 23.12.2026 · <code>Сохранить ограничения просмотра фото списания на ПК</code> [ac66d58e](https://github.com/afinon999-rgb/Okta-Desk/commit/ac66d58ea43e45c11925337c8aca9a66439d0ab4)
+- 23.12.2026 · <code>Показывать целое фото списания без перехода из журнала</code> [58c62281](https://github.com/afinon999-rgb/Okta-Desk/commit/58c622815199f8500666087aec2a4a041eb37f6d)
 - 23.12.2026 · <code>Восстановить смены кухни и исправить выбор таблицы графика (&#35;274)</code> [8e146bee](https://github.com/afinon999-rgb/Okta-Desk/commit/8e146beef3b7a31a06b96596d871b9597e79ef7f)
 - 23.12.2026 · <code>Исправить контракт кнопки способов открытия графика</code> [b3d043fb](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d043fb194672e4d1fb26c2e0eaeeec02461e84)
 - 23.12.2026 · <code>Сохранить ограничение опубликованной вкладки в ссылке</code> [bef1495c](https://github.com/afinon999-rgb/Okta-Desk/commit/bef1495c7ff87f341906c0512625464feac7358a)
@@ -2582,9 +2585,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 23.12.2026 · <code>Recover rejected chat push deliveries within provider deadlines</code> [2ecd8676](https://github.com/afinon999-rgb/Okta-Desk/commit/2ecd8676df6b7af401cd526f6301f5fe290fad0a)
 - 23.12.2026 · <code>Зафиксировать выпуск web-v147 и проверки на REG.RU (&#35;269)</code> [df0c37ed](https://github.com/afinon999-rgb/Okta-Desk/commit/df0c37ed603e5a76fad030e40d29e97e3ca1a351)
 - 23.12.2026 · <code>Зафиксировать проверенный выпуск web-v147</code> [55a7a912](https://github.com/afinon999-rgb/Okta-Desk/commit/55a7a9123ed3c2f4046b406595975118e9db1659)
-- 23.12.2026 · <code>Мобильные кнопки, личная переписка и восстановление чата после обрыва связи (&#35;268)</code> [f782a79d](https://github.com/afinon999-rgb/Okta-Desk/commit/f782a79d5eb6beed690c260b284f4f5ed4115b0c)
-- 22.12.2026 · <code>Сохранить сетевую причину ошибок отправки чата</code> [70839257](https://github.com/afinon999-rgb/Okta-Desk/commit/708392570185c7b64420d7e63e356531796e74bc)
-- 22.12.2026 · <code>Ограничить ожидание запросов чата и освобождать отправку</code> [f6aad7ce](https://github.com/afinon999-rgb/Okta-Desk/commit/f6aad7ce45c71b6152cde98b4c937b4a847bf52b)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
