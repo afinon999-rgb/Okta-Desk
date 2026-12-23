@@ -2391,14 +2391,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 23.12.2026 · <code>Исправить контракт кнопки способов открытия графика</code> [b3d043fb](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d043fb194672e4d1fb26c2e0eaeeec02461e84)
+- 23.12.2026 · <code>Сохранить ограничение опубликованной вкладки в ссылке</code> [bef1495c](https://github.com/afinon999-rgb/Okta-Desk/commit/bef1495c7ff87f341906c0512625464feac7358a)
+- 23.12.2026 · <code>Восстановить строки кухни и выбор источника графика</code> [c6d1b700](https://github.com/afinon999-rgb/Okta-Desk/commit/c6d1b70085b6d9193ab5d44deef1e60a25a5680f)
 - 23.12.2026 · <code>Подтверждён выпуск web-v149 на REG.RU</code> [0c993728](https://github.com/afinon999-rgb/Okta-Desk/commit/0c993728d167818ce3eeab0c75b898d6a25a1390)
 - 23.12.2026 · <code>Добавить роль смены к дополнительным часам бара</code> [3bcdde01](https://github.com/afinon999-rgb/Okta-Desk/commit/3bcdde010e80d0901f45042f2e2abdc02871a542)
 - 23.12.2026 · <code>Подтверждён выпуск web-v148 на REG.RU</code> [00cdec1d](https://github.com/afinon999-rgb/Okta-Desk/commit/00cdec1da78323662d6948f6ec504bf8f705016c)
 - 23.12.2026 · <code>Enforce chat retry lifetime immediately before provider sends</code> [b1130bb0](https://github.com/afinon999-rgb/Okta-Desk/commit/b1130bb005fcf3423abfef224366bf6b967bd703)
 - 23.12.2026 · <code>Bound state reads and target notification reconciliation by receipt</code> [f92173ba](https://github.com/afinon999-rgb/Okta-Desk/commit/f92173ba64b529fdbc5b38fffbe9c1ac2a971f39)
-- 23.12.2026 · <code>Recover rejected chat push deliveries within provider deadlines</code> [2ecd8676](https://github.com/afinon999-rgb/Okta-Desk/commit/2ecd8676df6b7af401cd526f6301f5fe290fad0a)
-- 23.12.2026 · <code>Зафиксировать проверенный выпуск web-v147</code> [55a7a912](https://github.com/afinon999-rgb/Okta-Desk/commit/55a7a9123ed3c2f4046b406595975118e9db1659)
-- 22.12.2026 · <code>Сохранить сетевую причину ошибок отправки чата</code> [70839257](https://github.com/afinon999-rgb/Okta-Desk/commit/708392570185c7b64420d7e63e356531796e74bc)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -2543,6 +2543,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 23.12.2026 · <code>Восстановить смены кухни и исправить выбор таблицы графика (&#35;274)</code> [8e146bee](https://github.com/afinon999-rgb/Okta-Desk/commit/8e146beef3b7a31a06b96596d871b9597e79ef7f)
+- 23.12.2026 · <code>Исправить контракт кнопки способов открытия графика</code> [b3d043fb](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d043fb194672e4d1fb26c2e0eaeeec02461e84)
+- 23.12.2026 · <code>Сохранить ограничение опубликованной вкладки в ссылке</code> [bef1495c](https://github.com/afinon999-rgb/Okta-Desk/commit/bef1495c7ff87f341906c0512625464feac7358a)
+- 23.12.2026 · <code>Восстановить строки кухни и выбор источника графика</code> [c6d1b700](https://github.com/afinon999-rgb/Okta-Desk/commit/c6d1b70085b6d9193ab5d44deef1e60a25a5680f)
 - 23.12.2026 · <code>Зафиксировать выпуск web-v149 и проверки на REG.RU (&#35;273)</code> [7ce46496](https://github.com/afinon999-rgb/Okta-Desk/commit/7ce4649629db91d0a31f8bb229a74e482417a6d4)
 - 23.12.2026 · <code>Подтверждён выпуск web-v149 на REG.RU</code> [0c993728](https://github.com/afinon999-rgb/Okta-Desk/commit/0c993728d167818ce3eeab0c75b898d6a25a1390)
 - 23.12.2026 · <code>Выбор роли для дополнительных часов в графике бара (&#35;272)</code> [97bdcc41](https://github.com/afinon999-rgb/Okta-Desk/commit/97bdcc417304f6c95ad5ae46f37f4b97a38d5126)
@@ -2559,10 +2563,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 23.12.2026 · <code>Мобильные кнопки, личная переписка и восстановление чата после обрыва связи (&#35;268)</code> [f782a79d](https://github.com/afinon999-rgb/Okta-Desk/commit/f782a79d5eb6beed690c260b284f4f5ed4115b0c)
 - 22.12.2026 · <code>Сохранить сетевую причину ошибок отправки чата</code> [70839257](https://github.com/afinon999-rgb/Okta-Desk/commit/708392570185c7b64420d7e63e356531796e74bc)
 - 22.12.2026 · <code>Ограничить ожидание запросов чата и освобождать отправку</code> [f6aad7ce](https://github.com/afinon999-rgb/Okta-Desk/commit/f6aad7ce45c71b6152cde98b4c937b4a847bf52b)
-- 22.12.2026 · <code>Открывать личный чат из профиля автора сообщения</code> [bbbe1211](https://github.com/afinon999-rgb/Okta-Desk/commit/bbbe12116d69369f5869544670d768f55e34a16c)
-- 22.12.2026 · <code>Полностью отключить переходы при reduced motion</code> [59cfd9c1](https://github.com/afinon999-rgb/Okta-Desk/commit/59cfd9c19ccebb1d0ba7da922029286529e892a0)
-- 22.12.2026 · <code>Подтверждать сохранение материала внутри карточки</code> [3620bb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/3620bb8fa96efd8565985dda1372426863a26e20)
-- 22.12.2026 · <code>Сохранить плотные цели и освободить действия вложенных диалогов</code> [75178cf9](https://github.com/afinon999-rgb/Okta-Desk/commit/75178cf9122275510adc52f065b44206fb175474)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
