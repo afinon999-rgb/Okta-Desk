@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {generateKeyPairSync} from 'node:crypto';
+import {generateKeyPairSync,createECDH,randomBytes} from 'node:crypto';
 import {database} from '../scripts/local-db.mjs';
 import {approveFixture} from './registration-fixture.mjs';
 import {createSession,localAuthEndpoint} from '../src/server/local-auth.js';
 import {androidPushApp,androidPushSettings,sendAndroidNotice,pruneAndroidPush} from '../src/server/android-push.js';
+import {deliverMentions,retryChatPush,pushDevice} from '../src/server/push.js';
 import {readMention} from '../src/server/mentions.js';
 
 const origin='https://desk.test';
@@ -151,7 +152,7 @@ test('native chat previews follow the current preference, membership and read st
   }
 });
 
-test('only an explicit temporary FCM rejection permits one retry with the same receipt',async t=>{
+test('temporary FCM rejection preserves a receipt and its provider deadline; uncertain outcomes remain distinct',async t=>{
   const {DB,env,employee,pair}=await fixture(t);
   const user=await employee('retry-user','brew');
   const phone=await pair(user,'d'.repeat(64),'synthetic_fcm_retry_token_for_first_app_1');
@@ -167,10 +168,88 @@ test('only an explicit temporary FCM rejection permits one retry with the same r
   const uncertain=await sendAndroidNotice(env,{device_id:device.id,native_token:phone.token},{kind:'test',path:'/#topics'},async()=>{attempts++;throw Error('response lost');});
   assert.equal(uncertain.status,'unavailable');assert.equal(attempts,1);
   assert.ok(await DB.prepare('SELECT id FROM android_push_receipts WHERE id=?').bind(uncertain.receipt).first());
-  for(const [status,retry] of [[429,'120'],[503,new Date(Date.now()+120000).toUTCString()]]){
+  for(const [seq,status,retry] of [[10,429,'120'],[11,503,new Date(Date.now()+120000).toUTCString()]]){
     let rejected=0;
-    const deferred=await sendAndroidNotice(env,{device_id:device.id,native_token:phone.token},{kind:'message',seq:1,path:'/#topics/test?message=1'},async()=>{rejected++;return Response.json({error:{status:'UNAVAILABLE'}},{status,headers:{'Retry-After':retry}});});
+    const deferred=await sendAndroidNotice(env,{device_id:device.id,native_token:phone.token},{kind:'message',seq,path:'/#topics/test?message='+seq},async()=>{rejected++;return Response.json({error:{status:'UNAVAILABLE'}},{status,headers:{'Retry-After':retry}});});
     assert.equal(deferred.status,'deferred');assert.equal(rejected,1);
-    assert.equal(await DB.prepare('SELECT id FROM android_push_receipts WHERE id=?').bind(deferred.receipt).first(),null);
+    const saved=JSON.parse(await DB.prepare('SELECT payload FROM android_push_receipts WHERE id=?').bind(deferred.receipt).first('payload'));
+    assert.equal(saved.retryMode,'rejected');assert.equal(saved.retryAttempt,1);assert.ok(saved.retryAt>=Date.now()+118000);assert.ok(saved.retryUntil>saved.retryAt);
   }
+});
+
+
+test('Android rejected chat delivery recovers after downtime, preserves one receipt and backs off repeated refusals atomically',async t=>{
+  const {DB,env,employee,pair,mobile}=await fixture(t);
+  const viewer=await employee('retry-reader','brew');await employee('retry-sender','brew');
+  const phone=await pair(viewer,'e'.repeat(64),'synthetic_chat_retry_delivery_token');
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('retry-room','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(20,'retry-msg','retry-room','retry-sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(20,'retry-reader','message')").run();
+  const device=await DB.prepare('SELECT id AS device_id,token AS native_token FROM android_push_devices').first();
+  let now=Math.floor(Date.now()/1000)*1000;t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);
+  const calls=[];let status=429,header='120';
+  const send=async(url,request)=>{
+    if(url.includes('oauth2'))return Response.json({access_token:'synthetic_retry_access_token',expires_in:3600});
+    calls.push(JSON.parse(request.body).message);
+    return status===200?Response.json({name:'accepted'}):Response.json({error:{status:'UNAVAILABLE'}},{status,headers:{'Retry-After':header}});
+  };
+  const event={kind:'message',seq:20,path:'/#topics/retry-room?message=20',preview:{text:'must not persist'}};
+  const results=await Promise.all([sendAndroidNotice(env,device,event,send),sendAndroidNotice(env,device,event,send)]);
+  const receipt=results[0].receipt;assert.equal(results[1].receipt,receipt);assert.equal(calls.length,1);
+  const payload=async()=>JSON.parse(await DB.prepare('SELECT payload FROM android_push_receipts WHERE id=?').bind(receipt).first('payload'));
+  assert.equal((await payload()).retryAt,now+120000);assert.doesNotMatch(JSON.stringify(await payload()),/must not persist|synthetic_chat_retry_delivery_token/);
+  now+=119999;await pruneAndroidPush(env,now,send);assert.equal(calls.length,1);
+  // More than the old three-minute window elapsed while the clock was down.
+  now+=240001;status=503;header=new Date(now+120000).toUTCString();
+  await Promise.all([pruneAndroidPush(env,now,send),pruneAndroidPush(env,now,send)]);assert.equal(calls.length,2);
+  assert.equal((await payload()).retryAt,now+120000);assert.equal((await payload()).retryAttempt,2);
+  now+=119999;await pruneAndroidPush(env,now,send);assert.equal(calls.length,2);
+  now++;status=200;await Promise.all([pruneAndroidPush(env,now,send),pruneAndroidPush(env,now,send)]);assert.equal(calls.length,3);
+  assert.ok(calls.every(call=>call.data.receipt===receipt));assert.equal((await payload()).retryAt,undefined);
+  await mobile('presented',{receipt},phone.device);await pruneAndroidPush(env,now+120000,send);assert.equal(calls.length,3);
+});
+
+for(const reason of ['read','mute','revoked','logout','removed','expired','uncertain'])test('Android deferred retry rechecks '+reason,async t=>{
+  const {DB,env,employee,pair}=await fixture(t);const viewer=await employee('guard-reader','brew');await employee('guard-sender','brew');
+  await pair(viewer,'f'.repeat(64),'synthetic_guard_retry_device_token');
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('guard-room','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(30,'guard-msg','guard-room','guard-sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(30,'guard-reader','message')").run();
+  const device=await DB.prepare('SELECT id AS device_id,token AS native_token FROM android_push_devices').first();
+  let now=Math.floor(Date.now()/1000)*1000;t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);let calls=0;
+  const send=async url=>{if(url.includes('oauth2'))return Response.json({access_token:'synthetic_guard_access_token',expires_in:3600});calls++;return new Response(null,{status:429});};
+  const {receipt}=await sendAndroidNotice(env,device,{kind:'message',seq:30,path:'/#topics/guard-room?message=30'},send);assert.equal(calls,1);
+  if(reason==='read')await DB.prepare('UPDATE message_mentions SET read_at=1').run();
+  if(reason==='mute')await DB.prepare("INSERT INTO settings(id) VALUES('chat-muted/'||hex('guard-reader')||'/guard-room')").run();
+  if(reason==='revoked')await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='guard-reader'").run();
+  if(reason==='logout')await DB.prepare("DELETE FROM local_sessions WHERE member_id='guard-reader'").run();
+  if(reason==='removed')await DB.prepare('DELETE FROM android_push_devices').run();
+  now+=reason==='expired'?3600001:60000;
+  await pruneAndroidPush(env,now,reason==='uncertain'?async()=>{calls++;throw Error('response lost');}:send);
+  assert.equal(calls,reason==='uncertain'?2:1);
+  if(reason==='uncertain'){now+=900000;await pruneAndroidPush(env,now,send);assert.equal(calls,2);assert.ok(await DB.prepare('SELECT id FROM android_push_receipts WHERE id=?').bind(receipt).first());}
+});
+
+
+for(const mode of ['new-pair','fallback','fallback-renewed'])test('Web queue respects Android replacement: '+mode,async t=>{
+  const {DB,env,employee,pair}=await fixture(t);const viewer=await employee('paired-reader','brew');await employee('paired-sender','brew');
+  const vapid=createECDH('prime256v1');vapid.generateKeys();env.OKTA_PUSH_PUBLIC_KEY=vapid.getPublicKey().toString('base64url');env.OKTA_PUSH_PRIVATE_KEY=vapid.getPrivateKey().toString('base64url').padStart(43,'A');
+  const client=createECDH('prime256v1');client.generateKeys();
+  const subscription={endpoint:'https://web.push.apple.com/synthetic-paired',keys:{p256dh:client.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}};
+  await pushDevice(DB,{id:'paired-reader',active_format:'brew'},{mode:'enable',subscription},env);
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('paired-room','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(40,'paired-msg','paired-room','paired-sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(40,'paired-reader','message')").run();
+  let now=Math.floor(Date.now()/1000)*1000;t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);let web=0,native=0;
+  if(mode!=='new-pair')await pair(viewer,'1'.repeat(64),'synthetic_paired_chat_device_token',subscription);
+  const send=async url=>{
+    if(url.includes('oauth2'))return Response.json({access_token:'synthetic_paired_access_token',expires_in:3600});
+    if(url.includes('fcm.googleapis.com/v1')){native++;return new Response(null,{status:403});}
+    web++;return new Response(null,{status:503,headers:{'Retry-After':'60'}});
+  };
+  await deliverMentions(env,origin,40,send);assert.equal(web,1);assert.equal(native,mode==='new-pair'?0:1);
+  if(mode==='new-pair')await pair(viewer,'1'.repeat(64),'synthetic_paired_chat_device_token',subscription);
+  if(mode==='fallback-renewed')await DB.prepare('UPDATE android_push_devices SET token=?').bind('synthetic_renewed_chat_device_token').run();
+  now+=60000;await retryChatPush({...env},origin,now,async()=>{web++;return new Response(null,{status:201});});
+  assert.equal(web,mode==='fallback'?2:1);
 });

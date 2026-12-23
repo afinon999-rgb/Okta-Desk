@@ -1,6 +1,6 @@
 import {resetPokerPeriod} from '../poker-period.js';
 import {dispatchNoteReminders} from './personal-notes.js';
-import {dispatchTaskAssignments} from './push.js';
+import {dispatchTaskAssignments,retryChatPush} from './push.js';
 import {check,requestBodyIsEmpty,str} from './common.js';
 import {accessibleTopic,chatMember,recipientStatement} from './conversations.js';
 import {mayPostSql} from './chat-moderation.js';
@@ -114,7 +114,7 @@ export async function runMaintenance(env,origin,ctx,nativeTimer=false){
   else await checkOnce(env,origin,ctx);
   if(Date.now()<(cleanups.get(env.DB)||0))return;
   cleanups.set(env.DB,Date.now()+60000);
-  try{await Promise.all([sweepVoiceObjects(env),dispatchNoteReminders(env,origin),dispatchTaskAssignments(env,origin),resetPokerPeriod(env.DB),pruneAndroidPush(env)]);}catch(error){cleanups.delete(env.DB);throw error;}
+  try{await Promise.all([sweepVoiceObjects(env),dispatchNoteReminders(env,origin),dispatchTaskAssignments(env,origin),resetPokerPeriod(env.DB),pruneAndroidPush(env),retryChatPush(env,origin)]);}catch(error){cleanups.delete(env.DB);throw error;}
 }
 // A dated, non-personal marker lets the operator verify that the host actually fires
 // scheduled events. Requests from open clients and fallback HTTP jobs cannot set it.

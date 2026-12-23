@@ -1,7 +1,7 @@
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,list,sha256} from './common.js';
 import {brewMember,chatRoomAccess,roomView,effectiveRegion,launcherNotification} from './conversations.js';
-import {messagePreview} from './mentions.js';
+import {messagePreview,unreadChatNotice} from './mentions.js';
 import {announcementRoom} from '../broadcast.js';
 import {checkAuthRate} from './local-auth.js';
 import {inScope,onDay,cafeDay} from '../shared.js';
@@ -9,6 +9,7 @@ import {canParticipate} from '../roles.js';
 import {roleCatalog} from './role-profiles.js';
 import {pushTargets,sendAndroidNotice} from './android-push.js';
 import {firebaseMessaging} from './fcm.js';
+import {chatRetryLife,nextChatRetry,providerRetryAt} from './push-retry.js';
 
 function deviceInfo(sub){
   check(typeof sub?.endpoint==='string'&&sub.endpoint.length<=3000,'Телефон вернул неизвестный адрес подписки.');
@@ -75,23 +76,82 @@ export async function pushDevice(db,v,b,env){
   return {enabled:!!row,...(row&&b.detail?{scope:row.all_messages?'all':'mentions'}:{}),...(preview&&{preview:true})};
 }
 
-export async function deliverMentions(env,origin,seq,send=fetch){
-  if(!deliveryEnabled(env))return;
-  const devices=await list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,${roomView} AS view,n.kind,
+function mentionDevices(env,seq,targets=pushTargets(env)){
+  return list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,${roomView} AS view,n.kind,
     EXISTS(SELECT 1 FROM settings WHERE id='push-preview/'||hex(p.id)) AS show_preview,
     (SELECT name FROM members WHERE id=m.author) AS sender,t.title AS room_title,substr(m.body,1,160) AS excerpt,
     CASE WHEN m.lead_broadcast=1 AND t.id=? THEN 'news' WHEN t.kind='direct' THEN 'direct' END AS category
-    FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN ${pushTargets(env)} d ON d.member_id=p.id
+    FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN ${targets} d ON d.member_id=p.id
     JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
     WHERE n.message_seq=? AND n.read_at IS NULL AND p.id<>m.author
     AND ${chatRoomAccess} AND ${launcherNotification}`).bind(announcementRoom,seq));
-  await deliverToDevices(env,origin,devices,d=>{
+}
+function mentionEvent(d,seq){
     const params=new URLSearchParams(d.view==='topic'?{region:d.region}:{view:d.view});params.set('message',String(seq));
     const path='/#topics/'+encodeURIComponent(d.topic_id)+'?'+params;
     // Older installed workers already understand message and mention.
     const preview=d.show_preview?messagePreview(d.sender,d.category==='direct'?null:d.room_title,d.excerpt):null;
     return {kind:d.kind,...(d.category?{category:d.category}:{}),seq,path,...(preview&&{preview})};
-  },send);
+}
+export async function deliverMentions(env,origin,seq,send=fetch){
+  if(!deliveryEnabled(env))return;
+  await deliverToDevices(env,origin,await mentionDevices(env,seq),d=>mentionEvent(d,seq),send);
+}
+
+// REG.RU recovery is bounded and intentionally process-local. Entries contain no
+// endpoint, subscription keys, preview or account ID. Restart drops pending work.
+const webRetries=new WeakMap(),webRetryLimit=2000;
+function webQueue(db){let queue=webRetries.get(db);if(!queue){queue=new Map();webRetries.set(db,queue);}return queue;}
+const webIdentity=(device,seq)=>sha256(JSON.stringify([seq,device.member_id,device.endpoint,device.p256dh,device.auth]));
+async function deliverWebChat(env,origin,device,event,send,native){
+  const queue=webQueue(env.DB),key=await webIdentity(device,event.seq),now=Date.now();
+  for(const [id,entry] of queue)if(!entry.running&&entry.until<=now)queue.delete(id);
+  if(queue.has(key))return 'accepted'; // Already claimed or awaiting the provider's deadline.
+  if(queue.size>=webRetryLimit){
+    console.warn('Chat push retry capacity reached');
+    return (await sendToDevice(env,origin,device,event,send,false,{topic:crypto.randomUUID().replaceAll('-',''),ttl:86400})).status;
+  }
+  const fallback=native?await sha256(JSON.stringify([native.device_id,native.native_token])):null;
+  // Recheck after hashing: another simultaneous call may have claimed this key.
+  if(queue.has(key))return 'accepted';
+  const entry={seq:event.seq,topic:crypto.randomUUID().replaceAll('-',''),until:now+chatRetryLife,attempt:0,running:true,...fallback&&{fallback}};
+  queue.set(key,entry);
+  return finishWebChat(env,origin,queue,key,entry,device,event,send,now);
+}
+async function finishWebChat(env,origin,queue,key,entry,device,event,send,now){
+  let result;
+  try{result=await sendToDevice(env,origin,device,event,send,false,{topic:entry.topic,ttl:entry.attempt?Math.max(1,Math.floor((entry.until-now)/1000)):86400});}
+  catch{result={status:'unavailable'};}
+  const retryAt=result.status==='deferred'?nextChatRetry(Date.now(),result.retryAt,entry.attempt,entry.until):null;
+  if(retryAt!==null){entry.attempt++;entry.retryAt=retryAt;entry.running=false;}
+  else queue.delete(key);
+  return result.status;
+}
+export async function retryChatPush(env,origin,now=Date.now(),send=fetch){
+  const queue=webQueue(env.DB),claimed=[];
+  for(const [key,entry] of queue){
+    if(entry.running)continue;
+    if(entry.until<=now){queue.delete(key);continue;}
+    if(entry.retryAt<=now&&claimed.length<10){entry.running=true;claimed.push([key,entry]);}
+  }
+  // Re-read the requested message before each device, including after any I/O
+  // for another device; never scan unread history or retain access snapshots.
+  for(const [key,entry] of claimed){
+    try{
+      let device;
+      const current=await mentionDevices(env,entry.seq);
+      for(const row of current)if(row.transport!=='android'&&await webIdentity(row,entry.seq)===key){device=row;break;}
+      if(!device&&entry.fallback){
+        for(const row of current.filter(row=>row.transport==='android'&&row.web_endpoint)){
+          if(await sha256(JSON.stringify([row.device_id,row.native_token]))!==entry.fallback)continue;
+          const web=await mentionDevices(env,entry.seq,'mention_push_devices');
+          for(const candidate of web)if(candidate.endpoint===row.web_endpoint&&candidate.member_id===row.member_id&&await webIdentity(candidate,entry.seq)===key){device=candidate;break;}
+        }
+      }
+      if(!device||!pushConfig(env).enabled){queue.delete(key);continue;}
+      await finishWebChat(env,origin,queue,key,entry,device,mentionEvent(device,entry.seq),send,now);
+    }catch{queue.delete(key);}
+  }
 }
 
 const applicationPath='/#settings/team/applications';
@@ -174,7 +234,7 @@ export async function deliverTaskComment(env,origin,seq,send=fetch){
   const path='/#tasks/'+encodeURIComponent(task.id)+'?'+new URLSearchParams({day,...task.branch&&{branch:task.branch}});
   await deliverToDevices(env,origin,targets,()=>({kind:'task-comment',path}),send);
 }
-async function sendToDevice(env,origin,d,message,send,retry){
+async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
   const vapid={subject:origin+'/',publicKey:env.OKTA_PUSH_PUBLIC_KEY,privateKey:env.OKTA_PUSH_PRIVATE_KEY};
   const subscription={endpoint:d.endpoint,keys:{p256dh:d.p256dh,auth:d.auth}};
   let payload;
@@ -182,26 +242,28 @@ async function sendToDevice(env,origin,d,message,send,retry){
     deviceInfo(subscription);
     // An opaque RFC 8030 topic collapses a retried delivery while still allowing
     // separate offline messages to arrive. It contains no account or message ID.
-    const topic=crypto.randomUUID().replaceAll('-','');
-    payload=await buildPushPayload({data:message,options:{ttl:message.kind==='test'?60:86400,urgency:'high',topic}},subscription,vapid);
-  }catch{return 'configuration';}
+    const topic=chatRetry?.topic||crypto.randomUUID().replaceAll('-','');
+    payload=await buildPushPayload({data:message,options:{ttl:chatRetry?.ttl||(message.kind==='test'?60:86400),urgency:'high',topic}},subscription,vapid);
+  }catch{return chatRetry?{status:'configuration'}:'configuration';}
+  const outcome=status=>chatRetry?{status}:status;
   for(let attempt=0;attempt<(retry?2:1);attempt++){
     let response;
     // Workers support manual redirects. Never forward VAPID credentials or the encrypted message.
     try{response=await send(d.endpoint,{...payload,redirect:'manual',signal:AbortSignal.timeout(6000)});}
-    catch{continue;}
+    catch{if(chatRetry)return outcome('unavailable');continue;}
     await response.body?.cancel().catch(()=>{});
-    if(response.ok)return 'accepted';
-    if(response.status>=300&&response.status<400)return 'refused';
+    if(response.ok)return outcome('accepted');
+    if(response.status>=300&&response.status<400)return outcome('refused');
     if(response.status===410||response.status===404){
       await env.DB.prepare('DELETE FROM mention_push_devices WHERE endpoint=? AND member_id=? AND p256dh=? AND auth=?').bind(d.endpoint,d.member_id,d.p256dh,d.auth).run();
-      return 'expired';
+      return outcome('expired');
     }
-    if(response.status===401||response.status===403)return 'credentials';
+    if(response.status===401||response.status===403)return outcome('credentials');
+    if(chatRetry&&(response.status===429||response.status>=500))return {status:'deferred',retryAt:providerRetryAt(response)};
     if(response.status===429||response.headers.has('Retry-After'))return 'unavailable';
-    if(response.status<500)return 'refused';
+    if(response.status<500)return outcome('refused');
   }
-  return 'unavailable';
+  return outcome('unavailable');
 }
 
 async function deliverToDevices(env,origin,devices,message,send){
@@ -215,14 +277,34 @@ async function deliverToDevices(env,origin,devices,message,send){
       let result;
       try{
         const event=message(d);
+        if(['message','mention'].includes(event.kind)){
+          const current=await unreadChatNotice(env.DB,d.member_id,d.topic_id,event.seq);
+          if(!current)continue;
+          // The queued batch may have awaited a different handset. Do not retain
+          // its old account/subscription attachment through that wait.
+          const bound=d.transport==='android'?
+            await env.DB.prepare('SELECT 1 FROM connected_android_push_devices WHERE id=? AND token=? AND member_id=?').bind(d.device_id,d.native_token,d.member_id).first():
+            await env.DB.prepare(`SELECT 1 FROM ${pushTargets(env)} WHERE endpoint=? AND member_id=? AND p256dh=? AND auth=?`).bind(d.endpoint,d.member_id,d.p256dh,d.auth).first();
+          if(!bound)continue;
+          if(current.show_preview)event.preview=messagePreview(current.sender,d.category==='direct'?null:current.room_title,current.excerpt);
+          else delete event.preview;
+        }
         if(d.transport==='android'){
           ({status:result}=await sendAndroidNotice(env,d,event,send));
           if(d.web_endpoint&&pushConfig(env).enabled&&['expired','credentials','configuration','refused'].includes(result)){
             const fallback=await env.DB.prepare('SELECT * FROM mention_push_devices WHERE endpoint=? AND member_id=?')
               .bind(d.web_endpoint,d.member_id).first();
-            if(fallback)result=await sendToDevice(env,origin,fallback,event,send,true);
+            if(fallback){
+              if(['message','mention'].includes(event.kind)){
+                const current=await unreadChatNotice(env.DB,d.member_id,d.topic_id,event.seq);
+                if(!current)continue;
+                if(current.show_preview)event.preview=messagePreview(current.sender,d.category==='direct'?null:current.room_title,current.excerpt);
+                else delete event.preview;
+                result=await deliverWebChat(env,origin,fallback,event,send,d);
+              }else result=await sendToDevice(env,origin,fallback,event,send,true);
+            }
           }
-        }else result=await sendToDevice(env,origin,d,event,send,true);
+        }else result=['message','mention'].includes(event.kind)?await deliverWebChat(env,origin,d,event,send):await sendToDevice(env,origin,d,event,send,true);
       }catch{result='storage';}
       if(result==='accepted'&&d.delivery_marker)await env.DB.prepare('INSERT OR IGNORE INTO settings(id) VALUES(?)').bind(d.delivery_marker).run();
       if(result!=='accepted'&&result!=='expired')failures[result]=(failures[result]||0)+1;

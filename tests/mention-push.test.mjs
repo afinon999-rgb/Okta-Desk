@@ -9,7 +9,7 @@ import {runInNewContext} from 'node:vm';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
 import {commonChatId} from '../src/topics.js';
-import {pushDevice,deliverMentions,deliverApplicationNotice,deliverPokerInvite,dispatchTaskAssignments} from '../src/server/push.js';
+import {pushDevice,deliverMentions,deliverApplicationNotice,deliverPokerInvite,dispatchTaskAssignments,retryChatPush} from '../src/server/push.js';
 
 function signingKeys(){
   const curve=createECDH('prime256v1');curve.generateKeys();
@@ -534,4 +534,65 @@ test('partial task delivery persists accepted-device markers across dispatcher r
   assert.equal(attempts.filter(e=>!e.endsWith('-second')).length,1);
   assert.equal(attempts.filter(e=>e.endsWith('-second')).length,3);
   assert.equal(await DB.prepare('SELECT assignment_notice_at FROM tasks WHERE id=?').bind(id).first('assignment_notice_at'),null);
+});
+
+
+test('Web chat retries only explicit refusals for each unchanged subscription, with stable Topic and provider deadlines',async t=>{
+  const {DB,env,origin,staff}=pushFixture(t);await staff('sender');const first=await staff('reader');
+  const second={...first,endpoint:first.endpoint+'-independent'};
+  await pushDevice(DB,{id:'reader',active_format:'brew'},{mode:'enable',subscription:second},env);
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('retry-web','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(901,'retry-web-msg','retry-web','sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(901,'reader','message')").run();
+  let now=Math.floor(Date.now()/1000)*1000;t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);
+  const calls=[];let fail=true;
+  const send=async(endpoint,options)=>{
+    calls.push({endpoint,topic:options.headers.topic});
+    if(endpoint===second.endpoint)return new Response(null,{status:201});
+    return new Response(null,fail?{status:429,headers:{'Retry-After':'120'}}:{status:201});
+  };
+  await Promise.all([deliverMentions(env,origin,901,send),deliverMentions(env,origin,901,send)]);
+  assert.equal(calls.filter(c=>c.endpoint===first.endpoint).length,1);assert.equal(calls.filter(c=>c.endpoint===second.endpoint).length,1);
+  now+=119999;await retryChatPush(env,origin,now,send);assert.equal(calls.length,2);
+  now++;let rejects=0;
+  const again=async(endpoint,options)=>{rejects++;calls.push({endpoint,topic:options.headers.topic});return new Response(null,{status:503,headers:{'Retry-After':new Date(now+120000).toUTCString()}});};
+  await Promise.all([retryChatPush(env,origin,now,again),retryChatPush(env,origin,now,again)]);assert.equal(rejects,1);
+  now+=119999;await retryChatPush(env,origin,now,send);assert.equal(calls.length,3);
+  now++;fail=false;await retryChatPush(env,origin,now,send);assert.equal(calls.length,4);
+  assert.equal(new Set(calls.filter(c=>c.endpoint===first.endpoint).map(c=>c.topic)).size,1);
+  await retryChatPush(env,origin,now+900000,send);assert.equal(calls.length,4);
+});
+
+for(const reason of ['read','mute','mention-in-muted','approval','scope','removed','renewed','account','expired','uncertain'])test('Web deferred delivery rechecks '+reason,async t=>{
+  const {DB,env,origin,staff}=pushFixture(t);await staff('sender');const subscription=await staff('reader');
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('retry-guard','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(902,'retry-guard-msg','retry-guard','sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(902,'reader',?)").bind(reason==='mention-in-muted'?'mention':'message').run();
+  let now=Math.floor(Date.now()/1000)*1000;t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);let calls=0;
+  const send=async()=>{calls++;return new Response(null,{status:503,headers:{'Retry-After':'30'}});};
+  await deliverMentions(env,origin,902,send);assert.equal(calls,1);
+  if(reason==='read')await DB.prepare('UPDATE message_mentions SET read_at=1').run();
+  if(['mute','mention-in-muted'].includes(reason))await DB.prepare("INSERT INTO settings(id) VALUES('chat-muted/'||hex('reader')||'/retry-guard')").run();
+  if(reason==='approval')await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='reader'").run();
+  if(reason==='scope')await DB.prepare("UPDATE members SET active_format='fest' WHERE id='reader'").run();
+  if(reason==='removed')await pushDevice(DB,{id:'reader'},{mode:'remove',subscription},env);
+  if(reason==='renewed')await DB.prepare("UPDATE mention_push_devices SET auth=? WHERE member_id='reader'").bind(randomBytes(16).toString('base64url')).run();
+  if(reason==='account')await DB.prepare("UPDATE mention_push_devices SET member_id='sender' WHERE member_id='reader'").run();
+  now+=reason==='expired'?3600001:30000;
+  await retryChatPush(env,origin,now,reason==='uncertain'?async()=>{calls++;throw Error('lost response');}:send);
+  assert.equal(calls,['mention-in-muted','uncertain'].includes(reason)?2:1);
+  if(reason==='uncertain'){now+=900000;await retryChatPush(env,origin,now,send);assert.equal(calls,2);}
+});
+
+
+test('Web queue rechecks read state after waiting for another device in the same retry batch',async t=>{
+  const {DB,env,origin,staff}=pushFixture(t);await staff('sender');const first=await staff('reader');
+  await pushDevice(DB,{id:'reader',active_format:'brew'},{mode:'enable',subscription:{...first,endpoint:first.endpoint+'-other'}},env);
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('batch-room','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(903,'batch-msg','batch-room','sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(903,'reader','message')").run();
+  let now=Date.now();t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);let calls=0;
+  await deliverMentions(env,origin,903,async()=>new Response(null,{status:503}));
+  now+=30000;await retryChatPush(env,origin,now,async()=>{calls++;await DB.prepare('UPDATE message_mentions SET read_at=1').run();return new Response(null,{status:201});});
+  assert.equal(calls,1);
 });

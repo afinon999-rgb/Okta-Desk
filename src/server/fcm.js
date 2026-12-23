@@ -1,3 +1,4 @@
+import {providerRetryAt} from './push-retry.js';
 const tokenUrl='https://oauth2.googleapis.com/token';
 const scope='https://www.googleapis.com/auth/firebase.messaging';
 const text=new TextEncoder();
@@ -57,10 +58,13 @@ async function accessToken(config,send){
 
 // FCM receives an opaque reference. Signed-in account, preview text and access rules stay inside Okta-Desk.
 export async function sendFirebase(env,token,receipt,ttl,send=fetch){
+  return (await sendFirebaseResult(env,token,receipt,ttl,send,true)).status;
+}
+export async function sendFirebaseResult(env,token,receipt,ttl,send=fetch,immediateRetry=false){
   const config=firebaseMessaging(env);
-  if(!config)return 'configuration';
+  if(!config)return {status:'configuration'};
   const access=await accessToken(config,send);
-  if(!access)return 'configuration';
+  if(!access)return {status:'configuration'};
   const data=receipt?{receipt}:{reconcile:'1'};
   const android={priority:receipt?'high':'normal',ttl:ttl+'s',...!receipt&&{collapse_key:'okta-read-state'}};
   for(let attempt=0;attempt<2;attempt++){
@@ -70,28 +74,28 @@ export async function sendFirebase(env,token,receipt,ttl,send=fetch){
       headers:{'Authorization':'Bearer '+access,'Content-Type':'application/json'},
       body:JSON.stringify({message:{token,data,android}})
     });
-    if(response.ok){await response.body?.cancel().catch(()=>{});return 'accepted';}
+    if(response.ok){await response.body?.cancel().catch(()=>{});return {status:'accepted'};}
     if(response.status===401&&cachedToken?.config===config)cachedToken=null;
-    if(response.status===401||response.status===403){await response.body?.cancel().catch(()=>{});return 'credentials';}
+    if(response.status===401||response.status===403){await response.body?.cancel().catch(()=>{});return {status:'credentials'};}
     if(response.status===404){
       const error=await response.json().catch(()=>null);
-      if(error?.error?.details?.some(item=>item['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError'&&item.errorCode==='UNREGISTERED'))return 'expired';
-      return 'configuration';
+      if(error?.error?.details?.some(item=>item['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError'&&item.errorCode==='UNREGISTERED'))return {status:'expired'};
+      return {status:'configuration'};
     }
-    if(response.status===429){await response.body?.cancel().catch(()=>{});return 'deferred';}
+    if(response.status===429){const retryAt=providerRetryAt(response);await response.body?.cancel().catch(()=>{});return {status:'deferred',retryAt};}
     if(response.status===503){
       const retryHeader=response.headers.get('Retry-After');
       const retry=/^\d+$/.test(retryHeader||'')?Number(retryHeader):Math.ceil((Date.parse(retryHeader)-Date.now())/1000);
       const error=await response.json().catch(()=>null);
       // Retry only an explicit rejection, never an ambiguous timeout/lost response.
       // Keep the same receipt so native acknowledgement suppresses duplicates.
-      if(attempt===0&&error?.error?.status==='UNAVAILABLE'&&Number.isInteger(retry)&&retry>=1&&retry<=5&&retry<ttl){
+      if(immediateRetry&&attempt===0&&error?.error?.status==='UNAVAILABLE'&&Number.isInteger(retry)&&retry>=1&&retry<=5&&retry<ttl){
         await new Promise(resolve=>setTimeout(resolve,retry*1000));continue;
       }
-      return Number.isFinite(retry)&&retry>5?'deferred':'unavailable';
+      return {status:immediateRetry&&!(Number.isFinite(retry)&&retry>5)?'unavailable':'deferred',retryAt:providerRetryAt(response)};
     }
     await response.body?.cancel().catch(()=>{});
-    return response.status>=500?'unavailable':'refused';
-  }catch{return 'unavailable';}
+    return response.status>=500?{status:immediateRetry?'unavailable':'deferred',retryAt:providerRetryAt(response)}:{status:'refused'};
+  }catch{return {status:'unavailable'};}
   }
 }
