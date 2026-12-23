@@ -19,7 +19,7 @@ export default function ScheduleSourceLinks({branch,owner,allowed,staffUrl,accou
   },[requestKey,regional]);
   const url=allowed?(regional?(result?.requestKey===requestKey?result.url:''):checkedScheduleUrl(staffUrl)):'';
   return <>{url&&<><a className="schedule-source" href={url} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer"><ExternalLink size={16}/>Открыть в Google Таблицах</a>
-    <IconButton label="Другие способы открыть таблицу" onClick={()=>setOpened(true)}><MoreHorizontal size={20}/></IconButton>
+    <IconButton icon={MoreHorizontal} label="Другие способы открыть таблицу" onClick={()=>setOpened(true)}/>
     {opened&&<Access key={requestKey+'/'+url} mainBook={owner&&branch!=='yam'} url={url} close={()=>setOpened(false)}/>}</>}
     {regional&&!error&&!url&&<p role="status">{result?.requestKey===requestKey?'Источник этой точки не подключён.':'Получаем источник этой точки…'}</p>}
     {regional&&error&&<p role="status">{error} <button type="button" className="text-button" onClick={()=>setRetry(n=>n+1)}>Повторить</button></p>}</>;

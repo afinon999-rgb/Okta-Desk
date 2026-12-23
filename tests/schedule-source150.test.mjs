@@ -1,3 +1,6 @@
+import React from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {ExternalLink,MoreHorizontal} from 'lucide-react';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -21,12 +24,16 @@ test('published single-tab backup links retain only single=true with a valid gid
 });
 const source=readFileSync(new URL('../src/client/schedule-source-links.jsx',import.meta.url),'utf8');
 const code=(await transform(source+'\nexport {Access};',{loader:'jsx',format:'cjs'})).code;
-function fixture(android=false,copy=async()=>{throw Error('denied');}){
+const uiSource=readFileSync(new URL('../src/client/ui.jsx',import.meta.url),'utf8');
+const iconSource=uiSource.slice(uiSource.indexOf('export function IconButton('),uiSource.indexOf('export function Empty('));
+const iconModule={exports:{}};vm.runInNewContext((await transform(iconSource,{loader:'jsx',format:'cjs'})).code,{React,module:iconModule,exports:iconModule.exports});
+function fixture(android=false,copy=async()=>{throw Error('denied');},actual=false,componentCode=code){
  const states=[],refs=[],effects=[],requests=[];let cursor=0,rc=0,ec=0;const module={exports:{}};
  const react={createElement:(type,props,...children)=>({type,props:props||{},children}),useState(value){const i=cursor++;if(!(i in states))states[i]=value;return [states[i],next=>states[i]=typeof next==='function'?next(states[i]):next];},useRef(value){const i=rc++;return refs[i]??={current:value};},useEffect(fn,deps){const i=ec++,prior=effects[i];if(!prior||JSON.stringify(prior.deps)!==JSON.stringify(deps)){prior?.clean?.();effects[i]={deps,clean:fn()};}}};
+ if(actual){react.createElement=React.createElement;react.Fragment=React.Fragment;}
  const apiWithTimeout=path=>{assert.equal(path,'schedule/source');let resolve,reject;const result=new Promise((yes,no)=>{resolve=yes;reject=no;});const entry={resolve,reject,aborted:false};requests.push(entry);return {result,abort:()=>entry.aborted=true};};
- const context={module,exports:module.exports,require:name=>name==='react'?react:name.includes('schedule-source-url')?{checkedScheduleUrl,scheduleAccessUrl,scheduleAccountChooser}:name.includes('api.js')?{apiWithTimeout}:name.includes('setup')?{isDeskAndroid:()=>android}:{Dialog:'dialog',IconButton:'button',ExternalLink:'svg',MoreHorizontal:'svg'},navigator:{clipboard:{writeText:copy}}};
- vm.runInNewContext(code,context);
+ const context={module,exports:module.exports,require:name=>name==='react'?react:name.includes('schedule-source-url')?{checkedScheduleUrl,scheduleAccessUrl,scheduleAccountChooser}:name.includes('api.js')?{apiWithTimeout}:name.includes('setup')?{isDeskAndroid:()=>android}:{Dialog:'dialog',IconButton:actual?iconModule.exports.IconButton:'button',ExternalLink:actual?ExternalLink:'svg',MoreHorizontal:actual?MoreHorizontal:'svg'},navigator:{clipboard:{writeText:copy}}};
+ vm.runInNewContext(componentCode,context);
  return {requests,render(props){cursor=rc=ec=0;return module.exports.default(props);},access(props){cursor=rc=ec=0;return module.exports.Access(props);}};
 }
 const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
@@ -57,5 +64,13 @@ test('access dialog fits 280px and 175% text with 44px actions in Chromium and W
  const esc=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
  function html(n){if(n==null||n===false)return '';if(Array.isArray(n))return n.map(html).join('');if(typeof n!=='object')return esc(n);if(n.type==='dialog')return '<div class="scrim"><section class="dialog">'+n.children.map(html).join('')+'</section></div>';const attrs=Object.entries(n.props).filter(([k,v])=>['className','role','readOnly','aria-label'].includes(k)&&v!=null).map(([k,v])=>' '+(k==='className'?'class':k)+'="'+esc(v)+'"').join('');return '<'+n.type+attrs+'>'+n.children.map(html).join('')+(n.type==='textarea'?esc(n.props.value):'')+'</'+n.type+'>';}
  const css=['style.css','workspace.css','schedule.css','interactions.css'].map(name=>readFileSync(new URL('../src/client/'+name,import.meta.url),'utf8')).join('\n');
- console.log(execFileSync('python3',[new URL('./schedule-source150-browser.py',import.meta.url).pathname],{input:JSON.stringify({html:html(tree),css}),encoding:'utf8'}).trim());
+ console.log(execFileSync('python3',[new URL('./schedule-source150-browser.py',import.meta.url).pathname],{input:JSON.stringify({html:html(tree),css,row:'<div class="schedule-source-row">'+renderToStaticMarkup(fixture(false,undefined,true).render({branch:'all',owner:true,allowed:true,staffUrl:url,account:'fixture',revision:0}))+'<button class="icon-button" aria-label="Обновить график смен">↻</button></div>'}),encoding:'utf8'}).trim());
+});
+
+test('source link renders with the actual IconButton contract and React; the former children-only call is rejected',async()=>{
+ const props={branch:'all',owner:true,allowed:true,staffUrl:url,account:'fixture',revision:0};
+ const rendered=renderToStaticMarkup(fixture(false,undefined,true).render(props));
+ assert.match(rendered,/aria-label="Другие способы открыть таблицу"/);assert.match(rendered,/lucide-ellipsis|lucide-more-horizontal/);assert.match(rendered,/href="https:\/\/docs.google.com/);
+ const broken=(await transform(source.replace('icon={MoreHorizontal}','')+'\nexport {Access};',{loader:'jsx',format:'cjs'})).code;
+ assert.throws(()=>renderToStaticMarkup(fixture(false,undefined,true,broken).render(props)),/Element type is invalid/);
 });
