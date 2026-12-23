@@ -119,10 +119,12 @@ async function deliverWebChat(env,origin,device,event,send,native){
   return finishWebChat(env,origin,queue,key,entry,device,event,send,now);
 }
 async function finishWebChat(env,origin,queue,key,entry,device,event,send,now){
+  const current=Math.max(now,Date.now());
+  if(entry.attempt&&entry.until-current<1000){queue.delete(key);return 'elapsed';}
   let result;
-  try{result=await sendToDevice(env,origin,device,event,send,false,{topic:entry.topic,ttl:entry.attempt?Math.max(1,Math.floor((entry.until-now)/1000)):86400});}
+  try{result=await sendToDevice(env,origin,device,event,send,false,{topic:entry.topic,ttl:entry.attempt?Math.floor((entry.until-current)/1000):86400,...entry.attempt&&{until:entry.until,now:current}});}
   catch{result={status:'unavailable'};}
-  const retryAt=result.status==='deferred'?nextChatRetry(Date.now(),result.retryAt,entry.attempt,entry.until):null;
+  const retryAt=result.status==='deferred'?nextChatRetry(Math.max(now,Date.now()),result.retryAt,entry.attempt,entry.until):null;
   if(retryAt!==null){entry.attempt++;entry.retryAt=retryAt;entry.running=false;}
   else queue.delete(key);
   return result.status;
@@ -149,7 +151,9 @@ export async function retryChatPush(env,origin,now=Date.now(),send=fetch){
         }
       }
       if(!device||!pushConfig(env).enabled){queue.delete(key);continue;}
-      await finishWebChat(env,origin,queue,key,entry,device,mentionEvent(device,entry.seq),send,now);
+      const currentTime=Math.max(now,Date.now());
+      if(entry.until-currentTime<1000){queue.delete(key);continue;}
+      await finishWebChat(env,origin,queue,key,entry,device,mentionEvent(device,entry.seq),send,currentTime);
     }catch{queue.delete(key);}
   }
 }
@@ -248,6 +252,13 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
   const outcome=status=>chatRetry?{status}:status;
   for(let attempt=0;attempt<(retry?2:1);attempt++){
     let response;
+    if(chatRetry?.until){
+      const ttl=Math.floor((chatRetry.until-Math.max(chatRetry.now,Date.now()))/1000);
+      if(ttl<1)return outcome('elapsed');
+      // Payload preparation may have consumed the remaining lifetime. TTL is
+      // an independent provider header; never round it up beyond the deadline.
+      payload={...payload,headers:{...payload.headers,ttl:String(ttl)}};
+    }
     // Workers support manual redirects. Never forward VAPID credentials or the encrypted message.
     try{response=await send(d.endpoint,{...payload,redirect:'manual',signal:AbortSignal.timeout(6000)});}
     catch{if(chatRetry)return outcome('unavailable');continue;}

@@ -253,3 +253,32 @@ for(const mode of ['new-pair','fallback','fallback-renewed'])test('Web queue res
   now+=60000;await retryChatPush({...env},origin,now,async()=>{web++;return new Response(null,{status:201});});
   assert.equal(web,mode==='fallback'?2:1);
 });
+
+for(const [mode,remaining,oauthDelay,expected] of [['expired-oauth',1000,4000,null],['fraction-oauth',1100,200,null],['ttl-oauth',2500,400,'2s'],['stale-batch',1000,0,null]])test('Android retry deadline after OAuth: '+mode,async t=>{
+  const {DB,env,employee,pair}=await fixture(t);const viewer=await employee('deadline-reader','brew');await employee('deadline-sender','brew');
+  // Separate synthetic configuration forces a fresh token cache for this case.
+  env.OKTA_FIREBASE_MESSAGING=JSON.stringify({...JSON.parse(config),fixture:mode});
+  await pair(viewer,'2'.repeat(64),'synthetic_deadline_device_token_1');
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('deadline-room','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(50,'deadline-msg','deadline-room','deadline-sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(50,'deadline-reader','message')").run();
+  const device=await DB.prepare('SELECT id AS device_id,token AS native_token FROM android_push_devices').first();
+  const started=Math.floor(Date.now()/1000)*1000;let now=started,oauth=0,messages=0,retrying=false;
+  t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);
+  const send=async(url,request)=>{
+    if(url.includes('oauth2')){oauth++;if(retrying)now+=oauthDelay;return Response.json({access_token:'synthetic_deadline_access_token',expires_in:3600});}
+    messages++;const message=JSON.parse(request.body).message;
+    if(!retrying){assert.equal(message.android.ttl,'86400s');return new Response(null,{status:503});}
+    assert.equal(message.android.ttl,expected);return Response.json({name:'accepted'});
+  };
+  const {receipt}=await sendAndroidNotice(env,device,{kind:'message',seq:50,path:'/#topics/deadline-room?message=50'},send);
+  assert.equal(messages,1);assert.equal(oauth,1);retrying=true;
+  now=started+3600000-remaining;const batchTime=now;if(mode==='stale-batch')now+=4000;
+  await pruneAndroidPush(env,batchTime,send);
+  assert.equal(messages,expected===null?1:2);assert.equal(oauth,mode==='stale-batch'?1:2);
+  const payload=JSON.parse(await DB.prepare('SELECT payload FROM android_push_receipts WHERE id=?').bind(receipt).first('payload'));
+  assert.equal(payload.retryAt,undefined);if(expected===null)assert.equal(payload.retryUntil,undefined);
+  assert.equal(await DB.prepare('SELECT token FROM connected_android_push_devices WHERE id=?').bind(device.device_id).first('token'),device.native_token);
+  now=started+3601000;await pruneAndroidPush(env,now,async()=>assert.fail('expired Android retry survived'));
+  t.diagnostic('Android deadline status: FCM retries='+(messages-1)+', queued=0, active device=1, TTL='+(expected??'not sent'));
+});

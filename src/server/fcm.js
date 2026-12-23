@@ -60,7 +60,7 @@ async function accessToken(config,send){
 export async function sendFirebase(env,token,receipt,ttl,send=fetch){
   return (await sendFirebaseResult(env,token,receipt,ttl,send,true)).status;
 }
-export async function sendFirebaseResult(env,token,receipt,ttl,send=fetch,immediateRetry=false){
+export async function sendFirebaseResult(env,token,receipt,ttl,send=fetch,immediateRetry=false,timing){
   const config=firebaseMessaging(env);
   if(!config)return {status:'configuration'};
   const access=await accessToken(config,send);
@@ -69,6 +69,11 @@ export async function sendFirebaseResult(env,token,receipt,ttl,send=fetch,immedi
   const android={priority:receipt?'high':'normal',ttl:ttl+'s',...!receipt&&{collapse_key:'okta-read-state'}};
   for(let attempt=0;attempt<2;attempt++){
   try{
+    if(timing){
+      const remaining=Math.floor((timing.until-Math.max(timing.now,Date.now()))/1000);
+      if(remaining<1)return {status:'elapsed'};
+      android.ttl=remaining+'s';
+    }
     const response=await send(`https://fcm.googleapis.com/v1/projects/${config.project}/messages:send`,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
       headers:{'Authorization':'Bearer '+access,'Content-Type':'application/json'},

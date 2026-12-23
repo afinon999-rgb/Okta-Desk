@@ -250,7 +250,7 @@ export async function androidPushApp(req,env){
 
 export async function pruneAndroidPush(env,now=Date.now(),send=fetch){
   if(!firebaseMessaging(env))return;
-  const retry=await list(env.DB.prepare(`SELECT r.id,r.payload,r.device_id FROM android_push_receipts r
+  const retry=await list(env.DB.prepare(`SELECT r.id,r.payload,r.device_id,r.expires_at FROM android_push_receipts r
     JOIN connected_android_push_devices d ON d.id=r.device_id
     WHERE r.presented_at IS NULL AND r.expires_at>? AND json_extract(r.payload,'$.retryAt')<=?
       AND ((COALESCE(json_extract(r.payload,'$.retryMode'),'')<>'rejected' AND json_extract(r.payload,'$.retryAt')>?)
@@ -267,12 +267,15 @@ export async function pruneAndroidPush(env,now=Date.now(),send=fetch){
     if(!await env.DB.prepare('SELECT 1 FROM android_push_receipts WHERE id=? AND presented_at IS NULL AND expires_at>?').bind(row.id,now).first())return;
     // Same opaque reference; claiming before I/O prevents simultaneous clocks or lost responses repeating it.
     const event=JSON.parse(row.payload),rejected=event.retryMode==='rejected';
-    const until=rejected?Math.min(event.retryUntil,now+chatRetryLife):event.retryAt-25000+180000;
-    const result=await sendFirebaseResult(env,device.token,row.id,Math.max(1,Math.floor((until-now)/1000)),send);
+    const until=Math.min(row.expires_at,rejected?event.retryUntil:event.retryAt-25000+180000);
+    const currentTime=Math.max(now,Date.now()),ttl=Math.floor((until-currentTime)/1000);
+    const result=ttl<1?{status:'elapsed'}:await sendFirebaseResult(env,device.token,row.id,ttl,send,false,{until,now:currentTime});
+    if(result.status==='elapsed')await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryUntil','$.retryAttempt','$.retryMode')
+      WHERE id=? AND payload=json_remove(?,'$.retryAt')`).bind(row.id,row.payload).run();
     if(result.status==='expired')await env.DB.prepare('DELETE FROM android_push_devices WHERE id=? AND token=?').bind(device.id,device.token).run();
     if(result.status==='deferred'){
       const attempt=rejected?event.retryAttempt:0,expires=rejected?event.retryUntil:now+chatRetryLife;
-      const retryAt=nextChatRetry(Date.now(),result.retryAt,attempt,expires);
+      const retryAt=nextChatRetry(Math.max(now,Date.now()),result.retryAt,attempt,expires);
       if(retryAt!==null)await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_set(payload,'$.retryAt',?,'$.retryUntil',?,'$.retryAttempt',?,'$.retryMode','rejected')
         WHERE id=? AND payload=json_remove(?,'$.retryAt') AND presented_at IS NULL AND expires_at>?
         AND EXISTS(SELECT 1 FROM connected_android_push_devices WHERE id=device_id AND token=?)`)

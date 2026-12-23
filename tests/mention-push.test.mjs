@@ -596,3 +596,37 @@ test('Web queue rechecks read state after waiting for another device in the same
   now+=30000;await retryChatPush(env,origin,now,async()=>{calls++;await DB.prepare('UPDATE message_mentions SET read_at=1').run();return new Response(null,{status:201});});
   assert.equal(calls,1);
 });
+
+test('Web retry drops a later device when the first provider response crosses the recovery deadline',async t=>{
+  const {DB,env,origin,staff}=pushFixture(t);await staff('sender');const first=await staff('deadline-reader');
+  await pushDevice(DB,{id:'deadline-reader',active_format:'brew'},{mode:'enable',subscription:{...first,endpoint:first.endpoint+'-other'}},env);
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('deadline-room','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(904,'deadline-msg','deadline-room','sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(904,'deadline-reader','message')").run();
+  const started=Math.floor(Date.now()/1000)*1000;let now=started,firstCalls=0,retries=0;
+  t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);
+  await deliverMentions(env,origin,904,async(_url,options)=>{firstCalls++;assert.equal(options.headers.ttl,'86400');return new Response(null,{status:503});});
+  assert.equal(firstCalls,2);now=started+3599000;const batchTime=now;
+  await retryChatPush(env,origin,batchTime,async(_url,options)=>{retries++;assert.equal(options.headers.ttl,'1');now+=4000;return new Response(null,{status:201});});
+  assert.equal(retries,1);await retryChatPush(env,origin,now,async()=>assert.fail('expired Web queue entry survived'));
+  assert.equal((await DB.prepare("SELECT COUNT(*) n FROM mention_push_devices WHERE member_id='deadline-reader'").first('n')),2);
+  t.diagnostic('Web deadline status: initial=2, retry=1, expired second retry removed, subscriptions=2');
+});
+
+for(const [remaining,preparation,expected] of [[1100,200,null],[2500,400,'2']])test('Web retry checks the deadline after payload preparation: remaining '+remaining+'ms',async t=>{
+  const {DB,env,origin,staff}=pushFixture(t);await staff('sender');await staff('payload-reader');
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('payload-room','Тест','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(905,'payload-msg','payload-room','sender','Тест','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(905,'payload-reader','message')").run();
+  const started=Math.floor(Date.now()/1000)*1000;let now=started,retries=0;
+  t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);
+  await deliverMentions(env,origin,905,async()=>new Response(null,{status:503}));
+  now=started+3600000-remaining;let preparations=0;const sign=crypto.subtle.sign.bind(crypto.subtle);
+  t.mock.method(crypto.subtle,'sign',async(...args)=>{const signature=await sign(...args);if(args[0]?.name==='ECDSA'){preparations++;now+=preparation;}return signature;});
+  await retryChatPush(env,origin,now,async(_url,options)=>{retries++;assert.equal(options.headers.ttl,expected);return new Response(null,{status:201});});
+  t.diagnostic('payload preparation calls='+preparations+', elapsed='+(now-started));
+  assert.equal(preparations,1);
+  assert.equal(retries,expected===null?0:1);now=started+3601000;
+  await retryChatPush(env,origin,now,async()=>assert.fail('finished Web queue entry survived'));
+  t.diagnostic('Web payload deadline status: retry='+retries+', queue cleared, TTL='+(expected??'not sent'));
+});
