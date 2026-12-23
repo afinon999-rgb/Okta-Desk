@@ -50,7 +50,8 @@ def check_page(page, origin, expected):
     dialog.get_by_role("button", name="Сохранить списание").click()
     page.get_by_text("Списание сохранено", exact=True).wait_for()
     page.get_by_role("button", name="Посмотреть фото").first.click()
-    check_visible_photo(page.locator(".writeoff-list img").first, 32, 32)
+    check_visible_photo(page.get_by_role("dialog", name="Фото списания", exact=True).locator("img"), 32, 32)
+    page.get_by_role("dialog", name="Фото списания", exact=True).get_by_role("button", name="Закрыть", exact=True).click()
     print("Writeoff photo visible and decoded", flush=True)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
     assert page.locator('meta[name="okta-desk-build"]').get_attribute("content") == expected

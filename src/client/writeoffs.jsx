@@ -1,4 +1,5 @@
-import React,{useRef,useState} from 'react';
+import WriteoffPhoto from './writeoff-photo.jsx';
+import React,{useEffect,useRef,useState} from 'react';
 import {Camera,ChevronLeft,ClipboardMinus,Plus,Trash2,X} from 'lucide-react';
 import {branchLabel,bytesLabel,invoiceLocationDetail,inventoryUnits,photoLimit} from '../collections.js';
 import {canParticipate} from '../roles.js';
@@ -6,7 +7,7 @@ import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,Select} from './ui.jsx';
 import {goto} from './navigation.js';
 import {prepareCameraPhoto} from './camera-photo.js';
-import {Attachment,BranchFolders,countLabel,DeleteEntryDialog,upload,useCollectionListing} from './collections.jsx';
+import {BranchFolders,countLabel,DeleteEntryDialog,upload,useCollectionListing} from './collections.jsx';
 
 function WriteoffForm({locations,initialBranch,close,saved}){
   const [branch,setBranch]=useState(initialBranch),[item,setItem]=useState(''),[quantity,setQuantity]=useState(''),[unit,setUnit]=useState('');
@@ -68,14 +69,13 @@ function WriteoffForm({locations,initialBranch,close,saved}){
   </Dialog>;
 }
 
-function WriteoffRow({entry,viewer,remove}){
-  const [showPhoto,setShowPhoto]=useState(false),file=entry.files?.[0];
+function WriteoffRow({entry,viewer,remove,viewPhoto}){
+  const file=entry.files?.[0];
   return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b>
     {viewer.is_owner&&<IconButton icon={Trash2} label={'Удалить списание «'+entry.item+'»'} onClick={()=>remove(entry)}/>}</div>
     <small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · Внёс: {entry.author_name}</small>
     {entry.reason&&<p className="writeoff-reason">{entry.reason}</p>}
-    {file&&<><button className="text-button writeoff-photo-toggle" aria-expanded={showPhoto} onClick={()=>setShowPhoto(!showPhoto)}><Camera size={17}/>{showPhoto?'Скрыть фото':'Посмотреть фото'}</button>
-      {showPhoto&&<Attachment file={file} kind="writeoff" viewer={viewer}/>}</>}
+    {file&&<button type="button" className="text-button writeoff-photo-toggle" aria-haspopup="dialog" onClick={()=>viewPhoto(file)}><Camera size={17}/>Посмотреть фото</button>}
   </li>;
 }
 
@@ -84,6 +84,8 @@ export default function Writeoffs({viewer,route,notify}){
   const branch=locations.find(place=>place.id===route.id);
   const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null);
   const path=branch?'writeoffs?'+new URLSearchParams({branch:branch.id}):'writeoffs?view=folders';
+  const [photo,setPhoto]=useState(null);
+  useEffect(()=>setPhoto(null),[path,viewer.id]);
   const {current,error,moreBusy,more,reload}=useCollectionListing(path);
   function saved(point){
     setForm(false);
@@ -99,13 +101,14 @@ export default function Writeoffs({viewer,route,notify}){
     {branch?<section className="panel writeoff-journal" aria-label="Журнал списаний">
       {!current&&!error&&<p role="status">Загружаем списания…</p>}
       {current?.entries.length===0&&<Empty icon={ClipboardMinus} title="На этой точке пока нет списаний"/>}
-      {current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} remove={setDeleting}/>)}</ul>}
+      {current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} remove={setDeleting} viewPhoto={file=>setPhoto({file,path,account:viewer.id})}/>)}</ul>}
       {current?.cursor&&<button className="button secondary" onClick={more} disabled={moreBusy}>Показать ещё</button>}
     </section>:<>
       <h2 className="folder-heading">Папки точек</h2>
       {locations.length?<BranchFolders locations={locations} listing={current} open={id=>goto('writeoffs',id)}
         formatCount={stats=>countLabel(stats.count,'списание','списания','списаний')}/>:<Empty icon={ClipboardMinus} title="Пока нет доступных точек"/>}
     </>}
+    {photo&&photo.path===path&&photo.account===viewer.id&&current?.entries.some(entry=>entry.files?.some(file=>file.id===photo.file.id))&&<WriteoffPhoto key={path+'/'+viewer.id+'/'+photo.file.id} file={photo.file} viewer={viewer} close={()=>setPhoto(null)}/>}
     {deleting&&viewer.is_owner&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff'}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Списание удалено');}}/>}
     {form&&<WriteoffForm locations={locations} initialBranch={branch?.id||''} close={()=>setForm(false)} saved={saved}/>}
   </>;

@@ -1097,3 +1097,13 @@
 /* Message-profile actions remain separate full-width targets at enlarged text. */
 .staff-contact-chat-actions {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%;min-width:0}
 .staff-contact-chat-actions>.button {width:100%;min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere}
+
+.dialog.writeoff-photo-view {width:min(1100px,100%);height:calc(100dvh - 36px);max-height:calc(100dvh - 36px);display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.writeoff-photo-view .dialog-head {flex:none;margin:0}
+.writeoff-photo-view .dialog-head h2 {font-size:1.4rem}
+.writeoff-photo-view .dialog-head .icon-button {min-width:44px;min-height:44px}
+.writeoff-photo-actions {display:flex;flex-wrap:wrap;gap:8px;flex:none}
+.writeoff-photo-view .button {min-height:44px;font-size:1rem;white-space:normal}
+.writeoff-photo-stage {flex:1;min-height:0;min-width:0;overflow:auto;touch-action:pan-x pan-y pinch-zoom}
+.writeoff-photo-stage img {display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
+.writeoff-photo-stage.is-zoomed img {width:200%;height:200%;max-width:none;max-height:none}
