@@ -46,6 +46,8 @@ export function useMyLetters(account){
       if(busy){pending=true;return;}
       busy=true;
       try{
+        await loadLetterSettings(account);
+        if(!active)return;
         const keys=stored(account),items=[];
         for(let i=0;i<keys.length&&active;i+=40){
           const batch=keys.slice(i,i+40).map(({id,key})=>({id,key}));

@@ -1,6 +1,7 @@
+import {apiWithTimeout} from './api.js';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {AtSign,X,MessagesSquare} from 'lucide-react';
-import {api,MetaTime,IconButton} from './ui.jsx';
+import {MetaTime,IconButton} from './ui.jsx';
 import {offerLocalFile} from './device-files.js';
 import {chatRegions} from '../collections.js';
 import {announcementRoom} from '../broadcast.js';
@@ -20,10 +21,10 @@ export function useActivity(viewer,ring){
     return Boolean(current?.staff_access&&current.id+'/'+current.active_format===account);
   }}),[account,viewer?.staff_access]);
   useEffect(()=>()=>notificationSync.cancel(),[notificationSync]);
-  const refresh=useCallback(({join=false}={})=>requests.run(async current=>{
+  const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async current=>{
     if(!account)return;
     try{
-      const feed=await api('activity?chat=all');
+      const feed=await apiWithTimeout('activity?chat=all').result;
       if(!current())return;
       setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
       void notificationSync.sync();
@@ -36,7 +37,7 @@ export function useActivity(viewer,ring){
       }
       firstVisibleRead.current=false;
     }catch(e){if(current())setError(e.message);}
-  },join),[account,notificationSync,ring,requests]);
+  },join,queue),[account,notificationSync,ring,requests]);
   useEffect(()=>{
     setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;
     if(!account)return;
@@ -48,7 +49,7 @@ export function useActivity(viewer,ring){
     const stop=pollWhileVisible(6000,wake,hide);window.addEventListener('online',wake);window.addEventListener('focus',wake);
     const onPush=e=>{
       if(e.data?.kind==='okta-poker-invite'){if(!document.hidden)ring(Date.now(),'poker');return;}
-      if(['okta-chat','okta-mention','okta-personal-note','okta-support'].includes(e.data?.kind)&&!document.hidden)refresh();
+      if(['okta-chat','okta-mention','okta-personal-note','okta-support'].includes(e.data?.kind)&&!document.hidden)refresh({queue:true});
     };
     navigator.serviceWorker?.addEventListener('message',onPush);
     return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();window.removeEventListener('online',wake);window.removeEventListener('focus',wake);};
@@ -89,7 +90,7 @@ export function MentionInbox({activity,open}){
   const items=[...new Map([...feed.items,...extra].map(m=>[m.seq,m])).values()];
   async function more(){
     if(!next||busy)return;setBusy(true);setLoadError('');
-    try{const r=await api('activity?chat=all&before='+next);setExtra(old=>[...old,...r.items]);setCursor(r.cursor);}
+    try{const r=await apiWithTimeout('activity?chat=all&before='+next).result;setExtra(old=>[...old,...r.items]);setCursor(r.cursor);}
     catch(e){setLoadError(e.message);}finally{setBusy(false);}
   }
   return <section className="mention-inbox"><h3><MessagesSquare size={17}/>Новые сообщения {feed.total>0&&<span>{feed.total}</span>}</h3>

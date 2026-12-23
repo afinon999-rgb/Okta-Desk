@@ -227,8 +227,8 @@ export async function reconcileChatNotifications(db,v,b){
   });
   if(!notifications.length)return {keep:[]};
   const rows=await list(db.prepare(`SELECT requested.key AS id FROM json_each(?) requested
-    JOIN messages m ON m.seq=CAST(json_extract(requested.value,'$.seq') AS INTEGER)
-    JOIN message_mentions n ON n.message_seq=m.seq JOIN members p ON p.id=n.member_id
+    CROSS JOIN messages m ON m.seq=CAST(json_extract(requested.value,'$.seq') AS INTEGER)
+    CROSS JOIN message_mentions n ON n.message_seq=m.seq JOIN members p ON p.id=n.member_id
     JOIN topics t ON t.id=m.topic_id
     WHERE p.id=? AND t.id=json_extract(requested.value,'$.room')
       AND n.read_at IS NULL AND ${chatRoomAccess} AND ${launcherNotification} ORDER BY requested.key`)

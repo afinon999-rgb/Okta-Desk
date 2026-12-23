@@ -1,32 +1,38 @@
+import {requestDeadline} from './request-deadline.js';
+
 // Mobile WebView can acknowledge a localStorage write before Android has written it to disk.
 // Normal browsers and the legacy package keep their existing storage. No data leaves the device.
 export function isMobileWebView(device) {
   return /(?:^|\s)OktaDeskMobile\s+OktaDesk\/\d+(?:\s|$)/.test(device?.navigator?.userAgent || '');
 }
 
+export const mobileReadTimeout=1500;
 const devices = new WeakMap();
 const privateKey = key => key.startsWith('okta-letters/');
 function state(device) {
-  if (!devices.has(device)) devices.set(device, {values:new Map(), dirty:new Map(), pending:new Set(), fileWrites:new Set(), status:'idle'});
+  if (!devices.has(device)) devices.set(device, {values:new Map(), dirty:new Map(), pending:new Set(), fileWrites:new Set(), privateReady:new Set(), status:'idle'});
   return devices.get(device);
 }
 function connect(device) {
   const local = state(device);
   if (!local.connection) {
-    local.connection = new Promise((resolve, reject) => {
+    local.connection = requestDeadline(signal => new Promise((resolve, reject) => {
+      let failed=false;
       const request = device.indexedDB.open('okta-mobile-settings', 1);
       request.onupgradeneeded = () => {
+        if(failed||signal.aborted){request.transaction?.abort();return;}
         request.result.createObjectStore('settings');
         request.result.createObjectStore('letter-receipts');
       };
       request.onsuccess = () => {
         const db = request.result;
+        if(failed||signal.aborted){db.close();return;}
         db.onversionchange = () => { db.close(); local.connection = null; };
         resolve(db);
       };
-      request.onerror = () => reject(request.error);
-      request.onblocked = () => reject(new Error('Хранилище занято'));
-    }).catch(error => { local.connection = null; throw error; });
+      request.onerror = () => {failed=true;reject(request.error);};
+      request.onblocked = () => {failed=true;reject(new Error('Хранилище занято'));};
+    }),{timeoutMs:mobileReadTimeout,message:'Не удалось открыть хранилище настроек вовремя. Повторите попытку.'}).catch(error => { local.connection = null; throw error; });
   }
   return local.connection;
 }
@@ -44,34 +50,47 @@ export function initializeMobileSettings(device = window) {
   return local.initial;
 }
 async function readSavedSettings(device, local) {
-  const db = await connect(device);
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction('settings');
-    const request = tx.objectStore('settings').openCursor();
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (!cursor) return;
-      if (!local.values.has(cursor.key)) local.values.set(cursor.key, cursor.value);
-      cursor.continue();
-    };
-    tx.oncomplete = resolve;
-    tx.onabort = () => reject(tx.error);
-  });
+  const saved=await requestDeadline(async signal=>{
+    const db=await connect(device);
+    if(signal.aborted)throw new Error('Чтение отменено');
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('settings'),values=new Map();
+      const cancel=()=>{try{tx.abort();}catch{}};
+      signal.addEventListener('abort',cancel,{once:true});
+      const request=tx.objectStore('settings').openCursor();
+      request.onsuccess=()=>{const cursor=request.result;if(cursor&&!signal.aborted){values.set(cursor.key,cursor.value);cursor.continue();}};
+      tx.oncomplete=()=>{signal.removeEventListener('abort',cancel);resolve(values);};
+      tx.onabort=()=>{signal.removeEventListener('abort',cancel);reject(tx.error||new Error('Чтение прервано'));};
+    });
+  },{timeoutMs:mobileReadTimeout,message:'Не удалось прочитать настройки вовремя. Повторите попытку.'});
+  // Commit only a completed read. A timed-out cursor never imports partial or
+  // late values and cannot overwrite a user's more recent setting.
+  for(const [key,value] of saved)if(!local.values.has(key))local.values.set(key,value);
 }
 export async function loadLetterSettings(account, device = window) {
   if (!account || !isMobileWebView(device)) return;
   const local = state(device), key = 'okta-letters/' + account;
-  if (local.values.has(key)) return;
-  const db = await connect(device);
-  const saved = await new Promise((resolve, reject) => {
-    const req = db.transaction('letter-receipts').objectStore('letter-receipts').get(key);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  if (local.privateReady.has(key)) return;
+  const saved=await requestDeadline(async signal=>{
+    const db=await connect(device);
+    if(signal.aborted)throw new Error('Чтение отменено');
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('letter-receipts'),req=tx.objectStore('letter-receipts').get(key);
+      const cancel=()=>{try{tx.abort();}catch{}};
+      signal.addEventListener('abort',cancel,{once:true});
+      req.onsuccess=()=>{signal.removeEventListener('abort',cancel);resolve(req.result);};
+      req.onerror=()=>{signal.removeEventListener('abort',cancel);reject(req.error);};
+      tx.onabort=()=>{signal.removeEventListener('abort',cancel);reject(tx.error||new Error('Чтение прервано'));};
+    });
+  },{timeoutMs:mobileReadTimeout,message:'Не удалось прочитать личные данные вовремя. Повторите попытку.'});
   if (saved !== undefined && !local.values.has(key)) local.values.set(key, saved);
+  local.privateReady.add(key);
 }
 
 export function readDeviceSetting(key, device = window) {
+  // Private legacy storage is imported only after this account's durable store
+  // was successfully read. An unavailable IDB must not revive stale receipts.
+  if(isMobileWebView(device)&&privateKey(key)&&!state(device).privateReady.has(key)&&!state(device).values.has(key))return null;
   if (isMobileWebView(device) && state(device).values.has(key)) return state(device).values.get(key);
   let value = null;
   try { value = device.localStorage.getItem(key); } catch {}
@@ -120,7 +139,13 @@ export function writeDeviceSetting(key, value, device = window) {
       return true;
     } catch { return false; }
   }
-  const local = state(device), change = {value};
+  const local = state(device);
+  if(privateKey(key)&&value!==null&&!local.privateReady.has(key))return loadLetterSettings(key.slice('okta-letters/'.length),device)
+    .then(()=>writeDeviceSetting(key,value,device),()=>false);
+  // Explicit account removal wins even over an outstanding/failed read. Keep
+  // the tombstone in memory and dirty until the durable write is acknowledged.
+  if(privateKey(key)&&value===null)local.privateReady.add(key);
+  const change = {value};
   local.values.set(key, value);
   local.dirty.set(key, change);
   return persist(device, key, change);

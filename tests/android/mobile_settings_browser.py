@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 CLIENT = Path(__file__).resolve().parents[2] / "src/client"
 ORIGIN = "http://localhost:8734"
-MODULES = {"mobile-settings.js", "chat-push-offer.js", "drafts.js", "mention-text.js"}
+MODULES = {"mobile-settings.js", "request-deadline.js", "chat-push-offer.js", "drafts.js", "mention-text.js"}
 
 def serve(route):
     name = route.request.url.removeprefix(ORIGIN + "/")

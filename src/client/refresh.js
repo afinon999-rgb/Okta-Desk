@@ -1,15 +1,18 @@
 // Passive polls may share a pending read. A committed write, a new query or a privacy lock supersedes it.
 export function refreshRequests(){
   let current=null;
-  return {
-    invalidate(){current=null;},
-    run(load,join=false){
-      if(join&&current)return current.promise;
-      const ticket={};current=ticket;
-      ticket.promise=Promise.resolve().then(()=>load(()=>current===ticket)).finally(()=>{if(current===ticket)current=null;});
-      return ticket.promise;
-    }
+  const run=(load,join=false,queue=false)=>{
+    // Push bursts retain one trailing refresh, so a change arriving during a
+    // snapshot is checked after it without starting parallel passive reads.
+    if(queue&&current){current.next=load;return current.promise;}
+    if(join&&current)return current.promise;
+    const ticket={};current=ticket;
+    ticket.promise=Promise.resolve().then(()=>load(()=>current===ticket)).finally(()=>{
+      if(current===ticket){current=null;if(ticket.next)return run(ticket.next,true);}
+    });
+    return ticket.promise;
   };
+  return {invalidate(){current=null;},run};
 }
 
 // Snapshots are JSON. Keep existing references for unchanged subtrees so an unrelated update
