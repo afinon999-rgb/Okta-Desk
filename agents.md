@@ -2357,6 +2357,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 23.12.2026 · <code>Добавить роль смены к дополнительным часам бара</code> [3bcdde01](https://github.com/afinon999-rgb/Okta-Desk/commit/3bcdde010e80d0901f45042f2e2abdc02871a542)
 - 23.12.2026 · <code>Подтверждён выпуск web-v148 на REG.RU</code> [00cdec1d](https://github.com/afinon999-rgb/Okta-Desk/commit/00cdec1da78323662d6948f6ec504bf8f705016c)
 - 23.12.2026 · <code>Enforce chat retry lifetime immediately before provider sends</code> [b1130bb0](https://github.com/afinon999-rgb/Okta-Desk/commit/b1130bb005fcf3423abfef224366bf6b967bd703)
 - 23.12.2026 · <code>Bound state reads and target notification reconciliation by receipt</code> [f92173ba](https://github.com/afinon999-rgb/Okta-Desk/commit/f92173ba64b529fdbc5b38fffbe9c1ac2a971f39)
@@ -2364,7 +2365,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 23.12.2026 · <code>Зафиксировать проверенный выпуск web-v147</code> [55a7a912](https://github.com/afinon999-rgb/Okta-Desk/commit/55a7a9123ed3c2f4046b406595975118e9db1659)
 - 22.12.2026 · <code>Сохранить сетевую причину ошибок отправки чата</code> [70839257](https://github.com/afinon999-rgb/Okta-Desk/commit/708392570185c7b64420d7e63e356531796e74bc)
 - 22.12.2026 · <code>Ограничить ожидание запросов чата и освобождать отправку</code> [f6aad7ce](https://github.com/afinon999-rgb/Okta-Desk/commit/f6aad7ce45c71b6152cde98b4c937b4a847bf52b)
-- 22.12.2026 · <code>Открывать личный чат из профиля автора сообщения</code> [bbbe1211](https://github.com/afinon999-rgb/Okta-Desk/commit/bbbe12116d69369f5869544670d768f55e34a16c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
