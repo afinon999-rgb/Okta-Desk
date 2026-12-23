@@ -2518,6 +2518,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 23.12.2026 · <code>Зафиксировать выпуск web-v149 и проверки на REG.RU (&#35;273)</code> [7ce46496](https://github.com/afinon999-rgb/Okta-Desk/commit/7ce4649629db91d0a31f8bb229a74e482417a6d4)
+- 23.12.2026 · <code>Подтверждён выпуск web-v149 на REG.RU</code> [0c993728](https://github.com/afinon999-rgb/Okta-Desk/commit/0c993728d167818ce3eeab0c75b898d6a25a1390)
 - 23.12.2026 · <code>Выбор роли для дополнительных часов в графике бара (&#35;272)</code> [97bdcc41](https://github.com/afinon999-rgb/Okta-Desk/commit/97bdcc417304f6c95ad5ae46f37f4b97a38d5126)
 - 23.12.2026 · <code>Добавить роль смены к дополнительным часам бара</code> [3bcdde01](https://github.com/afinon999-rgb/Okta-Desk/commit/3bcdde010e80d0901f45042f2e2abdc02871a542)
 - 23.12.2026 · <code>Зафиксировать выпуск web-v148 и проверки на REG.RU (&#35;271)</code> [cbc2f807](https://github.com/afinon999-rgb/Okta-Desk/commit/cbc2f8074ee94550477b627afd6f030347cc9d12)
@@ -2536,8 +2538,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 22.12.2026 · <code>Полностью отключить переходы при reduced motion</code> [59cfd9c1](https://github.com/afinon999-rgb/Okta-Desk/commit/59cfd9c19ccebb1d0ba7da922029286529e892a0)
 - 22.12.2026 · <code>Подтверждать сохранение материала внутри карточки</code> [3620bb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/3620bb8fa96efd8565985dda1372426863a26e20)
 - 22.12.2026 · <code>Сохранить плотные цели и освободить действия вложенных диалогов</code> [75178cf9](https://github.com/afinon999-rgb/Okta-Desk/commit/75178cf9122275510adc52f065b44206fb175474)
-- 22.12.2026 · <code>Исправить уведомления, кухонные документы и состояния кнопок</code> [dd69beee](https://github.com/afinon999-rgb/Okta-Desk/commit/dd69beeef56cef9b7e99c03cb427ff33157f2592)
-- 22.12.2026 · <code>Зафиксировать проверку и публикацию web-v146 (&#35;267)</code> [35f23518](https://github.com/afinon999-rgb/Okta-Desk/commit/35f23518fed30b29e02a95b278e2108ea2167a2d)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
