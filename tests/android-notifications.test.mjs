@@ -1,3 +1,4 @@
+import {buildPushPayload} from '@block65/webcrypto-web-push';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {generateKeyPairSync,createECDH,randomBytes} from 'node:crypto';
@@ -231,11 +232,17 @@ for(const reason of ['read','mute','revoked','logout','removed','expired','uncer
 });
 
 
-for(const mode of ['new-pair','fallback','fallback-renewed'])test('Web queue respects Android replacement: '+mode,async t=>{
+for(const mode of ['new-pair','fallback','fallback-renewed','fallback-leading-zero'])test('Web queue respects Android replacement: '+mode,async t=>{
   const {DB,env,employee,pair}=await fixture(t);const viewer=await employee('paired-reader','brew');await employee('paired-sender','brew');
-  const vapid=createECDH('prime256v1');vapid.generateKeys();env.OKTA_PUSH_PUBLIC_KEY=vapid.getPublicKey().toString('base64url');env.OKTA_PUSH_PRIVATE_KEY=vapid.getPrivateKey().toString('base64url').padStart(43,'A');
+  const vapid=createECDH('prime256v1');if(mode==='fallback-leading-zero')vapid.setPrivateKey(Buffer.alloc(31,1));else vapid.generateKeys();env.OKTA_PUSH_PUBLIC_KEY=vapid.getPublicKey().toString('base64url');env.OKTA_PUSH_PRIVATE_KEY=Buffer.from(vapid.getPrivateKey().toString('hex').padStart(64,'0'),'hex').toString('base64url');
   const client=createECDH('prime256v1');client.generateKeys();
   const subscription={endpoint:'https://web.push.apple.com/synthetic-paired',keys:{p256dh:client.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}};
+  if(mode==='fallback-leading-zero'){
+    assert.equal(vapid.getPrivateKey().length,31);
+    const scalar=Buffer.from(env.OKTA_PUSH_PRIVATE_KEY,'base64url');assert.equal(scalar.length,32);assert.equal(scalar[0],0);assert.deepEqual(scalar.subarray(1),vapid.getPrivateKey());
+    const payload=await buildPushPayload({data:{kind:'test'},options:{ttl:60}},subscription,{subject:origin+'/',publicKey:env.OKTA_PUSH_PUBLIC_KEY,privateKey:env.OKTA_PUSH_PRIVATE_KEY});
+    assert.ok(payload.body.byteLength>0);assert.match(payload.headers.authorization,/^vapid /);
+  }
   await pushDevice(DB,{id:'paired-reader',active_format:'brew'},{mode:'enable',subscription},env);
   await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('paired-room','Тест','','chat',1)").run();
   await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(40,'paired-msg','paired-room','paired-sender','Тест','domodedovo',1)").run();
@@ -251,7 +258,7 @@ for(const mode of ['new-pair','fallback','fallback-renewed'])test('Web queue res
   if(mode==='new-pair')await pair(viewer,'1'.repeat(64),'synthetic_paired_chat_device_token',subscription);
   if(mode==='fallback-renewed')await DB.prepare('UPDATE android_push_devices SET token=?').bind('synthetic_renewed_chat_device_token').run();
   now+=60000;await retryChatPush({...env},origin,now,async()=>{web++;return new Response(null,{status:201});});
-  assert.equal(web,mode==='fallback'?2:1);
+  assert.equal(web,['fallback','fallback-leading-zero'].includes(mode)?2:1);
 });
 
 for(const [mode,remaining,oauthDelay,expected] of [['expired-oauth',1000,4000,null],['fraction-oauth',1100,200,null],['ttl-oauth',2500,400,'2s'],['stale-batch',1000,0,null]])test('Android retry deadline after OAuth: '+mode,async t=>{
