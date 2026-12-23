@@ -48,7 +48,9 @@ test('activity hook persists an account watermark, suppresses historical restart
       useState:value=>{const state={value:typeof value==='function'?value():value};states.push(state);return [state.value,next=>{state.value=typeof next==='function'?next(state.value):next;}];},
       useRef:value=>({current:value}),useCallback:fn=>fn,useMemo:fn=>fn(),useEffect:fn=>{cleanups.push(fn());},
       refreshRequests:()=>({run:load=>load(()=>true),invalidate(){}}),shareSnapshot:(_,next)=>next,
-      createChatNotificationSync:()=>({sync:async()=>{},cancel(){}}),api:async()=>feed,
+      createChatNotificationSync:()=>({sync:async()=>{},cancel(){}}),apiWithTimeout:path=>{
+        assert.equal(path,'activity?chat=all');return {result:Promise.resolve(feed)};
+      },
       document:doc,window:{addEventListener(){},removeEventListener(){}},navigator:{},
       pollWhileVisible:(_,wake,hide)=>{polls.push({wake,hide});return ()=>{};},localStorage:{getItem:key=>{if(broken)throw Error('denied');return storage.get(key);},setItem:(key,value)=>{if(broken)throw Error('denied');storage.set(key,value);}}
     });
