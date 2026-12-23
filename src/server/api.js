@@ -374,13 +374,14 @@ export async function handleApi(req,env,ctx){
     if(action==='push/config')return json(pushConfig(env));
     if(action==='security/alerts')return json(await securityPage(db,v,url.searchParams.get('before')));
     if(action==='activity'){
+      const allChat=url.searchParams.get('chat')==='all';
       const [mentions,launcherUnread,unreadLetters,unreadSecurity,openReports,dueNotes,storage]=await Promise.all([
-        mentionFeed(db,v,url.searchParams.get('before'),url.searchParams.get('chat')==='all'),
-        launcherBadge(db,v),v.is_owner?countUnreadLetters(db).first('unread'):null,
+        mentionFeed(db,v,url.searchParams.get('before'),allChat),
+        allChat?null:launcherBadge(db,v),v.is_owner?countUnreadLetters(db).first('unread'):null,
         v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,
         isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null
       ]);
-      return json({...mentions,launcher_unread:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
+      return json({...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));

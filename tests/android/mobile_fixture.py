@@ -10,7 +10,7 @@ import threading
 
 CLIENT = Path(__file__).resolve().parents[2] / "src/client"
 MODULES = {"/" + name: CLIENT / name for name in
-           ("mobile-settings.js", "chat-push-offer.js", "device-files.js", "api.js")}
+           ("mobile-settings.js", "request-deadline.js", "chat-push-offer.js", "device-files.js", "api.js")}
 
 PAGE = br"""<!doctype html><meta charset="utf-8"><title>Android storage check</title>
 <p id="result">Checking synthetic data</p><script type="module">

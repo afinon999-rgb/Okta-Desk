@@ -3,7 +3,7 @@ import {apiWithTimeout} from './api.js';
 import {useNavigationViewport} from './navigation-viewport.js';
 import {StaffPhoneEditor} from './staff-contact.jsx';
 import {useAndroidPush,AndroidPushOffer} from './android-push.jsx';
-import {isMobileWebView,initializeMobileSettings,loadLetterSettings,mobileSaveState} from './mobile-settings.js';
+import {isMobileWebView,initializeMobileSettings,mobileSaveState} from './mobile-settings.js';
 import {hasUnsentMobileDraft} from './drafts.js';
 import {updateGuard} from './web-update.js';
 import {watchSectionSwipes} from './section-swipes.js';
@@ -240,7 +240,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    replaceRoute('overview');
  },[]);
  const alarmDay=alarm.enabled&&day!==today?today:'';
- const refresh=useCallback(({join=false}={})=>requests.run(async current=>{
+ const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async current=>{
    try{
      const params=new URLSearchParams({region,tasks:'venue',home_pins:'0',day});
      if(overview)params.set('home','1');
@@ -262,11 +262,6 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        window.history.replaceState(null,'',window.location.pathname+window.location.search);
        window.location.reload();return null;
      }
-     if(!boundAccount.current&&isMobileWebView(window)){
-       // Fetch only this authenticated account's private receipts, before rendering the mailbox.
-       try{await loadLetterSettings(r.viewer.id);}catch{}
-       if(!current())return null;
-     }
      if(boundFormat.current&&boundFormat.current!==r.viewer.active_format)clearWorkspaceView();
      boundFormat.current=r.viewer.active_format;boundAccount.current=r.viewer.id;setClientWorkspace(r.viewer.active_format,r.viewer.id);
      if(alarmDay&&Array.isArray(r.alarm_completions))r.alarm_day=alarmDay;
@@ -284,7 +279,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(e.status===403){setData(null);setDialog(null);setToast(null);setClientWorkspace('');reveal();}
      else if(!document.getElementById('session-check')?.hidden)showSessionCheck(true,true);
    }return null;}
- },join),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
+ },join,queue),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
  React.useLayoutEffect(()=>{
    const nav=event=>{
      const next=parseRoute();
@@ -304,7 +299,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;requests.invalidate();wake();};
    const onPush=({data})=>{
      if(document.hidden)return;
-     if(data?.kind==='okta-application'||(data?.kind==='okta-chat'&&data.category==='news'&&parseRoute().name==='overview'))refresh({join:true});
+     if(data?.kind==='okta-application'||(data?.kind==='okta-chat'&&data.category==='news'&&parseRoute().name==='overview'))refresh({queue:true});
    };
    navigator.serviceWorker?.addEventListener('message',onPush);
    const stop=pollWhileVisible(15000,wake,lock),retry=document.querySelector('[data-launch-retry]');

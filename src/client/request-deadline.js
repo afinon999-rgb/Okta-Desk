@@ -1,0 +1,17 @@
+// A real deadline also releases callers when fetch, body parsing or a local
+// store ignores abort. Late work cannot resolve the returned promise.
+export function requestDeadline(start,{timeoutMs,signal,message='Сервер долго отвечает. Попробуйте ещё раз.',code='request_timeout'}){
+  const controller=new AbortController(),deadline=Date.now()+timeoutMs;
+  let settled=false,rejectGate,timer;
+  const gate=new Promise((_,reject)=>{rejectGate=reject;});
+  const stop=error=>{if(settled)return;rejectGate(error);controller.abort();};
+  const expired=()=>Object.assign(new Error(message),{code});
+  const cancel=()=>stop(Object.assign(new Error('Запрос отменён.'),{name:'AbortError',cancelled:true}));
+  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
+  timer=setTimeout(()=>stop(expired()),timeoutMs);
+  const work=Promise.resolve().then(()=>{
+    if(controller.signal.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});
+    return start(controller.signal);
+  }).then(value=>{if(Date.now()>=deadline){const error=expired();stop(error);throw error;}return value;});
+  return Promise.race([gate,work]).finally(()=>{settled=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);});
+}
