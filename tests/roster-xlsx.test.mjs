@@ -111,3 +111,19 @@ test('only the reviewed unpaid morning half is projected from literal kitchen sh
   assert.equal(diagnostics.excluded.filter(e=>e.reason==='unrecognized_mark').length,4);
   assert.ok(!JSON.stringify(diagnostics).includes('500'));
 });
+
+test('second dated kitchen block survives unnamed shift and formula rows without assigning them or reading the footer',async()=>{
+  const {unzipSync,strFromU8}=await import('fflate');
+  const extract=bytes=>strFromU8(unzipSync(bytes)['xl/worksheets/sheet3.xml']).match(/<sheetData>([\s\S]*)<\/sheetData>/)[1];
+  const first=extract(makeRosterWorkbook('2031-12-28',{kitchen:{staff:[['Первая группа',[1],3]]}}));
+  const following=Array.from({length:9},(_,i)=>['Работник '+String.fromCharCode(1040+i),[i===8?'ЗЦ':1],i===8?4:2]);
+  const second=extract(makeRosterWorkbook('2032-01-04',{kitchen:{staff:[
+    ['', [1,{xml:'<f>SUM(B4:B5)</f><v>1</v>'},7,'пометка'],3],
+    ['', [{xml:'<f>SUM(B4:B5)</f><v>1</v>'}],2],...following,['Итого',[1],3],['После подвала',[1],3]
+  ]}})).replace(/r="([A-Z]*)(\d+)"/g,(_m,col,row)=>'r="'+col+(Number(row)+10)+'"');
+  const result=parseRosterProjection(makeRosterWorkbook('2031-12-28',{files:{'xl/worksheets/sheet3.xml':'<worksheet><sheetData>'+first+second+'</sheetData></worksheet>'}}),'2031-12-28','2032-01-12');
+  const kitchen=result.rows.filter(row=>row.area==='kitchen');
+  assert.equal(kitchen.filter(row=>row.day==='2032-01-04').length,9);assert.ok(kitchen.every(row=>row.name));assert.ok(!kitchen.some(row=>row.name==='После подвала'));
+  const issue=result.diagnostics.review.find(row=>row.reason==='unsupported_employee');assert.deepEqual(issue,{sheet:'Кухня',cell:'B14',day:'2032-01-04',area:'kitchen',reason:'unsupported_employee'});
+  assert.equal(result.diagnostics.review.filter(row=>row.reason==='unsupported_employee').length,1);
+});

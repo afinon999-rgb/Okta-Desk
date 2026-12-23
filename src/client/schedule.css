@@ -113,3 +113,7 @@
 .schedule-extra-hours-editor .form-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr))}
 .schedule-extra-hours-editor button,.schedule-extra-hours button {min-height:44px;white-space:normal}
 .schedule-extra-hours summary {min-height:44px;overflow-wrap:anywhere}
+
+.schedule-access {min-width:0;overflow-wrap:anywhere}
+.schedule-access .button {width:100%;min-height:44px;white-space:normal;text-align:center}
+.schedule-access textarea {width:100%;min-width:0;max-width:100%;box-sizing:border-box;min-height:100px}

@@ -1,15 +1,15 @@
+import ScheduleSourceLinks from './schedule-source-links.jsx';
 import {DriveRefresh} from './drive-refresh.jsx';
 import {rosterReviewLabels as reviewLabels} from '../schedule-rules.js';
 import {DateInput} from './date-input.jsx';
 import React,{memo,useEffect,useMemo,useRef,useState} from 'react';
-import {ChefHat,ChevronLeft,ChevronRight,Coffee,ExternalLink,GripVertical,MapPin} from 'lucide-react';
+import {ChefHat,ChevronLeft,ChevronRight,Coffee,GripVertical,MapPin} from 'lucide-react';
 import {areas,dayDelta,titleDay} from '../shared.js';
 import {canDo,scheduleRecipeArea} from '../roles.js';
 import {centeredRosterPeriods,employeeHue,isUnpaidMorningHalf,isUnpaidKitchenShift,kitchenShiftHours,unpaidShiftLabel,weekDates} from '../schedule-rules.js';
 import {api,Dialog,FormError,IconButton,Select} from './ui.jsx';
 import {apiWithTimeout} from './api.js';
 import {gotoSchedule} from './navigation.js';
-import {isDeskAndroid} from './android-notice-setup.jsx';
 import {departmentBranches,kitchenColors,publishedPeople,schedulePointLabel,scheduleRoute,scheduleSelection,unassignedKitchenCells} from './schedule-publication.js';
 import ScheduleExtraHours from './schedule-extra-hours.jsx';
 import {rosterRowKey,useScheduleRowOrder} from './schedule-row-order.js';
@@ -112,7 +112,7 @@ function ScheduleReview({issues,rows,week,manage,person}){
     </li>)}</ul>:<p>За выбранный период спорных отметок нет.</p>}</aside>;
 }
 
-function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerId,viewerName,showExtraHours,canRefreshSource}){
+function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen,viewerId,viewerName,showExtraHours,canRefreshSource,sourceOwner,sourceAllowed,sourceRevision}){
   const [period,setPeriod]=useState('around'),[filter,setFilter]=useState(null);
   const place=scheduleRoute(area,branch),person=filter?.place===place?filter.name:'';
   const known=departmentBranches[area];
@@ -210,8 +210,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
       <div className="schedule-source-row">
         {publication&&<p className="schedule-snapshot">График от <time dateTime={new Date(publication.imported_at).toISOString()}>
           {importedAt.format(new Date(publication.imported_at))} МСК</time></p>}
-        {sheetUrl&&<a className="schedule-source" href={sheetUrl} target={isDeskAndroid()?'_self':'_blank'} rel="noopener noreferrer">
-          <ExternalLink size={16} aria-hidden="true"/>Открыть в Google Таблицах</a>}
+        <ScheduleSourceLinks branch={branch} owner={sourceOwner} allowed={sourceAllowed} staffUrl={sheetUrl} account={viewerId} revision={sourceRevision}/>
         <DriveRefresh label="Обновить график смен" disabled={sync==='loading'||sync==='checking'} aria-busy={sync==='loading'||sync==='checking'} onClick={refresh}/>
       </div>
       {publication&&week.dates[0]<publication.from&&<p className="schedule-message">Сохранённый график начинается {titleDay(publication.from,{day:'numeric',month:'long'})}.{canRefreshSource&&' Чтобы загрузить предыдущие смены, нажмите «Обновить график смен».'}</p>}
@@ -231,7 +230,7 @@ function PublishedSheets({area,branch,day,today,locations,sheetUrl,manageKitchen
   </>;
 }
 
-function RegionalSource(){
+function RegionalSource({saved}){
   const [opened,setOpened]=useState(false),[current,setCurrent]=useState(null),[url,setUrl]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   async function open(){
     setOpened(true);setError('');setBusy(true);
@@ -240,7 +239,7 @@ function RegionalSource(){
   }
   async function save(e){
     e.preventDefault();if(!current||busy)return;setBusy(true);setError('');
-    try{await api('schedule/source',{url,version:current.version});setOpened(false);}
+    try{await api('schedule/source',{url,version:current.version});setOpened(false);saved();}
     catch(e){setError(e.message);}finally{setBusy(false);}
   }
   return <><button type="button" className="text-button" onClick={open}>Источник графика Домодедово</button>
@@ -249,6 +248,7 @@ function RegionalSource(){
       <FormError message={error}/><button className="button primary" disabled={!current||busy}>Сохранить источник</button></form></Dialog>}</>;
 }
 export default function StaffSchedule({viewer,route,today}){
+  const [sourceRevision,setSourceRevision]=useState(0);
   const locations=viewer.locations||[];
   let previous='';
   if(route.id==='local'){
@@ -259,5 +259,5 @@ export default function StaffSchedule({viewer,route,today}){
   const detailArea=scheduleRecipeArea(viewer);
   return <div className="staff-schedule"><PublishedSheets key={viewer.id} {...selection} showExtraHours={!detailArea||detailArea===selection.area} canRefreshSource={detailArea!=='none'}
     day={route.day||today} today={today} locations={locations} sheetUrl={viewer.schedule_sheet_url} viewerId={viewer.id} viewerName={viewer.name}
-    manageKitchen={canDo(viewer,'schedule.manage')}/>{viewer.is_owner&&<RegionalSource/>}</div>;
+    sourceOwner={viewer.is_owner} sourceAllowed={!detailArea} sourceRevision={sourceRevision} manageKitchen={canDo(viewer,'schedule.manage')}/>{viewer.is_owner&&<RegionalSource saved={()=>setSourceRevision(n=>n+1)}/>}</div>;
 }
