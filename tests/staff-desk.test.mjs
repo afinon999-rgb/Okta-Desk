@@ -1,3 +1,5 @@
+import {scheduleExtraHours} from '../src/server/schedule-extra-hours.js';
+import {defaultRoles} from '../src/roles.js';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
@@ -1113,4 +1115,41 @@ test('owner-only custom kitchen document switches preserve existing role rights 
   await ok('owner','role/profile',{...current,permissions:[...current.permissions,'kitchen-documents.delete'],permission_matrix:2});
   assert.equal((await request('peer','material',make())).status,403);
   await ok('peer','material/remove',{id:draft.id,version:1});
+});
+
+test('bar extra-hours role stays attached to the exact daily CAS write without changing payroll or staff roles',async t=>{
+  const {ok,request,db}=await fixture(t),route='schedule/extra-hours',week=route+'?area=bar&day=2026-12-04';
+  const write={area:'bar',day:'2026-12-04',member_id:'other',minutes:90,version:0,write_id:id(),shift_role:'waiter'};
+  const before=await db.prepare("SELECT role FROM members WHERE id='other'").first('role');
+  assert.equal((await request('lead',route,{...write,shift_role:''})).status,400);
+  await ok('lead',route,write);assert.deepEqual(await ok('lead',route,write),{version:1});
+  const row=async()=>(await ok('lead',week)).items.find(item=>item.member_id==='other'&&item.day===write.day);
+  assert.equal((await row()).shift_role,'waiter');
+  assert.equal((await request('lead',route,{...write,version:1,write_id:id(),shift_role:''})).status,400);
+  for(const changed of [{shift_role:'barista'},{minutes:120},{version:1,shift_role:'barista'}])assert.equal((await request('lead',route,{...write,...changed})).status,409);
+  assert.equal((await row()).shift_role,'waiter');
+  const batch=db.batch;
+  db.batch=statements=>batch([statements[0],{execute(){throw Error('synthetic metadata failure');}},...statements.slice(2)]);
+  try{await assert.rejects(scheduleExtraHours(db,{id:'lead',role:'manager',profile:defaultRoles.manager,staff_access:true,active_format:'brew',home_format:'brew'}, {...write,version:1,write_id:id(),shift_role:'barista'},true),/synthetic metadata failure/);}
+  finally{db.batch=batch;}
+  assert.equal((await row()).version,1);assert.equal((await row()).shift_role,'waiter');
+  const legacy={...write,version:1,write_id:id(),minutes:120};delete legacy.shift_role;
+  await ok('lead',route,legacy);assert.equal((await row()).shift_role,'waiter');
+  const competing=await Promise.all(['waiter','barista'].map(shift_role=>request('lead',route,{...write,version:2,write_id:id(),shift_role})));
+  assert.deepEqual(competing.map(r=>r.status).sort(),[200,409]);
+  const current=await row();assert.equal(current.version,3);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM settings WHERE id LIKE 'extra-hours-role/%'").first('n'),1);
+  await ok('lead',route,{...write,version:3,write_id:id(),minutes:0,shift_role:''});
+  assert.equal((await row()).shift_role,null);assert.equal(await db.prepare("SELECT COUNT(*) n FROM settings WHERE id LIKE 'extra-hours-role/%'").first('n'),0);
+  await ok('lead',route,{...write,day:'2026-12-05',write_id:id(),shift_role:'barista'});
+  await ok('lead',route,{...write,member_id:'tech',write_id:id()});
+  assert.equal((await row()).shift_role,null);
+  for(const rejected of [{shift_role:'manager'},{area:'kitchen'},{member_id:'fest'},{member_id:'pending'}])assert.ok([400,404].includes((await request('lead',route,{...write,...rejected,write_id:id()})).status));
+  assert.equal((await request('other',route,{...write,write_id:id()})).status,403);
+  const historical={...write,member_id:'lead',write_id:id()};delete historical.shift_role;
+  await ok('lead',route,historical);assert.equal((await ok('lead',week)).items.find(r=>r.member_id==='lead').shift_role,null);
+  await ok('lead',route,{...historical,version:1,write_id:id(),shift_role:''});
+  assert.equal(await db.prepare("SELECT role FROM members WHERE id='other'").first('role'),before);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM schedule_shifts').first('n'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM schedule_publication').first('n'),0);
 });

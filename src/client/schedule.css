@@ -106,3 +106,10 @@
 .schedule-extra-hours .section-heading>* {min-width:0;max-width:100%}
 
 .schedule-source-row .drive-refresh {margin-inline-start:auto}
+
+.schedule-extra-hours-editor,.schedule-extra-hours-editor .field {min-width:0}
+.schedule-extra-hours-editor select {width:100%;min-width:0;max-width:100%;min-height:44px}
+.schedule-extra-hours-editor p,.schedule-extra-hours li {overflow-wrap:anywhere}
+.schedule-extra-hours-editor .form-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr))}
+.schedule-extra-hours-editor button,.schedule-extra-hours button {min-height:44px;white-space:normal}
+.schedule-extra-hours summary {min-height:44px;overflow-wrap:anywhere}
