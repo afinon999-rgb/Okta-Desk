@@ -2453,6 +2453,14 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 23.12.2026 · <code>Мобильные кнопки, личная переписка и восстановление чата после обрыва связи (&#35;268)</code> [f782a79d](https://github.com/afinon999-rgb/Okta-Desk/commit/f782a79d5eb6beed690c260b284f4f5ed4115b0c)
+- 22.12.2026 · <code>Сохранить сетевую причину ошибок отправки чата</code> [70839257](https://github.com/afinon999-rgb/Okta-Desk/commit/708392570185c7b64420d7e63e356531796e74bc)
+- 22.12.2026 · <code>Ограничить ожидание запросов чата и освобождать отправку</code> [f6aad7ce](https://github.com/afinon999-rgb/Okta-Desk/commit/f6aad7ce45c71b6152cde98b4c937b4a847bf52b)
+- 22.12.2026 · <code>Открывать личный чат из профиля автора сообщения</code> [bbbe1211](https://github.com/afinon999-rgb/Okta-Desk/commit/bbbe12116d69369f5869544670d768f55e34a16c)
+- 22.12.2026 · <code>Полностью отключить переходы при reduced motion</code> [59cfd9c1](https://github.com/afinon999-rgb/Okta-Desk/commit/59cfd9c19ccebb1d0ba7da922029286529e892a0)
+- 22.12.2026 · <code>Подтверждать сохранение материала внутри карточки</code> [3620bb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/3620bb8fa96efd8565985dda1372426863a26e20)
+- 22.12.2026 · <code>Сохранить плотные цели и освободить действия вложенных диалогов</code> [75178cf9](https://github.com/afinon999-rgb/Okta-Desk/commit/75178cf9122275510adc52f065b44206fb175474)
+- 22.12.2026 · <code>Исправить уведомления, кухонные документы и состояния кнопок</code> [dd69beee](https://github.com/afinon999-rgb/Okta-Desk/commit/dd69beeef56cef9b7e99c03cb427ff33157f2592)
 - 22.12.2026 · <code>Зафиксировать проверку и публикацию web-v146 (&#35;267)</code> [35f23518](https://github.com/afinon999-rgb/Okta-Desk/commit/35f23518fed30b29e02a95b278e2108ea2167a2d)
 - 22.12.2026 · <code>Упростить записи о выпуске web-v146</code> [a7a85bd9](https://github.com/afinon999-rgb/Okta-Desk/commit/a7a85bd95d8ff23da12c6574628953d5cd65cc51)
 - 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v146</code> [e9f7d73d](https://github.com/afinon999-rgb/Okta-Desk/commit/e9f7d73ddbf38f12c2f9f21b6acfe43565a14742)
@@ -2465,14 +2473,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 22.12.2026 · <code>Исправить выбор, вставку и повтор загрузки фото и видео (&#35;264)</code> [36970771](https://github.com/afinon999-rgb/Okta-Desk/commit/3697077102506650d054893a554e8685fbeae145)
 - 22.12.2026 · <code>Отклонять неполную смешанную вставку медиа целиком</code> [d5907321](https://github.com/afinon999-rgb/Okta-Desk/commit/d5907321ce4019fdd5d4a9fc8afd272bc2176f86)
 - 22.12.2026 · <code>Изолировать точный эффект восстановления истории в тесте</code> [cd956e05](https://github.com/afinon999-rgb/Okta-Desk/commit/cd956e0565a07b3a0ff3023828843ee666cf43b4)
-- 22.12.2026 · <code>Защитить выбор медиа от гонок и повторных чтений</code> [2a6a6029](https://github.com/afinon999-rgb/Okta-Desk/commit/2a6a6029cabe04e6e997ae05fc7b76e5aa427160)
-- 22.12.2026 · <code>Зафиксировать проверку и публикацию web-v144 (&#35;263)</code> [d6a5baa4](https://github.com/afinon999-rgb/Okta-Desk/commit/d6a5baa4c2df1c4cdeebc4a3622f5b399abbde54)
-- 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v144</code> [9a857ea9](https://github.com/afinon999-rgb/Okta-Desk/commit/9a857ea9c4f388611806570146c991fbb6eec7ab)
-- 22.12.2026 · <code>Восстановить высоту чата на iPhone после скрытия клавиатуры (&#35;262)</code> [960f3539](https://github.com/afinon999-rgb/Okta-Desk/commit/960f3539de73cda3f87dbb26c5ee15c76cd1287b)
-- 21.12.2026 · <code>Восстанавливать позднюю высоту viewport установленного iPhone</code> [d14dcf84](https://github.com/afinon999-rgb/Okta-Desk/commit/d14dcf84f3889cf6f7bfaad69e9fb5203f9c5fc1)
-- 21.12.2026 · <code>Исправить первые касания панелей iPhone, шрифты и работу чатов (&#35;261)</code> [9892901f](https://github.com/afinon999-rgb/Okta-Desk/commit/9892901f8e8d5b785f656b6b3d2a60fbed520721)
-- 21.12.2026 · <code>Защитить диалоги от поздней mouse-цепочки iPhone</code> [f692ac02](https://github.com/afinon999-rgb/Okta-Desk/commit/f692ac02b2c1d4486be9097bc11d1f4c4e7ce548)
-- 21.12.2026 · <code>Выводить единственный фон Главной вне скроллера iPhone</code> [a5feea3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a5feea3c75ef0f2eb81aa7f87beca924610e0a1c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

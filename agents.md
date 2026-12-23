@@ -2301,14 +2301,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 22.12.2026 · <code>Сохранить сетевую причину ошибок отправки чата</code> [70839257](https://github.com/afinon999-rgb/Okta-Desk/commit/708392570185c7b64420d7e63e356531796e74bc)
+- 22.12.2026 · <code>Ограничить ожидание запросов чата и освобождать отправку</code> [f6aad7ce](https://github.com/afinon999-rgb/Okta-Desk/commit/f6aad7ce45c71b6152cde98b4c937b4a847bf52b)
+- 22.12.2026 · <code>Открывать личный чат из профиля автора сообщения</code> [bbbe1211](https://github.com/afinon999-rgb/Okta-Desk/commit/bbbe12116d69369f5869544670d768f55e34a16c)
+- 22.12.2026 · <code>Полностью отключить переходы при reduced motion</code> [59cfd9c1](https://github.com/afinon999-rgb/Okta-Desk/commit/59cfd9c19ccebb1d0ba7da922029286529e892a0)
+- 22.12.2026 · <code>Подтверждать сохранение материала внутри карточки</code> [3620bb8f](https://github.com/afinon999-rgb/Okta-Desk/commit/3620bb8fa96efd8565985dda1372426863a26e20)
+- 22.12.2026 · <code>Сохранить плотные цели и освободить действия вложенных диалогов</code> [75178cf9](https://github.com/afinon999-rgb/Okta-Desk/commit/75178cf9122275510adc52f065b44206fb175474)
+- 22.12.2026 · <code>Исправить уведомления, кухонные документы и состояния кнопок</code> [dd69beee](https://github.com/afinon999-rgb/Okta-Desk/commit/dd69beeef56cef9b7e99c03cb427ff33157f2592)
 - 22.12.2026 · <code>Упростить записи о выпуске web-v146</code> [a7a85bd9](https://github.com/afinon999-rgb/Okta-Desk/commit/a7a85bd95d8ff23da12c6574628953d5cd65cc51)
-- 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v146</code> [e9f7d73d](https://github.com/afinon999-rgb/Okta-Desk/commit/e9f7d73ddbf38f12c2f9f21b6acfe43565a14742)
-- 22.12.2026 · <code>Измерять первый видимый кадр launch в проверке касаний</code> [65e6cca9](https://github.com/afinon999-rgb/Okta-Desk/commit/65e6cca9773ada3880cb4389967c75eb2735da10)
-- 22.12.2026 · <code>Сохранить нижний индикатор iPhone независимо от верхнего резерва</code> [4e5bc729](https://github.com/afinon999-rgb/Okta-Desk/commit/4e5bc729fb8d7ee655e24d69a778a4b155f3e598)
-- 22.12.2026 · <code>Сохранить viewport и посадку панелей iPhone с первого кадра</code> [f975e8c7](https://github.com/afinon999-rgb/Okta-Desk/commit/f975e8c7f16b5cbb117c2f201f20698745dd8ce0)
-- 22.12.2026 · <code>Зафиксировать проверку и выпуск web-v145</code> [7daa8452](https://github.com/afinon999-rgb/Okta-Desk/commit/7daa845233f4c891c02c20b67081dd19415d98d1)
-- 22.12.2026 · <code>Отклонять неполную смешанную вставку медиа целиком</code> [d5907321](https://github.com/afinon999-rgb/Okta-Desk/commit/d5907321ce4019fdd5d4a9fc8afd272bc2176f86)
-- 22.12.2026 · <code>Изолировать точный эффект восстановления истории в тесте</code> [cd956e05](https://github.com/afinon999-rgb/Okta-Desk/commit/cd956e0565a07b3a0ff3023828843ee666cf43b4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
