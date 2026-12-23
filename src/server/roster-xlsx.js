@@ -283,10 +283,21 @@ function parseSheet(grid, sheet, palette, from, until, diagnostics,branch) {
     for (let row = header+1; row <= endRow; row++) {
       const cells = grid.get(row);
       const employee = cells?.get(1)?.part.value.trim().replace(/\s+/g,' ');
-      // Kitchen teams can be separated by blank rows inside a dated block. A row
-      // with other literal values, a footer or the next calendar still ends it.
+      // Main kitchen teams may have unnamed spacer and summary rows inside a
+      // dated block. Named footers and the next calendar still bound the team.
       if (!employee) {
-        if(branch==='yam'||department==='kitchen'&&!cells)continue;
+        if(branch!=='yam'&&department==='kitchen'){
+          // Unnamed spacer/summary rows do not end a dated kitchen block.
+          // Only a literal, recognized location-coloured shift needs review.
+          // Formula cells were excluded when reading the grid. Never assign a name.
+          for(const {column,date} of current){
+            const cell=cells?.get(column);if(!cell)continue;
+            const item=outcome(cell,palette,sheet,department,branch);
+            if(item.venue&&item.venue!==kitchenUnassigned)flagReview(diagnostics,{sheet,cell:cell.cell},date,'unsupported_employee',null,null);
+          }
+          continue;
+        }
+        if(branch==='yam')continue;
         if (started || row > header+1) break;
         continue;
       }
