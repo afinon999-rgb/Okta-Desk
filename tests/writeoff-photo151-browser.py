@@ -28,6 +28,9 @@ with sync_playwright() as pw:
     assert ('/api/attachment?' if owner else '/api/media-preview?') in requests[-1]
     assert dialog.get_by_role('link',name='Скачать фото').count()==int(owner)
     assert img.evaluate('(i)=>getComputedStyle(i).objectFit')=='contain'
+    assert page.evaluate("matchMedia('(pointer: fine)').matches"),engine.name
+    restrictions=img.evaluate("i=>{const event=new MouseEvent('contextmenu',{bubbles:true,cancelable:true});const dispatched=i.dispatchEvent(event);return {draggable:i.draggable,prevented:event.defaultPrevented,dispatched};}")
+    assert restrictions=={'draggable':owner,'prevented':not owner,'dispatched':owner},(engine.name,owner,restrictions)
     loaded_count=len(requests)
     assert dialog.locator('img').count()==1
     img.click();assert page.url==original_url and dialog.is_visible();assert len(requests)==loaded_count
@@ -51,4 +54,4 @@ with sync_playwright() as pw:
      dialog.get_by_role('button',name='Закрыть',exact=True).click();dialog.wait_for(state='detached');page.wait_for_timeout(100)
    assert not errors,errors
    page.close()
-  browser.close();print(engine.name+' actual PhotoImage/Dialog portrait, landscape, roles, idle, tap, zoom, close, Escape, Back, focus and scroll passed')
+  browser.close();print(engine.name+' actual PhotoImage/Dialog portrait, landscape, roles, fine-pointer drag/contextmenu, idle, tap, zoom, close, Escape, Back, focus and scroll passed')
