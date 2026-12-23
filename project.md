@@ -2489,6 +2489,11 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 23.12.2026 · <code>Восстановление чата и повтор доставки после временного отказа (&#35;270)</code> [f81b3e82](https://github.com/afinon999-rgb/Okta-Desk/commit/f81b3e8222c40154e76b7f811a67fd454745ef12)
+- 23.12.2026 · <code>Enforce chat retry lifetime immediately before provider sends</code> [b1130bb0](https://github.com/afinon999-rgb/Okta-Desk/commit/b1130bb005fcf3423abfef224366bf6b967bd703)
+- 23.12.2026 · <code>Align activity fixture with deadline request contract</code> [787facbf](https://github.com/afinon999-rgb/Okta-Desk/commit/787facbfbc34006d40639d9ae6d4c8666fc7c3fd)
+- 23.12.2026 · <code>Bound state reads and target notification reconciliation by receipt</code> [f92173ba](https://github.com/afinon999-rgb/Okta-Desk/commit/f92173ba64b529fdbc5b38fffbe9c1ac2a971f39)
+- 23.12.2026 · <code>Recover rejected chat push deliveries within provider deadlines</code> [2ecd8676](https://github.com/afinon999-rgb/Okta-Desk/commit/2ecd8676df6b7af401cd526f6301f5fe290fad0a)
 - 23.12.2026 · <code>Зафиксировать выпуск web-v147 и проверки на REG.RU (&#35;269)</code> [df0c37ed](https://github.com/afinon999-rgb/Okta-Desk/commit/df0c37ed603e5a76fad030e40d29e97e3ca1a351)
 - 23.12.2026 · <code>Зафиксировать проверенный выпуск web-v147</code> [55a7a912](https://github.com/afinon999-rgb/Okta-Desk/commit/55a7a9123ed3c2f4046b406595975118e9db1659)
 - 23.12.2026 · <code>Мобильные кнопки, личная переписка и восстановление чата после обрыва связи (&#35;268)</code> [f782a79d](https://github.com/afinon999-rgb/Okta-Desk/commit/f782a79d5eb6beed690c260b284f4f5ed4115b0c)
@@ -2504,11 +2509,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 22.12.2026 · <code>Зафиксировать состоявшийся выпуск web-v146</code> [e9f7d73d](https://github.com/afinon999-rgb/Okta-Desk/commit/e9f7d73ddbf38f12c2f9f21b6acfe43565a14742)
 - 22.12.2026 · <code>Сохранить положение обеих панелей iPhone с первого кадра (&#35;266)</code> [ac20ff51](https://github.com/afinon999-rgb/Okta-Desk/commit/ac20ff51d2cd4c9094bad63ea78bd82b428224ee)
 - 22.12.2026 · <code>Измерять первый видимый кадр launch в проверке касаний</code> [65e6cca9](https://github.com/afinon999-rgb/Okta-Desk/commit/65e6cca9773ada3880cb4389967c75eb2735da10)
-- 22.12.2026 · <code>Сохранить нижний индикатор iPhone независимо от верхнего резерва</code> [4e5bc729](https://github.com/afinon999-rgb/Okta-Desk/commit/4e5bc729fb8d7ee655e24d69a778a4b155f3e598)
-- 22.12.2026 · <code>Сохранить viewport и посадку панелей iPhone с первого кадра</code> [f975e8c7](https://github.com/afinon999-rgb/Okta-Desk/commit/f975e8c7f16b5cbb117c2f201f20698745dd8ce0)
-- 22.12.2026 · <code>Подтвердить выпуск web-v145 и результаты проверки вложений (&#35;265)</code> [96dab086](https://github.com/afinon999-rgb/Okta-Desk/commit/96dab086eaf5ba3437b9dc9784c459a8cd69f655)
-- 22.12.2026 · <code>Зафиксировать проверку и выпуск web-v145</code> [7daa8452](https://github.com/afinon999-rgb/Okta-Desk/commit/7daa845233f4c891c02c20b67081dd19415d98d1)
-- 22.12.2026 · <code>Исправить выбор, вставку и повтор загрузки фото и видео (&#35;264)</code> [36970771](https://github.com/afinon999-rgb/Okta-Desk/commit/3697077102506650d054893a554e8685fbeae145)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
