@@ -12,7 +12,7 @@ const viewer=kind=>({role:'custom:synthetic',staff_access:true,active_format:'br
 for(const kind of ['guide','checklist'])test(`only ${kind}: generic creation chooses the authorized kind, forbidden creation/edit stays explicit`,async()=>{
  const source=read('forms.jsx');let initial;
  const {MaterialForm}=await load(source.slice(source.indexOf('export function MaterialForm'),source.indexOf('export function TaskForm')),{
-  React:{createElement:element},useState:value=>[typeof value==='function'?value():value,()=>{}],useRef:value=>({current:value}),useEffect(){},useEditor:value=>{initial=value;return [value,()=>({}),()=>{}];},useSubmit:()=>({busy:false,error:'',submit(){}}),uid:()=> 'synthetic',areas,kinds,canEditMaterials,isLeader,options:value=>Object.keys(value),Field:'Field',Select:'Select',FormError:'FormError',SaveButton:'SaveButton',MaterialTextEditor:'Text',Paperclip:'Icon'
+  useRequestSignal:()=>new AbortController().signal,React:{createElement:element},useState:value=>[typeof value==='function'?value():value,()=>{}],useRef:value=>({current:value}),useEffect(){},useEditor:value=>{initial=value;return [value,()=>({}),()=>{}];},useSubmit:()=>({busy:false,error:'',submit(){}}),uid:()=> 'synthetic',areas,kinds,canEditMaterials,isLeader,options:value=>Object.keys(value),Field:'Field',Select:'Select',FormError:'FormError',SaveButton:'SaveButton',MaterialTextEditor:'Text',Paperclip:'Icon'
  });
  MaterialForm({viewer:{is_owner:true}});assert.equal(initial.kind,'guide');
  const person=viewer(kind),tree=MaterialForm({viewer:person});assert.equal(initial.kind,kind);assert.equal(tree.type,'form');
