@@ -1,3 +1,4 @@
+import {privacyDocument} from '../src/privacy.js';
 import * as esbuild from 'esbuild';
 import {cp,mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
@@ -66,6 +67,7 @@ export async function buildClient(root, directory) {
     .replace('__LAUNCH_JS__',url(launch)).replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
     .replace('__PRELOADS__','<link rel="preload" as="script" href="'+url(launch)+'"/>\n  '+[...preload].map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
   await cp(path.join(root,'public'),directory,{recursive:true});
+  await writeFile(path.join(directory,'privacy.html'),privacyDocument());
   const heif=path.join(root,'node_modules/libheif-js');
   const heifAssets=path.join(directory,'photo-decoder');
   const {version}=JSON.parse(await readFile(path.join(heif,'package.json'),'utf8'));
