@@ -1119,3 +1119,5 @@
   .writeoff-photo-error {flex:1;min-height:0;overflow:auto}
   .writeoff-photo-error p {margin:0 0 8px}
 }
+
+@media (max-width:600px){.role-list header{align-items:flex-start;flex-direction:column}.role-list header .button{max-width:100%;white-space:normal}}

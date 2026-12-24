@@ -1,11 +1,13 @@
+import {activeRoleSql} from './role-lifecycle.js';
 import {revokeGrants} from './staff-delegation.js';
 import {areas} from '../shared.js';
-import {kitchenDocumentPermissions,roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions,extendedRolePermissions,canManageTeam} from '../roles.js';
+import {documentKinds,documentKindsMarker,roleArchiveMarker,kitchenDocumentPermissions,roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions,extendedRolePermissions,canManageTeam} from '../roles.js';
 import {check,changes,list,pick,str} from './common.js';
 
 export function unpackRole(row){
   const {title_key,...profile}=row;
   const stored=JSON.parse(row.permissions);
+  if(stored.includes(roleArchiveMarker))return {...profile,lead:false,permissions:[],participates:false,material_reads:[],archived:true};
   const permissions=stored.filter(key=>(!kitchenDocumentPermissions.includes(key)||row.id.startsWith('custom:')&&row.lead&&row.area==='kitchen')&&Object.hasOwn(roleFunctions,key)&&(row.lead||!leadershipPermissions.includes(key)||row.id==='sousChef'&&['materials.manage','materials.delete'].includes(key))&&(row.id!=='sousChef'||sousChefPermissions.includes(key)));
   // Older role profiles predate the schedule editor. Subsequent explicit revocations win.
   if(row.lead&&stored.includes('tasks.manage')&&!stored.includes('schedule.manage')&&!stored.includes('!schedule.manage'))permissions.push('schedule.manage');
@@ -24,9 +26,10 @@ export function unpackRole(row){
     if(defaultModerationPermission(key,row.id,row.lead)&&!stored.includes(key)&&!stored.includes('!'+key))permissions.push(key);
   }
   const participates=defaultParticipation(row.id)?!stored.includes('!'+participationKey):stored.includes(participationKey);
+  const document_kinds=stored.includes(documentKindsMarker)?documentKinds.filter(kind=>stored.includes('document-kind.'+kind)):null;
   const material_reads=stored.includes('material-reads.v1')?materialReadKeys.filter(key=>stored.includes('read.'+key)):null;
   const group=Object.keys(roleDisplayGroups).find(key=>stored.includes('display-group.'+key));
-  return {...profile,lead:Boolean(row.lead),permissions,participates,...group&&{display_group:group},...(material_reads&&{material_reads})};
+  return {...profile,...(document_kinds&&{document_kinds}),lead:Boolean(row.lead),permissions,participates,...group&&{display_group:group},...(material_reads&&{material_reads})};
 }
 // Read the actor's current role in the same SQL statement that publishes a message.
 export function participationSql(memberId){
@@ -37,15 +40,17 @@ export function participationSql(memberId){
 }
 export async function findRole(db,id){
   const row=await db.prepare('SELECT * FROM role_profiles WHERE id=?').bind(id).first();
-  return row?unpackRole(row):Object.hasOwn(defaultRoles,id)?defaultRoles[id]:null;
+  return row?(JSON.parse(row.permissions).includes(roleArchiveMarker)?null:unpackRole(row)):Object.hasOwn(defaultRoles,id)?defaultRoles[id]:null;
 }
 export const roleRows=db=>db.prepare('SELECT * FROM role_profiles ORDER BY title');
 export async function roleCatalog(db){return catalogFromRows(await list(roleRows(db)));}
 export function catalogFromRows(rows){
   const profiles=new Map(Object.entries(defaultRoles));
-  for(const row of rows)profiles.set(row.id,unpackRole(row));
+  for(const row of rows){if(JSON.parse(row.permissions).includes(roleArchiveMarker))profiles.delete(row.id);else profiles.set(row.id,unpackRole(row));}
   return Object.fromEntries(profiles);
 }
+export const archivedRolesFromRows=rows=>rows.filter(row=>JSON.parse(row.permissions).includes(roleArchiveMarker)).map(unpackRole);
+export async function archivedRoles(db){return archivedRolesFromRows(await list(roleRows(db)));}
 export async function saveRoleProfile(db,viewer,b){
   check(canManageTeam(viewer),'Функции ролей настраивают владелец и управляющий.',403);
   check(b.permission_matrix===undefined||b.permission_matrix===2,'Обновите приложение перед изменением прав роли.');
@@ -54,6 +59,8 @@ export async function saveRoleProfile(db,viewer,b){
   check(id!=='sousChef'||area==='kitchen','Для су-шефа доступно только направление «Кухня».');
   check(typeof b.lead==='boolean'&&Number.isSafeInteger(b.version)&&b.version>=0,'Откройте настройки роли заново.');
   check(Array.isArray(b.permissions)&&b.permissions.length<=Object.keys(roleFunctions).length&&b.permissions.every(key=>typeof key==='string'&&Object.hasOwn(roleFunctions,key)),'Неизвестная функция роли.');
+  const storedRole=await db.prepare('SELECT title,title_key,permissions FROM role_profiles WHERE id=?').bind(id).first();
+  check(!storedRole||!JSON.parse(storedRole.permissions).includes(roleArchiveMarker),'Сначала восстановите роль из архива.',409);
   const catalog=await roleCatalog(db),current=catalog[id],permissions=[...new Set(b.permissions)].sort();
   // A client without the independent switches must preserve their effective values.
   if(b.permission_matrix!==2){
@@ -82,8 +89,13 @@ export async function saveRoleProfile(db,viewer,b){
   check(!Object.hasOwn(defaultRoles,id)||defaultRoles[id].lead===b.lead,'Для штатной должности выберите её установленный тип.');
   if(Object.hasOwn(signupRoles,id))check(title===signupRoles[id],'Названия ролей для регистрации фиксированы.');
   const comparable=value=>value.normalize('NFKC').toLocaleLowerCase('ru');
+  check(!/[\p{Cc}\p{Cf}]/u.test(title),'Уберите служебные символы из названия роли.');
   check(comparable(title)!==comparable(ownerTitle),'Это название закреплено за владельцем кофейни.');
-  check(id.startsWith('custom:')&&current?.title===title||!Object.values(catalog).some(role=>role.id!==id&&comparable(role.title)===comparable(title)),'Такое название роли уже есть.',409);
+  check(current?.title===title||!Object.values(catalog).some(role=>role.id!==id&&comparable(role.title)===comparable(title)),'Такое название роли уже есть.',409);
+  check(b.document_kinds===undefined||b.document_kinds===null||Array.isArray(b.document_kinds)&&b.document_kinds.length<=documentKinds.length&&b.document_kinds.every(kind=>documentKinds.includes(kind)),'Проверьте виды кухонных документов.');
+  const kinds=b.document_kinds===undefined?current?.document_kinds:b.document_kinds===null?undefined:documentKinds.filter(kind=>b.document_kinds.includes(kind));
+  check(viewer.is_owner||JSON.stringify(kinds)===JSON.stringify(current?.document_kinds),'Виды кухонных документов настраивает только владелец.',403);
+  if(kinds)check(id.startsWith('custom:')&&b.lead&&area==='kitchen','Виды документов настраивают у руководящей пользовательской роли кухни.');
   const scoped=permissions.filter(key=>kitchenDocumentPermissions.includes(key));
   const previousScoped=(current?.permissions||[]).filter(key=>kitchenDocumentPermissions.includes(key));
   check(viewer.is_owner||JSON.stringify(scoped.slice().sort())===JSON.stringify(previousScoped.slice().sort()),'Кухонные права пользовательской роли настраивает только владелец.',403);
@@ -94,18 +106,20 @@ export async function saveRoleProfile(db,viewer,b){
   }
   const version=current?.version||0;
   if(version!==b.version){
-    if(version===b.version+1&&current.title===title&&current.area===area&&current.lead===b.lead&&current.participates===participates&&roleDisplayGroup(current)===roleDisplayGroup({display_group:group,lead:b.lead})&&JSON.stringify(current.material_reads)===JSON.stringify(reads)&&JSON.stringify([...current.permissions].sort())===JSON.stringify(permissions))return {id,version};
+    if(version===b.version+1&&current.title===title&&current.area===area&&current.lead===b.lead&&current.participates===participates&&roleDisplayGroup(current)===roleDisplayGroup({display_group:group,lead:b.lead})&&JSON.stringify(current.document_kinds)===JSON.stringify(kinds)&&JSON.stringify(current.material_reads)===JSON.stringify(reads)&&JSON.stringify([...current.permissions].sort())===JSON.stringify(permissions))return {id,version};
     check(false,'Настройки изменились. Откройте роль заново.',409);
   }
   const stored=[...permissions];
   for(const key of extendedRolePermissions)if(!permissions.includes(key))stored.push('!'+key);
+  if(kinds)stored.push(documentKindsMarker,...kinds.map(kind=>'document-kind.'+kind));
   if(group)stored.push('display-group.'+group);
   if(reads)stored.push('material-reads.v1',...reads.map(key=>'read.'+key));
   if(participates!==defaultParticipation(id))stored.push((participates?'':'!')+participationKey);
   if(b.lead){
     for(const key of ['schedule.manage','files.download',...moderationPermissions])if(!permissions.includes(key))stored.push('!'+key);
   }
-  const args=[title,comparable(title),area,Number(b.lead),JSON.stringify(stored)];
+  const titleKey=id==='sousChef'?' builtin-role:sousChef':storedRole?.title===title?storedRole.title_key:comparable(title);
+  const args=[title,titleKey,area,Number(b.lead),JSON.stringify(stored)];
   const result=version?
     await db.prepare('UPDATE OR IGNORE role_profiles SET title=?,title_key=?,area=?,lead=?,permissions=?,version=version+1 WHERE id=? AND version=?').bind(...args,id,version).run():
     await db.prepare('INSERT OR IGNORE INTO role_profiles(title,title_key,area,lead,permissions,id,version) VALUES(?,?,?,?,?,?,1)').bind(...args,id).run();
@@ -124,8 +138,8 @@ export async function assignRole(db,viewer,b){
   const [saved]=await db.batch([db.prepare(`UPDATE members SET role=?,role_confirmed=1,dual_access=COALESCE(?,dual_access),
     active_format=CASE WHEN ?=0 THEN home_format ELSE active_format END
     WHERE id=? AND role<>'assistant' AND home_format IS NOT NULL AND EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=members.id AND sr.approval_status='approved') AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||members.id)
-    AND (?=1 OR members.home_format=? OR members.dual_access=1)`)
-    .bind(role.id,dual,dual,id,Number(Boolean(viewer.is_owner)),viewer.active_format),...(revoke?[revokeGrants(db,id)]:[])]);
+    AND (?=1 OR members.home_format=? OR members.dual_access=1) AND ${activeRoleSql('?')}`)
+    .bind(role.id,dual,dual,id,Number(Boolean(viewer.is_owner)),viewer.active_format,role.id),...(revoke?[revokeGrants(db,id)]:[])]);
   check(changes(saved),'Аккаунт недоступен для изменения.',403);
   return {};
 }

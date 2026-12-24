@@ -1,3 +1,4 @@
+import {setRoleArchived,activeRoleSql} from './role-lifecycle.js';
 import {checkedUploadSet} from './material-upload-guard.js';
 import {personalOwner} from './owner-ai.js';
 import {savePrivateGroup,changeGroupMember} from './private-groups.js';
@@ -14,7 +15,7 @@ import {currentSession,hasLocalSessionCookie,localSessionDigest,normalizeEmail,s
 import {checkedMaterial} from './inspected-files.js';
 import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
 import {canAssignTaskTo,canDo,canManageTeam,canRemoveMaterial,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
-import {findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
+import {archivedRolesFromRows,findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
 import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
 import { chatRegions } from '../collections.js';
 import {commonChatId,topicEmoji,validTopicEmoji} from '../topics.js';
@@ -23,7 +24,7 @@ import {ApiError,avatarField,check,list,changes,str,pick,token} from './common.j
 import {announcementRoom} from '../broadcast.js';
 import {cityMessage,roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
-import {documentWriterWhere,documentRemoverWhere,documentWriterArgs,materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
+import {documentRemoverWhereFor,documentWriterWhereFor,documentWriterWhere,documentRemoverWhere,documentWriterArgs,materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
 import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,chatMember,chatRoomAccess,chatWorkspace} from './conversations.js';
@@ -201,7 +202,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     ...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
-    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,
+    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,...(viewer.is_owner?{archived_roles:archivedRolesFromRows(rows.roles)}:{}),
     members:rows.members.map(m=>{const r=catalog[m.role]||defaultRoles.member;return {...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:r.title,dual_access:m.is_owner?1:m.dual_access,role_area:m.is_owner?'all':r.area,is_lead:Boolean(m.is_owner||r.lead)};}),
     completions,...(alarmDay?{alarm_completions:alarmCompletions}:{})};
 }
@@ -235,9 +236,9 @@ export async function removeMaterial(db,v,b){
   check(Number.isSafeInteger(b.version)&&b.version>0,'Откройте материал заново.');
   const old=await db.prepare('SELECT id,area,kind,version FROM materials WHERE id=? AND workspace=?').bind(id,v.active_format).first();
   check(old&&old.version===b.version,'Материал уже изменился. Откройте его заново.',409);
-  if(!owner)check(['guide','checklist'].includes(old.kind)&&canRemoveMaterial(v,old.area),denied,403);
+  if(!owner)check(['guide','checklist'].includes(old.kind)&&canRemoveMaterial(v,old.area,old.kind),denied,403);
   check(['guide','checklist'].includes(old.kind),'Материал уже изменился. Откройте его заново.',409);
-  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) OR "+documentRemoverWhere+")";
+  const material="SELECT id FROM materials WHERE id=? AND workspace=? AND version=? AND kind IN ('guide','checklist') AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) OR "+documentRemoverWhereFor('materials.kind')+")";
   const args=[id,v.active_format,b.version,v.id,...documentWriterArgs(v)];
   const touched=await db.batch([
     db.prepare("UPDATE home_material_selections SET selection=(SELECT json_group_array(json(CASE WHEN json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+") THEN NULL ELSE value END)) FROM json_each(selection)),version=version+1 WHERE EXISTS(SELECT 1 FROM json_each(selection) WHERE json_extract(value,'$.source')='team' AND json_extract(value,'$.id') IN ("+material+"))").bind(...args,...args),
@@ -274,7 +275,7 @@ export async function saveMaterial(db,v,b,media=null){
   if(old)check(Number.isInteger(b.version)&&b.version===old.version,'Материал изменился. Откройте актуальную версию.',409);
   const binds=[title,area,kind,null,summary,ingredients,steps,portion,fName,fType,now,v.id];
   const writer=[...documentWriterArgs(v)];
-  let writeGuard=documentWriterWhere;
+  let writeGuard=documentWriterWhereFor(...new Set([kind,...(old?[old.kind]:[])]));
   if(media){
     check(media.files?.length&&media.files.every(f=>f.object_key),'Дождитесь загрузки всех файлов.',409);
     const checked=checkedUploadSet(media.id,media.files);
@@ -326,14 +327,14 @@ async function saveTask(db,v,b){
     check(Number.isInteger(b.version),'Неизвестная версия.');
     const r=await db.prepare(`UPDATE tasks SET assignment_notice_at=CASE WHEN person_id IS ? THEN assignment_notice_at ELSE ? END,
       branch=?,title=?,details=?,area=?,audience=?,person_id=?,material_id=?,start_date=?,time=?,repeat_mode=?,updated_at=?,sample=0,version=version+1
-      WHERE id=? AND version=? AND (branch IS NULL OR branch=? OR NOT EXISTS(SELECT 1 FROM completions WHERE task_id=tasks.id))`)
-      .bind(b.person_id||null,b.person_id?Date.now():null,...values,old.id,b.version,branch).run();
+      WHERE id=? AND version=? AND (branch IS NULL OR branch=? OR NOT EXISTS(SELECT 1 FROM completions WHERE task_id=tasks.id)) AND ${activeRoleSql('?')}`)
+      .bind(b.person_id||null,b.person_id?Date.now():null,...values,old.id,b.version,branch,audience).run();
     if(!changes(r)&&old.branch&&old.branch!==branch&&await db.prepare('SELECT 1 FROM completions WHERE task_id=? LIMIT 1').bind(old.id).first())
       throw new ApiError(409,'У задачи уже есть отметки на этой точке. Для другой точки создайте отдельную задачу.');
     check(changes(r),'Задача изменилась. Откройте её ещё раз.',409);
     return {id:old.id,branch,start_date:date};
   }
-  const id=token(b.id);await db.prepare('INSERT OR IGNORE INTO tasks(branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode,updated_at,id,workspace,sample,version,assignment_notice_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?)').bind(...values,id,v.active_format,b.person_id?Date.now():null).run();
+  const id=token(b.id);await db.prepare(`INSERT OR IGNORE INTO tasks(branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode,updated_at,id,workspace,sample,version,assignment_notice_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,? WHERE ${activeRoleSql('?')}`).bind(...values,id,v.active_format,b.person_id?Date.now():null,audience).run();
   const stored=await db.prepare('SELECT branch,title,details,area,audience,person_id,material_id,start_date,time,repeat_mode FROM tasks WHERE id=?').bind(id).first();
   const fields=['branch','title','details','area','audience','person_id','material_id','start_date','time','repeat_mode'];
   check(stored&&fields.every((field,i)=>stored[field]===values[i]),'Задача с этим номером уже сохранена с другими параметрами.',409);
@@ -342,6 +343,7 @@ async function saveTask(db,v,b){
 async function mutate(action,b,db,v,chatFile=null){
   if(action==='topic/order')return saveTopicOrder(db,v,b);
   if(action==='role')return assignRole(db,v,b);
+  if(action==='role/archive')return setRoleArchived(db,v,b);
   if(action==='role/profile')return saveRoleProfile(db,v,b);
   if(['topic/pin','message/pin','message/news'].includes(action))return setChatMark(db,v,action,b);
   if(action==='group-topic')return saveGroupTopic(db,v,b);

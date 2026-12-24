@@ -1,3 +1,4 @@
+import {activeRoleSql} from './role-lifecycle.js';
 import {matrixForWeek,pinnedMatrix} from './payroll-matrix.js';
 import {matrixLegs} from '../payroll-matrix.js';
 import {cities} from '../collections.js';
@@ -27,9 +28,9 @@ export function payLegs(row,role,venueCity){
   const prep=row.branch==='internal:prep-kitchen'||mark==='ЗЦ';
   return [{role:prep?'prepCook':role,period:'base',halfUnits:mark.startsWith('0.5')?1:2,unpaid:isUnpaidKitchenShift(mark),city:prep?'pyatigorsk':venueCity}];
 }
-function insertRecord(db,{id,kind,branch='',area='',day,title='',body,author,now}){
+function insertRecord(db,{id,kind,branch='',area='',day,title='',body,author,now,roleGuard}){
   return db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
-    VALUES(?,?,?,?,?,?,?,?,?,'ready','','brew') ON CONFLICT(id) DO NOTHING`).bind(id,kind,area,branch,day,title,JSON.stringify(body),author,now);
+    SELECT ?,?,?,?,?,?,?,?,?,'ready','','brew' WHERE ${roleGuard?activeRoleSql('?'):'1'} ON CONFLICT(id) DO NOTHING`).bind(id,kind,area,branch,day,title,JSON.stringify(body),author,now,...(roleGuard?[roleGuard]:[]));
 }
 async function directory(db){
   return list(db.prepare(`SELECT m.id,s.full_name,m.role FROM members m JOIN staff_registration s ON s.member_id=m.id
@@ -105,10 +106,10 @@ export async function salaryRates(db,v,role,input){
   if(old){
     if(old.body===body)return {id};
     check(input.previous===old.body,'Ставка уже менялась. Откройте её заново.',409);
-    const result=await db.prepare("UPDATE board_entries SET body=?,author=?,created_at=? WHERE id=? AND body=? AND EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?)").bind(body,v.id,now,id,old.body,v.id).run();
+    const result=await db.prepare(`UPDATE board_entries SET body=?,author=?,created_at=? WHERE id=? AND body=? AND EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) AND ${activeRoleSql('?')}`).bind(body,v.id,now,id,old.body,v.id,role).run();
     check(result.meta.changes,'Ставка уже менялась.',409);
   }else{
-    const result=await insertRecord(db,{id,kind:'payroll-rate',area:'',branch:city,day,title:role,body:values,author:v.id,now}).run();
+    const result=await insertRecord(db,{id,kind:'payroll-rate',area:'',branch:city,day,title:role,body:values,author:v.id,now,roleGuard:role}).run();
     check(result.meta.changes,'Ставка уже создана. Обновите данные.',409);
   }
   return {id};

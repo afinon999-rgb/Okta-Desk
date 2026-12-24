@@ -163,7 +163,7 @@ export function MaterialDetail({card,data,edit,onRemoved,saved=false}){
       {card.kind==='guide'&&<GuideMedia key={card.id} viewer={data.viewer} card={card}/>}
       {canEditMaterials(data.viewer,card.area,card.kind)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}
       {card.kind==='checklist'&&card.area==='bar'&&data.viewer.role==='sousChef'&&!data.viewer.is_owner&&canEditMaterials(data.viewer,'kitchen','checklist')&&<p className="muted sous-chef-checklist-hint">Этот чек-лист относится к разделу «Бар» и доступен вам для чтения. Создавать и редактировать чек-листы можно в разделе «Кухня».</p>}
-      {canRemoveMaterial(data.viewer,card.area)&&['guide','checklist'].includes(card.kind)&&<button className="text-button danger" onClick={()=>setConfirm(true)}><Trash2 size={16}/>Удалить материал</button>}
+      {canRemoveMaterial(data.viewer,card.area,card.kind)&&['guide','checklist'].includes(card.kind)&&<button className="text-button danger" onClick={()=>setConfirm(true)}><Trash2 size={16}/>Удалить материал</button>}
       </div></article>
       {confirm&&<Dialog title="Удалить материал?" onClose={()=>{if(!busy)setConfirm(false);}}><p>{card.title}</p><FormError message={error}/><div className="button-row"><button className="button secondary" disabled={busy} onClick={()=>setConfirm(false)}>Отмена</button><button className="button danger" disabled={busy} onClick={remove}>Удалить</button></div></Dialog>}</div>;
 }

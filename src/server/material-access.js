@@ -29,14 +29,17 @@ export const materialRemoverWhere=materialActorWhere+`
     OR p.role='sousChef' AND NOT EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='!materials.delete')
       AND EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='materials.manage')
   ) END)`;
-const customDocumentActor=key=>`EXISTS(SELECT 1 FROM members p JOIN role_profiles rp ON rp.id=p.role
+const customDocumentActor=(key,kinds=[])=>`EXISTS(SELECT 1 FROM members p JOIN role_profiles rp ON rp.id=p.role
   WHERE p.id=? AND p.role=? AND rp.version=? AND ?=0 AND ?=0 AND p.active_format='brew' AND ${brewMember}
     AND p.role GLOB 'custom:*' AND rp.lead=1 AND rp.area='kitchen'
     AND EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='${key}')
+    ${kinds.map(kind=>`AND (NOT EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='document-kinds.v1') OR EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='document-kind.${kind}'))`).join(' ')}
     AND (NOT EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='material-reads.v1')
       OR EXISTS(SELECT 1 FROM json_each(rp.permissions) WHERE value='read.training.kitchen')))`;
-export const documentWriterWhere='('+materialWriterWhere+' OR '+customDocumentActor('kitchen-documents.manage')+')';
-export const documentRemoverWhere='('+materialRemoverWhere+' OR '+customDocumentActor('kitchen-documents.delete')+')';
+export const documentWriterWhereFor=(...kinds)=>'('+materialWriterWhere+' OR '+customDocumentActor('kitchen-documents.manage',kinds)+')';
+export const documentWriterWhere=documentWriterWhereFor('guide');
+export const documentRemoverWhereFor=kindSql=>'('+materialRemoverWhere+' OR '+customDocumentActor('kitchen-documents.delete',kindSql?["'||"+kindSql+"||'"]:[])+')';
+export const documentRemoverWhere=documentRemoverWhereFor();
 export const documentWriterArgs=v=>[...materialWriterArgs(v),...materialWriterArgs(v)];
 export const materialRemoverArgs=materialWriterArgs;
 export async function recheckMaterialRemover(db,viewer,documents=false){

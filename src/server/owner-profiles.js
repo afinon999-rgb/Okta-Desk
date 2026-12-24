@@ -1,9 +1,10 @@
+import {activeRoleSql} from './role-lifecycle.js';
 import {grantSql,revokeGrants} from './staff-delegation.js';
 import {profileWorkplaces} from '../internal-workplaces.js';
-import {canManageProfiles,canManageTeam,ownerRoleId,ownerTitle} from '../roles.js';
+import {roleOptionLabel,canManageProfiles,canManageTeam,ownerRoleId,ownerTitle} from '../roles.js';
 import {genders,normalizeName,validBirthDate,validFullName} from '../registration.js';
 import {avatarField,check,list,sha256,str} from './common.js';
-import {findRole,roleCatalog} from './role-profiles.js';
+import {archivedRoles,findRole,roleCatalog} from './role-profiles.js';
 import {validateWorkplaces} from './workspaces.js';
 
 const people=`FROM members m JOIN staff_registration r ON r.member_id=m.id
@@ -21,7 +22,7 @@ export async function ownerDirectory(env,viewer){
   const [members,role_catalog]=await Promise.all([list(env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
     ${canManageTeam(viewer)?'r.workplace_name,r.workplace,r.extra_workplaces,':''}${ownerMarker} is_owner,${avatarField('m.id')} avatar_version ${people} AND r.approval_status='approved'
     AND (?=1 OR m.home_format=? OR m.dual_access=1 OR ${ownerMarker}) ORDER BY m.name COLLATE NOCASE`).bind(Number(Boolean(viewer.is_owner)),viewer.active_format)),roleCatalog(env.DB)]);
-  return {role_catalog:canManageTeam(viewer)?role_catalog:undefined,members:members.map(m=>({...canManageTeam(viewer)?profileWorkplaces(m):m,contact_available:Boolean(m.id===viewer.id||m.home_format===viewer.active_format||m.dual_access),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
+  return {...(viewer.is_owner?{archived_roles:await archivedRoles(env.DB)}:{}),role_catalog:canManageTeam(viewer)?role_catalog:undefined,members:members.map(m=>({...canManageTeam(viewer)?profileWorkplaces(m):m,contact_available:Boolean(m.id===viewer.id||m.home_format===viewer.active_format||m.dual_access),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
 }
 async function readPerson(env,viewer,id){
   requireTeamManager(viewer);
@@ -42,7 +43,7 @@ async function readPerson(env,viewer,id){
 }
 export async function ownerProfile(env,viewer,id){
   const {snapshot,is_owner,primary,owner_note,...person}=await readPerson(env,viewer,id);
-  const roles=person.can_assign?Object.values(await roleCatalog(env.DB)).map(({id,title})=>({id,title})):[];
+  const roles=person.can_assign?Object.values(await roleCatalog(env.DB)).map(role=>({id:role.id,title:roleOptionLabel(role)})):[];
   if(person.can_manage_owner)roles.unshift({id:ownerRoleId,title:ownerTitle});
   if(viewer.profile_grant&&!viewer.is_owner&&viewer.role!=='manager')delete person.email;
   return {person:{...profileWorkplaces(person),...(viewer.is_owner?{owner_note}:{}),is_owner:Boolean(is_owner),dual_access:is_owner?1:person.dual_access},roles};
@@ -82,8 +83,8 @@ export async function saveOwnerProfile(env,viewer,b){
   const writeGuard=delegated?' AND '+grantSql('profiles'):'';
   const statements=[
     env.DB.prepare(`UPDATE staff_registration SET full_name=?,birth_date=?,gender=?,workplace=?,workplace_name=?,extra_workplaces=?,owner_note=?
-      WHERE member_id=? AND (SELECT ${snapshot} ${people} AND m.id=?)=?${writeGuard}`)
-      .bind(full,b.birth_date,b.gender,place,placeName,extra,note,current.id,current.id,current.snapshot,...(delegated?[viewer.id]:[])),
+      WHERE member_id=? AND (SELECT ${snapshot} ${people} AND m.id=?)=?${writeGuard} AND ${activeRoleSql('?')}`)
+      .bind(full,b.birth_date,b.gender,place,placeName,extra,note,current.id,current.id,current.snapshot,...(delegated?[viewer.id]:[]),role),
     env.DB.prepare(`UPDATE members SET name=?,role=?,dual_access=?,active_format=CASE
       WHEN dual_access=1 AND ?=0 AND ?=1 THEN home_format ELSE active_format END WHERE id=? AND changes()=1`)
       .bind(name,role,dual,dual,Number(current.can_assign),current.id)
