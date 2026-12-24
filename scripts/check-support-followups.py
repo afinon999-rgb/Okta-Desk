@@ -1034,7 +1034,7 @@ def application_correction(page, origin):
     card = page.locator(".approval-row").filter(has_text="Петрова Анна Сергеевна")
     card.wait_for()
     choose_application_value(page, card, "Рабочий доступ", "Окта-Фест")
-    choose_application_value(page, card, "Назначить должность", "Повар")
+    choose_application_value(page, card, "Назначить должность", "Повар · Штатная")
     save = card.get_by_role("button", name="Сохранить исправление", exact=True)
     committed = []
 
