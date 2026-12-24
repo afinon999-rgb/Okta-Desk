@@ -49,7 +49,6 @@ with sync_playwright() as pw:
   inline=re.search(r'<style>(.*?)</style>',fixture['startup'],re.S).group(1)
   aside=re.search(r'<aside id="startup-fallback".*?</aside>',fixture['startup'],re.S).group(0)
   page.set_content('<style>'+fixture['css']+inline+'html{font-size:165%}body{overflow:hidden}#root{height:100%}</style><div id="root"></div><main id="session-check" hidden></main>'+aside)
-  page.evaluate('document.getAnimations().forEach(a=>a.finish())')
   link=page.get_by_role('link',name='Перезапустить приложение');assert link.is_visible();box=link.bounding_box();assert box['y']>=0 and box['y']+box['height']<=650 and box['height']>=44
   assert page.locator('#startup-fallback').bounding_box()['y']==0
   page.locator('#startup-fallback').evaluate('(x)=>x.hidden=true');assert not link.is_visible();page.close()
