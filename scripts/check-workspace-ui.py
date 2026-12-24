@@ -595,7 +595,18 @@ def approved_employee(owner, employee, origin):
     session = login.headers["set-cookie"].split(";", 1)[0]
     def local_device(context):
         def authenticated(route):
-            response = route.fetch(headers={**route.request.headers, "cookie": session}, max_redirects=0)
+            forwarded = {**route.request.headers, "cookie": session}
+            response = route.fetch(headers=forwarded, max_redirects=0)
+            # Playwright cannot fulfill a 304. Only this loopback GET proxy reads
+            # the full real representation without validators for its transport.
+            # A changed authorization still passes through as the server returned it.
+            validators = {"if-none-match", "if-modified-since"}
+            if (origin.startswith("http://127.0.0.1:") and route.request.method == "GET"
+                    and response.status == 304 and any(name.lower() in validators for name in forwarded)):
+                response.dispose()
+                forwarded = {name: value for name, value in forwarded.items() if name.lower() not in validators}
+                response = route.fetch(headers=forwarded, max_redirects=0)
+                assert response.status != 304, "Unconditional local GET returned 304"
             route.fulfill(response=response)
         context.route(origin + "/api/**", authenticated)
     local_device(employee)
@@ -606,8 +617,45 @@ def approved_employee(owner, employee, origin):
     return local_device, form
 
 
+def conditional_thread_reads(browser, origin):
+    """Exercise real browser 304 responses without the employee route proxy."""
+    import uuid
+    assert origin.startswith("http://127.0.0.1:")
+    with browser.new_context(service_workers="block") as context:
+        def send(body):
+            response = context.request.post(origin + "/api/message?region=kmv", headers={"origin": origin},
+                                            data={"token": str(uuid.uuid4()), "topic_id": "handover", "body": body})
+            assert response.ok, response.text()
+            return response.json()["seq"]
+        first = send("Проверка условного чтения")
+        page = context.new_page()
+        # This static page starts no application polls or receipt writes.
+        page.goto(origin + "/privacy.html", wait_until="domcontentloaded")
+        initial = page.evaluate("""async () => {
+            const path='/api/thread?region=kmv&id=handover';
+            const response=await fetch(path,{cache:'no-store'}), value=await response.json();
+            const etag=response.headers.get('etag');
+            const same=await fetch(path,{cache:'no-store',headers:{'If-None-Match':etag}});
+            return {status:response.status,etag,seqs:value.messages.map(row=>row.seq),
+                same:same.status,body:await same.text(),sameEtag:same.headers.get('etag')};
+        }""")
+        assert initial["status"] == 200 and initial["etag"] and first in initial["seqs"], initial
+        assert initial["same"] == 304 and initial["body"] == "" and initial["sameEtag"] == initial["etag"], initial
+        second = send("Изменение после условного чтения")
+        changed = page.evaluate("""async etag => {
+            const response=await fetch('/api/thread?region=kmv&id=handover',
+                {cache:'no-store',headers:{'If-None-Match':etag}});
+            const value=await response.json();
+            return {status:response.status,etag:response.headers.get('etag'),seqs:value.messages.map(row=>row.seq)};
+        }""", initial["etag"])
+        assert changed["status"] == 200 and changed["etag"] != initial["etag"], changed
+        assert first in changed["seqs"] and second in changed["seqs"], changed
+    print("Unrouted browser read returned 200, empty 304 and fresh 200 after a real change", flush=True)
+
+
 def reactions_and_shared_schedule(browser, origin):
     import uuid
+    conditional_thread_reads(browser, origin)
     options = {"is_mobile": True, "has_touch": True, "viewport": {"width": 390, "height": 844},
                "service_workers": "block", "locale": "ru-RU"}
     with browser.new_context(**options) as owner, routed_device(browser, **options) as employee:
