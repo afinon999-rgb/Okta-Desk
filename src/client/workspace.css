@@ -1107,3 +1107,15 @@
 .writeoff-photo-stage {flex:1;min-height:0;min-width:0;overflow:auto;touch-action:pan-x pan-y pinch-zoom}
 .writeoff-photo-stage img {display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain}
 .writeoff-photo-stage.is-zoomed img {width:200%;height:200%;max-width:none;max-height:none}
+
+/* Keep the image, actions and close target usable in short landscape windows. */
+@media (orientation:landscape) and (max-height:360px) {
+  .dialog.writeoff-photo-view {position:relative;padding:8px;gap:8px}
+  .writeoff-photo-view .dialog-head {position:absolute;top:8px;right:8px;z-index:1}
+  .writeoff-photo-view .dialog-head h2 {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;clip-path:inset(50%)}
+  .writeoff-photo-actions {padding-right:52px;min-height:44px;flex-wrap:nowrap}
+  .writeoff-photo-actions .button {flex:1;min-width:0;padding:8px;overflow-wrap:anywhere;line-height:1.15}
+  .writeoff-photo-status {position:absolute;bottom:8px;left:8px;margin:0;padding:4px;background:var(--paper);max-width:calc(100% - 16px)}
+  .writeoff-photo-error {flex:1;min-height:0;overflow:auto}
+  .writeoff-photo-error p {margin:0 0 8px}
+}
