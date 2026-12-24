@@ -166,6 +166,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
       WHERE role<>'assistant' AND home_format IS NOT NULL AND (?=1 OR ${memberInWorkspace}) ORDER BY name COLLATE NOCASE`).bind(viewer.is_owner?1:0,fmt),
     news:newsStatement(db,fmt,null,3),
     roles:roleRows(db),
+    ...(viewer.is_owner?{role_counts:db.prepare('SELECT role,count(*) count FROM members GROUP BY role')}:{}),
     locations:locationRows(db,fmt,true)
   };
   // With scoped tasks and no selected venue or focused task, both lists are empty.
@@ -202,7 +203,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     ...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
-    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,...(viewer.is_owner?{archived_roles:archivedRolesFromRows(rows.roles)}:{}),
+    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,...(viewer.is_owner?{archived_roles:archivedRolesFromRows(rows.roles),role_counts:Object.fromEntries(rows.role_counts.map(row=>[row.role,row.count]))}:{}),
     members:rows.members.map(m=>{const r=catalog[m.role]||defaultRoles.member;return {...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:r.title,dual_access:m.is_owner?1:m.dual_access,role_area:m.is_owner?'all':r.area,is_lead:Boolean(m.is_owner||r.lead)};}),
     completions,...(alarmDay?{alarm_completions:alarmCompletions}:{})};
 }

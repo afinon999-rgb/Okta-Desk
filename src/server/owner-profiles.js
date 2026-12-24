@@ -4,7 +4,7 @@ import {profileWorkplaces} from '../internal-workplaces.js';
 import {roleOptionLabel,canManageProfiles,canManageTeam,ownerRoleId,ownerTitle} from '../roles.js';
 import {genders,normalizeName,validBirthDate,validFullName} from '../registration.js';
 import {avatarField,check,list,sha256,str} from './common.js';
-import {archivedRoles,findRole,roleCatalog} from './role-profiles.js';
+import {roleAssignmentCounts,archivedRoles,findRole,roleCatalog} from './role-profiles.js';
 import {validateWorkplaces} from './workspaces.js';
 
 const people=`FROM members m JOIN staff_registration r ON r.member_id=m.id
@@ -22,7 +22,7 @@ export async function ownerDirectory(env,viewer){
   const [members,role_catalog]=await Promise.all([list(env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
     ${canManageTeam(viewer)?'r.workplace_name,r.workplace,r.extra_workplaces,':''}${ownerMarker} is_owner,${avatarField('m.id')} avatar_version ${people} AND r.approval_status='approved'
     AND (?=1 OR m.home_format=? OR m.dual_access=1 OR ${ownerMarker}) ORDER BY m.name COLLATE NOCASE`).bind(Number(Boolean(viewer.is_owner)),viewer.active_format)),roleCatalog(env.DB)]);
-  return {...(viewer.is_owner?{archived_roles:await archivedRoles(env.DB)}:{}),role_catalog:canManageTeam(viewer)?role_catalog:undefined,members:members.map(m=>({...canManageTeam(viewer)?profileWorkplaces(m):m,contact_available:Boolean(m.id===viewer.id||m.home_format===viewer.active_format||m.dual_access),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
+  return {...(viewer.is_owner?{archived_roles:await archivedRoles(env.DB),role_counts:await roleAssignmentCounts(env.DB)}:{}),role_catalog:canManageTeam(viewer)?role_catalog:undefined,members:members.map(m=>({...canManageTeam(viewer)?profileWorkplaces(m):m,contact_available:Boolean(m.id===viewer.id||m.home_format===viewer.active_format||m.dual_access),role_label:m.is_owner?ownerTitle:role_catalog[m.role]?.title,dual_access:m.is_owner?1:m.dual_access}))};
 }
 async function readPerson(env,viewer,id){
   requireTeamManager(viewer);

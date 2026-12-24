@@ -105,3 +105,8 @@ test('real owner API can archive and restore from Fest while staff cannot',async
  const request=async(actor,body)=>handleApi(new Request('https://desk.test/api/role/archive',{method:'POST',headers:{'oai-authenticated-user-id':actor,'oai-authenticated-user-email':actor+'@desk.test','Content-Type':'application/json'},body:JSON.stringify(body)}),{DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'});
  assert.equal((await request('peer',await command())).status,403);const archived=await request('owner',await command());assert.equal(archived.status,200,await archived.clone().text());assert.equal((await request('owner',await command(undefined,false))).status,200);
 });
+
+test('owner receives only aggregate assignment counts across formats, while manager does not',async t=>{
+ const {ownerDirectory}=await import('../src/server/owner-profiles.js');const {db,owner}=await fixture(t);const result=await ownerDirectory({DB:db},owner);assert.deepEqual(result.role_counts,{barista:1,manager:1});
+ const manager={...owner,is_owner:false};assert.equal((await ownerDirectory({DB:db},manager)).role_counts,undefined);
+});

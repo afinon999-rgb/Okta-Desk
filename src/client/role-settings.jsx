@@ -18,8 +18,9 @@ const groups=[
   ['Работа смены',['tasks.manage','tasks.delete','schedule.manage','materials.manage','materials.delete','duties.manage','warehouses.manage','training.publish']],
   ['Файлы и публикации',['invoices.upload','entries.moderate','files.download']]
 ];
+const materialReadLabel=key=>{const [kind,area]=key.split('.');return (kind==='recipes'?'Техкарты':'Обучение')+' · '+areas[area];};
 const managementGroup=['Модерация команды',moderationPermissions];
-function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,archive}){
+function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,archive,assignedCount,visibleCount}){
   const [title,setTitle]=useState(role.title),[area,setArea]=useState(role.area),[lead,setLead]=useState(role.lead);
   const [displayGroup,setDisplayGroup]=useState(role.display_group||'');
   const [selected,setSelected]=useState(role.permissions);
@@ -33,6 +34,7 @@ function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,arch
   return <Dialog title={creating?'Новая роль':'Настройки роли'} onClose={()=>{if(!busy)close();}}>
     <form className="form role-editor" onSubmit={submit}>
       <p className="role-help">{role.id.startsWith('custom:')?'Пользовательская роль':'Штатная роль'} · {lead?'Руководство':'Сотрудник'}</p>
+      {!creating&&owner&&<p className="role-help">{Number.isInteger(assignedCount)?'С этой ролью в обоих форматах: '+assignedCount+' аккаунтов по текущим данным.':'В списке этого формата с этой ролью: '+visibleCount+' сотрудников.'} Изменения применятся к ролевому доступу. Владельческий доступ сохраняется.</p>}
       <Field label="Название роли"><input required maxLength={64} value={title} readOnly={Object.hasOwn(signupRoles,role.id)} placeholder="Например, старший смены" onChange={e=>setTitle(e.target.value)}/></Field>
       {(creating||role.id.startsWith('custom:'))&&<Field label="Тип роли"><Select value={lead?'lead':'staff'} onChange={e=>{
         const nextLead=e.target.value==='lead';setLead(nextLead);
@@ -67,7 +69,7 @@ function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,arch
         <p>Добавить функции: {added.map(key=>roleFunctions[key]).join('; ')||'нет'}. Снять функции: {removed.map(key=>roleFunctions[key]).join('; ')||'нет'}.</p>
         {(lead!==role.lead||area!==role.area)&&<p>Тип: {role.lead?'Руководство':'Сотрудник'} → {lead?'Руководство':'Сотрудник'}. Направление: {areas[role.area]} → {areas[area]}.</p>}
         {participates!==(role.participates??defaultParticipation(role.id))&&<p>Базовый доступ: {participates?'включить':'выключить'}.</p>}
-        {JSON.stringify(initialReads)!==JSON.stringify(effectiveReads)&&<p>Просмотр материалов: {initialReads.join(', ')||'нет'} → {effectiveReads.join(', ')||'нет'}.</p>}
+        {JSON.stringify(initialReads)!==JSON.stringify(effectiveReads)&&<p>Просмотр материалов: {initialReads.map(materialReadLabel).join(', ')||'нет'} → {effectiveReads.map(materialReadLabel).join(', ')||'нет'}.</p>}
         {JSON.stringify(documentKinds)!==JSON.stringify(role.document_kinds??null)&&<p>Виды кухонных документов: {role.document_kinds?.map(kind=>kind==='guide'?'инструкции':'чек-листы').join(', ')??'без ограничения'} → {documentKinds?.map(kind=>kind==='guide'?'инструкции':'чек-листы').join(', ')??'без ограничения'}{documentKinds?.length===0?'нет разрешённых видов':''}.</p>}
       </div>
       {!creating&&owner&&(role.id.startsWith('custom:')||role.id==='sousChef')&&<button type="button" className="text-button" onClick={()=>archive(role)}>Убрать роль в архив</button>}
@@ -108,7 +110,7 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
       </button>;})}</section>)}
       {data.viewer.is_owner&&data.archived_roles?.length>0&&<section><h3>Архив ролей</h3>{data.archived_roles.map(role=><button className="role-row" key={role.id} onClick={()=>setArchiving(role)}><span className="row-copy"><strong>{roleOptionLabel(role)}</strong><small>Недоступна для назначения · Восстановить</small></span><ChevronRight size={17}/></button>)}</section>}</section>}
     {archiving&&data.viewer.is_owner&&<ArchiveRole role={archiving} close={()=>setArchiving(null)} saved={async()=>{await refresh();setArchiving(null);setEditing(null);notify(archiving.archived?'Роль восстановлена':'Роль перемещена в архив');}}/>}
-    {canEdit&&editing&&!archiving&&<RoleEditor key={editing.id} role={editing} showGroups={showGroups} canSetRates={data.viewer.is_owner&&showGroups} owner={data.viewer.is_owner} archive={setArchiving} creating={!!editing.creating} close={()=>setEditing(null)}
+    {canEdit&&editing&&!archiving&&<RoleEditor key={editing.id} role={editing} showGroups={showGroups} canSetRates={data.viewer.is_owner&&showGroups} owner={data.viewer.is_owner} assignedCount={data.role_counts?.[editing.id]??(data.role_counts?0:undefined)} visibleCount={(data.members||[]).filter(member=>member.role===editing.id&&(member.home_format===data.viewer.active_format||member.dual_access)).length} archive={setArchiving} creating={!!editing.creating} close={()=>setEditing(null)}
       saved={async()=>{await refresh();setEditing(null);notify(editing.creating?'Роль создана':'Функции роли сохранены');}}/>}
   </>;
 }

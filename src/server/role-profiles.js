@@ -43,6 +43,7 @@ export async function findRole(db,id){
   return row?(JSON.parse(row.permissions).includes(roleArchiveMarker)?null:unpackRole(row)):Object.hasOwn(defaultRoles,id)?defaultRoles[id]:null;
 }
 export const roleRows=db=>db.prepare('SELECT * FROM role_profiles ORDER BY title');
+export async function roleAssignmentCounts(db){return Object.fromEntries((await list(db.prepare('SELECT role,count(*) count FROM members GROUP BY role'))).map(row=>[row.role,row.count]));}
 export async function roleCatalog(db){return catalogFromRows(await list(roleRows(db)));}
 export function catalogFromRows(rows){
   const profiles=new Map(Object.entries(defaultRoles));
