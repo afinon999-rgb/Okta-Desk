@@ -2728,6 +2728,11 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 24.12.2026 · <code>Устранить зависания при сбоях связи и повторную отправку сохранённых данных (&#35;279)</code> [ed059406](https://github.com/afinon999-rgb/Okta-Desk/commit/ed059406278e914c0f2c99a4585d9c6a11005377)
+- 24.12.2026 · <code>Bound material form and file publication waits</code> [3733899c](https://github.com/afinon999-rgb/Okta-Desk/commit/3733899c8ad412f5771f74bfc3b5fa2bf38541b1)
+- 24.12.2026 · <code>Stabilize loopback conditional reads in browser fixtures</code> [ac5fd35a](https://github.com/afinon999-rgb/Okta-Desk/commit/ac5fd35a2eb4884941b42049fa8f997ec4d3d33f)
+- 24.12.2026 · <code>Clarify confirmed rate refresh states and guidance</code> [45638fa3](https://github.com/afinon999-rgb/Okta-Desk/commit/45638fa396e8a148d7fab86e13bea1efa41777d0)
+- 24.12.2026 · <code>Bound selected client operations and preserve confirmed form saves</code> [c0a5226d](https://github.com/afinon999-rgb/Okta-Desk/commit/c0a5226da8c266756d9f98325bcf150a437ee150)
 - 24.12.2026 · <code>Зафиксировать выпуск web-v152 и проверки на REG.RU (&#35;278)</code> [db5ff14b](https://github.com/afinon999-rgb/Okta-Desk/commit/db5ff14b4aa6470e1174aabf7fac6ef69af74b88)
 - 24.12.2026 · <code>Clarify separate privacy page verification source</code> [be0ca074](https://github.com/afinon999-rgb/Okta-Desk/commit/be0ca0746c1655138b70f57f753a5a4c3ff691bc)
 - 24.12.2026 · <code>Record verified web-v152 release and validation</code> [3182d5ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3182d5ee7ea8f397367c07d10350e69e8319370e)
@@ -2743,11 +2748,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 24.12.2026 · <code>Explain personal data use before registration and sign-in</code> [a0a6d6dd](https://github.com/afinon999-rgb/Okta-Desk/commit/a0a6d6dd69d0bd7085dbd7317eeb83268567bb8d)
 - 24.12.2026 · <code>Show owner role assignment counts and readable permission changes</code> [a5cc2485](https://github.com/afinon999-rgb/Okta-Desk/commit/a5cc2485b6f97c742c9ae760dba50362fb6662ff)
 - 24.12.2026 · <code>Wrap narrow role labels and space archive actions</code> [b2d19727](https://github.com/afinon999-rgb/Okta-Desk/commit/b2d19727b0d8fc94c26810b1ddb5791a7274cdcd)
-- 24.12.2026 · <code>Use bounded immutable CSS retry URLs after failed loading</code> [60a9bf5a](https://github.com/afinon999-rgb/Okta-Desk/commit/60a9bf5a7411f444b2143f015e5986683402baa9)
-- 24.12.2026 · <code>Archive unused roles reversibly and scope kitchen document rights</code> [4ada4f79](https://github.com/afinon999-rgb/Okta-Desk/commit/4ada4f79bc2960843558e927659dbbc9c7c2ab72)
-- 24.12.2026 · <code>Preserve initial state read across equivalent route hydration</code> [dc8979b1](https://github.com/afinon999-rgb/Okta-Desk/commit/dc8979b1f22ca5de6ab7ca562ccb22aac3c88343)
-- 24.12.2026 · <code>Show an anonymous recovery fallback before main startup</code> [f513a7a6](https://github.com/afinon999-rgb/Okta-Desk/commit/f513a7a6462f408e590ef3df2cbae1523b25840c)
-- 24.12.2026 · <code>Recover stalled shell reads and deferred sections locally</code> [afd45417](https://github.com/afinon999-rgb/Okta-Desk/commit/afd45417d3c44b5ff2417848030a4e98f13fe861)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -2574,14 +2574,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 24.12.2026 · <code>Bound material form and file publication waits</code> [3733899c](https://github.com/afinon999-rgb/Okta-Desk/commit/3733899c8ad412f5771f74bfc3b5fa2bf38541b1)
+- 24.12.2026 · <code>Stabilize loopback conditional reads in browser fixtures</code> [ac5fd35a](https://github.com/afinon999-rgb/Okta-Desk/commit/ac5fd35a2eb4884941b42049fa8f997ec4d3d33f)
+- 24.12.2026 · <code>Clarify confirmed rate refresh states and guidance</code> [45638fa3](https://github.com/afinon999-rgb/Okta-Desk/commit/45638fa396e8a148d7fab86e13bea1efa41777d0)
+- 24.12.2026 · <code>Bound selected client operations and preserve confirmed form saves</code> [c0a5226d](https://github.com/afinon999-rgb/Okta-Desk/commit/c0a5226da8c266756d9f98325bcf150a437ee150)
 - 24.12.2026 · <code>Clarify separate privacy page verification source</code> [be0ca074](https://github.com/afinon999-rgb/Okta-Desk/commit/be0ca0746c1655138b70f57f753a5a4c3ff691bc)
 - 24.12.2026 · <code>Record verified web-v152 release and validation</code> [3182d5ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3182d5ee7ea8f397367c07d10350e69e8319370e)
 - 24.12.2026 · <code>Respect document kinds in creation and retain archived payroll titles</code> [e3d67227](https://github.com/afinon999-rgb/Okta-Desk/commit/e3d67227e71a57c48c3646954670652e2ca040a4)
 - 24.12.2026 · <code>Validate effective prior matrix on undo and concurrent archive</code> [b15d62a8](https://github.com/afinon999-rgb/Okta-Desk/commit/b15d62a8b07781afc13581ac6c5d3ad85abd693d)
-- 24.12.2026 · <code>Protect unsaved role rates before archiving</code> [0ccc40aa](https://github.com/afinon999-rgb/Okta-Desk/commit/0ccc40aaf2c93406255118ebabf18a3683eae6d0)
-- 24.12.2026 · <code>Preserve shared state refresh across equivalent navigation</code> [ebd308f2](https://github.com/afinon999-rgb/Okta-Desk/commit/ebd308f2f9e843dc63652fd68de5976df0d3d8ca)
-- 24.12.2026 · <code>Match exact built-in role label in application UI regression</code> [b36f7f68](https://github.com/afinon999-rgb/Okta-Desk/commit/b36f7f68c7344d5cc54a855a1db24d8a85422563)
-- 24.12.2026 · <code>Show neutral startup recovery before either script executes</code> [66c49ce4](https://github.com/afinon999-rgb/Okta-Desk/commit/66c49ce4f0152464f08657855228e26ee8f37256)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
