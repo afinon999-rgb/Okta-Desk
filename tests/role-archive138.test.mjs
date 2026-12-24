@@ -5,7 +5,7 @@ import {approveFixture} from './registration-fixture.mjs';
 import {defaultRoles,canDo,canEditMaterials,canRemoveMaterial,roleArchiveMarker,roleFunctions} from '../src/roles.js';
 import {setRoleArchived} from '../src/server/role-lifecycle.js';
 import {findRole,roleCatalog,saveRoleProfile,assignRole,archivedRoles} from '../src/server/role-profiles.js';
-import {payrollMatrix} from '../src/server/payroll-matrix.js';
+import {payrollMatrix,matrixForWeek} from '../src/server/payroll-matrix.js';
 import {emptyMatrix} from '../src/payroll-matrix.js';
 import {saveMaterial,removeMaterial} from '../src/server/team-data.js';
 const now=Date.parse('2026-12-05T16:00:00+03:00'),week='2026-12-05';
@@ -109,4 +109,30 @@ test('real owner API can archive and restore from Fest while staff cannot',async
 test('owner receives only aggregate assignment counts across formats, while manager does not',async t=>{
  const {ownerDirectory}=await import('../src/server/owner-profiles.js');const {db,owner}=await fixture(t);const result=await ownerDirectory({DB:db},owner);assert.deepEqual(result.role_counts,{barista:1,manager:1});
  const manager={...owner,is_owner:false};assert.equal((await ownerDirectory({DB:db},manager)).role_counts,undefined);
+});
+
+
+for(const inactiveBefore of [false,true])for(const mode of ['archived','race','allowed'])test(`undo exposes the previous week safely: before inactive=${inactiveBefore}, ${mode}`,async t=>{
+ const {db,owner,id,archive}=await fixture(t);const oldDay='2026-11-28',oldNow=now-7*86400000;
+ const oldRules=emptyMatrix();oldRules.roles.senior=id;oldRules.amounts['kmv.barista.bar']='100';
+ const first=await payrollMatrix(db,owner,{id:crypto.randomUUID(),day:oldDay,rules:oldRules},oldNow);
+ const newRules=structuredClone(oldRules);newRules.roles.senior='';
+ let head=await payrollMatrix(db,owner,{id:crypto.randomUUID(),day:week,previous:first.id,rules:newRules},now);
+ if(inactiveBefore){
+  const undone=await payrollMatrix(db,owner,{id:crypto.randomUUID(),day:week,previous:head.id,action:'undo'},now);
+  head=await payrollMatrix(db,owner,{id:crypto.randomUUID(),day:week,previous:undone.id,rules:newRules},now);
+ }
+ const target=JSON.parse((await db.prepare('SELECT body FROM board_entries WHERE id=?').bind(head.id).first()).body);
+ if(inactiveBefore)assert.equal(target.before.active,false);else assert.equal(target.before,null);
+ const count=async()=>Number((await db.prepare("SELECT count(*) n FROM board_entries WHERE kind='payroll-matrix'").first()).n);
+ const beforeCount=await count(),before=await matrixForWeek(db,week);
+ let working=db,injected=false;
+ if(mode==='archived'){await archive();assert.equal(await findRole(db,id),null);}
+ if(mode==='race')working={...db,prepare:sql=>{const wrap=stmt=>({...stmt,bind:(...args)=>wrap(stmt.bind(...args)),run:async()=>{if(!injected&&sql.includes("SELECT ?,'payroll-matrix'")){injected=true;await archive();}return stmt.run();}});return wrap(db.prepare(sql));}};
+ const input={id:crypto.randomUUID(),day:week,previous:head.id,action:'undo'};
+ if(mode==='allowed'){
+  const saved=await payrollMatrix(working,owner,input,now);assert.equal(await count(),beforeCount+1);assert.deepEqual(await matrixForWeek(db,week),await matrixForWeek(db,oldDay));assert.equal((await matrixForWeek(db,week)).rules.roles.senior,id);assert(await findRole(db,id));assert.deepEqual(await payrollMatrix(db,owner,input,now),saved);
+ }else{
+  await assert.rejects(payrollMatrix(working,owner,input,now),{status:409});assert.equal(await count(),beforeCount);assert.deepEqual(await matrixForWeek(db,week),before);assert.equal(await findRole(db,id),null);if(mode==='race')assert.equal(injected,true);
+ }
 });
