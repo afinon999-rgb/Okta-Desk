@@ -30,7 +30,9 @@ function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,arch
   const initialReads=role.material_reads??materialSections.flatMap(kind=>materialAreas({role:role.id,profile:role},kind).map(department=>kind+'.'+department));
   const added=selected.filter(key=>!role.permissions.includes(key)),removed=role.permissions.filter(key=>!selected.includes(key));
   const [participates,setParticipates]=useState(role.participates??defaultParticipation(role.id));
+  const dirty=title!==role.title||area!==role.area||lead!==role.lead||displayGroup!==(role.display_group||'')||JSON.stringify([...selected].sort())!==JSON.stringify([...role.permissions].sort())||JSON.stringify(configuredReads)!==JSON.stringify(role.material_reads)||JSON.stringify(documentKinds)!==JSON.stringify(role.document_kinds??null)||participates!==(role.participates??defaultParticipation(role.id));
   const {busy,error,submit}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,permission_matrix:2,participates,...showGroups&&displayGroup&&{display_group:displayGroup},material_reads:configuredReads,document_kinds:documentKinds,version:role.version}),saved);
+  const archiveBlocked=dirty||busy||(assignedCount??visibleCount)>0;
   return <Dialog title={creating?'Новая роль':'Настройки роли'} onClose={()=>{if(!busy)close();}}>
     <form className="form role-editor" onSubmit={submit}>
       <p className="role-help">{role.id.startsWith('custom:')?'Пользовательская роль':'Штатная роль'} · {lead?'Руководство':'Сотрудник'}</p>
@@ -72,7 +74,8 @@ function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,arch
         {JSON.stringify(initialReads)!==JSON.stringify(effectiveReads)&&<p>Просмотр материалов: {initialReads.map(materialReadLabel).join(', ')||'нет'} → {effectiveReads.map(materialReadLabel).join(', ')||'нет'}.</p>}
         {JSON.stringify(documentKinds)!==JSON.stringify(role.document_kinds??null)&&<p>Виды кухонных документов: {role.document_kinds?.map(kind=>kind==='guide'?'инструкции':'чек-листы').join(', ')??'без ограничения'} → {documentKinds?.map(kind=>kind==='guide'?'инструкции':'чек-листы').join(', ')??'без ограничения'}{documentKinds?.length===0?'нет разрешённых видов':''}.</p>}
       </div>
-      {!creating&&owner&&(role.id.startsWith('custom:')||role.id==='sousChef')&&<button type="button" className="text-button" onClick={()=>archive(role)}>Убрать роль в архив</button>}
+      {!creating&&owner&&(role.id.startsWith('custom:')||role.id==='sousChef')&&<button type="button" className="text-button" disabled={archiveBlocked} onClick={()=>archive(role)}>Убрать роль в архив</button>}
+      {!creating&&owner&&(role.id.startsWith('custom:')||role.id==='sousChef')&&<p className="role-help" role="status">{dirty?'Сохраните изменения или закройте редактор без сохранения перед архивированием. ':(assignedCount??visibleCount)>0?'Архив недоступен: роль назначена сотрудникам. ':''}Роль можно убрать в архив, если она не назначена сотрудникам и не используется в заявках, задачах и действующей или будущей матрице зарплаты. Одинаковые названия штатной и пользовательской роли независимы.</p>}
       {!creating&&canSetRates&&<RoleRates role={role}/>}<FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
     </form></Dialog>;
 }
