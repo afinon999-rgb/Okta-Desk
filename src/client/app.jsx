@@ -181,7 +181,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const [taskFilters,setTaskFilters]=useState({mode:'day',area:'*'});
  const [pending,setPending]=useState(new Set());
  const [requests]=useState(refreshRequests),[verified,setVerified]=useState(null),privacyEpoch=useRef(0);
- React.useLayoutEffect(()=>{requests.invalidate();},[requests,requestedRoute]);
+ const routeContext=JSON.stringify(requestedRoute);
+ React.useLayoutEffect(()=>{requests.invalidate();},[requests,routeContext]);
  React.useLayoutEffect(()=>{
    if(verified&&verified.epoch===privacyEpoch.current&&!document.hidden)showSessionCheck(false);
  },[verified]);
@@ -287,7 +288,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      const next=parseRoute();
      if(next.libraryKind&&previousRoute()?.name==='overview')setMaterialFilters(allMaterials);
      if(next.name!=='tasks')waitingForTaskVenue.current=false;
-     setRoute(next);setDialog(null);setDeleteError('');
+     setRoute(previous=>JSON.stringify(previous)===JSON.stringify(next)?previous:next);setDialog(null);setDeleteError('');
      if(event.detail?.preserveScroll)return;
      document.getElementById('main-workspace')?.scrollTo?.(0,0);window.scrollTo(0,0);
    };

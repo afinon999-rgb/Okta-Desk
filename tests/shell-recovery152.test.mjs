@@ -62,3 +62,15 @@ test('pre-main startup timer reveals only an empty anonymous screen and late mai
  delete fallback.dataset.visible;gate.hidden=false;timer();assert.equal(fallback.dataset.visible,undefined);gate.hidden=true;hasChildren=true;timer();assert.equal(fallback.dataset.visible,undefined);hasChildren=false;gate.dataset.launchAppReady='true';timer();assert.equal(fallback.dataset.visible,undefined);
  finishStartupRecovery(doc);assert.equal(doc.documentElement.dataset.startupReady,'true');assert.equal(fallback.hidden,true);
 });
+
+
+test('equivalent route hydration cannot cancel the initial state before fetch; leaving still cancels it',async t=>{
+ const {readFileSync}=await import('node:fs');const vm=await import('node:vm');const {parseRoute}=await import('../src/client/navigation.js');
+ const source=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8'),start=source.indexOf(' const routeContext=JSON.stringify(requestedRoute);'),end=source.indexOf(' React.useLayoutEffect(()=>{',start+source.slice(start).indexOf('React.useLayoutEffect')+20);
+ const block=source.slice(start,end),requests=refreshRequests();let previousDeps,signal,calls=0;
+ const React={useLayoutEffect:(fn,deps)=>{if(!previousDeps||deps.some((value,i)=>value!==previousDeps[i]))fn();previousDeps=deps;}};
+ const render=hash=>vm.runInNewContext(block,{React,requests,requestedRoute:parseRoute(hash)});render('#overview');
+ const read=requests.run((current,own)=>{signal=own;return apiWithTimeout('state',undefined,12000,{signal:own,current,visible:()=>true}).result;});
+ const rejected=assert.rejects(read,e=>e.cancelled);t.mock.method(globalThis,'fetch',async()=>{calls++;return new Promise(()=>{});});
+ render('#overview?ignored=1');await flush();assert.equal(calls,1);assert.equal(signal.aborted,false);render('#settings');await rejected;assert.equal(signal.aborted,true);
+});
