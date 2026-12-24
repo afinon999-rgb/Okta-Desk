@@ -54,3 +54,11 @@ for(const status of [401,403,429])test(`state headers ${status} suppress retry e
  t.mock.method(globalThis,'fetch',async()=>{calls++;return {status,ok:false,json:()=>new Promise(()=>{})};});
  const result=apiWithTimeout('state',undefined,12000,{visible:()=>true}).result,rejected=assert.rejects(result,e=>e.status===status);await flush();t.mock.timers.tick(12000);await rejected;t.mock.timers.tick(1000);assert.equal(calls,1);
 });
+
+test('pre-main startup timer reveals only an empty anonymous screen and late main hides it',async t=>{
+ const {watchStartupRecovery,finishStartupRecovery}=await import('../src/client/startup-recovery.js');let timer,handler,reloads=0,hasChildren=false;
+ const fallback={dataset:{},hidden:false,querySelector:()=>({addEventListener:(_name,fn)=>{handler=fn;},removeEventListener(){}})},gate={hidden:true,dataset:{}},doc={documentElement:{dataset:{}},defaultView:{setTimeout:fn=>{timer=fn;},clearTimeout(){},location:{reload:()=>reloads++}},getElementById:id=>id==='root'?{hasChildNodes:()=>hasChildren}:id==='session-check'?gate:fallback};
+ watchStartupRecovery(doc);timer();assert.equal(fallback.dataset.visible,'true');assert.equal(reloads,0);handler({preventDefault(){}});assert.equal(reloads,1);
+ delete fallback.dataset.visible;gate.hidden=false;timer();assert.equal(fallback.dataset.visible,undefined);gate.hidden=true;hasChildren=true;timer();assert.equal(fallback.dataset.visible,undefined);hasChildren=false;gate.dataset.launchAppReady='true';timer();assert.equal(fallback.dataset.visible,undefined);
+ finishStartupRecovery(doc);assert.equal(doc.documentElement.dataset.startupReady,'true');assert.equal(fallback.hidden,true);
+});

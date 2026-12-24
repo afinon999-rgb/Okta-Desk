@@ -1,3 +1,4 @@
+import {finishStartupRecovery} from './startup-recovery.js';
 import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
 import {apiWithTimeout} from './api.js';
 import {useNavigationViewport} from './navigation-viewport.js';
@@ -572,6 +573,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  </div>;
 }
 function renderApp(){
+  finishStartupRecovery();
   const launch=document.getElementById('session-check');if(launch)launch.dataset.launchAppReady='true';
   createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);
 }
