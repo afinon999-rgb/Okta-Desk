@@ -64,9 +64,14 @@ test('role Enter cannot save functions with a pending rate; role counters follow
   const bind={React:{createElement:element},useState:h.useState,useSubmit:()=>({busy:false,error:'',submit:()=>posts++,confirmed:false}),
     materialSections:[],materialAreas:()=>[],defaultParticipation:()=>false,groups:[],managementGroup:[],signupRoles:{},roleFunctions:{},areas:{all:'Все'},
     roleCount:(n,one)=>n+' '+one,Dialog:'dialog',Field:'field',Select:'select',SaveButton:'save',FormError:'error',RoleRates:'rates'};
-  const module=await component(snippet,bind),props={role:{id:'custom:synthetic',title:'Synthetic',area:'all',lead:false,permissions:[],version:1},owner:false,canSetRates:true};
-  let tree=h.render(()=>module.RoleEditor(props));nodes(tree).find(n=>n.type==='rates').props.onPendingChange(true);tree=h.render(()=>module.RoleEditor(props));
+  const module=await component(snippet,bind),props={role:{id:'custom:synthetic',title:'Synthetic',area:'all',lead:false,permissions:[],version:1},owner:true,canSetRates:true,visibleCount:0,assignedCount:0};
+  let tree=h.render(()=>module.RoleEditor(props));nodes(tree).find(n=>n.type==='rates').props.onPendingChange(true);nodes(tree).find(n=>n.type==='rates').props.onStateChange('dirty');tree=h.render(()=>module.RoleEditor(props));
   let prevented=false;nodes(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(posts,0);assert.equal(nodes(tree).find(n=>n.type==='save').props.disabled,true);
+  const rateHints=()=>nodes(tree).filter(n=>n.props.role==='status').flatMap(n=>n.props.children).filter(value=>typeof value==='string').join(' ');
+  assert.match(rateHints(),/Сохраните ставку или верните исходные значения/);assert.match(rateHints(),/и архивированием/);assert.equal((rateHints().match(/Сохраните ставку/g)||[]).length,1);
+  for(const phase of ['saving','refreshing','confirmed']){
+    nodes(tree).find(n=>n.type==='rates').props.onStateChange(phase);tree=h.render(()=>module.RoleEditor(props));assert.doesNotMatch(rateHints(),/Сохраните ставку/);assert.equal(nodes(tree).find(n=>n.type==='save').props.disabled,true);
+  }
   const countSnippet=text.slice(text.indexOf('export function roleCount('),text.indexOf('\nconst managementGroup='));const {roleCount}=await component(countSnippet,{});
   for(const [n,word] of [[0,'аккаунтов'],[1,'аккаунт'],[2,'аккаунта'],[5,'аккаунтов'],[11,'аккаунтов'],[14,'аккаунтов'],[21,'аккаунт'],[22,'аккаунта'],[25,'аккаунтов'],[111,'аккаунтов']])assert.equal(roleCount(n,'аккаунт','аккаунта','аккаунтов'),n+' '+word);
 });

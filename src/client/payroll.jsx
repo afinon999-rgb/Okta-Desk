@@ -1,6 +1,6 @@
 import {useRequestSignal} from './request-signal.js';
 import React,{useEffect,useState} from 'react';
-import {Banknote,CalendarDays,CalendarPlus,MessageSquarePlus,Save,UserPlus} from 'lucide-react';
+import {Banknote,CalendarDays,CalendarPlus,MessageSquarePlus,RefreshCw,Save,UserPlus} from 'lucide-react';
 import {rosterReviewLabels} from '../schedule-rules.js';
 import {branchLabel,cities} from '../collections.js';
 import {defaultRoles,isLeader} from '../roles.js';
@@ -17,7 +17,7 @@ const date=day=>titleDay(day,{day:'numeric',month:'short',year:'numeric'});
 const departments={bar:'Бар',kitchen:'Кухня'};
 const fields={base:'За смену',morning:'Утро',evening:'Вечер'};
 function defaultStart(){const today=cafeDay(),daysSinceSaturday=(new Date(today+'T12:00:00Z').getUTCDay()+1)%7;return dayDelta(today,-(daysSinceSaturday||7));}
-export function RoleRates({role,onPendingChange,onBusyChange}){
+export function RoleRates({role,onPendingChange,onBusyChange,onStateChange}){
   const signal=useRequestSignal(role.id),lock=React.useRef(false);
   const [open,setOpen]=useState(false),[requested,setRequested]=useState(0),[city,setCity]=useState('pyatigorsk'),[day,setDay]=useState(defaultStart);
   const [rates,setRates]=useState(null),[values,setValues]=useState({}),[error,setError]=useState(''),[busy,setBusy]=useState(false),[status,setStatus]=useState(''),[confirmed,setConfirmed]=useState(false);
@@ -28,23 +28,28 @@ export function RoleRates({role,onPendingChange,onBusyChange}){
   const exact=rates?.find(x=>x.city===city&&x.day===day);
   useEffect(()=>{setValues(Object.fromEntries(Object.keys(fields).map(k=>[k,exact?.values[k]==null?'':String(exact.values[k]/100)])));},[exact,day,city]);
   const dirty=Object.keys(fields).some(key=>String(values[key]??'')!==String(exact?.values[key]==null?'':exact.values[key]/100));
+  const phase=busy?(confirmed?'refreshing':'saving'):confirmed?'confirmed':dirty?'dirty':'clean';
+  React.useLayoutEffect(()=>{onStateChange?.(phase);},[phase,onStateChange]);
   React.useLayoutEffect(()=>{onPendingChange?.(dirty||busy||confirmed);},[dirty,busy,confirmed,onPendingChange]);
   React.useLayoutEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
   async function save(){
     if(lock.current||busy||!rates||signal.aborted)return;lock.current=true;setBusy(true);setError('');setStatus(confirmed?'Обновляем список…':'Сохраняем ставку…');
     let saved=false;
-    try{if(!confirmed)await api('payroll/rates',{role:role.id,city,day,...values,previous:exact?.body},signal);saved=true;setConfirmed(true);const updated=await api('payroll/rates?role='+encodeURIComponent(role.id),undefined,signal);if(signal.aborted)return;setRates(updated.rates);setConfirmed(false);setStatus('Ставка сохранена.');}
+    try{if(!confirmed)await api('payroll/rates',{role:role.id,city,day,...values,previous:exact?.body},signal);saved=true;setConfirmed(true);setStatus('Обновляем список…');const updated=await api('payroll/rates?role='+encodeURIComponent(role.id),undefined,signal);if(signal.aborted)return;setRates(updated.rates);setConfirmed(false);setStatus('Ставка сохранена.');}
     catch(e){if(signal.aborted)return;setError(saved?'Ставка сохранена, но список не обновился. Нажмите «Обновить список». '+e.message:e.message);setStatus('');}finally{lock.current=false;if(!signal.aborted)setBusy(false);}
   }
   return <fieldset className="permission-group"><legend>Ставка за смену</legend><button type="button" className="text-button role-rates-toggle" aria-expanded={open} onClick={()=>{if(!open&&!rates)setRequested(n=>n+1);setOpen(!open);}}><Banknote size={17}/>{open?'Свернуть':'Ставки по городам'}</button>
     {open&&<div className="ops-pay-form"><Field label="Город"><Select disabled={busy||confirmed||!rates} value={city} onChange={e=>setCity(e.target.value)}>{Object.entries(cities).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field>
       <Field label="Действует с"><input disabled={busy||confirmed||!rates} type="date" value={day} onChange={e=>setDay(e.target.value)}/></Field>
       {Object.entries(fields).map(([key,label])=><Field key={key} label={label+', ₽'}><input disabled={busy||confirmed||!rates} inputMode="decimal" maxLength={11} value={values[key]||''} onChange={e=>setValues(v=>({...v,[key]:e.target.value}))}/></Field>)}
+      {(error||status)&&<p role="status">{error||status}</p>}
+      <button type="button" className="button secondary" disabled={busy||!rates||!day} onClick={save}>{confirmed?<RefreshCw size={16}/>:<Save size={16}/>} {confirmed?'Обновить список':'Сохранить ставку'}</button>
       <small>Для выбранных должностей с выбранной даты приоритет у ставок из «ЗП → Ставки и квалификация». Пустые ставки там требуют уточнения.</small>
       <small>Если утро или вечер оплачиваются по общей ставке, заполните только «За смену».</small>
-      <button type="button" className="button secondary" disabled={busy||!rates||!day} onClick={save}><Save size={16}/>{confirmed?'Обновить список':'Сохранить ставку'}</button>
       {rates?.filter(r=>r.city===city).map(r=><small key={r.day}>С {date(r.day)} · {Object.entries(r.values).filter(([,n])=>n!=null).map(([k,n])=>fields[k]+' '+money(n)).join(' · ')}</small>)}
-      <p role="status">{error||status}</p></div>}</fieldset>;
+      </div>}
+    {!open&&(busy||confirmed)&&<p role="status">{busy?status:'Ставка сохранена, но список не обновился. Откройте «Ставки по городам» и нажмите «Обновить список».'}</p>}
+    </fieldset>;
 }
 export default function Payroll({viewer}){
   const [matrixOpen,setMatrixOpen]=useState(false);
