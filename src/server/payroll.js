@@ -2,11 +2,11 @@ import {activeRoleSql} from './role-lifecycle.js';
 import {matrixForWeek,pinnedMatrix} from './payroll-matrix.js';
 import {matrixLegs} from '../payroll-matrix.js';
 import {cities} from '../collections.js';
-import {isLeader} from '../roles.js';
+import {defaultRoles,isLeader} from '../roles.js';
 import {cafeDay,dayDelta,validDay} from '../shared.js';
 import {isUnpaidKitchenShift} from '../schedule-rules.js';
 import {check,list,str} from './common.js';
-import {roleCatalog} from './role-profiles.js';
+import {roleCatalog,roleRows} from './role-profiles.js';
 import {uuid} from './media.js';
 import {addManualTotals,manualActions,manualPayrollRows,rublesToCents,saveManualPayroll} from './payroll-manual.js';
 
@@ -152,7 +152,8 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
       JOIN members m ON m.id=e.author LEFT JOIN staff_registration s ON s.member_id=m.id
       WHERE e.kind='payroll-comment' AND e.workspace='brew' AND e.day=? ORDER BY e.created_at,e.id`).bind(start))]);
   const matrix=await pinnedMatrix(db,source.matrixId);
-  const catalog=await roleCatalog(db);
+  // Display-only dictionary: archived titles never re-enter assignment catalogs.
+  const roleTitles=Object.fromEntries([...Object.values(defaultRoles),...await list(roleRows(db))].map(role=>[role.id,role.title]));
   const grouped=new Map(),unknown=new Map();
   function groupFor(id,name){
     if(!grouped.has(id))grouped.set(id,{id,name,bar:0,kitchen:0,unpaid:0,total:0,pending:[],lines:[]});
@@ -180,7 +181,7 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
       const paid=leg.unpaid?0:rate==null?null:Math.round(rate*units);
       if(paid==null)group.pending.push(row.day+' · '+row.code+' · Ставка не указана');
       else group.total+=paid;
-      group.lines.push({day:row.day,area:row.area,code:row.code,branch:row.branch,role:leg.role,roleTitle:catalog[leg.role]?.title||leg.role,period:leg.period,units,paid});
+      group.lines.push({day:row.day,area:row.area,code:row.code,branch:row.branch,role:leg.role,roleTitle:roleTitles[leg.role]||leg.role,period:leg.period,units,paid});
     }
   }
   addManualTotals(manual,groupFor);

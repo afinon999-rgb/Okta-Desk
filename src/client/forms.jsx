@@ -70,7 +70,7 @@ async function readAttachment(file){
 export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}){
   const allowed=Object.fromEntries(Object.entries(areas).filter(([code])=>canEditMaterials(viewer,code)));
   const availableKinds=Object.fromEntries(Object.entries(kinds).filter(([key])=>key!=='recipe'&&Object.keys(allowed).some(area=>canEditMaterials(viewer,area,key))));
-  const kind=Object.hasOwn(availableKinds,initialKind)?initialKind:'guide';
+  const kind=initialKind||(Object.hasOwn(availableKinds,'guide')?'guide':Object.keys(availableKinds)[0]||'');
   const area=Object.hasOwn(allowed,initialArea)?initialArea:Object.keys(allowed)[0];
   const [v,f,setValues]=useEditor(card||{title:'',summary:'',area,kind,steps:''}),[id]=useState(()=>card?.id||uid());
   const [file,setFile]=useState(null),[remove,setRemove]=useState(false),[batch,setBatch]=useState([]),[selectError,setSelectError]=useState(''),[progress,setProgress]=useState('');
@@ -92,7 +92,9 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
       pending.current={id:crypto.randomUUID(),files};setBatch(files);
     }catch(e){setSelectError(e.message);}finally{selecting.current=false;}
   }
+  const permitted=canEditMaterials(viewer,v.area,v.kind)&&(!card||canEditMaterials(viewer,card.area,card.kind));
   const {busy,error,submit}=useSubmit(async()=>{
+    if(!permitted)throw Error('Для вашей роли этот вид материала недоступен.');
     if(selecting.current||selectError)throw Error(selectError||'Дождитесь подготовки файлов.');
     const payload={...v,id,edit:!!card,file:await readAttachment(file),removeFile:remove},payloadKey=JSON.stringify(payload);
     if(completed.current?.key===payloadKey)return completed.current.result;
@@ -119,6 +121,7 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
     }
     result ||= await api('material',payload);completed.current={key:payloadKey,result};return result;
   },onSaved);
+  if(!permitted)return <FormError message="Для вашей роли этот вид материала недоступен."/>;
   return <form onSubmit={submit} className="form"><fieldset disabled={busy} className="material-form-fields"><Field label="Название"><input {...f('title')} required maxLength={100} placeholder={v.kind==='guide'?'Например, настройка помола':v.kind==='checklist'?'Например, закрытие кухни':'Название материала'}/></Field>
     <div className={initialKind?'':'form-grid'}>{!initialKind&&<Field label="Тип материала"><Select {...f('kind')}>{options(availableKinds)}</Select></Field>}<Field label="Раздел"><Select {...f('area')}>{options(allowed)}</Select></Field></div>
     <Field label="Краткое описание"><input {...f('summary')} maxLength={360} placeholder="Что сотрудник найдёт в карточке"/></Field>

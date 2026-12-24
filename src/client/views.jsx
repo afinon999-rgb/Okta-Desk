@@ -133,7 +133,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
       <div className="staff-document-controls">
         <div className="staff-document-switch" data-swipe-tabs role="group" aria-label="Вид документа">{Object.entries(staffDocuments).map(([kind,item])=>
           <button type="button" key={kind} aria-pressed={documentKind===kind} onClick={()=>gotoMaterialLibrary(kind)}>{item.label}</button>)}</div>
-        {createDocument&&(area==='*'||canEditMaterials(data.viewer,area))&&<button type="button" className="text-button staff-document-create" data-kind={documentKind} onClick={()=>createDocument(documentKind,area)}>
+        {createDocument&&(area==='*'?Object.keys(areas).some(department=>canEditMaterials(data.viewer,department,documentKind)):canEditMaterials(data.viewer,area,documentKind))&&<button type="button" className="text-button staff-document-create" data-kind={documentKind} onClick={()=>createDocument(documentKind,area)}>
           <Plus size={16} aria-hidden="true"/><span>{section.create}</span></button>}
       </div>
       {documents.length?<MaterialFiles cards={documents} select={select}/>:<p className="staff-documents-empty">{filtered?'По выбранным условиям ничего не найдено':section.empty}</p>}
