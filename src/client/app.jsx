@@ -174,7 +174,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    initializeLaunchNavigation();
    if(launchLocation())showSessionCheck(true);
  },[]);
- const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[deleteError,setDeleteError]=useState(''),[toggleErrors,setToggleErrors]=useState({}),[materialConfirmation,setMaterialConfirmation]=useState(null);
+ const [requestedRoute,setRoute]=useState(parseRoute),[today,setToday]=useState(cafeDay()),[board,setData]=useState(null),[fault,setFault]=useState(null),[dialog,setDialog]=useState(null),[toast,setToast]=useState(null),[busyDelete,setBusyDelete]=useState(false),[dialogBusy,setDialogBusy]=useState(false),[deleteError,setDeleteError]=useState(''),[toggleErrors,setToggleErrors]=useState({}),[materialConfirmation,setMaterialConfirmation]=useState(null);
  const [chatFilters,setChatFilters]=useState(allTopics);
  const [leadFilters,setLeadFilters]=useState(allTopics);
  const [materialFilters,setMaterialFilters]=useState(allMaterials);
@@ -339,11 +339,11 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    region,area:route.name==='topics'&&folderFilters.area!=='*'?folderFilters.area:'all'
  });
  const info=pages[route.name];
- const close=()=>{if(busyDelete)return;if(dialog){setDialog(null);return;}if(route.name==='tasks'&&route.id)returnFromDetail('tasks',route.day);};
+ const close=()=>{if(busyDelete||dialogBusy)return;if(dialog){setDialog(null);return;}if(route.name==='tasks'&&route.id)returnFromDetail('tasks',route.day);};
  const task=data?.day===day&&route.name==='tasks'&&route.id?(data.tasks.find(x=>x.id===route.id)||board.tasks.find(x=>x.id===route.id&&!x.branch)):null;
  const card=route.name==='materials'&&route.id?data?.materials.find(x=>x.id===route.id):null;
  async function saved(kind,result){
-   const next=await refresh();setDialog(null);
+   const next=await refresh();if(!next)throw Error('Не удалось обновить список.');setDialog(null);
    if(kind==='topic'){
      if(result.kind==='lead')setLeadFilters(allTopics);else setChatFilters(allTopics);
      goto('topics',result.id,'',result.region);
@@ -551,17 +551,17 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      </main>
    <nav ref={navigationRef} className="mobile-nav" data-count={navPages.length} style={{'--nav-count':navPages.length}} aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
    {mailDialog}
-   {data&&dialogName&&!['letters','writeLetter'].includes(dialogName)&&<Dialog key={dialogName+(dialog?.item?.id||dialog?.initialTime||'')} title={dialogTitles[dialogName]} onClose={close} wide={['materialForm','taskForm'].includes(dialogName)}>
+   {data&&dialogName&&!['letters','writeLetter'].includes(dialogName)&&<Dialog key={viewer.id+'/'+viewer.active_format+'/'+dialogName+(dialog?.item?.id||dialog?.initialTime||'')} title={dialogTitles[dialogName]} onClose={close} busy={busyDelete||dialogBusy} wide={['materialForm','taskForm'].includes(dialogName)}>
      <PageContent>
      {dialogName==='create'&&<div className="menu-list">{canTopic&&<MenuChoice icon={MessagesSquare} title="Тема обсуждения" sub="Открыть разговор с коллегами" onClick={newTopic}/>} {canMaterial&&<MenuChoice icon={FilePlus2} title="Материал" sub={!viewer.is_owner&&viewer.role==='sousChef'?'Инструкция или чек-лист для кухни':'Инструкция, чек-лист или заметка'} onClick={()=>show('materialForm')}/>} {canTask&&<MenuChoice icon={BellPlus} title="Напоминание" sub="Задача со временем и исполнителем" onClick={startTask}/>}</div>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<PageContent><EmailLoginSettings viewer={viewer}/></PageContent>}
      {dialogName==='format'&&Boolean(viewer.is_owner||viewer.dual_access)&&<FormatChoice viewer={viewer} onSaved={formatChanged}/>}
-     {dialogName==='topicForm'&&<TopicForm kind={dialog.item.kind} initialRegion={dialog.item.region} initialArea={dialog.item.area} onSaved={r=>saved('topic',r)}/>}
-     {dialogName==='materialForm'&&<MaterialForm initialKind={dialog.initialKind} initialArea={dialog.initialArea} viewer={viewer} card={dialog?.item} onSaved={r=>saved('material',r)}/>}
-     {dialogName==='taskForm'&&<TaskForm branch={branch} initialTime={dialog?.initialTime} data={data} day={day} task={dialog?.item} onSaved={r=>saved('task',r)}/>}
+     {dialogName==='topicForm'&&<TopicForm onBusyChange={setDialogBusy} kind={dialog.item.kind} initialRegion={dialog.item.region} initialArea={dialog.item.area} onSaved={r=>saved('topic',r)}/>}
+     {dialogName==='materialForm'&&<MaterialForm onBusyChange={setDialogBusy} initialKind={dialog.initialKind} initialArea={dialog.initialArea} viewer={viewer} card={dialog?.item} onSaved={r=>saved('material',r)}/>}
+     {dialogName==='taskForm'&&<TaskForm onBusyChange={setDialogBusy} branch={branch} initialTime={dialog?.initialTime} data={data} day={day} task={dialog?.item} onSaved={r=>saved('task',r)}/>}
      {dialogName==='role'&&(canManageProfiles(viewer)||viewer.payroll_grant)&&<OwnerProfile viewer={viewer} id={dialog.item.id} onSaved={r=>saved('role',r)}/>}
      {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Аккаунт удалён');}}/>}
-     {dialogName==='editProfile'&&<ProfileForm viewer={viewer} onSaved={r=>saved('profile',r)}/>}
+     {dialogName==='editProfile'&&<ProfileForm onBusyChange={setDialogBusy} viewer={viewer} onSaved={r=>saved('profile',r)}/>}
      {dialogName==='taskDetail'&&task&&<TaskDetail t={task} error={toggleErrors[task.id+'@'+day]} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
      {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}
      {dialogName==='alarm'&&<><AlarmSettings alarm={alarm}/></>}

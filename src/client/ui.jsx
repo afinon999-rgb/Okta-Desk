@@ -1,5 +1,5 @@
 import {taskRecipient} from '../shared.js';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import { BookOpen, Check, X, ClipboardCheck, FileText, StickyNote, Pin, Inbox, LoaderCircle } from 'lucide-react';
 import {Select} from './choice-field.jsx';
 import {defaultRoles} from '../roles.js';
@@ -61,7 +61,7 @@ export function SectionTitle({icon:Icon,title,action,actionText}){return <div cl
 export function RequiredMark(){return <span className="required-mark" aria-hidden="true">*</span>;}
 export function Field({label,children,wide=false,requiredMark=false}){return <label className={'field'+(wide?' wide':'')}><span>{label}{requiredMark&&<RequiredMark/>}</span>{children}</label>;}
 export function Dialog({title,onClose,children,wide=false,onPaste,className='',busy=false,surfaceRef}){
-  const panel=useRef(),close=useRef(onClose);close.current=onClose;
+  const panel=useRef(),close=useRef(onClose);close.current=()=>{if(!busy)onClose();};
   useEffect(()=>{
     const focused=document.activeElement, previous=document.body.style.overflow;
     document.body.style.overflow='hidden';
@@ -78,19 +78,28 @@ export function Dialog({title,onClose,children,wide=false,onPaste,className='',b
     document.addEventListener('keydown',key);
     return ()=>{document.removeEventListener('keydown',key);document.body.style.overflow=previous;if(focused?.isConnected)focused.focus({preventScroll:true});};
   },[]);
-  return <div className="scrim" ref={surfaceRef} onMouseDown={e=>{if(e.target===e.currentTarget)onClose();}}><section className={'dialog '+className+(wide?' wide-dialog':'')} ref={panel} onPaste={onPaste} tabIndex={-1} aria-modal="true" role="dialog" aria-labelledby="dialog-title"><div className="dialog-head"><h2 id="dialog-title">{title}</h2><IconButton icon={X} label="Закрыть" disabled={busy} onClick={onClose}/></div>{children}</section></div>;
+  return <div className="scrim" ref={surfaceRef} onMouseDown={e=>{if(e.target===e.currentTarget)close.current();}}><section className={'dialog '+className+(wide?' wide-dialog':'')} ref={panel} onPaste={onPaste} tabIndex={-1} aria-modal="true" role="dialog" aria-labelledby="dialog-title"><div className="dialog-head"><h2 id="dialog-title">{title}</h2><IconButton icon={X} label="Закрыть" disabled={busy} onClick={()=>close.current()}/></div>{children}</section></div>;
 }
-export function SaveButton({busy,disabled,children}){return <button className="button primary" disabled={busy||disabled} aria-busy={Boolean(busy)}>{busy?<LoaderCircle className="spin" size={17} aria-hidden="true"/>:<Check size={17} aria-hidden="true"/>} {busy?<>Сохраняем… <span className="sr-only">{children}</span></>:children}</button>;}
+export function SaveButton({busy,disabled,children,busyLabel='Сохраняем…'}){return <button className="button primary" disabled={busy||disabled} aria-busy={Boolean(busy)}>{busy?<LoaderCircle className="spin" size={17} aria-hidden="true"/>:<Check size={17} aria-hidden="true"/>} {busy?<>{busyLabel} <span className="sr-only">{children}</span></>:children}</button>;}
 export function Filters({value,setValue,items,label='Фильтр по разделу'}){return <div className="filters" data-swipe-tabs role="group" aria-label={label}>{items.map(([key,name])=><button key={key} aria-pressed={value===key} className={value===key?'selected':''} onClick={()=>setValue(key)}>{name}</button>)}</div>;}
 const metaDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'});
 export function MetaTime({at}){if(!at)return null;return <time dateTime={new Date(at).toISOString()}>{metaDate.format(at)}</time>;}
 export function taskTarget(t,data){return taskRecipient(t,data.members,data.role_catalog||defaultRoles);}
 export {api,revalidatePage,sessionHeaders,setClientWorkspace} from './api.js';
-export function useSubmit(save,onSuccess){
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false);
+export function useSubmit(save,onSuccess,{confirmSave=false,onBusyChange}={}){
+  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[confirmed,setConfirmed]=useState(false);
+  const lock=useRef(false),committed=useRef(null),active=useRef(true);
+  useLayoutEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+  useLayoutEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
   async function submit(event){event?.preventDefault();if(lock.current)return;lock.current=true;setBusy(true);setError('');
-    try{const result=await save();await onSuccess(result);}catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}}
-  return {busy,error,submit};
+    try{
+      let result;
+      if(confirmSave&&committed.current)result=committed.current.result;
+      else {result=await save();if(confirmSave&&!active.current)return;if(confirmSave){committed.current={result};setConfirmed(true);}}
+      if(!confirmSave||active.current){await onSuccess(result);if(!confirmSave||active.current){committed.current=null;setConfirmed(false);}}
+    }catch(e){if(!confirmSave||active.current)setError(confirmSave&&committed.current?'Сохранение подтверждено. '+e.message+' Нажмите «Обновить список».':e.message);}
+    finally{lock.current=false;if(!confirmSave||active.current)setBusy(false);}}
+  return {busy,error,submit,confirmed};
 }
 export function FormError({message}){return message?<p className="form-error" role="alert">{message}</p>:null;}
 export function TopicRow({topic,onClick,active=false,compact=false,draft=''}){

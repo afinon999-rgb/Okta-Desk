@@ -1,3 +1,4 @@
+import {useRequestSignal} from './request-signal.js';
 import {readChatPage,readChatReceipt,writeChatMessage,prepareChatLocalFile} from './chat-request.js';
 import {prepareUploadFile} from './upload-file.js';
 import {StaffContact} from './staff-contact.jsx';
@@ -11,7 +12,7 @@ import {commonChatId} from '../topics.js';
 import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
 import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
-import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,Select,EmojiChoices } from './ui.jsx';
+import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,Select,EmojiChoices,useSubmit } from './ui.jsx';
 import { SearchBox } from './search-box.jsx';
 import {chatFileAccept,chatFileLimit,chatFileType,chatMediaAccept,chatMediaType} from '../chat-files.js';
 import {ChatMedia} from './chat-media.jsx';
@@ -184,22 +185,19 @@ const MessageList=React.memo(function MessageList({messages,ranges,older,loadEar
 });
 function EditMessage({message,region,close,saved}){
   const [text,setText]=useState(message.body),[spans,setSpans]=useState(()=>JSON.parse(message.mentions||'[]'));
-  const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  async function submit(event){
-    event.preventDefault();if(busy)return;
+  const signal=useRequestSignal(message.seq+'/'+region);
+  const {busy,error,submit,confirmed}=useSubmit(()=>{
     const normalized=normalizedMessage({text,mentions:spans});
-    if(!normalized.body){setError('Введите текст сообщения.');return;}
-    setBusy(true);setError('');
-    try{await api('message/edit?region='+region,{topic_id:message.topic_id,seq:message.seq,...normalized});await saved();}
-    catch(e){setError(e.message);setBusy(false);}
-  }
-  return <Dialog title="Изменить сообщение" onClose={()=>{if(!busy)close();}}>
+    if(!normalized.body)throw Error('Введите текст сообщения.');
+    return api('message/edit?region='+region,{topic_id:message.topic_id,seq:message.seq,...normalized},signal);
+  },saved,{confirmSave:true});
+  return <Dialog busy={busy} title="Изменить сообщение" onClose={()=>{if(!busy)close();}}>
     <form className="form" onSubmit={submit}>
       <p className="muted">Изменить сообщение можно в течение двух минут после отправки.</p>
-      <textarea aria-label="Новый текст сообщения" rows={5} maxLength={4000} value={text} disabled={busy} data-initial-focus="true"
+      <textarea aria-label="Новый текст сообщения" rows={5} maxLength={4000} value={text} disabled={busy||confirmed} data-initial-focus="true"
         onChange={e=>{const next=e.target.value;setSpans(moveSpans(text,next,spans,e.target.selectionStart));setText(next);}}/>
       <FormError message={error}/><div className="button-row"><button type="button" className="button secondary" disabled={busy} onClick={close}>Отмена</button>
-        <button className="button primary" disabled={busy||!text.trim()}>{busy?'Сохраняем…':'Сохранить'}</button></div>
+        <button className="button primary" disabled={busy||!text.trim()}>{busy?'Сохраняем…':confirmed?'Обновить список':'Сохранить'}</button></div>
     </form>
   </Dialog>;
 }

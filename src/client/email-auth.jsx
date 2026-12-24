@@ -1,3 +1,4 @@
+import {useRequestSignal} from './request-signal.js';
 import {PrivacyNotice} from './privacy-notice.jsx';
 import {readDateText} from './date-value.js';
 import {DateInput} from './date-input.jsx';
@@ -42,8 +43,11 @@ function dismissKeyboardOnBackground(event){
 
 export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
   const [page,setPage]=useState(entry.page),[email,setEmail]=useState(entry.email||''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(entry.notice||'');
+  const signal=useRequestSignal(page+'/'+(entry.member||'')+'/'+(entry.token||''));
+  const auth=(action,body,credentials)=>emailAuth(action,body,credentials,signal);
   const [format,setFormat]=useState(entry.format||'');
   const lock=useRef(false),container=useRef(null),heading=useRef(null),lastPage=useRef(page);
+  useEffect(()=>{lock.current=false;setBusy(false);},[signal]);
   const submitted=page==='applied'||page==='requested',reset=['reset','activate'].includes(page),isApply=page==='apply',isLogin=page==='login';
   const reapply=Boolean(isApply&&entry.reapply),title=reapply?'Обновить анкету':titles[page];
   useEffect(()=>{
@@ -53,8 +57,8 @@ export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
   function go(next){setError('');setNotice('');if(reset||entry.direct){onDismissLink({page:next,email});return;}setPage(next);}
   async function nativeLogin(){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
-    try{await emailAuth('use-sites',{});onNative();navigateTop('/signin-with-chatgpt?return_to='+encodeURIComponent(signInDestination(window.location)));}
-    catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+    try{await auth('use-sites',{});onNative();navigateTop('/signin-with-chatgpt?return_to='+encodeURIComponent(signInDestination(window.location)));}
+    catch(e){if(!signal.aborted)setError(e.message);}finally{lock.current=false;if(!signal.aborted)setBusy(false);}
   }
   async function submit(event){
     event.preventDefault();if(lock.current)return;
@@ -68,23 +72,23 @@ export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
     if(isApply&&!validBirthDate(values.birth_date)){setError('Проверьте дату рождения.');return;}
     lock.current=true;setBusy(true);setError('');setNotice('');
     try{
-      if(isLogin){const session=await emailAuth('login',values);onSignedIn(session.member_id);}
+      if(isLogin){const session=await auth('login',values);onSignedIn(session.member_id);}
       else if(isApply){
-        await emailAuth('apply',values,reapply?'same-origin':'omit');
+        await auth('apply',values,reapply?'same-origin':'omit');
         leavePublicEntry(window.location,window.history);
         if(reapply){onDismissLink({page:'app',expectedMember:entry.member});return;}
-        try{const session=await emailAuth('login',{email:values.email,password:values.password});onSignedIn(session.member_id);}
-        catch{setPage('applied');}
+        try{const session=await auth('login',{email:values.email,password:values.password});onSignedIn(session.member_id);}
+        catch{if(!signal.aborted)setPage('applied');}
       }
-      else if(page==='recovery'){await emailAuth('recovery',{email:values.email});setPage('requested');}
+      else if(page==='recovery'){await auth('recovery',{email:values.email});setPage('requested');}
       else if(reset||page==='backup'){
         const result=page==='backup'
-          ?await emailAuth('recover-code',{email:values.email,code:values.code,new_password:values.password},'omit')
-          :await emailAuth(page,{password:values.password,token:entry.token});
-        try{const session=await emailAuth('login',{email:result.email,password:values.password});onSignedIn(session.member_id);}
-        catch{onDismissLink({page:'login',email:result.email,notice:'Пароль сохранён. Войдите с новым паролем.'});}
+          ?await auth('recover-code',{email:values.email,code:values.code,new_password:values.password},'omit')
+          :await auth(page,{password:values.password,token:entry.token});
+        try{const session=await auth('login',{email:result.email,password:values.password});onSignedIn(session.member_id);}
+        catch{if(!signal.aborted)onDismissLink({page:'login',email:result.email,notice:'Пароль сохранён. Войдите с новым паролем.'});}
       }
-    }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+    }catch(e){if(!signal.aborted)setError(e.message);}finally{lock.current=false;if(!signal.aborted)setBusy(false);}
   }
   return <main className="email-screen" onClick={dismissKeyboardOnBackground}><div className="email-scroll" ref={container}><section className="email-sheet" aria-labelledby="email-title">
     <div className="email-brand">Okta-Desk</div>

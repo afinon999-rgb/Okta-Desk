@@ -1,7 +1,9 @@
+import {boundedJson} from './api.js';
+import {useRequestSignal} from './request-signal.js';
 import {PhotoImage} from './photo-image.jsx';
 import {MediaVideo} from './media-video.jsx';
 import {prepareUploadFile} from './upload-file.js';
-import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
+import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText,trackDirectUpload} from './chunk-upload.js';
 import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -40,7 +42,10 @@ export function BranchFolders({listing,open,locations,formatCount}){
 function directUpload(id,file,onProgress) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
+    const release=trackDirectUpload(file,req);
     req.open('PUT','/api/entry/upload?id='+encodeURIComponent(id));
+    req.timeout=120000;
+    req.onloadend=release;
     req.setRequestHeader('Content-Type','application/octet-stream');
     for(const [name,value] of Object.entries(sessionHeaders()))req.setRequestHeader(name,value);
     req.upload.onprogress=e=>onProgress(Math.min(file.size,e.loaded));
@@ -52,11 +57,13 @@ function directUpload(id,file,onProgress) {
       reject(Object.assign(new Error(message),{status:req.status,code}));
     };
     req.onerror=req.onabort=()=>reject(new Error('Связь прервалась. Нажмите «Повторить загрузку».'));
+    req.ontimeout=()=>reject(new Error('Не удалось подтвердить загрузку. Нажмите «Повторить загрузку».'));
     req.send(file);
   });
 }
 export function upload(id,file,onProgress){return file.size<=8*1024*1024||!file.type.startsWith('video/')&&file.size<=20*1024*1024?directUpload(id,file,onProgress):uploadChunks({target:'entry',file:{id}},file,onProgress);}
 export function EntryForm({kind,viewer,area,day,close,onSaved}) {
+  const signal=useRequestSignal(viewer.id+'/'+viewer.active_format);
   const training=kind==='training',invoice=kind==='invoices';
   const choices=Object.entries(workAreas).filter(([key])=>materialAreas(viewer,'training').includes(key)&&canDo(viewer,'training.publish',key));
   const [department,setDepartment]=useState(choices.some(([id])=>id===area)?area:choices[0]?.[0]||'bar');
@@ -109,6 +116,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     try{
       const fields={kind,area:department,branch:location,day:date,title,body,...(invoice&&{payment})};
       uploadLoop:for(;;){
+        if(signal.aborted)throw Object.assign(Error('Загрузка отменена.'),{cancelled:true});
         const fingerprint=JSON.stringify([fields,working.map(f=>f.key)]);
         if(attempt.current?.fingerprint!==fingerprint){
           const manifest=working.map(({file,mime})=>({id:crypto.randomUUID(),name:file.name,mime,size:file.size}));
@@ -116,18 +124,19 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
         }
         const {payload}=attempt.current,total=working.reduce((sum,x)=>sum+x.file.size,0);
         setProgress({text:'Подготовка записи…',value:0});
-        const started=await api('entry/begin',payload);
+        const started=await boundedJson('entry/begin',payload,60000,signal);
         if(!started.ready){
           let sent=0,restart=false;
           for(const [i,item] of working.entries()){
+            if(signal.aborted)throw Object.assign(Error('Загрузка отменена.'),{cancelled:true});
             const id=payload.files[i].id;
             if(!started.uploaded.includes(id)){
-              const report=(n,phase)=>setProgress({text:phase==='checking'?'Проверяем содержимое · '+item.file.name:progressText(i+1,working.length,sent+n,total),value:Math.round(100*(sent+n)/total)});
+              const report=(n,phase)=>!signal.aborted&&setProgress({text:phase==='checking'?'Проверяем содержимое · '+item.file.name:progressText(i+1,working.length,sent+n,total),value:Math.round(100*(sent+n)/total)});
               report(0);
               try{await upload(id,item.file,report);}
               catch(e){
                 if(training&&e.status===415&&item.mime==='application/pdf'&&!item.prepared){
-                  const copy=await visualCopy(item);working=working.map(f=>f.key===item.key?copy:f);setFiles(working);
+                  const copy=await visualCopy(item);if(signal.aborted)throw Object.assign(Error('Загрузка отменена.'),{cancelled:true});working=working.map(f=>f.key===item.key?copy:f);setFiles(working);
                   attempt.current=null;prepared++;restart=true;break;
                 }
                 if(invoice&&item.mime.startsWith('image/')&&!item.prepared&&e.status===415&&e.code==='unsupported_file_structure')setUnreadablePhoto(item.key);
@@ -137,14 +146,14 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
             sent+=item.file.size;
           }
           if(restart)continue uploadLoop;
-          setProgress({text:'Сохраняем запись…',value:100});await api('entry/publish',{id:payload.id});
+          setProgress({text:'Сохраняем запись…',value:100});await boundedJson('entry/publish',{id:payload.id},60000,signal);
         }
         for(const item of working)forgetFileUploads(item.file);
-        if(mounted.current)onSaved(payload,prepared?'Урок опубликован. Неподдерживаемый PDF сохранён как визуальная копия.':undefined);
+        if(mounted.current&&!signal.aborted)onSaved(payload,prepared?'Урок опубликован. Неподдерживаемый PDF сохранён как визуальная копия.':undefined);
         break;
       }
-    }catch(e){setError(e.message||'Не удалось прочитать PDF. Приложите ссылку на оригинал.');setProgress(null);}
-    finally{lock.current=false;setBusy(false);}
+    }catch(e){if(!signal.aborted){setError(e.message||'Не удалось прочитать PDF. Приложите ссылку на оригинал.');setProgress(null);}}
+    finally{lock.current=false;if(!signal.aborted)setBusy(false);}
   }
   const copyCandidate=files.find(item=>item.key===unreadablePhoto);
   const photoAccept='.jpg,.jpeg,.jfif,.png,.gif,.webp,.heic,.heif,.avif';
@@ -206,10 +215,11 @@ function Entry({entry,viewer,remove,edit}) {
 }
 function mayAttachLesson(viewer,area){return Boolean(viewer?.staff_access&&viewer.active_format==='brew'&&isLeader(viewer)&&materialAreas(viewer,'training').includes(area)&&canDo(viewer,'training.publish',area));}
 function LessonEditor({entry,viewer,close,saved}){
+  const signal=useRequestSignal(viewer.id+'/'+viewer.active_format+'/'+entry.id);
   const [title,setTitle]=useState(entry.title),[body,setBody]=useState(entry.body),[busy,setBusy]=useState(false),[error,setError]=useState(''),[files,setFiles]=useState([]),[adding,setAdding]=useState(false),[progress,setProgress]=useState(null);
   const lock=useRef(false),attempt=useRef(null),latestFiles=useRef([]);latestFiles.current=files;
   const mayEdit=canEditTraining(viewer,entry.area),mayAttach=mayAttachLesson(viewer,entry.area);
-  useEffect(()=>()=>{for(const item of latestFiles.current)cancelFileUploads(item.file);if(attempt.current)api('entry/cancel-upload',{id:attempt.current.operation}).catch(()=>{});},[]);
+  useEffect(()=>()=>{for(const item of latestFiles.current)cancelFileUploads(item.file);if(attempt.current)boundedJson('entry/cancel-upload',{id:attempt.current.operation},20000).catch(()=>{});},[]);
   async function add(event){
     const incoming=Array.from(event.target.files||[]);event.target.value='';if(!incoming.length)return;setAdding(true);setError('');
     try{
@@ -221,22 +231,23 @@ function LessonEditor({entry,viewer,close,saved}){
   async function submit(event){
     event.preventDefault();if(lock.current||adding)return;lock.current=true;setBusy(true);setError('');
     try{
-      if(!files.length){await api('entry/edit',{id:entry.id,version:entry.version,title,body});saved();return;}
+      if(!files.length){await boundedJson('entry/edit',{id:entry.id,version:entry.version,title,body},20000,signal);if(!signal.aborted)saved();return;}
       const content=mayEdit?{title,body}:{},fingerprint=JSON.stringify([content,files.map(f=>f.key)]);
       if(attempt.current?.fingerprint!==fingerprint){
-        if(attempt.current){for(const item of files)cancelFileUploads(item.file);await api('entry/cancel-upload',{id:attempt.current.operation});}
+        if(attempt.current){for(const item of files)cancelFileUploads(item.file);await boundedJson('entry/cancel-upload',{id:attempt.current.operation},20000,signal);}
         attempt.current={fingerprint,operation:crypto.randomUUID(),manifest:files.map(item=>({id:crypto.randomUUID(),name:item.file.name,mime:item.mime,size:item.file.size}))};
       }
       const {operation,manifest}=attempt.current,fields={id:entry.id,version:entry.version,operation,...content};
-      const started=await api('entry/files-begin',{...fields,files:manifest});
+      const started=await boundedJson('entry/files-begin',{...fields,files:manifest},60000,signal);
       if(!started.ready){let sent=0;const total=files.reduce((n,f)=>n+f.file.size,0);
         for(const [index,item] of files.entries()){
-          if(!started.uploaded.includes(manifest[index].id))await upload(manifest[index].id,item.file,(n,phase)=>setProgress({text:phase==='checking'?'Проверяем содержимое…':progressText(index+1,files.length,sent+n,total),value:Math.round((sent+n)*100/total)}));sent+=item.file.size;
+          if(signal.aborted)throw Object.assign(Error('Загрузка отменена.'),{cancelled:true});
+          if(!started.uploaded.includes(manifest[index].id))await upload(manifest[index].id,item.file,(n,phase)=>!signal.aborted&&setProgress({text:phase==='checking'?'Проверяем содержимое…':progressText(index+1,files.length,sent+n,total),value:Math.round((sent+n)*100/total)}));sent+=item.file.size;
         }
-        setProgress({text:'Сохраняем…',value:100});await api('entry/files-publish',fields);
+        setProgress({text:'Сохраняем…',value:100});await boundedJson('entry/files-publish',fields,60000,signal);
       }
-      for(const item of files)forgetFileUploads(item.file);attempt.current=null;saved();
-    }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);setProgress(null);}
+      for(const item of files)forgetFileUploads(item.file);attempt.current=null;if(!signal.aborted)saved();
+    }catch(e){if(!signal.aborted)setError(e.message);}finally{lock.current=false;if(!signal.aborted){setBusy(false);setProgress(null);}}
   }
   return <Dialog title="Редактировать урок" onClose={()=>{if(!busy)close();}}><form className="form lesson-edit-form upload-form" onSubmit={submit}><fieldset disabled={busy||adding}>
     <fieldset disabled={!mayEdit}><Field label="Заголовок"><input value={title} onChange={e=>setTitle(e.target.value)} maxLength={120} required/></Field>

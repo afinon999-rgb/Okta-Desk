@@ -1,5 +1,10 @@
 import {api,sessionHeaders} from './api.js';
-const partSize=8*1024*1024,sessions=new WeakMap();
+import {requestDeadline} from './request-deadline.js';
+const partSize=8*1024*1024,sessions=new WeakMap(),directUploads=new WeakMap();
+export function trackDirectUpload(file,request){
+  const requests=directUploads.get(file)||new Set();requests.add(request);directUploads.set(file,requests);
+  return ()=>{requests.delete(request);if(!requests.size)directUploads.delete(file);};
+}
 function stateFor(file,target){
   let files=sessions.get(file);if(!files){files=new Map();sessions.set(file,files);}
   const key=JSON.stringify(target);let state=files.get(key);if(!state){state={id:crypto.randomUUID(),controller:null,complete:false};files.set(key,state);}return state;
@@ -16,26 +21,32 @@ export async function uploadChunks(target,file,onProgress=()=>{}){
       for(let index=0;index<Math.ceil(file.size/partSize);index++){
         if(controller.signal.aborted)throw Error('Загрузка отменена.');if(completed.has(index))continue;
         const body=file.slice(index*partSize,Math.min(file.size,(index+1)*partSize));
+        let partStatus;
+        await requestDeadline(async signal=>{
         let response;
-        try{response=await fetch('/api/uploads/part?session='+encodeURIComponent(state.id)+'&index='+index,{method:'PUT',body,headers:{...sessionHeaders(),'Content-Type':'application/octet-stream'},credentials:'same-origin',signal:controller.signal});}
+        try{response=await fetch('/api/uploads/part?session='+encodeURIComponent(state.id)+'&index='+index,{method:'PUT',body,headers:{...sessionHeaders(),'Content-Type':'application/octet-stream'},credentials:'same-origin',signal});}
         catch(error){if(controller.signal.aborted)throw error;throw Error('Пропала связь. Проверьте интернет и повторите загрузку.');}
-        let answer;
+        partStatus=response.status;let answer;
         try{answer=await response.json();}catch{throw Object.assign(Error('Не удалось получить подтверждение загрузки. Повторите загрузку файла.'),{status:response.status});}
         if(!response.ok)throw Object.assign(Error(answer?.error||'Часть не загружена. Повторите загрузку.'),{status:response.status,code:answer?.code});
+        },{timeoutMs:120000,signal:controller.signal,message:'Не удалось подтвердить загрузку части. Повторите загрузку файла.'})
+          .catch(error=>{if([401,403,429].includes(partStatus))error.status=partStatus;throw error;});
         received+=body.size;onProgress(received);
       }
-      if(status.status!=='checking'||status.checking_stale)status=await api('uploads/finish',{id:state.id},controller.signal);
-      const checkStarted=performance.now();let restarted=false;
+      await requestDeadline(async signal=>{
+      if(status.status!=='checking'||status.checking_stale)status=await api('uploads/finish',{id:state.id},signal);
+      let restarted=false;
       for(;!status.complete;){
-        if(controller.signal.aborted)throw Error('Загрузка отменена.');
-        status=await api('uploads/status?id='+encodeURIComponent(state.id),undefined,controller.signal);
+        if(signal.aborted)throw Error('Загрузка отменена.');
+        status=await api('uploads/status?id='+encodeURIComponent(state.id),undefined,signal);
         if(status.complete)break;
-        if(performance.now()-checkStarted>240000)throw Error('Проверка занимает больше времени. Нажмите «Повторить загрузку».');
-        if(status.checking_stale&&!restarted){restarted=true;status=await api('uploads/finish',{id:state.id},controller.signal);if(status.complete)break;}
+        if(status.checking_stale&&!restarted){restarted=true;status=await api('uploads/finish',{id:state.id},signal);if(status.complete)break;}
         if(status.error)throw Object.assign(Error(status.error.message),status.error);
+        if(signal.aborted)return;
         onProgress(file.size,'checking');
         await new Promise(resolve=>setTimeout(resolve,750));
       }
+      },{timeoutMs:240000,signal:controller.signal,message:'Проверка не подтверждена. Нажмите «Повторить загрузку».'});
     }
     if(controller.signal.aborted)throw Error('Загрузка отменена.');
     state.complete=true;onProgress(file.size);return state.id;
@@ -43,6 +54,7 @@ export async function uploadChunks(target,file,onProgress=()=>{}){
   finally{state.controller=null;}
 }
 export function cancelFileUploads(file){
+  for(const request of directUploads.get(file)||[])request.abort();directUploads.delete(file);
   const files=sessions.get(file);if(!files)return;
   for(const state of files.values()){state.controller?.abort();api('uploads/cancel',{id:state.id}).catch(()=>{});}
   sessions.delete(file);

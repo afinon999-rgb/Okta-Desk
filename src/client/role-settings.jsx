@@ -19,9 +19,10 @@ const groups=[
   ['Файлы и публикации',['invoices.upload','entries.moderate','files.download']]
 ];
 const materialReadLabel=key=>{const [kind,area]=key.split('.');return (kind==='recipes'?'Техкарты':'Обучение')+' · '+areas[area];};
+export function roleCount(count,one,few,many){const n=Math.abs(count)%100,last=n%10;return count+' '+(n>=11&&n<=14?many:last===1?one:last>=2&&last<=4?few:many);}
 const managementGroup=['Модерация команды',moderationPermissions];
 function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,archive,assignedCount,visibleCount}){
-  const [ratesPending,setRatesPending]=useState(false);
+  const [ratesPending,setRatesPending]=useState(false),[ratesBusy,setRatesBusy]=useState(false),[ratesState,setRatesState]=useState('clean');
   const [title,setTitle]=useState(role.title),[area,setArea]=useState(role.area),[lead,setLead]=useState(role.lead);
   const [displayGroup,setDisplayGroup]=useState(role.display_group||'');
   const [selected,setSelected]=useState(role.permissions);
@@ -32,12 +33,12 @@ function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,arch
   const added=selected.filter(key=>!role.permissions.includes(key)),removed=role.permissions.filter(key=>!selected.includes(key));
   const [participates,setParticipates]=useState(role.participates??defaultParticipation(role.id));
   const dirty=title!==role.title||area!==role.area||lead!==role.lead||displayGroup!==(role.display_group||'')||JSON.stringify([...selected].sort())!==JSON.stringify([...role.permissions].sort())||JSON.stringify(configuredReads)!==JSON.stringify(role.material_reads)||JSON.stringify(documentKinds)!==JSON.stringify(role.document_kinds??null)||participates!==(role.participates??defaultParticipation(role.id));
-  const {busy,error,submit}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,permission_matrix:2,participates,...showGroups&&displayGroup&&{display_group:displayGroup},material_reads:configuredReads,document_kinds:documentKinds,version:role.version}),saved);
+  const {busy,error,submit,confirmed}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,permission_matrix:2,participates,...showGroups&&displayGroup&&{display_group:displayGroup},material_reads:configuredReads,document_kinds:documentKinds,version:role.version}),saved,{confirmSave:true});
   const archiveBlocked=dirty||busy||ratesPending||(assignedCount??visibleCount)>0;
-  return <Dialog title={creating?'Новая роль':'Настройки роли'} onClose={()=>{if(!busy)close();}}>
-    <form className="form role-editor" onSubmit={submit}>
+  return <Dialog busy={busy||ratesBusy} title={creating?'Новая роль':'Настройки роли'} onClose={()=>{if(!busy&&!ratesBusy)close();}}>
+    <form className="form role-editor" onSubmit={event=>{if(ratesPending){event.preventDefault();return;}submit(event);}}><fieldset className="submit-fields" disabled={busy||confirmed||ratesBusy}>
       <p className="role-help">{role.id.startsWith('custom:')?'Пользовательская роль':'Штатная роль'} · {lead?'Руководство':'Сотрудник'}</p>
-      {!creating&&owner&&<p className="role-help">{Number.isInteger(assignedCount)?'С этой ролью в обоих форматах: '+assignedCount+' аккаунтов по текущим данным.':'В списке этого формата с этой ролью: '+visibleCount+' сотрудников.'} Изменения применятся к ролевому доступу. Владельческий доступ сохраняется.</p>}
+      {!creating&&owner&&<p className="role-help">{Number.isInteger(assignedCount)?'С этой ролью в обоих форматах: '+roleCount(assignedCount,'аккаунт','аккаунта','аккаунтов')+' по текущим данным.':'В списке этого формата с этой ролью: '+roleCount(visibleCount,'сотрудник','сотрудника','сотрудников')+'.'} Изменения применятся к ролевому доступу. Владельческий доступ сохраняется.</p>}
       <Field label="Название роли"><input required maxLength={64} value={title} readOnly={Object.hasOwn(signupRoles,role.id)} placeholder="Например, старший смены" onChange={e=>setTitle(e.target.value)}/></Field>
       {(creating||role.id.startsWith('custom:'))&&<Field label="Тип роли"><Select value={lead?'lead':'staff'} onChange={e=>{
         const nextLead=e.target.value==='lead';setLead(nextLead);
@@ -76,20 +77,20 @@ function RoleEditor({role,creating,showGroups,canSetRates,owner,close,saved,arch
         {JSON.stringify(documentKinds)!==JSON.stringify(role.document_kinds??null)&&<p>Виды кухонных документов: {role.document_kinds?.map(kind=>kind==='guide'?'инструкции':'чек-листы').join(', ')??'без ограничения'} → {documentKinds?.map(kind=>kind==='guide'?'инструкции':'чек-листы').join(', ')??'без ограничения'}{documentKinds?.length===0?'нет разрешённых видов':''}.</p>}
       </div>
       {!creating&&owner&&(role.id.startsWith('custom:')||role.id==='sousChef')&&<button type="button" className="text-button" disabled={archiveBlocked} onClick={()=>archive(role)}>Убрать роль в архив</button>}
-      {!creating&&owner&&(role.id.startsWith('custom:')||role.id==='sousChef')&&<p className="role-help" role="status">{ratesPending?'Сохраните ставку или верните исходные значения перед архивированием. Дождитесь окончания сохранения. ':dirty?'Сохраните изменения или закройте редактор без сохранения перед архивированием. ':(assignedCount??visibleCount)>0?'Архив недоступен: роль назначена сотрудникам. ':''}Роль можно убрать в архив, если она не назначена сотрудникам и не используется в заявках, задачах и действующей или будущей матрице зарплаты. Одинаковые названия штатной и пользовательской роли независимы.</p>}
-      {!creating&&canSetRates&&<RoleRates role={role} onPendingChange={setRatesPending}/>}<FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
+      {!creating&&owner&&(role.id.startsWith('custom:')||role.id==='sousChef')&&<p className="role-help" role="status">{ratesPending?'':dirty?'Сохраните изменения или закройте редактор без сохранения перед архивированием. ':(assignedCount??visibleCount)>0?'Архив недоступен: роль назначена сотрудникам. ':''}Роль можно убрать в архив, если она не назначена сотрудникам и не используется в заявках, задачах и действующей или будущей матрице зарплаты. Одинаковые названия штатной и пользовательской роли независимы.</p>}
+      {!creating&&canSetRates&&<RoleRates role={role} onPendingChange={setRatesPending} onBusyChange={setRatesBusy} onStateChange={setRatesState}/>}</fieldset><FormError message={error}/>{ratesState==='dirty'&&<p role="status">Сохраните ставку или верните исходные значения перед сохранением функций роли{!creating&&owner&&(role.id.startsWith('custom:')||role.id==='sousChef')?' и архивированием':''}.</p>}<div className="form-actions"><SaveButton busy={busy} busyLabel={confirmed?'Обновляем…':undefined} disabled={ratesPending}>{confirmed?'Обновить список':creating?'Создать роль':'Сохранить функции'}</SaveButton></div>
     </form></Dialog>;
 }
 
 function ArchiveRole({role,close,saved}){
  const [title,setTitle]=useState(''),[type,setType]=useState('');
  const roleType=role.id==='sousChef'?'Штатная роль':'Пользовательская роль';
- const {busy,error,submit}=useSubmit(()=>api('role/archive',{id:role.id,version:role.version,archived:!role.archived,confirm_title:title,confirm_type:type}),saved);
- return <Dialog className="role-archive-dialog" title={role.archived?'Восстановить роль':'Архивировать роль'} onClose={()=>{if(!busy)close();}}><form className="form" onSubmit={submit}>
+ const {busy,error,submit,confirmed}=useSubmit(()=>api('role/archive',{id:role.id,version:role.version,archived:!role.archived,confirm_title:title,confirm_type:type}),saved,{confirmSave:true});
+ return <Dialog busy={busy} className="role-archive-dialog" title={role.archived?'Восстановить роль':'Архивировать роль'} onClose={()=>{if(!busy)close();}}><form className="form" onSubmit={submit}><fieldset className="submit-fields" disabled={busy||confirmed}>
   <p>{role.title} · {roleType}. {role.archived?'Вернутся прежние настройки. Новые права не включаются.':'Роль исчезнет из выбора, её настройки, ставки и история сохранятся. Назначения, заявки, задачи и действующая или будущая матрица зарплаты должны быть освобождены заранее.'}</p>
   <Field label={'Введите название «'+role.title+'»'}><input required value={title} onChange={e=>setTitle(e.target.value)}/></Field>
   <Field label="Подтвердите тип роли"><Select required value={type} onChange={e=>setType(e.target.value)}><option value="" disabled>Выберите тип</option><option>Пользовательская роль</option><option>Штатная роль</option></Select></Field>
-  <FormError message={error}/><div className="form-actions"><button type="button" className="button secondary" disabled={busy} onClick={close}>Отмена</button><SaveButton busy={busy} disabled={title!==role.title||type!==roleType}>{role.archived?'Восстановить':'В архив'}</SaveButton></div>
+  </fieldset><FormError message={error}/><div className="form-actions"><button type="button" className="button secondary" disabled={busy} onClick={close}>Отмена</button><SaveButton busy={busy} busyLabel={confirmed?'Обновляем…':undefined} disabled={title!==role.title||type!==roleType}>{confirmed?'Обновить список':role.archived?'Восстановить':'В архив'}</SaveButton></div>
  </form></Dialog>;
 }
 
@@ -113,14 +114,14 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
         <span className="icon-tile all"><Icon size={19}/></span><span className="row-copy"><strong>{role.title}</strong><small>{role.id.startsWith('custom:')?'Пользовательская роль':'Штатная роль'} · {role.lead?'Руководство':Object.hasOwn(signupRoles,role.id)?'Выбор при регистрации':'Назначают владелец и управляющий'} · {role.area==='all'?'Все направления':areas[role.area]} · Включено функций — {role.permissions.length}</small></span><ChevronRight size={17}/>
       </button>;})}</section>)}
       {data.viewer.is_owner&&data.archived_roles?.length>0&&<section><h3>Архив ролей</h3>{data.archived_roles.map(role=><button className="role-row" key={role.id} onClick={()=>setArchiving(role)}><span className="row-copy"><strong>{roleOptionLabel(role)}</strong><small>Недоступна для назначения · Восстановить</small></span><ChevronRight size={17}/></button>)}</section>}</section>}
-    {archiving&&data.viewer.is_owner&&<ArchiveRole role={archiving} close={()=>setArchiving(null)} saved={async()=>{await refresh();setArchiving(null);setEditing(null);notify(archiving.archived?'Роль восстановлена':'Роль перемещена в архив');}}/>}
-    {canEdit&&editing&&!archiving&&<RoleEditor key={editing.id} role={editing} showGroups={showGroups} canSetRates={data.viewer.is_owner&&showGroups} owner={data.viewer.is_owner} assignedCount={data.role_counts?.[editing.id]??(data.role_counts?0:undefined)} visibleCount={(data.members||[]).filter(member=>member.role===editing.id&&(member.home_format===data.viewer.active_format||member.dual_access)).length} archive={setArchiving} creating={!!editing.creating} close={()=>setEditing(null)}
-      saved={async()=>{await refresh();setEditing(null);notify(editing.creating?'Роль создана':'Функции роли сохранены');}}/>}
+    {archiving&&data.viewer.is_owner&&<ArchiveRole key={data.viewer.id+'/'+data.viewer.active_format+'/'+archiving.id} role={archiving} close={()=>setArchiving(null)} saved={async()=>{if(await refresh()===null)throw Error('Не удалось обновить список.');setArchiving(null);setEditing(null);notify(archiving.archived?'Роль восстановлена':'Роль перемещена в архив');}}/>}
+    {canEdit&&editing&&!archiving&&<RoleEditor key={data.viewer.id+'/'+data.viewer.active_format+'/'+editing.id} role={editing} showGroups={showGroups} canSetRates={data.viewer.is_owner&&showGroups} owner={data.viewer.is_owner} assignedCount={data.role_counts?.[editing.id]??(data.role_counts?0:undefined)} visibleCount={(data.members||[]).filter(member=>member.role===editing.id&&(member.home_format===data.viewer.active_format||member.dual_access)).length} archive={setArchiving} creating={!!editing.creating} close={()=>setEditing(null)}
+      saved={async()=>{if(await refresh()===null)throw Error('Не удалось обновить список.');setEditing(null);notify(editing.creating?'Роль создана':'Функции роли сохранены');}}/>}
   </>;
 }
 
 export function FestTeamSettings({viewer,applicationsOpen,refresh,notify,embedded=false}){
-  const [selfProfile,setSelfProfile]=useState(false);
+  const [selfProfile,setSelfProfile]=useState(false),[profileBusy,setProfileBusy]=useState(false);
   const [records,setRecords]=useState(null),[error,setError]=useState(''),[editing,setEditing]=useState(null),[removing,setRemoving]=useState(null);
   const load=React.useCallback(()=>api('account/owner-directory'),[]);
   React.useEffect(()=>{
@@ -129,13 +130,14 @@ export function FestTeamSettings({viewer,applicationsOpen,refresh,notify,embedde
     return ()=>{active=false;};
   },[load,viewer.id]);
   async function reload(){
-    const [result]=await Promise.all([load(),refresh()]);
-    setError('');setRecords(result);
+    const [result,next]=await Promise.all([load(),refresh()]);
+    if(next===null)throw Error('Не удалось обновить список.');
+    setError('');setRecords(result);return result;
   }
   return <section className={embedded?'team-section':'fest-team-page'}>{!embedded&&<header><button className="text-button" onClick={()=>goto('overview')}>На главную</button><h1>Сотрудники и роли</h1></header>}
     {error&&<div><FormError message={error}/><button className="text-button" onClick={()=>reload().catch(e=>setError(e.message))}>Повторить</button></div>}
     {records?<TeamSettings data={{viewer,...records}} applicationsOpen={applicationsOpen} refresh={reload} notify={notify} editRole={setEditing} removeAccount={setRemoving} profile={()=>setSelfProfile(true)}/>:!error&&<p role="status">Открываем список сотрудников…</p>}
-    {selfProfile&&<Dialog title="Редактировать профиль" onClose={()=>setSelfProfile(false)}><StaffPhoneEditor/><ProfileForm viewer={viewer} onSaved={async()=>{await reload();setSelfProfile(false);}}/></Dialog>}
+    {selfProfile&&<Dialog busy={profileBusy} title="Редактировать профиль" onClose={()=>{if(!profileBusy)setSelfProfile(false);}}><StaffPhoneEditor/><ProfileForm onBusyChange={setProfileBusy} viewer={viewer} onSaved={async()=>{await reload();setSelfProfile(false);}}/></Dialog>}
     {editing&&<Dialog title="Профиль сотрудника" onClose={()=>setEditing(null)}><OwnerProfile viewer={viewer} id={editing.id} onSaved={async()=>{await reload();setEditing(null);notify('Профиль сохранён');}}/></Dialog>}
     {removing&&<Dialog title="Удалить аккаунт?" onClose={()=>setRemoving(null)}><RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{await reload();setRemoving(null);notify('Аккаунт удалён');}}/></Dialog>}
   </section>;
