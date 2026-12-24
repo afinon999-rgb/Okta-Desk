@@ -1,8 +1,9 @@
 import {requestDeadline} from './request-deadline.js';
 import {recoverStateRead} from './read-recovery.js';
-let workspace='',account='';
+let workspace='',account='',generation=0;
 
 export function setClientWorkspace(value,viewerId){
+  if(workspace!==(value||'')||(viewerId&&account!==viewerId))generation++;
   workspace=value||'';
   if(viewerId)account=viewerId;
 }
@@ -21,6 +22,9 @@ function responseError(status,writing){
 }
 
 async function requestJson(path,data,previous,signal,onResponse){
+  const turn=generation;
+  const current=()=>{if(turn!==generation||signal?.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});};
+  current();
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const headers=path.split('?')[0]==='state'?{}:sessionHeaders();
   if(previous?.etag)headers['If-None-Match']=previous.etag;
@@ -30,12 +34,13 @@ async function requestJson(path,data,previous,signal,onResponse){
   let response;
   try{response=await fetch('/api/'+path,options);}
   catch{throw new Error('Нет связи с Okta-Desk. Проверьте интернет и попробуйте ещё раз.');}
-  onResponse?.(response.status);
+  current();onResponse?.(response.status);
   if(response.status===304&&previous?.etag)return previous;
 
   let value;
   try{value=await response.json();}
   catch{throw Object.assign(new Error(responseError(response.status,Boolean(data))),{status:response.status});}
+  current();
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,Boolean(data));
     throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code}});
@@ -43,12 +48,23 @@ async function requestJson(path,data,previous,signal,onResponse){
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
 }
 
-// PDF rendering and upload processing retain their existing operation budgets.
+// Heavy document reads and unrelated writes retain their existing budgets.
 export const ordinaryReadTimeout=12000;
 const longReadPaths=new Set(['document-page','uploads/status']);
-export const api=(path,data,signal)=>!data&&!longReadPaths.has(path.split('?')[0])
-  ?requestDeadline(own=>requestJson(path,data,undefined,own),{timeoutMs:ordinaryReadTimeout,signal})
-  :requestJson(path,data,undefined,signal);
+const shortWrites=new Set(['topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite']);
+export const ordinaryWriteTimeout=20000;
+const uploadBudgets={'uploads/begin':30000,'uploads/finish':60000,'uploads/status':20000,'uploads/cancel':20000};
+export function api(path,data,signal){
+  const route=path.split('?')[0];
+  const timeoutMs=uploadBudgets[route]||(!data&&!longReadPaths.has(route)?ordinaryReadTimeout:data&&shortWrites.has(route)?ordinaryWriteTimeout:0);
+  return timeoutMs?boundedJson(path,data,timeoutMs,signal):requestJson(path,data,undefined,signal);
+}
+export function boundedJson(path,data,timeoutMs,signal){
+  let status;
+  return requestDeadline(own=>requestJson(path,data,undefined,own,value=>{status=value;}),{timeoutMs,signal,
+    ...(data?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
+    .catch(error=>{if([401,403,429].includes(status))error.status=status;if(data&&error.message.startsWith('Нет связи с Okta-Desk'))error.message='Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
+}
 export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   const controller=new AbortController();
   const cancel=()=>controller.abort();

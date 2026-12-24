@@ -1,3 +1,4 @@
+import {useRequestSignal} from './request-signal.js';
 import {StaffPhoneEditor} from './staff-contact.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowLeftRight,ImagePlus,LogOut,Trash2,UserRound} from 'lucide-react';
@@ -50,13 +51,15 @@ export function RemoveAccount({viewer,person,onCancel,onRemoved}){
   </section>;
 }
 export function AccountActions({viewer,onSignedOut,refresh,showEnrollment=true}){
+  const signal=useRequestSignal(viewer.id+'/'+viewer.active_format);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),lock=useRef(false);
+  useEffect(()=>{lock.current=false;setBusy(false);setError('');},[signal]);
   async function leave(switching){
     if(lock.current)return;lock.current=true;setBusy(true);setError('');
     try{
       const stopped=await stopDevicePush(viewer,subscription=>api('push/device',{mode:'remove',subscription}));
-      await emailAuth('logout',{});onSignedOut({sites:viewer.auth_method==='sites',switching,pushStopped:stopped});
-    }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
+      if(signal.aborted)return;await emailAuth('logout',{},'same-origin',signal);if(signal.aborted)return;onSignedOut({sites:viewer.auth_method==='sites',switching,pushStopped:stopped});
+    }catch(e){if(!signal.aborted)setError(e.message);}finally{lock.current=false;if(!signal.aborted)setBusy(false);}
   }
   return <section className="account-actions email-logout" aria-label="Управление аккаунтом">    <DevicePermissionLinks/>
     {viewer.staff_access&&viewer.home_format&&<WorkplaceSetting key={viewer.id+'/'+viewer.home_format} viewer={viewer} refresh={refresh}/>}

@@ -1,3 +1,4 @@
+import {boundedJson} from './api.js';
 import {upload} from './collections.jsx';
 import {cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 import {prepareCameraPhoto} from './camera-photo.js';
@@ -23,19 +24,19 @@ function useEditor(initial){
 }
 const options=(obj)=>Object.entries(obj).map(([v,k])=><option key={v} value={v}>{k}</option>);
 const editAreas=(viewer,key)=>Object.fromEntries(Object.entries(areas).filter(([code])=>canDo(viewer,key,code)));
-export function TopicForm({ onSaved, kind='topic', initialArea = 'all',initialRegion='kmv' }) {
+export function TopicForm({ onSaved, kind='topic', initialArea = 'all',initialRegion='kmv',onBusyChange }) {
   const leadership=kind==='lead';
   const [values, field, setValues] = useEditor({
     title: '', description: '', ...(leadership?{kind:'lead'}:{region:initialRegion}),
     area: initialArea, emoji: topicEmoji({area: initialArea})
   });
   const [id] = useState(uid);
-  const {busy, error, submit} = useSubmit(async () => {
+  const {busy, error, submit,confirmed} = useSubmit(async () => {
     const emoji = values.emoji.trim();
     if (!validTopicEmoji(emoji)) throw new Error('Выберите один эмодзи из списка или введите его с клавиатуры.');
     return api('topic', {...values, id, emoji});
-  }, onSaved);
-  return <form onSubmit={submit} className="form topic-form">
+  }, onSaved,{confirmSave:true,onBusyChange});
+  return <form onSubmit={submit} className="form topic-form"><fieldset className="submit-fields" disabled={busy||confirmed}>
     {leadership&&<p className="muted">Тему и сообщения увидит только руководство.</p>}
     <div className="topic-identity">
       <Field label="Эмодзи"><input className="topic-symbol-input" {...field('emoji')} spellCheck={false}
@@ -47,8 +48,8 @@ export function TopicForm({ onSaved, kind='topic', initialArea = 'all',initialRe
     {!leadership&&<Field label="Регион чата"><Select {...field('region')}>{options(chatRegions)}</Select></Field>}
     <Field label="Раздел"><Select {...field('area')}>{options(areas)}</Select></Field>
     <Field label="О чём эта тема"><textarea {...field('description')} rows={2} maxLength={300} placeholder="Что здесь обсудить с коллегами"/></Field>
-    <FormError message={error}/>
-    <div className="form-actions"><SaveButton busy={busy}>Создать тему</SaveButton></div>
+    </fieldset><FormError message={error}/>
+    <div className="form-actions"><SaveButton busy={busy} busyLabel={confirmed?'Обновляем…':undefined}>{confirmed?'Обновить список':'Создать тему'}</SaveButton></div>
   </form>;
 }
 async function readAttachment(file){
@@ -67,7 +68,7 @@ async function readAttachment(file){
   const data=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=()=>reject(new Error('Не удалось прочитать файл.'));r.readAsDataURL(blob);});
   return {name,type:blob.type==='image/jpg'?'image/jpeg':blob.type,data};
 }
-export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}){
+export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea='',onBusyChange}){
   const allowed=Object.fromEntries(Object.entries(areas).filter(([code])=>canEditMaterials(viewer,code)));
   const availableKinds=Object.fromEntries(Object.entries(kinds).filter(([key])=>key!=='recipe'&&Object.keys(allowed).some(area=>canEditMaterials(viewer,area,key))));
   const kind=initialKind||(Object.hasOwn(availableKinds,'guide')?'guide':Object.keys(availableKinds)[0]||'');
@@ -93,7 +94,7 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
     }catch(e){setSelectError(e.message);}finally{selecting.current=false;}
   }
   const permitted=canEditMaterials(viewer,v.area,v.kind)&&(!card||canEditMaterials(viewer,card.area,card.kind));
-  const {busy,error,submit}=useSubmit(async()=>{
+  const {busy,error,submit,confirmed}=useSubmit(async()=>{
     if(!permitted)throw Error('Для вашей роли этот вид материала недоступен.');
     if(selecting.current||selectError)throw Error(selectError||'Дождитесь подготовки файлов.');
     const payload={...v,id,edit:!!card,file:await readAttachment(file),removeFile:remove},payloadKey=JSON.stringify(payload);
@@ -119,10 +120,10 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
       }catch(e){throw Error(e.message+' Повторите сохранение для продолжения загрузки.');}
       finally{setProgress('');}
     }
-    result ||= await api('material',payload);completed.current={key:payloadKey,result};return result;
-  },onSaved);
+    result ||= await boundedJson('material',payload,payload.file?240000:20000);completed.current={key:payloadKey,result};return result;
+  },onSaved,{confirmSave:true,onBusyChange});
   if(!permitted)return <FormError message="Для вашей роли этот вид материала недоступен."/>;
-  return <form onSubmit={submit} className="form"><fieldset disabled={busy} className="material-form-fields"><Field label="Название"><input {...f('title')} required maxLength={100} placeholder={v.kind==='guide'?'Например, настройка помола':v.kind==='checklist'?'Например, закрытие кухни':'Название материала'}/></Field>
+  return <form onSubmit={submit} className="form"><fieldset disabled={busy||confirmed} className="material-form-fields"><Field label="Название"><input {...f('title')} required maxLength={100} placeholder={v.kind==='guide'?'Например, настройка помола':v.kind==='checklist'?'Например, закрытие кухни':'Название материала'}/></Field>
     <div className={initialKind?'':'form-grid'}>{!initialKind&&<Field label="Тип материала"><Select {...f('kind')}>{options(availableKinds)}</Select></Field>}<Field label="Раздел"><Select {...f('area')}>{options(allowed)}</Select></Field></div>
     <Field label="Краткое описание"><input {...f('summary')} maxLength={360} placeholder="Что сотрудник найдёт в карточке"/></Field>
     {!card&&v.kind==='guide'&&v.area==='kitchen'&&canEditMaterials(viewer,'kitchen','guide')&&<><p className="muted">Черновик ТК сохраняется как кухонная инструкция. Утверждённые техкарты публикуются через каталог.</p><button type="button" className="text-button" disabled={!!v.steps?.trim()} onClick={()=>setValues(prev=>({...prev,title:prev.title||'Черновик ТК кухни',steps:'Черновик ТК кухни — не утверждённая техкарта\n\nСостав и количество:\n\nТехнология приготовления:\n\nВыход готового блюда:\n\nПодача и хранение:'}))}>Шаблон черновика ТК кухни</button></>}
@@ -130,17 +131,17 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
     {v.kind!=='guide'&&isLeader(viewer)&&(!card?.file_name||viewer.is_owner)&&<div className="field"><span>Фото или PDF</span><label className="button secondary file-pick"><Paperclip size={17} aria-hidden="true"/>Выбрать фото или PDF<input type="file" aria-label="Фото или PDF" accept=".jpg,.jpeg,.jfif,.png,.webp,.gif,.avif,.heic,.heif,.pdf" onChange={e=>{setFile(e.target.files[0]||null);setRemove(false);}}/></label>{file&&<small>{file.name} · {bytesLabel(file.size)}</small>}</div>}
     {viewer.is_owner&&card?.file_name&&!remove&&!file&&<div className="file-line"><Paperclip size={15}/>{card.file_name}<IconButton label="Убрать вложение" icon={X} onClick={()=>setRemove(true)}/></div>}
     {v.kind==='guide'&&<><div className="field"><span>Фото, видео или PDF</span><label className="button secondary file-pick"><Paperclip size={17} aria-hidden="true"/>Выбрать фото, видео или PDF<input type="file" aria-label="Фото, видео или PDF" multiple accept="image/*,video/*,application/pdf,.jfif,.heic,.heif,.m4v,.mov,.mp4,.webm,.pdf" onChange={chooseMedia}/></label></div><small>Фото и PDF до 20 МиБ. Видео MP4, MOV, WebM до 800 МиБ. Материал и вложения будут опубликованы после сохранения.</small>{(batch.length>0||selectError)&&<button type="button" className="text-button" onClick={clearMedia}>Убрать выбранные файлы</button>}{batch.length>0&&<ul className="selected-files">{batch.map(item=><li key={item.id}>{item.file.name} · {bytesLabel(item.file.size)}</li>)}</ul>}</>}
-    </fieldset>{progress&&<p role="status">{progress}</p>}<FormError message={selectError||error}/><div className="form-actions"><SaveButton busy={busy}>{card?'Сохранить изменения':'Добавить материал'}</SaveButton></div></form>;
+    </fieldset>{progress&&<p role="status">{progress}</p>}<FormError message={selectError||error}/><div className="form-actions"><SaveButton busy={busy} busyLabel={confirmed?'Обновляем…':undefined}>{confirmed?'Обновить список':card?'Сохранить изменения':'Добавить материал'}</SaveButton></div></form>;
 }
-export function TaskForm({data,task,day,onSaved,initialTime,branch}){
+export function TaskForm({data,task,day,onSaved,initialTime,branch,onBusyChange}){
   const viewer=data.viewer,allowed=editAreas(viewer,'tasks.manage');
   const [v,f,set]=useEditor(task?{...task,branch:task.branch||branch||''}:{branch:branch||'',title:'',details:'',area:Object.keys(allowed)[0],start_date:day||cafeDay(),time:initialTime||'09:00',audience:'everyone',repeat_mode:'once',material_id:''});
   const [id]=useState(()=>task?.id||uid()),[who,setWho]=useState(task?.person_id?'person:'+task.person_id:task?.audience||'everyone');
   const staff=data.members.filter(p=>(p.home_format==='brew'||p.dual_access||p.is_owner)&&canAssignTaskTo(viewer,p.role_area||'all',p.is_lead));
   const roleList=Object.values(data.role_catalog||defaultRoles).filter(r=>canDo(viewer,'tasks.manage',r.area)).map(r=>[r.id,roleOptionLabel(r)]);
-  const {busy,error,submit}=useSubmit(()=>api('task',{...v,id,edit:!!task,audience:who.startsWith('person:')?'everyone':who,person_id:who.startsWith('person:')?who.slice(7):null}),onSaved);
+  const {busy,error,submit,confirmed}=useSubmit(()=>api('task',{...v,id,edit:!!task,audience:who.startsWith('person:')?'everyone':who,person_id:who.startsWith('person:')?who.slice(7):null}),onSaved,{confirmSave:true,onBusyChange});
   const currentShift=shiftForTime(v.time);
-  return <form onSubmit={submit} className="form task-editor">
+  return <form onSubmit={submit} className="form task-editor"><fieldset className="submit-fields" disabled={busy||confirmed}>
     <Field label="Что нужно сделать"><input {...f('title')} required maxLength={110} placeholder="Например, пополнить станцию бара"/></Field>
     <Field label="Точка"><Select {...f('branch')} required disabled={!!(task?.branch&&task.has_completions)}><option value="" disabled>Выберите точку</option>{(viewer.task_locations||viewer.locations).map(p=><option key={p.id} value={p.id}>{branchLabel(p.id)}{p.address&&' · '+p.address}</option>)}</Select></Field>
     <div role="group" aria-label="Смена для задачи" className="task-shift-choice">{shifts.map(shift=><button key={shift.id} type="button"
@@ -154,16 +155,16 @@ export function TaskForm({data,task,day,onSaved,initialTime,branch}){
       <Field label="Инструкция или техкарта"><Select {...f('material_id')}><option value="">Без материала</option>{data.materials.map(x=><option key={x.id} value={x.id}>{x.title}</option>)}</Select></Field>
       <Field label="Подробности"><textarea {...f('details')} rows={3} maxLength={3000} placeholder="Что важно учесть"/></Field>
     </div></details>
-    <FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>{task?'Сохранить изменения' :'Создать задачу'}</SaveButton></div></form>;
+    </fieldset><FormError message={error}/><div className="form-actions"><SaveButton busy={busy} busyLabel={confirmed?'Обновляем…':undefined}>{confirmed?'Обновить список':task?'Сохранить изменения' :'Создать задачу'}</SaveButton></div></form>;
 }
-export function ProfileForm({viewer,onSaved}){
+export function ProfileForm({viewer,onSaved,onBusyChange}){
  const [name,setName]=useState(viewer.name),form=useRef(null);
- const {busy,error,submit}=useSubmit(()=>{
+ const {busy,error,submit,confirmed}=useSubmit(()=>{
    const fields=new FormData(form.current),places=workplaceValues(fields);
    if(!places.workplace&&viewer.workplace)throw Error('Выберите основное место работы.');
    return api('profile',{name,...(places.workplace?places:{})});
- },onSaved);
- return <form ref={form} className="form" onSubmit={submit}><Field label="Имя в команде"><input value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/></Field>
+ },onSaved,{confirmSave:true,onBusyChange});
+ return <form ref={form} className="form" onSubmit={submit}><fieldset className="submit-fields" disabled={busy||confirmed}><Field label="Имя в команде"><input value={name} onChange={e=>setName(e.target.value)} required maxLength={80}/></Field>
    <WorkplaceField format={viewer.home_format} initial={viewer.workplace} initialPlaces={viewer.workplaces} disabled={busy} required={Boolean(viewer.workplace)}/>
-   <FormError message={error}/><div className="form-actions"><SaveButton busy={busy}>Сохранить профиль</SaveButton></div></form>;
+   </fieldset><FormError message={error}/><div className="form-actions"><SaveButton busy={busy} busyLabel={confirmed?'Обновляем…':undefined}>{confirmed?'Обновить список':'Сохранить профиль'}</SaveButton></div></form>;
 }

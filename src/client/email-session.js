@@ -1,5 +1,6 @@
 import {passwordLengthError,validPassword} from '../password-policy.js';
 import {mobileInstallPage} from '../mobile-install.js';
+import {requestDeadline} from './request-deadline.js';
 export {validPassword};
 
 const registrationPath=pathname=>pathname==='/register'||pathname==='/register/';
@@ -53,12 +54,17 @@ export function passwordChangeIssue(current,next,confirmation){
 }
 export const recoveryExplanation='Если к этой почте привязан аккаунт, владелец увидит запрос на восстановление. Обратитесь к нему за ссылкой для смены пароля.';
 
-export async function emailAuth(action,body,credentials='same-origin') {
+export function emailAuth(action,body,credentials='same-origin',signal) {
+  let status;
+  return requestDeadline(async own=>{
   let response;
   try{response=await fetch('/api/auth/'+action,{method:'POST',credentials,cache:'no-store',referrerPolicy:'same-origin',
-    headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}catch{throw new Error('Проверьте подключение и попробуйте ещё раз.');}
+    headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:own});}catch{throw new Error('Операция не подтверждена. Проверьте подключение и результат перед повтором.');}
+  status=response.status;
   let result;
-  try{result=await response.json();}catch{throw new Error('Не удалось получить ответ. Попробуйте ещё раз.');}
+  try{result=await response.json();}catch{throw new Error('Не удалось подтвердить операцию. Проверьте результат перед повтором.');}
   if(!response.ok){const error=new Error(result.error||'Не удалось выполнить запрос. Попробуйте ещё раз.');error.status=response.status;throw error;}
   return result;
+  },{timeoutMs:20000,signal,message:'Не удалось подтвердить операцию. Проверьте результат перед повтором.'})
+    .catch(error=>{if([401,403,429].includes(status))error.status=status;throw error;});
 }

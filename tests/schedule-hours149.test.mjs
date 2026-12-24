@@ -34,7 +34,7 @@ test('date and employee changes hydrate their own hours and role, history stays 
 test('shared submit error keeps the same role write identity for a manual retry',async()=>{
   const uiSource=readFileSync(new URL('../src/client/ui.jsx',import.meta.url),'utf8');
   const hook=uiSource.slice(uiSource.indexOf('export function useSubmit('),uiSource.indexOf('export function FormError(')).replace('export function','function');
-  const states=[],context=vm.createContext({useState:value=>{const state={value};states.push(state);return [value,next=>state.value=next];},useRef:value=>({current:value})});vm.runInContext(hook,context);
+  const states=[],context=vm.createContext({useEffect(){},useLayoutEffect(){},useState:value=>{const state={value};states.push(state);return [value,next=>state.value=next];},useRef:value=>({current:value})});vm.runInContext(hook,context);
   const h=fixture();let tree=h.render();nodes(tree,'input')[0].props.onChange({target:{value:'1'}});nodes(tree,'select').at(-1).props.onChange({target:{value:'waiter'}});h.render();
   let fail=true;const sender=context.useSubmit(async()=>{await h.send();if(fail)throw Error('Нет связи');},()=>{});
   await sender.submit();assert.equal(states[1].value,'Нет связи');assert.equal(states[0].value,false);

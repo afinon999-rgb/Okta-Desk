@@ -69,9 +69,9 @@ function ExpenseEditor({wallet,month,draft,entry,close,saved}){
     if(kopecks>maxExpenseKopecks)throw Error('Максимальная сумма покупки '+money(maxExpenseKopecks)+'.');
     return api('expenses',{action:entry?'edit':'add',id:entry?.id||id,wallet:wallet.id,amount_kopecks:kopecks,
       description:description.trim(),category:forget&&category===null?suggestExpenseCategory(description):category??'auto',forget_choice:forget,learn_choice:explicit,day,...(entry?{revision:entry.revision}:{})});
-  },()=>saved(day));
-  return <Dialog title={entry?'Изменить расход':'Новый расход'} onClose={()=>{if(!form.busy)close();}}>
-    <form className="form expense-form" onSubmit={form.submit}>
+  },()=>saved(day),{confirmSave:true});
+  return <Dialog busy={form.busy} title={entry?'Изменить расход':'Новый расход'} onClose={()=>{if(!form.busy)close();}}>
+    <form className="form expense-form" onSubmit={form.submit}><fieldset className="submit-fields" disabled={form.busy||form.confirmed}>
       <p className="expense-destination">{wallet.scope==='personal'?<LockKeyhole size={16}/>:<Users size={16}/>} {walletTitle(wallet)}</p>
       <Field label="Сумма, ₽" requiredMark><input name="amount" type="text" inputMode="decimal" autoComplete="off" placeholder="0,00" maxLength={18} required value={amount} onChange={e=>setAmount(e.target.value)}/></Field>
       <Field label="На что потратили" requiredMark><input name="description" placeholder="Например, кофе в пекарне" maxLength={240} required value={description} onChange={e=>{setDescription(e.target.value);changeCategory({type:'description'});}}/></Field>
@@ -84,8 +84,8 @@ function ExpenseEditor({wallet,month,draft,entry,close,saved}){
       </div>
       {!forget&&(category!==null||choice.learned)&&<button type="button" className="text-button" onClick={()=>changeCategory({type:'reset'})}>Определить по описанию</button>}
       {forget&&choice.learned&&<small role="status">Запомнённый выбор для этого описания сбросится при сохранении.</small>}
-      <FormError message={form.error}/>
-      <SaveButton busy={form.busy} disabled={!description.trim()||!amount.trim()}>{entry?'Сохранить изменения':'Добавить расход'}</SaveButton>
+      </fieldset><FormError message={form.error}/>
+      <SaveButton busy={form.busy} busyLabel={form.confirmed?'Обновляем…':undefined} disabled={!description.trim()||!amount.trim()}>{form.confirmed?'Обновить список':entry?'Сохранить изменения':'Добавить расход'}</SaveButton>
     </form>
   </Dialog>;
 }

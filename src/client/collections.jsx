@@ -1,7 +1,7 @@
 import {PhotoImage} from './photo-image.jsx';
 import {MediaVideo} from './media-video.jsx';
 import {prepareUploadFile} from './upload-file.js';
-import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
+import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText,trackDirectUpload} from './chunk-upload.js';
 import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -40,7 +40,10 @@ export function BranchFolders({listing,open,locations,formatCount}){
 function directUpload(id,file,onProgress) {
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
+    const release=trackDirectUpload(file,req);
     req.open('PUT','/api/entry/upload?id='+encodeURIComponent(id));
+    req.timeout=120000;
+    req.onloadend=release;
     req.setRequestHeader('Content-Type','application/octet-stream');
     for(const [name,value] of Object.entries(sessionHeaders()))req.setRequestHeader(name,value);
     req.upload.onprogress=e=>onProgress(Math.min(file.size,e.loaded));
@@ -52,6 +55,7 @@ function directUpload(id,file,onProgress) {
       reject(Object.assign(new Error(message),{status:req.status,code}));
     };
     req.onerror=req.onabort=()=>reject(new Error('Связь прервалась. Нажмите «Повторить загрузку».'));
+    req.ontimeout=()=>reject(new Error('Не удалось подтвердить загрузку. Нажмите «Повторить загрузку».'));
     req.send(file);
   });
 }
