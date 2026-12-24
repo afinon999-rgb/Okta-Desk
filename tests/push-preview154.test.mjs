@@ -99,3 +99,35 @@ test('window enumeration failure still renders the verified notification',async(
   let pending;handlers.push({data:{json:()=>event},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.length,1);assert.equal(shown[0].body,fresh.notices[0].body);
 });
+
+function countedCard(seq,room='test'){
+  let closes=0;
+  return {tag:'okta-chat-'+seq,title:'Synthetic private title',body:'Synthetic private body',data:{kind:'okta-chat',room,seq},close(){closes++;},get closes(){return closes;}};
+}
+for(const legacy of [false,true])test(`confirmed current-only retry denial closes matching old cards with legacy=${legacy}`,async()=>{
+  const duplicate=countedCard(5),other=countedCard(6),wrongRoom=countedCard(5,'other');
+  const beyond=countedCard(5);
+  const tray=[duplicate,other,wrongRoom,...Array.from({length:100},(_,i)=>countedCard(i+10)),beyond];
+  const w=worker({tray,reply:n=>n===1?new Response(null,{status:503}):legacy&&n===2?new Response(null,{status:404}):Response.json({keep:[],...(legacy?{}:{notices:[]})})});
+  await w.push({...event,seq:5,path:'/#topics/test?message=5'});
+  assert.equal(w.requests.length,legacy?3:2);assert.equal(w.requests[0].body.events.length,100);assert.equal(w.requests[1].body.events.length,1);
+  if(legacy)assert.deepEqual(w.requests[2].body.notifications,[{seq:5,room:'test'}]);
+  assert.equal(duplicate.closes,1);assert.equal(beyond.closes,1);assert.equal(other.closes,0);assert.equal(wrongRoom.closes,0);
+  assert.ok(tray.slice(3,-1).every(card=>card.closes===0));assert.equal(w.posted.length,0);assert.equal(w.shown.length,1);assert.equal(w.shown[0].title,'Okta-Desk');
+});
+test('direct successful reconciliation closes a rejected duplicate exactly once',async()=>{
+  const duplicate=countedCard(5),other=countedCard(6);
+  const w=worker({tray:[duplicate,other],reply:()=>Response.json({keep:[2],notices:[]})});
+  await w.push({...event,seq:5,path:'/#topics/test?message=5'});
+  assert.equal(w.requests.length,1);assert.equal(duplicate.closes,1);assert.equal(other.closes,0);assert.equal(w.posted.length,0);
+});
+for(const uncertain of ['503','network','malformed'])test(`uncertain retry ${uncertain} leaves old matching cards alone`,async()=>{
+  const duplicate=countedCard(5),other=countedCard(6);
+  const w=worker({tray:[duplicate,other],reply:n=>{
+    if(n===1||uncertain==='503')return new Response(null,{status:503});
+    if(uncertain==='network')throw Error('offline');
+    return Response.json({keep:[1],notices:[]});
+  }});
+  await w.push({...event,seq:5,path:'/#topics/test?message=5'});
+  assert.equal(w.requests.length,2);assert.equal(duplicate.closes,0);assert.equal(other.closes,0);assert.equal(w.shown.length,1);
+});
