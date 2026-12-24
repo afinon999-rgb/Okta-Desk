@@ -74,3 +74,19 @@ test('equivalent route hydration cannot cancel the initial state before fetch; l
  const rejected=assert.rejects(read,e=>e.cancelled);t.mock.method(globalThis,'fetch',async()=>{calls++;return new Promise(()=>{});});
  render('#overview?ignored=1');await flush();assert.equal(calls,1);assert.equal(signal.aborted,false);render('#settings');await rejected;assert.equal(signal.aborted,true);
 });
+
+
+test('manual CSS recovery gives a failed immutable asset its own bounded same-origin URL and caches success',async t=>{
+ const {stylesheet}=await import('../src/client/deferred-resource.js');const links=[],doc={createElement:()=>({remove(){}}),head:{append:link=>links.push(link)}};
+ const href='/assets/conversation-ABC12345.css';const first=stylesheet(href,undefined,doc),rejected=assert.rejects(first);assert.equal(links[0].href,href);links[0].onerror();await rejected;
+ const second=stylesheet(href,undefined,doc);assert.equal(links[1].href,href+'?retry=1');links[1].onload();await second;assert.equal(stylesheet(href,undefined,doc),second);assert.equal(links.length,2);
+ const other='https://unrelated.invalid/conversation-ABC12345.css';const remote=stylesheet(other,undefined,doc),failed=assert.rejects(remote);links[2].onerror();await failed;const remoteRetry=stylesheet(other,undefined,doc);assert.equal(links[3].href,other);links[3].onload();await remoteRetry;
+});
+
+test('real static Worker resolves CSS retry query to the same immutable build asset',async()=>{
+ const {build}=await import('esbuild'),{packagedAsset}=await import('../scripts/web-release.mjs');const css='body{color:inherit}';
+ const assets={'/assets/conversation-ABC12345.css':packagedAsset(css,'.css')};
+ const bundled=await build({entryPoints:['src/server/worker.js'],write:false,bundle:true,format:'esm',platform:'node',plugins:[{name:'synthetic-css',setup(p){p.onResolve({filter:/^virtual:/},args=>({path:args.path,namespace:'synthetic'}));p.onLoad({filter:/.*/,namespace:'synthetic'},args=>({contents:JSON.stringify(args.path==='virtual:coffee-assets'?assets:{installers:{},channels:{}}),loader:'json'}));}}]});
+ const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'));
+ for(const query of ['','?retry=1','?retry=3']){const response=await worker.fetch(new Request('https://desk.test/assets/conversation-ABC12345.css'+query),{});assert.equal(response.status,200);assert.equal(await response.text(),css);assert.match(response.headers.get('Content-Type'),/^text\/css/);}
+});
