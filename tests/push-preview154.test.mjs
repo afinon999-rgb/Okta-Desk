@@ -131,3 +131,18 @@ for(const uncertain of ['503','network','malformed'])test(`uncertain retry ${unc
   await w.push({...event,seq:5,path:'/#topics/test?message=5'});
   assert.equal(w.requests.length,2);assert.equal(duplicate.closes,0);assert.equal(other.closes,0);assert.equal(w.shown.length,1);
 });
+
+for(const legacy of [false,true])test(`direct denial closes beyond-batch duplicates exactly once with legacy=${legacy}`,async()=>{
+  const inside=countedCard(1),beyond=countedCard(1),wrongRoom=countedCard(1,'other');
+  const unrelated=Array.from({length:98},(_,i)=>countedCard(i+10));
+  const tray=[inside,...unrelated,beyond,wrongRoom];
+  const w=worker({tray,reply:n=>{
+    if(legacy&&n===1)return new Response(null,{status:404});
+    return Response.json({keep:Array.from({length:98},(_,i)=>i+2),...(legacy?{}:{notices:[]})});
+  }});
+  await w.push();
+  assert.equal(w.requests.length,legacy?2:1);assert.equal(w.requests[0].body.events.length,100);
+  if(legacy)assert.equal(w.requests[1].body.notifications.length,100);
+  assert.equal(inside.closes,1);assert.equal(beyond.closes,1);assert.equal(wrongRoom.closes,0);assert.ok(unrelated.every(card=>card.closes===0));
+  assert.equal(w.posted.length,0);assert.equal(w.shown.length,1);assert.equal(w.shown[0].title,'Okta-Desk');
+});

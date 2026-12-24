@@ -130,10 +130,11 @@ function eventIdentity(event){
   return null;
 }
 function closeNotice(notice){try{notice.close();}catch{}}
-function closeMatchingChat(snapshot,message){
+function closeMatchingChat(snapshot,message,checked){
   const current=notificationFor(message)?.event;
   if(current?.kind!=='okta-chat')return;
   for(const notice of snapshot){
+    if(checked.has(notice))continue;
     try{
       const stored=notificationFor(messageRecord(storedEvent(notice)))?.event;
       if(stored?.kind==='okta-chat'&&stored.room===current.room&&stored.seq===current.seq)closeNotice(notice);
@@ -194,7 +195,7 @@ async function verifyNotices(message,snapshot){
           const result=response.result;
           if(!Array.isArray(result?.keep)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=chats.length))return {};
           chats.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))closeNotice(item.notice);});
-          if(attempt&&!result.keep.includes(0))closeMatchingChat(snapshot,message);
+          if(!result.keep.includes(0))closeMatchingChat(snapshot,message,new Set(chats.map(item=>item.notice)));
           return {deliver:result.keep.includes(0)};
         }
       }
@@ -204,7 +205,7 @@ async function verifyNotices(message,snapshot){
       const result=response.result;
       if(!Array.isArray(result?.keep)||!Array.isArray(result.notices)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=batch.length))return {};
       batch.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))closeNotice(item.notice);});
-      if(attempt&&!result.keep.includes(0))closeMatchingChat(snapshot,message);
+      if(!result.keep.includes(0))closeMatchingChat(snapshot,message,new Set(batch.map(item=>item.notice)));
       const notices=result.notices.filter(n=>n?.index===0);
       const notice=notices.length===1&&typeof notices[0].title==='string'&&notices[0].title.trim()&&typeof notices[0].body==='string'&&notices[0].body.trim()?notices[0]:undefined;
       return {deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined};
