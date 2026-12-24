@@ -181,8 +181,6 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const [taskFilters,setTaskFilters]=useState({mode:'day',area:'*'});
  const [pending,setPending]=useState(new Set());
  const [requests]=useState(refreshRequests),[verified,setVerified]=useState(null),privacyEpoch=useRef(0);
- const routeContext=JSON.stringify(requestedRoute);
- React.useLayoutEffect(()=>{requests.invalidate();},[requests,routeContext]);
  React.useLayoutEffect(()=>{
    if(verified&&verified.epoch===privacyEpoch.current&&!document.hidden)showSessionCheck(false);
  },[verified]);
@@ -283,6 +281,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      else if(!document.getElementById('session-check')?.hidden)showSessionCheck(true,true);
    }return null;}
  },join,queue),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
+ // Shared state belongs to the query/session context, not the visible chat tab.
+ // A write may refresh immediately before navigation commits the same query.
+ React.useLayoutEffect(()=>{return ()=>requests.invalidate();},[refresh,requests]);
  React.useLayoutEffect(()=>{
    const nav=event=>{
      const next=parseRoute();

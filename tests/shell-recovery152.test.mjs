@@ -64,15 +64,23 @@ test('pre-main startup timer reveals only an empty anonymous screen and late mai
 });
 
 
-test('equivalent route hydration cannot cancel the initial state before fetch; leaving still cancels it',async t=>{
- const {readFileSync}=await import('node:fs');const vm=await import('node:vm');const {parseRoute}=await import('../src/client/navigation.js');
- const source=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8'),start=source.indexOf(' const routeContext=JSON.stringify(requestedRoute);'),end=source.indexOf(' React.useLayoutEffect(()=>{',start+source.slice(start).indexOf('React.useLayoutEffect')+20);
- const block=source.slice(start,end),requests=refreshRequests();let previousDeps,signal,calls=0;
- const React={useLayoutEffect:(fn,deps)=>{if(!previousDeps||deps.some((value,i)=>value!==previousDeps[i]))fn();previousDeps=deps;}};
- const render=hash=>vm.runInNewContext(block,{React,requests,requestedRoute:parseRoute(hash)});render('#overview');
- const read=requests.run((current,own)=>{signal=own;return apiWithTimeout('state',undefined,12000,{signal:own,current,visible:()=>true}).result;});
- const rejected=assert.rejects(read,e=>e.cancelled);t.mock.method(globalThis,'fetch',async()=>{calls++;return new Promise(()=>{});});
- render('#overview?ignored=1');await flush();assert.equal(calls,1);assert.equal(signal.aborted,false);render('#settings');await rejected;assert.equal(signal.aborted,true);
+test('state query lifecycle preserves initial and post-write reads across equivalent routes, but cancels replaced contexts',async t=>{
+ const {readFileSync}=await import('node:fs');const vm=await import('node:vm');
+ const source=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
+ const block=source.split('\n').find(line=>line.includes('return ()=>requests.invalidate();},[refresh,requests]'));
+ assert(block);
+ const requests=refreshRequests();let previousDeps,cleanup,signal,calls=0,seen=[];
+ const React={useLayoutEffect:(fn,deps)=>{if(!previousDeps||deps.some((value,i)=>value!==previousDeps[i])){cleanup?.();cleanup=fn();}previousDeps=deps;}};
+ const render=refresh=>vm.runInNewContext(block,{React,requests,refresh});const sharedRefresh=()=>{};render(sharedRefresh);
+ let reply=held();t.mock.method(globalThis,'fetch',async()=>{calls++;return reply.promise;});
+ const read=()=>requests.run(async(current,own)=>{signal=own;const value=await apiWithTimeout('state?chat=1',undefined,12000,{signal:own,current,visible:()=>true}).result;if(current())seen.push(value);});
+ const initial=read();render(sharedRefresh);await flush();assert.equal(calls,1);assert.equal(signal.aborted,false);reply.resolve(Response.json({groups:['synthetic']}));await initial;
+ // A committed removal navigates group -> direct list, then refreshes immediately.
+ // Both routes need the same state fields. Its fresh snapshot must survive layout.
+ reply=held();const updated=read();render(sharedRefresh);await flush();assert.equal(calls,2);assert.equal(signal.aborted,false);reply.resolve(Response.json({groups:[]}));await updated;assert.deepEqual(seen.at(-1),{groups:[]});
+ // A different query, role/session callback or account lifetime replaces refresh.
+ for(const context of ['query','role','account']){reply=held();const stale=read(),rejected=assert.rejects(stale,e=>e.cancelled);await flush();render(()=>context);await rejected;assert.equal(signal.aborted,true);reply.resolve(Response.json({stale:true}));await flush();}
+ assert.equal(seen.length,2);assert.equal(calls,5);cleanup();
 });
 
 
