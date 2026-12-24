@@ -79,7 +79,7 @@ function ArchiveRole({role,close,saved}){
  const [title,setTitle]=useState(''),[type,setType]=useState('');
  const roleType=role.id==='sousChef'?'Штатная роль':'Пользовательская роль';
  const {busy,error,submit}=useSubmit(()=>api('role/archive',{id:role.id,version:role.version,archived:!role.archived,confirm_title:title,confirm_type:type}),saved);
- return <Dialog title={role.archived?'Восстановить роль':'Архивировать роль'} onClose={()=>{if(!busy)close();}}><form className="form" onSubmit={submit}>
+ return <Dialog className="role-archive-dialog" title={role.archived?'Восстановить роль':'Архивировать роль'} onClose={()=>{if(!busy)close();}}><form className="form" onSubmit={submit}>
   <p>{role.title} · {roleType}. {role.archived?'Вернутся прежние настройки. Новые права не включаются.':'Роль исчезнет из выбора, её настройки, ставки и история сохранятся. Назначения, заявки, задачи и действующая или будущая матрица зарплаты должны быть освобождены заранее.'}</p>
   <Field label={'Введите название «'+role.title+'»'}><input required value={title} onChange={e=>setTitle(e.target.value)}/></Field>
   <Field label="Подтвердите тип роли"><Select required value={type} onChange={e=>setType(e.target.value)}><option value="" disabled>Выберите тип</option><option>Пользовательская роль</option><option>Штатная роль</option></Select></Field>

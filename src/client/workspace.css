@@ -1121,3 +1121,5 @@
 }
 
 @media (max-width:600px){.role-list header{align-items:flex-start;flex-direction:column}.role-list header .button{max-width:100%;white-space:normal}}
+
+.role-row .row-copy{min-width:0;white-space:normal;overflow-wrap:anywhere}.role-row>svg,.role-row>.icon-tile{flex-shrink:0}.role-list header h2{min-width:0;overflow-wrap:anywhere}.role-archive-dialog .form-actions{display:flex;flex-wrap:wrap;gap:12px}.role-archive-dialog .form-actions .button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
