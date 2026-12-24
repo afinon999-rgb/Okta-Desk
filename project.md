@@ -2736,6 +2736,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 24.12.2026 · <code>Зафиксировать выпуск web-v153 и проверки на REG.RU (&#35;280)</code> [bd2ee3d3](https://github.com/afinon999-rgb/Okta-Desk/commit/bd2ee3d3640ace10b7103daf34e9baf34180a85a)
+- 24.12.2026 · <code>Record confirmed web-v153 release and validation</code> [0110cd16](https://github.com/afinon999-rgb/Okta-Desk/commit/0110cd1640d5e422b3cacc4e634a3d764e7cc07c)
 - 24.12.2026 · <code>Устранить зависания при сбоях связи и повторную отправку сохранённых данных (&#35;279)</code> [ed059406](https://github.com/afinon999-rgb/Okta-Desk/commit/ed059406278e914c0f2c99a4585d9c6a11005377)
 - 24.12.2026 · <code>Bound material form and file publication waits</code> [3733899c](https://github.com/afinon999-rgb/Okta-Desk/commit/3733899c8ad412f5771f74bfc3b5fa2bf38541b1)
 - 24.12.2026 · <code>Stabilize loopback conditional reads in browser fixtures</code> [ac5fd35a](https://github.com/afinon999-rgb/Okta-Desk/commit/ac5fd35a2eb4884941b42049fa8f997ec4d3d33f)
@@ -2754,8 +2756,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 24.12.2026 · <code>Cover both state retries after committed avatar updates</code> [d06d2ba8](https://github.com/afinon999-rgb/Okta-Desk/commit/d06d2ba8a5ea63d5f48d9ab42601c3587b43009d)
 - 24.12.2026 · <code>Keep recovery and privacy visible and protect unsaved role changes</code> [5cae1174](https://github.com/afinon999-rgb/Okta-Desk/commit/5cae11745a3531994879a5b64822d5fc959d6ebd)
 - 24.12.2026 · <code>Explain personal data use before registration and sign-in</code> [a0a6d6dd](https://github.com/afinon999-rgb/Okta-Desk/commit/a0a6d6dd69d0bd7085dbd7317eeb83268567bb8d)
-- 24.12.2026 · <code>Show owner role assignment counts and readable permission changes</code> [a5cc2485](https://github.com/afinon999-rgb/Okta-Desk/commit/a5cc2485b6f97c742c9ae760dba50362fb6662ff)
-- 24.12.2026 · <code>Wrap narrow role labels and space archive actions</code> [b2d19727](https://github.com/afinon999-rgb/Okta-Desk/commit/b2d19727b0d8fc94c26810b1ddb5791a7274cdcd)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
