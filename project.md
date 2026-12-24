@@ -2700,6 +2700,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 24.12.2026 · <code>Зафиксировать выпуск web-v152 и проверки на REG.RU (&#35;278)</code> [db5ff14b](https://github.com/afinon999-rgb/Okta-Desk/commit/db5ff14b4aa6470e1174aabf7fac6ef69af74b88)
+- 24.12.2026 · <code>Clarify separate privacy page verification source</code> [be0ca074](https://github.com/afinon999-rgb/Okta-Desk/commit/be0ca0746c1655138b70f57f753a5a4c3ff691bc)
+- 24.12.2026 · <code>Record verified web-v152 release and validation</code> [3182d5ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3182d5ee7ea8f397367c07d10350e69e8319370e)
 - 24.12.2026 · <code>Восстановление загрузки, управление ролями и сведения при регистрации (&#35;277)</code> [0a8195d1](https://github.com/afinon999-rgb/Okta-Desk/commit/0a8195d1f32e4346fc8b724c4c305b655781fe60)
 - 24.12.2026 · <code>Respect document kinds in creation and retain archived payroll titles</code> [e3d67227](https://github.com/afinon999-rgb/Okta-Desk/commit/e3d67227e71a57c48c3646954670652e2ca040a4)
 - 24.12.2026 · <code>Validate effective prior matrix on undo and concurrent archive</code> [b15d62a8](https://github.com/afinon999-rgb/Okta-Desk/commit/b15d62a8b07781afc13581ac6c5d3ad85abd693d)
@@ -2717,9 +2720,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 24.12.2026 · <code>Preserve initial state read across equivalent route hydration</code> [dc8979b1](https://github.com/afinon999-rgb/Okta-Desk/commit/dc8979b1f22ca5de6ab7ca562ccb22aac3c88343)
 - 24.12.2026 · <code>Show an anonymous recovery fallback before main startup</code> [f513a7a6](https://github.com/afinon999-rgb/Okta-Desk/commit/f513a7a6462f408e590ef3df2cbae1523b25840c)
 - 24.12.2026 · <code>Recover stalled shell reads and deferred sections locally</code> [afd45417](https://github.com/afinon999-rgb/Okta-Desk/commit/afd45417d3c44b5ff2417848030a4e98f13fe861)
-- 24.12.2026 · <code>Оставить место для фото в альбомной ориентации и проверить резервные уведомления (&#35;276)</code> [35f31633](https://github.com/afinon999-rgb/Okta-Desk/commit/35f3163381fa2e1fefd71c591c332ecb15244798)
-- 23.12.2026 · <code>Уместить фото списания на низком экране и исправить VAPID фикстуру</code> [c138f3bd](https://github.com/afinon999-rgb/Okta-Desk/commit/c138f3bd63bdf999e77315e39719c22aed38b804)
-- 23.12.2026 · <code>Открывать фото списания целиком без ухода на главную (&#35;275)</code> [41c929d1](https://github.com/afinon999-rgb/Okta-Desk/commit/41c929d11e9881f283f92c6c3ee49bc822a6e438)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
