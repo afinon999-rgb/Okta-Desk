@@ -2539,14 +2539,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
-- 23.12.2026 · <code>Уместить фото списания на низком экране и исправить VAPID фикстуру</code> [c138f3bd](https://github.com/afinon999-rgb/Okta-Desk/commit/c138f3bd63bdf999e77315e39719c22aed38b804)
-- 23.12.2026 · <code>Сохранить ограничения просмотра фото списания на ПК</code> [ac66d58e](https://github.com/afinon999-rgb/Okta-Desk/commit/ac66d58ea43e45c11925337c8aca9a66439d0ab4)
-- 23.12.2026 · <code>Показывать целое фото списания без перехода из журнала</code> [58c62281](https://github.com/afinon999-rgb/Okta-Desk/commit/58c622815199f8500666087aec2a4a041eb37f6d)
-- 23.12.2026 · <code>Исправить контракт кнопки способов открытия графика</code> [b3d043fb](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d043fb194672e4d1fb26c2e0eaeeec02461e84)
-- 23.12.2026 · <code>Сохранить ограничение опубликованной вкладки в ссылке</code> [bef1495c](https://github.com/afinon999-rgb/Okta-Desk/commit/bef1495c7ff87f341906c0512625464feac7358a)
-- 23.12.2026 · <code>Восстановить строки кухни и выбор источника графика</code> [c6d1b700](https://github.com/afinon999-rgb/Okta-Desk/commit/c6d1b70085b6d9193ab5d44deef1e60a25a5680f)
-- 23.12.2026 · <code>Подтверждён выпуск web-v149 на REG.RU</code> [0c993728](https://github.com/afinon999-rgb/Okta-Desk/commit/0c993728d167818ce3eeab0c75b898d6a25a1390)
-- 23.12.2026 · <code>Добавить роль смены к дополнительным часам бара</code> [3bcdde01](https://github.com/afinon999-rgb/Okta-Desk/commit/3bcdde010e80d0901f45042f2e2abdc02871a542)
+- 24.12.2026 · <code>Respect document kinds in creation and retain archived payroll titles</code> [e3d67227](https://github.com/afinon999-rgb/Okta-Desk/commit/e3d67227e71a57c48c3646954670652e2ca040a4)
+- 24.12.2026 · <code>Validate effective prior matrix on undo and concurrent archive</code> [b15d62a8](https://github.com/afinon999-rgb/Okta-Desk/commit/b15d62a8b07781afc13581ac6c5d3ad85abd693d)
+- 24.12.2026 · <code>Protect unsaved role rates before archiving</code> [0ccc40aa](https://github.com/afinon999-rgb/Okta-Desk/commit/0ccc40aaf2c93406255118ebabf18a3683eae6d0)
+- 24.12.2026 · <code>Preserve shared state refresh across equivalent navigation</code> [ebd308f2](https://github.com/afinon999-rgb/Okta-Desk/commit/ebd308f2f9e843dc63652fd68de5976df0d3d8ca)
+- 24.12.2026 · <code>Match exact built-in role label in application UI regression</code> [b36f7f68](https://github.com/afinon999-rgb/Okta-Desk/commit/b36f7f68c7344d5cc54a855a1db24d8a85422563)
+- 24.12.2026 · <code>Show neutral startup recovery before either script executes</code> [66c49ce4](https://github.com/afinon999-rgb/Okta-Desk/commit/66c49ce4f0152464f08657855228e26ee8f37256)
+- 24.12.2026 · <code>Cover both state retries after committed avatar updates</code> [d06d2ba8](https://github.com/afinon999-rgb/Okta-Desk/commit/d06d2ba8a5ea63d5f48d9ab42601c3587b43009d)
+- 24.12.2026 · <code>Keep recovery and privacy visible and protect unsaved role changes</code> [5cae1174](https://github.com/afinon999-rgb/Okta-Desk/commit/5cae11745a3531994879a5b64822d5fc959d6ebd)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
