@@ -180,6 +180,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const [taskFilters,setTaskFilters]=useState({mode:'day',area:'*'});
  const [pending,setPending]=useState(new Set());
  const [requests]=useState(refreshRequests),[verified,setVerified]=useState(null),privacyEpoch=useRef(0);
+ React.useLayoutEffect(()=>{requests.invalidate();},[requests,requestedRoute]);
  React.useLayoutEffect(()=>{
    if(verified&&verified.epoch===privacyEpoch.current&&!document.hidden)showSessionCheck(false);
  },[verified]);
@@ -240,7 +241,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    replaceRoute('overview');
  },[]);
  const alarmDay=alarm.enabled&&day!==today?today:'';
- const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async current=>{
+ const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async (current,signal)=>{
    try{
      const params=new URLSearchParams({region,tasks:'venue',home_pins:'0',day});
      if(overview)params.set('home','1');
@@ -252,7 +253,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
      // Only executable assets are warmed here. Chat data still waits for approved state.
      if(chatPage)Chats.preload().catch(()=>{});
-     const r=await apiWithTimeout('state?'+params,undefined).result;
+     const r=await apiWithTimeout('state?'+params,undefined,12000,{signal,current}).result;
      if(!current())return null;
      if(expectedMember&&(r.viewer.auth_method!=='email'||r.viewer.id!==expectedMember)){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;

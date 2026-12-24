@@ -1,4 +1,5 @@
 import {requestDeadline} from './request-deadline.js';
+import {recoverStateRead} from './read-recovery.js';
 let workspace='',account='';
 
 export function setClientWorkspace(value,viewerId){
@@ -19,7 +20,7 @@ function responseError(status,writing){
   return writing?'Не удалось сохранить изменения.':'Не удалось загрузить данные.';
 }
 
-async function requestJson(path,data,previous,signal){
+async function requestJson(path,data,previous,signal,onResponse){
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const headers=path.split('?')[0]==='state'?{}:sessionHeaders();
   if(previous?.etag)headers['If-None-Match']=previous.etag;
@@ -29,6 +30,7 @@ async function requestJson(path,data,previous,signal){
   let response;
   try{response=await fetch('/api/'+path,options);}
   catch{throw new Error('Нет связи с Okta-Desk. Проверьте интернет и попробуйте ещё раз.');}
+  onResponse?.(response.status);
   if(response.status===304&&previous?.etag)return previous;
 
   let value;
@@ -41,10 +43,23 @@ async function requestJson(path,data,previous,signal){
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
 }
 
-export const api=(path,data,signal)=>requestJson(path,data,undefined,signal);
-export function apiWithTimeout(path,data,timeoutMs=12000){
+// PDF rendering and upload processing retain their existing operation budgets.
+export const ordinaryReadTimeout=12000;
+const longReadPaths=new Set(['document-page','uploads/status']);
+export const api=(path,data,signal)=>!data&&!longReadPaths.has(path.split('?')[0])
+  ?requestDeadline(own=>requestJson(path,data,undefined,own),{timeoutMs:ordinaryReadTimeout,signal})
+  :requestJson(path,data,undefined,signal);
+export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   const controller=new AbortController();
-  const result=requestDeadline(signal=>api(path,data,signal),{timeoutMs,signal:controller.signal});
+  const cancel=()=>controller.abort();
+  if(recovery?.signal?.aborted)cancel();else recovery?.signal?.addEventListener('abort',cancel,{once:true});
+  const read=()=>{
+    let status;
+    return requestDeadline(signal=>requestJson(path,data,undefined,signal,value=>{status=value;}),{timeoutMs,signal:controller.signal})
+      .catch(error=>{if([401,403,429].includes(status))error.status=status;throw error;});
+  };
+  const result=(recovery&&!data?recoverStateRead(read,{...recovery,signal:controller.signal}):read())
+    .finally(()=>recovery?.signal?.removeEventListener('abort',cancel));
   return {result,abort:()=>controller.abort()};
 }
 // The caller retains its own page only for the lifetime of the open conversation.

@@ -6,13 +6,14 @@ export function refreshRequests(){
     // snapshot is checked after it without starting parallel passive reads.
     if(queue&&current){current.next=load;return current.promise;}
     if(join&&current)return current.promise;
-    const ticket={};current=ticket;
-    ticket.promise=Promise.resolve().then(()=>load(()=>current===ticket)).finally(()=>{
+    current?.controller.abort();
+    const ticket={controller:new AbortController()};current=ticket;
+    ticket.promise=Promise.resolve().then(()=>load(()=>current===ticket,ticket.controller.signal)).finally(()=>{
       if(current===ticket){current=null;if(ticket.next)return run(ticket.next,true);}
     });
     return ticket.promise;
   };
-  return {invalidate(){current=null;},run};
+  return {invalidate(){current?.controller.abort();current=null;},run};
 }
 
 // Snapshots are JSON. Keep existing references for unchanged subtrees so an unrelated update

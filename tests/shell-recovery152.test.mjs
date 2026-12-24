@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {api,apiWithTimeout,ordinaryReadTimeout} from '../src/client/api.js';
+import {refreshRequests} from '../src/client/refresh.js';
+import {deferredResource,sectionLoadTimeout} from '../src/client/deferred-resource.js';
+const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
+const held=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return {promise,resolve};};
+for(const stage of ['fetch','JSON'])test(`ordinary GET releases hung ${stage}, ignores late work and accepts manual retry`,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let calls=0,signal;const late=held();
+ t.mock.method(globalThis,'fetch',async(_path,options)=>{calls++;signal=options.signal;return stage==='fetch'?late.promise:{ok:true,status:200,json:()=>late.promise};});
+ const read=api('warehouses'),rejected=assert.rejects(read,e=>e.code==='request_timeout');await flush();t.mock.timers.tick(ordinaryReadTimeout);await rejected;assert.equal(signal.aborted,true);assert.equal(calls,1);
+ late.resolve(stage==='fetch'?Response.json({old:true}):{old:true});await flush();
+ t.mock.method(globalThis,'fetch',async()=>Response.json({fresh:true}));assert.deepEqual(await api('warehouses'),{fresh:true});
+});
+test('POST and heavy GET retain their budgets and are never automatically repeated',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const pending=[],calls=[];
+ t.mock.method(globalThis,'fetch',async(path,options)=>{const wait=held();pending.push(wait);calls.push({path,options});return wait.promise;});
+ const writing=api('material',{draft:'synthetic'}),pdf=api('document-page?id=synthetic');let settled=0;writing.then(()=>settled++);pdf.then(()=>settled++);await flush();t.mock.timers.tick(60000);await flush();assert.equal(settled,0);assert.equal(calls.length,2);
+ for(const wait of pending)wait.resolve(Response.json({}));await Promise.all([writing,pdf]);
+});
+for(const status of [401,403,429,404])test(`state HTTP ${status} never retries`,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let calls=0;
+ t.mock.method(globalThis,'fetch',async()=>{calls++;return Response.json({error:'synthetic'},{status});});
+ await assert.rejects(apiWithTimeout('state',undefined,12000,{visible:()=>true}).result,e=>e.status===status);t.mock.timers.tick(1000);assert.equal(calls,1);
+});
+for(const kind of ['network','server','timeout'])test(`visible state retries ${kind} once, sharing polls without a storm`,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let calls=0;const group=refreshRequests();
+ t.mock.method(globalThis,'fetch',async()=>{calls++;if(kind==='network')throw Error('offline');if(kind==='server')return Response.json({},{status:503});return new Promise(()=>{});});
+ const refresh=()=>group.run((current,signal)=>apiWithTimeout('state',undefined,12000,{current,signal,visible:()=>true}).result,true);
+ const first=refresh(),rejected=assert.rejects(first);await flush();assert.equal(refresh(),first);
+ if(kind==='timeout'){t.mock.timers.tick(12000);await flush();}
+ t.mock.timers.tick(749);await flush();assert.equal(calls,1);t.mock.timers.tick(1);await flush();assert.equal(calls,2);
+ if(kind==='timeout')t.mock.timers.tick(12000);await rejected;t.mock.timers.tick(60000);await flush();assert.equal(calls,2);
+});
+for(const phase of ['pending','delay'])test(`context/privacy invalidation cancels state recovery during ${phase}`,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const group=refreshRequests();let calls=0;
+ t.mock.method(globalThis,'fetch',async()=>{calls++;if(phase==='pending')return new Promise(()=>{});throw Error('offline');});
+ const read=group.run((current,signal)=>apiWithTimeout('state',undefined,12000,{current,signal,visible:()=>true}).result),rejected=assert.rejects(read,e=>e.cancelled);await flush();group.invalidate();await rejected;t.mock.timers.tick(60000);await flush();assert.equal(calls,1);
+});
+test('a hidden screen suppresses state retry even if visibility changes without an abort',async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let calls=0,visible=true;
+ t.mock.method(globalThis,'fetch',async()=>{calls++;throw Error('offline');});const read=apiWithTimeout('state',undefined,12000,{visible:()=>visible}).result,rejected=assert.rejects(read);await flush();visible=false;t.mock.timers.tick(750);await rejected;assert.equal(calls,1);
+});
+for(const stage of ['JS','CSS'])test(`deferred ${stage} hang is finite; manual retry accepts only fresh resources`,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const links=[],originalDocument=globalThis.document;t.after(()=>{if(originalDocument===undefined)delete globalThis.document;else globalThis.document=originalDocument;});globalThis.document={createElement:()=>({remove(){this.removed=true;}}),head:{append:link=>links.push(link)}};
+ let calls=0;const late=held(),Component=()=>{};
+ const preload=deferredResource(()=>{calls++;return stage==='JS'&&calls===1?late.promise:Promise.resolve({default:Component});},stage==='CSS'?'/synthetic-recovery.css':null);
+ const first=preload(),rejected=assert.rejects(first,e=>e.code==='request_timeout');assert.equal(preload(),first);await flush();t.mock.timers.tick(sectionLoadTimeout);await rejected;
+ if(stage==='CSS')assert.equal(links[0].removed,true);const retry=preload();await flush();if(stage==='CSS')links[1].onload();assert.equal((await retry).default,Component);late.resolve({default:()=>{}});await flush();assert.equal((await preload()).default,Component);assert.equal(calls,2);
+});
+
+for(const status of [401,403,429])test(`state headers ${status} suppress retry even when the error JSON never settles`,async t=>{
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let calls=0;
+ t.mock.method(globalThis,'fetch',async()=>{calls++;return {status,ok:false,json:()=>new Promise(()=>{})};});
+ const result=apiWithTimeout('state',undefined,12000,{visible:()=>true}).result,rejected=assert.rejects(result,e=>e.status===status);await flush();t.mock.timers.tick(12000);await rejected;t.mock.timers.tick(1000);assert.equal(calls,1);
+});
