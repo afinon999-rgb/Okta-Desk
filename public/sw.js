@@ -104,12 +104,6 @@ function notificationFor(message){
   let room;try{room=decodeURIComponent(match[1]);}catch{return;}
   const category=['direct','news'].includes(message.category)?message.category:message.kind;
   const title={direct:'Личное сообщение в Okta-Desk',news:'Новость в Okta-Desk',mention:'Вас упомянули в Okta-Desk',message:'Новое сообщение в Okta-Desk'}[category];
-  const snippet=message.preview;
-  if(snippet&&typeof snippet.sender==='string'&&typeof snippet.text==='string'){
-    const sender=Array.from(snippet.sender).slice(0,60).join(''),location=typeof snippet.room==='string'?Array.from(snippet.room).slice(0,60).join(''):'';
-    return {title:location?sender+' · '+location:sender,body:Array.from(snippet.text).slice(0,120).join(''),tag:'okta-chat-'+message.seq,
-      event:{kind:'okta-chat',category,room,seq:message.seq}};
-  }
   return {title,body:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.',
     tag:'okta-chat-'+message.seq,event:{kind:'okta-chat',category,room,seq:message.seq}};
 }
@@ -117,13 +111,15 @@ async function notificationSnapshot(options){
   try{return self.registration.getNotifications?await self.registration.getNotifications(options):[];}catch{return [];}
 }
 function storedEvent(notice){
-  const data=notice.data||{};
-  if(data.event)return data.event;
-  if(data.kind==='okta-chat'&&Number.isSafeInteger(data.seq)&&typeof data.room==='string')
-    return {kind:'message',seq:data.seq,path:'/#topics/'+encodeURIComponent(data.room)+'?message='+data.seq};
-  const kind={'okta-support':'support','okta-application':'application','okta-personal-note':'personal-note','okta-task-assigned':'task-assigned','okta-task-comment':'task-comment','okta-poker-invite':'poker-invite','okta-push-test':'test'}[data.kind];
-  if(!kind)return null;
-  return {kind,path:data.path,table:data.table,id:kind==='personal-note'?notice.tag?.slice('okta-note-'.length):data.id};
+  try{
+    const data=notice.data||{};
+    if(data.event)return data.event;
+    if(data.kind==='okta-chat'&&Number.isSafeInteger(data.seq)&&typeof data.room==='string')
+      return {kind:'message',seq:data.seq,path:'/#topics/'+encodeURIComponent(data.room)+'?message='+data.seq};
+    const kind={'okta-support':'support','okta-application':'application','okta-personal-note':'personal-note','okta-task-assigned':'task-assigned','okta-task-comment':'task-comment','okta-poker-invite':'poker-invite','okta-push-test':'test'}[data.kind];
+    if(!kind)return null;
+    return {kind,path:data.path,table:data.table,id:kind==='personal-note'?notice.tag?.slice('okta-note-'.length):data.id};
+  }catch{return null;}
 }
 function messageRecord(message){
   return {kind:message.kind,path:message.path,seq:message.seq,id:message.id,table:message.table,category:message.category};
@@ -133,35 +129,80 @@ function eventIdentity(event){
   if(['personal-note','test'].includes(event?.kind)&&typeof event.id==='string')return event.kind+'/'+event.id;
   return null;
 }
-async function verifyNotices(message,snapshot){
-  // Current delivery is first and shares one deadline with at most 99 old cards.
-  const old=snapshot.map(notice=>({notice,event:storedEvent(notice)})).filter(item=>item.event).slice(0,99);
-  const entries=[{event:message},...old];
-  try{
-    const signal=typeof AbortSignal==='undefined'?undefined:AbortSignal.timeout?.(2500);
-    let response=await fetch('/api/activity/notices',{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify({events:entries.map(item=>item.event)}),signal});
-    // Old servers retain their strict chat-only contract. Never trust an old payload preview.
-    if([400,404].includes(response.status)&&['message','mention'].includes(message.kind)){
-      const chat=entries.filter(item=>['message','mention'].includes(item.event.kind)).map(item=>{
-        const notice=notificationFor(item.event);return {...item,room:notice?.event.room};
-      }).filter(item=>item.room);
-      response=await fetch('/api/activity/notifications',{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({notifications:chat.map(item=>({seq:item.event.seq,room:item.room}))}),signal});
-      if(response.ok){
-        const result=await response.json();
-        if(!Array.isArray(result.keep)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=chat.length))return {};
-        chat.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))item.notice.close();});
-        return {deliver:result.keep.includes(0)};
-      }
+function closeNotice(notice){try{notice.close();}catch{}}
+function previewPermission(){
+  try{return typeof Notification==='undefined'||!['denied','default'].includes(Notification.permission);}
+  catch{return true;}
+}
+async function readNoticeResponse(url,body,budget){
+  const controller=typeof AbortController==='function'?new AbortController():null;
+  let timer;
+  const read=(async()=>{
+    let response;
+    try{response=await fetch(url,{method:'POST',credentials:'same-origin',mode:'same-origin',redirect:'error',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller?.signal});}
+    catch{throw {retry:true};}
+    let result=null;
+    if(response.ok){
+      try{result=await response.json();}
+      catch(error){if(error?.name==='SyntaxError')throw error;throw {retry:true};}
     }
-    if(response.status===401||response.status===403){for(const notice of snapshot)notice.close();return {deliver:false};}
-    if(!response.ok)return {};
-    const result=await response.json();
-    if(!Array.isArray(result.keep)||!Array.isArray(result.notices)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=entries.length))return {};
-    old.forEach((item,i)=>{if(!result.keep.includes(i+1))item.notice.close();});
-    return {deliver:result.keep.includes(0),notice:result.notices.find(n=>n.index===0)};
-  }catch{return {};}
+    return {status:response.status,ok:response.ok,result};
+  })();
+  // Include JSON consumption in the deadline, even when abort is unavailable.
+  if(typeof setTimeout!=='function'||typeof clearTimeout!=='function')return read;
+  try{return await Promise.race([read,new Promise((_,reject)=>{
+    timer=setTimeout(()=>{reject({retry:true});controller?.abort();},budget);
+  })]);}finally{clearTimeout(timer);}
+}
+async function verifyNotices(message,snapshot){
+  // Validate old records independently so a broken card cannot poison this delivery.
+  const old=[];
+  for(const notice of snapshot){
+    try{
+      const event=messageRecord(storedEvent(notice));
+      if(event.path?.length<=500&&notificationFor(event))old.push({notice,event});
+    }catch{}
+    if(old.length===99)break;
+  }
+  const current={event:messageRecord(message)},entries=[current,...old];
+  const chat=['message','mention'].includes(message.kind),end=Date.now()+4500;
+  for(let attempt=0;attempt<(chat?2:1);attempt++){
+    if(attempt&&Date.now()>=end)return {};
+    const batch=attempt?[current]:entries,started=Date.now();
+    let legacy=false;
+    try{
+      let response=await readNoticeResponse('/api/activity/notices',{events:batch.map(item=>item.event)},Math.min(2500,end-Date.now()));
+      // Old servers retain their strict chat-only contract and cannot supply previews.
+      if([400,404].includes(response.status)&&chat){
+        legacy=true;
+        const chats=batch.filter(item=>['message','mention'].includes(item.event.kind)).map(item=>{
+          const notice=notificationFor(item.event);return {...item,room:notice?.event.room};
+        }).filter(item=>item.room);
+        response=await readNoticeResponse('/api/activity/notifications',{notifications:chats.map(item=>({seq:item.event.seq,room:item.room}))},Math.max(1,end-Date.now()));
+        if(response.ok){
+          const result=response.result;
+          if(!Array.isArray(result?.keep)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=chats.length))return {};
+          chats.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))closeNotice(item.notice);});
+          return {deliver:result.keep.includes(0)};
+        }
+      }
+      if(response.status===401||response.status===403){snapshot.forEach(closeNotice);return {deliver:false};}
+      if(!legacy&&[502,503,504].includes(response.status)&&chat&&attempt===0&&Date.now()<end)continue;
+      if(!response.ok)return {};
+      const result=response.result;
+      if(!Array.isArray(result?.keep)||!Array.isArray(result.notices)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=batch.length))return {};
+      batch.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))closeNotice(item.notice);});
+      const notices=result.notices.filter(n=>n?.index===0);
+      const notice=notices.length===1&&typeof notices[0].title==='string'&&notices[0].title.trim()&&typeof notices[0].body==='string'&&notices[0].body.trim()?notices[0]:undefined;
+      return {deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined};
+    }catch(error){
+      if(legacy||!chat||attempt||!error?.retry||Date.now()>=end)return {};
+      if(Date.now()-started<250&&typeof setTimeout==='function'&&typeof clearTimeout==='function')
+        await new Promise(resolve=>setTimeout(resolve,Math.min(200,end-Date.now())));
+    }
+  }
+  return {};
 }
 
 async function dismissLatePush(tag){
@@ -180,19 +221,19 @@ self.addEventListener('push',event=>{
   event.waitUntil((async()=>{
     const chat=notice.event.kind==='okta-chat';
     const snapshot=await notificationSnapshot();
-    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+    let windows=[];
+    try{windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});}catch{}
     const validation=await verifyNotices(message,snapshot);
     if(validation.deliver===false){await dismissLatePush(notice.tag+'-dismiss-'+crypto.randomUUID());return;}
     if(chat){
-      notice=notificationFor({...message,preview:null});
-      if(validation.notice&&typeof Notification!=='undefined'&&Notification.permission==='granted')notice={...notice,title:validation.notice.title,body:validation.notice.body};
+      if(validation.notice&&previewPermission())notice={...notice,title:validation.notice.title,body:validation.notice.body};
     }
     const isTest=message.kind==='test' ,silent=!isTest&&windows.some(w=>w.visibilityState==='visible');
     function tellWindows(){
       for(const win of windows){try{win.postMessage(notice.event);}catch{}}
     }
     const identity=eventIdentity(message);
-    const duplicate=!isTest&&identity&&snapshot.some(n=>eventIdentity(storedEvent(n))===identity);
+    const duplicate=!isTest&&identity&&snapshot.some(n=>{try{return eventIdentity(storedEvent(n))===identity;}catch{return false;}});
     if(duplicate){
       await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent:true,data:{path:message.path,...notice.event,event:messageRecord(message)}});
       return;
