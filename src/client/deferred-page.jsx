@@ -1,32 +1,24 @@
-import React, { Component, Suspense, lazy } from 'react';
-
-function stylesheet(href) {
-  return new Promise((resolve,reject)=>{
-    const link=document.createElement('link');
-    link.rel='stylesheet';
-    link.href=href;
-    link.onload=resolve;
-    link.onerror=()=>{link.remove();reject(new Error('Не удалось загрузить оформление.'));};
-    document.head.append(link);
-  });
-}
+import React, { Component, Suspense, lazy, useState } from 'react';
+import {deferredResource} from './deferred-resource.js';
 
 export function deferredPage(load, css, name='default') {
-  let pending;
-  const preload=()=>pending??=(async()=>{
-    try{
-      const [module]=await Promise.all([load(),css&&stylesheet(css)]);
-      return {default:module[name]};
-    }catch(error){pending=null;throw error;}
-  })();
-  return Object.assign(lazy(preload),{preload});
+  const preload=deferredResource(load,css,name);
+  function DeferredPage(props){
+    const [Page,setPage]=useState(()=>lazy(preload));
+    return <PageContent onRetry={()=>setPage(()=>lazy(preload))}><Page {...props}/></PageContent>;
+  }
+  return Object.assign(DeferredPage,{preload});
 }
 
 export class PageContent extends Component {
-  state={failed:false};
+  state={failed:false,attempts:0};
   static getDerivedStateFromError(){return {failed:true};}
+  retry=()=>{this.props.onRetry?.();this.setState(state=>({failed:false,attempts:state.attempts+1}));};
+  restart=()=>{
+    if(window.confirm('Перезапуск закроет открытые формы. Скопируйте несохранённый текст и проверьте результат отправок. Перезапустить приложение?'))window.location.reload();
+  };
   render(){
-    if(this.state.failed)return <div className="connection-error" role="alert"><span>Не удалось открыть раздел.</span><button className="text-button" onClick={()=>window.location.reload()}>Обновить</button></div>;
+    if(this.state.failed)return <div className={'connection-error section-load-error'+(this.state.attempts>0?' has-retry-error':'')} role="alert"><span>Не удалось открыть раздел.</span><button className="text-button" onClick={this.retry}>Повторить</button>{this.state.attempts>0&&<><span>Если повтор не помог, сохраните текст открытых форм перед перезапуском.</span><button className="text-button" onClick={this.restart}>Перезапустить приложение</button></>}</div>;
     return <Suspense fallback={this.props.fallback??<p className="muted" role="status">Открываем раздел…</p>}>{this.props.children}</Suspense>;
   }
 }

@@ -1,3 +1,5 @@
+import {roleOptionLabel} from '../roles.js';
+import {activeRoleSql} from './role-lifecycle.js';
 import {revokeGrants} from './staff-delegation.js';
 import {check,list,str,sha256} from './common.js';
 import {roleCatalog,findRole} from './role-profiles.js';
@@ -44,10 +46,10 @@ export async function staffApplications(db,viewer){
     ORDER BY r.contacted_at DESC,r.rowid DESC`).bind(viewer.id)),roleCatalog(db),list(db.prepare(`SELECT q.member_id AS id,r.full_name,
     q.email,q.purpose,q.status,q.expires_at FROM email_access_requests q JOIN staff_registration r ON r.member_id=q.member_id
     ORDER BY q.requested_at DESC`))]);
-  const roles=Object.fromEntries(Object.values(catalog).map(r=>[r.id,r.title]));
+  const roles=Object.fromEntries(Object.values(catalog).map(r=>[r.id,roleOptionLabel(r)]));
   const applications=await Promise.all(rows.map(async entry=>{
     const revision=await applicationRevision(entry),{snapshot,approved_format,approved_role,...fields}=entry;
-    return {...profileWorkplaces(fields),role_label:roles[entry.role]||'Сотрудник',revision};
+    return {...profileWorkplaces(fields),role_label:catalog[entry.role]?.title||'Сотрудник',revision};
   }));
   return {applications,roles,email_requests};
 }
@@ -75,8 +77,8 @@ export async function editApplication(db,viewer,b){
   const workplaceParams=switchFormat?[shared[0]?.id??null,shared[0]?.name??null,JSON.stringify(shared.slice(1))]:[];
   const workplaceGuard=switchFormat?' AND workplace IS ? AND extra_workplaces=?':'';
   const save=db.prepare(`UPDATE staff_registration SET approved_format=?,approved_role=?,${resetWorkplace} reclaim_at=NULL
-    WHERE member_id=? AND approval_status=? AND approved_format IS ? AND approved_role IS ?`+workplaceGuard)
-    .bind(format,role,...workplaceParams,id,row.approval_status,row.approved_format,row.approved_role,...(switchFormat?[row.workplace,row.extra_workplaces]:[]));
+    WHERE member_id=? AND approval_status=? AND approved_format IS ? AND approved_role IS ? AND ${activeRoleSql('?')}`+workplaceGuard)
+    .bind(format,role,...workplaceParams,id,row.approval_status,row.approved_format,row.approved_role,role,...(switchFormat?[row.workplace,row.extra_workplaces]:[]));
   await db.batch([save,db.prepare(`UPDATE members SET home_format=?,active_format=?,dual_access=?,role=?
     WHERE id=? AND changes()=1 AND home_format=? AND role=? AND dual_access=?`)
     .bind(home,home,dual,role,id,row.home_format,row.role,row.dual_access),revokeGrants(db,id)]);
@@ -113,7 +115,7 @@ export async function decideApplication(db,viewer,b,emailDecision=false){
     const workplaceParams=switchFormat?[shared[0]?.id??null,shared[0]?.name??null,JSON.stringify(shared.slice(1))]:[];
     const guard=switchFormat?' AND workplace IS ? AND extra_workplaces=?':'';
     const saveDecision=db.prepare(`UPDATE staff_registration SET approval_status=?,approved_format=?,approved_role=?,contacted_at=COALESCE(contacted_at,?),
-      ${resetWorkplace} mailbox_verified_at=COALESCE(mailbox_verified_at,?),reclaim_at=NULL WHERE member_id=? AND approval_status=?`+guard).bind(status,format,role,Date.now(),...workplaceParams,approve&&b.mailbox_confirmed===true?Date.now():null,id,previous,...(switchFormat?[row.workplace,row.extra_workplaces]:[]));
+      ${resetWorkplace} mailbox_verified_at=COALESCE(mailbox_verified_at,?),reclaim_at=NULL WHERE member_id=? AND approval_status=? AND ${activeRoleSql('?')}`+guard).bind(status,format,role,Date.now(),...workplaceParams,approve&&b.mailbox_confirmed===true?Date.now():null,id,previous,role||'',...(switchFormat?[row.workplace,row.extra_workplaces]:[]));
     if(approve){
       // The status transition and role grant share one transaction. A lost race cannot change a later role assignment.
       await db.batch([saveDecision,db.prepare(`UPDATE members SET role=?,role_confirmed=1,

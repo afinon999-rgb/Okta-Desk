@@ -1119,3 +1119,13 @@
   .writeoff-photo-error {flex:1;min-height:0;overflow:auto}
   .writeoff-photo-error p {margin:0 0 8px}
 }
+
+@media (max-width:600px){.role-list header{align-items:flex-start;flex-direction:column}.role-list header .button{max-width:100%;white-space:normal}}
+
+.role-row .row-copy{min-width:0;white-space:normal;overflow-wrap:anywhere}.role-row>svg,.role-row>.icon-tile{flex-shrink:0}.role-list header h2{min-width:0;overflow-wrap:anywhere}.role-archive-dialog .form-actions{display:flex;flex-wrap:wrap;gap:12px}.role-archive-dialog .form-actions .button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+
+.section-load-error{flex-wrap:wrap;overflow-wrap:anywhere;min-width:0}.section-load-error>span{min-width:0}.section-load-error .text-button{white-space:normal;overflow-wrap:anywhere;max-width:100%}.privacy-notice-link{text-decoration:underline}.privacy-notice-dialog h2{min-width:0;overflow-wrap:anywhere}
+
+@media(max-width:480px){.section-load-error.has-retry-error{align-items:flex-start;flex-direction:column}}
+.role-editor,.role-editor>*{min-width:0;max-width:100%;overflow-wrap:anywhere}.role-editor input:not([type=checkbox]),.role-editor select,.role-editor textarea{min-width:0;max-width:100%;box-sizing:border-box}.role-editor .permission-group label span{min-width:0;overflow-wrap:anywhere}.role-editor .form-actions{flex-wrap:wrap;gap:12px}.role-editor .form-actions button{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.role-editor .field,.role-editor .selectbox{min-width:0;max-width:100%}.role-editor .selectbox select{width:100%;min-width:0;max-width:100%}

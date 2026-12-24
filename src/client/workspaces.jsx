@@ -1,3 +1,4 @@
+import {PrivacyNotice} from './privacy-notice.jsx';
 import {DateInput} from './date-input.jsx';
 import './registration.css';
 import {HomeNotes} from './home-personal.jsx';
@@ -62,9 +63,9 @@ export function FormatChoice({viewer,first,onSaved,accountMenu}){
       {Object.entries(signupRoles).map(([id,title])=><option value={id} key={id}>{title}</option>)}</Select></Field>}
     {needsRole&&role==='other'&&<small className="registration-access-hint" role="status">{otherRoleHint}</small>}
     {first&&!viewer.is_owner&&<Field label="Сообщение владельцу (необязательно)"><textarea name="note" rows={2} maxLength={600} value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/></Field>}
-    <FormError message={error}/><button className="button primary" disabled={!ready||busy}>{busy?'Открываем…':first?(viewer.is_owner?'Продолжить':'Отправить заявку'):'Открыть формат'}</button></form>;
+    <FormError message={error}/>{first&&<PrivacyNotice beforeSubmit/>}<button className="button primary" disabled={!ready||busy}>{busy?'Открываем…':first?(viewer.is_owner?'Продолжить':'Отправить заявку'):'Открыть формат'}</button></form>;
   return first?<main className="format-welcome"><div className="format-sheet"><span className="login-brand">Okta-Desk</span>
-    <h1>Регистрация</h1><p>{hasFormat?'Рабочий формат — '+formats[viewer.home_format]+'. Заполните анкету сотрудника.':'Выберите формат заведения и заполните анкету сотрудника.'}</p>{choices}{accountMenu}</div></main>:choices;
+    <h1>Регистрация</h1><p>{hasFormat?'Рабочий формат — '+formats[viewer.home_format]+'. Заполните анкету сотрудника.':'Выберите формат заведения и заполните анкету сотрудника.'}</p><PrivacyNotice/>{choices}{accountMenu}</div></main>:choices;
 }
 
 export function ApprovalStatus({viewer,refresh,error,accountMenu,reapply}){

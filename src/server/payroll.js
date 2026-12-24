@@ -1,11 +1,12 @@
+import {activeRoleSql} from './role-lifecycle.js';
 import {matrixForWeek,pinnedMatrix} from './payroll-matrix.js';
 import {matrixLegs} from '../payroll-matrix.js';
 import {cities} from '../collections.js';
-import {isLeader} from '../roles.js';
+import {defaultRoles,isLeader} from '../roles.js';
 import {cafeDay,dayDelta,validDay} from '../shared.js';
 import {isUnpaidKitchenShift} from '../schedule-rules.js';
 import {check,list,str} from './common.js';
-import {roleCatalog} from './role-profiles.js';
+import {roleCatalog,roleRows} from './role-profiles.js';
 import {uuid} from './media.js';
 import {addManualTotals,manualActions,manualPayrollRows,rublesToCents,saveManualPayroll} from './payroll-manual.js';
 
@@ -27,9 +28,9 @@ export function payLegs(row,role,venueCity){
   const prep=row.branch==='internal:prep-kitchen'||mark==='ЗЦ';
   return [{role:prep?'prepCook':role,period:'base',halfUnits:mark.startsWith('0.5')?1:2,unpaid:isUnpaidKitchenShift(mark),city:prep?'pyatigorsk':venueCity}];
 }
-function insertRecord(db,{id,kind,branch='',area='',day,title='',body,author,now}){
+function insertRecord(db,{id,kind,branch='',area='',day,title='',body,author,now,roleGuard}){
   return db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
-    VALUES(?,?,?,?,?,?,?,?,?,'ready','','brew') ON CONFLICT(id) DO NOTHING`).bind(id,kind,area,branch,day,title,JSON.stringify(body),author,now);
+    SELECT ?,?,?,?,?,?,?,?,?,'ready','','brew' WHERE ${roleGuard?activeRoleSql('?'):'1'} ON CONFLICT(id) DO NOTHING`).bind(id,kind,area,branch,day,title,JSON.stringify(body),author,now,...(roleGuard?[roleGuard]:[]));
 }
 async function directory(db){
   return list(db.prepare(`SELECT m.id,s.full_name,m.role FROM members m JOIN staff_registration s ON s.member_id=m.id
@@ -105,10 +106,10 @@ export async function salaryRates(db,v,role,input){
   if(old){
     if(old.body===body)return {id};
     check(input.previous===old.body,'Ставка уже менялась. Откройте её заново.',409);
-    const result=await db.prepare("UPDATE board_entries SET body=?,author=?,created_at=? WHERE id=? AND body=? AND EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?)").bind(body,v.id,now,id,old.body,v.id).run();
+    const result=await db.prepare(`UPDATE board_entries SET body=?,author=?,created_at=? WHERE id=? AND body=? AND EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?) AND ${activeRoleSql('?')}`).bind(body,v.id,now,id,old.body,v.id,role).run();
     check(result.meta.changes,'Ставка уже менялась.',409);
   }else{
-    const result=await insertRecord(db,{id,kind:'payroll-rate',area:'',branch:city,day,title:role,body:values,author:v.id,now}).run();
+    const result=await insertRecord(db,{id,kind:'payroll-rate',area:'',branch:city,day,title:role,body:values,author:v.id,now,roleGuard:role}).run();
     check(result.meta.changes,'Ставка уже создана. Обновите данные.',409);
   }
   return {id};
@@ -151,7 +152,8 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
       JOIN members m ON m.id=e.author LEFT JOIN staff_registration s ON s.member_id=m.id
       WHERE e.kind='payroll-comment' AND e.workspace='brew' AND e.day=? ORDER BY e.created_at,e.id`).bind(start))]);
   const matrix=await pinnedMatrix(db,source.matrixId);
-  const catalog=await roleCatalog(db);
+  // Display-only dictionary: archived titles never re-enter assignment catalogs.
+  const roleTitles=Object.fromEntries([...Object.values(defaultRoles),...await list(roleRows(db))].map(role=>[role.id,role.title]));
   const grouped=new Map(),unknown=new Map();
   function groupFor(id,name){
     if(!grouped.has(id))grouped.set(id,{id,name,bar:0,kitchen:0,unpaid:0,total:0,pending:[],lines:[]});
@@ -179,7 +181,7 @@ export async function payrollReport(db,v,week,input,now=Date.now()){
       const paid=leg.unpaid?0:rate==null?null:Math.round(rate*units);
       if(paid==null)group.pending.push(row.day+' · '+row.code+' · Ставка не указана');
       else group.total+=paid;
-      group.lines.push({day:row.day,area:row.area,code:row.code,branch:row.branch,role:leg.role,roleTitle:catalog[leg.role]?.title||leg.role,period:leg.period,units,paid});
+      group.lines.push({day:row.day,area:row.area,code:row.code,branch:row.branch,role:leg.role,roleTitle:roleTitles[leg.role]||leg.role,period:leg.period,units,paid});
     }
   }
   addManualTotals(manual,groupFor);

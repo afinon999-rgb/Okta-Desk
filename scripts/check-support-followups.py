@@ -342,17 +342,57 @@ def profile_avatar(page, origin):
     form = dialog.locator('form[aria-label="Фотография профиля"]')
     form.get_by_label("Выбрать фотографию профиля", exact=True).set_input_files({
         "name": "replacement.png", "mimeType": "image/png", "buffer": screenshot((132, 76, 22))})
+    failed_reads = []
+    replacement_writes = []
+    def record_replacement(request):
+        if request.method == "POST" and request.url.endswith("/api/avatar"):
+            replacement_writes.append(request.url)
+    page.on("request", record_replacement)
     def fail_refresh(route):
+        assert route.request.method == "GET"
+        failed_reads.append(503)
         route.fulfill(status=503, content_type="application/json", body='{"error":"Проверка обновления экрана"}')
-    page.route("**/api/state?**", fail_refresh, times=1)
+    page.route("**/api/state?**", fail_refresh, times=2)
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as replaced:
         form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
     assert replaced.value.status == 200 and replaced.value.json()["version"] == 2
     expect(form.get_by_role("alert")).to_contain_text("Фотография сохранена, но экран не обновился")
+    assert failed_reads == [503, 503]
+    assert len(replacement_writes) == 1
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as refreshed:
         form.get_by_role("button", name="Проверить и обновить", exact=True).click()
     assert refreshed.value.status == 200 and refreshed.value.json()["version"] == 2
     expect(form).to_have_count(0)
+    assert len(replacement_writes) == 2
+    page.remove_listener("request", record_replacement)
+    assert page.request.get(origin + "/api/state").json()["viewer"]["avatar_revision"] == 2
+
+    # A single failed state read recovers automatically and never repeats the avatar POST.
+    dialog.get_by_role("button", name="Изменить фотографию", exact=True).click()
+    form = dialog.locator('form[aria-label="Фотография профиля"]')
+    form.get_by_label("Выбрать фотографию профиля", exact=True).set_input_files({
+        "name": "single-failure.png", "mimeType": "image/png", "buffer": screenshot((22, 132, 76))})
+    recovered_reads = []
+    replacement_writes.clear()
+    page.on("request", record_replacement)
+    def one_failed_refresh(route):
+        assert route.request.method == "GET"
+        if not recovered_reads:
+            recovered_reads.append(503)
+            route.fulfill(status=503, content_type="application/json", body='{"error":"Временный отказ чтения"}')
+        else:
+            response = route.fetch()
+            recovered_reads.append(response.status)
+            route.fulfill(response=response)
+    page.route("**/api/state?**", one_failed_refresh, times=2)
+    with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as recovered:
+        form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
+    assert recovered.value.status == 200 and recovered.value.json()["version"] == 3
+    expect(form).to_have_count(0)
+    assert recovered_reads == [503, 200]
+    assert len(replacement_writes) == 1
+    page.remove_listener("request", record_replacement)
+    assert page.request.get(origin + "/api/state").json()["viewer"]["avatar_revision"] == 3
 
     # A broken authorized image falls back to initials without leaving a broken-image icon.
     def missing_image(route):
@@ -374,7 +414,7 @@ def profile_avatar(page, origin):
     form.get_by_role("button", name="Удалить фотографию", exact=True).click()
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/avatar")) as removed:
         form.get_by_role("button", name="Сохранить фотографию", exact=True).click()
-    assert removed.value.status == 200 and removed.value.json()["version"] == 3
+    assert removed.value.status == 200 and removed.value.json()["version"] == 4
     expect(dialog.locator(".profile-line .avatar img")).to_have_count(0)
     dialog.get_by_role("button", name="Добавить фотографию", exact=True).wait_for()
     dialog.get_by_role("button", name="Закрыть", exact=True).click()
@@ -994,7 +1034,7 @@ def application_correction(page, origin):
     card = page.locator(".approval-row").filter(has_text="Петрова Анна Сергеевна")
     card.wait_for()
     choose_application_value(page, card, "Рабочий доступ", "Окта-Фест")
-    choose_application_value(page, card, "Назначить должность", "Повар")
+    choose_application_value(page, card, "Назначить должность", "Повар · Штатная")
     save = card.get_by_role("button", name="Сохранить исправление", exact=True)
     committed = []
 

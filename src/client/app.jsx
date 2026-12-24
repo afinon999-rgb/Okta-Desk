@@ -1,3 +1,4 @@
+import {finishStartupRecovery} from './startup-recovery.js';
 import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
 import {apiWithTimeout} from './api.js';
 import {useNavigationViewport} from './navigation-viewport.js';
@@ -240,7 +241,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    replaceRoute('overview');
  },[]);
  const alarmDay=alarm.enabled&&day!==today?today:'';
- const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async current=>{
+ const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async (current,signal)=>{
    try{
      const params=new URLSearchParams({region,tasks:'venue',home_pins:'0',day});
      if(overview)params.set('home','1');
@@ -252,7 +253,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
      // Only executable assets are warmed here. Chat data still waits for approved state.
      if(chatPage)Chats.preload().catch(()=>{});
-     const r=await apiWithTimeout('state?'+params,undefined).result;
+     const r=await apiWithTimeout('state?'+params,undefined,12000,{signal,current}).result;
      if(!current())return null;
      if(expectedMember&&(r.viewer.auth_method!=='email'||r.viewer.id!==expectedMember)){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;
@@ -280,12 +281,15 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      else if(!document.getElementById('session-check')?.hidden)showSessionCheck(true,true);
    }return null;}
  },join,queue),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
+ // Shared state belongs to the query/session context, not the visible chat tab.
+ // A write may refresh immediately before navigation commits the same query.
+ React.useLayoutEffect(()=>{return ()=>requests.invalidate();},[refresh,requests]);
  React.useLayoutEffect(()=>{
    const nav=event=>{
      const next=parseRoute();
      if(next.libraryKind&&previousRoute()?.name==='overview')setMaterialFilters(allMaterials);
      if(next.name!=='tasks')waitingForTaskVenue.current=false;
-     setRoute(next);setDialog(null);setDeleteError('');
+     setRoute(previous=>JSON.stringify(previous)===JSON.stringify(next)?previous:next);setDialog(null);setDeleteError('');
      if(event.detail?.preserveScroll)return;
      document.getElementById('main-workspace')?.scrollTo?.(0,0);window.scrollTo(0,0);
    };
@@ -361,7 +365,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  },[launcherUnread,viewer?.id,viewer?.active_format,viewer?.staff_access]);
  const dayTasks=data?.tasks.filter(t=>onDay(t,day)&&!data.completions.some(c=>c.task_id===t.id))||[];
  const canTopic=!isFest&&canDo(viewer,'topics.create');
- const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canEditMaterials(viewer,dialog?.item?.area));
+ const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canEditMaterials(viewer,dialog?.item?.area,dialog?.item?.kind||dialog?.initialKind));
  const dialogName=mayOpenForm?(dialog?.type||(requestedRoute.name==='letters'?'letters':'')||((route.name==='tasks'&&route.id&&task)?'taskDetail':'')):'';
  const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления'};
  const waitingForChat=chatPage&&!data?.chat_members;
@@ -571,6 +575,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  </div>;
 }
 function renderApp(){
+  finishStartupRecovery();
   const launch=document.getElementById('session-check');if(launch)launch.dataset.launchAppReady='true';
   createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);
 }

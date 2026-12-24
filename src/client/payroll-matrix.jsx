@@ -1,3 +1,4 @@
+import {roleOptionLabel} from '../roles.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {api,Dialog,Field,Select} from './ui.jsx';
 import {emptyMatrix,matrixFields,matrixRoles,qualifications} from '../payroll-matrix.js';
@@ -32,7 +33,7 @@ export default function PayrollMatrix({close}){
       <Field label="Действует с"><Select value={day} onChange={e=>{requestId.current=null;setStatus('');setError('');setDay(e.target.value);}}><option value={data.day}>{data.day} · открытая неделя</option><option value={data.nextDay}>{data.nextDay} · следующая неделя</option></Select></Field>
       <label className="matrix-checkbox"><input type="checkbox" checked={rules.includeYam} onChange={e=>edit({includeYam:e.target.checked})}/>Включить Ям в расчёт</label>
       <details open><summary>Должности</summary><p>Выберите существующие должности. Старшего бариста сопоставьте с его должностью в справочнике.</p>
-        {Object.entries(matrixRoles).map(([key,label])=><Field key={key} label={label}><Select value={rules.roles[key]||''} onChange={e=>edit({roles:{...rules.roles,[key]:e.target.value}})}><option value="">Не назначено — уточнить</option>{Object.values(data.roles).map(role=><option key={role.id} value={role.id}>{role.title}</option>)}</Select></Field>)}
+        {Object.entries(matrixRoles).map(([key,label])=><Field key={key} label={label}><Select value={rules.roles[key]||''} onChange={e=>edit({roles:{...rules.roles,[key]:e.target.value}})}><option value="">Не назначено — уточнить</option>{Object.values(data.roles).map(role=><option key={role.id} value={role.id}>{roleOptionLabel(role)}</option>)}</Select></Field>)}
       </details>
       <details open><summary>Ставки</summary><p>КМВ У / В 07–15 и 15–23, УО / ВО 09–15 и 15–21, ФО 09–21. Москва У / В 08–15:30 и 15:30–20. Москва УО / ВО 09–15 и 15–21, полный день 09–21. Кухня КМВ 07–21, Москва 08–21, ЗЦ 09–20. Время справочное и не меняет начисления.</p><div className="payroll-matrix-grid">{matrixFields.map(([key,label])=><Field key={key} label={label+', ₽'}><input inputMode="decimal" maxLength={11} value={rules.amounts[key]??''} onChange={e=>edit({amounts:{...rules.amounts,[key]:e.target.value}})}/></Field>)}</div></details>
       <details><summary>Трактовка отдельных отметок</summary><p>До подтверждения оставьте «Уточнить». У / В, УО / ВО и составные смены применяются отдельно по выбранной должности.</p>

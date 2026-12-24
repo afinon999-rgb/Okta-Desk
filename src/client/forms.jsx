@@ -6,7 +6,7 @@ import {MaterialTextEditor} from './material-text.jsx';
 import {areaAudience} from '../shared.js';
 import {DateInput} from './date-input.jsx';
 import {allowedFile,bytesLabel,collectionFileLimit,maxFiles,branchLabel,fileType,photoLimit} from '../collections.js';
-import {canAssignTaskTo,canDo,canEditMaterials,defaultRoles,isLeader} from '../roles.js';
+import {roleOptionLabel,canAssignTaskTo,canDo,canEditMaterials,defaultRoles,isLeader} from '../roles.js';
 import {shifts,shiftForTime} from '../shared.js';
 import React,{useEffect,useRef,useState} from 'react';
 import { Paperclip, X, Trash2 } from 'lucide-react';
@@ -70,7 +70,7 @@ async function readAttachment(file){
 export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}){
   const allowed=Object.fromEntries(Object.entries(areas).filter(([code])=>canEditMaterials(viewer,code)));
   const availableKinds=Object.fromEntries(Object.entries(kinds).filter(([key])=>key!=='recipe'&&Object.keys(allowed).some(area=>canEditMaterials(viewer,area,key))));
-  const kind=Object.hasOwn(availableKinds,initialKind)?initialKind:'guide';
+  const kind=initialKind||(Object.hasOwn(availableKinds,'guide')?'guide':Object.keys(availableKinds)[0]||'');
   const area=Object.hasOwn(allowed,initialArea)?initialArea:Object.keys(allowed)[0];
   const [v,f,setValues]=useEditor(card||{title:'',summary:'',area,kind,steps:''}),[id]=useState(()=>card?.id||uid());
   const [file,setFile]=useState(null),[remove,setRemove]=useState(false),[batch,setBatch]=useState([]),[selectError,setSelectError]=useState(''),[progress,setProgress]=useState('');
@@ -92,7 +92,9 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
       pending.current={id:crypto.randomUUID(),files};setBatch(files);
     }catch(e){setSelectError(e.message);}finally{selecting.current=false;}
   }
+  const permitted=canEditMaterials(viewer,v.area,v.kind)&&(!card||canEditMaterials(viewer,card.area,card.kind));
   const {busy,error,submit}=useSubmit(async()=>{
+    if(!permitted)throw Error('Для вашей роли этот вид материала недоступен.');
     if(selecting.current||selectError)throw Error(selectError||'Дождитесь подготовки файлов.');
     const payload={...v,id,edit:!!card,file:await readAttachment(file),removeFile:remove},payloadKey=JSON.stringify(payload);
     if(completed.current?.key===payloadKey)return completed.current.result;
@@ -119,6 +121,7 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea=''}
     }
     result ||= await api('material',payload);completed.current={key:payloadKey,result};return result;
   },onSaved);
+  if(!permitted)return <FormError message="Для вашей роли этот вид материала недоступен."/>;
   return <form onSubmit={submit} className="form"><fieldset disabled={busy} className="material-form-fields"><Field label="Название"><input {...f('title')} required maxLength={100} placeholder={v.kind==='guide'?'Например, настройка помола':v.kind==='checklist'?'Например, закрытие кухни':'Название материала'}/></Field>
     <div className={initialKind?'':'form-grid'}>{!initialKind&&<Field label="Тип материала"><Select {...f('kind')}>{options(availableKinds)}</Select></Field>}<Field label="Раздел"><Select {...f('area')}>{options(allowed)}</Select></Field></div>
     <Field label="Краткое описание"><input {...f('summary')} maxLength={360} placeholder="Что сотрудник найдёт в карточке"/></Field>
@@ -134,7 +137,7 @@ export function TaskForm({data,task,day,onSaved,initialTime,branch}){
   const [v,f,set]=useEditor(task?{...task,branch:task.branch||branch||''}:{branch:branch||'',title:'',details:'',area:Object.keys(allowed)[0],start_date:day||cafeDay(),time:initialTime||'09:00',audience:'everyone',repeat_mode:'once',material_id:''});
   const [id]=useState(()=>task?.id||uid()),[who,setWho]=useState(task?.person_id?'person:'+task.person_id:task?.audience||'everyone');
   const staff=data.members.filter(p=>(p.home_format==='brew'||p.dual_access||p.is_owner)&&canAssignTaskTo(viewer,p.role_area||'all',p.is_lead));
-  const roleList=Object.values(data.role_catalog||defaultRoles).filter(r=>canDo(viewer,'tasks.manage',r.area)).map(r=>[r.id,r.title]);
+  const roleList=Object.values(data.role_catalog||defaultRoles).filter(r=>canDo(viewer,'tasks.manage',r.area)).map(r=>[r.id,roleOptionLabel(r)]);
   const {busy,error,submit}=useSubmit(()=>api('task',{...v,id,edit:!!task,audience:who.startsWith('person:')?'everyone':who,person_id:who.startsWith('person:')?who.slice(7):null}),onSaved);
   const currentShift=shiftForTime(v.time);
   return <form onSubmit={submit} className="form task-editor">

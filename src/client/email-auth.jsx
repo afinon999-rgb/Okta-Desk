@@ -1,3 +1,4 @@
+import {PrivacyNotice} from './privacy-notice.jsx';
 import {readDateText} from './date-value.js';
 import {DateInput} from './date-input.jsx';
 import React,{useEffect,useRef,useState} from 'react';
@@ -92,6 +93,7 @@ export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
     <h1 id="email-title" ref={heading} tabIndex={-1}>{title}</h1>
     {isLogin&&androidNoticeEntry(window.location)&&<p className="email-intro">Войдите в рабочий аккаунт, для которого хотите включить уведомления на этом телефоне.</p>}
     {descriptions[page]&&<p className="email-intro">{entry.direct&&isApply?'Выберите рабочий формат и заполните свою анкету. После отправки на этом устройстве откроется аккаунт с указанной почтой.':reapply?'Заполните анкету заново и укажите действующий пароль. Владелец получит обновлённую заявку.':descriptions[page]}</p>}
+    <PrivacyNotice/>
     {notice&&<p className="email-notice" role="status">{notice}</p>}{isLogin&&sitesLoginAvailable()&&entry.finishSites&&<a className="email-link" target="_top" href={sitesExitPath}>Завершить выход через ChatGPT</a>}
     {submitted?<div className="email-result">
       {page==='requested'&&<p>{recoveryExplanation}</p>}
@@ -106,6 +108,7 @@ export function EmailAccess({entry,onSignedIn,onDismissLink,onNative}){
       {isApply&&<ApplicantFields/>}
       {isLogin&&<button type="button" className="email-link email-forgot" onClick={()=>go('recovery')}>Забыли пароль?</button>}
       <FormError message={error}/>
+      {isApply&&<PrivacyNotice beforeSubmit/>}
       <button className="button primary" disabled={busy} type="submit">{busy?'Подождите…':isLogin?'Войти':isApply?'Отправить заявку':reset||page==='backup'?'Сохранить пароль и войти':'Запросить восстановление'}</button>
       {page==='recovery'&&<button className="button secondary" type="button" onClick={()=>go('backup')}>У меня есть резервный код</button>}
       {page==='backup'&&<button className="email-link" type="button" onClick={()=>go('recovery')}>Восстановить через владельца</button>}

@@ -16,6 +16,10 @@ const appointedRoles = {
   barTrainee:'Стажёр бара',kitchenTrainee:'Стажёр кухни',
   techSpecialist:'Технический специалист'
 };
+export const roleOptionLabel=role=>role.id==='owner'?role.title:role.title+' · '+(role.id.startsWith('custom:')?'Пользовательская':'Штатная')+(role.lead?' · Руководство':'');
+export const documentKinds=['guide','checklist'];
+export const documentKindsMarker='document-kinds.v1';
+export const roleArchiveMarker='role.archived.v1';
 export const kitchenDocumentPermissions=['kitchen-documents.manage','kitchen-documents.delete'];
 export const roleFunctions = {
   'kitchen-documents.manage':'Кухонные инструкции и чек-листы: создавать и изменять',
@@ -78,7 +82,7 @@ export const defaultRoles=Object.fromEntries(Object.entries(titles).map(([id,tit
 export function roleProfile(person){
   return person?.profile||defaultRoles[person?.role]||defaultRoles.member;
 }
-export const isLeader=person=>Boolean(person?.is_owner||roleProfile(person).lead);
+export const isLeader=person=>Boolean(person?.is_owner||!roleProfile(person).archived&&roleProfile(person).lead);
 export function staffDepartment(person){
   const {area}=roleProfile(person);
   if(area==='kitchen'||(person?.role==='utility'&&area==='service'))return 'kitchen';
@@ -108,6 +112,7 @@ export function canDo(person,key,area){
   if(!person)return false;
   if(person.is_owner)return true;
   const profile=roleProfile(person);
+  if(profile.archived)return false;
   if(person.role==='sousChef'&&!sousChefPermissions.includes(key))return false;
   if(key==='materials.manage'||key==='materials.delete'){
     if(Object.hasOwn(defaultRoles,person.role)&&!materialWriterRoles.includes(person.role))return false;
@@ -120,7 +125,7 @@ export function canDo(person,key,area){
 export function canManageKitchenDocuments(person,key,area,kind){
   const profile=roleProfile(person);
   return Boolean(person?.staff_access&&person.active_format==='brew'&&person.role?.startsWith('custom:')&&profile.lead&&profile.area==='kitchen'&&
-    (!area||area==='kitchen')&&(!kind||['guide','checklist'].includes(kind))&&materialAreas(person,'training').includes('kitchen')&&profile.permissions.includes(key));
+    (!area||area==='kitchen')&&(!profile.document_kinds||(!kind?profile.document_kinds.length>0:profile.document_kinds.includes(kind)))&&(!kind||['guide','checklist'].includes(kind))&&materialAreas(person,'training').includes('kitchen')&&profile.permissions.includes(key));
 }
 export function canEditMaterials(person,area,kind){
   return canManageKitchenDocuments(person,'kitchen-documents.manage',area,kind)||Boolean(person&&(person.is_owner||materialWriterRoles.includes(person.role)&&canDo(person,'materials.manage',area)&&(person.role!=='sousChef'||!kind||['guide','checklist'].includes(kind))));
@@ -128,8 +133,8 @@ export function canEditMaterials(person,area,kind){
 export function canEditTraining(person,area){
   return Boolean((person?.is_owner||materialWriterRoles.includes(person?.role))&&person?.staff_access&&person.active_format==='brew'&&person.role!=='assistant'&&materialAreas(person,'training').includes(area)&&canEditMaterials(person,area,'guide'));
 }
-export function canRemoveMaterial(person,area){
-  return canManageKitchenDocuments(person,'kitchen-documents.delete',area)||Boolean(person&&(person.is_owner||
+export function canRemoveMaterial(person,area,kind){
+  return canManageKitchenDocuments(person,'kitchen-documents.delete',area,kind)||Boolean(person&&(person.is_owner||
     materialWriterRoles.includes(person.role)&&canDo(person,'materials.delete',area)));
 }
 export const canEditDuties=person=>Boolean(person&&(person.is_owner||canDo(person,'duties.manage')));

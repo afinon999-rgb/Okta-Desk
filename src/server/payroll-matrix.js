@@ -1,3 +1,4 @@
+import {activeRoleSql} from './role-lifecycle.js';
 import {check,list} from './common.js';
 import {cafeDay,dayDelta} from '../shared.js';
 import {roleCatalog} from './role-profiles.js';
@@ -61,12 +62,19 @@ export async function payrollMatrix(db,v,input,now=Date.now()){
     const codes={};for(const code of ['ФО','ФБ','Р']){const value=r.codes?.[code];check(['clarify','bar','waiter','full'].includes(value),'Укажите трактовку кода.');codes[code]=value;}
     rules={roles,amounts,qualifications:qs,codes,includeYam:r.includeYam};
   }
+  // An inactive undo can expose an earlier date rather than target.before.
+  // Validate that effective snapshot, and guard its roles again at the INSERT.
+  const resultingDates=new Map(dates);
+  resultingDates.set(input.day,{day:input.day,rules,active});
+  const effectiveRules=effectiveMatrix(resultingDates,input.day)?.rules;
+  if(effectiveRules)for(const role of Object.values(effectiveRules.roles||{}))check(!role||Object.hasOwn(catalog,role),'Роль из матрицы недоступна. Сначала восстановите её из архива.',409);
   const body=JSON.stringify({version:(old?.version||0)+1,rules,active,before:target?{rules:target.rules,active:target.active!==false}:null,request});
   const result=await db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
     SELECT ?,'payroll-matrix','','',?,'',?,?,?,'ready','','brew'
     WHERE COALESCE((${headSql.replace('SELECT id,day,body','SELECT id')}),'')=?
     AND NOT EXISTS(SELECT 1 FROM board_entries WHERE id=?)
-    AND EXISTS(SELECT 1 FROM settings s JOIN members m ON s.id='owner/'||m.id JOIN staff_registration r ON r.member_id=m.id WHERE m.id=? AND m.active_format='brew' AND r.approval_status='approved')`).bind(id,input.day,body,v.id,now,input.previous||'','payweek:brew:'+input.day,v.id).run();
+    AND NOT EXISTS(SELECT 1 FROM json_each(json_extract(?,'$.roles')) requested_role WHERE requested_role.value<>'' AND NOT (${activeRoleSql('requested_role.value')}))
+    AND EXISTS(SELECT 1 FROM settings s JOIN members m ON s.id='owner/'||m.id JOIN staff_registration r ON r.member_id=m.id WHERE m.id=? AND m.active_format='brew' AND r.approval_status='approved')`).bind(id,input.day,body,v.id,now,input.previous||'','payweek:brew:'+input.day,JSON.stringify(effectiveRules??null),v.id).run();
   check(result.meta.changes,'Неделя закрыта или настройки уже изменились. Откройте их заново.',409);
   return {id};
 }

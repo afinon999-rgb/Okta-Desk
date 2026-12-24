@@ -1,3 +1,4 @@
+import {setRoleArchived} from '../src/server/role-lifecycle.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {database} from '../scripts/local-db.mjs';
@@ -7,7 +8,7 @@ import {payrollMatrix,matrixForWeek,openPayrollWeek} from '../src/server/payroll
 import {emptyMatrix,matrixLegs} from '../src/payroll-matrix.js';
 import {payrollTick,payrollReport} from '../src/server/payroll.js';
 import {publishProjection} from '../src/server/schedule-projection.js';
-import {assignRole,roleCatalog} from '../src/server/role-profiles.js';
+import {assignRole,roleCatalog,saveRoleProfile,findRole} from '../src/server/role-profiles.js';
 import {defaultRoles} from '../src/roles.js';
 const now=Date.parse('2026-12-05T16:00:00+03:00'),day='2026-12-05';
 async function fixture(t){const db=database();t.after(()=>db.close());await seed(db);
@@ -107,4 +108,19 @@ test('archived qualifications do not assign cook pay to an employee with another
   const row={area:'kitchen',branch:'kirova',city:'pyatigorsk',code:'1'};
   assert.deepEqual(matrixLegs(row,{id:'cook-a',role:'barista'},rules),[]);
   assert.deepEqual(matrixLegs(row,{id:'cook-a',role:'kitchenTrainer'},rules),[]);
+});
+
+
+test('closed payroll keeps an archived custom role title without re-enabling assignment or changing amounts',async t=>{
+ const {db,v}=await fixture(t),id='custom:'+crypto.randomUUID(),title='Учебная историческая роль';
+ await saveRoleProfile(db,{...v,staff_access:true},{id,title,area:'bar',lead:false,permissions:[],version:0,permission_matrix:2});
+ await assignRole(db,{...v,staff_access:true},{id:'barista',role:id});
+ const rules=emptyMatrix();rules.roles.senior=id;rules.amounts['kmv.senior.bar']='101';const saved=await payrollMatrix(db,v,command(rules),now);
+ const name=await db.prepare("SELECT full_name FROM staff_registration WHERE member_id='barista'").first('full_name');
+ await publishProjection(db,{expectedRevision:0,rows:[{day,name,area:'bar',branch:'kirova',code:'У'}]},now);
+ const close=Date.parse('2026-12-12T15:00:00+03:00');await payrollTick(db,close);
+ const read=async()=>(await payrollReport(db,v,day,null,close)).report;const original=await read();assert.equal(original.employees[0].lines[0].roleTitle,title);assert.equal(original.employees[0].lines[0].paid,10100);
+ const next=structuredClone(rules);next.roles.senior='';await payrollMatrix(db,v,command(next,saved.id,'2026-12-12'),close);await assignRole(db,{...v,staff_access:true},{id:'barista',role:'barista'});
+ const role=await findRole(db,id);await setRoleArchived(db,v,{id,version:role.version,archived:true,confirm_title:title,confirm_type:'Пользовательская роль'},close);
+ assert.equal(await findRole(db,id),null);assert.equal((await roleCatalog(db))[id],undefined);assert.deepEqual((await read()).employees,original.employees);
 });
