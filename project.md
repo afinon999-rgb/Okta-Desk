@@ -2574,6 +2574,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 24.12.2026 · <code>Оставить место для фото в альбомной ориентации и проверить резервные уведомления (&#35;276)</code> [35f31633](https://github.com/afinon999-rgb/Okta-Desk/commit/35f3163381fa2e1fefd71c591c332ecb15244798)
+- 23.12.2026 · <code>Уместить фото списания на низком экране и исправить VAPID фикстуру</code> [c138f3bd](https://github.com/afinon999-rgb/Okta-Desk/commit/c138f3bd63bdf999e77315e39719c22aed38b804)
 - 23.12.2026 · <code>Открывать фото списания целиком без ухода на главную (&#35;275)</code> [41c929d1](https://github.com/afinon999-rgb/Okta-Desk/commit/41c929d11e9881f283f92c6c3ee49bc822a6e438)
 - 23.12.2026 · <code>Сохранить ограничения просмотра фото списания на ПК</code> [ac66d58e](https://github.com/afinon999-rgb/Okta-Desk/commit/ac66d58ea43e45c11925337c8aca9a66439d0ab4)
 - 23.12.2026 · <code>Показывать целое фото списания без перехода из журнала</code> [58c62281](https://github.com/afinon999-rgb/Okta-Desk/commit/58c622815199f8500666087aec2a4a041eb37f6d)
@@ -2592,8 +2594,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 23.12.2026 · <code>Align activity fixture with deadline request contract</code> [787facbf](https://github.com/afinon999-rgb/Okta-Desk/commit/787facbfbc34006d40639d9ae6d4c8666fc7c3fd)
 - 23.12.2026 · <code>Bound state reads and target notification reconciliation by receipt</code> [f92173ba](https://github.com/afinon999-rgb/Okta-Desk/commit/f92173ba64b529fdbc5b38fffbe9c1ac2a971f39)
 - 23.12.2026 · <code>Recover rejected chat push deliveries within provider deadlines</code> [2ecd8676](https://github.com/afinon999-rgb/Okta-Desk/commit/2ecd8676df6b7af401cd526f6301f5fe290fad0a)
-- 23.12.2026 · <code>Зафиксировать выпуск web-v147 и проверки на REG.RU (&#35;269)</code> [df0c37ed](https://github.com/afinon999-rgb/Okta-Desk/commit/df0c37ed603e5a76fad030e40d29e97e3ca1a351)
-- 23.12.2026 · <code>Зафиксировать проверенный выпуск web-v147</code> [55a7a912](https://github.com/afinon999-rgb/Okta-Desk/commit/55a7a9123ed3c2f4046b406595975118e9db1659)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

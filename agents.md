@@ -2422,6 +2422,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 23.12.2026 · <code>Уместить фото списания на низком экране и исправить VAPID фикстуру</code> [c138f3bd](https://github.com/afinon999-rgb/Okta-Desk/commit/c138f3bd63bdf999e77315e39719c22aed38b804)
 - 23.12.2026 · <code>Сохранить ограничения просмотра фото списания на ПК</code> [ac66d58e](https://github.com/afinon999-rgb/Okta-Desk/commit/ac66d58ea43e45c11925337c8aca9a66439d0ab4)
 - 23.12.2026 · <code>Показывать целое фото списания без перехода из журнала</code> [58c62281](https://github.com/afinon999-rgb/Okta-Desk/commit/58c622815199f8500666087aec2a4a041eb37f6d)
 - 23.12.2026 · <code>Исправить контракт кнопки способов открытия графика</code> [b3d043fb](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d043fb194672e4d1fb26c2e0eaeeec02461e84)
@@ -2429,7 +2430,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 23.12.2026 · <code>Восстановить строки кухни и выбор источника графика</code> [c6d1b700](https://github.com/afinon999-rgb/Okta-Desk/commit/c6d1b70085b6d9193ab5d44deef1e60a25a5680f)
 - 23.12.2026 · <code>Подтверждён выпуск web-v149 на REG.RU</code> [0c993728](https://github.com/afinon999-rgb/Okta-Desk/commit/0c993728d167818ce3eeab0c75b898d6a25a1390)
 - 23.12.2026 · <code>Добавить роль смены к дополнительным часам бара</code> [3bcdde01](https://github.com/afinon999-rgb/Okta-Desk/commit/3bcdde010e80d0901f45042f2e2abdc02871a542)
-- 23.12.2026 · <code>Подтверждён выпуск web-v148 на REG.RU</code> [00cdec1d](https://github.com/afinon999-rgb/Okta-Desk/commit/00cdec1da78323662d6948f6ec504bf8f705016c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
