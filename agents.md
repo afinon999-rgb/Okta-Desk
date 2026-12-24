@@ -2603,14 +2603,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 25.12.2026 · <code>Clear out-of-batch chat duplicates after direct denial</code> [3fc52dfa](https://github.com/afinon999-rgb/Okta-Desk/commit/3fc52dfa385703a842aae0a0192542a13624feff)
+- 25.12.2026 · <code>Clear matching stale chat cards after retry denial</code> [2661a6ec](https://github.com/afinon999-rgb/Okta-Desk/commit/2661a6ec59e1cf7de5e4540496316c8902a57a60)
+- 25.12.2026 · <code>Preserve verified Web Push text across worker API gaps</code> [09291ef4](https://github.com/afinon999-rgb/Okta-Desk/commit/09291ef457960018e34b4cd7226aedb8273a736c)
 - 24.12.2026 · <code>Record confirmed web-v153 release and validation</code> [0110cd16](https://github.com/afinon999-rgb/Okta-Desk/commit/0110cd1640d5e422b3cacc4e634a3d764e7cc07c)
 - 24.12.2026 · <code>Bound material form and file publication waits</code> [3733899c](https://github.com/afinon999-rgb/Okta-Desk/commit/3733899c8ad412f5771f74bfc3b5fa2bf38541b1)
 - 24.12.2026 · <code>Stabilize loopback conditional reads in browser fixtures</code> [ac5fd35a](https://github.com/afinon999-rgb/Okta-Desk/commit/ac5fd35a2eb4884941b42049fa8f997ec4d3d33f)
 - 24.12.2026 · <code>Clarify confirmed rate refresh states and guidance</code> [45638fa3](https://github.com/afinon999-rgb/Okta-Desk/commit/45638fa396e8a148d7fab86e13bea1efa41777d0)
 - 24.12.2026 · <code>Bound selected client operations and preserve confirmed form saves</code> [c0a5226d](https://github.com/afinon999-rgb/Okta-Desk/commit/c0a5226da8c266756d9f98325bcf150a437ee150)
-- 24.12.2026 · <code>Clarify separate privacy page verification source</code> [be0ca074](https://github.com/afinon999-rgb/Okta-Desk/commit/be0ca0746c1655138b70f57f753a5a4c3ff691bc)
-- 24.12.2026 · <code>Record verified web-v152 release and validation</code> [3182d5ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3182d5ee7ea8f397367c07d10350e69e8319370e)
-- 24.12.2026 · <code>Respect document kinds in creation and retain archived payroll titles</code> [e3d67227](https://github.com/afinon999-rgb/Okta-Desk/commit/e3d67227e71a57c48c3646954670652e2ca040a4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

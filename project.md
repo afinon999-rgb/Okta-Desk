@@ -2757,6 +2757,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 25.12.2026 · <code>Сохранить проверенный текст уведомления чата при пробуждении iOS (&#35;281)</code> [e8ca1eb7](https://github.com/afinon999-rgb/Okta-Desk/commit/e8ca1eb75991ea5e38543c4a8b3e0a14de809d2f)
+- 25.12.2026 · <code>Clear out-of-batch chat duplicates after direct denial</code> [3fc52dfa](https://github.com/afinon999-rgb/Okta-Desk/commit/3fc52dfa385703a842aae0a0192542a13624feff)
+- 25.12.2026 · <code>Clear matching stale chat cards after retry denial</code> [2661a6ec](https://github.com/afinon999-rgb/Okta-Desk/commit/2661a6ec59e1cf7de5e4540496316c8902a57a60)
+- 25.12.2026 · <code>Preserve verified Web Push text across worker API gaps</code> [09291ef4](https://github.com/afinon999-rgb/Okta-Desk/commit/09291ef457960018e34b4cd7226aedb8273a736c)
 - 24.12.2026 · <code>Зафиксировать выпуск web-v153 и проверки на REG.RU (&#35;280)</code> [bd2ee3d3](https://github.com/afinon999-rgb/Okta-Desk/commit/bd2ee3d3640ace10b7103daf34e9baf34180a85a)
 - 24.12.2026 · <code>Record confirmed web-v153 release and validation</code> [0110cd16](https://github.com/afinon999-rgb/Okta-Desk/commit/0110cd1640d5e422b3cacc4e634a3d764e7cc07c)
 - 24.12.2026 · <code>Устранить зависания при сбоях связи и повторную отправку сохранённых данных (&#35;279)</code> [ed059406](https://github.com/afinon999-rgb/Okta-Desk/commit/ed059406278e914c0f2c99a4585d9c6a11005377)
@@ -2773,10 +2777,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 24.12.2026 · <code>Protect unsaved role rates before archiving</code> [0ccc40aa](https://github.com/afinon999-rgb/Okta-Desk/commit/0ccc40aaf2c93406255118ebabf18a3683eae6d0)
 - 24.12.2026 · <code>Preserve shared state refresh across equivalent navigation</code> [ebd308f2](https://github.com/afinon999-rgb/Okta-Desk/commit/ebd308f2f9e843dc63652fd68de5976df0d3d8ca)
 - 24.12.2026 · <code>Match exact built-in role label in application UI regression</code> [b36f7f68](https://github.com/afinon999-rgb/Okta-Desk/commit/b36f7f68c7344d5cc54a855a1db24d8a85422563)
-- 24.12.2026 · <code>Show neutral startup recovery before either script executes</code> [66c49ce4](https://github.com/afinon999-rgb/Okta-Desk/commit/66c49ce4f0152464f08657855228e26ee8f37256)
-- 24.12.2026 · <code>Cover both state retries after committed avatar updates</code> [d06d2ba8](https://github.com/afinon999-rgb/Okta-Desk/commit/d06d2ba8a5ea63d5f48d9ab42601c3587b43009d)
-- 24.12.2026 · <code>Keep recovery and privacy visible and protect unsaved role changes</code> [5cae1174](https://github.com/afinon999-rgb/Okta-Desk/commit/5cae11745a3531994879a5b64822d5fc959d6ebd)
-- 24.12.2026 · <code>Explain personal data use before registration and sign-in</code> [a0a6d6dd](https://github.com/afinon999-rgb/Okta-Desk/commit/a0a6d6dd69d0bd7085dbd7317eeb83268567bb8d)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
