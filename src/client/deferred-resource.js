@@ -22,15 +22,28 @@ export function stylesheet(href,signal,doc=document){
   pending.catch(()=>{if(styles.get(href)===pending)styles.delete(href);});
   return pending;
 }
+const ownModule=/^\/assets\/[A-Za-z0-9_-]+-[A-Z0-9]{8}\.js$/;
+export function sectionRetryUrl(load,doc=globalThis.document,attempt=1){
+  const match=/\bimport\(\s*['"]([^'"]+)['"]\s*\)/.exec(Function.prototype.toString.call(load).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n\r]*/g,''));
+  if(!Number.isInteger(attempt)||attempt<1||attempt>3||!match||!ownModule.test(match[1]))return null;
+  try{const approved=JSON.parse(doc?.getElementById('desk-lazy-modules')?.textContent||'null');return Array.isArray(approved)&&approved.includes(match[1])?match[1]+'?retry='+attempt:null;}catch{return null;}
+}
+export function moduleNetworkError(error){return error?.name==='TypeError'&&/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(error.message||'');}
 export function deferredResource(load,css,name='default'){
-  let pending;
-  return ()=>pending??=(async()=>{
+  let pending,networkFailed=false,retries=0;
+  async function loadModule(manual){
+    const retry=manual&&networkFailed&&retries<3?sectionRetryUrl(load,globalThis.document,retries+1):null;
+    if(retry){retries++;return import(retry);}
+    try{return await load();}catch(error){if(moduleNetworkError(error))networkFailed=true;throw error;}
+  }
+  const read=manual=>pending??=(async()=>{
     const lifetime=new AbortController();
     try{
       return await requestDeadline(async ()=>{
-        const [module]=await Promise.all([load(),css&&stylesheet(css,lifetime.signal)]);
+        const [module]=await Promise.all([loadModule(manual),css&&stylesheet(css,lifetime.signal)]);
         return {default:module[name]};
       },{timeoutMs:sectionLoadTimeout,message:'Не удалось открыть раздел вовремя. Повторите попытку.'});
     }catch(error){pending=null;throw error;}finally{lifetime.abort();}
   })();
+  return Object.assign(()=>read(false),{retry:()=>read(true)});
 }

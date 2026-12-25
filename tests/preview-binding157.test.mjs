@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {database} from '../scripts/local-db.mjs';
+import {registrationDetails,approveFixture} from './registration-fixture.mjs';
+import {handleApi} from '../src/server/api.js';
+import {previewBinding} from '../src/server/push-preview-binding.js';
+import {sha256} from '../src/server/common.js';
+test('private preview requires current device, account, signed event, unread access and setting; legacy stays generic',async t=>{
+ const DB=database();t.after(()=>DB.close());const env={DB,TEAM_OWNER_EMAIL:'owner@test.cafe',OKTA_PUSH_PRIVATE_KEY:'synthetic_private_signing_value_for_fixture'};
+ const request=(user,path,body)=>handleApi(new Request('https://desk.test/api/'+path,{method:'POST',headers:{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@test.cafe','Content-Type':'application/json'},body:JSON.stringify(body)}),env);
+ for(const id of ['owner','a','b']){assert.equal((await request(id,'format/choose',{...registrationDetails(id+'@test.cafe','brew'),format:'brew',role:'barista'})).status,200);await approveFixture(DB,id);}
+ await DB.prepare("INSERT INTO topics(id,title,description,area,created_at,region) VALUES('fixture','Fixture','','bar',1,'both')").run();
+ await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(7,'fixture','fixture','owner','PRIVATE_BODY','kmv',1)").run();
+ await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(7,'a','message'),(7,'b','message')").run();
+ await DB.prepare("INSERT INTO settings(id) VALUES('push-preview/'||hex('a')),('push-preview/'||hex('b'))").run();
+ const device={member_id:'a',endpoint:'https://web.push.apple.com/synthetic',p256dh:'B'+'a'.repeat(86),auth:'a'.repeat(22)};
+ await DB.prepare('INSERT INTO mention_push_devices(endpoint,p256dh,auth,member_id) VALUES(?,?,?,?)').bind(device.endpoint,device.p256dh,device.auth,'a').run();
+ const event={kind:'message',seq:7,path:'/#topics/fixture?region=kmv&message=7'};event.previewBinding=await previewBinding(env,device,event);
+ const proof=await sha256(JSON.stringify([device.endpoint,device.p256dh,device.auth]));
+ const check=async(user,events=[event],subscriptionProof=proof)=>{const response=await request(user,'activity/notices',{events,subscriptionProof});assert.equal(response.status,200);return response.json();};
+ assert.match(JSON.stringify(await check('a')),/PRIVATE_BODY/);
+ const delivery=async user=>(await request(user,'activity/notices',{events:[event],bindingMode:'delivery'})).json();
+ assert.match(JSON.stringify(await delivery('a')),/PRIVATE_BODY/);
+ assert.doesNotMatch(JSON.stringify(await (await request('a','activity/notices',{events:[event],subscriptionProof:'f'.repeat(64),bindingMode:'delivery'})).json()),/PRIVATE_BODY/);
+ const prepare=DB.prepare.bind(DB);let reads=0;DB.prepare=sql=>{if(sql.includes('SELECT endpoint,p256dh,auth FROM mention_push_devices'))reads++;return prepare(sql);};
+ assert.doesNotMatch(JSON.stringify(await (await request('a','activity/notices',{events:[event],bindingMode:'delivery',preview:false})).json()),/PRIVATE_BODY/);assert.equal(reads,0);DB.prepare=prepare;
+ for(const result of [await check('a',[{...event,previewBinding:undefined}]),await check('a',[event],null),await check('a',[{...event,path:event.path+'&changed=1'}])])assert.doesNotMatch(JSON.stringify(result),/PRIVATE_BODY/);
+ await DB.prepare("UPDATE mention_push_devices SET member_id='b'").run();assert.doesNotMatch(JSON.stringify(await check('b')),/PRIVATE_BODY/);assert.doesNotMatch(JSON.stringify(await delivery('b')),/PRIVATE_BODY/);assert.doesNotMatch(JSON.stringify(await check('a')),/PRIVATE_BODY/);
+ await DB.prepare("UPDATE mention_push_devices SET member_id='a',auth=?").bind('b'.repeat(22)).run();assert.doesNotMatch(JSON.stringify(await delivery('a')),/PRIVATE_BODY/);assert.doesNotMatch(JSON.stringify(await check('a')),/PRIVATE_BODY/);
+ await DB.prepare('UPDATE mention_push_devices SET auth=?').bind(device.auth).run();await DB.prepare("DELETE FROM settings WHERE id='push-preview/'||hex('a')").run();assert.doesNotMatch(JSON.stringify(await check('a')),/PRIVATE_BODY/);
+ await DB.prepare("UPDATE message_mentions SET read_at=1 WHERE member_id='a'").run();assert.deepEqual((await check('a')).keep,[]);
+ assert.equal(event.previewBinding.includes(device.auth),false);assert.equal(event.previewBinding.includes(proof),false);
+});

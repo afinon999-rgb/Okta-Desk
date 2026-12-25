@@ -65,7 +65,7 @@ export async function buildClient(root, directory) {
   staticImports(entry);
   const html=(await readFile(path.join(root,'src/index.html'),'utf8'))
     .replace('__LAUNCH_JS__',url(launch)).replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
-    .replace('__PRELOADS__','<link rel="preload" as="script" href="'+url(launch)+'"/>\n  '+[...preload].map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
+    .replace('__PRELOADS__','<script type="application/json" id="desk-lazy-modules">'+JSON.stringify(Object.keys(outputs).filter(file=>file.endsWith('.js')).map(url).sort())+'</script><link rel="preload" as="script" href="'+url(launch)+'"/>\n  '+[...preload].map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
   await cp(path.join(root,'public'),directory,{recursive:true});
   await writeFile(path.join(directory,'privacy.html'),privacyDocument());
   const heif=path.join(root,'node_modules/libheif-js');

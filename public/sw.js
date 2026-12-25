@@ -169,14 +169,15 @@ function storedEvent(notice){
   }catch{return null;}
 }
 function messageRecord(message){
-  return {kind:message.kind,path:message.path,seq:message.seq,id:message.id,table:message.table,category:message.category,dueAt:message.dueAt};
+  return {kind:message.kind,path:message.path,seq:message.seq,id:message.id,table:message.table,category:message.category,dueAt:message.dueAt,previewBinding:message.previewBinding};
 }
 function eventIdentity(event){
   if(['message','mention'].includes(event?.kind)&&Number.isSafeInteger(event.seq))return 'chat/'+event.seq;
   if(['personal-note','test'].includes(event?.kind)&&typeof event.id==='string')return event.kind+'/'+event.id+(event.kind==='personal-note'?'/'+(event.dueAt??'legacy'):'');
   return null;
 }
-function closeNotice(notice){try{notice.close();}catch{}}
+const closedNotices=new WeakSet();
+function closeNotice(notice){try{if(closedNotices.has(notice))return;notice.close();closedNotices.add(notice);}catch{}}
 function closeMatchingChat(snapshot,message,checked){
   const current=notificationFor(message)?.event;
   if(current?.kind!=='okta-chat')return;
@@ -215,7 +216,27 @@ async function readNoticeResponse(url,body,budget){
     timer=setTimeout(()=>{reject({retry:true});controller?.abort();},budget);
   })]);}finally{clearTimeout(timer);}
 }
+async function subscriptionProof(){
+  let timer,received=false;
+  try{
+    const manager=self.registration.pushManager;
+    if(!manager?.getSubscription)return {bindingMode:'delivery'};
+    const read=(async()=>{
+      const sub=await manager.getSubscription();received=true;const data=sub?.toJSON();
+      if(!data?.endpoint||!data.keys?.p256dh||!data.keys?.auth||!crypto.subtle)return {};
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([data.endpoint,data.keys.p256dh,data.keys.auth])));
+      return {subscriptionProof:Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')};
+    })();
+    if(typeof setTimeout!=='function')return await read;
+    return await Promise.race([read,new Promise(resolve=>{timer=setTimeout(()=>resolve(received?{}:{bindingMode:'delivery'}),100);})]);
+  }catch{return received?{}:{bindingMode:'delivery'};}finally{if(typeof clearTimeout==='function')clearTimeout(timer);}
+}
 async function verifyNotices(message,snapshot){
+  const end=Date.now()+4500,proof=await subscriptionProof();
+  const current=await verifyNoticeBatch(message,snapshot,true,proof,end);
+  return {...current,cleanup:snapshot.length?async()=>verifyNoticeBatch(message,await notificationSnapshot(),false,proof):undefined};
+}
+async function verifyNoticeBatch(message,snapshot,onlyCurrent,proof,deadline=Date.now()+4500){
   // Validate old records independently so a broken card cannot poison this delivery.
   const old=[];
   for(const notice of snapshot){
@@ -225,14 +246,14 @@ async function verifyNotices(message,snapshot){
     }catch{}
     if(old.length===99)break;
   }
-  const current={event:messageRecord(message)},entries=[current,...old];
-  const chat=['message','mention'].includes(message.kind),end=Date.now()+4500;
+  const current={event:messageRecord(message)},entries=onlyCurrent?[current]:[current,...old];
+  const chat=['message','mention'].includes(message.kind),end=deadline;
   for(let attempt=0;attempt<(chat?2:1);attempt++){
     if(attempt&&Date.now()>=end)return {};
     const batch=attempt?[current]:entries,started=Date.now();
     let legacy=false;
     try{
-      let response=await readNoticeResponse('/api/activity/notices',{events:batch.map(item=>item.event)},Math.min(2500,end-Date.now()));
+      let response=await readNoticeResponse('/api/activity/notices',{events:batch.map(item=>item.event),preview:onlyCurrent,...proof},Math.max(1,end-Date.now()));
       // Old servers retain their strict chat-only contract and cannot supply previews.
       if([400,404].includes(response.status)&&chat){
         legacy=true;
@@ -249,14 +270,18 @@ async function verifyNotices(message,snapshot){
         }
       }
       if(response.status===401||response.status===403){snapshot.forEach(closeNotice);return {deliver:false};}
-      if(!legacy&&[502,503,504].includes(response.status)&&chat&&attempt===0&&Date.now()<end)continue;
+      if(!legacy&&[408,429,500,502,503,504].includes(response.status)&&chat&&attempt===0&&Date.now()<end){
+        if(response.retryAfter>=end-Date.now())return {};
+        if(response.retryAfter>0)await new Promise(resolve=>setTimeout(resolve,response.retryAfter));
+        continue;
+      }
       if(!response.ok)return {};
       const result=response.result;
       if(!Array.isArray(result?.keep)||!Array.isArray(result.notices)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=batch.length))return {};
       batch.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))closeNotice(item.notice);});
       if(!result.keep.includes(0))closeMatchingChat(snapshot,message,new Set(batch.map(item=>item.notice)));
       const notices=result.notices.filter(n=>n?.index===0);
-      const notice=notices.length===1&&typeof notices[0].title==='string'&&notices[0].title.trim()&&typeof notices[0].body==='string'&&notices[0].body.trim()?notices[0]:undefined;
+      const notice=notices.length===1&&(!chat||notices[0].previewVerified===true)&&typeof notices[0].title==='string'&&notices[0].title.trim()&&typeof notices[0].body==='string'&&notices[0].body.trim()?notices[0]:undefined;
       return {deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined};
     }catch(error){
       if(legacy||!chat||attempt||!error?.retry||Date.now()>=end)return {};
@@ -283,9 +308,10 @@ self.addEventListener('push',event=>{
   const claim=eventIdentity(message);
   if(claim&&pushClaims.has(claim)){event.waitUntil(pushClaims.get(claim));return;}
   const delivery=(async()=>{
+    let cleanup;try{
     const chat=notice.event.kind==='okta-chat';
     const snapshot=await notificationSnapshot();
-    const validation=await verifyNotices(message,snapshot);
+    const validation=await verifyNotices(message,snapshot);cleanup=validation.cleanup;
     if(validation.deliver===false){await dismissLatePush(notice.tag+'-dismiss-'+crypto.randomUUID());return;}
     if(chat){
       if(validation.notice&&previewPermission())notice={...notice,title:validation.notice.title,body:validation.notice.body};
@@ -308,7 +334,7 @@ self.addEventListener('push',event=>{
       icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
       data:{path:message.path,kind:notice.event.kind,table:notice.event.table,room:notice.event.room,seq:notice.event.seq,event:messageRecord(message)}});
     if(isTest||!silent)tellWindows();
-
+    }finally{try{await cleanup?.();}catch{}}
   })();
   if(claim){
     pushClaims.set(claim,delivery);

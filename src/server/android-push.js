@@ -182,7 +182,7 @@ export async function renderAndroidNotice(db,device,event,now){
     if(!row)return null;
     const category=['direct','news'].includes(event.category)?event.category:row.kind;
     const defaultTitle={direct:'Личное сообщение в Okta-Desk',news:'Новость в Okta-Desk',mention:'Вас упомянули в Okta-Desk',message:'Новое сообщение в Okta-Desk'}[category];
-    const preview=row.show_preview?messagePreview(row.sender,category==='direct'?null:row.room_title,row.excerpt):null;
+    const preview=row.show_preview&&device.allowPreview!==false?messagePreview(row.sender,category==='direct'?null:row.room_title,row.excerpt):null;
     const title=preview?preview.sender+(preview.room?' · '+preview.room:''):defaultTitle;
     const body=preview?preview.text:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.';
     return {title,body,path:event.path,chat,preview:Boolean(preview)};

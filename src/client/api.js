@@ -36,7 +36,7 @@ async function requestJson(path,data,previous,signal,onResponse){
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
   let response;
   try{response=await fetch('/api/'+path,options);}
-  catch{throw new Error('Нет связи с Okta-Desk. Проверьте интернет и попробуйте ещё раз.');}
+  catch{throw new Error('Нет связи с Okta-Desk. Проверьте мобильную сеть или работу VPN и попробуйте ещё раз.');}
   current();onResponse?.(response.status);
   if(response.status===304&&previous?.etag)return previous;
 

@@ -1,3 +1,5 @@
+import {boundPreviewDevice,validPreviewBinding} from '../src/server/push-preview-binding.js';
+import {sha256} from '../src/server/common.js';
 import {renderAndroidNotice} from '../src/server/android-push.js';
 import {dispatchNoteReminders} from '../src/server/personal-notes.js';
 import {approveFixture,registrationDetails} from './registration-fixture.mjs';
@@ -274,8 +276,8 @@ test('an opted-in device receives an encrypted deep link. Account binding, inact
   await deliverMentions(env,'https://board.test',1,send);
   assert.equal(received,1);assert.deepEqual(notice,{kind:'mention',seq:1,path:'/#topics/bar?region=domodedovo&message=1'});
   let listener,shown;const self={location:{origin:'https://board.test'},addEventListener:(name,fn)=>{if(name==='push')listener=fn;},
-    clients:{matchAll:async()=>[]},registration:{getNotifications:async()=>[],showNotification:async(title,options)=>{shown={title,...options};}}};
-  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,AbortSignal,Notification:{permission:'granted'},fetch:async(url,options)=>{if(url==='/api/activity/notices'){const event=JSON.parse(options.body).events[0],n=await renderAndroidNotice(DB,{member_id:'a',role:'member',active_format:'brew'},event,Date.now());return Response.json({keep:n?[0]:[],notices:n?[{index:0,title:n.title,body:n.body}]:[]});}return Response.json({keep:[0]});}});
+    clients:{matchAll:async()=>[]},registration:{pushManager:{getSubscription:async()=>({toJSON:()=>sub})},getNotifications:async()=>[],showNotification:async(title,options)=>{shown={title,...options};}}};
+  runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,AbortSignal,crypto,TextEncoder,setTimeout,clearTimeout,Notification:{permission:'granted'},fetch:async(url,options)=>{if(url==='/api/activity/notices'){const body=JSON.parse(options.body),event=body.events[0],proof=await boundPreviewDevice(DB,'a',body.subscriptionProof),verified=await validPreviewBinding(env,'a',proof,event),n=await renderAndroidNotice(DB,{member_id:'a',role:'member',active_format:'brew',allowPreview:verified},event,Date.now());return Response.json({keep:n?[0]:[],notices:n?[{index:0,title:n.title,body:n.body,previewVerified:verified}]:[]});}return Response.json({keep:[0]});}});
   let pending;listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.data.path,notice.path);assert.match(shown.title,/упомянули/);
   await assert.rejects(pushDevice(DB,b,{mode:'preview',enabled:true,detail:true,subscription:sub},env));
@@ -283,7 +285,7 @@ test('an opted-in device receives an encrypted deep link. Account binding, inact
   assert.equal((await preview(true)).preview,true);
   await DB.prepare("UPDATE message_mentions SET kind='message' WHERE message_seq=1").run();
   await deliverMentions(env,'https://board.test',1,send);assert.equal(received,2);
-  assert.deepEqual(notice.preview,{sender:'b',room:'Бар',text:'@a'});
+  assert.equal(notice.preview,undefined);assert.match(notice.previewBinding,/^[a-f0-9-]{36}\.[a-f0-9]{64}$/);
   listener({data:{json:()=>notice},waitUntil:p=>pending=p});await pending;
   assert.equal(shown.title,'b · Бар');assert.equal(shown.body,'@a');
   await preview(false);
