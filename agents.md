@@ -1,5 +1,13 @@
 # Выпуск Okta-Desk
 
+### 25.12.2026 МСК · Подтверждён выпуск web-v155
+
+web-v155 опубликован на REG.RU 25.12.2026 в 15:35 МСК через [PR №283](https://github.com/afinon999-rgb/Okta-Desk/pull/283). Доступен [релиз web-v155](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v155). Кандидат 09fe668dad063dd18c65cc66942ae587c7c4b31e, main 597224aae23d9a3d2cb8edf4dfb5a346f3b77a98, dist 80e5e8db62baf2f628395f2da5e0a8894519ea0a, build 157184a0932c6dac285946742d5fa34ef09f58e6f32a40efc781594d852fe9ff.
+
+Успешны [verify 1116/1116](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51782589243), [системный Safari](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51763326598) на симуляторах iPhone 7/7 и iPad 7/7, [платформенные проверки](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51784951042), [проверенная передача](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51785670879), [публикация REG.RU](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51785725600) и [публичный контроль](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51785814525). На iPhone один раз появился пустой кадр формы при вводе почты. Причина не установлена, полный повтор прежнего SHA прошёл.
+
+Сверены опубликованные sw.js, JS и APK с подписями. Подписанный Mobile 2.0.7 (19) сохранён без замены. Проверки на физических телефонах и реальная доставка через APNs и FCM остаются открытыми.
+
 ### Уточнение №155 · Границы повторов и свежие состояния
 
 Неопределённые повторы Android сохраняют исходный срок и счётчик попыток. Резерв Web Push после явного отказа ограничен остатком того же срока. Первичный отказ проверяет прежнюю привязку и неподтверждённую квитанцию до удаления. Название чатового уведомления соответствует текущему виду записи, категории личного чата и новости сохраняются.
