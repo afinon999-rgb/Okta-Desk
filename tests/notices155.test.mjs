@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {database} from '../scripts/local-db.mjs';
 import {approveFixture} from './registration-fixture.mjs';
-import {editChatMessage,reconcileChatNotifications} from '../src/server/mentions.js';
+import {editChatMessage,reconcileChatNotifications,mentionFeed} from '../src/server/mentions.js';
 import {browserDeadline,refreshNotificationWorker} from '../src/client/browser-deadline.js';
 import {notificationWorker,enableDevice} from '../src/client/push-subscription.js';
 import {api} from '../src/client/api.js';
@@ -29,7 +29,12 @@ async function fixture(t){
 
 test('edit adds muted mentions once, demotes removal, retains ordinary unread and read history',async t=>{
   const {DB,edit}=await fixture(t);
+  const before=Date.now();
   assert.deepEqual((await edit(['peer','ordinary','already-read'])).recipients,['peer']);
+  const fresh=(await mentionFeed(DB,{id:'peer'},null,true)).items[0];
+  assert.ok(fresh.notice_at>=before);
+  assert.equal((await mentionFeed(DB,{id:'ordinary'},null,true)).items[0].notice_at,0);
+  assert.equal((await mentionFeed(DB,{id:'already-read'},null,true)).items.length,0);
   assert.deepEqual((await edit(['peer','ordinary','already-read'])).recipients,[]);
   assert.equal((await DB.prepare("SELECT read_at FROM message_mentions WHERE member_id='already-read'").first()).read_at,10);
   await edit([]);

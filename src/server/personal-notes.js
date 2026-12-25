@@ -59,6 +59,7 @@ export async function writeNote(db,viewer,b){
 const leaderDefaults=leadRoles.map(()=>'?').join(',');
 export async function dispatchNoteReminders(env,origin,now=Date.now(),send=fetch){
   const db=env.DB,lease=now+5*60000;
+  await db.prepare("DELETE FROM settings WHERE id LIKE 'note-push/%' AND CAST(substr(id,11,16) AS INTEGER)<?").bind(now-86400000).run();
   const rows=await list(db.prepare('SELECT id,author,due_at FROM personal_notes WHERE next_push<=? ORDER BY next_push LIMIT 30').bind(now));
   for(const row of rows){
     const claim=await db.prepare('UPDATE personal_notes SET next_push=? WHERE id=? AND done=0 AND due_at=? AND next_push<=?').bind(lease,row.id,row.due_at,now).run();

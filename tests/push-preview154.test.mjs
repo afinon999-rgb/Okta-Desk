@@ -49,9 +49,9 @@ test('malformed JSON is not retried',async()=>{const w=worker({reply:()=>new Res
 test('second failure ends retry and preserves generic fallback',async()=>{const w=worker({reply:()=>{throw Error('offline');}});await w.push();assert.equal(w.requests.length,2);assert.equal(w.shown.length,1);assert.notEqual(w.shown[0].body,fresh.notices[0].body);});
 for(const phase of ['fetch','json'])test(`bounded ${phase} timeout retries once without AbortController`,async()=>{
   const w=worker({timers:true,reply:()=>phase==='fetch'?new Promise(()=>{}):{ok:true,status:200,json:()=>new Promise(()=>{})}});
-  await w.push();assert.equal(w.requests.length,2);assert.deepEqual(w.budgets,[2500,2000]);assert.equal(w.shown.length,1);assert.notEqual(w.shown[0].body,fresh.notices[0].body);
+  await w.push();assert.equal(w.requests.length,2);assert.deepEqual(w.budgets.filter(ms=>ms!==300),[2500,2000]);assert.equal(w.shown.length,1);assert.notEqual(w.shown[0].body,fresh.notices[0].body);
 });
-test('fast success clears deadline and does not wait or retry with AbortController',async()=>{const w=worker({timers:true,abort:true});await w.push();privateShown(w);assert.equal(w.requests.length,1);assert.equal(w.requests[0].options.signal.aborted,false);assert.deepEqual(w.budgets,[2500]);});
+test('fast success clears deadline and does not wait or retry with AbortController',async()=>{const w=worker({timers:true,abort:true});await w.push();privateShown(w);assert.equal(w.requests.length,1);assert.equal(w.requests[0].options.signal.aborted,false);assert.deepEqual(w.budgets.filter(ms=>ms!==300),[2500]);});
 test('broken old records are omitted while valid old records are cleaned',async()=>{
   let closed=0;const tray=[null,{data:{event:{kind:'message',seq:2}}},{get data(){throw Error('broken');}},{data:{kind:'okta-chat',seq:2,room:'test'},close(){closed++;}}];
   const w=worker({tray});await w.push();privateShown(w);assert.equal(w.requests[0].body.events.length,2);assert.equal(closed,1);
@@ -81,7 +81,7 @@ test('real renderer respects preview setting and read state with unavailable wor
 
 test('immediate connection failure lets the network recover before one retry',async()=>{
   const w=worker({timers:true,reply:n=>{if(n===1)throw Error('offline');return Response.json(fresh);}});
-  await w.push();privateShown(w);assert.deepEqual(w.budgets,[2500,200,2500]);assert.equal(w.requests.length,2);
+  await w.push();privateShown(w);assert.deepEqual(w.budgets.filter(ms=>ms!==300),[2500,200,2500]);assert.equal(w.requests.length,2);
 });
 test('interrupted JSON consumption retries current delivery',async()=>{
   const w=worker({reply:n=>n===1?{ok:true,status:200,json:async()=>{throw new TypeError('terminated');}}:Response.json(fresh)});

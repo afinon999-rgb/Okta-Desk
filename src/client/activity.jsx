@@ -14,7 +14,7 @@ const empty={items:[],total:0,cursor:null,unread_letters:0};
 export function useActivity(viewer,ring){
   const account=viewer?.home_format?viewer.id+'/'+viewer.active_format:'';
   const [state,setState]=useState(null),[banner,setBanner]=useState(null),[error,setError]=useState('');
-  const [requests]=useState(refreshRequests),highest=useRef(0),started=useRef(0),firstVisibleRead=useRef(true);
+  const [requests]=useState(refreshRequests),highest=useRef(0),started=useRef(0),firstVisibleRead=useRef(true),noticeEvents=useRef({seen:new Map(),suppressed:new Map()});
   const latest=useRef(viewer);latest.current=viewer;
   const notificationSync=useMemo(()=>createChatNotificationSync(viewer,{isCurrent:()=>{
     const current=latest.current;
@@ -29,30 +29,35 @@ export function useActivity(viewer,ring){
       setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
       void notificationSync.sync();
       if(!document.hidden){
-        const {through,item}=activityNotice(feed,highest.current,firstVisibleRead.current,started.current);
+        const {through,item}=activityNotice(feed,highest.current,firstVisibleRead.current,started.current,noticeEvents.current);
         highest.current=through;
         try{localStorage.setItem('okta-chat-alert/'+account,String(through));}catch{}
-        if(item){ring(item.seq);setBanner({...item,account});}
+        if(item){if(item.notice_at&&item.seq<=through)ring(item.notice_at,'mention');else ring(item.seq);setBanner({...item,account});}
         else setBanner(old=>old&&feed.items.some(m=>m.seq===old.seq)?old:null);
       }
       firstVisibleRead.current=false;
     }catch(e){if(current())setError(e.message);}
   },join,queue),[account,notificationSync,ring,requests]);
   useEffect(()=>{
-    setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;
+    setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;noticeEvents.current={seen:new Map(),suppressed:new Map()};
     if(!account)return;
     try{const stored=Number(localStorage.getItem('okta-chat-alert/'+account));highest.current=Number.isSafeInteger(stored)&&stored>0?stored:0;}catch{}
     const wake=()=>{if(!document.hidden)refresh({join:true});};
+    const reconnect=()=>{if(!document.hidden){requests.invalidate();refresh({join:true});}};
     const hide=()=>{requests.invalidate();};
     const visible=()=>{if(!document.hidden)started.current=Date.now();};
     document.addEventListener('visibilitychange',visible);
-    const stop=pollWhileVisible(6000,wake,hide);window.addEventListener('online',wake);window.addEventListener('focus',wake);
+    const stop=pollWhileVisible(6000,wake,hide);window.addEventListener('online',reconnect);window.addEventListener('focus',wake);
     const onPush=e=>{
+      if(e.data?.kind==='okta-chat'&&(e.data.systemSound===true||document.hidden)&&Number.isSafeInteger(e.data.seq)){
+        const muted=noticeEvents.current.suppressed;muted.set(e.data.seq,Date.now());
+        if(muted.size>200)muted.delete(muted.keys().next().value);
+      }
       if(e.data?.kind==='okta-poker-invite'){if(!document.hidden)ring(Date.now(),'poker');return;}
       if(['okta-chat','okta-mention','okta-personal-note','okta-support'].includes(e.data?.kind)&&!document.hidden)refresh({queue:true});
     };
     navigator.serviceWorker?.addEventListener('message',onPush);
-    return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();window.removeEventListener('online',wake);window.removeEventListener('focus',wake);};
+    return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();window.removeEventListener('online',reconnect);window.removeEventListener('focus',wake);};
   },[account,refresh]);
   useEffect(()=>{
     if(!banner)return;

@@ -436,7 +436,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       }
     }finally{readRequests.current.delete(controller);}
   },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads,abortReads]);
-  const load=useCallback((before=0,join=false)=>before?fetchPage(before,()=>true):reads.run(current=>fetchPage(0,current),join),[reads,fetchPage]);
+  const load=useCallback((before=0,join=false,queue=false)=>before?fetchPage(before,()=>true):reads.run(current=>fetchPage(0,current),join,queue),[reads,fetchPage]);
   const loadEarlier=useCallback(async before=>{
     setOlder(true);
     try{await load(before);}finally{if(alive.current)setOlder(false);}
@@ -447,7 +447,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;accessVersion.current++;reads.invalidate();abortReads();void load(0,true);};
     window.addEventListener('online',reconnect);
     const onPush=({data:notice})=>{
-      if(!document.hidden&&notice?.kind==='okta-chat'&&(notice.room===topic.id||(publishing&&notice.category==='news')))load(0,true);
+      if(!document.hidden&&notice?.kind==='okta-chat'&&(notice.room===topic.id||(publishing&&notice.category==='news')))load(0,true,true);
     };
     navigator.serviceWorker?.addEventListener('message',onPush);
     return ()=>{window.removeEventListener('online',reconnect);navigator.serviceWorker?.removeEventListener('message',onPush);alive.current=false;accessVersion.current++;reads.invalidate();abortReads();stop();};

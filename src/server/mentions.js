@@ -164,6 +164,9 @@ export async function editChatMessage(db,v,topic,b){
     db.prepare(`SELECT p.id FROM members p JOIN message_mentions n ON n.member_id=p.id
       WHERE n.message_seq=? AND n.read_at IS NULL AND EXISTS(SELECT 1 FROM settings WHERE id=?||hex(p.id))`)
       .bind(seq,marker+'/notice/'),
+    db.prepare(`INSERT OR IGNORE INTO settings(id) SELECT 'chat-notice/'||CAST(? AS INTEGER)||'/'||hex(p.id)||'/'||CAST(? AS INTEGER)
+      FROM members p WHERE EXISTS(SELECT 1 FROM settings WHERE id=?||hex(p.id))`).bind(seq,now,marker+'/notice/'),
+    db.prepare("DELETE FROM settings WHERE id LIKE 'chat-notice/%' AND CAST(substr(id,-13) AS INTEGER)<?").bind(now-86400000),
     db.prepare('DELETE FROM settings WHERE id>=? AND id<?').bind(marker+'/notice/',marker+'/notice0'),
     db.prepare('INSERT OR IGNORE INTO settings(id) SELECT ? WHERE '+marked).bind(editMarker,marker),
     db.prepare("DELETE FROM settings WHERE id>=? AND id<? AND id<>? AND "+marked)
@@ -186,6 +189,7 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
   }
   if(!original){
     check(await db.prepare('SELECT 1 FROM settings WHERE id=?').bind(marker).first(),'Сообщение не найдено.',404);
+    await db.prepare("DELETE FROM settings WHERE id>=? AND id<?").bind('chat-notice/'+seq+'/', 'chat-notice/'+seq+'0').run();
     await cleanup();return {seq};
   }
   check(original.author===v.id,'Удалять можно только свои сообщения.',403);
@@ -206,13 +210,15 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
     const gone=await db.prepare('SELECT 1 FROM settings WHERE id=? AND NOT EXISTS(SELECT 1 FROM messages WHERE seq=? AND topic_id=?)').bind(marker,seq,storageId).first();
     check(gone,'Время удаления истекло. Обновите чат.',410);
   }
+  await db.prepare("DELETE FROM settings WHERE id>=? AND id<?").bind('chat-notice/'+seq+'/', 'chat-notice/'+seq+'0').run();
   await cleanup();return {seq};
 }
 
 const notificationJoins=` FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
   WHERE p.id=? AND ${chatRoomAccess} AND ${launcherNotification}`;
 const notificationFields=`SELECT m.seq,substr(COALESCE(NULLIF(m.body,''),(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq),m.body),1,240) AS body,m.created_at,t.id AS topic_id,${roomName} AS topic,
-  COALESCE((SELECT name FROM members WHERE id=m.author),'Коллега') AS author,${effectiveRegion} AS region,${roomView} AS view,n.kind`;
+  COALESCE((SELECT name FROM members WHERE id=m.author),'Коллега') AS author,${effectiveRegion} AS region,${roomView} AS view,n.kind,COALESCE((SELECT MAX(CAST(substr(s.id,length('chat-notice/'||m.seq||'/'||hex(p.id)||'/')+1) AS INTEGER)) FROM settings s
+    WHERE s.id>='chat-notice/'||m.seq||'/'||hex(p.id)||'/' AND s.id<'chat-notice/'||m.seq||'/'||hex(p.id)||'0'),0) AS notice_at`;
 
 export async function notificationTarget(db,v,seq,all=false){
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
