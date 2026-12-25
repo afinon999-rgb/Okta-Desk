@@ -1,10 +1,11 @@
+import {withChatAlbums} from './chat-album.js';
 import {searchChat,messageInfo} from './chat-inspection.js';
 import {expenseSuggestion} from './expenses.js';
 import {staffGrants,profileExtras,saveProfileExtras} from './staff-delegation.js';
 import {beginLessonFiles,publishLessonFiles} from './lesson-files.js';
 import {beginUpload,uploadPart,uploadStatus,finishUpload,cancelUpload} from './uploads.js';
 import {mediaEnvironment} from './segmented-bucket.js';
-import {staffContact,normalizeStaffPhone,phoneWrite} from './staff-phone.js';
+import {staffContactDirectory,staffContact,normalizeStaffPhone,phoneWrite} from './staff-phone.js';
 import {roomParticipants,setRoomParticipant,roomParticipantCount} from './chat-participants.js';
 import {ownerAI,personalOwner} from './owner-ai.js';
 import {withReactions,setReaction} from './chat-reactions.js';
@@ -128,6 +129,9 @@ export async function handleApi(req,env,ctx){
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
     if(action==='account/password')return await changePassword(req,env,v);
     if(action==='account/delete')return await removeAccount(req,env,ctx,v);
+    if(action==='account/contact-directory'){
+      check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);return json(await staffContactDirectory(db,v));
+    }
     if(action==='account/contact'){
       v.region=pick(url.searchParams.get('region')||req.headers.get('X-Okta-Region')||'kmv',chatRegions);
       check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
@@ -466,7 +470,7 @@ export async function handleApi(req,env,ctx){
       const hydrate=async rows=>{
         const messages=pageRows(rows);
         if(v.active_format==='fest')messages.forEach(message=>{message.material_id=null;});
-        return withReactions(db,v,await projectCustomStickers(db,messages),topic.workspace);
+        return withReactions(db,v,await projectCustomStickers(db,await withChatAlbums(db,messages)),topic.workspace);
       };
       const rows=await hydrate(results[0]);
       if(around!==null){

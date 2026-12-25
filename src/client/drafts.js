@@ -12,7 +12,7 @@ export function readDraft(key) {
     let value = empty;
     try {
       const saved = JSON.parse(window.sessionStorage.getItem(key));
-      if(saved){delete saved.file;if(typeof saved.fileHint?.name!=='string')delete saved.fileHint;}
+      if(saved){delete saved.file;delete saved.files;if(typeof saved.fileHint?.name!=='string')delete saved.fileHint;}
       if (saved && ['text','material','token'].every(k => typeof saved[k] === 'string')) value = {...saved,mentions:Array.isArray(saved.mentions)?saved.mentions.filter(s=>s&&typeof s.id==='string'&&typeof s.label==='string'&&Number.isSafeInteger(s.start)&&saved.text.startsWith('@'+s.label,s.start)):[]};
     } catch {}
     cache.set(key, value);
@@ -24,7 +24,7 @@ function writeDraft(key, value) {
   cache.set(key, value);
   try {
     if (value.text || value.material || value.fileHint) {
-      const {file,...saved}=value;
+      const {file,files,...saved}=value;
       window.sessionStorage.setItem(key,JSON.stringify(saved));
     }
     else window.sessionStorage.removeItem(key);
@@ -45,15 +45,18 @@ export function watchDraft(key, notify) {
 
 export function editDraft(key, values) {
   const current = readDraft(key);
+  if(Object.hasOwn(values,'files'))values={...values,file:values.files?.[0]||null};
   const next = {...current, ...values};
   if(Object.hasOwn(values,'file')){
     const file=values.file;
+    next.files=values.files?.length>1?values.files:undefined;
+    next.fileHints=next.files?.map(file=>({name:file.name,size:file.size,lastModified:file.lastModified}));
     next.fileHint=file?{name:file.name,size:file.size,lastModified:file.lastModified}:null;
-    if(file&&!current.file&&current.fileHint?.name===file.name&&current.fileHint.size===file.size&&current.fileHint.lastModified===file.lastModified)
+    if(file&&!current.file&&current.fileHint?.name===file.name&&current.fileHint.size===file.size&&current.fileHint.lastModified===file.lastModified&&JSON.stringify(current.fileHints||null)===JSON.stringify(next.fileHints||null))
       return writeDraft(key,next);
   }
   if(values.text!==undefined&&!values.mentions)next.mentions=moveSpans(current.text,next.text,current.mentions);
-  if (current.text===next.text && current.material===next.material && current.mentions===next.mentions&&current.file===next.file&&current.fileHint===next.fileHint) return current;
+  if (current.text===next.text && current.material===next.material && current.mentions===next.mentions&&current.file===next.file&&current.fileHint===next.fileHint&&current.files===next.files&&current.fileHints===next.fileHints) return current;
   return writeDraft(key, {...next, token:''});
 }
 

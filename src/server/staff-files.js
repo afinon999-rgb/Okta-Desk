@@ -2,7 +2,7 @@ import {checkedMaterial,inspectObject,openInspectedObject} from './inspected-fil
 import {canDo,canDownloadWorkFiles,materialAreas} from '../roles.js';
 import {ApiError,check,json} from './common.js';
 import {maxScanPixels,scanPreview} from './scan-preview.js';
-import {attachmentRecord,serveUpload} from './media.js';
+import {attachmentRecord,serveUpload,rangeFor} from './media.js';
 
 // An authorized player must receive the media to display it. Keep file exports and
 // document originals separate from that inline presentation.
@@ -44,7 +44,12 @@ async function materialResponse(req,row,raw,preview){
   const bytes=await checkedMaterial(row.file_name,row.file_type,raw);
   const headers={'Content-Type':row.file_type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin',
     'Content-Disposition':preview?'inline':(row.file_type==='application/pdf'?'attachment':'inline')+"; filename*=UTF-8''"+encodeURIComponent(row.file_name)};
-  return new Response(req.method==='HEAD'?null:bytes,{headers});
+  const rawRange=req.headers.get('Range'),range=rawRange&&rangeFor(rawRange,bytes.length);
+  headers['Accept-Ranges']='bytes';
+  if(rawRange&&!range)return new Response(null,{status:416,headers:{...headers,'Content-Range':'bytes */'+bytes.length}});
+  headers['Content-Length']=String(range?.length??bytes.length);
+  if(range)headers['Content-Range']='bytes '+range.offset+'-'+(range.offset+range.length-1)+'/'+bytes.length;
+  return new Response(req.method==='HEAD'?null:range?bytes.subarray(range.offset,range.offset+range.length):bytes,{status:range?206:200,headers});
 }
 export async function documentPage(env,viewer,params){
   const id=params.get('id'),source=params.get('source'),pageNumber=Number(params.get('page')||1);

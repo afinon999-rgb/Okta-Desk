@@ -71,7 +71,7 @@ function reassign(db,id,former,now){
     db.prepare("DELETE FROM board_entries WHERE author=? AND workspace='brew' AND kind='chat-reaction'").bind(id),
     db.prepare("UPDATE board_entries SET status='archived' WHERE author=? AND kind='custom-sticker' AND status='ready'").bind(id),
     db.prepare(`UPDATE board_entries SET status='discarded',title='',body='',signature=''
-      WHERE author=? AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
+      WHERE author=? AND kind<>'chat-album' AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
     db.prepare(`UPDATE board_uploads SET name='Файл' WHERE entry_id IN(SELECT id FROM board_entries WHERE author=? AND status='discarded')`).bind(id),
     db.prepare("DELETE FROM board_entries WHERE author=? AND kind='staff-phone'").bind(id),
     move('board_entries','author'),

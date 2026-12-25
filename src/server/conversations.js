@@ -125,7 +125,9 @@ export async function removeTopic(env,v,b,ctx){
   // Keep every ID reserved so a retried creation cannot bring back a deleted room.
   const removed="EXISTS(SELECT 1 FROM topics WHERE id=? AND workspace=? AND kind='removed')";
   const args=[id,chatWorkspace],scopeArgs=[id,...args];
-  const files=`SELECT f.object_key FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE m.topic_id IN (${removalIds}) AND ${removed}`;
+  const files=`WITH target AS(SELECT id FROM (${removalIds}) WHERE ${removed})
+    SELECT f.object_key FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE m.topic_id IN(SELECT id FROM target)
+    UNION SELECT f.object_key FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id AND e.kind='chat-album' WHERE e.branch IN(SELECT id FROM target)`;
   const avatarEntry='avatar:group:'+id;
   const avatarFiles="SELECT u.object_key FROM board_uploads u JOIN board_entries e ON e.id=u.entry_id WHERE e.id=? AND e.kind='group-avatar' AND u.object_key IS NOT NULL AND "+removed;
   const [changed]=await db.batch([
@@ -140,7 +142,7 @@ export async function removeTopic(env,v,b,ctx){
     db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+avatarFiles+')').bind(avatarEntry,...args),
     db.prepare("DELETE FROM board_entries WHERE id=? AND kind='group-avatar' AND "+removed).bind(avatarEntry,...args),
     db.prepare(`DELETE FROM board_entries WHERE kind='chat-reaction' AND branch IN (SELECT CAST(seq AS TEXT) FROM messages WHERE topic_id IN (${removalIds})) AND `+removed).bind(...scopeArgs),
-    db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file') AND branch IN (${removalIds}) AND `+removed).bind(...scopeArgs),
+    db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file','chat-album') AND branch IN (${removalIds}) AND `+removed).bind(...scopeArgs),
     db.prepare("DELETE FROM settings WHERE (id LIKE 'private-group/%' OR id LIKE 'private-group-admin/%' OR id LIKE 'private-group-revoked/%') AND substr(id,-?)=? AND "+removed)
       .bind(String(id).length+1,'/'+id,...args),
     db.prepare("DELETE FROM settings WHERE id>='private-group-version/'||hex(?)||'/' AND id<'private-group-version/'||hex(?)||'0' AND "+removed).bind(id,id,...args),

@@ -1,4 +1,4 @@
-import {chatFileLimit,chatFileType,chatMediaType} from '../chat-files.js';
+import {chatAlbumCount,chatFileLimit,chatFileType,chatMediaType} from '../chat-files.js';
 import {checkNewsWriter} from './news-access.js';
 import {ApiError,check,str,token} from './common.js';
 import {accessibleTopic} from './conversations.js';
@@ -37,7 +37,8 @@ export async function chatFileMessage(req,env,v,id){
 }
 async function saveFileMessage(req,env,v,topic,length){
   const form=await multipart(req,length),files=form.getAll('file');
-  check(files.length===1&&typeof files[0]?.arrayBuffer==='function','Выберите один файл.');
+  check(files.length>=1&&files.length<=chatAlbumCount&&files.every(file=>typeof file?.arrayBuffer==='function'),'Выберите от одного до шести файлов.');
+  if(files.length>1)return saveAlbumMessage(form,files,env,v,topic);
   const file=files[0],name=str(file.name,180);
   check(!/[\\/\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name),'Измените название файла.');
   check(file.size>0&&file.size<=chatFileLimit,'Размер файла должен быть от 1 байта до 15 МБ.',413);
@@ -74,11 +75,41 @@ async function saveFileMessage(req,env,v,topic,length){
   }
 }
 
+async function saveAlbumMessage(form,files,env,viewer,topic){
+  check(files.reduce((sum,file)=>sum+file.size,0)<=chatFileLimit,'Общий размер фотографий больше 15 МБ.',413);
+  check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
+  let values;try{values=JSON.parse(form.get('message'));}catch{throw new ApiError(400,'Не удалось прочитать сообщение.');}
+  check(values&&typeof values==='object'&&!Array.isArray(values),'Проверьте сообщение.');
+  const message={...values,topic_id:topic.id,token:token(values.token)},prepared=[];
+  for(const file of files){
+    const name=str(file.name,180),mime=chatFileType(name);
+    check(!/[\\/\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name),'Измените название файла.');
+    check(mime.startsWith('image/'),'В одном наборе можно отправить только фотографии.',415);
+    check(file.size>0&&file.size<=chatFileLimit,'Размер файла должен быть от 1 байта до 15 МБ.',413);
+    const bytes=await file.arrayBuffer(),digest=await inspectBytes(name,file.type||mime,bytes);
+    prepared.push({name,mime,size:file.size,digest,bytes,key:'chat/'+crypto.randomUUID()});
+  }
+  await env.DB.batch(prepared.map(file=>env.DB.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(file.key,Date.now()+3600000)));
+  try{
+    for(const file of prepared){const stored=await env.BUCKET.put(file.key,file.bytes,{httpMetadata:{contentType:'application/octet-stream'}});check(stored?.size===file.size,'Не удалось загрузить фото целиком.',503);}
+    const album=prepared.map(({bytes,...file})=>file);
+    return await mutate('message',message,env.DB,viewer,{...album[0],album});
+  }finally{
+    for(const file of prepared)await env.DB.prepare(`INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after)
+      SELECT ?,0 WHERE NOT EXISTS(SELECT 1 FROM chat_files WHERE object_key=?) AND NOT EXISTS(SELECT 1 FROM board_uploads WHERE object_key=?)`).bind(file.key,file.key,file.key).run();
+    await sweepVoiceObjects(env).catch(()=>{});
+  }
+}
+
 export async function downloadChatFile(req,env,v,raw,preview=false){
   check(v.staff_access,'Для скачивания нужен доступ сотрудника.',403);
   const seq=Number(raw);
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
-  const file=await env.DB.prepare('SELECT f.*,m.topic_id,m.region FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE f.message_seq=?').bind(seq).first();
+  const part=Number(new URL(req.url).searchParams.get('part')||0);check(Number.isSafeInteger(part)&&part>=0&&part<chatAlbumCount,'Неизвестная фотография.');
+  const file=part?await env.DB.prepare(`SELECT f.name,f.size,f.mime,f.object_key,m.topic_id,m.region,
+    json_extract(e.body,'$['||f.position||'].digest') AS digest FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id AND e.kind='chat-album'
+    JOIN messages m ON e.id='chat-album:'||m.token WHERE m.seq=? AND f.position=?`).bind(seq,part).first():
+    await env.DB.prepare('SELECT f.*,m.topic_id,m.region FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE f.message_seq=?').bind(seq).first();
   check(file,'Файл недоступен.',404);
   const topic=await accessibleTopic(env.DB,file.topic_id,v);
   check(topic.region!=='both'||['both',v.region].includes(file.region),'Файл недоступен.',404);

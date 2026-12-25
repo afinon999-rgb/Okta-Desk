@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Bell,BellOff,Pin,PinOff,Trash2,LoaderCircle,Users} from 'lucide-react';
+import {Bell,BellOff,Pin,PinOff,Trash2,Eye,EyeOff,LoaderCircle,Users} from 'lucide-react';
 import {api,Dialog,FormError} from './ui.jsx';
 import {GroupMembers} from './group-members.jsx';
 import {groupRoster,canInviteGroup} from './group-members.js';
@@ -41,12 +41,13 @@ export function ChatTopicMenu({topic,viewer,region,refresh,close,data}){
   const PinIcon=topic.personal_pinned?PinOff:Pin,GroupPinIcon=topic.pinned?PinOff:Pin, BellIcon=topic.muted?Bell:BellOff;
   const nested=topic.kind==='group_topic';
   const removalKind=chatRemovalKind(topic,viewer),canRemove=Boolean(removalKind);
+  const RemovalIcon=removalKind==='common'?(topic.personal_hidden?Eye:EyeOff):Trash2;
   return <Dialog title={topic.title} onClose={()=>{if(!busy&&!requestLock.current)close();}} busy={busy} surfaceRef={surface} className="chat-topic-menu">{busy&&<LoaderCircle className="spin topic-menu-busy" size={14} aria-label="Выполняем действие"/>}<div className="menu-list ops-topic-menu">
     {hasRoster&&<button type="button" disabled={busy} onClick={()=>setParticipants(true)}><Users size={18}/>Участники группы</button>}
     {nested&&topic.group_creator===viewer.id&&<button type="button" disabled={busy} onClick={toggleGroupPin}><GroupPinIcon size={18}/>{topic.pinned?'Открепить в группе':'Закрепить в группе'}</button>}
     <button type="button" disabled={busy} onClick={()=>change('pinned',!topic.personal_pinned)}><PinIcon size={18}/>{topic.personal_pinned?'Открепить у меня':'Закрепить у меня'}</button>
     <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить звук и уведомления':'Без звука'}</button>
     <p className="muted">Режим действует бессрочно. Если вас отметят через @, уведомление придёт со звуком.</p>
-    {canRemove&&<button type="button" className="danger" disabled={busy} onClick={()=>setRemove(true)}><Trash2 size={18}/>{chatRemovalLabel(topic,removalKind)}</button>}
+    {canRemove&&<button type="button" className={removalKind==='common'?'':'danger'} disabled={busy} onClick={()=>setRemove(true)}><RemovalIcon size={18}/>{chatRemovalLabel(topic,removalKind)}</button>}
     <FormError message={error}/></div></Dialog>;
 }

@@ -222,7 +222,7 @@ export async function attachFiles(db,entries) {
   for(const entry of entries)entry.files=uploads.filter(f=>f.entry_id===entry.id);
 }
 export async function attachmentRecord(db,id,workspace) {
-  const file=await db.prepare("SELECT f.*,e.kind,e.area,e.workspace FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND (e.kind IN ('training','invoices','writeoff') OR e.kind='guide-media' AND EXISTS(SELECT 1 FROM materials m WHERE m.id=e.branch AND m.workspace=e.workspace AND m.kind='guide')) AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
+  const file=await db.prepare("SELECT f.*,e.kind,e.area,e.workspace,e.branch FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=? AND e.status='ready' AND (e.kind IN ('training','invoices','writeoff') OR e.kind='guide-media' AND EXISTS(SELECT 1 FROM materials m WHERE m.id=e.branch AND m.workspace=e.workspace AND m.kind='guide')) AND f.object_key IS NOT NULL").bind(uuid(id),workspace).first();
   check(file,'Файл не найден.',404);return file;
 }
 export function rangeFor(header,size) {
