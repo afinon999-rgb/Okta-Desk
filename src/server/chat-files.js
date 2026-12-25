@@ -37,7 +37,7 @@ export async function chatFileMessage(req,env,v,id){
 }
 async function saveFileMessage(req,env,v,topic,length){
   const form=await multipart(req,length),files=form.getAll('file');
-  check(files.length>=1&&files.length<=chatAlbumCount&&files.every(file=>typeof file?.arrayBuffer==='function'),'Выберите от одного до шести файлов.');
+  check(files.length>=1&&files.length<=chatAlbumCount&&files.every(file=>typeof file?.arrayBuffer==='function'),'Выберите от одного до десяти файлов.');
   if(files.length>1)return saveAlbumMessage(form,files,env,v,topic);
   const file=files[0],name=str(file.name,180);
   check(!/[\\/\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name),'Измените название файла.');
@@ -81,12 +81,13 @@ async function saveAlbumMessage(form,files,env,viewer,topic){
   let values;try{values=JSON.parse(form.get('message'));}catch{throw new ApiError(400,'Не удалось прочитать сообщение.');}
   check(values&&typeof values==='object'&&!Array.isArray(values),'Проверьте сообщение.');
   const message={...values,topic_id:topic.id,token:token(values.token)},prepared=[];
-  for(const file of files){
+  for(const [fileIndex,file] of files.entries()){
     const name=str(file.name,180),mime=chatFileType(name);
     check(!/[\\/\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name),'Измените название файла.');
     check(mime.startsWith('image/'),'В одном наборе можно отправить только фотографии.',415);
     check(file.size>0&&file.size<=chatFileLimit,'Размер файла должен быть от 1 байта до 15 МБ.',413);
-    const bytes=await file.arrayBuffer(),digest=await inspectBytes(name,file.type||mime,bytes);
+    const bytes=await file.arrayBuffer();let digest;
+    try{digest=await inspectBytes(name,file.type||mime,bytes);}catch(error){if(error instanceof ApiError&&error.status===415&&error.code==='unsupported_file_structure')error.fileIndex=fileIndex;throw error;}
     prepared.push({name,mime,size:file.size,digest,bytes,key:'chat/'+crypto.randomUUID()});
   }
   await env.DB.batch(prepared.map(file=>env.DB.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(file.key,Date.now()+3600000)));
@@ -105,7 +106,7 @@ export async function downloadChatFile(req,env,v,raw,preview=false){
   check(v.staff_access,'Для скачивания нужен доступ сотрудника.',403);
   const seq=Number(raw);
   check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
-  const part=Number(new URL(req.url).searchParams.get('part')||0);check(Number.isSafeInteger(part)&&part>=0&&part<chatAlbumCount,'Неизвестная фотография.');
+  const params=new URL(req.url).searchParams;check(params.getAll('part').length<=1,'Неизвестная фотография.');const rawPart=params.get('part');check(rawPart===null||/^[0-9]$/.test(rawPart),'Неизвестная фотография.');const part=rawPart===null?0:Number(rawPart);check(part<chatAlbumCount,'Неизвестная фотография.');
   const file=part?await env.DB.prepare(`SELECT f.name,f.size,f.mime,f.object_key,m.topic_id,m.region,
     json_extract(e.body,'$['||f.position||'].digest') AS digest FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id AND e.kind='chat-album'
     JOIN messages m ON e.id='chat-album:'||m.token WHERE m.seq=? AND f.position=?`).bind(seq,part).first():

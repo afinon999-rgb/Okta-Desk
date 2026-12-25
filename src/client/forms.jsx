@@ -1,3 +1,4 @@
+import {prepareCompatiblePhoto} from './compatible-photo.js';
 import {requestDeadline} from './request-deadline.js';
 import {useRequestSignal} from './request-signal.js';
 import {boundedJson} from './api.js';
@@ -56,7 +57,7 @@ export function TopicForm({ onSaved, kind='topic', initialArea = 'all',initialRe
 }
 async function readAttachment(file,signal){
   if(!file)return null;
-  ({file}=await prepareUploadFile(file));
+  ({file}=await prepareUploadFile(file));if(file.type==='image/jpeg')file=await prepareCompatiblePhoto(file,photoLimit);
   const type=fileType(file.name,''),declared=file.type==='image/jpg'?'image/jpeg':file.type;
   if(!(type.startsWith('image/')||type==='application/pdf')||(declared&&declared!=='application/octet-stream'&&declared!==type))
     throw new Error('Выберите фотографию или PDF с подходящим расширением.');
@@ -95,7 +96,7 @@ export function MaterialForm({viewer,card,onSaved,initialKind='',initialArea='',
     try{
       if(incoming.length>maxFiles)throw Error('За раз можно добавить до восьми файлов.');
       const files=await Promise.all(incoming.map(async raw=>{
-        const {file,mime}=await prepareUploadFile(raw),limit=collectionFileLimit('guide-media',mime);
+        let {file,mime}=await prepareUploadFile(raw);const limit=collectionFileLimit('guide-media',mime);if(mime==='image/jpeg'){file=await prepareCompatiblePhoto(file,limit);mime=file.type;}
         if(!allowedFile('guide-media',mime)||!file.size||file.size>limit)throw Error('Выберите другой файл «'+file.name+'». Максимум '+bytesLabel(limit)+'.');
         return {id:crypto.randomUUID(),file,mime};
       }));

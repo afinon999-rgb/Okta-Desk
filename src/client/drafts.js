@@ -65,6 +65,13 @@ export function prepareSend(key) {
   return draft.token ? draft : writeDraft(key, {...draft, token:crypto.randomUUID()});
 }
 
+// A known pre-save structural rejection may replace local bytes under the same
+// operation token; edits and uncertain responses must not use this path.
+export function replaceRejectedDraftPhotos(key,token,files){
+  const current=readDraft(key);if(!token||current.token!==token)return false;
+  const file=files[0]||null;
+  writeDraft(key,{...current,file,files:files.length>1?files:undefined,fileHint:file?{name:file.name,size:file.size,lastModified:file.lastModified}:null,fileHints:files.length>1?files.map(f=>({name:f.name,size:f.size,lastModified:f.lastModified})):undefined});return true;
+}
 export function finishSend(key, token) {
   if (readDraft(key).token === token) writeDraft(key, empty);
 }

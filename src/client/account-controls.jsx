@@ -1,3 +1,4 @@
+import {PhotoPreview} from './photo-viewer.jsx';
 import {useRequestSignal} from './request-signal.js';
 import {StaffPhoneEditor} from './staff-contact.jsx';
 import React,{useEffect,useRef,useState} from 'react';
@@ -23,7 +24,7 @@ export function forgetAccountOnDevice(id){
   forgetLetterCodes(id);forgetAlarmSettings(id);return clearDeviceData(id);
 }
 export function AccountIdentity({viewer}){
-  return <div className="profile-line"><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/><div><strong>{viewer.name}</strong><small>{roleName(viewer)}{viewer.account_email?' · '+viewer.account_email:''}</small></div></div>;
+  return <div className="profile-line"><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/>{Number(viewer.avatar_version)>0&&<PhotoPreview src={'/api/avatar/profile?'+new URLSearchParams({id:viewer.id,v:String(viewer.avatar_version)})} name="Фото профиля"><span className="button secondary">Посмотреть фото</span></PhotoPreview>}<div><strong>{viewer.name}</strong><small>{roleName(viewer)}{viewer.account_email?' · '+viewer.account_email:''}</small></div></div>;
 }
 export function ProfilePhoto({viewer,refresh}){
   const [editing,setEditing]=useState(false);

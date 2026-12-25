@@ -1,3 +1,5 @@
+import {sendCompatiblePhotoForm} from './compatible-photo.js';
+import {PhotoPreview} from './photo-viewer.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {ImagePlus,Trash2,X} from 'lucide-react';
 import {avatarImageLimit,bytesLabel} from '../collections.js';
@@ -36,11 +38,11 @@ export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
   async function save(event){
     event.preventDefault();if(lock.current||preparing||(!file&&!remove))return;
     lock.current=true;setBusy(true);setError('');setStale(false);
-    const form=new FormData();form.set('kind',kind);form.set('version',String(revision));
+    const turn=selection.current,form=new FormData();form.set('kind',kind);form.set('version',String(revision));
     if(kind==='group')form.set('id',target.id);
     if(file)form.set('file',file);else form.set('remove','1');
     try{
-      const result=await api('avatar',form);
+      const result=await sendCompatiblePhotoForm(form,body=>api('avatar',body),avatarImageLimit,{current:()=>selection.current===turn,onCopy:setFile});
       if(!Number.isSafeInteger(result.version)||result.version<revision)throw Error('Сервер не подтвердил сохранение. Попробуйте ещё раз.');
       setRevision(result.version);setCommitted(true);
       try{
@@ -58,6 +60,7 @@ export function AvatarEditor({kind='profile',target,refresh,onSaved,onCancel}){
         <label className="button secondary avatar-choose"><ImagePlus size={17}/>{file||hasCurrent?'Заменить фотографию':'Выбрать фотографию'}<input type="file" accept="image/*" aria-label={kind==='group'?'Выбрать фотографию группы':'Выбрать фотографию профиля'} disabled={busy} onChange={e=>{const picked=e.target.files?.[0];e.target.value='';if(picked)choose(picked);}}/></label>
       </div>
     </div>
+    {!remove&&(preview||hasCurrent)&&<PhotoPreview src={preview||'/api/avatar/'+kind+'?'+new URLSearchParams({id:target.id,v:String(target.avatar_version)})} name={kind==='group'?'Фото группы':'Фото профиля'}><span className="button secondary">Посмотреть фото</span></PhotoPreview>}
     {preparing&&<p role="status">Подготавливаем фотографию…</p>}
     {!onCancel&&(file||preparing)&&<button type="button" className="text-button" disabled={busy} onClick={clearSelection}><X size={16}/>Отменить выбор</button>}
     {!file&&!preparing&&hasCurrent&&<button type="button" className="text-button danger" disabled={busy} onClick={()=>{setRemove(value=>!value);setCommitted(false);setStale(false);setError('');}}><Trash2 size={16}/>{remove?'Оставить фотографию':'Удалить фотографию'}</button>}

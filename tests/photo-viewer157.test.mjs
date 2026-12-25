@@ -1,0 +1,12 @@
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {build} from 'esbuild';
+test('shared real photo viewer stays above clipped messages and native profile, with all ten ordered frames and independent draft removal',async()=>{
+ const bundle=await build({stdin:{contents:`import React,{useEffect,useRef,useState} from 'react';import {createRoot} from 'react-dom/client';import {ChatAlbum,ChatAlbumDraft} from './src/client/chat-album.jsx';import {PhotoPreview} from './src/client/photo-viewer.jsx';
+ const files=Array.from({length:10},(_,i)=>({part:i,name:'Фото '+i+'.png'}));
+ function Profile({close}){const ref=useRef();useEffect(()=>{const d=ref.current;d.showModal();const key=e=>{if(document.activeElement?.closest('dialog')!==d)return;if(e.key==='Escape'){e.stopImmediatePropagation();close();}};document.addEventListener('keydown',key,true);return()=>{document.removeEventListener('keydown',key,true);d.close();};},[]);return <dialog ref={ref} id="profile"><h2>Профиль</h2><PhotoPreview src="/image" name={'Длинное имя '.repeat(30)}/><button onClick={close}>Закрыть профиль</button></dialog>;}
+ function App(){const [profile,setProfile]=useState(false),[draft,setDraft]=useState(Array.from({length:10},(_,i)=>new File(['fixture'],i+'.png',{type:'image/png'})));return <><button id="profile-open" onClick={()=>setProfile(true)}>Профиль</button><div className="bubble" style={{height:220,width:260,overflow:'hidden',transform:'translateZ(0)'}} onClick={()=>window.bubbleClicks++} onContextMenu={()=>window.bubbleMenus++}><ChatAlbum message={{seq:1,album:files}} region="kmv" canDownload/></div><ChatAlbumDraft files={draft} onRemove={index=>setDraft(old=>old.filter((_,i)=>i!==index))}/>{profile&&<Profile close={()=>setProfile(false)}/>}</>;}window.bubbleClicks=0;window.bubbleMenus=0;createRoot(document.getElementById('root')).render(<App/>);`,resolveDir:process.cwd(),loader:'jsx'},write:false,bundle:true,format:'iife',loader:{'.css':'empty'}});
+ const css=['style.css','workspace.css','interactions.css','chat.css','photo-viewer.css'].map(n=>readFileSync(new URL('../src/client/'+n,import.meta.url),'utf8')).join('\n');
+ console.log(execFileSync('python3',[new URL('./photo-viewer157-browser.py',import.meta.url).pathname],{input:JSON.stringify({js:bundle.outputFiles[0].text,css}),encoding:'utf8'}).trim());
+});

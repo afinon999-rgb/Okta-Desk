@@ -46,7 +46,7 @@ async function requestJson(path,data,previous,signal,onResponse){
   current();
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,Boolean(data));
-    throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code}});
+    throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code,...Number.isInteger(value.fileIndex)&&value.fileIndex>=0&&value.fileIndex<10&&{fileIndex:value.fileIndex}}});
   }
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
   }finally{pendingRequests--;}

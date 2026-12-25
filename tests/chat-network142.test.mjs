@@ -67,11 +67,11 @@ test('a 15 MiB chat file has a long finite deadline, not the text deadline',asyn
 function sender(){
  const key=draftKey('query142-tests',crypto.randomUUID(),'global');editDraft(key,{text:'Первый черновик'});
  const state={saving:false,error:'',reply:null,panels:[],refreshes:0};const lock={current:false},sendRequest={current:null};
- const bindings={key,currentDraftKey:{current:key},filePreparationRef:{current:null},lock,sendRequest,preparingJpeg:false,readOnly:false,moderation:{},selfMute:null,fileHint:null,file:null,draft:'Первый черновик',material:'',
+ const bindings={key,currentDraftKey:{current:key},filePreparationRef:{current:null},lock,sendRequest,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,fileHint:null,file:null,draft:'Первый черновик',material:'',
  setSaving:value=>{state.saving=value;},setSaveError:value=>{state.error=value;},setJpegRecovery:()=>{},prepareSend,finishSend,readDraft,
  data:{region:'kmv',viewer:{id:'query142-tests'}},topic:{id:'fixture'},normalizedMessage:d=>({body:d.text,mentions:[]}),reply:null,writeChatMessage,prepareChatLocalFile,
  alive:{current:true},setReply:update=>{state.reply=typeof update==='function'?update(state.reply):update;},setAttaching:()=>{},setPanel:update=>state.panels.push(update),sticking:{current:false},setAway:()=>{},anchor:0,
- load:()=>new Promise(()=>{}),refresh:async()=>{state.refreshes++;},canPrepareChatJpeg:()=>false,AbortController,FormData,URLSearchParams};
+ load:()=>new Promise(()=>{}),refresh:async()=>{state.refreshes++;},canPrepareChatJpeg:()=>false,isPreparedPhoto:()=>false,chatFileLimit:15*1024*1024,AbortController,FormData,URLSearchParams};
  const code=source.slice(source.indexOf('  async function send(e)'),source.indexOf('  async function sendSticker'));
  const context=vm.createContext(bindings);vm.runInContext(code,context);return {state,key,lock,sendRequest,context,send:()=>context.send({preventDefault(){}})};
 }

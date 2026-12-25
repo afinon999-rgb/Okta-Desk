@@ -49,7 +49,7 @@ test('photo album is one atomic message with one caption; parallel retry preserv
 });
 test('invalid, mixed and oversized albums never commit a partial message',async t=>{
   const {DB,album}=await fixture(t);
-  for(const files of [[['one.png',png],['broken.png',Buffer.from('broken')]], [['one.png',png],['document.pdf',pdfFile()]],Array.from({length:7},(_,i)=>[i+'.png',png]),[['one.png',png],['large.png',Buffer.alloc(15*1024*1024)]]]){
+  for(const files of [[['one.png',png],['broken.png',Buffer.from('broken')]], [['one.png',png],['document.pdf',pdfFile()]],Array.from({length:11},(_,i)=>[i+'.png',png]),[['one.png',png],['large.png',Buffer.alloc(15*1024*1024)]]]){
     const response=await album(crypto.randomUUID(),files);assert.ok(response.status>=400);assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),0);
   }
   assert.equal(await DB.prepare("SELECT COUNT(*) n FROM board_entries WHERE kind='chat-album'").first('n'),0);
@@ -98,7 +98,7 @@ test('existing bot paths cover writeoff photos and material ranges; scope revoca
 test('partial object upload failure leaves no album references and permits one clean retry',async t=>{
   const {DB,env,album}=await fixture(t),original=env.BUCKET,keys=[];let calls=0;
   env.BUCKET={...original,async put(key,bytes,options){keys.push(key);const object=await original.put(key,bytes,options);if(++calls===2)throw Error('Synthetic second put failure');return object;}};
-  const token=crypto.randomUUID();assert.equal((await album(token)).status,500);assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),0);for(const key of keys)assert.equal(await original.head(key),null);
+  const token=crypto.randomUUID(),photos=Array.from({length:10},(_,i)=>[i+'.png',png]);assert.equal((await album(token,photos)).status,500);assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),0);for(const key of keys)assert.equal(await original.head(key),null);
   env.BUCKET=original;const retried=await album(token);assert.equal(retried.status,200,await retried.clone().text());assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),1);
 });
 test('a transferred access change during album upload prevents every message and attachment reference',async t=>{
@@ -132,8 +132,29 @@ test('ordinary message retention deletes every album object and its private mani
 test('lost response after an album commit retains all references and retries with the same single message',async t=>{
   const {DB,env,album}=await fixture(t),batch=DB.batch.bind(DB);let fail=true;
   DB.batch=async statements=>{const result=await batch(statements);if(fail&&await DB.prepare("SELECT COUNT(*) n FROM board_entries WHERE kind='chat-album'").first('n')===1){fail=false;throw Error('Synthetic loss after album commit');}return result;};
-  const token=crypto.randomUUID();assert.equal((await album(token)).status,500);
-  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),1);assert.equal((await album(token)).status,200);
+  const token=crypto.randomUUID(),photos=Array.from({length:10},(_,i)=>[i+'.png',png]);assert.equal((await album(token,photos)).status,500);
+  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),1);assert.equal((await album(token,photos)).status,200);
   assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),1);
-  const keys=(await DB.prepare('SELECT object_key FROM chat_files UNION SELECT object_key FROM board_uploads').all()).results.map(row=>row.object_key);assert.equal(keys.length,2);for(const key of keys)assert.ok(await env.BUCKET.head(key));
+  const keys=(await DB.prepare('SELECT object_key FROM chat_files UNION SELECT object_key FROM board_uploads').all()).results.map(row=>row.object_key);assert.equal(keys.length,10);for(const key of keys)assert.ok(await env.BUCKET.head(key));
+});
+for(const count of [7,10])test('one '+count+'-photo collection keeps all positions through parallel retry and forwarding',async t=>{
+ const {DB,request,ok,album}=await fixture(t),token=crypto.randomUUID(),files=Array.from({length:count},(_,i)=>['photo-'+i+'.png',png]);
+ const replies=await Promise.all([album(token,files),album(token,files)]);for(const r of replies)assert.equal(r.status,200,await r.clone().text());const {seq}=await replies[0].json();assert.equal((await replies[1].json()).seq,seq);
+ assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages WHERE token=?').bind(token).first('n'),1);
+ const source=(await ok('reader','thread?id=bar&region=kmv')).messages.find(row=>row.seq===seq);assert.deepEqual(source.album.map(file=>file.part),Array.from({length:count},(_,i)=>i));
+ const destination=crypto.randomUUID();await ok('owner','topic',{id:destination,title:'Коллекция',area:'bar'});const forwarded=await ok('owner','chat/forward?region=kmv',{source:seq,topic_id:destination,token:crypto.randomUUID()});
+ for(const message of [seq,forwarded.seq])for(let part=0;part<count;part++){const photo=await request('reader','chat-file?message='+message+'&region=kmv&part='+part);assert.equal(photo.status,200);assert.deepEqual(Buffer.from(await photo.arrayBuffer()),png);}
+ for(const part of ['','10','-1','01','1e0','+1','1&part=2'])assert.equal((await request('reader','chat-file?message='+seq+'&region=kmv&part='+part)).status,400);
+ await ok('owner','message/delete?region=kmv',{topic_id:'bar',seq});assert.equal((await request('reader','chat-file?message='+seq+'&region=kmv&part=0')).status,404);assert.equal((await request('reader','chat-file?message='+forwarded.seq+'&region=kmv&part='+(count-1))).status,200);
+});
+for(const remove of ['last','all'])test('forwarding rejects an incomplete collection '+remove+' before copying any file',async t=>{
+ const {DB,env,request,ok,album}=await fixture(t),{seq}=await (await album(crypto.randomUUID(),Array.from({length:3},(_,i)=>[i+'.png',png]))).json();
+ await DB.prepare("DELETE FROM board_uploads WHERE entry_id IN(SELECT 'chat-album:'||token FROM messages WHERE seq=?)"+(remove==='last'?' AND position=1':'')).bind(seq).run();
+ const destination=crypto.randomUUID();await ok('owner','topic',{id:destination,title:'Неполная коллекция',area:'bar'});let puts=0;const put=env.BUCKET.put.bind(env.BUCKET);env.BUCKET.put=(...args)=>{puts++;return put(...args);};
+ assert.equal((await request('owner','chat/forward?region=kmv',{source:seq,topic_id:destination,token:crypto.randomUUID()})).status,409);assert.equal(puts,0);
+});
+
+test('explicit structural rejection identifies only its album frame and commits nothing',async t=>{
+ const {DB,request}=await fixture(t),jpeg=Buffer.from(/const jpeg=Buffer.from\('([^']+)'/.exec((await import('node:fs')).readFileSync(new URL('./file-safety.test.mjs',import.meta.url),'utf8'))[1],'base64'),form=new FormData();form.set('message',JSON.stringify({token:crypto.randomUUID(),body:'Подпись',delivery:'media'}));form.append('file',new Blob([png],{type:'image/png'}),'one.png');form.append('file',new Blob([jpeg,Buffer.from('extra')],{type:'image/jpeg'}),'two.jpg');
+ const response=await request('owner','chat-file-message?topic=bar&region=kmv',form);assert.equal(response.status,415);assert.deepEqual(await response.json(),{error:'Файл повреждён или содержит неподдерживаемые элементы. Сохраните его в обычном формате и попробуйте ещё раз.',code:'unsupported_file_structure',fileIndex:1});assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),0);
 });

@@ -1,3 +1,4 @@
+import {validateJpegStructure} from '../jpeg-structure.js';
 import {isoVideoClock,webmVideoClock} from './video-timing.js';
 import {ApiError} from './common.js';
 import {validateOoxml} from './ooxml.js';
@@ -53,32 +54,7 @@ function png(b){
   }
   invalid();
 }
-function jpeg(b){
-  requireValid(at(b,0,'\xff\xd8'));let p=2,frame=false,scan=false,count=0;
-  while(p<b.length){
-    requireValid(++count<131072&&b[p++]===255);
-    while(b[p]===255)p++;
-    const marker=b[p++];
-    if(marker===217){requireValid(frame&&scan&&p===b.length);return;}
-    requireValid(p+2<=b.length&&marker>=192&&marker<=254&&marker!==216);
-    const n=u16(b,p),end=p+n;requireValid(n>=2&&end<=b.length);
-    if([192,193,194].includes(marker)){
-      requireValid(!frame&&n>=11&&n===8+3*b[p+7]&&[1,3,4].includes(b[p+7]));
-      dimensions(u16(b,p+5),u16(b,p+3));frame=true;
-    }
-    if(marker===218){
-      requireValid(frame&&n>=8&&n===6+2*b[p+2]);scan=true;p=end;const entropy=p;
-      for(;;){
-        p=b.indexOf(255,p);requireValid(p>=0);
-        let next=p+1;while(b[next]===255)next++;
-        if(b[next]!==0&&!(b[next]>=208&&b[next]<=215))break;
-        p=next+1;
-      }
-      requireValid(p>entropy);
-    }else p=end;
-  }
-  invalid();
-}
+const jpeg=b=>validateJpegStructure(b,invalid);
 function gif(b){
   requireValid(at(b,0,'GIF87a')||at(b,0,'GIF89a'));dimensions(b[6]+256*b[7],b[8]+256*b[9]);
   let p=13+((b[10]&128)?3*(2<<(b[10]&7)):0),frames=0,blocks=0;

@@ -1,3 +1,4 @@
+import {PhotoPreview} from './photo-viewer.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {isDeskAndroid} from './android-notice-setup.jsx';
 import {Download,Paperclip} from 'lucide-react';
@@ -33,7 +34,7 @@ export function DeviceAttachment({message,account}){
     finally{controller.current=null;if(!task.signal.aborted)setBusy(false);}
   }
   return <div className="direct-attachment">
-    {url?<>{file.mime.startsWith('image/')&&<img src={url} alt={file.name}/>}
+    {url?<>{file.mime.startsWith('image/')&&<PhotoPreview src={url} name={file.name} mime={file.mime} original download={url}/>}
       {file.mime.startsWith('video/')&&<video controls playsInline src={url}/>}
       {preview&&<pre>{preview}{local.size>120000?'…':''}</pre>}
       {file.mime==='application/pdf'&&<React.Suspense fallback={<small>Открываем PDF…</small>}><LocalPdf file={local}/></React.Suspense>}

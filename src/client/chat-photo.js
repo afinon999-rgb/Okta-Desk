@@ -2,9 +2,9 @@ import {chatFileLimit,chatFileType} from '../chat-files.js';
 import {prepareCameraPhoto} from './camera-photo.js';
 
 // Read dimensions before asking the platform decoder to allocate the source raster.
-export async function prepareChatJpeg(file){
-  if(chatFileType(file.name)!=='image/jpeg'||!file.size||file.size>chatFileLimit)
-    throw Error('Выберите JPEG от 1 байта до 15 МБ.');
+export async function prepareChatJpeg(file,limit=chatFileLimit,inputLimit=20*1024*1024){
+  if(chatFileType(file.name)!=='image/jpeg'||!file.size||file.size>inputLimit)
+    throw Error('Выберите непустое JPEG-фото в пределах допустимого размера.');
   const b=new Uint8Array(await file.arrayBuffer());
   const u16=p=>b[p]*256+b[p+1];
   let p=2,found=false;
@@ -24,8 +24,8 @@ export async function prepareChatJpeg(file){
     p+=length;
   }
   if(!found)throw Error('Не удалось прочитать размеры JPEG. Выберите другое фото.');
-  const copy=(await prepareCameraPhoto(file,chatFileLimit,{normalize:true,jpegOnly:true})).file;
-  if(!copy.size||copy.size>chatFileLimit||copy.type!=='image/jpeg')throw Error('Не удалось подготовить JPEG-копию до 15 МБ.');
+  const copy=(await prepareCameraPhoto(file,limit,{normalize:true,jpegOnly:true})).file;
+  if(!copy.size||copy.size>limit||copy.type!=='image/jpeg')throw Error('Не удалось подготовить JPEG-копию до 15 МБ.');
   return copy;
 }
 

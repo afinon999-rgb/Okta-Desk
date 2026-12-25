@@ -1,3 +1,5 @@
+import {sendCompatiblePhotoForm} from './compatible-photo.js';
+import {PhotoPreview} from './photo-viewer.jsx';
 import {prepareUploadFile,clipboardMediaFiles} from './upload-file.js';
 import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -88,7 +90,7 @@ function AttachmentPreview({file,src,mime,label}){
     if(src)return <SavedRecording src={src} label={label}/>;
     return <video className="desk-screenshot" controls playsInline preload="metadata" aria-label={label} src={source}/>;
   }
-  return <img className="desk-screenshot" loading="lazy" alt={label} src={source}/>;
+  return <PhotoPreview className="desk-screenshot" loading="lazy" name={label} src={source}/>;
 }
 // A synchronous lock also covers Escape and a second action before React commits.
 function useReportSubmit(save,saved,sharedLock,onBusy){
@@ -119,7 +121,7 @@ function ReportEditor({item,workspace,close,saved}){
   const {busy,error,submit,pending}=useReportSubmit(async()=>{
     if(fileError||extraError)throw Error(fileError||extraError);
     if(preparing||adding||pasteLock.current)throw Error('Дождитесь подготовки файлов.');
-    const form=new FormData();form.set('id',id);form.set('description',description.trim());
+    const turn=selection.current,form=new FormData();form.set('id',id);form.set('description',description.trim());
     if(item)form.set('version',String(item.version));
     if(file)form.set('file',file);else if(removeImage)form.set('remove_image','1');
     const bundle=extras.length>0||removed.length>0||Boolean(file&&existing.length);
@@ -136,7 +138,7 @@ function ReportEditor({item,workspace,close,saved}){
       for(const fileId of removed)form.append('remove_attachment',fileId);
     }
     setProgress({text:'Сохраняем…',value:100});
-    try{const result=await api((item?'support/edit':'support')+(bundle?'?media=1':''),form);for(const f of extras)forgetFileUploads(f.file);return result;}finally{setProgress(null);}
+    try{const result=await sendCompatiblePhotoForm(form,body=>api((item?'support/edit':'support')+(bundle?'?media=1':''),body),reportImageLimit,{current:()=>editorAlive.current&&selection.current===turn,onCopy:setFile});for(const f of extras)forgetFileUploads(f.file);return result;}finally{setProgress(null);}
   },saved);
   async function choose(attachment){
     if(pending()||!attachment||addLock.current)return;
@@ -205,8 +207,8 @@ function ReportEditor({item,workspace,close,saved}){
     <div className="desk-attachment"><label><ImagePlus size={21}/><span>{primary?'Заменить скриншот':'Приложить скриншот или фото'}<small>До 20 МБ · можно вставить из буфера обмена</small></span><input type="file" accept="image/*" aria-label="Скриншот" disabled={uploadBusy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
       {(primary||preparing)&&<IconButton icon={X} label="Убрать скриншот" disabled={busy||adding} onClick={clearImage}/>}</div>
     {preparing&&<p role="status">Подготавливаем фото…</p>}
-    {file&&preview&&<img className="desk-screenshot" alt="Выбранный скриншот" src={preview}/>}
-    {existingImage&&<img className="desk-screenshot" alt="Текущий скриншот" src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
+    {file&&preview&&<PhotoPreview className="desk-screenshot" name="Выбранный скриншот" src={preview}/>}
+    {existingImage&&<PhotoPreview className="desk-screenshot" name="Текущий скриншот" src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
     {removeImage&&<p className="muted">Скриншот будет удалён. <button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(true)}>Оставить прежний</button></p>}
     <div className="desk-attachment"><label><Play size={21} aria-hidden="true"/><span>Добавить видео<small>Видео MP4, MOV или WebM до 250 МиБ. Здесь также можно добавить дополнительные фото. До 8 файлов и 282 МиБ за отправку.</small></span><input aria-label="Добавить вложения" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.jfif,.mov,.m4v,.mp4,.webm" multiple disabled={busy||adding||preparing} onChange={e=>{const files=Array.from(e.target.files);e.target.value='';addAttachments(files);}}/></label></div>
     {adding&&<p role="status">Подготавливаем вложения…</p>}
@@ -288,7 +290,7 @@ function ReportDetail({item,viewer,close,saved}){
   if(editing)return <ReportEditor item={item} workspace={viewer.active_format} close={()=>setEditing(false)} saved={()=>saved('Обращение обновлено')}/>;
   return <Dialog busy={busy||feedbackBusy} title={'Обращение №'+item.seq} onClose={()=>{if(!lock.current)close();}}><div className="staff-desk-form">
     <span className={'desk-status '+item.status}>{reportStatusText(item)}</span><p className="desk-verbatim">{item.description}</p>
-    {Boolean(item.has_image)&&<>{image?<img className="desk-screenshot" alt={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
+    {Boolean(item.has_image)&&<>{image?<PhotoPreview className="desk-screenshot" name={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
     {item.attachments?.length>0&&<details className="report-media-list" onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>Вложения ({item.attachments.length})</summary>
       {mediaOpen&&item.attachments.map((f,i)=>{
         const label=(f.mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
