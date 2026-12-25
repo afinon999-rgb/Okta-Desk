@@ -2780,6 +2780,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 25.12.2026 · <code>Исправить доставку упоминаний, обновление подписок и снятие уведомлений чата (&#35;283)</code> [82bb565e](https://github.com/afinon999-rgb/Okta-Desk/commit/82bb565e82f6370e4fee0c2f8e76ff2035caaf89)
+- 25.12.2026 · <code>Bound notification fallback and preserve current delivery state</code> [09fe668d](https://github.com/afinon999-rgb/Okta-Desk/commit/09fe668dad063dd18c65cc66942ae587c7c4b31e)
+- 25.12.2026 · <code>Fix edited mentions and notification delivery recovery</code> [04a3cc9f](https://github.com/afinon999-rgb/Okta-Desk/commit/04a3cc9ffe7e69a1eb6bb4ac7b8c1f76ded1fc5d)
 - 25.12.2026 · <code>Зафиксировать выпуск web-v154 и проверку уведомлений на REG.RU (&#35;282)</code> [bf8ad98a](https://github.com/afinon999-rgb/Okta-Desk/commit/bf8ad98a4d1cd645650d9827175dc05ff8f10e33)
 - 25.12.2026 · <code>Record verified web-v154 release</code> [3c14f0d9](https://github.com/afinon999-rgb/Okta-Desk/commit/3c14f0d9b257e63a323839aab0891e9532c99341)
 - 25.12.2026 · <code>Сохранить проверенный текст уведомления чата при пробуждении iOS (&#35;281)</code> [e8ca1eb7](https://github.com/afinon999-rgb/Okta-Desk/commit/e8ca1eb75991ea5e38543c4a8b3e0a14de809d2f)
@@ -2797,9 +2800,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 24.12.2026 · <code>Clarify separate privacy page verification source</code> [be0ca074](https://github.com/afinon999-rgb/Okta-Desk/commit/be0ca0746c1655138b70f57f753a5a4c3ff691bc)
 - 24.12.2026 · <code>Record verified web-v152 release and validation</code> [3182d5ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3182d5ee7ea8f397367c07d10350e69e8319370e)
 - 24.12.2026 · <code>Восстановление загрузки, управление ролями и сведения при регистрации (&#35;277)</code> [0a8195d1](https://github.com/afinon999-rgb/Okta-Desk/commit/0a8195d1f32e4346fc8b724c4c305b655781fe60)
-- 24.12.2026 · <code>Respect document kinds in creation and retain archived payroll titles</code> [e3d67227](https://github.com/afinon999-rgb/Okta-Desk/commit/e3d67227e71a57c48c3646954670652e2ca040a4)
-- 24.12.2026 · <code>Validate effective prior matrix on undo and concurrent archive</code> [b15d62a8](https://github.com/afinon999-rgb/Okta-Desk/commit/b15d62a8b07781afc13581ac6c5d3ad85abd693d)
-- 24.12.2026 · <code>Protect unsaved role rates before archiving</code> [0ccc40aa](https://github.com/afinon999-rgb/Okta-Desk/commit/0ccc40aaf2c93406255118ebabf18a3683eae6d0)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
