@@ -105,16 +105,16 @@ def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_name
             preload.write_text("import worker from " + json.dumps((ROOT / "dist/server/index.js").as_uri()) + ";\n"
                                "import {installFixtureWorker} from " + json.dumps((ROOT / "scripts/push-preview-fixture.mjs").as_uri()) + ";\n"
                                "installFixtureWorker(worker);\n")
-            command[1:1] = ["--import", str(preload)]
+            command[1:1] = ["--import", preload.resolve().as_uri()]
         if clock_file is not None:
             clock = Path(runtime) / "poker-clock.mjs"
             clock.write_text("import {readFileSync} from 'node:fs';\n"
                              f"Date.now = () => Number(readFileSync({json.dumps(str(clock_file))}, 'utf8'));\n")
-            command[1:1] = ["--import", str(clock)]
+            command[1:1] = ["--import", clock.resolve().as_uri()]
         elif clock_start is not None:
             clock = Path(runtime) / "poker-running-clock.mjs"
             clock.write_text(f"const realNow=Date.now.bind(Date), started=realNow();\nDate.now=()=>{clock_start}+realNow()-started;\n")
-            command[1:1] = ["--import", str(clock)]
+            command[1:1] = ["--import", clock.resolve().as_uri()]
         process = subprocess.Popen(command, cwd=ROOT, env={**os.environ, "DESK_PREVIEW_OWNER": "1" if as_owner else "0"},
                                    stdout=subprocess.PIPE, text=True)
         try:
