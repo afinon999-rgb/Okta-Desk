@@ -44,3 +44,32 @@ test('single independent photo form replaces bytes only once after certain 415, 
   assert.equal(calls,['structural','repeated'].includes(mode)?2:1,mode);assert.equal(copies,['structural','repeated'].includes(mode)?1:0,mode);
  }
 });
+
+test('Apple HEIC and HEIF retain original bytes; certain structural refusal converts only static stills',async t=>{
+ const calls=canvas(t),{readFile}=await import('node:fs/promises'),heic=await readFile(new URL('./fixtures/media134/scene.heic',import.meta.url));
+ for(const mime of ['image/heic','image/heif']){
+  const bytes=Buffer.from(heic);if(mime==='image/heif'){for(let p=8;p<bytes.readUInt32BE(0);p+=4)if(p!==12)bytes.write('mif1',p,4,'ascii');}
+  const original=new File([bytes],mime==='image/heic'?'Apple.HEIC':'Apple.heif',{type:mime});
+  const result=await preparePhotoCollection([original]);assert.equal(result.files[0],original);assert.equal(safePhotoRejection({status:415,code:'unsupported_file_structure'},original),true);
+  const copy=await prepareCompatiblePhoto(original,chatFileLimit,{force:true});assert.equal(copy.type,'image/jpeg');assert.equal(copy.name,'Apple.jpg');assert.deepEqual(await original.arrayBuffer(),bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+ }
+ assert.equal(calls(),2);
+ const animated=Buffer.from(heic);animated.write('msf1',8,4,'ascii');const motion=new File([animated],'Motion.heif',{type:'image/heif'});
+ await assert.rejects(prepareCompatiblePhoto(motion,chatFileLimit,{force:true}),/движением/);assert.equal(calls(),2);
+});
+
+test('Live Photo selection keeps its paired MOV, canonical photo order and original draft on rejection',async()=>{
+ const {readFile}=await import('node:fs/promises'),movie=await readFile(new URL('./fixtures/ios-camera-note.mov',import.meta.url)),photo=file(jpeg.length,'Apple.JPG'),mov=new File([movie],'Apple.MOV',{type:'video/quicktime'});
+ for(const selected of [[photo,mov],[mov,photo]]){const result=await preparePhotoCollection(selected);assert.deepEqual(result.files,[photo,mov]);}
+ const wrong=new File([movie],'Other.MOV',{type:'video/quicktime'});await assert.rejects(preparePhotoCollection([photo,wrong]),/одинаковым именем до точки/);
+ const huge=new File([new Uint8Array(chatFileLimit)],'Apple.MOV',{type:'video/quicktime'});await assert.rejects(preparePhotoCollection([photo,huge]),/целиком.*15 МБ/);assert.equal(huge.size,chatFileLimit);
+});
+
+test('ordinary JPEG copies retain their suffix; only paired preparation restores the still stem and source map',async t=>{
+ canvas(t);const {originalPhoto,isPreparedPhoto,nameLivePhotoCopy}=await import('../src/client/compatible-photo.js'),{readFile}=await import('node:fs/promises'),movie=await readFile(new URL('./fixtures/ios-camera-note.mov',import.meta.url));
+ const source=new File([jpeg,'extra'],'Live.jpg',{type:'image/jpeg'}),mov=new File([movie],'Live.MOV',{type:'video/quicktime'});
+ const ordinary=await prepareCompatiblePhoto(source,chatFileLimit);assert.equal(ordinary.name,'Live (копия).jpg');assert.equal(originalPhoto(ordinary),source);
+ const prepared=await preparePhotoCollection([mov,source]);assert.equal(prepared.files[0].name,'Live.jpg');assert.equal(prepared.files[1],mov);assert.equal(originalPhoto(prepared.files[0]),source);assert(isPreparedPhoto(prepared.files[0]));assert.equal(safePhotoRejection({status:415,code:'unsupported_file_structure'},prepared.files[0]),false);
+ const forced=await prepareCompatiblePhoto(source,chatFileLimit,{force:true});assert.equal(forced.name,'Live (копия).jpg');const pair=nameLivePhotoCopy([forced,mov]);assert.equal(pair[0].name,'Live.jpg');assert.equal(pair[1],mov);assert.equal(originalPhoto(pair[0]),source);assert(isPreparedPhoto(pair[0]));
+ const wrong=new File([movie],'Other.MOV',{type:'video/quicktime'});assert.equal(nameLivePhotoCopy([forced,wrong])[0],forced);assert.equal(forced.name,'Live (копия).jpg');
+});

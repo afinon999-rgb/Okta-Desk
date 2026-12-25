@@ -92,7 +92,9 @@ test('existing bot paths cover writeoff photos and material ranges; scope revoca
     const range=await request(null,route.slice('/api/'.length),null,'GET',{...headers,Range:'bytes=0-7'});assert.equal(range.status,206);assert.deepEqual(Buffer.from(await range.arrayBuffer()),bytes.subarray(0,8));
     const head=await request(null,route.slice('/api/'.length),null,'HEAD',headers);assert.equal(head.status,200);assert.equal((await head.arrayBuffer()).byteLength,0);
   }
+  const chunk=await request(null,'assistant/run',{tool:'read_file_chunk',arguments:{file_id:file,offset:8}},'POST',headers);assert.equal(chunk.status,200,await chunk.clone().text());const value=await chunk.json();assert.deepEqual(Buffer.from(value.data,'base64'),png.subarray(8));assert.equal(value.next_offset,null);assert.equal(value.size,png.length);
   await DB.prepare("UPDATE assistant_grants SET scopes='[]' WHERE id=?").bind(grant).run();
+  assert.equal((await request(null,'assistant/run',{tool:'read_file_chunk',arguments:{file_id:file}},'POST',headers)).status,403);
   for(const method of ['GET','HEAD'])for(const route of [download,'/api/assistant/material-file?id='+material])assert.equal((await request(null,route.slice('/api/'.length),null,method,{...headers,Range:'bytes=0-7'})).status,403);
 });
 test('partial object upload failure leaves no album references and permits one clean retry',async t=>{
@@ -157,4 +159,23 @@ for(const remove of ['last','all'])test('forwarding rejects an incomplete collec
 test('explicit structural rejection identifies only its album frame and commits nothing',async t=>{
  const {DB,request}=await fixture(t),jpeg=Buffer.from(/const jpeg=Buffer.from\('([^']+)'/.exec((await import('node:fs')).readFileSync(new URL('./file-safety.test.mjs',import.meta.url),'utf8'))[1],'base64'),form=new FormData();form.set('message',JSON.stringify({token:crypto.randomUUID(),body:'Подпись',delivery:'media'}));form.append('file',new Blob([png],{type:'image/png'}),'one.png');form.append('file',new Blob([jpeg,Buffer.from('extra')],{type:'image/jpeg'}),'two.jpg');
  const response=await request('owner','chat-file-message?topic=bar&region=kmv',form);assert.equal(response.status,415);assert.deepEqual(await response.json(),{error:'Файл повреждён или содержит неподдерживаемые элементы. Сохраните его в обычном формате и попробуйте ещё раз.',code:'unsupported_file_structure',fileIndex:1});assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages').first('n'),0);
+});
+
+for(const reverse of [false,true])test('Live Photo pair retains photo and MOV atomically, canonical order and forwarding; reverse='+reverse,async t=>{
+ const {DB,request,ok}=await fixture(t),{readFile}=await import('node:fs/promises'),movie=await readFile(new URL('./fixtures/ios-camera-note.mov',import.meta.url));
+ const send=async(token,broken=false,stem='Live')=>{
+  const form=new FormData();form.set('message',JSON.stringify({token,body:'Live Photo',delivery:'media'}));
+  const parts=[['Live.png',png,'image/png'],[stem+'.MOV',broken?Buffer.from('bad'):movie,'video/quicktime']];if(reverse)parts.reverse();
+  for(const [name,bytes,type] of parts)form.append('file',new Blob([bytes],{type}),name);
+  return request('owner','chat-file-message?topic=bar&region=kmv',form);
+ };
+ assert.equal((await send(crypto.randomUUID(),true)).status,415);assert.equal(await DB.prepare('SELECT count(*) n FROM messages').first('n'),0);
+ assert.equal((await send(crypto.randomUUID(),false,'Other')).status,415);assert.equal(await DB.prepare('SELECT count(*) n FROM messages').first('n'),0);
+ const token=crypto.randomUUID(),result=await send(token);assert.equal(result.status,200,await result.clone().text());const {seq}=await result.json();assert.equal((await (await send(token)).json()).seq,seq);
+ const message=(await ok('reader','thread?id=bar&region=kmv')).messages.find(row=>row.seq===seq);assert.deepEqual(message.album.map(file=>file.name),['Live.png','Live.MOV']);
+ const destination=crypto.randomUUID();await ok('owner','topic',{id:destination,title:'Live destination',area:'bar'});const forwarded=await ok('owner','chat/forward?region=kmv',{source:seq,topic_id:destination,token:crypto.randomUUID()});
+ for(const messageSeq of [seq,forwarded.seq])for(const part of [0,1]){
+  const result=await request('reader','chat-file?message='+messageSeq+'&part='+part+'&region=kmv&view=1');assert.equal(result.status,200);assert.deepEqual(Buffer.from(await result.arrayBuffer()),part?movie:png);
+  assert.equal((await request('festival','chat-file?message='+messageSeq+'&part='+part+'&region=kmv')).status,404);
+ }
 });

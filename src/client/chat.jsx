@@ -1,5 +1,5 @@
 import {preparePhotoCollection} from './photo-collection.js';
-import {prepareCompatiblePhoto,isPreparedPhoto,safePhotoRejection} from './compatible-photo.js';
+import {prepareCompatiblePhoto,isPreparedPhoto,safePhotoRejection,nameLivePhotoCopy} from './compatible-photo.js';
 import {useRequestSignal} from './request-signal.js';
 import {readChatPage,readChatReceipt,writeChatMessage,prepareChatLocalFile} from './chat-request.js';
 import {prepareUploadFile} from './upload-file.js';
@@ -550,7 +550,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
             if(attempt||!Number.isInteger(index)||index<0||index>=selected.length||!safePhotoRejection(error,selected[index]))throw error;
             const rest=selected.reduce((sum,file,i)=>sum+(i===index?0:file.size),0),copy=await prepareCompatiblePhoto(selected[index],chatFileLimit-rest,{force:true});
             if(controller.signal.aborted||currentDraftKey.current!==key||!alive.current)throw Object.assign(Error('Отправка отменена.'),{cancelled:true});
-            const next=selected.map((file,i)=>i===index?copy:file);if(copy===selected[index])throw error;
+            const next=nameLivePhotoCopy(selected.map((file,i)=>i===index?copy:file));if(copy===selected[index])throw error;
             if(!replaceRejectedDraftPhotos(key,outgoing.token,next))throw Object.assign(Error('Черновик изменён.'),{cancelled:true});
             outgoing={...outgoing,file:next[0],files:next.length>1?next:undefined};
           }
@@ -655,7 +655,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   async function chooseComposerFiles(selected,append=false){
     if(!selected.length||saving||lock.current||currentDraftKey.current!==key)return;
     if(selected.length===1&&!append)return chooseComposerFile(selected[0]);
-    const prior=readDraft(key),previous=append?(prior.files||(prior.file&&chatMediaType(prior.file.name).startsWith('image/')?[prior.file]:[])):[];
+    const prior=readDraft(key),previous=append?(prior.files||(prior.file&&chatMediaType(prior.file.name)?[prior.file]:[])):[];
     const combined=[...previous,...selected];
     if(combined.length>chatAlbumCount){setSaveError('В одном сообщении можно отправить до 10 фото.');return;}
     const turn=++photoAttempt.current,selection={turn,key,file:{name:'Фотографии · '+combined.length}};
@@ -671,7 +671,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     let files=Array.from(event.clipboardData?.files||[]);
     if(!files.length)files=Array.from(event.clipboardData?.items||[]).filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);
     if(!files.length){mention.props.onPaste?.(event);return;}
-    event.preventDefault();chooseComposerFiles(files,Boolean(readDraft(key).file&&chatMediaType(readDraft(key).file.name).startsWith('image/')));
+    event.preventDefault();chooseComposerFiles(files,Boolean(readDraft(key).file&&chatMediaType(readDraft(key).file.name)));
   }
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
     {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span>{topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}</button></h2><small>{participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
@@ -768,7 +768,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>
       <div className="composer-context" role="region" aria-label="Вложения и ответ" tabIndex={saveError||fileHint||reply||material?0:undefined}>
       <FormError message={saveError}/>
-      <input type="file" hidden multiple ref={filePicker} accept={chatFileAccept} aria-label="Файл для чата" onChange={e=>{const selected=Array.from(e.target.files||[]),append=Boolean(file&&chatMediaType(file.name).startsWith('image/'));e.target.value='';chooseComposerFiles(selected,append);}}/>
+      <input type="file" hidden multiple ref={filePicker} accept={chatFileAccept} aria-label="Файл для чата" onChange={e=>{const selected=Array.from(e.target.files||[]),append=Boolean(file&&chatMediaType(file.name));e.target.value='';chooseComposerFiles(selected,append);}}/>
       {!preparingFile&&fileHint&&personal&&!chatMediaType(fileHint.name)&&<small>Для первого получения держите приложение открытым на этом устройстве.</small>}
       {files?.length>1&&<ChatAlbumDraft files={files} progress={preparingFile?photoProgress:undefined} disabled={saving||Boolean(preparingFile)} onRemove={index=>{setSaveError('');chooseComposerFiles(files.filter((_,i)=>i!==index),false);}}/>}
       {!files&&fileHints?.length>1&&<small>Выберите набор из {fileHints.length} фото заново после обновления страницы.</small>}

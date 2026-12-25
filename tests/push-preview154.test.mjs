@@ -27,7 +27,7 @@ function worker({permission,reply,tray=[],visible=false,timers=false,abort=false
   if(abort)context.AbortController=AbortController;
   if(timers){context.setTimeout=(fn,ms)=>{if(ms!==175)budgets.push(ms);return setTimeout(()=>{now+=ms;fn();},ms/100);};context.clearTimeout=clearTimeout;}
   runInNewContext(source,context);
-  return {shown,posted,requests,budgets,closed,push:async(message=event)=>{let pending;handlers.push({data:{json:()=>message},waitUntil:p=>pending=p});await pending;}};
+  return {shown,posted,requests,budgets,closed,now:()=>now,elapse:ms=>{now+=ms;},push:async(message=event)=>{let pending;handlers.push({data:{json:()=>message},waitUntil:p=>pending=p});await pending;}};
 }
 function privateShown(w){
  assert.equal(w.shown.length,1);assert.equal(w.shown[0].title,fresh.notices[0].title);assert.equal(w.shown[0].body,fresh.notices[0].body);
@@ -90,8 +90,8 @@ test('real renderer respects preview setting and read state with unavailable wor
 });
 
 test('immediate connection failure lets the network recover before one retry',async()=>{
-  const w=worker({timers:true,reply:n=>{if(n===1)throw Error('offline');return Response.json(fresh);}});
-  await w.push();privateShown(w);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,200,4225]);assert.equal(w.requests.length,2);
+  const w=worker({timers:true,reply:()=>{if(w.now()<800)throw Error('offline until 800ms');return Response.json(fresh);}});
+  await w.push();privateShown(w);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,950,3475]);assert.equal(w.requests.length,2);
 });
 test('interrupted JSON consumption retries current delivery',async()=>{
   const w=worker({reply:n=>n===1?{ok:true,status:200,json:async()=>{throw new TypeError('terminated');}}:Response.json(fresh)});
@@ -155,4 +155,14 @@ for(const legacy of [false,true])test(`direct denial closes beyond-batch duplica
   if(legacy)assert.equal(w.requests[1].body.notifications.length,1);
   assert.equal(inside.closes,1);assert.equal(beyond.closes,1);assert.equal(wrongRoom.closes,0);assert.ok(unrelated.every(card=>card.closes===0));
   assert.equal(w.posted.length,0);assert.equal(w.shown.length,1);assert.equal(w.shown[0].title,'Okta-Desk');
+});
+
+for(const mode of ['late-network','http-error'])test('preview retry adds no recovery delay after '+mode,async()=>{
+ const w=worker({timers:true,reply:n=>{if(n===1){if(mode==='late-network'){w.elapse(1000);throw Error('late disconnect');}return new Response(null,{status:503});}return Response.json(fresh);}});
+ await w.push();privateShown(w);assert.equal(w.requests.length,2);assert(!w.budgets.includes(950));assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),mode==='late-network'?[4425,3425]:[4425,4425]);
+});
+
+test('400ms transport failure leaves one recovery window until 950ms',async()=>{
+ const w=worker({timers:true,reply:n=>{if(n===1){w.elapse(400);throw Error('connection lost');}if(w.now()<800)throw Error('still offline');return Response.json(fresh);}});
+ await w.push();privateShown(w);assert.equal(w.requests.length,2);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,550,3475]);
 });

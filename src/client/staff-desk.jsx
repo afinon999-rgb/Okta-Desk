@@ -323,7 +323,7 @@ export function Support({viewer,onActivity}){
     {notice&&<p role="status" className="desk-notice">{notice}</p>}
     {page.items?.length>0&&<ul className="desk-records">{page.items.map(item=><li key={item.id}><button className="desk-record" onClick={()=>{setNotice('');setModal(item);}}>
       <span><small>№{item.seq} · {review?item.author_name+' · '+formats[item.workspace]:<MetaTime at={item.created_at}/>}</small><strong>{item.description}</strong>
-        <span className={'desk-status '+item.status}>{reportStatusText(item)}</span> <ReportFilesCount item={item}/></span><ChevronRight size={18}/></button></li>)}</ul>}
+        <span className={'desk-status '+item.status}>{reportStatusText(item)}</span> <ReportFilesCount item={item}/>{review&&Boolean(item.author_replied)&&<span className="desk-status">Автор ответил</span>}</span><ChevronRight size={18}/></button></li>)}</ul>}
     {!page.busy&&!page.error&&!page.items?.length&&<Empty icon={Inbox} title={filter==='waiting'?'Обращений, ожидающих подтверждения, нет':filter?'Обращений с этим статусом нет':'Обращений пока нет'}/>}
     <ListFooter page={page}/>{modal==='new'?<ReportEditor workspace={viewer.active_format} close={()=>setModal(null)} saved={()=>saved('Обращение отправлено')}/>:modal&&<ReportDetail key={modal.id} item={modal} viewer={viewer} close={()=>setModal(null)} saved={saved}/>}
   </section>;

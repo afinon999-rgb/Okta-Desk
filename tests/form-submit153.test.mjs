@@ -132,3 +132,16 @@ test('the detailed expense editor freezes fields and its Dialog while saving, th
   }
   const role=source('role-settings.jsx');assert.match(role,/<Dialog busy=\{profileBusy\} title="Редактировать профиль"/);assert.match(role,/<ProfileForm onBusyChange=\{setProfileBusy\}/);
 });
+
+test('topic conflict keeps full input and same operation id while displaying the server reason',async()=>{
+ const h=hooks(),forms=source('forms.jsx'),start=forms.indexOf('export function TopicForm('),snippet=forms.slice(start,forms.indexOf('\nasync function readAttachment(',start)),editor=forms.slice(forms.indexOf('function useEditor('),forms.indexOf('\nconst options=')),requests=[];
+ const useEditor=new Function('useState',editor+';return useEditor;')(h.useState);
+ const reason='Права изменились. Проверьте доступ и повторите попытку.';
+ const module=await component(snippet,{React:{createElement:element},useState:h.useState,useRef:h.useRef,useEffect:h.useEffect,useEditor,useSubmit:h.useSubmit,uid:()=> 'same-topic-id',topicEmoji:()=> '☕',validTopicEmoji:()=>true,api:async(_path,payload)=>{requests.push(payload);throw Object.assign(Error(reason),{status:409});},chatRegions:{kmv:'КМВ'},areas:{all:'Все'},options:()=>[],Field:'field',Select:'select',SaveButton:'save',FormError:'error',EmojiChoices:'emoji'});
+ const render=()=>h.render(()=>module.TopicForm({onSaved(){throw Error('must not close');}}));let tree=render();
+ for(const [kind,value] of [['Название темы','Synthetic title'],['О чём эта тема','Synthetic details']]){
+  const field=nodes(tree).find(n=>n.type==='field'&&n.props.label===kind),control=nodes(field).find(n=>['input','textarea'].includes(n.type));control.props.onChange({target:{value}});tree=render();
+ }
+ await nodes(tree).find(n=>n.type==='form').props.onSubmit();tree=render();assert.equal(nodes(tree).find(n=>n.type==='error').props.message,reason);assert.equal(nodes(tree).find(n=>n.type==='fieldset').props.disabled,false);
+ assert.equal(nodes(tree).find(n=>n.type==='input'&&n.props.placeholder==='Например, сезонное меню').props.value,'Synthetic title');assert.equal(nodes(tree).find(n=>n.type==='textarea').props.value,'Synthetic details');await nodes(tree).find(n=>n.type==='form').props.onSubmit();assert.equal(requests.length,2);assert.deepEqual(requests[0],requests[1]);assert.equal(requests[0].id,'same-topic-id');
+});

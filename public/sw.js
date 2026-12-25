@@ -273,8 +273,8 @@ async function verifyNotices(message,end){
       return {deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined,confirmed:validNoticeEnvelope(result,1),legacy:false};
     }catch(error){
       if(legacy||!chat||attempt||!error?.retry||Date.now()>=end)return {};
-      if(Date.now()-started<250&&typeof setTimeout==='function'&&typeof clearTimeout==='function')
-        await new Promise(resolve=>setTimeout(resolve,Math.min(200,end-Date.now())));
+      if(Date.now()-started<950&&typeof setTimeout==='function'&&typeof clearTimeout==='function')
+        await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(0,950-(Date.now()-started)),end-Date.now())));
     }
   }
   return {};

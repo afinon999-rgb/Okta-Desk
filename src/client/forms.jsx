@@ -39,6 +39,8 @@ export function TopicForm({ onSaved, kind='topic', initialArea = 'all',initialRe
     if (!validTopicEmoji(emoji)) throw new Error('Выберите один эмодзи из списка или введите его с клавиатуры.');
     return api('topic', {...values, id, emoji});
   }, onSaved,{confirmSave:true,onBusyChange});
+  const feedback=useRef(null);
+  useEffect(()=>{if(error)feedback.current?.scrollIntoView({block:'nearest'});},[error]);
   return <form onSubmit={submit} className="form topic-form"><fieldset className="submit-fields" disabled={busy||confirmed}>
     {leadership&&<p className="muted">Тему и сообщения увидит только руководство.</p>}
     <div className="topic-identity">
@@ -51,8 +53,8 @@ export function TopicForm({ onSaved, kind='topic', initialArea = 'all',initialRe
     {!leadership&&<Field label="Регион чата"><Select {...field('region')}>{options(chatRegions)}</Select></Field>}
     <Field label="Раздел"><Select {...field('area')}>{options(areas)}</Select></Field>
     <Field label="О чём эта тема"><textarea {...field('description')} rows={2} maxLength={300} placeholder="Что здесь обсудить с коллегами"/></Field>
-    </fieldset><FormError message={error}/>
-    <div className="form-actions"><SaveButton busy={busy} busyLabel={confirmed?'Обновляем…':undefined}>{confirmed?'Обновить список':'Создать тему'}</SaveButton></div>
+    </fieldset><div ref={feedback}><FormError message={error}/>
+    <div className="form-actions"><SaveButton busy={busy} busyLabel={confirmed?'Обновляем…':undefined}>{confirmed?'Обновить список':'Создать тему'}</SaveButton></div></div>
   </form>;
 }
 async function readAttachment(file,signal){
