@@ -11,8 +11,10 @@ function remember(id,value){try{localStorage.setItem(choiceKey(id),value);}catch
 
 const empty={available:null,enabled:false,preview:null,previewKnown:false,link:'',receipt:'',status:'',error:''};
 async function browserSubscription(signal){
+  try{
   const registration=await browserDeadline(()=>navigator.serviceWorker?.getRegistration(),signal);
   return (await browserDeadline(()=>registration?.pushManager?.getSubscription(),signal))?.toJSON();
+  }catch(error){if(signal?.aborted)throw error;return undefined;}
 }
 const messages={
   waiting:'Проверяем доставку на этот телефон…',

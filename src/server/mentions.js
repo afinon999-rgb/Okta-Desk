@@ -22,7 +22,7 @@ export function messagePreview(sender,room,excerpt){
 }
 
 export function unreadChatNotice(db,member,room,seq){
-  return db.prepare(`SELECT t.title AS room_title,substr(m.body,1,160) AS excerpt,
+  return db.prepare(`SELECT n.kind,t.title AS room_title,substr(m.body,1,160) AS excerpt,
     (SELECT name FROM members WHERE id=m.author) AS sender,
     EXISTS(SELECT 1 FROM settings WHERE id='push-preview/'||hex(p.id)) AS show_preview
     FROM messages m JOIN message_mentions n ON n.message_seq=m.seq

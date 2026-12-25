@@ -8,6 +8,7 @@ import {editChatMessage,reconcileChatNotifications} from '../src/server/mentions
 import {browserDeadline,refreshNotificationWorker} from '../src/client/browser-deadline.js';
 import {notificationWorker,enableDevice} from '../src/client/push-subscription.js';
 import {api} from '../src/client/api.js';
+import {renderAndroidNotice} from '../src/server/android-push.js';
 
 const flush=async()=>{for(let i=0;i<50;i++)await Promise.resolve();};
 async function fixture(t){
@@ -111,4 +112,12 @@ for(const [route,mode] of [['push/device','status'],['push/android','status'],['
   t.mock.timers.enable({apis:['setTimeout']});
   t.mock.method(globalThis,'fetch',async()=>({status:200,ok:true,json:()=>new Promise(()=>{})}));
   const pending=assert.rejects(api(route,{mode}),/Не удалось завершить проверку/);await flush();t.mock.timers.tick(20000);await pending;
+});
+
+test('stale message and mention events render current kind while preserving direct and news categories',async t=>{
+ const {DB,edit}=await fixture(t);const device={member_id:'ordinary'};
+ const event={kind:'message',seq:1,path:'/#topics/room?region=domodedovo&message=1'};
+ await edit(['ordinary']);assert.match((await renderAndroidNotice(DB,device,event,Date.now())).title,/упомянули/);
+ await edit([]);assert.match((await renderAndroidNotice(DB,device,{...event,kind:'mention'},Date.now())).title,/Новое сообщение/);
+ for(const category of ['direct','news'])assert.match((await renderAndroidNotice(DB,device,{...event,category},Date.now())).title,category==='direct'?/Личное сообщение/:/Новость/);
 });

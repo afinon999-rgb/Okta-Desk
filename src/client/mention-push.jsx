@@ -9,7 +9,7 @@ import {enableDevice,matchesPushKey,discardSubscription,notificationWorker} from
 import {rememberPushChoice,rememberPushScope} from './chat-push-offer.js';
 import {AndroidPushSetting,useAndroidPush} from './android-push.jsx';
 
-const initial={config:null,scope:'mentions',preview:null,previewKnown:false,permission:'default',enabled:false,stale:false,error:''};
+const initial={config:null,scope:'mentions',preview:null,previewKnown:false,permission:'default',enabled:false,stale:false,error:'',errorSource:null};
 export function useMentionPush(viewer){
   const account=viewer?.home_format?viewer.id+'/'+viewer.active_format:'';
   const member=viewer?.id;
@@ -37,8 +37,8 @@ export function useMentionPush(viewer){
       // Legacy "all" and "mentions" subscriptions both remain valid. Room-level
       // preferences now decide which ordinary messages are audible; @mentions win.
       if(device?.enabled)rememberPushScope(member,'mentions');
-      setState({config,permission,stale,preview:Boolean(device?.preview),previewKnown:!!device,scope:'mentions',enabled:Boolean(device?.enabled&&permission==='granted'&&!stale),error:''});
-    }catch(e){if(current())update({error:e.message,previewKnown:false});}
+      setState({config,permission,stale,preview:Boolean(device?.preview),previewKnown:!!device,scope:'mentions',enabled:Boolean(device?.enabled&&permission==='granted'&&!stale),error:'',errorSource:null});
+    }catch(e){if(current())update({error:e.message,errorSource:crypto.randomUUID(),previewKnown:false});}
     finally{owner.reading=false;}
   },[account,member,supported,update]);
   useEffect(()=>{
@@ -64,7 +64,7 @@ export function useMentionPush(viewer){
       if(e.data?.kind==='okta-push-test'&&testId.current&&e.data.id===testId.current){
         receivedId.current=e.data.id;setTest('received');
         const failure=testError.current;testError.current=null;
-        if(failure?.id===e.data.id)setState(previous=>previous.error===failure.message?{...previous,error:''}:previous);
+        if(failure?.id===e.data.id)setState(previous=>previous.errorSource===failure.source?{...previous,error:'',errorSource:null}:previous);
       }
     };
     navigator.serviceWorker.addEventListener('message',receipt);
@@ -132,8 +132,9 @@ export function useMentionPush(viewer){
         if(e.status===410||e.status===409)update({enabled:false});
       }
       const message=e.name==='NotAllowedError'?'Разрешите уведомления для Okta-Desk в настройках телефона или браузера.':e.message;
-      if(action==='test'&&testId.current)testError.current={id:testId.current,message};
-      update({...action==='preview'&&{previewKnown:false},error:message});
+      const errorSource=crypto.randomUUID();
+      if(action==='test'&&testId.current)testError.current={id:testId.current,source:errorSource};
+      update({...action==='preview'&&{previewKnown:false},error:message,errorSource});
     }finally{if(current()){active.current=false;setBusy(false);}}
   }
   return {...state,account,ownerApplications:Boolean(viewer?.is_owner),taskNotifications:viewer?.active_format==='brew',supported,available:state.config?.enabled,busy,test,

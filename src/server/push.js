@@ -104,26 +104,27 @@ export async function deliverMentions(env,origin,seq,send=fetch,recipients=null)
 const webRetries=new WeakMap(),webRetryLimit=2000;
 function webQueue(db){let queue=webRetries.get(db);if(!queue){queue=new Map();webRetries.set(db,queue);}return queue;}
 const webIdentity=(device,seq)=>sha256(JSON.stringify([seq,device.member_id,device.endpoint,device.p256dh,device.auth]));
-async function deliverWebChat(env,origin,device,event,send,native){
+async function deliverWebChat(env,origin,device,event,send,native,until=null){
   const queue=webQueue(env.DB),key=await webIdentity(device,event.seq),now=Date.now();
+  if(until!==null&&until-now<1000)return 'elapsed';
   for(const [id,entry] of queue)if(!entry.running&&entry.until<=now)queue.delete(id);
   if(queue.has(key))return 'accepted'; // Already claimed or awaiting the provider's deadline.
   if(queue.size>=webRetryLimit){
     console.warn('Chat push retry capacity reached');
-    return (await sendToDevice(env,origin,device,event,send,false,{topic:crypto.randomUUID().replaceAll('-',''),ttl:86400})).status;
+    return (await sendToDevice(env,origin,device,event,send,false,{topic:crypto.randomUUID().replaceAll('-',''),ttl:until===null?86400:Math.floor((until-now)/1000),...until!==null&&{until,now}})).status;
   }
   const fallback=native?await sha256(JSON.stringify([native.device_id,native.native_token])):null;
   // Recheck after hashing: another simultaneous call may have claimed this key.
   if(queue.has(key))return 'accepted';
-  const entry={seq:event.seq,topic:crypto.randomUUID().replaceAll('-',''),until:now+chatRetryLife,attempt:0,running:true,...fallback&&{fallback}};
+  const entry={seq:event.seq,topic:crypto.randomUUID().replaceAll('-',''),until:until??now+chatRetryLife,bounded:until!==null,attempt:0,running:true,...fallback&&{fallback}};
   queue.set(key,entry);
   return finishWebChat(env,origin,queue,key,entry,device,event,send,now);
 }
 async function finishWebChat(env,origin,queue,key,entry,device,event,send,now){
   const current=Math.max(now,Date.now());
-  if(entry.attempt&&entry.until-current<1000){queue.delete(key);return 'elapsed';}
+  if((entry.attempt||entry.bounded)&&entry.until-current<1000){queue.delete(key);return 'elapsed';}
   let result;
-  try{result=await sendToDevice(env,origin,device,event,send,false,{topic:entry.topic,ttl:entry.attempt?Math.floor((entry.until-current)/1000):86400,...entry.attempt&&{until:entry.until,now:current}});}
+  try{result=await sendToDevice(env,origin,device,event,send,false,{topic:entry.topic,ttl:entry.attempt||entry.bounded?Math.floor((entry.until-current)/1000):86400,...(entry.attempt||entry.bounded)&&{until:entry.until,now:current}});}
   catch{result={status:'unavailable'};}
   const retryAt=result.status==='deferred'?nextChatRetry(Math.max(now,Date.now()),result.retryAt,entry.attempt,entry.until):null;
   if(retryAt!==null){entry.attempt++;entry.retryAt=retryAt;entry.running=false;}
@@ -280,7 +281,7 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
 
 // A retry may fall back only when every native attempt was explicitly rejected.
 // Compare the binding captured before the first provider call, then recheck access.
-export async function fallbackAndroidChat(env,origin,device,event,binding,send=fetch,receipt=null){
+export async function fallbackAndroidChat(env,origin,device,event,binding,send=fetch,receipt=null,until=null){
   if(!pushConfig(env).enabled||!binding||await androidFallbackBinding(env.DB,device)!==binding)return;
   if(!await env.DB.prepare('SELECT 1 FROM connected_android_push_devices WHERE id=? AND token=? AND member_id=? AND web_endpoint=?')
     .bind(device.device_id,device.native_token,device.member_id,device.web_endpoint).first())return;
@@ -291,9 +292,9 @@ export async function fallbackAndroidChat(env,origin,device,event,binding,send=f
   if(!fallback)return;
   if(receipt&&!await env.DB.prepare('SELECT 1 FROM android_push_receipts WHERE id=? AND device_id=? AND presented_at IS NULL AND expires_at>?')
     .bind(receipt,device.device_id,Date.now()).first())return;
-  const fresh={kind:event.kind,seq:event.seq,path:event.path,...event.category&&{category:event.category}};
+  const fresh={kind:current.kind,seq:event.seq,path:event.path,...event.category&&{category:event.category}};
   if(current.show_preview)fresh.preview=messagePreview(current.sender,event.category==='direct'?null:current.room_title,current.excerpt);
-  return deliverWebChat(env,origin,fallback,fresh,send,device);
+  return deliverWebChat(env,origin,fallback,fresh,send,device,until);
 }
 function chatRoom(path){try{return decodeURIComponent(/^\/#topics\/([^/?#]+)\?/.exec(path)?.[1]||'');}catch{return '';}}
 
@@ -317,12 +318,13 @@ async function deliverToDevices(env,origin,devices,message,send){
             await env.DB.prepare('SELECT 1 FROM connected_android_push_devices WHERE id=? AND token=? AND member_id=?').bind(d.device_id,d.native_token,d.member_id).first():
             await env.DB.prepare(`SELECT 1 FROM ${pushTargets(env)} WHERE endpoint=? AND member_id=? AND p256dh=? AND auth=?`).bind(d.endpoint,d.member_id,d.p256dh,d.auth).first();
           if(!bound)continue;
+          event.kind=current.kind;
           if(current.show_preview)event.preview=messagePreview(current.sender,d.category==='direct'?null:current.room_title,current.excerpt);
           else delete event.preview;
         }
         if(d.transport==='android'){
-          ({status:result}=await sendAndroidNotice(env,d,event,send));
-          if(d.web_endpoint&&pushConfig(env).enabled&&['expired','credentials','configuration','refused'].includes(result)){
+          ({status:result}=await sendAndroidNotice(env,d,event,send,origin));
+          if(!['message','mention'].includes(event.kind)&&d.web_endpoint&&pushConfig(env).enabled&&['expired','credentials','configuration','refused'].includes(result)){
             const fallback=await env.DB.prepare('SELECT * FROM mention_push_devices WHERE endpoint=? AND member_id=?')
               .bind(d.web_endpoint,d.member_id).first();
             if(fallback){

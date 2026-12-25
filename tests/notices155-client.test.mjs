@@ -71,8 +71,16 @@ for(const android of [false,true])test('failed settings refresh keeps the last c
 
 test('late test confirmation clears its own error and preserves a newer settings failure',async t=>{
   const f=fixture(t);await flush();f.held['push/test']=deferred();const pending=f.render().sendTest();await flush();
-  const request=f.calls.find(call=>call.path==='push/test');f.held['push/test'].reject(Error('test response lost'));await pending;
+  const request=f.calls.find(call=>call.path==='push/test');f.held['push/test'].reject(Error('Не удалось завершить проверку. Результат не подтверждён.'));await pending;
   const settings=deferred();f.held['push/device']=settings;const old=Date.now;t.mock.method(Date,'now',()=>old()+2000);
-  f.win.dispatchEvent(new Event('focus'));await flush();settings.reject(Error('settings failed'));await flush();
-  f.message({kind:'okta-push-test',id:request.body.id});assert.equal(f.render().test,'received');assert.equal(f.render().error,'settings failed');
+  f.win.dispatchEvent(new Event('focus'));await flush();settings.reject(Error('Не удалось завершить проверку. Результат не подтверждён.'));await flush();
+  f.message({kind:'okta-push-test',id:request.body.id});assert.equal(f.render().test,'received');assert.equal(f.render().error,'Не удалось завершить проверку. Результат не подтверждён.');
+});
+
+for(const phase of ['registration','subscription'])test('optional Web failure does not block Android status or pairing '+phase,async t=>{
+ const f=fixture(t,true);await flush();
+ f.worker.getRegistration=async()=>{if(phase==='registration')throw Error('unavailable');return {pushManager:{getSubscription:async()=>{throw Error('unavailable');}}};};
+ const old=Date.now;t.mock.method(Date,'now',()=>old()+2000);f.win.dispatchEvent(new Event('focus'));await flush();
+ assert.equal(f.render().available,true);assert.equal(f.render().enabled,true);
+ await f.render().change('pair');assert.equal(f.calls.at(-1).body.mode,'pair');assert.equal(f.calls.at(-1).body.subscription,undefined);
 });

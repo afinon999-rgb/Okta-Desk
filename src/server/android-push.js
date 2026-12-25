@@ -23,7 +23,7 @@ function nativeTarget(row){
   return {transport:'android',device_id:row.id,native_token:row.token,web_endpoint:row.web_endpoint,member_id:row.member_id};
 }
 
-export async function sendAndroidNotice(env,device,event,send=fetch){
+export async function sendAndroidNotice(env,device,event,send=fetch,origin=null){
   const db=env.DB, ttl=event.kind==='test'?60:86400;
   const {kind,path,seq,id:noteId,table,category}=event;
   const chat=['message','mention'].includes(kind);
@@ -47,10 +47,12 @@ export async function sendAndroidNotice(env,device,event,send=fetch){
     await db.prepare(`UPDATE android_push_receipts SET payload=json_set(payload,'$.retryAt',?,'$.retryUntil',?,'$.retryAttempt',1,'$.retryMode','rejected')
       WHERE id=? AND presented_at IS NULL`).bind(retryAt,until,id).run();
   }
+  let reserved;
+  if(chat&&origin&&fallback&&['expired','credentials','configuration','refused'].includes(status))reserved=await fallbackAndroidChat(env,origin,device,event,fallback,send,id);
   // A slow connection can lose a response even though Google accepted delivery.
   if(status!=='accepted'&&status!=='unavailable'&&!(chat&&status==='deferred'))await db.prepare('DELETE FROM android_push_receipts WHERE id=?').bind(id).run();
   if(status==='expired')await db.prepare('DELETE FROM android_push_devices WHERE id=? AND token=?').bind(device.device_id,device.native_token).run();
-  return {status,receipt:id};
+  return {status:reserved||status,receipt:id};
 }
 
 export async function androidFallbackBinding(db,device){
@@ -168,7 +170,7 @@ export async function renderAndroidNotice(db,device,event,now){
   if(chat){
     const row=await unreadChatNotice(db,device.member_id,chat.room,chat.seq);
     if(!row)return null;
-    const category=['direct','news'].includes(event.category)?event.category:event.kind;
+    const category=['direct','news'].includes(event.category)?event.category:row.kind;
     const defaultTitle={direct:'Личное сообщение в Okta-Desk',news:'Новость в Okta-Desk',mention:'Вас упомянули в Okta-Desk',message:'Новое сообщение в Okta-Desk'}[category];
     const preview=row.show_preview?messagePreview(row.sender,category==='direct'?null:row.room_title,row.excerpt):null;
     const title=preview?preview.sender+(preview.room?' · '+preview.room:''):defaultTitle;
@@ -263,8 +265,9 @@ export async function pruneAndroidPush(env,now=Date.now(),send=fetch,origin=null
     WHERE r.presented_at IS NULL AND r.expires_at>? AND json_extract(r.payload,'$.retryAt')<=?
       AND ((COALESCE(json_extract(r.payload,'$.retryMode'),'')<>'rejected' AND json_extract(r.payload,'$.retryAt')>?)
         OR (json_extract(r.payload,'$.retryMode')='rejected' AND json_extract(r.payload,'$.retryUntil')>?))
+      AND (json_extract(r.payload,'$.retryUntil') IS NULL OR json_extract(r.payload,'$.retryUntil')>?)
       AND json_extract(r.payload,'$.kind') IN ('message','mention')
-    ORDER BY json_extract(r.payload,'$.retryAt') LIMIT 10`).bind(now,now,now-155000,now));
+    ORDER BY json_extract(r.payload,'$.retryAt') LIMIT 10`).bind(now,now,now-155000,now,now));
   await Promise.all(retry.map(async row=>{
     const claimed=await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryAt')
       WHERE id=? AND payload=? AND presented_at IS NULL AND expires_at>?
@@ -275,17 +278,17 @@ export async function pruneAndroidPush(env,now=Date.now(),send=fetch,origin=null
     if(!await env.DB.prepare('SELECT 1 FROM android_push_receipts WHERE id=? AND presented_at IS NULL AND expires_at>?').bind(row.id,now).first())return;
     // Same opaque reference; claiming before I/O prevents simultaneous clocks or lost responses repeating it.
     const event=JSON.parse(row.payload),rejected=event.retryMode==='rejected';
-    const until=Math.min(row.expires_at,rejected?event.retryUntil:event.retryAt-25000+180000);
+    const until=Math.min(row.expires_at,event.retryUntil??event.retryAt-25000+180000);
     const currentTime=Math.max(now,Date.now()),ttl=Math.floor((until-currentTime)/1000);
     const result=ttl<1?{status:'elapsed'}:await sendFirebaseResult(env,device.token,row.id,ttl,send,false,{until,now:currentTime});
     if(result.status==='elapsed')await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryUntil','$.retryAttempt','$.retryMode')
       WHERE id=? AND payload=json_remove(?,'$.retryAt')`).bind(row.id,row.payload).run();
     if(rejected&&origin&&event.retryFallback&&['expired','credentials','configuration','refused'].includes(result.status)){
-      await fallbackAndroidChat(env,origin,nativeTarget(device),event,event.retryFallback,send,row.id);
+      await fallbackAndroidChat(env,origin,nativeTarget(device),event,event.retryFallback,send,row.id,until);
     }
     if(result.status==='expired')await env.DB.prepare('DELETE FROM android_push_devices WHERE id=? AND token=?').bind(device.id,device.token).run();
     if(result.status==='deferred'){
-      const attempt=rejected?event.retryAttempt:0,expires=rejected?event.retryUntil:now+chatRetryLife;
+      const attempt=event.retryAttempt||0,expires=until;
       const retryAt=nextChatRetry(Math.max(now,Date.now()),result.retryAt,attempt,expires);
       if(retryAt!==null)await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_set(payload,'$.retryAt',?,'$.retryUntil',?,'$.retryAttempt',?,'$.retryMode',?)
         WHERE id=? AND payload=json_remove(?,'$.retryAt') AND presented_at IS NULL AND expires_at>?
