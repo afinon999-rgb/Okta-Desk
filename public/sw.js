@@ -321,7 +321,9 @@ self.addEventListener('push',event=>{
     let cleanup;try{
     const chat=notice.event.kind==='okta-chat';
     const end=Date.now()+4500;
-    const [snapshot,validation]=await Promise.all([notificationSnapshot(),verifyNotices(message,end)]);
+    // Keep a final 75ms for a fresh window snapshot even when fetch/JSON stalls.
+    // Visibility must be read after validation, not captured before the wait.
+    const [snapshot,validation]=await Promise.all([notificationSnapshot(),verifyNotices(message,end-75)]);
     if(validation.denied)snapshot.forEach(closeNotice);
     else if(validation.deliver===false)closeMatchingChat(snapshot,message,new Set());
     if(validation.confirmed&&snapshot.length)cleanup=()=>reconcileOldNotices(message,validation.legacy,end);
