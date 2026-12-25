@@ -793,3 +793,5 @@
 }
 
 .thread-head>.icon-tile.topic-emoji {font-size:min(1.28rem,26px);line-height:1;flex-shrink:0;min-width:0}
+
+.chat-muted-indicator{flex:none;color:var(--muted);width:16px;height:16px}.thread-topic-title{display:flex;align-items:center;gap:6px;min-height:44px}.thread-topic-title>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
