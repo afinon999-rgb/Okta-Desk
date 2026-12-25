@@ -630,3 +630,23 @@ for(const [remaining,preparation,expected] of [[1100,200,null],[2500,400,'2']])t
   await retryChatPush(env,origin,now,async()=>assert.fail('finished Web queue entry survived'));
   t.diagnostic('Web payload deadline status: retry='+retries+', queue cleared, TTL='+(expected??'not sent'));
 });
+
+test('editing a muted message addresses only its new human mention without leaking recipients or re-alerting ordinary/read rows',async t=>{
+  const {DB,received,deliveries,staff,post}=pushFixture(t);
+  for(const id of ['edit-author','edit-peer','edit-ordinary'])await staff(id);
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('edit-room','Synthetic room','','chat',1)").run();
+  await DB.prepare("INSERT INTO settings(id) VALUES('chat-muted/'||hex('edit-peer')||'/edit-room')").run();
+  const sent=await post('edit-author','message',{topic_id:'edit-room',token:crypto.randomUUID(),body:'original'});
+  assert.equal(sent.status,200);const {seq}=await sent.json();await Promise.all(deliveries);assert.deepEqual(received.map(d=>d.id),['edit-ordinary']);
+  received.length=0;
+  const edit=async(mentions=true)=>{
+    const body=mentions?'@edit-peer @edit-ordinary':'plain';
+    const response=await post('edit-author','message/edit',{topic_id:'edit-room',seq,body,mentions:mentions?[{id:'edit-peer',label:'edit-peer',start:0},{id:'edit-ordinary',label:'edit-ordinary',start:11}]:[]});
+    assert.equal(response.status,200,await response.clone().text());const result=await response.json();
+    assert.deepEqual(Object.keys(result).sort(),['edited_at','seq']);await Promise.all(deliveries);
+  };
+  await edit();assert.deepEqual(received.map(d=>d.id),['edit-peer']);
+  await edit();assert.equal(received.length,1);
+  await edit(false);await DB.prepare("UPDATE message_mentions SET read_at=1 WHERE message_seq=? AND member_id='edit-peer'").bind(seq).run();
+  await edit();assert.equal(received.length,1);
+});

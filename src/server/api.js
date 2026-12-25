@@ -286,6 +286,11 @@ export async function handleApi(req,env,ctx){
         const thread=await requireTopic(db,b.topic_id,v);
         return json(await deleteChatMessage(env,v,thread,b,ctx));
       }
+      if(action==='message/edit'){
+        const {recipients,...result}=await mutate(action,b,db,v);
+        if(recipients.length)await queueChatPush(env,url.origin,result.seq,ctx,recipients);
+        return json(result);
+      }
       if(action==='message'){
         const {deliver,...result}=await mutate(action,b,db,v);
         if(deliver)await queueChatPush(env,url.origin,result.seq,ctx);

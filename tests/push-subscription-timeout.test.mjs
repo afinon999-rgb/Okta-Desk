@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {enableDevice} from '../src/client/push-subscription.js';
 
 const config={publicKey:'AQID'};
-const flush=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
+const flush=async()=>{for(let i=0;i<40;i++)await Promise.resolve();};
 function subscription(name,events){return {toJSON:()=>({endpoint:'https://push.test/'+name,keys:{p256dh:name,auth:name}}),
   unsubscribe:async()=>{events.push('unsubscribe-'+name);return true;}};}
 

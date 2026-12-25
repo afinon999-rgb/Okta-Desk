@@ -482,7 +482,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         await readChatReceipt('read?region='+data.region,{topic_id:topic.id,seq},controller.signal);
         if(!alive.current||access!==accessVersion.current)return;
         read.current=Math.max(read.current,seq);
-        navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-chat-read',room:publishing?announcementRoom:topic.id,seq})).catch(()=>{});
+        navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-chat-read',room:publishing?announcementRoom:topic.id,seq,region:topic.kind==='topic'?data.region:'global'})).catch(()=>{});
         if(anchor)acknowledged.current=true;
         // A committed receipt supersedes any snapshot requested before it.
         refresh();refreshActivity();checkVisible.current?.();

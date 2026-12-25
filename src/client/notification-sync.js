@@ -1,3 +1,4 @@
+import {browserDeadline} from './browser-deadline.js';
 import {api} from './api.js';
 
 const chatKinds=new Set(['okta-chat','message','mention']);
@@ -23,7 +24,7 @@ function active(signal,isCurrent){return !signal?.aborted&&isCurrent();}
 // request is not in that snapshot and therefore cannot be removed accidentally.
 export async function reconcileShownChatNotifications(registration,{request=api,signal,isCurrent=()=>true}={}){
   if(typeof registration?.getNotifications!=='function')return {unavailable:true};
-  const shown=await registration.getNotifications();
+  const shown=await browserDeadline(()=>registration.getNotifications(),signal);
   if(!active(signal,isCurrent))return {cancelled:true};
   const valid=[],malformed=[];
   for(const notification of shown){
@@ -72,7 +73,7 @@ export function createChatNotificationSync(viewer,{request=api,getRegistration,i
         if(!current(ticket,own.signal))return Promise.reject(Error('Notification account changed'));
         return request(path,body,signal);
       };
-      return Promise.resolve().then(registration).then(reg=>{
+      return browserDeadline(registration,own.signal).then(reg=>{
         if(!reg||!current(ticket,own.signal))return false;
         return reconcileShownChatNotifications(reg,{request:guardedRequest,signal:own.signal,isCurrent:()=>current(ticket,own.signal)});
       }).catch(()=>false);

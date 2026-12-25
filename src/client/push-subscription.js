@@ -1,13 +1,14 @@
+import {browserDeadline} from './browser-deadline.js';
 function rawKey(key){
   const data=atob(key.replace(/-/g,'+').replace(/_/g,'/'));
   return Uint8Array.from(data,c=>c.charCodeAt(0));
 }
 // Reading schedules needs no worker. Register when the device will deliver notifications.
-export async function notificationWorker(container){
-  const registration=await container.getRegistration();
+export async function notificationWorker(container,signal){
+  const registration=await browserDeadline(()=>container.getRegistration(),signal);
   if(registration?.active)return registration;
-  await container.register('/sw.js');
-  return container.ready;
+  await browserDeadline(()=>container.register('/sw.js'),signal);
+  return browserDeadline(()=>container.ready,signal);
 }
 export function matchesPushKey(sub,key){
   const current=sub.options?.applicationServerKey;
@@ -19,13 +20,13 @@ export function matchesPushKey(sub,key){
 // A response about an old endpoint must not invalidate a replacement made by another tab.
 export async function discardSubscription(reg,sub,current){
   if(!current())return false;
-  const live=await reg.pushManager.getSubscription(),actual=live?.toJSON(),expected=sub.toJSON();
+  const live=await browserDeadline(()=>reg.pushManager.getSubscription()),actual=live?.toJSON(),expected=sub.toJSON();
   if(!current()||!expected.endpoint||actual?.endpoint!==expected.endpoint||
     actual.keys?.p256dh!==expected.keys?.p256dh||actual.keys?.auth!==expected.keys?.auth)return false;
-  return live.unsubscribe();
+  return browserDeadline(()=>live.unsubscribe());
 }
 
-// Permission and worker activation remain user/browser controlled. Only enrollment is bounded.
+// Browser enrollment has its own budget and never binds a late result.
 async function browserSubscription(reg,config){
   let timer;
   try{
@@ -42,13 +43,13 @@ async function browserSubscription(reg,config){
 }
 
 export async function enableDevice(reg,config,scope,api,current){
-  let sub=await reg.pushManager.getSubscription();
+  let sub=await browserDeadline(()=>reg.pushManager.getSubscription());
   if(!current())return;
   if(sub&&!matchesPushKey(sub,config.publicKey)){
     // Release this account's previous binding before rotating its browser endpoint.
     await api('push/device',{mode:'remove',subscription:sub.toJSON()});
     if(!current())return;
-    await sub.unsubscribe();sub=null;
+    await browserDeadline(()=>sub.unsubscribe());sub=null;
   }
   if(!current())return;
   const subscribe=()=>browserSubscription(reg,config);
