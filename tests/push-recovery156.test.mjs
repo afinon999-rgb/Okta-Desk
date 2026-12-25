@@ -218,7 +218,12 @@ for(const change of ['approval','comment-deleted','subscription-key','task-remov
   result.web=503;await deliverTaskComment(env,origin,1,send);assert.equal((await retryRows(DB)).length,1);
   if(change==='approval')await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='reader'").run();
   if(change==='comment-deleted')await DB.prepare('DELETE FROM task_comments WHERE seq=1').run();
-  if(change==='subscription-key')await DB.prepare("UPDATE mention_push_devices SET auth='x'||substr(auth,2)").run();
+  if(change==='subscription-key'){
+    const previous=await DB.prepare('SELECT auth FROM mention_push_devices').first('auth');
+    await DB.prepare("UPDATE mention_push_devices SET auth=(CASE substr(auth,1,1) WHEN 'x' THEN 'y' ELSE 'x' END)||substr(auth,2)").run();
+    const rotated=await DB.prepare('SELECT auth FROM mention_push_devices').first('auth');
+    assert.notEqual(rotated,previous);assert.equal(rotated.length,22);
+  }
   if(change==='task-removed')await DB.prepare("DELETE FROM tasks WHERE id='example'").run();
   result.web=201;await retryChatPush(wrapped(env),origin,Date.now()+(change==='elapsed'?3600001:120000),send);
   assert.equal(calls.web.length,1);assert.equal((await retryRows(DB)).length,0);
@@ -241,7 +246,12 @@ for(const mode of ['same-pair','key-changed','pair-changed','presented','uncerta
   const {DB,env,send,calls,result,native,mobile}=await scenario(t,{web:true});
   await DB.prepare("UPDATE android_push_devices SET web_endpoint=(SELECT endpoint FROM mention_push_devices WHERE member_id='reader')").run();
   result.native=429;await deliverTaskComment(env,origin,1,send);assert.equal(calls.native.length,1);assert.equal(calls.web.length,0);
-  if(mode==='key-changed')await DB.prepare("UPDATE mention_push_devices SET auth='x'||substr(auth,2)").run();
+  if(mode==='key-changed'){
+    const previous=await DB.prepare('SELECT auth FROM mention_push_devices').first('auth');
+    await DB.prepare("UPDATE mention_push_devices SET auth=(CASE substr(auth,1,1) WHEN 'x' THEN 'y' ELSE 'x' END)||substr(auth,2)").run();
+    const rotated=await DB.prepare('SELECT auth FROM mention_push_devices').first('auth');
+    assert.notEqual(rotated,previous);assert.equal(rotated.length,22);
+  }
   if(mode==='pair-changed')await DB.prepare("UPDATE android_push_devices SET web_endpoint='https://web.push.apple.com/replacement'").run();
   if(mode==='presented')await mobile('presented',{receipt:calls.native[0]},native.device);
   result.native=400;
