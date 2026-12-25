@@ -1,14 +1,14 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {draftKey,editDraft,readDraft,prepareSend,finishSend,replaceRejectedDraftPhotos} from '../src/client/drafts.js';
 import {chatAlbumCount,chatFileLimit,chatMediaType,chatFileType} from '../src/chat-files.js';
-import {prepareUploadFile} from '../src/client/upload-file.js';import {safePhotoRejection} from '../src/client/compatible-photo.js';
+import {prepareUploadFile} from '../src/client/upload-file.js';import {safePhotoRejection,nameLivePhotoCopy} from '../src/client/compatible-photo.js';
 const source=readFileSync(new URL('../src/client/chat.jsx',import.meta.url),'utf8'),png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGOU8GhiYGBgYmBgYGBgAAAKWADmTDgpwAAAAABJRU5ErkJggg==','base64');
 const photo=(name='one.png')=>new File([png],name,{type:'image/png'});
 function fixture(){const key=draftKey('composer157',crypto.randomUUID()),state={error:'',sends:[],progress:''};editDraft(key,{text:'Подпись'});
  const noop=()=>{},bindings={key,readDraft,editDraft,prepareSend,finishSend,replaceRejectedDraftPhotos,photoAttempt:{current:0},currentDraftKey:{current:key},filePreparationRef:{current:null},alive:{current:true},lock:{current:false},sendRequest:{current:null},
  saving:false,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,personal:false,topic:{id:'fixture'},data:{region:'kmv'},reply:null,anchor:0,sticking:{current:false},
  setFilePreparation:noop,setPreparingJpeg:noop,setJpegRecovery:noop,setJpegReady:noop,setSaving:noop,setReply:noop,setAttaching:noop,setPanel:noop,setAway:noop,setPhotoProgress:value=>state.progress=value,setSaveError:value=>state.error=value,
- chatAlbumCount,chatFileLimit,chatMediaType,chatFileType,prepareUploadFile,preparePhotoCollection:async files=>({files}),isPreparedPhoto:()=>false,canPrepareChatJpeg:()=>false,safePhotoRejection,
+ chatAlbumCount,chatFileLimit,chatMediaType,chatFileType,prepareUploadFile,preparePhotoCollection:async files=>({files}),isPreparedPhoto:()=>false,canPrepareChatJpeg:()=>false,safePhotoRejection,nameLivePhotoCopy,
  normalizedMessage:d=>({body:d.text,mentions:[]}),load:async()=>{},refresh:async()=>{},writeChatMessage:async(_path,form)=>{state.sends.push(form);},mention:{props:{onPaste:noop}}};
  const choose=source.slice(source.indexOf('  async function chooseComposerFile('),source.indexOf('  return <section className="thread"'));
  const send=source.slice(source.indexOf('  async function send(e)'),source.indexOf('  async function sendSticker'));
@@ -40,4 +40,11 @@ for(const mode of ['structural','unknown','repeated'])test('album '+mode+' respo
 
 test('API keeps only the canonical structural album index and never trusts an index on another error',async t=>{
  const {api}=await import('../src/client/api.js');for(const [status,code,index,expected] of [[415,'unsupported_file_structure',9,9],[415,'unsupported_file_structure',10,undefined],[415,'unsupported_file_structure','1',undefined],[503,'other',1,undefined]]){t.mock.method(globalThis,'fetch',async()=>Response.json({error:'fixture',code,fileIndex:index},{status}));await assert.rejects(api('fixture'),error=>error.status===status&&error.fileIndex===expected);}
+});
+
+test('paired 415 recovery renames only the prepared still and retains its token, MOV and weak source identity',async()=>{
+ const {rememberPhotoCopy,originalPhoto,isPreparedPhoto}=await import('../src/client/compatible-photo.js'),f=fixture(),original=new File(['JPEG fixture'],'Live.jpg',{type:'image/jpeg'}),movie=new File(['MOV fixture'],'Live.MOV',{type:'video/quicktime'});editDraft(f.key,{files:[original,movie]});let calls=0;const tokens=[];
+ f.bindings.prepareCompatiblePhoto=async source=>{assert.equal(source,original);const copy=new File(['JPEG copy'],'Live (копия).jpg',{type:'image/jpeg'});rememberPhotoCopy(copy,source);return copy;};
+ f.bindings.writeChatMessage=async(_path,form)=>{calls++;tokens.push(JSON.parse(form.get('message')).token);if(calls===1)throw Object.assign(Error('rejected'),{status:415,code:'unsupported_file_structure',fileIndex:0});assert.deepEqual(form.getAll('file').map(file=>file.name),['Live.jpg','Live.MOV']);assert.equal(await form.getAll('file')[1].text(),'MOV fixture');const draft=readDraft(f.key);assert.equal(draft.files[1],movie);assert.equal(originalPhoto(draft.files[0]),original);assert(isPreparedPhoto(draft.files[0]));};
+ await f.handlers().send({preventDefault(){}});assert.equal(calls,2);assert.equal(new Set(tokens).size,1);assert.equal(f.state.error,'');
 });

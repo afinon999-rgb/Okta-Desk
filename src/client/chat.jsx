@@ -1,5 +1,5 @@
 import {preparePhotoCollection} from './photo-collection.js';
-import {prepareCompatiblePhoto,isPreparedPhoto,safePhotoRejection} from './compatible-photo.js';
+import {prepareCompatiblePhoto,isPreparedPhoto,safePhotoRejection,nameLivePhotoCopy} from './compatible-photo.js';
 import {useRequestSignal} from './request-signal.js';
 import {readChatPage,readChatReceipt,writeChatMessage,prepareChatLocalFile} from './chat-request.js';
 import {prepareUploadFile} from './upload-file.js';
@@ -550,7 +550,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
             if(attempt||!Number.isInteger(index)||index<0||index>=selected.length||!safePhotoRejection(error,selected[index]))throw error;
             const rest=selected.reduce((sum,file,i)=>sum+(i===index?0:file.size),0),copy=await prepareCompatiblePhoto(selected[index],chatFileLimit-rest,{force:true});
             if(controller.signal.aborted||currentDraftKey.current!==key||!alive.current)throw Object.assign(Error('Отправка отменена.'),{cancelled:true});
-            const next=selected.map((file,i)=>i===index?copy:file);if(copy===selected[index])throw error;
+            const next=nameLivePhotoCopy(selected.map((file,i)=>i===index?copy:file));if(copy===selected[index])throw error;
             if(!replaceRejectedDraftPhotos(key,outgoing.token,next))throw Object.assign(Error('Черновик изменён.'),{cancelled:true});
             outgoing={...outgoing,file:next[0],files:next.length>1?next:undefined};
           }

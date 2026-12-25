@@ -380,22 +380,30 @@ async function mutate(action,b,db,v,chatFile=null){
     const insert=()=>db.prepare(`INSERT INTO topics(id,title,description,area,emoji,created_at,author,workspace,region,kind)
       SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(${actor}) AND NOT EXISTS(SELECT 1 FROM topics WHERE id=?) ON CONFLICT(id) DO NOTHING`)
       .bind(id,title,description,area,emoji,Date.now(),v.id,v.active_format,region,kind,...actorArgs,otherId).run();
-    let inserted=await insert();
-    if(!changes(inserted)&&!await db.prepare(actor).bind(...actorArgs).first()){
-      const conflict='Права изменились. Проверьте доступ и повторите попытку.';
-      // Retry the same identity once, only while the original actor, role,
-      // approval, owner status and workspace still satisfy the guarded write.
+    const conflict='Права изменились. Проверьте доступ и повторите попытку.';
+    async function currentAuthority(){
       const current=await db.prepare(`SELECT p.role,EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) AS is_owner
         FROM members p WHERE p.id=? AND p.active_format='brew' AND ${brewMember}`).bind(v.id).first();
-      check(current&&current.role===v.role&&Boolean(current.is_owner)===Boolean(v.is_owner),conflict,409);
+      check(current&&current.role===v.role&&Boolean(current.is_owner)===Boolean(v.is_owner),denied,403);
       const profile=await findRole(db,v.role);
-      check(profile&&canDo({...v,profile},'topics.create'),conflict,409);
+      check(profile&&canDo({...v,profile},'topics.create'),denied,403);
+      return profile;
+    }
+    let inserted=await insert();
+    if(!changes(inserted)&&!await db.prepare(actor).bind(...actorArgs).first()){
+      // Retry the same identity once, only while the original actor, role,
+      // approval, owner status and workspace still satisfy the guarded write.
+      const profile=await currentAuthority();
       actorArgs=[v.id,v.role,profile.version,Number(Boolean(v.is_owner))];
       inserted=await insert();
-      check(await db.prepare(actor).bind(...actorArgs).first(),conflict,409);
+      if(!changes(inserted)&&!await db.prepare(actor).bind(...actorArgs).first()){
+        // A real revocation remains forbidden; only an otherwise authorized
+        // actor may receive a revision conflict. There is no third attempt.
+        await currentAuthority();
+        throw new ApiError(409,conflict);
+      }
     }
     if(!changes(inserted)){
-      check(await db.prepare(actor).bind(...actorArgs).first(),'Права изменились. Проверьте доступ и повторите попытку.',409);
       const existing=await db.prepare('SELECT 1 FROM topics WHERE id=? AND workspace=? AND region=? AND kind=? AND author=? AND title=? AND description=? AND area=? AND emoji=?')
         .bind(id,v.active_format,region,kind,v.id,title,description,area,emoji).first();
       check(existing,'Тема с таким номером уже создана. Откройте список тем.',409);

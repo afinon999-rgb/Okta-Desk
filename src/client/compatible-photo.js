@@ -1,3 +1,4 @@
+import {livePhotoPair} from '../chat-files.js';
 import {staticPhoto} from './static-photo.js';
 import {prepareCameraPhoto} from './camera-photo.js';
 import {sessionHeaders} from './api.js';
@@ -8,6 +9,17 @@ const preparation=new WeakMap(),forced=new WeakMap(),copies=new WeakSet(),origin
 export const isPreparedPhoto=file=>copies.has(file);
 export const originalPhoto=file=>originals.get(file)||file;
 export function rememberPhotoCopy(file,source){copies.add(file);originals.set(file,originalPhoto(source));}
+export function nameLivePhotoCopy(files){
+ if(!livePhotoPair(files.map(originalPhoto)))return files;
+ return files.map(file=>{
+  const source=originalPhoto(file);
+  if(!copies.has(file)||!file.type.startsWith('image/')||file===source)return file;
+  const name=uploadFileName((source.name.replace(/\.[^.]*$/,'')||'Фото')+'.jpg');
+  if(file.name===name)return file;
+  const paired=new File([file],name,{type:file.type,lastModified:file.lastModified});
+  rememberPhotoCopy(paired,source);return paired;
+ });
+}
 export function prepareCompatiblePhoto(input,limit,{force=false}={}){
  if(copies.has(input)&&input.size<=limit)return Promise.resolve(input);
  if(copies.has(input)&&input.size>limit)input=originalPhoto(input);
@@ -25,7 +37,7 @@ export function prepareCompatiblePhoto(input,limit,{force=false}={}){
    try{validateJpegStructure(await file.arrayBuffer());if(file.size<=limit)return file;}
    catch(error){if(error.status!==415||error.code!=='unsupported_file_structure')throw error;}
   }
-  const raster=await prepareChatJpeg(file,limit),converted=new File([raster],uploadFileName((file.name.replace(/\.[^.]*$/,'')||'Фото')+'.jpg'),{type:raster.type});
+  const raster=await prepareChatJpeg(file,limit),converted=new File([raster],uploadFileName((file.name.replace(/\.[^.]*$/,'')||'Фото')+' (копия).jpg'),{type:raster.type});
   validateJpegStructure(await converted.arrayBuffer());
   if(!converted.size||converted.size>limit||converted.type!=='image/jpeg')throw Error('Не удалось подготовить совместимую JPEG-копию.');
   rememberPhotoCopy(converted,input);return converted;

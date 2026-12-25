@@ -3,7 +3,7 @@ import {chatAlbumCount,chatFileLimit,chatMediaType,livePhotoPair} from '../chat-
 import {photoLimit} from '../collections.js';
 import {prepareUploadFile,uploadFileName} from './upload-file.js';
 import {prepareCameraPhoto} from './camera-photo.js';
-import {prepareCompatiblePhoto,originalPhoto,rememberPhotoCopy} from './compatible-photo.js';
+import {prepareCompatiblePhoto,originalPhoto,rememberPhotoCopy,nameLivePhotoCopy} from './compatible-photo.js';
 const reduced=new WeakMap();
 const livePhotoHint='Для Live Photo выберите снимок и видео MOV с одинаковым именем до точки. Другие видео отправьте отдельно. Ничего не отправлено.';
 async function reducePhoto(file,budget){
@@ -12,7 +12,7 @@ async function reducePhoto(file,budget){
  if(cache.has(budget))return cache.get(budget);
  const task=(async()=>{
   const result=(await prepareCameraPhoto(source,budget,{normalize:true,jpegOnly:true})).file;
-  const safeName=uploadFileName((source.name.replace(/\.[^.]*$/,'')||'Фото')+'.jpg');
+  const safeName=uploadFileName((source.name.replace(/\.[^.]*$/,'')||'Фото')+' (копия).jpg');
   const copy=new File([result],safeName,{type:result.type});
   if(!copy.size||copy.size>budget||copy.type!=='image/jpeg')throw Error('Фото не помещается в доступный размер. Уберите один кадр и попробуйте снова.');
   const checked=await prepareCompatiblePhoto(copy,budget);rememberPhotoCopy(checked,source);return checked;
@@ -25,7 +25,7 @@ export async function preparePhotoCollection(selected,onProgress=()=>{}){
   const files=canonical.sort((a,b)=>Number(a.type.startsWith('video/'))-Number(b.type.startsWith('video/')));
   if(files.some(file=>!file.size)||files.reduce((sum,file)=>sum+file.size,0)>chatFileLimit)throw Error('Live Photo целиком должна помещаться в 15 МБ. Ничего не отправлено. Выберите другую пару фото и MOV.');
   const photo=await prepareCompatiblePhoto(files[0],chatFileLimit-files[1].size);
-  return {files:[photo,files[1]],originalSize:selected.reduce((sum,file)=>sum+file.size,0),size:photo.size+files[1].size,reduced:photo.size<files[0].size};
+  return {files:nameLivePhotoCopy([photo,files[1]]),originalSize:selected.reduce((sum,file)=>sum+file.size,0),size:photo.size+files[1].size,reduced:photo.size<files[0].size};
  }
  const files=[];
  for(const [index,input] of selected.entries()){

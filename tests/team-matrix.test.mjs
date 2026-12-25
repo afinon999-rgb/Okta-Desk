@@ -173,7 +173,7 @@ for(const change of ['revision','permission','role','approval','format'])test('t
   return text();
  };
  const result=await handleApi(request,{DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'});
- assert.equal(result.status,change==='revision'?200:409,await result.clone().text());
+ assert.equal(result.status,change==='revision'?200:403,await result.clone().text());
  const count=await db.prepare('SELECT count(*) n FROM topics WHERE id=?').bind(id).first('n');assert.equal(count,change==='revision'?1:0);
  if(change==='revision'){assert.equal((await result.json()).id,id);assert.equal((await ok('manager','topic',body)).id,id);const state=await ok('manager','state');assert.equal(state.viewer.profile.version,state.role_catalog.manager.version);}
 });
@@ -185,16 +185,30 @@ test('state reconciles viewer profile with catalog read after authentication',as
  const result=await state(env,viewer,cafeDay(),'kmv');assert.equal(result.viewer.profile.version,7);assert.equal(result.viewer.profile.title,'Synthetic refreshed manager');assert(!result.viewer.profile.permissions.includes('topics.create'));assert.deepEqual(result.viewer.profile,result.role_catalog.manager);
 });
 
-test('a second profile conflict stops after one atomic retry without publishing a topic',async t=>{
+for(const second of ['revision','permission','role','approval','removed','success-first','success-retry'])test('second topic guard distinguishes revision, revocation and committed writes: '+second,async t=>{
  const {db,ok,join}=await fixture(t);await join('owner','manager');await join('manager','manager');await ok('manager','state');
  const {memberFor,mutate}=await import('../src/server/team-data.js'),env={DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'},profile=await findRole(db,'manager');
  await db.prepare('INSERT INTO role_profiles(id,title,title_key,area,lead,permissions,version) VALUES(?,?,?,?,?,?,?)').bind('manager',profile.title,'synthetic-conflict','all',1,JSON.stringify(profile.permissions),1).run();
  const viewer=await memberFor(new Request('https://desk.test/api/topic',{headers:{'oai-authenticated-user-id':'manager','oai-authenticated-user-email':'manager@desk.test'}}),env);
- await db.prepare("UPDATE role_profiles SET version=2 WHERE id='manager'").run();
+ if(second!=='success-first')await db.prepare("UPDATE role_profiles SET version=2 WHERE id='manager'").run();
  const prepare=db.prepare.bind(db);let attempts=0;
  db.prepare=sql=>{
-  const wrap=statement=>({...statement,bind:(...args)=>wrap(statement.bind(...args)),run:async()=>{attempts++;if(attempts===2)await prepare("UPDATE role_profiles SET version=3 WHERE id='manager'").run();return statement.run();}});
+  const wrap=statement=>({...statement,bind:(...args)=>wrap(statement.bind(...args)),run:async()=>{
+    attempts++;
+    if(attempts===2){
+      if(second==='revision')await prepare("UPDATE role_profiles SET version=3 WHERE id='manager'").run();
+      if(second==='permission')await prepare("UPDATE role_profiles SET version=3,permissions='[]' WHERE id='manager'").run();
+      if(second==='role')await prepare("UPDATE members SET role='barista' WHERE id='manager'").run();
+      if(second==='approval')await prepare("UPDATE staff_registration SET approval_status='rejected' WHERE member_id='manager'").run();
+      if(second==='removed')await prepare("UPDATE members SET role='removed' WHERE id='manager'").run();
+    }
+    const result=await statement.run();
+    if(result.meta.changes&&second.startsWith('success-'))await prepare("UPDATE role_profiles SET version=version+1,permissions='[]' WHERE id='manager'").run();
+    return result;
+   }});
   return sql.startsWith('INSERT INTO topics(')?wrap(prepare(sql)):prepare(sql);
  };
- const id=crypto.randomUUID();await assert.rejects(mutate('topic',{id,title:'Synthetic race',area:'all',region:'kmv'},db,viewer),error=>error.status===409);assert.equal(attempts,2);assert.equal(await db.prepare('SELECT count(*) n FROM topics WHERE id=?').bind(id).first('n'),0);
+ const id=crypto.randomUUID(),pending=mutate('topic',{id,title:'Synthetic race',area:'all',region:'kmv'},db,viewer),committed=second.startsWith('success-');
+ if(committed)assert.equal((await pending).id,id);else await assert.rejects(pending,error=>error.status===(second==='revision'?409:403));
+ assert.equal(attempts,second==='success-first'?1:2);assert.equal(await db.prepare('SELECT count(*) n FROM topics WHERE id=?').bind(id).first('n'),committed?1:0);
 });

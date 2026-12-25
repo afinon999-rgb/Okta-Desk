@@ -64,3 +64,12 @@ test('Live Photo selection keeps its paired MOV, canonical photo order and origi
  const wrong=new File([movie],'Other.MOV',{type:'video/quicktime'});await assert.rejects(preparePhotoCollection([photo,wrong]),/одинаковым именем до точки/);
  const huge=new File([new Uint8Array(chatFileLimit)],'Apple.MOV',{type:'video/quicktime'});await assert.rejects(preparePhotoCollection([photo,huge]),/целиком.*15 МБ/);assert.equal(huge.size,chatFileLimit);
 });
+
+test('ordinary JPEG copies retain their suffix; only paired preparation restores the still stem and source map',async t=>{
+ canvas(t);const {originalPhoto,isPreparedPhoto,nameLivePhotoCopy}=await import('../src/client/compatible-photo.js'),{readFile}=await import('node:fs/promises'),movie=await readFile(new URL('./fixtures/ios-camera-note.mov',import.meta.url));
+ const source=new File([jpeg,'extra'],'Live.jpg',{type:'image/jpeg'}),mov=new File([movie],'Live.MOV',{type:'video/quicktime'});
+ const ordinary=await prepareCompatiblePhoto(source,chatFileLimit);assert.equal(ordinary.name,'Live (копия).jpg');assert.equal(originalPhoto(ordinary),source);
+ const prepared=await preparePhotoCollection([mov,source]);assert.equal(prepared.files[0].name,'Live.jpg');assert.equal(prepared.files[1],mov);assert.equal(originalPhoto(prepared.files[0]),source);assert(isPreparedPhoto(prepared.files[0]));assert.equal(safePhotoRejection({status:415,code:'unsupported_file_structure'},prepared.files[0]),false);
+ const forced=await prepareCompatiblePhoto(source,chatFileLimit,{force:true});assert.equal(forced.name,'Live (копия).jpg');const pair=nameLivePhotoCopy([forced,mov]);assert.equal(pair[0].name,'Live.jpg');assert.equal(pair[1],mov);assert.equal(originalPhoto(pair[0]),source);assert(isPreparedPhoto(pair[0]));
+ const wrong=new File([movie],'Other.MOV',{type:'video/quicktime'});assert.equal(nameLivePhotoCopy([forced,wrong])[0],forced);assert.equal(forced.name,'Live (копия).jpg');
+});
