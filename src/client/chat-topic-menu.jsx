@@ -4,10 +4,8 @@ import {api,Dialog,FormError} from './ui.jsx';
 import {GroupMembers} from './group-members.jsx';
 import {groupRoster,canInviteGroup} from './group-members.js';
 import {GroupForm} from './direct-chats.jsx';
+import {chatRemovalKind,chatRemovalLabel} from './chat-removal-policy.js';
 import {ChatRemoval} from './chat-removal.jsx';
-import {canDo,isLeader} from '../roles.js';
-import {announcementRoom,newsDesk} from '../broadcast.js';
-import {commonChatId} from '../topics.js';
 import {appleTouchBrowser} from './apple-chat-back.js';
 import {watchAppleTopicMenuTap} from './apple-topic-menu-tap.js';
 import {releaseTopicGesture} from './topic-gesture-guard.js';
@@ -34,32 +32,21 @@ export function ChatTopicMenu({topic,viewer,region,refresh,close,data}){
     try{await api('group-topic/pin',{id:topic.id,pinned:!topic.pinned});await refresh();close();}
     catch(e){setError(e.message);}finally{requestLock.current=false;setBusy(false);}
   }
-  const system=[announcementRoom,newsDesk].includes(topic.id);
-  async function archive(){
-    if(requestLock.current)return;requestLock.current=true;setBusy(true);setError('');
-    try{await api('topic/archive-news',{id:topic.id,archived:!topic.archived});await refresh();close();}
-    catch(e){setError(e.message);}finally{requestLock.current=false;setBusy(false);}
-  }
   if(inviting&&parent&&hasRoster&&canInviteGroup(parent,viewer))return <GroupForm data={data} topic={parent} refresh={refresh} close={close}/>;
   if(participants&&hasRoster)return <Dialog title={topic.kind==='group_topic'?topic.parent_title:topic.title} onClose={close}>
     <GroupMembers topic={topic} viewer={viewer} people={people} refresh={refresh}/>
     {canInviteGroup(parent,viewer)&&<button type="button" className="button secondary" onClick={()=>setInviting(true)}>Добавить участников</button>}
   </Dialog>;
-  if(remove&&system)return <Dialog title={topic.archived?'Вернуть тему в чаты?':'Убрать тему из списка чатов команды?'} onClose={close}>
-    <p>Новости по-прежнему будут доступны на главной. Руководитель может вернуть тему в список.</p><FormError message={error}/>
-    <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button><button className="button primary" disabled={busy} onClick={archive}>{topic.archived?'Вернуть':'Убрать тему'}</button></div></Dialog>;
   if(remove)return <ChatRemoval topic={topic} region={region==='global'?'kmv':region} through={topic.last_seq||0} onClose={close} onDone={()=>{close();refresh();if(topic.kind==='group_topic')goto('topics',topic.parent_id);}}/>;
   const PinIcon=topic.personal_pinned?PinOff:Pin,GroupPinIcon=topic.pinned?PinOff:Pin, BellIcon=topic.muted?Bell:BellOff;
   const nested=topic.kind==='group_topic';
-  const canRemove=topic.kind==='direct'||topic.kind==='private_group'&&topic.group_creator===viewer.id
-    ||nested&&(topic.topic_creator===viewer.id||topic.group_creator===viewer.id)
-    ||viewer.active_format==='brew'&&topic.id!==commonChatId&&!['private_group','group_topic'].includes(topic.kind)&&isLeader(viewer)&&canDo(viewer,'topics.delete');
+  const removalKind=chatRemovalKind(topic,viewer),canRemove=Boolean(removalKind);
   return <Dialog title={topic.title} onClose={()=>{if(!busy&&!requestLock.current)close();}} busy={busy} surfaceRef={surface} className="chat-topic-menu">{busy&&<LoaderCircle className="spin topic-menu-busy" size={14} aria-label="Выполняем действие"/>}<div className="menu-list ops-topic-menu">
     {hasRoster&&<button type="button" disabled={busy} onClick={()=>setParticipants(true)}><Users size={18}/>Участники группы</button>}
     {nested&&topic.group_creator===viewer.id&&<button type="button" disabled={busy} onClick={toggleGroupPin}><GroupPinIcon size={18}/>{topic.pinned?'Открепить в группе':'Закрепить в группе'}</button>}
     <button type="button" disabled={busy} onClick={()=>change('pinned',!topic.personal_pinned)}><PinIcon size={18}/>{topic.personal_pinned?'Открепить у меня':'Закрепить у меня'}</button>
     <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить звук и уведомления':'Без звука'}</button>
     <p className="muted">Режим действует бессрочно. Если вас отметят через @, уведомление придёт со звуком.</p>
-    {canRemove&&<button type="button" className="danger" disabled={busy} onClick={()=>setRemove(true)}><Trash2 size={18}/>{topic.kind==='direct'?'Скрыть у меня':topic.kind==='private_group'?'Удалить группу':system?(topic.archived?'Вернуть тему в чаты':'Убрать тему из списка команды'):'Удалить тему'}</button>}
+    {canRemove&&<button type="button" className="danger" disabled={busy} onClick={()=>setRemove(true)}><Trash2 size={18}/>{chatRemovalLabel(topic,removalKind)}</button>}
     <FormError message={error}/></div></Dialog>;
 }

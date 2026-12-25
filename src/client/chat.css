@@ -1,0 +1,4 @@
+
+.chat-history-search{min-width:0}.chat-history-search .chat-search-row input{min-width:0;flex:1}.chat-search-result{display:flex;flex-direction:column;gap:5px;text-align:left;min-height:44px;width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}.chat-search-result small,.chat-search-result span{font-size:.88rem}.message-info ul{list-style:none;padding:0;display:grid;gap:8px}.message-info li{padding:9px 0;overflow-wrap:anywhere}.message-info-action,.search-return{min-height:44px}.chat-search-row .search-box{flex:1;min-width:0}
+
+.chat-search-row.with-filters{grid-template-columns:minmax(0,1fr) 44px 44px}

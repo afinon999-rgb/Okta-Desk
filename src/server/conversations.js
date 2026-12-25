@@ -85,7 +85,7 @@ const ownsGroup=`EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
 const managesBrewRooms=`(p.active_format='brew' AND ${brewMember} AND ${deleting})`;
 const removableTopic=`FROM topics t JOIN members p ON p.id=?
   WHERE t.id=? AND ${chatRoomAccess}
-  AND ((${managesBrewRooms} AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}')
+  AND ((${managesBrewRooms} AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}','okta-cooks')
     AND (t.kind='lead' OR t.region IN ('both',?))) OR (t.kind='private_group' AND t.author=p.id)
     OR (t.kind='group_topic' AND (t.author=p.id OR ${ownsGroup})))`;
 // The root's current kind determines whether this is one topic or a whole group.

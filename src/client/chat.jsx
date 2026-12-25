@@ -10,6 +10,9 @@ import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Papercl
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {commonChatId} from '../topics.js';
 import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
+import {ChatSearch,MessageInfo} from './chat-inspection.jsx';
+import {Info,SlidersHorizontal} from 'lucide-react';
+import {chatRemovalKind,chatRemovalLabel} from './chat-removal-policy.js';
 import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
 import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,Select,EmojiChoices,useSubmit } from './ui.jsx';
@@ -203,6 +206,7 @@ function EditMessage({message,region,close,saved}){
 }
 
 function RegionalArchive({topic,data,anchor,close}){
+  const [messageInfo,setMessageInfo]=useState(null);
   const [page,setPage]=useState({messages:[],more:false}),[busy,setBusy]=useState(true),[error,setError]=useState('');
   const active=useRef(true),request=useRef(null),generation=useRef(0);
   async function load(before){
@@ -225,10 +229,11 @@ function RegionalArchive({topic,data,anchor,close}){
     <p>Эти сообщения были общими для КМВ и Домодедово. Город отправки для них не записывался.</p>
     <FormError message={error}/>{(page.more||error)&&<button type="button" className="button secondary" disabled={busy} onClick={()=>load(page.messages[0]?.seq)}>{error?'Повторить':'Предыдущие сообщения'}</button>}
     {busy&&<p role="status">Загружаем сообщения…</p>}
-    {page.messages.map((m,i)=><MessageRow key={m.seq} m={m} previous={page.messages[i-1]} next={page.messages[i+1]} anchor={anchor} today={cafeDay()} yesterday={dayDelta(cafeDay(),-1)} materials={data.materials} viewerId={data.viewer.id} region={data.region} canDownload={canDownloadWorkFiles(data.viewer)}/>)}
+    {page.messages.map((m,i)=><MessageRow key={m.seq} m={m} openMenu={setMessageInfo} allowMenu={true} previous={page.messages[i-1]} next={page.messages[i+1]} anchor={anchor} today={cafeDay()} yesterday={dayDelta(cafeDay(),-1)} materials={data.materials} viewerId={data.viewer.id} region={data.region} canDownload={canDownloadWorkFiles(data.viewer)}/>)}
+    {messageInfo&&<MessageInfo topic={topic} message={messageInfo} region={data.region} history="shared" close={()=>setMessageInfo(null)}/>}
   </div></Dialog>;
 }
-function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,openGroupTopics}){
+function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,openGroupTopics,openSearch}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [reactionPalette,setReactionPalette]=useState(false);
   const [selectingText,setSelectingText]=useState(false),[archive,setArchive]=useState(false);
@@ -305,7 +310,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       await load();refresh();refreshActivity?.();
     }catch(e){setMarkError(e.message);}finally{setMarkBusy(false);}
   }
-  const [contact,setContact]=useState(null);
+  const [contact,setContact]=useState(null),[messageInfo,setMessageInfo]=useState(null);
   const [panel,setPanel]=useState(null),[details,setDetails]=useState(false),[away,setAway]=useState(false);
   const composer=useRef(null),composerText=useRef(null),filePicker=useRef(null);
   const voiceInput=useRef(null),videoInput=useRef(null);
@@ -640,6 +645,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
+    <IconButton icon={Search} label="Поиск в теме" onClick={()=>openSearch?.(topic)}/>
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
     {contact&&<StaffContact key={data.viewer.id+'/'+data.viewer.active_format+'/'+data.region+'/'+topic.id+'/'+contact} id={contact} topic={topic.id} chat={{data,topic,refresh,blocked:()=>{
       if(saving||lock.current)return 'Дождитесь окончания отправки в текущем чате.';
@@ -663,8 +669,8 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         {personal&&moderation&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><span className="icon-tile all"><Clock size={21}/></span><span><strong>Отложенные сообщения</strong></span></button>}
         {!mirror&&moderation?.can_manage&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setManageMutes(true);}}><span className="icon-tile all"><LockKeyhole size={21}/></span><span><strong>Кто может писать</strong></span></button>}
         <button type="button" className="menu-choice" onClick={()=>{setDetails(false);writeOwner();}}><span className="icon-tile all"><MailPlus size={21}/></span><span><strong>Анонимно владельцу</strong></span></button>
-        {(personal||group&&topic.group_creator===data.viewer.id||nested&&(topic.topic_creator===data.viewer.id||topic.group_creator===data.viewer.id)||brew&&!shared&&!mirror&&!publishing&&isLeader(data.viewer))&&<button type="button" className="menu-choice group-remove-action" onClick={()=>{setDetails(false);setRemoving(true);}}><span className="icon-tile all"><Trash2 size={21}/></span><span><strong>{personal?'Скрыть личный чат':group?'Удалить группу для всех':'Удалить тему для всех'}</strong></span></button>}
         {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setMoving(true);}}><span className="icon-tile all"><MapPin size={21}/></span><span><strong>Перенести тему</strong></span></button>}
+        {chatRemovalKind(topic,data.viewer)&&<button type="button" className="menu-choice group-remove-action" onClick={()=>{setDetails(false);setRemoving(true);}}><span className="icon-tile all"><Trash2 size={21}/></span><span><strong>{chatRemovalLabel(topic,chatRemovalKind(topic,data.viewer))}</strong></span></button>}
       </div></div></Dialog>}
     {manageMutes&&moderation?.can_manage&&<ChatModeration topic={topic} region={data.region} scope={regular?topic.title+' · '+chatRegions[data.region]:topic.title} onClose={()=>setManageMutes(false)}/>}
     {removing&&<ChatRemoval topic={topic} region={data.region} through={Math.max(topic.last_seq||0,messages.at(-1)?.seq||0)} onClose={()=>setRemoving(false)} onDone={()=>{
@@ -684,7 +690,9 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       <FormError message={markError}/><div className="button-row"><button type="button" className="button secondary" disabled={markBusy} onClick={()=>setDeleting(null)}>Отмена</button>
         <button type="button" className="button primary" disabled={markBusy} onClick={removeMessage}>{markBusy?'Удаляем…':'Удалить'}</button></div>
     </Dialog>}
+    {messageInfo&&<MessageInfo topic={topic} message={messageInfo} region={data.region} close={()=>setMessageInfo(null)}/>}
     {actionMessage&&<Dialog title="Действия с сообщением" onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
+      <button type="button" className="button secondary message-info-action" onClick={()=>{setMessageInfo(actionMessage);setActionMessage(null);}}><Info size={18}/>Сведения</button>
       {canReact&&!selectingText&&<fieldset className="message-reaction-picker" disabled={markBusy}>
         <legend className="sr-only">Выберите реакцию</legend>
         <p className="muted">Двойное нажатие на сообщение ставит {defaultReaction}.</p>
@@ -716,7 +724,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':group||nested?'Переписку видят участники этой группы.':'Здесь появятся сообщения руководства.'}</Empty>}
       <MessageList onContact={setContact} messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region} shared={shared}
-        personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={canPinMessage||canForward||Boolean(canReact)} openMenu={openMessageMenu} onReact={canReact?reactTo:null} onReply={canReply?chooseReply:null}/>
+        personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={true} openMenu={openMessageMenu} onReact={canReact?reactTo:null} onReply={canReply?chooseReply:null}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>
@@ -773,7 +781,10 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
 export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshActivity, view, settings,writeOwner,createTopic }) {
   const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null),[groupPanel,setGroupPanel]=useState('');
   const lastDirectQuery=useRef(''),[directQuery,setDirectQuery]=useState('');
-  const filterCount=Number(Boolean(filters.query.trim()))+Number(filters.area!=='*')+Number(filters.unreadOnly);
+  const [searchSpec,setSearchSpec]=useState(null),[searchOpen,setSearchOpen]=useState(false);
+  const searchScope=data.viewer.id+'/'+data.viewer.active_format+'/'+data.region+'/'+(view||'topic');
+  useEffect(()=>{setSearchSpec(null);setSearchOpen(false);},[searchScope]);
+  const filterCount=Number(filters.area!=='*')+Number(filters.unreadOnly);
   const brew=data.viewer.active_format==='brew',leadership=brew&&isLeader(data.viewer);
   const active=view==='lead'&&!leadership?'topic':view||'topic';
   const filtersOpen=Boolean(openByFolder[active]);
@@ -792,12 +803,15 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     if(active==='lead')return data.rooms.filter(room=>room.kind==='lead');
     return active==='topic'?data.topics:[];
   },[active,data.rooms,data.topics]);
-  const topics=useMemo(()=>filterTopics(folderTopics.filter(t=>!t.archived),filters),[folderTopics,filters]);
+  const topics=useMemo(()=>filterTopics(folderTopics.filter(t=>!t.archived&&!t.personal_hidden),{...filters,query:''}),[folderTopics,filters]);
   function changeFilter(values) {
     setFilters(current => ({...current, ...values}));
   }
+  function openSearch(topic=null){setSearchSpec({query:topic?'':active==='direct'?directQuery:filters.query,view:active,region:data.region,topic:topic?.id});setSearchOpen(true);}
   const canArrange=brew&&data.viewer.is_owner&&active!=='direct';
-  return <>{orderRoute===orderScope&&canArrange&&<TopicOrderDialog key={active} data={data} kind={active} refresh={refresh} onClose={()=>setOrderRoute(null)}/>}
+  return <>{searchSpec&&<ChatSearch key={searchScope+'/'+(searchSpec.topic||'')+'/'+searchSpec.query} spec={searchSpec} open={searchOpen} close={()=>setSearchOpen(false)} onSelect={()=>setSearchOpen(false)}/>}
+    {searchSpec&&!searchOpen&&<button type="button" className="text-button search-return" onClick={()=>setSearchOpen(true)}><ChevronLeft size={18}/>Вернуться к результатам поиска</button>}
+    {orderRoute===orderScope&&canArrange&&<TopicOrderDialog key={active} data={data} kind={active} refresh={refresh} onClose={()=>setOrderRoute(null)}/>}
     <div className={'chat-mode-bar'+(canArrange?' arrange-topics':'')}>
     <nav className="chat-modes" data-swipe-tabs data-mode-count={leadership?3:2} data-mode-unread={privateUnread('topic')||privateUnread('lead')||privateUnread('direct')?true:undefined} aria-label="Виды переписок">
       {Object.entries({topic:'Общие чаты',...(leadership?{lead:'Чат руководства'}:{}),direct:'Личные'}).map(([key,label])=><button type="button" key={key} aria-label={label} aria-pressed={active===key} onClick={()=>gotoChatView(key)}>
@@ -805,9 +819,10 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
         {privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
       </button>)}
     </nav>
-    <div className="chat-search-row">
-      <SearchBox icon={false} value={active==='direct'?directQuery:filters.query} onChange={query=>{if(active==='direct'){lastDirectQuery.current=query;setDirectQuery(query);}else changeFilter({query});}} placeholder={active==='direct'?'Имя или сообщение':'Тема или эмодзи'}/>
-      <button type="button" className="icon-button chat-search-toggle" aria-label="Поиск и фильтры" aria-expanded={active==='direct'?undefined:filtersOpen} aria-controls={active==='direct'?undefined:'topic-filters'} onClick={event=>{if(active==='direct')event.currentTarget.parentElement.querySelector('input')?.focus();else setOpenByFolder(current=>({...current,[active]:!current[active]}));}}><Search size={19} aria-hidden="true"/></button>
+    <div className={'chat-search-row'+(active!=='direct'?' with-filters':'')}>
+      <SearchBox icon={false} value={active==='direct'?directQuery:filters.query} onChange={query=>{if(active==='direct'){lastDirectQuery.current=query;setDirectQuery(query);}else changeFilter({query});}} placeholder="Тема или сообщение" onSubmit={()=>openSearch()}/>
+      <button type="button" className="icon-button chat-search-toggle" aria-label="Найти по истории" onClick={()=>openSearch()}><Search size={19} aria-hidden="true"/></button>
+      {active!=='direct'&&<button type="button" className="icon-button" aria-label="Фильтры тем" aria-expanded={filtersOpen} aria-controls="topic-filters" onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}><SlidersHorizontal size={19}/></button>}
     </div>
     </div>
     {(active==='topic'||canArrange||createTopic||writeOwner)&&<div className="chat-context-actions">
@@ -835,6 +850,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       <div className="room-results">
         {topics.map(topic => <ChatListRow data={data} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region} active={topic.id===room?.id}
           key={topic.id}/>)}
+        {folderTopics.some(t=>t.personal_hidden)&&<details><summary>Скрытые у меня</summary>{folderTopics.filter(t=>t.personal_hidden).map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/>)}</details>}
         {isLeader(data.viewer)&&folderTopics.some(t=>t.archived)&&<details><summary>Убранные новостные темы</summary>{folderTopics.filter(t=>t.archived).map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region}/>)}</details>}
         {!topics.length && <Empty icon={filters.unreadOnly ? Mail : MessagesSquare}
           title={filters.unreadOnly ? 'Нет непрочитанных тем' : 'Темы не найдены'}
@@ -843,7 +859,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     </aside>}
     {selectedGroup&&<GroupTopics data={data} parent={selectedGroup} selected={room.id} refresh={refresh} onClose={()=>setGroupPanel('')}/>}
     {room
-      ? <Thread key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)}/>
+      ? <Thread key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)} openSearch={openSearch}/>
       : <div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':id?'Тема не найдена':'Выберите тему'}>
           {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
         </Empty></div>}

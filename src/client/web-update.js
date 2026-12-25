@@ -13,7 +13,7 @@ function delayed(record,pair,delay){
 function read(device,area,key){try{return device[area].getItem(key);}catch{return null;}}
 function write(device,area,key,value){try{device[area].setItem(key,value);}catch{}}
 
-export function observeWebUpdates(device,onNotice){
+export function observeWebUpdates(device,onNotice,{once=false}={}){
   const doc=device.document,current=buildId(doc.querySelector('meta[name="okta-desk-build"]')?.content);
   let target='',shown='',deferred='',lastCheck=-Infinity,pending=null,timer,controller,stopped=false,attempt='',failed=false;
   const idle={check:async()=>'',dismiss(){},accept:async()=>false,stop(){}};
@@ -37,6 +37,7 @@ export function observeWebUpdates(device,onNotice){
     target=latest;shown=suppressed?'':latest;
   }
   function isDelayed(pair){
+    if(once&&(attempt.startsWith(pair+'/')||read(device,'sessionStorage',attempted)?.startsWith(pair+'/')))return true;
     return delayed(deferred,pair,postponeMs)||delayed(read(device,'sessionStorage',later),pair,postponeMs)
       ||delayed(attempt,pair,retryReloadMs)||delayed(read(device,'sessionStorage',attempted),pair,retryReloadMs);
   }
@@ -82,6 +83,7 @@ export function observeWebUpdates(device,onNotice){
       if(stopped||latest!==expected||shown!==expected||doc.visibilityState==='hidden'||!safeToReload()||isDelayed(pair))return false;
       attempt=pair+'/'+Date.now();
       write(device,'sessionStorage',attempted,attempt);
+      if(once&&read(device,'sessionStorage',attempted)!==attempt)return false;
       shown='';onNotice(null);
       reload();
       return true;
@@ -95,16 +97,22 @@ export function observeWebUpdates(device,onNotice){
 
 export function updateGuard(doc,{includeDialogs=true}={}){
   // React-controlled radio buttons and selects can update defaultValue as well as value.
-  const touched=new WeakSet();
+  const touched=new WeakSet();let lastActivity=Date.now();
+  const activity=()=>{lastActivity=Date.now();};
+  const activityEvents=['pointerdown','keydown','touchstart','input','change','submit','scroll'];
+  for(const name of activityEvents)doc.addEventListener(name,activity,true);
   const mark=({target})=>{if(target?.form)touched.add(target);};
   doc.addEventListener('change',mark,true);
   doc.addEventListener('input',mark,true);
   return {
+    activeRecently(delay=15000){return Date.now()-lastActivity<delay;},
     editing(){
-      if(includeDialogs&&doc.querySelector('[role="dialog"]'))return true;
-      if(doc.querySelector('[data-update-sensitive],.mail-delivery,.backup-code-result,form fieldset:disabled,.upload-progress'))return true;
+      if(includeDialogs&&doc.querySelector('[role="dialog"],dialog[open]'))return true;
+      if(doc.activeElement?.matches?.('input,textarea,select,[contenteditable=true]'))return true;
+      if(doc.querySelector('[data-update-sensitive],.mail-delivery,.backup-code-result,form fieldset:disabled,.upload-progress,[aria-busy=true],.voice-recording,.video-recording'))return true;
       for(const field of doc.querySelectorAll('form input,form select,textarea,input[type=file],[contenteditable=true]')){
         if(field.readOnly||field.type==='hidden')continue;
+        if(touched.has(field))return true;
         if(field.files?.length||field.isContentEditable&&field.textContent)return true;
         if(field.matches('select,input[type=checkbox],input[type=radio]')){
           if(touched.has(field))return true;
@@ -112,6 +120,28 @@ export function updateGuard(doc,{includeDialogs=true}={}){
       }
       return false;
     },
-    stop(){doc.removeEventListener('change',mark,true);doc.removeEventListener('input',mark,true);}
+    stop(){doc.removeEventListener('change',mark,true);doc.removeEventListener('input',mark,true);for(const name of activityEvents)doc.removeEventListener(name,activity,true);}
   };
+}
+
+
+// Quiet updates are eligible only after a fresh visible check and a durable
+// per-build attempt marker. A stale shell cannot cause a reload loop.
+export function observeSilentWebUpdates(device,{safeToReload,reload}){
+  let build='',busy=false,stopped=false,timer;
+  function schedule(){
+    device.clearTimeout(timer);timer=undefined;
+    if(!stopped&&build)timer=device.setTimeout(async()=>{
+      timer=undefined;try{await attempt();}finally{schedule();}
+    },4100);
+  }
+  const tracker=observeWebUpdates(device,notice=>{
+    build=notice?.kind==='available'?notice.build:'';schedule();
+  },{once:true});
+  async function attempt(){
+    if(stopped||busy||!build||device.document.visibilityState==='hidden'||device.navigator.onLine===false||!safeToReload())return false;
+    busy=true;
+    try{return await tracker.accept(build,safeToReload,reload);}finally{busy=false;}
+  }
+  return {attempt,stop(){stopped=true;device.clearTimeout(timer);tracker.stop();}};
 }
