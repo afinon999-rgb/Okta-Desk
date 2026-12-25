@@ -2694,14 +2694,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
-- 25.12.2026 · <code>Record verified web-v155 publication</code> [5b124ea1](https://github.com/afinon999-rgb/Okta-Desk/commit/5b124ea16cf9ede815860ff25c0d6dfdf9672eb7)
-- 25.12.2026 · <code>Bound notification fallback and preserve current delivery state</code> [09fe668d](https://github.com/afinon999-rgb/Okta-Desk/commit/09fe668dad063dd18c65cc66942ae587c7c4b31e)
-- 25.12.2026 · <code>Fix edited mentions and notification delivery recovery</code> [04a3cc9f](https://github.com/afinon999-rgb/Okta-Desk/commit/04a3cc9ffe7e69a1eb6bb4ac7b8c1f76ded1fc5d)
-- 25.12.2026 · <code>Record verified web-v154 release</code> [3c14f0d9](https://github.com/afinon999-rgb/Okta-Desk/commit/3c14f0d9b257e63a323839aab0891e9532c99341)
-- 25.12.2026 · <code>Clear out-of-batch chat duplicates after direct denial</code> [3fc52dfa](https://github.com/afinon999-rgb/Okta-Desk/commit/3fc52dfa385703a842aae0a0192542a13624feff)
-- 25.12.2026 · <code>Clear matching stale chat cards after retry denial</code> [2661a6ec](https://github.com/afinon999-rgb/Okta-Desk/commit/2661a6ec59e1cf7de5e4540496316c8902a57a60)
-- 25.12.2026 · <code>Preserve verified Web Push text across worker API gaps</code> [09291ef4](https://github.com/afinon999-rgb/Okta-Desk/commit/09291ef457960018e34b4cd7226aedb8273a736c)
-- 24.12.2026 · <code>Record confirmed web-v153 release and validation</code> [0110cd16](https://github.com/afinon999-rgb/Okta-Desk/commit/0110cd1640d5e422b3cacc4e634a3d764e7cc07c)
+- 25.12.2026 · <code>Honor topic filter toggles at desktop widths</code> [830b1eb0](https://github.com/afinon999-rgb/Okta-Desk/commit/830b1eb0ef99bd850b4a0b02a3dfe832c17fcbb3)
+- 25.12.2026 · <code>Align UI checks with current search and team routes</code> [ecae48ae](https://github.com/afinon999-rgb/Okta-Desk/commit/ecae48aee557b4761b49790014b6508987b4de96)
+- 25.12.2026 · <code>Guarantee synthetic subscription key rotation</code> [716d65f8](https://github.com/afinon999-rgb/Okta-Desk/commit/716d65f8572b6b9ef7ce84b10b0bc51765c71067)
+- 25.12.2026 · <code>Omit embedded team header without hiding CSS</code> [3abbf874](https://github.com/afinon999-rgb/Okta-Desk/commit/3abbf874de651092160a59f8f6225882d5004e4a)
+- 25.12.2026 · <code>Fix short-lived invites and compact mobile surfaces</code> [4c9b76e5](https://github.com/afinon999-rgb/Okta-Desk/commit/4c9b76e5925460249ae05d3ec026762465dafd9a)
+- 25.12.2026 · <code>feat: share photo albums and expose staff contacts safely</code> [613a6e41](https://github.com/afinon999-rgb/Okta-Desk/commit/613a6e4106de44f1f6dc2a522ad9b6240e2e5e08)
+- 25.12.2026 · <code>feat: inspect chat history and refresh web quietly</code> [6e601c1b](https://github.com/afinon999-rgb/Okta-Desk/commit/6e601c1b5de606f1f8e1aeeee33caca0150ea1d0)
+- 25.12.2026 · <code>fix: recover device notification delivery safely</code> [4e3ddd71](https://github.com/afinon999-rgb/Okta-Desk/commit/4e3ddd713d5011a4d7dfadb0b613c5096caf2726)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

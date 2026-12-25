@@ -2848,6 +2848,15 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 25.12.2026 · <code>Восстановить доставку уведомлений и доработать чаты, справочник и вложения (&#35;285)</code> [5ff3bdda](https://github.com/afinon999-rgb/Okta-Desk/commit/5ff3bddad31f318b35dc9e242ebf43e4ee2810be)
+- 25.12.2026 · <code>Honor topic filter toggles at desktop widths</code> [830b1eb0](https://github.com/afinon999-rgb/Okta-Desk/commit/830b1eb0ef99bd850b4a0b02a3dfe832c17fcbb3)
+- 25.12.2026 · <code>Align UI checks with current search and team routes</code> [ecae48ae](https://github.com/afinon999-rgb/Okta-Desk/commit/ecae48aee557b4761b49790014b6508987b4de96)
+- 25.12.2026 · <code>Guarantee synthetic subscription key rotation</code> [716d65f8](https://github.com/afinon999-rgb/Okta-Desk/commit/716d65f8572b6b9ef7ce84b10b0bc51765c71067)
+- 25.12.2026 · <code>Omit embedded team header without hiding CSS</code> [3abbf874](https://github.com/afinon999-rgb/Okta-Desk/commit/3abbf874de651092160a59f8f6225882d5004e4a)
+- 25.12.2026 · <code>Fix short-lived invites and compact mobile surfaces</code> [4c9b76e5](https://github.com/afinon999-rgb/Okta-Desk/commit/4c9b76e5925460249ae05d3ec026762465dafd9a)
+- 25.12.2026 · <code>feat: share photo albums and expose staff contacts safely</code> [613a6e41](https://github.com/afinon999-rgb/Okta-Desk/commit/613a6e4106de44f1f6dc2a522ad9b6240e2e5e08)
+- 25.12.2026 · <code>feat: inspect chat history and refresh web quietly</code> [6e601c1b](https://github.com/afinon999-rgb/Okta-Desk/commit/6e601c1b5de606f1f8e1aeeee33caca0150ea1d0)
+- 25.12.2026 · <code>fix: recover device notification delivery safely</code> [4e3ddd71](https://github.com/afinon999-rgb/Okta-Desk/commit/4e3ddd713d5011a4d7dfadb0b613c5096caf2726)
 - 25.12.2026 · <code>Зафиксировать выпуск web-v155 и проверки на REG.RU (&#35;284)</code> [ea139d7f](https://github.com/afinon999-rgb/Okta-Desk/commit/ea139d7fc64b2c68f6dee04d9de84cecba9d8498)
 - 25.12.2026 · <code>Record verified web-v155 publication</code> [5b124ea1](https://github.com/afinon999-rgb/Okta-Desk/commit/5b124ea16cf9ede815860ff25c0d6dfdf9672eb7)
 - 25.12.2026 · <code>Исправить доставку упоминаний, обновление подписок и снятие уведомлений чата (&#35;283)</code> [82bb565e](https://github.com/afinon999-rgb/Okta-Desk/commit/82bb565e82f6370e4fee0c2f8e76ff2035caaf89)
@@ -2859,15 +2868,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 25.12.2026 · <code>Clear out-of-batch chat duplicates after direct denial</code> [3fc52dfa](https://github.com/afinon999-rgb/Okta-Desk/commit/3fc52dfa385703a842aae0a0192542a13624feff)
 - 25.12.2026 · <code>Clear matching stale chat cards after retry denial</code> [2661a6ec](https://github.com/afinon999-rgb/Okta-Desk/commit/2661a6ec59e1cf7de5e4540496316c8902a57a60)
 - 25.12.2026 · <code>Preserve verified Web Push text across worker API gaps</code> [09291ef4](https://github.com/afinon999-rgb/Okta-Desk/commit/09291ef457960018e34b4cd7226aedb8273a736c)
-- 24.12.2026 · <code>Зафиксировать выпуск web-v153 и проверки на REG.RU (&#35;280)</code> [bd2ee3d3](https://github.com/afinon999-rgb/Okta-Desk/commit/bd2ee3d3640ace10b7103daf34e9baf34180a85a)
-- 24.12.2026 · <code>Record confirmed web-v153 release and validation</code> [0110cd16](https://github.com/afinon999-rgb/Okta-Desk/commit/0110cd1640d5e422b3cacc4e634a3d764e7cc07c)
-- 24.12.2026 · <code>Устранить зависания при сбоях связи и повторную отправку сохранённых данных (&#35;279)</code> [ed059406](https://github.com/afinon999-rgb/Okta-Desk/commit/ed059406278e914c0f2c99a4585d9c6a11005377)
-- 24.12.2026 · <code>Bound material form and file publication waits</code> [3733899c](https://github.com/afinon999-rgb/Okta-Desk/commit/3733899c8ad412f5771f74bfc3b5fa2bf38541b1)
-- 24.12.2026 · <code>Stabilize loopback conditional reads in browser fixtures</code> [ac5fd35a](https://github.com/afinon999-rgb/Okta-Desk/commit/ac5fd35a2eb4884941b42049fa8f997ec4d3d33f)
-- 24.12.2026 · <code>Clarify confirmed rate refresh states and guidance</code> [45638fa3](https://github.com/afinon999-rgb/Okta-Desk/commit/45638fa396e8a148d7fab86e13bea1efa41777d0)
-- 24.12.2026 · <code>Bound selected client operations and preserve confirmed form saves</code> [c0a5226d](https://github.com/afinon999-rgb/Okta-Desk/commit/c0a5226da8c266756d9f98325bcf150a437ee150)
-- 24.12.2026 · <code>Зафиксировать выпуск web-v152 и проверки на REG.RU (&#35;278)</code> [db5ff14b](https://github.com/afinon999-rgb/Okta-Desk/commit/db5ff14b4aa6470e1174aabf7fac6ef69af74b88)
-- 24.12.2026 · <code>Clarify separate privacy page verification source</code> [be0ca074](https://github.com/afinon999-rgb/Okta-Desk/commit/be0ca0746c1655138b70f57f753a5a4c3ff691bc)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
