@@ -162,6 +162,7 @@ const operations=[
   op('create_reminder','tasks.write','Создать однократную задачу для смены на выбранной точке. Время московское.',{branch:string,title:string,details:string,area:{type:'string',enum:Object.keys(areas)},day:date,time:string,request_id:key},['branch','title','day','time','request_id']),
   op('training_list','training.read','Учебные материалы кухни и бара.',{area:{type:'string',enum:Object.keys(workAreas)},cursor:string}),
   op('invoice_list','invoices.read','Накладные точки или заготовочного цеха за один день.',{branch:string,day:date,cursor:string},['branch','day']),
+  op('read_file_chunk',null,'Прочитать до 24 КиБ оригинала доступного вложения в base64. Продолжайте с next_offset до null.',{file_id:string,offset:{type:'integer',minimum:0}},['file_id']),
   op('read_image',null,'Посмотреть загруженное изображение JPEG, PNG, GIF или WebP до 4 МБ с правом чтения его раздела.',{file_id:string},['file_id'])
 ];
 export const assistantTools=operations.filter(tool=>!botReaderScopes.includes(tool.scope)).map(({scope,...item})=>item);
@@ -171,7 +172,7 @@ function grantTools(g){
   return operations.filter(tool=>{
     if(support)return tool.name.startsWith('support_')&&granted.includes(tool.scope);
     if(botReaderScopes.includes(tool.scope)&&!workScopeAvailable(tool.scope,g.workspace,g.channel))return false;
-    if(tool.name==='read_image')return Object.values(scopeForKind).some(s=>granted.includes(s));
+    if(['read_image','read_file_chunk'].includes(tool.name))return Object.values(scopeForKind).some(s=>granted.includes(s));
     return !tool.scope||granted.includes(tool.scope);
   }).map(({scope,...tool})=>tool);
 }
@@ -277,6 +278,19 @@ async function run(name,b,env,g,notify) {
     const bytes=new Uint8Array(await image.arrayBuffer());
     const parts=[];for(let i=0;i<bytes.length;i+=24576)parts.push(btoa(String.fromCharCode(...bytes.subarray(i,i+24576))));
     return {image:{type:'image',mimeType:image.headers.get('Content-Type'),data:parts.join('')}};
+  }
+  if(name==='read_file_chunk'){
+    check(Object.values(scopeForKind).some(s=>JSON.parse(g.scopes).includes(s)),'Не выдан доступ к файлам.',403);
+    const offset=b.offset??0;
+    check(Number.isSafeInteger(offset)&&offset>=0,'Неверное смещение файла.');
+    const f=await attachmentRecord(db,b.file_id,g.workspace);await requireBotFileAccess(db,g,f);
+    check(offset<f.size,'Смещение за пределами файла.',416);
+    await mark(db,g,name);
+    const length=Math.min(24576,f.size-offset);
+    const response=await serveUpload(new Request('https://desk.invalid/api/assistant/file?id='+encodeURIComponent(f.id),{headers:{Range:'bytes='+offset+'-'+(offset+length-1)}}),env,f.id,g.workspace,f);
+    check(response.status===206,'Не удалось прочитать часть файла.',response.status>=400?response.status:503);
+    const bytes=new Uint8Array(await response.arrayBuffer());check(bytes.length===length,'Часть файла загружена не полностью.',503);
+    return {file_id:f.id,name:f.name,mime:f.mime,size:f.size,offset,data:btoa(String.fromCharCode(...bytes)),encoding:'base64',next_offset:offset+bytes.length<f.size?offset+bytes.length:null};
   }
   if(name==='read_image'){
     check(Object.values(scopeForKind).some(s=>JSON.parse(g.scopes).includes(s)),'Не выдан доступ к файлам.',403);

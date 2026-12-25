@@ -157,3 +157,44 @@ test('material deletion needs its own right and remains limited by role and depa
   const note=material('bar','note');await ok('owner','material',note);
   assert.equal((await request('chef','material/remove',{id:note.id,version:1})).status,403);
 });
+
+for(const change of ['revision','permission','role','approval','format'])test('topic body race rechecks '+change+' without changing identity or publishing partially',async t=>{
+ const {db,ok,join}=await fixture(t);await join('owner','manager');await join('manager','manager');await ok('manager','state');
+ const base=await findRole(db,'manager');await db.prepare('INSERT INTO role_profiles(id,title,title_key,area,lead,permissions,version) VALUES(?,?,?,?,?,?,?)').bind('manager',base.title,'synthetic-manager',base.area,1,JSON.stringify(base.permissions),1).run();
+ const id=crypto.randomUUID(),body={id,title:'Синтетическая тема',area:'all',region:'kmv',emoji:'☕'};
+ const headers={'oai-authenticated-user-id':'manager','oai-authenticated-user-email':'manager@desk.test','content-type':'application/json'};
+ const request=new Request('https://desk.test/api/topic',{method:'POST',headers,body:JSON.stringify(body)}),text=request.text.bind(request);
+ request.text=async()=>{
+  if(change==='revision')await db.prepare("UPDATE role_profiles SET version=version+1 WHERE id='manager'").run();
+  if(change==='permission'){const row=await db.prepare("SELECT permissions FROM role_profiles WHERE id='manager'").first();await db.prepare("UPDATE role_profiles SET permissions=?,version=version+1 WHERE id='manager'").bind(JSON.stringify(JSON.parse(row.permissions).filter(p=>p!=='topics.create').concat('!topics.create'))).run();}
+  if(change==='role')await db.prepare("UPDATE members SET role='barista' WHERE id='manager'").run();
+  if(change==='approval')await db.prepare("UPDATE staff_registration SET approval_status='rejected' WHERE member_id='manager'").run();
+  if(change==='format')await db.prepare("UPDATE members SET active_format='fest' WHERE id='manager'").run();
+  return text();
+ };
+ const result=await handleApi(request,{DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'});
+ assert.equal(result.status,change==='revision'?200:409,await result.clone().text());
+ const count=await db.prepare('SELECT count(*) n FROM topics WHERE id=?').bind(id).first('n');assert.equal(count,change==='revision'?1:0);
+ if(change==='revision'){assert.equal((await result.json()).id,id);assert.equal((await ok('manager','topic',body)).id,id);const state=await ok('manager','state');assert.equal(state.viewer.profile.version,state.role_catalog.manager.version);}
+});
+
+test('state reconciles viewer profile with catalog read after authentication',async t=>{
+ const {db,ok,join}=await fixture(t);await join('owner','manager');await join('manager','manager');await ok('manager','state');
+ const {memberFor,state}=await import('../src/server/team-data.js'),env={DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'},request=new Request('https://desk.test/api/state',{headers:{'oai-authenticated-user-id':'manager','oai-authenticated-user-email':'manager@desk.test'}}),viewer=await memberFor(request,env),profile=await findRole(db,'manager');
+ await db.prepare('INSERT INTO role_profiles(id,title,title_key,area,lead,permissions,version) VALUES(?,?,?,?,?,?,?)').bind('manager','Synthetic refreshed manager','synthetic-refreshed','all',1,JSON.stringify(profile.permissions.filter(key=>key!=='topics.create').concat('!topics.create')),7).run();
+ const result=await state(env,viewer,cafeDay(),'kmv');assert.equal(result.viewer.profile.version,7);assert.equal(result.viewer.profile.title,'Synthetic refreshed manager');assert(!result.viewer.profile.permissions.includes('topics.create'));assert.deepEqual(result.viewer.profile,result.role_catalog.manager);
+});
+
+test('a second profile conflict stops after one atomic retry without publishing a topic',async t=>{
+ const {db,ok,join}=await fixture(t);await join('owner','manager');await join('manager','manager');await ok('manager','state');
+ const {memberFor,mutate}=await import('../src/server/team-data.js'),env={DB:db,TEAM_OWNER_EMAIL:'owner@desk.test'},profile=await findRole(db,'manager');
+ await db.prepare('INSERT INTO role_profiles(id,title,title_key,area,lead,permissions,version) VALUES(?,?,?,?,?,?,?)').bind('manager',profile.title,'synthetic-conflict','all',1,JSON.stringify(profile.permissions),1).run();
+ const viewer=await memberFor(new Request('https://desk.test/api/topic',{headers:{'oai-authenticated-user-id':'manager','oai-authenticated-user-email':'manager@desk.test'}}),env);
+ await db.prepare("UPDATE role_profiles SET version=2 WHERE id='manager'").run();
+ const prepare=db.prepare.bind(db);let attempts=0;
+ db.prepare=sql=>{
+  const wrap=statement=>({...statement,bind:(...args)=>wrap(statement.bind(...args)),run:async()=>{attempts++;if(attempts===2)await prepare("UPDATE role_profiles SET version=3 WHERE id='manager'").run();return statement.run();}});
+  return sql.startsWith('INSERT INTO topics(')?wrap(prepare(sql)):prepare(sql);
+ };
+ const id=crypto.randomUUID();await assert.rejects(mutate('topic',{id,title:'Synthetic race',area:'all',region:'kmv'},db,viewer),error=>error.status===409);assert.equal(attempts,2);assert.equal(await db.prepare('SELECT count(*) n FROM topics WHERE id=?').bind(id).first('n'),0);
+});

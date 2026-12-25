@@ -1153,3 +1153,14 @@ test('bar extra-hours role stays attached to the exact daily CAS write without c
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM schedule_shifts').first('n'),0);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM schedule_publication').first('n'),0);
 });
+
+test('specialist author replied mark persists through reads until specialist replies',async t=>{
+ const {ok}=await fixture(t),ticket=id();await ok('other','support',form(ticket,'Синтетическое уточнение',null));
+ const row=async()=>(await ok('tech','support')).items.find(item=>item.id===ticket);
+ assert.equal((await row()).author_replied,0);
+ await ok('other','support/messages',{id:ticket,token:id(),body:'Альбом работает, Live Photo пока нет'});
+ assert.equal((await row()).author_replied,1);await ok('tech','support/messages?id='+ticket);assert.equal((await row()).author_replied,1);
+ await ok('tech','support/messages',{id:ticket,token:id(),body:'Проверяем Live Photo'});assert.equal((await row()).author_replied,0);
+ await ok('other','support/messages',{id:ticket,token:id(),body:'Повторное уточнение'});assert.equal((await row()).author_replied,1);
+ await ok('tech','support/update',{id:ticket,version:1,response:'Ответ специалиста в карточке',status:'in_progress'});assert.equal((await row()).author_replied,0);
+});

@@ -1,3 +1,5 @@
+import {staticPhoto} from './static-photo.js';
+import {prepareCameraPhoto} from './camera-photo.js';
 import {sessionHeaders} from './api.js';
 import {validateJpegStructure} from '../jpeg-structure.js';
 import {prepareChatJpeg} from './chat-photo.js';
@@ -12,20 +14,25 @@ export function prepareCompatiblePhoto(input,limit,{force=false}={}){
  const cached=force?forced.get(input):preparation.get(input),previous=cached?.limit===limit?cached.task:null;if(previous)return previous;
  const task=(async()=>{
   const {file,mime}=await prepareUploadFile(input);
+  if(['image/heic','image/heif'].includes(mime)&&force){
+   if(!file.size||file.size>20*1024*1024||!await staticPhoto(file))throw Error('Live Photo с движением не удалось подготовить. Выберите совместимое фото или пару фото и MOV.');
+   const copy=(await prepareCameraPhoto(file,limit,{normalize:true,jpegOnly:true})).file;
+   const checked=await prepareCompatiblePhoto(copy,limit);rememberPhotoCopy(checked,input);return checked;
+  }
   if(mime!=='image/jpeg')return file;
   if(!file.size||file.size>20*1024*1024)throw Error('Фото пустое или превышает допустимый размер.');
   if(!force){
    try{validateJpegStructure(await file.arrayBuffer());if(file.size<=limit)return file;}
    catch(error){if(error.status!==415||error.code!=='unsupported_file_structure')throw error;}
   }
-  const raster=await prepareChatJpeg(file,limit),converted=new File([raster],uploadFileName((file.name.replace(/\.[^.]*$/,'')||'Фото')+' (копия).jpg'),{type:raster.type});
+  const raster=await prepareChatJpeg(file,limit),converted=new File([raster],uploadFileName((file.name.replace(/\.[^.]*$/,'')||'Фото')+'.jpg'),{type:raster.type});
   validateJpegStructure(await converted.arrayBuffer());
   if(!converted.size||converted.size>limit||converted.type!=='image/jpeg')throw Error('Не удалось подготовить совместимую JPEG-копию.');
   rememberPhotoCopy(converted,input);return converted;
  })();
  if(force)forced.set(input,{limit,task});else preparation.set(input,{limit,task});task.catch(()=>{if(preparation.get(input)?.task===task)preparation.delete(input);if(forced.get(input)?.task===task)forced.delete(input);});return task;
 }
-export function safePhotoRejection(error,file){return error?.status===415&&error.code==='unsupported_file_structure'&&file?.type==='image/jpeg'&&!copies.has(file);}
+export function safePhotoRejection(error,file){return error?.status===415&&error.code==='unsupported_file_structure'&&['image/jpeg','image/heic','image/heif'].includes(file?.type)&&!copies.has(file);}
 
 // Only a certain, pre-save structural refusal permits one byte replacement.
 // A manifest/bundle needs its own file identity, so it never enters this path.

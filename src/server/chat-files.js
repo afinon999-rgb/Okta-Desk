@@ -1,4 +1,4 @@
-import {chatAlbumCount,chatFileLimit,chatFileType,chatMediaType} from '../chat-files.js';
+import {chatAlbumCount,chatFileLimit,chatFileType,chatMediaType,livePhotoPair} from '../chat-files.js';
 import {checkNewsWriter} from './news-access.js';
 import {ApiError,check,str,token} from './common.js';
 import {accessibleTopic} from './conversations.js';
@@ -81,15 +81,17 @@ async function saveAlbumMessage(form,files,env,viewer,topic){
   let values;try{values=JSON.parse(form.get('message'));}catch{throw new ApiError(400,'Не удалось прочитать сообщение.');}
   check(values&&typeof values==='object'&&!Array.isArray(values),'Проверьте сообщение.');
   const message={...values,topic_id:topic.id,token:token(values.token)},prepared=[];
+  const live=livePhotoPair(files);
   for(const [fileIndex,file] of files.entries()){
     const name=str(file.name,180),mime=chatFileType(name);
     check(!/[\\/\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/u.test(name),'Измените название файла.');
-    check(mime.startsWith('image/'),'В одном наборе можно отправить только фотографии.',415);
+    check(mime.startsWith('image/')||live&&mime==='video/quicktime','В альбоме допустимы фото или одно фото и одноимённый MOV Live Photo. Ничего не отправлено.',415);
     check(file.size>0&&file.size<=chatFileLimit,'Размер файла должен быть от 1 байта до 15 МБ.',413);
     const bytes=await file.arrayBuffer();let digest;
     try{digest=await inspectBytes(name,file.type||mime,bytes);}catch(error){if(error instanceof ApiError&&error.status===415&&error.code==='unsupported_file_structure')error.fileIndex=fileIndex;throw error;}
     prepared.push({name,mime,size:file.size,digest,bytes,key:'chat/'+crypto.randomUUID()});
   }
+  if(live)prepared.sort((a,b)=>Number(a.mime.startsWith('video/'))-Number(b.mime.startsWith('video/')));
   await env.DB.batch(prepared.map(file=>env.DB.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(file.key,Date.now()+3600000)));
   try{
     for(const file of prepared){const stored=await env.BUCKET.put(file.key,file.bytes,{httpMetadata:{contentType:'application/octet-stream'}});check(stored?.size===file.size,'Не удалось загрузить фото целиком.',503);}

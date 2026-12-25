@@ -189,7 +189,10 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const records=await db.batch(Object.values(queries));
   const rows=Object.fromEntries(Object.keys(queries).map((key,i)=>[key,records[i].results]));
   if(branch!==null)check(rows.locations.some(l=>l.id===branch),'Выберите действующую точку.');
-  const catalog=catalogFromRows(rows.roles),visible=(rows.tasks||[]).filter(t=>inScope(t,viewer)),visibleIds=new Set(visible.map(t=>t.id));
+  const catalog=catalogFromRows(rows.roles);
+  const currentProfile=catalog[viewer.role]||{...defaultRoles.member,permissions:[],participates:false,archived:true};
+  viewer={...viewer,profile:viewer.is_owner?{...currentProfile,title:ownerTitle,lead:true,area:'all',participates:true,permissions:Object.keys(roleFunctions)}:currentProfile};
+  const visible=(rows.tasks||[]).filter(t=>inScope(t,viewer)),visibleIds=new Set(visible.map(t=>t.id));
   const directory=canManageTeam(viewer)?catalog:Object.fromEntries(Object.values(catalog).map(({id,title,area,lead})=>[id,{id,title,area,lead}]));
   const completions=[],alarmCompletions=[];
   for(const {day:completedDay,...done} of rows.done||[]){
@@ -371,14 +374,28 @@ async function mutate(action,b,db,v,chatFile=null){
     const actor=`SELECT 1 FROM members p LEFT JOIN role_profiles r ON r.id=p.role
       WHERE p.id=? AND p.active_format='brew' AND p.role=? AND COALESCE(r.version,0)=?
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)) AND ${brewMember}`;
-    const actorArgs=[v.id,v.role,roleProfile(v).version,Number(Boolean(v.is_owner))];
+    let actorArgs=[v.id,v.role,roleProfile(v).version,Number(Boolean(v.is_owner))];
     // A retried request must never publish a private topic by changing its folder.
     const otherId=leadership?requestId:leadId;
-    const inserted=await db.prepare(`INSERT INTO topics(id,title,description,area,emoji,created_at,author,workspace,region,kind)
+    const insert=()=>db.prepare(`INSERT INTO topics(id,title,description,area,emoji,created_at,author,workspace,region,kind)
       SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(${actor}) AND NOT EXISTS(SELECT 1 FROM topics WHERE id=?) ON CONFLICT(id) DO NOTHING`)
       .bind(id,title,description,area,emoji,Date.now(),v.id,v.active_format,region,kind,...actorArgs,otherId).run();
+    let inserted=await insert();
+    if(!changes(inserted)&&!await db.prepare(actor).bind(...actorArgs).first()){
+      const conflict='Права изменились. Проверьте доступ и повторите попытку.';
+      // Retry the same identity once, only while the original actor, role,
+      // approval, owner status and workspace still satisfy the guarded write.
+      const current=await db.prepare(`SELECT p.role,EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) AS is_owner
+        FROM members p WHERE p.id=? AND p.active_format='brew' AND ${brewMember}`).bind(v.id).first();
+      check(current&&current.role===v.role&&Boolean(current.is_owner)===Boolean(v.is_owner),conflict,409);
+      const profile=await findRole(db,v.role);
+      check(profile&&canDo({...v,profile},'topics.create'),conflict,409);
+      actorArgs=[v.id,v.role,profile.version,Number(Boolean(v.is_owner))];
+      inserted=await insert();
+      check(await db.prepare(actor).bind(...actorArgs).first(),conflict,409);
+    }
     if(!changes(inserted)){
-      check(await db.prepare(actor).bind(...actorArgs).first(),denied,403);
+      check(await db.prepare(actor).bind(...actorArgs).first(),'Права изменились. Проверьте доступ и повторите попытку.',409);
       const existing=await db.prepare('SELECT 1 FROM topics WHERE id=? AND workspace=? AND region=? AND kind=? AND author=? AND title=? AND description=? AND area=? AND emoji=?')
         .bind(id,v.active_format,region,kind,v.id,title,description,area,emoji).first();
       check(existing,'Тема с таким номером уже создана. Откройте список тем.',409);

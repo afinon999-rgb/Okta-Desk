@@ -13,3 +13,6 @@
 [data-compact-viewport] .chat-album-draft{padding:4px}[data-compact-viewport] .chat-album-draft>div>div{flex-basis:60px;height:60px}[data-compact-viewport] .chat-album-draft .photo-preview,[data-compact-viewport] .chat-album-draft img{width:60px;height:60px}[data-compact-viewport] .chat-album-draft>div{gap:5px;padding-block:2px}
 
 .chat-album-draft>div>div{flex-basis:128px;display:flex;align-items:flex-start}.chat-album-draft .icon-button{position:static;flex:none}.chat-album-draft>div>div>small{pointer-events:none}@media(max-height:420px){.chat-album-draft>div>div{flex-basis:104px}}[data-compact-viewport] .chat-album-draft>div>div{flex-basis:104px}
+.chat-album-draft video{width:84px;height:84px;flex:none;object-fit:contain;border-radius:8px}@media(max-height:420px){.chat-album-draft video{width:60px;height:60px}}[data-compact-viewport] .chat-album-draft video{width:60px;height:60px}
+
+.chat-album .chat-album-download{display:flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline;padding:4px 8px;overflow-wrap:anywhere}

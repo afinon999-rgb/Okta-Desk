@@ -20,7 +20,10 @@ export async function listReports(db,viewer,{before,status,verification}={}){
   const cursor=before==null?Number.MAX_SAFE_INTEGER:Number(before);
   check(Number.isSafeInteger(cursor)&&cursor>0,'Неизвестная страница.');
   const rows=await list(db.prepare(`SELECT r.seq,r.id,r.workspace,r.description,r.status,r.response,r.version,r.created_at,r.updated_at,
-    r.verification,r.feedback,(r.author=? AND r.workspace=?) AS own_report,
+    r.verification,r.feedback,
+    COALESCE((SELECT msg.side='author' FROM support_report_messages msg WHERE msg.report_id=r.id ORDER BY msg.seq DESC LIMIT 1),0)
+      AND COALESCE((SELECT msg.created_at FROM support_report_messages msg WHERE msg.report_id=r.id ORDER BY msg.seq DESC LIMIT 1),0)>=r.updated_at AS author_replied,
+    (r.author=? AND r.workspace=?) AS own_report,
     (r.object_key IS NOT NULL) AS has_image,${reportFilesJson} attachments_json,coalesce(m.name,'Бывший сотрудник') AS author_name
     FROM support_reports r LEFT JOIN members m ON m.id=r.author
     WHERE ${where} AND r.seq<? ${filter?'AND r.status=?':''} ${awaiting?"AND r.status='in_progress' AND r.verification='waiting'":''} ORDER BY r.seq DESC LIMIT 26`).bind(viewer.id,viewer.active_format,...args,cursor,...(filter?[filter]:[])));

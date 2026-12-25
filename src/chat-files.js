@@ -13,3 +13,12 @@ export function chatMediaType(name){
   const type=name?chatFileType(name):'';
   return type.startsWith('image/')||type.startsWith('video/')?type:'';
 }
+
+// A Live Photo export is exactly one still and its same-stem QuickTime companion.
+export function livePhotoPair(files){
+  if(files.length!==2)return false;
+  const photo=files.find(file=>chatFileType(file.name).startsWith('image/'));
+  const movie=files.find(file=>/\.mov$/i.test(file.name)&&chatFileType(file.name)==='video/quicktime');
+  const stem=file=>file.name.replace(/\.[^.]*$/,'').normalize('NFC').toLowerCase();
+  return Boolean(photo&&movie&&stem(photo)===stem(movie));
+}
