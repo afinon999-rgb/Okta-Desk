@@ -122,7 +122,7 @@ export async function editChatMessage(db,v,topic,b){
   checkNewsWriter(topic,v);
   const publishing=isNewsDesk(topic),storageId=publishing?announcementRoom:topic.id;
   const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
-  const original=await db.prepare('SELECT author,created_at FROM messages m WHERE seq=? AND topic_id=? AND '+cityMessage()).bind(seq,storageId,topic.region,v.region).first();
+  const original=await db.prepare('SELECT author,created_at,body,mentions FROM messages m WHERE seq=? AND topic_id=? AND '+cityMessage()).bind(seq,storageId,topic.region,v.region).first();
   check(original,'Сообщение не найдено.',404);
   check(original.author===v.id,'Изменять можно только свои сообщения.',403);
   const now=Date.now();check(now-original.created_at<=120000,'Редактировать сообщение можно в течение двух минут после отправки.',410);
@@ -135,16 +135,43 @@ export async function editChatMessage(db,v,topic,b){
     const names=new Map([...people,...bots].map(p=>[p.id,p.name]));
     check(spans.every(s=>names.get(s.id)===s.label),'Состав команды или имя изменились. Выберите сотрудника ещё раз.');
   }
-  const marker='message-edit/'+seq+'/'+now;
-  const [updated]=await db.batch([
-    db.prepare('UPDATE messages SET body=?,mentions=? WHERE seq=? AND topic_id=? AND author=? AND created_at>=?')
-      .bind(body,encoded,seq,storageId,v.id,now-120000),
-    db.prepare('INSERT INTO settings(id) SELECT ? WHERE changes()=1 ON CONFLICT(id) DO NOTHING').bind(marker),
-    db.prepare("UPDATE message_mentions SET kind='mention',read_at=NULL WHERE message_seq=? AND kind='message' AND EXISTS(SELECT 1 FROM json_each(?) s WHERE json_extract(s.value,'$.id')=member_id)").bind(seq,encoded),
-    db.prepare("DELETE FROM settings WHERE id>=? AND id<? AND id<>? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind('message-edit/'+seq+'/', 'message-edit/'+seq+'0',marker,marker)
+  const marker='message-edit-operation/'+crypto.randomUUID(),editMarker='message-edit/'+seq+'/'+now;
+  const marked='EXISTS(SELECT 1 FROM settings WHERE id=?)';
+  const named="EXISTS(SELECT 1 FROM json_each(m.mentions) s WHERE json_extract(s.value,'$.id')=p.id)";
+  const eligible=`FROM messages m JOIN topics t ON t.id=m.topic_id CROSS JOIN members p
+    WHERE m.seq=? AND p.id<>m.author AND ${chatRoomAccess} AND ${named} AND ${marked}`;
+  const [updated,,,,,pending]=await db.batch([
+    db.prepare(`UPDATE messages SET body=?,mentions=? WHERE seq=? AND topic_id=? AND author=? AND created_at>=?
+      AND body=? AND mentions=? AND EXISTS(SELECT 1 FROM topics t JOIN members p ON p.id=?
+        WHERE t.id=? AND p.active_format=? AND p.role=? AND COALESCE((SELECT version FROM role_profiles WHERE id=p.role),0)=?
+        AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))
+        AND ${chatRoomAccess} AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')})`)
+      .bind(body,encoded,seq,storageId,v.id,now-120000,original.body,original.mentions,v.id,topic.id,v.active_format,v.role,roleProfile(v).version,Number(Boolean(v.is_owner)),v.region),
+    db.prepare('INSERT INTO settings(id) SELECT ? WHERE changes()=1').bind(marker),
+    // Capture only genuinely new recipients. Existing rows retain read state and
+    // delivery history even after an @ is removed and subsequently added again.
+    db.prepare(`INSERT INTO settings(id) SELECT ?||hex(p.id) ${eligible}
+      AND NOT EXISTS(SELECT 1 FROM message_mentions n WHERE n.message_seq=m.seq AND n.member_id=p.id)
+      AND NOT EXISTS(SELECT 1 FROM json_each(?) old WHERE json_extract(old.value,'$.id')=p.id)`)
+      .bind(marker+'/notice/',seq,marker,original.mentions),
+    db.prepare(`INSERT OR IGNORE INTO message_mentions(message_seq,member_id,kind,read_at)
+      SELECT m.seq,p.id,'mention',CASE WHEN EXISTS(SELECT 1 FROM regional_reads r
+        WHERE r.topic_id=m.topic_id AND r.member_id=p.id AND r.through_seq>=m.seq
+          AND (r.region=${effectiveRegion} OR r.region='global' AND m.topic_id='${announcementRoom}')) THEN ? END ${eligible}`)
+      .bind(now,seq,marker),
+    db.prepare(`UPDATE message_mentions SET kind=CASE WHEN member_id IN(SELECT p.id ${eligible}) THEN 'mention' ELSE 'message' END
+      WHERE message_seq=? AND ${marked}`).bind(seq,marker,seq,marker),
+    db.prepare(`SELECT p.id FROM members p JOIN message_mentions n ON n.member_id=p.id
+      WHERE n.message_seq=? AND n.read_at IS NULL AND EXISTS(SELECT 1 FROM settings WHERE id=?||hex(p.id))`)
+      .bind(seq,marker+'/notice/'),
+    db.prepare('DELETE FROM settings WHERE id>=? AND id<?').bind(marker+'/notice/',marker+'/notice0'),
+    db.prepare('INSERT OR IGNORE INTO settings(id) SELECT ? WHERE '+marked).bind(editMarker,marker),
+    db.prepare("DELETE FROM settings WHERE id>=? AND id<? AND id<>? AND "+marked)
+      .bind('message-edit/'+seq+'/', 'message-edit/'+seq+'0',editMarker,marker),
+    db.prepare('DELETE FROM settings WHERE id=?').bind(marker)
   ]);
-  check(updated.meta.changes===1,'Время редактирования истекло. Обновите чат.',410);
-  return {seq,edited_at:now};
+  check(updated.meta.changes===1,'Сообщение или права изменились. Обновите чат.',409);
+  return {seq,edited_at:now,recipients:pending.results.map(row=>row.id)};
 }
 
 export async function deleteChatMessage(env,v,topic,b,ctx){

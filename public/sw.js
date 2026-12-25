@@ -29,6 +29,21 @@ function notificationMatchesRoute(notification,path){
     return ['#support','#notebook','#settings/team/applications','#poker'].includes(hash)&&current===hash;
   }catch{return false;}
 }
+function notificationReadRegion(data){
+  // Legacy records without a city stay for the authenticated reconciliation.
+  const path=data?.path||data?.event?.path;
+  if(typeof path!=='string')return null;
+  try{
+    const dest=new URL(path,self.location.origin);
+    if(dest.origin!==self.location.origin||dest.pathname!=='/')return null;
+    const room=/^#topics\/([^/?#]+)\?/.exec(dest.hash)?.[1];
+    if(!room||decodeURIComponent(room)!==data.room)return null;
+    const params=new URL('/?'+(dest.hash.split('?')[1]||''),self.location.origin).searchParams;
+    const region=params.get('region');
+    if(['domodedovo','kmv','global'].includes(region))return region;
+    return ['direct','lead'].includes(params.get('view'))?'global':null;
+  }catch{return null;}
+}
 self.addEventListener('message',event=>{
   const message=event.data;
   event.waitUntil((async()=>{
@@ -36,7 +51,8 @@ self.addEventListener('message',event=>{
     if(message?.kind==='okta-chat-read'&&typeof message.room==='string'&&Number.isSafeInteger(message.seq)){
       for(const notification of notifications){
         const data=notification.data;
-        if(data?.kind==='okta-chat'&&data.room===message.room&&Number(data.seq)<=message.seq)notification.close();
+        if(data?.kind==='okta-chat'&&data.room===message.room&&Number.isSafeInteger(data.seq)&&data.seq>0&&data.seq<=message.seq&&
+          typeof message.region==='string'&&notificationReadRegion(data)===message.region)notification.close();
       }
       return;
     }
@@ -62,7 +78,9 @@ self.addEventListener('notificationclick',event=>{
   const path=event.notification.data?.path||'/#tasks';
   const dest=new URL(path,self.location.origin);if(dest.origin!==self.location.origin)return;
   event.waitUntil((async()=>{
-    for(const client of await self.clients.matchAll({type:'window',includeUncontrolled:true})){
+    let windows=[];
+    try{windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});}catch{}
+    for(const client of windows){
       const page=new URL(client.url);
       if(page.origin!==dest.origin)continue;
       try{

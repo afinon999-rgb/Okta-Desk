@@ -1,3 +1,4 @@
+import {browserDeadline,refreshNotificationWorker} from './browser-deadline.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {BellRing,Volume2} from 'lucide-react';
 import {api,FormError} from './ui.jsx';
@@ -8,41 +9,46 @@ import {enableDevice,matchesPushKey,discardSubscription,notificationWorker} from
 import {rememberPushChoice,rememberPushScope} from './chat-push-offer.js';
 import {AndroidPushSetting,useAndroidPush} from './android-push.jsx';
 
-const initial={config:null,scope:'mentions',preview:false,permission:'default',enabled:false,stale:false,error:''};
+const initial={config:null,scope:'mentions',preview:null,previewKnown:false,permission:'default',enabled:false,stale:false,error:''};
 export function useMentionPush(viewer){
   const account=viewer?.home_format?viewer.id+'/'+viewer.active_format:'';
   const member=viewer?.id;
   const installed=!onAppleMobile()||fromHomeScreen();
   const supported=!isDeskAndroid()&&!trustedTabCode()&&installed&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
   const [state,setState]=useState(initial),[busy,setBusy]=useState(false),[test,setTest]=useState('');
-  const session=useRef(null),active=useRef(false),read=useRef(0),testId=useRef(null);
+  const session=useRef(null),active=useRef(false),read=useRef(0),testId=useRef(null),receivedId=useRef(null),testError=useRef(null);
   const update=useCallback(change=>setState(previous=>({...previous,...change})),[]);
 
   const check=useCallback(async()=>{
-    const owner=session.current,version=++read.current;
+    const owner=session.current;
+    if(!owner||owner.reading||Date.now()-(owner.lastRead||0)<1000)return;
+    const version=++read.current;
     const current=()=>owner&&owner===session.current&&version===read.current;
     if(!account||!supported||active.current)return;
+    owner.reading=true;owner.lastRead=Date.now();
     try{
-      const [config,reg]=await Promise.all([api('push/config'),navigator.serviceWorker.getRegistration()]);
-      const sub=await reg?.pushManager?.getSubscription();
+      const [config,reg]=await Promise.all([api('push/config',undefined,owner.signal),browserDeadline(()=>navigator.serviceWorker.getRegistration(),owner.signal)]);
+      const sub=await browserDeadline(()=>reg?.pushManager?.getSubscription(),owner.signal);
       if(!current())return;
-      const device=sub?await api('push/device',{mode:'status',detail:true,subscription:sub.toJSON()}):null;
+      if(sub&&current())refreshNotificationWorker(reg,navigator.serviceWorker);
+      const device=sub?await api('push/device',{mode:'status',detail:true,subscription:sub.toJSON()},owner.signal):null;
       if(!current())return;
       const permission=Notification.permission,stale=Boolean(sub&&device?.enabled&&config?.enabled&&!matchesPushKey(sub,config.publicKey));
       // Legacy "all" and "mentions" subscriptions both remain valid. Room-level
       // preferences now decide which ordinary messages are audible; @mentions win.
       if(device?.enabled)rememberPushScope(member,'mentions');
-      setState({config,permission,stale,preview:Boolean(device?.preview),scope:'mentions',enabled:Boolean(device?.enabled&&permission==='granted'&&!stale),error:''});
-    }catch(e){if(current())update({error:e.message});}
+      setState({config,permission,stale,preview:Boolean(device?.preview),previewKnown:!!device,scope:'mentions',enabled:Boolean(device?.enabled&&permission==='granted'&&!stale),error:''});
+    }catch(e){if(current())update({error:e.message,previewKnown:false});}
+    finally{owner.reading=false;}
   },[account,member,supported,update]);
   useEffect(()=>{
-    session.current={};active.current=false;testId.current=null;setState(initial);setBusy(false);setTest('');
+    const owner=new AbortController();session.current=owner;active.current=false;testId.current=null;receivedId.current=null;testError.current=null;setState(initial);setBusy(false);setTest('');
     if(account&&supported)check();
-    return ()=>{session.current=null;};
+    return ()=>{owner.abort();session.current=null;};
   },[account,supported,check]);
   useEffect(()=>{
     if(!supported||!account)return;
-    const permissionChanged=()=>{if(!document.hidden&&(trustedTabCode()||state.error||state.permission!==Notification.permission))check();};
+    const permissionChanged=()=>{if(!document.hidden)check();};
     // No polling while the app is in the background. Re-read when the OS permission changes.
     document.addEventListener('visibilitychange',permissionChanged);window.addEventListener('focus',permissionChanged);window.addEventListener('online',check);
     return ()=>{document.removeEventListener('visibilitychange',permissionChanged);window.removeEventListener('focus',permissionChanged);window.removeEventListener('online',check);};
@@ -55,8 +61,11 @@ export function useMentionPush(viewer){
   useEffect(()=>{
     if(!supported||!account)return;
     const receipt=e=>{
-      if(e.data?.kind==='okta-push-test'&&testId.current&&e.data.id===testId.current)
-        setTest(previous=>previous?'received':'');
+      if(e.data?.kind==='okta-push-test'&&testId.current&&e.data.id===testId.current){
+        receivedId.current=e.data.id;setTest('received');
+        const failure=testError.current;testError.current=null;
+        if(failure?.id===e.data.id)setState(previous=>previous.error===failure.message?{...previous,error:''}:previous);
+      }
     };
     navigator.serviceWorker.addEventListener('message',receipt);
     return ()=>navigator.serviceWorker.removeEventListener('message',receipt);
@@ -65,30 +74,30 @@ export function useMentionPush(viewer){
   async function act(action){
     if(!account||!supported||active.current)return;
     const owner=session.current,current=()=>owner&&session.current===owner;
-    active.current=true;read.current++;setBusy(true);testId.current=null;
+    active.current=true;read.current++;setBusy(true);testId.current=null;receivedId.current=null;testError.current=null;
     setTest(action==='test'?'sending':'');update({error:''});
     try{
       if(action==='enable'){
         if(!state.config?.enabled)throw Error('Сервис уведомлений пока недоступен.');
         // Request from the tap itself, before awaiting registration or network access (iOS).
-        const permission=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
+        const permission=Notification.permission==='default'?await browserDeadline(()=>Notification.requestPermission(),owner.signal,20000):Notification.permission;
         if(!current())return;
         update({permission});
         if(permission!=='granted')throw Error('Разрешите уведомления для Okta-Desk в настройках телефона или браузера.');
-        const reg=await notificationWorker(navigator.serviceWorker);
+        const reg=await notificationWorker(navigator.serviceWorker,owner.signal);
         if(!current())return;
-        const device=await enableDevice(reg,state.config,'mentions',api,current);
+        const device=await enableDevice(reg,state.config,'mentions',(path,body)=>api(path,body,owner.signal),current);
         if(current()&&device){
           if(device.enabled)rememberPushScope(member,'mentions');
-          update({enabled:device.enabled,preview:Boolean(device.preview),scope:'mentions',stale:false});
+          update({enabled:device.enabled,preview:Boolean(device.preview),previewKnown:true,scope:'mentions',stale:false});
         }
       }else{
-        const reg=await navigator.serviceWorker.getRegistration(),sub=await reg?.pushManager?.getSubscription();
+        const reg=await browserDeadline(()=>navigator.serviceWorker.getRegistration(),owner.signal),sub=await browserDeadline(()=>reg?.pushManager?.getSubscription(),owner.signal);
         if(!current())return;
         if(action==='preview'){
           if(!sub)throw Error('Сначала включите уведомления на этом устройстве.');
-          const updated=await api('push/device',{mode:'preview',enabled:!state.preview,detail:true,subscription:sub.toJSON()});
-          if(current())update({preview:Boolean(updated.preview)});
+          const updated=await api('push/device',{mode:'preview',enabled:!state.preview,detail:true,subscription:sub.toJSON()},owner.signal);
+          if(current())update({preview:Boolean(updated.preview),previewKnown:true});
         }else if(action==='test'){
           if(!sub||Notification.permission!=='granted'){
             update({enabled:false,permission:Notification.permission});throw Error('Включите уведомления на этом устройстве ещё раз.');
@@ -97,10 +106,10 @@ export function useMentionPush(viewer){
           try{
             const id=crypto.randomUUID();
             testId.current=id;
-            result=await api('push/test',{id,subscription:sub.toJSON()});
+            result=await api('push/test',{id,subscription:sub.toJSON()},owner.signal);
           }
           catch(e){
-            if(e.status===410&&current()){
+            if(e.status===410&&current()&&receivedId.current!==testId.current){
               update({enabled:false,stale:true});
               try{await discardSubscription(reg,sub,current);}catch{}
             }
@@ -109,19 +118,22 @@ export function useMentionPush(viewer){
           if(current()&&result.accepted)setTest(previous=>previous==='received'?previous:'accepted');
         }else{
           if(sub){
-            await api('push/device',{mode:'remove',subscription:sub.toJSON()});
+            await api('push/device',{mode:'remove',subscription:sub.toJSON()},owner.signal);
             if(!current())return;
-            update({enabled:false,stale:false});await sub.unsubscribe();
+            update({enabled:false,stale:false});await browserDeadline(()=>sub.unsubscribe(),owner.signal);
           }else update({enabled:false,stale:false});
         }
       }
     }catch(e){
       if(!current())return;
       if(action==='test'){
-        testId.current=null;setTest('');
+        if(receivedId.current&&receivedId.current===testId.current){setTest('received');return;}
+        setTest('unconfirmed');
         if(e.status===410||e.status===409)update({enabled:false});
       }
-      update({error:e.name==='NotAllowedError'?'Разрешите уведомления для Okta-Desk в настройках телефона или браузера.':e.message});
+      const message=e.name==='NotAllowedError'?'Разрешите уведомления для Okta-Desk в настройках телефона или браузера.':e.message;
+      if(action==='test'&&testId.current)testError.current={id:testId.current,message};
+      update({...action==='preview'&&{previewKnown:false},error:message});
     }finally{if(current()){active.current=false;setBusy(false);}}
   }
   return {...state,account,ownerApplications:Boolean(viewer?.is_owner),taskNotifications:viewer?.active_format==='brew',supported,available:state.config?.enabled,busy,test,
@@ -142,7 +154,7 @@ function MentionPushControls({push,sound}){
   const [soundError,setSoundError]=useState(''),[permissionHelp,setPermissionHelp]=useState(false);
   const label=push.ownerApplications?'Сообщения, новости и заявки':'Сообщения и новости';
   const detail=push.enabled?'Подписка подключена на этом устройстве':push.stale?'Подключите это устройство заново':denied?'Запрещены в настройках устройства':'Уведомления при свёрнутом приложении';
-  const receipt='Браузер обработал проверочное уведомление. Проверьте уведомления устройства.';
+  const receipt='Браузер обработал тест. Показ текста проверьте на новом сообщении из чата.';
   if(native||trustedTabCode())return <div className="push-setting">
     {supportsAndroidPush()?<><AndroidPushSetting push={android}/>{android.available===null&&!android.error&&<p role="status">Проверяем настройки Android…</p>}{android.available===false&&<p>Уведомления Android временно недоступны. Повторите позже.</p>}</>:<p>Для уведомлений обновите приложение Okta-Desk.</p>}
     {!android.available&&<FormError message={android.error}/>}
@@ -159,7 +171,7 @@ function MentionPushControls({push,sound}){
     {push.supported&&denied&&<button type="button" className="text-button" aria-expanded={permissionHelp} onClick={()=>setPermissionHelp(p=>!p)}>Как разрешить</button>}</div>
     {push.enabled&&<><details className="push-help"><summary>Подробнее об уведомлениях</summary><p className="muted">{push.taskNotifications?'Уведомления приходят о сообщениях в доступных чатах, новостях и назначенных вам задачах.':'Уведомления приходят о сообщениях в доступных чатах.'} Режим «Без звука» настраивается в каждом чате. Упоминания приходят и в приглушённых чатах.</p><p className="muted">При дублировании выключите Web Push в этом браузере. Уведомления других устройств сохранятся. Звук в фоне зависит от настроек устройства.</p></details>
       <label className="setting-line"><input type="checkbox" checked={Boolean(push.preview)} disabled={push.busy} onChange={push.togglePreview}/>
-        <span>Имя и текст в уведомлениях<small>На всех ваших устройствах, в том числе на экране блокировки</small></span></label>
+        <span>Имя и текст в уведомлениях<small>{push.previewKnown===false||push.preview===null?'Настройка действует на всех устройствах, включая экран блокировки':push.preview?'Показ разрешён на всех устройствах, включая экран блокировки':'Показ выключен на всех устройствах, включая экран блокировки'}</small></span></label>
       <button className="text-button" type="button" disabled={push.busy||!push.available} onClick={push.sendTest}>Проверить доставку</button>
       {push.test&&<p role="status" className="muted">{push.test==='received'?receipt:push.test==='accepted'?'Служба приняла уведомление. Ждём ответа от устройства.':push.test==='unconfirmed'?'Устройство пока не подтвердило доставку. Проверьте разрешение на уведомления и фоновую работу приложения или браузера, через который вы их подключили.':'Отправляем проверочное уведомление…'}</p>}
       </>}

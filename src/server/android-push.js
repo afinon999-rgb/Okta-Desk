@@ -3,6 +3,7 @@ import {checkAuthRate,localSessionDigest} from './local-auth.js';
 import {messagePreview,reconcileChatNotifications,unreadChatNotice} from './mentions.js';
 import {firebaseMessaging,sendFirebase,sendFirebaseResult} from './fcm.js';
 import {chatRetryLife,nextChatRetry} from './push-retry.js';
+import {fallbackAndroidChat} from './push.js';
 import {pendingApplicationsSummary} from './staff-approval.js';
 import {roleCatalog} from './role-profiles.js';
 import {canParticipate,isLeader} from '../roles.js';
@@ -29,10 +30,11 @@ export async function sendAndroidNotice(env,device,event,send=fetch){
   // A primary-key claim, independent of receipt history size. Both chat kinds
   // share one device/message identity; no token or message text enters the key.
   const digest=chat?(await sha256(JSON.stringify(['chat-push/1',device.device_id,seq]))).slice(0,32):null;
+  const fallback=chat&&device.web_endpoint&&device.member_id?await androidFallbackBinding(db,device):null;
   const id=digest?digest.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,'$1-$2-$3-$4-$5'):crypto.randomUUID();
   const inserted=await db.prepare(`INSERT OR IGNORE INTO android_push_receipts(id,device_id,payload,expires_at)
     SELECT ?,id,?,? FROM connected_android_push_devices WHERE id=? AND token=?`)
-    .bind(id,JSON.stringify({kind,path,seq,id:noteId,table,category,...(chat&&{retryAt:Date.now()+25000})}),Date.now()+ttl*1000,device.device_id,device.native_token).run();
+    .bind(id,JSON.stringify({kind,path,seq,id:noteId,table,category,...(chat&&{retryAt:Date.now()+25000,...fallback&&{retryFallback:fallback}})}),Date.now()+ttl*1000,device.device_id,device.native_token).run();
   if(!changes(inserted)){
     const previous=chat&&await db.prepare('SELECT id FROM android_push_receipts WHERE id=? AND device_id=? AND expires_at>?')
       .bind(id,device.device_id,Date.now()).first('id');
@@ -49,6 +51,12 @@ export async function sendAndroidNotice(env,device,event,send=fetch){
   if(status!=='accepted'&&status!=='unavailable'&&!(chat&&status==='deferred'))await db.prepare('DELETE FROM android_push_receipts WHERE id=?').bind(id).run();
   if(status==='expired')await db.prepare('DELETE FROM android_push_devices WHERE id=? AND token=?').bind(device.device_id,device.native_token).run();
   return {status,receipt:id};
+}
+
+export async function androidFallbackBinding(db,device){
+  const web=await db.prepare('SELECT * FROM mention_push_devices WHERE endpoint=? AND member_id=?')
+    .bind(device.web_endpoint,device.member_id).first();
+  return web?sha256(JSON.stringify([device.device_id||device.id,device.native_token||device.token,device.member_id,web.endpoint,web.p256dh,web.auth])):null;
 }
 
 async function subscriptionEndpoint(db,member,subscription){
@@ -248,7 +256,7 @@ export async function androidPushApp(req,env){
   }
 }
 
-export async function pruneAndroidPush(env,now=Date.now(),send=fetch){
+export async function pruneAndroidPush(env,now=Date.now(),send=fetch,origin=null){
   if(!firebaseMessaging(env))return;
   const retry=await list(env.DB.prepare(`SELECT r.id,r.payload,r.device_id,r.expires_at FROM android_push_receipts r
     JOIN connected_android_push_devices d ON d.id=r.device_id
@@ -272,14 +280,17 @@ export async function pruneAndroidPush(env,now=Date.now(),send=fetch){
     const result=ttl<1?{status:'elapsed'}:await sendFirebaseResult(env,device.token,row.id,ttl,send,false,{until,now:currentTime});
     if(result.status==='elapsed')await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryUntil','$.retryAttempt','$.retryMode')
       WHERE id=? AND payload=json_remove(?,'$.retryAt')`).bind(row.id,row.payload).run();
+    if(rejected&&origin&&event.retryFallback&&['expired','credentials','configuration','refused'].includes(result.status)){
+      await fallbackAndroidChat(env,origin,nativeTarget(device),event,event.retryFallback,send,row.id);
+    }
     if(result.status==='expired')await env.DB.prepare('DELETE FROM android_push_devices WHERE id=? AND token=?').bind(device.id,device.token).run();
     if(result.status==='deferred'){
       const attempt=rejected?event.retryAttempt:0,expires=rejected?event.retryUntil:now+chatRetryLife;
       const retryAt=nextChatRetry(Math.max(now,Date.now()),result.retryAt,attempt,expires);
-      if(retryAt!==null)await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_set(payload,'$.retryAt',?,'$.retryUntil',?,'$.retryAttempt',?,'$.retryMode','rejected')
+      if(retryAt!==null)await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_set(payload,'$.retryAt',?,'$.retryUntil',?,'$.retryAttempt',?,'$.retryMode',?)
         WHERE id=? AND payload=json_remove(?,'$.retryAt') AND presented_at IS NULL AND expires_at>?
         AND EXISTS(SELECT 1 FROM connected_android_push_devices WHERE id=device_id AND token=?)`)
-        .bind(retryAt,expires,attempt+1,row.id,row.payload,now,device.token).run();
+        .bind(retryAt,expires,attempt+1,rejected?'rejected':'uncertain',row.id,row.payload,now,device.token).run();
     }
   }));
   await env.DB.batch([

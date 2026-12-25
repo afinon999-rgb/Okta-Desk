@@ -289,3 +289,50 @@ for(const [mode,remaining,oauthDelay,expected] of [['expired-oauth',1000,4000,nu
   now=started+3601000;await pruneAndroidPush(env,now,async()=>assert.fail('expired Android retry survived'));
   t.diagnostic('Android deadline status: FCM retries='+(messages-1)+', queued=0, active device=1, TTL='+(expected??'not sent'));
 });
+
+for(const mode of ['fallback','read','mute','revoked','logout','removed','token','subscription','presented','accepted-primary','uncertain-primary','uncertain-retry'])test('deferred native rejection fallback guards '+mode,async t=>{
+  const {DB,env,employee,pair,mobile}=await fixture(t);
+  const viewer=await employee('fallback-reader','brew');await employee('fallback-author','brew');
+  const vapid=createECDH('prime256v1');vapid.generateKeys();
+  env.OKTA_PUSH_PUBLIC_KEY=vapid.getPublicKey().toString('base64url');
+  env.OKTA_PUSH_PRIVATE_KEY=Buffer.from(vapid.getPrivateKey().toString('hex').padStart(64,'0'),'hex').toString('base64url');
+  const client=createECDH('prime256v1');client.generateKeys();
+  const subscription={endpoint:'https://web.push.apple.com/synthetic-deferred-fallback',keys:{p256dh:client.getPublicKey().toString('base64url'),auth:randomBytes(16).toString('base64url')}};
+  await pushDevice(DB,{id:'fallback-reader',active_format:'brew'},{mode:'enable',subscription},env);
+  const phone=await pair(viewer,'4'.repeat(64),'synthetic_deferred_fallback_token_1',subscription);
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('fallback-room','Synthetic room','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(70,'fallback-message','fallback-room','fallback-author','Synthetic body','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(70,'fallback-reader','message')").run();
+  let now=Date.now(),native=0,web=0;t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);
+  const send=async(url)=>{
+    if(url.includes('oauth2'))return Response.json({access_token:'synthetic_deferred_fallback_access_token',expires_in:3600});
+    if(!url.includes('fcm.googleapis.com/v1')){web++;return new Response(null,{status:201});}
+    native++;
+    if(native===1){
+      if(mode==='accepted-primary')return Response.json({name:'accepted'});
+      if(mode==='uncertain-primary')throw Error('response lost');
+      return Response.json({error:{status:'UNAVAILABLE'}},{status:503,headers:{'Retry-After':'30'}});
+    }
+    if(mode==='uncertain-retry')throw Error('retry response lost');
+    return Response.json({error:{details:[{'@type':'type.googleapis.com/google.firebase.fcm.v1.FcmError',errorCode:'UNREGISTERED'}]}},{status:404});
+  };
+  await deliverMentions(env,origin,70,send);assert.equal(native,1);assert.equal(web,0);
+  const row=await DB.prepare('SELECT id,payload FROM android_push_receipts').first();
+  assert.doesNotMatch(row.payload,/Synthetic body|native_token|p256dh|synthetic_deferred_fallback_token/);
+  if(mode==='read')await DB.prepare('UPDATE message_mentions SET read_at=1').run();
+  if(mode==='mute')await DB.prepare("INSERT INTO settings(id) VALUES('chat-muted/'||hex('fallback-reader')||'/fallback-room')").run();
+  if(mode==='revoked')await DB.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='fallback-reader'").run();
+  if(mode==='logout')await DB.prepare("DELETE FROM local_sessions WHERE member_id='fallback-reader'").run();
+  if(mode==='removed')await DB.prepare('DELETE FROM android_push_devices').run();
+  if(mode==='token')await DB.prepare("UPDATE android_push_devices SET token='synthetic_deferred_replacement_token'").run();
+  if(mode==='subscription')await DB.prepare('UPDATE mention_push_devices SET auth=?').bind(randomBytes(16).toString('base64url')).run();
+  if(mode==='presented')await mobile('presented',{receipt:row.id},phone.device);
+  now+=30000;
+  await Promise.all([pruneAndroidPush(env,now,send,origin),pruneAndroidPush(env,now,send,origin)]);
+  assert.equal(web,mode==='fallback'?1:0);
+  await pruneAndroidPush(env,now+60000,send,origin);assert.equal(web,mode==='fallback'?1:0);
+  if(mode==='fallback'){
+    assert.equal(await DB.prepare('SELECT COUNT(*) n FROM android_push_devices').first('n'),0);
+    assert.equal(await DB.prepare('SELECT COUNT(*) n FROM message_mentions WHERE read_at IS NULL').first('n'),1);
+  }
+});

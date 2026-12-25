@@ -1,3 +1,4 @@
+import {browserDeadline} from './browser-deadline.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {BellRing} from 'lucide-react';
 import {createPortal} from 'react-dom';
@@ -8,14 +9,14 @@ const choiceKey=id=>`okta-android-push-choice/${id}`;
 function choice(id){try{return localStorage.getItem(choiceKey(id));}catch{return null;}}
 function remember(id,value){try{localStorage.setItem(choiceKey(id),value);}catch{}}
 
-const empty={available:null,enabled:false,preview:false,link:'',receipt:'',status:'',error:''};
-async function browserSubscription(){
-  const registration=await navigator.serviceWorker?.getRegistration().catch(()=>null);
-  return (await registration?.pushManager?.getSubscription().catch(()=>null))?.toJSON();
+const empty={available:null,enabled:false,preview:null,previewKnown:false,link:'',receipt:'',status:'',error:''};
+async function browserSubscription(signal){
+  const registration=await browserDeadline(()=>navigator.serviceWorker?.getRegistration(),signal);
+  return (await browserDeadline(()=>registration?.pushManager?.getSubscription(),signal))?.toJSON();
 }
 const messages={
   waiting:'Проверяем доставку на этот телефон…',
-  received:'Android принял проверочное уведомление. Проверьте баннер или шторку.',
+  received:'Android принял тест. Показ текста проверьте на новом сообщении из чата.',
   pending:'Телефон пока не подтвердил показ. Проверьте разрешение и категорию уведомлений Okta-Desk.'
 };
 
@@ -29,17 +30,17 @@ export function useAndroidPush(account){
     const lifetime=new AbortController();session.current=lifetime;
     const current=()=>session.current===lifetime&&!lifetime.signal.aborted;
     const request=(mode,extra={})=>api('push/android',{mode,...extra},lifetime.signal);
-    let reading=false;
+    let reading=false,lastRead=0;
     async function read(){
-      if(reading||action.current||document.hidden)return;
-      reading=true;
+      if(reading||action.current||document.hidden||Date.now()-lastRead<1000)return;
+      reading=true;lastRead=Date.now();
       const version=++revision.current;
       try{
         const config=await api('push/config',undefined,lifetime.signal);
-        const status=config.android?await request('status',{subscription:await browserSubscription()}):empty;
+        const status=config.android?await request('status',{subscription:await browserSubscription(lifetime.signal)}):empty;
         if(current()&&version===revision.current)setState(previous=>({...previous,...status,available:!!config.android,
-          error:'',...(status.enabled&&{link:''})}));
-      }catch(error){if(current()&&version===revision.current)setState(previous=>({...previous,error:error.message}));}
+          previewKnown:!!config.android,error:'',...(status.enabled&&{link:''})}));
+      }catch(error){if(current()&&version===revision.current)setState(previous=>({...previous,error:error.message,previewKnown:false}));}
       finally{reading=false;}
     }
     read();window.addEventListener('online',read);window.addEventListener('focus',read);document.addEventListener('visibilitychange',read);
@@ -78,13 +79,13 @@ export function useAndroidPush(account){
     const current=()=>session.current===lifetime&&!lifetime.signal.aborted;
     revision.current++;action.current=true;setBusy(true);setState(previous=>({...previous,error:'',status:''}));
     try{
-      const result=await api('push/android',{mode,...extra,...mode==='pair'&&{subscription:await browserSubscription()}},lifetime.signal);
+      const result=await api('push/android',{mode,...extra,...mode==='pair'&&{subscription:await browserSubscription(lifetime.signal)}},lifetime.signal);
       if(!current())return;
       if(mode==='disable')remember(account,'off');
       if(mode==='pair')setState(previous=>({...previous,link:androidPushLink(result.code)}));
       else if(mode==='test')setState(previous=>({...previous,receipt:result.receipt,status:'waiting'}));
-      else setState(previous=>({...previous,...result,link:''}));
-    }catch(error){if(current())setState(previous=>({...previous,error:error.message,...error.status===410&&{enabled:false}}));}
+      else setState(previous=>({...previous,...result,...mode==='preview'&&{previewKnown:true},link:''}));
+    }catch(error){if(current())setState(previous=>({...previous,error:error.message,...mode==='preview'&&{previewKnown:false},...error.status===410&&{enabled:false}}));}
     finally{if(current()){action.current=false;setBusy(false);}}
   }
   return {...state,busy,change};
@@ -100,9 +101,9 @@ export function AndroidPushSetting({push}){
     {!push.enabled&&(push.link?<a className="button secondary" href={push.link}>Подтвердить в Android</a>:
       <button type="button" className="button secondary" disabled={push.busy} onClick={()=>push.change('pair')}>Подключить в приложении</button>)}
     {!push.enabled&&push.link&&<button className="text-button" type="button" disabled={push.busy} onClick={()=>push.change('pair')}>Обновить ссылку подключения</button>}
-    {push.enabled&&<><label className="setting-line"><input type="checkbox" checked={push.preview} disabled={push.busy}
+    {push.enabled&&<><label className="setting-line"><input type="checkbox" checked={Boolean(push.preview)} disabled={push.busy}
       onChange={()=>push.change('preview',{enabled:!push.preview})}/>
-      <span>Имя и текст в уведомлениях<small>На всех ваших устройствах, в том числе на экране блокировки</small></span></label>
+      <span>Имя и текст в уведомлениях<small>{push.previewKnown===false||push.preview===null?'Настройка действует на всех устройствах, включая экран блокировки':push.preview?'Показ разрешён на всех устройствах, включая экран блокировки':'Показ выключен на всех устройствах, включая экран блокировки'}</small></span></label>
       <button className="text-button" type="button" disabled={push.busy||push.status==='waiting'} onClick={()=>push.change('test')}>Проверить доставку</button>
       <p className="muted">Баннер и звук зависят от категории Okta-Desk и режима «Не беспокоить».</p>
       {push.status&&<p role="status" className="muted">{messages[push.status]}</p>}</>}

@@ -51,7 +51,7 @@ async function requestJson(path,data,previous,signal,onResponse){
 // Heavy document reads and unrelated writes retain their existing budgets.
 export const ordinaryReadTimeout=12000;
 const longReadPaths=new Set(['document-page','uploads/status']);
-const shortWrites=new Set(['topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite']);
+const shortWrites=new Set(['topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite','push/device','push/android','push/test','activity/notifications']);
 export const ordinaryWriteTimeout=20000;
 const uploadBudgets={'uploads/begin':30000,'uploads/finish':60000,'uploads/status':20000,'uploads/cancel':20000};
 export function api(path,data,signal){
@@ -61,9 +61,13 @@ export function api(path,data,signal){
 }
 export function boundedJson(path,data,timeoutMs,signal){
   let status;
+  const route=path.split('?')[0];
+  const checking=route==='push/test'||route==='activity/notifications'||
+    ['push/device','push/android'].includes(route)&&['status','test-status'].includes(data?.mode);
+  const checkMessage='Не удалось завершить проверку. Результат не подтверждён.';
   return requestDeadline(own=>requestJson(path,data,undefined,own,value=>{status=value;}),{timeoutMs,signal,
-    ...(data?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
-    .catch(error=>{if([401,403,429].includes(status))error.status=status;if(data&&error.message.startsWith('Нет связи с Okta-Desk'))error.message='Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
+    ...(checking?{message:checkMessage}:data?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
+    .catch(error=>{if([401,403,429].includes(status))error.status=status;if(data&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=checking?checkMessage:'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
 }
 export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   const controller=new AbortController();

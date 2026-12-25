@@ -144,6 +144,8 @@ test('service worker closes notifications only after their chat or section is vi
   runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL,MessageChannel,setTimeout,clearTimeout});
   async function message(data){let pending;handlers.message({data,waitUntil(p){pending=p;}});await pending;}
   await message({kind:'okta-chat-read',room:'handover',seq:10});
+  assert.deepEqual(closed,[]);
+  await message({kind:'okta-chat-read',room:'handover',seq:10,region:'kmv'});
   assert.deepEqual(closed,['old']);
   await message({kind:'okta-route-viewed',path:'/#support'});assert.deepEqual(closed,['old','support']);
   await message({kind:'okta-route-viewed',path:'/#tasks/task-2?day=2026-12-07'});assert.deepEqual(closed,['old','support']);
