@@ -2912,6 +2912,15 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 25.12.2026 · <code>Восстановить уведомления при медленной связи и улучшить работу с фотографиями (&#35;287)</code> [68c6320f](https://github.com/afinon999-rgb/Okta-Desk/commit/68c6320f98c7e8c8bdabffffdff249aae9d0fc96)
+- 25.12.2026 · <code>test: follow screenshot preview in mobile acceptance</code> [f0d51c28](https://github.com/afinon999-rgb/Okta-Desk/commit/f0d51c28c73835f03d30ae1a9844223deafdb265)
+- 25.12.2026 · <code>web157: reserve fresh window lookup after notification timeout</code> [afca10ab](https://github.com/afinon999-rgb/Okta-Desk/commit/afca10ab65aa4a6d5ab2ddc1f62b3ac4a169ca48)
+- 25.12.2026 · <code>test: match exact chat photo dialog filename</code> [866a5b49](https://github.com/afinon999-rgb/Okta-Desk/commit/866a5b49b318c410cee2c72c59de5829696cf35d)
+- 25.12.2026 · <code>web157: bound notification cleanup and compact photo composer</code> [b701a07b](https://github.com/afinon999-rgb/Okta-Desk/commit/b701a07b8760c3267e4ad2f923fa4c27383cc587)
+- 25.12.2026 · <code>web157: photo zoom and ten-image collections with safe local preparation</code> [737f0f34](https://github.com/afinon999-rgb/Okta-Desk/commit/737f0f3449aa06cc8771396f5abc478c990428eb)
+- 25.12.2026 · <code>Recover slow push checks and immutable lazy modules safely</code> [8f9a2da0](https://github.com/afinon999-rgb/Okta-Desk/commit/8f9a2da029438a0f1501f7c4407801562a01a618)
+- 25.12.2026 · <code>Show personal mute status in chat list and title</code> [6122ac5e](https://github.com/afinon999-rgb/Okta-Desk/commit/6122ac5e293e50487cd90fb3058730f92b6b9561)
+- 25.12.2026 · <code>Integrate verified Mobile21 recovery sources</code> [ecc79bde](https://github.com/afinon999-rgb/Okta-Desk/commit/ecc79bde7ebab7875c54d26d0e11e62eb6c19dbc)
 - 25.12.2026 · <code>Зафиксировать выпуск web-v156 и проверки на REG.RU (&#35;286)</code> [ca5293f2](https://github.com/afinon999-rgb/Okta-Desk/commit/ca5293f2e2a481a2733f37b3bfd7b9a1e7f2f6de)
 - 25.12.2026 · <code>Record verified web-v156 publication</code> [288fcdad](https://github.com/afinon999-rgb/Okta-Desk/commit/288fcdadd18d9121283db3eca808dc673f09a5ae)
 - 25.12.2026 · <code>Восстановить доставку уведомлений и доработать чаты, справочник и вложения (&#35;285)</code> [5ff3bdda](https://github.com/afinon999-rgb/Okta-Desk/commit/5ff3bddad31f318b35dc9e242ebf43e4ee2810be)
@@ -2923,15 +2932,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 25.12.2026 · <code>feat: share photo albums and expose staff contacts safely</code> [613a6e41](https://github.com/afinon999-rgb/Okta-Desk/commit/613a6e4106de44f1f6dc2a522ad9b6240e2e5e08)
 - 25.12.2026 · <code>feat: inspect chat history and refresh web quietly</code> [6e601c1b](https://github.com/afinon999-rgb/Okta-Desk/commit/6e601c1b5de606f1f8e1aeeee33caca0150ea1d0)
 - 25.12.2026 · <code>fix: recover device notification delivery safely</code> [4e3ddd71](https://github.com/afinon999-rgb/Okta-Desk/commit/4e3ddd713d5011a4d7dfadb0b613c5096caf2726)
-- 25.12.2026 · <code>Зафиксировать выпуск web-v155 и проверки на REG.RU (&#35;284)</code> [ea139d7f](https://github.com/afinon999-rgb/Okta-Desk/commit/ea139d7fc64b2c68f6dee04d9de84cecba9d8498)
-- 25.12.2026 · <code>Record verified web-v155 publication</code> [5b124ea1](https://github.com/afinon999-rgb/Okta-Desk/commit/5b124ea16cf9ede815860ff25c0d6dfdf9672eb7)
-- 25.12.2026 · <code>Исправить доставку упоминаний, обновление подписок и снятие уведомлений чата (&#35;283)</code> [82bb565e](https://github.com/afinon999-rgb/Okta-Desk/commit/82bb565e82f6370e4fee0c2f8e76ff2035caaf89)
-- 25.12.2026 · <code>Bound notification fallback and preserve current delivery state</code> [09fe668d](https://github.com/afinon999-rgb/Okta-Desk/commit/09fe668dad063dd18c65cc66942ae587c7c4b31e)
-- 25.12.2026 · <code>Fix edited mentions and notification delivery recovery</code> [04a3cc9f](https://github.com/afinon999-rgb/Okta-Desk/commit/04a3cc9ffe7e69a1eb6bb4ac7b8c1f76ded1fc5d)
-- 25.12.2026 · <code>Зафиксировать выпуск web-v154 и проверку уведомлений на REG.RU (&#35;282)</code> [bf8ad98a](https://github.com/afinon999-rgb/Okta-Desk/commit/bf8ad98a4d1cd645650d9827175dc05ff8f10e33)
-- 25.12.2026 · <code>Record verified web-v154 release</code> [3c14f0d9](https://github.com/afinon999-rgb/Okta-Desk/commit/3c14f0d9b257e63a323839aab0891e9532c99341)
-- 25.12.2026 · <code>Сохранить проверенный текст уведомления чата при пробуждении iOS (&#35;281)</code> [e8ca1eb7](https://github.com/afinon999-rgb/Okta-Desk/commit/e8ca1eb75991ea5e38543c4a8b3e0a14de809d2f)
-- 25.12.2026 · <code>Clear out-of-batch chat duplicates after direct denial</code> [3fc52dfa](https://github.com/afinon999-rgb/Okta-Desk/commit/3fc52dfa385703a842aae0a0192542a13624feff)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

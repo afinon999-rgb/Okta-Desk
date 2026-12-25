@@ -2758,14 +2758,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
-- 25.12.2026 · <code>Record verified web-v156 publication</code> [288fcdad](https://github.com/afinon999-rgb/Okta-Desk/commit/288fcdadd18d9121283db3eca808dc673f09a5ae)
-- 25.12.2026 · <code>Honor topic filter toggles at desktop widths</code> [830b1eb0](https://github.com/afinon999-rgb/Okta-Desk/commit/830b1eb0ef99bd850b4a0b02a3dfe832c17fcbb3)
-- 25.12.2026 · <code>Align UI checks with current search and team routes</code> [ecae48ae](https://github.com/afinon999-rgb/Okta-Desk/commit/ecae48aee557b4761b49790014b6508987b4de96)
-- 25.12.2026 · <code>Guarantee synthetic subscription key rotation</code> [716d65f8](https://github.com/afinon999-rgb/Okta-Desk/commit/716d65f8572b6b9ef7ce84b10b0bc51765c71067)
-- 25.12.2026 · <code>Omit embedded team header without hiding CSS</code> [3abbf874](https://github.com/afinon999-rgb/Okta-Desk/commit/3abbf874de651092160a59f8f6225882d5004e4a)
-- 25.12.2026 · <code>Fix short-lived invites and compact mobile surfaces</code> [4c9b76e5](https://github.com/afinon999-rgb/Okta-Desk/commit/4c9b76e5925460249ae05d3ec026762465dafd9a)
-- 25.12.2026 · <code>feat: share photo albums and expose staff contacts safely</code> [613a6e41](https://github.com/afinon999-rgb/Okta-Desk/commit/613a6e4106de44f1f6dc2a522ad9b6240e2e5e08)
-- 25.12.2026 · <code>feat: inspect chat history and refresh web quietly</code> [6e601c1b](https://github.com/afinon999-rgb/Okta-Desk/commit/6e601c1b5de606f1f8e1aeeee33caca0150ea1d0)
+- 25.12.2026 · <code>test: follow screenshot preview in mobile acceptance</code> [f0d51c28](https://github.com/afinon999-rgb/Okta-Desk/commit/f0d51c28c73835f03d30ae1a9844223deafdb265)
+- 25.12.2026 · <code>web157: reserve fresh window lookup after notification timeout</code> [afca10ab](https://github.com/afinon999-rgb/Okta-Desk/commit/afca10ab65aa4a6d5ab2ddc1f62b3ac4a169ca48)
+- 25.12.2026 · <code>test: match exact chat photo dialog filename</code> [866a5b49](https://github.com/afinon999-rgb/Okta-Desk/commit/866a5b49b318c410cee2c72c59de5829696cf35d)
+- 25.12.2026 · <code>web157: bound notification cleanup and compact photo composer</code> [b701a07b](https://github.com/afinon999-rgb/Okta-Desk/commit/b701a07b8760c3267e4ad2f923fa4c27383cc587)
+- 25.12.2026 · <code>web157: photo zoom and ten-image collections with safe local preparation</code> [737f0f34](https://github.com/afinon999-rgb/Okta-Desk/commit/737f0f3449aa06cc8771396f5abc478c990428eb)
+- 25.12.2026 · <code>Recover slow push checks and immutable lazy modules safely</code> [8f9a2da0](https://github.com/afinon999-rgb/Okta-Desk/commit/8f9a2da029438a0f1501f7c4407801562a01a618)
+- 25.12.2026 · <code>Show personal mute status in chat list and title</code> [6122ac5e](https://github.com/afinon999-rgb/Okta-Desk/commit/6122ac5e293e50487cd90fb3058730f92b6b9561)
+- 25.12.2026 · <code>Integrate verified Mobile21 recovery sources</code> [ecc79bde](https://github.com/afinon999-rgb/Okta-Desk/commit/ecc79bde7ebab7875c54d26d0e11e62eb6c19dbc)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
