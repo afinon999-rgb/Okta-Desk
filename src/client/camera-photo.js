@@ -43,7 +43,7 @@ export async function prepareCameraPhoto(file,maxUploadBytes=photoLimit,{normali
   if(!file.size||file.size>photoLimit)throw Error('Выберите фотографию до '+bytesLabel(photoLimit)+'.');
   if(file.type!==mime)file=new File([file],file.name,{type:mime});
   const canKeep=!normalize&&portable.has(mime)&&file.size<=maxUploadBytes;
-  if(canKeep&&file.size<=512*1024)return {file,mime};
+  if(canKeep)return {file,mime};
   const source=URL.createObjectURL(file),image=new Image(),maxEdge=normalize?4096:2048;
   let bitmap=null;
   try{

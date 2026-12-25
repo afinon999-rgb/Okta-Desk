@@ -50,6 +50,7 @@ function reassign(db,id,former,now){
     db.prepare("UPDATE messages SET body='Голосовое сообщение удалено' WHERE author=? AND seq IN (SELECT message_seq FROM direct_voice_notes)").bind(id),
     db.prepare('DELETE FROM direct_voice_notes WHERE message_seq IN (SELECT seq FROM messages WHERE author=?)').bind(id),
     db.prepare("DELETE FROM settings WHERE id='push-preview/'||hex(?)").bind(id),
+    db.prepare("DELETE FROM settings WHERE id>='chat-hidden/'||hex(?)||'/' AND id<'chat-hidden/'||hex(?)||'0'").bind(id,id),
     db.prepare("DELETE FROM settings WHERE id>='room-excluded/'||hex(?)||'/' AND id<'room-excluded/'||hex(?)||'0'").bind(id,id),
     db.prepare("DELETE FROM settings WHERE id>='private-group/'||hex(?)||'/' AND id<'private-group/'||hex(?)||'0'").bind(id,id),
     db.prepare("DELETE FROM settings WHERE id>='private-group-admin/'||hex(?)||'/' AND id<'private-group-admin/'||hex(?)||'0'").bind(id,id),
@@ -70,7 +71,7 @@ function reassign(db,id,former,now){
     db.prepare("DELETE FROM board_entries WHERE author=? AND workspace='brew' AND kind='chat-reaction'").bind(id),
     db.prepare("UPDATE board_entries SET status='archived' WHERE author=? AND kind='custom-sticker' AND status='ready'").bind(id),
     db.prepare(`UPDATE board_entries SET status='discarded',title='',body='',signature=''
-      WHERE author=? AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
+      WHERE author=? AND kind<>'chat-album' AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
     db.prepare(`UPDATE board_uploads SET name='Файл' WHERE entry_id IN(SELECT id FROM board_entries WHERE author=? AND status='discarded')`).bind(id),
     db.prepare("DELETE FROM board_entries WHERE author=? AND kind='staff-phone'").bind(id),
     move('board_entries','author'),

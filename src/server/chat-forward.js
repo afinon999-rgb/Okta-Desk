@@ -1,3 +1,5 @@
+import {albumFiles} from './chat-album.js';
+import {chatFileType} from '../chat-files.js';
 import {announcementRoom,newsDesk,isNewsDesk} from '../broadcast.js';
 import {commonChatId} from '../topics.js';
 import {canDo} from '../roles.js';
@@ -67,18 +69,22 @@ export async function forwardMessage(env,v,b){
   if(!source.object_key)return save(null);
 
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
-  const verified=await inspectObject(env,{...source,workspace:topic.workspace,kind:'chat',mime:'application/octet-stream'});
-  const key='chat/'+crypto.randomUUID();
-  await db.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(key,Date.now()+3600000).run();
+  const files=[{name:source.name,size:source.size,digest:source.digest,object_key:source.object_key,mime:chatFileType(source.name)},...await albumFiles(db,seq)];
+  const copied=[];
   try{
-    const original=await openInspectedObject(env.BUCKET,verified);
-    const copy=await env.BUCKET.put(key,original.body,{httpMetadata:{contentType:'application/octet-stream'}});
-    check(copy?.size===source.size,'Не удалось переслать файл целиком.',503);
-    return await save({key,name:source.name,size:source.size,digest:source.digest});
+    for(const file of files){
+      const verified=await inspectObject(env,{...file,workspace:topic.workspace,kind:'chat'}),key='chat/'+crypto.randomUUID();
+      await db.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(key,Date.now()+3600000).run();
+      copied.push({key,name:file.name,size:file.size,digest:file.digest,mime:file.mime});
+      const original=await openInspectedObject(env.BUCKET,verified);
+      const copy=await env.BUCKET.put(key,original.body,{httpMetadata:{contentType:'application/octet-stream'}});
+      check(copy?.size===file.size,'Не удалось переслать файл целиком.',503);
+    }
+    return await save({...copied[0],...copied.length>1&&{album:copied}});
   }finally{
     try{
-      await db.prepare(`INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after)
-        SELECT ?,0 WHERE NOT EXISTS(SELECT 1 FROM chat_files WHERE object_key=?)`).bind(key,key).run();
+      for(const file of copied)await db.prepare(`INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after)
+        SELECT ?,0 WHERE NOT EXISTS(SELECT 1 FROM chat_files WHERE object_key=?) AND NOT EXISTS(SELECT 1 FROM board_uploads WHERE object_key=?)`).bind(file.key,file.key,file.key).run();
       await sweepVoiceObjects(env);
     }catch{console.warn('Forwarded file cleanup deferred');}
   }

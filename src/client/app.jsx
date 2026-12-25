@@ -105,7 +105,7 @@ const pages={
  recipes:{name:'Техкарты',icon:BookOpen},
  materials:{name:'Материалы',mobile:'Материалы',icon:BookOpen},
  tasks:{name:'Дневник',mobile:'Дневник',icon:ListChecks},
- team:{name:'Сотрудники и роли',mobile:'Команда',icon:Users},
+ team:{name:'Сотрудники',mobile:'Команда',icon:Users},
  addresses:{name:'Адреса и телефоны',icon:MapPin,detail:'Контакты кофеен и карты'},
  more:{name:'Разделы',mobile:'Разделы',icon:Grid2x2},
  schedule:{name:'График смен',mobile:'График',icon:CalendarDays},
@@ -478,7 +478,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    </>;
    return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={bellButton} workLinks={links}
      installOptions={<>{nativeUpdate}<InstallOptions android={androidPackage}/></>}
-     teamButton={viewer.staff_access?<button className="button secondary" onClick={()=>selectPage('team')}><Users size={17}/>Сотрудники и роли</button>:null}
+     teamButton={viewer.staff_access?<button className="button secondary" onClick={()=>selectPage('team')}><Users size={17}/>Сотрудники</button>:null}
      settings={()=>show('format')} mailButton={mailButton} applicationsButton={applicationsButton} emailSettings={canEnrollEmail?()=>show('emailLogin'):null}/>{mailDialog}
      {dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/></Dialog>}
      {dialogName==='directory'&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<Dialog title="Сотрудники" onClose={close}><FestDirectory viewer={viewer}/></Dialog>}

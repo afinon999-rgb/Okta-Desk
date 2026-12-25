@@ -46,7 +46,7 @@ test('news and personal pushes request the system sound on hidden or closed devi
       const client=worker(states);await client.push(msg);
       const notice=client.displayed[0];assert.match(notice.title,category==='news'?/Новость/:/Личное/);
       assert.equal(notice.silent,states.includes('visible'));assert.doesNotMatch(JSON.stringify(notice),/PRIVATE_/);
-      for(const ping of client.posted)assert.deepEqual({...ping},{kind:'okta-chat',category,room:topic,seq:71});
+      for(const ping of client.posted)assert.deepEqual({...ping},{kind:'okta-chat',category,room:topic,seq:71,...!states.includes('visible')&&{systemSound:true}});
       await client.click(notice.data.path);assert.deepEqual(client.opened,['https://desk.test'+path]);
     }
   }

@@ -150,7 +150,7 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
         assert draft.input_value() == "Текст в рабочем чате"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
-        for route,hint in [('topics','Тема или эмодзи'),('topics?view=direct','Имя или сообщение')]:
+        for route,hint in [('topics','Тема или сообщение'),('topics?view=direct','Тема или сообщение')]:
             page.goto(origin+'/#'+route)
             search=page.get_by_placeholder(hint,exact=True)
             search.fill('Сохранённый поиск')

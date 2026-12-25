@@ -1,3 +1,4 @@
+import {StaffDirectory} from './staff-directory.jsx';
 import {StaffPhoneEditor} from './staff-contact.jsx';
 import {ProfileForm} from './forms.jsx';
 import {roleOptionLabel,roleDisplayGroup,roleDisplayGroups} from '../roles.js';
@@ -8,7 +9,7 @@ import {StaffApplications} from './staff-applications.jsx';
 import React,{useState} from 'react';
 import {BriefcaseBusiness,ChevronRight,Plus,ShieldCheck} from 'lucide-react';
 import {areas} from '../shared.js';
-import {kitchenDocumentPermissions,canManageTeam,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultParticipation,materialAreas,materialSections,materialWriterRoles,sousChefPermissions} from '../roles.js';
+import {kitchenDocumentPermissions,canManageProfiles,canManageTeam,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadershipPermissions,moderationPermissions,defaultParticipation,materialAreas,materialSections,materialWriterRoles,sousChefPermissions} from '../roles.js';
 import {api,Dialog,Field,Filters,FormError,SaveButton,Select,useSubmit} from './ui.jsx';
 import {Team} from './views.jsx';
 import {goto} from './navigation.js';
@@ -120,7 +121,15 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
   </>;
 }
 
-export function FestTeamSettings({viewer,applicationsOpen,refresh,notify,embedded=false}){
+export function FestTeamSettings(props){
+  const {viewer,applicationsOpen,embedded=false}=props,[management,setManagement]=useState(false);
+  const managementAllowed=canManageTeam(viewer)||canManageProfiles(viewer);
+  return <section className={embedded?'team-section':'fest-team-page'}>{!embedded&&<header><button type="button" className="text-button" onClick={()=>goto('overview')}>На главную</button><h1>Сотрудники</h1></header>}
+    {managementAllowed&&<Filters label="Раздел команды" value={management||applicationsOpen?'management':'directory'} setValue={value=>{setManagement(value==='management');if(applicationsOpen&&value!=='management')goto('team');}} items={[['directory','Справочник'],['management','Управление']]}/>}
+    {managementAllowed&&(management||applicationsOpen)?<TeamManagement {...props} embedded/>:<StaffDirectory viewer={viewer}/>}
+  </section>;
+}
+function TeamManagement({viewer,applicationsOpen,refresh,notify,embedded=false}){
   const [selfProfile,setSelfProfile]=useState(false),[profileBusy,setProfileBusy]=useState(false);
   const [records,setRecords]=useState(null),[error,setError]=useState(''),[editing,setEditing]=useState(null),[removing,setRemoving]=useState(null);
   const load=React.useCallback(()=>api('account/owner-directory'),[]);

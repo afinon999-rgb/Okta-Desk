@@ -2,6 +2,7 @@
 .chat-scope {display:flex;align-items:center;min-width:0}
 .topic-filter-toggle {display:none}
 .topic-filter-reset {min-height:44px}
+.topic-filters:not(.expanded) {display:none}
 .chat-mode-bar>.icon-button {order:2}
 .chat-mode-bar .city-switch {margin:0}
 .chat-mode-bar>.icon-button {min-width:44px;width:44px;height:44px;margin-left:auto}
@@ -270,7 +271,6 @@
   }
   .topic-filter-toggle {margin-left:auto;gap:5px;color:var(--brand)}
   .topic-filter-toggle b {font-size:.75rem}
-  .topic-filters:not(.expanded) {display:none}
   .chat-screen .chat-layout {display:flex}
   .chat-screen.thread-open {grid-template-rows:minmax(0,1fr)}
   .thread-open>.board-header,.thread-open>.mobile-nav,.thread-open .chat-mode-bar,.thread-open .page-heading {display:none}

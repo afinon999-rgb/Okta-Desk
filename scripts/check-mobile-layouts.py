@@ -633,7 +633,7 @@ def chat_mode_hit_targets(browser, origin):
                         result = page.evaluate("""({arrange, unread}) => {
                             const bar=document.querySelector('.chat-mode-bar');
                             bar.classList.toggle('arrange-topics',arrange);
-                            const order=bar.querySelector('.topic-order-toggle');
+                            const order=document.querySelector('.chat-context-actions .topic-order-toggle');
                             if(order)order.style.display=arrange?'':'none';
                             const nav=bar.querySelector('.chat-modes');
                             nav.querySelectorAll('b').forEach(el=>el.remove());
@@ -641,8 +641,12 @@ def chat_mode_hit_targets(browser, origin):
                             if(unread)[...nav.querySelectorAll('button')].slice(1).forEach(button=>{
                                 const badge=document.createElement('b');badge.textContent='99+';button.append(badge);
                             });
-                            const filter=bar.querySelector('.chat-search-toggle');
-                            if(!filter)throw Error('missing stable search target');
+                            const search=bar.querySelector('.chat-search-row .chat-search-toggle');
+                            if(!search||search.ariaLabel!=='Найти по истории')throw Error('missing accessible history search target');
+                            const filter=bar.querySelector('button[aria-label="Фильтры тем"]');
+                            const direct=nav.querySelector('button[aria-label="Личные"]').getAttribute('aria-pressed')==='true';
+                            if(Boolean(filter)===direct)throw Error('incorrect folder filter target');
+                            if(filter&&(filter.getAttribute('aria-controls')!=='topic-filters'||!['true','false'].includes(filter.getAttribute('aria-expanded'))))throw Error('inaccessible topic filter');
                             const inspect=()=>{
                             const buttons=[...bar.querySelectorAll('button')].filter(el=>el.offsetWidth);
                             for(const button of buttons){

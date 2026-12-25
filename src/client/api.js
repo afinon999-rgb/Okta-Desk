@@ -1,6 +1,7 @@
 import {requestDeadline} from './request-deadline.js';
 import {recoverStateRead} from './read-recovery.js';
-let workspace='',account='',generation=0;
+let workspace='',account='',generation=0,pendingRequests=0;
+export const webRequestPending=()=>pendingRequests>0;
 
 export function setClientWorkspace(value,viewerId){
   if(workspace!==(value||'')||(viewerId&&account!==viewerId))generation++;
@@ -25,6 +26,8 @@ async function requestJson(path,data,previous,signal,onResponse){
   const turn=generation;
   const current=()=>{if(turn!==generation||signal?.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});};
   current();
+  pendingRequests++;
+  try{
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const headers=path.split('?')[0]==='state'?{}:sessionHeaders();
   if(previous?.etag)headers['If-None-Match']=previous.etag;
@@ -46,6 +49,7 @@ async function requestJson(path,data,previous,signal,onResponse){
     throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code}});
   }
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
+  }finally{pendingRequests--;}
 }
 
 // Heavy document reads and unrelated writes retain their existing budgets.

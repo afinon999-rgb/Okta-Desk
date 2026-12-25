@@ -45,7 +45,7 @@ function pushFixture(t){
     assert(verify('sha256',Buffer.from(header+'.'+body),{key:verifier,dsaEncoding:'ieee-p1363'},Buffer.from(sig,'base64url')));
     assert.equal(JSON.parse(Buffer.from(header,'base64url')).alg,'ES256');
     const claims=JSON.parse(Buffer.from(body,'base64url'));assert.equal(claims.aud,new URL(endpoint).origin);assert.equal(claims.sub,origin+'/');assert(claims.exp>Date.now()/1000&&claims.exp<=Date.now()/1000+86400);
-    const notice=decodedNotice(client,auth,client.getPublicKey(),options);assert.equal(headers.ttl,notice.kind==='test'?'60':'86400');
+    const notice=decodedNotice(client,auth,client.getPublicKey(),options);assert.equal(headers.ttl,['test','poker-invite'].includes(notice.kind)?'60':'86400');
     received.push({id,...notice});return new Response(null,{status});
   });
   async function staff(id,scope='mentions',host='web.push.apple.com'){
@@ -97,16 +97,16 @@ test('a task comment reaches the assignee and active discussion participants wit
   assert.equal(first.status,200);assert.equal(retry.status,200);
   assert.deepEqual(await first.json(),await retry.json());
   await Promise.all(deliveries);
-  const notice=id=>({id,kind:'task-comment',path:'/#tasks/'+task.id+'?day='+date+'&branch=kirova'});
+  const notice=(id,seq=1)=>({id,kind:'task-comment',seq,path:'/#tasks/'+task.id+'?day='+date+'&branch=kirova'});
   assert.deepEqual(received,[notice('employee')]);
   assert.equal((await post('unrelated','task/comments',comment())).status,404);
   assert.equal((await post('former','task/comments',comment())).status,200);
   await Promise.all(deliveries);
-  assert.deepEqual(received.slice(1).sort((a,b)=>a.id.localeCompare(b.id)),[notice('chief'),notice('employee')]);
+  assert.deepEqual(received.slice(1).sort((a,b)=>a.id.localeCompare(b.id)),[notice('chief',3),notice('employee',3)]);
   await DB.prepare("UPDATE members SET role='barista' WHERE id='former'").run();
   assert.equal((await post('employee','task/comments',comment())).status,200);
   await Promise.all(deliveries);
-  assert.deepEqual(received.slice(3),[notice('chief')]);
+  assert.deepEqual(received.slice(3),[notice('chief',4)]);
 });
 
 test('a shared room sends one push across formats and honours reads, approval and room boundaries',async t=>{
@@ -356,7 +356,7 @@ test('first registration queues a private notice for opted-in current owner devi
     registration:{showNotification:async(title,o)=>shown={title,...o}}};
   runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,URL});
   let job;handlers.push({data:{json:()=>expected},waitUntil:p=>job=p});await job;
-  assert.equal(post,'okta-application');assert(shown.title.includes('заявка'));assert.equal(shown.silent,true);assert.equal(shown.data.path,expected.path);
+  assert.equal(post,'okta-application');assert(shown.title.includes('заявка'));assert.equal(shown.silent,false);assert.equal(shown.data.path,expected.path);
   handlers.notificationclick({notification:{data:shown.data,close(){}},waitUntil:p=>job=p});await job;assert.equal(opened,origin+expected.path);
   handlers.push({data:{json:()=>({...expected,path:'/#other'})},waitUntil:()=>assert.fail('Unexpected route accepted')});
 
@@ -477,7 +477,7 @@ test('private note deadlines and problem reports reach only the intended opted-i
   await dispatchNoteReminders(env,origin,now);
   await dispatchNoteReminders(env,origin,now+1000);
   assert.equal(transport.mock.calls.length,2);assert.equal(transport.mock.calls[1].arguments[0],festDevice.endpoint);
-  assert.deepEqual(received[1],{id,kind:'personal-note',path:'/#notebook'});
+  assert.deepEqual(received[1],{id,kind:'personal-note',path:'/#notebook',dueAt:now});
   await DB.prepare("UPDATE personal_notes SET next_push=? WHERE id=?").bind(now,id).run();
   await DB.prepare("UPDATE members SET role='barista' WHERE id='shiftlead'").run();
   await dispatchNoteReminders(env,origin,now+2000);assert.equal(received.length,2);
@@ -505,15 +505,15 @@ test('poker invitations reach approved Brew and Fest devices, excluding the send
 
 test('Android provider renewal recreates a missing endpoint only for a granted previous subscription',async()=>{
   const key=new Uint8Array([1,2]),previous={options:{applicationServerKey:key},toJSON:()=>({endpoint:'previous'})};
-  let handler,allowed='granted',status=200,subscribed=0,released=0,sent=0;
+  let handler,allowed='granted',status=200,subscribed=0,released=0,sent=0,live=null;
   const fresh={toJSON:()=>({endpoint:'replacement'}),unsubscribe:async()=>{released++;}};
-  const manager={getSubscription:async()=>null,subscribe:async options=>{
-    assert.equal(options.userVisibleOnly,true);assert.equal(options.applicationServerKey,key);subscribed++;return fresh;
+  const manager={getSubscription:async()=>live,subscribe:async options=>{
+    assert.equal(options.userVisibleOnly,true);assert.equal(options.applicationServerKey,key);subscribed++;live=fresh;return fresh;
   }};
   const self={registration:{pushManager:manager},addEventListener:(name,fn)=>{if(name==='pushsubscriptionchange')handler=fn;}};
   const fetch=async(path,req)=>{assert.equal(path,'/api/push/device');assert.equal(JSON.parse(req.body).mode,'renew');sent++;return new Response(null,{status});};
   runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,Notification:{get permission(){return allowed;}}});
-  async function change(old){let pending;handler({oldSubscription:old,waitUntil:p=>pending=p});await pending;}
+  async function change(old){live=null;let pending;handler({oldSubscription:old,waitUntil:p=>pending=p});await pending;}
   await change(null);allowed='denied';await change(previous);assert.equal(subscribed,0);
   allowed='granted';await change(previous);assert.equal(sent,1);assert.equal(released,0);
   status=409;await change(previous);assert.equal(sent,2);assert.equal(released,1);
@@ -530,9 +530,9 @@ test('partial task delivery persists accepted-device markers across dispatcher r
   const send=async endpoint=>{attempts.push(endpoint);return new Response(null,{status:endpoint.endsWith('-second')&&fail?503:201});};
   const now=Date.now();await dispatchTaskAssignments(env,origin,now,send);
   assert.equal(attempts.filter(e=>!e.endsWith('-second')).length,1);
-  fail=false;await dispatchTaskAssignments(env,origin,now+300001,send);
+  fail=false;await retryChatPush(env,origin,now+300001,send);await dispatchTaskAssignments(env,origin,now+300001,send);
   assert.equal(attempts.filter(e=>!e.endsWith('-second')).length,1);
-  assert.equal(attempts.filter(e=>e.endsWith('-second')).length,3);
+  assert.equal(attempts.filter(e=>e.endsWith('-second')).length,2);
   assert.equal(await DB.prepare('SELECT assignment_notice_at FROM tasks WHERE id=?').bind(id).first('assignment_notice_at'),null);
 });
 

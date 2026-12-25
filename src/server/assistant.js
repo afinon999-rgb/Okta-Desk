@@ -180,6 +180,19 @@ function requireFileScope(g,kind){
   permission(g,scopeForKind[kind]);
 }
 function permission(g,scope){check(!scope||JSON.parse(g.scopes).includes(scope),'Главный администратор не выдавал это право.',403);}
+async function requireBotFileAccess(db,g,file){
+  requireFileScope(g,file.kind);
+  if(file.kind==='writeoff'||file.kind==='invoices'){
+    const locations=file.kind==='writeoff'?await locationsFor(db,g.workspace,true):await invoiceLocationsFor(db,g.workspace);
+    check(locations.some(place=>place.id===file.branch),'Файл другой точки недоступен.',403);
+  }
+  if(g.channel==='mcp'){
+    const profile=await findRole(db,g.member_role);
+    if(file.kind==='training')check(materialAreas({role:g.member_role,profile,is_owner:g.nativeOwner},'training').includes(file.area),'Уроки этого направления закрыты для вашей роли.',403);
+    if(file.kind!=='invoices'&&!g.nativeOwner)check(profile?.lead,'Выгрузка оригиналов доступна руководству.',403);
+  }
+}
+
 async function byToken(req,db) {
   const raw=req.headers.get('X-Okta-Token')||'';
   check(/^okb_[0-9a-f]{64}$/.test(raw),'Требуется токен Okta-Desk.',401);
@@ -267,12 +280,7 @@ async function run(name,b,env,g,notify) {
   }
   if(name==='read_image'){
     check(Object.values(scopeForKind).some(s=>JSON.parse(g.scopes).includes(s)),'Не выдан доступ к файлам.',403);
-    const f=await attachmentRecord(db,b.file_id,g.workspace);requireFileScope(g,f.kind);
-    if(g.channel==='mcp'&&f.kind==='training'){
-      const person={role:g.member_role,profile:await findRole(db,g.member_role),is_owner:g.nativeOwner};
-      check(materialAreas(person,'training').includes(f.area),'Уроки этого направления закрыты для вашей роли.',403);
-    }
-    if(g.channel==='mcp'&&f.kind!=='invoices'&&!g.nativeOwner)check((await findRole(db,g.member_role))?.lead,'Выгрузка оригиналов доступна руководству.',403);
+    const f=await attachmentRecord(db,b.file_id,g.workspace);await requireBotFileAccess(db,g,f);
     await mark(db,g,name);
     check(['image/jpeg','image/png','image/gif','image/webp'].includes(f.mime)&&f.size<=4*1024*1024,'Встроенный просмотр поддерживает фото JPEG, PNG, GIF и WebP до 4 МБ. Оригинал доступен через файловый API.',415);
     const stored=await openInspectedObject(env.BUCKET,await inspectObject(env,f));check(stored,'Файл не найден.',404);
@@ -296,7 +304,9 @@ async function run(name,b,env,g,notify) {
   if(name==='writeoff_list'){
     const params=new URLSearchParams({branch:str(b.branch,80)});
     if(b.cursor!==undefined)params.set('cursor',str(b.cursor,140));
-    return listWriteoffs(db,{active_format:g.workspace,locations:await locationsFor(db,g.workspace,true)},params);
+    const result=await listWriteoffs(db,{active_format:g.workspace,locations:await locationsFor(db,g.workspace,true)},params);
+    for(const entry of result.entries)for(const file of entry.files)file.download_path='/api/assistant/file?id='+encodeURIComponent(file.id);
+    return result;
   }
   if(name==='guide_list'||name==='checklist_list'){
     const kind=name==='guide_list'?'guide':'checklist',after=str(b.after,120,false);
@@ -385,7 +395,7 @@ export async function externalAssistant(req,env,ctx) {
   if(url.pathname==='/api/assistant/file'){
     check(['GET','HEAD'].includes(req.method),'Нужен GET или HEAD.',405);
     check(Object.values(scopeForKind).some(s=>JSON.parse(g.scopes).includes(s)),'Не выдан доступ к файлам.',403);
-    const f=await attachmentRecord(env.DB,url.searchParams.get('id'),g.workspace);requireFileScope(g,f.kind);await mark(env.DB,g,'file');
+    const f=await attachmentRecord(env.DB,url.searchParams.get('id'),g.workspace);await requireBotFileAccess(env.DB,g,f);await mark(env.DB,g,'file');
     return serveUpload(req,env,f.id,g.workspace,f);
   }
   if(req.method==='GET'){

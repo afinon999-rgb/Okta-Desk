@@ -42,16 +42,16 @@ async function accessToken(config,send){
   if(cachedToken?.config===config&&cachedToken.until>now)return cachedToken.promise;
   const entry={config,until:now+30};
   entry.promise=(async()=>{
-    const assertion=await serviceAssertion(config,now);
+    let assertion;try{assertion=await serviceAssertion(config,now);}catch{return {status:'configuration'};}
     const response=await send(tokenUrl,{method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
       body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion})});
-    if(!response.ok){await response.body?.cancel().catch(()=>{});return null;}
+    if(!response.ok){await response.body?.cancel().catch(()=>{});return response.status===429||response.status>=500?{status:'deferred',retryAt:providerRetryAt(response)}:{status:'configuration'};}
     const data=await response.json();
     if(typeof data.access_token!=='string'||!/^[A-Za-z0-9._~-]{20,8192}$/.test(data.access_token)||
       !Number.isSafeInteger(data.expires_in)||data.expires_in<=0)return null;
     entry.until=now+Math.max(1,Math.min(data.expires_in,3600)-60);
-    return data.access_token;
-  })().catch(()=>null).then(token=>{if(!token&&cachedToken===entry)cachedToken=null;return token;});
+    return {token:data.access_token};
+  })().catch(()=>({status:'deferred',retryAt:Date.now()+30000})).then(result=>{if(!result?.token&&cachedToken===entry)cachedToken=null;return result;});
   cachedToken=entry;
   return entry.promise;
 }
@@ -64,7 +64,7 @@ export async function sendFirebaseResult(env,token,receipt,ttl,send=fetch,immedi
   const config=firebaseMessaging(env);
   if(!config)return {status:'configuration'};
   const access=await accessToken(config,send);
-  if(!access)return {status:'configuration'};
+  if(!access?.token)return access||{status:'configuration'};
   const data=receipt?{receipt}:{reconcile:'1'};
   const android={priority:receipt?'high':'normal',ttl:ttl+'s',...!receipt&&{collapse_key:'okta-read-state'}};
   for(let attempt=0;attempt<2;attempt++){
@@ -76,7 +76,7 @@ export async function sendFirebaseResult(env,token,receipt,ttl,send=fetch,immedi
     }
     const response=await send(`https://fcm.googleapis.com/v1/projects/${config.project}/messages:send`,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(6000),
-      headers:{'Authorization':'Bearer '+access,'Content-Type':'application/json'},
+      headers:{'Authorization':'Bearer '+access.token,'Content-Type':'application/json'},
       body:JSON.stringify({message:{token,data,android}})
     });
     if(response.ok){await response.body?.cancel().catch(()=>{});return {status:'accepted'};}
@@ -94,13 +94,13 @@ export async function sendFirebaseResult(env,token,receipt,ttl,send=fetch,immedi
       const error=await response.json().catch(()=>null);
       // Retry only an explicit rejection, never an ambiguous timeout/lost response.
       // Keep the same receipt so native acknowledgement suppresses duplicates.
-      if(immediateRetry&&attempt===0&&error?.error?.status==='UNAVAILABLE'&&Number.isInteger(retry)&&retry>=1&&retry<=5&&retry<ttl){
+      if(immediateRetry===true&&attempt===0&&error?.error?.status==='UNAVAILABLE'&&Number.isInteger(retry)&&retry>=1&&retry<=5&&retry<ttl){
         await new Promise(resolve=>setTimeout(resolve,retry*1000));continue;
       }
-      return {status:immediateRetry&&!(Number.isFinite(retry)&&retry>5)?'unavailable':'deferred',retryAt:providerRetryAt(response)};
+      return {status:immediateRetry==='poker'?'refused':immediateRetry&&!(Number.isFinite(retry)&&retry>5)?'unavailable':'deferred',retryAt:providerRetryAt(response)};
     }
     await response.body?.cancel().catch(()=>{});
-    return response.status>=500?{status:immediateRetry?'unavailable':'deferred',retryAt:providerRetryAt(response)}:{status:'refused'};
+    return response.status>=500?{status:immediateRetry==='poker'?'refused':immediateRetry?'unavailable':'deferred',retryAt:providerRetryAt(response)}:{status:'refused'};
   }catch{return {status:'unavailable'};}
   }
 }

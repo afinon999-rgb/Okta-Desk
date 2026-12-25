@@ -5,17 +5,37 @@ self.addEventListener('pushsubscriptionchange',event=>{
   event.waitUntil((async()=>{
     if(typeof Notification!=='undefined'&&Notification.permission!=='granted')return;
     const manager=self.registration.pushManager;
-    let subscription=event.newSubscription||await manager?.getSubscription(),created=false;
+    let subscription=event.newSubscription,created=false;
+    if(!subscription){
+      const existing=await browserSnapshot(()=>manager?.getSubscription());
+      if(existing&&typeof existing.toJSON!=='function')return;
+      subscription=existing;
+    }
     const key=event.oldSubscription.options?.applicationServerKey;
     if(!subscription&&key&&manager&&typeof Notification!=='undefined'&&Notification.permission==='granted'){
       subscription=await manager.subscribe({userVisibleOnly:true,applicationServerKey:key});created=true;
     }
     if(!subscription)return;
-    // Only renew an existing opt-in. The normal settings flow handles fresh consent.
-    const response=await fetch('/api/push/device',{method:'POST',mode:'same-origin',credentials:'same-origin',redirect:'error',
-      headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:'renew',
-        previous:event.oldSubscription.toJSON(),subscription:subscription.toJSON()})});
-    if(created&&[401,403,409,410].includes(response?.status))await subscription.unsubscribe();
+    // Only renew an existing opt-in, retaining keys in this event's memory only.
+    const previous=event.oldSubscription.toJSON(),current=subscription.toJSON(),end=Date.now()+12000;
+    for(let attempt=0;attempt<3;attempt++){
+      if(typeof Notification!=='undefined'&&Notification.permission!=='granted')return;
+      if(typeof manager?.getSubscription==='function'||attempt){
+        const live=await browserSnapshot(()=>manager?.getSubscription());
+        if(typeof live?.toJSON!=='function'||JSON.stringify(live.toJSON())!==JSON.stringify(current))return;
+      }
+      let response;
+      try{response=await readNoticeResponse('/api/push/device',{mode:'renew',previous,subscription:current},Math.min(2500,end-Date.now()));}
+      catch{response=null;}
+      if(response?.ok)return;
+      if([401,403,409,410].includes(response?.status)){
+        if(created)await subscription.unsubscribe();return;
+      }
+      if(response&&response.status!==429&&!(response.status>=500&&response.status<600))return;
+      const delay=Math.max(200,response?.retryAfter||0);
+      if(attempt===2||Date.now()+delay+300>=end||typeof setTimeout!=='function')return;
+      await new Promise(resolve=>setTimeout(resolve,delay));
+    }
   })().catch(()=>{}));
 });
 function notificationMatchesRoute(notification,path){
@@ -74,24 +94,24 @@ function openChatInClient(client,dest){
   });
 }
 self.addEventListener('notificationclick',event=>{
-  event.notification.close();
   const path=event.notification.data?.path||'/#tasks';
-  const dest=new URL(path,self.location.origin);if(dest.origin!==self.location.origin)return;
+  let dest;try{dest=new URL(path,self.location.origin);}catch{return;}
+  if(dest.origin!==self.location.origin||dest.pathname!=='/'||dest.username||dest.password)return;
   event.waitUntil((async()=>{
     let windows=[];
-    try{windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});}catch{}
+    windows=await windowSnapshot();
     for(const client of windows){
-      const page=new URL(client.url);
-      if(page.origin!==dest.origin)continue;
       try{
+        const page=new URL(client.url);
+        if(page.origin!==dest.origin)continue;
         if (dest.hash.startsWith('#topics/')&&page.pathname==='/'&&!page.searchParams.has('install')&&!page.searchParams.has('notifications')){
           await client.focus();
-          if(await openChatInClient(client,dest))return;
+          if(await openChatInClient(client,dest)){event.notification.close();return;}
         }
-        await client.navigate(dest.href);await client.focus();return;
+        await client.navigate(dest.href);await client.focus();event.notification.close();return;
       }catch{}
     }
-    await self.clients.openWindow(dest.href);
+    try{if(await self.clients.openWindow(dest.href))event.notification.close();}catch{}
   })());
 });
 function notificationFor(message){
@@ -125,9 +145,18 @@ function notificationFor(message){
   return {title,body:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.',
     tag:'okta-chat-'+message.seq,event:{kind:'okta-chat',category,room,seq:message.seq}};
 }
-async function notificationSnapshot(options){
-  try{return self.registration.getNotifications?await self.registration.getNotifications(options):[];}catch{return [];}
+async function browserSnapshot(read){
+  let timer;
+  try{
+    const pending=Promise.resolve().then(read);
+    if(typeof setTimeout!=='function'||typeof clearTimeout!=='function')return await pending;
+    return await Promise.race([pending,new Promise(resolve=>{timer=setTimeout(()=>resolve([]),300);})]);
+  }catch{return [];}finally{if(timer!==undefined)clearTimeout(timer);}
 }
+function windowSnapshot(){return browserSnapshot(()=>self.clients.matchAll({type:'window',includeUncontrolled:true}));}
+function notificationSnapshot(options){return browserSnapshot(()=>self.registration.getNotifications?self.registration.getNotifications(options):[]);}
+const pushClaims=new Map();
+
 function storedEvent(notice){
   try{
     const data=notice.data||{};
@@ -140,11 +169,11 @@ function storedEvent(notice){
   }catch{return null;}
 }
 function messageRecord(message){
-  return {kind:message.kind,path:message.path,seq:message.seq,id:message.id,table:message.table,category:message.category};
+  return {kind:message.kind,path:message.path,seq:message.seq,id:message.id,table:message.table,category:message.category,dueAt:message.dueAt};
 }
 function eventIdentity(event){
   if(['message','mention'].includes(event?.kind)&&Number.isSafeInteger(event.seq))return 'chat/'+event.seq;
-  if(['personal-note','test'].includes(event?.kind)&&typeof event.id==='string')return event.kind+'/'+event.id;
+  if(['personal-note','test'].includes(event?.kind)&&typeof event.id==='string')return event.kind+'/'+event.id+(event.kind==='personal-note'?'/'+(event.dueAt??'legacy'):'');
   return null;
 }
 function closeNotice(notice){try{notice.close();}catch{}}
@@ -176,7 +205,9 @@ async function readNoticeResponse(url,body,budget){
       try{result=await response.json();}
       catch(error){if(error?.name==='SyntaxError')throw error;throw {retry:true};}
     }
-    return {status:response.status,ok:response.ok,result};
+    const retry=response.headers?.get('Retry-After')?.trim();
+    const retryAfter=/^\d+$/.test(retry||'')?Number(retry)*1000:Date.parse(retry)-Date.now();
+    return {status:response.status,ok:response.ok,result,retryAfter:Number.isFinite(retryAfter)?Math.max(0,retryAfter):/^\d+$/.test(retry||'')?Infinity:0};
   })();
   // Include JSON consumption in the deadline, even when abort is unavailable.
   if(typeof setTimeout!=='function'||typeof clearTimeout!=='function')return read;
@@ -249,19 +280,21 @@ async function dismissLatePush(tag){
 self.addEventListener('push',event=>{
   let message;try{message=event.data?.json();}catch{return;}
   let notice=notificationFor(message);if(!notice)return;
-  event.waitUntil((async()=>{
+  const claim=eventIdentity(message);
+  if(claim&&pushClaims.has(claim)){event.waitUntil(pushClaims.get(claim));return;}
+  const delivery=(async()=>{
     const chat=notice.event.kind==='okta-chat';
     const snapshot=await notificationSnapshot();
-    let windows=[];
-    try{windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});}catch{}
     const validation=await verifyNotices(message,snapshot);
     if(validation.deliver===false){await dismissLatePush(notice.tag+'-dismiss-'+crypto.randomUUID());return;}
     if(chat){
       if(validation.notice&&previewPermission())notice={...notice,title:validation.notice.title,body:validation.notice.body};
     }
-    const isTest=message.kind==='test' ,silent=!isTest&&windows.some(w=>w.visibilityState==='visible');
+    const windows=await windowSnapshot();
+    const isTest=message.kind==='test',clientSound=chat||message.kind==='poker-invite';
+    const silent=!isTest&&clientSound&&windows.some(w=>w.visibilityState==='visible');
     function tellWindows(){
-      for(const win of windows){try{win.postMessage(notice.event);}catch{}}
+      for(const win of windows){try{win.postMessage(chat&&!silent?{...notice.event,systemSound:true}:notice.event);}catch{}}
     }
     const identity=eventIdentity(message);
     const duplicate=!isTest&&identity&&snapshot.some(n=>{try{return eventIdentity(storedEvent(n))===identity;}catch{return false;}});
@@ -269,12 +302,18 @@ self.addEventListener('push',event=>{
       await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent:true,data:{path:message.path,...notice.event,event:messageRecord(message)}});
       return;
     }
-    if(!isTest)tellWindows();
+    if(!isTest&&silent)tellWindows();
     // Hidden/closed apps use the system notification sound; visible apps play their own short chime.
     await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent,
       icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
       data:{path:message.path,kind:notice.event.kind,table:notice.event.table,room:notice.event.room,seq:notice.event.seq,event:messageRecord(message)}});
-    if(isTest)tellWindows();
+    if(isTest||!silent)tellWindows();
 
-  })());
+  })();
+  if(claim){
+    pushClaims.set(claim,delivery);
+    const release=()=>{if(pushClaims.get(claim)===delivery)pushClaims.delete(claim);};
+    delivery.then(release,release);
+  }
+  event.waitUntil(delivery);
 });

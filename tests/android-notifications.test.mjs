@@ -121,7 +121,8 @@ test('native chat previews follow the current preference, membership and read st
     preview:{sender:'Коллега',room:'Рабочий чат',text:'Проверочный текст'}},async url=>url.endsWith('/token')?
       Response.json({access_token:'synthetic_firebase_access_token',expires_in:3600}):Response.json({name:'sample'}));
   const saved=await DB.prepare('SELECT payload FROM android_push_receipts WHERE id=?').bind(receipt).first('payload');
-  const {retryAt,...opaque}=JSON.parse(saved);
+  const {retryAt,retryBinding,...opaque}=JSON.parse(saved);
+  assert.match(retryBinding,/^[a-f0-9]{64}$/);
   assert.ok(retryAt>Date.now());
   assert.deepEqual(opaque,{kind:'mention',seq:1,path:'/#topics/sample-room?message=1'});
   let retries=0;

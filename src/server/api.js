@@ -1,9 +1,11 @@
+import {withChatAlbums} from './chat-album.js';
+import {searchChat,messageInfo} from './chat-inspection.js';
 import {expenseSuggestion} from './expenses.js';
 import {staffGrants,profileExtras,saveProfileExtras} from './staff-delegation.js';
 import {beginLessonFiles,publishLessonFiles} from './lesson-files.js';
 import {beginUpload,uploadPart,uploadStatus,finishUpload,cancelUpload} from './uploads.js';
 import {mediaEnvironment} from './segmented-bucket.js';
-import {staffContact,normalizeStaffPhone,phoneWrite} from './staff-phone.js';
+import {staffContactDirectory,staffContact,normalizeStaffPhone,phoneWrite} from './staff-phone.js';
 import {roomParticipants,setRoomParticipant,roomParticipantCount} from './chat-participants.js';
 import {ownerAI,personalOwner} from './owner-ai.js';
 import {withReactions,setReaction} from './chat-reactions.js';
@@ -69,12 +71,12 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
+const sharedChatRoutes=new Set(['chat/search','chat/message-info','chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
   'chat-file','chat-file-message','voice-note','voice-message','video-note','video-message']);
-const withoutSeed=new Set([...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
+const withoutSeed=new Set(['chat/search','chat/message-info',...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','message/reaction','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -127,6 +129,9 @@ export async function handleApi(req,env,ctx){
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
     if(action==='account/password')return await changePassword(req,env,v);
     if(action==='account/delete')return await removeAccount(req,env,ctx,v);
+    if(action==='account/contact-directory'){
+      check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);return json(await staffContactDirectory(db,v));
+    }
     if(action==='account/contact'){
       v.region=pick(url.searchParams.get('region')||req.headers.get('X-Okta-Region')||'kmv',chatRegions);
       check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
@@ -276,7 +281,9 @@ export async function handleApi(req,env,ctx){
       if(action==='staff/application-edit')return json(await editApplication(db,v,b));
       if(action==='staff/decision'||action==='staff/email-decision')return json(await decideApplication(db,v,b,action==='staff/email-decision'));
       if(['staff/email-self','staff/email-link','staff/email-dismiss'].includes(action))return json(await emailStaffApi(req,env,ctx,v,action,b));
-      if(action==='chat/participants')return json(await setRoomParticipant(db,v,b));
+      if(action==='chat/search')return json(await searchChat(db,v,url.searchParams));
+    if(action==='chat/message-info')return json(await messageInfo(db,v,url.searchParams));
+    if(action==='chat/participants')return json(await setRoomParticipant(db,v,b));
       if(action==='chat/moderation')return json(await setChatMute(db,v,b));
       if(action==='recipes/connect')return json(await connectDrive(env.BUCKET,v,b));
       if(action==='recipes/refresh')return json(await refreshDrive(env.BUCKET,v,b.slot));
@@ -409,6 +416,8 @@ export async function handleApi(req,env,ctx){
     }
     if(action==='news')return json(await newsPage(db,v.active_format,url.searchParams.get('before')));
     if(action==='chat/forward-targets')return json(await forwardTargets(db,v,Number(url.searchParams.get('source'))));
+    if(action==='chat/search')return json(await searchChat(db,v,url.searchParams));
+    if(action==='chat/message-info')return json(await messageInfo(db,v,url.searchParams));
     if(action==='chat/participants')return json(await roomParticipants(db,v,url.searchParams.get('topic_id')));
     if(action==='chat/moderation')return json(await moderationRoster(db,v,url.searchParams.get('topic_id')));
     if(action==='thread'){
@@ -461,7 +470,7 @@ export async function handleApi(req,env,ctx){
       const hydrate=async rows=>{
         const messages=pageRows(rows);
         if(v.active_format==='fest')messages.forEach(message=>{message.material_id=null;});
-        return withReactions(db,v,await projectCustomStickers(db,messages),topic.workspace);
+        return withReactions(db,v,await projectCustomStickers(db,await withChatAlbums(db,messages)),topic.workspace);
       };
       const rows=await hydrate(results[0]);
       if(around!==null){

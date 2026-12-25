@@ -1,4 +1,4 @@
-import {expenseDraftKey,clearSentExpenseDraft,updateExpenseCategory} from './expense-drafts.js';
+import {watchExpenseDraftStore,expenseDraftKey,clearSentExpenseDraft,updateExpenseCategory} from './expense-drafts.js';
 import React,{useCallback,useEffect,useRef,useState,useReducer} from 'react';
 import {ArrowLeft,ArrowRight,ChevronDown,CarFront,Check,Coffee,Dices,House,LockKeyhole,Pencil,Pill,Plus,ReceiptText,Search,Send,ShoppingBag,ShoppingBasket,Ticket,TramFront,Trash2,UserPlus,Users,Wallet,X} from 'lucide-react';
 import {expenseCategories,maxExpenseKopecks,parseExpenseMessage,suggestExpenseCategory} from '../expense-categories.js';
@@ -318,6 +318,7 @@ function Ledger({wallet,month,setMonth,manage,closeManage,removed,viewerId,draft
 export default function Expenses({viewer,onActivity}){
   const draftStore=useRef({viewer:viewer.id,entries:new Map()});
   if(draftStore.current.viewer!==viewer.id)draftStore.current={viewer:viewer.id,entries:new Map()};
+  useEffect(()=>watchExpenseDraftStore(draftStore.current.entries),[viewer.id]);
   const [books,setBooks]=useState(null),[walletId,setWalletId]=useState(''),[month,setMonth]=useState(()=>cafeDay().slice(0,7));
   const [manage,setManage]=useState(false),[error,setError]=useState(''),[responding,setResponding]=useState(false);
   const current=useRef(0),lock=useRef(false),selection=useRef({viewer:viewer.id,wallet:'',revision:0});
