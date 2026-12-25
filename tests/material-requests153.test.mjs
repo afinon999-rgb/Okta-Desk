@@ -80,12 +80,12 @@ for(const withFile of [false,true])for(const stage of ['fetch','body'])test(`the
   late.resolve(stage==='fetch'?Response.json({id:'late'}):{id:'late'});await h.settle();assert.equal(calls,1);assert.equal(h.saved,0);h.unmount();
 });
 
-function collectionEditor(name,files){
-  const text=source('collections.jsx'),start=text.indexOf(name==='entry'?'export function EntryForm(':'function LessonEditor('),section=text.slice(start),begin=section.indexOf(name==='entry'?'  async function submit(event) {':'  async function submit(event){'),end=section.indexOf(name==='entry'?'  const copyCandidate':'  return <Dialog',begin),code=section.slice(begin,end);
+function collectionEditor(name,files,options={}){
+  const text=source('collections.jsx'),start=text.indexOf(name==='entry'?'export function EntryForm(':'function LessonEditor('),section=text.slice(start),begin=section.indexOf(name==='entry'?'  async function submit(event) {':'  async function submit(event){'),end=section.indexOf(name==='entry'?'  const photoAccept':'  return <Dialog',begin),code=section.slice(begin,end);
   const state={busy:false,error:'',progress:null,saved:0,uploads:[],attempt:{current:null}},controller=new AbortController();
   const bindings={files,signal:controller.signal,adding:false,training:name==='entry',invoice:false,kind:'training',department:'bar',location:'kirova',date:'2026-01-01',title:'Synthetic',body:'Synthetic text',entry:{id:'synthetic',version:1},mayEdit:true,
     lock:{current:false},attempt:state.attempt,mounted:{current:true},boundedJson,upload:async(id,file)=>state.uploads.push({id,file}),cancelFileUploads(){},forgetFileUploads(){},progressText:()=> 'synthetic progress',
-    setBusy:value=>state.busy=value,setError:value=>state.error=value,setProgress:value=>state.progress=value,setFiles(){},setUnreadablePhoto(){},onSaved:()=>state.saved++,saved:()=>state.saved++,visualCopy:()=>{throw Error('Unexpected conversion');}};
+    setBusy:value=>state.busy=value,setError:value=>state.error=value,setProgress:value=>state.progress=value,setFiles(){},setUnreadablePhoto(){},onSaved:()=>state.saved++,saved:()=>state.saved++,visualCopy:()=>{throw Error('Unexpected conversion');},...options};
   const submit=new Function(...Object.keys(bindings),code+';return submit;')(...Object.values(bindings));return {state,controller,submit:()=>submit({preventDefault(){}})};
 }
 for(const endpoint of ['entry/begin','entry/publish','entry/files-begin','entry/files-publish','entry/edit','entry/cancel-upload'])for(const stage of ['fetch','body'])test(`${endpoint}: hanging ${stage} preserves the attempt and allows only an explicit retry`,async t=>{
@@ -109,4 +109,12 @@ test('attachment preparation aborts the real FileReader when its local budget ex
   const read=new Function('prepareUploadFile','fileType','photoLimit','prepareCameraPhoto','FileReader',code+';return readAttachment;')(async file=>({file}),()=> 'application/pdf',20*1024*1024,()=>{throw Error('Unexpected image conversion');},Reader);
   const pending=requestDeadline(signal=>read(new File(['a'],'synthetic.pdf',{type:'application/pdf'}),signal),{timeoutMs:120000}),failure=assert.rejects(pending,error=>error.code==='request_timeout');
   await flush();assert(reader);t.mock.timers.tick(120000);await failure;assert.equal(reader.aborted,true);reader.result='data:application/pdf;base64,YQ==';reader.onload();await flush();
+});
+
+test('invoice structural refusal preserves accepted files, manifest and explicit retry without automatic new begin',async t=>{
+ const files=Array.from({length:3},(_,i)=>({key:String(i),file:new File(['photo'],i+'.jpg',{type:'image/jpeg'}),mime:'image/jpeg'})),calls=[];
+ t.mock.method(globalThis,'fetch',async(path,request)=>{const body=JSON.parse(request.body);calls.push({path,body});assert.equal(path,'/api/entry/begin');return Response.json({ready:false,uploaded:[body.files[0].id]});});
+ let uploads=0;const h=collectionEditor('entry',files,{training:false,invoice:true,kind:'invoices',payment:'paid',upload:async(id,file)=>{uploads++;assert.equal(file,files[1].file);throw Object.assign(Error('rejected'),{status:415,code:'unsupported_file_structure'});}});
+ await h.submit();assert.equal(calls.length,1);assert.equal(uploads,1);assert.match(h.state.error,/1.jpg.*не принят.*сохранены/);assert.equal(h.state.saved,0);const original=structuredClone(h.state.attempt.current.payload);
+ await h.submit();assert.equal(calls.length,2);assert.equal(uploads,2);assert.deepEqual(h.state.attempt.current.payload,original);assert.deepEqual(calls[0].body,calls[1].body);
 });

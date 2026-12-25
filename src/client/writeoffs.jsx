@@ -1,3 +1,4 @@
+import {prepareCompatiblePhoto} from './compatible-photo.js';
 import WriteoffPhoto from './writeoff-photo.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,ChevronLeft,ClipboardMinus,Plus,Trash2,X} from 'lucide-react';
@@ -22,7 +23,7 @@ function WriteoffForm({locations,initialBranch,close,saved}){
     const generation=++selection.current;
     setPreparing(true);setError('');setPhoto(null);
     try{
-      const {file,mime}=await prepareCameraPhoto(original);
+      let {file,mime}=await prepareCameraPhoto(original);if(mime==='image/jpeg'){file=await prepareCompatiblePhoto(file,photoLimit);mime=file.type;}
       if(generation===selection.current)setPhoto({file,metadata:{id:crypto.randomUUID(),name:file.name,mime,size:file.size}});
     }catch(e){if(generation===selection.current)setError(e.message);}
     finally{if(generation===selection.current)setPreparing(false);}

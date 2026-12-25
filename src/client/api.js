@@ -36,7 +36,7 @@ async function requestJson(path,data,previous,signal,onResponse){
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
   let response;
   try{response=await fetch('/api/'+path,options);}
-  catch{throw new Error('Нет связи с Okta-Desk. Проверьте интернет и попробуйте ещё раз.');}
+  catch{throw new Error('Нет связи с Okta-Desk. Проверьте мобильную сеть или работу VPN и попробуйте ещё раз.');}
   current();onResponse?.(response.status);
   if(response.status===304&&previous?.etag)return previous;
 
@@ -46,7 +46,7 @@ async function requestJson(path,data,previous,signal,onResponse){
   current();
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,Boolean(data));
-    throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code}});
+    throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code,...Number.isInteger(value.fileIndex)&&value.fileIndex>=0&&value.fileIndex<10&&{fileIndex:value.fileIndex}}});
   }
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
   }finally{pendingRequests--;}

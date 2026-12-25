@@ -1,4 +1,4 @@
-import {prepareUploadFile} from './upload-file.js';
+import {prepareUploadFile,uploadFileName} from './upload-file.js';
 import {bytesLabel,fileType,photoLimit} from '../collections.js';
 
 const portable=new Set(['image/jpeg','image/png','image/webp']);
@@ -58,6 +58,7 @@ export async function prepareCameraPhoto(file,maxUploadBytes=photoLimit,{normali
     }
     const drawable=bitmap||image;
     const width=bitmap?.width||image.naturalWidth,height=bitmap?.height||image.naturalHeight;
+    if(!width||!height||width>32768||height>32768||width*height>70000000)throw Error('Выберите фото до 70 мегапикселей.');
     const scale=Math.min(1,maxEdge/Math.max(width,height));
     const canvas=document.createElement('canvas');
     canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
@@ -88,7 +89,7 @@ export async function prepareCameraPhoto(file,maxUploadBytes=photoLimit,{normali
     }
     if(canKeep&&(!jpeg||jpeg.size>=file.size))return {file,mime};
     if(!jpeg||jpeg.type!=='image/jpeg'||jpeg.size>maxUploadBytes)throw Error('Не удалось подготовить фото до '+bytesLabel(maxUploadBytes)+'.');
-    const name=(file.name.replace(/\.[^.]*$/,'').slice(0,190)||'Фото')+'.jpg';
+    const name=uploadFileName((file.name.replace(/\.[^.]*$/,'')||'Фото')+'.jpg');
     return {file:new File([jpeg],name,{type:'image/jpeg'}),mime:'image/jpeg'};
   }finally{bitmap?.close();URL.revokeObjectURL(source);}
 }

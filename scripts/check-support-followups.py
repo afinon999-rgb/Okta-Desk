@@ -7,6 +7,7 @@ import re
 import runpy
 import sqlite3
 import struct
+import subprocess
 import time
 import uuid
 import zlib
@@ -1458,7 +1459,10 @@ def badge_room_id():
     return "dm:" + hashlib.sha256(participants.encode()).hexdigest()
 
 
+_push_fixture = None
+
 def prepare_badging(database_path, count=1):
+    global _push_fixture
     room = badge_room_id()
     now = int(time.time() * 1000)
     with sqlite3.connect(database_path) as db:
@@ -1470,6 +1474,13 @@ def prepare_badging(database_path, count=1):
                                    VALUES(?,?,'chat-alpha','Проверка значка личного сообщения',?)""", (token, room, now))
             db.execute("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(?,'preview-manager','message')", (cursor.lastrowid,))
         if count == 2:
+            _push_fixture = json.loads(subprocess.check_output([
+                "node", "--input-type=module", "-e",
+                "import {fixtureSubscription,fixtureDevice} from './scripts/push-preview-fixture.mjs';console.log(JSON.stringify({subscription:fixtureSubscription,device:fixtureDevice}));"
+            ], cwd=Path(__file__).resolve().parents[1], text=True))
+            device = _push_fixture["device"]
+            db.execute("INSERT INTO mention_push_devices(endpoint,p256dh,auth,member_id) VALUES(?,?,?,?)",
+                       (device["endpoint"],device["p256dh"],device["auth"],device["member_id"]))
             db.execute("INSERT OR IGNORE INTO settings(id) VALUES('push-preview/'||hex('preview-manager'))")
             row = db.execute("SELECT m.name, msg.body FROM messages msg JOIN members m ON m.id=msg.author WHERE msg.token='badge-browser'").fetchone()
             assert row == ('Коллега Альфа', 'Проверка значка личного сообщения'), row
@@ -1499,10 +1510,19 @@ def late_chat_push(page, origin, system_tray=None):
         page.evaluate("async () => {await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready}")
         page.wait_for_function("() => Boolean(navigator.serviceWorker.controller)")
         worker = next(w for w in context.service_workers if w.url == origin + "/sw.js")
+        assert _push_fixture, "Signed push fixture must be prepared in the isolated local DB"
+        worker.evaluate("""subscription => Object.defineProperty(self.registration.pushManager,'getSubscription',
+            {configurable:true,value:async()=>({toJSON:()=>subscription})}) && true""", _push_fixture["subscription"])
         def deliver(seq):
             message = {"kind": "message", "category": "direct", "seq": seq,
                        "path": f"/#topics/{room}?view=direct&message={seq}",
                        "preview": {"sender": "Тест", "text": "Тестовое сообщение"}}
+            # Sign exactly this event for the device/account inserted locally.
+            # The captured result contains only the opaque binding, never keys.
+            message["previewBinding"] = subprocess.check_output([
+                "node", "--input-type=module", "-e",
+                "import {bindFixtureEvent} from './scripts/push-preview-fixture.mjs';let input='';for await(const chunk of process.stdin)input+=chunk;console.log(await bindFixtureEvent(JSON.parse(input)));"
+            ], input=json.dumps(message), cwd=Path(__file__).resolve().parents[1], text=True).strip()
             cdp.send("ServiceWorker.deliverPushMessage", {"origin": origin, "registrationId": registrations[origin + "/"],
                                                           "data": json.dumps(message, ensure_ascii=False)})
 
@@ -1877,7 +1897,7 @@ def inline_chat_media(browser, origin):
             return img.naturalHeight === 480 && Math.abs(img.width / img.height - 180 / 480) < .02;
         }""")
         page.get_by_role("button", name="Открыть фото", exact=True).click()
-        dialog = page.get_by_role("dialog", name="Фото из чата")
+        dialog = page.get_by_role("dialog", name="portrait.png", exact=True)
         expect(dialog.get_by_alt_text("portrait.png", exact=True)).to_be_visible()
         dialog.get_by_role("button", name="Закрыть", exact=True).click()
         player = page.locator("video[aria-label='clip.mp4']")

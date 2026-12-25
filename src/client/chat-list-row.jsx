@@ -1,6 +1,6 @@
 import {ChatTopicMenu} from './chat-topic-menu.jsx';
 import React,{useCallback,useState,useSyncExternalStore} from 'react';
-import {Pin} from 'lucide-react';
+import {Pin,BellOff} from 'lucide-react';
 import {areas,cafeDay} from '../shared.js';
 import {announcementRoom} from '../broadcast.js';
 import {draftKey,readDraft,watchDraft} from './drafts.js';
@@ -35,6 +35,7 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
       <span className="chat-list-line">
         <span className="chat-list-preview">{draft?<><em className="draft-label">Черновик</em> · {draft}</>:summary}</span>
         {(topic.personal_pinned||!!topic.pinned)&&<Pin className="chat-list-pin" size={13} role="img" aria-label="Закреплено"/>}
+        {topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}
         {unread>0&&<span className="unread" aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</span>}
       </span>
     </span>

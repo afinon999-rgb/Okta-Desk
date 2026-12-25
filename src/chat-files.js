@@ -1,6 +1,6 @@
 import {fileType} from './collections.js';
 
-export const chatAlbumCount=6;
+export const chatAlbumCount=10;
 export const chatFileLimit=15*1024*1024;
 const documents={txt:'text/plain',csv:'text/csv'};
 export const chatFileAccept='.jpg,.jpeg,.jfif,.png,.webp,.gif,.heic,.heif,.avif,.mp4,.m4v,.mov,.webm,.pdf,.txt,.csv';

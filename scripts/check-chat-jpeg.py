@@ -28,60 +28,33 @@ def check(browser,origin):
     picker=page.get_by_label('Файл для чата',exact=True)
     picker.set_input_files({"name":"synthetic-samsung.jpg","mimeType":"image/jpeg","buffer":source})
     composer.fill('Синтетический кадр с текстом')
-    with page.expect_response('**/api/chat-file-message?*') as response:
-        page.get_by_role('button',name='Отправить сообщение',exact=True).click()
-    assert response.value.status==415
-    expect(page.get_by_role('button',name='Подготовить JPEG-копию',exact=True)).to_be_visible()
-    expect(composer).to_have_value('Синтетический кадр с текстом')
-    for name in ['Подготовить JPEG-копию','Отмена','Отправить сообщение']:
-        bounds=page.get_by_role('button',name=name,exact=True).bounding_box()
-        assert bounds['height']>=44 and bounds['y']>=-1 and bounds['y']+bounds['height']<=883,bounds
-    page.set_viewport_size({"width":320,"height":264})
-    expect(page.locator('html')).to_have_attribute('data-compact-viewport','')
-    for name in ['Подготовить JPEG-копию','Отмена']:
-        control=page.get_by_role('button',name=name,exact=True)
-        bounds=control.bounding_box()
-        assert bounds['height']>=44, bounds
-        assert bounds['y']>=-1 and bounds['y']+bounds['height']<=265,bounds
-    expect(page.locator('.composer .form-error')).to_have_count(0)
-    expect(page.locator('.composer .ops-reply')).to_be_visible()
-    send_bounds=page.get_by_role('button',name='Отправить сообщение',exact=True).bounding_box()
-    assert send_bounds['y']>=-1 and send_bounds['y']+send_bounds['height']<=265,send_bounds
-    assert send_bounds['height']>=44,send_bounds
-    assert composer.evaluate('el => el === window.jpegComposer')
-    assert page.locator('.compose-line').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
-    # Invalid selections report their own error and keep the original photograph.
-    picker.set_input_files({'name':'replacement.exe','mimeType':'application/octet-stream','buffer':b'no'})
-    expect(page.locator('.composer .form-error')).to_contain_text('Выберите фото')
-    expect(page.locator('.chat-file-draft')).to_contain_text('synthetic-samsung.jpg')
-    picker.set_input_files({'name':'empty.jpg','mimeType':'image/jpeg','buffer':b''})
-    expect(page.locator('.composer .form-error')).to_contain_text('Размер файла')
-    expect(page.locator('.chat-file-draft')).to_contain_text('synthetic-samsung.jpg')
-    picker.evaluate('''input=>{const dt=new DataTransfer();dt.items.add(new File([new Uint8Array(15*1024*1024+1)],'oversized.jpg',{type:'image/jpeg'}));input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));}''')
-    expect(page.locator('.composer .form-error')).to_contain_text('Размер файла')
-    expect(page.locator('.chat-file-draft')).to_contain_text('synthetic-samsung.jpg')
+    expect(page.get_by_role('button',name='Отправить сообщение',exact=True)).to_be_enabled()
     expect(page.get_by_role('button',name='Подготовить JPEG-копию',exact=True)).to_have_count(0)
-    send_bounds=page.get_by_role('button',name='Отправить сообщение',exact=True).bounding_box()
-    assert send_bounds['y']>=-1 and send_bounds['y']+send_bounds['height']<=265,send_bounds
-    with page.expect_response('**/api/chat-file-message?*') as retry:
-        page.get_by_role('button',name='Отправить сообщение',exact=True).click()
-    assert retry.value.status==415
-    expect(page.locator('.composer .form-error')).to_have_count(0)
-    page.get_by_role('button',name='Отмена',exact=True).click()
-    expect(page.locator('.composer .form-error')).to_have_count(0)
+    expect(page.locator('.chat-file-draft')).to_contain_text('synthetic-samsung (копия).jpg')
+    expect(composer).to_have_value('Синтетический кадр с текстом')
+    for size in [{"width":344,"height":882},{"width":320,"height":264}]:
+        page.set_viewport_size(size)
+        for name in ['Убрать файл','Отправить сообщение']:
+            bounds=page.get_by_role('button',name=name,exact=True).bounding_box()
+            assert bounds['height']>=44 and bounds['y']>=-1 and bounds['y']+bounds['height']<=size['height']+1,bounds
+        expect(page.locator('.composer .form-error')).to_have_count(0)
+        expect(page.locator('.composer .ops-reply')).to_be_visible()
+        assert composer.evaluate('el => el === window.jpegComposer')
+        assert page.locator('.compose-line').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     page.set_viewport_size({"width":344,"height":882})
-    expect(page.get_by_role('button',name='Подготовить JPEG-копию',exact=True)).to_have_count(0)
-    expect(composer).to_have_value('Синтетический кадр с текстом')
-    with page.expect_response('**/api/chat-file-message?*'):
-        page.get_by_role('button',name='Отправить сообщение',exact=True).click()
-    page.get_by_role('button',name='Подготовить JPEG-копию',exact=True).click()
-    expect(page.get_by_text('JPEG-копия готова. Нажмите «Отправить сообщение».',exact=True)).to_be_visible()
-    expect(composer).to_have_value('Синтетический кадр с текстом')
+    attempts=[]
+    def recorded(request):
+        if '/api/chat-file-message?' in request.url: attempts.append(request)
+    page.on('request',recorded)
     with page.expect_response('**/api/chat-file-message?*') as sent:
         page.get_by_role('button',name='Отправить сообщение',exact=True).click()
     assert sent.value.status==200, sent.value.text()
+    assert len(attempts)==1
+    page.remove_listener('request',recorded)
     expect(composer).to_have_value('')
     expect(page.locator('.chat-media-download').last).to_be_visible()
+    prepared=page.request.get(origin+page.locator('.chat-media-download').last.get_attribute('href')).body()
+    assert prepared!=source and prepared[:2]==bytes.fromhex('ffd8') and prepared[-2:]==bytes.fromhex('ffd9')
     # Ordinary JPEG remains the exact original multipart payload, without recovery.
     picker.set_input_files({"name":"ordinary.jpg","mimeType":"image/jpeg","buffer":photo})
     previous_count=page.locator('.chat-media-download').count()
@@ -94,7 +67,28 @@ def check(browser,origin):
     expect(link).to_be_visible()
     assert page.request.get(origin+link.get_attribute('href')).body()==photo
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
-    # A header without SOF reaches the structural rejection but cannot be decoded.
+    # Invalid selections stay visible and removable, never becoming a sendable
+    # raw photo; neither the caption nor the existing composer is replaced.
+    composer.fill('Не терять подпись')
+    attempts=[]
+    page.on('request',recorded)
+    for selection,message in [
+        ({'name':'replacement.exe','mimeType':'application/octet-stream','buffer':b'no'},'Выберите фото'),
+        ({'name':'empty.jpg','mimeType':'image/jpeg','buffer':b''},'непустой файл'),
+        ({'name':'oversized.jpg','mimeType':'image/jpeg','buffer':b'\xff\xd8'+b'\0'*(21*1024*1024)},'20 МБ'),
+    ]:
+        picker.set_input_files(selection)
+        expect(page.locator('.composer .form-error')).to_contain_text(message)
+        expect(page.locator('.chat-file-draft')).to_contain_text(selection['name'])
+        expect(page.get_by_role('button',name='Отправить сообщение',exact=True)).to_be_disabled()
+        expect(composer).to_have_value('Не терять подпись')
+        assert composer.evaluate('el => el === window.jpegComposer')
+        page.get_by_role('button',name='Убрать файл',exact=True).click()
+        expect(page.locator('.composer .form-error')).to_have_count(0)
+        expect(composer).to_have_value('Не терять подпись')
+    assert not attempts
+    page.remove_listener('request',recorded)
+    # A header without SOF fails local structural preparation and cannot decode.
     # Its preparation error must be visible immediately, with every draft part intact.
     bubble=page.locator('.bubble').filter(has_text='Кадр для ответа').last
     bubble.get_by_role('button',name='Действия с сообщением',exact=True).click()
@@ -102,13 +96,11 @@ def check(browser,origin):
     truncated=(ROOT/'tests/fixtures/invoice-camera.mpo.jpg').read_bytes()[:16]
     picker.set_input_files({'name':'truncated.jpg','mimeType':'image/jpeg','buffer':truncated})
     composer.fill('Не терять подпись')
-    with page.expect_response('**/api/chat-file-message?*') as rejected:
-        page.get_by_role('button',name='Отправить сообщение',exact=True).click()
-    assert rejected.value.status==415
-    expect(page.locator('.composer .form-error')).to_have_count(0)
-    page.get_by_role('button',name='Подготовить JPEG-копию',exact=True).click()
+    # Preparation fails locally before any POST; the selected original, caption
+    # and reply remain visible, and the sender cannot submit raw rejected bytes.
     expect(page.locator('.composer .form-error')).to_contain_text('Не удалось прочитать размеры JPEG')
     expect(page.get_by_role('button',name='Подготовить JPEG-копию',exact=True)).to_have_count(0)
+    expect(page.get_by_role('button',name='Отправить сообщение',exact=True)).to_be_disabled()
     expect(composer).to_have_value('Не терять подпись')
     expect(page.locator('.composer .ops-reply')).to_be_visible()
     expect(page.locator('.chat-file-draft')).to_contain_text('truncated.jpg')

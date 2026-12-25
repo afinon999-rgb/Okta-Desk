@@ -93,8 +93,9 @@ test('manual CSS recovery gives a failed immutable asset its own bounded same-or
 
 test('real static Worker resolves CSS retry query to the same immutable build asset',async()=>{
  const {build}=await import('esbuild'),{packagedAsset}=await import('../scripts/web-release.mjs');const css='body{color:inherit}';
- const assets={'/assets/conversation-ABC12345.css':packagedAsset(css,'.css')};
+ const js='export default true;',assets={'/assets/conversation-ABC12345.css':packagedAsset(css,'.css'),'/assets/chat-ABC12345.js':packagedAsset(js,'.js')};
  const bundled=await build({entryPoints:['src/server/worker.js'],write:false,bundle:true,format:'esm',platform:'node',plugins:[{name:'synthetic-css',setup(p){p.onResolve({filter:/^virtual:/},args=>({path:args.path,namespace:'synthetic'}));p.onLoad({filter:/.*/,namespace:'synthetic'},args=>({contents:JSON.stringify(args.path==='virtual:coffee-assets'?assets:{installers:{},channels:{}}),loader:'json'}));}}]});
  const {default:worker}=await import('data:text/javascript;base64,'+Buffer.from(bundled.outputFiles[0].text).toString('base64'));
  for(const query of ['','?retry=1','?retry=3']){const response=await worker.fetch(new Request('https://desk.test/assets/conversation-ABC12345.css'+query),{});assert.equal(response.status,200);assert.equal(await response.text(),css);assert.match(response.headers.get('Content-Type'),/^text\/css/);}
+ for(const query of ['?retry=1','?retry=2','?retry=3']){const response=await worker.fetch(new Request('https://desk.test/assets/chat-ABC12345.js'+query),{});assert.equal(response.status,200);assert.equal(await response.text(),js);assert.match(response.headers.get('Content-Type'),/javascript/);}
 });

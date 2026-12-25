@@ -1,3 +1,5 @@
+import {prepareCompatiblePhoto,isPreparedPhoto} from './compatible-photo.js';
+import {PhotoPreview} from './photo-viewer.jsx';
 import {boundedJson} from './api.js';
 import {useRequestSignal} from './request-signal.js';
 import {PhotoImage} from './photo-image.jsx';
@@ -8,7 +10,6 @@ import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,ChevronRight,Download,FileText,Film,Folder,Image as ImageIcon,Paperclip,Pencil,Plus,Trash2,X } from 'lucide-react';
-import {prepareCameraPhoto} from './camera-photo.js';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas,canEditTraining} from '../roles.js';
 import { allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
@@ -71,7 +72,6 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
   const [date,setDate]=useState(day),[title,setTitle]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null),[adding,setAdding]=useState(false);
-  const [unreadablePhoto,setUnreadablePhoto]=useState(null);
   const lock=useRef(false),attempt=useRef(null),mounted=useRef(true);
   useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   const currentFiles=useRef(files);currentFiles.current=files;
@@ -82,11 +82,12 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     try{
       if(files.length+incoming.length>maxFiles)throw new Error('В одну запись помещается до восьми файлов.');
       const valid=await Promise.all(incoming.map(async raw=>{
-        const {file,mime}=await prepareUploadFile(raw);
+        let {file,mime}=await prepareUploadFile(raw);
+        if(mime==='image/jpeg'){file=await prepareCompatiblePhoto(file,collectionFileLimit(kind,mime));mime=file.type;}
         if(!allowedFile(kind,mime))throw new Error('Выберите подходящий формат для файла «'+file.name+'».');
         const limit=collectionFileLimit(kind,mime);
         if(!file.size||file.size>limit)throw new Error('Файл «'+file.name+'» должен быть непустым и не больше '+bytesLabel(limit)+'.');
-        return {key:crypto.randomUUID(),file,mime};
+        return {key:crypto.randomUUID(),file,mime,prepared:isPreparedPhoto(file)};
       }));
       setFiles(old=>[...old,...valid]);setError('');
     }catch(e){setError(e.message);}finally{setAdding(false);}
@@ -96,22 +97,10 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     const copy=await makeLessonPdf(item.file,collectionFileLimit(kind,item.mime),(page,total)=>setProgress({text:'Подготовка безопасной копии PDF · страница '+page+' / '+total,value:100*page/total}));
     return {...item,key:crypto.randomUUID(),file:copy,prepared:true};
   }
-  async function prepareInvoiceCopy(item){
-    if(lock.current)return;
-    lock.current=true;setBusy(true);setError('');setProgress({text:'Подготавливаем JPEG-копию…',value:0});
-    try{
-      const {file}=await prepareCameraPhoto(item.file,collectionFileLimit('invoices','image/jpeg'),{normalize:true,jpegOnly:true});
-      const stem=item.file.name.replace(/\.[^.]*$/,'').slice(0,170)||'Накладная';
-      const copy=new File([file],stem+' (копия).jpg',{type:'image/jpeg'});
-      setFiles(current=>current.map(f=>f.key===item.key?{key:crypto.randomUUID(),file:copy,mime:copy.type,prepared:true}:f));
-      attempt.current=null;setUnreadablePhoto(null);
-    }catch(e){setError(e.message||'Не удалось подготовить копию. Выберите другой снимок.');}
-    finally{lock.current=false;setBusy(false);setProgress(null);}
-  }
   async function submit(event) {
     event.preventDefault();if(lock.current||adding)return;
     if(!files.length&&(!training||!body.trim())){setError(training?'Добавьте текст урока или файл.':'Прикрепите файл.');return;}
-    lock.current=true;setBusy(true);setError('');setUnreadablePhoto(null);
+    lock.current=true;setBusy(true);setError('');
     let working=files.slice(),prepared=0;
     try{
       const fields={kind,area:department,branch:location,day:date,title,body,...(invoice&&{payment})};
@@ -139,7 +128,7 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
                   const copy=await visualCopy(item);if(signal.aborted)throw Object.assign(Error('Загрузка отменена.'),{cancelled:true});working=working.map(f=>f.key===item.key?copy:f);setFiles(working);
                   attempt.current=null;prepared++;restart=true;break;
                 }
-                if(invoice&&item.mime.startsWith('image/')&&!item.prepared&&e.status===415&&e.code==='unsupported_file_structure')setUnreadablePhoto(item.key);
+                if(invoice&&item.mime.startsWith('image/')&&e.status===415&&e.code==='unsupported_file_structure'){throw Error('Файл «'+item.file.name+'» не принят. Остальные загрузки сохранены. Выберите другую фотографию для новой записи; принятые файлы повторно не отправляем.');}
                 throw e;
               }
             }
@@ -155,7 +144,6 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     }catch(e){if(!signal.aborted){setError(e.message||'Не удалось прочитать PDF. Приложите ссылку на оригинал.');setProgress(null);}}
     finally{lock.current=false;if(!signal.aborted)setBusy(false);}
   }
-  const copyCandidate=files.find(item=>item.key===unreadablePhoto);
   const photoAccept='.jpg,.jpeg,.jfif,.png,.gif,.webp,.heic,.heif,.avif';
   const officeAccept='.docx,.xlsx';
   const accept=photoAccept+(invoice?',.pdf,'+officeAccept:',.mp4,.mov,.m4v,.webm'+(training?',.pdf,'+officeAccept:''));
@@ -176,8 +164,6 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
     </fieldset>
     {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
     <FormError message={error}/>
-    {copyCandidate&&<div className="field"><p>Для файла «{copyCandidate.file.name}» можно сохранить видимый кадр как JPEG до 4096 пикселей по длинной стороне.</p>
-      <button type="button" className="button secondary" disabled={busy} onClick={()=>prepareInvoiceCopy(copyCandidate)}>Подготовить JPEG-копию</button></div>}
     <button className="button primary" disabled={busy||adding}>{adding?'Подготавливаем файлы…':busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}</button>
     </form></Dialog>;
 }
@@ -190,7 +176,7 @@ export function Attachment({file,invoice=false,viewer=null,kind}) {
     {office?original?<a className="attachment-open" href={src+'&download=1'} download={file.name}><Icon size={24}/>Скачать {file.mime.endsWith('.document')?'Word DOCX':'Excel XLSX'}</a>:
       <p className="attachment-open"><Icon size={24}/>Документ доступен для скачивания руководителю.</p>:
       !original&&file.mime==='application/pdf'?<DocumentReader id={file.id} name={file.name} source={invoice?'invoices':kind}/>:!original&&failed?<p>Просмотр этого формата на устройстве недоступен.</p>:
-      !original&&image?<InlinePhoto src={src} name={file.name} onError={()=>setFailed(true)}/>:image&&!failed?<a href={src} target="_blank" rel="noreferrer" aria-label={'Открыть '+file.name}><PhotoImage name={file.name} mime={file.mime} loading="lazy" alt={file.name} src={src} onError={()=>setFailed(true)}/></a>:
+      !original&&image?<InlinePhoto src={src} name={file.name} onError={()=>setFailed(true)}/>:image&&!failed?<PhotoPreview src={src} name={file.name} mime={file.mime} original download={src+'&download=1'} loading="lazy" onError={()=>setFailed(true)}/>:
       video&&!failed?<MediaVideo original={original} src={src} label={file.name} onError={()=>setFailed(true)}/>:
       <a className="attachment-open" href={src} target="_blank" rel="noreferrer"><Icon size={24}/>{failed?'Открыть оригинал':'Открыть PDF'}</a>}
     <figcaption><span>{file.name}<small>{bytesLabel(file.size)}</small></span>
@@ -224,7 +210,7 @@ function LessonEditor({entry,viewer,close,saved}){
     const incoming=Array.from(event.target.files||[]);event.target.value='';if(!incoming.length)return;setAdding(true);setError('');
     try{
       if((entry.files?.length||0)+files.length+incoming.length>maxFiles)throw Error('В уроке может быть до восьми файлов.');
-      const next=await Promise.all(incoming.map(async raw=>{const {file,mime}=await prepareUploadFile(raw),limit=collectionFileLimit('training',mime);if(!allowedFile('training',mime)||!file.size||file.size>limit)throw Error('Выберите другой файл «'+file.name+'». Максимум '+bytesLabel(limit)+'.');return {key:crypto.randomUUID(),file,mime};}));
+      const next=await Promise.all(incoming.map(async raw=>{let {file,mime}=await prepareUploadFile(raw);const limit=collectionFileLimit('training',mime);if(mime==='image/jpeg'){file=await prepareCompatiblePhoto(file,limit);mime=file.type;}if(!allowedFile('training',mime)||!file.size||file.size>limit)throw Error('Выберите другой файл «'+file.name+'». Максимум '+bytesLabel(limit)+'.');return {key:crypto.randomUUID(),file,mime,prepared:isPreparedPhoto(file)};}));
       setFiles(old=>[...old,...next]);
     }catch(e){setError(e.message);}finally{setAdding(false);}
   }

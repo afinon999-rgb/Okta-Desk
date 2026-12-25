@@ -762,11 +762,11 @@
 .chat-participants .setting-line{padding:10px 0;margin:0;border-bottom:1px solid var(--line-light);gap:12px}
 .chat-participant-name{overflow-wrap:anywhere;font-weight:600}
 /* Reserve the 44px action row when the keyboard leaves very little height. */
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-line.compose-expanded{display:flex;gap:0;padding:0 2px 2px 0}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-expanded .compose-field{display:flex;flex:1;min-width:0;border:0;background:transparent}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-expanded .compose-input{margin:0;flex:1;min-width:0}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-expanded .compose-measure{max-height:44px}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft) .compose-expanded>.send-button{flex:none}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-line.compose-expanded{display:flex;gap:0;padding:0 2px 2px 0}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-field{display:flex;flex:1;min-width:0;border:0;background:transparent}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-input{margin:0;flex:1;min-width:0}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-measure{max-height:44px}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded>.send-button{flex:none}
 
 .round-video-frame {display:block;width:min(204px,100%);aspect-ratio:1;border-radius:50%;overflow:hidden;isolation:isolate;clip-path:circle(50%)}
 .round-video-frame>.round-video {width:100%;height:100%;max-width:100%;aspect-ratio:1;object-fit:cover}
@@ -793,3 +793,7 @@
 }
 
 .thread-head>.icon-tile.topic-emoji {font-size:min(1.28rem,26px);line-height:1;flex-shrink:0;min-width:0}
+
+.chat-muted-indicator{flex:none;color:var(--muted);width:16px;height:16px}.thread-topic-title{display:flex;align-items:center;gap:6px;min-height:44px}.thread-topic-title>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.composer-context{display:contents}[data-compact-viewport] .chat-screen .thread .composer-context{display:block;max-height:calc(var(--visible-height,100dvh) * .4);min-height:0;overflow-y:auto;overscroll-behavior:contain}

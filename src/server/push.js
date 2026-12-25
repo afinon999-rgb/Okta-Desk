@@ -1,3 +1,4 @@
+import {previewBinding} from './push-preview-binding.js';
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,changes,list,sha256} from './common.js';
 import {brewMember,chatRoomAccess,roomView,effectiveRegion,launcherNotification} from './conversations.js';
@@ -303,7 +304,8 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
     // An opaque RFC 8030 topic collapses a retried delivery while still allowing
     // separate offline messages to arrive. It contains no account or message ID.
     const topic=chatRetry?.topic||crypto.randomUUID().replaceAll('-','');
-    const {deliveryId,...wire}=message;
+    const {deliveryId,preview,...wire}=message;
+    const binding=message.preview?await previewBinding(env,d,message):undefined;if(binding)wire.previewBinding=binding;
     payload=await buildPushPayload({data:wire,options:{ttl:chatRetry?.ttl||(['test','poker-invite'].includes(message.kind)?60:86400),urgency:'high',topic}},subscription,vapid);
   }catch{return chatRetry?{status:'configuration'}:'configuration';}
   const outcome=status=>chatRetry?{status}:status;

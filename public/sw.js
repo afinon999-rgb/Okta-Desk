@@ -145,16 +145,17 @@ function notificationFor(message){
   return {title,body:category==='news'?'Нажмите, чтобы открыть новость.':'Нажмите, чтобы открыть сообщение в чате.',
     tag:'okta-chat-'+message.seq,event:{kind:'okta-chat',category,room,seq:message.seq}};
 }
-async function browserSnapshot(read){
+async function browserSnapshot(read,budget=300){
+  if(budget<=0)return [];
   let timer;
   try{
     const pending=Promise.resolve().then(read);
     if(typeof setTimeout!=='function'||typeof clearTimeout!=='function')return await pending;
-    return await Promise.race([pending,new Promise(resolve=>{timer=setTimeout(()=>resolve([]),300);})]);
+    return await Promise.race([pending,new Promise(resolve=>{timer=setTimeout(()=>resolve([]),Math.max(0,budget));})]);
   }catch{return [];}finally{if(timer!==undefined)clearTimeout(timer);}
 }
-function windowSnapshot(){return browserSnapshot(()=>self.clients.matchAll({type:'window',includeUncontrolled:true}));}
-function notificationSnapshot(options){return browserSnapshot(()=>self.registration.getNotifications?self.registration.getNotifications(options):[]);}
+function windowSnapshot(budget=300){return browserSnapshot(()=>self.clients.matchAll({type:'window',includeUncontrolled:true}),budget);}
+function notificationSnapshot(options,budget=300){return browserSnapshot(()=>self.registration.getNotifications?self.registration.getNotifications(options):[],budget);}
 const pushClaims=new Map();
 
 function storedEvent(notice){
@@ -169,14 +170,15 @@ function storedEvent(notice){
   }catch{return null;}
 }
 function messageRecord(message){
-  return {kind:message.kind,path:message.path,seq:message.seq,id:message.id,table:message.table,category:message.category,dueAt:message.dueAt};
+  return {kind:message.kind,path:message.path,seq:message.seq,id:message.id,table:message.table,category:message.category,dueAt:message.dueAt,previewBinding:message.previewBinding};
 }
 function eventIdentity(event){
   if(['message','mention'].includes(event?.kind)&&Number.isSafeInteger(event.seq))return 'chat/'+event.seq;
   if(['personal-note','test'].includes(event?.kind)&&typeof event.id==='string')return event.kind+'/'+event.id+(event.kind==='personal-note'?'/'+(event.dueAt??'legacy'):'');
   return null;
 }
-function closeNotice(notice){try{notice.close();}catch{}}
+const closedNotices=new WeakSet();
+function closeNotice(notice){try{if(closedNotices.has(notice))return;notice.close();closedNotices.add(notice);}catch{}}
 function closeMatchingChat(snapshot,message,checked){
   const current=notificationFor(message)?.event;
   if(current?.kind!=='okta-chat')return;
@@ -215,49 +217,60 @@ async function readNoticeResponse(url,body,budget){
     timer=setTimeout(()=>{reject({retry:true});controller?.abort();},budget);
   })]);}finally{clearTimeout(timer);}
 }
-async function verifyNotices(message,snapshot){
-  // Validate old records independently so a broken card cannot poison this delivery.
-  const old=[];
-  for(const notice of snapshot){
-    try{
-      const event=messageRecord(storedEvent(notice));
-      if(event.path?.length<=500&&notificationFor(event))old.push({notice,event});
-    }catch{}
-    if(old.length===99)break;
-  }
-  const current={event:messageRecord(message)},entries=[current,...old];
-  const chat=['message','mention'].includes(message.kind),end=Date.now()+4500;
+async function subscriptionProof(){
+  let timer,received=false;
+  try{
+    const manager=self.registration.pushManager;
+    if(!manager?.getSubscription)return {bindingMode:'delivery'};
+    const read=(async()=>{
+      const sub=await manager.getSubscription();received=true;const data=sub?.toJSON();
+      if(!data?.endpoint||!data.keys?.p256dh||!data.keys?.auth||!crypto.subtle)return {};
+      const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([data.endpoint,data.keys.p256dh,data.keys.auth])));
+      return {subscriptionProof:Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')};
+    })();
+    if(typeof setTimeout!=='function')return await read;
+    return await Promise.race([read,new Promise(resolve=>{timer=setTimeout(()=>resolve(received?{}:{bindingMode:'delivery'}),100);})]);
+  }catch{return received?{}:{bindingMode:'delivery'};}finally{if(typeof clearTimeout==='function')clearTimeout(timer);}
+}
+function validKeep(result,length){
+  return Array.isArray(result?.keep)&&result.keep.every(i=>Number.isInteger(i)&&i>=0&&i<length)&&new Set(result.keep).size===result.keep.length;
+}
+function validNoticeEnvelope(result,length){
+  return Array.isArray(result?.notices)&&result.notices.every(n=>n&&Number.isInteger(n.index)&&n.index>=0&&n.index<length&&result.keep.includes(n.index)&&typeof n.title==='string'&&n.title.trim()&&typeof n.body==='string'&&n.body.trim()&&(n.previewVerified===undefined||typeof n.previewVerified==='boolean'))&&new Set(result.notices.map(n=>n.index)).size===result.notices.length;
+}
+async function verifyNotices(message,end){
+  const proof=await subscriptionProof();
+  if(Date.now()>=end)return {};
+  const current={event:messageRecord(message)},chat=['message','mention'].includes(message.kind);
   for(let attempt=0;attempt<(chat?2:1);attempt++){
-    if(attempt&&Date.now()>=end)return {};
-    const batch=attempt?[current]:entries,started=Date.now();
-    let legacy=false;
+    if(Date.now()>=end)return {};
+    const started=Date.now();let legacy=false;
     try{
-      let response=await readNoticeResponse('/api/activity/notices',{events:batch.map(item=>item.event)},Math.min(2500,end-Date.now()));
-      // Old servers retain their strict chat-only contract and cannot supply previews.
+      let response=await readNoticeResponse('/api/activity/notices',{events:[current.event],preview:true,...proof},end-Date.now());
+      // A confirmed old-server response determines the cleanup protocol too.
       if([400,404].includes(response.status)&&chat){
-        legacy=true;
-        const chats=batch.filter(item=>['message','mention'].includes(item.event.kind)).map(item=>{
-          const notice=notificationFor(item.event);return {...item,room:notice?.event.room};
-        }).filter(item=>item.room);
-        response=await readNoticeResponse('/api/activity/notifications',{notifications:chats.map(item=>({seq:item.event.seq,room:item.room}))},Math.max(1,end-Date.now()));
+        legacy=true;if(Date.now()>=end)return {};
+        const room=notificationFor(current.event)?.event.room;if(!room)return {};
+        response=await readNoticeResponse('/api/activity/notifications',{notifications:[{seq:current.event.seq,room}]},end-Date.now());
         if(response.ok){
-          const result=response.result;
-          if(!Array.isArray(result?.keep)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=chats.length))return {};
-          chats.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))closeNotice(item.notice);});
-          if(!result.keep.includes(0))closeMatchingChat(snapshot,message,new Set(chats.map(item=>item.notice)));
-          return {deliver:result.keep.includes(0)};
+          if(!validKeep(response.result,1))return {};
+          return {deliver:response.result.keep.includes(0),confirmed:true,legacy:true};
         }
       }
-      if(response.status===401||response.status===403){snapshot.forEach(closeNotice);return {deliver:false};}
-      if(!legacy&&[502,503,504].includes(response.status)&&chat&&attempt===0&&Date.now()<end)continue;
+      if(response.status===401||response.status===403)return {deliver:false,denied:true};
+      if(!legacy&&[408,429,500,502,503,504].includes(response.status)&&chat&&attempt===0&&Date.now()<end){
+        // A bare rate limit has no safe immediate retry. A stated delay must
+        // fit entirely before the common deadline, including any later work.
+        if(response.status===429&&!(response.retryAfter>0)||response.retryAfter>=end-Date.now())return {};
+        if(response.retryAfter>0){if(typeof setTimeout!=='function')return {};await new Promise(resolve=>setTimeout(resolve,response.retryAfter));}
+        continue;
+      }
       if(!response.ok)return {};
       const result=response.result;
-      if(!Array.isArray(result?.keep)||!Array.isArray(result.notices)||result.keep.some(i=>!Number.isInteger(i)||i<0||i>=batch.length))return {};
-      batch.forEach((item,i)=>{if(item.notice&&!result.keep.includes(i))closeNotice(item.notice);});
-      if(!result.keep.includes(0))closeMatchingChat(snapshot,message,new Set(batch.map(item=>item.notice)));
+      if(!validKeep(result,1)||!Array.isArray(result.notices))return {};
       const notices=result.notices.filter(n=>n?.index===0);
-      const notice=notices.length===1&&typeof notices[0].title==='string'&&notices[0].title.trim()&&typeof notices[0].body==='string'&&notices[0].body.trim()?notices[0]:undefined;
-      return {deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined};
+      const notice=validNoticeEnvelope(result,1)&&notices.length===1&&(!chat||notices[0].previewVerified===true)&&typeof notices[0].title==='string'&&notices[0].title.trim()&&typeof notices[0].body==='string'&&notices[0].body.trim()?notices[0]:undefined;
+      return {deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined,confirmed:validNoticeEnvelope(result,1),legacy:false};
     }catch(error){
       if(legacy||!chat||attempt||!error?.retry||Date.now()>=end)return {};
       if(Date.now()-started<250&&typeof setTimeout==='function'&&typeof clearTimeout==='function')
@@ -265,6 +278,28 @@ async function verifyNotices(message,snapshot){
     }
   }
   return {};
+}
+async function reconcileOldNotices(message,legacy,end){
+  if(Date.now()>=end)return;
+  const snapshot=await notificationSnapshot(undefined,Math.min(300,end-Date.now())),old=[],identity=eventIdentity(message);
+  for(const notice of snapshot){
+    if(closedNotices.has(notice))continue;
+    try{
+      const event=messageRecord(storedEvent(notice));
+      if(event.path?.length>500||!notificationFor(event)||identity&&eventIdentity(event)===identity)continue;
+      if(legacy){const chat=notificationFor(event)?.event;if(chat?.kind!=='okta-chat')continue;old.push({notice,seq:event.seq,room:chat.room});}
+      else old.push({notice,event});
+    }catch{}
+    if(old.length===100)break;
+  }
+  if(!old.length||Date.now()>=end)return;
+  try{
+    // Cleanup has one attempt, no preview/proof lookup, no fallback or retry.
+    const response=await readNoticeResponse(legacy?'/api/activity/notifications':'/api/activity/notices',legacy?{notifications:old.map(({seq,room})=>({seq,room}))}:{events:old.map(item=>item.event),preview:false},end-Date.now());
+    if(response.status===401||response.status===403){snapshot.forEach(closeNotice);return;}
+    if(!response.ok||!validKeep(response.result,old.length)||!legacy&&!validNoticeEnvelope(response.result,old.length))return;
+    old.forEach((item,index)=>{if(!response.result.keep.includes(index))closeNotice(item.notice);});
+  }catch{}
 }
 
 async function dismissLatePush(tag){
@@ -283,14 +318,20 @@ self.addEventListener('push',event=>{
   const claim=eventIdentity(message);
   if(claim&&pushClaims.has(claim)){event.waitUntil(pushClaims.get(claim));return;}
   const delivery=(async()=>{
+    let cleanup;try{
     const chat=notice.event.kind==='okta-chat';
-    const snapshot=await notificationSnapshot();
-    const validation=await verifyNotices(message,snapshot);
+    const end=Date.now()+4500;
+    // Keep a final 75ms for a fresh window snapshot even when fetch/JSON stalls.
+    // Visibility must be read after validation, not captured before the wait.
+    const [snapshot,validation]=await Promise.all([notificationSnapshot(),verifyNotices(message,end-75)]);
+    if(validation.denied)snapshot.forEach(closeNotice);
+    else if(validation.deliver===false)closeMatchingChat(snapshot,message,new Set());
+    if(validation.confirmed&&snapshot.length)cleanup=()=>reconcileOldNotices(message,validation.legacy,end);
     if(validation.deliver===false){await dismissLatePush(notice.tag+'-dismiss-'+crypto.randomUUID());return;}
     if(chat){
       if(validation.notice&&previewPermission())notice={...notice,title:validation.notice.title,body:validation.notice.body};
     }
-    const windows=await windowSnapshot();
+    const windows=await windowSnapshot(Math.min(300,Math.max(0,end-Date.now())));
     const isTest=message.kind==='test',clientSound=chat||message.kind==='poker-invite';
     const silent=!isTest&&clientSound&&windows.some(w=>w.visibilityState==='visible');
     function tellWindows(){
@@ -308,7 +349,7 @@ self.addEventListener('push',event=>{
       icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
       data:{path:message.path,kind:notice.event.kind,table:notice.event.table,room:notice.event.room,seq:notice.event.seq,event:messageRecord(message)}});
     if(isTest||!silent)tellWindows();
-
+    }finally{try{await cleanup?.();}catch{}}
   })();
   if(claim){
     pushClaims.set(claim,delivery);

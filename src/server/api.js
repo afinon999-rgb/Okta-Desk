@@ -1,3 +1,4 @@
+import {boundPreviewDevice,validPreviewBinding,validDeliveryBinding,deliveryBindingProofs} from './push-preview-binding.js';
 import {withChatAlbums} from './chat-album.js';
 import {searchChat,messageInfo} from './chat-inspection.js';
 import {expenseSuggestion} from './expenses.js';
@@ -318,11 +319,12 @@ export async function handleApi(req,env,ctx){
       if(action==='achievements/award'||action==='achievements/start')return json(await changeAchievement(db,v,action,b));
       if(action==='activity/notices'){
         check(Array.isArray(b.events)&&b.events.length<=100,'Проверьте уведомления.');
-        const keep=[],notices=[];
+        const keep=[],notices=[],allowPreview=b.preview!==false,deliveryMode=b.bindingMode==='delivery'&&!Object.hasOwn(b,'subscriptionProof'),proof=allowPreview?await boundPreviewDevice(db,v.id,b.subscriptionProof):null,deliveryProofs=allowPreview&&deliveryMode?await deliveryBindingProofs(db,v.id):[];
         for(const [index,event] of b.events.entries()){
           check(event&&typeof event==='object'&&typeof event.path==='string'&&event.path.length<=500,'Проверьте уведомление.');
-          const notice=await renderAndroidNotice(db,{member_id:v.id,role:v.role,active_format:v.active_format},event,Date.now());
-          if(notice){keep.push(index);notices.push({index,title:notice.title,body:notice.body});}
+          const previewVerified=allowPreview&&(await validPreviewBinding(env,v.id,proof,event)||(deliveryMode&&await validDeliveryBinding(env,v.id,deliveryProofs,event)));
+          const notice=await renderAndroidNotice(db,{member_id:v.id,role:v.role,active_format:v.active_format,allowPreview:previewVerified},event,Date.now());
+          if(notice){keep.push(index);notices.push({index,title:notice.title,body:notice.body,previewVerified});}
         }
         return json({keep,notices});
       }
@@ -498,6 +500,6 @@ export async function handleApi(req,env,ctx){
     if(kind)await recordDenied(env.DB,'staff',actingStaff.id,actingStaff.active_format,kind);
     if(!(e instanceof ApiError)) console.error('Team API failed', e?.message);
     return json({error:e instanceof ApiError?e.message:'Не удалось загрузить данные кофейни. Попробуйте ещё раз.',
-      ...(e instanceof ApiError&&e.code==='unsupported_file_structure'&&{code:e.code})},e instanceof ApiError?e.status:500);
+      ...(e instanceof ApiError&&e.code==='unsupported_file_structure'&&{code:e.code,...Number.isInteger(e.fileIndex)&&e.fileIndex>=0&&e.fileIndex<10&&{fileIndex:e.fileIndex}})},e instanceof ApiError?e.status:500);
   }
 }

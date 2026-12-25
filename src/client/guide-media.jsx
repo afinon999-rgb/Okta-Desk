@@ -1,3 +1,4 @@
+import {prepareCompatiblePhoto} from './compatible-photo.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Paperclip,X} from 'lucide-react';
 import {api,FormError,IconButton} from './ui.jsx';
@@ -31,7 +32,7 @@ export function GuideMedia({card,viewer}){
     const incoming=Array.from(e.target.files);e.target.value='';if(!incoming.length||selecting.current)return;selecting.current=true;
     try{
       if(incoming.length>maxFiles)throw Error('За раз можно добавить до восьми файлов.');
-      const next=await Promise.all(incoming.map(async raw=>{const {file,mime}=await prepareUploadFile(raw),limit=collectionFileLimit('guide-media',mime);if(!allowedFile('guide-media',mime)||!file.size||file.size>limit)throw Error('Выберите другой файл «'+file.name+'». Максимум '+bytesLabel(limit)+'.');return {id:crypto.randomUUID(),file,mime};}));
+      const next=await Promise.all(incoming.map(async raw=>{let {file,mime}=await prepareUploadFile(raw);const limit=collectionFileLimit('guide-media',mime);if(mime==='image/jpeg'){file=await prepareCompatiblePhoto(file,limit);mime=file.type;}if(!allowedFile('guide-media',mime)||!file.size||file.size>limit)throw Error('Выберите другой файл «'+file.name+'». Максимум '+bytesLabel(limit)+'.');return {id:crypto.randomUUID(),file,mime};}));
       for(const item of pending.current?.files||[])cancelFileUploads(item.file);pending.current={id:crypto.randomUUID(),files:next};setBatch(next);await send();
     }catch(e){setError(e.message);}finally{selecting.current=false;}
   }

@@ -35,8 +35,8 @@ test('same pending chat is claimed once while independent chats can validate and
 });
 test('settled chat claim permits fresh read denial and closes old preview',async()=>{
   let closed=0;const tray=[{data:{kind:'okta-chat',room:'test',seq:7},close(){closed++;}}];
-  const w=worker({tray,reply:n=>Response.json({keep:n===1?[0,1]:[],notices:[]})});await w.push();await w.push();
-  assert.equal(w.requests.length,2);assert.equal(closed,1);assert.equal(w.posted.length,0);
+  const w=worker({tray,reply:n=>Response.json({keep:n===1?[0]:[],notices:[]})});await w.push();await w.push();
+  assert.equal(w.requests.length,2);assert.deepEqual(w.requests.map(r=>r.events.length),[1,1]);assert.equal(closed,1);assert.equal(w.posted.length,0);
 });
 for(const kind of ['task-comment','task-assigned','support','application'])test('visible '+kind+' keeps system sound',async()=>{
   const path=kind.startsWith('task-')?'/#tasks/example?day=2030-01-02':kind==='support'?'/#support':'/#settings/team/applications';

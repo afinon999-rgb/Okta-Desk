@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {transform} from 'esbuild';
 import {prepareUploadFile,clipboardMediaFiles,uploadFileName} from '../src/client/upload-file.js';
-import {chatFileType,chatFileLimit,chatFileAccept,chatMediaAccept} from '../src/chat-files.js';
+import {chatFileType,chatMediaType,chatAlbumCount,chatFileLimit,chatFileAccept,chatMediaAccept} from '../src/chat-files.js';
 import {avatarImageLimit,photoLimit} from '../src/collections.js';
 const source=file=>readFile(new URL('../src/client/'+file,import.meta.url),'utf8');
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
@@ -18,8 +18,8 @@ function nodes(node){return !node||typeof node!=='object'?[]:[node,...(node.prop
 async function composer(){
  const text=await source('chat.jsx'),state={error:'',pending:null,reply:{seq:3},sends:[],draft:{text:'Текст',file:new File(['old'],'previous.jpg'),token:'token',mentions:[]}};
  const bindings={sendRequest:{current:null},photoAttempt:{current:0},currentDraftKey:{current:'room'},filePreparationRef:{current:null},key:'room',alive:{current:true},lock:{current:false},
-  saving:false,preparingJpeg:false,readOnly:false,moderation:{},selfMute:null,fileHint:state.draft.file,file:state.draft.file,draft:'Текст',material:'',reply:state.reply,
-  topic:{id:'room'},data:{region:'kmv'},personal:false,chatFileLimit,chatFileType,chatMediaType:()=>true,
+  saving:false,preparingJpeg:false,photoPending:false,photoReduction:null,photoProgress:'',readOnly:false,moderation:{},selfMute:null,fileHint:state.draft.file,file:state.draft.file,draft:'Текст',material:'',reply:state.reply,
+  topic:{id:'room'},data:{region:'kmv'},personal:false,chatFileLimit,chatFileType,chatMediaType,chatAlbumCount,preparePhotoCollection:async files=>({files}),isPreparedPhoto:()=>false,safePhotoRejection:()=>false,setPhotoProgress:()=>{},
   readDraft:()=>state.draft,editDraft:(_key,values)=>{Object.assign(state.draft,values);},prepareSend:()=>state.draft,
   normalizedMessage:row=>({body:row.text}),finishSend:()=>{},setReply:value=>{state.reply=value;},setSaving:()=>{},setPreparingJpeg:()=>{},setJpegRecovery:()=>{},setJpegReady:()=>{},
   setSaveError:value=>{state.error=value;},setFilePreparation:value=>{state.pending=value;},prepareUploadFile,
@@ -28,7 +28,7 @@ async function composer(){
  const choose=text.slice(text.indexOf('  async function chooseComposerFile('),text.indexOf('  function pasteComposerFile'));
  const send=text.slice(text.indexOf('  async function send(e)'),text.indexOf('  async function sendSticker'));
  const build=()=>new Function(...Object.keys(bindings),choose+send+';return {choose:chooseComposerFile,send};')(...Object.values(bindings));
- const cancelCode=/onClick=\{\(\)=>\{(photoAttempt\.current\+\+;filePreparationRef\.current=null;setFilePreparation\(null\);[^}]+editDraft\(key,\{file:null\}\);)\}\}/.exec(text)?.[1];assert(cancelCode);
+ const cancelCode=/onClick=\{\(\)=>\{(photoAttempt\.current\+\+;filePreparationRef\.current=null;setFilePreparation\(null\);[^}]+editDraft\(key,\{file:null,photoPending:false,photoReduction:null\}\);)\}\}/.exec(text)?.[1];assert(cancelCode);
  const cancel=()=>new Function(...Object.keys(bindings),cancelCode)(...Object.values(bindings));
  const contextCode=text.slice(text.indexOf('  if(currentDraftKey.current!==key)'),text.indexOf('  const preparingFile='));
  const context=key=>new Function(...Object.keys(bindings),contextCode)(...Object.values({...bindings,key}));
@@ -55,16 +55,16 @@ test('last choice wins and cancellation, room ABA changes, unmount and late read
   if(mode==='unmount')f.bindings.alive.current=false;
   old.reject(Error('late read'));await first;
   assert.equal(f.state.error,'',mode);
-  assert.equal(f.state.draft.file?.name,mode==='newer'?'fresh.jpg':mode==='cancel'?undefined:'previous.jpg',mode);
+  assert.equal(f.state.draft.file?.name,mode==='newer'?'fresh.jpg':mode==='cancel'?undefined:'late.jpg',mode);
   assert.equal(f.state.reply.seq,3);assert.equal(f.state.draft.text,'Текст');
  }
 });
-test('explicit invalid selections retain the visible JPEG for manual retry, but a read failure clears it',async()=>{
- for(const [file,message] of [[new File([],'empty.jpg'),'Размер файла'],[new File(['bad'],'wrong.exe'),'Выберите фото']]){
-  const f=await composer();await f.build().choose(file);assert.match(f.state.error,new RegExp(message));assert.equal(f.state.draft.file.name,'previous.jpg');assert.equal(f.state.pending,null);
+test('invalid selections and read failures retain the exact visible original with caption and allow removing it',async()=>{
+ for(const [file,message] of [[new File([],'empty.jpg'),'непустой файл'],[new File(['bad'],'wrong.exe'),'Выберите фото']]){
+  const f=await composer();await f.build().choose(file);assert.match(f.state.error,new RegExp(message));assert.equal(f.state.draft.file.name,file.name);assert.equal(f.state.pending,null);
  }
  const f=await composer();f.bindings.prepareUploadFile=async()=>{throw Error('read');};await f.build().choose(new File(['bytes'],'fresh.jpg'));
- assert.match(f.state.error,/прочитать/);assert.equal(f.state.draft.file,null);assert.equal(f.state.draft.text,'Текст');assert.equal(f.state.reply.seq,3);
+ assert.match(f.state.error,/read/);assert.equal(f.state.draft.file.name,'fresh.jpg');f.cancel();assert.equal(f.state.draft.file,null);assert.equal(f.state.draft.text,'Текст');assert.equal(f.state.reply.seq,3);
 });
 test('the existing attachment row shows the new filename, live status and cancel, and submit is disabled',async()=>{
  const f=await composer(),text=f.text;
@@ -202,7 +202,7 @@ for(const reverse of [false,true])test(`mixed clipboard is atomic when expected 
  const pasteImage=new Function(...Object.keys(bindings),paste+';return pasteImage;')(...Object.values(bindings));
  const submit=()=>{
   const values={...bindings,extraError:state.extraError,fileError:'',adding:state.adding,extras:state.extras,description:state.description,
-   id:'report',operation:'operation',removed:[],existing:[],setProgress:()=>{},forgetFileUploads:()=>{},
+   id:'report',operation:'operation',removed:[],existing:[],setProgress:()=>{},forgetFileUploads:()=>{},reportImageLimit:20*1024*1024,editorAlive:{current:true},setFile:()=>{},sendCompatiblePhotoForm:(form,send)=>send(form),
    api:async(_path,form)=>{state.sends.push(form.getAll('attachment'));return {id:'report'};}};
   return new Function(...Object.keys(values),'return (async()=>{'+submitBody+'})();')(...Object.values(values));
  };

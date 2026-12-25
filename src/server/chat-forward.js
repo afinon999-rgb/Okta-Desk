@@ -1,5 +1,5 @@
 import {albumFiles} from './chat-album.js';
-import {chatFileType} from '../chat-files.js';
+import {chatFileType,chatAlbumCount,chatFileLimit} from '../chat-files.js';
 import {announcementRoom,newsDesk,isNewsDesk} from '../broadcast.js';
 import {commonChatId} from '../topics.js';
 import {canDo} from '../roles.js';
@@ -69,7 +69,11 @@ export async function forwardMessage(env,v,b){
   if(!source.object_key)return save(null);
 
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
-  const files=[{name:source.name,size:source.size,digest:source.digest,object_key:source.object_key,mime:chatFileType(source.name)},...await albumFiles(db,seq)];
+  const extras=await albumFiles(db,seq),expected=await db.prepare("SELECT json_array_length(e.body) AS n FROM messages m JOIN board_entries e ON e.id='chat-album:'||m.token AND e.kind='chat-album' WHERE m.seq=?").bind(seq).first('n');
+  if(expected!==null&&expected!==undefined)check(Number.isInteger(expected)&&expected>=2&&expected<=chatAlbumCount&&extras.length===expected-1&&extras.every((file,i)=>file.position===i+1),'Коллекция фотографий неполна. Обновите чат.',409);
+  else check(!extras.length,'Коллекция фотографий неполна. Обновите чат.',409);
+  const files=[{name:source.name,size:source.size,digest:source.digest,object_key:source.object_key,mime:chatFileType(source.name)},...extras];
+  check(files.length<=chatAlbumCount&&files.every(file=>Number.isSafeInteger(file.size)&&file.size>0)&&files.reduce((sum,file)=>sum+file.size,0)<=chatFileLimit,'Коллекция превышает допустимый размер.',413);
   const copied=[];
   try{
     for(const file of files){

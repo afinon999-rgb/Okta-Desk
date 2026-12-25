@@ -8,7 +8,7 @@ export const chatLocalFileTimeout=20000;
 export const unknownStickerDelivery='Не удалось подтвердить доставку стикера. Проверьте чат и при необходимости повторите отправку.';
 export const unknownChatDelivery='Не удалось подтвердить доставку. Черновик сохранён. Проверьте чат и при необходимости повторите отправку.';
 
-export const chatDeadline=(start,options)=>requestDeadline(start,{message:'Сервер долго отвечает. Не удалось обновить сообщения. Повторите попытку.',...options,code:'chat_timeout'});
+export const chatDeadline=(start,options)=>requestDeadline(start,{message:'Сервер долго отвечает. Не удалось обновить сообщения. Проверьте мобильную сеть или работу VPN и повторите попытку.',...options,code:'chat_timeout'});
 export const readChatPage=(path,previous,signal)=>chatDeadline(own=>revalidatePage(path,previous,own),{timeoutMs:chatReadTimeout,signal});
 export const readChatReceipt=(path,body,signal)=>chatDeadline(own=>api(path,body,own),{timeoutMs:chatReadTimeout,signal});
 export const prepareChatLocalFile=(start,signal)=>chatDeadline(start,{timeoutMs:chatLocalFileTimeout,signal,message:'Не удалось подготовить файл вовремя. Выбранный файл и текст остаются в черновике. Попробуйте ещё раз.'});

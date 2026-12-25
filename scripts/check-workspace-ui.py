@@ -94,10 +94,18 @@ def office_fixtures():
 
 
 @contextlib.contextmanager
-def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",), chat_colleagues=False, prepare=None, clock_start=None):
+def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_names=("Тестовая Смена",), chat_colleagues=False, prepare=None, clock_start=None, push_preview_fixture=False):
     with tempfile.TemporaryDirectory(prefix="okta-desk-ui-") as runtime:
         command = ["node", "scripts/preview.mjs", "--host", "127.0.0.1",
                    "--port", "0", "--runtime-dir", runtime]
+        if push_preview_fixture:
+            # This preload affects only this temporary local process and DB.
+            # It injects a synthetic signing binding and blocks provider traffic.
+            preload = Path(runtime) / "push-preview-fixture.mjs"
+            preload.write_text("import worker from " + json.dumps((ROOT / "dist/server/index.js").as_uri()) + ";\n"
+                               "import {installFixtureWorker} from " + json.dumps((ROOT / "scripts/push-preview-fixture.mjs").as_uri()) + ";\n"
+                               "installFixtureWorker(worker);\n")
+            command[1:1] = ["--import", str(preload)]
         if clock_file is not None:
             clock = Path(runtime) / "poker-clock.mjs"
             clock.write_text("import {readFileSync} from 'node:fs';\n"

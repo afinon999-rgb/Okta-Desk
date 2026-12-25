@@ -1,8 +1,7 @@
+import {PhotoViewer} from './photo-viewer.jsx';
 import {PhotoImage} from './photo-image.jsx';
 import React,{useEffect,useRef,useState} from 'react';
-import {createPortal} from 'react-dom';
 import {ImageOff} from 'lucide-react';
-import {Dialog} from './ui.jsx';
 
 export function ChatMedia({name,url,type}){
   const [expanded,setExpanded]=useState(false),[failed,setFailed]=useState(false),[visible,setVisible]=useState(false);
@@ -23,8 +22,6 @@ export function ChatMedia({name,url,type}){
         <button type="button" className="chat-media-photo" aria-label="Открыть фото" onClick={()=>setExpanded(true)}>
           <PhotoImage name={name} mime={type} alt={name} src={preview} loading="lazy" decoding="async" onError={()=>setFailed(true)}/>
         </button>}
-    {expanded&&createPortal(<Dialog title="Фото из чата" onClose={()=>setExpanded(false)}>
-      <PhotoImage name={name} mime={type} className="chat-media-full" alt={name} src={preview}/>
-    </Dialog>,document.body)}
+    {expanded&&<PhotoViewer src={preview} name={name} mime={type} original download={url} onClose={()=>setExpanded(false)}/>}
   </div>;
 }

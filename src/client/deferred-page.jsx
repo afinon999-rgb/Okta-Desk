@@ -5,7 +5,7 @@ export function deferredPage(load, css, name='default') {
   const preload=deferredResource(load,css,name);
   function DeferredPage(props){
     const [Page,setPage]=useState(()=>lazy(preload));
-    return <PageContent onRetry={()=>setPage(()=>lazy(preload))}><Page {...props}/></PageContent>;
+    return <PageContent onRetry={()=>setPage(()=>lazy(preload.retry))}><Page {...props}/></PageContent>;
   }
   return Object.assign(DeferredPage,{preload});
 }

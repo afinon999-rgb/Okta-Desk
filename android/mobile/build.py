@@ -87,6 +87,8 @@ def prepare(source, version_name, version_code, test_ca):
             '<network-security-config><domain-config cleartextTrafficPermitted="false">'
             '<domain includeSubdomains="false">localhost</domain><trust-anchors>'
             '<certificates src="@raw/pilot_ca"/></trust-anchors></domain-config></network-security-config>\n')
+    if version_code >= 21:
+        ET.SubElement(app,"service",{ATTR+"name":".DeskPushRetryJob",ATTR+"exported":"false",ATTR+"permission":"android.permission.BIND_JOB_SERVICE"})
     if version_code >= 17:
         icon = app.find("service[@" + ATTR + "name='.DeskNotifications']/meta-data")
         if icon is None or icon.get(ATTR + "resource") != "@drawable/desk_mark":
@@ -280,6 +282,19 @@ def prepare(source, version_name, version_code, test_ca):
         installer = (ANDROID / "mobile/installer20/MobileInstallerActivity.java").read_text()
         label = "Okta-Desk · Тест" if test_ca else "Okta-Desk"
         (java / "MobileInstallerActivity.java").write_text(installer.replace("Okta-Desk Mobile", label))
+    if version_code >= 21:
+        for path in (ANDROID / "mobile/push21").glob("*.java"):
+            shutil.copyfile(path, java / path.name)
+        client = java / "DeskPushClient.java"
+        client.write_text(edit_once(client.read_text(), "setSmallIcon(R.drawable.desk_mark)", "setSmallIcon(R.drawable.desk_notification)"))
+        for name in ("DeskActivity", "DeskWebActivity"):
+            path = java / (name+".java")
+            text = path.read_text()
+            if name == "DeskActivity":
+                text = edit_once(text, "    private void openWorkspace() {", "    @Override public void onResume() { super.onResume(); DeskPushClient.refresh(getApplicationContext()); }\n    private void openWorkspace() {")
+            else:
+                text = edit_once(text, "super.onResume();", "super.onResume();\n        DeskPushClient.refresh(getApplicationContext());")
+            path.write_text(text)
     if replacements:
         raise ValueError(f"Missing Android components: {', '.join(replacements)}")
 

@@ -103,14 +103,24 @@ def invoice_camera(page, origin):
         {"name": "ordinary.jpg", "mimeType": "image/jpeg", "buffer": ordinary_jpeg},
         {"name": "camera.jpg", "mimeType": "image/jpeg", "buffer": camera},
     ])
-    with page.expect_response(lambda r: "/api/entry/upload?" in r.url and r.status == 415) as rejected:
-        form.get_by_role("button", name="Сохранить", exact=True).click()
-    assert rejected.value.json()["code"] == "unsupported_file_structure"
-    form.get_by_role("button", name="Подготовить JPEG-копию").click()
+    # Structural preparation completes before entry/begin, so accepted files
+    # retain one manifest and are never uploaded a second time for conversion.
     form.get_by_text("camera (копия).jpg", exact=False).wait_for()
+    expect(form.get_by_role("button", name="Подготовить JPEG-копию")).to_have_count(0)
     assert form.get_by_label("Поставщик и номер накладной (необязательно)").input_value() == "Проверка фото камеры"
+    begins, uploads, refusals = [], [], []
+    def recorded(request):
+        if "/api/entry/begin" in request.url: begins.append(request)
+        if "/api/entry/upload?" in request.url: uploads.append(request.url)
+    def refused(response):
+        if "/api/entry/upload?" in response.url and response.status == 415: refusals.append(response)
+    page.on("request", recorded)
+    page.on("response", refused)
     form.get_by_role("button", name="Сохранить", exact=True).click()
     form.wait_for(state="hidden")
+    page.remove_listener("request", recorded)
+    page.remove_listener("response", refused)
+    assert len(begins) == 1 and len(uploads) == 3 and len(set(uploads)) == 3 and not refusals, (len(begins), uploads, refusals)
     page.reload()
     link = page.get_by_role("link", name="Скачать подборку ZIP")
     link.wait_for()
@@ -199,7 +209,7 @@ def main():
     check_push = args.platform in ("android", "windows")
     followups = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))
     prepare = (lambda db: followups["prepare_badging"](db, count=2)) if check_push else None
-    with shared["staff_preview"](chat_colleagues=check_push, prepare=prepare) as origin, sync_playwright() as pw:
+    with shared["staff_preview"](chat_colleagues=check_push, prepare=prepare, push_preview_fixture=check_push) as origin, sync_playwright() as pw:
         if args.platform == "android":
             browser = android_browser(pw, origin)
             subprocess.run(["adb", "shell", "pm", "grant", "com.android.chrome", "android.permission.POST_NOTIFICATIONS"], check=True)
