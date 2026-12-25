@@ -2916,6 +2916,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Исправить запуск проверки уведомлений и часов в Windows (&#35;288)</code> [f36c2ae1](https://github.com/afinon999-rgb/Okta-Desk/commit/f36c2ae13efada75edf110995789b44e12b394bb)
+- 25.12.2026 · <code>test: use portable file URLs for preview imports</code> [0e789192](https://github.com/afinon999-rgb/Okta-Desk/commit/0e7891924dd158928ca02d4aff7a4f5153d20f1d)
 - 25.12.2026 · <code>Восстановить уведомления при медленной связи и улучшить работу с фотографиями (&#35;287)</code> [68c6320f](https://github.com/afinon999-rgb/Okta-Desk/commit/68c6320f98c7e8c8bdabffffdff249aae9d0fc96)
 - 25.12.2026 · <code>test: follow screenshot preview in mobile acceptance</code> [f0d51c28](https://github.com/afinon999-rgb/Okta-Desk/commit/f0d51c28c73835f03d30ae1a9844223deafdb265)
 - 25.12.2026 · <code>web157: reserve fresh window lookup after notification timeout</code> [afca10ab](https://github.com/afinon999-rgb/Okta-Desk/commit/afca10ab65aa4a6d5ab2ddc1f62b3ac4a169ca48)
@@ -2934,8 +2936,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 25.12.2026 · <code>Omit embedded team header without hiding CSS</code> [3abbf874](https://github.com/afinon999-rgb/Okta-Desk/commit/3abbf874de651092160a59f8f6225882d5004e4a)
 - 25.12.2026 · <code>Fix short-lived invites and compact mobile surfaces</code> [4c9b76e5](https://github.com/afinon999-rgb/Okta-Desk/commit/4c9b76e5925460249ae05d3ec026762465dafd9a)
 - 25.12.2026 · <code>feat: share photo albums and expose staff contacts safely</code> [613a6e41](https://github.com/afinon999-rgb/Okta-Desk/commit/613a6e4106de44f1f6dc2a522ad9b6240e2e5e08)
-- 25.12.2026 · <code>feat: inspect chat history and refresh web quietly</code> [6e601c1b](https://github.com/afinon999-rgb/Okta-Desk/commit/6e601c1b5de606f1f8e1aeeee33caca0150ea1d0)
-- 25.12.2026 · <code>fix: recover device notification delivery safely</code> [4e3ddd71](https://github.com/afinon999-rgb/Okta-Desk/commit/4e3ddd713d5011a4d7dfadb0b613c5096caf2726)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

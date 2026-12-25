@@ -2762,6 +2762,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 25.12.2026 · <code>test: use portable file URLs for preview imports</code> [0e789192](https://github.com/afinon999-rgb/Okta-Desk/commit/0e7891924dd158928ca02d4aff7a4f5153d20f1d)
 - 25.12.2026 · <code>test: follow screenshot preview in mobile acceptance</code> [f0d51c28](https://github.com/afinon999-rgb/Okta-Desk/commit/f0d51c28c73835f03d30ae1a9844223deafdb265)
 - 25.12.2026 · <code>web157: reserve fresh window lookup after notification timeout</code> [afca10ab](https://github.com/afinon999-rgb/Okta-Desk/commit/afca10ab65aa4a6d5ab2ddc1f62b3ac4a169ca48)
 - 25.12.2026 · <code>test: match exact chat photo dialog filename</code> [866a5b49](https://github.com/afinon999-rgb/Okta-Desk/commit/866a5b49b318c410cee2c72c59de5829696cf35d)
@@ -2769,7 +2770,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 25.12.2026 · <code>web157: photo zoom and ten-image collections with safe local preparation</code> [737f0f34](https://github.com/afinon999-rgb/Okta-Desk/commit/737f0f3449aa06cc8771396f5abc478c990428eb)
 - 25.12.2026 · <code>Recover slow push checks and immutable lazy modules safely</code> [8f9a2da0](https://github.com/afinon999-rgb/Okta-Desk/commit/8f9a2da029438a0f1501f7c4407801562a01a618)
 - 25.12.2026 · <code>Show personal mute status in chat list and title</code> [6122ac5e](https://github.com/afinon999-rgb/Okta-Desk/commit/6122ac5e293e50487cd90fb3058730f92b6b9561)
-- 25.12.2026 · <code>Integrate verified Mobile21 recovery sources</code> [ecc79bde](https://github.com/afinon999-rgb/Okta-Desk/commit/ecc79bde7ebab7875c54d26d0e11e62eb6c19dbc)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
