@@ -2940,6 +2940,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Исправить отправку Live Photo, повтор уведомления при смене сети и создание тем (&#35;290)</code> [e8fe8534](https://github.com/afinon999-rgb/Okta-Desk/commit/e8fe8534c063ed3520b34b8652bb4ec911cedbcf)
+- 26.12.2026 · <code>Preserve topic authorization status and ordinary JPEG copy names</code> [3a04b7ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3a04b7ee3bb22c014f0f347af328eb4dc5050045)
+- 26.12.2026 · <code>Fix support follow-ups for Live Photos, topic conflicts and source chunks</code> [365fe26c](https://github.com/afinon999-rgb/Okta-Desk/commit/365fe26cc1b5e6377463c64cd10fc64c60a527a9)
 - 26.12.2026 · <code>Зафиксировать выпуск web-v158 и проверки на REG.RU (&#35;289)</code> [6ed47cc1](https://github.com/afinon999-rgb/Okta-Desk/commit/6ed47cc170613b72472fceff1278b828cea38e12)
 - 26.12.2026 · <code>docs: record verified web-v158 publication</code> [ffe1734a](https://github.com/afinon999-rgb/Okta-Desk/commit/ffe1734a63e5ff5de99bd3b846cefdba93c4b6b3)
 - 26.12.2026 · <code>Исправить запуск проверки уведомлений и часов в Windows (&#35;288)</code> [f36c2ae1](https://github.com/afinon999-rgb/Okta-Desk/commit/f36c2ae13efada75edf110995789b44e12b394bb)
@@ -2957,9 +2960,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 25.12.2026 · <code>Record verified web-v156 publication</code> [288fcdad](https://github.com/afinon999-rgb/Okta-Desk/commit/288fcdadd18d9121283db3eca808dc673f09a5ae)
 - 25.12.2026 · <code>Восстановить доставку уведомлений и доработать чаты, справочник и вложения (&#35;285)</code> [5ff3bdda](https://github.com/afinon999-rgb/Okta-Desk/commit/5ff3bddad31f318b35dc9e242ebf43e4ee2810be)
 - 25.12.2026 · <code>Honor topic filter toggles at desktop widths</code> [830b1eb0](https://github.com/afinon999-rgb/Okta-Desk/commit/830b1eb0ef99bd850b4a0b02a3dfe832c17fcbb3)
-- 25.12.2026 · <code>Align UI checks with current search and team routes</code> [ecae48ae](https://github.com/afinon999-rgb/Okta-Desk/commit/ecae48aee557b4761b49790014b6508987b4de96)
-- 25.12.2026 · <code>Guarantee synthetic subscription key rotation</code> [716d65f8](https://github.com/afinon999-rgb/Okta-Desk/commit/716d65f8572b6b9ef7ce84b10b0bc51765c71067)
-- 25.12.2026 · <code>Omit embedded team header without hiding CSS</code> [3abbf874](https://github.com/afinon999-rgb/Okta-Desk/commit/3abbf874de651092160a59f8f6225882d5004e4a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
