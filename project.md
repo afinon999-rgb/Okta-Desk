@@ -2788,6 +2788,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 25.12.2026 · <code>Зафиксировать выпуск web-v155 и проверки на REG.RU (&#35;284)</code> [ea139d7f](https://github.com/afinon999-rgb/Okta-Desk/commit/ea139d7fc64b2c68f6dee04d9de84cecba9d8498)
+- 25.12.2026 · <code>Record verified web-v155 publication</code> [5b124ea1](https://github.com/afinon999-rgb/Okta-Desk/commit/5b124ea16cf9ede815860ff25c0d6dfdf9672eb7)
 - 25.12.2026 · <code>Исправить доставку упоминаний, обновление подписок и снятие уведомлений чата (&#35;283)</code> [82bb565e](https://github.com/afinon999-rgb/Okta-Desk/commit/82bb565e82f6370e4fee0c2f8e76ff2035caaf89)
 - 25.12.2026 · <code>Bound notification fallback and preserve current delivery state</code> [09fe668d](https://github.com/afinon999-rgb/Okta-Desk/commit/09fe668dad063dd18c65cc66942ae587c7c4b31e)
 - 25.12.2026 · <code>Fix edited mentions and notification delivery recovery</code> [04a3cc9f](https://github.com/afinon999-rgb/Okta-Desk/commit/04a3cc9ffe7e69a1eb6bb4ac7b8c1f76ded1fc5d)
@@ -2806,8 +2808,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 24.12.2026 · <code>Bound selected client operations and preserve confirmed form saves</code> [c0a5226d](https://github.com/afinon999-rgb/Okta-Desk/commit/c0a5226da8c266756d9f98325bcf150a437ee150)
 - 24.12.2026 · <code>Зафиксировать выпуск web-v152 и проверки на REG.RU (&#35;278)</code> [db5ff14b](https://github.com/afinon999-rgb/Okta-Desk/commit/db5ff14b4aa6470e1174aabf7fac6ef69af74b88)
 - 24.12.2026 · <code>Clarify separate privacy page verification source</code> [be0ca074](https://github.com/afinon999-rgb/Okta-Desk/commit/be0ca0746c1655138b70f57f753a5a4c3ff691bc)
-- 24.12.2026 · <code>Record verified web-v152 release and validation</code> [3182d5ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3182d5ee7ea8f397367c07d10350e69e8319370e)
-- 24.12.2026 · <code>Восстановление загрузки, управление ролями и сведения при регистрации (&#35;277)</code> [0a8195d1](https://github.com/afinon999-rgb/Okta-Desk/commit/0a8195d1f32e4346fc8b724c4c305b655781fe60)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

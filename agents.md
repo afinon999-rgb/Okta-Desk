@@ -2634,6 +2634,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 25.12.2026 · <code>Record verified web-v155 publication</code> [5b124ea1](https://github.com/afinon999-rgb/Okta-Desk/commit/5b124ea16cf9ede815860ff25c0d6dfdf9672eb7)
 - 25.12.2026 · <code>Bound notification fallback and preserve current delivery state</code> [09fe668d](https://github.com/afinon999-rgb/Okta-Desk/commit/09fe668dad063dd18c65cc66942ae587c7c4b31e)
 - 25.12.2026 · <code>Fix edited mentions and notification delivery recovery</code> [04a3cc9f](https://github.com/afinon999-rgb/Okta-Desk/commit/04a3cc9ffe7e69a1eb6bb4ac7b8c1f76ded1fc5d)
 - 25.12.2026 · <code>Record verified web-v154 release</code> [3c14f0d9](https://github.com/afinon999-rgb/Okta-Desk/commit/3c14f0d9b257e63a323839aab0891e9532c99341)
@@ -2641,7 +2642,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 25.12.2026 · <code>Clear matching stale chat cards after retry denial</code> [2661a6ec](https://github.com/afinon999-rgb/Okta-Desk/commit/2661a6ec59e1cf7de5e4540496316c8902a57a60)
 - 25.12.2026 · <code>Preserve verified Web Push text across worker API gaps</code> [09291ef4](https://github.com/afinon999-rgb/Okta-Desk/commit/09291ef457960018e34b4cd7226aedb8273a736c)
 - 24.12.2026 · <code>Record confirmed web-v153 release and validation</code> [0110cd16](https://github.com/afinon999-rgb/Okta-Desk/commit/0110cd1640d5e422b3cacc4e634a3d764e7cc07c)
-- 24.12.2026 · <code>Bound material form and file publication waits</code> [3733899c](https://github.com/afinon999-rgb/Okta-Desk/commit/3733899c8ad412f5771f74bfc3b5fa2bf38541b1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
