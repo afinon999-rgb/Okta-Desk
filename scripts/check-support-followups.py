@@ -1383,7 +1383,7 @@ def group_removal_accounts(browser, owner, origin):
         member_menu = member.get_by_role("dialog", name="Планы смены", exact=True)
         expect(member_menu.get_by_role("button", name="Закрепить у меня", exact=True)).to_be_visible()
         expect(member_menu.get_by_role("button", name="Закрепить в группе", exact=True)).to_have_count(0)
-        expect(member_menu.get_by_role("button", name="Удалить тему", exact=True)).to_have_count(0)
+        expect(member_menu.get_by_role("button", name="Удалить тему для всех", exact=True)).to_have_count(0)
         member_menu.get_by_role("button", name="Закрыть", exact=True).click()
         assert outsider.request.get(origin + "/api/thread?id=" + nested).status == 404
         assert outsider.request.get(origin + "/api/thread?id=" + second).status == 404
@@ -1397,7 +1397,7 @@ def group_removal_accounts(browser, owner, origin):
         assert temporary_created.value.status == 200, temporary_created.value.text()
         temporary = temporary_created.value.json()["id"]
         member.locator(".thread-topic-title").click()
-        member.get_by_role("dialog", name="Временная тема", exact=True).get_by_role("button", name="Удалить тему", exact=True).click()
+        member.get_by_role("dialog", name="Временная тема", exact=True).get_by_role("button", name="Удалить тему для всех", exact=True).click()
         removal = member.get_by_role("dialog", name="Удалить тему для всех?", exact=True)
         removal.get_by_role("button", name="Удалить тему и историю", exact=True).click()
         expect(removal).to_have_count(0)

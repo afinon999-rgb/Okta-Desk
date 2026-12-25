@@ -197,18 +197,25 @@ def workspace(page, origin, android_code=None):
     capture("Папки чата", modes)
     modes.get_by_role("button", name="Чат руководства").click()
     page.get_by_role("complementary", name="Темы руководства").wait_for()
-    filters = page.get_by_role("button", name="Поиск и фильтры")
-    if not page.get_by_placeholder("Тема или эмодзи").is_visible():
+    filters = page.get_by_role("button", name="Фильтры тем", exact=True)
+    if not page.get_by_role("combobox", name="Раздел чата, Все разделы", exact=True).is_visible():
         filters.click()
-    search = page.get_by_placeholder("Тема или эмодзи")
+    expect(filters).to_have_attribute("aria-expanded", "true")
+    expect(page.get_by_role("combobox", name="Раздел чата, Все разделы", exact=True)).to_be_visible()
+    search = page.get_by_placeholder("Тема или сообщение", exact=True)
     search.fill("проверка")
     assert search.input_value() == "проверка"
     capture("Поиск руководства", search)
+    page.get_by_role("button", name="Найти по истории", exact=True).click()
+    history = page.get_by_role("dialog", name="Поиск по истории чатов", exact=True)
+    expect(history.get_by_placeholder("Тема или сообщение", exact=True)).to_have_value("проверка")
+    history.get_by_role("button", name="Закрыть", exact=True).click()
     modes.get_by_role("button", name="Личные").click()
-    direct = page.get_by_placeholder("Имя или сообщение")
-    if not direct.is_visible():
-        filters.click()
+    direct = page.get_by_placeholder("Тема или сообщение", exact=True)
+    expect(page.get_by_role("button", name="Фильтры тем", exact=True)).to_have_count(0)
+    expect(page.get_by_role("button", name="Найти по истории", exact=True)).to_be_visible()
     direct.fill("проверка")
+    expect(direct).to_have_value("проверка")
     capture("Личные сообщения", direct)
 
     tab("Материалы")
@@ -967,6 +974,7 @@ def team_role_matrix_controls(browser):
 
         def open_manager_role():
             page.goto(origin + "/#team", wait_until="domcontentloaded")
+            page.get_by_role("button", name="Управление", exact=True).click()
             page.get_by_role("button", name="Права ролей", exact=True).click()
             row = page.locator("button.role-row").filter(has_text="Руководитель кофейни")
             row.click()
@@ -992,6 +1000,7 @@ def team_role_matrix_controls(browser):
             return dialog
 
         page.goto(origin + "/#team", wait_until="domcontentloaded")
+        page.get_by_role("button", name="Управление", exact=True).click()
         page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
         page.get_by_role("button", name="Права ролей", exact=True).wait_for()
         expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
@@ -1031,6 +1040,7 @@ def team_role_matrix_controls(browser):
         expect(dialog.get_by_role("button", name="Удалить", exact=True)).to_have_count(1)
 
         page.goto(origin + "/#team", wait_until="domcontentloaded")
+        page.get_by_role("button", name="Управление", exact=True).click()
         page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
         switched = page.evaluate("""async () => {
           const response = await fetch('/api/format/switch', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -1040,6 +1050,7 @@ def team_role_matrix_controls(browser):
         assert switched["status"] == 200, switched
         page.reload(wait_until="domcontentloaded")
         page.locator(".fest-team-page").wait_for()
+        page.get_by_role("button", name="Управление", exact=True).click()
         page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
         page.get_by_role("button", name="Права ролей", exact=True).wait_for()
         expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
@@ -1339,7 +1350,12 @@ def stable_section_navigation(browser,origin):
                     selected.click()
                     expect(selected).to_have_attribute('aria-pressed','true')
                     page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
-                    search=page.locator('.chat-search-toggle')
+                    search=page.locator('.chat-mode-bar>.chat-search-row')
+                    expect(search.get_by_role('button',name='Найти по истории',exact=True)).to_have_count(1)
+                    expect(search.get_by_role('button',name='Фильтры тем',exact=True)).to_have_count(0 if name=='Личные' else 1)
+                    assert search.locator('button').evaluate_all('''buttons=>buttons.every(button=>{
+                        const r=button.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth&&button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                    })''')
                     positions.append(search.evaluate("el=>{const m=el.closest('main'),r=el.getBoundingClientRect();return [r.x,r.y+m.scrollTop-m.getBoundingClientRect().top]}"))
                 assert all(abs(p[0]-positions[0][0])<1 and abs(p[1]-positions[0][1])<1 for p in positions), (width,font,positions)
         assert not errors,errors
@@ -1359,6 +1375,7 @@ def delegated_profile_confirmations(browser):
         assert response.ok, response.text()
         page=owner.new_page()
         page.goto(origin+"/#team")
+        page.get_by_role("button", name="Управление", exact=True).click()
         page.get_by_role("button", name="Редактировать профиль · "+person["name"], exact=True).click()
         dialog=page.get_by_role("dialog", name="Профиль сотрудника", exact=True)
         checkbox=dialog.get_by_role("checkbox", name="Подтверждаю сохранение справочной ставки", exact=True)

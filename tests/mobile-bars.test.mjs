@@ -39,7 +39,7 @@ test('short personal search hint keeps its accessible name and workspace check',
   const [direct,search,check]=await Promise.all([read('src/client/direct-chats.jsx'),read('src/client/search-box.jsx'),read('scripts/check-workspace-ui.py')]);
   assert.match(direct,/placeholder="Имя или сообщение"/);
   assert.match(search,/aria-label=\{placeholder\}/);
-  assert.match(check,/get_by_placeholder\("Имя или сообщение"\)/);
+  assert.match(check,/get_by_placeholder\("Тема или сообщение", exact=True\)/);
   assert.doesNotMatch(direct+check,/Имя или последнее сообщение/);
 });
 
