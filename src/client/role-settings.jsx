@@ -124,7 +124,7 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
 export function FestTeamSettings(props){
   const {viewer,applicationsOpen,embedded=false}=props,[management,setManagement]=useState(false);
   const managementAllowed=canManageTeam(viewer)||canManageProfiles(viewer);
-  return <section className={embedded?'team-section':'fest-team-page'}><header>{!embedded&&<button type="button" className="text-button" onClick={()=>goto('overview')}>На главную</button>}{!embedded&&<h1>Сотрудники</h1>}</header>
+  return <section className={embedded?'team-section':'fest-team-page'}>{!embedded&&<header><button type="button" className="text-button" onClick={()=>goto('overview')}>На главную</button><h1>Сотрудники</h1></header>}
     {managementAllowed&&<Filters label="Раздел команды" value={management||applicationsOpen?'management':'directory'} setValue={value=>{setManagement(value==='management');if(applicationsOpen&&value!=='management')goto('team');}} items={[['directory','Справочник'],['management','Управление']]}/>}
     {managementAllowed&&(management||applicationsOpen)?<TeamManagement {...props} embedded/>:<StaffDirectory viewer={viewer}/>}
   </section>;
