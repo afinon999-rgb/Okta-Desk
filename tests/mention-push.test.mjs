@@ -45,7 +45,7 @@ function pushFixture(t){
     assert(verify('sha256',Buffer.from(header+'.'+body),{key:verifier,dsaEncoding:'ieee-p1363'},Buffer.from(sig,'base64url')));
     assert.equal(JSON.parse(Buffer.from(header,'base64url')).alg,'ES256');
     const claims=JSON.parse(Buffer.from(body,'base64url'));assert.equal(claims.aud,new URL(endpoint).origin);assert.equal(claims.sub,origin+'/');assert(claims.exp>Date.now()/1000&&claims.exp<=Date.now()/1000+86400);
-    const notice=decodedNotice(client,auth,client.getPublicKey(),options);assert.equal(headers.ttl,notice.kind==='test'?'60':'86400');
+    const notice=decodedNotice(client,auth,client.getPublicKey(),options);assert.equal(headers.ttl,['test','poker-invite'].includes(notice.kind)?'60':'86400');
     received.push({id,...notice});return new Response(null,{status});
   });
   async function staff(id,scope='mentions',host='web.push.apple.com'){

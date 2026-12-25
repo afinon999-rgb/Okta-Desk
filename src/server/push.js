@@ -304,9 +304,11 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
     // separate offline messages to arrive. It contains no account or message ID.
     const topic=chatRetry?.topic||crypto.randomUUID().replaceAll('-','');
     const {deliveryId,...wire}=message;
-    payload=await buildPushPayload({data:wire,options:{ttl:chatRetry?.ttl||(message.kind==='test'?60:86400),urgency:'high',topic}},subscription,vapid);
+    payload=await buildPushPayload({data:wire,options:{ttl:chatRetry?.ttl||(['test','poker-invite'].includes(message.kind)?60:86400),urgency:'high',topic}},subscription,vapid);
   }catch{return chatRetry?{status:'configuration'}:'configuration';}
   const outcome=status=>chatRetry?{status}:status;
+  // Invites keep synchronous failure/manual retry semantics, never a durable queue.
+  let rejected=false;
   for(let attempt=0;attempt<(retry?2:1);attempt++){
     let response;
     if(chatRetry?.until){
@@ -318,7 +320,7 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
     }
     // Workers support manual redirects. Never forward VAPID credentials or the encrypted message.
     try{response=await send(d.endpoint,{...payload,redirect:'manual',signal:AbortSignal.timeout(6000)});}
-    catch{if(chatRetry)return outcome('unavailable');continue;}
+    catch{rejected=false;if(chatRetry)return outcome('unavailable');continue;}
     await response.body?.cancel().catch(()=>{});
     if(response.ok)return outcome('accepted');
     if(response.status>=300&&response.status<400)return outcome('refused');
@@ -327,11 +329,12 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
       return outcome('expired');
     }
     if(response.status===401||response.status===403)return outcome('credentials');
-    if(chatRetry&&(response.status===429||response.status>=500))return {status:'deferred',retryAt:providerRetryAt(response)};
-    if(response.status===429||response.headers.has('Retry-After'))return 'unavailable';
+    if(chatRetry&&!chatRetry.shortLived&&(response.status===429||response.status>=500))return {status:'deferred',retryAt:providerRetryAt(response)};
+    if(response.status===429||response.headers.has('Retry-After'))return outcome(chatRetry?.shortLived?'refused':'unavailable');
     if(response.status<500)return outcome('refused');
+    rejected=true;
   }
-  return outcome('unavailable');
+  return outcome(chatRetry?.shortLived&&rejected?'refused':'unavailable');
 }
 
 // A retry may fall back only when every native attempt was explicitly rejected.
@@ -346,7 +349,7 @@ export async function fallbackAndroidChat(env,origin,device,event,binding,send=f
     if(receipt&&!await env.DB.prepare('SELECT 1 FROM android_push_receipts WHERE id=? AND device_id=? AND presented_at IS NULL AND expires_at>?')
       .bind(receipt,device.device_id,Date.now()).first())return;
     const web=await env.DB.prepare('SELECT * FROM mention_push_devices WHERE endpoint=? AND member_id=?').bind(device.web_endpoint,device.member_id).first();
-    if(web)return deliverWebChat(env,origin,web,event,send,device,until);
+    if(web)return event.kind==='poker-invite'?(await sendToDevice(env,origin,web,event,send,true,{shortLived:true})).status:deliverWebChat(env,origin,web,event,send,device,until);
     return;
   }
   const current=await unreadChatNotice(env.DB,device.member_id,chatRoom(event.path),event.seq);
@@ -366,13 +369,14 @@ async function deliverToDevices(env,origin,devices,message,send){
   // Keep at most five provider requests open; one slow handset must not hold
   // back a whole batch. Expired devices are removed individually.
   let next=0;
-  const failures={};
+  const failures={};let invite=false,inviteSafe=false;
+  // Partial acceptance or a lost response must not invite a second manual broadcast.
   async function deliver(){
     while(next<devices.length){
       const d=devices[next++];
       let result;
       try{
-        const event=message(d);
+        const event=message(d);invite ||= event.kind==='poker-invite';
         if(['message','mention'].includes(event.kind)){
           const current=await unreadChatNotice(env.DB,d.member_id,d.topic_id,event.seq);
           if(!current)continue;
@@ -388,15 +392,16 @@ async function deliverToDevices(env,origin,devices,message,send){
         }
         if(d.transport==='android'){
           ({status:result}=await sendAndroidNotice(env,d,event,send,origin));
-        }else result=await deliverWebChat(env,origin,d,event,send);
+        }else result=event.kind==='poker-invite'?(await sendToDevice(env,origin,d,event,send,true,{shortLived:true})).status:await deliverWebChat(env,origin,d,event,send);
       }catch{result='storage';}
+      if(invite&&['accepted','unavailable'].includes(result))inviteSafe=true;
       if(['accepted','deferred','unavailable'].includes(result)&&d.delivery_marker)await env.DB.prepare('INSERT OR IGNORE INTO settings(id) VALUES(?)').bind(d.delivery_marker).run();
       if(!['accepted','deferred','unavailable','expired'].includes(result))failures[result]=(failures[result]||0)+1;
     }
   }
   await Promise.all(Array.from({length:Math.min(5,devices.length)},deliver));
   if(Object.keys(failures).length)console.warn('Push delivery failures',failures);
-  return !Object.keys(failures).length;
+  return inviteSafe||!Object.keys(failures).length;
 }
 
 export async function testPushDevice(req,env,v,b,send=fetch){

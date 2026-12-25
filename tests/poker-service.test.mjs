@@ -712,3 +712,27 @@ test('table chat is private to seated players, bounded, retry safe and independe
   await send(0,night+47,{command:'leave'});await send(1,night+48,{command:'leave'});
   const again=await send(2,night+49,{command:'join'});assert.deepEqual(again.table.chat,[]);
 });
+
+for(const status of [429,503])test('poker explicit Web '+status+' respects Retry-After and leaves no competing retry',async t=>{
+  const {db,request,send}=await game(t,2,invitePushKeys());await send(0,night,{command:'join'});await inviteDevice(db,'p1');
+  let calls=0;const transport=async()=>{calls++;return new Response(null,{status,headers:{'Retry-After':'120'}});};
+  const id=crypto.randomUUID();assert.equal((await request(0,night,inviteCommand(id),1,transport)).status,503);assert.equal(calls,1);
+  assert.equal(await db.prepare("SELECT COUNT(*) FROM settings WHERE id LIKE 'web-push-retry/%' OR id LIKE 'poker-invite/%'").first('COUNT(*)'),0);
+  assert.equal(await db.prepare('SELECT COUNT(*) FROM poker_commands WHERE request_id=?').bind(id).first('COUNT(*)'),0);
+});
+test('partial poker acceptance commits the command and ambiguous Web outcome has no competing automatic retry',async t=>{
+  const {db,request,send}=await game(t,3,invitePushKeys());await send(0,night,{command:'join'});await inviteDevice(db,'p1');await inviteDevice(db,'p2');
+  let calls=0;const transport=async()=>{calls++;return new Response(null,{status:calls===1?201:503,headers:{'Retry-After':'120'}});};
+  const id=crypto.randomUUID();assert.equal((await request(0,night,inviteCommand(id),1,transport)).status,200);assert.equal(calls,2);
+  assert.equal((await request(0,night,inviteCommand(id),1,transport)).status,200);assert.equal(calls,2);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM settings WHERE id LIKE 'web-push-retry/%'").first('n'),0);
+  const later=crypto.randomUUID();const ambiguous=async()=>{calls++;throw Error('Synthetic lost response');};
+  assert.equal((await request(0,night+60000,inviteCommand(later),1,ambiguous)).status,200);assert.equal(calls,4);
+  assert.equal((await request(0,night+60000,inviteCommand(later),1,ambiguous)).status,200);assert.equal(calls,4);
+});
+test('expired device does not turn an explicit poker rejection into acceptance',async t=>{
+  const {db,request,send}=await game(t,3,invitePushKeys());await send(0,night,{command:'join'});await inviteDevice(db,'p1');await inviteDevice(db,'p2');
+  let calls=0;const transport=async(_url,options)=>{assert.equal(new Headers(options.headers).get('ttl'),'60');calls++;return new Response(null,{status:calls===1?410:503,headers:{'Retry-After':'120'}});};
+  const id=crypto.randomUUID();assert.equal((await request(0,night,inviteCommand(id),1,transport)).status,503);assert.equal(calls,2);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM poker_commands WHERE request_id=?').bind(id).first('n'),0);
+});

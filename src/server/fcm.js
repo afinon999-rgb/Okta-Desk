@@ -94,13 +94,13 @@ export async function sendFirebaseResult(env,token,receipt,ttl,send=fetch,immedi
       const error=await response.json().catch(()=>null);
       // Retry only an explicit rejection, never an ambiguous timeout/lost response.
       // Keep the same receipt so native acknowledgement suppresses duplicates.
-      if(immediateRetry&&attempt===0&&error?.error?.status==='UNAVAILABLE'&&Number.isInteger(retry)&&retry>=1&&retry<=5&&retry<ttl){
+      if(immediateRetry===true&&attempt===0&&error?.error?.status==='UNAVAILABLE'&&Number.isInteger(retry)&&retry>=1&&retry<=5&&retry<ttl){
         await new Promise(resolve=>setTimeout(resolve,retry*1000));continue;
       }
-      return {status:immediateRetry&&!(Number.isFinite(retry)&&retry>5)?'unavailable':'deferred',retryAt:providerRetryAt(response)};
+      return {status:immediateRetry==='poker'?'refused':immediateRetry&&!(Number.isFinite(retry)&&retry>5)?'unavailable':'deferred',retryAt:providerRetryAt(response)};
     }
     await response.body?.cancel().catch(()=>{});
-    return response.status>=500?{status:immediateRetry?'unavailable':'deferred',retryAt:providerRetryAt(response)}:{status:'refused'};
+    return response.status>=500?{status:immediateRetry==='poker'?'refused':immediateRetry?'unavailable':'deferred',retryAt:providerRetryAt(response)}:{status:'refused'};
   }catch{return {status:'unavailable'};}
   }
 }

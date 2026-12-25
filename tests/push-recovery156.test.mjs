@@ -273,3 +273,25 @@ test('full durable retry capacity does not start a parallel reminder queue',asyn
   result.web=429;await dispatchNoteReminders(env,origin,Date.now(),send);assert.equal(calls.web.length,1);assert.equal((await retryRows(DB)).length,2000);
   result.web=201;await dispatchNoteReminders(env,origin,Date.now()+300000,send);assert.equal(calls.web.length,1);
 });
+
+for(const failure of [429,503,'oauth','uncertain'])test('short-lived Android poker invite '+failure+' never creates a provider retry queue',async t=>{
+  const {DB,env,target,result,send,calls,tick}=await scenario(t,{web:true});
+  if(failure==='oauth')result.oauth=503;else if(failure!=='uncertain')result.native=failure;
+  const transport=failure==='uncertain'?async(url,request)=>{if(url.includes('fcm.googleapis.com/v1'))throw Error('Synthetic lost response');return send(url,request);}:send;
+  const outcome=await sendAndroidNotice(env,target,{kind:'poker-invite',path:'/#poker?table=1',table:1},transport,origin);
+  assert.equal(outcome.status,failure==='uncertain'?'unavailable':'refused');assert.equal(calls.native.length,failure==='oauth'||failure==='uncertain'?0:1);assert.equal(calls.web.length,0);
+  const rows=(await DB.prepare('SELECT payload FROM android_push_receipts').all()).results;
+  assert.equal(rows.length,failure==='uncertain'?1:0);for(const row of rows)assert.equal(JSON.parse(row.payload).retryAt,undefined);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM settings WHERE id LIKE 'web-push-retry/%'").first('n'),0);
+  const before=calls.native.length;await tick(180000);assert.equal(calls.native.length,before);
+});
+for(const webStatus of [201,429])test('explicit Android poker refusal keeps same-pair immediate Web fallback '+webStatus+' without a queue',async t=>{
+  const {DB,env,target,result,send,calls,tick}=await scenario(t,{web:true});
+  await DB.prepare('UPDATE android_push_devices SET web_endpoint=(SELECT endpoint FROM mention_push_devices WHERE member_id=?) WHERE id=?').bind('reader',target.device_id).run();
+  target.web_endpoint=await DB.prepare('SELECT web_endpoint FROM android_push_devices WHERE id=?').bind(target.device_id).first('web_endpoint');
+  result.native=503;result.web=webStatus;
+  const transport=async(url,request)=>{if(url.includes('fcm.googleapis.com/v1'))assert.equal(JSON.parse(request.body).message.android.ttl,'60s');if(url.startsWith('https://web.push.apple.com/'))assert.equal(new Headers(request.headers).get('ttl'),'60');return send(url,request);};
+  assert.equal((await sendAndroidNotice(env,target,{kind:'poker-invite',path:'/#poker?table=1',table:1},transport,origin)).status,webStatus===201?'accepted':'refused');
+  assert.equal(calls.native.length,1);assert.equal(calls.web.length,1);assert.equal(await DB.prepare('SELECT COUNT(*) n FROM android_push_receipts').first('n'),0);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM settings WHERE id LIKE 'web-push-retry/%'").first('n'),0);await tick(180000);assert.equal(calls.web.length,1);assert.equal(calls.native.length,1);
+});
