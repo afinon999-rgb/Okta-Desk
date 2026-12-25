@@ -97,7 +97,7 @@ def check_manifest(badging, tree, expected_package=PACKAGE):
     require(set(permissions) <= allowed, "Unreviewed permissions")
     if firebase:
         require(set(permissions) == allowed and len(permissions) == len(allowed), "Unexpected Firebase permissions")
-        runpy.run_path(str(ROOT / 'android/mobile/sign.py'))['check_notification_components'](tree, bool(installer))
+        runpy.run_path(str(ROOT / 'android/mobile/sign.py'))['check_notification_components'](tree, bool(installer), int(version[1]) >= 21)
     if MICROPHONE in permissions:
         require(any(line.strip() == "uses-feature-not-required: name='android.hardware.microphone'"
                     for line in badging.splitlines()),
