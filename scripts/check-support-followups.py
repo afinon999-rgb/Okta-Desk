@@ -1897,7 +1897,7 @@ def inline_chat_media(browser, origin):
             return img.naturalHeight === 480 && Math.abs(img.width / img.height - 180 / 480) < .02;
         }""")
         page.get_by_role("button", name="Открыть фото", exact=True).click()
-        dialog = page.get_by_role("dialog", name="Фото из чата")
+        dialog = page.get_by_role("dialog", name="portrait.png", exact=True)
         expect(dialog.get_by_alt_text("portrait.png", exact=True)).to_be_visible()
         dialog.get_by_role("button", name="Закрыть", exact=True).click()
         player = page.locator("video[aria-label='clip.mp4']")
