@@ -1,5 +1,13 @@
 # Okta-Desk
 
+### 25.12.2026 МСК · Подтверждён выпуск web-v156
+
+web-v156 опубликован на REG.RU 25.12.2026 около 20:59 МСК через [PR №285](https://github.com/afinon999-rgb/Okta-Desk/pull/285), [релиз web-v156](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v156). Кандидат 830b1eb0ef99bd850b4a0b02a3dfe832c17fcbb3, main 4fc67297ba8a1726a5abc3e298120821095e1702, dist 430935b0ec6f57444d40412ec0f991f9879bad9e, build b9ec8e75412cac77af455a0ac726ed4dd139ff4a67ea45aa6c119cbc5edcf175.
+
+Успешны [verify 1206/1206](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51822654333) и локальный release:check 1206/1206, [Safari на симуляторах iPhone и iPad по 7/7](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51819151011), [платформы: Android-эмулятор 18→19, macOS и Windows](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51824818811). [Stage](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51825506953) и [публикация REG.RU](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51825568777) совпали по transfer SHA256 af5fe2e6f99fe541cf0bccc5f99c8f23094be16db47d957a546b910aedba3ef9; [публичный контроль](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51825629738) подтвердил активный build, sw.js, байты обеих APK 2.0.7 (19), сертификат подписи и привязку домена. Схема прежняя.
+
+Тестовый приёмник Chromium подтвердил 34/34 показов и 18/18 переходов; в инкогнито getNotifications иногда пропускает переданную карточку. Физические устройства и реальная доставка APNs/FCM не проверялись. Android 21 ещё не опубликован. Открытые обращения не объявляются закрытыми.
+
 ### Уточнение №156 · Фильтры широкого экрана
 
 После подтверждения сохранённых снимков до правки правило topic-filters:not(.expanded) display:none перенесено из мобильного @media в общую часть рядом с topic-filter-reset, старый дубль удалён. Видимость фильтров на широком экране снова соответствует aria-expanded и повторному нажатию; других изменений приложения или тестов нет.
