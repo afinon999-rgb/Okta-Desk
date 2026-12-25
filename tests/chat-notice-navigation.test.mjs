@@ -1,4 +1,6 @@
 import {webcrypto} from 'node:crypto';
+import {previewBinding,validPreviewBinding} from '../src/server/push-preview-binding.js';
+import {sha256} from '../src/server/common.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -160,8 +162,8 @@ test('a background push removes only old Android notices the server confirms as 
   let status=503;
   const fetch=async(url,init)=>{
     assert.equal(url,'/api/activity/notices');assert.equal(init.credentials,'same-origin');
-    assert.deepEqual(JSON.parse(init.body).events.map(n=>n.seq),[undefined,10,20]);
-    return Response.json({keep:[0,2],notices:[]},{status});
+    const entries=JSON.parse(init.body).events;assert.deepEqual(entries.map(n=>n.seq),entries.length===1?[undefined]:[10,20]);
+    return Response.json({keep:entries.length===1?[0]:[1],notices:[]},{status});
   };
   runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,URL});
   async function push(){
@@ -203,22 +205,25 @@ test('a late chat push respects read state while a fresh push keeps its preview 
   const self={registration,addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{matchAll:async()=>[{visibilityState:'visible',postMessage:event=>posted.push(event.seq)}]}};
   let unread=new Set([20]),status=200,malformed=false;
+  const env={OKTA_PUSH_PRIVATE_KEY:'synthetic-navigation157'},device={member_id:'reader',endpoint:'https://web.push.apple.com/synthetic-navigation157',p256dh:'B'+'a'.repeat(86),auth:'a'.repeat(22)},proof=await sha256(JSON.stringify([device.endpoint,device.p256dh,device.auth]));
   const fetch=async(url,init)=>{
     assert.equal(url,'/api/activity/notices');
-    const entries=JSON.parse(init.body).events;
+    const request=JSON.parse(init.body),entries=request.events;
     assert.ok(entries.every(e=>e.path.startsWith('/#topics/dm%3Atest?')));assert.ok(entries.length<=100);
     requests.push(entries.map(e=>e.seq));
     const keep=entries.flatMap((e,index)=>unread.has(e.seq)?[index]:[]);
-    return Response.json({keep:malformed?[entries.length]:keep,notices:keep.map(index=>({index,title:'Проверено сервером',body:'Актуальное превью'}))},{status});
+    const notices=[];for(const index of keep){const verified=request.preview!==false&&request.bindingMode==='delivery'&&await validPreviewBinding(env,'reader',proof,entries[index]);notices.push({index,title:verified?'Проверено сервером':'Okta-Desk',body:verified?'Актуальное превью':'Откройте сообщение.',previewVerified:verified});}
+    assert.doesNotMatch(init.body,/Текст сообщения/);return Response.json({keep:malformed?[entries.length]:keep,notices},{status});
   };
   runInNewContext(readFileSync(new URL('../public/sw.js',import.meta.url),'utf8'),{self,fetch,URL,AbortSignal,crypto:webcrypto,Notification:{permission:'granted'}});
   async function push(seq){
     const payload={kind:'message',category:'direct',seq,path:'/#topics/dm%3Atest?view=direct&message='+seq,
       preview:{sender:'Автор',text:'Текст сообщения'}};
+    payload.previewBinding=await previewBinding(env,device,payload);
     let done;handlers.push({data:{json:()=>payload},waitUntil:promise=>done=promise});await done;
   }
   await push(20);await push(21);
-  assert.deepEqual(requests,[[20],[21,20]]);
+  assert.deepEqual(requests,[[20],[21],[20]]);
   assert.deepEqual([...tray.keys()],['okta-chat-20']);assert.deepEqual(posted,[20]);
   assert.equal(tray.get('okta-chat-20').body,'Актуальное превью');assert.equal(tray.get('okta-chat-20').title,'Проверено сервером');
   assert.equal(shown.at(-1).title,'Okta-Desk');assert.equal(shown.at(-1).silent,true);

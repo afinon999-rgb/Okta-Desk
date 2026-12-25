@@ -766,6 +766,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
         <VoiceRecorder topic={topic} replyTo={reply?.seq} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>
+      <div className="composer-context" role="region" aria-label="Вложения и ответ" tabIndex={saveError||fileHint||reply||material?0:undefined}>
       <FormError message={saveError}/>
       <input type="file" hidden multiple ref={filePicker} accept={chatFileAccept} aria-label="Файл для чата" onChange={e=>{const selected=Array.from(e.target.files||[]),append=Boolean(file&&chatMediaType(file.name).startsWith('image/'));e.target.value='';chooseComposerFiles(selected,append);}}/>
       {!preparingFile&&fileHint&&personal&&!chatMediaType(fileHint.name)&&<small>Для первого получения держите приложение открытым на этом устройстве.</small>}
@@ -781,6 +782,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         <button type="button" className="text-button" onClick={()=>{photoAttempt.current++;setPreparingJpeg(false);setJpegRecovery(null);setSaveError('');}}>Отмена</button></div></div>}
       {(attaching||material)&&<div className="attach-row"><label htmlFor="message-material">Материал</label><Select id="message-material" value={material} onChange={e=>setMaterial(e.target.value)}><option value="">Выберите материал</option>{data.materials.map(c=><option value={c.id} key={c.id}>{c.title}</option>)}</Select><IconButton label="Убрать вложение" icon={X} onClick={()=>{setMaterial('');setAttaching(false);}}/></div>}
       {reply&&<div className="ops-reply">Ответ для {reply.name} · {(reply.body||reply.file_name||'Вложение').slice(0,100)} <button type="button" aria-label="Отменить ответ" onClick={()=>setReply(null)}>×</button></div>}
+      </div>
       {!panel&&mention.menu}
       {panel==='emoji'&&<div className="composer-palette" id="message-emoji" onMouseDown={keepCaret}><EmojiChoices label="Эмодзи для сообщения" onPick={insertEmoji}/></div>}
       {panel==='stickers'&&<div className="composer-palette sticker-palette" id="message-stickers"><StickerPalette disabled={saving} onPick={sendSticker}/></div>}

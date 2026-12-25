@@ -41,10 +41,10 @@ function worker({tray=[],getError=false,oldServer=false}={}){
   return {shown,requests,posted,timers,setStatus:value=>status=value,push:async message=>{let job;handlers.push({data:{json:()=>message},waitUntil:p=>job=p});await job;}};
 }
 const chatEvent=seq=>({kind:'message',seq,path:'/#topics/test?message='+seq});
-test('one bounded batch checks current event first even with a large tray and failed enumeration',async()=>{
+test('current event is checked alone before one bounded old-only batch, including failed enumeration',async()=>{
   const tray=Array.from({length:205},(_,i)=>({data:{kind:'okta-chat',seq:i+1,room:'test'}}));
   const w=worker({tray});await w.push(chatEvent(999));
-  assert.equal(w.requests.length,1);assert.equal(w.requests[0].data.events.length,100);assert.equal(w.requests[0].data.events[0].seq,999);
+  assert.equal(w.requests.length,2);assert.deepEqual(w.requests[0].data.events.map(e=>e.seq),[999]);assert.equal(w.requests[1].data.events.length,100);assert.equal(w.requests[1].data.preview,false);assert(!w.requests[1].data.events.some(e=>e.seq===999));
   const failed=worker({getError:true});await failed.push(chatEvent(998));assert.equal(failed.requests.length,1);assert.equal(failed.requests[0].data.events[0].seq,998);assert.equal(failed.shown.length,1);
 });
 test('common service tags never suppress a new foreground event',async()=>{

@@ -209,7 +209,7 @@ def main():
     check_push = args.platform in ("android", "windows")
     followups = runpy.run_path(str(ROOT / "scripts/check-support-followups.py"))
     prepare = (lambda db: followups["prepare_badging"](db, count=2)) if check_push else None
-    with shared["staff_preview"](chat_colleagues=check_push, prepare=prepare) as origin, sync_playwright() as pw:
+    with shared["staff_preview"](chat_colleagues=check_push, prepare=prepare, push_preview_fixture=check_push) as origin, sync_playwright() as pw:
         if args.platform == "android":
             browser = android_browser(pw, origin)
             subprocess.run(["adb", "shell", "pm", "grant", "com.android.chrome", "android.permission.POST_NOTIFICATIONS"], check=True)
