@@ -87,8 +87,8 @@ export function StaffApplications({viewer,refresh,pendingCount,contactAt}){
   if(removing&&viewer?.is_owner)return <RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{setRemoving(null);setReceipt(null);setStatus('Аккаунт удалён');await load();await refresh?.();}}/>;
   return <section className="panel approval-list" data-swipe-scope>
     <header><h2>Заявки на доступ</h2><button type="button" className="text-button" disabled={busy} onClick={load}>Обновить</button></header>
-    <div className="filters" data-swipe-tabs aria-label="Статус заявки">
-      {availableFilters.map(([id,label])=><button key={id} disabled={busy} aria-pressed={tab===id} onClick={()=>{setTab(id);setReceipt(null);setStatus('');}}>{label}</button>)}
+    <div className="filters" data-swipe-tabs role="group" aria-label="Статус заявки">
+      {availableFilters.map(([id,label])=><button key={id} disabled={busy} aria-pressed={tab===id} onClick={()=>{setTab(id);setReceipt(null);setStatus('');}}><Check size={15} aria-hidden="true"/>{label}</button>)}
     </div>
     <FormError message={error}/>{status&&<p role="status" className="application-result">{status}</p>}
     {receipt&&<div ref={notice}><MailDelivery key={receipt.url} result={receipt} close={()=>setReceipt(null)}/></div>}

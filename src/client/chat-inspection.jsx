@@ -45,7 +45,7 @@ export function ChatSearch({spec,open,close,onSelect,onReset}){
   if(!open)return null;
   function select(item,event){selected.current=item.topic_id+'/'+(item.seq||0);scroll.current=event.currentTarget.closest('[role=dialog]')?.scrollTop||0;onSelect(item);goto('topics',item.topic_id,'',spec.region,item.seq||0);}
   return <Dialog className="chat-search-dialog" title={spec.topic?'Поиск в теме':'Поиск по истории чатов'} onClose={close}><div className="detail-stack chat-history-search">
-    <form ref={form} className="chat-search-row" onSubmit={event=>{event.preventDefault();load();}}><SearchBox icon={false} value={query} placeholder="Тема или сообщение" initialFocus={!selected.current} maxLength={100} onSubmit={()=>load()} onChange={value=>{request.current?.abort();setBusy(false);setQuery(value);setResult(null);setError('');selected.current=null;onReset?.();}}/>
+    <form ref={form} className="chat-search-row" onSubmit={event=>{event.preventDefault();load();}}><SearchBox icon={false} value={query} placeholder={spec.view==='direct'?'Имя или сообщение':'Тема или сообщение'} initialFocus={!selected.current} maxLength={100} onSubmit={()=>load()} onChange={value=>{request.current?.abort();setBusy(false);setQuery(value);setResult(null);setError('');selected.current=null;onReset?.();}}/>
       <button type="submit" className="icon-button" aria-label="Найти по истории" disabled={busy}><Search size={20}/></button></form>
     <p className="muted">{spec.topic?'В выбранной теме':{topic:'Общие чаты',lead:'Чат руководства',direct:'Личные чаты'}[spec.view]}{spec.view==='topic'?' · '+chatRegions[spec.region]:''}. Только доступные вам сообщения.</p>
     <FormError message={error}/>{result&&<>

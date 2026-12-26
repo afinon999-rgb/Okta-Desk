@@ -161,6 +161,92 @@ def staff_preview(as_owner=True, clock_file=None, with_roster=False, roster_name
             process.wait(timeout=10)
 
 
+def action_layouts(browser, origin):
+    with browser.new_context(viewport={"width": 320, "height": 668}, is_mobile=True, has_touch=True,
+                             locale="ru-RU", reduced_motion="reduce", service_workers="block") as context:
+        page = context.new_page()
+        page.goto(origin + "/#materials/breakage")
+        for command, title, action in [("Приход", "Приход посуды", "Добавить приход"),
+                                       ("Записать бой", "Бой посуды", "Сохранить")]:
+            page.get_by_role("button", name=command, exact=True).click()
+            dialog = page.get_by_role("dialog", name=title, exact=True)
+            cancel = dialog.get_by_role("button", name="Отмена")
+            primary = dialog.get_by_role("button", name=action, exact=True)
+            primary.wait_for()
+            a, b = cancel.bounding_box(), primary.bounding_box()
+            assert min(a["height"], b["height"]) >= 44
+            assert max(b["x"] - a["x"] - a["width"], b["y"] - a["y"] - a["height"]) >= 10
+            cancel.click()
+            expect(dialog).to_have_count(0)
+
+        page.route("**/api/account/contact-directory", lambda route: route.fulfill(json={"members": [
+            {"id": "one", "name": "Иван"}, {"id": "two", "name": "Анна Петрова"}]}))
+        page.goto(origin + "/#team")
+        initials = page.locator(".staff-directory-row .avatar")
+        expect(initials).to_have_text(["И", "АП"])
+        assert initials.evaluate_all("""items => items.every(el => {
+          const r = el.getBoundingClientRect(), text = document.createRange();
+          text.selectNodeContents(el);
+          const t = text.getBoundingClientRect();
+          return Math.abs(t.top + t.bottom - r.top - r.bottom) < 5 &&
+            Math.abs(t.left + t.right - r.left - r.right) < 5;
+        })""")
+
+        page.goto(origin + "/#team/applications")
+        statuses = page.get_by_role("group", name="Статус заявки")
+        expect(statuses.get_by_role("button")).to_have_count(2)
+        for label in ["Отклонённые", "Новые", "Подготовленные письма"]:
+            if label == "Подготовленные письма":
+                page.route("**/api/staff/applications", lambda route: route.fulfill(json={
+                    "email_requests": [{"status": "issued", "id": "example", "purpose": "reset"}]}))
+                page.locator(".approval-list").get_by_role("button", name="Обновить").click()
+            statuses.get_by_role("button", name=label, exact=True).tap()
+            expect(statuses.locator("button[aria-pressed=true]")).to_have_text(label)
+            expect(statuses.locator("svg:visible")).to_have_count(1)
+            assert statuses.locator("button[aria-pressed=true]").evaluate(
+                "el => getComputedStyle(el).backgroundImage.includes('linear-gradient')")
+            assert statuses.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+
+        page.goto(origin + "/#topics/lead:brew:news")
+        compose = page.get_by_placeholder("Объявление…")
+        compose.fill("Черновик")
+        expect(page.get_by_text("Вся команда · оба региона", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="Опубликовать объявление")).to_be_enabled()
+        page.goto(origin + "/#topics/announcements")
+        expect(page.locator(".chat-readonly")).to_be_visible()
+        expect(page.locator(".announcement-audience")).to_have_count(0)
+
+        page.set_viewport_size({"width": 320, "height": 378})
+        page.goto(origin + "/#invoices")
+        page.get_by_role("button", name="Загрузить накладную", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Загрузить накладную")
+        fields = dialog.locator(".invoice-fields")
+        fields.evaluate("el => el.scrollTop = el.scrollHeight")
+        assert fields.evaluate("el => el.scrollTop > 0")
+        for label in ["Закрыть", "Отмена", "Сохранить"]:
+            expect(dialog.get_by_role("button", name=label, exact=True)).to_be_in_viewport(ratio=1)
+
+    with browser.new_context(viewport={"width": 1440, "height": 900}, has_touch=False,
+                             locale="ru-RU", service_workers="block") as context:
+        page = context.new_page()
+        page.goto(origin + "/#team/applications")
+        statuses = page.get_by_role("group", name="Статус заявки")
+        assert page.evaluate("matchMedia('(hover:hover) and (pointer:fine)').matches")
+        surface = """el => {
+            const style = getComputedStyle(el);
+            return [style.backgroundImage, style.backgroundColor, style.color];
+        }"""
+        for label in ["Отклонённые", "Новые"]:
+            button = statuses.get_by_role("button", name=label, exact=True)
+            button.click()
+            expect(button).to_have_attribute("aria-pressed", "true")
+            assert button.evaluate("el => el.matches(':hover')")
+            hovered = button.evaluate(surface)
+            assert "linear-gradient" in hovered[0]
+            page.mouse.move(0, 0)
+            assert button.evaluate(surface) == hovered
+
+
 def workspace(page, origin, android_code=None):
     dimensions = {}
     query = android_query(android_code)
@@ -219,12 +305,17 @@ def workspace(page, origin, android_code=None):
     expect(history.get_by_placeholder("Тема или сообщение", exact=True)).to_have_value("проверка")
     history.get_by_role("button", name="Закрыть", exact=True).click()
     modes.get_by_role("button", name="Личные").click()
-    direct = page.get_by_placeholder("Тема или сообщение", exact=True)
+    direct = page.get_by_placeholder("Имя или сообщение", exact=True)
     expect(page.get_by_role("button", name="Фильтры тем", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Найти по истории", exact=True)).to_be_visible()
     direct.fill("проверка")
     expect(direct).to_have_value("проверка")
     capture("Личные сообщения", direct)
+    expect(page.get_by_role("button", name="Написать коллеге").get_by_text("Написать")).to_be_visible()
+    expect(page.get_by_role("button", name="Новая группа", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Найти по истории", exact=True).click()
+    expect(history.get_by_placeholder("Имя или сообщение", exact=True)).to_have_value("проверка")
+    history.get_by_role("button", name="Закрыть", exact=True).click()
 
     tab("Материалы")
     sections = page.get_by_role("navigation", name="Разделы материалов")
@@ -860,7 +951,7 @@ def material_writer_controls(browser):
                 assert create.count() == int(kitchen_create), label + " kitchen create"
                 if label == "sous chef":
                     page.get_by_role("group", name="Вид документа").get_by_role("button", name="Чек-листы", exact=True).click()
-                    search = page.get_by_placeholder("Найти инструкцию или чек-лист", exact=True)
+                    search = page.get_by_placeholder("Инструкция или чек-лист", exact=True)
                     search.fill("Несуществующий кухонный чек-лист")
                     expect(page.locator(".sous-chef-checklist-hint")).to_contain_text("в разделе «Кухня»")
                     page.get_by_role("button", name="Создать чек-лист", exact=True).click()
@@ -1771,6 +1862,7 @@ def main():
             anonymous_replies(browser, origin)
             runpy.run_path(str(ROOT / "scripts/check-avatar-fallback.py"))["verify"](browser)
             runpy.run_path(str(ROOT / "scripts/check-guide-media-refresh.py"))["verify"](browser)
+            action_layouts(browser, origin)
             material_writer_controls(browser)
             team_role_matrix_controls(browser)
             section_title_text_bounds(browser,origin)

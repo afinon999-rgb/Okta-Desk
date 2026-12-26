@@ -191,8 +191,8 @@
   max-width: 43%;
   overflow-wrap: anywhere;
 }
-.expense-entry-actions { display: flex; flex: none; gap: 2px; }
-.expense-entry-actions .icon-button { width: 38px; height: 38px; color: var(--muted); }@media(hover:hover) and (pointer:fine){
+.expense-entry-actions { display: flex; flex: none; gap: 10px; }
+.expense-entry-actions .icon-button { width: 44px; height: 44px; color: var(--muted); }@media(hover:hover) and (pointer:fine){
 .expense-entry-actions .icon-button:last-child:hover { color: var(--danger-ink); }}
 .expense-more { min-height: 44px; }
 .expense-composer {
@@ -279,7 +279,7 @@
 .expense-search-results button:not(:disabled):hover { background: var(--surface); }}
 .expense-members > li { padding-inline: 0; flex-wrap: wrap; }
 .expense-members small { display: block; }
-.expense-inline-actions { flex-wrap: wrap; }
+.expense-inline-actions { flex-wrap: wrap; gap: 10px; }
 .expense-invite {
   display: flex;
   align-items: center;

@@ -6,15 +6,35 @@
 .registration-pair .field,.registration-fields .field input {min-width:0}
 .registration-fields input[readonly] {color:var(--muted);background:var(--surface)}
 @media(max-width:370px){.registration-pair {grid-template-columns:1fr}}
-.approval-list {padding:14px 18px}
+.approval-list {padding:14px 18px;container-type:inline-size}
 .approval-list>header,.approval-row {display:flex;align-items:center;justify-content:space-between;gap:12px}
 .approval-list>header h2 {font-size:1.15rem;margin:0}
-.approval-list .filters {margin:10px 0}
+.approval-list>.filters {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.24fr);gap:2px;
+  margin:10px 0;padding:3px;border:1px solid #415d8d;background:var(--canvas);border-radius:16px;
+}
+.approval-list>.filters:has(>button:nth-child(3)) {grid-template-columns:minmax(0,1fr)}
+@container (min-width:28rem) {
+  .approval-list>.filters:has(>button:nth-child(3)) {grid-template-columns:1fr 2fr 1.4fr}
+}
+@container (max-width:15rem) {
+  .approval-list>.filters {grid-template-columns:minmax(0,1fr)}
+}
+.approval-list>.filters button {
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  min-width:0;min-height:44px;padding:7px 4px;overflow-wrap:anywhere;
+  border-radius:12px;font-size:.875rem;line-height:1.2;font-weight:600;
+}
+.approval-list>.filters button svg {flex:none}
+.approval-list>.filters button[aria-pressed=false] svg {visibility:hidden}
+.approval-list>.filters button[aria-pressed=true] {
+  background:linear-gradient(165deg,#c2d5ff,#9dbafa) var(--brand);color:var(--on-brand);box-shadow:none;
+}
 .approval-row {border-top:1px solid var(--line-light);padding:12px 0;flex-wrap:wrap}
 .approval-row>div {min-width:0}
 .approval-row strong,.approval-row small {display:block;overflow-wrap:anywhere}
 .approval-row small {color:var(--muted);margin-top:4px}
-.approval-row .button-row {justify-content:flex-start;gap:6px}
+.approval-row .button-row {justify-content:flex-start;gap:12px}
 
 #session-check[hidden],#session-check button[hidden],#root[hidden] {display:none!important}
 .application-notice-row {flex:0 0 auto;display:flex;margin:0 0 8px}
@@ -27,7 +47,6 @@
 .chat-screen.thread-open .application-notice-row {margin:0;padding:2px 9px;background:var(--paper)}
 .approval-row>.application-review {flex-basis:100%;display:grid;gap:12px}
 .application-note {white-space:pre-wrap;overflow-wrap:anywhere;margin:0;border-left:2px solid var(--blue-line);padding:4px 10px}
-.approval-list>.filters {flex-wrap:wrap}
 .mail-delivery {min-width:0;margin:10px 0;padding:13px;background:var(--soft);border:1px solid var(--blue-line);border-radius:12px}
 .mail-delivery-head {display:flex;align-items:center;gap:8px;color:var(--brand)}
 .mail-delivery-head .icon-button {margin-left:auto;flex:none}

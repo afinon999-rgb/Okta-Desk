@@ -34,7 +34,7 @@ export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true,sea
   return <><aside className="room-list direct-list" aria-label="Личные переписки">
     <div className="chat-tools">
       {searchQuery===undefined&&<div id="direct-filters" hidden={!searchOpen}><SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/></div>}
-      {canParticipate(data.viewer)&&<button type="button" className="button secondary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
+      {canParticipate(data.viewer)&&<button type="button" className="button primary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
         <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
       </button>}
       {data.viewer.staff_access&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}

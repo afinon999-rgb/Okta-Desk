@@ -147,25 +147,35 @@ export function EntryForm({kind,viewer,area,day,close,onSaved}) {
   const photoAccept='.jpg,.jpeg,.jfif,.png,.gif,.webp,.heic,.heif,.avif';
   const officeAccept='.docx,.xlsx';
   const accept=photoAccept+(invoice?',.pdf,'+officeAccept:',.mp4,.mov,.m4v,.webm'+(training?',.pdf,'+officeAccept:''));
-  return <Dialog title={labels[kind].add} onClose={()=>{if(!lock.current)close();}} wide>
-    <form className="form upload-form" onSubmit={submit}><fieldset disabled={busy}>
+  const fields=<fieldset disabled={busy}>
       {training?<Field label="Направление"><Select value={department} onChange={e=>setDepartment(e.target.value)}>{choices.map(([k,n])=><option key={k} value={k}>{n}</option>)}</Select></Field>:
         <Field label="Точка" requiredMark><Select aria-label="Точка" required value={location} onChange={e=>setLocation(e.target.value)}><option value="">Выберите точку</option>{points.map(b=><option key={b.id} value={b.id}>{branchName(b)}</option>)}</Select></Field>}
       {invoice&&<Field label="Оплата" requiredMark><Select aria-label="Оплата" required value={payment} onChange={e=>setPayment(e.target.value)}>
         <option value="">Выберите статус оплаты</option>{Object.entries(invoicePayments).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field>}
       {invoice&&<DateInput label="День накладной" required min="2000-01-01" max="2099-12-31" value={date} onChange={setDate}/>}
-      <Field label={training?'Название урока':'Поставщик и номер накладной (необязательно)'}>
-        <input required={training} maxLength={120} placeholder={invoice?'Например, Молочная ферма № 127':undefined} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
+      <Field label={training?'Название урока':'Поставщик и номер (необязательно)'}>
+        <input required={training} maxLength={120} placeholder={invoice?'Например, Ферма № 127':undefined} value={title} onChange={e=>setTitle(e.target.value)}/></Field>
       {training?<><p className="muted">Можно приложить файлы или указать ссылку на файл в облаке.</p><MaterialTextEditor label="Текст урока" withTable value={body} maxLength={16000} onChange={setBody}/></>:<Field label="Комментарий (необязательно)"><textarea rows={2} maxLength={16000} value={body} onChange={e=>setBody(e.target.value)}/></Field>}
-      {(invoice||isLeader(viewer))&&<><div className="file-picks"><label className="button secondary file-pick"><Paperclip size={17}/>Выбрать файлы<input type="file" multiple accept={accept} aria-label="Выбрать файлы" onChange={addFiles}/></label>
+      {(invoice||isLeader(viewer))&&<><div className="file-picks"><label className="button secondary file-pick"><Paperclip size={17}/>{invoice?'Файлы':'Выбрать файлы'}<input type="file" multiple accept={accept} aria-label="Выбрать файлы" onChange={addFiles}/></label>
         {invoice&&<label className="button secondary file-pick"><Camera size={17}/>Снять фото<input type="file" accept="image/*" capture="environment" onChange={addFiles} aria-label="Снять фото накладной"/></label>}</div>
       <p className="upload-help">{invoice?'Фото, PDF, Word DOCX или Excel XLSX — до 8 файлов по 20 МБ.':`До 8 файлов. ${training?'Фото, PDF, DOCX и XLSX':'Фото'} по 20 МБ, видео MP4, MOV, WebM до ${collectionFileLimit(kind,'video/mp4')/1024/1024} МиБ.`}</p></>}
       {!!files.length&&<ul className="selected-files">{files.map(item=><li key={item.key}><Paperclip size={15}/><span>{item.file.name}<small>{bytesLabel(item.file.size)}</small></span><IconButton icon={X} label={'Убрать '+item.file.name} onClick={()=>{cancelFileUploads(item.file);setFiles(old=>old.filter(f=>f.key!==item.key));}}/></li>)}</ul>}
-    </fieldset>
-    {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
-    <FormError message={error}/>
-    <button className="button primary" disabled={busy||adding}>{adding?'Подготавливаем файлы…':busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}</button>
-    </form></Dialog>;
+    </fieldset>;
+  const saveButton=<button type="submit" className="button primary" disabled={busy||adding}>
+    {adding?'Подготавливаем файлы…':busy?'Загрузка…':error&&attempt.current?'Повторить загрузку':training?'Опубликовать урок':'Сохранить'}
+  </button>;
+  function dismiss(){if(!lock.current)close();}
+  return <Dialog title={labels[kind].add} onClose={dismiss} busy={invoice&&busy} className={invoice?'invoice-dialog':''} wide>
+    <form className="form upload-form" onSubmit={submit}>
+      {invoice?<div className="invoice-fields">{fields}</div>:fields}
+      {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
+      <FormError message={error}/>
+      {invoice?<div className="form-actions">
+        <button type="button" className="button secondary" disabled={busy} onClick={dismiss}>Отмена</button>
+        {saveButton}
+      </div>:saveButton}
+    </form>
+  </Dialog>;
 }
 export function Attachment({file,invoice=false,viewer=null,kind}) {
   const original=invoice||kind==='writeoff'?canDownloadWorkFiles(viewer):canDo(viewer,'files.download');

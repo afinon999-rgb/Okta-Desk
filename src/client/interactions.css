@@ -18,6 +18,35 @@
 @media (min-width:761px) and (max-width:1060px) {
   .desktop-nav .nav-link {min-width:44px}
 }
+/* Independent actions wrap as whole controls, with a consistent gap even on short screens. */
+:is(.form-actions,.button-row,.topic-order-footer,.group-confirm-buttons,.owner-ai-actions):has(>.button + .button) {
+  flex-wrap:wrap;gap:12px;align-items:stretch;
+}
+:is(.form-actions,.button-row,.topic-order-footer,.group-confirm-buttons,.owner-ai-actions)>.button {
+  max-width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;
+}
+.form-actions:has(>.secondary + .button) {justify-content:space-between}
+.form-actions>.secondary + .primary {flex:1 1 auto}
+:is(.form-actions,.button-row,.topic-order-footer,.group-confirm-buttons,.owner-ai-actions):has(>.secondary)>.button.primary,
+.staff-document-controls .staff-document-create,.archive-heading .button.primary,
+.page-training .section-heading .button.primary,.direct-list .button.direct-compose {
+  color:#0e244b;background:linear-gradient(150deg,#c1d4ff,#95b4fc) #afc5ff;
+  border:1px solid #d5e3ff;border-radius:13px;box-shadow:inset 0 1px 0 #ffffff60;
+  font-weight:620;min-height:44px;
+}
+:root :is(.form-actions,.button-row,.topic-order-footer,.group-confirm-buttons,.owner-ai-actions):has(>.secondary)>.button.primary:not(:disabled):active,
+:root :is(.archive-heading,.page-training .section-heading,.direct-list) .button.primary:not(:disabled):active,
+:root .staff-document-controls .staff-document-create:not(:disabled):active {
+  background-image:none;background-color:#95b4fc!important;
+}
+/* Selected controls keep their size when the selection moves between tabs. */
+.filters button[aria-pressed=true],.material-tabs button[aria-current=page],
+.staff-document-switch button[aria-pressed=true] {
+  color:#f4f7ff;background:#294572;border-color:var(--brand);
+  box-shadow:inset 0 0 0 1px var(--brand),inset 0 -3px var(--brand);
+}
+.filters button:focus-visible {outline-offset:-3px}
+
 /* Text keeps its semantic contrast; only the surface returns softly after a press. */
 :root :is(button:not(:disabled),a[href],summary):not([aria-disabled=true]) {
   transition:background-color 120ms ease-out,border-color 120ms ease-out;

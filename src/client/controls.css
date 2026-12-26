@@ -53,7 +53,7 @@
 .group-detail-members .icon-button {width:44px;height:44px}
 .dialog ul.group-detail-members>li>.icon-button {grid-column:3;grid-row:1}
 .dialog ul.group-detail-members>li>:is(.group-member-actions,.group-member-confirm,.form-error) {grid-column:1/-1;width:100%;min-width:0;text-align:left}
-.group-member-actions,.group-confirm-buttons {display:flex;flex-wrap:wrap;gap:8px}
+.group-member-actions,.group-confirm-buttons {display:flex;flex-wrap:wrap;gap:10px}
 .group-member-confirm p {margin:8px 0}
 .group-member-actions button,.group-member-confirm button {min-height:44px}
 .chat-screen .thread .compose-input {container-type:inline-size}

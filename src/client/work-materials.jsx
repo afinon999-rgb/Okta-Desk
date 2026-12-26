@@ -71,7 +71,7 @@ export default function WorkMaterials({kind,viewer}){
         {!duties&&!form.set_stock&&<datalist id="dish-stock-options">{stock.filter(row=>row.branch===form.branch).map(row=><option key={row.item_key} value={row.title}/>)}</datalist>}
         {duties?<MaterialTextEditor label="Обязанности" required rows={7} maxLength={10000} value={form.duties} onChange={value=>field('duties',value)}/>:
           <Field label="Количество, шт." requiredMark><input type="number" inputMode="numeric" min={form.set_stock?0:1} step="1" max="100000" required value={form.quantity} onChange={e=>field('quantity',e.target.value)}/></Field>}</>}</>}
-        <FormError message={fault}/><div className="form-actions"><button type="button" className="button secondary" disabled={busy} onClick={close}>Отмена</button><button className={'button '+(deleting?'danger':'primary')} disabled={busy}>{deleting?'Удалить':'Сохранить'}</button></div>
+        <FormError message={fault}/><div className="form-actions"><button type="button" className="button secondary" disabled={busy} onClick={close}>Отмена</button><button className={'button '+(deleting?'danger':'primary')} disabled={busy}>{deleting?'Удалить':form.receipt?'Добавить приход':'Сохранить'}</button></div>
       </form></Dialog>}
   </section>;
 }
