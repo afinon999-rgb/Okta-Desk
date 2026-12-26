@@ -281,9 +281,19 @@ def other_sections(page, invoice_title):
             payment.wait_for()
             day_heading = main.locator(".invoice-day").filter(has_text=invoice_title).locator("time")
             expect(day_heading).to_have_attribute("datetime", document_date.isoformat())
+            receipt = main.locator('.archive-results [aria-live="polite"]').get_by_text("Накладная сохранена", exact=True)
+            expect(receipt).to_be_visible()
+            expect(page.locator(".toast").filter(has_text="Накладная сохранена")).to_have_count(0)
+            for action in [invoice.locator(".document-toggle"), invoice.locator(".archive-download")]:
+                action.scroll_into_view_if_needed()
+                assert action.evaluate("""el => {
+                  const r=el.getBoundingClientRect();
+                  return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                }""")
             page.reload()
             main.get_by_text("ЗЦ · Заготовочный цех", exact=True).wait_for()
             payment.wait_for()
+            expect(receipt).to_have_count(0)
         elif path == "writeoffs":
             main.get_by_role("button", name="Добавить списание").click()
             dialog = page.get_by_role("dialog", name="Новое списание")

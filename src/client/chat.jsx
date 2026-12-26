@@ -820,7 +820,7 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
       sticking.current=!moreAfter.current&&distance<40;
       setAway(!sticking.current);rememberPlace();
     }}>
-      {fault&&<p className="form-error" role="alert">{fault} <button className="text-button" onClick={()=>load()}>Повторить</button></p>}
+      {fault&&<p className="form-error" role="alert">{fault} <button type="button" className="text-button chat-load-retry" onClick={()=>load()}>Повторить</button></p>}
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':group||nested?'Переписку видят участники этой группы.':'Здесь появятся сообщения руководства.'}</Empty>}
       <MessageList onForwardPhoto={canForward?setForwarding:null} divider={divider} onContact={setContact} messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region} shared={shared}

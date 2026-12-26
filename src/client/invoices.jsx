@@ -91,31 +91,42 @@ function ArchiveFolder({branch,route,viewer,today,notify,upload}){
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button className="text-button" onClick={reload}>Повторить</button></div>}
     {validRange&&!current&&!error&&<p className="list-loading" role="status">Ищем накладные…</p>}
     {current&&<>
-      <div className="archive-results"><span aria-live="polite">{documentsLabel(summary.documents)} · {filesLabel(summary.files)}</span>
+      <div className="archive-results"><span aria-live="polite">{upload.confirmed&&<><strong>Накладная сохранена</strong><br/></>}{documentsLabel(summary.documents)} · {filesLabel(summary.files)}</span>
         {canDownloadWorkFiles(viewer)&&summary.files>0&&!tooLarge&&<a className="button secondary" download href={'/api/invoice-download?'+params}><Download size={16}/>Скачать подборку ZIP</a>}</div>
       {canDownloadWorkFiles(viewer)&&tooLarge&&<p className="archive-limit">Для одной подборки ZIP выберите до {invoiceExportLimits.files} файлов общим объёмом до {bytesLabel(invoiceExportLimits.bytes)}.</p>}
       {current.entries.length?<InvoiceList format={filters.format} entries={current.entries} viewer={viewer} remove={entry=>setDeleting({...entry,branchName:branchLabel(branch.id,viewer.task_locations||viewer.locations)})}/>:
         <div className="panel collection-empty"><Empty icon={ReceiptText} title={filtered?'Накладные не найдены':'В этой папке пока нет накладных'} action={filtered?<button className="text-button" onClick={()=>setInvoiceFilters(branch.id,emptyFilters)}>Показать все накладные</button>:canDo(viewer,'invoices.upload')&&<button className="text-button" onClick={upload.open}>Загрузить первую накладную</button>}/></div>}
       {current.cursor&&<button className="button secondary load-next" onClick={more} disabled={moreBusy}>{moreBusy?'Загружаем…':'Показать ещё'}</button>}
     </>}
-    {deleting&&<DeleteEntryDialog entry={deleting} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Накладная удалена');}}/>}
+    {deleting&&<DeleteEntryDialog entry={deleting} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);upload.clear();reload();notify('Накладная удалена');}}/>}
   </>;
 }
 
-export function InvoiceArchive({route,viewer,today,notify}){
+export function InvoiceArchive({route,...props}){
+  // The upload can change folders. Only the receipt follows it, never form state.
+  const [receipt,setReceipt]=useState(null);
+  const confirmed=Boolean(receipt&&receipt.branch===route.id&&receipt.day===route.day
+    &&route.filters?.period==='range'&&route.filters.from===receipt.day&&route.filters.to===receipt.day
+    &&!route.filters.q&&!route.filters.format);
+  useEffect(()=>{if(receipt&&!confirmed)setReceipt(null);},[receipt,confirmed]);
+  return <InvoicePage key={route.id} route={route} {...props} confirmed={confirmed} setReceipt={setReceipt}/>;
+}
+
+function InvoicePage({route,viewer,today,notify,confirmed,setReceipt}){
   const locations=invoiceLocations(viewer.task_locations||viewer.locations,viewer.active_format);
   const branch=locations.find(place=>place.id===route.id),[form,setForm]=useState(false),[revision,setRevision]=useState(0);
   const folders=useCollectionListing('invoice-folders',!branch);
   const uploadDay=route.filters?.period==='range'&&route.filters.from&&route.filters.from===route.filters.to?route.filters.from:today;
-  function saved(payload){
-    setForm(false);setRevision(n=>n+1);goto('invoices',payload.branch,payload.day);notify('Накладная сохранена');
+  function open(){setReceipt(null);setForm(true);}
+  function saved({branch,day}){
+    setForm(false);setRevision(n=>n+1);goto('invoices',branch,day);setReceipt({branch,day});
   }
   return <>
     {branch&&<button className="archive-back" onClick={()=>goto('invoices')}><ChevronLeft size={17}/>Все точки</button>}
     <div className="page-heading section-heading archive-heading"><div><h1>Накладные</h1>
       {branch&&<p className="archive-location">{[branchLabel(branch.id,locations),invoiceLocationDetail(branch)].filter(Boolean).join(' · ')}</p>}</div>
-      {canDo(viewer,'invoices.upload')&&<button className="button primary" onClick={()=>setForm(true)}><Upload size={17}/>Загрузить накладную</button>}</div>
-    {branch?<ArchiveFolder branch={branch} route={route} viewer={viewer} today={today} notify={notify} upload={{revision,open:()=>setForm(true)}}/>:<>
+      {canDo(viewer,'invoices.upload')&&<button className="button primary" onClick={open}><Upload size={17}/>Загрузить накладную</button>}</div>
+    {branch?<ArchiveFolder branch={branch} route={route} viewer={viewer} today={today} notify={notify} upload={{revision,open,confirmed,clear:()=>setReceipt(null)}}/>:<>
       <h2 className="folder-heading">Папки точек</h2>
       {folders.error&&<div className="connection-error" role="alert">{folders.error}<button className="text-button" onClick={folders.reload}>Повторить</button></div>}
       <BranchFolders locations={locations} listing={folders.current} formatCount={stats=>documentsLabel(stats.documents)} open={id=>goto('invoices',id)}/>

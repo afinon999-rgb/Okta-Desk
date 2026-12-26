@@ -1958,6 +1958,22 @@ def inline_chat_media(browser, origin):
         page.set_viewport_size({"width": 320, "height": 568})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
+        # A failed notification target stays reachable on a narrow phone.
+        page.goto(origin + "/#overview")
+        page.set_viewport_size({"width": 320, "height": 668})
+        page.route("**/api/thread?**", lambda route: route.abort("failed"))
+        target = messages[0][0]
+        page.goto(origin + "/#topics/" + topic + "?view=direct&message=" + str(target))
+        retry = page.get_by_role("button", name="Повторить", exact=True)
+        expect(retry).to_be_visible()
+        assert retry.evaluate("""el => {
+          const r=el.getBoundingClientRect();
+          return r.width>=44 && r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }""")
+        page.unroute("**/api/thread?**")
+        retry.tap()
+        expect(page.locator(f"#chat-msg-{target}.message-target")).to_be_visible()
+
 
 def video_from_gallery(browser, origin, filename="round-stream.webm", system_camera=False, viewport=None):
     """Read the real length of a local camera recording, send it and play the stored bytes."""

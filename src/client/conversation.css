@@ -828,3 +828,5 @@
   .chat-screen .thread .thread-head[data-room-purpose] .row-copy small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .chat-screen .thread-head[data-room-purpose] .thread-topic-title {padding-bottom:21px}
 }
+
+.message-feed .chat-load-retry {min-width:44px;min-height:44px}
