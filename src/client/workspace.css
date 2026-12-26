@@ -1162,12 +1162,13 @@
 }
 /* Media queries keep the layout width during focus zoom. Reuse the compact
    header at the actual visible width without reducing any 44px action. */
-[data-viewport-focus-tight] .board-header-inner {
-  padding-left:max(5px,env(safe-area-inset-left,0px));padding-right:max(5px,env(safe-area-inset-right,0px));
-}
+[data-viewport-focus-tight] .board-header-inner {--gutter:5px}
 [data-viewport-focus-narrow] .board-header-inner {gap:2px}
 [data-viewport-focus-narrow] .board-identity,[data-viewport-focus-narrow] .board-identity:has(.format-switch) {gap:1px}
 [data-viewport-focus-narrow] .board-identity .board-wordmark {
   width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;font-size:0;
 }
 [data-viewport-focus-narrow] .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
+/* Only an empty, narrowed focus-zoom search needs a truncated hint.
+   Typed text retains the input's native cursor scrolling. */
+[data-viewport-focus-narrow] .chat-search-row input:placeholder-shown {text-overflow:ellipsis}

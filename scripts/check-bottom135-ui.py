@@ -388,6 +388,7 @@ def check_iphone_focus_viewport(browser, origin):
             search.evaluate('el=>el.blur()')
             page.evaluate("focusViewport({height:681.6,offsetTop:0})")
             page.wait_for_function("!document.documentElement.hasAttribute('data-viewport-pan')",polling=50)
+            assert search.evaluate('el=>el.matches(":placeholder-shown") && getComputedStyle(el).textOverflow==="ellipsis"')
             page.get_by_role('button',name='Фильтры тем',exact=True).click()
             page.get_by_role('combobox',name='Раздел чата, Все разделы',exact=True).click()
             choice=page.locator('.choice-dialog[open]');choice.wait_for()
@@ -399,6 +400,7 @@ def check_iphone_focus_viewport(browser, origin):
             page.evaluate("focusViewport({scale:1.25,width:314.4,height:681.6,offsetLeft:72})")
             page.evaluate('()=>new Promise(requestAnimationFrame)')
             assert not page.locator('html').evaluate("el=>el.hasAttribute('data-viewport-focus-zoom')")
+            assert search.evaluate('el=>getComputedStyle(el).textOverflow!=="ellipsis"')
             page.evaluate("focusViewport({scale:1,width:320,height:852,offsetLeft:0})")
             page.set_viewport_size({'width':320,'height':852})
             search.focus();page.evaluate("focusViewport({height:440,offsetTop:340})")
@@ -410,6 +412,9 @@ def check_iphone_focus_viewport(browser, origin):
             assert page.locator('.board-actions .account-button').evaluate('el=>{const r=el.getBoundingClientRect();return r.width>=44 && r.height>=44 && r.left>=0 && r.right<=320/1.15+1}')
             assert page.locator('.board-identity .brand-format').evaluate('el=>{const r=el.getBoundingClientRect();return r.left>=0 && r.right<=320/1.15+1}')
             assert search.evaluate('el=>{const r=el.getBoundingClientRect();return r.left>=0 && r.right<=320/1.15+1}'), search.evaluate('el=>({rect:el.getBoundingClientRect().toJSON(),parent:el.parentElement.getBoundingClientRect().toJSON(),shell:document.querySelector(".app-shell").getBoundingClientRect().toJSON(),attrs:document.documentElement.outerHTML.slice(0,600)})')
+            assert search.evaluate('el=>el.matches(":placeholder-shown") && getComputedStyle(el).textOverflow==="ellipsis"')
+            search.fill('Проверка')
+            assert search.evaluate('el=>!el.matches(":placeholder-shown") && getComputedStyle(el).textOverflow!=="ellipsis"')
             assert page.locator('meta[name=viewport]').get_attribute('content')==original
             assert not errors,errors
             print(f'iPhone {"PWA" if installed else "Safari"}: real report/group, fonts, both zoom axes and omitted resize recovery passed',flush=True)

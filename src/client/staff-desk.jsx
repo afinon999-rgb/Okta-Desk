@@ -137,7 +137,7 @@ function ReportEditor({item,workspace,close,saved}){
       }
       for(const fileId of removed)form.append('remove_attachment',fileId);
     }
-    setProgress({text:'Сохраняем…',value:100});
+    setProgress({value:100});
     try{const result=await sendCompatiblePhotoForm(form,body=>api((item?'support/edit':'support')+(bundle?'?media=1':''),body),reportImageLimit,{current:()=>editorAlive.current&&selection.current===turn,onCopy:setFile});for(const f of extras)forgetFileUploads(f.file);return result;}finally{setProgress(null);}
   },saved);
   async function choose(attachment){
@@ -220,7 +220,7 @@ function ReportEditor({item,workspace,close,saved}){
     })}
     {removed.length>0&&<button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(false)}>Восстановить убранные вложения</button>}
     <p className="muted">{item?'Статус, ответ специалиста и переписка сохранятся.':'Обращение получат владелец и технический специалист.'}</p>
-    {busy&&progress&&<div className="upload-progress" role="status"><span>{progress.text}</span><progress max={100} value={progress.value}/></div>}
+    {busy&&progress&&<div className="upload-progress" role="status">{progress.text&&<span>{progress.text}</span>}<progress aria-label={progress.text||'Сохранение обращения'} max={100} value={progress.value}/></div>}
     <FormError message={error}/><SaveButton busy={busy} disabled={!description.trim()||preparing||adding||Boolean(fileError||extraError)}>{error&&extras.some(f=>f.file.type.startsWith('video/'))?'Повторить загрузку':item?'Сохранить изменения':'Отправить обращение'}</SaveButton>
   </form></Dialog>;
 }
