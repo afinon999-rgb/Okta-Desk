@@ -70,11 +70,20 @@ test('the existing attachment row shows the new filename, live status and cancel
  const f=await composer(),text=f.text;
  const row=text.slice(text.indexOf('      {(!files?.length||Boolean(preparingFile))'),text.indexOf('      {jpegReady===file'));
  const button=/<button type="submit" disabled=[\s\S]*?<\/button>/.exec(text)[0];
- const render=await isolated('export const tree=(<>'+row+'{'+button+'}</>);',{React:{createElement:element,Fragment:'fragment'},preparingFile:new File(['fresh'],'fresh.jpg'),
+ const sendLabel=/const sendLabel=[^;]+;/.exec(text)[0];
+ const {render}=await isolated('export function render(publishing,saving){'+sendLabel+'return (<>'+row+'{'+button+'}</>);}',{React:{createElement:element,Fragment:'fragment'},preparingFile:new File(['fresh'],'fresh.jpg'),
   files:null,fileHint:{name:'previous.jpg'},file:new File(['old'],'previous.jpg'),saving:false,preparingJpeg:false,draft:'Text',material:'',Paperclip:'Paperclip',X:'X',IconButton:'IconButton',ChatPlane:'ChatPlane',LoaderCircle:'Loader',bytesLabel:()=>'',...f.bindings});
- const rendered=nodes(render.tree);assert(rendered.some(node=>node.props.children?.includes('fresh.jpg')));
+ const rendered=nodes(render(false,false));assert(rendered.some(node=>node.props.children?.includes('fresh.jpg')));
  assert(!rendered.some(node=>node.props.children?.includes('previous.jpg')));assert(rendered.some(node=>node.props.role==='status'&&node.props.children.includes('Готовим файл…')));
- assert.equal(rendered.find(node=>node.type==='button'&&node.props.type==='submit').props.disabled,true);assert(rendered.find(node=>node.props.label==='Убрать файл'));
+ assert(rendered.find(node=>node.props.label==='Убрать файл'));
+ for(const [publishing,idle,busy] of [[false,'Отправить сообщение','Отправляем сообщение'],[true,'Опубликовать объявление','Публикуем объявление']]){
+  for(const saving of [false,true]){
+   const submit=nodes(render(publishing,saving)).find(node=>node.type==='button'&&node.props.type==='submit');
+   assert.equal(submit.props.disabled,true);
+   assert.equal(submit.props['aria-busy'],saving);
+   assert.equal(submit.props['aria-label'],saving?busy:idle);
+  }
+ }
 });
 test('180-unit names preserve bytes, MIME, extensions and Unicode graphemes',async()=>{
  // Signature-only inputs exercise client metadata only. Server full-container tests are separate.

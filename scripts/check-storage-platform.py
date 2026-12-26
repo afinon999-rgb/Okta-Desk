@@ -97,7 +97,7 @@ def invoice_camera(page, origin):
     page.get_by_role("option", name=re.compile("Кирова")).click()
     form.get_by_role("combobox", name="Оплата").click()
     page.get_by_role("option", name="Оплачено", exact=True).click()
-    form.get_by_label("Поставщик и номер накладной (необязательно)").fill("Проверка фото камеры")
+    form.get_by_label("Поставщик и номер (необязательно)").fill("Проверка фото камеры")
     form.get_by_label("Выбрать файлы").set_input_files([
         {"name": "original.png", "mimeType": "image/jpeg", "buffer": original},
         {"name": "ordinary.jpg", "mimeType": "image/jpeg", "buffer": ordinary_jpeg},
@@ -107,7 +107,7 @@ def invoice_camera(page, origin):
     # retain one manifest and are never uploaded a second time for conversion.
     form.get_by_text("camera (копия).jpg", exact=False).wait_for()
     expect(form.get_by_role("button", name="Подготовить JPEG-копию")).to_have_count(0)
-    assert form.get_by_label("Поставщик и номер накладной (необязательно)").input_value() == "Проверка фото камеры"
+    assert form.get_by_label("Поставщик и номер (необязательно)").input_value() == "Проверка фото камеры"
     begins, uploads, refusals = [], [], []
     def recorded(request):
         if "/api/entry/begin" in request.url: begins.append(request)

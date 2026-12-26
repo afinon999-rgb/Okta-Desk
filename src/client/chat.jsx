@@ -608,7 +608,8 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       input.setSelectionRange(start + emoji.length, start + emoji.length);
     });
   }
-  const subtitle=publishing?'На главную и в «Объявления» всей команды':personal?roleName(members.find(p=>p.id===topic.peer_id)):regular?chatRegions[data.region]+(common?'':' · '+areas[topic.area]):group?'Участников: '+topic.group_members.length:nested?'Группа «'+topic.parent_title+'» · участников: '+topic.group_members.length:'Закрытый чат';
+  const sendLabel=publishing?'Опубликовать объявление':'Отправить сообщение';
+  const subtitle=publishing?'Оба региона':personal?roleName(members.find(p=>p.id===topic.peer_id)):regular?chatRegions[data.region]+(common?'':' · '+areas[topic.area]):group?'Участников: '+topic.group_members.length:nested?'Группа «'+topic.parent_title+'» · участников: '+topic.group_members.length:'Закрытый чат';
   const RemovalIcon=common?(topic.personal_hidden?Eye:EyeOff):Trash2;
   const pinLabel=topic.pinned?'Открепить тему':'Закрепить тему';
   const today=cafeDay();
@@ -674,7 +675,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     event.preventDefault();chooseComposerFiles(files,Boolean(readDraft(key).file&&chatMediaType(readDraft(key).file.name)));
   }
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
-    {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{topic.title}</span>{topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}</button></h2><small>{participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+    {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{publishing?'Новости':topic.title}</span>{topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}</button></h2><small>{!publishing&&participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
@@ -776,7 +777,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         {!preparingFile&&!file&&<button type="button" className="text-button" onClick={()=>filePicker.current?.click()}>Выбрать</button>}
         <IconButton label="Убрать файл" icon={X} disabled={saving} onClick={()=>{photoAttempt.current++;filePreparationRef.current=null;setFilePreparation(null);setPreparingJpeg(false);setJpegRecovery(null);setJpegReady(null);setSaveError('');editDraft(key,{file:null,photoPending:false,photoReduction:null});}}/></div>}
       {photoReduction&&<small role="status">Размер уменьшен: {bytesLabel(photoReduction.originalSize)} → {bytesLabel(photoReduction.size)}. Оригиналы на устройстве сохранены.</small>}
-      {jpegReady===file&&file&&<small role="status">JPEG-копия готова. Нажмите «Отправить сообщение».</small>}
+      {jpegReady===file&&file&&<small role="status">JPEG-копия готова. Нажмите «{sendLabel}».</small>}
       {recoverable&&<div className="chat-photo-recovery"><p>Обычный кадр без движения, HDR и метаданных. Оригинал на устройстве сохранится.</p>
         <div className="chat-photo-actions"><button type="button" className="text-button" disabled={saving||preparingJpeg} onClick={prepareJpegCopy}>{preparingJpeg?'Готовим JPEG-копию…':'Подготовить JPEG-копию'}</button>
         <button type="button" className="text-button" onClick={()=>{photoAttempt.current++;setPreparingJpeg(false);setJpegRecovery(null);setSaveError('');}}>Отмена</button></div></div>}
@@ -798,12 +799,13 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         </>}
         <button type="button" onClick={()=>{setPanel(null);mention.insertAt();}}><AtSign size={18}/>Упомянуть через @</button>
       </div>}
+      {publishing&&<div className="announcement-audience" id="announcement-audience">Вся команда · оба региона</div>}
       <div className={"compose-line"+(draft.trim()?" compose-expanded":"")}>
         <div className="compose-field">
           <IconButton className="compose-attach" icon={ChatClip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>
           <div className="compose-input">
           <span aria-hidden="true" className="compose-measure">{draft+'\u200b'}</span>
-          <textarea ref={composerText} aria-label="Сообщение" placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props} onPaste={pasteComposerFile}
+          <textarea ref={composerText} aria-label="Сообщение" aria-describedby={publishing?'announcement-audience':undefined} placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props} onPaste={pasteComposerFile}
             onClick={e=>{setPanel(null);mention.props.onClick(e);}}
             onChange={e=>{setPanel(null);mention.props.onChange(e);}}
             onKeyDown={e=>{if(mention.onKeyDown(e))return;if(!e.nativeEvent.isComposing&&e.key==='Enter'&&(e.ctrlKey||e.metaKey))send(e);}}/>
@@ -811,7 +813,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
         {personal&&!draft.trim()&&!material&&!fileHint&&!preparingFile&&!saving?
           <><IconButton className="send-button compose-video" icon={Video} label="Видеосообщение" title="Видеокружок: нажмите или удерживайте для записи" {...videoPress.button}/>
           <IconButton className="send-button compose-record" icon={Mic} label="Голосовое сообщение" title="Нажать для записи, удерживать для быстрой отправки" {...voicePress.button}/></>:
-          <button type="submit" disabled={saving||preparingJpeg||photoPending||Boolean(preparingFile)||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?'Отправляем сообщение':'Отправить сообщение'}>
+          <button type="submit" disabled={saving||preparingJpeg||photoPending||Boolean(preparingFile)||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?(publishing?'Публикуем объявление':'Отправляем сообщение'):sendLabel}>
             {saving?<LoaderCircle className="spin" size={20} aria-hidden="true"/>:<ChatPlane size={24} aria-hidden="true"/>}
           </button>}
       </div>
@@ -860,14 +862,14 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       </button>)}
     </nav>
     <div className={'chat-search-row'+(active!=='direct'?' with-filters':'')}>
-      <SearchBox icon={false} value={active==='direct'?directQuery:filters.query} onChange={query=>{if(active==='direct'){lastDirectQuery.current=query;setDirectQuery(query);}else changeFilter({query});}} placeholder="Тема или сообщение" onSubmit={()=>openSearch()}/>
+      <SearchBox icon={false} value={active==='direct'?directQuery:filters.query} onChange={query=>{if(active==='direct'){lastDirectQuery.current=query;setDirectQuery(query);}else changeFilter({query});}} placeholder={active==='direct'?'Имя или сообщение':'Тема или сообщение'} onSubmit={()=>openSearch()}/>
       <button type="button" className="icon-button chat-search-toggle" aria-label="Найти по истории" onClick={()=>openSearch()}><Search size={19} aria-hidden="true"/></button>
       {active!=='direct'&&<button type="button" className="icon-button" aria-label="Фильтры тем" aria-expanded={filtersOpen} aria-controls="topic-filters" onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}><SlidersHorizontal size={19}/></button>}
     </div>
     </div>
     {(active==='topic'||canArrange||createTopic||writeOwner)&&<div className="chat-context-actions">
       {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
-      <div className="chat-context-buttons">{writeOwner&&<IconButton icon={MailPlus} label="Анонимно владельцу" aria-haspopup="dialog" onClick={writeOwner}/>}
+      <div className="chat-context-buttons">{writeOwner&&<IconButton icon={MailPlus} label="Анонимно владельцу" aria-haspopup="dialog" onClick={writeOwner}>{active==='direct'&&<span>Анонимно владельцу</span>}</IconButton>}
       {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}><ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span></button>}
       {createTopic&&<IconButton className="button primary create-button" icon={Plus} label="Новая тема" onClick={createTopic}/>}</div>
     </div>}

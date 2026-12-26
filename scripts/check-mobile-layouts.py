@@ -1,5 +1,5 @@
 """Run the same staff UI on WebKit, Chromium and a folding viewport with a live draft."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import hashlib
 import json
 import os
@@ -236,12 +236,35 @@ def other_sections(page, invoice_title):
             page.get_by_role("option", name="Не оплачено", exact=True).click()
             dialog.get_by_role("combobox", name="Точка").click()
             page.get_by_role("option", name="ЗЦ · Заготовочный цех", exact=True).click()
-            dialog.get_by_label("Поставщик и номер накладной (необязательно)", exact=True).fill(invoice_title)
+            day = dialog.get_by_label("День накладной", exact=True)
+            document_date = datetime.strptime(day.input_value(), "%d.%m.%Y").date() - timedelta(days=2)
+            day.fill(document_date.strftime("%d.%m.%Y"))
+            dialog.get_by_label("Поставщик и номер (необязательно)", exact=True).fill(invoice_title)
+            dialog.get_by_role("button", name="Сохранить", exact=True).click()
+            expect(dialog.get_by_role("alert")).to_have_text("Прикрепите файл.")
+            expect(day).to_have_value(document_date.strftime("%d.%m.%Y"))
+            if page.viewport_size["height"] >= 360:
+                # The validation message, close and submit actions stay reachable at both ends.
+                assert dialog.evaluate("""dialog => {
+                  const fields = dialog.querySelector('.invoice-fields');
+                  const fixed = [...dialog.querySelectorAll('.dialog-head button,.form-actions button,[role=alert]')];
+                  for (const top of [0, fields.scrollHeight]) {
+                    fields.scrollTop = top;
+                    for (const element of fixed) {
+                      const r = element.getBoundingClientRect();
+                      if (r.top < 0 || r.bottom > innerHeight + 1 ||
+                          !element.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))) return false;
+                    }
+                  }
+                  return fields.scrollWidth <= fields.clientWidth + 1;
+                }""")
             dialog.get_by_label("Выбрать файлы").set_input_files(str(ROOT / "public/desk-favicon-32.png"))
             dialog.get_by_role("button", name="Сохранить", exact=True).click()
             invoice = main.locator(".archive-document").filter(has=page.get_by_text(invoice_title, exact=True))
             payment = invoice.get_by_text("Не оплачено", exact=True)
             payment.wait_for()
+            day_heading = main.locator(".invoice-day").filter(has_text=invoice_title).locator("time")
+            expect(day_heading).to_have_attribute("datetime", document_date.isoformat())
             page.reload()
             main.get_by_text("ЗЦ · Заготовочный цех", exact=True).wait_for()
             payment.wait_for()

@@ -127,7 +127,7 @@ export function Materials({data,select,filters,setFilters,createDocument,initial
   const documents=found.filter(card=>card.kind===documentKind);
   const others=found.filter(card=>!Object.hasOwn(staffDocuments,card.kind));
   const files=(expanded||filtered)&&<MaterialFiles cards={others} select={select}/>;
-  return <><SearchBox value={query} onChange={query=>change({query})} placeholder="Найти инструкцию или чек-лист"/>
+  return <><SearchBox value={query} onChange={query=>change({query})} placeholder="Инструкция или чек-лист"/>
     <section className="staff-documents" data-swipe-scope aria-label="Инструкции и чек-листы">
       <Filters label="Направление документов" value={area} setValue={area=>{setChoseArea(true);change({area});}}
         items={[['*','Все'],['bar','Бар'],['kitchen','Кухня'],...(data.materials.some(card=>card.area==='service'&&!card.sample)?[['service','Хозяйство']]:[])]}/>

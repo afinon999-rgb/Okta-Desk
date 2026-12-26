@@ -76,7 +76,7 @@ function ArchiveFolder({branch,route,viewer,today,notify,upload}){
   const tooLarge=summary&&(summary.files>invoiceExportLimits.files||summary.bytes>invoiceExportLimits.bytes);
   return <>
     <section className="panel invoice-tools" aria-label="Фильтры накладных">
-      <label className="invoice-search"><Search size={18}/><input type="search" aria-label="Поиск накладных" placeholder="Поставщик, номер или имя файла" maxLength={100} value={filters.q} onChange={e=>set({q:e.target.value})}/></label>
+      <label className="invoice-search"><Search size={18}/><input type="search" aria-label="Поиск накладных" placeholder="Поставщик, номер, файл" maxLength={100} value={filters.q} onChange={e=>set({q:e.target.value})}/></label>
       <div className="archive-selects">
         <Field label="Период"><Select value={filters.period} onChange={e=>set({period:e.target.value,from:'',to:''})}>{periods.map(([key,name])=><option key={key} value={key}>{name}</option>)}</Select></Field>
         <Field label="Формат"><Select value={filters.format} onChange={e=>set({format:e.target.value})}><option value="">Все форматы</option><option value="photo">Фото</option><option value="pdf">PDF</option></Select></Field>

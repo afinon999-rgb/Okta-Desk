@@ -17,7 +17,7 @@ export function profileWorkplaces(member){
 }
 
 export function workplaceDescription(member){
-  if(!member.workplace_name)return 'Основное место работы не указано';
+  if(!member.workplace_name)return 'Основная точка не указана';
   const internal=internalWorkplaces.some(place=>place.id===member.workplace);
   return (internal?'Внутреннее подразделение':'Основная точка')+' · '+member.workplace_name+(member.workplaces?.length>1?' · Также: '+member.workplaces.slice(1).map(p=>p.name).join(', '):'');
 }

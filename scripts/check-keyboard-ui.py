@@ -144,13 +144,14 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
         page.evaluate(KEYBOARD, [top, height])
         inside(draft, top, height)
         inside(page.get_by_role("button", name="Отправить сообщение"), top, height)
+        assert not page.locator(".announcement-audience").count()
         if options['viewport']['width']<=760 or height<470:
             assert page.locator('.chat-mode-bar:visible,.chat-context-actions:visible').count()==0
         page.evaluate(KEYBOARD, [None, None])
         assert draft.input_value() == "Текст в рабочем чате"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
-        for route,hint in [('topics','Тема или сообщение'),('topics?view=direct','Тема или сообщение')]:
+        for route,hint in [('topics','Тема или сообщение'),('topics?view=direct','Имя или сообщение')]:
             page.goto(origin+'/#'+route)
             search=page.get_by_placeholder(hint,exact=True)
             search.fill('Сохранённый поиск')
@@ -160,6 +161,22 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
             assert search.input_value()=='Сохранённый поиск'
             page.evaluate(KEYBOARD,[None,None])
             assert search.input_value()=='Сохранённый поиск'
+
+        if options["viewport"]["width"] == 390:
+            page.goto(origin + "/#invoices")
+            page.get_by_role("button", name="Загрузить накладную", exact=True).click()
+            dialog = page.get_by_role("dialog", name="Загрузить накладную")
+            note = dialog.get_by_role("textbox", name="Комментарий (необязательно)", exact=True)
+            note.fill("Накладная после поворота")
+            page.set_viewport_size({"width": 844, "height": 390})
+            page.evaluate(KEYBOARD, [55, 208])
+            inside(note, 55, 208)
+            assert note.evaluate("el => el === document.activeElement")
+            assert note.input_value() == "Накладная после поворота"
+            assert dialog.evaluate("el => el.scrollHeight > el.clientHeight")
+            page.evaluate(KEYBOARD, [None, None])
+            dialog.get_by_role("button", name="Отмена", exact=True).click()
+            dialog.wait_for(state="hidden")
 
 
 def check_registration_root_pan(browser, origin):
