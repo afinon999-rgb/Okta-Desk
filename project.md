@@ -3013,6 +3013,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Зафиксировать выпуск web-v161 и Mobile 2.0.9 на REG.RU (&#35;295)</code> [da6579e9](https://github.com/afinon999-rgb/Okta-Desk/commit/da6579e9935d57649cbd83fd26dec22f85016fdc)
+- 26.12.2026 · <code>Refine published release handoff wording</code> [feae7f28](https://github.com/afinon999-rgb/Okta-Desk/commit/feae7f2884821b7fed59d6aad6c0521172a401dc)
+- 26.12.2026 · <code>Document published web-v161 and Mobile 21</code> [e842e375](https://github.com/afinon999-rgb/Okta-Desk/commit/e842e375d4160aa0ccccf6349ace69aecba59e31)
 - 26.12.2026 · <code>Подготовить Mobile 2.0.9 и обновление Okta-Desk (&#35;294)</code> [5a7c573e](https://github.com/afinon999-rgb/Okta-Desk/commit/5a7c573e3b00ada9aa747ee9c729901d5d18c4ed)
 - 26.12.2026 · <code>Prepare signed Mobile 2.0.9 build 21 distribution</code> [0bc38ee6](https://github.com/afinon999-rgb/Okta-Desk/commit/0bc38ee6538456b190556e8d338e9b5923e962e1)
 - 26.12.2026 · <code>Record verified local Mobile21 compatibility checks</code> [59ce8e8c](https://github.com/afinon999-rgb/Okta-Desk/commit/59ce8e8caba5a8ea6496143797b0bdc47692a828)
@@ -3030,9 +3033,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 26.12.2026 · <code>Зафиксировать выпуск web-v159 и проверки на REG.RU (&#35;291)</code> [ec163713](https://github.com/afinon999-rgb/Okta-Desk/commit/ec163713f877b5b44322b5117d06768105a839f5)
 - 26.12.2026 · <code>Record verified web-v159 production release</code> [b5c8ebe6](https://github.com/afinon999-rgb/Okta-Desk/commit/b5c8ebe63f4c4826d3bb096ed5d393ae0fd2778e)
 - 26.12.2026 · <code>Исправить отправку Live Photo, повтор уведомления при смене сети и создание тем (&#35;290)</code> [e8fe8534](https://github.com/afinon999-rgb/Okta-Desk/commit/e8fe8534c063ed3520b34b8652bb4ec911cedbcf)
-- 26.12.2026 · <code>Preserve topic authorization status and ordinary JPEG copy names</code> [3a04b7ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3a04b7ee3bb22c014f0f347af328eb4dc5050045)
-- 26.12.2026 · <code>Fix support follow-ups for Live Photos, topic conflicts and source chunks</code> [365fe26c](https://github.com/afinon999-rgb/Okta-Desk/commit/365fe26cc1b5e6377463c64cd10fc64c60a527a9)
-- 26.12.2026 · <code>Зафиксировать выпуск web-v158 и проверки на REG.RU (&#35;289)</code> [6ed47cc1](https://github.com/afinon999-rgb/Okta-Desk/commit/6ed47cc170613b72472fceff1278b828cea38e12)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
