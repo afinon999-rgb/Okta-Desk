@@ -2820,14 +2820,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Register direct upload leases atomically with the initial snapshot</code> [048a889c](https://github.com/afinon999-rgb/Okta-Desk/commit/048a889c27c960d21e7b5f2e17294bed955c00ae)
+- 26.12.2026 · <code>Recover direct upload cleanup with atomic expiring leases</code> [be97e1e3](https://github.com/afinon999-rgb/Okta-Desk/commit/be97e1e398405217d7de5a4eaf44fd5fb4d6c955)
+- 26.12.2026 · <code>Align team UI acceptance with owner-only role navigation</code> [601b8d30](https://github.com/afinon999-rgb/Okta-Desk/commit/601b8d307e9db58fda220765a92d65dcbd2150e1)
+- 26.12.2026 · <code>Refresh conflicted journals and staff profiles with accurate permission labels</code> [b8423aef](https://github.com/afinon999-rgb/Okta-Desk/commit/b8423aef24be454612f8845ff938da18c5cbffc4)
+- 26.12.2026 · <code>Implement scoped support permissions and resilient preview retries</code> [90807684](https://github.com/afinon999-rgb/Okta-Desk/commit/9080768408b9a1581fc5e4e34f2852e28d8901b2)
 - 26.12.2026 · <code>Record verified web-v159 production release</code> [b5c8ebe6](https://github.com/afinon999-rgb/Okta-Desk/commit/b5c8ebe63f4c4826d3bb096ed5d393ae0fd2778e)
 - 26.12.2026 · <code>Preserve topic authorization status and ordinary JPEG copy names</code> [3a04b7ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3a04b7ee3bb22c014f0f347af328eb4dc5050045)
 - 26.12.2026 · <code>Fix support follow-ups for Live Photos, topic conflicts and source chunks</code> [365fe26c](https://github.com/afinon999-rgb/Okta-Desk/commit/365fe26cc1b5e6377463c64cd10fc64c60a527a9)
-- 26.12.2026 · <code>docs: record verified web-v158 publication</code> [ffe1734a](https://github.com/afinon999-rgb/Okta-Desk/commit/ffe1734a63e5ff5de99bd3b846cefdba93c4b6b3)
-- 25.12.2026 · <code>test: use portable file URLs for preview imports</code> [0e789192](https://github.com/afinon999-rgb/Okta-Desk/commit/0e7891924dd158928ca02d4aff7a4f5153d20f1d)
-- 25.12.2026 · <code>test: follow screenshot preview in mobile acceptance</code> [f0d51c28](https://github.com/afinon999-rgb/Okta-Desk/commit/f0d51c28c73835f03d30ae1a9844223deafdb265)
-- 25.12.2026 · <code>web157: reserve fresh window lookup after notification timeout</code> [afca10ab](https://github.com/afinon999-rgb/Okta-Desk/commit/afca10ab65aa4a6d5ab2ddc1f62b3ac4a169ca48)
-- 25.12.2026 · <code>test: match exact chat photo dialog filename</code> [866a5b49](https://github.com/afinon999-rgb/Okta-Desk/commit/866a5b49b318c410cee2c72c59de5829696cf35d)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

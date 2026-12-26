@@ -2980,6 +2980,12 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Права команд, повтор при сбое уведомлений и очистка неудачных загрузок (&#35;292)</code> [b5072e2b](https://github.com/afinon999-rgb/Okta-Desk/commit/b5072e2b325d2637b2aae6b5e4fc2b575cbf4af8)
+- 26.12.2026 · <code>Register direct upload leases atomically with the initial snapshot</code> [048a889c](https://github.com/afinon999-rgb/Okta-Desk/commit/048a889c27c960d21e7b5f2e17294bed955c00ae)
+- 26.12.2026 · <code>Recover direct upload cleanup with atomic expiring leases</code> [be97e1e3](https://github.com/afinon999-rgb/Okta-Desk/commit/be97e1e398405217d7de5a4eaf44fd5fb4d6c955)
+- 26.12.2026 · <code>Align team UI acceptance with owner-only role navigation</code> [601b8d30](https://github.com/afinon999-rgb/Okta-Desk/commit/601b8d307e9db58fda220765a92d65dcbd2150e1)
+- 26.12.2026 · <code>Refresh conflicted journals and staff profiles with accurate permission labels</code> [b8423aef](https://github.com/afinon999-rgb/Okta-Desk/commit/b8423aef24be454612f8845ff938da18c5cbffc4)
+- 26.12.2026 · <code>Implement scoped support permissions and resilient preview retries</code> [90807684](https://github.com/afinon999-rgb/Okta-Desk/commit/9080768408b9a1581fc5e4e34f2852e28d8901b2)
 - 26.12.2026 · <code>Зафиксировать выпуск web-v159 и проверки на REG.RU (&#35;291)</code> [ec163713](https://github.com/afinon999-rgb/Okta-Desk/commit/ec163713f877b5b44322b5117d06768105a839f5)
 - 26.12.2026 · <code>Record verified web-v159 production release</code> [b5c8ebe6](https://github.com/afinon999-rgb/Okta-Desk/commit/b5c8ebe63f4c4826d3bb096ed5d393ae0fd2778e)
 - 26.12.2026 · <code>Исправить отправку Live Photo, повтор уведомления при смене сети и создание тем (&#35;290)</code> [e8fe8534](https://github.com/afinon999-rgb/Okta-Desk/commit/e8fe8534c063ed3520b34b8652bb4ec911cedbcf)
@@ -2994,12 +3000,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 25.12.2026 · <code>web157: reserve fresh window lookup after notification timeout</code> [afca10ab](https://github.com/afinon999-rgb/Okta-Desk/commit/afca10ab65aa4a6d5ab2ddc1f62b3ac4a169ca48)
 - 25.12.2026 · <code>test: match exact chat photo dialog filename</code> [866a5b49](https://github.com/afinon999-rgb/Okta-Desk/commit/866a5b49b318c410cee2c72c59de5829696cf35d)
 - 25.12.2026 · <code>web157: bound notification cleanup and compact photo composer</code> [b701a07b](https://github.com/afinon999-rgb/Okta-Desk/commit/b701a07b8760c3267e4ad2f923fa4c27383cc587)
-- 25.12.2026 · <code>web157: photo zoom and ten-image collections with safe local preparation</code> [737f0f34](https://github.com/afinon999-rgb/Okta-Desk/commit/737f0f3449aa06cc8771396f5abc478c990428eb)
-- 25.12.2026 · <code>Recover slow push checks and immutable lazy modules safely</code> [8f9a2da0](https://github.com/afinon999-rgb/Okta-Desk/commit/8f9a2da029438a0f1501f7c4407801562a01a618)
-- 25.12.2026 · <code>Show personal mute status in chat list and title</code> [6122ac5e](https://github.com/afinon999-rgb/Okta-Desk/commit/6122ac5e293e50487cd90fb3058730f92b6b9561)
-- 25.12.2026 · <code>Integrate verified Mobile21 recovery sources</code> [ecc79bde](https://github.com/afinon999-rgb/Okta-Desk/commit/ecc79bde7ebab7875c54d26d0e11e62eb6c19dbc)
-- 25.12.2026 · <code>Зафиксировать выпуск web-v156 и проверки на REG.RU (&#35;286)</code> [ca5293f2](https://github.com/afinon999-rgb/Okta-Desk/commit/ca5293f2e2a481a2733f37b3bfd7b9a1e7f2f6de)
-- 25.12.2026 · <code>Record verified web-v156 publication</code> [288fcdad](https://github.com/afinon999-rgb/Okta-Desk/commit/288fcdadd18d9121283db3eca808dc673f09a5ae)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
