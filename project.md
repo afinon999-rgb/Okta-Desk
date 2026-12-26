@@ -3003,6 +3003,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Подготовить Mobile 2.0.9 и обновление Okta-Desk (&#35;294)</code> [5a7c573e](https://github.com/afinon999-rgb/Okta-Desk/commit/5a7c573e3b00ada9aa747ee9c729901d5d18c4ed)
+- 26.12.2026 · <code>Prepare signed Mobile 2.0.9 build 21 distribution</code> [0bc38ee6](https://github.com/afinon999-rgb/Okta-Desk/commit/0bc38ee6538456b190556e8d338e9b5923e962e1)
+- 26.12.2026 · <code>Record verified local Mobile21 compatibility checks</code> [59ce8e8c](https://github.com/afinon999-rgb/Okta-Desk/commit/59ce8e8caba5a8ea6496143797b0bdc47692a828)
+- 26.12.2026 · <code>Prepare Mobile21 viewport and verified installer compatibility</code> [1be2ed08](https://github.com/afinon999-rgb/Okta-Desk/commit/1be2ed0875a05c131cc7ed28796c37e2ab7c054f)
 - 26.12.2026 · <code>Зафиксировать выпуск web-v160 и проверки на REG.RU (&#35;293)</code> [96c50ae0](https://github.com/afinon999-rgb/Okta-Desk/commit/96c50ae09411d1e1e6e0872780d42ad9c3c91fac)
 - 26.12.2026 · <code>Use the requested venue names in release handoff</code> [ced92280](https://github.com/afinon999-rgb/Okta-Desk/commit/ced92280683802cc5f35e8b41a58ecae90cb5689)
 - 26.12.2026 · <code>Clarify employee support access in web-v160 release notes</code> [b9352d60](https://github.com/afinon999-rgb/Okta-Desk/commit/b9352d609889928f51d407c3106e06c33bc6e0e1)
@@ -3019,10 +3023,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 26.12.2026 · <code>Preserve topic authorization status and ordinary JPEG copy names</code> [3a04b7ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3a04b7ee3bb22c014f0f347af328eb4dc5050045)
 - 26.12.2026 · <code>Fix support follow-ups for Live Photos, topic conflicts and source chunks</code> [365fe26c](https://github.com/afinon999-rgb/Okta-Desk/commit/365fe26cc1b5e6377463c64cd10fc64c60a527a9)
 - 26.12.2026 · <code>Зафиксировать выпуск web-v158 и проверки на REG.RU (&#35;289)</code> [6ed47cc1](https://github.com/afinon999-rgb/Okta-Desk/commit/6ed47cc170613b72472fceff1278b828cea38e12)
-- 26.12.2026 · <code>docs: record verified web-v158 publication</code> [ffe1734a](https://github.com/afinon999-rgb/Okta-Desk/commit/ffe1734a63e5ff5de99bd3b846cefdba93c4b6b3)
-- 26.12.2026 · <code>Исправить запуск проверки уведомлений и часов в Windows (&#35;288)</code> [f36c2ae1](https://github.com/afinon999-rgb/Okta-Desk/commit/f36c2ae13efada75edf110995789b44e12b394bb)
-- 25.12.2026 · <code>test: use portable file URLs for preview imports</code> [0e789192](https://github.com/afinon999-rgb/Okta-Desk/commit/0e7891924dd158928ca02d4aff7a4f5153d20f1d)
-- 25.12.2026 · <code>Восстановить уведомления при медленной связи и улучшить работу с фотографиями (&#35;287)</code> [68c6320f](https://github.com/afinon999-rgb/Okta-Desk/commit/68c6320f98c7e8c8bdabffffdff249aae9d0fc96)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
