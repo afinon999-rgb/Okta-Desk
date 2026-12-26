@@ -3035,6 +3035,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Устранить смещение форм и чатов при открытии клавиатуры на iPhone (&#35;296)</code> [2ed8bedb](https://github.com/afinon999-rgb/Okta-Desk/commit/2ed8bedb3c4269868e5196b8742cea0fed163a19)
+- 26.12.2026 · <code>Keep Apple dialog drafts visible above landscape keyboard</code> [d2f75d73](https://github.com/afinon999-rgb/Okta-Desk/commit/d2f75d7320f21578ba62d35a30c526318862e7e9)
+- 26.12.2026 · <code>Refine iPhone search and report saving feedback</code> [40b5a1e0](https://github.com/afinon999-rgb/Okta-Desk/commit/40b5a1e01ddb035de7f5aa5377d3260b3922826f)
+- 26.12.2026 · <code>Fix iPhone focus viewport recovery</code> [bd2607de](https://github.com/afinon999-rgb/Okta-Desk/commit/bd2607deefb8f01e1274e456a21c50702055e864)
 - 26.12.2026 · <code>Зафиксировать выпуск web-v161 и Mobile 2.0.9 на REG.RU (&#35;295)</code> [da6579e9](https://github.com/afinon999-rgb/Okta-Desk/commit/da6579e9935d57649cbd83fd26dec22f85016fdc)
 - 26.12.2026 · <code>Refine published release handoff wording</code> [feae7f28](https://github.com/afinon999-rgb/Okta-Desk/commit/feae7f2884821b7fed59d6aad6c0521172a401dc)
 - 26.12.2026 · <code>Document published web-v161 and Mobile 21</code> [e842e375](https://github.com/afinon999-rgb/Okta-Desk/commit/e842e375d4160aa0ccccf6349ace69aecba59e31)
@@ -3051,10 +3055,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 26.12.2026 · <code>Recover direct upload cleanup with atomic expiring leases</code> [be97e1e3](https://github.com/afinon999-rgb/Okta-Desk/commit/be97e1e398405217d7de5a4eaf44fd5fb4d6c955)
 - 26.12.2026 · <code>Align team UI acceptance with owner-only role navigation</code> [601b8d30](https://github.com/afinon999-rgb/Okta-Desk/commit/601b8d307e9db58fda220765a92d65dcbd2150e1)
 - 26.12.2026 · <code>Refresh conflicted journals and staff profiles with accurate permission labels</code> [b8423aef](https://github.com/afinon999-rgb/Okta-Desk/commit/b8423aef24be454612f8845ff938da18c5cbffc4)
-- 26.12.2026 · <code>Implement scoped support permissions and resilient preview retries</code> [90807684](https://github.com/afinon999-rgb/Okta-Desk/commit/9080768408b9a1581fc5e4e34f2852e28d8901b2)
-- 26.12.2026 · <code>Зафиксировать выпуск web-v159 и проверки на REG.RU (&#35;291)</code> [ec163713](https://github.com/afinon999-rgb/Okta-Desk/commit/ec163713f877b5b44322b5117d06768105a839f5)
-- 26.12.2026 · <code>Record verified web-v159 production release</code> [b5c8ebe6](https://github.com/afinon999-rgb/Okta-Desk/commit/b5c8ebe63f4c4826d3bb096ed5d393ae0fd2778e)
-- 26.12.2026 · <code>Исправить отправку Live Photo, повтор уведомления при смене сети и создание тем (&#35;290)</code> [e8fe8534](https://github.com/afinon999-rgb/Okta-Desk/commit/e8fe8534c063ed3520b34b8652bb4ec911cedbcf)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
