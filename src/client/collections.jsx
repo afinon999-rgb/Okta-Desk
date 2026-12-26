@@ -249,7 +249,7 @@ function LessonEditor({entry,viewer,close,saved}){
 export function useCollectionListing(path,enabled=true) {
   const [revision,setRevision]=useState(0),[listing,setListing]=useState(null),[error,setError]=useState(''),[moreBusy,setMoreBusy]=useState(false);
   const sequence=useRef(0),moreLock=useRef(false);
-  const reload=useCallback(()=>setRevision(n=>n+1),[]);
+  const reload=useCallback(options=>{if(options?.clear===true){sequence.current++;moreLock.current=false;setMoreBusy(false);setListing(null);}setRevision(n=>n+1);},[]);
   useEffect(()=>{
     const seq=++sequence.current;moreLock.current=false;setMoreBusy(false);setError('');
     if(enabled)api(path).then(data=>{if(seq===sequence.current)setListing({...data,path});})
@@ -277,7 +277,7 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
     catch(e){setError(e.message);setBusy(false);}
   }
   return <Dialog title={writeoff?'Удалить списание?':'Удалить запись?'} onClose={()=>{if(!busy)close();}}><div className="detail-stack">
-    <p>{writeoff?writeoffText:entry.kind==='invoices'?'Накладная исчезнет из журнала. Файлы будут храниться три месяца со дня загрузки.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
+    <p className="entry-removal-description">{writeoff?writeoffText:entry.kind==='invoices'?'Накладная «'+(entry.title||'Без названия')+'» исчезнет из журнала. Файлы будут храниться три месяца со дня загрузки.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
     <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button>
     <button className="button danger-bg" disabled={busy} onClick={remove}>{busy?'Удаляем…':'Удалить'}</button></div></div></Dialog>;
 }

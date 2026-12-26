@@ -1137,3 +1137,6 @@
 .profile-identity-copy{flex:1;min-width:0;overflow-wrap:anywhere}.profile-identity-copy .profile-photo-action{margin-top:8px;max-width:100%;min-height:44px;min-width:44px}
 
 .writeoff-actions {gap:.6rem;flex-wrap:wrap}
+
+.owner-profile-form .form-actions {gap:.6rem;flex-wrap:wrap}
+.entry-removal-description {overflow-wrap:anywhere;min-width:0}

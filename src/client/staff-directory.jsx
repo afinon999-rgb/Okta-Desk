@@ -15,6 +15,6 @@ export function StaffDirectory({viewer}){
     {!members&&!error&&<p role="status">Открываем справочник…</p>}
     {visible?.map(person=><button type="button" className="staff-directory-row" key={person.id} onClick={()=>setContact(person.id)}><Avatar id={person.id} version={person.avatar_version} name={person.name}/><span><strong>{person.name}</strong><small>{workplaceDescription(person)}</small></span></button>)}
     {visible?.length===0&&<p className="muted">Совпадений нет.</p>}
-    {contact&&<StaffContact key={viewer.id+'/'+viewer.active_format+'/'+contact} id={contact} directory={{viewer}} onClose={()=>setContact(null)}/>}
+    {contact&&<StaffContact key={viewer.id+'/'+viewer.active_format+'/'+contact} id={contact} directory={{viewer}} onSaved={()=>reload(n=>n+1)} onClose={()=>setContact(null)}/>}
   </section>;
 }

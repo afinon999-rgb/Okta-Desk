@@ -220,7 +220,7 @@ export function TaskDetail({t,data,day,edit,remove,onToggle,pending,error}){
     <TaskComments key={t.id} taskId={t.id} canPost={canParticipate(data.viewer)}/>
     {(lead||canDelete)&&<div className="detail-admin">{lead&&<button className="text-button" onClick={()=>edit(t)}><Pencil size={15}/>Редактировать</button>}{canDelete&&<button className="text-button danger" onClick={()=>remove(t)}><Trash2 size={15}/>Удалить</button>}</div>}</div>;
 }
-export function Team({data,editRole,profile,removeAccount}){
+export function Team({data,editRole,profile,removeAccount,refresh}){
   const [q,setQ]=useState(''),[contact,setContact]=useState(null);
   const members=data.members.filter(m=>qFilter(m.name+' '+roleName(m)+' '+(m.workplace_name?workplaceDescription(m):''),q));
   return <div className="team-roster team-directory"><div className="view-tools">
@@ -231,5 +231,5 @@ export function Team({data,editRole,profile,removeAccount}){
         {!data.viewer.is_owner&&m.id===data.viewer.id&&profile?<IconButton icon={Pencil} label="Открыть профиль" onClick={profile}/>:
           <div className="member-controls">{(canManageProfiles(data.viewer)||data.viewer.payroll_grant)&&(data.viewer.is_owner||!m.is_owner&&m.id!==data.viewer.id&&m.home_format===data.viewer.active_format)&&<IconButton icon={Pencil} label={'Редактировать профиль · '+m.name} onClick={()=>editRole(m)}/>}{m.id!==data.viewer.id&&canRemoveMember(data.viewer,m)&&<IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>removeAccount(m)}/>}</div>}</div>)}
       {!members.length && <Empty icon={Users} title="Сотрудник не найден" action={<button className="text-button" onClick={()=>setQ('')}>Очистить поиск</button>}/>}
-    </section>{contact&&<StaffContact id={contact} onClose={()=>setContact(null)}/>}<p className="roster-note">Сотрудник появится в списке после первого входа по приглашению.</p></div>;
+    </section>{contact&&<StaffContact id={contact} onSaved={refresh} onClose={()=>setContact(null)}/>}<p className="roster-note">Сотрудник появится в списке после первого входа по приглашению.</p></div>;
 }

@@ -14,7 +14,8 @@ function WriteoffForm({locations,initialBranch,close,saved,entry}){
   const [branch,setBranch]=useState(initialBranch),[item,setItem]=useState(entry?.item||''),[quantity,setQuantity]=useState(entry?.quantity?.replace('.',',')||''),[unit,setUnit]=useState(entry?.unit||'');
   const [reason,setReason]=useState(entry?.reason||''),[photo,setPhoto]=useState(null),[progress,setProgress]=useState(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
-  const pending=useRef(false),attempt=useRef();
+  const pending=useRef(false),attempt=useRef(),conflicted=useRef(false);
+  function dismiss(){if(!pending.current)close({refresh:conflicted.current});}
   const [preparing,setPreparing]=useState(false);
   const selection=useRef(0);
   async function selectPhoto(event){
@@ -48,10 +49,13 @@ function WriteoffForm({locations,initialBranch,close,saved,entry}){
         await api('entry/publish',{id:started.id});
       }
       saved(branch);
-    }catch(e){setError(e.message);}
+    }catch(e){
+      if(entry&&e.status===409){conflicted.current=true;setError(e.message+' Закройте форму и снова выберите списание: журнал обновится. При закрытии введённые изменения не сохранятся.');}
+      else setError(e.message);
+    }
     finally{pending.current=false;setBusy(false);setProgress(null);}
   }
-  return <Dialog title={entry?"Изменить списание":"Новое списание"} onClose={()=>{if(!pending.current)close();}}>
+  return <Dialog title={entry?"Изменить списание":"Новое списание"} onClose={dismiss}>
     <form className="form" onSubmit={submit}><fieldset disabled={busy} className="writeoff-fields">
       <Field label="Точка" requiredMark><Select aria-label="Точка" required value={branch} onChange={e=>setBranch(e.target.value)}>
         <option value="">Выберите точку</option>{locations.map(place=><option key={place.id} value={place.id}>{branchLabel(place.id,locations)}</option>)}
@@ -67,7 +71,7 @@ function WriteoffForm({locations,initialBranch,close,saved,entry}){
           <small role="status">{preparing?'Подготавливаем фото…':'Необязательно, до '+bytesLabel(photoLimit)}</small>}
       </div>}
     </fieldset>{progress!==null&&<div className="upload-progress" role="status"><span>Загрузка фото · {progress}%</span><progress max={100} value={progress}/></div>}
-    <FormError message={error}/><div className="form-actions writeoff-actions"><button type="button" className="button secondary" disabled={busy} onClick={close}>Отмена</button><button type="submit" className="button primary" disabled={busy||preparing} aria-busy={busy}>{busy?'Сохраняем…':entry?'Сохранить':'Сохранить списание'}</button></div></form>
+    <FormError message={error}/><div className="form-actions writeoff-actions"><button type="button" className="button secondary" disabled={busy} onClick={dismiss}>Отмена</button><button type="submit" className="button primary" disabled={busy||preparing} aria-busy={busy}>{busy?'Сохраняем…':entry?'Сохранить':'Сохранить списание'}</button></div></form>
   </Dialog>;
 }
 
@@ -113,7 +117,7 @@ export default function Writeoffs({viewer,route,notify}){
     </>}
     {photo&&photo.path===path&&photo.account===viewer.id&&current?.entries.some(entry=>entry.files?.some(file=>file.id===photo.file.id))&&<WriteoffPhoto key={path+'/'+viewer.id+'/'+photo.file.id} file={photo.file} viewer={viewer} close={()=>setPhoto(null)}/>}
     {deleting&&viewer.is_owner&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff'}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Списание удалено');}}/>}
-    {editing&&canManageFormatRecords(viewer)&&<WriteoffForm key={editing.id} entry={editing} locations={locations} initialBranch={editing.branch} close={()=>setEditing(null)} saved={saved}/>}
+    {editing&&canManageFormatRecords(viewer)&&<WriteoffForm key={editing.id} entry={editing} locations={locations} initialBranch={editing.branch} close={({refresh=false}={})=>{setEditing(null);if(refresh)reload({clear:true});}} saved={saved}/>}
     {form&&<WriteoffForm locations={locations} initialBranch={branch?.id||''} close={()=>setForm(false)} saved={saved}/>}
   </>;
 }
