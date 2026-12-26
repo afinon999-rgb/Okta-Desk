@@ -333,7 +333,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    catch(e){setToggleErrors(old=>({...old,[key]:e.message}));notify(e.message,null,'error');}finally{togglePending.current.delete(key);setPending(new Set(togglePending.current));}
  }
  const show=(type,item)=>{setDialog({type,item});setDeleteError('');};
- const inLeadFolder=chatPage&&!isFest&&route.view==='lead'&&isLeader(viewer);
+ const inLeadFolder=chatPage&&route.view==='lead'&&isLeader(viewer);
  const folderFilters=inLeadFolder?leadFilters:chatFilters;
  const newTopic=()=>show('topicForm',{
    kind:inLeadFolder?'lead':'topic',
@@ -353,7 +353,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(kind==='task'){const row=next?.tasks.find(t=>t.id===result.id);gotoTasks(result.branch||row?.branch||branch,result.id,row?(onDay(row,day)?day:row.start_date):result.start_date||day);}
    notify(({topic:'Тема создана',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
- const unread=data&&[...data.topics,...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
+ const unread=data&&[...data.topics,...(data.chat_archive?[data.chat_archive]:[]),...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
  const launcherUnread=viewer?.staff_access?Number(activity.feed.launcher_unread||0):0;
  useEffect(()=>{
    try{
@@ -365,12 +365,12 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    };
  },[launcherUnread,viewer?.id,viewer?.active_format,viewer?.staff_access]);
  const dayTasks=data?.tasks.filter(t=>onDay(t,day)&&!data.completions.some(c=>c.task_id===t.id))||[];
- const canTopic=canDo(viewer,'topics.create')&&(!isFest||route.view!=='lead');
+ const canTopic=canDo(viewer,'topics.create');
  const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canEditMaterials(viewer,dialog?.item?.area,dialog?.item?.kind||dialog?.initialKind));
  const dialogName=mayOpenForm?(dialog?.type||(requestedRoute.name==='letters'?'letters':'')||((route.name==='tasks'&&route.id&&task)?'taskDetail':'')):'';
  const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления'};
  const waitingForChat=chatPage&&!data?.chat_members;
- const openTopic=chatPage && [...(data?.topics||[]),...(data?.rooms||[])].some(topic=>topic.id===route.id);
+ const openTopic=chatPage && [...(data?.topics||[]),...(data?.rooms||[]),data?.chat_archive].some(topic=>topic?.id&&topic.id===route.id);
  const threadVisible=openTopic&&data?.day===day&&data?.region===region;
  const activitySeen=useRef(null),missingTarget=useRef('');
  useEffect(()=>{

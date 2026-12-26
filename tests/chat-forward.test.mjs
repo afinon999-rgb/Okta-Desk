@@ -279,3 +279,33 @@ test('selected album frame survives reply, single forwarding, ZIP and retry with
   }
   assert.equal((await request('owner','chat/forward',{...payload(seq,bar),part:3})).status,400);
 });
+
+test('open room text, files, replies and receipts cross formats once, with city, department and membership guards intact',async t=>{
+  const {db,request,ok,contents}=await board(t);
+  await db.prepare("UPDATE members SET home_format='fest',active_format='fest' WHERE id='barista'").run();
+  const post=async(who,topic)=>{
+    const form=new FormData();
+    form.set('message',JSON.stringify({token:crypto.randomUUID(),body:'Смена'}));
+    form.set('file',new Blob([contents],{type:'application/pdf'}),'Смена.pdf');
+    return ok(who,'chat-file-message?region=kmv&topic='+encodeURIComponent(topic),form);
+  };
+  const shared='handover',thread=(who,region='kmv')=>ok(who,'thread?region='+region+'&id='+shared);
+  const a=await post('pastry',shared),b=await post('barista',shared);
+  for(const who of ['pastry','barista']){
+    assert.deepEqual((await thread(who)).messages.map(m=>m.seq),[a.seq,b.seq]);
+    assert.deepEqual((await thread(who,'domodedovo')).messages,[]);
+    const file=await request(who,'chat-file?message='+(who==='pastry'?b.seq:a.seq));
+    assert.equal(file.status,200);assert.deepEqual(Buffer.from(await file.arrayBuffer()),Buffer.from(contents));
+    await ok(who,'read?region=kmv',{topic_id:shared,seq:b.seq});
+    assert.equal((await ok(who,'state?chat=1&region=kmv')).topics.find(x=>x.id===shared).unread,0);
+  }
+  for(const format of ['fest','brew']){
+    await ok('owner','format/switch',{format});
+    assert.deepEqual((await thread('owner')).messages.map(m=>m.seq),[a.seq,b.seq]);
+  }
+  const closed=await post('pastry',kitchen);
+  assert.equal((await request('barista','chat-file?message='+closed.seq)).status,404);
+  assert.equal((await request('barista','thread?id='+bar)).status,200);
+  await ok('owner','chat/participants',{topic_id:shared,member_id:'barista',excluded:true});
+  assert.equal((await request('barista','chat-file?message='+a.seq)).status,404);
+});

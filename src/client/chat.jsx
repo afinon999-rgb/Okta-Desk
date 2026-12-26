@@ -263,8 +263,8 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
   const titlePress=useTopicPress(openTopicMenu,openTopicMenu);
   const regular=topic.kind==='topic',personal=topic.kind==='direct',group=topic.kind==='private_group',nested=topic.kind==='group_topic';
   const common=topic.id===commonChatId,brew=data.viewer.active_format==='brew';
-  const shared=common||personal||group||nested;
-  const canAttachMaterial=brew&&!common;
+  const shared=true;
+  const canAttachMaterial=brew&&topic.workspace==='brew';
   const members=shared?data.chat_members||data.members:data.members;
   const [inviting,setInviting]=useState(false);
   const [peerReadThrough,setPeerReadThrough]=useState(0);
@@ -276,11 +276,11 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
   const [moderation,setModeration]=useState(null),[manageMutes,setManageMutes]=useState(false);
   const selfMute=moderation?.self;
   const participates=canParticipate(data.viewer);
-  const canReact=participates&&moderation&&!selfMute;
+  const canReact=!common&&participates&&moderation&&!selfMute;
   const canForward=participates&&!personal&&!selfMute;
-  const canPinMessage=personal?participates:canDo(data.viewer,'messages.pin');
+  const canPinMessage=!common&&(personal?participates:canDo(data.viewer,'messages.pin'));
   const publishing=isNewsDesk(topic),mirror=topic.id===announcementRoom;
-  const readOnly=!participates||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
+  const readOnly=common||!participates||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
   const key = draftKey(data.viewer.id,!brew&&!regular?'fest/'+topic.id:topic.id,regular?data.region:'global');
   const people=useMemo(()=>{
     if(topic.department_access)return members.filter(p=>p.is_lead||staffDepartment({role:p.role,profile:{area:p.role_area}})===topic.department_access);
@@ -736,7 +736,7 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
   }
   return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
     {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{publishing?'Новости':topic.title}</span>{topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}</button></h2><small>{!publishing&&participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
-    {brew&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
+    {brew&&!common&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
     <IconButton icon={Search} label="Поиск в теме" onClick={()=>openSearch?.(topic)}/>
@@ -829,7 +829,7 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>
     {anchor&&<button className="recent-messages" onClick={()=>{latest.current=topic.id;goto('topics',topic.id,'',data.region);}}>К последним сообщениям</button>}
-    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{!participates?'Чат доступен для просмотра':mirror&&canReact?'Объявления руководства · Можно ставить реакции':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
+    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{common?'Архив · Только чтение':!participates?'Чат доступен для просмотра':mirror&&canReact?'Объявления руководства · Можно ставить реакции':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
       <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
         <VoiceRecorder topic={topic} replyTo={reply?.seq} replyPart={reply?.part} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>
@@ -895,7 +895,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   useEffect(()=>{setSearchSpec(null);setSearchOpen(false);setSearchSelected(null);},[searchScope]);
   useEffect(()=>{if(searchSelected&&(id!==searchSelected.topic_id||searchSelected.seq>0&&anchor!==searchSelected.seq)){setSearchSpec(null);setSearchOpen(false);setSearchSelected(null);}},[id,anchor,searchSelected]);
   const filterCount=Number(filters.area!=='*')+Number(filters.unreadOnly);
-  const brew=data.viewer.active_format==='brew',leadership=brew&&isLeader(data.viewer);
+  const brew=data.viewer.active_format==='brew',leadership=isLeader(data.viewer);
   const active=view==='lead'&&!leadership?'topic':view||'topic';
   const filtersOpen=Boolean(openByFolder[active]);
   const orderScope=active+'/'+data.region+'/'+(id||'');
@@ -904,7 +904,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     window.addEventListener('hashchange',close);
     return ()=>window.removeEventListener('hashchange',close);
   },[]);
-  const room=(active==='topic'?data.topics:data.rooms).find(t=>t.id===id&&(t.kind===active||active==='direct'&&['private_group','group_topic'].includes(t.kind)));
+  const room=(active==='topic'?[...data.topics,data.chat_archive].filter(Boolean):data.rooms).find(t=>t.id===id&&(t.kind===active||active==='direct'&&['private_group','group_topic'].includes(t.kind)));
   const groupId=room?.kind==='private_group'?room.id:room?.kind==='group_topic'?room.parent_id:'';
   useEffect(()=>{setGroupPanel(open=>open===groupId?open:'');},[groupId]);
   const selectedGroup=active==='direct'&&groupId?data.rooms.find(t=>t.kind==='private_group'&&t.id===groupId):null;
@@ -960,6 +960,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       <div className="room-results">
         {topics.map(topic => <ChatListRow data={data} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region} active={topic.id===room?.id}
           key={topic.id}/>)}
+        {active==='topic'&&data.chat_archive&&<details><summary>Архив общего чата форматов</summary><ChatListRow data={data} topic={data.chat_archive} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/></details>}
         {folderTopics.some(t=>t.personal_hidden)&&<details><summary>Скрытые у меня</summary>{folderTopics.filter(t=>t.personal_hidden).map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/>)}</details>}
         {isLeader(data.viewer)&&folderTopics.some(t=>t.archived)&&<details><summary>Убранные новостные темы</summary>{folderTopics.filter(t=>t.archived).map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region}/>)}</details>}
         {!topics.length && <Empty icon={filters.unreadOnly ? Mail : MessagesSquare}

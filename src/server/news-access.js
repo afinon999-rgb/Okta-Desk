@@ -1,3 +1,5 @@
+import {commonChatId} from '../topics.js';
+import {check} from './common.js';
 import {canDo} from '../roles.js';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {blockedBulletinWrite} from './security-alerts.js';
@@ -12,6 +14,7 @@ export function roomMessageView(topic){
 export const cityMessage=(topicRegion='?')=>
   `(${topicRegion}<>'both' OR m.region=? OR (m.region='both' AND m.topic_id='${announcementRoom}'))`;
 export function checkNewsWriter(topic,user){
+  check(topic.id!==commonChatId,'Архив доступен только для чтения.',403);
   if(topic.id===announcementRoom)throw blockedBulletinWrite('Объявления доступны только для чтения. Публикуйте в теме руководства «Новости и обновления».');
   if((isNewsDesk(topic)||topic.official)&&!canDo(user,'news.publish'))
     throw blockedBulletinWrite('Публикацию объявлений разрешает владелец.');

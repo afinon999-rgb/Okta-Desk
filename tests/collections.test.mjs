@@ -311,7 +311,7 @@ test('only the owner manages and claims grants including legacy requests; scoped
   assert.deepEqual(await botOrder('kmv'),botTopics(chosen));
   assert.deepEqual(await botOrder('domodedovo'),botTopics(original));
   const commonPost={topic_id:commonChatId,token:id(),body:'Синтетическое общее сообщение'};
-  await api('owner','message?region=kmv',commonPost);
+  await DB.prepare("INSERT INTO messages(topic_id,token,body,region,author,created_at) VALUES(?,?,?,'kmv','owner',1)").bind(commonChatId,commonPost.token,commonPost.body).run();
   assert.equal((await api('staff','thread?id='+commonChatId+'&region=kmv')).messages[0].body,commonPost.body);
   assert.deepEqual((await (await call('chat_messages',{topic:commonChatId})).json()).messages,[]);
   assert.equal((await call('post_message',{...text,topic:commonChatId,request_id:id()})).status,404);

@@ -27,7 +27,7 @@ export async function saveTopicOrder(db,viewer,{kind,ids,version}){
     &&new Set(ids).size===ids.length,'Передайте полный список тем без повторов.');
   const region=kind==='lead'?'global':viewer.region;
   const order=JSON.stringify(ids);
-  const visible=`(t.workspace=q.workspace OR q.workspace='brew' AND ${commonChatRoom})
+  const visible=`t.workspace IN ('brew','fest') AND NOT ${commonChatRoom}
     AND (t.kind=q.kind OR (t.kind='department' AND q.kind='topic')) AND (q.kind='lead' OR t.region IN ('both',q.region))`;
   // Compare both the saved revision and the current set in the same write. A
   // concurrent new/moved topic or second owner device cannot be silently lost.

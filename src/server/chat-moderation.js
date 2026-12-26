@@ -1,3 +1,4 @@
+import {commonChatId} from '../topics.js';
 import {canDo,defaultRoles,isLeader,roleProfile} from '../roles.js';
 import {avatarField,check,list,str} from './common.js';
 import {accessibleTopic,brewMember,chatAudience} from './conversations.js';
@@ -14,7 +15,7 @@ function scope(topic,region){
 // SQL callers join the actual destination topic as t. A single-region topic keeps
 // its restriction if moved. The two conversations in a shared topic are separate.
 export function mayPostSql(sender,region){
-  return `NOT EXISTS (SELECT 1 FROM chat_mutes mute WHERE mute.topic_id=t.id AND mute.member_id=${sender}
+  return `t.id<>'${commonChatId}' AND NOT EXISTS (SELECT 1 FROM chat_mutes mute WHERE mute.topic_id=t.id AND mute.member_id=${sender}
     AND mute.region=CASE WHEN t.kind='topic' AND t.region='both' AND t.department_access IS NULL THEN ${region} ELSE 'global' END AND ${current} AND ${restrictable})`;
 }
 export function canModerateTopic(v,t){
@@ -26,6 +27,7 @@ export function activeMuteStatement(db,id,topic,region){
     .bind(topic.id,scope(topic,region),id);
 }
 export async function assertChatCanPost(db,id,topic,region){
+  check(topic.id!==commonChatId,'Архив доступен только для чтения.',403);
   if(topic.kind!=='direct')check(!await activeMuteStatement(db,id,topic,region).first(),mutedMessage,403);
 }
 

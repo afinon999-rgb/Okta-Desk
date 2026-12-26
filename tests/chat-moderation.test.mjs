@@ -33,9 +33,9 @@ async function board(t){
 test('only approved leaders with the assigned function manage eligible staff, with owner, peers, DMs and leadership protected',async t=>{
   const {req,json,thread,roster,manage,post}=await board(t);
   assert.equal((await thread('chef')).moderation.can_manage,true);
-  assert.deepEqual((await roster('chef')).members.map(p=>p.id),['barista']);
+  assert.deepEqual((await roster('chef')).members.map(p=>p.id).sort(),['barista','fest']);
   assert.deepEqual((await roster('owner','lead:brew')).members.map(p=>p.id).sort(),['chef','chief']);
-  for(const id of ['owner','chief','chef','kitchen','pending','fest'])assert.equal((await manage('chef',id)).status,403);
+  for(const id of ['owner','chief','chef','kitchen','pending'])assert.equal((await manage('chef',id)).status,403);
   for(const id of ['barista','pending','fest'])assert.equal((await manage(id,'kitchen')).status,403);
   assert.equal((await req('barista','chat/moderation?topic_id=bar')).status,403);
   assert.equal((await thread('chef','lead:brew')).moderation.can_manage,false);

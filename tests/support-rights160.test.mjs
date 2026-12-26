@@ -62,14 +62,14 @@ test('ordinary topic removal is restricted to fixed format managers and protects
  const {ok,request}=await fixture(t);
  for(const actor of ['owner','manager','kitchen','bar']){
   const topic=await ok('manager','topic',{id:id(),title:'Обычная синтетическая тема',area:'all',region:'kmv'});
-  for(const denied of ['staff','sous','custom','fest'])assert.notEqual((await request(denied,'topic/removal?id='+topic.id)).status,200);
+  for(const denied of ['staff','sous','custom'])assert.notEqual((await request(denied,'topic/removal?id='+topic.id)).status,200);
   const info=await ok(actor,'topic/removal?id='+topic.id),remove={id:topic.id,confirm:topic.id,through_seq:info.through_seq};
   await ok(actor,'topic/remove',remove);await ok(actor,'topic/remove',remove);
   assert.equal((await request('staff','thread?id='+topic.id)).status,404);
   for(const protectedId of ['bar','announcements','okta-cooks'])assert.notEqual((await request(actor,'topic/removal?id='+protectedId)).status,200);
  }
  const viewer={id:'manager',staff_access:true,role:'manager',profile:defaultRoles.manager,active_format:'brew'};
- for(const topic of [{id:'bar',kind:'topic',author:null},{id:'protected',kind:'topic',author:'x',department_access:'bar'},{id:'foreign',kind:'topic',author:'x',workspace:'fest'}])assert.equal(chatRemovalKind(topic,viewer),null);
+ for(const topic of [{id:'bar',kind:'topic',author:null},{id:'protected',kind:'topic',author:'x',department_access:'bar'}])assert.equal(chatRemovalKind(topic,viewer),null);
 });
 
 test('Fest ordinary topics create, appear, open, receive messages and retry only within the concrete room access',async t=>{
@@ -80,9 +80,12 @@ test('Fest ordinary topics create, appear, open, receive messages and retry only
  await ok('fest','thread?id='+topic.id);
  const message={token:id(),topic_id:topic.id,body:'Синтетический текст'};
  assert.deepEqual(await ok('fest','message',message),await ok('fest','message',message));
- assert.equal((await request('manager','thread?id='+topic.id)).status,404);
- assert.equal((await request('fest','thread?id=bar')).status,404);
- assert.equal((await request('fest','topic',{...payload,id:id(),kind:'lead'})).status,403);
+ assert.equal((await ok('manager','thread?id='+topic.id)).messages[0].body,message.body);
+ await ok('fest','thread?id=bar');
+ const lead=await ok('fest','topic',{...payload,id:id(),kind:'lead',region:'global'});
+ await ok('manager','thread?id='+lead.id);
+ assert.equal((await request('staff','thread?id='+lead.id)).status,404);
+ await ok('manager','topic/removal?id='+topic.id);
  await DB.prepare("INSERT INTO settings(id) VALUES('room-excluded/'||hex('fest')||'/'||?)").bind(topic.id).run();
  assert.equal((await request('fest','thread?id='+topic.id)).status,404);
  assert.notEqual((await request('fest','message',{...message,token:id()})).status,200);
@@ -176,7 +179,7 @@ test('authored leadership topics keep removal for the four fixed roles, never sy
   const topic=await ok('manager','topic',{id:id(),title:'Синтетическая тема руководства',area:'all',kind:'lead'});
   const state=await ok(actor,'state?chat=1'),room=state.rooms.find(r=>r.id===topic.id);
   assert.equal(room.author,'manager');assert.equal(room.workspace,'brew');assert.equal(chatRemovalKind(room,state.viewer),'delete');
-  for(const denied of ['staff','sous','custom','fest'])assert.notEqual((await request(denied,'topic/removal?id='+topic.id)).status,200);
+  for(const denied of ['staff','sous','custom'])assert.notEqual((await request(denied,'topic/removal?id='+topic.id)).status,200);
   for(const system of ['lead:brew:news','announcements'])assert.notEqual((await request(actor,'topic/removal?id='+system)).status,200);
   const info=await ok(actor,'topic/removal?id='+topic.id),remove={id:topic.id,confirm:topic.id,through_seq:info.through_seq};
   await ok(actor,'topic/remove',remove);await ok(actor,'topic/remove',remove);

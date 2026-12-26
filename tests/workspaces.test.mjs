@@ -68,7 +68,7 @@ test('onboarding persists, a single format is enforced, and the owner can grant 
   assert.equal((await ok('fest-user','state')).viewer.active_format,'fest');
   assert.equal((await request('fest-user','format/choose',{format:'brew'})).status,409);
   assert.equal((await request('fest-user','format/switch',{format:'brew'})).status,403);
-  assert.equal((await request('fest-user','thread?id=bar')).status,404);
+  assert.equal((await request('fest-user','thread?id=bar')).status,200);
   for(const path of ['file?id=open-bar','invoice-folders','entries?kind=training','grants','attachment?id='+id()])
     assert.equal((await request('fest-user',path)).status,403,path);
   assert.equal((await request('fest-user','topic',{id:id(),title:'Не должно сохраниться',area:'all'})).status,403);
@@ -100,9 +100,9 @@ test('both formats share chat by room and city while retaining the workspace and
   await ok('pending','format/choose',{...registrationDetails('pending@test.cafe','fest'),format:'fest',role:'barista'});
   const chatState=who=>ok(who,'state?chat=1&region=kmv');
   const brew=await chatState('coffee'),fest=await chatState('festival');
-  assert(brew.topics.some(topic=>topic.id===commonChatId));
-  assert.deepEqual(fest.topics.map(topic=>topic.id),[commonChatId]);
-  assert.deepEqual(fest.rooms,[]);
+  assert(!brew.topics.some(topic=>topic.id===commonChatId));
+  assert(fest.topics.some(topic=>topic.id==='handover'));
+  assert(fest.rooms.some(topic=>topic.id==='lead:brew'));
   assert.deepEqual([fest.viewer.active_format,fest.viewer.home_format],['fest','fest']);
   assert.deepEqual(fest.chat_members.map(p=>p.id).sort(),['coffee','festival','outside','owner']);
   assert(fest.chat_members.every(p=>!('email' in p)&&!('workplace' in p)&&!('locations' in p)));
@@ -111,21 +111,21 @@ test('both formats share chat by room and city while retaining the workspace and
   assert.equal((await request('pending','thread?id='+commonChatId)).status,403);
   assert.equal((await request(null,'thread?id='+commonChatId)).status,401);
   for(const path of ['thread?id=handover','thread?id=dept:brew:kitchen','thread?id=lead:brew'])
-    assert.equal((await request('festival',path)).status,404,path);
+    assert.equal((await request('festival',path)).status,200,path);
   for(const path of ['file?id=open-bar','invoice-folders','entries?kind=writeoff'])
     assert.equal((await request('festival',path)).status,403,path);
 
   const send=(who,room,body,options={},region='kmv')=>ok(who,'message?region='+region,{topic_id:room,body,token:id(),...options});
   const thread=(who,room,region='kmv')=>ok(who,'thread?region='+region+'&id='+encodeURIComponent(room));
-  const allowed=await send('coffee',commonChatId,'@Фестиваль, проверка',{mentions:[{start:0,id:'festival',label:'Фестиваль'}]});
-  const reply=await send('festival',commonChatId,'Принято',{reply_to:allowed.seq});
-  assert.deepEqual((await thread('festival',commonChatId,'domodedovo')).messages,[]);
-  assert.equal((await thread('coffee',commonChatId)).messages.at(-1).reply_to,allowed.seq);
+  const allowed=await send('coffee','handover','@Фестиваль, проверка',{mentions:[{start:0,id:'festival',label:'Фестиваль'}]});
+  const reply=await send('festival','handover','Принято',{reply_to:allowed.seq});
+  assert.deepEqual((await thread('festival','handover','domodedovo')).messages,[]);
+  assert.equal((await thread('coffee','handover')).messages.at(-1).reply_to,allowed.seq);
   assert.equal((await ok('festival','activity?chat=all')).launcher_unread,1);
-  await ok('festival','read?region=kmv',{topic_id:commonChatId,seq:allowed.seq});
-  assert.deepEqual(await ok('festival','activity/notifications',{notifications:[{seq:allowed.seq,room:commonChatId}]}),{keep:[]});
-  await ok('coffee','message/reaction',{topic_id:commonChatId,seq:reply.seq,emoji:'👍'});
-  assert.equal((await thread('festival',commonChatId)).messages.at(-1).reactions[0].count,1);
+  await ok('festival','read?region=kmv',{topic_id:'handover',seq:allowed.seq});
+  assert.deepEqual(await ok('festival','activity/notifications',{notifications:[{seq:allowed.seq,room:'handover'}]}),{keep:[]});
+  await ok('coffee','message/reaction',{topic_id:'handover',seq:reply.seq,emoji:'👍'});
+  assert.equal((await thread('festival','handover')).messages.at(-1).reactions[0].count,1);
   assert.equal((await request('coffee','message',{topic_id:commonChatId,token:id(),material_id:'open-bar'})).status,403);
   assert.equal((await request('owner','topic/removal?id='+commonChatId)).status,404);
 
@@ -405,7 +405,7 @@ test('an ordinary topic message alerts eligible coworkers once, gives mentions p
   const feed=user=>ok(user,'activity?chat=all');
   assert.deepEqual((await feed('worker')).items.map(x=>[x.seq,x.kind,x.region]),[[msg.seq,'mention','domodedovo']]);
   assert.deepEqual((await feed('chef')).items.map(x=>[x.seq,x.kind,x.region]),[[msg.seq,'message','domodedovo']]);
-  assert.equal((await feed('owner')).total,0);assert.equal((await feed('fast')).total,0);
+  assert.equal((await feed('owner')).total,0);assert.equal((await feed('fast')).total,1);
   await ok('chef','read?region=kmv',{topic_id:'bar',seq:msg.seq});assert.equal((await feed('chef')).total,1);
   await ok('chef','read?region=domodedovo',{topic_id:'bar',seq:msg.seq});assert.equal((await feed('chef')).total,0);
 });
@@ -977,7 +977,7 @@ test('only a private group creator removes its complete history, membership mark
   assert.equal((await request('creator','direct/group',{id:created.id.replace(/^dmgroup:/,''),title:'Личная группа',members:['member']})).status,409);
 });
 
-test('a leader confirms the current history before permanently removing a group and its attachments',async t=>{
+test('a leader confirms the current history before retiring an ordinary topic and preserving its attachments',async t=>{
   const {ok,request,choose,env,DB}=fixture(t);
   await choose('owner');await choose('manager');await choose('employee');
   await ok('owner','role',{id:'manager',role:'kitchenChef'});
@@ -1006,13 +1006,13 @@ test('a leader confirms the current history before permanently removing a group 
   assert(!(await ok('owner','state')).topics.some(s=>s.id===room));
   assert.equal((await request('manager','topic',create)).status,409);
   assert.equal((await ok('employee','thread?id=handover')).messages[0].seq,other.seq);
-  for(const table of ['messages','reads','regional_reads','chat_pins'])assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM '+table+' WHERE topic_id=?').bind(room).first('n'),0);
-  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM message_mentions WHERE message_seq IN (?,?)').bind(stored.seq,last.seq).first('n'),0);
-  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE object_key=?').bind(key).first('n'),0);
-  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup WHERE object_key=?').bind(key).first('n'),1);
+  for(const [table,count] of [['messages',2],['reads',1],['regional_reads',1],['chat_pins',1]])assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM '+table+' WHERE topic_id=?').bind(room).first('n'),count);
+  assert.ok(await DB.prepare('SELECT COUNT(*) AS n FROM message_mentions WHERE message_seq IN (?,?)').bind(stored.seq,last.seq).first('n')>0);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM chat_files WHERE object_key=?').bind(key).first('n'),1);
+  assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup WHERE object_key=?').bind(key).first('n'),0);
   const {sweepVoiceObjects}=await import('../src/server/voice-cleanup.js');
   const removed=[];env.BUCKET={async delete(keys){removed.push(...keys);}};
-  await sweepVoiceObjects(env);assert.deepEqual(removed,[key]);
+  await sweepVoiceObjects(env);assert.deepEqual(removed,[]);
   assert.equal(await DB.prepare('SELECT COUNT(*) AS n FROM voice_object_cleanup').first('n'),0);
   assert.equal((await request('manager','topic/removal?id=announcements')).status,404);
 });
@@ -1074,25 +1074,25 @@ test('chat exclusions persist per room, close all reader surfaces and preserve r
   await ok('owner','role',{id:'manager',role:'manager',dual_access:false});
   await ok('owner','role',{id:'chief',role:'barChef',dual_access:false});
   const send=(who,room)=>ok(who,'message?region=kmv',{topic_id:room,body:'Синтетическое сообщение',token:id()});
-  const message=await send('owner',commonChatId);
+  const message=await send('owner','bar');
   await DB.prepare('INSERT INTO chat_files(message_seq,object_key,name,size,digest) VALUES(?,?,?,?,?)').bind(message.seq,'synthetic-excluded-file','image.png',4,'a'.repeat(64)).run();
   const before=await ok('employee','state');
-  const initialCount=(await ok('manager','thread?id='+commonChatId)).participant_count;
-  await ok('manager','read',{topic_id:commonChatId,seq:message.seq});
-  assert.equal((await ok('manager','thread?id='+commonChatId)).participant_count,initialCount);
-  assert.ok((await ok('employee','chat/participants?topic_id='+commonChatId)).count>=4);
-  for(const target of ['manager','owner'])assert.equal((await request('manager','chat/participants',{topic_id:commonChatId,member_id:target,excluded:true})).status,403);
-  assert.equal((await request('employee','chat/participants',{topic_id:commonChatId,member_id:'chief',excluded:true})).status,403);
-  await ok('manager','chat/participants',{topic_id:commonChatId,member_id:'employee',excluded:true});
-  assert.equal((await ok('manager','thread?id='+commonChatId)).participant_count,initialCount-1);
-  await ok('manager','chat/participants',{topic_id:commonChatId,member_id:'employee',excluded:true});
-  for(const path of ['thread?id='+commonChatId,'chat/participants?topic_id='+commonChatId,'chat-file?message='+message.seq,'chat/target?seq='+message.seq])assert.equal((await request('employee',path)).status,404,path);
-  for(const [path,body] of [['message',{topic_id:commonChatId,body:'Закрытый чат',token:id()}],['read',{topic_id:commonChatId,seq:message.seq}],['message/reaction',{topic_id:commonChatId,seq:message.seq,emoji:'👍'}]])assert.equal((await request('employee',path,body)).status,404,path);
+  const initialCount=(await ok('manager','thread?id='+'bar')).participant_count;
+  await ok('manager','read',{topic_id:'bar',seq:message.seq});
+  assert.equal((await ok('manager','thread?id='+'bar')).participant_count,initialCount);
+  assert.ok((await ok('employee','chat/participants?topic_id='+'bar')).count>=4);
+  for(const target of ['manager','owner'])assert.equal((await request('manager','chat/participants',{topic_id:'bar',member_id:target,excluded:true})).status,403);
+  assert.equal((await request('employee','chat/participants',{topic_id:'bar',member_id:'chief',excluded:true})).status,403);
+  await ok('manager','chat/participants',{topic_id:'bar',member_id:'employee',excluded:true});
+  assert.equal((await ok('manager','thread?id='+'bar')).participant_count,initialCount-1);
+  await ok('manager','chat/participants',{topic_id:'bar',member_id:'employee',excluded:true});
+  for(const path of ['thread?id='+'bar','chat/participants?topic_id='+'bar','chat-file?message='+message.seq,'chat/target?seq='+message.seq])assert.equal((await request('employee',path)).status,404,path);
+  for(const [path,body] of [['message',{topic_id:'bar',body:'Закрытый чат',token:id()}],['read',{topic_id:'bar',seq:message.seq}],['message/reaction',{topic_id:'bar',seq:message.seq,emoji:'👍'}]])assert.equal((await request('employee',path,body)).status,404,path);
   const after=await ok('employee','state');
-  assert.equal(after.topics.some(t=>t.id===commonChatId),false);
-  assert.equal(after.pinned_topics?.some(t=>t.id===commonChatId)||false,false);
+  assert.equal(after.topics.some(t=>t.id==='bar'),false);
+  assert.equal(after.pinned_topics?.some(t=>t.id==='bar')||false,false);
   assert.equal(after.viewer.role,before.viewer.role);
-  assert.deepEqual((await ok('employee','activity/notifications',{notifications:[{seq:message.seq,room:commonChatId}]})).keep,[]);
+  assert.deepEqual((await ok('employee','activity/notifications',{notifications:[{seq:message.seq,room:'bar'}]})).keep,[]);
   await send('employee','handover');
   for(const room of ['handover','dept:brew:bar']){
     await ok('manager','chat/participants',{topic_id:room,member_id:'employee',excluded:true});
@@ -1100,9 +1100,9 @@ test('chat exclusions persist per room, close all reader surfaces and preserve r
     await ok('manager','chat/participants',{topic_id:room,member_id:'employee',excluded:false});
     assert.equal((await request('employee','thread?id='+room)).status,200);
   }
-  await ok('manager','chat/participants',{topic_id:commonChatId,member_id:'employee',excluded:false});
-  assert.equal((await request('employee','thread?id='+commonChatId)).status,200);
-  assert.equal((await ok('manager','thread?id='+commonChatId)).participant_count,initialCount);
+  await ok('manager','chat/participants',{topic_id:'bar',member_id:'employee',excluded:false});
+  assert.equal((await request('employee','thread?id='+'bar')).status,200);
+  assert.equal((await ok('manager','thread?id='+'bar')).participant_count,initialCount);
   await ok('owner','chat/participants',{topic_id:'lead:brew',member_id:'chief',excluded:true});
   assert.equal((await request('chief','thread?id=lead:brew')).status,404);
   await ok('owner','chat/participants',{topic_id:'lead:brew',member_id:'chief',excluded:false});

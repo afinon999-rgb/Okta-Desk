@@ -110,7 +110,7 @@ function chatStatements(db,viewer,region,short,roster){
       .bind(region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,region,viewer.id,region,region),
     rooms:privateRoomsStatement(db,viewer,short),
     personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
-    orders:topicOrdersStatement(db,chatWorkspace,region,viewer.active_format==='brew'&&isLeader(viewer)),
+    orders:topicOrdersStatement(db,chatWorkspace,region,isLeader(viewer)),
     groupOrders:groupTopicOrdersStatement(db,viewer),
     ...(roster&&{chatDirectory:db.prepare(`SELECT p.id,p.name,p.role,
       EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||p.id) is_owner,
@@ -121,7 +121,8 @@ function chatStatements(db,viewer,region,short,roster){
 function chatSnapshot(rows,viewer,catalog){
   const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
   const groupOrders=Object.fromEntries(rows.groupOrders.map(order=>[order.kind,order]));
-  const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
+  const archive=rows.topics.find(t=>t.id===commonChatId&&(t.last_at!=null||t.has_region_archive));
+  const topics=applyPreferences(orderedTopics(rows.topics.filter(t=>t.id!==commonChatId),orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
   const parseGroup=room=>({...room,group_members:JSON.parse(room.group_members),group_admins:JSON.parse(room.group_admins||'[]')});
   const parents=rows.rooms.filter(room=>room.kind==='direct'||room.kind==='private_group').map(room=>room.kind==='private_group'?{...parseGroup(room),group_order_version:groupOrders['group:'+room.id]?.version||0}:room);
@@ -135,7 +136,7 @@ function chatSnapshot(rows,viewer,catalog){
     const role=catalog[person.role]||defaultRoles.member;
     return {...person,role_label:person.is_owner?ownerTitle:role.title,role_area:person.is_owner?'all':role.area,is_lead:Boolean(person.is_owner||role.lead)};
   });
-  return {topics:topics.map(t=>({...t,kind:'topic',emoji:topicEmoji(t)})),rooms,
+  return {...(archive&&{chat_archive:applyPreferences([archive],rows.personalTopicPrefs)[0]}),topics:topics.map(t=>({...t,kind:'topic',emoji:topicEmoji(t)})),rooms,
     ...(chatMembers&&{chat_members:chatMembers}),
     ...(viewer.is_owner&&viewer.active_format==='brew'?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{})};
 }
@@ -362,7 +363,6 @@ async function mutate(action,b,db,v,chatFile=null){
     check(canDo(v,'topics.create'),denied,403);
     const kind=b.kind===undefined?'topic':pick(b.kind,{topic:true,lead:true});
     const leadership=kind==='lead';
-    check(!leadership||v.active_format==='brew','Раздел руководства недоступен в выбранном формате.',403);
     check(!leadership||b.region===undefined||b.region==='global','Темы руководства общие для всех городов.');
     const region=leadership?'global':pick(b.region||v.region,chatRegions);
     const requestId=token(b.id),leadId='lead:'+v.active_format+':'+requestId;
@@ -434,7 +434,7 @@ async function mutate(action,b,db,v,chatFile=null){
     const body=str(b.body,4000,false);check(body||b.material_id||chatFile,'Напишите сообщение или прикрепите файл.');
     await requireCustomSticker(db,v,body,false,b.token,thread.id);
     if(b.material_id){
-      check(thread.id!==commonChatId&&v.active_format==='brew','Для техкарт используйте рабочие разделы формата.',403);
+      check(thread.workspace==='brew'&&v.active_format==='brew','Для техкарт используйте рабочие разделы формата.',403);
       await requireRow(db,'materials',b.material_id,v.active_format);
     }
     return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile,null,b.reply_to??null,null,b.reply_part??null);

@@ -23,8 +23,8 @@ export async function newsPage(db,workspace,before,limit=16){
 }
 export function pinnedTopicsStatement(db,v){
   return db.prepare(`SELECT t.id,t.title,t.description,t.area,t.emoji,t.official,t.region,t.pinned FROM topics t JOIN members p ON p.id=?
-    WHERE t.kind IN ('topic','department') AND (t.workspace=? OR ${commonChatRoom})
-    AND t.pinned=1 AND ${chatRoomAccess} ORDER BY t.created_at DESC,t.rowid`).bind(v.id,v.active_format);
+    WHERE t.kind IN ('topic','department') AND NOT ${commonChatRoom}
+    AND t.pinned=1 AND ${chatRoomAccess} ORDER BY t.created_at DESC,t.rowid`).bind(v.id);
 }
 const pinRegion=(topic,region)=>topic.region==='both'?region:'global';
 export function threadPinStatement(db,topic,region){
@@ -35,6 +35,7 @@ export function threadPinStatement(db,topic,region){
 export async function setChatMark(db,v,action,b){
   if(action==='message/news')throw blockedBulletinWrite('Новость можно отправить в теме руководства «Новости и обновления».');
   const topic=await accessibleTopic(db,b.topic_id,v);
+  check(topic.id!=='formats-common','Архив доступен только для чтения.',403);
   check(typeof b.enabled==='boolean','Выберите действие.');
   if(action==='topic/pin'){
     check(topic.kind==='topic'&&canDo(v,'topics.pin'),'Нет права закреплять общие темы.',403);

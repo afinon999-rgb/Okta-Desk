@@ -13,7 +13,7 @@ export async function searchChat(db,viewer,params){
   const scope=`FROM topics t JOIN members p ON p.id=? WHERE ${chatRoomAccess} AND ${kinds}
     AND (t.kind NOT IN ('topic','department') OR t.region IN ('both',?))${selected?' AND t.id=?':''}`;
   const args=[viewer.id,viewer.region,...selected?[selected]:[]];
-  const topics=before===Number.MAX_SAFE_INTEGER?await list(db.prepare(`SELECT t.id AS topic_id,${roomName} AS title,t.kind,t.description ${scope} ORDER BY t.id`).bind(...args)):[];
+  const topics=before===Number.MAX_SAFE_INTEGER?await list(db.prepare(`SELECT t.id AS topic_id,${roomName} AS title,t.kind,t.description ${scope} AND t.id<>'formats-common' ORDER BY t.id`).bind(...args)):[];
   const matches=topics.filter(row=>normalizeChatSearch(row.title+' '+row.description).includes(query)).map(({description,...row})=>row);
   const rows=await list(db.prepare(`SELECT m.seq,m.body,m.created_at,a.name AS author,t.id AS topic_id,${roomName} AS title,t.kind,
     (SELECT name FROM chat_files WHERE message_seq=m.seq) AS file_name

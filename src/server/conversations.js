@@ -42,7 +42,7 @@ export const roomAccess=`(${originalRoomAccess} AND (NOT ${managedRoom} OR NOT E
 // Private conversations keep their existing storage keys and participant checks.
 export const commonChatRoom=`(t.workspace='fest' AND t.id='${commonChatId}' AND t.kind='topic' AND t.author IS NULL)`;
 const brewAudience=`(t.workspace='${chatWorkspace}' AND ${brewMember})`;
-const sharedAudience=`(${chatMember} AND (${commonChatRoom} OR (t.kind='topic' AND t.author IS NOT NULL AND t.workspace=p.active_format) OR
+const sharedAudience=`(${chatMember} AND ((t.workspace IN ('brew','fest') AND ${managedRoom}) OR
   t.workspace='${chatWorkspace}' AND t.kind IN ('direct','private_group','group_topic')))`;
 export const originalChatAudience=`(${originalRoomAccess} AND (${brewAudience} OR ${sharedAudience}))`;
 export const chatAudience=`(${roomAccess} AND (${brewAudience} OR ${sharedAudience}))`;
@@ -87,10 +87,10 @@ export async function hideDirect(db,v,b){
 
 const ownsGroup=`EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
   AND parent.workspace=t.workspace AND parent.kind IN ('private_group','removed') AND parent.author=p.id)`;
-const managesFormatRooms=`(t.workspace=p.active_format AND ${chatMember} AND ${formatManager})`;
+const managesFormatRooms=`(${chatMember} AND ${formatManager})`;
 const removableTopic=`FROM topics t JOIN members p ON p.id=?
   WHERE t.id=? AND ${chatRoomAccess}
-  AND ((${managesFormatRooms} AND t.kind IN ('topic','lead') AND t.author IS NOT NULL AND t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}','okta-cooks')
+  AND ((${managesFormatRooms} AND t.kind IN ('topic','lead') AND t.author IS NOT NULL AND t.department_access IS NULL AND t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}','okta-cooks')
     AND (t.kind='lead' OR t.region IN ('both',?))) OR (t.kind='private_group' AND t.author=p.id)
     OR (t.kind='group_topic' AND (t.author=p.id OR ${ownsGroup})))`;
 // The root's current kind determines whether this is one topic or a whole group.
@@ -129,7 +129,25 @@ export async function removeTopic(env,v,b,ctx){
   check(b.confirm===id&&Number.isSafeInteger(b.through_seq)&&b.through_seq>=0,'Подтвердите удаление темы.');
   // Keep every ID reserved so a retried creation cannot bring back a deleted room.
   const removed="EXISTS(SELECT 1 FROM topics WHERE id=? AND workspace=? AND kind='removed')";
-  const stored=await db.prepare('SELECT workspace FROM topics WHERE id=?').bind(id).first();
+  const stored=await db.prepare('SELECT workspace,kind FROM topics WHERE id=?').bind(id).first();
+  // A retry must never run the private group cleanup against a retired shared topic.
+  if(stored?.kind==='removed'){
+    check(await db.prepare(`SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=?
+      AND t.kind='removed' AND ${chatMember} AND (${managesFormatRooms} OR t.author=p.id OR ${ownsGroup})`).bind(v.id,id).first(),'Тема недоступна для удаления.',404);
+    return {id};
+  }
+  if(['topic','lead'].includes(stored?.kind)){
+    const changed=await db.prepare(`UPDATE topics SET kind='removed',pinned=0 WHERE id=?
+      AND EXISTS(SELECT 1 ${removableTopic})
+      AND COALESCE((SELECT MAX(seq) FROM messages WHERE topic_id=?),0)=?`)
+      .bind(id,v.id,id,v.region,id,b.through_seq).run();
+    if(!changed.meta.changes){
+      await removalInfo(db,v,id);
+      check(false,'В теме появились новые сообщения. Проверьте их перед удалением.',409);
+    }
+    return {id};
+  }
+  check(['group_topic','private_group'].includes(stored?.kind),'Тема недоступна для удаления.',404);
   const args=[id,stored?.workspace||chatWorkspace],scopeArgs=[id,...args];
   const files=`WITH target AS(SELECT id FROM (${removalIds}) WHERE ${removed})
     SELECT f.object_key FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE m.topic_id IN(SELECT id FROM target)

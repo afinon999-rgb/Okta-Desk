@@ -1,7 +1,6 @@
 import {chatParts,photoLabel} from './chat-album.js';
 import {chatFileType} from '../chat-files.js';
 import {announcementRoom,newsDesk,isNewsDesk} from '../broadcast.js';
-import {commonChatId} from '../topics.js';
 import {canDo,canDownloadWorkFiles} from '../roles.js';
 import {check,list,token} from './common.js';
 import {accessibleTopic,chatRoomAccess} from './conversations.js';
@@ -65,7 +64,7 @@ export async function forwardMessage(env,v,b){
   check(source.topic_id!==storageId,'Выберите другую группу.');
   await requireCustomSticker(db,v,source.body,true);
   if(part!==null)check(source.object_key,'Выберите сообщение с фотографией.');
-  const material=part===null&&v.active_format==='brew'&&topic.id!==commonChatId?source.material_id:null;
+  const material=part===null&&v.active_format==='brew'&&topic.workspace==='brew'?source.material_id:null;
   check(source.body||source.object_key||material,'Перешлите текст или файл. Техкарта доступна в своём формате.',400);
   const save=file=>saveChatMessage(db,v,topic,tokenId,part===null?source.body:'',material,[],file,null,null,seq,part);
   if(!source.object_key)return save(null);
