@@ -22,6 +22,6 @@ export function ChatMedia({name,url,type,actions}){
         <button type="button" className="chat-media-photo" aria-label="Открыть фото" onClick={()=>setExpanded(true)}>
           <PhotoImage name={name} mime={type} alt={name} src={preview} loading="lazy" decoding="async" onError={()=>setFailed(true)}/>
         </button>}
-    {expanded&&<PhotoViewer chat={actions||{}} src={preview} name="Фото" downloadName={name} mime={type} original download={url} onClose={()=>setExpanded(false)}/>}
+    {expanded&&<PhotoViewer chat={actions||{}} src={preview} name={name||'Фото'} downloadName={name} mime={type} original download={url} onClose={()=>setExpanded(false)}/>}
   </div>;
 }

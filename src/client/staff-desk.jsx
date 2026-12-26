@@ -168,7 +168,7 @@ function ReportEditor({item,workspace,close,saved}){
   }
   function clearImage(){
     if(pending())return;
-    selection.current++;setFile(null);setFileError('');setPreparing(false);setRemoveImage(Boolean(item?.has_image));
+    selection.current++;setFile(null);setFileError('');setExtraError('');setPreparing(false);setRemoveImage(Boolean(item?.has_image));
   }
   async function addAttachments(selected){
     if(pending()||addLock.current||preparing||!selected.length)return;
@@ -206,6 +206,7 @@ function ReportEditor({item,workspace,close,saved}){
   }
   const existingImage=Boolean(item?.has_image)&&!file&&!removeImage;
   const primary=Boolean(file||existingImage),uploadBusy=busy||adding||preparing;
+  const firstLabel=primary&&(existing.length||extras.length)?'Скриншот 1':'';
   function restoreAttachments(restorePrimary){
     if(pending())return;
     const count=restorePrimary?existing.length+extras.length+1:(item?.attachments?.length||0)+extras.length+Number(primary);
@@ -216,19 +217,19 @@ function ReportEditor({item,workspace,close,saved}){
   return <Dialog busy={uploadBusy} title={item?'Редактировать обращение':'Сообщить о проблеме'} onPaste={pasteImage} onClose={()=>{if(!pending()&&!adding&&!preparing&&!pasteLock.current)close();}}><form className="form staff-desk-form" onSubmit={submit}>
     <label className="field"><span>Что произошло?</span><textarea disabled={busy} required rows={8} maxLength={3000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="Что вы делали и что увидели на экране?"/></label>
     <ReportPhotoPicker count={existing.length+extras.length+Number(primary)} label={primary?'Добавить фото или скриншоты':'Скриншот'} disabled={uploadBusy} add={files=>!primary&&files.length===1?choose(files[0]):addAttachments(files)}/>
-    {(primary||preparing)&&<div className="desk-attachment"><label><ImagePlus size={21}/><span>Заменить скриншот</span><input type="file" accept="image/*" aria-label="Скриншот" disabled={uploadBusy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
-      <IconButton icon={X} label="Убрать скриншот" disabled={busy||adding} onClick={clearImage}/></div>}
+    {(primary||preparing)&&<div className="desk-attachment"><label><ImagePlus size={21}/><span>{firstLabel?'Заменить скриншот 1':'Заменить скриншот'}</span><input type="file" accept="image/*" aria-label="Скриншот" disabled={uploadBusy} onChange={e=>{const attachment=e.target.files[0];e.target.value='';if(attachment)choose(attachment);}}/></label>
+      <IconButton icon={X} label={firstLabel?'Убрать фото 1':'Убрать скриншот'} disabled={busy||adding} onClick={clearImage}/></div>}
     {preparing&&<p role="status">Подготавливаем фото…</p>}
-    {file&&preview&&<PhotoPreview className="desk-screenshot" name="Выбранный скриншот" src={preview}/>}
-    {existingImage&&<PhotoPreview className="desk-screenshot" name="Текущий скриншот" src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
+    {file&&preview&&<PhotoPreview className="desk-screenshot" name={firstLabel||'Выбранный скриншот'} src={preview}/>}
+    {existingImage&&<PhotoPreview className="desk-screenshot" name={firstLabel||'Текущий скриншот'} src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
     {removeImage&&<p className="muted">Скриншот будет удалён. <button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(true)}>Оставить прежний</button></p>}
     <div className="desk-attachment"><label><Play size={21} aria-hidden="true"/><span>Добавить видео<small>Видео MP4, MOV или WebM до 250 МиБ. Здесь также можно добавить дополнительные фото. До 10 файлов и 282 МиБ за отправку.</small></span><input aria-label="Добавить вложения" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.jfif,.mov,.m4v,.mp4,.webm" multiple disabled={busy||adding||preparing} onChange={e=>{const files=Array.from(e.target.files);e.target.value='';addAttachments(files);}}/></label></div>
     {adding&&<p role="status">Подготавливаем вложения…</p>}
     {(fileError||extraError)&&<div><FormError message={fileError||extraError}/><button type="button" className="button secondary" onClick={()=>{setFileError('');setExtraError('');}}>{primary||existing.length||extras.length?'Оставить выбранные файлы':'Продолжить без вложений'}</button></div>}
     <div className="report-strip">{[...existing,...extras].map((record,i)=>{
-      const mime=record.file?.type||record.mime,label=(mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
+      const number=i+1+Number(primary),mime=record.file?.type||record.mime,label=(mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+number;
       return <div key={record.id} className="report-media-item"><AttachmentPreview file={record.file} src={record.file?'':reportAttachmentUrl(id,record.id,workspace)} mime={mime} label={label}/>
-        <div><small>{label} · {attachmentBytes(record.file?.size||record.size)}</small><IconButton icon={X} label={mime.startsWith('video/')?'Убрать '+label:'Убрать фото '+(i+1+Number(primary))} disabled={uploadBusy} onClick={()=>{setExtraError('');if(record.file){cancelFileUploads(record.file);setExtras(old=>old.filter(f=>f.id!==record.id));}else setRemoved(old=>[...old,record.id]);}}/></div></div>;
+        <div><small>{label} · {attachmentBytes(record.file?.size||record.size)}</small><IconButton icon={X} label={mime.startsWith('video/')?'Убрать '+label:'Убрать фото '+number} disabled={uploadBusy} onClick={()=>{setExtraError('');if(record.file){cancelFileUploads(record.file);setExtras(old=>old.filter(f=>f.id!==record.id));}else setRemoved(old=>[...old,record.id]);}}/></div></div>;
     })}</div>
     {removed.length>0&&<button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(false)}>Восстановить убранные вложения</button>}
     <p className="muted">{item?'Статус, ответ специалиста и переписка сохранятся.':'Обращение получат владелец и технический специалист.'}</p>
@@ -341,17 +342,17 @@ function ReportDetail({item,viewer,close,saved}){
   if(editing)return <ReportEditor item={item} workspace={viewer.active_format} close={()=>setEditing(false)} saved={()=>saved('Обращение обновлено')}/>;
   return <Dialog busy={busy||feedbackBusy} title={'Обращение №'+item.seq} onClose={()=>{if(!lock.current)close();}}><div className="staff-desk-form">
     <span className={'desk-status '+item.status}>{reportStatusText(item)}</span><p className="desk-verbatim">{item.description}</p>
-    {Boolean(item.has_image)&&<>{image?<PhotoPreview className="desk-screenshot" name={'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот</button>}</>}
+    {Boolean(item.has_image)&&<>{image?<PhotoPreview className="desk-screenshot" name={item.attachments?.length?'Скриншот 1':'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот{item.attachments?.length?' 1':''}</button>}</>}
     {item.attachments?.length>0&&<details className="report-media-list" onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>Вложения ({item.attachments.length})</summary>
       {mediaOpen&&item.attachments.map((f,i)=>{
-        const label=(f.mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1);
+        const label=(f.mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1+Number(Boolean(item.has_image)));
         return <figure key={f.id}><figcaption>{label} · {attachmentBytes(f.size)}</figcaption><AttachmentPreview src={reportAttachmentUrl(item.id,f.id,viewer.active_format)} mime={f.mime} label={label}/></figure>;
       })}</details>}
     {item.feedback_files?.map(group=><details key={group.version} className="report-media-list">
       <summary>Фото к замечанию · <MetaTime at={group.created_at}/> ({group.files.length})</summary>
       <p className="desk-verbatim">{group.note}</p>
       <div className="report-strip">{group.files.map((file,i)=><div className="report-media-item" key={file.id}>
-        <AttachmentPreview src={reportAttachmentUrl(item.id,file.id,viewer.active_format)} mime={file.mime} label={'Фото '+(i+1)}/>
+        <AttachmentPreview src={reportAttachmentUrl(item.id,file.id,viewer.active_format)} mime={file.mime} label={'Фото '+(i+1)}/><small>Фото {i+1}</small>
       </div>)}</div></details>)}
     {item.feedback&&<div className="desk-response"><strong>Последнее замечание сотрудника</strong><p className="desk-verbatim">{item.feedback}</p></div>}
     {Boolean(item.own_report)&&<button type="button" className="button secondary" disabled={busy||feedbackBusy} onClick={()=>{if(!lock.current)setEditing(true);}}>Редактировать обращение</button>}

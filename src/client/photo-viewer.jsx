@@ -42,8 +42,10 @@ export function PhotoZoom({src,name,mime,original=false,actions,chat=false,onSte
  return <>{!chat&&<div className="photo-zoom-actions"><button type="button" className="button secondary" aria-pressed={zoomed} disabled={!loaded||failed} onClick={()=>setScale(zoomed?1:2)}>{zoomed?'Уместить фото':'Увеличить'}</button>{actions}</div>}
   {!loaded&&!failed&&<p role="status">Загружаем фото…</p>}
   {failed?<div role="alert"><p>Не удалось открыть фото.</p><button type="button" className="button secondary" onClick={()=>{setFailed(false);setLoaded(false);setRetry(n=>n+1);}}>Повторить загрузку фото</button></div>:
-  <div ref={stage} {...chat&&{role:'button',tabIndex:0,'aria-label':'Масштаб фото','aria-pressed':zoomed,onKeyDown:e=>{
-    if(loaded&&['Enter',' '].includes(e.key)){e.preventDefault();setScale(zoomed?1:2);}
+  <div ref={stage} {...chat&&{role:'button',tabIndex:0,'aria-label':'Масштаб фото','aria-pressed':zoomed,
+    onClick:e=>{if(loaded&&e.detail===0)setScale(zoomed?1:2);},
+    onKeyDown:e=>{
+    if(loaded&&['Enter',' '].includes(e.key)){e.preventDefault();if(!e.repeat)setScale(zoomed?1:2);}
   }}} className={'photo-zoom-stage'+(zoomed?' is-zoomed':'')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onDoubleClick={e=>{if(loaded&&(!chat||e.timeStamp-lastTouch.current>500))setScale(zoomed?1:2);}}>
    <PhotoImage key={src+'/'+retry} src={src} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
   </div>}</>;

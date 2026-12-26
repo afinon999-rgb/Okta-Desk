@@ -134,6 +134,12 @@
   justify-self: start;
 }
 
+.photo-preview.desk-screenshot > img {
+  display: block;
+  max-height: inherit;
+  object-fit: contain;
+}
+
 .desk-attachment {
   border: 1px dashed var(--control-edge);
   border-radius: 10px;

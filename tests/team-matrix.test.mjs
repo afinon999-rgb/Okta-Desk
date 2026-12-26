@@ -214,3 +214,27 @@ for(const second of ['revision','permission','role','approval','removed','succes
  if(committed)assert.equal((await pending).id,id);else await assert.rejects(pending,error=>error.status===(second==='revision'?409:403));
  assert.equal(attempts,second==='success-first'?1:2);assert.equal(await db.prepare('SELECT count(*) n FROM topics WHERE id=?').bind(id).first('n'),committed?1:0);
 });
+
+test('only the five staff management roles see colleagues’ roles in the team directory of each format',async t=>{
+  const {join,ok}=await fixture(t);
+  await join('owner','manager');
+  for(const format of ['brew','fest']){
+    const employee='cook-'+format;
+    await join(employee,'cook',format);
+    await ok('owner','format/switch',{format});
+    for(const role of ['owner','manager','kitchenChef','barChef','sousChef','barista']){
+      const actor=role==='owner'?'owner':role+'-'+format;
+      if(actor!=='owner')await join(actor,role,format);
+      const directory=await ok(actor,'account/owner-directory');
+      const person=directory.members.find(m=>m.id===employee);
+      assert.ok(person,role+' '+format);
+      if(role==='barista'){
+        for(const key of ['role','role_label','is_owner'])assert(!Object.hasOwn(person,key),key);
+        assert.equal(directory.role_catalog,undefined);
+      }else{
+        assert.equal(person.role,'cook',role);
+        assert.equal(person.role_label,directory.role_catalog.cook.title,role);
+      }
+    }
+  }
+});

@@ -27,7 +27,10 @@ with sync_playwright() as pw:
    stage=dialog.locator('.photo-zoom-stage')
    stage.evaluate('e=>{for(const t of ["pointerdown","pointerup"])e.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerType:"touch",pointerId:1,clientX:t==="pointerdown"?80:165,clientY:100}))}')
    expect(dialog.locator('h2')).to_have_text('Фото 1 из 10');page.keyboard.press('ArrowRight');expect(dialog.locator('h2')).to_have_text('Фото 2 из 10')
-   before=page.evaluate('bubbleClicks');stage.focus();stage.press('Enter');expect(stage).to_have_attribute('aria-pressed','true');assert page.evaluate('bubbleClicks')==before
+   expect(dialog.get_by_role('status')).to_have_count(0)
+   before=page.evaluate('bubbleClicks');stage.evaluate('e=>e.click()');expect(stage).to_have_attribute('aria-pressed','true')
+   stage.focus();stage.press('Space');expect(stage).to_have_attribute('aria-pressed','false')
+   stage.press('Enter');expect(stage).to_have_attribute('aria-pressed','true');assert page.evaluate('bubbleClicks')==before
    stage=dialog.locator('.photo-zoom-stage');stage.evaluate('e=>{e.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true,pointerId:1,clientX:150,clientY:100}));e.dispatchEvent(new PointerEvent("pointermove",{bubbles:true,pointerId:1,clientX:60,clientY:30}));e.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,pointerId:1}));}');assert stage.evaluate('e=>e.scrollTop')>0
    img.dispatch_event('contextmenu');assert page.evaluate('bubbleMenus')==0
    for index in range(3,11):

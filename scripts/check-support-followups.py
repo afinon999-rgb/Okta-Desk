@@ -239,6 +239,37 @@ def support_attachment_limit(page, origin):
     expect(row.get_by_text("10 вложений", exact=True)).to_be_visible()
 
 
+def portrait_report(page, origin):
+    page.goto(origin + "/#support")
+    page.get_by_role("button", name="Новое обращение").click()
+    editor = page.get_by_role("dialog", name="Сообщить о проблеме")
+    pic = {"name": "portrait.png", "mimeType": "image/png", "buffer": screenshot(width=720, height=1440)}
+    editor.get_by_label("Скриншот", exact=True).set_input_files(pic)
+    expect(editor.get_by_alt_text("Выбранный скриншот")).to_be_visible()
+    more = editor.get_by_label("Добавить фото или скриншоты", exact=True)
+    more.set_input_files([dict(pic, name=f"{i}.png", buffer=screenshot()) for i in range(9)])
+    expect(editor.locator(".report-media-item")).to_have_count(9)
+    more.set_input_files(pic)
+    expect(editor.get_by_role("alert")).to_have_text("Можно приложить до десяти файлов.")
+    assert editor.get_by_alt_text("Скриншот 1", exact=True).evaluate("""async img=>{
+      await img.decode();
+      const bounds=img.closest('button').getBoundingClientRect(),photo=img.getBoundingClientRect();
+      return photo.top>=bounds.top-1 && photo.bottom<=bounds.bottom+1 && photo.height>0 &&
+        getComputedStyle(img).objectFit==='contain' && img.naturalHeight>img.naturalWidth;
+    }""")
+    for number in [2, 10]:
+        item = editor.locator(".report-media-item").nth(number-2)
+        expect(item.get_by_alt_text(f"Скриншот {number}", exact=True)).to_be_visible()
+        expect(item.locator("small")).to_contain_text(f"Скриншот {number} ·")
+        expect(item.get_by_role("button", name=f"Убрать фото {number}", exact=True)).to_be_enabled()
+    editor.get_by_role("button", name="Убрать фото 1", exact=True).click()
+    expect(editor.get_by_role("alert")).to_have_count(0)
+    first = editor.locator(".report-media-item").first
+    expect(first.get_by_alt_text("Скриншот 1", exact=True)).to_be_visible()
+    expect(first.get_by_role("button", name="Убрать фото 1", exact=True)).to_be_enabled()
+    editor.get_by_role("button", name="Закрыть", exact=True).click()
+
+
 def edit_report(page, origin):
     page.goto(origin + "/#support")
     original = "Проверка изображения paste"
@@ -1839,6 +1870,7 @@ def verify(browser, origin, agent):
         multi_report_and_duties(page, origin)
         support_history_and_retry(page, origin)
         support_attachment_limit(page, origin)
+        portrait_report(page, origin)
         session_cover(page, origin)
         application_correction(page, origin)
         roster(page, origin)

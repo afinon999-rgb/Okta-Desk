@@ -340,6 +340,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    region,area:route.name==='topics'&&folderFilters.area!=='*'?folderFilters.area:'all'
  });
  const info=pages[route.name];
+ const pageTitle=route.name==='support'&&!canCreateReport(viewer)?'История обращений':info?.name;
  const close=()=>{if(busyDelete||dialogBusy)return;if(dialog){setDialog(null);return;}if(route.name==='tasks'&&route.id)returnFromDetail('tasks',route.day);};
  const task=data?.day===day&&route.name==='tasks'&&route.id?(data.tasks.find(x=>x.id===route.id)||board.tasks.find(x=>x.id===route.id&&!x.branch)):null;
  const card=route.name==='materials'&&route.id?data?.materials.find(x=>x.id===route.id):null;
@@ -466,7 +467,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const nativeUpdate=<><AndroidPackageUpdate android={androidPackage} blocked={!!dialogName}/><AndroidPushOffer id={participantId} push={androidPush} blocked={!!dialogName||androidPackage.offered}/></>;
  if(isFest&&!chatPage){
    if(route.name==='recipes')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><PageContent><RecipeCatalog key={deskKey+'/'+route.region} route={route} viewer={viewer}/></PageContent></div></main></>;
-   if(deskPage)return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pages[route.name].name}</h1>}<PageContent>{deskPage}</PageContent></div></main></>;
+   if(deskPage)return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pageTitle}</h1>}<PageContent>{deskPage}</PageContent></div></main></>;
    if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</div></main></>;
    if(viewer.staff_access&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</>;
    const links=<>
@@ -506,7 +507,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer.is_owner&&!applicationsOpen&&pendingApplications>0&&<div className="application-notice-row" aria-live="polite">{applicationsButton}</div>}
        {(!customHeading||materialGroup)&&<div key={'heading/'+(diaryGroup?'diary':materialGroup?'materials':route.name)} className="page-heading"><div>
          {route.name==='overview'&&<p className="heading-date"><CalendarDays size={15}/><time dateTime={today}>{titleDay(today)}</time></p>}
-         <h1>{diaryGroup?'Дневник':materialGroup?'Материалы':info.name}</h1></div>
+         <h1>{diaryGroup?'Дневник':materialGroup?'Материалы':pageTitle}</h1></div>
          <div className="heading-actions">
            {createForPage&&route.name!=='topics'&&<button className="button primary create-button" onClick={createForPage[1]}><Plus size={18}/>{createForPage[0]}</button>}
          </div></div>}

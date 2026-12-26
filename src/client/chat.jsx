@@ -850,7 +850,7 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
         <div className="chat-photo-actions"><button type="button" className="text-button" disabled={saving||preparingJpeg} onClick={prepareJpegCopy}>{preparingJpeg?'Готовим JPEG-копию…':'Подготовить JPEG-копию'}</button>
         <button type="button" className="text-button" onClick={()=>{photoAttempt.current++;setPreparingJpeg(false);setJpegRecovery(null);setSaveError('');}}>Отмена</button></div></div>}
       {(attaching||material)&&<div className="attach-row"><label htmlFor="message-material">Материал</label><Select id="message-material" value={material} onChange={e=>setMaterial(e.target.value)}><option value="">Выберите материал</option>{data.materials.map(c=><option value={c.id} key={c.id}>{c.title}</option>)}</Select><IconButton label="Убрать вложение" icon={X} onClick={()=>{setMaterial('');setAttaching(false);}}/></div>}
-      {reply&&<div className="ops-reply"><span>Ответ для {reply.name} · {(reply.photoLabel||reply.body||reply.file_name||'Вложение').slice(0,100)}</span> <button type="button" aria-label="Отменить ответ" onClick={()=>setReply(null)}>×</button></div>}
+      {reply&&<div className="ops-reply"><span>Ответ · {reply.name} · {(reply.photoLabel||reply.body||reply.file_name||'Вложение').slice(0,100)}</span> <button type="button" aria-label="Отменить ответ" onClick={()=>setReply(null)}>×</button></div>}
       </div>
       {!panel&&mention.menu}
       {panel==='emoji'&&<div className="composer-palette" id="message-emoji" onMouseDown={keepCaret}><EmojiChoices label="Эмодзи для сообщения" onPick={insertEmoji}/></div>}
