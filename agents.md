@@ -1,5 +1,15 @@
 # Выпуск Okta-Desk
 
+### 26.12.2026 МСК · Подтверждена публикация web-v161 и Mobile 2.0.9 (21)
+
+[web-v161](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v161) и Mobile 2.0.9 (21) опубликованы на REG.RU около 20:01 МСК после [PR №294](https://github.com/afinon999-rgb/Okta-Desk/pull/294). Принятый коммит 0bc38ee6538456b190556e8d338e9b5923e962e1, main baf1f06b114d2d6731cdfad3d1ab6d2fc26834f1, dist 8fcf3178329923ae60b45aef5ec1ebb47f11859f. SHA-256 APK c37829ff2a51b2566cad83e692509a05bfa68c664c08c27e298e4fe7ea8651ab; рабочий сертификат Mobile сохранён.
+
+Успешны [verify 1356/1356 и UI/mobile](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51975522228), Safari [iPhone 7/7](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51966653167/job/160671864814) и [iPad 7/7 после повтора из-за невыделенного Mac](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51969226666), [Windows, macOS и Android 14](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51977930605). Эмулятор подтвердил обновление подписанных 19 → 21 через adb с сохранением UID, времени первой установки и соседнего 1.8.0. Завершены [публикация GitHub](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51979120811), [стадия](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51979179980), [REG.RU](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51979263504) и [публичная проверка той же ревизии](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/51979754879) после первого таймаута Chrome (124, запуск 51979351538). Сверены build, assets, оба публичных APK и HEAD, сертификат, гостевые отказы API и assetlinks. Локальные подтверждения: proof-release21/proofs-ci.json и finalpublic.log.
+
+В TWA/Chrome до скачивания возможна кнопка «Загрузить»; в 19 при ещё не выданном разрешении — «Настройки». В 21 переход к разрешению при следующем обновлении автоматический; системное подтверждение и защита сохранены. Физический Samsung и рабочая доставка FCM не проверялись.
+
+Действующая база следующей смены — web-v161 и Mobile 2.0.9 (21). Перед работой перечитать свежую main, очередь и ответы; эмулятор не заменяет проверку телефона. Эта запись документирует состоявшийся выпуск и не требует повторной публикации.
+
 ### 26.12.2026 · Подписанный Mobile 2.0.9 (21): локальный комплект выпуска
 
 После одобрения владельца получен APK из [запуска подписанта 51962105479](https://github.com/Okta-Desk/Okta-Desk-Android-Signer/actions/runs/51962105479), заявка PR №20 и исправленный тестовый стенд PR №21. Исходники 130443e8676251df2efd7fda16ada1bc4d2b463b; размер 1132142 байта, SHA-256 c37829ff2a51b2566cad83e692509a05bfa68c664c08c27e298e4fe7ea8651ab. Проверены квитанция, рабочий сертификат и соответствие исходникам; verify-android-release.py с --mobile-candidate прошла для 103 файлов с ClamAV 1.5.5, daily 28222 от 26.12.2026, без обнаружений. Реестр переключён на 21, полная запись штатной 2.0.7 (19) первой сохранена в архиве, её SHA-256 закреплён в ARCHIVE_HASHES; прежние APK сохранены.
