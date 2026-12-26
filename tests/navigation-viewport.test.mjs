@@ -66,9 +66,9 @@ test('external iOS inset changes recalculate composer without mutating viewport 
  assert.deepEqual(f.state.writes,[]);f.stop();
 });
 
-test('native builds 18 and 19 consume only proven duplicate inset, preserving genuine inset, keyboard, zoom and browser modes',()=>{
- for(const code of [0,17,18,19,20]){
-  const supported=code===18||code===19;
+test('native builds 18, 19 and 21 consume only proven duplicate inset, preserving genuine inset, keyboard, zoom and browser modes',()=>{
+ for(const code of [0,17,18,19,20,21,22]){
+  const supported=[18,19,21].includes(code);
   for(const [name,available,safeBottom,portrait,width,keyboard,scale,duplicate,input] of [
    ['reserved window',780,48,true,393,false,1,true,2],
    ['genuine system inset',852,48,true,393,false,1,false,48],

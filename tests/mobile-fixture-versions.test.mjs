@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import vm from 'node:vm';
+import {build} from 'esbuild';
 
 function python(code,input){
  const result=spawnSync('python3',['-c',code],{encoding:'utf8',input});
@@ -113,4 +114,39 @@ with tempfile.TemporaryDirectory() as work:
  print(json.dumps(reports))
 `));
  assert.deepEqual(result.map(r=>r.mobileVersions),[13,14,15,16,17,18,19,20,21].map(code=>[12,code]));
+});
+
+test('Android fixture serves the complete real static import graph of every allowed module',async()=>{
+ const fixture=JSON.parse(python(String.raw`
+import io,json,runpy
+fixture=runpy.run_path('tests/android/mobile_fixture.py')
+modules={}
+for url,path in fixture['MODULES'].items():
+ handler=object.__new__(fixture['Fixture']);handler.path=url;handler.wfile=io.BytesIO()
+ handler.send_response=lambda status:setattr(handler,'status',status)
+ handler.send_header=lambda *args:None
+ handler.end_headers=lambda:None
+ handler.do_GET()
+ assert handler.status==200 and handler.wfile.getvalue()==path.read_bytes(),url
+ modules[url]=handler.wfile.getvalue().decode()
+print(json.dumps({'page':fixture['PAGE'].decode(),'modules':modules}))
+`));
+ const page=fixture.page.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+ const compile=modules=>build({entryPoints:['/fixture-page.js',...Object.keys(modules)],bundle:true,write:false,outdir:'unused',logLevel:'silent',
+  plugins:[{name:'fixture-allowlist',setup(builder){
+   builder.onResolve({filter:/.*/},args=>{
+    const url=new URL(args.path,'https://fixture.invalid'+(args.importer||'/'));
+    if(url.origin!=='https://fixture.invalid')throw Error('External fixture import: '+url.href);
+    return {path:url.pathname+url.search,namespace:'fixture'};
+   });
+   builder.onLoad({filter:/.*/,namespace:'fixture'},args=>{
+    const contents=args.path==='/fixture-page.js'?page:modules[args.path];
+    if(contents===undefined)throw Error('Module not served by fixture: '+args.path);
+    return {contents,loader:'js'};
+   });
+  }}]});
+ await compile(fixture.modules);
+ // The old allowlist must fail even though the page body itself has no such import.
+ const missing={...fixture.modules};delete missing['/read-recovery.js'];
+ await assert.rejects(compile(missing),/Module not served by fixture: \/read-recovery\.js/);
 });

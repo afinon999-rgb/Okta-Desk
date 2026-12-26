@@ -185,6 +185,8 @@ def check_mobile_taps(browser,origin,names=None):
         ('android-reserved',393,780,852,24,48,'native18',False,False,2),
         ('android19-reserved',393,780,852,24,48,'native19',False,False,2),
         ('android19-full-inset',393,852,852,0,48,'native19',False,False,48),
+        ('android21-reserved',393,780,852,24,48,'native21',False,False,2),
+        ('android21-full-inset',393,852,852,0,48,'native21',False,False,48),
         ('android-web-inset',360,800,800,0,48,'android',False,False,48),
         ('android-web-zero',360,800,800,0,0,'android',False,False,2),
         ('ipad-narrow',744,1133,1133,0,34,'ipad',False,False,34),
@@ -192,8 +194,8 @@ def check_mobile_taps(browser,origin,names=None):
     physical_positions={}
     for name,width,height,screen_height,top,bottom,device,installed,response,inset in cases:
         if names and name not in names:continue
-        native_code={'native18':18,'native19':19}.get(device,0)
-        ua=(shared['ANDROID_AGENT']+(' OktaDeskMobile OktaDesk/'+str(native_code) if native_code else '') if device in ('android','native18','native19') else
+        native_code={'native18':18,'native19':19,'native21':21}.get(device,0)
+        ua=(shared['ANDROID_AGENT']+(' OktaDeskMobile OktaDesk/'+str(native_code) if native_code else '') if device in ('android','native18','native19','native21') else
             'Mozilla/5.0 ('+('iPad' if device=='ipad' else 'iPhone')+'; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 '+
             ('CriOS/130.0 ' if device=='ios-chrome' else 'Version/18.0 ')+'Mobile/15E148 Safari/604.1')
         with browser.new_context(viewport={'width':width,'height':height},screen={'width':width,'height':screen_height},
