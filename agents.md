@@ -2831,14 +2831,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Use the requested venue names in release handoff</code> [ced92280](https://github.com/afinon999-rgb/Okta-Desk/commit/ced92280683802cc5f35e8b41a58ecae90cb5689)
+- 26.12.2026 · <code>Clarify employee support access in web-v160 release notes</code> [b9352d60](https://github.com/afinon999-rgb/Okta-Desk/commit/b9352d609889928f51d407c3106e06c33bc6e0e1)
+- 26.12.2026 · <code>Record verified web-v160 release and remaining Mobile21 approval</code> [45c96f28](https://github.com/afinon999-rgb/Okta-Desk/commit/45c96f286ff74721ba8480ac92921b908600ad50)
 - 26.12.2026 · <code>Register direct upload leases atomically with the initial snapshot</code> [048a889c](https://github.com/afinon999-rgb/Okta-Desk/commit/048a889c27c960d21e7b5f2e17294bed955c00ae)
 - 26.12.2026 · <code>Recover direct upload cleanup with atomic expiring leases</code> [be97e1e3](https://github.com/afinon999-rgb/Okta-Desk/commit/be97e1e398405217d7de5a4eaf44fd5fb4d6c955)
 - 26.12.2026 · <code>Align team UI acceptance with owner-only role navigation</code> [601b8d30](https://github.com/afinon999-rgb/Okta-Desk/commit/601b8d307e9db58fda220765a92d65dcbd2150e1)
 - 26.12.2026 · <code>Refresh conflicted journals and staff profiles with accurate permission labels</code> [b8423aef](https://github.com/afinon999-rgb/Okta-Desk/commit/b8423aef24be454612f8845ff938da18c5cbffc4)
 - 26.12.2026 · <code>Implement scoped support permissions and resilient preview retries</code> [90807684](https://github.com/afinon999-rgb/Okta-Desk/commit/9080768408b9a1581fc5e4e34f2852e28d8901b2)
-- 26.12.2026 · <code>Record verified web-v159 production release</code> [b5c8ebe6](https://github.com/afinon999-rgb/Okta-Desk/commit/b5c8ebe63f4c4826d3bb096ed5d393ae0fd2778e)
-- 26.12.2026 · <code>Preserve topic authorization status and ordinary JPEG copy names</code> [3a04b7ee](https://github.com/afinon999-rgb/Okta-Desk/commit/3a04b7ee3bb22c014f0f347af328eb4dc5050045)
-- 26.12.2026 · <code>Fix support follow-ups for Live Photos, topic conflicts and source chunks</code> [365fe26c](https://github.com/afinon999-rgb/Okta-Desk/commit/365fe26cc1b5e6377463c64cd10fc64c60a527a9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
