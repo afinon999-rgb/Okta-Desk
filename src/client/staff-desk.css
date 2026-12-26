@@ -314,3 +314,9 @@
 .owner-ai .connection-error {flex-wrap:wrap;min-width:0}
 .owner-ai .connection-error>span {min-width:0;max-width:100%;overflow-wrap:anywhere}
 .owner-ai .connection-error>.button {flex:none;max-width:100%;white-space:normal}
+
+.report-strip{display:flex;gap:8px;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+.report-strip:empty{display:none}
+.report-strip .report-media-item{display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;flex:0 0 min(180px,75%);margin:0}
+.report-strip .report-media-item .icon-button,.desk-attachment .icon-button{min-width:44px;min-height:44px}
+.report-strip .report-media-item img{width:100%;height:100px;object-fit:contain}

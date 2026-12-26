@@ -224,19 +224,19 @@ def support_attachment_limit(page, origin):
     page.goto(origin + "/#support")
     page.get_by_role("button", name="Новое обращение").click()
     dialog = page.get_by_role("dialog")
-    dialog.get_by_label("Что произошло?").fill("Тест восьми вложений")
+    dialog.get_by_label("Что произошло?").fill("Тест десяти вложений")
     pic = {"name": "photo.png", "mimeType": "image/png", "buffer": screenshot()}
-    dialog.get_by_label("Добавить вложения").set_input_files([dict(pic, name=f"{i}.png") for i in range(8)])
-    expect(dialog.locator(".report-media-item")).to_have_count(8)
+    dialog.get_by_label("Добавить вложения").set_input_files([dict(pic, name=f"{i}.png") for i in range(10)])
+    expect(dialog.locator(".report-media-item")).to_have_count(10)
     dialog.get_by_label("Скриншот", exact=True).set_input_files(pic)
-    expect(dialog.get_by_role("alert")).to_have_text("Можно приложить до восьми файлов.")
+    expect(dialog.get_by_role("alert")).to_have_text("Можно приложить до десяти файлов.")
     submit = dialog.get_by_role("button", name="Отправить обращение")
     expect(submit).to_be_disabled()
     expect(dialog.get_by_alt_text("Выбранный скриншот")).to_have_count(0)
     dialog.get_by_role("button", name="Оставить выбранные файлы").click()
     submit.click()
-    row = page.locator("button.desk-record").filter(has_text="Тест восьми вложений")
-    expect(row.get_by_text("8 вложений", exact=True)).to_be_visible()
+    row = page.locator("button.desk-record").filter(has_text="Тест десяти вложений")
+    expect(row.get_by_text("10 вложений", exact=True)).to_be_visible()
 
 
 def edit_report(page, origin):

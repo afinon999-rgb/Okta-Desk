@@ -160,3 +160,23 @@ test('discarded empty sessions and temporary storage errors cannot block other u
   env.BUCKET.delete=async keys=>deleted.push(...[keys].flat());await sweepUploads(env);
   assert.equal(await db.prepare('SELECT id FROM board_entries WHERE id=?').bind(bad).first(),null);
 });
+
+test('staged PNGs preserve own feedback version and digest, retry and original bytes',async t=>{
+  const {db,ok,response,flush}=await fixture(t),png=await readFile(new URL('../public/desk-favicon-32.png',import.meta.url));
+  const report=uid(),form=new FormData();
+  form.set('id',report);form.set('description','Экран');await ok('support',form);
+  await ok('support/update',{id:report,version:1,status:'in_progress',request_confirmation:true,response:'Проверьте'});
+  const file={id:uid(),name:'shot.png',size:png.length,mime:'image/png'},id=uid();
+  const begin={id,target:'support',report,version:2,file};
+  assert.equal((await response('uploads/begin',{...begin,file:{...file,size:4*mib+1}})).status,413);
+  await ok('uploads/begin',begin);
+  await ok('uploads/part?session='+id+'&index=0',png,{method:'PUT'});
+  await ok('uploads/finish',{id});await flush();
+  const feedback=new FormData();feedback.set('id',report);feedback.set('operation',uid());feedback.set('version','2');
+  feedback.set('feedback','Фото');feedback.append('upload_session',id);
+  await ok('support/feedback?media=1',feedback);await ok('support/feedback?media=1',feedback);
+  assert.equal((await ok('support')).items[0].feedback_files[0].files.length,1);
+  const raw=await response('support/attachment?id='+report+'&file='+file.id);
+  assert.equal(raw.status,200);assert.deepEqual(Buffer.from(await raw.arrayBuffer()),png);
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM board_entries WHERE kind='support-attachments' AND branch=?").bind(report).first('n'),1);
+});

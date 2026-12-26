@@ -21,6 +21,11 @@ const sample=await readFile(new URL('../public/desk-favicon-32.png',import.meta.
 const animatedSticker=await readFile(new URL('./fixtures/animated-sticker.gif',import.meta.url));
 const replacement=await readFile(new URL('../public/app-192.png',import.meta.url));
 const id=()=>crypto.randomUUID();
+async function reportFixture(t){
+  const board=await fixture(t);
+  await board.db.prepare("UPDATE members SET role='utility' WHERE id IN ('other','fest')").run();
+  return board;
+}
 async function fixture(t){
   const folder=await mkdtemp(path.join(tmpdir(),'desk-staff-')),db=database();
   const env={DB:db,BUCKET:localBucket(folder),TEAM_OWNER_EMAIL:'owner@desk.test'};
@@ -81,7 +86,7 @@ test('both workspaces and all approved staff roles share exactly three poker tab
   assert.equal((await request('newperson','format/choose',{...registrationDetails('newperson@desk.test'),format:'brew',role:'techSpecialist'})).status,400);
 });
 test('a report reaches the owner, checks screenshot bytes, and isolates the author, format and technical review',async t=>{
-  const {db,env,request,ok}=await fixture(t),ticket=id(),where='support/image?id='+ticket;
+  const {db,env,request,ok}=await reportFixture(t),ticket=id(),where='support/image?id='+ticket;
   const submitted=await Promise.all([ok('other','support',form(ticket)),ok('other','support',form(ticket))]);
   assert.equal(submitted.filter(r=>r.created).length,1);assert.equal(submitted[0].seq,submitted[1].seq);
   const second=id();await ok('fest','support',form(second,'Нет подписи',null));
@@ -110,7 +115,7 @@ test('a report reaches the owner, checks screenshot bytes, and isolates the auth
   await env.BUCKET.put(key,Buffer.from('different'));assert.notEqual((await request('other',where)).status,200);
 });
 test('a report accepts several checked screenshots and a seekable recording atomically, including concurrent retries',async t=>{
-  const {db,env,request,ok}=await fixture(t),ticket=id(),operation=id(),title='Тест вложений';
+  const {db,env,request,ok}=await reportFixture(t),ticket=id(),operation=id(),title='Тест вложений';
   const create=(op=operation,video=mp4)=>{
     const data=form(ticket,title);data.set('operation',op);
     data.append('attachment',new Blob([replacement],{type:'image/png'}),'private.png');
@@ -150,19 +155,19 @@ test('a report accepts several checked screenshots and a seekable recording atom
 });
 
 test('the original screenshot editor counts photos already saved in a multi-file report',async t=>{
-  const {request,ok}=await fixture(t),ticket=id(),bundle=form(ticket,'Восемь фото',null);
+  const {request,ok}=await reportFixture(t),ticket=id(),bundle=form(ticket,'Десять фото',null);
   bundle.set('operation',id());
-  for(let i=0;i<8;i++)bundle.append('attachment',new Blob([sample],{type:'image/png'}),i+'.png');
+  for(let i=0;i<10;i++)bundle.append('attachment',new Blob([sample],{type:'image/png'}),i+'.png');
   await ok('other','support?media=1',bundle);
-  const edit=editForm(ticket,1,'Восемь фото',replacement);
+  const edit=editForm(ticket,1,'Десять фото',replacement);
   const response=await request('other','support/edit',edit);
   assert.equal(response.status,400);
   const report=(await ok('other','support')).items.find(r=>r.id===ticket);
-  assert.equal(report.version,1);assert.equal(report.has_image,0);assert.equal(report.attachments.length,8);
+  assert.equal(report.version,1);assert.equal(report.has_image,0);assert.equal(report.attachments.length,10);
 });
 
 test('only the author edits a report with versioned retries and complete screenshot cleanup',async t=>{
-  const {db,env,request,ok}=await fixture(t),ticket=id(),imagePath='support/image?id='+ticket;
+  const {db,env,request,ok}=await reportFixture(t),ticket=id(),imagePath='support/image?id='+ticket;
   await ok('other','support',form(ticket,'Исходное описание'));
   const firstKey=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key');
   const firstEdit=editForm(ticket,1,'Уточнённое описание');
@@ -216,7 +221,7 @@ test('support access checker counts both queues without exposing ticket data or 
 });
 
 test('technical API token can read screenshots and respond only to its assigned queue and can be revoked',async t=>{
-  const {ok,request,db}=await fixture(t),ticket=id(),grantId=id();
+  const {ok,request,db}=await reportFixture(t),ticket=id(),grantId=id();
   await ok('other','support',form(ticket));await ok('fest','support',form(id(),'Второй формат',null));
   const grant={id:grantId,name:'Разбор ошибок',channel:'api',scopes:['support.read','support.manage'],days:7,account:'tech'};
   assert.equal((await request('owner','grants/request',{...grant,account:'other'})).status,403);
@@ -255,7 +260,7 @@ test('technical API token can read screenshots and respond only to its assigned 
 });
 
 test('report conversations stay with the author and assigned format, and the author can reopen a confirmed report',async t=>{
-  const {ok,request}=await fixture(t);
+  const {ok,request}=await reportFixture(t);
   for(const [author,specialist,outsider] of [['other','tech','tech2'],['fest','tech2','tech']]){
     const ticket=id(),messages='support/messages?id='+ticket;
     await ok(author,'support',form(ticket,'Синтетическое обращение',null));
@@ -424,7 +429,7 @@ test('leadership notes are personal across reads, changes, completion and timed 
 });
 
 test('only the author of the current answer can confirm a repair or return it for more work',async t=>{
-  const {ok,request}=await fixture(t);
+  const {ok,request}=await reportFixture(t);
   for(const [author,specialist,outsider] of [['other','tech','peer'],['fest','tech2','other']]){
     const ticket=id();
     await ok(author,'support',form(ticket,'Синтетическое обращение',null));
@@ -455,7 +460,7 @@ test('only the author of the current answer can confirm a repair or return it fo
 });
 
 test('the waiting-confirmation filter preserves report access and excludes every other state',async t=>{
-  const {ok,request}=await fixture(t);
+  const {ok,request}=await reportFixture(t);
   for(const [author,specialist,outsider] of [['other','tech','peer'],['fest','tech2','other']]){
     const ticket=id();
     await ok(author,'support',form(ticket,'Синтетическая проверка вкладки',null));
@@ -478,7 +483,7 @@ test('the waiting-confirmation filter preserves report access and excludes every
 });
 
 test('manual owner decisions keep author feedback and never attest for the author',async t=>{
-  const {ok,request}=await fixture(t),ticket=id();
+  const {ok,request}=await reportFixture(t),ticket=id();
   await ok('other','support',form(ticket,'Синтетическое обращение',null));
   const review={id:ticket,version:1,response:'Проверьте исправление.',status:'in_progress',request_confirmation:true};
   await ok('tech','support/update',review);
@@ -514,7 +519,7 @@ test('a web-v53 database advances through all three changes with separate reusab
 });
 
 test('screenshots are collected after a revoked upload even if the first cleanup fails',async t=>{
-  const {db,env,request}=await fixture(t),store=env.BUCKET,put=store.put,remove=store.delete;
+  const {db,env,request}=await reportFixture(t),store=env.BUCKET,put=store.put,remove=store.delete;
   env.BUCKET=undefined;assert.equal((await request('other','support',form(id()))).status,503);env.BUCKET=store;
   let uploaded;
   store.put=async(key,...args)=>{
@@ -1024,7 +1029,7 @@ test('an animated GIF sticker keeps its original bytes through idempotent upload
 
 test('resolved Brew cards, private correspondence and every attachment are purged, with retry after storage outage',async t=>{
   const {purgeResolvedReports,pendingReportFiles}=await import('../src/server/support-retention.js');
-  const {db,env,ok,request}=await fixture(t),closed=id(),open=id(),fest=id();
+  const {db,env,ok,request}=await reportFixture(t),closed=id(),open=id(),fest=id();
   const bundle=form(closed);bundle.set('operation',id());
   bundle.append('attachment',new Blob([replacement],{type:'image/png'}),'photo.png');
   bundle.append('attachment',new Blob([mp4],{type:'video/mp4'}),'screen.mp4');
@@ -1058,7 +1063,7 @@ test('resolved Brew cards, private correspondence and every attachment are purge
 
 test('a report reopened after cleanup selection keeps its conversation and files',async t=>{
   const {purgeResolvedReports}=await import('../src/server/support-retention.js');
-  const {db,env,ok}=await fixture(t),ticket=id();
+  const {db,env,ok}=await reportFixture(t),ticket=id();
   await ok('other','support',form(ticket));
   await ok('tech','support/update',{id:ticket,version:1,response:'Проверьте',status:'in_progress',request_confirmation:true});
   await ok('other','support/feedback',{id:ticket,version:2,accepted:true,feedback:''});
@@ -1156,7 +1161,7 @@ test('bar extra-hours role stays attached to the exact daily CAS write without c
 });
 
 test('specialist author replied mark persists through reads until specialist replies',async t=>{
- const {ok}=await fixture(t),ticket=id();await ok('other','support',form(ticket,'Синтетическое уточнение',null));
+ const {ok}=await reportFixture(t),ticket=id();await ok('other','support',form(ticket,'Синтетическое уточнение',null));
  const row=async()=>(await ok('tech','support')).items.find(item=>item.id===ticket);
  assert.equal((await row()).author_replied,0);
  await ok('other','support/messages',{id:ticket,token:id(),body:'Альбом работает, Live Photo пока нет'});
@@ -1164,4 +1169,47 @@ test('specialist author replied mark persists through reads until specialist rep
  await ok('tech','support/messages',{id:ticket,token:id(),body:'Проверяем Live Photo'});assert.equal((await row()).author_replied,0);
  await ok('other','support/messages',{id:ticket,token:id(),body:'Повторное уточнение'});assert.equal((await row()).author_replied,1);
  await ok('tech','support/update',{id:ticket,version:1,response:'Ответ специалиста в карточке',status:'in_progress'});assert.equal((await row()).author_replied,0);
+});
+
+test('creation is closed to four roles in both formats, preserving prior reports and photo feedback',async t=>{
+  const {db,env,request,ok}=await fixture(t);
+  for(const actor of ['other','fest']){
+    for(const role of ['barista','cook','courier','other']){
+      await db.prepare('UPDATE members SET role=? WHERE id=?').bind(role,actor).run();
+      for(const path of ['support','support?media=1'])assert.equal((await request(actor,path,form(id()))).status,403);
+      assert.equal((await request(actor,'uploads/begin',{id:id(),target:'support',version:0,report:id(),file:{id:id(),name:'test.png',size:sample.length,mime:'image/png'}})).status,403);
+    }
+    await db.prepare("UPDATE members SET role='utility' WHERE id=?").bind(actor).run();
+    const ticket=id(),operation=id(),submit=(count=10,version=0,reopen=false)=>{
+      const data=new FormData();data.set('operation',operation);data.set('id',ticket);
+      if(version){data.set('version',version);data.set('feedback','Нужна ещё проверка');if(reopen)data.set('reopen','1');}
+      else data.set('description','Пример');
+      for(let i=0;i<count;i++)data.append('attachment',new Blob([sample],{type:'image/png'}),i+'.png');
+      return data;
+    };
+    assert.equal((await request(actor,'support?media=1',submit(11))).status,400);
+    await ok(actor,'support?media=1',submit());
+    const specialist=actor==='other'?'tech':'tech2',feedback='support/feedback?media=1';
+    await ok(specialist,'support/update',{id:ticket,version:1,response:'Проверьте',status:'in_progress',request_confirmation:true});
+    await db.prepare("UPDATE members SET role='barista' WHERE id=?").bind(actor).run();
+    assert.equal((await request(specialist,feedback,submit(1,2))).status,404);
+    assert.equal((await request(actor,feedback,submit(11,2))).status,400);
+    const result=await ok(actor,feedback,submit(10,2));
+    assert.deepEqual(result,await ok(actor,feedback,submit(10,2)));
+    assert.equal((await request(actor,feedback,submit(1,2))).status,409);
+    const item=(await ok(actor,'support')).items[0];assert.equal(item.version,3);
+    assert.equal(item.attachments.length,10);assert.equal(item.feedback_files[0].files.length,10);
+    const path='support/attachment?id='+ticket+'&file='+item.feedback_files[0].files[4].id;
+    assert.equal((await request('peer',path)).status,404);
+    assert.deepEqual(Buffer.from(await (await request(specialist,path)).arrayBuffer()),sample);
+    await ok('owner','support/update',{id:ticket,version:3,response:'Повторно проверено',status:'resolved',owner_override:true});
+    await ok(actor,feedback,submit(10,4,true));
+    const updated=(await ok(actor,'support')).items[0];
+    assert.equal(updated.feedback_files.length,2);assert.equal(updated.attachments.length,10);
+    await ok('owner','support/update',{id:ticket,version:5,response:'Проверено',status:'resolved',owner_override:true});
+    const {purgeResolvedReports}=await import('../src/server/support-retention.js');
+    await purgeResolvedReports(env,ticket);
+    assert.equal((await request(actor,path)).status,actor==='other'?404:200);
+    assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM board_entries WHERE kind='support-attachments' AND branch=?").bind(ticket).first('n'),actor==='other'?0:2);
+  }
 });

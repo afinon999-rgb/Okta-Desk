@@ -7,7 +7,7 @@ const retryWindow=60*60*1000;
 const batchSize=50;
 const selected="r.workspace='brew' AND r.status='resolved' AND EXISTS(SELECT 1 FROM json_each(?) j WHERE r.id=json_extract(j.value,'$.id') AND r.version=json_extract(j.value,'$.version'))";
 const reports='SELECT r.id FROM support_reports r WHERE '+selected;
-const extraEntries="SELECT e.id FROM support_reports r JOIN board_entries e ON e.id='support-attachments:'||r.id AND e.kind='support-attachments' AND e.workspace=r.workspace WHERE "+selected;
+const extraEntries="SELECT e.id FROM support_reports r JOIN board_entries e ON (e.id='support-attachments:'||r.id OR e.branch=r.id AND e.id='support-feedback:'||r.id||':'||e.day) AND e.kind='support-attachments' AND e.workspace=r.workspace WHERE "+selected;
 const keys='SELECT r.object_key FROM support_reports r WHERE r.object_key IS NOT NULL AND '+selected+
   ' UNION SELECT f.object_key FROM board_uploads f WHERE f.object_key IS NOT NULL AND f.entry_id IN ('+extraEntries+')';
 

@@ -20,6 +20,7 @@ import {roomBots,replyColumns,replyJoin} from './bot-chat.js';
 import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic,archiveNewsTopic} from './conversations.js';
+import {saveReportBundle} from './support-attachments.js';
 import {reportAttachment,reportFeedback,listReports,createReport,editReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
@@ -120,7 +121,7 @@ export async function handleApi(req,env,ctx){
     if(req.method==='POST'){
       const origin=req.headers.get('Origin');
       check(!origin||origin===url.origin,'Откройте приложение заново.',403);
-      check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
+      check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)||action==='support/feedback'&&url.searchParams.get('media')==='1'?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
     const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/')&&!action.startsWith('uploads/');
     const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
@@ -176,6 +177,10 @@ export async function handleApi(req,env,ctx){
       check(req.method==='POST','Метод недоступен.',405);
       const result=await createReport(req,env,v);if(result.created)await queueReportNotice(env,url.origin,ctx);
       return json(result);
+    }
+    if(action==='support/feedback'&&url.searchParams.get('media')==='1'){
+      check(req.method==='POST','Метод недоступен.',405);
+      return json(await saveReportBundle(req,env,v,true,true));
     }
     if(action==='support/edit'){
       check(req.method==='POST','Метод недоступен.',405);

@@ -20,6 +20,7 @@ import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,Me
 // Keep the shared stylesheet order while loading staff views on demand.
 import './news.css';
 import './overview-materials.css';
+import {canCreateReport} from '../support.js';
 import {canDo,canEditMaterials,canManageTeam,canManageProfiles,isLeader,canReadStaffSchedule,materialAreas,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {deferredPage,PageContent} from './deferred-page.jsx';
@@ -142,7 +143,7 @@ function TaskTabs({active,viewer,hasExpenses}){
  </nav>;
 }
 function WorkspaceLinks({compact=false,viewer}){
- const keys=compact?shortcuts:extraPages.filter(key=>(key!=='owner-ai'||viewer.personal_owner)&&(key!=='payroll'||isLeader(viewer)||viewer.payroll_grant)&&(key!=='warehouses'||viewer.active_format==='brew'));
+ const keys=compact?shortcuts:extraPages.filter(key=>(key!=='support'||canCreateReport(viewer))&&(key!=='owner-ai'||viewer.personal_owner)&&(key!=='payroll'||isLeader(viewer)||viewer.payroll_grant)&&(key!=='warehouses'||viewer.active_format==='brew'));
  return <nav className={compact?'workspace-shortcuts':'workspace-links'} aria-label={compact?'Разделы смены':'Рабочие разделы'}>
    {keys.map(key=>{const page=pages[key];return <button key={key} onClick={()=>goto(key)}><span className="work-link-icon"><page.icon size={compact?19:22}/></span>
      <span><strong>{page.name}</strong>{!compact&&<small>{page.detail}</small>}</span></button>;})}
@@ -474,7 +475,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {viewer.personal_owner&&<button className="button secondary" onClick={()=>goto('owner-ai')}><BotMessageSquare size={17}/>Команда ИИ</button>}
      {(isLeader(viewer)||hasExpenses)&&<button className="button secondary" onClick={()=>goto(isLeader(viewer)?'notebook':'expenses')}><NotebookPen size={17}/>Дневник</button>}
      <button className="button secondary" onClick={()=>goto('poker')}><Club size={17}/>Покер</button>
-     <button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button>
+     {canCreateReport(viewer)&&<button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button>}
    </>;
    return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={bellButton} workLinks={links}
      installOptions={<>{nativeUpdate}<InstallOptions android={androidPackage}/></>}
