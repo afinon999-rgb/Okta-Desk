@@ -1,5 +1,11 @@
 # Выпуск Okta-Desk
 
+### 27.12.2026 · Подтверждена публикация web-v163
+
+[Web-v163](https://github.com/afinon999-rgb/Okta-Desk/releases/tag/web-v163) включён на REG.RU в 00:32 МСК. Веб-клиент c49717e716f6a71f6647d63d4c3d735ba67ba4be4b56e139eff088be944653a4. В [приложении](https://desk.oktabrew.ru/) и Android Mobile 2.0.9 (21) действует обновление форм, вкладок, чата и накладных из [PR №298](https://github.com/afinon999-rgb/Okta-Desk/pull/298). Дата накладной остаётся датой документа.
+
+[Файлы релиза](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/52011265900), [передача](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/52011429823), [публикация](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/52011626677) и [внешняя проверка](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/52011778635) прошли. Сверены тег, SHA-256 всех трёх файлов, активная версия, HTTPS и APK. Вложения проверены на Android, Windows и macOS.
+
 ### Подготовка ручного выпуска web-v163
 
 [PR №298](https://github.com/afinon999-rgb/Okta-Desk/pull/298) проверен в Safari на [iPhone](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/52006525328) и [iPad](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/52006207076/attempts/2) по 7 из 7 сценариев. [Сборка](https://github.com/afinon999-rgb/Okta-Desk/actions/runs/52005955302/attempts/2) из 9f6f1bb213ae6b27692354c7f5a68e41ec1e7ac1 прошла 1375 тестов и проверку REG.RU. База ClamAV daily 28222 от 26.12.2026 06:27 UTC.
