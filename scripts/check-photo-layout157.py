@@ -42,6 +42,19 @@ def check(browser,origin,client,engine,width,output=None):
   if output:page.screenshot(path=str(output/(engine+'-'+label+'.png')),clip={'x':0,'y':0,'width':width,'height':294})
   page.evaluate('document.activeElement.blur()');page.evaluate(KEYBOARD,[None,None]);page.wait_for_timeout(120)
  upload(jpeg)
+ # A two-line caption fits the existing compact row, before and after focus.
+ original_size=page.viewport_size
+ page.set_viewport_size({'width':320,'height':294})
+ expect(page.locator('html')).to_have_attribute('data-compact-viewport','')
+ for caption in ['После перерыва','После\nперерыва']:
+  compose.fill(caption);compose.blur()
+  before=compose.bounding_box()
+  assert compose.evaluate('e=>e.scrollHeight<=e.clientHeight+1 && e.scrollTop===0')
+  compose.focus();page.keyboard.press('End')
+  assert compose.bounding_box()==before and compose.input_value()==caption
+  assert compose.evaluate('e=>e.scrollTop===0')
+ page.set_viewport_size(original_size)
+ compose.fill('Открытие утром')
  for zoom in [100,165]:
   page.evaluate('(z)=>document.documentElement.style.fontSize=z+"%"',zoom);geometry('ten-reply-'+str(zoom))
   picker.set_input_files({'name':'eleven.jpg','mimeType':'image/jpeg','buffer':jpeg});expect(page.locator('.composer .form-error')).to_contain_text('до 10');compose.fill('Многострочная подпись к фотографиям с открытия смены. '*4);geometry('eleven-error-long-'+str(zoom))

@@ -7,7 +7,7 @@ import {database} from '../scripts/local-db.mjs';
 import {localBucket} from '../scripts/local-bucket.mjs';
 import {handleApi} from '../src/server/api.js';
 import {expireJournalData} from '../src/server/journal-retention.js';
-import {quickReactions,reactionNames} from '../src/topics.js';
+import {quickReactions,reactionNames,roomCaption} from '../src/topics.js';
 import {pdfFile} from './media-samples.mjs';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
@@ -308,4 +308,62 @@ test('open room text, files, replies and receipts cross formats once, with city,
   assert.equal((await request('barista','thread?id='+bar)).status,200);
   await ok('owner','chat/participants',{topic_id:shared,member_id:'barista',excluded:true});
   assert.equal((await request('barista','chat-file?message='+a.seq)).status,404);
+});
+
+test('both kitchen rooms retain distinct searchable histories and forwarding choices in each city',async t=>{
+  const {request,ok,thread,payload,targets}=await board(t);
+  const own='okta-cooks',rooms=[own,kitchen],regions=['kmv','domodedovo'];
+  const labels=['Окта повара · Отдельный чат кухни','Окта повара · Рабочая группа кухни'];
+  const form=new FormData(),pictures=[];
+  form.set('message',JSON.stringify({token:crypto.randomUUID(),body:'Альбом'}));
+  for(const filename of ['desk-favicon-32.png','app-180.png']){
+    const bytes=await readFile(new URL('../public/'+filename,import.meta.url));
+    pictures.push(bytes);
+    form.append('file',new Blob([bytes],{type:'image/png'}),'file.png');
+  }
+  const {seq}=await ok('pastry','chat-file-message?topic=handover&region=kmv',form);
+  const choices=async who=>(await targets(who,seq)).filter(r=>rooms.includes(r.id));
+  const options=await choices('pastry');
+  assert.equal(options.length,4);
+  for(const r of options.reverse()){
+    assert.equal(r.title,'Окта повара');
+    assert.equal(roomCaption(r),labels[rooms.indexOf(r.id)]);
+  }
+  assert.equal(new Set(options.map(r=>roomCaption(r)+r.region)).size,4);
+  assert.deepEqual(await choices('barista'),[]);
+  assert.equal(roomCaption({id:'another',title:'Окта повара'}),'Окта повара');
+  const search=async(who,q,region)=>ok(who,'chat/search?'+new URLSearchParams({q,region}));
+  for(const region of regions){
+    for(const topic_id of rooms){
+      await ok('pastry','message?region='+region,{token:crypto.randomUUID(),topic_id,body:'Образец '+region+' '+rooms.indexOf(topic_id)});
+    }
+    const names=(await search('pastry','Окта повара',region)).topics;
+    const items=(await search('pastry','Образец',region)).items;
+    for(const matches of [names,items]){
+      assert.deepEqual(matches.map(roomCaption).sort(),labels.slice().sort());
+      assert.deepEqual(matches.map(r=>r.topic_id).sort(),rooms.slice().sort());
+    }
+    assert.deepEqual((await search('barista','Окта повара',region)).topics,[]);
+    assert.deepEqual((await search('barista','Образец',region)).items,[]);
+  }
+  const forward=(topic,part)=>ok('pastry','chat/forward?region=kmv',{...payload(seq,topic),part});
+  const single=await forward(kitchen,1),both=await forward(own);
+  for(const region of regions){
+    for(const id of rooms){
+      const [first,...more]=(await thread('pastry',id,region)).messages;
+      assert.equal(first.body,'Образец '+region+' '+rooms.indexOf(id));
+      if(region==='domodedovo'){assert.deepEqual(more,[]);continue;}
+      assert.deepEqual(more.map(r=>r.seq),[id===kitchen?single.seq:both.seq]);
+      assert.equal(more[0].album?.length,id===kitchen?undefined:2);
+      const saved=await request('pastry','chat-file?region=kmv&message='+more[0].seq);
+      assert.equal(saved.status,200);
+      assert.deepEqual(Buffer.from(await saved.arrayBuffer()),pictures[id===kitchen?1:0]);
+    }
+  }
+  const old=payload(seq,own);
+  await ok('owner','chat/participants',{topic_id:own,member_id:'pastry',excluded:true});
+  assert.equal((await request('pastry','chat/forward?region=kmv',old)).status,404);
+  assert.deepEqual((await choices('pastry')).map(r=>r.id),[kitchen,kitchen]);
+  assert.deepEqual((await search('pastry','Окта повара','kmv')).topics.map(roomCaption),[labels[1]]);
+  assert.deepEqual((await search('pastry','Образец','kmv')).items.map(roomCaption),[labels[1]]);
 });

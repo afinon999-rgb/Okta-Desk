@@ -778,6 +778,7 @@
 [data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-field{display:flex;flex:1;min-width:0;border:0;background:transparent}
 [data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-input{margin:0;flex:1;min-width:0}
 [data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-measure{max-height:44px}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-input :is(.compose-measure,textarea){padding-block:0}
 [data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded>.send-button{flex:none}
 
 .round-video-frame {display:block;width:min(204px,100%);aspect-ratio:1;border-radius:50%;overflow:hidden;isolation:isolate;clip-path:circle(50%)}
