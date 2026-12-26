@@ -821,3 +821,9 @@
 .composer .ops-reply button{flex:none;min-width:44px;min-height:44px;font-size:1.3rem}
 .forward-photo{margin:0;text-align:center}
 .forward-photo img{width:100%;height:min(24vh,200px);object-fit:contain}
+
+/* The two identically named kitchen rooms need their subtitle in compact mode too. */
+@media (max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px) {
+  .chat-screen .thread .thread-head[data-room-purpose] .row-copy small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-screen .thread-head[data-room-purpose] .thread-topic-title {padding-bottom:21px}
+}

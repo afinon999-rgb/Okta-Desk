@@ -72,3 +72,11 @@ export function filterDirectChats(rooms, value) {
   ));
 }
 export const commonChatId='formats-common';
+
+// Two department chats have the same title, city, and access rules. Keep their
+// names searchable and use the purpose from each system room's description.
+export const roomPurpose=id=>id==='dept:brew:kitchen'?'Рабочая группа кухни':id==='okta-cooks'?'Отдельный чат кухни':'';
+export function roomCaption({id,topic_id,title}){
+  const purpose=roomPurpose(id??topic_id);
+  return purpose?title+' · '+purpose:title;
+}

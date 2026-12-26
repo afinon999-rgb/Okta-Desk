@@ -1,3 +1,4 @@
+import {roomCaption} from '../topics.js';
 import './chat.css';
 import React,{useEffect,useRef,useState} from 'react';
 import {Search,Info} from 'lucide-react';
@@ -49,8 +50,8 @@ export function ChatSearch({spec,open,close,onSelect,onReset}){
       <button type="submit" className="icon-button" aria-label="Найти по истории" disabled={busy}><Search size={20}/></button></form>
     <p className="muted">{spec.topic?'В выбранной теме':{topic:'Общие чаты',lead:'Чат руководства',direct:'Личные чаты'}[spec.view]}{spec.view==='topic'?' · '+chatRegions[spec.region]:''}. Только доступные вам сообщения.</p>
     <FormError message={error}/>{result&&<>
-      {result.topics.length>0&&<><h3>Темы</h3>{result.topics.map(item=><button type="button" className="chat-search-result" key={item.topic_id} data-search-result={item.topic_id+'/0'} onClick={event=>select(item,event)}><strong>{item.title}</strong></button>)}</>}
-      {result.items.length>0&&<><h3>Сообщения</h3>{result.items.map(item=><button type="button" className="chat-search-result" key={item.topic_id+'/'+item.seq} data-search-result={item.topic_id+'/'+item.seq} onClick={event=>select(item,event)}><strong>{item.title}</strong><small>{item.author} · <MetaTime at={item.created_at}/></small><span>{item.fragment}</span></button>)}</>}
+      {result.topics.length>0&&<><h3>Темы</h3>{result.topics.map(item=><button type="button" className="chat-search-result" key={item.topic_id} data-search-result={item.topic_id+'/0'} onClick={event=>select(item,event)}><strong>{roomCaption(item)}</strong></button>)}</>}
+      {result.items.length>0&&<><h3>Сообщения</h3>{result.items.map(item=><button type="button" className="chat-search-result" key={item.topic_id+'/'+item.seq} data-search-result={item.topic_id+'/'+item.seq} onClick={event=>select(item,event)}><strong>{roomCaption(item)}</strong><small>{item.author} · <MetaTime at={item.created_at}/></small><span>{item.fragment}</span></button>)}</>}
       {!result.items.length&&!result.topics.length&&<p>{result.next?'В этой части истории совпадений нет. Продолжите поиск в предыдущих сообщениях.':'Совпадений нет.'}</p>}
       {result.next&&<button type="button" className="button secondary" disabled={busy} onClick={()=>load(result.next)}>Продолжить поиск</button>}
     </>}{busy&&<p role="status">Ищем в истории…</p>}

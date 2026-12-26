@@ -17,6 +17,8 @@ with sync_playwright() as pw:
    page.set_viewport_size({'width':width,'height':height});page.evaluate('(z)=>document.documentElement.style.fontSize=z+"%"',zoom)
    trigger=page.get_by_role('button',name='Открыть фото 2 из 10',exact=True);trigger.click();dialog=page.locator('.photo-viewer-host');expect(dialog).to_be_visible();img=dialog.locator('img');assert img.evaluate('(i)=>i.decode().then(()=>i.naturalWidth>0)')
    assert dialog.evaluate('d=>d.parentElement===document.body')
+   page.evaluate('compact=>document.documentElement.toggleAttribute("data-compact-viewport",compact)',height<=420)
+   assert dialog.locator('h2').evaluate('e=>e.scrollHeight<=e.clientHeight+1')
    for control in ['Действия с фото','Закрыть','Следующее фото','Предыдущее фото']:
     box=dialog.get_by_role('button',name=control,exact=True).bounding_box();assert box['width']>=44 and box['height']>=44 and box['y']>=0 and box['y']+box['height']<=height+1,(engine.name,width,height,control,box)
    assert dialog.get_by_role('button',name='Увеличить',exact=True).count()==0
@@ -27,6 +29,21 @@ with sync_playwright() as pw:
    stage=dialog.locator('.photo-zoom-stage')
    stage.evaluate('e=>{for(const t of ["pointerdown","pointerup"])e.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerType:"touch",pointerId:1,clientX:t==="pointerdown"?80:165,clientY:100}))}')
    expect(dialog.locator('h2')).to_have_text('Фото 1 из 10');page.keyboard.press('ArrowRight');expect(dialog.locator('h2')).to_have_text('Фото 2 из 10')
+   if height==294:
+    # Browser may drop click after a short swipe. Simulate cancellation, loss,
+    # and a delayed compatibility click on exactly the original target.
+    pointer="""(button,cancel)=>{
+      const r=button.getBoundingClientRect(),data={bubbles:true,cancelable:true,pointerType:'touch',pointerId:6,isPrimary:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2};
+      button.dispatchEvent(new PointerEvent('pointerdown',data));
+      button.dispatchEvent(new PointerEvent(cancel?'pointercancel':'pointerup',data));
+      if(!cancel)setTimeout(()=>button.dispatchEvent(new MouseEvent('click',{...data,detail:1})),550);
+    }"""
+    menu.evaluate(pointer,True);page.wait_for_timeout(500);expect(dialog.locator('.photo-commands')).to_have_count(0)
+    menu.evaluate(pointer,False);page.wait_for_timeout(680);expect(dialog.locator('.photo-commands')).to_be_visible()
+    page.keyboard.press('Escape')
+    right=dialog.get_by_role('button',name='Следующее фото');right.evaluate(pointer,False)
+    page.wait_for_timeout(680);expect(dialog.locator('h2')).to_have_text('Фото 3 из 10')
+    page.keyboard.press('ArrowLeft');expect(dialog.locator('h2')).to_have_text('Фото 2 из 10')
    expect(dialog.get_by_role('status')).to_have_count(0)
    before=page.evaluate('bubbleClicks');stage.evaluate('e=>e.click()');expect(stage).to_have_attribute('aria-pressed','true')
    stage.focus();stage.press('Space');expect(stage).to_have_attribute('aria-pressed','false')

@@ -10,7 +10,7 @@ import {ChatPlane,ChatClip,ChatSticker,ChatSmile} from './chat-icons.jsx';
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, BellOff, Pin, PinOff, Ellipsis} from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
-import {commonChatId} from '../topics.js';
+import {commonChatId,roomCaption,roomPurpose} from '../topics.js';
 import {canDo,isLeader,roleName,canDirectText,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
 import {ChatAlbum,ChatAlbumDraft} from './chat-album.jsx';
 import {ChatSearch,MessageInfo} from './chat-inspection.jsx';
@@ -671,7 +671,8 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
     });
   }
   const sendLabel=publishing?'Опубликовать объявление':'Отправить сообщение';
-  const subtitle=publishing?'Оба региона':personal?roleName(members.find(p=>p.id===topic.peer_id)):regular?chatRegions[data.region]+(common?'':' · '+areas[topic.area]):group?'Участников: '+topic.group_members.length:nested?'Группа «'+topic.parent_title+'» · участников: '+topic.group_members.length:'Закрытый чат';
+  const purpose=roomPurpose(topic.id);
+  const subtitle=publishing?'Оба региона':personal?roleName(members.find(p=>p.id===topic.peer_id)):regular?chatRegions[data.region]+(common||purpose?'':' · '+areas[topic.area]):group?'Участников: '+topic.group_members.length:nested?'Группа «'+topic.parent_title+'» · участников: '+topic.group_members.length:'Закрытый чат';
   const RemovalIcon=common?(topic.personal_hidden?Eye:EyeOff):Trash2;
   const pinLabel=topic.pinned?'Открепить тему':'Закрепить тему';
   const today=cafeDay();
@@ -736,8 +737,8 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
     if(!files.length){mention.props.onPaste?.(event);return;}
     event.preventDefault();chooseComposerFiles(files,Boolean(readDraft(key).file&&chatMediaType(readDraft(key).file.name)));
   }
-  return <section className="thread" aria-label={topic.title}><header className="thread-head"><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
-    {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{publishing?'Новости':topic.title}</span>{topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}</button></h2><small>{!publishing&&participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
+  return <section className="thread" aria-label={roomCaption(topic)}><header className="thread-head" data-room-purpose={purpose||undefined}><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
+    {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{publishing?'Новости':topic.title}</span>{topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}</button></h2><small>{purpose&&purpose+' · '}{!publishing&&participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {brew&&!common&&regular&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
     {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
@@ -756,7 +757,7 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
     {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} replyPart={reply?.part} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
-    {details&&<Dialog title={topic.title} className={group||nested?"group-details":""} onClose={()=>setDetails(false)}>
+    {details&&<Dialog title={roomCaption(topic)} className={group||nested?"group-details":""} onClose={()=>setDetails(false)}>
       <div className="group-details-content">      {(topic.description!==topic.title&&(topic.description||!(group||nested)))&&<p className="thread-description">{topic.description||subtitle}</p>}
       {['topic','department','lead'].includes(topic.kind)&&<ChatParticipants topic={topic} refresh={refresh} roles={data.role_catalog}/>}
       {Boolean(topic.has_region_archive)&&<button className="button secondary" onClick={()=>{setDetails(false);setArchive(true);}}>Общий архив до разделения</button>}

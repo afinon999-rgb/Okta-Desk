@@ -1,6 +1,7 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {X,Ellipsis,Reply,Forward,Download,Archive} from 'lucide-react';
+import {watchSafeNavigationTaps} from './safe-navigation-tap.js';
 import {PhotoImage} from './photo-image.jsx';
 import {writeoffPhotoHistory} from './writeoff-photo-history.js';
 import './photo-viewer.css';
@@ -61,6 +62,10 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
  useEffect(()=>{
   const previous=document.activeElement,overflow=document.body.style.overflow,dialog=host.current;
   document.body.style.overflow='hidden';dialog.showModal();dialog.querySelector('button').focus({preventScroll:true});
+  // Some touch browsers omit click immediately after a swipe. Only reversible
+  // controls opt in, never the action menu, image, send or download commands.
+  const unwatch=chat&&watchSafeNavigationTaps(document,
+    '.chat-viewer[open] .photo-viewer-panel>header>button,.chat-viewer[open] .photo-viewer-footer>button.icon-button');
   const key=event=>{if(!dialog.open)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();back();}
     else if(!menuOpen.current&&step.current&&['ArrowLeft','ArrowRight'].includes(event.key)){
       event.preventDefault();step.current(event.key==='ArrowLeft'?-1:1);
@@ -68,7 +73,7 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
   document.addEventListener('keydown',key,true);let history;
   const pop=()=>{if(menuOpen.current){dismiss();history();history=writeoffPhotoHistory(pop);}else close.current();};
   history=writeoffPhotoHistory(pop);
-  return ()=>{document.removeEventListener('keydown',key,true);history();dialog.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
+  return ()=>{if(unwatch)unwatch();document.removeEventListener('keydown',key,true);history();dialog.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
  },[]);
  return createPortal(<dialog className={'photo-viewer-host'+(chat?' chat-viewer':'')} style={theme} ref={host} aria-label={name} onCancel={event=>{event.preventDefault();back();}} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onClick={stop} onContextMenu={stop}>
   <div className="photo-viewer-panel">
