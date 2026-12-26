@@ -234,7 +234,7 @@ export async function handleApi(req,env,ctx){
     const sharedChatState=action==='state'&&url.searchParams.get('chat')==='1';
     if(v.staff_access&&needsSeed&&!seeded&&(v.active_format==='brew'||sharedChatState||sharedChatRoutes.has(action)))await seed(db);
     if(v.active_format==='brew'&&v.staff_access){
-      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin')v.locations=await invoiceLocationsFor(db,v.active_format);
+      if(action.startsWith('invoice-')||action==='entries'||['entry/begin','entry/remove','entry/restore','entry/publish'].includes(action))v.locations=await invoiceLocationsFor(db,v.active_format);
       if(['writeoffs','writeoffs/edit'].includes(action)||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','writeoffs/edit'].includes(action));
     }
     if(req.method==='POST'){

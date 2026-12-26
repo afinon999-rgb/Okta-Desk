@@ -224,3 +224,16 @@ test('the displayed five match the exact scoring ranks, suit and kickers in all 
     assert.deepEqual(score.cards,five.split(' '));
   }
 });
+
+test('raises below and above 500 conserve both practice stacks and explain the sole legal 500',()=>{
+ for(const amount of [40,499,500,501,1500]){
+  const h=hand(1500,1500),player=actor(h);
+  assert.equal(options(h).minRaiseTo,40);assert.equal(options(h).maxRaiseTo,1500);
+  move(h,'raise',amount);
+  assert.equal(player.streetBet,amount);
+  assert.equal(h.players.reduce((n,p)=>n+p.stack+p.contribution,0),3000);
+ }
+ const h=hand(1500,500);move(h,'raise',260);
+ assert.equal(options(h).minRaiseTo,500);assert.equal(options(h).maxRaiseTo,500);
+ assert(options(h).canRaise);
+});

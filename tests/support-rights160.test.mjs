@@ -89,11 +89,14 @@ test('Fest ordinary topics create, appear, open, receive messages and retry only
  assert.equal((await DB.prepare('SELECT COUNT(*) n FROM messages WHERE topic_id=?').bind(topic.id).first('n')),1);
 });
 
-test('invoice removal adds fixed chiefs without granting writeoff deletion or other-format access',async t=>{
+test('invoice withdrawal is available to staff of all departments and limited to the active format',async t=>{
  const {DB,ok,request}=await fixture(t);
  const invoice=async(workspace='brew',author='staff')=>{const key=id();await DB.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace) VALUES(?,'invoices','paid','kirova','2026-01-01','Синтетическая накладная','',?,1,'ready','',?)").bind(key,author,workspace).run();return key;};
- for(const actor of ['owner','manager','kitchen','bar']){const key=await invoice();await ok(actor,'entry/remove',{id:key});await ok(actor,'entry/remove',{id:key});assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(key).first('status'),'withdrawn');}
- for(const actor of ['sous','custom'])assert.equal((await request(actor,'entry/remove',{id:await invoice()})).status,403);
+ for(const actor of ['owner','manager','kitchen','bar','sous','custom']){const key=await invoice();await ok(actor,'entry/remove',{id:key});await ok(actor,'entry/remove',{id:key});assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(key).first('status'),'invoice-archive');}
+ const hidden=await invoice();await DB.prepare("UPDATE board_entries SET branch='hidden' WHERE id=?").bind(hidden).run();
+ assert.equal((await request('staff','entry/remove',{id:hidden})).status,404);
+ const draft=await invoice();await DB.prepare("UPDATE board_entries SET status='draft' WHERE id=?").bind(draft).run();
+ assert.equal((await request('manager','entry/remove',{id:draft})).status,403);
  await ok('staff','entry/remove',{id:await invoice()});
  const foreign=await invoice('fest');for(const actor of ['owner','manager','kitchen','bar'])assert.equal((await request(actor,'entry/remove',{id:foreign})).status,404);
  const oldRole=(await ok('owner','state')).role_catalog.barista;
@@ -126,7 +129,9 @@ test('in-flight actor revocations block writeoff, profile, invoice and topic mut
  const nativePrepare=DB.prepare;
  async function revokeAt(pattern,action,body){
   let injected=false;
-  env.DB={...DB,prepare:sql=>{const prepared=nativePrepare(sql);if(!pattern.test(sql))return prepared;return {bind:(...args)=>{const bound=prepared.bind(...args);return {...bound,run:async()=>{if(!injected){injected=true;await nativePrepare("UPDATE members SET role='barista' WHERE id='manager'").run();}return bound.run();}};}};}};
+  const revoke=async()=>{if(!injected){injected=true;await nativePrepare("UPDATE members SET role='barista' WHERE id='manager'").run();}};
+  env.DB={...DB,batch:async stmts=>{if(stmts.some(s=>s.target))await revoke();return DB.batch(stmts);},
+    prepare:sql=>{const prepared=nativePrepare(sql);if(!pattern.test(sql))return prepared;return {bind:(...args)=>{const bound=prepared.bind(...args);return {...bound,target:true,run:async()=>{await revoke();return bound.run();}};}};}};
   const response=await request('manager',action,body);env.DB=DB;assert(injected);assert.notEqual(response.status,200,await response.text());
   await DB.prepare("UPDATE members SET role='manager' WHERE id='manager'").run();
  }
@@ -136,7 +141,7 @@ test('in-flight actor revocations block writeoff, profile, invoice and topic mut
  env.DB={...DB,batch:async stmts=>{await DB.prepare("UPDATE members SET role='barista' WHERE id='manager'").run();return DB.batch(stmts);}};
  assert.equal((await request('manager','account/staff-profile',{...fields(person),name:'Не должно сохраниться'})).status,409);env.DB=DB;
  await DB.prepare("UPDATE members SET role='manager' WHERE id='manager'").run();
- await revokeAt(/^UPDATE board_entries SET status=CASE/,'entry/remove',{id:inv});
+ await revokeAt(/^UPDATE board_entries SET status=/,'entry/remove',{id:inv});
  assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(inv).first('status'),'ready');
  await revokeAt(/^INSERT INTO topics\(id,title/,'topic',{id:id(),title:'Не должно сохраниться',area:'all',region:'kmv'});
 });
@@ -158,7 +163,8 @@ test('internal prep writeoffs are editable and a removed destination cannot win 
  await ok('staff','writeoffs',entry);const row=(await ok('kitchen','writeoffs?branch='+entry.branch)).entries[0];
  const update={...entry,revision:row.revision,quantity:'2'};const saved=await ok('kitchen','writeoffs/edit',update);
  const native=DB.prepare;let injected=false;
- env.DB={...DB,prepare:sql=>{const prepared=native(sql);if(!sql.startsWith('UPDATE board_entries SET branch='))return prepared;return {bind:(...args)=>{const bound=prepared.bind(...args);return {...bound,run:async()=>{injected=true;await native('DELETE FROM venues WHERE workspace=? AND id=?').bind('brew',entry.branch).run();return bound.run();}};}};}};
+ env.DB={...DB,batch:async stmts=>{if(stmts.some(s=>s.target)){injected=true;await native('DELETE FROM venues WHERE workspace=? AND id=?').bind('brew',entry.branch).run();}return DB.batch(stmts);},
+  prepare:sql=>{const prepared=native(sql);if(!sql.startsWith('UPDATE board_entries SET branch='))return prepared;return {bind:(...args)=>({...prepared.bind(...args),target:true})};}};
  assert.equal((await request('kitchen','writeoffs/edit',{...update,revision:saved.revision,quantity:'3'})).status,409);assert(injected);env.DB=DB;
  assert.equal(await DB.prepare('SELECT body FROM board_entries WHERE id=?').bind(entry.id).first('body'),JSON.stringify({quantity:'2',unit:'kg'}));
 });
@@ -176,4 +182,15 @@ test('authored leadership topics keep removal for the four fixed roles, never sy
   await ok(actor,'topic/remove',remove);await ok(actor,'topic/remove',remove);
  }
  assert.equal(chatRemovalKind({id:'lead:system',kind:'lead',workspace:'brew',author:null},{role:'manager',profile:defaultRoles.manager,staff_access:true,active_format:'brew'}),null);
+});
+
+test('writeoff history keeps precise before and after measures once per successful revision',async t=>{
+ const {DB,ok}=await fixture(t),entry={id:id(),branch:'kirova',item:'Проба',quantity:'0,125',unit:'kg'};
+ await ok('staff','writeoffs',entry);
+ const change={...entry,quantity:'0,375',revision:''};
+ await ok('kitchen','writeoffs/edit',change);await ok('kitchen','writeoffs/edit',change);
+ const rows=(await DB.prepare("SELECT author,body FROM board_entries WHERE kind='writeoff-history' AND branch=?").bind(entry.id).all()).results;
+ assert.equal(rows.length,1);assert.equal(rows[0].author,'kitchen');
+ const {before,after}=JSON.parse(rows[0].body);
+ assert.deepEqual(before.data,{quantity:'0.125',unit:'kg'});assert.deepEqual(after.data,{quantity:'0.375',unit:'kg'});
 });

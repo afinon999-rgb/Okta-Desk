@@ -51,9 +51,19 @@ export async function editWriteoff(env,viewer,input){
   check(typeof input.revision==='string'&&/^(?:[a-f0-9]{64})?$/.test(input.revision),'Откройте списание заново.');
   const reason=str(input.reason,500,false),body=JSON.stringify({quantity:String(Number(raw)),unit,...reason&&{reason}});
   const revision=await sha256(JSON.stringify([input.revision,branch,item,body]));
-  const result=await env.DB.prepare(`UPDATE board_entries SET branch=?,title=?,body=?,signature=?
-    WHERE id=? AND workspace=? AND kind='writeoff' AND status='ready' AND signature=? AND EXISTS(SELECT 1 FROM venues WHERE workspace=? AND id=?) AND ${formatActor}`)
-    .bind(branch,item,body,revision,id,viewer.active_format,input.revision,viewer.active_format,branch,...formatActorArgs(viewer)).run();
+  const db=env.DB;
+  const guard=`id=? AND workspace=? AND kind='writeoff' AND status='ready' AND signature=?
+    AND EXISTS(SELECT 1 FROM venues WHERE workspace=? AND id=?) AND EXISTS(SELECT 1 FROM venues WHERE workspace=? AND id=board_entries.branch) AND ${formatActor}`;
+  const args=[id,viewer.active_format,input.revision,viewer.active_format,branch,viewer.active_format,...formatActorArgs(viewer)];
+  const [,result]=await db.batch([
+    db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
+      SELECT ?,'writeoff-history','',id,day,'',json_object(
+        'before',json_object('branch',branch,'item',title,'data',json(body),'revision',signature),
+        'after',json_object('branch',?,'item',?,'data',json(?),'revision',?)),?,?,'ready',?,workspace
+      FROM board_entries WHERE ${guard}`).bind('writeoff-history:'+id+':'+revision,branch,item,body,revision,viewer.id,Date.now(),revision,...args),
+    db.prepare(`UPDATE board_entries SET branch=?,title=?,body=?,signature=? WHERE ${guard} AND changes()=1`)
+      .bind(branch,item,body,revision,...args)
+  ]);
   if(!result.meta.changes){
     check(await env.DB.prepare('SELECT 1 WHERE '+formatActor).bind(...formatActorArgs(viewer)).first(),'Права изменились. Откройте раздел заново.',403);
     check(await env.DB.prepare("SELECT 1 FROM board_entries WHERE id=? AND workspace=? AND kind='writeoff' AND status='ready' AND signature=? AND branch=? AND title=? AND body=?")

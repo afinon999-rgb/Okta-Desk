@@ -147,10 +147,21 @@ test('multi-photo invoices are visible only after publication, survive retries, 
   assert.equal(yesterday.entries.length,0);assert.equal(yesterday.days.length,1);
   assert.deepEqual(Buffer.from(await (await request('other','/api/attachment?id='+a.id)).arrayBuffer()),png);
   assert.equal((await request(null,'/api/attachment?id='+a.id)).status,401);
-  assert.equal((await post('other','entry/remove',{id:entry.id})).status,403);
+  await api('other','entry/remove',{id:entry.id});
   await api('staff','entry/remove',{id:entry.id});assert.equal((await request('staff','/api/attachment?id='+a.id)).status,404);
   await api('staff','entry/remove',{id:entry.id});
-  assert.equal((await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(entry.id).first()).status,'withdrawn');
+  assert.equal((await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(entry.id).first()).status,'invoice-archive');
+  assert.equal((await post('other','entry/restore',{id:entry.id})).status,403);
+  const {expireJournalData}=await import('../src/server/journal-retention.js');
+  await DB.prepare('UPDATE board_entries SET created_at=1 WHERE id=?').bind(entry.id).run();
+  await expireJournalData({DB});
+  assert.equal((await api('staff','invoice-archive?branch=kirova')).summary.documents,0);
+  assert.equal((await request('staff','/api/invoice-download?branch=kirova&id='+entry.id)).status,404);
+  assert.equal(await DB.prepare("SELECT count(*) n FROM board_uploads WHERE entry_id=?").bind(entry.id).first('n'),2);
+  assert.equal(await DB.prepare("SELECT count(*) n FROM board_entries WHERE branch=? AND kind='invoice-history'").bind(entry.id).first('n'),1);
+  await api('owner','entry/restore',{id:entry.id});
+  assert.equal((await api('staff','invoice-archive?branch=kirova')).summary.documents,1);
+  await api('staff','entry/remove',{id:entry.id});
   assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM board_uploads WHERE entry_id=? AND object_key IS NOT NULL').bind(entry.id).first()).n,2);
 });
 test('training accepts role-scoped text and video, rejects mismatched bytes, and serves seekable media',async t=>{

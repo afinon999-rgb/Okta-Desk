@@ -2,7 +2,7 @@ import {DateInput} from './date-input.jsx';
 import React,{useEffect,useState} from 'react';
 import { ChevronDown,ChevronLeft,Download,FileText,Image as Photo,Paperclip,ReceiptText,Search,Trash2,Upload } from 'lucide-react';
 import { branchLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,bytesLabel,invoiceExportLimits } from '../collections.js';
-import {canManageFormatRecords,canDo,canParticipate,canDownloadWorkFiles} from '../roles.js';
+import {canDo,canDownloadWorkFiles} from '../roles.js';
 import { dayDelta,titleDay } from '../shared.js';
 import { Empty,Field,Select } from './ui.jsx';
 import { Attachment,BranchFolders,countLabel,DeleteEntryDialog,EntryForm,useCollectionListing } from './collections.jsx';
@@ -31,7 +31,7 @@ function InvoiceRow({entry,viewer,remove,format}){
     {open&&<div className="document-files" id={'files-'+entry.id}>
       {entry.body&&<p className="entry-body">{entry.body}</p>}
       <div className="attachment-grid">{files.map(f=><Attachment key={f.id} file={f} invoice viewer={viewer}/>)}</div>
-      {(entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate')||canManageFormatRecords(viewer))&&<button className="text-button danger" onClick={()=>remove(entry)}><Trash2 size={15}/>Удалить накладную</button>}
+      {viewer.staff_access&&<button className="text-button danger" onClick={()=>remove(entry)}><Trash2 size={15}/>Удалить накладную</button>}
     </div>}
   </article>;
 }
@@ -94,7 +94,7 @@ function ArchiveFolder({branch,route,viewer,today,notify,upload}){
       <div className="archive-results"><span aria-live="polite">{documentsLabel(summary.documents)} · {filesLabel(summary.files)}</span>
         {canDownloadWorkFiles(viewer)&&summary.files>0&&!tooLarge&&<a className="button secondary" download href={'/api/invoice-download?'+params}><Download size={16}/>Скачать подборку ZIP</a>}</div>
       {canDownloadWorkFiles(viewer)&&tooLarge&&<p className="archive-limit">Для одной подборки ZIP выберите до {invoiceExportLimits.files} файлов общим объёмом до {bytesLabel(invoiceExportLimits.bytes)}.</p>}
-      {current.entries.length?<InvoiceList format={filters.format} entries={current.entries} viewer={viewer} remove={setDeleting}/>:
+      {current.entries.length?<InvoiceList format={filters.format} entries={current.entries} viewer={viewer} remove={entry=>setDeleting({...entry,branchName:branchLabel(branch.id,viewer.task_locations||viewer.locations)})}/>:
         <div className="panel collection-empty"><Empty icon={ReceiptText} title={filtered?'Накладные не найдены':'В этой папке пока нет накладных'} action={filtered?<button className="text-button" onClick={()=>setInvoiceFilters(branch.id,emptyFilters)}>Показать все накладные</button>:canDo(viewer,'invoices.upload')&&<button className="text-button" onClick={upload.open}>Загрузить первую накладную</button>}/></div>}
       {current.cursor&&<button className="button secondary load-next" onClick={more} disabled={moreBusy}>{moreBusy?'Загружаем…':'Показать ещё'}</button>}
     </>}
@@ -120,6 +120,6 @@ export function InvoiceArchive({route,viewer,today,notify}){
       {folders.error&&<div className="connection-error" role="alert">{folders.error}<button className="text-button" onClick={folders.reload}>Повторить</button></div>}
       <BranchFolders locations={locations} listing={folders.current} formatCount={stats=>documentsLabel(stats.documents)} open={id=>goto('invoices',id)}/>
     </>}
-    {form&&canDo(viewer,'invoices.upload')&&<EntryForm kind="invoices" viewer={viewer} day={uploadDay} close={()=>setForm(false)} onSaved={saved}/>}
+    {form&&canDo(viewer,'invoices.upload')&&<EntryForm kind="invoices" initialBranch={branch?.id} viewer={viewer} day={uploadDay} close={()=>setForm(false)} onSaved={saved}/>}
   </>;
 }
