@@ -889,6 +889,9 @@ def main():
                 bottom_navigation_geometry(browser, origin, engine)
                 if engine == "webkit":
                     bottom_checks=runpy.run_path(str(ROOT / "scripts/check-bottom135-ui.py"))
+                    with shared["staff_preview"](as_owner=False) as guest_origin:
+                        bottom_checks["check_guest_without_navigation"](browser, guest_origin)
+                    bottom_checks["check_iphone_focus_viewport"](browser, origin)
                     bottom_checks["check_bottom_navigation"](browser, origin)
                     bottom_checks["check_native_navigation"](browser, origin)
                     with shared["staff_preview"](chat_colleagues=True) as taps_origin:
