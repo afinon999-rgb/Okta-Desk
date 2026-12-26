@@ -42,7 +42,7 @@ test('direct upload registers before PUT and attaches once with atomic queue rem
 
 test('failed lease registration performs no PUT',async t=>{
  const f=await fixture(t),entry=await f.begin(),prepare=f.DB.prepare;let puts=0;f.env.BUCKET={...f.normal,put:async()=>{puts++;throw Error('must not PUT');}};
- f.DB.prepare=sql=>{const s=prepare(sql);if(!sql.startsWith('INSERT INTO voice_object_cleanup(object_key,collect_after)'))return s;return {...s,bind:(...args)=>{const b=s.bind(...args);return {...b,run:async()=>{throw Error('synthetic lease registration failure');}};}};};
+ f.DB.prepare=sql=>{const s=prepare(sql);if(!sql.startsWith('INSERT INTO voice_object_cleanup(object_key,collect_after)'))return s;return {...s,bind:(...args)=>{const b=s.bind(...args);return {...b,execute:()=>{throw Error('synthetic lease registration failure');},run:async()=>{throw Error('synthetic lease registration failure');}};}};};
  assert.equal((await f.upload(entry)).status,500);assert.equal(puts,0);assert.equal((await f.counts()).objects,0);
 });
 
@@ -75,7 +75,7 @@ test('expired lease cannot attach even without a collector or a changed lease va
 
 test('collector deleting an expired object before attachment prevents every reference and inspection residue',async t=>{
  const f=await fixture(t),entry=await f.begin(),batch=f.DB.batch.bind(f.DB);let once=true;
- f.DB.batch=async stmts=>{if(once){once=false;await f.DB.prepare('UPDATE voice_object_cleanup SET collect_after=0').run();await sweepVoiceObjects(f.env);}return batch(stmts);};
+ f.DB.batch=async stmts=>{if(stmts.length===3)return batch(stmts);if(once){once=false;await f.DB.prepare('UPDATE voice_object_cleanup SET collect_after=0').run();await sweepVoiceObjects(f.env);}return batch(stmts);};
  assert.equal((await f.upload(entry)).status,409);assert.equal(await f.stored(entry),null);assert.deepEqual(await f.counts(),{objects:0,parts:0,queue:0,inspections:0,linked:0});
 });
 
@@ -105,7 +105,7 @@ for(const fixed of [false,true])test(`PUT refusal before reading cannot deadlock
 
 test('attachment and queue deletion roll back together when the transaction fails',async t=>{
  const f=await fixture(t),entry=await f.begin(),batch=f.DB.batch.bind(f.DB);let once=true;
- f.DB.batch=stmts=>{if(once){once=false;return batch([stmts[0],{execute(){throw Error('synthetic failure between attach and lease removal');}}]);}return batch(stmts);};
+ f.DB.batch=stmts=>{if(stmts.length===3)return batch(stmts);if(once){once=false;return batch([stmts[0],{execute(){throw Error('synthetic failure between attach and lease removal');}}]);}return batch(stmts);};
  assert.equal((await f.upload(entry)).status,500);assert.equal(await f.stored(entry),null);assert.deepEqual(await f.counts(),{objects:0,parts:0,queue:0,inspections:0,linked:0});
  assert.equal((await f.upload(entry)).status,200);assert.deepEqual(await f.counts(),{objects:1,parts:0,queue:0,inspections:1,linked:1});
 });
@@ -134,4 +134,17 @@ test('acknowledged atomic attachment does not issue another cleanup INSERT or a 
  const f=await fixture(t),entry=await f.begin(),prepare=f.DB.prepare;let replacements=0,sweeps=0;
  f.DB.prepare=sql=>{if(sql.startsWith('INSERT OR REPLACE INTO voice_object_cleanup'))replacements++;if(sql.startsWith('SELECT q.object_key,q.collect_after'))sweeps++;return prepare(sql);};
  assert.equal((await f.upload(entry)).status,200);assert.equal(replacements,0);assert.equal(sweeps,0);assert.deepEqual(await f.counts(),{objects:1,parts:0,queue:0,inspections:1,linked:1});
+});
+
+for(const removal of ['cancel','expiry'])test(`atomic initial snapshot lease cannot revive after early ${removal} and same-millisecond recreation`,async t=>{
+ const f=await fixture(t),entry=await f.begin(),batch=f.DB.batch.bind(f.DB),taken=gate(),resume=gate(),stamp=Date.now();let once=true;
+ t.mock.method(Date,'now',()=>stamp);
+ f.DB.batch=async stmts=>{const result=await batch(stmts);if(once&&stmts.length===3){once=false;taken.resolve();await resume.promise;}return result;};
+ const pending=f.upload(entry);await taken.promise;
+ if(removal==='cancel')await f.ok('entry/cancel-upload',{id:entry.id});
+ else {await f.DB.prepare('UPDATE board_entries SET created_at=0 WHERE id=?').bind(entry.id).run();await f.begin();}
+ assert.equal(await f.DB.prepare('SELECT 1 FROM board_entries WHERE id=?').bind(entry.id).first(),null);
+ await f.ok('entry/begin',entry);resume.resolve();assert.equal((await pending).status,409);assert.equal(await f.stored(entry),null);
+ assert.deepEqual(await f.counts(),{objects:0,parts:0,queue:0,inspections:0,linked:0});
+ assert.equal((await f.upload(entry)).status,200);assert.deepEqual(await f.counts(),{objects:1,parts:0,queue:0,inspections:1,linked:1});
 });

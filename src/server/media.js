@@ -86,7 +86,14 @@ async function removeDiscarded(env) {
   for(const {id} of old){
     const files=await list(db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=? AND object_key IS NOT NULL').bind(id));
     if(files.length){if(!env.BUCKET)continue;const keys=files.map(f=>f.object_key);await env.BUCKET.delete(keys);await forgetInspections(db,keys);}
-    await db.prepare("DELETE FROM board_entries WHERE id=? AND status='discarded'").bind(id).run();
+    await db.batch([
+      db.prepare(`UPDATE voice_object_cleanup SET collect_after=0 WHERE EXISTS(
+        SELECT 1 FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
+        WHERE e.id=? AND e.status='discarded'
+          AND voice_object_cleanup.object_key>='files/'||f.id||'/'
+          AND voice_object_cleanup.object_key<'files/'||f.id||'0')`).bind(id),
+      db.prepare("DELETE FROM board_entries WHERE id=? AND status='discarded'").bind(id)
+    ]);
   }
 }
 export async function collectionChange(action,b,env,v,ctx) {
@@ -154,19 +161,27 @@ export async function collectionChange(action,b,env,v,ctx) {
 }
 export async function uploadFile(req,env,v,id) {
   const db=env.DB,bucket=env.BUCKET;check(bucket,'Файловое хранилище недоступно.',503);
-  const f=await db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area,e.signature AS entry_signature FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(uuid(id),v.active_format).first();
-  check(f&&(Object.hasOwn(sections,f.kind)||['guide-media','writeoff','training-files'].includes(f.kind))&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
-  canPublish(v,f.kind,f.area);
-  check(!['training','training-files'].includes(f.kind)||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
-  if(f.object_key){await inspectObject(env,{...f,kind:f.kind==='training-files'?'training':f.kind,workspace:v.active_format});return {id:f.id};}
-  check(f.status==='draft'&&req.body,'Загрузка уже закрыта.',409);
-  check(!req.headers.has('Content-Length')||Number(req.headers.get('Content-Length'))===f.size,'Размер файла изменился.',400);
-  const key='files/'+f.id+'/'+crypto.randomUUID(),expires=Date.now()+3600000;
-  // Registration must succeed before any bytes can reach storage. The same lease
-  // gates attachment, so an expired object selected by the collector cannot win.
-  await db.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(key,expires).run();
+  const fileId=uuid(id),key='files/'+fileId+'/'+crypto.randomUUID(),expires=Date.now()+3600000;
+  // Read the manifest and register its lease in one transaction. Cancellation
+  // cannot remove/recreate an identical manifest between these two operations.
+  const [snapshot,registration,lease]=await db.batch([
+    db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area,e.signature AS entry_signature FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(fileId,v.active_format),
+    db.prepare(`INSERT INTO voice_object_cleanup(object_key,collect_after)
+      SELECT ?,? FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
+      WHERE f.id=? AND f.object_key IS NULL AND e.author=? AND e.workspace=? AND e.status='draft'
+        AND e.kind IN ('training','guide-media','invoices','writeoff','training-files')`).bind(key,expires,fileId,v.id,v.active_format),
+    db.prepare('SELECT 1 FROM voice_object_cleanup WHERE object_key=?').bind(key)
+  ]);
+  const f=snapshot.results[0];
   let linked=false;
   try{
+    check(f&&(Object.hasOwn(sections,f.kind)||['guide-media','writeoff','training-files'].includes(f.kind))&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
+    canPublish(v,f.kind,f.area);
+    check(!['training','training-files'].includes(f.kind)||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
+    if(f.object_key){await inspectObject(env,{...f,kind:f.kind==='training-files'?'training':f.kind,workspace:v.active_format});return {id:f.id};}
+    check(f.status==='draft'&&req.body,'Загрузка уже закрыта.',409);
+    check(!req.headers.has('Content-Length')||Number(req.headers.get('Content-Length'))===f.size,'Размер файла изменился.',400);
+    check(registration.meta.changes===1&&lease.results.length===1,'Загрузка отменена или изменилась.',409);
     let received=0;
     const fixed=typeof FixedLengthStream==='function';
     const stream=fixed?new FixedLengthStream(f.size):new TransformStream({
@@ -209,7 +224,7 @@ export async function uploadFile(req,env,v,id) {
     }
     return {id:f.id};
   }finally{
-    if(!linked)try{
+    if(registration.meta.changes&&!linked)try{
       // A committed reference wins even when the commit response was lost.
       // Failed deletion keeps this key in the durable queue for a later sweep.
       // A distinct due stamp prevents an earlier collector (expired lease or
