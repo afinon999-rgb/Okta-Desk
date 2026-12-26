@@ -3049,6 +3049,12 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Merge pull request &#35;298 from afinon999-rgb/codex/interface-controls-v163</code> [7136b991](https://github.com/afinon999-rgb/Okta-Desk/commit/7136b991b7095e53424fc37d385d50a79d3b254e)
+- 26.12.2026 · <code>Проверить фокус и текст комментария после поворота экрана в WebKit</code> [f5032234](https://github.com/afinon999-rgb/Okta-Desk/commit/f5032234eecdea9ca5394fc79b505cac081d4f78)
+- 26.12.2026 · <code>Сохранять контраст выбранного статуса под курсором</code> [424c4846](https://github.com/afinon999-rgb/Okta-Desk/commit/424c484631847439676341590bcfb5c7de83e2ab)
+- 26.12.2026 · <code>Разделить действия в формах, выделить выбор и уточнить получателей в чате</code> [001a4418](https://github.com/afinon999-rgb/Okta-Desk/commit/001a4418ed8446a6019a1eddd69b37fd9a3df211)
+- 26.12.2026 · <code>Внести в историю проекта изменения форм, заявок и переписки</code> [78c1749e](https://github.com/afinon999-rgb/Okta-Desk/commit/78c1749ed32e593ed8beb80fcc7007684ec1b844)
+- 26.12.2026 · <code>Описать проверку кнопок, чата и накладных в журнале разработки</code> [f42d3e9c](https://github.com/afinon999-rgb/Okta-Desk/commit/f42d3e9c3ae225818814d65af48fe6cb5c70c987)
 - 26.12.2026 · <code>Зафиксировать выпуск web-v162 и результаты проверки на REG.RU (&#35;297)</code> [d41ff923](https://github.com/afinon999-rgb/Okta-Desk/commit/d41ff923b372b40157bd68c46d245861efce342d)
 - 26.12.2026 · <code>Record confirmed web-v162 release</code> [767352e1](https://github.com/afinon999-rgb/Okta-Desk/commit/767352e16a9ed02c427c14dd79f238daded4d373)
 - 26.12.2026 · <code>Устранить смещение форм и чатов при открытии клавиатуры на iPhone (&#35;296)</code> [2ed8bedb](https://github.com/afinon999-rgb/Okta-Desk/commit/2ed8bedb3c4269868e5196b8742cea0fed163a19)
@@ -3063,12 +3069,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 26.12.2026 · <code>Record verified local Mobile21 compatibility checks</code> [59ce8e8c](https://github.com/afinon999-rgb/Okta-Desk/commit/59ce8e8caba5a8ea6496143797b0bdc47692a828)
 - 26.12.2026 · <code>Prepare Mobile21 viewport and verified installer compatibility</code> [1be2ed08](https://github.com/afinon999-rgb/Okta-Desk/commit/1be2ed0875a05c131cc7ed28796c37e2ab7c054f)
 - 26.12.2026 · <code>Зафиксировать выпуск web-v160 и проверки на REG.RU (&#35;293)</code> [96c50ae0](https://github.com/afinon999-rgb/Okta-Desk/commit/96c50ae09411d1e1e6e0872780d42ad9c3c91fac)
-- 26.12.2026 · <code>Use the requested venue names in release handoff</code> [ced92280](https://github.com/afinon999-rgb/Okta-Desk/commit/ced92280683802cc5f35e8b41a58ecae90cb5689)
-- 26.12.2026 · <code>Clarify employee support access in web-v160 release notes</code> [b9352d60](https://github.com/afinon999-rgb/Okta-Desk/commit/b9352d609889928f51d407c3106e06c33bc6e0e1)
-- 26.12.2026 · <code>Record verified web-v160 release and remaining Mobile21 approval</code> [45c96f28](https://github.com/afinon999-rgb/Okta-Desk/commit/45c96f286ff74721ba8480ac92921b908600ad50)
-- 26.12.2026 · <code>Права команд, повтор при сбое уведомлений и очистка неудачных загрузок (&#35;292)</code> [b5072e2b](https://github.com/afinon999-rgb/Okta-Desk/commit/b5072e2b325d2637b2aae6b5e4fc2b575cbf4af8)
-- 26.12.2026 · <code>Register direct upload leases atomically with the initial snapshot</code> [048a889c](https://github.com/afinon999-rgb/Okta-Desk/commit/048a889c27c960d21e7b5f2e17294bed955c00ae)
-- 26.12.2026 · <code>Recover direct upload cleanup with atomic expiring leases</code> [be97e1e3](https://github.com/afinon999-rgb/Okta-Desk/commit/be97e1e398405217d7de5a4eaf44fd5fb4d6c955)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
