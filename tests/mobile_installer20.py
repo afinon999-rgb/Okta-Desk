@@ -1,9 +1,10 @@
-"""Execute the real Mobile20 installer with synthetic Android, HTTPS and APK boundaries."""
+"""Execute the real generated Mobile19/20/21 installers with synthetic Android, HTTPS and APK boundaries."""
 from pathlib import Path
 import runpy
 import subprocess
 import tempfile
 import hashlib
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 # Independently generated from 4ed088a:android/mobile/build.py with name 2.0.8.
@@ -46,15 +47,15 @@ FILES = {
 'android/content/pm/ResolveInfo.java': 'package android.content.pm;public class ResolveInfo {public ActivityInfo activityInfo=new ActivityInfo();}',
 'android/content/pm/Signature.java': 'package android.content.pm;public class Signature {public byte[] toByteArray(){return new byte[]{1};}}',
 'android/content/pm/SigningInfo.java': 'package android.content.pm;public class SigningInfo {public boolean hasMultipleSigners(){return false;}public Signature[] getApkContentsSigners(){return new Signature[]{new Signature()};}}',
-'android/content/pm/PackageInfo.java': 'package android.content.pm;public class PackageInfo {public String packageName="ru.oktabrew.desk.mobile",versionName="2.0.8";public int versionCode=20;public SigningInfo signingInfo=new SigningInfo();public Signature[] signatures={new Signature()};public long getLongVersionCode(){return versionCode;}}',
+'android/content/pm/PackageInfo.java': 'package android.content.pm;public class PackageInfo {public String packageName="ru.oktabrew.desk.mobile",versionName=ru.oktabrew.desk.mobile.InstallerTest.targetName;public int versionCode=ru.oktabrew.desk.mobile.InstallerTest.targetCode;public SigningInfo signingInfo=new SigningInfo();public Signature[] signatures={new Signature()};public long getLongVersionCode(){return versionCode;}}',
 'android/content/pm/PackageManager.java': '''package android.content.pm;public class PackageManager {
  public static final int GET_SIGNING_CERTIFICATES=1,GET_SIGNATURES=2,MATCH_DEFAULT_ONLY=3;public boolean allowed;
- public boolean canRequestPackageInstalls(){return allowed;}public PackageInfo getPackageArchiveInfo(String s,int flags){return new PackageInfo();}public PackageInfo getPackageInfo(String s,int flags){PackageInfo p=new PackageInfo();p.versionCode=19;return p;}
+ public boolean canRequestPackageInstalls(){return allowed;}public PackageInfo getPackageArchiveInfo(String s,int flags){return new PackageInfo();}public PackageInfo getPackageInfo(String s,int flags){PackageInfo p=new PackageInfo();p.versionCode=ru.oktabrew.desk.mobile.InstallerTest.shellCode;p.versionName=ru.oktabrew.desk.mobile.InstallerTest.shellName;return p;}
  public ResolveInfo resolveActivity(android.content.Intent i,int f){return new ResolveInfo();}public java.util.List<ResolveInfo> queryIntentActivities(android.content.Intent i,int f){return java.util.List.of(new ResolveInfo());}
 }''',
 'android/app/AlertDialog.java': '''package android.app;public class AlertDialog {
- public static java.util.List<String> titles=new java.util.ArrayList<>();public void dismiss(){}public interface Listener {void call(Object d,int w);}public interface Cancel {void call(Object d);}
- public static class Builder {public Builder(Activity a){}public Builder setTitle(String s){titles.add(s);return this;}public Builder setMessage(String s){return this;}public Builder setPositiveButton(String s,Listener l){return this;}public Builder setNegativeButton(String s,Listener l){return this;}public Builder setOnCancelListener(Cancel l){return this;}public AlertDialog show(){return new AlertDialog();}}
+ public static java.util.List<String> titles=new java.util.ArrayList<>();public static java.util.Map<String,Listener> positive=new java.util.HashMap<>();public void dismiss(){}public interface Listener {void call(Object d,int w);}public interface Cancel {void call(Object d);}
+ public static class Builder {String title;public Builder(Activity a){}public Builder setTitle(String s){title=s;titles.add(s);return this;}public Builder setMessage(String s){return this;}public Builder setPositiveButton(String s,Listener l){positive.put(title,l);return this;}public Builder setNegativeButton(String s,Listener l){return this;}public Builder setOnCancelListener(Cancel l){return this;}public AlertDialog show(){return new AlertDialog();}}
 }''',
 'android/app/Activity.java': '''package android.app;public class Activity {
  public static java.io.File cache;public boolean finished,destroyed,fast;public final android.content.pm.PackageManager pm=new android.content.pm.PackageManager();
@@ -70,7 +71,7 @@ FILES = {
  final java.util.Map<String,Object> values=new java.util.HashMap<>();public JSONObject put(String k,Object v){values.put(k,v);return this;}
  public int getInt(String k){return ((Number)values.get(k)).intValue();}public long getLong(String k){return ((Number)values.get(k)).longValue();}public String getString(String k){return (String)values.get(k);}
 }''',
-'ru/oktabrew/desk/mobile/DeskUpdates.java': 'package ru.oktabrew.desk.mobile;class DeskUpdates {static int installedCode(Object app){return 19;}}',
+'ru/oktabrew/desk/mobile/DeskUpdates.java': 'package ru.oktabrew.desk.mobile;class DeskUpdates {static int installedCode(Object app){return InstallerTest.shellCode;}}',
 'ru/oktabrew/desk/mobile/MobileUpdateFiles.java': 'package ru.oktabrew.desk.mobile;class MobileUpdateFiles {static android.net.Uri offer(Object app,java.io.File f){return android.net.Uri.parse("content://owned/update");}static void remove(android.net.Uri u){}}',
 'ru/oktabrew/desk/mobile/DeskNet.java': '''package ru.oktabrew.desk.mobile;
 class DeskNet {static final String ORIGIN="https://synthetic.invalid";static int downloads,heads;static boolean badHead;static Runnable revoke;
@@ -84,18 +85,29 @@ class DeskNet {static final String ORIGIN="https://synthetic.invalid";static int
 }''',
 'ru/oktabrew/desk/mobile/InstallerTest.java': '''package ru.oktabrew.desk.mobile;
 public class InstallerTest {
+ public static int shellCode,targetCode;public static String shellName,targetName;
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  static Object field(Object o,String name)throws Exception{var f=o.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(o);}
- static void drain(MobileInstallerActivity a)throws Exception{long end=System.currentTimeMillis()+3000;do{Runnable r;while((r=a.ui.poll())!=null)r.run();if(!(boolean)field(a,"working"))return;Thread.sleep(1);}while(System.currentTimeMillis()<end);throw new AssertionError("worker stalled");}
+ static void drain(MobileInstallerActivity a)throws Exception{long end=System.currentTimeMillis()+3000;do{Runnable r;while((r=a.ui.poll())!=null)r.run();if(!(boolean)field(a,"working")){while((r=a.ui.poll())!=null)r.run();return;}Thread.sleep(1);}while(System.currentTimeMillis()<end);throw new AssertionError("worker stalled");}
  static MobileInstallerActivity fresh()throws Exception{
-  DeskNet.downloads=0;DeskNet.heads=0;DeskNet.badHead=false;DeskNet.revoke=null;android.app.AlertDialog.titles.clear();
-  var a=new MobileInstallerActivity();a.intent=MobileInstallerActivity.metadata(a,MobileInstallerActivity.class,new org.json.JSONObject().put("versionCode",20).put("versionName","2.0.8").put("sha256",DeskNet.hash()).put("size",4));return a;
+  DeskNet.downloads=0;DeskNet.heads=0;DeskNet.badHead=false;DeskNet.revoke=null;android.app.AlertDialog.titles.clear();android.app.AlertDialog.positive.clear();
+  var a=new MobileInstallerActivity();a.intent=MobileInstallerActivity.metadata(a,MobileInstallerActivity.class,new org.json.JSONObject().put("versionCode",targetCode).put("versionName",targetName).put("sha256",DeskNet.hash()).put("size",4));return a;
  }
  static void start(MobileInstallerActivity a)throws Exception{a.onCreate(null);a.onResume();drain(a);}
  static void settings(MobileInstallerActivity a){check(a.requests.equals(java.util.List.of(2801)),"expected immediate settings once");check(a.last.uri.value.equals("package:ru.oktabrew.desk.mobile"),"wrong settings target");check(!android.app.AlertDialog.titles.contains("Разрешите установку обновления"),"extra settings dialog");}
  public static void main(String[] args)throws Exception{
-  android.app.Activity.cache=new java.io.File(args[0]);
-  var a=fresh();start(a);settings(a);check(DeskNet.downloads==1,"initial download count");
+  android.app.Activity.cache=new java.io.File(args[0]);shellCode=Integer.parseInt(args[1]);shellName=args[2];targetCode=Integer.parseInt(args[3]);targetName=args[4];
+  var a=fresh();a.pm.allowed=true;start(a);a.onResume();drain(a);
+  check(a.requests.equals(java.util.List.of(2802)),"granted permission must immediately launch exactly one installer");
+  check(a.last.pkg.equals("system.installer")&&DeskNet.downloads==1&&DeskNet.heads==0,"granted handoff target/download");a.onDestroy();
+  if(shellCode==19){
+   a=fresh();start(a);check(a.requests.isEmpty(),"Mobile19 must wait for its separate permission button");
+   var button=android.app.AlertDialog.positive.get("Разрешите установку обновления");check(button!=null,"Mobile19 permission button missing");
+   button.call(null,0);check(a.requests.equals(java.util.List.of(2801)),"Mobile19 button must open settings once");
+   a.onPause();a.pm.allowed=true;a.onActivityResult(2801,0,null);a.onResume();drain(a);
+   check(a.requests.equals(java.util.List.of(2801,2802))&&DeskNet.downloads==1&&DeskNet.heads==1,"Mobile19 permission return lost or redownload");a.onDestroy();return;
+  }
+  a=fresh();start(a);settings(a);check(DeskNet.downloads==1,"initial download count");
   a.onPause();a.onActivityResult(2801,0,null);a.onResume();drain(a);check(a.finished,"denied permission must terminate");check(a.requests.size()==1&&DeskNet.downloads==1,"denial loop/download");a.onDestroy();
   a=fresh();a.fast=true;start(a);drain(a);check(a.requests.equals(java.util.List.of(2801,2802)),"fast permission return lost recheck");check(DeskNet.downloads==1&&DeskNet.heads==1,"fast return repeated download");check(a.last.pkg.equals("system.installer"),"non-system install handler");a.onActivityResult(2802,0,null);check(a.finished,"installer cancel not finished");a.onDestroy();
   a=fresh();start(a);settings(a);a.onPause();a.pm.allowed=true;a.onActivityResult(2801,0,null);a.onResume();drain(a);check(a.requests.equals(java.util.List.of(2801,2802)),"granted permission missing install");check(DeskNet.downloads==1&&DeskNet.heads==1,"permission recheck skipped or redownload");a.onDestroy();
@@ -121,19 +133,33 @@ with tempfile.TemporaryDirectory() as work:
         assert digest.hexdigest() == expected, (code, testing, digest.hexdigest())
     source = root / '20'; source.mkdir()
     prepare(source, '2.0.8', 20, None)
-    java = source / 'src/ru/oktabrew/desk/mobile'
     # Only the versioned installer differs from generation 19 when version inputs match.
     old = root / '19same'; old.mkdir(); prepare(old, '2.0.8', 19, None)
     for file in old.rglob('*'):
         name = file.relative_to(old)
         if file.is_file() and str(name) not in ('AndroidManifest.xml', 'src/ru/oktabrew/desk/mobile/MobileInstallerActivity.java'):
             assert file.read_bytes() == (source / name).read_bytes(), name
-    harness = root / 'harness'
-    for name, text in FILES.items():
-        path = harness / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text(text)
-    for name in ('MobileInstallerActivity', 'MobileInstallerCheckpoint'):
-        (harness / 'ru/oktabrew/desk/mobile' / (name + '.java')).write_bytes((java / (name + '.java')).read_bytes())
-    subprocess.run(['java', '-m', 'jdk.compiler/com.sun.tools.javac.Main', '-d', str(harness), *[str(p) for p in harness.rglob('*.java')]], check=True)
-    cache = root / 'cache'; cache.mkdir()
-    subprocess.run(['java', '-cp', str(harness), 'ru.oktabrew.desk.mobile.InstallerTest', str(cache)], check=True)
-print('Mobile20 real installer handoff and generated bytes 12–19 passed')
+    # 22 is synthetic offer metadata only: no Mobile22 source or APK is generated.
+    for shell_code, shell_name, target_code, target_name in [(20,'2.0.8',21,'2.0.9'), (21,'2.0.9',22,'2.0.10'), (19,'2.0.7',21,'2.0.9')]:
+        generated = root / ('shell-' + str(shell_code)); generated.mkdir()
+        prepare(generated, shell_name, shell_code, None)
+        manifest = ET.parse(generated / 'AndroidManifest.xml').getroot()
+        android = '{http://schemas.android.com/apk/res/android}'
+        java = generated / 'src/ru/oktabrew/desk/mobile'
+        if shell_code == 21:
+            # Native insets and the handoff survive the notification overlay.
+            assert (java / 'MobileInstallerActivity.java').read_bytes() == (source / 'src/ru/oktabrew/desk/mobile/MobileInstallerActivity.java').read_bytes()
+            web = (java / 'DeskWebActivity.java').read_text()
+            for inherited in ('statusInset = systemBars.top; navigationInset = systemBars.bottom;',
+                              'view.setPadding(bars.left, bars.top, bars.right, bars.bottom);',
+                              'bounds.bottom - navigationInset'):
+                assert inherited in web, inherited
+        harness = root / ('harness-' + str(shell_code))
+        for name, text in FILES.items():
+            path = harness / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_text(text)
+        for name in ('MobileInstallerActivity', 'MobileInstallerCheckpoint'):
+            (harness / 'ru/oktabrew/desk/mobile' / (name + '.java')).write_bytes((java / (name + '.java')).read_bytes())
+        subprocess.run(['java', '-m', 'jdk.compiler/com.sun.tools.javac.Main', '-d', str(harness), *[str(p) for p in harness.rglob('*.java')]], check=True)
+        cache = root / ('cache-' + str(shell_code)); cache.mkdir()
+        subprocess.run(['java', '-cp', str(harness), 'ru.oktabrew.desk.mobile.InstallerTest', str(cache), manifest.get(android + 'versionCode'), manifest.get(android + 'versionName'), str(target_code), target_name], check=True)
+print('Mobile20/21 real installer handoff, synthetic Mobile19→21, native insets and generated bytes 12–19 passed')
