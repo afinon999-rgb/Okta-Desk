@@ -2893,14 +2893,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Зафиксировать проверку и условия выпуска web-v163</code> [7335eb0f](https://github.com/afinon999-rgb/Okta-Desk/commit/7335eb0f5690a2bdb2a23c9aa2c4c5f6083c48c9)
+- 27.12.2026 · <code>Зафиксировать проверенный комплект web-v163 для ручного выпуска</code> [aa93931b](https://github.com/afinon999-rgb/Okta-Desk/commit/aa93931b7f32ddffc79f6bb28247aa79da90541b)
 - 26.12.2026 · <code>Описать проверку кнопок, чата и накладных в журнале разработки</code> [f42d3e9c](https://github.com/afinon999-rgb/Okta-Desk/commit/f42d3e9c3ae225818814d65af48fe6cb5c70c987)
 - 26.12.2026 · <code>Record confirmed web-v162 release</code> [767352e1](https://github.com/afinon999-rgb/Okta-Desk/commit/767352e16a9ed02c427c14dd79f238daded4d373)
 - 26.12.2026 · <code>Keep Apple dialog drafts visible above landscape keyboard</code> [d2f75d73](https://github.com/afinon999-rgb/Okta-Desk/commit/d2f75d7320f21578ba62d35a30c526318862e7e9)
 - 26.12.2026 · <code>Refine iPhone search and report saving feedback</code> [40b5a1e0](https://github.com/afinon999-rgb/Okta-Desk/commit/40b5a1e01ddb035de7f5aa5377d3260b3922826f)
 - 26.12.2026 · <code>Fix iPhone focus viewport recovery</code> [bd2607de](https://github.com/afinon999-rgb/Okta-Desk/commit/bd2607deefb8f01e1274e456a21c50702055e864)
 - 26.12.2026 · <code>Refine published release handoff wording</code> [feae7f28](https://github.com/afinon999-rgb/Okta-Desk/commit/feae7f2884821b7fed59d6aad6c0521172a401dc)
-- 26.12.2026 · <code>Document published web-v161 and Mobile 21</code> [e842e375](https://github.com/afinon999-rgb/Okta-Desk/commit/e842e375d4160aa0ccccf6349ace69aecba59e31)
-- 26.12.2026 · <code>Prepare signed Mobile 2.0.9 build 21 distribution</code> [0bc38ee6](https://github.com/afinon999-rgb/Okta-Desk/commit/0bc38ee6538456b190556e8d338e9b5923e962e1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -3055,6 +3055,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Merge pull request &#35;299 from afinon999-rgb/codex/confirm-web-v163</code> [7cf381ff](https://github.com/afinon999-rgb/Okta-Desk/commit/7cf381ff35c833b74198e39e30f30465e561f020)
+- 27.12.2026 · <code>Связать web-v163 с проверенными файлами и результатами тестов</code> [e7fc98dc](https://github.com/afinon999-rgb/Okta-Desk/commit/e7fc98dc1ceee923f566ba4e118df48207830cad)
+- 27.12.2026 · <code>Зафиксировать проверку и условия выпуска web-v163</code> [7335eb0f](https://github.com/afinon999-rgb/Okta-Desk/commit/7335eb0f5690a2bdb2a23c9aa2c4c5f6083c48c9)
+- 27.12.2026 · <code>Зафиксировать проверенный комплект web-v163 для ручного выпуска</code> [aa93931b](https://github.com/afinon999-rgb/Okta-Desk/commit/aa93931b7f32ddffc79f6bb28247aa79da90541b)
 - 26.12.2026 · <code>Merge pull request &#35;298 from afinon999-rgb/codex/interface-controls-v163</code> [7136b991](https://github.com/afinon999-rgb/Okta-Desk/commit/7136b991b7095e53424fc37d385d50a79d3b254e)
 - 26.12.2026 · <code>Проверить фокус и текст комментария после поворота экрана в WebKit</code> [f5032234](https://github.com/afinon999-rgb/Okta-Desk/commit/f5032234eecdea9ca5394fc79b505cac081d4f78)
 - 26.12.2026 · <code>Сохранять контраст выбранного статуса под курсором</code> [424c4846](https://github.com/afinon999-rgb/Okta-Desk/commit/424c484631847439676341590bcfb5c7de83e2ab)
@@ -3071,10 +3075,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 26.12.2026 · <code>Refine published release handoff wording</code> [feae7f28](https://github.com/afinon999-rgb/Okta-Desk/commit/feae7f2884821b7fed59d6aad6c0521172a401dc)
 - 26.12.2026 · <code>Document published web-v161 and Mobile 21</code> [e842e375](https://github.com/afinon999-rgb/Okta-Desk/commit/e842e375d4160aa0ccccf6349ace69aecba59e31)
 - 26.12.2026 · <code>Подготовить Mobile 2.0.9 и обновление Okta-Desk (&#35;294)</code> [5a7c573e](https://github.com/afinon999-rgb/Okta-Desk/commit/5a7c573e3b00ada9aa747ee9c729901d5d18c4ed)
-- 26.12.2026 · <code>Prepare signed Mobile 2.0.9 build 21 distribution</code> [0bc38ee6](https://github.com/afinon999-rgb/Okta-Desk/commit/0bc38ee6538456b190556e8d338e9b5923e962e1)
-- 26.12.2026 · <code>Record verified local Mobile21 compatibility checks</code> [59ce8e8c](https://github.com/afinon999-rgb/Okta-Desk/commit/59ce8e8caba5a8ea6496143797b0bdc47692a828)
-- 26.12.2026 · <code>Prepare Mobile21 viewport and verified installer compatibility</code> [1be2ed08](https://github.com/afinon999-rgb/Okta-Desk/commit/1be2ed0875a05c131cc7ed28796c37e2ab7c054f)
-- 26.12.2026 · <code>Зафиксировать выпуск web-v160 и проверки на REG.RU (&#35;293)</code> [96c50ae0](https://github.com/afinon999-rgb/Okta-Desk/commit/96c50ae09411d1e1e6e0872780d42ad9c3c91fac)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
