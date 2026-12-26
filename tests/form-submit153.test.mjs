@@ -145,3 +145,26 @@ test('topic conflict keeps full input and same operation id while displaying the
  await nodes(tree).find(n=>n.type==='form').props.onSubmit();tree=render();assert.equal(nodes(tree).find(n=>n.type==='error').props.message,reason);assert.equal(nodes(tree).find(n=>n.type==='fieldset').props.disabled,false);
  assert.equal(nodes(tree).find(n=>n.type==='input'&&n.props.placeholder==='Например, сезонное меню').props.value,'Synthetic title');assert.equal(nodes(tree).find(n=>n.type==='textarea').props.value,'Synthetic details');await nodes(tree).find(n=>n.type==='form').props.onSubmit();assert.equal(requests.length,2);assert.deepEqual(requests[0],requests[1]);assert.equal(requests[0].id,'same-topic-id');
 });
+
+test('report final save keeps one visible saving message, a named progress bar and disabled controls',async()=>{
+ const h=hooks(),gate=held(),staff=source('staff-desk.jsx');let save;
+ const buttonCode=ui.slice(ui.indexOf('export function SaveButton('),ui.indexOf('export function Filters('));
+ const {SaveButton}=await component(buttonCode,{React:{createElement:element},LoaderCircle:'spinner',Check:'check'});
+ const code=staff.slice(staff.indexOf('function ReportEditor('),staff.indexOf('function ReportFeedback('))+'\nexport {ReportEditor};';
+ const {ReportEditor}=await component(code,{React:{createElement:element},useState:h.useState,useRef:h.useRef,useEffect:h.useEffect,
+  useReportSubmit:callback=>{save=callback;return {busy:true,error:'',submit(){},pending:()=>true};},
+  crypto:{randomUUID:()=> 'synthetic-report'},Dialog:'dialog',ImagePlus:'image',Play:'play',X:'close',IconButton:'icon',FormError:'error',SaveButton,
+  sendCompatiblePhotoForm:()=>gate.promise,api(){},reportImageLimit:1024,forgetFileUploads(){}});
+ const render=()=>h.render(()=>ReportEditor({item:{id:'synthetic-report',description:'Синтетическое обращение'},close(){},saved(){}}));
+ render();const pending=save();let tree=render();
+ const progress=nodes(tree).find(n=>n.type==='progress');assert.equal(progress.props.value,100);assert.equal(progress.props.max,100);
+ assert.equal(progress.props['aria-label'],'Сохранение обращения');
+ const status=nodes(tree).find(n=>n.props.role==='status');assert(status);assert(!nodes(status).some(n=>n.type==='span'));
+ const button=nodes(tree).find(n=>n.type===SaveButton),renderedButton=SaveButton(button.props);
+ const text=node=>typeof node==='string'?node:!node||typeof node!=='object'?'':(node.props.children||[]).map(text).join('');
+ const visibleText=text(tree).replace(text(button),'')+text(renderedButton);
+ assert.equal((visibleText.match(/Сохраняем…/g)||[]).length,1);
+ assert.equal(renderedButton.props.disabled,true);assert.equal(renderedButton.props['aria-busy'],true);
+ assert.equal(nodes(tree).find(n=>n.type==='textarea').props.disabled,true);
+ gate.resolve({id:'synthetic-report'});await pending;tree=render();assert(!nodes(tree).some(n=>n.type==='progress'));
+});

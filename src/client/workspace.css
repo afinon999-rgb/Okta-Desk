@@ -1140,3 +1140,44 @@
 
 .owner-profile-form .form-actions {gap:.6rem;flex-wrap:wrap}
 .entry-removal-description {overflow-wrap:anywhere;min-width:0}
+
+/* Keep every Apple touch editing surface above WebKit's focus zoom threshold.
+   The invariant also covers lazy styles and narrow filters. rem preserves larger
+   text preferences, and the hidden composer mirror must use the same metrics. */
+[data-apple-input] input:not([type=radio],[type=checkbox],[type=hidden],[type=button],[type=submit],[type=range],[type=file],[type=color]),
+[data-apple-input] textarea,[data-apple-input] select,
+[data-apple-input] [contenteditable=true],[data-apple-input] .compose-measure {font-size:max(16px,1rem)!important}
+/* Focus zoom may pan horizontally as well as vertically. Fixed shells share
+   layout coordinates, so apply each offset once without transforms. */
+[data-viewport-focus-zoom] :is(.app-shell,.app-shell.chat-screen,.scrim,.email-screen,.format-welcome,.fest-team-page) {
+  inset:var(--visible-top,0px) auto auto var(--visible-left,0px);
+  width:var(--visible-width,100%);height:var(--visible-height,100dvh);
+}
+[data-viewport-focus-zoom] .choice-dialog {
+  left:var(--visible-left,0px);right:calc(100% - var(--visible-left,0px) - var(--visible-width,100%));
+  width:min(410px,calc(var(--visible-width,100%) - 32px));
+}
+@media(max-width:600px) {
+  [data-viewport-focus-zoom] .choice-dialog {width:var(--visible-width,100%)}
+}
+/* Media queries keep the layout width during focus zoom. Reuse the compact
+   header at the actual visible width without reducing any 44px action. */
+[data-viewport-focus-tight] .board-header-inner {--gutter:5px}
+[data-viewport-focus-narrow] .board-header-inner {gap:2px}
+[data-viewport-focus-narrow] .board-identity,[data-viewport-focus-narrow] .board-identity:has(.format-switch) {gap:1px}
+[data-viewport-focus-narrow] .board-identity .board-wordmark {
+  width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;font-size:0;
+}
+[data-viewport-focus-narrow] .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
+/* Only an empty, narrowed focus-zoom search needs a truncated hint.
+   Typed text retains the input's native cursor scrolling. */
+[data-viewport-focus-narrow] .chat-search-row input:placeholder-shown {text-overflow:ellipsis}
+
+/* The largest common scrim inset is 18px on each side. Its scrollable
+   dialog needs 8px reveal clearance at each edge, so reserve 36 + 16px.
+   Dialog padding scrolls with the content and is not subtracted twice. */
+[data-apple-input][data-viewport-pan] .dialog textarea:focus {
+  min-height:44px;
+  max-height:max(44px,calc(var(--visible-height,100dvh) - 52px));
+  overflow-y:auto;
+}
