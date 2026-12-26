@@ -21,6 +21,7 @@ MOBILE_SIGNER = "fe315aeb41d54d5f85c83d1208588b674bf7c0d9917abcdb25abfce89e38c5d
 SIGNERS = {PACKAGE: SIGNER, MOBILE: MOBILE_SIGNER}
 # Archived binaries have different source trees. Adding a historic release requires review.
 ARCHIVE_HASHES = {
+    "Okta-Desk-2.0.7.apk": "5510738b42db8d1fddc23ad21c0e49b4dc4eb5616b340533eabee527534c1e01",
     "Okta-Desk-2.0.6.apk": "05fa908c60cdc9f89c149da79bae8166b20689ef2ab427af6a0df380e22dd365",
     "Okta-Desk-2.0.5.apk": "75d5b942f6d61ff3634db105afe4633cdffc76425126e081b99c29f5f92129a2",
     "Okta-Desk-2.0.4.apk": "66ec68be875f92029e0aeb004687a2b507b8017082080e7fcada42f8f6a7fe36",
