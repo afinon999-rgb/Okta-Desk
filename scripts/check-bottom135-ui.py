@@ -301,8 +301,81 @@ def check_guest_without_navigation(browser,origin):
 
 
 
+def check_apple_dialog_textarea(browser, origin):
+    """Keep the active draft inside a scrolling landscape dialog at both scales."""
+    agent='Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
+    for scale in [1,1.15]:
+        with browser.new_context(viewport={'width':844,'height':390},user_agent=agent,
+                                 is_mobile=True,has_touch=True,reduced_motion='reduce') as context:
+            context.add_init_script('''(()=>{
+                const supports=CSS.supports.bind(CSS);
+                CSS.supports=(...args)=>args[0]==='-webkit-touch-callout'?true:supports(...args);
+                Object.defineProperty(navigator,'standalone',{value:true});
+                let model={height:390,width:844,scale:1,offsetTop:0,offsetLeft:0};
+                for(const key of Object.keys(model))Object.defineProperty(visualViewport,key,{get:()=>model[key]});
+                window.dialogViewport=next=>{Object.assign(model,next);visualViewport.dispatchEvent(new Event('resize'))};
+            })()''')
+            page=context.new_page();page.goto(origin+'/#support')
+            page.get_by_role('button',name='Новое обращение').click()
+            field=page.get_by_role('textbox',name='Что произошло?')
+            short='Первая строка черновика';field.fill(short)
+            page.wait_for_function("document.activeElement===document.querySelector('.dialog textarea') && visualViewport.scale===1 && !document.documentElement.hasAttribute('data-viewport-pan')",polling=50)
+            baseline=field.evaluate('el=>el.getBoundingClientRect().height')
+            def settled(left,clearance=7.5):
+                try:
+                    page.wait_for_function('''([scale,left,clearance])=>{
+                    const field=document.querySelector('.dialog textarea'),panel=field.closest('.dialog'),shell=field.closest('.scrim');
+                    const f=field.getBoundingClientRect(),p=panel.getBoundingClientRect(),s=shell.getBoundingClientRect();
+                    const height=Math.floor(203/scale);
+                    return document.activeElement===field && document.documentElement.hasAttribute('data-viewport-pan') &&
+                        Math.abs(visualViewport.scale-scale)<.001 && Math.abs(s.left-left)<1 && Math.abs(s.top-113)<1 &&
+                        Math.abs(s.height-height)<1 && f.height<=p.height-16+.5 &&
+                        f.top>=p.top+clearance && f.bottom<=p.bottom-clearance && f.height>=44 && panel.scrollHeight>panel.clientHeight;
+                    }''',arg=[scale,left,clearance],polling=50)
+                except Exception:
+                    print(page.locator('.dialog textarea').evaluate('el=>({field:el.getBoundingClientRect().toJSON(),panel:el.closest(".dialog").getBoundingClientRect().toJSON(),shell:el.closest(".scrim").getBoundingClientRect().toJSON(),value:el.value.length,scroll:el.scrollTop,pan:document.documentElement.hasAttribute("data-viewport-pan"),active:document.activeElement===el})'),flush=True)
+                    raise
+            for left in [0,844-844/scale]:
+                page.evaluate('([scale,left])=>dialogViewport({scale,width:844/scale,height:203/scale,offsetTop:113,offsetLeft:left})',[scale,left])
+                settled(left)
+                assert field.input_value()==short
+                assert field.evaluate('el=>el.scrollTop===0')
+            # Enough actual keystrokes to overflow the input, without autofill or
+            # platform-specific Ctrl shortcuts that can move focus on macOS.
+            lines=[f'Строка {n} черновика' for n in range(1,13)]
+            field.fill('');field.focus()
+            page.wait_for_function("document.activeElement===document.querySelector('.dialog textarea')",polling=50)
+            for index,line in enumerate(lines):
+                field.press_sequentially(line)
+                if index<len(lines)-1:field.press('Enter')
+            field.press('End');field.press_sequentially(' конец')
+            page.wait_for_function('''()=>{
+                const el=document.querySelector('.dialog textarea'),padding=parseFloat(getComputedStyle(el).paddingBottom);
+                return el.value.endsWith('конец') && el.selectionStart===el.value.length && el.scrollTop>0 &&
+                    el.scrollHeight>el.clientHeight && el.scrollTop+el.clientHeight>=el.scrollHeight-padding-1;
+            }''',polling=50)
+            # Native caret reveal may shift the panel scroll by a few pixels.
+            # The entire textarea still has to remain inside its visible panel.
+            settled(844-844/scale,clearance=0)
+            for _ in lines:field.press('ArrowUp')
+            for _ in lines[0]:field.press('ArrowLeft')
+            page.wait_for_function("document.querySelector('.dialog textarea').selectionStart===0",polling=50)
+            field.press_sequentially('Начало. ')
+            page.wait_for_function('''()=>{
+                const el=document.querySelector('.dialog textarea'),padding=parseFloat(getComputedStyle(el).paddingTop);
+                return el.value.startsWith('Начало. Строка 1') && el.value.endsWith('конец') && el.scrollTop<=padding+1;
+            }''',polling=50)
+            settled(844-844/scale,clearance=0)
+            field.evaluate('el=>el.blur()')
+            page.evaluate('dialogViewport({scale:1,width:844,height:390,offsetTop:0,offsetLeft:0})')
+            page.wait_for_function('''baseline=>!document.documentElement.hasAttribute('data-viewport-pan') &&
+                Math.abs(document.querySelector('.dialog textarea').getBoundingClientRect().height-baseline)<1''',arg=baseline,polling=50)
+    print('Apple landscape dialog: short and typed long draft stay inside both scales, resting rows restored',flush=True)
+
+
 def check_iphone_focus_viewport(browser, origin):
     """Real forms with synthetic VisualViewport reports, including omitted events."""
+    check_apple_dialog_textarea(browser,origin)
     agent='Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'
     for installed in [False,True]:
         with browser.new_context(viewport={'width':393,'height':852},user_agent=agent,

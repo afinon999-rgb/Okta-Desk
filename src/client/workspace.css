@@ -1172,3 +1172,12 @@
 /* Only an empty, narrowed focus-zoom search needs a truncated hint.
    Typed text retains the input's native cursor scrolling. */
 [data-viewport-focus-narrow] .chat-search-row input:placeholder-shown {text-overflow:ellipsis}
+
+/* The largest common scrim inset is 18px on each side. Its scrollable
+   dialog needs 8px reveal clearance at each edge, so reserve 36 + 16px.
+   Dialog padding scrolls with the content and is not subtracted twice. */
+[data-apple-input][data-viewport-pan] .dialog textarea:focus {
+  min-height:44px;
+  max-height:max(44px,calc(var(--visible-height,100dvh) - 52px));
+  overflow-y:auto;
+}
