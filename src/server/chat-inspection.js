@@ -4,6 +4,19 @@ import {cityMessage,roomMessageView} from './news-access.js';
 import {announcementRoom,newsDesk} from '../broadcast.js';
 import {normalizeChatSearch,chatSearchFragment} from '../chat-search.js';
 
+// A saved link can name the old city. Resolve only currently visible
+// single-city public topics and, when supplied, the exact message in that topic.
+export async function topicLinkTarget(db,viewer,params){
+  const seq=params.has('seq')?Number(params.get('seq')):null;
+  check(seq===null||Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
+  const result=await db.prepare(`SELECT t.id AS topic_id,t.region FROM topics t JOIN members p ON p.id=?
+    WHERE t.id=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('kmv','domodedovo')
+      AND ${chatRoomAccess} AND (? IS NULL OR EXISTS(SELECT 1 FROM messages m WHERE m.topic_id=t.id AND m.seq=?))`)
+    .bind(viewer.id,str(params.get('topic'),100),seq,seq).first();
+  check(result,'Переписка недоступна.',404);
+  return result;
+}
+
 export async function searchChat(db,viewer,params){
   const query=normalizeChatSearch(str(params.get('q'),100));check(query.length>=2,'Введите хотя бы два символа.');
   const view=params.get('view')||'topic';check(['topic','lead','direct'].includes(view),'Выберите вкладку чатов.');

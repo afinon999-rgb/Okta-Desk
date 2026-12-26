@@ -2,6 +2,7 @@ import test from 'node:test';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 import assert from 'node:assert/strict';
 import {database} from '../scripts/local-db.mjs';
+import {mutate} from '../src/server/team-data.js';
 import {handleApi} from '../src/server/api.js';
 import {draftKey} from '../src/client/drafts.js';
 import {parseRoute} from '../src/client/navigation.js';
@@ -1107,4 +1108,118 @@ test('chat exclusions persist per room, close all reader surfaces and preserve r
   assert.equal((await request('chief','thread?id=lead:brew')).status,404);
   await ok('owner','chat/participants',{topic_id:'lead:brew',member_id:'chief',excluded:false});
   assert.equal((await request('chief','thread?id=lead:brew')).status,200);
+});
+
+
+for(const workspace of ['brew','fest'])for(const format of ['brew','fest']){
+  test('move and pin a '+workspace+' topic from '+format+' while preserving links and personal choices',async t=>{
+    const {ok,request,DB,choose}=fixture(t);
+    await choose('owner',workspace);await choose('coffee');await choose('festival','fest');
+    const topic=id(),title='Перепроверка';
+    await ok('owner','topic',{id:topic,title,area:'all',region:'kmv'});
+    const {seq}=await ok('owner','message',{token:id(),body:title,topic_id:topic});
+    await ok('owner','message/pin',{topic_id:topic,seq,enabled:true});
+    await ok('coffee','topic/preference',{topic,flag:'pinned',enabled:true});
+    await ok('owner','format/switch',{format});
+    async function checkPlacement(region,pinned){
+      const other=region==='kmv'?'domodedovo':'kmv';
+      const stored=await DB.prepare('SELECT workspace,region,pinned FROM topics WHERE id=?').bind(topic).first();
+      assert.deepEqual({...stored},{workspace,region,pinned});
+      for(const reader of ['coffee','festival']){
+        const find=async city=>(await ok(reader,'state?chat=1&region='+city)).topics.find(r=>r.id===topic);
+        const row=await find(region);
+        assert.equal(row.pinned,pinned);
+        assert.equal(row.personal_pinned,reader==='coffee');
+        assert.equal(await find(other),undefined);
+        const path='thread?id='+topic+'&around='+seq+'&region=';
+        const thread=await ok(reader,path+region);
+        assert.equal(thread.messages[0].seq,seq);assert.equal(thread.pinned.seq,seq);
+        assert.equal((await request(reader,path+other)).status,404);
+        assert.deepEqual(await ok(reader,'chat/target?seq='+seq),{topic_id:topic,region});
+        for(const suffix of ['','&seq='+seq])assert.deepEqual(
+          await ok(reader,'chat/target?topic='+topic+'&region='+other+suffix),{topic_id:topic,region});
+        for(const city of [region,other]){
+          const results=await ok(reader,'chat/search?q='+encodeURIComponent(title)+'&region='+city);
+          assert.equal(results.topics.some(r=>r.topic_id===topic),city===region);
+          assert.equal(results.items.some(r=>r.seq===seq),city===region);
+        }
+      }
+    }
+    const pin=(user,city,enabled)=>[user,'topic/pin?region='+city,{topic_id:topic,enabled}];
+    const move=(user,city,region)=>[user,'topic/move?region='+city,{id:topic,region}];
+    assert.equal((await request(...pin('festival','kmv',true))).status,403);
+    assert.equal((await request(...move('coffee','kmv','domodedovo'))).status,403);
+    await checkPlacement('kmv',0);
+    await ok(...pin('owner','kmv',true));await checkPlacement('kmv',1);
+    await ok(...move('owner','kmv','domodedovo'));await checkPlacement('domodedovo',1);
+    assert.equal((await request(...move('owner','kmv','domodedovo'))).status,404);
+    await ok(...pin('owner','domodedovo',false));await checkPlacement('domodedovo',0);
+    await ok(...move('owner','domodedovo','kmv'));await checkPlacement('kmv',0);
+    assert.equal((await request('owner','topic/pin',{topic_id:'lead:brew',enabled:true})).status,403);
+    assert.equal((await request('owner','topic/move',{id:'lead:brew',region:'domodedovo'})).status,409);
+    if(format==='fest')assert.equal((await request('owner','topic/pin',{topic_id:'okta-cooks',enabled:true})).status,403);
+    for(const invalid of ['lead:brew','okta-cooks',topic+'&seq='+(seq+1)])
+      assert.equal((await request('owner','chat/target?topic='+invalid)).status,404);
+    await DB.prepare("INSERT INTO settings(id) VALUES('room-excluded/'||hex('festival')||'/'||?)").bind(topic).run();
+    for(const suffix of ['','&seq='+seq])
+      assert.equal((await request('festival','chat/target?topic='+topic+suffix)).status,404);
+  });
+}
+
+for(const action of ['topic/move','topic/pin'])test(action+' must win the current snapshot before reporting success',async t=>{
+  const {ok,DB,choose}=fixture(t);await choose('owner');await choose('manager','fest');
+  await DB.prepare("UPDATE members SET role='manager' WHERE id='manager'").run();
+  const topic=id();await ok('owner','topic',{id:topic,title:'Пример',area:'all'});
+  const args=action==='topic/pin'?{topic_id:topic,enabled:true}:{id:topic,region:'domodedovo'};
+  const viewer={...(await ok('manager','state')).viewer,region:'kmv'};
+  async function race(sql,...values){
+    const stale={...DB,batch:async statements=>{
+      await DB.prepare(sql).bind(...values).run();
+      return DB.batch(statements);
+    }};
+    await assert.rejects(mutate(action,args,stale,viewer),{status:409});
+    return {...await DB.prepare('SELECT region,pinned FROM topics WHERE id=?').bind(topic).first()};
+  }
+  const original={region:'kmv',pinned:0};
+  assert.deepEqual(await race("UPDATE members SET role='barista' WHERE id='manager'"),original);
+  await DB.prepare("UPDATE members SET role='manager' WHERE id='manager'").run();
+  assert.deepEqual(await race("INSERT INTO settings(id) VALUES('room-excluded/'||hex('manager')||'/'||?)",topic),original);
+  await DB.prepare("DELETE FROM settings WHERE id='room-excluded/'||hex('manager')||'/'||?").bind(topic).run();
+  assert.deepEqual(await race("UPDATE topics SET pinned=1 WHERE id=?",topic),{...original,pinned:1});
+  await DB.prepare('UPDATE topics SET pinned=0 WHERE id=?').bind(topic).run();
+  await mutate(action,args,DB,viewer);
+});
+
+for(const initial of ['brew','fest'])test('lead topic retry after leaving '+initial+' retains identity and rejects conflicting requests',async t=>{
+  const {ok,request,DB,choose}=fixture(t);await choose('owner',initial);
+  const next=initial==='brew'?'fest':'brew';
+  const create={id:id(),title:'Пример',kind:'lead',area:'all',description:'Проверка',emoji:'📋'};
+  const send=(input=create)=>ok('owner','topic',input);
+  const original=await send();
+  const {seq}=await ok('owner','message',{topic_id:original.id,body:'Обсудим',token:id()});
+  const stored=()=>DB.prepare('SELECT * FROM topics WHERE id=?').bind(original.id).first();
+  const before=await stored();
+  await ok('owner','format/switch',{format:next});
+  assert.deepEqual(await send(),original);
+  assert.deepEqual(await Promise.all([send(),send()]),[original,original]);
+  assert.equal((await ok('owner','thread?id='+original.id)).messages[0].seq,seq);
+  assert.deepEqual(await stored(),before);
+  await choose('manager',next);
+  await DB.prepare("UPDATE members SET role='manager' WHERE id='manager'").run();
+  assert.equal((await request('manager','topic',create)).status,409);
+  for(const change of [{kind:'topic'},{title:'Другое'},{description:'Иная'},{area:'bar'},{emoji:'💬'}])
+    assert.equal((await request('owner','topic',{...create,...change})).status,409);
+  const count=async()=>DB.prepare('SELECT COUNT(*) AS n FROM topics WHERE title=?').bind(create.title).first('n');
+  assert.equal(await count(),1);
+  const second={...create,id:id()};
+  const [a,b]=await Promise.all([send(second),send(second)]);
+  assert.deepEqual(a,b);assert.notEqual(a.id,original.id);assert.equal(await count(),2);
+  const own={...create,id:id()};
+  const managed=await ok('manager','topic',own);
+  await DB.prepare("INSERT INTO settings(id) VALUES('room-excluded/'||hex('manager')||'/'||?)").bind(managed.id).run();
+  assert.equal((await request('manager','topic',own)).status,403);
+  await DB.prepare("UPDATE members SET role='barista' WHERE id='manager'").run();
+  assert.equal((await request('manager','topic',own)).status,403);
+  assert.equal(await count(),3);
+  assert.deepEqual(await stored(),before);
 });

@@ -391,13 +391,17 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(missing||changed)refresh({join:true});
  },[viewer?.staff_access,viewer?.active_format,route.name,route.id,openTopic,data,region,activity.feed.latest,overview,waitingForChat,refresh]);
  useEffect(()=>{
-   if(!viewer?.staff_access||route.name!=='topics'||!route.message||data?.region!==region||openTopic||waitingForChat)return;
+   if(!viewer?.staff_access||route.name!=='topics'||!route.id||data?.region!==region||openTopic||waitingForChat)return;
+   const params=new URLSearchParams();
+   if(route.view==='topic')params.set('topic',route.id);
+   else if(!route.message)return;
+   if(route.message)params.set('seq',route.message);
    let current=true;
-   api('chat/target?seq='+route.message).then(target=>{
+   api('chat/target?'+params).then(target=>{
      if(current&&target.topic_id===route.id&&target.region!=='global'&&target.region!==region)replaceRoute('topics',target.topic_id,'',target.region,route.message);
    }).catch(()=>{});
    return ()=>{current=false;};
- },[viewer?.active_format,viewer?.staff_access,route.name,route.message,route.id,data?.region,region,openTopic,waitingForChat]);
+ },[viewer?.id,viewer?.active_format,viewer?.staff_access,route.name,route.view,route.message,route.id,data?.region,region,openTopic,waitingForChat]);
  const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
    overview:(canTopic||canTask||canMaterial)&&['Создать',()=>show('create')]}[route.name];

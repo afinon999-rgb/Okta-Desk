@@ -17,7 +17,7 @@ import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../
 import {visibleRoles} from './staff-rights.js';
 import {canAssignTaskTo,canDo,canManageTeam,canRemoveMaterial,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
 import {archivedRolesFromRows,findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
-import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
+import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark,updateTopicPlacement} from './bulletin.js';
 import { chatRegions } from '../collections.js';
 import {commonChatId,topicEmoji,validTopicEmoji} from '../topics.js';
 
@@ -379,11 +379,12 @@ async function mutate(action,b,db,v,chatFile=null){
       WHERE p.id=? AND p.active_format=? AND p.role=? AND COALESCE(r.version,0)=?
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)) AND ${chatMember} AND NOT EXISTS(SELECT 1 FROM settings WHERE id=${roomExclusionKey('p.id','?')})`;
     let actorArgs=[v.id,v.active_format,v.role,roleProfile(v).version,Number(Boolean(v.is_owner)),id];
-    // A retried request must never publish a private topic by changing its folder.
-    const otherId=leadership?requestId:leadId;
+    // Reserve all historical IDs for this request in the same statement,
+    // including a retry after the sender has changed formats.
+    const aliases=[requestId,'lead:brew:'+requestId,'lead:fest:'+requestId];
     const insert=()=>db.prepare(`INSERT INTO topics(id,title,description,area,emoji,created_at,author,workspace,region,kind)
-      SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(${actor}) AND NOT EXISTS(SELECT 1 FROM topics WHERE id=?) ON CONFLICT(id) DO NOTHING`)
-      .bind(id,title,description,area,emoji,Date.now(),v.id,v.active_format,region,kind,...actorArgs,otherId).run();
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(${actor}) AND NOT EXISTS(SELECT 1 FROM topics WHERE id IN (?,?,?)) ON CONFLICT(id) DO NOTHING`)
+      .bind(id,title,description,area,emoji,Date.now(),v.id,v.active_format,region,kind,...actorArgs,...aliases).run();
     const conflict='Права изменились. Проверьте доступ и повторите попытку.';
     async function currentAuthority(){
       const current=await db.prepare(`SELECT p.role,EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) AS is_owner
@@ -407,18 +408,23 @@ async function mutate(action,b,db,v,chatFile=null){
         throw new ApiError(409,conflict);
       }
     }
+    let savedId=id;
     if(!changes(inserted)){
-      const existing=await db.prepare('SELECT 1 FROM topics WHERE id=? AND workspace=? AND region=? AND kind=? AND author=? AND title=? AND description=? AND area=? AND emoji=?')
-        .bind(id,v.active_format,region,kind,v.id,title,description,area,emoji).first();
-      check(existing,'Тема с таким номером уже создана. Откройте список тем.',409);
+      const existing=await db.prepare(`SELECT t.id FROM topics t JOIN members p ON p.id=?
+        WHERE t.id IN (?,?,?) AND t.region=? AND t.kind=? AND t.author=? AND t.title=? AND t.description=? AND t.area=? AND t.emoji=?
+          AND ${chatRoomAccess} AND EXISTS(${actor})
+        ORDER BY t.id=? DESC,t.id LIMIT 1`)
+        .bind(v.id,...aliases,region,kind,v.id,title,description,area,emoji,...actorArgs,id).first();
+      check(existing,'Не удалось повторить создание темы. Обновите список тем.',409);
+      savedId=existing.id;
     }
-    return leadership?{id,region,kind}:{id,region};
+    return leadership?{id:savedId,region,kind}:{id:savedId,region};
   }
   if(action==='topic/move'){
     check(canDo(v,'topics.move'),'Для вашей роли перенос тем закрыт.',403);
     const current=await requireTopic(db,b.id,v),region=pick(b.region,chatRegions);
     check(current.kind==='topic'&&current.region!=='both','Эта тема доступна в обеих вкладках.',409);
-    await db.prepare('UPDATE topics SET region=? WHERE id=? AND workspace=? AND region=?').bind(region,current.id,v.active_format,current.region).run();
+    await updateTopicPlacement(db,v,current,{region});
     return {id:current.id,region};
   }
   if(action==='message/edit'){

@@ -1,6 +1,6 @@
 import {boundPreviewDevice,validPreviewBinding,validDeliveryBinding,deliveryBindingProofs} from './push-preview-binding.js';
 import {withChatAlbums} from './chat-album.js';
-import {searchChat,messageInfo} from './chat-inspection.js';
+import {searchChat,messageInfo,topicLinkTarget} from './chat-inspection.js';
 import {expenseSuggestion} from './expenses.js';
 import {staffGrants,profileExtras,saveProfileExtras} from './staff-delegation.js';
 import {beginLessonFiles,publishLessonFiles} from './lesson-files.js';
@@ -74,7 +74,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['topic','chat/search','chat/message-info','chat/participants','thread','read','message/unread','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
+const sharedChatRoutes=new Set(['topic','topic/pin','topic/move','chat/search','chat/message-info','chat/participants','thread','read','message/unread','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
@@ -368,6 +368,7 @@ export async function handleApi(req,env,ctx){
     if(v.staff_access&&['thread','activity','direct/scheduled'].includes(action))await catchUpScheduled(env,url.origin,ctx);
     if(action==='direct/scheduled')return json(await scheduledList(db,v,url.searchParams.get('topic')));
     if(action==='topic/removal')return json(await removalInfo(db,v,url.searchParams.get('id')));
+    if(action==='chat/target'&&url.searchParams.has('topic'))return json(await topicLinkTarget(db,v,url.searchParams));
     if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
     if(action==='home-materials')return json(await homeMaterials(db,v));
     if(action==='recipes/drive'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams,true));
