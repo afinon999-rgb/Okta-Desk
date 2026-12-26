@@ -18,14 +18,14 @@ export function ForwardMessage({message,region,account,onClose,onSent}){
     e.preventDefault();
     if(lock.current||!target)return;
     lock.current=true;setBusy(true);setError('');
-    const key='okta-forward/'+JSON.stringify([account,message.seq,target.id,target.region]);
+    const key='okta-forward/'+JSON.stringify([account,message.seq,message.part??null,target.id,target.region]);
     let token=pending.current.get(key);
     try{
       if(!token)try{token=sessionStorage.getItem(key);}catch{}
       if(!token)token=crypto.randomUUID();
       pending.current.set(key,token);
       try{sessionStorage.setItem(key,token);}catch{}
-      const result=await api('chat/forward?region='+target.region,{token,topic_id:target.id,source:message.seq});
+      const result=await api('chat/forward?region='+target.region,{token,topic_id:target.id,source:message.seq,part:message.part});
       try{sessionStorage.removeItem(key);}catch{}
       pending.current.delete(key);
       onSent(result,target.region);
@@ -33,6 +33,7 @@ export function ForwardMessage({message,region,account,onClose,onSent}){
   }
   return <Dialog title="Переслать сообщение" onClose={()=>{if(!lock.current)onClose();}}>
     <form className="detail-stack" onSubmit={send}>
+      {message.photoLabel&&<figure className="forward-photo"><img alt={message.photoLabel} src={'/api/chat-file?'+new URLSearchParams({message:message.seq,region,part:message.part,view:1})}/><figcaption>{message.photoLabel}</figcaption></figure>}
       {message.body&&<p className="message-quote">{message.body}</p>}
       {message.file_name&&<p>{message.file_name}</p>}
       {targets===null&&!error&&<p role="status">Загружаем группы…</p>}
@@ -41,7 +42,7 @@ export function ForwardMessage({message,region,account,onClose,onSent}){
         <option value="">Выберите группу</option>
         {targets.map((group,i)=><option key={group.id+'/'+group.region} value={i}>{group.title}{group.regional?' · '+chatRegions[group.region]:''}</option>)}
       </Select></label>}
-      {target&&<p>{target.id===newsDesk?'Копия появится в объявлениях для сотрудников обоих регионов.':'Участники выбранной группы увидят копию сообщения и его вложений.'}</p>}
+      {target&&<p>{target.id===newsDesk?'Копия появится в объявлениях для сотрудников обоих регионов.':message.photoLabel?'Участники группы увидят только выбранное фото.':'Участники выбранной группы увидят копию сообщения и его вложений.'}</p>}
       <FormError message={error}/>
       <div className="button-row"><button type="button" className="button secondary" disabled={busy} onClick={onClose}>Отмена</button>
         {targets===null&&error?<button type="button" className="button primary" onClick={()=>setLoading(n=>n+1)}>Повторить</button>

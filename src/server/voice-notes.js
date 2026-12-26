@@ -23,7 +23,7 @@ export async function sendVoiceNote(req,env,v,id){
   check(Number.isSafeInteger(length)&&length>0&&length<=maxBody,'Запись превышает 4 МБ.',413);
   return withFileBudget(length*3+1024*1024,async()=>{
     const form=await multipart(req,length);
-    check([...form.keys()].length===(3+Number(form.has('reply_to')))&&['file','duration_ms','token'].every(key=>form.has(key)),'Проверьте данные записи.');
+    check([...form.keys()].length===(3+Number(form.has('reply_to'))+Number(form.has('reply_part')))&&['file','duration_ms','token'].every(key=>form.has(key)),'Проверьте данные записи.');
     const tokenId=token(form.get('token')),file=form.get('file'),rawDuration=form.get('duration_ms');
     check(typeof rawDuration==='string'&&/^\d{1,6}$/.test(rawDuration),'Проверьте длительность записи.');
     const duration=Number(rawDuration);
@@ -38,7 +38,7 @@ export async function sendVoiceNote(req,env,v,id){
       const object=await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
       check(object?.size===file.size&&object.version&&object.etag,'Не удалось сохранить запись.',503);
       return await saveChatMessage(db,v,topic,tokenId,'Голосовое сообщение',null,[],null,
-        {key,version:object.version,etag:object.etag,mime,size:file.size,duration_ms:duration,digest},form.has('reply_to')?Number(form.get('reply_to')):null);
+        {key,version:object.version,etag:object.etag,mime,size:file.size,duration_ms:duration,digest},form.has('reply_to')?Number(form.get('reply_to')):null,null,form.has('reply_part')?Number(form.get('reply_part')):null);
     }finally{
       // A committed recording has already released this reservation. Duplicates and
       // interrupted writes can be removed safely even if their final lookup failed.

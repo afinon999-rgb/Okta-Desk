@@ -438,13 +438,16 @@ export async function handleApi(req,env,ctx){
       const voiceColumns=direct?",CASE WHEN video.id IS NOT NULL THEN json_object('mime',json_extract(video.body,'$.mime'),'duration_ms',json_extract(video.body,'$.duration_ms'),'size',COALESCE(f.size,clip_file.size)) END video_json,device.title device_name,device.body device_json,CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
       const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "+replyJoin+(direct?'':forwardJoin)
         +(direct?"LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq LEFT JOIN board_entries video ON video.id='direct-video:'||m.token AND video.kind='direct-video' LEFT JOIN board_uploads clip_file ON clip_file.entry_id=video.id AND clip_file.position=0 LEFT JOIN board_entries device ON device.id='device-file:'||m.token AND device.kind='device-file' ":'')+"WHERE m.topic_id=? AND "+(archive?"m.region='both'":cityMessage())+view.filter;
-      const select="SELECT m.*,p.name,p.role,"+avatarField('p.id')+" avatar_version,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id>='message-edit/'||m.seq||'/' AND s.id<'message-edit/'||m.seq||'0'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded")+scope;
+      const select="SELECT m.*,p.name,p.role,"+avatarField('p.id')+" avatar_version,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id>='message-edit/'||m.seq||'/' AND s.id<'message-edit/'||m.seq||'0'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded,NULLIF(fw.title,'') AS forwarded_photo")+scope;
       const args=archive?[view.id]:[view.id,topic.region,v.region];
+      const after=Number(url.searchParams.get('after')||0);
+      check(Number.isSafeInteger(after)&&after>=0&&(!after||around===null&&!archive&&!opening&&!url.searchParams.has('before')),'Неверная страница.');
       const pages=[];
-      if(around!==null){
+      if(after)pages.push(db.prepare(select+' AND m.seq>=? ORDER BY m.seq LIMIT 52').bind(...args,after));
+      else if(around!==null){
         const seq=Number(around);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
         pages.push(db.prepare(select+' AND m.seq<=? ORDER BY m.seq DESC LIMIT 26').bind(...args,seq),
-          db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 25').bind(...args,seq));
+          db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 26').bind(...args,seq));
       }else pages.push(db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before));
       const botScope=topic.id!==commonChatId&&(topic.kind==='lead'||topic.kind==='topic'&&!topic.department_access);
       const extras=direct?[]:[
@@ -464,6 +467,7 @@ export async function handleApi(req,env,ctx){
         if(direct)return result.results.map(({voice_json,video_json,device_json,device_name,...row})=>({...row,...video_json&&{video_note:JSON.parse(video_json)},...voice_json&&{voice_note:JSON.parse(voice_json)},...device_json&&{device_file:{name:device_name,...JSON.parse(device_json)}}}));
         return result.results.map(({forwarded,...row})=>{
           if(forwarded)row.forwarded=true;
+          if(!row.forwarded_photo)delete row.forwarded_photo;
           if(row.author!==v.id)return row;
           const regional=topic.region==='both'?row.region:topic.region;
           const scope=topic.kind==='lead'?'global':regional;
@@ -473,13 +477,14 @@ export async function handleApi(req,env,ctx){
           return {...row,read_by_other:row.seq<=through};
         });
       }
-      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive,Boolean(opening)];
+      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive,Boolean(opening),after];
       const hydrate=async rows=>{
         const messages=pageRows(rows);
         if(v.active_format==='fest')messages.forEach(message=>{message.material_id=null;});
         return withReactions(db,v,await projectCustomStickers(db,await withChatAlbums(db,messages)),topic.workspace);
       };
       const rows=await hydrate(results[0]);
+      if(after)return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,51),more:true,more_after:rows.length>51});
       if(around!==null){
         if(opening&&rows[0]?.seq!==around){
           // The message disappeared between finding the boundary and loading it.
@@ -491,7 +496,7 @@ export async function handleApi(req,env,ctx){
           if(historic)return await threadResponse(req,pageScope,{...header,messages:[],more:false,archive_anchor:historic.seq});
         }
         check(rows[0]?.seq===Number(around),'Сообщение не найдено в этой теме.',404);
-        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...await hydrate(results[1])],more:rows.length>25});
+        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...(await hydrate(results[1])).slice(0,25)],more:rows.length>25,...opening&&{more_after:results[1].results.length>25}});
       }
       return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
     }

@@ -250,3 +250,32 @@ test('removing an account or cleaning a retired message preserves other employee
   await ok('owner','account/delete',{id:'barista',confirm:true});
   assert.deepEqual((await thread('owner','handover','kmv')).messages.find(m=>m.seq===a.seq).reactions,[{emoji:'❤️',count:1,mine:false}]);
 });
+
+test('selected album frame survives reply, single forwarding, ZIP and retry without widening access',async t=>{
+  const {request,ok,thread,payload,message}=await board(t);
+  const bytes=await readFile(new URL('../public/desk-favicon-32.png',import.meta.url));
+  const form=new FormData();
+  form.set('message',JSON.stringify({token:crypto.randomUUID(),body:'Подпись'}));
+  for(let i=0;i<3;i++)form.append('file',new Blob([bytes],{type:'image/png'}),i+'.png');
+  const {seq}=await ok('pastry','chat-file-message?topic='+encodeURIComponent(kitchen),form);
+  const download='chat-file?message='+seq+'&album=1';
+  const zip=await request('pastry',download);assert.equal(zip.status,200);
+  const {unzipSync}=await import('fflate');
+  const files=unzipSync(new Uint8Array(await zip.arrayBuffer()));
+  assert.deepEqual(Object.keys(files),['01-photo.png','02-photo.png','03-photo.png']);
+  assert(Object.values(files).every(data=>bytes.equals(data)));
+  assert.equal((await request('barista',download)).status,404);
+  assert.equal((await request('owner',download+'&part=1')).status,400);
+  for(const part of [0,2]){
+    const reply=await message('owner',kitchen,'Ответ',{reply_to:seq,reply_part:part});
+    const quote=(await thread('owner',kitchen,'kmv')).messages.find(m=>m.seq===reply.seq);
+    assert.equal(quote.reply_part,part);assert.equal(quote.reply_quote,'Фото '+(part+1)+' из 3');
+    const body={...payload(seq,bar),part},saved=await ok('owner','chat/forward',body);
+    assert.deepEqual(await ok('owner','chat/forward',body),saved);
+    assert.equal((await request('owner','chat/forward',{...body,part:1})).status,409);
+    const copy=(await thread('owner',bar,'kmv')).messages.find(m=>m.seq===saved.seq);
+    assert.equal(copy.body,'');assert.equal(copy.file_name,part+'.png');assert.equal(copy.album,undefined);
+    assert.equal(copy.forwarded_photo,quote.reply_quote);
+  }
+  assert.equal((await request('owner','chat/forward',{...payload(seq,bar),part:3})).status,400);
+});

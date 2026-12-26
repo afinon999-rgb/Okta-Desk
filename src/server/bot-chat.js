@@ -10,12 +10,12 @@ export function roomBots(db,workspace,topic){
     JOIN topics t ON t.id=? AND t.workspace=g.workspace WHERE g.workspace=? AND ${readableBot} ORDER BY g.name,g.id`).bind(topic,workspace);
 }
 export const replyJoin=" LEFT JOIN board_entries reply ON reply.id='chat-reply:'||m.token AND reply.kind='chat-reply' LEFT JOIN messages original ON original.seq=CAST(reply.body AS INTEGER) AND original.topic_id=m.topic_id AND (original.region IN ('both','global') OR original.region=m.region) ";
-export const replyColumns=",original.seq reply_to,substr(original.body,1,200) reply_quote,(SELECT name FROM members WHERE id=original.author) reply_name";
-export function recordReply(db,token,parent){
+export const replyColumns=",original.seq reply_to,CASE WHEN original.seq IS NOT NULL THEN CAST(NULLIF(reply.area,'') AS INTEGER) END reply_part,CASE WHEN original.seq IS NOT NULL THEN COALESCE(NULLIF(reply.title,''),substr(original.body,1,200)) END reply_quote,(SELECT name FROM members WHERE id=original.author) reply_name";
+export function recordReply(db,token,parent,part='',label=''){
   return db.prepare(`INSERT OR IGNORE INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
-    SELECT 'chat-reply:'||m.token,'chat-reply','',t.id,'','',CAST(o.seq AS TEXT),m.author,m.created_at,'ready','',t.workspace
+    SELECT 'chat-reply:'||m.token,'chat-reply',?,t.id,'',?,CAST(o.seq AS TEXT),m.author,m.created_at,'ready','',t.workspace
     FROM messages m JOIN topics t ON t.id=m.topic_id JOIN messages o ON o.topic_id=t.id AND o.seq=?
-    WHERE m.token=? AND changes()=1 AND (o.region IN ('both','global') OR o.region=m.region)`).bind(parent,token);
+    WHERE m.token=? AND changes()=1 AND (o.region IN ('both','global') OR o.region=m.region)`).bind(String(part),label,parent,token);
 }
 
 export function botMessagePage(rows,grantId){

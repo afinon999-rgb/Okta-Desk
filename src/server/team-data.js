@@ -437,7 +437,7 @@ async function mutate(action,b,db,v,chatFile=null){
       check(thread.id!==commonChatId&&v.active_format==='brew','Для техкарт используйте рабочие разделы формата.',403);
       await requireRow(db,'materials',b.material_id,v.active_format);
     }
-    return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile,null,b.reply_to??null);
+    return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile,null,b.reply_to??null,null,b.reply_part??null);
   }
   if(action==='read'){
     const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');

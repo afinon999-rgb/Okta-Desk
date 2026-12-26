@@ -207,6 +207,11 @@ test('first unread in long private topics is personal and independent of receipt
  const read=async(n,marker)=>ok('peer','read',{topic_id,seq:rows[n-1].seq,marker});
  await read(19);const page=await open();
  assert.equal(page.first_unread,rows[19].seq);assert(page.messages.some(m=>m.seq===page.first_unread));
+ assert.equal(page.more_after,true);
+ const path='thread?id='+topic_id+'&after=';
+ const next=await ok('peer',path+page.messages.at(-1).seq),last=await ok('peer',path+next.messages.at(-1).seq);
+ assert.equal(next.more_after,true);assert.equal(last.more_after,false);
+ assert.deepEqual([...page.messages,...next.messages.slice(1),...last.messages.slice(1)].map(m=>m.seq),rows.map(m=>m.seq));
  assert.equal(await count(),126);assert.equal((await ok('peer','thread?id='+topic_id)).messages.at(-1).seq,rows.at(-1).seq);
  await read(145);assert.equal((await open()).first_unread,null);
  const mark=(n,enabled=true)=>ok('peer','message/unread',{topic_id,seq:rows[n-1].seq,enabled});

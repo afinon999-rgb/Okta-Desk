@@ -1,11 +1,11 @@
-import {albumSignature,albumStatements} from './chat-album.js';
+import {chatParts,photoLabel,albumSignature,albumStatements} from './chat-album.js';
 import {forwardJoin,recordForward,writeForwardGuard} from './chat-forward.js';
 import {storeDeviceManifest} from './device-files.js';
 import {roomBots,readableBot,replyJoin,recordReply} from './bot-chat.js';
 import {check,list,str} from './common.js';
 import {checkNewsWriter,cityMessage} from './news-access.js';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
-import {roleProfile} from '../roles.js';
+import {canDownloadWorkFiles,roleProfile} from '../roles.js';
 import {chatAudience,chatMember,chatRoomAccess,roomView,effectiveRegion,roomName,recipientStatement,launcherNotification} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
@@ -44,7 +44,7 @@ function mentionSpans(body,raw){
   });
 }
 
-export async function saveChatMessage(db,v,topic,token,body,material,raw,file=null,voice=null,parent=null,source=null){
+export async function saveChatMessage(db,v,topic,token,body,material,raw,file=null,voice=null,parent=null,source=null,part=null){
   checkNewsWriter(topic,v);
   const publishing=isNewsDesk(topic);
   const storageId=publishing?announcementRoom:topic.id;
@@ -53,16 +53,19 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
     check(Number.isSafeInteger(parent)&&parent>0,'Выберите сообщение для ответа.');
     check(await db.prepare('SELECT 1 FROM messages m WHERE seq=? AND topic_id=? AND '+cityMessage()).bind(parent,storageId,topic.region,v.region).first(),'Сообщение для ответа недоступно.',404);
   }
+  if(part!==null)check(canDownloadWorkFiles(v)&&(parent!==null||source!==null),'Нужно выбрать доступное фото.',403);
+  const label=part===null?'':photoLabel(await chatParts(db,parent??source),part);
   const albumHash=file?.album?.length>1?await albumSignature(file.album):null;
   const spans=mentionSpans(body,raw), encoded=JSON.stringify(spans);
   const lookup=()=>db.prepare(`SELECT m.seq,m.author,m.topic_id,m.lead_broadcast,m.region,m.body,m.material_id,m.mentions,
-    (SELECT signature FROM board_entries WHERE id='chat-album:'||m.token AND kind='chat-album') AS album_signature,original.seq reply_to,CAST(fw.body AS INTEGER) forward_from,COALESCE(f.name,clip_file.name,device.title) AS file_name,COALESCE(f.digest,NULLIF(video.signature,''),json_extract(device.body,'$.digest')) digest,device.id device_id,json_extract(video.body,'$.duration_ms') video_duration,json_extract(video.body,'$.mime') video_mime,n.digest AS voice_digest,n.mime AS voice_mime,n.duration_ms
+    (SELECT signature FROM board_entries WHERE id='chat-album:'||m.token AND kind='chat-album') AS album_signature,original.seq reply_to,COALESCE(NULLIF(reply.area,''),NULLIF(fw.area,'')) photo_part,CAST(fw.body AS INTEGER) forward_from,COALESCE(f.name,clip_file.name,device.title) AS file_name,COALESCE(f.digest,NULLIF(video.signature,''),json_extract(device.body,'$.digest')) digest,device.id device_id,json_extract(video.body,'$.duration_ms') video_duration,json_extract(video.body,'$.mime') video_mime,n.digest AS voice_digest,n.mime AS voice_mime,n.duration_ms
     FROM messages m ${replyJoin} ${forwardJoin} LEFT JOIN board_entries device ON device.id='device-file:'||m.token LEFT JOIN board_entries video ON video.id='direct-video:'||m.token LEFT JOIN board_uploads clip_file ON clip_file.entry_id=video.id AND clip_file.position=0 LEFT JOIN chat_files f ON f.message_seq=m.seq LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq WHERE m.token=?`).bind(token).first();
   const match=row=>{
     check(row,'Переписка недоступна.',403);
     check((row.album_signature??null)===albumHash,'Набор фотографий уже отправлен с другим содержимым.',409);
     check((row.forward_from??null)===source,'Это сообщение уже отправлено с другим источником.',409);
     check(Boolean(row.device_id)===Boolean(file?.device),'Способ передачи файла изменился.',409);
+    check(row.photo_part===(part===null?null:String(part)),'Это сообщение уже отправлено с другим фото.',409);
     check((row.reply_to??null)===parent,'Это сообщение уже отправлено с другим ответом.',409);
     check(row.video_duration===(file?.video?.duration_ms??null)&&row.video_mime===(file?.video?.mime??null),'Это сообщение уже отправлено с другим содержимым.',409);
     check(row.voice_digest===(voice?.digest??null)&&row.voice_mime===(voice?.mime??null)&&row.duration_ms===(voice?.duration_ms??null),
@@ -109,8 +112,8 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
     ...(voice?[db.prepare(`INSERT INTO direct_voice_notes(message_seq,object_key,object_version,etag,mime,size,duration_ms,digest)
       SELECT seq,?,?,?,?,?,?,? FROM messages WHERE token=? AND changes()=1`)
       .bind(voice.key,voice.version,voice.etag,voice.mime,voice.size,voice.duration_ms,voice.digest,token)]:[]),
-    ...(source===null?[]:[recordForward(db,token,source)]),
-    ...(parent===null?[]:[recordReply(db,token,parent)]),
+    ...(source===null?[]:[recordForward(db,token,source,part??'',label)]),
+    ...(parent===null?[]:[recordReply(db,token,parent,part??'',label)]),
     recipientStatement(db,token,topic.kind),
     ...(albumHash?albumStatements(db,token,file.key,file.album,albumHash):[]),
     ...(file&&!file.device?[db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM chat_files WHERE object_key=?)').bind(file.key,file.key)]:[]),

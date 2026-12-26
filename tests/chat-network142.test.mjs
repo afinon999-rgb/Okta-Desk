@@ -70,7 +70,7 @@ function sender(){
  const bindings={key,currentDraftKey:{current:key},filePreparationRef:{current:null},lock,sendRequest,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,fileHint:null,file:null,draft:'Первый черновик',material:'',
  setSaving:value=>{state.saving=value;},setSaveError:value=>{state.error=value;},setJpegRecovery:()=>{},prepareSend,finishSend,readDraft,
  data:{region:'kmv',viewer:{id:'query142-tests'}},topic:{id:'fixture'},normalizedMessage:d=>({body:d.text,mentions:[]}),reply:null,writeChatMessage,prepareChatLocalFile,
- alive:{current:true},setReply:update=>{state.reply=typeof update==='function'?update(state.reply):update;},setAttaching:()=>{},setPanel:update=>state.panels.push(update),sticking:{current:false},setAway:()=>{},anchor:0,
+ alive:{current:true},setReply:update=>{state.reply=typeof update==='function'?update(state.reply):update;},setAttaching:()=>{},setPanel:update=>state.panels.push(update),moreAfter:{current:false},sticking:{current:false},setAway:()=>{},anchor:0,
  load:()=>new Promise(()=>{}),refresh:async()=>{state.refreshes++;},canPrepareChatJpeg:()=>false,isPreparedPhoto:()=>false,chatFileLimit:15*1024*1024,AbortController,FormData,URLSearchParams};
  const code=source.slice(source.indexOf('  async function send(e)'),source.indexOf('  async function sendSticker'));
  const context=vm.createContext(bindings);vm.runInContext(code,context);return {state,key,lock,sendRequest,context,send:()=>context.send({preventDefault(){}})};
@@ -163,12 +163,12 @@ test('all thread/history paths use bounded reads, and cleanup aborts reads and w
 function threadReader(){
  const state={messages:[{seq:1,body:'Сохранённая история'}],ranges:[],fault:'',older:false,moderation:{can_manage:true}};
  const readRequests={current:new Set()},accessVersion={current:0},latestPage={current:null};
- const context=vm.createContext({useCallback:fn=>fn,AbortController,readRequests,accessVersion,latestPage,opened:{current:false},latest:{current:null},consume:{current:null},pendingBoundary:{current:0},pinRequest:{current:0},alive:{current:true},
+ const context=vm.createContext({useCallback:fn=>fn,AbortController,readRequests,accessVersion,latestPage,moreAfter:{current:false},opened:{current:false},latest:{current:null},consume:{current:null},pendingBoundary:{current:0},pinRequest:{current:0},alive:{current:true},
   topic:{id:'fixture'},personal:false,data:{region:'kmv',viewer:{id:'reader'}},anchor:0,refresh:async()=>{},refreshActivity:()=>{},reads:refreshRequests(),
   readChatPage,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds,focused:{current:false},sticking:{current:true},lastVisibleSeq:{current:1},
   feed:{current:null},read:{current:0},acknowledged:{current:false},checkVisible:{current:null},
   abortReads:()=>{for(const controller of readRequests.current)controller.abort();readRequests.current.clear();}});
- for(const field of ['Messages','Ranges','Fault','Older','Moderation','Pinned','PeerReadThrough','ActionMessage','Forwarding','Editing','Deleting','ParticipantCount','ManageMutes','Loaded','HistoryPlace','Archive','PersonalMark','Divider']){
+ for(const field of ['Messages','Ranges','Fault','Older','Moderation','Pinned','PeerReadThrough','ActionMessage','Forwarding','Editing','Deleting','ParticipantCount','ManageMutes','Loaded','HistoryPlace','Archive','PersonalMark','Divider','Away']){
   const key=field[0].toLowerCase()+field.slice(1);context['set'+field]=value=>{state[key]=typeof value==='function'?value(state[key]):value;};
  }
  const start=source.indexOf('  const fetchPage=useCallback('),end=source.indexOf('  useEffect(()=>{alive.current=true;',start);
@@ -220,15 +220,15 @@ for(const status of [401,403,404])test(`known HTTP ${status} write failures keep
  await assert.rejects(writeChatMessage('message',{body:'fixture'}),error=>error.status===status&&error.message==='Известный отказ'&&!error.deliveryUnknown);
 });
 
-test('initial unread window is requested once and its visible position survives a later disjoint tail', async t=>{
+test('initial unread window is requested once and its visible position survives the next adjacent page', async t=>{
  const h=threadReader(),requests=[];
  t.mock.method(globalThis,'fetch',async path=>{
    requests.push(String(path));
-   return Response.json(requests.length===1?{messages:[{seq:20},{seq:21}],more:true,first_unread:20}:{messages:[{seq:145}],more:true});
+   return Response.json(requests.length===1?{messages:[{seq:20},{seq:21}],more:true,first_unread:20,more_after:true}:{messages:[{seq:21},{seq:22}],more:true,more_after:true});
  });
  await h.context.fetchPage(0,()=>true);assert.equal(h.state.divider,20);
  assert.equal(h.context.sticking.current,false);assert.equal(h.context.pendingBoundary.current,20);
  await h.context.fetchPage(0,()=>true);
  assert.match(requests[0],/open=unread/);assert.doesNotMatch(requests[1],/open=unread/);
- assert.equal(h.state.messages.at(-1).seq,145);assert(h.state.messages.some(m=>m.seq===20));assert.equal(h.state.divider,20);
+ assert.match(requests[1],/after=21/);assert.equal(h.state.messages.at(-1).seq,22);assert(h.state.messages.some(m=>m.seq===20));assert.equal(h.state.divider,20);
 });

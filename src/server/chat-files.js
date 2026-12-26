@@ -1,3 +1,5 @@
+import {zipSync} from 'fflate';
+import {chatParts,photoLabel} from './chat-album.js';
 import {chatAlbumCount,chatFileLimit,chatFileType,chatMediaType,livePhotoPair} from '../chat-files.js';
 import {checkNewsWriter} from './news-access.js';
 import {ApiError,check,str,token} from './common.js';
@@ -119,6 +121,26 @@ export async function downloadChatFile(req,env,v,raw,preview=false){
   const type=chatMediaType(file.name);
   if(preview)check(type,'Предпросмотр доступен для фото и видео.',415);
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
+  if(params.has('album')){
+    check(params.getAll('album').length===1&&params.get('album')==='1'&&!preview&&rawPart===null,'Укажите альбом или отдельное фото.');
+    const files=await chatParts(env.DB,seq);
+    check(files.length>1,'У сообщения нет альбома.');
+    return withFileBudget(chatFileLimit*3,async()=>{
+      const images={};
+      for(const [index,picture] of files.entries()){
+        photoLabel(files,index);
+        const info=await inspectObject(env,{...picture,workspace:topic.workspace,kind:'chat',mime:'application/octet-stream'});
+        const original=await openInspectedObject(env.BUCKET,info);
+        const bytes=new Uint8Array(await new Response(original.body).arrayBuffer());
+        check(bytes.length===picture.size,'Не удалось получить фото целиком.',503);
+        images[String(index+1).padStart(2,'0')+'-photo.'+picture.name.split('.').at(-1).toLowerCase()]=bytes;
+      }
+      const zip=zipSync(images,{level:0});
+      return new Response(req.method==='HEAD'?null:zip,{headers:{'Content-Type':'application/zip',
+        'Content-Disposition':'attachment; filename="okta-photos-'+seq+'.zip"','Content-Length':String(zip.length),
+        'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'}});
+    });
+  }
   const verified=await inspectObject(env,{...file,workspace:topic.workspace,kind:'chat',mime:'application/octet-stream'});
   const headers={'Content-Type':preview?type:'application/octet-stream','X-Content-Type-Options':'nosniff',
     'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin','Accept-Ranges':'bytes',

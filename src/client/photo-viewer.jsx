@@ -1,18 +1,24 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {X} from 'lucide-react';
+import {X,Ellipsis,Reply,Forward,Download,Archive} from 'lucide-react';
 import {PhotoImage} from './photo-image.jsx';
 import {writeoffPhotoHistory} from './writeoff-photo-history.js';
 import './photo-viewer.css';
 const stop=event=>event.stopPropagation();
-export function PhotoZoom({src,name,mime,original=false,actions}){
+export function PhotoZoom({src,name,mime,original=false,actions,chat=false,onStep}){
  const [scale,setScale]=useState(1),[loaded,setLoaded]=useState(false),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ const swipe=useRef(null),tap=useRef(null),lastTouch=useRef(-Infinity);
  const stage=useRef(null),pointers=useRef(new Map()),drag=useRef(null),pinch=useRef(null);
- useLayoutEffect(()=>{setScale(1);setLoaded(false);setFailed(false);pointers.current.clear();drag.current=null;pinch.current=null;},[src]);
+ useLayoutEffect(()=>{swipe.current=null;tap.current=null;setScale(1);setLoaded(false);setFailed(false);pointers.current.clear();drag.current=null;pinch.current=null;},[src]);
  function down(event){
   if(!loaded||event.button>0)return;
   const el=stage.current;pointers.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
-  if(scale>1||event.pointerType==='touch'){el.setPointerCapture?.(event.pointerId);drag.current={x:event.clientX,y:event.clientY,left:el.scrollLeft,top:el.scrollTop};}
+  if(chat){
+   if(event.pointerType==='touch')lastTouch.current=event.timeStamp;
+   swipe.current=pointers.current.size===1&&event.pointerType==='touch'?{x:event.clientX,y:event.clientY,zoom:scale}:null;
+   if(!swipe.current)tap.current=null;
+  }
+  if(scale>1||event.pointerType==='touch'){try{el.setPointerCapture?.(event.pointerId);}catch{}drag.current={x:event.clientX,y:event.clientY,left:el.scrollLeft,top:el.scrollTop};}
   if(pointers.current.size===2){const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),scale};}
  }
  function move(event){
@@ -21,28 +27,61 @@ export function PhotoZoom({src,name,mime,original=false,actions}){
   if(pointers.current.size===2&&pinch.current){const [a,b]=[...pointers.current.values()];setScale(Math.max(1,Math.min(4,pinch.current.scale*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,pinch.current.distance))));}
   else if(scale>1&&drag.current){stage.current.scrollLeft=drag.current.left+drag.current.x-event.clientX;stage.current.scrollTop=drag.current.top+drag.current.y-event.clientY;}
  }
- function up(event){pointers.current.delete(event.pointerId);drag.current=null;pinch.current=null;}
+ function up(event){
+  if(!pointers.current.delete(event.pointerId))return;
+  const start=swipe.current;swipe.current=null;drag.current=null;pinch.current=null;
+  if(!start||event.type!=='pointerup'){tap.current=null;return;}
+  const dx=event.clientX-start.x,dy=event.clientY-start.y;
+  if(start.zoom===1&&Math.abs(dx)>=44&&Math.abs(dx)>Math.abs(dy)*1.5){tap.current=null;onStep?.(dx>0?-1:1);return;}
+  if(Math.hypot(dx,dy)>10){tap.current=null;return;}
+  if(tap.current&&event.timeStamp-tap.current.at<350&&Math.hypot(start.x-tap.current.x,start.y-tap.current.y)<32){
+   setScale(scale>1?1:2);tap.current=null;
+  }else tap.current={...start,at:event.timeStamp};
+ }
  const zoomed=scale>1;
- return <><div className="photo-zoom-actions"><button type="button" className="button secondary" aria-pressed={zoomed} disabled={!loaded||failed} onClick={()=>setScale(zoomed?1:2)}>{zoomed?'Уместить фото':'Увеличить'}</button>{actions}</div>
+ return <>{!chat&&<div className="photo-zoom-actions"><button type="button" className="button secondary" aria-pressed={zoomed} disabled={!loaded||failed} onClick={()=>setScale(zoomed?1:2)}>{zoomed?'Уместить фото':'Увеличить'}</button>{actions}</div>}
   {!loaded&&!failed&&<p role="status">Загружаем фото…</p>}
   {failed?<div role="alert"><p>Не удалось открыть фото.</p><button type="button" className="button secondary" onClick={()=>{setFailed(false);setLoaded(false);setRetry(n=>n+1);}}>Повторить загрузку фото</button></div>:
-  <div ref={stage} className={'photo-zoom-stage'+(zoomed?' is-zoomed':'')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onDoubleClick={()=>loaded&&setScale(zoomed?1:2)}>
+  <div ref={stage} {...chat&&{role:'button',tabIndex:0,'aria-label':'Масштаб фото','aria-pressed':zoomed,onKeyDown:e=>{
+    if(loaded&&['Enter',' '].includes(e.key)){e.preventDefault();setScale(zoomed?1:2);}
+  }}} className={'photo-zoom-stage'+(zoomed?' is-zoomed':'')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onDoubleClick={e=>{if(loaded&&(!chat||e.timeStamp-lastTouch.current>500))setScale(zoomed?1:2);}}>
    <PhotoImage key={src+'/'+retry} src={src} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
   </div>}</>;
 }
-export function PhotoViewer({src,name='Фото',mime,original=false,download,downloadName=name,onClose,children}){
+export function PhotoViewer({src,name='Фото',mime,original=false,download,downloadName=name,onClose,children,chat,onStep}){
  const host=useRef(null),close=useRef(onClose);close.current=onClose;
+ const [menu,setMenu]=useState(false),toggle=useRef(null),choices=useRef(null),step=useRef(onStep),menuOpen=useRef(false);
+ step.current=onStep;menuOpen.current=menu;
+ const dismiss=()=>{setMenu(false);toggle.current?.focus({preventScroll:true});};
+ const back=()=>menuOpen.current?dismiss():close.current();
+ useLayoutEffect(()=>{if(menu)choices.current?.querySelector('button,a')?.focus();},[menu]);
  const [theme]=useState(()=>{const colors=getComputedStyle(document.activeElement||document.body);return Object.fromEntries(['--ink','--brand','--muted','--paper','--surface','--line','--soft','--canvas','--on-brand'].map(name=>[name,colors.getPropertyValue(name)]));});
  useEffect(()=>{
   const previous=document.activeElement,overflow=document.body.style.overflow,dialog=host.current;
   document.body.style.overflow='hidden';dialog.showModal();dialog.querySelector('button').focus({preventScroll:true});
-  const key=event=>{if(!dialog.open)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close.current();}else if(event.key==='Tab'){event.preventDefault();event.stopPropagation();const items=[...dialog.querySelectorAll('button:not([disabled]),a[href]')].filter(e=>e.getClientRects().length),index=items.indexOf(document.activeElement);items[(index+(event.shiftKey?-1:1)+items.length)%items.length]?.focus();}};
-  document.addEventListener('keydown',key,true);const history=writeoffPhotoHistory(()=>close.current());
+  const key=event=>{if(!dialog.open)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();back();}
+    else if(!menuOpen.current&&step.current&&['ArrowLeft','ArrowRight'].includes(event.key)){
+      event.preventDefault();step.current(event.key==='ArrowLeft'?-1:1);
+    }else if(event.key==='Tab'){event.preventDefault();event.stopPropagation();const items=[...(menuOpen.current?choices.current:dialog).querySelectorAll('button:not([disabled]),a[href],[tabindex="0"]')].filter(e=>e.getClientRects().length),index=items.indexOf(document.activeElement);items[(index+(event.shiftKey?-1:1)+items.length)%items.length]?.focus();}};
+  document.addEventListener('keydown',key,true);let history;
+  const pop=()=>{if(menuOpen.current){dismiss();history();history=writeoffPhotoHistory(pop);}else close.current();};
+  history=writeoffPhotoHistory(pop);
   return ()=>{document.removeEventListener('keydown',key,true);history();dialog.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
  },[]);
- return createPortal(<dialog className="photo-viewer-host" style={theme} ref={host} aria-label={name} onCancel={event=>{event.preventDefault();close.current();}} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onClick={stop} onContextMenu={stop}>
-  <div className="photo-viewer-panel"><header><h2>{name}</h2><button type="button" className="icon-button" aria-label="Закрыть" onClick={()=>close.current()}><X size={22}/></button></header>
-   <PhotoZoom src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
+ return createPortal(<dialog className={'photo-viewer-host'+(chat?' chat-viewer':'')} style={theme} ref={host} aria-label={name} onCancel={event=>{event.preventDefault();back();}} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onClick={stop} onContextMenu={stop}>
+  <div className="photo-viewer-panel">
+   {chat?<header><button type="button" className="icon-button" aria-label="Закрыть" onClick={back}><X size={22}/></button>
+    <h2 aria-live="polite">{name}</h2>
+    <button ref={toggle} type="button" className="icon-button" aria-label="Действия с фото" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Ellipsis size={24}/></button>
+   </header>:<header><h2>{name}</h2><button type="button" className="icon-button" aria-label="Закрыть" onClick={()=>close.current()}><X size={22}/></button></header>}
+   {menu&&<><div className="photo-shield" onClick={dismiss}/>
+    <div className="photo-commands" role="group" aria-label="Действия с фото" ref={choices}>
+      {chat.onReply&&<button type="button" onClick={()=>{close.current();chat.onReply();}}><Reply size={20}/>Ответить на фото</button>}
+      {chat.onForward&&<button type="button" onClick={()=>{close.current();chat.onForward();}}><Forward size={20}/>Переслать фото</button>}
+      <a href={download} download={downloadName} onClick={dismiss}><Download size={20}/>Скачать фото</a>
+      {chat.album&&<a href={chat.album} download={'okta-photos-'+chat.seq+'.zip'} onClick={dismiss}><Archive size={20}/>Скачать все фото ({chat.count})</a>}
+    </div></>}
+   <PhotoZoom chat={Boolean(chat)} onStep={onStep} src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
    {children&&<div className="photo-viewer-footer">{children}</div>}
   </div></dialog>,document.body);
 }
