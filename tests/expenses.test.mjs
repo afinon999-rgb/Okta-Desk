@@ -191,10 +191,24 @@ test('every approved staff role can manage its own expenses in either format wit
   assert.equal((await ok('peer','state')).viewer.expense_access,false);
   assert.equal((await request('peer',ledger('peer'))).status,403);
   assert.equal((await request('pending',ledger('pending'))).status,403);
-  for (const role of ['assistant','removed']) {
-    await db.prepare('UPDATE members SET role=? WHERE id=?').bind(role,'outsider').run();
-    assert.equal((await ok('outsider','state')).viewer.expense_access,false);
-    assert.equal((await request('outsider','expenses')).status,403);
+  await db.prepare("UPDATE members SET role='assistant' WHERE id='outsider'").run();
+  assert.equal((await ok('outsider','state')).viewer.expense_access,false);
+  assert.equal((await request('outsider','expenses')).status,403);
+});
+
+test('archived staff cannot use their previous personal budgets in Brew or Fest',async t=>{
+  const {db,ok,request}=await fixture(t);
+  for(const user of ['peer','outsider']){
+    const entry={action:'add',id:id(),wallet:'personal:'+user,day:'2026-12-03',text:'Автобус 90 ₽'};
+    await ok(user,'expenses',entry);
+    await db.prepare("UPDATE members SET role='removed' WHERE id=?").bind(user).run();
+    for(const route of ['state','expenses','expenses/ledger?month=2026-12&wallet='+entry.wallet]){
+      assert.equal((await request(user,route)).status,401,route);
+    }
+    const blocked={...entry,id:id()};
+    assert.equal((await request(user,'expenses',blocked)).status,401);
+    assert.equal(await db.prepare('SELECT count(*) n FROM expense_entries WHERE id=?').bind(blocked.id).first('n'),0);
+    assert.equal(await db.prepare('SELECT count(*) n FROM expense_entries WHERE id=?').bind(entry.id).first('n'),1);
   }
 });
 

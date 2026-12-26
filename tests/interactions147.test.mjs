@@ -16,7 +16,7 @@ test('read latest never rings; first launch baselines history and later unread s
 
 test('report submission shares a synchronous lock, retains errors, and ignores success after unmount',async()=>{
   const source=readFileSync(new URL('../src/client/staff-desk.jsx',import.meta.url),'utf8');
-  const hook=source.slice(source.indexOf('function useReportSubmit('),source.indexOf('function ReportEditor('));
+  const hook=source.slice(source.indexOf('function useReportSubmit('),source.indexOf('async function appendReportMedia('));
   const cleanups=[],states=[];
   const ctx=vm.createContext({useRef:value=>({current:value}),useState:value=>{const state={value};states.push(state);return [value,next=>{state.value=next;}];},useEffect:fn=>{cleanups.push(fn());}});
   vm.runInContext(hook,ctx);

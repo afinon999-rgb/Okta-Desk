@@ -112,7 +112,7 @@ test('switching a direct-chat account cancels the old screen, clears busy and ne
   const scopeSource=source('request-signal.js').replace(/^import .*\n/gm,'').replace('export ','');
   const useRequestSignal=new Function('useMemo','useLayoutEffect',scopeSource+';return useRequestSignal;')(h.useMemo,h.useEffect);
   const bind={React:{createElement:element},useState:h.useState,useMemo:h.useMemo,useRef:h.useRef,useEffect:h.useEffect,useRequestSignal,
-    filterDirectChats:()=>[],canParticipate:()=>true,qFilter:()=>true,roleName:()=> 'Synthetic',goto:()=>navigated++,
+    filterDirectChats:()=>[],canDirectText:()=>true,qFilter:()=>true,roleName:()=> 'Synthetic',goto:()=>navigated++,
     api:async()=>++calls===1?gate.promise:{id:'fresh'},Dialog:'dialog',SearchBox:'search',Empty:'empty',Avatar:'avatar',FormError:'error',MessageCircle:'icon',PenSquare:'icon',GroupForm:'group'};
   const snippet=text.slice(text.indexOf('export function DirectChats('),text.indexOf('export function GroupForm(')),module=await component(snippet,bind);
   const props={data:{viewer:{id:'synthetic-one',active_format:'brew'},rooms:[],chat_members:[{id:'synthetic-member',name:'Synthetic'}]},lastQuery:{current:''},refresh:async()=>({rooms:[]})};
@@ -150,13 +150,15 @@ test('report final save keeps one visible saving message, a named progress bar a
  const h=hooks(),gate=held(),staff=source('staff-desk.jsx');let save;
  const buttonCode=ui.slice(ui.indexOf('export function SaveButton('),ui.indexOf('export function Filters('));
  const {SaveButton}=await component(buttonCode,{React:{createElement:element},LoaderCircle:'spinner',Check:'check'});
- const code=staff.slice(staff.indexOf('function ReportEditor('),staff.indexOf('function ReportFeedback('))+'\nexport {ReportEditor};';
+ const code=staff.slice(staff.indexOf('async function appendReportMedia('),staff.indexOf('function ReportFeedback('))+'\nexport {ReportEditor};';
  const {ReportEditor}=await component(code,{React:{createElement:element},useState:h.useState,useRef:h.useRef,useEffect:h.useEffect,
   useReportSubmit:callback=>{save=callback;return {busy:true,error:'',submit(){},pending:()=>true};},
   crypto:{randomUUID:()=> 'synthetic-report'},Dialog:'dialog',ImagePlus:'image',Play:'play',X:'close',IconButton:'icon',FormError:'error',SaveButton,
   sendCompatiblePhotoForm:()=>gate.promise,api(){},reportImageLimit:1024,forgetFileUploads(){}});
  const render=()=>h.render(()=>ReportEditor({item:{id:'synthetic-report',description:'Синтетическое обращение'},close(){},saved(){}}));
  render();const pending=save();let tree=render();
+ const picker=nodes(tree).find(n=>n.type?.name==='ReportPhotoPicker');
+ assert.equal(nodes(picker.type(picker.props)).find(n=>n.type==='input').props.disabled,true);
  const progress=nodes(tree).find(n=>n.type==='progress');assert.equal(progress.props.value,100);assert.equal(progress.props.max,100);
  assert.equal(progress.props['aria-label'],'Сохранение обращения');
  const status=nodes(tree).find(n=>n.props.role==='status');assert(status);assert(!nodes(status).some(n=>n.type==='span'));

@@ -74,3 +74,21 @@ test('anonymous owner threads expire three weeks after their latest message, not
   await expireJournalData({DB:db},now+day+1);
   assert.equal(await db.prepare("SELECT COUNT(*) n FROM owner_letters WHERE id='active'").first('n'),0);
 });
+
+test('orphaned unread markers cannot block the next batch or delete live markers and reactions',async t=>{
+  const db=database();t.after(()=>db.close());
+  await db.prepare("INSERT INTO members(id,name,role,joined_at) VALUES('qa','QA','manager',1)").run();
+  await db.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('room','QA','','all',1)").run();
+  await db.prepare("INSERT INTO messages(token,topic_id,author,body,created_at) VALUES('live','room','qa','QA',?)").bind(Date.now()).run();
+  const live=await db.prepare("SELECT seq FROM messages WHERE token='live'").first('seq');
+  const mark=(id,kind,seq)=>db.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature) VALUES(?,?,'room',?,'','','','qa',1,'ready','')").bind(id,kind,String(seq)).run();
+  for(let i=1;i<=100;i++)await mark('gone'+i,'chat-unread',live+i);
+  await mark('gone-reaction','chat-reaction',live+101);
+  await mark('keep-mark','chat-unread',live);
+  await mark('keep-reaction','chat-reaction',live);
+  await mark('keep-other','staff-history',live+1);
+  assert.equal(await expireJournalData({DB:db}),true);
+  assert.equal(await db.prepare("SELECT count(*) n FROM board_entries WHERE id LIKE 'gone%'").first('n'),1);
+  assert.equal(await expireJournalData({DB:db}),false);
+  assert.deepEqual((await db.prepare('SELECT id FROM board_entries ORDER BY id').all()).results.map(r=>r.id),['keep-mark','keep-other','keep-reaction']);
+});
