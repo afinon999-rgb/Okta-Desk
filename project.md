@@ -3043,6 +3043,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Зафиксировать выпуск web-v162 и результаты проверки на REG.RU (&#35;297)</code> [d41ff923](https://github.com/afinon999-rgb/Okta-Desk/commit/d41ff923b372b40157bd68c46d245861efce342d)
+- 26.12.2026 · <code>Record confirmed web-v162 release</code> [767352e1](https://github.com/afinon999-rgb/Okta-Desk/commit/767352e16a9ed02c427c14dd79f238daded4d373)
 - 26.12.2026 · <code>Устранить смещение форм и чатов при открытии клавиатуры на iPhone (&#35;296)</code> [2ed8bedb](https://github.com/afinon999-rgb/Okta-Desk/commit/2ed8bedb3c4269868e5196b8742cea0fed163a19)
 - 26.12.2026 · <code>Keep Apple dialog drafts visible above landscape keyboard</code> [d2f75d73](https://github.com/afinon999-rgb/Okta-Desk/commit/d2f75d7320f21578ba62d35a30c526318862e7e9)
 - 26.12.2026 · <code>Refine iPhone search and report saving feedback</code> [40b5a1e0](https://github.com/afinon999-rgb/Okta-Desk/commit/40b5a1e01ddb035de7f5aa5377d3260b3922826f)
@@ -3061,8 +3063,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 26.12.2026 · <code>Права команд, повтор при сбое уведомлений и очистка неудачных загрузок (&#35;292)</code> [b5072e2b](https://github.com/afinon999-rgb/Okta-Desk/commit/b5072e2b325d2637b2aae6b5e4fc2b575cbf4af8)
 - 26.12.2026 · <code>Register direct upload leases atomically with the initial snapshot</code> [048a889c](https://github.com/afinon999-rgb/Okta-Desk/commit/048a889c27c960d21e7b5f2e17294bed955c00ae)
 - 26.12.2026 · <code>Recover direct upload cleanup with atomic expiring leases</code> [be97e1e3](https://github.com/afinon999-rgb/Okta-Desk/commit/be97e1e398405217d7de5a4eaf44fd5fb4d6c955)
-- 26.12.2026 · <code>Align team UI acceptance with owner-only role navigation</code> [601b8d30](https://github.com/afinon999-rgb/Okta-Desk/commit/601b8d307e9db58fda220765a92d65dcbd2150e1)
-- 26.12.2026 · <code>Refresh conflicted journals and staff profiles with accurate permission labels</code> [b8423aef](https://github.com/afinon999-rgb/Okta-Desk/commit/b8423aef24be454612f8845ff938da18c5cbffc4)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

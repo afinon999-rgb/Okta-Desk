@@ -2881,6 +2881,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 26.12.2026 · <code>Record confirmed web-v162 release</code> [767352e1](https://github.com/afinon999-rgb/Okta-Desk/commit/767352e16a9ed02c427c14dd79f238daded4d373)
 - 26.12.2026 · <code>Keep Apple dialog drafts visible above landscape keyboard</code> [d2f75d73](https://github.com/afinon999-rgb/Okta-Desk/commit/d2f75d7320f21578ba62d35a30c526318862e7e9)
 - 26.12.2026 · <code>Refine iPhone search and report saving feedback</code> [40b5a1e0](https://github.com/afinon999-rgb/Okta-Desk/commit/40b5a1e01ddb035de7f5aa5377d3260b3922826f)
 - 26.12.2026 · <code>Fix iPhone focus viewport recovery</code> [bd2607de](https://github.com/afinon999-rgb/Okta-Desk/commit/bd2607deefb8f01e1274e456a21c50702055e864)
@@ -2888,7 +2889,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 26.12.2026 · <code>Document published web-v161 and Mobile 21</code> [e842e375](https://github.com/afinon999-rgb/Okta-Desk/commit/e842e375d4160aa0ccccf6349ace69aecba59e31)
 - 26.12.2026 · <code>Prepare signed Mobile 2.0.9 build 21 distribution</code> [0bc38ee6](https://github.com/afinon999-rgb/Okta-Desk/commit/0bc38ee6538456b190556e8d338e9b5923e962e1)
 - 26.12.2026 · <code>Record verified local Mobile21 compatibility checks</code> [59ce8e8c](https://github.com/afinon999-rgb/Okta-Desk/commit/59ce8e8caba5a8ea6496143797b0bdc47692a828)
-- 26.12.2026 · <code>Prepare Mobile21 viewport and verified installer compatibility</code> [1be2ed08](https://github.com/afinon999-rgb/Okta-Desk/commit/1be2ed0875a05c131cc7ed28796c37e2ab7c054f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
