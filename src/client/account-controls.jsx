@@ -34,21 +34,32 @@ export function ProfilePhoto({viewer,refresh}){
 }
 export function RemoveAccount({viewer,person,onCancel,onRemoved}){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),lock=useRef(false);
+  const [revision,setRevision]=useState(null);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setRevision(null);
+    api('account/staff-profile?'+new URLSearchParams({id:person.id}),null,controller.signal).then(({person:current})=>{
+      if(controller.signal.aborted)return;
+      if(current.id!==person.id||current.role!==person.role||current.name!==person.name)throw Error('Профиль изменился. Обновите список.');
+      setRevision(current.revision);
+    }).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
+    return ()=>controller.abort();
+  },[person.id,person.role,person.name]);
   async function remove(){
-    if(lock.current)return;lock.current=true;setBusy(true);setError('');
+    if(lock.current||!revision)return;lock.current=true;setBusy(true);setError('');
     try{
-      const result=await api('account/delete',{id:person.id,confirm:true});
-      if(!result.removed)throw new Error('Не удалось подтвердить удаление. Проверьте список сотрудников.');
+      const result=await api('account/delete',{id:person.id,confirm:true,revision});
+      if(!result.removed)throw new Error('Не удалось подтвердить перенос в архив. Проверьте список сотрудников.');
       await forgetAccountOnDevice(person.id);broadcastRemoval(person.id);
       await onRemoved();
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
-  return <section className="account-confirm" aria-label="Подтверждение удаления аккаунта">
+  return <section className="account-confirm" aria-label="Подтверждение переноса в архив">
     <div><Avatar id={person.id} version={person.avatar_version} name={person.name}/><span><strong>{person.name}</strong><small>{roleName(person)}</small></span></div>
     <p>Сотрудник исчезнет из активных списков. Доступ на всех устройствах, делегированные права, будущие смены и отложенные отправки будут отменены.</p>
     <p>Профиль и история работы сохранятся в архиве. Вернуть доступ сможет владелец через служебный запрос. Смены и делегированные права нужно будет назначить заново.</p>
     <FormError message={error}/><div className="button-row"><button type="button" className="button secondary" data-initial-focus="true" onClick={onCancel} disabled={busy}>Отмена</button>
-      <button type="button" className="button danger-bg" onClick={remove} disabled={busy}>{busy?'Убираем…':'Убрать в архив'}</button></div>
+      <button type="button" className="button danger-bg" onClick={remove} disabled={busy||!revision}>{busy?'Убираем…':'Убрать в архив'}</button></div>
   </section>;
 }
 export function AccountActions({viewer,onSignedOut,refresh,showEnrollment=true}){
@@ -84,6 +95,6 @@ export function FestDirectory({viewer}){
   return <div className="account-directory"><FormError message={error}/>{error?<button type="button" className="button secondary" onClick={()=>setAttempt(n=>n+1)}>Повторить</button>:!visible?<p role="status">Открываем список…</p>:<>
     <label className="field"><span>Найти сотрудника</span><input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
     {visible.map(m=><div className="member-row" key={m.id}><Avatar id={m.id} version={m.avatar_version} name={m.name}/><span className="row-copy"><strong>{m.name}</strong><small>{roleName(m)} · {m.dual_access?'Оба формата':formats[m.home_format]}</small>{m.workplace_name&&<small>{workplaceDescription(m)}</small>}</span>
-      <IconButton icon={Trash2} label={'Удалить аккаунт · '+m.name} onClick={()=>setTarget(m)}/></div>)}
-    {!visible.length&&<p className="muted">{query?'Совпадений нет.':'Нет доступных для удаления аккаунтов.'}</p>}</>}</div>;
+      <IconButton icon={Trash2} label={'Убрать сотрудника в архив · '+m.name} onClick={()=>setTarget(m)}/></div>)}
+    {!visible.length&&<p className="muted">{query?'Совпадений нет.':'Нет сотрудников, которых можно убрать в архив.'}</p>}</>}</div>;
 }

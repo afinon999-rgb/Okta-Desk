@@ -368,7 +368,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const canTopic=canDo(viewer,'topics.create');
  const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canEditMaterials(viewer,dialog?.item?.area,dialog?.item?.kind||dialog?.initialKind));
  const dialogName=mayOpenForm?(dialog?.type||(requestedRoute.name==='letters'?'letters':'')||((route.name==='tasks'&&route.id&&task)?'taskDetail':'')):'';
- const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления'};
+ const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Убрать сотрудника в архив?',alarm:'Настройки сигнала',bell:'Уведомления'};
  const waitingForChat=chatPage&&!data?.chat_members;
  const openTopic=chatPage && [...(data?.topics||[]),...(data?.rooms||[]),data?.chat_archive].some(topic=>topic?.id&&topic.id===route.id);
  const threadVisible=openTopic&&data?.day===day&&data?.region===region;
@@ -561,7 +561,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='materialForm'&&<MaterialForm onBusyChange={setDialogBusy} initialKind={dialog.initialKind} initialArea={dialog.initialArea} viewer={viewer} card={dialog?.item} onSaved={r=>saved('material',r)}/>}
      {dialogName==='taskForm'&&<TaskForm onBusyChange={setDialogBusy} branch={branch} initialTime={dialog?.initialTime} data={data} day={day} task={dialog?.item} onSaved={r=>saved('task',r)}/>}
      {dialogName==='role'&&(canManageProfiles(viewer)||viewer.payroll_grant)&&<OwnerProfile viewer={viewer} id={dialog.item.id} onSaved={r=>saved('role',r)}/>}
-     {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Аккаунт удалён');}}/>}
+     {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Сотрудник в архиве');}}/>}
      {dialogName==='editProfile'&&<ProfileForm onBusyChange={setDialogBusy} viewer={viewer} onSaved={r=>saved('profile',r)}/>}
      {dialogName==='taskDetail'&&task&&<TaskDetail t={task} error={toggleErrors[task.id+'@'+day]} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
      {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}

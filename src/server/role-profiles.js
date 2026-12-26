@@ -96,7 +96,7 @@ export async function saveRoleProfile(db,viewer,b){
     }
     permissions.sort();
   }
-  check(id!=='sousChef'||permissions.every(key=>sousChefPermissions.includes(key)),'Су-шефу доступны только накладные и кухонные материалы.');
+  check(id!=='sousChef'||permissions.every(key=>sousChefPermissions.includes(key)),'Для су-шефа здесь настраиваются накладные и кухонные материалы.');
   check(b.material_reads===undefined||Array.isArray(b.material_reads)&&b.material_reads.every(key=>materialReadKeys.includes(key))&&b.material_reads.length<=materialReadKeys.length,'Проверьте направления просмотра материалов.');
   const group=b.display_group===undefined?current?.display_group:pick(b.display_group,roleDisplayGroups);
   const reads=b.material_reads===undefined?current?.material_reads:materialReadKeys.filter(key=>b.material_reads.includes(key));
@@ -149,7 +149,7 @@ export async function saveRoleProfile(db,viewer,b){
   return {id,version:version+1};
 }
 export async function assignRole(db,viewer,b){
-  check(viewer.is_owner,'Роли сотрудников назначает только владелец.',403);
+  check(viewer.is_owner,'Для назначения должности откройте профиль сотрудника.',403);
   const id=str(b.id,120),role=await findRole(db,str(b.role,90));
   check(role,'Выберите существующую роль.');
   check(id!==viewer.id,'Собственную роль изменить нельзя.',403);

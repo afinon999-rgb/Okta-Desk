@@ -16,7 +16,7 @@ async function fixture(t){const db=database();t.after(()=>db.close());await seed
     await db.prepare("INSERT INTO members(id,name,role,role_confirmed,home_format,active_format,joined_at) VALUES(?,?,?,1,'brew','brew',1)").bind(id,id,role).run();await approveFixture(db,id);await db.prepare('UPDATE staff_registration SET full_name=? WHERE member_id=?').bind('Учебный '+id,id).run();
   }
   await db.prepare("INSERT INTO settings VALUES('owner/owner')").run();
-  return {db,v:{id:'owner',role:'manager',is_owner:true,active_format:'brew'}};
+  return {db,v:{id:'owner',role:'manager',is_owner:true,staff_access:true,active_format:'brew'}};
 }
 const command=(rules,previous='',effective=day)=>({id:crypto.randomUUID(),day:effective,previous,rules});
 test('matrix API enforces private format, append-only versions, retry identity, concurrency, undo and cents roundtrip',async t=>{

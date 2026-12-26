@@ -29,7 +29,7 @@ export const roleFunctions = {
   'topics.delete':'Убирать новостные темы из списка команды',
   'messages.pin':'Закреплять сообщения в групповых чатах',
   'chat.mute':'Ограничивать отправку сообщений в рабочих чатах',
-  'accounts.remove':'Удалять аккаунты сотрудников',
+  'accounts.remove':'Убирать сотрудников в архив',
   'news.publish':'Публиковать объявления и новости',
   'topics.move':'Переносить темы между регионами',
   'tasks.manage':'Создавать и редактировать задачи',
@@ -42,7 +42,7 @@ export const roleFunctions = {
   'files.download':'Скачивать оригиналы из материалов и обучения',
   'training.publish':'Публиковать обучение',
   'invoices.upload':'Загружать накладные',
-  'entries.moderate':'Удалять чужие накладные'
+  'entries.moderate':'Управлять прежними записями'
 };
 export const roleDisplayGroups={top:'Топ-руководство',lead:'Руководство',staff:'Сотрудники'};
 export const roleDisplayGroup=role=>role?.display_group||(role?.lead?'lead':'staff');

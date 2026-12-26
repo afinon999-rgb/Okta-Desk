@@ -201,6 +201,8 @@ for(const reverse of [false,true])test(`mixed clipboard is atomic when expected 
  const foreign=new File(['text'],'note.txt',{type:'text/plain'});
  const files=reverse?[movie,photo,foreign]:[photo,movie,foreign];
  const text=await source('staff-desk.jsx'),paste=text.slice(text.indexOf('  async function pasteImage'),text.indexOf('  const existingImage='));
+ const {reportMultipartLimit}=await import('../src/support.js');
+ const appendReportMedia=new Function('reportMultipartLimit',text.slice(text.indexOf('async function appendReportMedia'),text.indexOf('function ReportPhotoPicker'))+';return appendReportMedia;')(reportMultipartLimit);
  const submitBody=/useReportSubmit\(async\(\)=>\{([\s\S]*?)\},saved\);/.exec(text.slice(text.indexOf('function ReportEditor')))[1];
  const previous={id:'previous',file:new File(['old'],'previous.png',{type:'image/png'})};
  const state={extraError:'',adding:false,extras:[previous],description:'Сохраняемый текст',sends:[],prevented:false};
@@ -210,7 +212,7 @@ for(const reverse of [false,true])test(`mixed clipboard is atomic when expected 
   addAttachments:async incoming=>{state.extras.push(...incoming.map(file=>({id:crypto.randomUUID(),file})));}};
  const pasteImage=new Function(...Object.keys(bindings),paste+';return pasteImage;')(...Object.values(bindings));
  const submit=()=>{
-  const values={...bindings,extraError:state.extraError,fileError:'',adding:state.adding,extras:state.extras,description:state.description,
+  const values={...bindings,appendReportMedia,extraError:state.extraError,fileError:'',adding:state.adding,extras:state.extras,description:state.description,
    id:'report',operation:'operation',removed:[],existing:[],setProgress:()=>{},forgetFileUploads:()=>{},reportImageLimit:20*1024*1024,editorAlive:{current:true},setFile:()=>{},sendCompatiblePhotoForm:(form,send)=>send(form),
    api:async(_path,form)=>{state.sends.push(form.getAll('attachment'));return {id:'report'};}};
   return new Function(...Object.keys(values),'return (async()=>{'+submitBody+'})();')(...Object.values(values));

@@ -1079,9 +1079,9 @@ def team_role_matrix_controls(browser):
             roster = page.locator(".team-roster.team-directory")
             expect(roster).to_be_visible()
             expect(roster.get_by_role("button", name="Профиль · Синтетический управляющий", exact=True)).to_be_visible()
-            expect(page.get_by_role("group", name="Управление командой", exact=True)).to_have_count(0)
-            expect(page.get_by_role("button", name="Сотрудники", exact=True)).to_have_count(0)
-            expect(page.get_by_role("button", name="Права ролей", exact=True)).to_have_count(0)
+            expect(page.get_by_role("group", name="Управление командой", exact=True)).to_have_count(1)
+            expect(page.get_by_role("button", name="Сотрудники", exact=True)).to_have_count(1)
+            expect(page.get_by_role("button", name="Права ролей", exact=True)).to_have_count(1)
             expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
 
         def open_manager_role():
@@ -1126,7 +1126,7 @@ def team_role_matrix_controls(browser):
         profile.wait_for()
         expect(profile.get_by_label("Заметка владельца", exact=True)).to_have_count(0)
         expect(profile.get_by_label("Владелец кофейни", exact=True)).to_have_count(0)
-        expect(profile.get_by_label("Роль сотрудника", exact=True)).to_have_count(0)
+        expect(profile.get_by_role("combobox", name=re.compile("^Роль сотрудника"))).to_be_visible()
         expect(profile.get_by_label(re.compile("Доступ к Окта-Брю и Окта-Фест"))).to_have_count(0)
         no_overflow("manager employee profile")
         profile.get_by_role("button", name="Закрыть", exact=True).click()
@@ -1165,7 +1165,7 @@ def team_role_matrix_controls(browser):
         expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
         no_overflow("fest team")
         assert not errors, errors
-    print("Team matrix: manager edits staff details without role controls; only the owner changes role switches; task edit/delete stays independent", flush=True)
+    print("Team matrix: manager sees role controls and no owner fields or applications, owner changes global role switches, task edit/delete stays independent", flush=True)
 
 
 def touch_section_tabs(browser, origin):

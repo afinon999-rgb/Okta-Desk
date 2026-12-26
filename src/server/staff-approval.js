@@ -52,7 +52,8 @@ export async function staffApplications(db,viewer){
     const revision=await applicationRevision(entry),{snapshot,approved_format,approved_role,...fields}=entry;
     return {...profileWorkplaces(fields),role_label:catalog[entry.role]?.title||'Сотрудник',revision};
   }));
-  return {applications,roles,email_requests};
+  const role_formats=Object.fromEntries(Object.values(catalog).filter(r=>r.workspace).map(r=>[r.id,r.workspace]));
+  return {applications,roles,email_requests,...(Object.keys(role_formats).length&&{role_formats})};
 }
 
 export async function editApplication(db,viewer,b){

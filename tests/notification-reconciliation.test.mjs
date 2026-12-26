@@ -77,7 +77,7 @@ test('notification IDs are rechecked against read state, room audibility, accoun
 
   await DB.prepare("UPDATE members SET active_format='fest',dual_access=1 WHERE id='reader'").run();
   response=await post('reader','activity/notifications',{notifications:[submitted[2],submitted[6]]});
-  assert.equal(response.status,200);assert.deepEqual(await response.json(),{keep:[1]});
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{keep:[0,1]});
   await DB.prepare("UPDATE members SET active_format='brew' WHERE id='reader'").run();
 
   // Muting an ordinary topic closes its shown notification, while its mention stays.

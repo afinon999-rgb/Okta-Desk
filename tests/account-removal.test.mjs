@@ -54,7 +54,10 @@ test('archive revokes local and remote logins and grants, preserves authorship a
   await issueToken(DB,'worker','reset');
   assert.equal((await remove(cookie,'worker',false)).status,400);
   assert.equal((await remove(cookie,'worker')).status,403);
-  const result=await remove('owner','worker');assert.equal(result.status,200,await result.clone().text());
+  const current=(await ok('owner','account/staff-profile?id=worker')).person;
+  const archive={id:'worker',confirm:true,revision:current.revision};
+  assert.equal((await req('owner','account/delete',{...archive,revision:'old'})).status,409);
+  const result=await req('owner','account/delete',archive);assert.equal(result.status,200,await result.clone().text());
   const receipt=await result.json();assert.ok(receipt.removed&&receipt.revision&&!receipt.self);
   assert.deepEqual(await (await remove('owner','worker')).json(),receipt);
   for(const identity of ['worker',cookie,remote])assert.equal((await req(identity,'state')).status,401);
@@ -78,6 +81,8 @@ test('archive revokes local and remote logins and grants, preserves authorship a
   assert.equal((await req('other','message',{token:crypto.randomUUID(),topic_id:dm.id,body:'Отправить?',mentions:[]})).status,403);
   assert(!(await ok('other','state')).members.some(m=>m.id===tomb.id||m.id==='worker'));
   assert.equal((await req('other','account/archived-staff')).status,403);
+  await ok('worker','auth/recovery',{email:'worker@team.test'});
+  assert.equal((await rows('email_access_requests')).length,0);
   const archived=await ok('owner','account/archived-staff');
   assert.equal(archived.items.length,1);assert.equal(archived.items[0].revision,receipt.revision);
   const restore={id:'worker',confirm:true,revision:receipt.revision,role:'barista',role_version:0,dual_access:false};
@@ -89,6 +94,7 @@ test('archive revokes local and remote logins and grants, preserves authorship a
   for(const identity of [cookie,remote])assert.equal((await req(identity,'state')).status,401);
   assert.equal((await rows('assistant_grants'))[0].status,'revoked');
   assert.equal((await rows('board_entries')).filter(e=>e.kind==='staff-history'&&e.branch==='worker'&&e.body==='').length,2);
+  assert.equal((await req('owner','account/delete',archive)).status,409);
   assert.equal((await remove('owner','worker')).status,200);
   assert.equal((await req('owner','account/restore',restore)).status,409);
 

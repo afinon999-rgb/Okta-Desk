@@ -240,6 +240,12 @@ test('local role edits, assignments, archive and approval boundaries cover both 
    const get=async()=>(await ok(actor,'account/staff-profile?id='+target)).person;
    const catalog=(await ok(actor,'account/owner-directory')).role_catalog;
    assert.equal(catalog[local.id].workspace,format);
+   assert.equal((await ok('owner','staff/applications')).role_formats[local.id],format);
+   const otherFormat=format==='brew'?'fest':'brew';
+   for(const forbidden of [otherFormat,'both']){
+     const proposal={id:target,status:'approved',role:local.id,format:forbidden};
+     assert.equal((await request('owner','staff/decision',proposal)).status,400);
+   }
    assert.equal((await ok(other,'account/owner-directory')).role_catalog[local.id],undefined);
    for(const forbidden of [global.id,'manager','sousChef']){
      assert.equal((await request(actor,'role/profile',{...local,id:forbidden})).status,403);

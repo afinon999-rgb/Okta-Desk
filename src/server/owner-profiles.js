@@ -14,8 +14,9 @@ const people=`FROM members m JOIN staff_registration r ON r.member_id=m.id
   WHERE m.home_format IN ('brew','fest') AND m.role NOT IN ('assistant','removed')
   AND NOT EXISTS(SELECT 1 FROM board_entries WHERE id='staff-archive:'||m.id AND kind='staff-archive') AND r.approval_status IN ('approved','pending','declined')`;
 const ownerMarker="EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)";
-const snapshot=`json_array(m.name,m.role,m.home_format,m.dual_access,r.email,r.approval_status,
-  r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,${ownerMarker})`;
+export const staffSnapshot=`json_array(m.name,m.role,m.home_format,m.dual_access,r.email,r.approval_status,
+  r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,${ownerMarker},
+  (SELECT id FROM board_entries WHERE kind='staff-history' AND branch=m.id AND title='staff-restore' ORDER BY rowid DESC LIMIT 1))`;
 
 function requireTeamManager(viewer){
   check(canManageProfiles(viewer),'Анкеты сотрудников редактируют владелец, управляющий, шеф кухни, шеф бара и су-шеф своего формата.',403);
@@ -36,7 +37,7 @@ async function readPerson(env,viewer,id){
   requireTeamManager(viewer);
   const row=await env.DB.prepare(`SELECT m.id,m.name,m.role,m.home_format,m.dual_access,
     r.email,r.full_name,r.birth_date,r.gender,r.workplace,r.workplace_name,r.extra_workplaces,r.owner_note,r.approval_status,
-    ${avatarField('m.id')} avatar_version,${ownerMarker} is_owner,${snapshot} snapshot ${people} AND m.id=?
+    ${avatarField('m.id')} avatar_version,${ownerMarker} is_owner,${staffSnapshot} snapshot ${people} AND m.id=?
     AND (?=1 OR m.home_format=?)`).bind(str(id,200),Number(Boolean(viewer.is_owner)),viewer.active_format).first();
   check(row,'Анкета недоступна.',404);
   check(viewer.is_owner||!row.is_owner,'Анкета владельца доступна только владельцу.',403);
@@ -98,7 +99,7 @@ export async function saveOwnerProfile(env,viewer,b){
   const writeGuard=delegated?' AND '+grantSql('profiles'):'';
   const statements=[
     env.DB.prepare(`UPDATE staff_registration SET full_name=?,birth_date=?,gender=?,workplace=?,workplace_name=?,extra_workplaces=?,owner_note=?
-      WHERE member_id=? AND (SELECT ${snapshot} ${people} AND m.id=?)=?${writeGuard} AND ${formatActor} AND ${activeRoleSql('?')} AND COALESCE((SELECT version FROM role_profiles WHERE id=?),0)=?`)
+      WHERE member_id=? AND (SELECT ${staffSnapshot} ${people} AND m.id=?)=?${writeGuard} AND ${formatActor} AND ${activeRoleSql('?')} AND COALESCE((SELECT version FROM role_profiles WHERE id=?),0)=?`)
       .bind(full,b.birth_date,b.gender,place,placeName,extra,note,current.id,current.id,current.snapshot,...(delegated?[viewer.id]:[]),...formatActorArgs(viewer),role,role,targetRole.version),
     env.DB.prepare(`UPDATE members SET name=?,role=?,dual_access=?,active_format=CASE
       WHEN dual_access=1 AND ?=0 AND ?=1 THEN home_format ELSE active_format END WHERE id=? AND changes()=1`)

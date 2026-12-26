@@ -443,10 +443,11 @@ def fest_desk(page):
     home.get_by_role("heading", name="Мои записи", exact=True).wait_for()
     home.get_by_role("button", name="Чат", exact=True).click()
     rooms = page.get_by_role("complementary", name="Темы чата")
-    rooms.get_by_role("button", name=re.compile("Общий чат двух форматов")).click()
-    thread = page.get_by_role("region", name="Общий чат двух форматов")
+    page.get_by_role("button", name="Чат руководства").wait_for()
+    assert rooms.get_by_role("button", name=re.compile("Общий чат двух форматов")).count() == 0
+    rooms.get_by_role("button", name=re.compile("Передача смены")).click()
+    thread = page.get_by_role("region", name="Передача смены")
     thread.get_by_role("textbox", name="Сообщение", exact=True).wait_for()
-    assert page.get_by_role("button", name="Чат руководства").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Общий чат Окта-Фест"
     thread.get_by_role("button", name="Список тем").click()
     page.get_by_role("navigation", name="Нижнее меню").get_by_role("button", name="Главная").click()

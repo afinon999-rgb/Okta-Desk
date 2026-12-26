@@ -1,3 +1,4 @@
+import {staffSnapshot} from './owner-profiles.js';
 import {formatActor,formatActorArgs} from './format-rights.js';
 import {activeRoleSql,staffAudit} from './staff-rights.js';
 import {revokeGrants} from './staff-delegation.js';
@@ -16,7 +17,7 @@ const protection='У аккаунта владельца нельзя отозв
 // membership, approval, workspace or role profile invalidate the write in the D1 batch.
 const members=`SELECT m.id,m.name,m.role,m.home_format,m.active_format,m.dual_access,${avatarField('m.id')} avatar_version,r.workplace,r.workplace_name,r.extra_workplaces,r.approval_status AS staff_approval,COALESCE(p.version,0) AS policy_version,
   CASE WHEN s.id IS NOT NULL OR lower(r.email)=? THEN 1 ELSE 0 END is_owner,
-  json_array(m.role,m.home_format,m.active_format,m.dual_access,r.approval_status,s.id,r.email,COALESCE(p.version,0),m.name,r.full_name,r.birth_date,r.gender,r.workplace,r.extra_workplaces) snapshot
+  ${staffSnapshot} snapshot
   FROM members m LEFT JOIN staff_registration r ON r.member_id=m.id
   LEFT JOIN settings s ON s.id='owner/'||m.id LEFT JOIN role_profiles p ON p.id=m.role`;
 const ownerEmail=env=>(env.TEAM_OWNER_EMAIL||'').trim().toLowerCase();
@@ -52,8 +53,8 @@ export async function removeAccount(req,env,ctx,viewer,restore=false){
   const target=asMember(record,catalog);
   check(!target.is_owner,protection,403);
   check(target.home_format===viewer.active_format&&(viewer.is_owner||!target.dual_access),'Вы не можете изменить этот аккаунт.',403);
-  const guard=`${formatActor} AND EXISTS(SELECT 1 FROM (${members}) current WHERE current.id=? AND current.snapshot=?)`;
-  const args=[...formatActorArgs(viewer),owner,id,target.snapshot];
+  const guard=`${formatActor} AND EXISTS(SELECT 1 FROM (${members}) current WHERE current.id=? AND current.snapshot=? AND current.policy_version=? AND current.active_format=?)`;
+  const args=[...formatActorArgs(viewer),owner,id,target.snapshot,target.policy_version,target.active_format];
   const conflict='Аккаунт или права изменились. Обновите список.';
   if(restore){
     check(archived&&archived.workspace===viewer.active_format&&archived.signature===b.revision&&target.role==='removed'&&target.staff_approval==='declined',conflict,409);
@@ -71,6 +72,7 @@ export async function removeAccount(req,env,ctx,viewer,restore=false){
     return json({restored:true});
   }
   if(archived&&target.role==='removed')return json({removed:true,self:false,revision:archived.signature});
+  if(b.revision!==undefined)check(b.revision===await sha256(target.snapshot),conflict,409);
   check(canRemoveMember(viewer,target),'Вы не можете удалить этот аккаунт.',403);
   const revision=crypto.randomUUID(),now=Date.now();
   const won="EXISTS(SELECT 1 FROM board_entries WHERE id=? AND kind='staff-archive' AND signature=?)";

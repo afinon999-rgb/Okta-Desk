@@ -17,7 +17,7 @@ import {goto} from './navigation.js';
 const groups=[
   ['Чаты и главная',['topics.create','topics.pin','topics.delete','messages.pin','news.publish','topics.move']],
   ['Работа смены',['tasks.manage','tasks.delete','schedule.manage','materials.manage','materials.delete','duties.manage','warehouses.manage','training.publish']],
-  ['Файлы и публикации',['invoices.upload','entries.moderate','files.download']]
+  ['Файлы и публикации',['invoices.upload','files.download']]
 ];
 const materialReadLabel=key=>{const [kind,area]=key.split('.');return (kind==='recipes'?'Техкарты':'Обучение')+' · '+areas[area];};
 export function roleCount(count,one,few,many){const n=Math.abs(count)%100,last=n%10;return count+' '+(n>=11&&n<=14?many:last===1?one:last>=2&&last<=4?few:many);}
@@ -34,7 +34,7 @@ function RoleEditor({viewer,role,creating,showGroups,canSetRates,owner,close,sav
   const added=selected.filter(key=>!role.permissions.includes(key)),removed=role.permissions.filter(key=>!selected.includes(key));
   const [participates,setParticipates]=useState(role.participates??defaultParticipation(role.id));
   const dirty=title!==role.title||area!==role.area||lead!==role.lead||displayGroup!==(role.display_group||'')||JSON.stringify([...selected].sort())!==JSON.stringify([...role.permissions].sort())||JSON.stringify(configuredReads)!==JSON.stringify(role.material_reads)||JSON.stringify(documentKinds)!==JSON.stringify(role.document_kinds??null)||participates!==(role.participates??defaultParticipation(role.id));
-  const {busy,error,submit,confirmed}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,permission_matrix:2,participates,...showGroups&&displayGroup&&{display_group:displayGroup},material_reads:configuredReads,document_kinds:documentKinds,version:role.version}),saved,{confirmSave:true});
+  const {busy,error,submit,confirmed}=useSubmit(()=>api('role/profile',{id:role.id,title,area,lead,permissions:selected,permission_matrix:2,...(role.communication_denied||participates!==(role.participates??defaultParticipation(role.id)))&&{participates},...showGroups&&displayGroup&&{display_group:displayGroup},material_reads:configuredReads,document_kinds:documentKinds,version:role.version}),saved,{confirmSave:true});
   const archiveBlocked=dirty||busy||ratesPending||(assignedCount??visibleCount)>0;
   return <Dialog busy={busy||ratesBusy} title={creating?'Новая роль':'Настройки роли'} onClose={()=>{if(!busy&&!ratesBusy)close();}}>
     <form className="form role-editor" onSubmit={event=>{if(ratesPending){event.preventDefault();return;}submit(event);}}><fieldset className="submit-fields" disabled={busy||confirmed||ratesBusy}>
@@ -46,13 +46,14 @@ function RoleEditor({viewer,role,creating,showGroups,canSetRates,owner,close,sav
         if(!nextLead)setSelected(previous=>previous.filter(key=>!leadershipPermissions.includes(key)));
       }}><option value="staff">Сотрудник</option><option value="lead">Руководство · доступ к чату руководства</option></Select></Field>}
       <Field label="Рабочее направление"><Select value={area} disabled={role.id==='sousChef'} onChange={e=>setArea(e.target.value)}>{Object.entries(areas).map(([id,name])=><option key={id} value={id}>{id==='all'?'Все направления':name}</option>)}</Select></Field>
-      <p className="role-help">{Object.hasOwn(signupRoles,role.id)?'Эту роль сотрудник может выбрать при регистрации.':'Эту роль назначает только владелец.'} Направление определяет, какими задачами, техкартами и уроками можно управлять. Права на редактирование и удаление настраиваются отдельно. {role.id==='sousChef'?'Штатному су-шефу доступны только кухонные инструкции и чек-листы.':'Для пользовательского руководителя кухни отдельные права на инструкции и чек-листы находятся ниже; редактирование техкарт ими не включается.'}</p>
-      <p className="role-help">Владелец, управляющий, шеф кухни и шеф бара могут удалять обычные темы и накладные своего формата. Эти права закреплены за четырьмя ролями и не отключаются переключателями ниже. Для остальных ролей удаление чужих накладных определяется отдельным правом; автор сохраняет своё право удаления.</p>
+      <p className="role-help">{Object.hasOwn(signupRoles,role.id)?'Роль можно выбрать при регистрации.':'Роль назначают в профиле сотрудника.'} {role.id==='sousChef'?'В разделе материалов су-шеф может управлять кухонными инструкциями и чек-листами по выбранным правам.':'Направление определяет доступ к задачам и материалам. Право на изменение можно выдать отдельно от удаления.'}</p>
+      <p className="role-help">Владелец, управляющий, шеф кухни и шеф бара могут удалять обычные темы и исправлять списания. Они и су-шеф управляют сотрудниками и местными ролями своего формата. Убрать опубликованную накладную в архив может каждый сотрудник с доступом к ней.</p>
       {showGroups&&<Field label="Группа должности в списке"><Select value={displayGroup||roleDisplayGroup({lead})} onChange={e=>setDisplayGroup(e.target.value)}>
         {Object.entries(roleDisplayGroups).map(([id,name])=><option key={id} value={id}>{name}</option>)}</Select></Field>}
       <fieldset className="permission-group"><legend>Базовый доступ</legend>
-        <label><input type="checkbox" checked={participates} onChange={e=>setParticipates(e.target.checked)}/><span>Писать в чатах, отмечать задачи, скачивать вложения чатов и накладных и играть в покер</span></label>
+        <label><input type="checkbox" checked={participates} onChange={e=>setParticipates(e.target.checked)}/><span>Писать в чатах, отмечать задачи и скачивать вложения чатов и накладных</span></label>
       </fieldset>
+      {!defaultParticipation(role.id)&&<p className="role-help">В режиме просмотра по умолчанию доступны личные текстовые сообщения. Если отключить ранее включённый базовый доступ, отправка личных сообщений тоже закроется.</p>}
       <fieldset className="permission-group"><legend>Просмотр материалов</legend>
         {materialSections.map(kind=>['bar','kitchen'].map(department=>{
           const key=kind+'.'+department;
@@ -114,7 +115,7 @@ export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify
       {showGroups&&<h3>Владелец</h3>}<div className="role-row"><span className="icon-tile all"><ShieldCheck size={19} aria-hidden="true"/></span><span className="row-copy"><strong>{ownerTitle}</strong><small>{canSeeApplications?'Ваш аккаунт · Полный доступ к управлению обоими форматами':'Владельческие аккаунты и заявки изменяет только владелец'}</small></span></div>
       {(showGroups?Object.entries(roleDisplayGroups):[['','']]).map(([id,name])=><section key={id} className="role-display-group">{name&&<h3>{name}</h3>}
       {Object.values(catalog).filter(role=>!showGroups||roleDisplayGroup(role)===id).map(role=>{const Icon=role.lead?ShieldCheck:BriefcaseBusiness;return <button className="role-row" key={role.id} disabled={!data.viewer.is_owner&&role.workspace!==data.viewer.active_format} onClick={()=>setEditing(role)}>
-        <span className="icon-tile all"><Icon size={19}/></span><span className="row-copy"><strong>{role.title}</strong><small>{role.id.startsWith('custom:')?'Пользовательская роль':'Штатная роль'} · {role.lead?'Руководство':Object.hasOwn(signupRoles,role.id)?'Выбор при регистрации':'Назначает только владелец'} · {role.area==='all'?'Все направления':areas[role.area]} · Включено функций — {role.permissions.length}</small></span><ChevronRight size={17}/>
+        <span className="icon-tile all"><Icon size={19}/></span><span className="row-copy"><strong>{role.title}</strong><small>{role.id.startsWith('custom:')?'Пользовательская роль':'Штатная роль'} · {role.lead?'Руководство':Object.hasOwn(signupRoles,role.id)?'Выбор при регистрации':'Назначение в профиле'} · {role.area==='all'?'Все направления':areas[role.area]} · Включено функций — {role.permissions.length}</small></span><ChevronRight size={17}/>
       </button>;})}</section>)}
       {canEdit&&data.archived_roles?.length>0&&<section><h3>Архив ролей</h3>{data.archived_roles.map(role=><button className="role-row" key={role.id} onClick={()=>setArchiving(role)}><span className="row-copy"><strong>{roleOptionLabel(role)}</strong><small>Недоступна для назначения · Восстановить</small></span><ChevronRight size={17}/></button>)}</section>}</section>}
     {archiving&&canEdit&&<ArchiveRole key={data.viewer.id+'/'+data.viewer.active_format+'/'+archiving.id} role={archiving} close={()=>setArchiving(null)} saved={async()=>{if(await refresh()===null)throw Error('Не удалось обновить список.');setArchiving(null);setEditing(null);notify(archiving.archived?'Роль восстановлена':'Роль перемещена в архив');}}/>}
@@ -150,6 +151,6 @@ function TeamManagement({viewer,applicationsOpen,refresh,notify,embedded=false})
     {records?<TeamSettings data={{viewer,...records}} applicationsOpen={applicationsOpen} refresh={reload} notify={notify} editRole={setEditing} removeAccount={setRemoving} profile={()=>setSelfProfile(true)}/>:!error&&<p role="status">Открываем список сотрудников…</p>}
     {selfProfile&&<Dialog busy={profileBusy} title="Редактировать профиль" onClose={()=>{if(!profileBusy)setSelfProfile(false);}}><StaffPhoneEditor/><ProfileForm onBusyChange={setProfileBusy} viewer={viewer} onSaved={async()=>{await reload();setSelfProfile(false);}}/></Dialog>}
     {editing&&<Dialog title="Профиль сотрудника" onClose={()=>setEditing(null)}><OwnerProfile viewer={viewer} id={editing.id} onSaved={async()=>{await reload();setEditing(null);notify('Профиль сохранён');}}/></Dialog>}
-    {removing&&<Dialog title="Удалить аккаунт?" onClose={()=>setRemoving(null)}><RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{await reload();setRemoving(null);notify('Аккаунт удалён');}}/></Dialog>}
+    {removing&&<Dialog title="Убрать сотрудника в архив?" onClose={()=>setRemoving(null)}><RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{await reload();setRemoving(null);notify('Сотрудник в архиве');}}/></Dialog>}
   </section>;
 }
