@@ -195,7 +195,10 @@ test('Other starts with viewing access, waits for approval, and can be promoted 
   await ok('news',undefined,session);
   await ok('home-materials',undefined,session);
   const token=crypto.randomUUID(),message={topic_id:'bar',token,body:'Решаю рабочую задачу'};
-  for(const [path,body] of [['message',message],['direct',{person_id:'owner'}],['done',{}],['direct/scheduled',{}],['chat-file?message=1',undefined],['invoice-download?branch=kirova',undefined],['calendar?id=test',undefined]]){
+  const dm=await ok('direct',{person_id:'owner'},session);
+  const sent=await ok('message',{...message,topic_id:dm.id,token:crypto.randomUUID()},session);
+  assert.equal((await ok('thread?id='+dm.id,undefined,owner)).messages[0].seq,sent.seq);
+  for(const [path,body] of [['message',message],['done',{}],['direct/scheduled',{}],['chat-file?message=1',undefined],['invoice-download?branch=kirova',undefined],['calendar?id=test',undefined]]){
     assert.equal((await request(path,body,session)).status,403,path);
   }
   for(const path of ['voice-message','chat-file-message']){
@@ -213,6 +216,7 @@ test('Other starts with viewing access, waits for approval, and can be promoted 
   await ok('role/profile',profile,owner);
   await ok('message',{...message,token:crypto.randomUUID()},session);
   await ok('role/profile',{...profile,participates:false,version:1},owner);
+  assert.equal((await request('direct',{person_id:'owner'},session)).status,403);
   assert.equal((await request('message',{...message,token:crypto.randomUUID()},session)).status,403);
 });
 
