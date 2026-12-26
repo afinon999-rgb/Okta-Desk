@@ -978,9 +978,20 @@ def team_role_matrix_controls(browser):
         page.on("pageerror", lambda error: errors.append(str(error)))
 
         role_page = owner.new_page()
+        role_page.set_default_timeout(20000)
+        role_page.on("pageerror", lambda error: errors.append(str(error)))
 
         def no_overflow(label, target=page):
             assert target.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), label
+
+        def assert_manager_roster():
+            roster = page.locator(".team-roster.team-directory")
+            expect(roster).to_be_visible()
+            expect(roster.get_by_role("button", name="Профиль · Синтетический управляющий", exact=True)).to_be_visible()
+            expect(page.get_by_role("group", name="Управление командой", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="Сотрудники", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="Права ролей", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
 
         def open_manager_role():
             role_page.goto(origin + "/#team", wait_until="domcontentloaded")
@@ -1012,9 +1023,7 @@ def team_role_matrix_controls(browser):
 
         page.goto(origin + "/#team", wait_until="domcontentloaded")
         page.get_by_role("button", name="Управление", exact=True).click()
-        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
-        expect(page.get_by_role("button", name="Права ролей", exact=True)).to_have_count(0)
-        expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
+        assert_manager_roster()
         expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
         self_hint = page.locator(".member-row .inline-hint").filter(has_text="Вы")
         expect(self_hint).to_have_count(1)
@@ -1051,7 +1060,7 @@ def team_role_matrix_controls(browser):
 
         page.goto(origin + "/#team", wait_until="domcontentloaded")
         page.get_by_role("button", name="Управление", exact=True).click()
-        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
+        assert_manager_roster()
         switched = page.evaluate("""async () => {
           const response = await fetch('/api/format/switch', {method:'POST', headers:{'Content-Type':'application/json'},
             body:JSON.stringify({format:'fest'})});
@@ -1061,9 +1070,7 @@ def team_role_matrix_controls(browser):
         page.reload(wait_until="domcontentloaded")
         page.locator(".fest-team-page").wait_for()
         page.get_by_role("button", name="Управление", exact=True).click()
-        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
-        expect(page.get_by_role("button", name="Права ролей", exact=True)).to_have_count(0)
-        expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
+        assert_manager_roster()
         expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
         no_overflow("fest team")
         assert not errors, errors
