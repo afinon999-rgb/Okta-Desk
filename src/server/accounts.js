@@ -1,3 +1,4 @@
+import {privateGroupKey} from './conversations.js';
 import {staffSnapshot} from './owner-profiles.js';
 import {formatActor,formatActorArgs} from './format-rights.js';
 import {activeRoleSql,staffAudit} from './staff-rights.js';
@@ -79,6 +80,8 @@ export async function removeAccount(req,env,ctx,viewer,restore=false){
   const write=(sql,...values)=>db.prepare(sql+' AND '+won).bind(...values,key,revision);
   const day=cafeDay(now),time=new Date(now+3*3600000).toISOString().slice(11,16);
   const future="(day>? OR (day=? AND ?<CASE shift WHEN 'first' THEN '15:00' WHEN 'second' THEN '23:00' WHEN 'full' THEN '21:00' END))";
+  const groups=`FROM topics t WHERE t.kind='private_group'
+    AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('?','t.id')})`;
   const [changed]=await db.batch([
     db.prepare(`INSERT OR IGNORE INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
       SELECT ?,'staff-archive','all',?,'',?,'',?,?,'private',?,? WHERE ${guard}`)
@@ -90,6 +93,16 @@ export async function removeAccount(req,env,ctx,viewer,restore=false){
     ...['local_sessions','local_auth_tokens','email_access_requests','mention_push_devices'].map(table=>write('DELETE FROM '+table+' WHERE member_id=?',id)),
     write("DELETE FROM settings WHERE id='push-preview/'||hex(?)",id),
     write("UPDATE assistant_grants SET status='revoked',digest=NULL WHERE (requested_by=? OR approved_by=?) AND status IN ('active','approved','pending')",id,id),
+    // Rotate each affected roster before removing its membership marker. A
+    // missing version is no longer accepted, even after an explicit restoration.
+    write(`DELETE FROM settings WHERE id IN (SELECT version.id FROM settings version JOIN topics t
+      ON version.id>='private-group-version/'||hex(t.id)||'/' AND version.id<'private-group-version/'||hex(t.id)||'0'
+      WHERE t.kind='private_group' AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('?','t.id')}))`,id),
+    write(`INSERT INTO settings(id) SELECT 'private-group-version/'||hex(t.id)||'/'||? ${groups}`,crypto.randomUUID(),id),
+    write(`INSERT OR IGNORE INTO settings(id) SELECT 'private-group-revoked/'||t.id ${groups}`,id),
+    write(`INSERT OR IGNORE INTO settings(id) SELECT 'private-group-retired/'||id FROM topics
+      WHERE kind IN ('private_group','group_topic') AND author=?`,id),
+    write("DELETE FROM board_entries WHERE kind='chat-unread' AND author=?",id),
     ...['private-group','private-group-admin'].map(prefix=>write(`DELETE FROM settings WHERE id>='${prefix}/'||hex(?)||'/' AND id<'${prefix}/'||hex(?)||'0'`,id,id)),
     write("DELETE FROM scheduled_direct_messages WHERE (author=? OR topic_id IN (SELECT id FROM topics WHERE kind='direct' AND (peer_a=? OR peer_b=?)))",id,id,id),
     write(`UPDATE schedule_shifts SET version=version+1,write_id=? WHERE EXISTS(SELECT 1 FROM schedule_assignments a

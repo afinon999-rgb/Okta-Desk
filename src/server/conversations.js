@@ -33,6 +33,8 @@ export const topicAccess=`((t.kind='topic' AND t.department_access IS NULL) OR (
 export const roomView="CASE WHEN t.kind='department' THEN 'topic' WHEN t.kind IN ('private_group','group_topic') THEN 'direct' ELSE t.kind END";
 // Settings markers use a hex member prefix, so the primary key covers membership checks and account removal.
 export const privateGroupKey=(member,topic)=>"'private-group/'||hex("+member+")||'/'||"+topic;
+// Authorship is permanent. A later invitation restores membership only.
+export const groupCreator=room=>`CASE WHEN NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-retired/'||${room}.id) THEN ${room}.author END`;
 export const groupRoomId="CASE WHEN t.kind='group_topic' THEN t.parent_id ELSE t.id END";
 export const originalRoomAccess=`((t.kind IN ('topic','department') AND ${topicAccess}) OR (t.kind='direct' AND p.id IN (t.peer_a,t.peer_b)) OR (t.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','t.id')})) OR (t.kind='group_topic' AND EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id AND parent.workspace=t.workspace AND parent.kind='private_group' AND EXISTS(SELECT 1 FROM settings g WHERE g.id=${privateGroupKey('p.id','parent.id')}))) OR (t.kind='lead' AND ${leading}))`;
 export const roomExclusionKey=(member,topic)=>"'room-excluded/'||hex("+member+")||'/'||"+topic;
@@ -86,13 +88,13 @@ export async function hideDirect(db,v,b){
 }
 
 const ownsGroup=`EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
-  AND parent.workspace=t.workspace AND parent.kind IN ('private_group','removed') AND parent.author=p.id)`;
+  AND parent.workspace=t.workspace AND parent.kind IN ('private_group','removed') AND ${groupCreator('parent')}=p.id)`;
 const managesFormatRooms=`(${chatMember} AND ${formatManager})`;
 const removableTopic=`FROM topics t JOIN members p ON p.id=?
   WHERE t.id=? AND ${chatRoomAccess}
   AND ((${managesFormatRooms} AND t.kind IN ('topic','lead') AND t.author IS NOT NULL AND t.department_access IS NULL AND t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}','okta-cooks')
-    AND (t.kind='lead' OR t.region IN ('both',?))) OR (t.kind='private_group' AND t.author=p.id)
-    OR (t.kind='group_topic' AND (t.author=p.id OR ${ownsGroup})))`;
+    AND (t.kind='lead' OR t.region IN ('both',?))) OR (t.kind='private_group' AND ${groupCreator('t')}=p.id)
+    OR (t.kind='group_topic' AND (${groupCreator('t')}=p.id OR ${ownsGroup})))`;
 // The root's current kind determines whether this is one topic or a whole group.
 // After the UPDATE, removed children remain reachable by parent_id for the same atomic cleanup batch.
 const removalIds=`SELECT child.id FROM topics child JOIN topics root ON root.id=?
@@ -102,7 +104,7 @@ async function requireRemovalAccess(db,v,id){
   if(v.staff_access&&(v.is_owner||['manager','barChef','kitchenChef'].includes(v.role)))return;
   const own=await db.prepare(`SELECT 1 FROM topics t JOIN members p ON p.id=?
     WHERE t.id=? AND t.workspace='${chatWorkspace}' AND ${chatMember}
-      AND (t.author=p.id AND t.kind IN ('private_group','group_topic','removed')
+      AND (${groupCreator('t')}=p.id AND t.kind IN ('private_group','group_topic','removed')
         OR t.kind IN ('group_topic','removed') AND ${ownsGroup})`).bind(v.id,id).first();
   check(own,'Удаление доступно руководству, создателю группы или автору вложенной темы.',403);
 }
@@ -133,7 +135,7 @@ export async function removeTopic(env,v,b,ctx){
   // A retry must never run the private group cleanup against a retired shared topic.
   if(stored?.kind==='removed'){
     check(await db.prepare(`SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=?
-      AND t.kind='removed' AND ${chatMember} AND (${managesFormatRooms} OR t.author=p.id OR ${ownsGroup})`).bind(v.id,id).first(),'Тема недоступна для удаления.',404);
+      AND t.kind='removed' AND ${chatMember} AND (${managesFormatRooms} OR ${groupCreator('t')}=p.id OR ${ownsGroup})`).bind(v.id,id).first(),'Тема недоступна для удаления.',404);
     return {id};
   }
   if(['topic','lead'].includes(stored?.kind)){
@@ -169,6 +171,7 @@ export async function removeTopic(env,v,b,ctx){
     db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file','chat-album') AND branch IN (${removalIds}) AND `+removed).bind(...scopeArgs),
     db.prepare("DELETE FROM settings WHERE (id LIKE 'private-group/%' OR id LIKE 'private-group-admin/%' OR id LIKE 'private-group-revoked/%') AND substr(id,-?)=? AND "+removed)
       .bind(String(id).length+1,'/'+id,...args),
+    db.prepare("DELETE FROM settings WHERE id IN (SELECT 'private-group-retired/'||id FROM ("+removalIds+")) AND "+removed).bind(...scopeArgs),
     db.prepare("DELETE FROM settings WHERE id>='private-group-version/'||hex(?)||'/' AND id<'private-group-version/'||hex(?)||'0' AND "+removed).bind(id,id,...args),
     db.prepare("DELETE FROM chat_topic_orders WHERE workspace=? AND kind='group:'||? AND "+removed).bind(chatWorkspace,id,...args),
     ...['chat_pins','chat_mutes','regional_reads','reads','messages'].map(table=>
@@ -176,7 +179,7 @@ export async function removeTopic(env,v,b,ctx){
   ]);
   if(!changed.meta.changes){
     if(await db.prepare(`SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace=?
-      AND t.kind='removed' AND ${chatMember} AND (${managesFormatRooms} OR t.author=p.id OR ${ownsGroup})`).bind(v.id,...args).first())return {id};
+      AND t.kind='removed' AND ${chatMember} AND (${managesFormatRooms} OR ${groupCreator('t')}=p.id OR ${ownsGroup})`).bind(v.id,...args).first())return {id};
     await removalInfo(db,v,id);
     check(false,'В теме появились новые сообщения. Проверьте их перед удалением.',409);
   }
@@ -192,7 +195,7 @@ export async function accessibleTopic(db,id,v,withReceipt=false){
     CASE WHEN t.kind='topic' THEN (SELECT through_seq FROM reads WHERE topic_id=t.id AND member_id=p.id) END,0) read_through,
     CASE WHEN t.kind='direct' THEN COALESCE((SELECT through_seq FROM regional_reads WHERE topic_id=t.id
       AND member_id=CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END AND region='global'),0) END peer_read_through`:'';
-  const t=await db.prepare(`SELECT t.*${read} FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND ${chatRoomAccess}
+  const t=await db.prepare(`SELECT t.*,${groupCreator('t')} AS creator_id${read} FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND ${chatRoomAccess}
     AND (t.kind<>'topic' OR t.region IN ('both',?))`).bind(...(withReceipt?[v.region]:[]),v.id,str(id,100),v.region).first();
   if(!t&&id===newsDesk)throw blockedBulletinWrite('Переписка недоступна.',404);
   check(t,'Переписка недоступна.',404);
@@ -208,8 +211,8 @@ export function privateRoomsStatement(db,v,short=false){
     CASE WHEN t.kind IN ('private_group','group_topic') THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id='private-group-admin/'||hex(g.id)||'/'||${groupRoomId}) END group_admins,
     CASE WHEN t.kind IN ('private_group','group_topic') THEN COALESCE((SELECT id FROM settings WHERE id>='private-group-version/'||hex(${groupRoomId})||'/' AND id<'private-group-version/'||hex(${groupRoomId})||'0'),'') END group_version,
     CASE WHEN t.kind IN ('private_group','group_topic') THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id=${privateGroupKey('g.id',groupRoomId)}) END group_members,
-    CASE WHEN t.kind='private_group' THEN t.author WHEN t.kind='group_topic' THEN (SELECT author FROM topics parent WHERE parent.id=t.parent_id) END group_creator,
-    CASE WHEN t.kind='group_topic' THEN t.author END topic_creator,
+    CASE WHEN t.kind='private_group' THEN ${groupCreator('t')} WHEN t.kind='group_topic' THEN (SELECT ${groupCreator('parent')} FROM topics parent WHERE parent.id=t.parent_id) END group_creator,
+    CASE WHEN t.kind='group_topic' THEN ${groupCreator('t')} END topic_creator,
     CASE WHEN t.kind='group_topic' THEN (SELECT title FROM topics parent WHERE parent.id=t.parent_id) END parent_title,
     ${avatarField(groupRoomId,'group')} avatar_version,${avatarField(groupRoomId,'group',true)} avatar_revision,
     ${avatarField("CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END")} peer_avatar_version,

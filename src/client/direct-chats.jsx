@@ -51,6 +51,7 @@ export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true,sea
 
 export function GroupForm({data,topic,refresh,close}){
   const signal=useRequestSignal(data.viewer.id+'/'+data.viewer.active_format),lock=useRef(false),committed=useRef(null);
+  const [version]=useState(()=>topic?.group_version||'');
   const [title,setTitle]=useState(''),[query,setQuery]=useState(''),[members,setMembers]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[id]=useState(()=>crypto.randomUUID());
   const people=(data.chat_members||[]).filter(m=>m.id!==data.viewer.id
@@ -59,7 +60,7 @@ export function GroupForm({data,topic,refresh,close}){
     event.preventDefault();if(lock.current||signal.aborted)return;lock.current=true;
     setBusy(true);setError('');
     try{
-      const result=committed.current||await api(topic?'direct/group-invite':'direct/group',{id:topic?.id||id,title,members,version:topic?.group_version||''},signal);
+      const result=committed.current||await api(topic?'direct/group-invite':'direct/group',{id:topic?.id||id,title,members,version},signal);
       if(signal.aborted)return;committed.current=result;
       const fresh=await refresh();if(signal.aborted)return;
       if(!fresh)throw Error('Не удалось обновить список переписок.');

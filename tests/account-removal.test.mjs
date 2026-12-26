@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {database} from '../scripts/local-db.mjs';
+import {markUnread} from '../src/server/chat-unread.js';
+import {removeAccount} from '../src/server/accounts.js';
+import {memberFor} from '../src/server/team-data.js';
 import {handleApi} from '../src/server/api.js';
 import {registrationDetails} from './registration-fixture.mjs';
 import {createSession,issueToken} from '../src/server/local-auth.js';
@@ -188,4 +191,107 @@ test('deletion clears upcoming kitchen rosters and preserves attributed finished
   const {results}=await DB.prepare('SELECT day,shift,member_id FROM schedule_assignments ORDER BY day,shift').all();
   assert.deepEqual(results.map(r=>[r.day,r.shift]),[[yesterday,'full'],[yesterday,'half'],[today,'half']]);
   assert(results.every(r=>r.member_id===(r.shift==='full'?'whole':'part')));
+});
+
+for(const format of ['brew','fest'])test('archiving a creator atomically revokes all group roles and personal markers in '+format,async t=>{
+  const {DB,add,req,ok,env}=fixture(t);
+  await add('owner');
+  for(const user of ['creator','admin','member','peer'])await add(user,'barista',format);
+  await ok('owner','format/switch',{format});
+  const group=async(actor,members)=>(await ok(actor,'direct/group',{id:crypto.randomUUID(),title:'Пример',members})).id;
+  const root=await group('creator',['admin','member']),alone=await group('creator',['member','peer']);
+  const managed=await group('peer',['creator','member']),control=await group('member',['peer']);
+  const child=(await ok('creator','group-topic',{id:crypto.randomUUID(),parent_id:root,title:'Тема',emoji:'📋'})).id;
+  const room=async(id,user='member')=>(await ok(user,'state?chat=1')).rooms.find(r=>r.id===id);
+  const grant=(actor,id,target)=>ok(actor,'direct/group-member',{id,target,operation:'admin',version:''});
+  await grant('creator',root,'admin');await grant('peer',managed,'creator');
+  const stale=(await room(root)).group_version;
+  const posts=new Map();
+  const mark=(user,topic_id)=>ok(user,'message/unread',{topic_id,seq:posts.get(topic_id),enabled:true});
+  for(const topic_id of [root,child,alone,managed,control]){
+    const {seq}=await ok('member','message',{token:crypto.randomUUID(),topic_id,body:'Учебный пример'});
+    posts.set(topic_id,seq);
+    await mark('member',topic_id);
+    if(topic_id!==control){
+      await ok('creator','read',{topic_id,seq});
+      await mark('creator',topic_id);
+    }
+  }
+  await DB.prepare("UPDATE board_entries SET workspace='fest' WHERE kind='chat-unread' AND area=?").bind(child).run();
+  const markers=async user=>(await DB.prepare("SELECT area,signature FROM board_entries WHERE kind='chat-unread' AND author=? ORDER BY area").bind(user).all()).results;
+  const retained=await markers('member'),prior=await markers('creator');
+  const readState=async()=>(await DB.prepare("SELECT * FROM regional_reads WHERE member_id='creator' ORDER BY topic_id").all()).results;
+  const reads=await readState();
+  assert.equal(prior.length,4);assert.equal(retained.length,5);
+  const deletion={id:'creator',confirm:true,revision:(await ok('owner','account/staff-profile?id=creator')).person.revision};
+  const archive=()=>req('owner','account/delete',deletion);
+  const batch=DB.batch.bind(DB);
+  // Fail the last statement of the real batch. Earlier member and marker writes roll back.
+  const request=new Request(origin+'/api/account/delete',{method:'POST',headers:{origin,'content-type':'application/json','oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@team.test'},body:JSON.stringify(deletion)});
+  const actor=await memberFor(request,env);
+  const failing={...DB,batch:statements=>batch([...statements,DB.prepare("INSERT INTO settings(id) VALUES('owner/owner')")])};
+  await assert.rejects(removeAccount(request,{...env,DB:failing},null,actor),/UNIQUE constraint failed/);
+  assert.deepEqual(await markers('creator'),prior);
+  assert.equal((await room(root)).group_version,stale);
+  assert.equal((await room(root)).group_creator,'creator');
+  const before=await room(control);
+  let revision;
+  const late={...DB,batch:async statements=>{
+    const response=await archive();assert.equal(response.status,200,await response.clone().text());
+    revision=(await response.json()).revision;
+    return batch(statements);
+  }};
+  await assert.rejects(markUnread(late,{id:'creator',active_format:format,region:'kmv'},
+    {topic_id:child,seq:posts.get(child),enabled:true}),{status:404});
+  assert.ok(revision);
+  assert.equal((await (await archive()).json()).revision,revision);
+  assert.deepEqual(await markers('creator'),[]);
+  assert.deepEqual(await markers('member'),retained);
+  assert.deepEqual(await readState(),reads);
+  assert.deepEqual(await room(control),before);
+  const updated=await room(root);
+  assert.ok(updated.group_version);assert.notEqual(updated.group_version,stale);
+  for(const id of [root,alone,managed]){
+    const settings=await DB.prepare("SELECT id FROM settings WHERE id LIKE 'private-group-version/'||hex(?)||'/%'").bind(id).all();
+    assert.deepEqual(settings.results.map(row=>row.id),[(await room(id)).group_version]);
+    assert.ok(await DB.prepare("SELECT 1 FROM settings WHERE id='private-group-revoked/'||?").bind(id).first());
+  }
+  assert.equal((await room(child)).group_version,updated.group_version);
+  assert.equal(updated.group_creator,null);assert.deepEqual(updated.group_admins,['admin']);
+  assert.ok((await room(alone)).group_version);assert.deepEqual((await room(alone)).group_admins,[]);
+  assert.deepEqual((await room(managed)).group_admins,[]);
+  assert.equal(await room(root,'owner'),undefined);
+  assert.equal((await req('owner','thread?id='+root)).status,404);
+  assert.equal((await req('member','direct/group-invite',{id:alone,members:['admin'],version:(await room(alone)).group_version})).status,403);
+  await ok('member','message',{token:crypto.randomUUID(),topic_id:alone,body:'Продолжаем'});
+  await ok('owner','account/restore',{id:'creator',revision,role:'barista',role_version:0,dual_access:false,confirm:true});
+  assert.deepEqual(await markers('creator'),[]);
+  for(const topic of [root,child,alone,managed])assert.equal((await req('creator','thread?id='+topic)).status,404);
+  const invite={id:root,members:['creator']};
+  for(const version of [undefined,'',stale])assert.equal((await req('admin','direct/group-invite',{...invite,version})).status,409);
+  assert.equal((await req('creator','direct/group-invite',{id:root,members:['peer'],version:updated.group_version})).status,403);
+  await ok('admin','direct/group-invite',{...invite,version:updated.group_version});
+  await ok('peer','direct/group-invite',{id:managed,members:['creator'],version:(await room(managed)).group_version});
+  assert.equal((await room(child,'creator')).topic_creator,null);
+  assert.equal((await room(root,'creator')).group_creator,null);
+  assert.deepEqual((await room(managed)).group_admins,[]);
+  assert.equal(await DB.prepare("SELECT author FROM topics WHERE id=?").bind(root).first('author'),'creator');
+  assert.equal((await ok('creator','thread?id='+child)).messages[0].seq,posts.get(child));
+  assert.equal((await req('creator','group-topic/pin',{id:child,pinned:true})).status,403);
+  assert.equal((await req('creator','group-topic/order',{parent_id:root,version:0,ids:[child]})).status,403);
+  for(const topic of [root,child,managed]){
+    assert.equal((await req('creator','topic/removal?id='+topic)).status,403);
+    assert.equal((await req('creator','direct/group-invite',{id:topic,members:['peer'],version:(await room(topic)).group_version})).status,403);
+  }
+  const form=new FormData();
+  for(const [k,v] of Object.entries({kind:'group',id:root,remove:'1',version:'0'}))form.set(k,v);
+  const avatar=await handleApi(new Request(origin+'/api/avatar',{method:'POST',headers:{origin,'oai-authenticated-user-id':'creator','oai-authenticated-user-email':'creator@team.test'},body:form}),env);
+  assert.equal(avatar.status,403);
+  await mark('creator',root);await mark('creator',child);await mark('creator',managed);
+  assert.equal((await archive()).status,409);assert.equal((await markers('creator')).length,3);
+  const version=(await room(root)).group_version;
+  assert.equal((await req('creator','direct/group-member',{id:root,target:'member',operation:'admin',version})).status,409);
+  await ok('admin','direct/group-member',{id:root,target:'creator',operation:'remove',version});
+  assert.deepEqual((await markers('creator')).map(m=>m.area),[managed]);
+  assert.deepEqual(await markers('member'),retained);
 });

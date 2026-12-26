@@ -9,7 +9,7 @@ import {canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../ro
 import { validDay } from '../shared.js';
 import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile,avatarImageLimit } from '../collections.js';
 import {screenshotNames} from '../support.js';
-import {accessibleTopic,chatMember,chatRoomAccess} from './conversations.js';
+import {groupCreator,accessibleTopic,chatMember,chatRoomAccess} from './conversations.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 import {multipart} from './chat-files.js';
 import { ApiError,check,changes,str,pick,list,sha256 } from './common.js';
@@ -379,10 +379,10 @@ async function avatarTarget(db,v,kind,id){
   check(v.staff_access,'Аватары доступны сотрудникам.',403);
   if(kind==='profile')return {target:v.id,entry:avatarEntry(kind,v.id),entryKind:'profile-avatar',workspace:v.active_format,guard:'1=1',args:[]};
   const topic=await accessibleTopic(db,str(id,100),v);
-  check(topic.kind==='private_group'&&topic.author===v.id,'Фотографию личной группы меняет её создатель.',403);
+  check(topic.kind==='private_group'&&topic.creator_id===v.id,'Фотографию личной группы меняет её создатель.',403);
   return {target:topic.id,entry:avatarEntry(kind,topic.id),entryKind:'group-avatar',workspace:topic.workspace,
     guard:`EXISTS(SELECT 1 FROM topics t JOIN members p ON p.id=?
-      WHERE t.id=? AND t.kind='private_group' AND t.author=p.id AND ${chatRoomAccess})`,args:[v.id,topic.id]};
+      WHERE t.id=? AND t.kind='private_group' AND ${groupCreator('t')}=p.id AND ${chatRoomAccess})`,args:[v.id,topic.id]};
 }
 const readAvatar=(db,entry,entryKind)=>db.prepare(`SELECT e.id,e.author,e.title storage_id,e.created_at version,e.signature digest,e.workspace,
   u.id upload_id,u.object_key,u.mime,u.size,u.name FROM board_entries e

@@ -1,6 +1,6 @@
 import {formatActor,formatActorArgs} from './format-rights.js';
 import {roleProfile} from '../roles.js';
-import {chatMember,privateGroupKey} from './conversations.js';
+import {groupCreator,chatMember,privateGroupKey} from './conversations.js';
 import {check,str,token} from './common.js';
 
 export async function savePrivateGroup(db,viewer,input,invite=false){
@@ -20,7 +20,7 @@ export async function savePrivateGroup(db,viewer,input,invite=false){
   const scope=[...actorArgs,roster,members.length];
   const authority=`SELECT 1 FROM topics parent WHERE id=? AND workspace='brew' AND kind='private_group'
     AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('?','parent.id')})
-    AND (author=? OR EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(?)||'/'||parent.id))`;
+    AND (${groupCreator('parent')}=? OR EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(?)||'/'||parent.id))`;
   const owner=authority+`
     AND (COALESCE((SELECT id FROM settings WHERE id>='private-group-version/'||hex(parent.id)||'/' AND id<'private-group-version/'||hex(parent.id)||'0'),'')=?
       OR ?=1 AND NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-revoked/'||parent.id))`;
@@ -44,7 +44,7 @@ export async function savePrivateGroup(db,viewer,input,invite=false){
       .bind(id,title,viewer.id,Date.now(),...scope),
     db.prepare(markers+' WHERE changes()=1').bind(id,roster)];
   const result=await db.batch([...changes,db.prepare(`SELECT 1 WHERE ${checked}`).bind(...scope),
-    db.prepare("SELECT 1 FROM topics WHERE id=? AND workspace='brew' AND kind='private_group' AND author=? AND title=?").bind(id,viewer.id,title),
+    db.prepare(`SELECT 1 FROM topics t WHERE id=? AND workspace='brew' AND kind='private_group' AND ${groupCreator('t')}=? AND title=?`).bind(id,viewer.id,title),
     db.prepare(`SELECT COUNT(*) n FROM json_each(?) requested JOIN settings marker ON marker.id=${privateGroupKey('requested.value','?')}`).bind(roster,id)]);
   check(result.at(-3).results.length,'Участник недоступен. Обновите список сотрудников.',409);
   check(result.at(-2).results.length&&result.at(-1).results[0].n===members.length,'Группа недоступна или её состав изменился.',409);
@@ -61,8 +61,8 @@ export async function changeGroupMember(db,viewer,input){
     WHERE t.id=? AND t.workspace='brew' AND t.kind='private_group' AND ${chatMember}
     AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('p.id','t.id')})
     AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('target.id','t.id')})
-    AND target.id<>p.id AND target.id<>t.author AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||target.id)
-    AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) OR t.author=p.id AND (?<>'remove' OR NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))
+    AND target.id<>p.id AND target.id IS NOT ${groupCreator('t')} AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||target.id)
+    AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) OR ${groupCreator('t')}=p.id AND (?<>'remove' OR NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))
       OR (?='remove' AND (p.role IN ('manager','barChef','kitchenChef') OR EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(p.id)||'/'||t.id)
         AND NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))))
     AND ${formatActor}
