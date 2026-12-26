@@ -8,7 +8,8 @@ import {cafeDay} from '../shared.js';
 import {api,Avatar,Field,FormError,SaveButton,Select,useSubmit} from './ui.jsx';
 import {WorkplaceField,workplaceValues} from './workplace.jsx';
 
-function ProfileFields({person,roles,onSaved,reload}){
+function ProfileFields({person:original,roles,onSaved,reload,detailsOnly,onCancel,onBusyChange}){
+  const person=detailsOnly?{...original,can_assign:false,can_manage_owner:false}:original;
   const form=useRef(null),[selectedRole,setSelectedRole]=useState(person.is_owner?ownerRoleId:person.role);
   const {busy,error,submit}=useSubmit(()=>{
     const fields=new FormData(form.current);
@@ -25,9 +26,9 @@ function ProfileFields({person,roles,onSaved,reload}){
       if(values.owner_access)values.role=person.role;
     }
     return api('account/staff-profile',{...values,id:person.id,revision:person.revision});
-  },onSaved);
-  return <form ref={form} className="form owner-profile-form" onSubmit={submit}>
-    <div className="profile-line"><Avatar id={person.id} version={person.avatar_version} name={person.name}/><div className="profile-login"><strong>{person.email}</strong><small>Почта для входа · {formats[person.home_format]}</small></div></div>
+  },onSaved,{onBusyChange});
+  return <form ref={form} className="form owner-profile-form" onSubmit={submit}><fieldset disabled={busy} className="submit-fields">
+    <div className="profile-line"><Avatar id={person.id} version={person.avatar_version} name={person.name}/><div className="profile-login"><strong>{person.email||person.name}</strong><small>{person.email?'Почта для входа · ':''}{formats[person.home_format]}</small></div></div>
     <Field label="Фамилия, имя и отчество"><input name="full_name" required maxLength={120} defaultValue={person.full_name}/></Field>
     <Field label="Имя в команде"><input name="name" required maxLength={80} defaultValue={person.name}/></Field>
     <div className="registration-pair">
@@ -35,7 +36,7 @@ function ProfileFields({person,roles,onSaved,reload}){
       <Field label="Пол"><Select name="gender" required defaultValue={person.gender}><option disabled value="">Выберите</option>
         {Object.entries(genders).map(([id,title])=><option key={id} value={id}>{title}</option>)}</Select></Field>
     </div>
-    <WorkplaceField format={person.home_format} initial={person.workplace||''} initialPlaces={person.workplaces} required={Boolean(person.workplace)}/>
+    <WorkplaceField colleague={!person.is_self} format={person.home_format} initial={person.workplace||''} initialPlaces={person.workplaces} required={Boolean(person.workplace)}/>
     {person.is_owner&&!person.can_assign&&<Field label="Роль сотрудника"><input readOnly value={ownerTitle}/></Field>}
     {person.can_assign&&<fieldset className="profile-permissions"><legend>Должность и доступ</legend>
       <Field label="Роль сотрудника"><Select name="role" required value={selectedRole} onChange={event=>setSelectedRole(event.target.value)}>{roles.map(role=>
@@ -45,8 +46,8 @@ function ProfileFields({person,roles,onSaved,reload}){
     </fieldset>}
     {person.can_view_owner_note&&<Field label="Заметка владельца"><textarea name="owner_note" rows={3} maxLength={1500} defaultValue={person.owner_note||''}/>
       <small className="muted">Видна только владельцу.</small></Field>}
-    <FormError message={error}/><div className="form-actions">{error&&<button type="button" className="text-button" onClick={reload}>Открыть заново</button>}<SaveButton busy={busy}>Сохранить профиль</SaveButton></div>
-  </form>;
+    <FormError message={error}/><div className="form-actions">{error&&<button type="button" className="text-button" onClick={reload}>Открыть заново</button>}{onCancel&&<button type="button" className="button secondary" disabled={busy} onClick={onCancel}>Отмена</button>}<SaveButton busy={busy}>{detailsOnly?'Сохранить':'Сохранить профиль'}</SaveButton></div>
+  </fieldset></form>;
 }
 
 function ProfileExtras({id,viewer}){
@@ -71,7 +72,7 @@ function ProfileExtras({id,viewer}){
   </>}<FormError message={error}/></section>;
 }
 
-export function OwnerProfile({id,onSaved,viewer}){
+export function OwnerProfile({id,onSaved,viewer,detailsOnly,onCancel,onBusyChange}){
   const [record,setRecord]=useState(null),[error,setError]=useState(''),[attempt,setAttempt]=useState(0),[profileUnavailable,setProfileUnavailable]=useState(false);
   const retry=()=>setAttempt(n=>n+1);
   useEffect(()=>{
@@ -83,5 +84,5 @@ export function OwnerProfile({id,onSaved,viewer}){
   },[id,attempt]);
   if(profileUnavailable||viewer?.payroll_grant&&!canManageProfiles(viewer))return <ProfileExtras key={id} id={id} viewer={viewer}/>;
   if(error)return <div><FormError message={error}/><button className="button secondary" onClick={retry}>Повторить</button></div>;
-  return record?.person.id===id?<><ProfileFields key={id+'/'+attempt} {...record} onSaved={onSaved} reload={retry}/>{viewer&&(viewer.is_owner||viewer.payroll_grant)&&viewer.active_format==='brew'&&id!==viewer.id&&!record.person.is_owner&&record.person.home_format==='brew'&&<ProfileExtras key={id} id={id} viewer={viewer}/>}</>:<p role="status">Открываем анкету…</p>;
+  return record?.person.id===id?<><ProfileFields key={id+'/'+attempt} {...record} detailsOnly={detailsOnly} onCancel={onCancel} onBusyChange={onBusyChange} onSaved={onSaved} reload={retry}/>{!detailsOnly&&viewer&&(viewer.is_owner||viewer.payroll_grant)&&viewer.active_format==='brew'&&id!==viewer.id&&!record.person.is_owner&&record.person.home_format==='brew'&&<ProfileExtras key={id} id={id} viewer={viewer}/>}</>:<p role="status">Открываем анкету…</p>;
 }

@@ -1,3 +1,4 @@
+import {formatManager} from './format-rights.js';
 import {notificationAllowed} from './chat-preferences.js';
 import {avatarField,check,sha256,str} from './common.js';
 import {newsDesk,announcementRoom} from '../broadcast.js';
@@ -38,7 +39,7 @@ export const roomAccess=`(${originalRoomAccess} AND (NOT ${managedRoom} OR NOT E
 // Private conversations keep their existing storage keys and participant checks.
 export const commonChatRoom=`(t.workspace='fest' AND t.id='${commonChatId}' AND t.kind='topic' AND t.author IS NULL)`;
 const brewAudience=`(t.workspace='${chatWorkspace}' AND ${brewMember})`;
-const sharedAudience=`(${chatMember} AND (${commonChatRoom} OR
+const sharedAudience=`(${chatMember} AND (${commonChatRoom} OR (t.kind='topic' AND t.author IS NOT NULL AND t.workspace=p.active_format) OR
   t.workspace='${chatWorkspace}' AND t.kind IN ('direct','private_group','group_topic')))`;
 export const originalChatAudience=`(${originalRoomAccess} AND (${brewAudience} OR ${sharedAudience}))`;
 export const chatAudience=`(${roomAccess} AND (${brewAudience} OR ${sharedAudience}))`;
@@ -82,10 +83,10 @@ export async function hideDirect(db,v,b){
 
 const ownsGroup=`EXISTS(SELECT 1 FROM topics parent WHERE parent.id=t.parent_id
   AND parent.workspace=t.workspace AND parent.kind IN ('private_group','removed') AND parent.author=p.id)`;
-const managesBrewRooms=`(p.active_format='brew' AND ${brewMember} AND ${deleting})`;
+const managesFormatRooms=`(t.workspace=p.active_format AND ${chatMember} AND ${formatManager})`;
 const removableTopic=`FROM topics t JOIN members p ON p.id=?
   WHERE t.id=? AND ${chatRoomAccess}
-  AND ((${managesBrewRooms} AND t.kind IN ('topic','department','lead') AND t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}','okta-cooks')
+  AND ((${managesFormatRooms} AND t.kind IN ('topic','lead') AND t.author IS NOT NULL AND t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}','okta-cooks')
     AND (t.kind='lead' OR t.region IN ('both',?))) OR (t.kind='private_group' AND t.author=p.id)
     OR (t.kind='group_topic' AND (t.author=p.id OR ${ownsGroup})))`;
 // The root's current kind determines whether this is one topic or a whole group.
@@ -94,7 +95,7 @@ const removalIds=`SELECT child.id FROM topics child JOIN topics root ON root.id=
   WHERE child.workspace=root.workspace AND (child.id=root.id OR root.kind='private_group' AND child.kind='group_topic' AND child.parent_id=root.id
     OR root.kind='removed' AND child.kind='removed' AND child.parent_id=root.id)`;
 async function requireRemovalAccess(db,v,id){
-  if(v.active_format==='brew'&&canDo(v,'topics.delete'))return;
+  if(v.staff_access&&(v.is_owner||['manager','barChef','kitchenChef'].includes(v.role)))return;
   const own=await db.prepare(`SELECT 1 FROM topics t JOIN members p ON p.id=?
     WHERE t.id=? AND t.workspace='${chatWorkspace}' AND ${chatMember}
       AND (t.author=p.id AND t.kind IN ('private_group','group_topic','removed')
@@ -124,7 +125,8 @@ export async function removeTopic(env,v,b,ctx){
   check(b.confirm===id&&Number.isSafeInteger(b.through_seq)&&b.through_seq>=0,'Подтвердите удаление темы.');
   // Keep every ID reserved so a retried creation cannot bring back a deleted room.
   const removed="EXISTS(SELECT 1 FROM topics WHERE id=? AND workspace=? AND kind='removed')";
-  const args=[id,chatWorkspace],scopeArgs=[id,...args];
+  const stored=await db.prepare('SELECT workspace FROM topics WHERE id=?').bind(id).first();
+  const args=[id,stored?.workspace||chatWorkspace],scopeArgs=[id,...args];
   const files=`WITH target AS(SELECT id FROM (${removalIds}) WHERE ${removed})
     SELECT f.object_key FROM chat_files f JOIN messages m ON m.seq=f.message_seq WHERE m.topic_id IN(SELECT id FROM target)
     UNION SELECT f.object_key FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id AND e.kind='chat-album' WHERE e.branch IN(SELECT id FROM target)`;
@@ -151,8 +153,8 @@ export async function removeTopic(env,v,b,ctx){
       db.prepare(`DELETE FROM ${table} WHERE topic_id IN (${removalIds}) AND `+removed).bind(...scopeArgs))
   ]);
   if(!changed.meta.changes){
-    if(await db.prepare(`SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace='${chatWorkspace}'
-      AND t.kind='removed' AND ${chatMember} AND (${managesBrewRooms} OR t.author=p.id OR ${ownsGroup})`).bind(v.id,id).first())return {id};
+    if(await db.prepare(`SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.workspace=?
+      AND t.kind='removed' AND ${chatMember} AND (${managesFormatRooms} OR t.author=p.id OR ${ownsGroup})`).bind(v.id,...args).first())return {id};
     await removalInfo(db,v,id);
     check(false,'В теме появились новые сообщения. Проверьте их перед удалением.',409);
   }
@@ -180,7 +182,7 @@ export function lastBodySql(short){
   return short?'substr('+body+',1,180)':body;
 }
 export function privateRoomsStatement(db,v,short=false){
-  return db.prepare(`SELECT t.id,t.kind,t.region,t.area,t.emoji,t.description,t.pinned,t.parent_id,t.created_at,${roomName} AS title,
+  return db.prepare(`SELECT t.id,t.kind,t.workspace,t.author,t.region,t.area,t.emoji,t.description,t.pinned,t.parent_id,t.created_at,${roomName} AS title,
     CASE WHEN t.kind IN ('private_group','group_topic') THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id='private-group-admin/'||hex(g.id)||'/'||${groupRoomId}) END group_admins,
     CASE WHEN t.kind IN ('private_group','group_topic') THEN COALESCE((SELECT id FROM settings WHERE id>='private-group-version/'||hex(${groupRoomId})||'/' AND id<'private-group-version/'||hex(${groupRoomId})||'0'),'') END group_version,
     CASE WHEN t.kind IN ('private_group','group_topic') THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id=${privateGroupKey('g.id',groupRoomId)}) END group_members,

@@ -2,7 +2,7 @@ import {DateInput} from './date-input.jsx';
 import React,{useEffect,useState} from 'react';
 import { ChevronDown,ChevronLeft,Download,FileText,Image as Photo,Paperclip,ReceiptText,Search,Trash2,Upload } from 'lucide-react';
 import { branchLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,bytesLabel,invoiceExportLimits } from '../collections.js';
-import {canDo,canParticipate,canDownloadWorkFiles} from '../roles.js';
+import {canManageFormatRecords,canDo,canParticipate,canDownloadWorkFiles} from '../roles.js';
 import { dayDelta,titleDay } from '../shared.js';
 import { Empty,Field,Select } from './ui.jsx';
 import { Attachment,BranchFolders,countLabel,DeleteEntryDialog,EntryForm,useCollectionListing } from './collections.jsx';
@@ -31,7 +31,7 @@ function InvoiceRow({entry,viewer,remove,format}){
     {open&&<div className="document-files" id={'files-'+entry.id}>
       {entry.body&&<p className="entry-body">{entry.body}</p>}
       <div className="attachment-grid">{files.map(f=><Attachment key={f.id} file={f} invoice viewer={viewer}/>)}</div>
-      {(entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate'))&&<button className="text-button danger" onClick={()=>remove(entry)}><Trash2 size={15}/>Удалить накладную</button>}
+      {(entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate')||canManageFormatRecords(viewer))&&<button className="text-button danger" onClick={()=>remove(entry)}><Trash2 size={15}/>Удалить накладную</button>}
     </div>}
   </article>;
 }

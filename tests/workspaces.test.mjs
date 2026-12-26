@@ -72,7 +72,8 @@ test('onboarding persists, a single format is enforced, and the owner can grant 
   for(const path of ['file?id=open-bar','invoice-folders','entries?kind=training','grants','attachment?id='+id()])
     assert.equal((await request('fest-user',path)).status,403,path);
   assert.equal((await request('fest-user','topic',{id:id(),title:'Не должно сохраниться',area:'all'})).status,403);
-  await ok('manager','role',{id:'barista',role:'barista',dual_access:true});
+  assert.equal((await request('manager','role',{id:'barista',role:'barista',dual_access:true})).status,403);
+  await ok('owner','role',{id:'barista',role:'barista',dual_access:true});
   assert.equal((await ok('barista','state')).viewer.dual_access,1);
   assert(!(await ok('barista','state')).members.some(m=>m.id==='fest-user'));
   assert((await ok('owner','state')).members.some(m=>m.id==='fest-user'&&m.home_format==='fest'));

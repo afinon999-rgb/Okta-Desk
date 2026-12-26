@@ -97,7 +97,7 @@ function ArchiveRole({role,close,saved}){
 
 export function TeamSettings({data,editRole,removeAccount,profile,refresh,notify,applicationsOpen}){
   const [section,setSection]=useState('staff'),[editing,setEditing]=useState(null),[archiving,setArchiving]=useState(null);
-  const catalog=data.role_catalog||defaultRoles,canEdit=canManageTeam(data.viewer),canSeeApplications=data.viewer.is_owner;
+  const catalog=data.role_catalog||defaultRoles,canEdit=Boolean(data.viewer.is_owner),canSeeApplications=data.viewer.is_owner;
   const showGroups=data.viewer.active_format==='brew';
   const tab=canSeeApplications&&applicationsOpen?'applications':section;
   function selectTab(next){

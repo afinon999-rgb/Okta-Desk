@@ -29,7 +29,7 @@ function profilePayload(person,extra={}){
     birth_date:person.birth_date,gender:person.gender,...extra};
 }
 
-test('owner and manager share employee administration without exposing owner-only accounts, notes or applications',async t=>{
+test('format managers edit employee details while only the owner manages roles without exposing owner-only accounts, notes or applications',async t=>{
   const {db,request,ok,join}=await fixture(t);
   await join('owner','manager');await join('manager','manager');await join('employee','barista');
   await join('chef','barChef');await join('fest-only','barista','fest');await join('partner','manager');
@@ -54,13 +54,13 @@ test('owner and manager share employee administration without exposing owner-onl
   assert.equal(managed.person.can_manage_owner,false);
   assert(!managed.roles.some(role=>role.id==='owner'));
   const saved=await ok('manager',endpoint,profilePayload(managed.person,{
-    name:'Синтетический сотрудник',workplace:'essentuki',role:'cook',dual_access:true
+    name:'Синтетический сотрудник',workplace:'essentuki'
   }));
   assert.deepEqual(saved,{});
   assert.equal((await db.prepare("SELECT owner_note FROM staff_registration WHERE member_id='employee'").first('owner_note')),'Приватная синтетическая заметка');
   const after=(await ok('manager',endpoint+'?id=employee')).person;
-  assert.equal(after.role,'cook');assert.equal(after.dual_access,1);
-  for(const patch of [{owner_note:'Недоступно'},{owner_access:true},{role:'owner'}])
+  assert.equal(after.role,'barista');assert.equal(after.dual_access,0);
+  for(const patch of [{owner_note:'Недоступно'},{owner_access:true},{role:'owner'},{role:'cook'},{dual_access:true}])
     assert.equal((await request('manager',endpoint,profilePayload(after,patch))).status,400);
   assert.equal((await request('manager',endpoint+'?id=owner')).status,403);
   assert.equal((await request('manager',endpoint+'?id=partner')).status,403);
@@ -69,9 +69,11 @@ test('owner and manager share employee administration without exposing owner-onl
   assert.equal((await request('owner','staff/applications')).status,200);
 
   const custom='custom:'+id();
-  await ok('manager','role/profile',{id:custom,title:'Синтетическая роль',area:'all',lead:true,
-    permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0});
-  await ok('manager','role',{id:'employee',role:custom});
+  assert.equal((await request('manager','role/profile',{id:custom,title:'Синтетическая роль',area:'all',lead:true,
+    permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0})).status,403);
+  await ok('owner','role/profile',{id:custom,title:'Синтетическая роль',area:'all',lead:true,permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0});
+  assert.equal((await request('manager','role',{id:'employee',role:custom})).status,403);
+  await ok('owner','role',{id:'employee',role:custom});
   assert.equal((await ok('employee','state')).viewer.role,custom);
   assert.equal((await request('manager','role',{id:'manager',role:'barista'})).status,403);
   assert.equal((await request('manager','role',{id:'owner',role:'barista'})).status,403);
@@ -106,7 +108,7 @@ test('independent section rights are enforced and legacy role saves preserve new
   const topic={id:id(),title:'Синтетическая тема',area:'all',region:'kmv'};
   await ok('manager','topic',topic);
   const removal=await ok('owner','topic/removal?id='+topic.id);
-  assert.equal((await request('manager','topic/remove',{id:topic.id,confirm:topic.id,through_seq:removal.through_seq})).status,403);
+  assert.equal((await request('manager','topic/remove',{id:topic.id,confirm:topic.id,through_seq:removal.through_seq})).status,200);
   await setRole([...(await catalog()).manager.permissions,'topics.delete']);
   await ok('manager','topic/remove',{id:topic.id,confirm:topic.id,through_seq:removal.through_seq});
 

@@ -48,7 +48,7 @@ import {payrollReport,salaryRates} from './payroll.js';
 import {setTopicPreference} from './chat-preferences.js';
 import {workMaterials} from './work-materials.js';
 import {warehouseLinks} from './warehouses.js';
-import {listWriteoffs,saveWriteoff,removeWriteoff,writeoffFolders} from './writeoffs.js';
+import {listWriteoffs,saveWriteoff,editWriteoff,removeWriteoff,writeoffFolders} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
 import {cityMessage,roomMessageView} from './news-access.js';
@@ -72,7 +72,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['chat/search','chat/message-info','chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
+const sharedChatRoutes=new Set(['topic','chat/search','chat/message-info','chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
@@ -235,7 +235,7 @@ export async function handleApi(req,env,ctx){
     if(v.staff_access&&needsSeed&&!seeded&&(v.active_format==='brew'||sharedChatState||sharedChatRoutes.has(action)))await seed(db);
     if(v.active_format==='brew'&&v.staff_access){
       if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin')v.locations=await invoiceLocationsFor(db,v.active_format);
-      if(action==='writeoffs'||action==='work-materials')v.locations=await locationsFor(db,v.active_format,action==='writeoffs');
+      if(['writeoffs','writeoffs/edit'].includes(action)||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','writeoffs/edit'].includes(action));
     }
     if(req.method==='POST'){
       check(Number(req.headers.get('Content-Length')??0)<1950000,'Файл слишком большой.',413);
@@ -256,6 +256,7 @@ export async function handleApi(req,env,ctx){
       if(action==='material/media')return json(await guideMedia(env,v,b.material,b,ctx));
       if(action==='material/remove')return json(await removeMaterial(db,v,b));
       if(action==='writeoffs')return json(await saveWriteoff(env,v,b,undefined,ctx));
+      if(action==='writeoffs/edit')return json(await editWriteoff(env,v,b));
       if(action==='writeoffs/remove')return json(await removeWriteoff(env,v,b));
       if(action==='expenses')return json(await writeExpense(db,v,b));
       if(action==='direct/hide')return json(await hideDirect(db,v,b));

@@ -263,6 +263,8 @@ async function verifyNotices(message,end){
         // fit entirely before the common deadline, including any later work.
         if(response.status===429&&!(response.retryAfter>0)||response.retryAfter>=end-Date.now())return {};
         if(response.retryAfter>0){if(typeof setTimeout!=='function')return {};await new Promise(resolve=>setTimeout(resolve,response.retryAfter));}
+        else if(Date.now()-started<950&&typeof setTimeout==='function'&&typeof clearTimeout==='function')
+          await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(0,950-(Date.now()-started)),end-Date.now())));
         continue;
       }
       if(!response.ok)return {};

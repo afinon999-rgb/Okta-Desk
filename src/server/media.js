@@ -1,9 +1,10 @@
+import {formatActor,formatActorArgs} from './format-rights.js';
 import {checkedUploadSet} from './material-upload-guard.js';
 import {mediaEnvironment} from './segmented-bucket.js';
 import {documentWriterWhere,documentWriterArgs,materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
-import {canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
+import {canManageFormatRecords,canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
 import { validDay } from '../shared.js';
 import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile,avatarImageLimit } from '../collections.js';
 import {screenshotNames} from '../support.js';
@@ -131,11 +132,11 @@ export async function collectionChange(action,b,env,v,ctx) {
   }
   if(action==='remove'){
     const protectedLesson=entry.kind==='training'&&entry.status!=='draft';
-    check(protectedLesson?v.is_owner:entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||v.is_owner,
+    check(protectedLesson?v.is_owner:entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||v.is_owner||entry.kind==='invoices'&&canManageFormatRecords(v),
       protectedLesson?'Удалять обучение может только владелец.':'Удалить запись может автор или руководитель.',403);
     const removed=await db.prepare(`UPDATE board_entries SET status=CASE
-      WHEN kind='invoices' AND status IN ('ready','withdrawn','expired') THEN 'withdrawn' ELSE 'discarded' END WHERE id=? AND (kind<>'training' OR status='draft' OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?))`).bind(id,v.id).run();
-    check(removed.meta.changes,'Удалять опубликованный урок может только владелец.',403);
+      WHEN kind='invoices' AND status IN ('ready','withdrawn','expired') THEN 'withdrawn' ELSE 'discarded' END WHERE id=? AND workspace=? AND ${formatActor} AND (kind<>'training' OR status='draft' OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?))`).bind(id,v.active_format,...formatActorArgs(v),v.id).run();
+    check(removed.meta.changes,'Запись или права изменились. Откройте раздел заново.',403);
     await clearDiscarded(env).catch(()=>{});
     return {id};
   }

@@ -1,7 +1,8 @@
+import {formatActor,formatActorArgs} from './format-rights.js';
 import {activeRoleSql} from './role-lifecycle.js';
 import {revokeGrants} from './staff-delegation.js';
 import {areas} from '../shared.js';
-import {documentKinds,documentKindsMarker,roleArchiveMarker,kitchenDocumentPermissions,roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions,extendedRolePermissions,canManageTeam} from '../roles.js';
+import {documentKinds,documentKindsMarker,roleArchiveMarker,kitchenDocumentPermissions,roleDisplayGroups,roleDisplayGroup,defaultRoles,ownerTitle,roleFunctions,signupRoles,leadRoles,leadershipPermissions,moderationPermissions,defaultModerationPermission,participationKey,defaultParticipation,materialReadKeys,sousChefPermissions,extendedRolePermissions} from '../roles.js';
 import {check,changes,list,pick,str} from './common.js';
 
 export function unpackRole(row){
@@ -53,7 +54,7 @@ export function catalogFromRows(rows){
 export const archivedRolesFromRows=rows=>rows.filter(row=>JSON.parse(row.permissions).includes(roleArchiveMarker)).map(unpackRole);
 export async function archivedRoles(db){return archivedRolesFromRows(await list(roleRows(db)));}
 export async function saveRoleProfile(db,viewer,b){
-  check(canManageTeam(viewer),'Функции ролей настраивают владелец и управляющий.',403);
+  check(viewer.is_owner,'Функции ролей настраивает только владелец.',403);
   check(b.permission_matrix===undefined||b.permission_matrix===2,'Обновите приложение перед изменением прав роли.');
   const id=str(b.id,90),title=str(b.title,64),area=pick(b.area,areas);
   check(Object.hasOwn(defaultRoles,id)||/^custom:[a-f0-9-]{36}$/.test(id),'Проверьте обозначение роли.');
@@ -122,13 +123,13 @@ export async function saveRoleProfile(db,viewer,b){
   const titleKey=id==='sousChef'?' builtin-role:sousChef':storedRole?.title===title?storedRole.title_key:comparable(title);
   const args=[title,titleKey,area,Number(b.lead),JSON.stringify(stored)];
   const result=version?
-    await db.prepare('UPDATE OR IGNORE role_profiles SET title=?,title_key=?,area=?,lead=?,permissions=?,version=version+1 WHERE id=? AND version=?').bind(...args,id,version).run():
-    await db.prepare('INSERT OR IGNORE INTO role_profiles(title,title_key,area,lead,permissions,id,version) VALUES(?,?,?,?,?,?,1)').bind(...args,id).run();
+    await db.prepare('UPDATE OR IGNORE role_profiles SET title=?,title_key=?,area=?,lead=?,permissions=?,version=version+1 WHERE id=? AND version=? AND '+formatActor).bind(...args,id,version,...formatActorArgs(viewer)).run():
+    await db.prepare('INSERT OR IGNORE INTO role_profiles(title,title_key,area,lead,permissions,id,version) SELECT ?,?,?,?,?,?,1 WHERE '+formatActor).bind(...args,id,...formatActorArgs(viewer)).run();
   check(changes(result),'Настройки изменились. Откройте роль заново.',409);
   return {id,version:version+1};
 }
 export async function assignRole(db,viewer,b){
-  check(canManageTeam(viewer),'Роли сотрудников назначают владелец и управляющий.',403);
+  check(viewer.is_owner,'Роли сотрудников назначает только владелец.',403);
   const id=str(b.id,120),role=await findRole(db,str(b.role,90));
   check(role,'Выберите существующую роль.');
   check(id!==viewer.id,'Собственную роль изменить нельзя.',403);
@@ -139,8 +140,8 @@ export async function assignRole(db,viewer,b){
   const [saved]=await db.batch([db.prepare(`UPDATE members SET role=?,role_confirmed=1,dual_access=COALESCE(?,dual_access),
     active_format=CASE WHEN ?=0 THEN home_format ELSE active_format END
     WHERE id=? AND role<>'assistant' AND home_format IS NOT NULL AND EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member_id=members.id AND sr.approval_status='approved') AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||members.id)
-    AND (?=1 OR members.home_format=? OR members.dual_access=1) AND ${activeRoleSql('?')}`)
-    .bind(role.id,dual,dual,id,Number(Boolean(viewer.is_owner)),viewer.active_format,role.id),...(revoke?[revokeGrants(db,id)]:[])]);
+    AND (?=1 OR members.home_format=? OR members.dual_access=1) AND ${activeRoleSql('?')} AND ${formatActor}`)
+    .bind(role.id,dual,dual,id,Number(Boolean(viewer.is_owner)),viewer.active_format,role.id,...formatActorArgs(viewer)),...(revoke?[revokeGrants(db,id)]:[])]);
   check(changes(saved),'Аккаунт недоступен для изменения.',403);
   return {};
 }

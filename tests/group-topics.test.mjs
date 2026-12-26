@@ -153,7 +153,8 @@ test('private group roles are visible and revocable without granting membership 
   assert.equal((await request('owner','direct/group-member',{id:group.id,target:'member',operation:'member'})).status,409);
   const invite={id:group.id,members:['invited'],version:await version()};
   await ok('member','direct/group-invite',invite);
-  assert.equal((await change('member','invited','remove')).status,409);
+  assert.equal((await change('member','invited','remove')).status,200);
+  await ok('creator','direct/group-invite',{id:group.id,members:['invited'],version:await version()});
   await DB.prepare("UPDATE members SET role='manager' WHERE id='owner'").run();
   const child=await ok('member','group-topic',{id:id(),parent_id:group.id,title:'История',emoji:'📋'});
   await ok('member','message',{token:id(),topic_id:child.id,body:'Сохраняется'});

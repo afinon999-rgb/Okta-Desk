@@ -3,16 +3,16 @@ import WriteoffPhoto from './writeoff-photo.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {Camera,ChevronLeft,ClipboardMinus,Plus,Trash2,X} from 'lucide-react';
 import {branchLabel,bytesLabel,invoiceLocationDetail,inventoryUnits,photoLimit} from '../collections.js';
-import {canParticipate} from '../roles.js';
+import {canManageFormatRecords,canParticipate} from '../roles.js';
 import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,Select} from './ui.jsx';
 import {goto} from './navigation.js';
 import {prepareCameraPhoto} from './camera-photo.js';
 import {BranchFolders,countLabel,DeleteEntryDialog,upload,useCollectionListing} from './collections.jsx';
 
-function WriteoffForm({locations,initialBranch,close,saved}){
-  const [branch,setBranch]=useState(initialBranch),[item,setItem]=useState(''),[quantity,setQuantity]=useState(''),[unit,setUnit]=useState('');
-  const [reason,setReason]=useState(''),[photo,setPhoto]=useState(null),[progress,setProgress]=useState(null);
+function WriteoffForm({locations,initialBranch,close,saved,entry}){
+  const [branch,setBranch]=useState(initialBranch),[item,setItem]=useState(entry?.item||''),[quantity,setQuantity]=useState(entry?.quantity?.replace('.',',')||''),[unit,setUnit]=useState(entry?.unit||'');
+  const [reason,setReason]=useState(entry?.reason||''),[photo,setPhoto]=useState(null),[progress,setProgress]=useState(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const pending=useRef(false),attempt=useRef();
   const [preparing,setPreparing]=useState(false);
@@ -39,6 +39,7 @@ function WriteoffForm({locations,initialBranch,close,saved}){
     if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()};
     pending.current=true;setBusy(true);setError('');setProgress(null);
     try{
+      if(entry){await api('writeoffs/edit',{...fields,photo:undefined,id:entry.id,revision:entry.revision});saved(branch);return;}
       const started=await api('writeoffs',{...fields,id:attempt.current.id});
       if(photo&&!started.ready){
         if(!started.uploaded.includes(photo.metadata.id)){
@@ -50,7 +51,7 @@ function WriteoffForm({locations,initialBranch,close,saved}){
     }catch(e){setError(e.message);}
     finally{pending.current=false;setBusy(false);setProgress(null);}
   }
-  return <Dialog title="Новое списание" onClose={()=>{if(!pending.current)close();}}>
+  return <Dialog title={entry?"Изменить списание":"Новое списание"} onClose={()=>{if(!pending.current)close();}}>
     <form className="form" onSubmit={submit}><fieldset disabled={busy} className="writeoff-fields">
       <Field label="Точка" requiredMark><Select aria-label="Точка" required value={branch} onChange={e=>setBranch(e.target.value)}>
         <option value="">Выберите точку</option>{locations.map(place=><option key={place.id} value={place.id}>{branchLabel(place.id,locations)}</option>)}
@@ -60,22 +61,23 @@ function WriteoffForm({locations,initialBranch,close,saved}){
       <Field label="Единица" requiredMark><Select aria-label="Единица" required value={unit} onChange={e=>setUnit(e.target.value)}><option value="">Выберите</option>
         {Object.entries(inventoryUnits).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field></div>
       <Field label="Причина (необязательно)"><textarea rows={2} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></Field>
-      <div className="writeoff-photo-field">
+      {!entry&&<div className="writeoff-photo-field">
         <label className="button secondary file-pick"><Camera size={18}/>{photo?'Заменить фото':'Добавить фото'}<input type="file" accept="image/*" aria-label="Фото списания" onChange={selectPhoto}/></label>
         {photo?<div className="writeoff-selected"><span>{photo.file.name} · {bytesLabel(photo.file.size)}</span><IconButton icon={X} label="Убрать фото" onClick={()=>setPhoto(null)}/></div>:
           <small role="status">{preparing?'Подготавливаем фото…':'Необязательно, до '+bytesLabel(photoLimit)}</small>}
-      </div>
+      </div>}
     </fieldset>{progress!==null&&<div className="upload-progress" role="status"><span>Загрузка фото · {progress}%</span><progress max={100} value={progress}/></div>}
-    <FormError message={error}/><button type="submit" className="button primary" disabled={busy||preparing}>{busy?'Сохраняем…':'Сохранить списание'}</button></form>
+    <FormError message={error}/><div className="form-actions writeoff-actions"><button type="button" className="button secondary" disabled={busy} onClick={close}>Отмена</button><button type="submit" className="button primary" disabled={busy||preparing} aria-busy={busy}>{busy?'Сохраняем…':entry?'Сохранить':'Сохранить списание'}</button></div></form>
   </Dialog>;
 }
 
-function WriteoffRow({entry,viewer,remove,viewPhoto}){
+function WriteoffRow({entry,viewer,remove,viewPhoto,edit}){
   const file=entry.files?.[0];
   return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b>
     {viewer.is_owner&&<IconButton icon={Trash2} label={'Удалить списание «'+entry.item+'»'} onClick={()=>remove(entry)}/>}</div>
     <small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · Внёс: {entry.author_name}</small>
     {entry.reason&&<p className="writeoff-reason">{entry.reason}</p>}
+    {canManageFormatRecords(viewer)&&<button type="button" className="text-button" aria-label={'Изменить списание «'+entry.item+'»'} onClick={()=>edit(entry)}>Изменить</button>}
     {file&&<button type="button" className="text-button writeoff-photo-toggle" aria-haspopup="dialog" onClick={()=>viewPhoto(file)}><Camera size={17}/>Посмотреть фото</button>}
   </li>;
 }
@@ -83,13 +85,13 @@ function WriteoffRow({entry,viewer,remove,viewPhoto}){
 export default function Writeoffs({viewer,route,notify}){
   const locations=viewer.task_locations||viewer.locations||[];
   const branch=locations.find(place=>place.id===route.id);
-  const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null);
+  const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null),[editing,setEditing]=useState(null);
   const path=branch?'writeoffs?'+new URLSearchParams({branch:branch.id}):'writeoffs?view=folders';
   const [photo,setPhoto]=useState(null);
-  useEffect(()=>setPhoto(null),[path,viewer.id]);
+  useEffect(()=>{setPhoto(null);setEditing(null);setForm(false);},[path,viewer.id,viewer.active_format]);
   const {current,error,moreBusy,more,reload}=useCollectionListing(path);
   function saved(point){
-    setForm(false);
+    setForm(false);setEditing(null);
     if(branch?.id===point)reload();else goto('writeoffs',point);
     notify('Списание сохранено');
   }
@@ -102,7 +104,7 @@ export default function Writeoffs({viewer,route,notify}){
     {branch?<section className="panel writeoff-journal" aria-label="Журнал списаний">
       {!current&&!error&&<p role="status">Загружаем списания…</p>}
       {current?.entries.length===0&&<Empty icon={ClipboardMinus} title="На этой точке пока нет списаний"/>}
-      {current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} remove={setDeleting} viewPhoto={file=>setPhoto({file,path,account:viewer.id})}/>)}</ul>}
+      {current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} edit={setEditing} remove={setDeleting} viewPhoto={file=>setPhoto({file,path,account:viewer.id})}/>)}</ul>}
       {current?.cursor&&<button className="button secondary" onClick={more} disabled={moreBusy}>Показать ещё</button>}
     </section>:<>
       <h2 className="folder-heading">Папки точек</h2>
@@ -111,6 +113,7 @@ export default function Writeoffs({viewer,route,notify}){
     </>}
     {photo&&photo.path===path&&photo.account===viewer.id&&current?.entries.some(entry=>entry.files?.some(file=>file.id===photo.file.id))&&<WriteoffPhoto key={path+'/'+viewer.id+'/'+photo.file.id} file={photo.file} viewer={viewer} close={()=>setPhoto(null)}/>}
     {deleting&&viewer.is_owner&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff'}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Списание удалено');}}/>}
+    {editing&&canManageFormatRecords(viewer)&&<WriteoffForm key={editing.id} entry={editing} locations={locations} initialBranch={editing.branch} close={()=>setEditing(null)} saved={saved}/>}
     {form&&<WriteoffForm locations={locations} initialBranch={branch?.id||''} close={()=>setForm(false)} saved={saved}/>}
   </>;
 }
