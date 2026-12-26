@@ -166,11 +166,12 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
             page.goto(origin + "/#invoices")
             page.get_by_role("button", name="Загрузить накладную", exact=True).click()
             dialog = page.get_by_role("dialog", name="Загрузить накладную")
-            note = dialog.get_by_label("Комментарий (необязательно)", exact=True)
+            note = dialog.get_by_role("textbox", name="Комментарий (необязательно)", exact=True)
             note.fill("Накладная после поворота")
             page.set_viewport_size({"width": 844, "height": 390})
             page.evaluate(KEYBOARD, [55, 208])
             inside(note, 55, 208)
+            assert note.evaluate("el => el === document.activeElement")
             assert note.input_value() == "Накладная после поворота"
             assert dialog.evaluate("el => el.scrollHeight > el.clientHeight")
             page.evaluate(KEYBOARD, [None, None])
