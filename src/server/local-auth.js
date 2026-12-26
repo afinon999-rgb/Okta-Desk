@@ -80,7 +80,8 @@ export async function createSession(db,memberId,version,now=Date.now()){
   const raw=randomToken(),digest=await sha256(raw);
   const [created]=await db.batch([
     db.prepare(`INSERT INTO local_sessions(digest,member_id,version,created_at,expires_at)
-      SELECT ?,member_id,version,?,? FROM local_accounts WHERE member_id=? AND version=?`)
+      SELECT ?,member_id,version,?,? FROM local_accounts WHERE member_id=? AND version=?
+      AND NOT EXISTS(SELECT 1 FROM members WHERE id=member_id AND role='removed')`)
       .bind(digest,now,now+sessionMs,memberId,version),
     db.prepare(`DELETE FROM local_sessions WHERE member_id=? AND (expires_at<=? OR version<>(
       SELECT version FROM local_accounts WHERE member_id=?))`).bind(memberId,now,memberId),

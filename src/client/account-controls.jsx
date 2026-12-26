@@ -45,10 +45,10 @@ export function RemoveAccount({viewer,person,onCancel,onRemoved}){
   }
   return <section className="account-confirm" aria-label="Подтверждение удаления аккаунта">
     <div><Avatar id={person.id} version={person.avatar_version} name={person.name}/><span><strong>{person.name}</strong><small>{roleName(person)}</small></span></div>
-    <p>Профиль и достижения будут удалены. Вход прекратится на всех устройствах. В рабочих сообщениях и документах вместо имени появится «Удалённый сотрудник».</p>
-    <p><strong>Восстановить этот аккаунт не получится. Для возвращения потребуется новая регистрация и одобрение владельца.</strong></p>
+    <p>Сотрудник исчезнет из активных списков. Доступ на всех устройствах, делегированные права, будущие смены и отложенные отправки будут отменены.</p>
+    <p>Профиль и история работы сохранятся в архиве. Вернуть доступ сможет владелец через служебный запрос. Смены и делегированные права нужно будет назначить заново.</p>
     <FormError message={error}/><div className="button-row"><button type="button" className="button secondary" data-initial-focus="true" onClick={onCancel} disabled={busy}>Отмена</button>
-      <button type="button" className="button danger-bg" onClick={remove} disabled={busy}>{busy?'Удаляем…':'Удалить навсегда'}</button></div>
+      <button type="button" className="button danger-bg" onClick={remove} disabled={busy}>{busy?'Убираем…':'Убрать в архив'}</button></div>
   </section>;
 }
 export function AccountActions({viewer,onSignedOut,refresh,showEnrollment=true}){

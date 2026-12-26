@@ -14,6 +14,7 @@ import {removedIdentity} from './accounts.js';
 import {currentSession,hasLocalSessionCookie,localSessionDigest,normalizeEmail,sessionJoins} from './local-auth.js';
 import {checkedMaterial} from './inspected-files.js';
 import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
+import {visibleRoles} from './staff-rights.js';
 import {canAssignTaskTo,canDo,canManageTeam,canRemoveMaterial,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
 import {archivedRolesFromRows,findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
 import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
@@ -66,6 +67,7 @@ async function memberFor(req,env,withSeedStatus=false){
     person=await member.first();
     check(person,'Аккаунт удалён.',401);
   }
+  check(person.role!=='removed','Аккаунт в архиве.',401);
   const restoreManager=owner&&person.role!=='manager';
   if(restoreManager){await env.DB.prepare("UPDATE members SET role='manager' WHERE id=?").bind(id).run();person.role='manager';}
   if(owner&&!person.owner_marker)await env.DB.prepare("INSERT OR IGNORE INTO settings(id) VALUES(?)").bind('owner/'+id).run();
@@ -195,7 +197,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const currentProfile=catalog[viewer.role]||{...defaultRoles.member,permissions:[],participates:false,archived:true};
   viewer={...viewer,profile:viewer.is_owner?{...currentProfile,title:ownerTitle,lead:true,area:'all',participates:true,permissions:Object.keys(roleFunctions)}:currentProfile};
   const visible=(rows.tasks||[]).filter(t=>inScope(t,viewer)),visibleIds=new Set(visible.map(t=>t.id));
-  const directory=canManageTeam(viewer)?catalog:Object.fromEntries(Object.values(catalog).map(({id,title,area,lead})=>[id,{id,title,area,lead}]));
+  const directory=visibleRoles(canManageTeam(viewer)?catalog:Object.fromEntries(Object.values(catalog).filter(r=>!r.workspace||r.workspace===fmt).map(({id,title,area,lead})=>[id,{id,title,area,lead}])),fmt);
   const completions=[],alarmCompletions=[];
   for(const {day:completedDay,...done} of rows.done||[]){
     if(!visibleIds.has(done.task_id))continue;
@@ -208,7 +210,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     ...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
-    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,...(viewer.is_owner?{archived_roles:archivedRolesFromRows(rows.roles),role_counts:Object.fromEntries(rows.role_counts.map(row=>[row.role,row.count]))}:{}),
+    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,...(viewer.is_owner?{archived_roles:archivedRolesFromRows(rows.roles).filter(r=>!r.workspace||r.workspace===fmt),role_counts:Object.fromEntries(rows.role_counts.map(row=>[row.role,row.count]))}:{}),
     members:rows.members.map(m=>{const r=catalog[m.role]||defaultRoles.member;return {...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:r.title,dual_access:m.is_owner?1:m.dual_access,role_area:m.is_owner?'all':r.area,is_lead:Boolean(m.is_owner||r.lead)};}),
     completions,...(alarmDay?{alarm_completions:alarmCompletions}:{})};
 }
@@ -318,7 +320,7 @@ async function saveTask(db,v,b){
   const old=b.edit?await requireRow(db,'tasks',b.id,v.active_format):null;if(old)canEdit(v,'tasks.manage',old.area);
   const branch=await requireVenue(db,v.active_format,b.branch??old?.branch,true);
   const audience=b.person_id||b.audience==='everyone'?'everyone':str(b.audience,90);
-  const catalog=await roleCatalog(db);
+  const catalog=visibleRoles(await roleCatalog(db),v.active_format);
   if(audience!=='everyone')check(Object.hasOwn(catalog,audience),'Выберите роль сотрудника.');
   if(b.person_id){
     const person=await requireRow(db,'members',b.person_id,v.active_format,'Сотрудник не найден.');

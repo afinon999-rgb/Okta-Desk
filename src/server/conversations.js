@@ -1,4 +1,4 @@
-import {formatManager} from './format-rights.js';
+import {formatActor,formatActorArgs,formatManager} from './format-rights.js';
 import {notificationAllowed} from './chat-preferences.js';
 import {avatarField,check,sha256,str} from './common.js';
 import {newsDesk,announcementRoom} from '../broadcast.js';
@@ -61,9 +61,9 @@ export async function openDirect(db,viewer,other){
   const [a,b]=[viewer.id,peer].sort();
   const id='dm:'+await sha256(JSON.stringify([chatWorkspace,a,b]));
   await db.prepare(`INSERT OR IGNORE INTO topics(id,workspace,kind,region,peer_a,peer_b,title,description,area,created_at)
-    SELECT ?,?,'direct','global',?,?,'Личная переписка','','all',? FROM members p WHERE p.id=? AND ${chatMember}`)
-    .bind(id,chatWorkspace,a,b,Date.now(),peer).run();
-  check(await db.prepare("SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.kind='direct' AND "+chatRoomAccess).bind(peer,id).first(),'Сотрудник недоступен для переписки.',404);
+    SELECT ?,?,'direct','global',?,?,'Личная переписка','','all',? FROM members p WHERE p.id=? AND ${chatMember} AND ${formatActor}`)
+    .bind(id,chatWorkspace,a,b,Date.now(),peer,...formatActorArgs(viewer)).run();
+  check(await db.prepare("SELECT t.id FROM topics t JOIN members p ON p.id=? WHERE t.id=? AND t.kind='direct' AND "+chatRoomAccess+' AND '+formatActor).bind(peer,id,...formatActorArgs(viewer)).first(),'Сотрудник недоступен для переписки.',404);
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO regional_reads(topic_id,member_id,region,through_seq) VALUES(?,?,'global',0)").bind(id,viewer.id),
     db.prepare('DELETE FROM direct_room_hides WHERE topic_id=? AND member_id=?').bind(id,viewer.id)

@@ -95,7 +95,7 @@ export async function payrollTick(db,now=Date.now()){
 const ratesQuery="SELECT title role,branch city,day,body FROM board_entries WHERE workspace='brew' AND kind='payroll-rate' AND status='ready'";
 export async function salaryRates(db,v,role,input){
   check(v.is_owner&&v.active_format==='brew','Ставки настраивает владелец.',403);
-  check(Object.hasOwn(await roleCatalog(db),role),'Должность не найдена.',404);
+  check(Object.hasOwn(await roleCatalog(db,'brew'),role),'Должность не найдена.',404);
   if(!input)return {rates:(await list(db.prepare(ratesQuery+' AND title=? ORDER BY day DESC,branch').bind(role))).map(r=>({...r,values:JSON.parse(r.body)}))};
   const {city,day}=input;check(Object.hasOwn(cities,city)&&validDay(day),'Укажите город и дату начала действия.');
   const values={base:rublesToCents(input.base),morning:rublesToCents(input.morning),evening:rublesToCents(input.evening)};

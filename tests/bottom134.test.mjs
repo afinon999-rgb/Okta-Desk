@@ -17,19 +17,20 @@ async function fixture(t){
 test('delegated staff access is explicit, separated, role bound and revocable without changing payroll',async t=>{
  const {db,env,call,ok}=await fixture(t);
  assert.equal((await ok('chef','state')).viewer.payroll_grant,false);
- assert.equal((await call('chef','account/staff-profile?id=worker')).status,403);
+ assert.equal((await call('chef','account/staff-profile?id=worker')).status,200);
  assert.equal((await call('chef','payroll')).status,403);
  const grant={id:'chef',action:'grant',scope:'profiles',role:'sousChef',confirm:true};
  assert.equal((await call('peer','account/profile-extras',grant)).status,403);
  assert.equal((await call('owner','account/profile-extras',{...grant,confirm:false})).status,400);
  await ok('owner','account/profile-extras',grant);
- const {person}=await ok('chef','account/staff-profile?id=worker');assert.equal(person.can_assign,false);assert.equal(person.email,undefined);assert.equal(person.owner_note,undefined);
+ const {person}=await ok('chef','account/staff-profile?id=worker');assert.equal(person.can_assign,true);assert.equal(person.email,undefined);assert.equal(person.owner_note,undefined);
  const fields={id:'worker',revision:person.revision,name:'Тестовая кухня',full_name:person.full_name,birth_date:person.birth_date,gender:person.gender};
  await ok('chef','account/staff-profile',fields);
  const current=(await ok('chef','account/staff-profile?id=worker')).person;
- assert.equal((await call('chef','account/staff-profile',{...fields,revision:current.revision,role:'manager'})).status,400);
+ assert.equal((await call('chef','account/staff-profile',{...fields,revision:current.revision,role:'owner'})).status,400);
 
- for(const id of ['chef','owner','peer'])assert.equal((await call('chef','account/staff-profile?id='+id)).status,403);
+ assert.equal((await call('chef','account/staff-profile?id=peer')).status,200);
+ for(const id of ['chef','owner'])assert.equal((await call('chef','account/staff-profile?id='+id)).status,403);
  assert.equal((await call('chef','role',{id:'worker',role:'manager'})).status,403);
  assert.equal((await call('chef','payroll')).status,403);
  await ok('owner','account/profile-extras',{...grant,scope:'payroll'});
@@ -108,9 +109,9 @@ test('profile delegation preserves the existing directory field boundary before 
  const directory=user=>ok(user,'account/owner-directory');
  const delegatedBefore=await directory('chef');
  const privilegedBefore={owner:await directory('owner'),manager:await directory('manager')};
- const privateFields=['workplace_name','workplace','extra_workplaces','workplaces'];
+ const privateFields=['email','gender','owner_note','birth_date'];
  function minimal(result){
-  assert.equal(result.role_catalog,undefined);
+  assert(result.role_catalog.manager);
   for(const person of result.members)for(const field of privateFields)assert.equal(Object.hasOwn(person,field),false,person.id+' '+field);
   for(const id of ['worker','peer','owner'])assert(result.members.some(person=>person.id===id));
  }
@@ -129,10 +130,11 @@ test('profile delegation preserves the existing directory field boundary before 
  assert.deepEqual(delegatedAfter,delegatedBefore);
  const {person}=await ok('chef','account/staff-profile?id=worker');
  assert.equal(person.id,'worker');assert(Array.isArray(person.workplaces));
- for(const id of ['peer','owner'])assert.equal((await call('chef','account/staff-profile?id='+id)).status,403);
+ assert.equal((await call('chef','account/staff-profile?id=owner')).status,403);
+ assert.equal((await call('chef','account/staff-profile?id=peer')).status,200);
  for(const actor of ['owner','manager'])assert.deepEqual(await directory(actor),privilegedBefore[actor]);
  await ok('owner','account/profile-extras',{...grant,action:'revoke'});
  const revoked=await directory('chef');minimal(revoked);assert.deepEqual(revoked,delegatedBefore);
- assert.equal((await call('chef','account/staff-profile?id=worker')).status,403);
+ assert.equal((await call('chef','account/staff-profile?id=worker')).status,200);
  for(const actor of ['owner','manager'])assert.deepEqual(await directory(actor),privilegedBefore[actor]);
 });

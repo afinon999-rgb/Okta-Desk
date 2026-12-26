@@ -1,9 +1,9 @@
-import {canParticipate} from '../roles.js';
+import {canDirectText} from '../roles.js';
 
 export function canContactDirect(context){
   const {id,data,topic,person}=context||{};
   const viewer=data?.viewer;
-  return Boolean(viewer?.staff_access&&['brew','fest'].includes(viewer.active_format)&&canParticipate(viewer)&&person?.id===id&&Boolean(id)&&person.id!==viewer.id&&
+  return Boolean(viewer?.staff_access&&['brew','fest'].includes(viewer.active_format)&&canDirectText(viewer)&&person?.id===id&&Boolean(id)&&person.id!==viewer.id&&
     data.chat_members?.some(member=>member.id===person.id)&&
     [...(data.topics||[]),...(data.rooms||[])].some(room=>room.id===topic?.id&&room.kind===topic.kind)&&
     !(topic.kind==='direct'&&topic.peer_id===person.id));

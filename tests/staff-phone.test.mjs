@@ -35,8 +35,11 @@ test('phone validation and fixed leadership deletion scope',()=>{
  assert.equal(normalizeStaffPhone('+86 138 0013 8000',true),'+8613800138000');
  for(const value of ['', '123', '+79990000001<script>', '++79990000001', '799+90000001', '+7+9990000001'])assert.throws(()=>normalizeStaffPhone(value,true));
  const target={id:'target',role:'manager',home_format:'brew',staff_approval:'approved',dual_access:1};
- for(const role of ['manager','barChef','kitchenChef'])assert.equal(canRemoveMember({id:'actor',role,staff_access:true,active_format:'brew'},target),true);
- for(const role of ['sousChef','barista','custom:role'])assert.equal(canRemoveMember({id:'actor',role,staff_access:true,active_format:'brew'},target),false);
+ for(const role of ['manager','barChef','kitchenChef','sousChef']){
+  assert.equal(canRemoveMember({id:'actor',role,staff_access:true,active_format:'brew'},target),false);
+  assert.equal(canRemoveMember({id:'actor',role,staff_access:true,active_format:'brew'},{...target,dual_access:0}),true);
+ }
+ for(const role of ['barista','custom:role'])assert.equal(canRemoveMember({id:'actor',role,staff_access:true,active_format:'brew'},target),false);
  assert.equal(canRemoveMember({id:'target',role:'manager',staff_access:true,active_format:'brew'},target),false);
  assert.equal(canRemoveMember({id:'actor',role:'manager',staff_access:true,active_format:'fest'},target),false);
 });

@@ -11,7 +11,7 @@ import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,useS
 import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, BellOff, Pin, PinOff, Ellipsis} from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {commonChatId} from '../topics.js';
-import {canDo,isLeader,roleName,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
+import {canDo,isLeader,roleName,canDirectText,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
 import {ChatAlbum,ChatAlbumDraft} from './chat-album.jsx';
 import {ChatSearch,MessageInfo} from './chat-inspection.jsx';
 import {Eye,EyeOff,Info,SlidersHorizontal} from 'lucide-react';
@@ -276,17 +276,19 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
   const [moderation,setModeration]=useState(null),[manageMutes,setManageMutes]=useState(false);
   const selfMute=moderation?.self;
   const participates=canParticipate(data.viewer);
+  const textOnly=personal&&!participates&&canDirectText(data.viewer);
   const canReact=!common&&participates&&moderation&&!selfMute;
   const canForward=participates&&!personal&&!selfMute;
   const canPinMessage=!common&&(personal?participates:canDo(data.viewer,'messages.pin'));
   const publishing=isNewsDesk(topic),mirror=topic.id===announcementRoom;
-  const readOnly=common||!participates||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
+  const readOnly=common||!participates&&!textOnly||mirror||(publishing||topic.official)&&!canDo(data.viewer,'news.publish');
   const key = draftKey(data.viewer.id,!brew&&!regular?'fest/'+topic.id:topic.id,regular?data.region:'global');
   const people=useMemo(()=>{
+    if(textOnly)return [];
     if(topic.department_access)return members.filter(p=>p.is_lead||staffDepartment({role:p.role,profile:{area:p.role_area}})===topic.department_access);
     const staff=regular||publishing?members:members.filter(p=>personal?p.id===topic.peer_id:group||nested?topic.group_members.includes(p.id):p.is_lead);
     return [...staff,...(moderation?.bots||[])];
-  },[regular,publishing,personal,topic.peer_id,group,nested,topic.group_members,topic.department_access,members,moderation?.bots]);
+  },[textOnly,regular,publishing,personal,topic.peer_id,group,nested,topic.group_members,topic.department_access,members,moderation?.bots]);
   const subscribe = useCallback(fn=>watchDraft(key,fn),[key]);
   const {text:draft,material,mentions,file,fileHint,files,fileHints,photoPending,photoReduction} = useSyncExternalStore(subscribe,()=>readDraft(key));
   const [jpegReady,setJpegReady]=useState(null);
@@ -869,15 +871,15 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
       {publishing&&<div className="announcement-audience" id="announcement-audience">Вся команда · оба региона</div>}
       <div className={"compose-line"+(draft.trim()?" compose-expanded":"")}>
         <div className="compose-field">
-          <IconButton className="compose-attach" icon={ChatClip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>
+          {!textOnly&&<IconButton className="compose-attach" icon={ChatClip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>}
           <div className="compose-input">
           <span aria-hidden="true" className="compose-measure">{draft+'\u200b'}</span>
-          <textarea ref={composerText} aria-label="Сообщение" aria-describedby={publishing?'announcement-audience':undefined} placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props} onPaste={pasteComposerFile}
+          <textarea ref={composerText} aria-label="Сообщение" aria-describedby={publishing?'announcement-audience':undefined} placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props} onPaste={textOnly?undefined:pasteComposerFile}
             onClick={e=>{setPanel(null);mention.props.onClick(e);}}
             onChange={e=>{setPanel(null);mention.props.onChange(e);}}
             onKeyDown={e=>{if(mention.onKeyDown(e))return;if(!e.nativeEvent.isComposing&&e.key==='Enter'&&(e.ctrlKey||e.metaKey))send(e);}}/>
-        </div><IconButton icon={ChatSticker} label="Отправить стикер" aria-expanded={panel==='stickers'} aria-controls="message-stickers" onClick={e=>togglePanel('stickers',e)}/><IconButton icon={ChatSmile} label="Добавить эмодзи в сообщение" aria-expanded={panel==='emoji'} aria-controls="message-emoji" onMouseDown={keepCaret} onClick={e=>togglePanel('emoji',e)}/></div>
-        {personal&&!draft.trim()&&!material&&!fileHint&&!preparingFile&&!saving?
+        </div>{!textOnly&&<IconButton icon={ChatSticker} label="Отправить стикер" aria-expanded={panel==='stickers'} aria-controls="message-stickers" onClick={e=>togglePanel('stickers',e)}/>}<IconButton icon={ChatSmile} label="Добавить эмодзи в сообщение" aria-expanded={panel==='emoji'} aria-controls="message-emoji" onMouseDown={keepCaret} onClick={e=>togglePanel('emoji',e)}/></div>
+        {personal&&!textOnly&&!draft.trim()&&!material&&!fileHint&&!preparingFile&&!saving?
           <><IconButton className="send-button compose-video" icon={Video} label="Видеосообщение" title="Видеокружок: нажмите или удерживайте для записи" {...videoPress.button}/>
           <IconButton className="send-button compose-record" icon={Mic} label="Голосовое сообщение" title="Нажать для записи, удерживать для быстрой отправки" {...voicePress.button}/></>:
           <button type="submit" disabled={saving||preparingJpeg||photoPending||Boolean(preparingFile)||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?(publishing?'Публикуем объявление':'Отправляем сообщение'):sendLabel}>

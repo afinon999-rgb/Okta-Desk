@@ -120,7 +120,7 @@ test('authenticated password changes, emailed resets and account removal render 
   const third=await getCode('staff',native('staff'));
   await ok('account/delete',{id:'staff',confirm:true},native('owner'));
   assert.equal((await recover('staff',third)).status,400);
-  assert.equal(await DB.prepare("SELECT member_id FROM local_accounts WHERE member_id='staff'").first(),null);
+  assert.deepEqual({...await DB.prepare("SELECT recovery_code_hash FROM local_accounts WHERE member_id='staff'").first()},{recovery_code_hash:null});
 });
 test('an expired or revoked issuing session cannot replace a backup code; invalid attempts are bounded and generic',async t=>{
   const {DB,env,add,issue,ticket,req}=await fixture(t);await add('staff');

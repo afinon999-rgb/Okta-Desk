@@ -8,7 +8,7 @@ import {defaultRoles} from '../src/roles.js';
 const id=()=>crypto.randomUUID();
 async function fixture(t){
  const DB=database(),env={DB,TEAM_OWNER_EMAIL:'owner@rights.test'};t.after(()=>DB.close());
- const request=(user,path,body)=>handleApi(new Request('https://rights.test/api/'+path,{method:body===undefined?'GET':'POST',headers:{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@rights.test','content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
+ const request=(user,path,body)=>handleApi(new Request('https://rights.test/api/'+path,{method:body===undefined?'GET':'POST',headers:{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@rights.test',...(body instanceof FormData?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:body instanceof FormData?body:JSON.stringify(body)})}),env);
  const ok=async(...args)=>{const r=await request(...args);assert.equal(r.status,200,await r.clone().text());return r.json();};
  const join=async(user,role='barista',format='brew')=>{await ok(user,'format/choose',{...registrationDetails(user+'@rights.test',format),format,role:'barista'});await approveFixture(DB,user);await DB.prepare('UPDATE members SET role=? WHERE id=?').bind(role,user).run();};
  await join('owner');await join('staff');await join('manager','manager');await join('kitchen','kitchenChef');await join('bar','barChef');await join('sous','sousChef');await join('fest','manager','fest');
@@ -17,15 +17,15 @@ async function fixture(t){
 }
 const fields=p=>({id:p.id,revision:p.revision,name:p.name,full_name:p.full_name,birth_date:p.birth_date,gender:p.gender});
 
-test('four fixed roles edit only employee details in their format; roles and grants stay owner-only',async t=>{
+test('five fixed roles manage employee details and assignments in their format, protecting owner and independent grants',async t=>{
  const {DB,ok,request}=await fixture(t);
- for(const actor of ['owner','manager','kitchen','bar']){
+ for(const actor of ['owner','manager','kitchen','bar','sous']){
   const {person,roles}=await ok(actor,'account/staff-profile?id=staff');
-  if(actor!=='owner'){assert.deepEqual(roles,[]);assert.equal(person.can_assign,false);assert.equal(person.email,undefined);}
+  if(actor!=='owner'){assert.ok(roles.some(r=>r.id==='cook')&&!roles.some(r=>r.id==='owner'));assert.equal(person.can_assign,true);assert.equal(person.email,undefined);}
   await ok(actor,'account/staff-profile',{...fields(person),name:'Синтетика '+actor});
-  if(actor!=='owner')for(const extra of [{role:'manager'},{dual_access:true},{owner_access:true},{owner_note:'x'},{salary:1},{permissions:[]}])assert.equal((await request(actor,'account/staff-profile',{...fields(person),...extra})).status,400);
+  if(actor!=='owner')for(const extra of [{role:'owner'},{dual_access:true},{owner_access:true},{owner_note:'x'},{salary:1},{permissions:[]}])assert.equal((await request(actor,'account/staff-profile',{...fields(person),...extra})).status,400);
  }
- for(const actor of ['staff','sous','custom'])assert.equal((await request(actor,'account/staff-profile?id=manager')).status,403);
+ for(const actor of ['staff','custom'])assert.equal((await request(actor,'account/staff-profile?id=manager')).status,403);
  for(const actor of ['manager','kitchen','bar']){
   assert.equal((await request(actor,'account/staff-profile?id=fest')).status,404);
   for(const path of ['role','role/profile','staff/application-edit','staff/decision'])assert.equal((await request(actor,path,{})).status,403);
@@ -227,4 +227,66 @@ test('first unread in long private topics is personal and independent of receipt
  await read(23,b.marker.signature);assert.equal(await count(),0);
  await mark(40);await mark(40,false);assert.equal(await count(),0);
  assert.equal((await ok('second','thread?open=unread&id='+topic_id)).first_unread,rows[0].seq);
+});
+
+test('local role edits, assignments, archive and approval boundaries cover both formats',async t=>{
+ const {DB,ok,request,join}=await fixture(t);
+ await join('festival','barista','fest');await join('dual');
+ await ok('owner','role',{id:'dual',role:'barista',dual_access:true});
+ const global=await ok('owner','role/profile',{id:'custom:'+id(),title:'Общая должность',area:'all',lead:false,permissions:[],version:0});
+ for(const [actor,target,other,format] of [['sous','staff','fest','brew'],['fest','festival','manager','fest']]){
+   const local={id:'custom:'+id(),title:'Смена '+format,area:'all',lead:false,permissions:['invoices.upload'],version:0,permission_matrix:2};
+   await ok(actor,'role/profile',local);
+   const get=async()=>(await ok(actor,'account/staff-profile?id='+target)).person;
+   const catalog=(await ok(actor,'account/owner-directory')).role_catalog;
+   assert.equal(catalog[local.id].workspace,format);
+   assert.equal((await ok(other,'account/owner-directory')).role_catalog[local.id],undefined);
+   for(const forbidden of [global.id,'manager','sousChef']){
+     assert.equal((await request(actor,'role/profile',{...local,id:forbidden})).status,403);
+   }
+   for(const forbidden of [actor,'owner','dual']){
+     assert.notEqual((await request(actor,'account/staff-profile?id='+forbidden)).status,200);
+   }
+   await ok(actor,'account/staff-profile',{...fields(await get()),role:local.id});
+   assert.equal((await ok(target,'state')).viewer.role,local.id);
+   await ok(actor,'role/profile',{...local,title:local.title+' новая',version:1});
+   assert.equal((await ok(target,'state')).viewer.profile.title,local.title+' новая');
+   assert.equal((await request(other,'role/profile',{...local,version:2})).status,403);
+   assert.equal((await request('owner','role',{id:'dual',role:local.id})).status,403);
+   assert.equal((await request('owner','role',{id:other,role:local.id})).status,403);
+   const archive={id:local.id,version:2,archived:true,confirm_title:local.title+' новая',confirm_type:'Пользовательская роль'};
+   assert.equal((await request(actor,'role/archive',archive)).status,409);
+   await ok(actor,'account/staff-profile',{...fields(await get()),role:'cook'});
+   await ok(actor,'role/archive',archive);
+   assert.equal((await ok(actor,'account/owner-directory')).role_catalog[local.id],undefined);
+   assert.equal((await request(other,'role/archive',{...archive,version:3,archived:false})).status,403);
+   await ok(actor,'role/archive',{...archive,version:3,archived:false});
+   assert.equal((await ok(actor,'account/owner-directory')).role_catalog[local.id].version,4);
+   const history=(await DB.prepare("SELECT title,body FROM board_entries WHERE kind='staff-history' AND branch=? ORDER BY rowid").bind(local.id).all()).results;
+   assert.deepEqual(history.map(r=>r.title),['role-save','role-save','role-archive','role-restore']);
+   assert(history.every(r=>!r.body));
+ }
+});
+
+test('default viewing roles can send ordinary personal text only and an explicit restriction stays binding',async t=>{
+ const {DB,ok,request,join}=await fixture(t);
+ for(const [actor,role,format] of [['other','other','brew'],['tech','techSpecialist','fest']]){
+   await join(actor,role,format);
+   const peer=format==='brew'?'staff':'fest';
+   const info=(await ok(actor,'account/contact?id='+peer)).person;
+   assert.equal(info.id,peer);assert.equal(info.role,undefined);assert.equal(info.is_owner,undefined);
+   const {id:room}=await ok(actor,'direct',{person_id:peer});
+   const body={topic_id:room,body:'Синтетическое личное сообщение',token:id()};
+   const sent=await ok(actor,'message',body);
+   assert.equal((await ok(peer,'thread?id='+room)).messages[0].seq,sent.seq);
+   assert.equal((await request('sous','thread?id='+room)).status,404);
+   for(const extra of [{topic_id:'handover'},{material_id:'open-bar'},{body:'[[sticker:test]]'}])
+     assert.notEqual((await request(actor,'message',{...body,...extra,token:id()})).status,200);
+   for(const path of ['direct/scheduled','voice-message','video-message','chat-file-message','message/reaction','chat/forward'])
+     assert.equal((await request(actor,path,path.endsWith('-message')?new FormData():body)).status,403);
+   await ok('owner','role/profile',{...defaultRoles[role],participates:false,permission_matrix:2});
+   assert.equal((await request(actor,'message',{...body,token:id()})).status,403);
+   assert.equal((await request(actor,'direct',{person_id:peer})).status,403);
+   assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages WHERE topic_id=?').bind(room).first('n'),1);
+ }
 });

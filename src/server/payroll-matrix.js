@@ -32,7 +32,7 @@ export async function pinnedMatrix(db,id){
 }
 export async function payrollMatrix(db,v,input,now=Date.now()){
   check(v.is_owner&&v.active_format==='brew','Настройки доступны владельцу Окта-Брю.',403);
-  const [head,catalog,people]=await Promise.all([db.prepare(headSql).first(),roleCatalog(db),list(db.prepare(`SELECT m.id,s.full_name name,m.role FROM members m JOIN staff_registration s ON s.member_id=m.id WHERE s.approval_status='approved' AND (m.home_format='brew' OR m.dual_access=1)`))]);
+  const [head,catalog,people]=await Promise.all([db.prepare(headSql).first(),roleCatalog(db,'brew'),list(db.prepare(`SELECT m.id,s.full_name name,m.role FROM members m JOIN staff_registration s ON s.member_id=m.id WHERE s.approval_status='approved' AND (m.home_format='brew' OR m.dual_access=1)`))]);
   const day=openPayrollWeek(now),old=head?JSON.parse(head.body):null;
   const dates=await latestByDay(db),nextDay=dayDelta(day,7);
   const byDay=Object.fromEntries([day,nextDay].map(d=>{const effective=effectiveMatrix(dates,d),exact=dates.get(d);return [d,{rules:effective?.rules||null,exact:exact&&exact.active!==false?exact.id:null}];}));

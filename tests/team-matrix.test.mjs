@@ -29,7 +29,7 @@ function profilePayload(person,extra={}){
     birth_date:person.birth_date,gender:person.gender,...extra};
 }
 
-test('format managers edit employee details while only the owner manages roles without exposing owner-only accounts, notes or applications',async t=>{
+test('staff managers edit employee details and local roles without exposing owner-only accounts, notes or applications',async t=>{
   const {db,request,ok,join}=await fixture(t);
   await join('owner','manager');await join('manager','manager');await join('employee','barista');
   await join('chef','barChef');await join('fest-only','barista','fest');await join('partner','manager');
@@ -44,8 +44,8 @@ test('format managers edit employee details while only the owner manages roles w
   assert(!directory.members.some(person=>person.id==='fest-only'));
   for(const actor of ['chef','employee']){
     const safe=await (await request(actor,'account/owner-directory')).json();
-    assert(Array.isArray(safe.members));assert.equal(safe.role_catalog,undefined);
-    for(const person of safe.members)for(const key of ['email','full_name','birth_date','gender','owner_note','phone','workplace','workplace_name','extra_workplaces'])assert(!Object.hasOwn(person,key),key);
+    assert(Array.isArray(safe.members));assert.equal(Boolean(safe.role_catalog),actor==='chef');
+    for(const person of safe.members)for(const key of ['email','full_name','birth_date','gender','owner_note','phone',...(actor==='employee'?['role','role_label','is_owner']:[])])assert(!Object.hasOwn(person,key),key);
     assert.equal((await request(actor,'role/profile',{})).status,403);
   }
   const managed=await ok('manager',endpoint+'?id=employee');
@@ -60,7 +60,7 @@ test('format managers edit employee details while only the owner manages roles w
   assert.equal((await db.prepare("SELECT owner_note FROM staff_registration WHERE member_id='employee'").first('owner_note')),'Приватная синтетическая заметка');
   const after=(await ok('manager',endpoint+'?id=employee')).person;
   assert.equal(after.role,'barista');assert.equal(after.dual_access,0);
-  for(const patch of [{owner_note:'Недоступно'},{owner_access:true},{role:'owner'},{role:'cook'},{dual_access:true}])
+  for(const patch of [{owner_note:'Недоступно'},{owner_access:true},{role:'owner'},{dual_access:true}])
     assert.equal((await request('manager',endpoint,profilePayload(after,patch))).status,400);
   assert.equal((await request('manager',endpoint+'?id=owner')).status,403);
   assert.equal((await request('manager',endpoint+'?id=partner')).status,403);
@@ -70,7 +70,7 @@ test('format managers edit employee details while only the owner manages roles w
 
   const custom='custom:'+id();
   assert.equal((await request('manager','role/profile',{id:custom,title:'Синтетическая роль',area:'all',lead:true,
-    permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0})).status,403);
+    permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0})).status,200);
   await ok('owner','role/profile',{id:custom,title:'Синтетическая роль',area:'all',lead:true,permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0});
   assert.equal((await request('manager','role',{id:'employee',role:custom})).status,403);
   await ok('owner','role',{id:'employee',role:custom});

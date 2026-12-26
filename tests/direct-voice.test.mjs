@@ -77,7 +77,7 @@ test('only participants send or play voice, seek byte ranges and see limited met
   await db.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='ben'").run();
   assert.equal((await request('ben',url)).status,403);assert.equal((await send('alice',dm)).status,403);
 });
-test('account removal hides an author’s recording atomically and retries failed R2 deletes, including cascaded message deletion',async t=>{
+test('account archive preserves voice history; later message deletion retries failed object cleanup',async t=>{
   const {db,folder,env,dm,request,ok,send}=await fixture(t);
   const mine=await (await send('alice',dm)).json();const peer=await (await send('ben',dm)).json();
   const draft=crypto.randomUUID();
@@ -85,7 +85,9 @@ test('account removal hides an author’s recording atomically and retries faile
     .bind(draft,dm,'ben','Сообщение',Date.now()+60000,Date.now()).run();
   const original=env.BUCKET.delete;env.BUCKET.delete=async()=>{throw Error('Temporary outage');};
   await ok('owner','account/delete',{id:'alice',confirm:true},{Origin:'https://desk.test'});
-  assert.equal((await request('ben','voice-note?message='+mine.seq)).status,404);
+  assert.equal((await request('ben','voice-note?message='+mine.seq)).status,200);
+  await db.prepare('DELETE FROM messages WHERE seq=?').bind(mine.seq).run();
+  await assert.rejects(sweepVoiceObjects(env),/Temporary outage/);
   const retained=await request('ben','voice-note?message='+peer.seq);
   assert.equal(retained.status,200);assert.deepEqual(Buffer.from(await retained.arrayBuffer()),mp4);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM scheduled_direct_messages WHERE id=?').bind(draft).first('n'),0);

@@ -49,9 +49,9 @@ test('staff directory reloads after the real contact save callback and invoice c
  const h=hooks(),directory=await load('staff-directory.jsx',name=>name==='react'?h.react:name.endsWith('staff-contact.jsx')?{StaffContact:'contact'}:name.endsWith('chat-search.js')?{normalizeChatSearch:x=>x}:name.endsWith('internal-workplaces.js')?{workplaceDescription:()=>''}:{});
  const state=[[{id:'employee',name:'Синтетика'}],'','employee','',0],tree=h.render(directory.StaffDirectory,{viewer:{id:'viewer',active_format:'brew'}},state);
  nodes(tree,n=>n.type==='contact')[0].props.onSaved();assert.equal(state[4],1);
- const collection=await load('collections.jsx',name=>name==='react'?h.react:name.endsWith('ui.jsx')?{Dialog:'dialog',FormError:'error'}:{});
+ const collection=await load('collections.jsx',name=>name==='react'?h.react:name.endsWith('ui.jsx')?{Dialog:'dialog',FormError:'error'}:{branchLabel:()=>'Точка',titleDay:()=>'День'});
  const title='Синтетическая накладная '+ 'длинное-название'.repeat(30),dialog=h.render(collection.DeleteEntryDialog,{entry:{kind:'invoices',title},close(){},onDeleted(){}},[]);
- const description=nodes(dialog,n=>n.props.className==='entry-removal-description')[0];assert(description.children[0].includes(title));assert.match(description.children[0],/Файлы будут храниться три месяца со дня загрузки/);
+ const description=nodes(dialog,n=>n.props.className==='entry-removal-description')[0];assert(description.children[0].includes(title));assert.match(description.children[0],/исчезнет из журнала у всех сотрудников.*файлы сохранятся в архиве/);
  assert.match(read('workspace.css'),/\.entry-removal-description\s*\{[^}]*overflow-wrap:anywhere/);
  assert.match(read('staff-contact.jsx'),/await onSaved\?\.\(\);await chat\?\.refresh\?\.\(\)/);
 });

@@ -78,8 +78,8 @@ test('both workspaces and all approved staff roles share exactly three poker tab
   const view=(await ok('tech2','poker?table=1')).table;
   assert.deepEqual(view.players.map(p=>p.name).sort(),['fest','other']);assert(view.players.every(p=>!p.hole));
   assert.equal((await ok('other','poker?table=1')).table.players.filter(p=>p.hole).length,1);
-  assert.equal((await request('fest','thread?id=bar')).status,404);
-  assert.equal((await request('other','direct',{person_id:'peer'})).status,403);
+  assert.equal((await request('fest','thread?id=bar')).status,200);
+  assert.equal((await request('other','direct',{person_id:'peer'})).status,200);
   for(const route of ['poker','support','notebook']){
     assert.equal((await request(null,route)).status,401);assert.equal((await request('pending',route)).status,403);
   }
@@ -789,7 +789,7 @@ test('private groups isolate the roster and messages and allow the creator to in
   assert.equal(await count('other'),0);
   assert((await count('lead'))>=1);
 });
-test('profile avatars are versioned, visible only to colleagues and erased with the account',async t=>{
+test('profile avatars are versioned, visible only to colleagues and retained in an inaccessible account archive',async t=>{
   const {db,env,request,ok}=await fixture(t),entry='avatar:profile:other',path='avatar/profile?id=other';
   assert.equal((await request('other','avatar',{kind:'profile',version:0})).status,415);
   assert.equal((await request('other','avatar',avatarForm('profile',0,sample,'image/png','peer'))).status,403);
@@ -845,9 +845,10 @@ test('profile avatars are versioned, visible only to colleagues and erased with 
   const finalKey=await db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=?').bind(entry).first('object_key');
   assert.notEqual(finalKey,secondKey);assert.notEqual(await env.BUCKET.head(finalKey),null);
   const removed=await request('owner','account/delete',{id:'other',confirm:true},{Origin:'https://desk.test'});
-  assert.equal(removed.status,200,await removed.clone().text());assert.equal(await env.BUCKET.head(finalKey),null);
-  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_entries WHERE id=?').bind(entry).first('n'),0);
-  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_uploads WHERE entry_id=?').bind(entry).first('n'),0);
+  assert.equal(removed.status,200,await removed.clone().text());assert.notEqual(await env.BUCKET.head(finalKey),null);
+  assert.equal((await request('owner',path)).status,404);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_entries WHERE id=?').bind(entry).first('n'),1);
+  assert.equal(await db.prepare('SELECT COUNT(*) n FROM board_uploads WHERE entry_id=?').bind(entry).first('n'),1);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM file_inspections WHERE object_key=?').bind(finalKey).first('n'),0);
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM voice_object_cleanup WHERE object_key=?').bind(finalKey).first('n'),0);
   assert.equal((await request('owner','account/staff-profile?id=other')).status,404);

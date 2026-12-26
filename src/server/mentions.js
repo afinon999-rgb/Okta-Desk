@@ -5,10 +5,10 @@ import {roomBots,readableBot,replyJoin,recordReply} from './bot-chat.js';
 import {check,list,str} from './common.js';
 import {checkNewsWriter,cityMessage} from './news-access.js';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
-import {canDownloadWorkFiles,roleProfile} from '../roles.js';
+import {canDirectText,canParticipate,canDownloadWorkFiles,roleProfile} from '../roles.js';
 import {chatAudience,chatMember,chatRoomAccess,roomView,effectiveRegion,roomName,recipientStatement,launcherNotification} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
-import {participationSql} from './role-profiles.js';
+import {participationSql,personalTextSql} from './role-profiles.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 import {messageLabel} from '../stickers.js';
 
@@ -45,6 +45,8 @@ function mentionSpans(body,raw){
 }
 
 export async function saveChatMessage(db,v,topic,token,body,material,raw,file=null,voice=null,parent=null,source=null,part=null){
+  const personalText=topic.kind==='direct'&&!file&&!voice&&!material&&source===null&&!body.startsWith('[[sticker:')&&!raw.length;
+  check(canParticipate(v)||personalText&&canDirectText(v),'Доступен только текст в личной переписке.',403);
   checkNewsWriter(topic,v);
   const publishing=isNewsDesk(topic);
   const storageId=publishing?announcementRoom:topic.id;
@@ -91,16 +93,17 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))
         AND EXISTS(SELECT 1 FROM topics dest WHERE dest.id=? AND dest.workspace=t.workspace AND dest.kind='topic' AND dest.region='both')`:'t.id<>?'}
       AND (? IS NULL OR EXISTS(SELECT 1 FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}))
-      AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')}
+      AND (${participationSql('p.id')} ${personalText?'OR '+personalTextSql:''}) AND ${mayPostSql('p.id','?')}
+      AND p.active_format=? AND (t.kind<>'direct' OR EXISTS(SELECT 1 FROM members p WHERE p.id=CASE WHEN t.peer_a=? THEN t.peer_b ELSE t.peer_a END AND ${chatMember}))
       ${source===null?'':writeForwardGuard}
       ${file&&!file.device&&!file.video?`AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
       ${file?.album?`AND NOT EXISTS(SELECT 1 FROM json_each(?) a WHERE NOT EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=json_extract(a.value,'$.key') AND collect_after>(julianday('now')-2440587.5)*86400000))`:''}
       ${voice||file?.video?`AND t.kind='direct' AND EXISTS(SELECT 1 FROM members p WHERE p.id=CASE WHEN t.peer_a=? THEN t.peer_b ELSE t.peer_a END AND ${chatMember})
         AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
       AND NOT EXISTS(SELECT 1 FROM json_each(?) mention WHERE NOT EXISTS(
-        SELECT 1 FROM members recipient WHERE recipient.id=json_extract(mention.value,'$.id') AND recipient.role<>'assistant') AND NOT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.workspace=t.workspace AND 'assistant/'||g.id=json_extract(mention.value,'$.id') AND '🤖 '||g.name=json_extract(mention.value,'$.label') AND ${readableBot}))`)
+        SELECT 1 FROM members recipient WHERE recipient.id=json_extract(mention.value,'$.id') AND recipient.role NOT IN ('assistant','removed')) AND NOT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.workspace=t.workspace AND 'assistant/'||g.id=json_extract(mention.value,'$.id') AND '🤖 '||g.name=json_extract(mention.value,'$.label') AND ${readableBot}))`)
       .bind(token,storageId,body,material,Date.now(),region,encoded,Number(publishing),v.id,topic.id,region,
-        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,...(source===null?[]:[v.id,source,storageId]),...(file&&!file.device&&!file.video?[file.key]:[]),...(file?.album?[JSON.stringify(file.album)]:[]),...(voice||file?.video?[v.id,(voice||file).key]:[]),encoded),
+        ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,v.active_format,v.id,...(source===null?[]:[v.id,source,storageId]),...(file&&!file.device&&!file.video?[file.key]:[]),...(file?.album?[JSON.stringify(file.album)]:[]),...(voice||file?.video?[v.id,(voice||file).key]:[]),encoded),
     ...(file?.device?[storeDeviceManifest(db,token,file)]:[]),
     ...(file&&!file.device&&!file.storageId?[db.prepare(`INSERT INTO chat_files(message_seq,object_key,name,size,digest)
       SELECT seq,?,?,?,? FROM messages WHERE token=? AND changes()=1`).bind(file.key,file.name,file.size,file.digest,token)]:[]),

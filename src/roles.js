@@ -60,6 +60,8 @@ export const participationKey='team.participate';
 export const defaultParticipation=id=>!['other','techSpecialist'].includes(id);
 export const canHandleReports=person=>Boolean(person?.is_owner||person?.role==='techSpecialist');
 export const canParticipate=person=>Boolean(person&&(person.is_owner||(person.profile?.participates??defaultParticipation(person.role))));
+export const canDirectText=person=>Boolean(person?.staff_access&&(canParticipate(person)||
+  ['other','techSpecialist'].includes(person.role)&&!person.profile?.archived&&!person.profile?.communication_denied));
 export const canManageTeam=person=>Boolean(person?.staff_access&&(person.is_owner||person.role==='manager'));
 export const canManageStock=person=>Boolean(person?.is_owner||(canParticipate(person)&&canDo(person,'warehouses.manage')));
 export const canEnterInitialDishStock=canManageStock;
@@ -146,4 +148,5 @@ export const canDownloadWorkFiles=person=>canParticipate(person)||canDo(person,'
 export const roleName=person=>person?.is_owner?ownerTitle:(person?.role_label||roleProfile(person).title);
 
 export const canManageFormatRecords=person=>Boolean(person?.staff_access&&(person.is_owner||leadRoles.includes(person.role)&&!roleProfile(person).archived));
-export const canManageProfiles=person=>Boolean(canManageFormatRecords(person)||person?.profile_grant);
+export const canManageStaff=person=>canManageFormatRecords(person)||Boolean(person?.staff_access&&person.role==='sousChef'&&!roleProfile(person).archived);
+export const canManageProfiles=person=>Boolean(canManageStaff(person)||person?.profile_grant);

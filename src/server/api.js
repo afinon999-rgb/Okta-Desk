@@ -31,7 +31,7 @@ import {readRecipeCatalog,editRecipe} from './recipe-catalog.js';
 import {countSecurityAlerts,deniedChange,readSecurityAlerts,recordDenied,securityPage} from './security-alerts.js';
 import {issuePersonalRecoveryCode,recoverWithCode} from './recovery-code.js';
 import {firstUnread,markUnread} from './chat-unread.js';
-import {removeAccount,removalDirectory} from './accounts.js';
+import {removeAccount,removalDirectory,archivedStaff} from './accounts.js';
 import {mobileHome} from './mobile-home.js';
 import {emailPublicApi,emailStaffApi} from './email-applications.js';
 import {changePassword,hasLocalSessionCookie,localAuthEndpoint} from './local-auth.js';
@@ -65,7 +65,7 @@ import {publishedSchedule,publishedSummary,projectionStatus,requireScheduleReade
 import {domodedovoSource,refreshConfiguredSchedule} from './schedule-refresh.js';
 import {achievementPage,changeAchievement} from '../achievements.js';
 import { chatRegions } from '../collections.js';
-import {canParticipate,canDownloadWorkFiles,isLeader,scheduleRecipeArea} from '../roles.js';
+import {canDirectText,canParticipate,canDownloadWorkFiles,isLeader,scheduleRecipeArea} from '../roles.js';
 import { internalWorkplaces } from '../internal-workplaces.js';
 import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
@@ -131,7 +131,7 @@ export async function handleApi(req,env,ctx){
     if(v.staff_access)actingStaff=v;
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
     if(action==='account/password')return await changePassword(req,env,v);
-    if(action==='account/delete')return await removeAccount(req,env,ctx,v);
+    if(action==='account/delete'||action==='account/restore')return await removeAccount(req,env,ctx,v,action==='account/restore');
     if(action==='account/contact-directory'){
       check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);return json(await staffContactDirectory(db,v));
     }
@@ -149,6 +149,10 @@ export async function handleApi(req,env,ctx){
     if(action==='account/profile-extras'){
       requireStaff(v);requireFormat(v,req);
       return json(req.method==='GET'?await profileExtras(db,v,url.searchParams.get('id')):await saveProfileExtras(db,v,await req.json()));
+    }
+    if(action==='account/archived-staff'){
+      check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
+      return json(await archivedStaff(db,v));
     }
     if(action==='account/team'){
       check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
@@ -169,7 +173,7 @@ export async function handleApi(req,env,ctx){
     if(action==='storage/usage'){check(req.method==='GET','Метод недоступен.',405);return json(await storageUsage(db,v,{manual:true}));}
     if(action==='chat-file'||action==='invoice-download')check(canDownloadWorkFiles(v),'Скачивание файлов закрыто для вашей должности.',403);
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
-      check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
+      check(canParticipate(v)||['direct','message'].includes(action)&&canDirectText(v),'Для вашей должности доступен только просмотр.',403);
     }
     if(v.active_format==='fest')check(sharedChatRoutes.has(action)||[...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','push/android','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','role/archive','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){

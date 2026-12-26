@@ -52,7 +52,7 @@ test('old approved form and superseded salary matrix do not block archive, but u
 });
 test('archive and assignment recheck their guards at the write in both race directions',async t=>{
  const f=await fixture(t),{db,owner,id,command,archive}=f;let injected=false;
- const raced={...db,prepare:sql=>{const wrap=stmt=>({...stmt,bind:(...args)=>wrap(stmt.bind(...args)),run:async()=>{if(!injected&&sql.startsWith('UPDATE role_profiles SET permissions')){injected=true;await db.prepare("UPDATE members SET role=? WHERE id='peer'").bind(id).run();}return stmt.run();}});return wrap(db.prepare(sql));}};
+ const raced={...db,batch:async stmts=>{if(!injected){injected=true;await db.prepare("UPDATE members SET role=? WHERE id='peer'").bind(id).run();}return db.batch(stmts);}};
  await assert.rejects(setRoleArchived(raced,owner,await command(),now),{status:409});assert(await findRole(db,id));await db.prepare("UPDATE members SET role='barista' WHERE id='peer'").run();
  const reverse={...db,batch:async statements=>{await archive();return db.batch(statements);}};await assert.rejects(assignRole(reverse,owner,{id:'peer',role:id}));assert.equal((await db.prepare("SELECT role FROM members WHERE id='peer'").first()).role,'barista');
 });

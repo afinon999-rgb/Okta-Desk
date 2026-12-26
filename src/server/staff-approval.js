@@ -2,6 +2,7 @@ import {roleOptionLabel} from '../roles.js';
 import {activeRoleSql} from './role-lifecycle.js';
 import {revokeGrants} from './staff-delegation.js';
 import {check,list,str,sha256} from './common.js';
+import {assignable} from './staff-rights.js';
 import {roleCatalog,findRole} from './role-profiles.js';
 import {internalWorkplaces,profileWorkplaces} from '../internal-workplaces.js';
 
@@ -24,7 +25,7 @@ export async function contactOwner(db,viewer,b){
 }
 
 const queueFrom=`FROM staff_registration r JOIN members m ON m.id=r.member_id`;
-const reviewable=`m.home_format IS NOT NULL AND m.role<>'assistant' AND m.id<>?
+const reviewable=`NOT EXISTS(SELECT 1 FROM board_entries WHERE id='staff-archive:'||m.id AND kind='staff-archive') AND m.home_format IS NOT NULL AND m.role<>'assistant' AND m.id<>?
   AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)`;
 const applicationSnapshot="json_array(r.approval_status,m.home_format,m.role,m.dual_access,COALESCE(r.approved_format,''),COALESCE(r.approved_role,''))";
 const applicationRecord=`SELECT r.approval_status,r.contacted_at,r.approved_format,r.approved_role,r.mailbox_code,
@@ -60,7 +61,7 @@ export async function editApplication(db,viewer,b){
   const id=str(b.id,120),format=b.format,role=b.role;
   check(id!==viewer.id,'Аккаунт владельца защищён.',403);
   check(['brew','fest','both'].includes(format),'Выберите формат доступа сотрудника.');
-  check(typeof role==='string'&&role.length<=90&&await findRole(db,role),'Выберите существующую должность.');
+  check(typeof role==='string'&&role.length<=90&&assignable(await findRole(db,role),format,false),'Выберите существующую должность.');
   check(typeof b.revision==='string'&&/^[a-f0-9]{64}$/.test(b.revision),'Откройте актуальную заявку.',409);
   const record=db.prepare(`${applicationRecord} WHERE ${reviewable} AND m.id=?`).bind(viewer.id,id);
   const row=await record.first(),stale='Заявка уже изменилась. Откройте актуальную версию.';
@@ -96,7 +97,7 @@ export async function decideApplication(db,viewer,b,emailDecision=false){
   let format=null,role=null;
   if(approve){
     check(['brew','fest','both'].includes(b.format),'Выберите формат доступа сотрудника.');
-    check(typeof b.role==='string'&&b.role.length<=90&&await findRole(db,b.role),'Выберите существующую должность.');
+    check(typeof b.role==='string'&&b.role.length<=90&&assignable(await findRole(db,b.role),b.format,false),'Выберите существующую должность.');
     format=b.format;role=b.role;
   }else check(b.format===undefined&&b.role===undefined,'Для отклонения заявки передайте только решение.');
 

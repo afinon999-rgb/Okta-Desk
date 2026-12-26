@@ -248,7 +248,7 @@ test('removing an account or cleaning a retired message preserves other employee
   await expireJournalData(env);
   assert(!await db.prepare("SELECT id FROM board_entries WHERE kind='chat-reaction' AND branch=?").bind(String(b.seq)).first());
   await ok('owner','account/delete',{id:'barista',confirm:true});
-  assert.deepEqual((await thread('owner','handover','kmv')).messages.find(m=>m.seq===a.seq).reactions,[{emoji:'❤️',count:1,mine:false}]);
+  assert.deepEqual((await thread('owner','handover','kmv')).messages.find(m=>m.seq===a.seq).reactions,[{emoji:'❤️',count:1,mine:false},{emoji:'👍',count:1,mine:false}]);
 });
 
 test('selected album frame survives reply, single forwarding, ZIP and retry without widening access',async t=>{

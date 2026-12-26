@@ -27,7 +27,7 @@ function fixture(t){
   return {req,ok,add,remove,rows,env,DB};
 }
 
-test('authorized deletion revokes current and remote logins, erases private data, preserves anonymized work and protects against provider recreation',async t=>{
+test('archive revokes local and remote logins and grants, preserves authorship and requires explicit owner confirmation for restoration',async t=>{
   const {DB,add,req,ok,remove,rows,env}=fixture(t);
   await add('owner');await add('worker');await add('other');
   await DB.prepare("UPDATE members SET name='Сотрудник Смены' WHERE id='worker'").run();
@@ -55,31 +55,42 @@ test('authorized deletion revokes current and remote logins, erases private data
   assert.equal((await remove(cookie,'worker',false)).status,400);
   assert.equal((await remove(cookie,'worker')).status,403);
   const result=await remove('owner','worker');assert.equal(result.status,200,await result.clone().text());
-  assert.deepEqual(await result.json(),{removed:true,self:false});
+  const receipt=await result.json();assert.ok(receipt.removed&&receipt.revision&&!receipt.self);
+  assert.deepEqual(await (await remove('owner','worker')).json(),receipt);
   for(const identity of ['worker',cookie,remote])assert.equal((await req(identity,'state')).status,401);
   const tomb=(await rows('members')).find(m=>m.role==='removed');
-  assert(tomb?.id.startsWith('removed:'));assert.equal(tomb.name,'Удалённый сотрудник');assert.equal(tomb.home_format,null);
-  assert(!(await rows('members')).some(m=>m.id==='worker'));assert.equal((await rows('account_removals')).length,1);
-  for(const tbl of ['staff_registration','staff_merits','local_accounts','local_sessions','local_auth_tokens','email_access_requests','mention_push_devices','reads','regional_reads','message_mentions','poker_wallets','poker_commands'])
+  assert.equal(tomb.id,'worker');assert.equal(tomb.name,'Сотрудник Смены');assert.equal(tomb.home_format,'brew');
+  assert.equal((await rows('account_removals')).length,0);
+  for(const tbl of ['local_sessions','local_auth_tokens','email_access_requests','mention_push_devices'])
     assert(!(await rows(tbl)).some(r=>r.member_id==='worker'),tbl);
-  assert.deepEqual(await rows('assistant_grants'),[]);assert.deepEqual(erased,['trash/key']);
+  for(const tbl of ['staff_registration','staff_merits','local_accounts'])
+    assert((await rows(tbl)).some(r=>r.member_id==='worker'),tbl);
+  assert.equal((await rows('assistant_grants'))[0].status,'revoked');assert.deepEqual(erased,[]);
   assert.equal((await rows('employment_starts'))[0].updated_by,tomb.id);
-  assert.equal((await rows('chat_mutes'))[0].moderator_id,null);assert.equal((await rows('chat_mutes')).length,1);
+  assert.equal((await rows('chat_mutes'))[0].moderator_id,'worker');assert.equal((await rows('chat_mutes')).length,2);
   assert.equal((await rows('completions')).find(c=>c.task_id==='task-record').member_id,tomb.id);
   assert.equal((await rows('tasks')).find(c=>c.id==='task-record').person_id,tomb.id);
-  assert.deepEqual((await rows('board_entries')).filter(e=>e.kind!=='staff-phone').map(e=>[e.id,e.author]),[['arch',tomb.id]]);
-  assert.equal((await ok('other','thread?id=bar')).messages.find(m=>m.body==='Рабочий журнал').name,'Удалённый сотрудник');
+  assert.deepEqual((await rows('board_entries')).filter(e=>e.id==='arch').map(e=>[e.id,e.author]),[['arch',tomb.id]]);
+  assert.equal((await ok('other','thread?id=bar')).messages.find(m=>m.body==='Рабочий журнал').name,'Сотрудник Смены');
   const mention=(await ok('other','thread?id=bar')).messages.find(m=>m.body.startsWith('@'));
-  assert.deepEqual(JSON.parse(mention.mentions),[]);
-  assert.equal((await ok('other','thread?id='+dm.id)).messages[0].name,'Удалённый сотрудник');
+  assert.equal(JSON.parse(mention.mentions)[0].id,'worker');
+  assert.equal((await ok('other','thread?id='+dm.id)).messages[0].name,'Сотрудник Смены');
   assert.equal((await req('other','message',{token:crypto.randomUUID(),topic_id:dm.id,body:'Отправить?',mentions:[]})).status,403);
   assert(!(await ok('other','state')).members.some(m=>m.id===tomb.id||m.id==='worker'));
-  const replacement={'oai-authenticated-user-id':'replacement','oai-authenticated-user-email':'worker@team.test'};
-  await ok(replacement,'format/choose',{...registrationDetails('worker@team.test'),format:'brew',role:'barista'});
-  assert.equal((await ok(replacement,'state')).viewer.staff_access,false);
-  assert.equal((await req('worker','state')).status,401);
-  await DB.prepare("UPDATE staff_registration SET approval_status='approved' WHERE member_id='replacement'").run();
-  assert.equal((await ok(replacement,'state')).viewer.staff_access,true);
+  assert.equal((await req('other','account/archived-staff')).status,403);
+  const archived=await ok('owner','account/archived-staff');
+  assert.equal(archived.items.length,1);assert.equal(archived.items[0].revision,receipt.revision);
+  const restore={id:'worker',confirm:true,revision:receipt.revision,role:'barista',role_version:0,dual_access:false};
+  assert.equal((await req('other','account/restore',restore)).status,403);
+  for(const patch of [{revision:'old'},{role:'manager'},{dual_access:true},{role_version:1}])assert.equal((await req('owner','account/restore',{...restore,...patch})).status,409);
+  assert(!(await ok('owner','staff/applications')).applications.some(a=>a.id==='worker'));
+  await ok('owner','account/restore',restore);
+  assert.equal((await ok('worker','state')).viewer.staff_access,true);
+  for(const identity of [cookie,remote])assert.equal((await req(identity,'state')).status,401);
+  assert.equal((await rows('assistant_grants'))[0].status,'revoked');
+  assert.equal((await rows('board_entries')).filter(e=>e.kind==='staff-history'&&e.branch==='worker'&&e.body==='').length,2);
+  assert.equal((await remove('owner','worker')).status,200);
+  assert.equal((await req('owner','account/restore',restore)).status,409);
 
 });
 
@@ -95,7 +106,7 @@ test('an owner, pending applicant, managerial scope and explicit confirmation ar
   const stale={'oai-authenticated-user-id':'manager','oai-authenticated-user-email':'manager@team.test','X-Okta-Format':'fest'};
   assert.equal((await remove(stale,'line')).status,409);
   assert.equal((await remove('manager','festline')).status,403);
-  assert.equal((await remove('manager','dual')).status,200);
+  assert.equal((await remove('manager','dual')).status,403);
   assert.equal((await remove('line','manager')).status,403);
   assert.equal((await remove('manager','pending')).status,403);
   assert.equal((await remove('pending','manager')).status,403);
@@ -151,12 +162,12 @@ test('an in-flight write cannot restore a deleted editor, topic author or struct
   const topic={id:crypto.randomUUID(),title:'Смена',description:'',emoji:'🧑‍🍳',area:'bar',region:'kmv'};
   const material={id:crypto.randomUUID(),title:'Карта',area:'bar',kind:'guide',steps:'Смешать'};
   for(const [action,payload] of [['topic',topic],['material',material]]){
-    await assert.rejects(mutate(action,payload,DB,former),{status:action==='topic'?403:404});
+    await assert.rejects(mutate(action,payload,DB,former),{status:403});
   }
   assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages WHERE token=?').bind(message.token).first('n'),0);
 });
 
-test('deletion clears upcoming kitchen rosters and preserves anonymized finished or unspecified-time history',async t=>{
+test('deletion clears upcoming kitchen rosters and preserves attributed finished or unspecified-time history',async t=>{
   const {DB,add,ok,remove}=fixture(t);
   const today='2026-03-14',future='2026-03-15',yesterday='2026-03-13';
   t.mock.method(Date,'now',()=>Date.parse(today+'T12:00:00+03:00'));
@@ -170,5 +181,5 @@ test('deletion clears upcoming kitchen rosters and preserves anonymized finished
   for(const id of ['whole','part'])assert.equal((await remove('owner',id)).status,200);
   const {results}=await DB.prepare('SELECT day,shift,member_id FROM schedule_assignments ORDER BY day,shift').all();
   assert.deepEqual(results.map(r=>[r.day,r.shift]),[[yesterday,'full'],[yesterday,'half'],[today,'half']]);
-  assert(results.every(r=>r.member_id.startsWith('removed:')));
+  assert(results.every(r=>r.member_id===(r.shift==='full'?'whole':'part')));
 });
