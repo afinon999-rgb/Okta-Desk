@@ -63,7 +63,7 @@ function sameGroup(first,second){
 }
 const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
 const replySwipe=(horizontal,vertical)=>horizontal>=44&&vertical<=42&&horizontal>vertical*1.35;
-const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap,shared,onContact}){
+const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap,shared,onContact,divider}){
   const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null),contactSuppressed=useRef(false);
   function quickReact(){
     if(onReact&&!m.reactions?.some(r=>r.mine&&r.emoji===defaultReaction))onReact(m,defaultReaction);
@@ -131,6 +131,7 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
   const receipt=seen?(personal?'Прочитано собеседником':'Прочитано участником чата'):'Отправлено';
   return <>
     {newDay&&<time className="date-divider" dateTime={day} title={date.format(m.created_at)}>{day===today?'Сегодня':day===yesterday?'Вчера':date.format(m.created_at)}</time>}
+    {divider===m.seq&&<div className="unread-divider">Непрочитанные</div>}
     <article data-message-seq={m.seq} id={'chat-msg-'+m.seq} aria-label={mine?'Вы':m.name}
       className={'message'+(onReply?' reply-row':'')+(m.video_note?' video-note-message':'')+(mediaType?' media-message':'')+(sticker?' sticker-message':!m.voice_note&&!m.file_name&&!m.device_file&&!m.material_id?emojiMessageSize(m.body):'')+(mine?' mine':'')+(first?' group-start':'')+(last?' group-end':'')+(m.seq===anchor?' message-target':'')}
       onPointerDown={openMenu?startHold:undefined} onPointerMove={openMenu?movePress:undefined}
@@ -237,7 +238,7 @@ function RegionalArchive({topic,data,anchor,close}){
     {messageInfo&&<MessageInfo topic={topic} message={messageInfo} region={data.region} history="shared" close={()=>setMessageInfo(null)}/>}
   </div></Dialog>;
 }
-function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,openGroupTopics,openSearch}){
+function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,writeOwner,openGroupTopics,openSearch}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [reactionPalette,setReactionPalette]=useState(false);
   const [selectingText,setSelectingText]=useState(false),[archive,setArchive]=useState(false);
@@ -340,6 +341,15 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   const readRequests=useRef(new Set()),sendRequest=useRef(null);
   const abortReads=useCallback(()=>{for(const request of readRequests.current)request.abort();readRequests.current.clear();},[]);
   useLayoutEffect(()=>()=>{alive.current=false;accessVersion.current++;reads.invalidate();abortReads();sendRequest.current?.abort();sendRequest.current=null;},[abortReads,reads]);
+  const opened=useRef(false),pendingBoundary=useRef(0),consume=useRef(null);
+  const [divider,setDivider]=useState(null),[personalMark,setPersonalMark]=useState(null);
+  const visiblePlace=useRef(null);
+  const rememberPlace=useCallback(()=>{
+    const el=feed.current;if(!el||sticking.current)return;
+    const top=el.getBoundingClientRect().top;
+    const row=[...el.querySelectorAll('[data-message-seq]')].find(row=>row.getBoundingClientRect().bottom>top);
+    if(row)visiblePlace.current={row,offset:row.getBoundingClientRect().top-top};
+  },[]);
   const [historyPlace,setHistoryPlace]=useState(null),restoredPlace=useRef(null);
   useLayoutEffect(()=>{
     const el=feed.current;
@@ -361,6 +371,16 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       }
     }
   },[messages,historyPlace,anchor]);
+  useLayoutEffect(()=>{
+    const el=feed.current;
+    if(!el||!pendingBoundary.current)return;
+    const line=el.querySelector('.unread-divider');
+    if(!line)return;
+    pendingBoundary.current=0;
+    el.scrollTop+=line.getBoundingClientRect().top-el.getBoundingClientRect().top-6;
+    sticking.current=el.scrollHeight-el.scrollTop-el.clientHeight<2;
+    setAway(!sticking.current);rememberPlace();
+  },[messages,divider,rememberPlace]);
   const committedTail=useRef(0),tailSeq=messages.at(-1)?.seq||0;
   useLayoutEffect(()=>{
     const newTail=tailSeq>committedTail.current;
@@ -371,10 +391,19 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   useEffect(()=>{
     const el=feed.current;
     if(!el||!window.ResizeObserver)return;
-    const observer=new ResizeObserver(()=>{if(sticking.current&&!anchor)el.scrollTop=el.scrollHeight;});
-    observer.observe(el);
+    const observer=new ResizeObserver(()=>{
+      if(sticking.current&&!anchor)el.scrollTop=el.scrollHeight;
+      else{
+        const place=visiblePlace.current;
+        if(place?.row.isConnected){
+          const drift=place.row.getBoundingClientRect().top-el.getBoundingClientRect().top-place.offset;
+          if(Math.abs(drift)>1)el.scrollTop+=drift;
+        }
+      }
+    });
+    observer.observe(el);el.querySelectorAll('[data-message-seq]').forEach(row=>observer.observe(row));rememberPlace();
     return ()=>observer.disconnect();
-  },[anchor]);
+  },[anchor,messages,rememberPlace]);
   useEffect(()=>{
     if(!panel)return;
     const outside=e=>{if(!composer.current?.contains(e.target))setPanel(null);};
@@ -404,11 +433,18 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     const available=()=>alive.current&&current()&&access===accessVersion.current;
     try{
       if(!available())return;
-      const path='thread?region='+data.region+'&id='+encodeURIComponent(topic.id)+(before?'&before='+before:anchor?'&around='+anchor:'');
+      const opening=!before&&!anchor&&!opened.current&&latest.current!==topic.id;
+      const path='thread?region='+data.region+'&id='+encodeURIComponent(topic.id)+(before?'&before='+before:anchor?'&around='+anchor:opening?'&open=unread':'');
       const previous=before?null:latestPage.current;
       const page=await readChatPage(path,previous,controller.signal);
       if(!available())return;
-      if(!before)latestPage.current=page;
+      if(!before){
+        opened.current=true;latest.current=null;latestPage.current=opening?null:page;
+        if(opening&&page.value.first_unread){
+          pendingBoundary.current=page.value.first_unread;sticking.current=false;
+          setDivider(page.value.first_unread);setPersonalMark(page.value.marker);consume.current=page.value.marker;
+        }
+      }
       const r=page.value,seq=r.messages.at(-1)?.seq||0;
       if(r.archive_anchor&&!focused.current){focused.current=true;setArchive(r.archive_anchor);}
       if(revision===pinRequest.current){
@@ -440,7 +476,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       setFault(e.message);
       if([401,403,404].includes(e.status)){
         accessVersion.current++;reads.invalidate();abortReads();latestPage.current=null;
-        acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
+        opened.current=false;consume.current=null;setDivider(null);setPersonalMark(null);acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
         setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setDeleting(null);setModeration(null);setParticipantCount(null);setManageMutes(false);setRanges([]);
       }
     }finally{readRequests.current.delete(controller);}
@@ -478,19 +514,22 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       const top=Math.max(bounds.top,viewport?.offsetTop||0),left=Math.max(bounds.left,viewport?.offsetLeft||0);
       const bottom=Math.min(bounds.bottom,viewport?viewport.offsetTop+viewport.height:innerHeight);
       const right=Math.min(bounds.right,viewport?viewport.offsetLeft+viewport.width:innerWidth);
-      let seq=0;
+      let seq=0,marker=null;
       for(const row of visible){
         const box=row.getBoundingClientRect();
-        if(box.bottom>top+1&&box.top<bottom-1&&box.right>left&&box.left<right)
+        if(box.bottom>top+1&&box.top<bottom-1&&box.right>left&&box.left<right){
           seq=Math.max(seq,Number(row.dataset.messageSeq));
+          if(consume.current?.seq===Number(row.dataset.messageSeq))marker=consume.current;
+        }
       }
-      if(!seq||(anchor?acknowledged.current:seq<=read.current))return;
+      if(!seq||!marker&&(anchor?acknowledged.current:seq<=read.current))return;
       readBusy.current=true;
       const access=accessVersion.current,controller=new AbortController();readRequests.current.add(controller);
       try{
-        await readChatReceipt('read?region='+data.region,{topic_id:topic.id,seq},controller.signal);
+        await readChatReceipt('read?region='+data.region,{topic_id:topic.id,seq,...marker&&{marker:marker.signature}},controller.signal);
         if(!alive.current||access!==accessVersion.current)return;
         read.current=Math.max(read.current,seq);
+        if(marker&&consume.current===marker){consume.current=null;setPersonalMark(null);}
         navigator.serviceWorker?.getRegistration().then(reg=>reg?.active?.postMessage({kind:'okta-chat-read',room:publishing?announcementRoom:topic.id,seq,region:topic.kind==='topic'?data.region:'global'})).catch(()=>{});
         if(anchor)acknowledged.current=true;
         // A committed receipt supersedes any snapshot requested before it.
@@ -525,8 +564,11 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     if(markLock.current)return;
     markLock.current=true;setMarkBusy(true);setMarkError('');
     try{
-      await api(action+'?region='+data.region,{topic_id:topic.id,enabled,...message&&{seq:message.seq}});
+      const result=await api(action+'?region='+data.region,{topic_id:topic.id,enabled,...message&&{seq:message.seq}});
       if(!alive.current)return;
+      if(action==='message/unread'){
+        consume.current=null;setPersonalMark(result.marker);setDivider(result.marker?.seq||null);
+      }
       if(action==='message/pin')await load();
       await refresh();setActionMessage(null);
     }catch(e){if(alive.current)setMarkError(e.message);}
@@ -561,7 +603,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       finishSend(key,outgoing.token);
       if(sameDraft){setReply(current=>current?.seq===reply?.seq?null:current);setAttaching(false);setPanel(null);}
       sticking.current=true;setAway(false);
-      if(anchor){goto('topics',topic.id,'',data.region);void refresh({join:true});}
+      if(anchor){latest.current=topic.id;goto('topics',topic.id,'',data.region);void refresh({join:true});}
       else void load().then(()=>{if(alive.current)void refresh({join:true});});
     }
     catch(err){if(alive.current&&currentDraftKey.current===key){
@@ -588,7 +630,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
   }
   function afterDirectSend(){
     if(!alive.current)return;voiceInput.current=null;videoInput.current=null;setReply(null);setDirectTool(null);sticking.current=true;setAway(false);
-    if(anchor){goto('topics',topic.id,'',data.region);refresh();}else load().then(updated=>{if(alive.current&&!updated)refresh();});
+    if(anchor){latest.current=topic.id;goto('topics',topic.id,'',data.region);refresh();}else load().then(updated=>{if(alive.current&&!updated)refresh();});
   }
   function insertEmoji(emoji) {
     const input = composerText.current;
@@ -739,6 +781,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
       {selectingText?<textarea aria-label="Текст для выделения и копирования" readOnly autoFocus rows={5} value={actionMessage.body} onFocus={e=>e.target.select()}/>:<p className="message-quote">{messageLabel(actionMessage.body)||actionMessage.file_name||data.materials.find(c=>c.id===actionMessage.material_id)?.title||'Прикреплённый материал'}</p>}
       <div className="message-actions">
         {canReply&&<button type="button" onClick={()=>chooseReply(actionMessage)}><Reply size={18}/>Ответить</button>}
+        <button type="button" disabled={markBusy} onClick={()=>mark('message/unread',personalMark?.seq!==actionMessage.seq,actionMessage)}><Mail size={18}/>{personalMark?.seq===actionMessage.seq?'Снять отметку непрочитанного':'Отметить как непрочитанное'}</button>
         {actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body)&&<><button type="button" onClick={async()=>{
           try{await navigator.clipboard.writeText(actionMessage.body);setActionMessage(null);}
           catch{setSelectingText(true);setMarkError('Выделите нужный текст и выберите «Скопировать».');}
@@ -752,17 +795,17 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
     <div className="feed-stage"><div ref={feed} className="message-feed" onScroll={e=>{
       const el=e.currentTarget;
       sticking.current=el.scrollHeight-el.scrollTop-el.clientHeight<100;
-      setAway(!sticking.current);
+      setAway(!sticking.current);rememberPlace();
     }}>
       {fault&&<p className="form-error" role="alert">{fault} <button className="text-button" onClick={()=>load()}>Повторить</button></p>}
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':group||nested?'Переписку видят участники этой группы.':'Здесь появятся сообщения руководства.'}</Empty>}
-      <MessageList onContact={setContact} messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region} shared={shared}
+      <MessageList divider={divider} onContact={setContact} messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region} shared={shared}
         personal={personal} peerReadThrough={peerReadThrough} canDownload={canDownloadWorkFiles(data.viewer)} anchor={anchor} today={today} allowMenu={true} openMenu={openMessageMenu} onReact={canReact?reactTo:null} onReply={canReply?chooseReply:null}/>
     </div>{away&&!anchor&&<IconButton className="jump-latest" icon={ArrowDown} label="К последним сообщениям" onClick={()=>{
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>
-    {anchor&&<button className="recent-messages" onClick={()=>goto('topics',topic.id,'',data.region)}>К последним сообщениям</button>}
+    {anchor&&<button className="recent-messages" onClick={()=>{latest.current=topic.id;goto('topics',topic.id,'',data.region);}}>К последним сообщениям</button>}
     {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{!participates?'Чат доступен для просмотра':mirror&&canReact?'Объявления руководства · Можно ставить реакции':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
       <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
         <VoiceRecorder topic={topic} replyTo={reply?.seq} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
@@ -821,6 +864,7 @@ function Thread({topic,data,refresh,anchor,refreshActivity,settings,writeOwner,o
 }
 export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshActivity, view, settings,writeOwner,createTopic }) {
   const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null),[groupPanel,setGroupPanel]=useState('');
+  const latest=useRef(null);
   const lastDirectQuery=useRef(''),[directQuery,setDirectQuery]=useState('');
   const [searchSpec,setSearchSpec]=useState(null),[searchOpen,setSearchOpen]=useState(false),[searchSelected,setSearchSelected]=useState(null);
   const searchScope=data.viewer.id+'/'+data.viewer.active_format+'/'+data.region+'/'+(view||'topic');
@@ -901,7 +945,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     </aside>}
     {selectedGroup&&<GroupTopics data={data} parent={selectedGroup} selected={room.id} refresh={refresh} onClose={()=>setGroupPanel('')}/>}
     {room
-      ? <Thread key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)} openSearch={openSearch}/>
+      ? <Thread latest={latest} key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)} openSearch={openSearch}/>
       : <div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':id?'Тема не найдена':'Выберите тему'}>
           {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
         </Empty></div>}

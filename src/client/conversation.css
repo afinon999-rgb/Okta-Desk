@@ -809,3 +809,7 @@
 .chat-muted-indicator{flex:none;color:var(--muted);width:16px;height:16px}.thread-topic-title{display:flex;align-items:center;gap:6px;min-height:44px}.thread-topic-title>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .composer-context{display:contents}[data-compact-viewport] .chat-screen .thread .composer-context{display:block;max-height:calc(var(--visible-height,100dvh) * .4);min-height:0;overflow-y:auto;overscroll-behavior:contain}
+
+.unread-divider{display:flex;align-items:center;gap:10px;flex:none;margin:8px 0;color:var(--accent);font-size:.8rem;font-weight:600}
+.unread-divider::before,.unread-divider::after{content:'';flex:1;height:1px;background:currentColor;opacity:.5}
+.dialog:has(.message-quote) .message-actions button,.composer .composer-tools button{min-height:48px;white-space:normal;overflow-wrap:anywhere}

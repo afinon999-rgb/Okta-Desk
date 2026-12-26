@@ -74,6 +74,7 @@ function reassign(db,id,former,now){
       WHERE author=? AND kind<>'chat-album' AND NOT(kind='invoices' AND status='invoice-archive') AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
     db.prepare(`UPDATE board_uploads SET name='Файл' WHERE entry_id IN(SELECT id FROM board_entries WHERE author=? AND status='discarded')`).bind(id),
     db.prepare("DELETE FROM board_entries WHERE author=? AND kind='staff-phone'").bind(id),
+    db.prepare("DELETE FROM board_entries WHERE kind='chat-unread' AND author=?").bind(id),
     move('board_entries','author'),
     db.prepare('DELETE FROM assistant_grants WHERE requested_by=? OR approved_by=?').bind(id,id),
     move('employment_starts','updated_by'),move('staff_merits','awarded_by'),

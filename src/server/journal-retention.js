@@ -23,7 +23,7 @@ export async function expireJournalData(env,now=Date.now()){
       WHERE COALESCE((SELECT MAX(m.created_at) FROM owner_letter_messages m WHERE m.letter_id=l.id),l.created_at)<=?
       ORDER BY l.created_at,l.id LIMIT ?`).bind(now-21*day,batchSize)),
     // A previous web version can remove a message while the server is rolled back.
-    list(db.prepare(`SELECT id FROM board_entries r WHERE r.kind='chat-reaction'
+    list(db.prepare(`SELECT id FROM board_entries r WHERE r.kind IN ('chat-unread','chat-reaction')
       AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.seq=CAST(r.branch AS INTEGER)) LIMIT ?`).bind(batchSize))
   ]);
   if(!journal.length&&!messages.length&&!letters.length&&!orphanReactions.length)return false;
@@ -50,7 +50,7 @@ export async function expireJournalData(env,now=Date.now()){
     queueFiles("SELECT f.object_key FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id AND e.kind='chat-album' JOIN messages m ON e.id='chat-album:'||m.token WHERE m.seq IN ("+records+')',args);
     // Deleting direct_voice_notes already queues their objects via the database trigger.
     for(const prefix of ['direct-video:','device-file:','chat-reply:','chat-forward:','chat-album:'])statements.push(db.prepare('DELETE FROM board_entries WHERE id IN (SELECT ?||token FROM messages WHERE seq IN ('+records+'))').bind(prefix,...args));
-    statements.push(db.prepare("DELETE FROM board_entries WHERE kind='chat-reaction' AND branch IN (SELECT CAST(seq AS TEXT) FROM messages WHERE seq IN ("+records+'))').bind(...args),
+    statements.push(db.prepare("DELETE FROM board_entries WHERE kind IN ('chat-unread','chat-reaction') AND branch IN (SELECT CAST(seq AS TEXT) FROM messages WHERE seq IN ("+records+'))').bind(...args),
       db.prepare('DELETE FROM messages WHERE seq IN ('+records+')').bind(...args));
   }
   if(letters.length){

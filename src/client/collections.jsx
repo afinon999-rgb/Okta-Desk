@@ -287,7 +287,7 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
     catch(e){setError(e.message);setBusy(false);}
   }
   return <Dialog title={writeoff?'Удалить списание?':'Удалить запись?'} onClose={()=>{if(!busy)close();}}><div className="detail-stack">
-    <p className="entry-removal-description">{writeoff?writeoffText:entry.kind==='invoices'?'Накладная «'+(entry.title||'Без названия')+'» · '+(entry.branchName||branchLabel(entry.branch))+' · '+titleDay(entry.day)+'. Накладная исчезнет из журнала. Запись и файлы сохранятся в архиве.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
+    <p className="entry-removal-description">{writeoff?writeoffText:entry.kind==='invoices'?'Накладная «'+(entry.title||'Без названия')+'» · '+(entry.branchName||branchLabel(entry.branch))+' · '+titleDay(entry.day)+'. Накладная исчезнет из журнала у всех сотрудников. Запись и файлы сохранятся в архиве.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
     <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button>
     <button className="button danger-bg" disabled={busy} onClick={remove}>{busy?'Удаляем…':'Удалить'}</button></div></div></Dialog>;
 }

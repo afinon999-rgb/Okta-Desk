@@ -29,6 +29,7 @@ import {homeMaterials,saveHomeMaterial} from './home-materials.js';
 import {readRecipeCatalog,editRecipe} from './recipe-catalog.js';
 import {countSecurityAlerts,deniedChange,readSecurityAlerts,recordDenied,securityPage} from './security-alerts.js';
 import {issuePersonalRecoveryCode,recoverWithCode} from './recovery-code.js';
+import {firstUnread,markUnread} from './chat-unread.js';
 import {removeAccount,removalDirectory} from './accounts.js';
 import {mobileHome} from './mobile-home.js';
 import {emailPublicApi,emailStaffApi} from './email-applications.js';
@@ -72,7 +73,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['topic','chat/search','chat/message-info','chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
+const sharedChatRoutes=new Set(['topic','chat/search','chat/message-info','chat/participants','thread','read','message/unread','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
@@ -290,6 +291,7 @@ export async function handleApi(req,env,ctx){
       if(action==='recipes/connect')return json(await connectDrive(env.BUCKET,v,b));
       if(action==='recipes/refresh')return json(await refreshDrive(env.BUCKET,v,b.slot));
       if(action==='recipes/edit')return json(await editRecipe(db,v,b));
+      if(action==='message/unread')return json(await markUnread(db,v,b));
       if(action==='message/reaction')return json(await setReaction(db,v,b));
       if(action==='message/delete'){
         const thread=await requireTopic(db,b.topic_id,v);
@@ -426,7 +428,9 @@ export async function handleApi(req,env,ctx){
     if(action==='thread'){
       const id=str(url.searchParams.get('id'),100);const topic=await requireTopic(db,id,v,true);
       const before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER);check(Number.isSafeInteger(before)&&before>0,'Неверная страница.');
-      const around=url.searchParams.get('around');
+      const opening=url.searchParams.get('open')==='unread'&&!['before','around','history'].some(key=>url.searchParams.has(key))
+        ?await firstUnread(db,v,topic):null;
+      const around=opening?.first_unread??url.searchParams.get('around');
       const view=roomMessageView(topic);
       const archive=url.searchParams.get('history')==='shared';
       if(archive)check(topic.kind==='topic'&&topic.region==='both'&&topic.id!==announcementRoom,'Общий архив недоступен.',404);
@@ -451,7 +455,7 @@ export async function handleApi(req,env,ctx){
       const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...extras]);
       const pinned=pin.results[0]||null;
       if(pinned&&v.active_format==='fest'){pinned.material_id=null;pinned.material_title=null;}
-      const header={pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
+      const header={...opening,pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
         ...(['topic','department','lead'].includes(topic.kind)&&{participant_count:await roomParticipantCount(db,v,topic.id)}),
         moderation:{...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:v.active_format==='brew'&&canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
       const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
@@ -469,7 +473,7 @@ export async function handleApi(req,env,ctx){
           return {...row,read_by_other:row.seq<=through};
         });
       }
-      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive];
+      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive,Boolean(opening)];
       const hydrate=async rows=>{
         const messages=pageRows(rows);
         if(v.active_format==='fest')messages.forEach(message=>{message.material_id=null;});
@@ -477,6 +481,11 @@ export async function handleApi(req,env,ctx){
       };
       const rows=await hydrate(results[0]);
       if(around!==null){
+        if(opening&&rows[0]?.seq!==around){
+          // The message disappeared between finding the boundary and loading it.
+          const fallback=await hydrate(await db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before).all());
+          return await threadResponse(req,pageScope,{...header,first_unread:null,marker:null,messages:fallback.slice(0,50).reverse(),more:fallback.length>50});
+        }
         if(rows[0]?.seq!==Number(around)&&!archive&&topic.kind==='topic'&&topic.region==='both'&&id!==announcementRoom){
           const historic=await db.prepare("SELECT seq FROM messages WHERE seq=? AND topic_id=? AND region='both'").bind(Number(around),view.id).first();
           if(historic)return await threadResponse(req,pageScope,{...header,messages:[],more:false,archive_anchor:historic.seq});

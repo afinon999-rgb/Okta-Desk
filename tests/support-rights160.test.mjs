@@ -194,3 +194,29 @@ test('writeoff history keeps precise before and after measures once per successf
  const {before,after}=JSON.parse(rows[0].body);
  assert.deepEqual(before.data,{quantity:'0.125',unit:'kg'});assert.deepEqual(after.data,{quantity:'0.375',unit:'kg'});
 });
+
+test('first unread in long private topics is personal and independent of receipts, older clients and notifications',async t=>{
+ const {DB,ok,request,join}=await fixture(t);await join('peer');await join('second');
+ const group=await ok('staff','direct/group',{id:id(),title:'Пример',members:['peer','second']});
+ const child=await ok('staff','group-topic',{id:id(),parent_id:group.id,title:'Тест',emoji:'📋'});
+ const topic_id=child.id;
+ for(let i=1;i<=145;i++)await DB.prepare("INSERT INTO messages(topic_id,author,body,created_at,token,region) VALUES(?,'staff',?,?,?,'global')").bind(topic_id,String(i),Date.now(),id()).run();
+ const rows=(await DB.prepare('SELECT seq FROM messages WHERE topic_id=? ORDER BY seq').bind(topic_id).all()).results;
+ const open=()=>ok('peer','thread?open=unread&id='+topic_id);
+ const count=async()=> (await ok('peer','state?chat=1')).rooms.find(r=>r.id===topic_id).unread;
+ const read=async(n,marker)=>ok('peer','read',{topic_id,seq:rows[n-1].seq,marker});
+ await read(19);const page=await open();
+ assert.equal(page.first_unread,rows[19].seq);assert(page.messages.some(m=>m.seq===page.first_unread));
+ assert.equal(await count(),126);assert.equal((await ok('peer','thread?id='+topic_id)).messages.at(-1).seq,rows.at(-1).seq);
+ await read(145);assert.equal((await open()).first_unread,null);
+ const mark=(n,enabled=true)=>ok('peer','message/unread',{topic_id,seq:rows[n-1].seq,enabled});
+ const notifications=async()=>DB.prepare("SELECT COUNT(*) n FROM message_mentions").first('n');
+ const initial=await notifications(),a=await mark(40);await read(145);
+ assert.equal(await count(),1);assert.equal(await notifications(),initial);
+ const b=await mark(20);await read(145,a.marker.signature);
+ assert.deepEqual((await open()).marker,b.marker);assert.equal((await open()).read_through,rows.at(-1).seq);
+ assert.equal((await request('manager','message/unread',{topic_id,seq:rows[1].seq,enabled:true})).status,404);
+ await read(23,b.marker.signature);assert.equal(await count(),0);
+ await mark(40);await mark(40,false);assert.equal(await count(),0);
+ assert.equal((await ok('second','thread?open=unread&id='+topic_id)).first_unread,rows[0].seq);
+});

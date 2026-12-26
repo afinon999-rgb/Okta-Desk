@@ -75,6 +75,7 @@ export async function changeGroupMember(db,viewer,input){
     db.prepare("DELETE FROM settings WHERE id=? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(key,next),
     ...(operation==='admin'?[db.prepare('INSERT OR IGNORE INTO settings(id) SELECT ? WHERE EXISTS(SELECT 1 FROM settings WHERE id=?)').bind(key,next)]:[]),
     ...(operation==='remove'?[
+      db.prepare("DELETE FROM board_entries WHERE kind='chat-unread' AND author=? AND area IN (SELECT id FROM topics WHERE id=? OR parent_id=?) AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(target,id,id,next),
       db.prepare(`DELETE FROM settings WHERE id=${privateGroupKey('?','?')} AND EXISTS(SELECT 1 FROM settings WHERE id=?)`).bind(target,id,next),
       db.prepare("INSERT OR IGNORE INTO settings(id) SELECT 'private-group-revoked/'||? WHERE EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(id,next)
     ]:[])

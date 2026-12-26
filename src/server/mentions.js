@@ -210,7 +210,7 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
     db.prepare("DELETE FROM file_inspections WHERE object_key IN(SELECT object_key FROM board_uploads WHERE entry_id='chat-album:'||?) AND "+marked).bind(original.token,marker),
 
     db.prepare(`DELETE FROM board_entries WHERE ${marked} AND (id IN ('chat-reply:'||?,'chat-forward:'||?,'device-file:'||?,'direct-video:'||?,'chat-album:'||?)
-      OR (kind='chat-reply' AND branch=? AND body=?) OR (kind='chat-reaction' AND branch=?))`)
+      OR (kind='chat-reply' AND branch=? AND body=?) OR (kind IN ('chat-unread','chat-reaction') AND branch=?))`)
       .bind(marker,original.token,original.token,original.token,original.token,original.token,storageId,String(seq),String(seq)),
     db.prepare('DELETE FROM messages WHERE seq=? AND topic_id=? AND author=? AND '+marked).bind(seq,storageId,v.id,marker)
   ])).at(-1);

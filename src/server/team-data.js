@@ -27,7 +27,7 @@ import {blockedBulletinWrite} from './security-alerts.js';
 import {documentRemoverWhereFor,documentWriterWhereFor,documentWriterWhere,documentRemoverWhere,documentWriterArgs,materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
-import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
+import {unreadJoin,openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
@@ -95,18 +95,19 @@ function chatStatements(db,viewer,region,short,roster){
   return {
     topics:db.prepare(`SELECT t.*,${lastBodySql(short)} last_body,last.created_at last_at,
       (t.region='both' AND t.id<>'${announcementRoom}' AND EXISTS(SELECT 1 FROM messages historic WHERE historic.topic_id=t.id AND historic.region='both')) has_region_archive,
-      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND m.author<>?
+      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND (m.seq=CAST(marker.branch AS INTEGER) OR m.author<>?
         AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
-        AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0)) unread
+        AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0))) unread
       FROM topics t JOIN members p ON p.id=? AND p.active_format=?
       LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
       LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
+      ${unreadJoin('?')}
       LEFT JOIN reads legacy_read ON legacy_read.topic_id=t.id AND legacy_read.member_id=?
       LEFT JOIN messages last ON last.seq=(
         SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} ORDER BY m.seq DESC LIMIT 1)
       LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${chatRoomAccess}
       ORDER BY t.rowid`)
-      .bind(region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,viewer.id,region,region),
+      .bind(region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,region,viewer.id,region,region),
     rooms:privateRoomsStatement(db,viewer,short),
     personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
     orders:topicOrdersStatement(db,chatWorkspace,region,viewer.active_format==='brew'&&isLeader(viewer)),
@@ -451,6 +452,9 @@ async function mutate(action,b,db,v,chatFile=null){
         WHERE excluded.through_seq>regional_reads.through_seq`).bind(room,v.id,scope,...args);
     await db.batch([
       markRead(view.id,region),
+      ...(typeof b.marker==='string'?[db.prepare(`DELETE FROM board_entries WHERE kind='chat-unread'
+        AND author=? AND area=? AND day=? AND signature=? AND CAST(branch AS INTEGER)<=? AND EXISTS (${visible})`)
+        .bind(v.id,topic.id,region,b.marker,seq,...args)]:[]),
       ...(topic.id===announcementRoom?[markRead(announcementRoom,'global')]:[]),
       db.prepare(`UPDATE message_mentions SET read_at=? WHERE member_id=? AND read_at IS NULL AND message_seq<=?
         AND EXISTS (SELECT 1 FROM messages m WHERE m.seq=message_mentions.message_seq

@@ -15,6 +15,9 @@ const approvedMember=`EXISTS(SELECT 1 FROM staff_registration sr WHERE sr.member
 export const brewMember=`${approvedMember} AND (p.home_format='brew' OR p.dual_access=1 OR ${ownerMarker})`;
 export const chatMember=`${approvedMember} AND p.active_format IN ('brew','fest')
   AND (p.active_format=p.home_format OR p.dual_access=1 OR ${ownerMarker})`;
+export const unreadKey=(member,topic,region)=>`'chat-unread:'||hex(${member})||':'||${region}||':'||${topic}`;
+export const unreadJoin=region=>`LEFT JOIN board_entries marker ON marker.id=${unreadKey('p.id','t.id',region)}
+  AND marker.kind='chat-unread' AND marker.author=p.id`;
 export const chatWorkspace='brew';
 const leads=leadRoles.map(role=>"'"+role+"'").join(',');
 const leading=`(COALESCE((SELECT rp.lead FROM role_profiles rp WHERE rp.id=p.role),p.role IN (${leads}))=1 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))`;
@@ -78,6 +81,7 @@ export async function hideDirect(db,v,b){
     ON CONFLICT(topic_id,member_id) DO UPDATE SET through_seq=MAX(through_seq,excluded.through_seq)`)
     .bind(through,v.id,topic.id,through,through).run();
   check(result.meta.changes,'Переписка изменилась. Откройте её заново.',409);
+  await db.prepare("DELETE FROM board_entries WHERE kind='chat-unread' AND author=? AND area=? AND CAST(branch AS INTEGER)<=?").bind(v.id,topic.id,through).run();
   return {id:topic.id};
 }
 
@@ -143,7 +147,7 @@ export async function removeTopic(env,v,b,ctx){
     db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+avatarFiles+')').bind(avatarEntry,...args),
     db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+avatarFiles+')').bind(avatarEntry,...args),
     db.prepare("DELETE FROM board_entries WHERE id=? AND kind='group-avatar' AND "+removed).bind(avatarEntry,...args),
-    db.prepare(`DELETE FROM board_entries WHERE kind='chat-reaction' AND branch IN (SELECT CAST(seq AS TEXT) FROM messages WHERE topic_id IN (${removalIds})) AND `+removed).bind(...scopeArgs),
+    db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-unread','chat-reaction') AND branch IN (SELECT CAST(seq AS TEXT) FROM messages WHERE topic_id IN (${removalIds})) AND `+removed).bind(...scopeArgs),
     db.prepare(`DELETE FROM board_entries WHERE kind IN ('chat-reply','chat-forward','device-file','chat-album') AND branch IN (${removalIds}) AND `+removed).bind(...scopeArgs),
     db.prepare("DELETE FROM settings WHERE (id LIKE 'private-group/%' OR id LIKE 'private-group-admin/%' OR id LIKE 'private-group-revoked/%') AND substr(id,-?)=? AND "+removed)
       .bind(String(id).length+1,'/'+id,...args),
@@ -193,8 +197,9 @@ export function privateRoomsStatement(db,v,short=false){
     ${avatarField("CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END")} peer_avatar_version,
     CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END AS peer_id,
     ${lastBodySql(short)} AS last_body,last.created_at AS last_at,last.seq AS last_seq,
-    (SELECT COUNT(*) FROM messages m WHERE ${listedMessage} AND m.author<>p.id AND m.seq>COALESCE(receipt.through_seq,0)) AS unread
+    (SELECT COUNT(*) FROM messages m WHERE ${listedMessage} AND (m.seq=CAST(marker.branch AS INTEGER) OR m.author<>p.id AND m.seq>COALESCE(receipt.through_seq,0))) AS unread
     FROM topics t JOIN members p ON p.id=? AND p.active_format=?
+    ${unreadJoin("'global'")}
     LEFT JOIN regional_reads receipt ON receipt.topic_id=${storedRoomId} AND receipt.member_id=p.id AND receipt.region='global'
     LEFT JOIN messages last ON last.seq=(SELECT m.seq FROM messages m WHERE ${listedMessage} ORDER BY m.seq DESC LIMIT 1)
     LEFT JOIN chat_files f ON f.message_seq=last.seq
