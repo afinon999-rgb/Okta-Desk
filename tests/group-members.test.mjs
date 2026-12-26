@@ -34,9 +34,11 @@ test('group permissions stay separate from company roles and require membership'
  assert.equal(canInviteGroup(group,{id:'outsider',is_owner:true}),false);
  assert.equal(canInviteGroup({...group,group_admins:[]},{id:'member',is_owner:true}),false);
  const target={id:'archived'};
- assert.deepEqual(groupActions(group,{id:'member',role:'barista'},target),[]);
+ assert.deepEqual(groupActions(group,{id:'member',role:'barista'},target),['remove']);
  for(const role of ['manager','barChef','kitchenChef'])assert.deepEqual(groupActions(group,{id:'member',role},target),['remove']);
- for(const role of ['owner','lead','barista','cook'])assert.deepEqual(groupActions(group,{id:'member',role},target),[]);
+ for(const role of ['owner','lead','barista','cook'])assert.deepEqual(groupActions(group,{id:'member',role},target),['remove']);
+ assert.deepEqual(groupActions(group,{id:'owner',role:'barista'},target),['admin','remove']);
+ assert.deepEqual(groupActions({...group,group_admins:['member','archived']},{id:'member',role:'barista'},target),[]);
  assert.deepEqual(groupActions(group,{id:'member',is_owner:true},target),['admin','remove']);
  for(const protectedTarget of [{id:'owner'},{id:'member'},{id:'archived',is_owner:true},{id:'outsider'}])assert.deepEqual(groupActions(group,{id:'member',is_owner:true},protectedTarget),[]);
  assert.deepEqual(groupActions(group,{id:'outsider',is_owner:true},target),[]);

@@ -11,7 +11,7 @@ import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,ChevronRight,Download,FileText,Film,Folder,Image as ImageIcon,Paperclip,Pencil,Plus,Trash2,X } from 'lucide-react';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas,canEditTraining} from '../roles.js';
+import {canDo,isLeader,canManageFormatRecords,canParticipate,canDownloadWorkFiles,materialAreas,canEditTraining} from '../roles.js';
 import { allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { titleDay } from '../shared.js';
@@ -193,7 +193,7 @@ function Entry({entry,viewer,remove,edit}) {
     <h2>{title}</h2><small>{entry.author_name} · <MetaTime at={entry.created_at}/></small></div>
     {kind==='training'&&mayAttachLesson(viewer,entry.area)&&<IconButton icon={Paperclip} label={'Добавить файлы к уроку «'+title+'»'} onClick={()=>edit(entry)}/>}
     {kind==='training'&&canEditTraining(viewer,entry.area)&&<IconButton icon={Pencil} label={'Редактировать урок «'+title+'»'} onClick={()=>edit(entry)}/>}
-    {(kind==='training'?viewer.is_owner:entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate'))&&
+    {(kind==='training'?viewer.is_owner:entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate')||kind==='invoices'&&canManageFormatRecords(viewer))&&
       <IconButton icon={Trash2} label={'Удалить запись «'+title+'»'} onClick={()=>remove(entry)}/>}</header>
     {long?<details className="entry-reading"><summary>Читать полностью</summary>{content}</details>:entry.body&&content}
     {!!files.length&&<div className="attachment-grid">{files.map(file=><Attachment key={file.id} file={file} viewer={viewer} kind={kind}/>)}</div>}
@@ -249,7 +249,7 @@ function LessonEditor({entry,viewer,close,saved}){
 export function useCollectionListing(path,enabled=true) {
   const [revision,setRevision]=useState(0),[listing,setListing]=useState(null),[error,setError]=useState(''),[moreBusy,setMoreBusy]=useState(false);
   const sequence=useRef(0),moreLock=useRef(false);
-  const reload=useCallback(()=>setRevision(n=>n+1),[]);
+  const reload=useCallback(options=>{if(options?.clear===true){sequence.current++;moreLock.current=false;setMoreBusy(false);setListing(null);}setRevision(n=>n+1);},[]);
   useEffect(()=>{
     const seq=++sequence.current;moreLock.current=false;setMoreBusy(false);setError('');
     if(enabled)api(path).then(data=>{if(seq===sequence.current)setListing({...data,path});})
@@ -277,7 +277,7 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
     catch(e){setError(e.message);setBusy(false);}
   }
   return <Dialog title={writeoff?'Удалить списание?':'Удалить запись?'} onClose={()=>{if(!busy)close();}}><div className="detail-stack">
-    <p>{writeoff?writeoffText:entry.kind==='invoices'?'Накладная исчезнет из журнала. Файлы будут храниться три месяца со дня загрузки.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
+    <p className="entry-removal-description">{writeoff?writeoffText:entry.kind==='invoices'?'Накладная «'+(entry.title||'Без названия')+'» исчезнет из журнала. Файлы будут храниться три месяца со дня загрузки.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
     <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button>
     <button className="button danger-bg" disabled={busy} onClick={remove}>{busy?'Удаляем…':'Удалить'}</button></div></div></Dialog>;
 }

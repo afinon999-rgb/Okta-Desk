@@ -1,3 +1,4 @@
+import {formatActor,formatActorArgs} from './format-rights.js';
 import {roleProfile} from '../roles.js';
 import {chatMember,privateGroupKey} from './conversations.js';
 import {check,str,token} from './common.js';
@@ -61,9 +62,12 @@ export async function changeGroupMember(db,viewer,input){
     AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('p.id','t.id')})
     AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('target.id','t.id')})
     AND target.id<>p.id AND target.id<>t.author AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||target.id)
-    AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) OR (?='remove' AND p.role IN ('manager','barChef','kitchenChef')))
+    AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) OR t.author=p.id AND (?<>'remove' OR NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))
+      OR (?='remove' AND (p.role IN ('manager','barChef','kitchenChef') OR EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(p.id)||'/'||t.id)
+        AND NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))))
+    AND ${formatActor}
     AND COALESCE((SELECT id FROM settings WHERE id>='private-group-version/'||hex(t.id)||'/' AND id<'private-group-version/'||hex(t.id)||'0'),'')=?)`;
-  const args=[viewer.id,target,id,operation,version];
+  const args=[viewer.id,target,id,operation,operation,...formatActorArgs(viewer),version];
   const next='private-group-version/'+BufferlessHex(id)+'/'+crypto.randomUUID();
   const results=await db.batch([
     db.prepare(`INSERT INTO settings(id) SELECT ? WHERE ${allowed}`).bind(next,...args),

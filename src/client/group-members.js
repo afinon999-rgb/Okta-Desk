@@ -7,6 +7,7 @@ export function groupRoster(topic,viewer,people=[]){
 
 export function groupActions(topic,viewer,target){
   if(!topic?.group_members?.includes(viewer?.id)||!topic.group_members.includes(target?.id)||target.id===viewer.id||target.id===topic.group_creator||target.is_owner)return [];
-  return [...(viewer.is_owner?[topic.group_admins?.includes(target.id)?'member':'admin']:[]),...(viewer.is_owner||['manager','barChef','kitchenChef'].includes(viewer.role)?['remove']:[])];
+  const creator=topic.group_creator===viewer.id,admin=topic.group_admins?.includes(viewer.id),targetAdmin=topic.group_admins?.includes(target.id);
+  return [...(viewer.is_owner||creator?[topic.group_admins?.includes(target.id)?'member':'admin']:[]),...(viewer.is_owner||['manager','barChef','kitchenChef'].includes(viewer.role)||((creator||admin)&&!targetAdmin)?['remove']:[])];
 }
 export function canInviteGroup(topic,viewer){return Boolean(topic?.group_members?.includes(viewer?.id)&&(topic.group_creator===viewer.id||topic.group_admins?.includes(viewer.id)));}

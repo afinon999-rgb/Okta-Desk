@@ -27,7 +27,7 @@ import {blockedBulletinWrite} from './security-alerts.js';
 import {documentRemoverWhereFor,documentWriterWhereFor,documentWriterWhere,documentRemoverWhere,documentWriterArgs,materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
-import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,brewMember,chatMember,chatRoomAccess,chatWorkspace} from './conversations.js';
+import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
@@ -361,6 +361,7 @@ async function mutate(action,b,db,v,chatFile=null){
     check(canDo(v,'topics.create'),denied,403);
     const kind=b.kind===undefined?'topic':pick(b.kind,{topic:true,lead:true});
     const leadership=kind==='lead';
+    check(!leadership||v.active_format==='brew','Раздел руководства недоступен в выбранном формате.',403);
     check(!leadership||b.region===undefined||b.region==='global','Темы руководства общие для всех городов.');
     const region=leadership?'global':pick(b.region||v.region,chatRegions);
     const requestId=token(b.id),leadId='lead:'+v.active_format+':'+requestId;
@@ -372,9 +373,9 @@ async function mutate(action,b,db,v,chatFile=null){
     const title=str(b.title,80),description=str(b.description,300,false);
     // Keep the role and approval checked for this request valid at the write, including retries.
     const actor=`SELECT 1 FROM members p LEFT JOIN role_profiles r ON r.id=p.role
-      WHERE p.id=? AND p.active_format='brew' AND p.role=? AND COALESCE(r.version,0)=?
-        AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)) AND ${brewMember}`;
-    let actorArgs=[v.id,v.role,roleProfile(v).version,Number(Boolean(v.is_owner))];
+      WHERE p.id=? AND p.active_format=? AND p.role=? AND COALESCE(r.version,0)=?
+        AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)) AND ${chatMember} AND NOT EXISTS(SELECT 1 FROM settings WHERE id=${roomExclusionKey('p.id','?')})`;
+    let actorArgs=[v.id,v.active_format,v.role,roleProfile(v).version,Number(Boolean(v.is_owner)),id];
     // A retried request must never publish a private topic by changing its folder.
     const otherId=leadership?requestId:leadId;
     const insert=()=>db.prepare(`INSERT INTO topics(id,title,description,area,emoji,created_at,author,workspace,region,kind)
@@ -383,7 +384,7 @@ async function mutate(action,b,db,v,chatFile=null){
     const conflict='Права изменились. Проверьте доступ и повторите попытку.';
     async function currentAuthority(){
       const current=await db.prepare(`SELECT p.role,EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) AS is_owner
-        FROM members p WHERE p.id=? AND p.active_format='brew' AND ${brewMember}`).bind(v.id).first();
+        FROM members p WHERE p.id=? AND p.active_format=? AND ${chatMember} AND NOT EXISTS(SELECT 1 FROM settings WHERE id=${roomExclusionKey('p.id','?')})`).bind(v.id,v.active_format,id).first();
       check(current&&current.role===v.role&&Boolean(current.is_owner)===Boolean(v.is_owner),denied,403);
       const profile=await findRole(db,v.role);
       check(profile&&canDo({...v,profile},'topics.create'),denied,403);
@@ -394,7 +395,7 @@ async function mutate(action,b,db,v,chatFile=null){
       // Retry the same identity once, only while the original actor, role,
       // approval, owner status and workspace still satisfy the guarded write.
       const profile=await currentAuthority();
-      actorArgs=[v.id,v.role,profile.version,Number(Boolean(v.is_owner))];
+      actorArgs=[v.id,v.active_format,v.role,profile.version,Number(Boolean(v.is_owner)),id];
       inserted=await insert();
       if(!changes(inserted)&&!await db.prepare(actor).bind(...actorArgs).first()){
         // A real revocation remains forbidden; only an otherwise authorized

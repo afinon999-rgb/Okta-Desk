@@ -1100,7 +1100,8 @@ test('owner-only custom kitchen document switches preserve existing role rights 
   current=(await ok('owner','state')).role_catalog[role];
   assert.equal((await request('lead','role/profile',{...current,area:'all',permission_matrix:2})).status,403);
   assert.equal((await request('owner','role/profile',{...current,material_reads:[],permission_matrix:2})).status,400);
-  await ok('lead','role/profile',{...current,permissions:current.permissions.slice().reverse(),permission_matrix:2});
+  assert.equal((await request('lead','role/profile',{...current,permissions:current.permissions.slice().reverse(),permission_matrix:2})).status,403);
+  await ok('owner','role/profile',{...current,permissions:current.permissions.slice().reverse(),permission_matrix:2});
   current=(await ok('owner','state')).role_catalog[role];
   await ok('owner','role/profile',{...current,permissions:current.permissions.filter(key=>key!=='kitchen-documents.delete'),permission_matrix:2});
   const draft=make();await ok('peer','material',draft);

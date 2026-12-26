@@ -26,7 +26,7 @@ export const roleFunctions = {
   'kitchen-documents.delete':'Кухонные инструкции и чек-листы: удалять',
   'topics.create':'Создавать темы',
   'topics.pin':'Закреплять темы в списке общих чатов',
-  'topics.delete':'Удалять рабочие темы и чаты руководства',
+  'topics.delete':'Убирать новостные темы из списка команды',
   'messages.pin':'Закреплять сообщения в групповых чатах',
   'chat.mute':'Ограничивать отправку сообщений в рабочих чатах',
   'accounts.remove':'Удалять аккаунты сотрудников',
@@ -145,4 +145,5 @@ export function canAssignTaskTo(viewer,area,recipientIsLeader){
 export const canDownloadWorkFiles=person=>canParticipate(person)||canDo(person,'files.download');
 export const roleName=person=>person?.is_owner?ownerTitle:(person?.role_label||roleProfile(person).title);
 
-export const canManageProfiles=person=>Boolean(canManageTeam(person)||person?.profile_grant);
+export const canManageFormatRecords=person=>Boolean(person?.staff_access&&(person.is_owner||leadRoles.includes(person.role)&&!roleProfile(person).archived));
+export const canManageProfiles=person=>Boolean(canManageFormatRecords(person)||person?.profile_grant);

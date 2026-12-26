@@ -8,7 +8,7 @@ export function workplaceValues(form){
   return {workplace:String(form.get('workplace')||'').trim(),workplaces:raw.map(id=>id.trim()).filter(Boolean)};
 }
 
-export function WorkplaceField({format,initial='',initialPlaces,disabled=false,required=true}){
+export function WorkplaceField({format,initial='',initialPlaces,disabled=false,required=true,colleague=false}){
   const [directory,setDirectory]=useState(null),[attempt,setAttempt]=useState(0);
   const [choices,setChoices]=useState({});
   useEffect(()=>{
@@ -46,7 +46,7 @@ export function WorkplaceField({format,initial='',initialPlaces,disabled=false,r
   return <fieldset className="workplace-field" disabled={disabled}>
     <legend>Места работы{required&&<><RequiredMark/><span className="sr-only"> · выберите хотя бы одно</span></>}</legend>
     {!format?<small>Сначала выберите формат заведения.</small>:failed?<><FormError message="Не удалось загрузить места работы."/><button type="button" className="text-button" onClick={retry}>Повторить загрузку</button></>:!locations?<small role="status">Загружаем список…</small>:<>
-      <small className="muted">Отметьте все точки и подразделения, где вы работаете.</small>
+      <small className="muted">Отметьте все точки и подразделения, {colleague?'где работает сотрудник.':'где вы работаете.'}</small>
       <div className="workplace-checks">{entries.map(p=><label key={p.id}>
         <input type="checkbox" checked={list.some(item=>item.key===p.id)} onChange={()=>toggle(p.id)}/>
         <span>{p.name}</span></label>)}</div>

@@ -1,9 +1,10 @@
+import {formatActor,formatActorArgs} from './format-rights.js';
 import {checkedUploadSet} from './material-upload-guard.js';
 import {mediaEnvironment} from './segmented-bucket.js';
 import {documentWriterWhere,documentWriterArgs,materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
-import {canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
+import {canManageFormatRecords,canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
 import { validDay } from '../shared.js';
 import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile,avatarImageLimit } from '../collections.js';
 import {screenshotNames} from '../support.js';
@@ -85,13 +86,30 @@ async function removeDiscarded(env) {
   for(const {id} of old){
     const files=await list(db.prepare('SELECT object_key FROM board_uploads WHERE entry_id=? AND object_key IS NOT NULL').bind(id));
     if(files.length){if(!env.BUCKET)continue;const keys=files.map(f=>f.object_key);await env.BUCKET.delete(keys);await forgetInspections(db,keys);}
-    await db.prepare("DELETE FROM board_entries WHERE id=? AND status='discarded'").bind(id).run();
+    await db.batch([
+      db.prepare(`UPDATE voice_object_cleanup SET collect_after=0 WHERE EXISTS(
+        SELECT 1 FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
+        WHERE e.id=? AND e.status='discarded'
+          AND voice_object_cleanup.object_key>='files/'||f.id||'/'
+          AND voice_object_cleanup.object_key<'files/'||f.id||'0')`).bind(id),
+      db.prepare("DELETE FROM board_entries WHERE id=? AND status='discarded'").bind(id)
+    ]);
   }
 }
 export async function collectionChange(action,b,env,v,ctx) {
   if(action==='cancel-upload'){
     const id=uuid(b.id);
-    const canceled=await env.DB.prepare("UPDATE board_entries SET status='discarded' WHERE id=? AND author=? AND workspace=? AND status='draft' AND kind IN ('training','guide-media','invoices','writeoff','training-files')").bind(id,v.id,v.active_format).run();
+    const [canceled]=await env.DB.batch([
+      env.DB.prepare("UPDATE board_entries SET status='discarded' WHERE id=? AND author=? AND workspace=? AND status='draft' AND kind IN ('training','guide-media','invoices','writeoff','training-files')").bind(id,v.id,v.active_format),
+      // Invalidate pending direct PUT leases before the canceled manifest is
+      // removed; recreating the same IDs must not revive an old attempt.
+      env.DB.prepare(`UPDATE voice_object_cleanup SET collect_after=0 WHERE EXISTS(
+        SELECT 1 FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
+        WHERE e.id=? AND e.author=? AND e.workspace=? AND e.status='discarded'
+          AND e.kind IN ('training','guide-media','invoices','writeoff','training-files')
+          AND voice_object_cleanup.object_key>='files/'||f.id||'/'
+          AND voice_object_cleanup.object_key<'files/'||f.id||'0')`).bind(id,v.id,v.active_format)
+    ]);
     if(canceled.meta.changes)await clearDiscarded(env);return {id};
   }
   if(action==='begin'){
@@ -131,11 +149,11 @@ export async function collectionChange(action,b,env,v,ctx) {
   }
   if(action==='remove'){
     const protectedLesson=entry.kind==='training'&&entry.status!=='draft';
-    check(protectedLesson?v.is_owner:entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||v.is_owner,
+    check(protectedLesson?v.is_owner:entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||v.is_owner||entry.kind==='invoices'&&canManageFormatRecords(v),
       protectedLesson?'Удалять обучение может только владелец.':'Удалить запись может автор или руководитель.',403);
     const removed=await db.prepare(`UPDATE board_entries SET status=CASE
-      WHEN kind='invoices' AND status IN ('ready','withdrawn','expired') THEN 'withdrawn' ELSE 'discarded' END WHERE id=? AND (kind<>'training' OR status='draft' OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?))`).bind(id,v.id).run();
-    check(removed.meta.changes,'Удалять опубликованный урок может только владелец.',403);
+      WHEN kind='invoices' AND status IN ('ready','withdrawn','expired') THEN 'withdrawn' ELSE 'discarded' END WHERE id=? AND workspace=? AND ${formatActor} AND (kind<>'training' OR status='draft' OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?))`).bind(id,v.active_format,...formatActorArgs(v),v.id).run();
+    check(removed.meta.changes,'Запись или права изменились. Откройте раздел заново.',403);
     await clearDiscarded(env).catch(()=>{});
     return {id};
   }
@@ -143,48 +161,78 @@ export async function collectionChange(action,b,env,v,ctx) {
 }
 export async function uploadFile(req,env,v,id) {
   const db=env.DB,bucket=env.BUCKET;check(bucket,'Файловое хранилище недоступно.',503);
-  const f=await db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(uuid(id),v.active_format).first();
-  check(f&&(Object.hasOwn(sections,f.kind)||['guide-media','writeoff','training-files'].includes(f.kind))&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
-  canPublish(v,f.kind,f.area);
-  check(!['training','training-files'].includes(f.kind)||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
-  if(f.object_key){await inspectObject(env,{...f,kind:f.kind==='training-files'?'training':f.kind,workspace:v.active_format});return {id:f.id};}
-  check(f.status==='draft'&&req.body,'Загрузка уже закрыта.',409);
-  check(!req.headers.has('Content-Length')||Number(req.headers.get('Content-Length'))===f.size,'Размер файла изменился.',400);
-  const key='files/'+f.id+'/'+crypto.randomUUID();
-  let committing=false;
+  const fileId=uuid(id),key='files/'+fileId+'/'+crypto.randomUUID(),expires=Date.now()+3600000;
+  // Read the manifest and register its lease in one transaction. Cancellation
+  // cannot remove/recreate an identical manifest between these two operations.
+  const [snapshot,registration,lease]=await db.batch([
+    db.prepare('SELECT f.*,e.author,e.status,e.kind,e.area,e.signature AS entry_signature FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id WHERE f.id=? AND e.workspace=?').bind(fileId,v.active_format),
+    db.prepare(`INSERT INTO voice_object_cleanup(object_key,collect_after)
+      SELECT ?,? FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
+      WHERE f.id=? AND f.object_key IS NULL AND e.author=? AND e.workspace=? AND e.status='draft'
+        AND e.kind IN ('training','guide-media','invoices','writeoff','training-files')`).bind(key,expires,fileId,v.id,v.active_format),
+    db.prepare('SELECT 1 FROM voice_object_cleanup WHERE object_key=?').bind(key)
+  ]);
+  const f=snapshot.results[0];
+  let linked=false;
   try{
+    check(f&&(Object.hasOwn(sections,f.kind)||['guide-media','writeoff','training-files'].includes(f.kind))&&f.author===v.id&&['draft','ready'].includes(f.status),'Файл недоступен.',404);
+    canPublish(v,f.kind,f.area);
+    check(!['training','training-files'].includes(f.kind)||isLeader(v),'Загрузка файлов в этом разделе доступна руководству.',403);
+    if(f.object_key){await inspectObject(env,{...f,kind:f.kind==='training-files'?'training':f.kind,workspace:v.active_format});return {id:f.id};}
+    check(f.status==='draft'&&req.body,'Загрузка уже закрыта.',409);
+    check(!req.headers.has('Content-Length')||Number(req.headers.get('Content-Length'))===f.size,'Размер файла изменился.',400);
+    check(registration.meta.changes===1&&lease.results.length===1,'Загрузка отменена или изменилась.',409);
+    let received=0;
+    const fixed=typeof FixedLengthStream==='function';
+    const stream=fixed?new FixedLengthStream(f.size):new TransformStream({
+      transform(chunk,controller){
+        received+=chunk.byteLength;
+        check(received<=f.size,'Размер файла превышает заявленный.',413);
+        controller.enqueue(chunk);
+      },
+      flush(){check(received===f.size,'Не удалось получить файл целиком.',400);}
+    });
+    const transfer=new AbortController();
+    const putting=Promise.resolve().then(()=>bucket.put(key,stream.readable,{httpMetadata:{contentType:f.mime},...!fixed&&{declaredSize:f.size}}));
+    const piping=req.body.pipeTo(stream.writable,{signal:transfer.signal});
     let stored;
-    if(typeof FixedLengthStream==='function'){
-      const stream=new FixedLengthStream(f.size);
-      const results=await Promise.all([bucket.put(key,stream.readable,{httpMetadata:{contentType:f.mime}}),req.body.pipeTo(stream.writable)]);
-      stored=results[0];
-    }else {
-      let received=0;
-      const bounded=new TransformStream({
-        transform(chunk,controller){
-          received+=chunk.byteLength;
-          check(received<=f.size,'Размер файла превышает заявленный.',413);
-          controller.enqueue(chunk);
-        },
-        flush(){check(received===f.size,'Не удалось получить файл целиком.',400);}
-      });
-      stored=await bucket.put(key,req.body.pipeThrough(bounded),{httpMetadata:{contentType:f.mime},declaredSize:f.size});
+    try{[stored]=await Promise.all([putting,piping]);}
+    catch(error){
+      transfer.abort(error);
+      // PUT may have failed before taking a reader; release stream backpressure.
+      await Promise.allSettled([stream.readable.cancel(error)]);
+      // A stream can reject before PUT settles. Do not collect its key while a
+      // late PUT can still create an object after the deletion has completed.
+      await Promise.allSettled([putting,piping]);
+      throw error;
     }
     check(stored?.size===f.size,'Не удалось получить файл целиком.',400);
     await inspectObject(env,{...f,kind:f.kind==='training-files'?'training':f.kind,object_key:key,workspace:v.active_format});
-    committing=true;
-    const result=await db.prepare("UPDATE board_uploads SET object_key=? WHERE id=? AND object_key IS NULL AND EXISTS(SELECT 1 FROM board_entries WHERE id=? AND status='draft')").bind(key,f.id,f.entry_id).run();
-    if(!result.meta.changes){
-      await bucket.delete(key);await forgetInspections(db,[key]);
-      check(await db.prepare('SELECT object_key FROM board_uploads WHERE id=?').bind(f.id).first('object_key'),'Загрузка отменена.',409);
+    const [attached]=await db.batch([
+      db.prepare(`UPDATE board_uploads SET object_key=? WHERE id=? AND entry_id=? AND object_key IS NULL
+        AND EXISTS(SELECT 1 FROM board_entries WHERE id=? AND status='draft' AND author=? AND workspace=? AND signature=?)
+        AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after=?
+          AND collect_after>(julianday('now')-2440587.5)*86400000)`)
+        .bind(key,f.id,f.entry_id,f.entry_id,v.id,v.active_format,f.entry_signature,key,expires),
+      db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM board_uploads WHERE id=? AND object_key=?)').bind(key,f.id,key)
+    ]);
+    linked=Boolean(attached.meta.changes);
+    if(!linked){
+      const winner=await db.prepare(`SELECT f.object_key FROM board_uploads f JOIN board_entries e ON e.id=f.entry_id
+        WHERE f.id=? AND f.entry_id=? AND e.author=? AND e.workspace=? AND e.signature=? AND e.status IN ('draft','ready')`).bind(f.id,f.entry_id,v.id,v.active_format,f.entry_signature).first('object_key');
+      check(winner,'Загрузка отменена, истекла или изменилась.',409);
     }
     return {id:f.id};
-  }catch(error){
-    if(!committing)await Promise.allSettled([bucket.delete(key),forgetInspections(db,[key])]);
-    else {
-      try {const current=await db.prepare('SELECT object_key FROM board_uploads WHERE id=?').bind(f.id).first('object_key');if(current!==key)await Promise.all([bucket.delete(key),forgetInspections(db,[key])]);}catch{}
-    }
-    throw error;
+  }finally{
+    if(registration.meta.changes&&!linked)try{
+      // A committed reference wins even when the commit response was lost.
+      // Failed deletion keeps this key in the durable queue for a later sweep.
+      // A distinct due stamp prevents an earlier collector (expired lease or
+      // cancellation's zero) from erasing this post-PUT deletion request.
+      const due=Math.min(Date.now(),expires-1);
+      await db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM board_uploads WHERE object_key=?)').bind(key,due,key).run();
+      await sweepVoiceObjects(env);
+    }catch(error){console.warn('Pending file upload cleanup',error?.name);}
   }
 }
 export async function collectionQuery(db,params,v) {

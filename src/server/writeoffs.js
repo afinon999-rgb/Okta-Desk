@@ -1,7 +1,8 @@
 import {inventoryUnits} from '../collections.js';
-import {canParticipate} from '../roles.js';
+import {formatActor,formatActorArgs} from './format-rights.js';
+import {canManageFormatRecords,canParticipate} from '../roles.js';
 import {cafeDay} from '../shared.js';
-import {check,list,str} from './common.js';
+import {check,list,str,sha256} from './common.js';
 import {attachFiles,beginEntry,normalizeAttachments,uuid} from './media.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 
@@ -39,6 +40,28 @@ export async function saveWriteoff(env,viewer,input,now=Date.now(),ctx){
   return {id};
 }
 
+export async function editWriteoff(env,viewer,input){
+  check(canManageFormatRecords(viewer),'Изменять списания может владелец, управляющий или шеф своего формата.',403);
+  check(Object.keys(input).every(key=>['id','revision','branch','item','quantity','unit','reason'].includes(key)),'Переданы поля, закрытые для изменения.');
+  const id=uuid(input.id),item=str(input.item,160),{branch,unit}=input;
+  requireLocation(viewer,branch);
+  check(typeof unit==='string'&&Object.hasOwn(inventoryUnits,unit),'Выберите единицу измерения.');
+  const raw=str(input.quantity,20).replace(',','.');
+  check(/^\d{1,9}(?:\.\d{1,3})?$/.test(raw)&&Number(raw)>0,'Введите положительный вес или количество до трёх знаков после запятой.');
+  check(typeof input.revision==='string'&&/^(?:[a-f0-9]{64})?$/.test(input.revision),'Откройте списание заново.');
+  const reason=str(input.reason,500,false),body=JSON.stringify({quantity:String(Number(raw)),unit,...reason&&{reason}});
+  const revision=await sha256(JSON.stringify([input.revision,branch,item,body]));
+  const result=await env.DB.prepare(`UPDATE board_entries SET branch=?,title=?,body=?,signature=?
+    WHERE id=? AND workspace=? AND kind='writeoff' AND status='ready' AND signature=? AND EXISTS(SELECT 1 FROM venues WHERE workspace=? AND id=?) AND ${formatActor}`)
+    .bind(branch,item,body,revision,id,viewer.active_format,input.revision,viewer.active_format,branch,...formatActorArgs(viewer)).run();
+  if(!result.meta.changes){
+    check(await env.DB.prepare('SELECT 1 WHERE '+formatActor).bind(...formatActorArgs(viewer)).first(),'Права изменились. Откройте раздел заново.',403);
+    check(await env.DB.prepare("SELECT 1 FROM board_entries WHERE id=? AND workspace=? AND kind='writeoff' AND status='ready' AND signature=? AND branch=? AND title=? AND body=?")
+      .bind(id,viewer.active_format,revision,branch,item,body).first(),'Списание уже изменили или удалили. Откройте его заново.',409);
+  }
+  return {id,revision};
+}
+
 export async function removeWriteoff(env,viewer,input){
   check(viewer.is_owner,'Удалять списания может только владелец.',403);
   const id=uuid(input.id),db=env.DB,args=[id,viewer.active_format,viewer.id];
@@ -74,7 +97,7 @@ export async function listWriteoffs(db,viewer,params){
     check(!extra.length&&/^\d{10,16}$/.test(stamp),'Неизвестная страница.');
     page=' AND (e.created_at,e.id)<(?,?)';args.push(Number(stamp),uuid(id));
   }
-  const found=await list(db.prepare(`SELECT e.id,e.branch,e.day,e.title AS item,e.body->>'$.quantity' AS quantity,
+  const found=await list(db.prepare(`SELECT e.id,e.signature AS revision,e.branch,e.day,e.title AS item,e.body->>'$.quantity' AS quantity,
     e.body->>'$.unit' AS unit,e.body->>'$.reason' AS reason,e.created_at,COALESCE(NULLIF(trim(r.full_name),''),m.name) AS author_name FROM board_entries e JOIN members m ON m.id=e.author LEFT JOIN staff_registration r ON r.member_id=m.id
     WHERE e.kind='writeoff' AND e.status='ready' AND e.workspace=? AND e.branch=?${page}
     ORDER BY e.created_at DESC,e.id DESC LIMIT 25`).bind(...args));

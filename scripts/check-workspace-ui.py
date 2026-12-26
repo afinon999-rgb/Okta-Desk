@@ -977,16 +977,29 @@ def team_role_matrix_controls(browser):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
 
-        def no_overflow(label):
-            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), label
+        role_page = owner.new_page()
+        role_page.set_default_timeout(20000)
+        role_page.on("pageerror", lambda error: errors.append(str(error)))
+
+        def no_overflow(label, target=page):
+            assert target.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), label
+
+        def assert_manager_roster():
+            roster = page.locator(".team-roster.team-directory")
+            expect(roster).to_be_visible()
+            expect(roster.get_by_role("button", name="Профиль · Синтетический управляющий", exact=True)).to_be_visible()
+            expect(page.get_by_role("group", name="Управление командой", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="Сотрудники", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name="Права ролей", exact=True)).to_have_count(0)
+            expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
 
         def open_manager_role():
-            page.goto(origin + "/#team", wait_until="domcontentloaded")
-            page.get_by_role("button", name="Управление", exact=True).click()
-            page.get_by_role("button", name="Права ролей", exact=True).click()
-            row = page.locator("button.role-row").filter(has_text="Руководитель кофейни")
+            role_page.goto(origin + "/#team", wait_until="domcontentloaded")
+            role_page.get_by_role("button", name="Управление", exact=True).click()
+            role_page.get_by_role("button", name="Права ролей", exact=True).click()
+            row = role_page.locator("button.role-row").filter(has_text="Руководитель кофейни")
             row.click()
-            dialog = page.get_by_role("dialog", name="Настройки роли", exact=True)
+            dialog = role_page.get_by_role("dialog", name="Настройки роли", exact=True)
             dialog.wait_for()
             return dialog
 
@@ -1002,6 +1015,7 @@ def team_role_matrix_controls(browser):
 
         def open_task():
             page.goto(origin + "/#tasks/" + task_id + "?branch=kirova&day=" + day, wait_until="domcontentloaded")
+            page.reload(wait_until="domcontentloaded")
             dialog = page.get_by_role("dialog")
             dialog.get_by_text(task_title, exact=True).wait_for()
             no_overflow("task matrix")
@@ -1009,9 +1023,7 @@ def team_role_matrix_controls(browser):
 
         page.goto(origin + "/#team", wait_until="domcontentloaded")
         page.get_by_role("button", name="Управление", exact=True).click()
-        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
-        page.get_by_role("button", name="Права ролей", exact=True).wait_for()
-        expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
+        assert_manager_roster()
         expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
         self_hint = page.locator(".member-row .inline-hint").filter(has_text="Вы")
         expect(self_hint).to_have_count(1)
@@ -1023,19 +1035,18 @@ def team_role_matrix_controls(browser):
         profile.wait_for()
         expect(profile.get_by_label("Заметка владельца", exact=True)).to_have_count(0)
         expect(profile.get_by_label("Владелец кофейни", exact=True)).to_have_count(0)
-        role_options = profile.get_by_label("Роль сотрудника", exact=True).locator("option").all_text_contents()
-        assert "Владелец кофейни" not in role_options
-        expect(profile.get_by_label(re.compile("Доступ к Окта-Брю и Окта-Фест"))).to_have_count(1)
+        expect(profile.get_by_label("Роль сотрудника", exact=True)).to_have_count(0)
+        expect(profile.get_by_label(re.compile("Доступ к Окта-Брю и Окта-Фест"))).to_have_count(0)
         no_overflow("manager employee profile")
         profile.get_by_role("button", name="Закрыть", exact=True).click()
 
         dialog = open_manager_role()
-        labels = ["Удалять рабочие темы и чаты руководства", "Удалять задачи",
+        labels = ["Убирать новостные темы из списка команды", "Удалять задачи",
                   "Удалять инструкции и чек-листы", "Создавать и редактировать должностные",
                   "Менять склады и начальные остатки"]
         for label in labels:
             expect(dialog.get_by_label(label, exact=True)).to_have_count(1)
-        no_overflow("role matrix")
+        no_overflow("role matrix", role_page)
         dialog.get_by_role("button", name="Закрыть", exact=True).click()
 
         set_task_delete(False)
@@ -1049,7 +1060,7 @@ def team_role_matrix_controls(browser):
 
         page.goto(origin + "/#team", wait_until="domcontentloaded")
         page.get_by_role("button", name="Управление", exact=True).click()
-        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
+        assert_manager_roster()
         switched = page.evaluate("""async () => {
           const response = await fetch('/api/format/switch', {method:'POST', headers:{'Content-Type':'application/json'},
             body:JSON.stringify({format:'fest'})});
@@ -1059,13 +1070,11 @@ def team_role_matrix_controls(browser):
         page.reload(wait_until="domcontentloaded")
         page.locator(".fest-team-page").wait_for()
         page.get_by_role("button", name="Управление", exact=True).click()
-        page.get_by_role("button", name="Сотрудники", exact=True).wait_for()
-        page.get_by_role("button", name="Права ролей", exact=True).wait_for()
-        expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
+        assert_manager_roster()
         expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
         no_overflow("fest team")
         assert not errors, errors
-    print("Team matrix: manager edits staff in Brew/Fest without owner-only controls; task edit/delete switches stay independent", flush=True)
+    print("Team matrix: manager edits staff details without role controls; only the owner changes role switches; task edit/delete stays independent", flush=True)
 
 
 def touch_section_tabs(browser, origin):

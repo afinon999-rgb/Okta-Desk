@@ -1135,3 +1135,8 @@
 @media(max-height:420px){.page-team{padding-top:6px}.page-team .page-heading{margin-bottom:6px}.page-team .page-heading h1,.fest-team-page h1{font-size:1.25rem;margin:0}.staff-directory{gap:4px}.staff-directory .field{gap:3px}.staff-directory-row{padding:7px;min-height:56px}.fest-team-page{padding-top:6px}.fest-team-page>header{margin-bottom:6px}}
 
 .profile-identity-copy{flex:1;min-width:0;overflow-wrap:anywhere}.profile-identity-copy .profile-photo-action{margin-top:8px;max-width:100%;min-height:44px;min-width:44px}
+
+.writeoff-actions {gap:.6rem;flex-wrap:wrap}
+
+.owner-profile-form .form-actions {gap:.6rem;flex-wrap:wrap}
+.entry-removal-description {overflow-wrap:anywhere;min-width:0}
