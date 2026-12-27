@@ -3114,14 +3114,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Уместить кнопки темы и две строки сообщения при увеличении на iPhone</code> [b8f838ee](https://github.com/afinon999-rgb/Okta-Desk/commit/b8f838ee70a36d118a3e94dfee4d1cefff82aa92)
+- 28.12.2026 · <code>Сохранить положение экрана при увеличении поля и доступ к кнопкам узкого чата</code> [bcb5cdf4](https://github.com/afinon999-rgb/Okta-Desk/commit/bcb5cdf4c15d1b2af8f81a153fb782bc4f2f808c)
+- 27.12.2026 · <code>Восстановить видимую область iPhone и запуск при обрывах мобильной сети</code> [1454ae29](https://github.com/afinon999-rgb/Okta-Desk/commit/1454ae29e87299b38289d04bce3e318f7ab3bbf0)
 - 27.12.2026 · <code>Учитывать порядок записи при отметке «Автор ответил» в обращениях</code> [808208a9](https://github.com/afinon999-rgb/Okta-Desk/commit/808208a9540cfdd1a4c75f429a8e2393fed2541f)
 - 27.12.2026 · <code>Принимать первое касание по краям счётчика тем группы</code> [fb6c617a](https://github.com/afinon999-rgb/Okta-Desk/commit/fb6c617a860229781de41e12cd40bd85773e9a8e)
 - 27.12.2026 · <code>Показать непрочитанные сообщения на кнопке тем группы и уместить уведомления на узком экране</code> [3197e0ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3197e0ed690e77639ce7c0878c14378b08725692)
 - 27.12.2026 · <code>Переносить текст шагов установки Safari на узких экранах</code> [8d499677](https://github.com/afinon999-rgb/Okta-Desk/commit/8d499677ab23a8d477b9ea227f627b855ee8b87c)
 - 27.12.2026 · <code>Откладывать обновление до завершения передач и подтверждённой отправки</code> [d8c9537f](https://github.com/afinon999-rgb/Okta-Desk/commit/d8c9537f1424390a9e256dec6d55be42d17a9ad3)
-- 27.12.2026 · <code>Проверять обновления в открытой вкладке и при сбое загрузки раздела</code> [ebc248f2](https://github.com/afinon999-rgb/Okta-Desk/commit/ebc248f24856c0b8d48a4430d5d5288e5eb4c502)
-- 27.12.2026 · <code>Уточнить имитацию клавиатуры в проверке возврата из переписки</code> [c1a775a8](https://github.com/afinon999-rgb/Okta-Desk/commit/c1a775a8c1807d66a82c901cc196b74638d131fa)
-- 27.12.2026 · <code>Подтвердить публикацию web-v165 и результаты проверки переходов</code> [11f0109a](https://github.com/afinon999-rgb/Okta-Desk/commit/11f0109a422bb7877798563c65db90fba63ac03f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
