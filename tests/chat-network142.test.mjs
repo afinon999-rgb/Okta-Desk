@@ -66,29 +66,31 @@ test('a 15 MiB chat file has a long finite deadline, not the text deadline',asyn
 
 function sender(){
  const key=draftKey('query142-tests',crypto.randomUUID(),'global');editDraft(key,{text:'Первый черновик'});
- const state={saving:false,error:'',reply:null,panels:[],refreshes:0};const lock={current:false},sendRequest={current:null};
- const bindings={key,currentDraftKey:{current:key},filePreparationRef:{current:null},lock,sendRequest,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,fileHint:null,file:null,draft:'Первый черновик',material:'',
+ const state={saving:false,error:'',reply:null,panels:[],refreshes:0,confirmed:0};const lock={current:false},sendRequest={current:null};
+ const form=new EventTarget();
+ form.addEventListener('desk-composer-sent',()=>state.confirmed++);
+ const bindings={Event,key,currentDraftKey:{current:key},filePreparationRef:{current:null},lock,sendRequest,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,fileHint:null,file:null,draft:'Первый черновик',material:'',
  setSaving:value=>{state.saving=value;},setSaveError:value=>{state.error=value;},setJpegRecovery:()=>{},prepareSend,finishSend,readDraft,
  data:{region:'kmv',viewer:{id:'query142-tests'}},topic:{id:'fixture'},normalizedMessage:d=>({body:d.text,mentions:[]}),reply:null,writeChatMessage,prepareChatLocalFile,
  alive:{current:true},setReply:update=>{state.reply=typeof update==='function'?update(state.reply):update;},setAttaching:()=>{},setPanel:update=>state.panels.push(update),moreAfter:{current:false},sticking:{current:false},setAway:()=>{},anchor:0,
  load:()=>new Promise(()=>{}),refresh:async()=>{state.refreshes++;},canPrepareChatJpeg:()=>false,isPreparedPhoto:()=>false,chatFileLimit:15*1024*1024,AbortController,FormData,URLSearchParams};
  const code=source.slice(source.indexOf('  async function send(e)'),source.indexOf('  async function sendSticker'));
- const context=vm.createContext(bindings);vm.runInContext(code,context);return {state,key,lock,sendRequest,context,send:()=>context.send({preventDefault(){}})};
+ const context=vm.createContext(bindings);vm.runInContext(code,context);return {state,key,lock,sendRequest,context,send:()=>context.send({preventDefault(){},currentTarget:form})};
 }
 test('successful POST releases the composer even when history never settles, preserving a newer draft/reply',async t=>{
  const h=sender(),post=deferred();t.mock.method(globalThis,'fetch',()=>post.promise);
  const pending=h.send();await flush();editDraft(h.key,{text:'Следующий черновик'});h.state.reply={seq:10};
  post.resolve(Response.json({seq:5}));await pending;
- assert.equal(h.lock.current,false);assert.equal(h.state.saving,false);assert.equal(readDraft(h.key).text,'Следующий черновик');assert.equal(h.state.reply.seq,10);assert.equal(h.state.panels.length,0);
+ assert.equal(h.lock.current,false);assert.equal(h.state.saving,false);assert.equal(readDraft(h.key).text,'Следующий черновик');assert.equal(h.state.reply.seq,10);assert.equal(h.state.panels.length,0);assert.equal(h.state.confirmed,0);
 });
 test('text POST deadline unlocks once, keeps its token and draft, and retry never sends automatically',async t=>{
  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const h=sender(),late=deferred(),posts=[];
  t.mock.method(globalThis,'fetch',(_path,options)=>{posts.push(JSON.parse(options.body));return late.promise;});
  const pending=h.send();await flush();const token=readDraft(h.key).token;t.mock.timers.tick(chatTextTimeout);await pending;
  assert.equal(posts.length,1);assert.equal(h.lock.current,false);assert.equal(h.state.saving,false);assert.equal(readDraft(h.key).token,token);assert.equal(readDraft(h.key).text,'Первый черновик');assert.match(h.state.error,/подтвердить доставку/);
- late.resolve(Response.json({seq:5}));await flush();assert.equal(readDraft(h.key).text,'Первый черновик');
+ late.resolve(Response.json({seq:5}));await flush();assert.equal(readDraft(h.key).text,'Первый черновик');assert.equal(h.state.confirmed,0);
  t.mock.method(globalThis,'fetch',async(_path,options)=>{posts.push(JSON.parse(options.body));return Response.json({seq:5});});await h.send();
- assert.equal(posts.length,2);assert.equal(posts[1].token,token);assert.equal(readDraft(h.key).text,'');
+ assert.equal(posts.length,2);assert.equal(posts[1].token,token);assert.equal(readDraft(h.key).text,'');assert.equal(h.state.confirmed,1);
 });
 test('403 cannot hold sending on its background history refresh',async t=>{
  const h=sender();let loads=0;h.context.load=()=>{loads++;return new Promise(()=>{});};t.mock.method(globalThis,'fetch',async()=>Response.json({error:'Недостаточно прав'},{status:403}));

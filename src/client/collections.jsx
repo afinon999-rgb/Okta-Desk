@@ -41,9 +41,10 @@ export function BranchFolders({listing,open,locations,formatCount}){
 }
 
 function directUpload(id,file,onProgress) {
+  let release;
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
-    const release=trackDirectUpload(file,req);
+    release=trackDirectUpload(file,req);
     req.open('PUT','/api/entry/upload?id='+encodeURIComponent(id));
     req.timeout=120000;
     req.onloadend=release;
@@ -60,7 +61,7 @@ function directUpload(id,file,onProgress) {
     req.onerror=req.onabort=()=>reject(new Error('Связь прервалась. Нажмите «Повторить загрузку».'));
     req.ontimeout=()=>reject(new Error('Не удалось подтвердить загрузку. Нажмите «Повторить загрузку».'));
     req.send(file);
-  });
+  }).finally(()=>release?.());
 }
 export function upload(id,file,onProgress){return file.size<=8*1024*1024||!file.type.startsWith('video/')&&file.size<=20*1024*1024?directUpload(id,file,onProgress):uploadChunks({target:'entry',file:{id}},file,onProgress);}
 export function EntryForm({kind,viewer,area,day,initialBranch,close,onSaved}) {

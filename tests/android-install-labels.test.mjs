@@ -88,7 +88,7 @@ test('settings, offered metadata, update dialog and download page preserve links
  assert.equal(apple[0],apple[1],'Android naming must not change iOS installation controls');
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'iPhone Safari',standalone:true}});
  const guide=renderToStaticMarkup(React.createElement(fallback.InstallOptions,{}));
- assert.match(guide,/Переустанавливать веб-приложение не нужно/);
+ assert.match(guide,/Устанавливать веб-приложение заново не нужно/);
  assert.match(guide,/автоматически проверяет обновления/);
  assert.match(guide,/пока вы закончите ввод или отправку файла/);
  assert.match(guide,/прежний значок/);

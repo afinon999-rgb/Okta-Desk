@@ -121,7 +121,7 @@ export function InstallOptions({android}){
     if(appleRelease.url)return <a className="menu-choice" href={appleRelease.url}><Smartphone size={21}/>Установить для iPhone и iPad</a>;
     if(!fromHomeScreen())return <AppleInstallGuide/>;
     return <details className="ios-install"><summary>Обновления Okta-Desk</summary>
-      <p>Переустанавливать веб-приложение не нужно. Пока Okta-Desk открыт и есть интернет, он автоматически проверяет обновления. Обновление подождёт, пока вы закончите ввод или отправку файла.</p>
+      <p>Устанавливать веб-приложение заново не нужно. Пока Okta-Desk открыт и есть интернет, он автоматически проверяет обновления. Обновление подождёт, пока вы закончите ввод или отправку файла.</p>
       <p>iOS может сохранить прежний значок на экране «Домой» после обновления приложения.</p></details>;
   }
   if(quarantine.includes(release.sha256))return <AndroidHold/>;

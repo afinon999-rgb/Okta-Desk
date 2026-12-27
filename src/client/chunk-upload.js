@@ -1,9 +1,10 @@
-import {api,sessionHeaders} from './api.js';
+import {api,beginWebRequest,sessionHeaders} from './api.js';
 import {requestDeadline} from './request-deadline.js';
 const partSize=8*1024*1024,sessions=new WeakMap(),directUploads=new WeakMap();
 export function trackDirectUpload(file,request){
   const requests=directUploads.get(file)||new Set();requests.add(request);directUploads.set(file,requests);
-  return ()=>{requests.delete(request);if(!requests.size)directUploads.delete(file);};
+  const release=beginWebRequest();
+  return ()=>{release();requests.delete(request);if(!requests.size&&directUploads.get(file)===requests)directUploads.delete(file);};
 }
 function stateFor(file,target){
   let files=sessions.get(file);if(!files){files=new Map();sessions.set(file,files);}
@@ -11,6 +12,7 @@ function stateFor(file,target){
 }
 export async function uploadChunks(target,file,onProgress=()=>{}){
   const state=stateFor(file,target),controller=new AbortController();state.controller=controller;
+  const release=beginWebRequest(controller.signal);
   try{
     let status;
     try{status=await api('uploads/begin',{...target,id:state.id},controller.signal);}
@@ -51,7 +53,7 @@ export async function uploadChunks(target,file,onProgress=()=>{}){
     if(controller.signal.aborted)throw Error('Загрузка отменена.');
     state.complete=true;onProgress(file.size);return state.id;
   }catch(e){if(controller.signal.aborted)throw Error('Загрузка отменена.');throw e;}
-  finally{state.controller=null;}
+  finally{release();if(state.controller===controller)state.controller=null;}
 }
 export function cancelFileUploads(file){
   for(const request of directUploads.get(file)||[])request.abort();directUploads.delete(file);

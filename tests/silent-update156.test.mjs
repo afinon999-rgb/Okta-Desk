@@ -151,3 +151,64 @@ test('a late confirmation cannot reload after disconnection, backgrounding or un
     doc.visibilityState='visible';device.navigator.onLine=true;device.fetch=original;
   }
 });
+test('hidden and offline tabs cancel the quiet retry as well as the poll, even during final confirmation',async t=>{
+  const {device,advance,due}=clock(t),doc=device.document,original=device.fetch;
+  for(const reason of ['hidden','offline']){
+    let reloads=0,reply;
+    device.sessionStorage=browser().sessionStorage;
+    const tracker=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});
+    await flush();device.fetch=()=>new Promise(resolve=>reply=resolve);
+    await advance(4100);
+    if(reason==='hidden'){doc.visibilityState='hidden';doc.dispatchEvent(new Event('visibilitychange'));}
+    else{device.navigator.onLine=false;device.dispatchEvent(new Event('offline'));}
+    reply({ok:true,json:async()=>({build:B})});await flush();
+    assert.deepEqual(due(),[]);assert.equal(reloads,0);
+    await advance(100000);device.fetch=original;
+    if(reason==='hidden'){doc.visibilityState='visible';doc.dispatchEvent(new Event('visibilitychange'));}
+    else{device.navigator.onLine=true;device.dispatchEvent(new Event('online'));}
+    await advance(4100);assert.equal(reloads,1);tracker.stop();assert.deepEqual(due(),[]);
+  }
+});
+test('a temporary storage failure retries only after a poll, including a committed but unreadable marker',async t=>{
+  const {device,advance}=clock(t);
+  for(const failure of ['read','write','readback']){
+    const saved=browser().sessionStorage;let blocked=true,wrote=false,reloads=0;
+    let lookups=0;
+    device.fetch=async()=>{
+      if(++lookups===2)await new Promise(resolve=>device.setTimeout(resolve,300));
+      return {ok:true,json:async()=>({build:B})};
+    };
+    device.sessionStorage={
+      setItem(key,value){if(blocked&&failure==='write')throw Error('denied');saved.setItem(key,value);wrote=true;},
+      getItem(key){if(blocked&&(failure==='read'||failure==='readback'&&wrote))throw Error('denied');return saved.getItem(key);}
+    };
+    const options={safeToReload:()=>true,reload:()=>reloads++};
+    const tracker=observeSilentWebUpdates(device,options);
+    await advance(5000);assert.equal(wrote,failure==='readback');assert.equal(reloads,0);
+    blocked=false;await advance(80000);assert.equal(reloads,0);
+    await advance(20000);assert.equal(reloads,1);tracker.stop();
+    const stale=observeSilentWebUpdates(device,options);
+    await advance(105000);assert.equal(reloads,1);stale.stop();
+  }
+});
+test('only confirmed chat inputs stop blocking quiet reloads, while launch and native guards remain conservative',()=>{
+  const doc=new EventTarget(),form={matches:s=>s.includes('form.composer')};
+  const text={tagName:'TEXTAREA',form,value:'черновик',matches:()=>false};
+  const file={form,type:'file',files:[{}],matches:()=>false};
+  const media={paused:true,ended:false};
+  form.querySelectorAll=()=>[text,file];
+  doc.querySelectorAll=s=>s==='audio,video'?[media]:[text,file];
+  let playing=false;
+  doc.querySelector=s=>s==='[data-web-update-sensitive]'&&playing;
+  const guard=updateGuard(doc,{quiet:true}),launch=updateGuard(doc),apk=updateGuard(doc,{includeDialogs:false});
+  function dispatch(type,target){const e=new Event(type);Object.defineProperty(e,'target',{value:target});doc.dispatchEvent(e);}
+  dispatch('input',text);dispatch('change',file);text.value='';file.files=[];
+  assert(guard.editing());dispatch('desk-composer-sent',{matches:()=>false});assert(guard.editing());
+  dispatch('desk-composer-sent',form);assert(!guard.editing());assert(launch.editing());assert(apk.editing());
+  text.value='новый';assert(guard.editing());text.value='';file.files=[{}];assert(guard.editing());file.files=[];
+  doc.activeElement={matches:()=>true};assert(guard.editing());doc.activeElement=null;
+  playing=true;assert(guard.editing());playing=false;
+  media.paused=false;assert(guard.editing());media.ended=true;assert(!guard.editing());
+  dispatch('input',text);assert(guard.editing());
+  guard.stop();launch.stop();apk.stop();
+});

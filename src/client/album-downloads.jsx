@@ -1,7 +1,7 @@
 import React,{useLayoutEffect,useRef,useState} from 'react';
 import {Download} from 'lucide-react';
 import {chatMediaType} from '../chat-files.js';
-import {sessionHeaders} from './api.js';
+import {beginWebRequest,sessionHeaders} from './api.js';
 import {webViewCode} from './android-client.js';
 import {requestDeadline} from './request-deadline.js';
 
@@ -55,6 +55,9 @@ export function AlbumDownloads({items}){
     if(job.current||!sameSession())return;
     const controller=job.current=new AbortController();
     const check=()=>{if(controller.signal.aborted||!sameSession())throw new DOMException('Cancelled','AbortError');};
+    // The native share dialog and an outstanding file write cannot be
+    // cancelled by the fetch signal. Keep protection until they settle.
+    const release=beginWebRequest();
     let count=0;
     setBusy(true);setNotice('');setPrepared(null);
     try{
@@ -92,6 +95,7 @@ export function AlbumDownloads({items}){
       const message=error.name==='AbortError'?'Отменено.':'Не удалось завершить действие.';
       setNotice(message+(mode==='folder'?' Сохранено '+count+' из '+items.length+'.':''));
     }finally{
+      release();
       if(job.current===controller){job.current=null;setBusy(false);}
     }
   }

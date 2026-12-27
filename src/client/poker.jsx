@@ -454,8 +454,9 @@ function TableChat({table,viewer,command,busy,error,onChatSound}){
   async function send(event){
     event.preventDefault();
     if(!draft.trim()||busy)return;
-    const sent=draft;
+    const sent=draft,form=event.currentTarget;
     if(await command({command:'chat',text:sent.trim()})){
+      if(form?.querySelector('textarea')?.value===sent)form.dispatchEvent(new Event('desk-composer-sent',{bubbles:true}));
       setDraft(current=>current===sent?'':current);
       follow.current=true;
     }
@@ -465,7 +466,7 @@ function TableChat({table,viewer,command,busy,error,onChatSound}){
     event.preventDefault();
     if(!busy&&draft.trim())event.currentTarget.form?.requestSubmit();
   }
-  return <><button type="button" className="button secondary pk-chat-open" onClick={()=>{follow.current=true;setOpen(true);}}><MessagesSquare size={17}/>Чат стола</button>
+  return <><button type="button" className="button secondary pk-chat-open" data-web-update-sensitive={Boolean(draft)||undefined} onClick={()=>{follow.current=true;setOpen(true);}}><MessagesSquare size={17}/>Чат стола</button>
     {open&&<Dialog title={'Чат стола '+table.id} onClose={()=>setOpen(false)}>
       <ol className="pk-chat-log" role="log" aria-label="Сообщения за столом" aria-live="polite" ref={list}
         onScroll={e=>{const el=e.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<48;}}>
@@ -504,7 +505,7 @@ function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onCha
   else if(table.legal)status='Ваш ход';
   else if(actor&&table.deadline)status='Ходит '+actor.name;
   const prior=table.handId&&table.previousHand?.payouts?.length?table.previousHand:null;
-  return <div className={'pk-table'+(practice?' pk-practice':'')}>
+  return <div className={'pk-table'+(practice?' pk-practice':'')} data-web-update-sensitive={mine||undefined}>
     <div className="pk-game-grid"><section className="pk-room" aria-label={'Стол '+table.id}>
       <header className="pk-table-tools">
         <button className="pk-back" type="button" aria-label="Все столы" onClick={back}><ArrowLeft size={19}/><span>Все столы</span></button>

@@ -16,7 +16,8 @@ function write(device,area,key,value){try{device[area].setItem(key,value);}catch
 
 export function observeWebUpdates(device,onNotice,{once=false}={}){
   const doc=device.document,current=buildId(doc.querySelector('meta[name="okta-desk-build"]')?.content);
-  let target='',shown='',deferred='',attempt='';
+  let target='',shown='',deferred='',attempt='',retryStorageAt=0;
+  const unconfirmed=new Map();
   let lastCheck=-Infinity,lastEarly=-Infinity,pending=null,poll,controller,stopped=false;
   const idle={check:async()=>'',dismiss(){},accept:async()=>false,stop(){}};
   if(!current)return idle;
@@ -39,8 +40,13 @@ export function observeWebUpdates(device,onNotice,{once=false}={}){
     target=latest;shown=suppressed?'':latest;
   }
   function isDelayed(pair){
-    if(once&&(attempt.startsWith(pair+'/')||read(device,'sessionStorage',attempted)?.startsWith(pair+'/')
-      ||read(device,'sessionStorage',attempted+'/'+pair)))return true;
+    if(once){
+      if(attempt.startsWith(pair+'/')||Date.now()<retryStorageAt)return true;
+      try{
+        const storage=device.sessionStorage,marker=storage.getItem(attempted+'/'+pair);
+        if(storage.getItem(attempted)?.startsWith(pair+'/')||marker&&marker!==unconfirmed.get(pair))return true;
+      }catch{return true;}
+    }
     return delayed(deferred,pair,postponeMs)||delayed(read(device,'sessionStorage',later),pair,postponeMs)
       ||delayed(attempt,pair,retryReloadMs)||delayed(read(device,'sessionStorage',attempted),pair,retryReloadMs);
   }
@@ -113,13 +119,23 @@ export function observeWebUpdates(device,onNotice,{once=false}={}){
       if(!shown||shown!==expected||!safeToReload())return false;
       const latest=await check(true),pair=current+'/'+latest;
       if(!active()||latest!==expected||shown!==expected||!safeToReload()||isDelayed(pair))return false;
-      attempt=pair+'/'+Date.now();
-      // A second release must not erase the guard for an earlier pair.
-      const key=once?attempted+'/'+pair:attempted;
-      write(device,'sessionStorage',key,attempt);
-      const recorded=!once||read(device,'sessionStorage',key)===attempt;
       shown='';onNotice(null);
-      if(!recorded)return false;
+      const marker=pair+'/'+Date.now();
+      if(once){
+        // A write can succeed just before reads become unavailable. Only
+        // this observer knows that its own unconfirmed marker never ran.
+        const key=attempted+'/'+pair;
+        try{
+          device.sessionStorage.setItem(key,marker);
+          unconfirmed.set(pair,marker);
+        }catch{/* Read back before deciding whether a reload is safe. */}
+        if(unconfirmed.get(pair)!==marker||read(device,'sessionStorage',key)!==marker){
+          retryStorageAt=lastCheck+pollMs;
+          return false;
+        }
+        unconfirmed.delete(pair);
+      }else write(device,'sessionStorage',attempted,marker);
+      attempt=marker;
       reload();
       return true;
     },
@@ -130,18 +146,30 @@ export function observeWebUpdates(device,onNotice,{once=false}={}){
   };
 }
 
-export function updateGuard(doc,{includeDialogs=true}={}){
+export function updateGuard(doc,{includeDialogs=true,quiet=false}={}){
   // React-controlled radio buttons and selects can update defaultValue as well as value.
   const touched=new WeakSet();let lastActivity=Date.now();
   const activity=()=>{lastActivity=Date.now();};
   const activityEvents=['pointerdown','keydown','touchstart','input','change','submit','scroll'];
   for(const name of activityEvents)doc.addEventListener(name,activity,true);
   const mark=({target})=>{if(target?.form)touched.add(target);};
+  // A confirmed send clears the controlled inputs. Keep the guard for
+  // any later edit, live value, focus or another form. Launch and APK
+  // observers retain their original conservative treatment of touched fields.
+  const sent=({target})=>{
+    if(!target.matches?.('form.composer,form.pk-chat-compose'))return;
+    for(const field of target.querySelectorAll('textarea,input[type=file]'))touched.delete(field);
+  };
+  if(quiet)doc.addEventListener('desk-composer-sent',sent,true);
   doc.addEventListener('change',mark,true);
   doc.addEventListener('input',mark,true);
   return {
     activeRecently(delay=15000){return Date.now()-lastActivity<delay;},
     editing(){
+      if(quiet){
+        if(doc.querySelector('[data-web-update-sensitive]'))return true;
+        for(const media of doc.querySelectorAll('audio,video'))if(media.paused===false&&!media.ended)return true;
+      }
       if(includeDialogs&&doc.querySelector('[role="dialog"],dialog[open]'))return true;
       if(doc.activeElement?.matches?.('input,textarea,select,[contenteditable=true]'))return true;
       if(doc.querySelector('[data-update-sensitive],.mail-delivery,.backup-code-result,form fieldset:disabled,.upload-progress,[aria-busy=true],.voice-recording,.video-recording'))return true;
@@ -155,7 +183,11 @@ export function updateGuard(doc,{includeDialogs=true}={}){
       }
       return false;
     },
-    stop(){doc.removeEventListener('change',mark,true);doc.removeEventListener('input',mark,true);for(const name of activityEvents)doc.removeEventListener(name,activity,true);}
+    stop(){
+      if(quiet)doc.removeEventListener('desk-composer-sent',sent,true);
+      doc.removeEventListener('change',mark,true);doc.removeEventListener('input',mark,true);
+      for(const name of activityEvents)doc.removeEventListener(name,activity,true);
+    }
   };
 }
 
@@ -164,9 +196,11 @@ export function updateGuard(doc,{includeDialogs=true}={}){
 // per-build attempt marker. A stale shell cannot cause a reload loop.
 export function observeSilentWebUpdates(device,{safeToReload,reload}){
   let build='',busy=false,stopped=false,timer;
+  const active=()=>!stopped&&build&&device.document.visibilityState!=='hidden'&&device.navigator.onLine!==false;
+  function cancel(){device.clearTimeout(timer);timer=undefined;}
   function schedule(){
-    device.clearTimeout(timer);timer=undefined;
-    if(!stopped&&build)timer=device.setTimeout(async()=>{
+    if(!active())return cancel();
+    if(timer===undefined)timer=device.setTimeout(async()=>{
       timer=undefined;try{await attempt();}finally{schedule();}
     },4100);
   }
@@ -174,9 +208,14 @@ export function observeSilentWebUpdates(device,{safeToReload,reload}){
     build=notice?.kind==='available'?notice.build:'';schedule();
   },{once:true});
   async function attempt(){
-    if(stopped||busy||!build||device.document.visibilityState==='hidden'||device.navigator.onLine===false||!safeToReload())return false;
+    if(!active()||busy||!safeToReload())return false;
     busy=true;
     try{return await tracker.accept(build,safeToReload,reload);}finally{busy=false;}
   }
-  return {attempt,stop(){stopped=true;device.clearTimeout(timer);tracker.stop();}};
+  const events=[[device.document,'visibilitychange',schedule],[device,'offline',cancel],[device,'online',schedule]];
+  for(const [node,name,listener] of events)node.addEventListener(name,listener);
+  return {attempt,stop(){
+    stopped=true;cancel();tracker.stop();
+    for(const [node,name,listener] of events)node.removeEventListener(name,listener);
+  }};
 }

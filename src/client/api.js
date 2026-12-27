@@ -2,6 +2,20 @@ import {requestDeadline} from './request-deadline.js';
 import {recoverStateRead} from './read-recovery.js';
 let workspace='',account='',generation=0,pendingRequests=0;
 export const webRequestPending=()=>pendingRequests>0;
+// A cancelled read can leave fetch or response.json pending. Each operation
+// owns one release, even when both the abort and a late finally run.
+export function beginWebRequest(signal){
+  if(signal?.aborted)return ()=>{};
+  pendingRequests++;
+  let active=true;
+  function release(){
+    if(!active)return;
+    active=false;pendingRequests--;
+    signal?.removeEventListener('abort',release);
+  }
+  signal?.addEventListener('abort',release,{once:true});
+  return release;
+}
 
 export function setClientWorkspace(value,viewerId){
   if(workspace!==(value||'')||(viewerId&&account!==viewerId))generation++;
@@ -26,7 +40,7 @@ async function requestJson(path,data,previous,signal,onResponse){
   const turn=generation;
   const current=()=>{if(turn!==generation||signal?.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});};
   current();
-  pendingRequests++;
+  const release=beginWebRequest(signal);
   try{
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const headers=path.split('?')[0]==='state'?{}:sessionHeaders();
@@ -49,7 +63,7 @@ async function requestJson(path,data,previous,signal,onResponse){
     throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code,...Number.isInteger(value.fileIndex)&&value.fileIndex>=0&&value.fileIndex<10&&{fileIndex:value.fileIndex}}});
   }
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
-  }finally{pendingRequests--;}
+  }finally{release();}
 }
 
 // Heavy document reads and unrelated writes retain their existing budgets.
