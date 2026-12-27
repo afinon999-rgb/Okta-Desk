@@ -159,10 +159,20 @@
 .date-calendar input::-webkit-calendar-picker-indicator {position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
 .date-error {display:block;margin-top:2px;color:var(--danger,var(--ink));font-size:.8rem;line-height:1.3}
 
+/* Start on insertion of the actual section, even after a slow import.
+   Keep the outer viewport, tab strip, fixed menu and touch geometry stable. */
 @media (prefers-reduced-motion:no-preference){
-  .page-heading h1{animation:desk-heading-enter 130ms ease-out}
+  .fest-home .fest-sheet, .fest-team-page,
+  #main-workspace > :is(.board-grid,.workspace-links,.settings-list,.team-section,.desk-work,.expenses-page,.poker-game,.invoice-folders,.section-heading,.document,.chat-mode-bar,.section-load-error) {
+    animation:desk-reveal 150ms ease-out;
+  }
+  #main-workspace > :is(.desk-task-tabs,.ops-material-tabs) ~ :is(.desk-work,.expenses-page,.task-days,.staff-schedule,.staff-documents,.ops-materials,.search-box,.section-heading),
+  .dialog,.photo-commands {animation:desk-reveal 125ms ease-out}
 }
-@keyframes desk-heading-enter{from{opacity:.72;transform:translateY(2px)}to{opacity:1;transform:none}}
+@keyframes desk-reveal{from{opacity:.74}to{opacity:1}}
 
 /* Immediate feedback keeps the control and gesture geometry unchanged. */
 :where(button:not(:disabled),a[href],summary):not([aria-disabled=true]):active {filter:brightness(.92)}
+
+/* Device prompts use a portal outside the workspace while it is locked. */
+#root[hidden] ~ .scrim {display:none}

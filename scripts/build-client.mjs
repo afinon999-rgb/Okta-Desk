@@ -1,3 +1,4 @@
+import {retryModule} from '../src/module-retry.js';
 import {privacyDocument} from '../src/privacy.js';
 import * as esbuild from 'esbuild';
 import {cp,mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';
@@ -55,17 +56,29 @@ export async function buildClient(root, directory) {
     if(inputs.length&&inputs.every(input=>mainStyleInputs.has(input)))await rm(path.resolve(root,css),{force:true});
   }
   const url=file=>'/'+path.relative(directory,path.resolve(root,file)).split(path.sep).join('/');
-  const preload=new Set();
-  function staticImports(file){
-    for(const item of outputs[file]?.imports||[]){
-      if(item.kind!=='import-statement'||preload.has(item.path)||item.external)continue;
-      preload.add(item.path);staticImports(item.path);
-    }
+  const imports=file=>outputs[file].imports.filter(item=>item.kind==='import-statement'&&!item.external).map(item=>item.path);
+  function closure(entry){
+    const files=new Set([entry]);
+    for(const file of files)for(const child of imports(file))files.add(child);
+    return files;
   }
-  staticImports(entry);
+  const shell=closure(entry),preload=[...shell].filter(file=>file!==entry);
+  // Warming starts only when a page opens. Never load other dynamic imports,
+  // or give shell singletons (including React) alternate module identities.
+  const graph={},retryImports={};
+  for(const [file,out] of Object.entries(outputs)){
+    if(!file.endsWith('.js')||shell.has(file))continue;
+    const children=imports(file).filter(child=>!shell.has(child)).map(url);
+    if(!children.length)continue;
+    retryImports[url(file)]=children;
+    if(out.entryPoint)graph[url(file)]=[...closure(file)].filter(child=>child!==file&&!shell.has(child)).map(url);
+  }
+  const manifest=(id,value)=>'<script type="application/json" id="'+id+'">'+JSON.stringify(value)+'</script>';
   const html=(await readFile(path.join(root,'src/index.html'),'utf8'))
     .replace('__LAUNCH_JS__',url(launch)).replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
-    .replace('__PRELOADS__','<script type="application/json" id="desk-lazy-modules">'+JSON.stringify(Object.keys(outputs).filter(file=>file.endsWith('.js')).map(url).sort())+'</script><link rel="preload" as="script" href="'+url(launch)+'"/>\n  '+[...preload].map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
+    .replace('__PRELOADS__',manifest('desk-lazy-modules',Object.keys(outputs).filter(file=>file.endsWith('.js')).map(url).sort())+
+      manifest('desk-lazy-imports',graph)+'<link rel="preload" as="script" href="'+url(launch)+'"/>\n  '+
+      preload.map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
   await cp(path.join(root,'public'),directory,{recursive:true});
   await writeFile(path.join(directory,'privacy.html'),privacyDocument());
   const heif=path.join(root,'node_modules/libheif-js');
@@ -88,6 +101,17 @@ export async function buildClient(root, directory) {
    }
   }
   await load(directory);
+  // Keep one copy of each file. Validate the minifier's static JS specifiers
+  // against the metafile at build time and precompute the three response tags.
+  for(const [file,children] of Object.entries(retryImports)){
+    const asset=assets[file],source=Buffer.from(asset.body,'base64').toString('utf8');
+    const positions=[];
+    for(const match of source.matchAll(/(?:from|import)\s*["'](\/assets\/[\w-]+\.js)["']/g)){
+      if(children.includes(match[1]))positions.push(match.index+match[0].length-1);
+    }
+    if(positions.length!==children.length)throw Error('Missing static imports in '+file);
+    asset.retry={positions,tags:[1,2,3].map(attempt=>packagedAsset(retryModule(source,positions,attempt)).tag)};
+  }
   const stamped=stampWebRelease(html,assets);
   for(const [name,contents] of [['index.html',stamped.html],['desk-version.json',stamped.descriptor]]){
     assets['/'+name]=packagedAsset(contents);

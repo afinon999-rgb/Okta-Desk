@@ -78,9 +78,16 @@ test('role Enter cannot save functions with a pending rate; role counters follow
 test('Dialog busy blocks header, backdrop and Escape, then allows cancellation after failure',async()=>{
   const snippet=ui.slice(ui.indexOf('export function Dialog('),ui.indexOf('\nexport function SaveButton('));
   for(const busy of [true,false]){
-    let closed=0,keydown;const panel={focus(){},querySelector(){return null;}};
-    const bind={React:{createElement:element},useRef:initial=>({current:initial??panel}),useEffect:fn=>fn(),document:{activeElement:null,body:{style:{overflow:''}},querySelector:()=>null,addEventListener:(_name,fn)=>{keydown=fn;}},IconButton:'icon',X:'x'};
+    let closed=0,keydown;const root={hidden:false},panel={focus(){},querySelector(){return null;}};
+    const bind={React:{createElement:element},useRef:initial=>({current:initial??panel}),useEffect:fn=>fn(),document:{getElementById:id=>id==='root'?root:null,activeElement:null,body:{style:{overflow:''}},querySelector:()=>null,addEventListener:(_name,fn)=>{keydown=fn;}},IconButton:'icon',X:'x'};
     const {Dialog}=await component(snippet,bind),tree=Dialog({title:'Synthetic',busy,onClose:()=>closed++});
+    root.hidden=true;
+    keydown({key:'Escape',preventDefault(){assert.fail('The hidden dialog must not consume Escape');}});
+    assert.equal(closed,0);
+    root.hidden=false;
+    keydown({key:'Escape',preventDefault(){}});
+    assert.equal(closed,busy?0:1);
+    closed=0;
     tree.props.onMouseDown({target:tree,currentTarget:tree});nodes(tree).find(n=>n.type==='icon').props.onClick();keydown({key:'Escape',preventDefault(){}});assert.equal(closed,busy?0:3);
   }
 });

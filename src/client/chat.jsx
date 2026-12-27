@@ -63,7 +63,8 @@ function sameGroup(first,second){
   return first&&second&&first.author===second.author&&second.created_at-first.created_at<=5*60000&&cafeDay(first.created_at)===cafeDay(second.created_at);
 }
 const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
-const replySwipe=(horizontal,vertical)=>horizontal>=44&&vertical<=42&&horizontal>vertical*1.35;
+// Allow a little recoil on release, but let a deliberate reversal disarm it.
+const replySwipe=(horizontal,vertical,ready)=>vertical<=42&&(ready?horizontal>=30&&vertical<=horizontal*.8:horizontal>=44&&horizontal>vertical*1.35);
 const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap,shared,onContact,divider,onForwardPhoto}){
   const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null),contactSuppressed=useRef(false);
   function quickReact(){
@@ -104,17 +105,18 @@ const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materi
     contactSuppressed.current=true;press.moved=true;lastTap.current=null;
     clearTimeout(press.timer);
     if(!press.swipe||dx<-12||dy>42||dy>14&&dy>dx*.8){cancelHold();return;}
+    press.ready=replySwipe(dx,dy,press.ready);
     if(dx<12||dx<=dy){press.bubble.style.removeProperty('--reply-shift');press.bubble.classList.remove('reply-ready');return;}
     if(event.currentTarget.hasPointerCapture?.(event.pointerId)===false){
       try{event.currentTarget.setPointerCapture(event.pointerId);}catch{/* Synthetic event. */}
     }
     press.bubble.style.setProperty('--reply-shift',-Math.min(dx*.5,36)+'px');
-    press.bubble.classList.toggle('reply-ready',replySwipe(dx,dy));
+    press.bubble.classList.toggle('reply-ready',press.ready);
   }
   function finishPress(event){
     const press=hold.current;
     const distance=press?press.x-event.clientX:0,vertical=press?Math.abs(press.y-event.clientY):0;
-    const reply=press?.swipe&&press.id===event.pointerId&&replySwipe(distance,vertical);
+    const reply=press?.swipe&&press.id===event.pointerId&&replySwipe(distance,vertical,press.ready);
     cancelHold();
     if(reply){lastTap.current=null;held.current=true;onReply?.(m);return;}
     if(!onReact||!press?.onBubble||press.id!==event.pointerId||press.moved||Math.hypot(distance,vertical)>8||event.timeStamp-press.at>350){
@@ -226,6 +228,7 @@ function EditMessage({message,region,close,saved}){
 }
 
 function RegionalArchive({topic,data,anchor,close}){
+  const lastTap=useRef(null);
   const [messageInfo,setMessageInfo]=useState(null);
   const [page,setPage]=useState({messages:[],more:false}),[busy,setBusy]=useState(true),[error,setError]=useState('');
   const active=useRef(true),request=useRef(null),generation=useRef(0);
@@ -249,7 +252,7 @@ function RegionalArchive({topic,data,anchor,close}){
     <p>Эти сообщения были общими для КМВ и Домодедово. Город отправки для них не записывался.</p>
     <FormError message={error}/>{(page.more||error)&&<button type="button" className="button secondary" disabled={busy} onClick={()=>load(page.messages[0]?.seq)}>{error?'Повторить':'Предыдущие сообщения'}</button>}
     {busy&&<p role="status">Загружаем сообщения…</p>}
-    {page.messages.map((m,i)=><MessageRow key={m.seq} m={m} openMenu={setMessageInfo} allowMenu={true} previous={page.messages[i-1]} next={page.messages[i+1]} anchor={anchor} today={cafeDay()} yesterday={dayDelta(cafeDay(),-1)} materials={data.materials} viewerId={data.viewer.id} region={data.region} canDownload={canDownloadWorkFiles(data.viewer)}/>)}
+    {page.messages.map((m,i)=><MessageRow key={m.seq} m={m} lastTap={lastTap} openMenu={setMessageInfo} allowMenu={true} previous={page.messages[i-1]} next={page.messages[i+1]} anchor={anchor} today={cafeDay()} yesterday={dayDelta(cafeDay(),-1)} materials={data.materials} viewerId={data.viewer.id} region={data.region} canDownload={canDownloadWorkFiles(data.viewer)}/>)}
     {messageInfo&&<MessageInfo topic={topic} message={messageInfo} region={data.region} history="shared" close={()=>setMessageInfo(null)}/>}
   </div></Dialog>;
 }
@@ -928,6 +931,16 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     return ()=>window.removeEventListener('hashchange',close);
   },[]);
   const room=(active==='topic'?[...data.topics,data.chat_archive].filter(Boolean):data.rooms).find(t=>t.id===id&&(t.kind===active||active==='direct'&&['private_group','group_topic'].includes(t.kind)));
+  // Wait for this route's actual chat DOM, including deep links after a cold import.
+  // Never move the title button, composer, feed or the adjacent desktop list.
+  const layout=useRef(null);
+  useLayoutEffect(()=>{
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    const target=layout.current?.querySelector(room?'.thread-topic-title > span':'.room-results');
+    const transition=target?.animate?.(room?[{opacity:.74,transform:'translateX(6px)'},{opacity:1,transform:'none'}]:
+      [{opacity:.74},{opacity:1}],{duration:room?145:125,easing:'ease-out'});
+    return ()=>transition?.cancel();
+  },[room?.id,active,data.region]);
   const groupId=room?.kind==='private_group'?room.id:room?.kind==='group_topic'?room.parent_id:'';
   useEffect(()=>{setGroupPanel(open=>open===groupId?open:'');},[groupId]);
   const selectedGroup=active==='direct'&&groupId?data.rooms.find(t=>t.kind==='private_group'&&t.id===groupId):null;
@@ -964,7 +977,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}><ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span></button>}
       {createTopic&&<IconButton className="button primary create-button" icon={Plus} label="Новая тема" onClick={createTopic}/>}</div>
     </div>}
-    <div className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
+    <div ref={layout} className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
     {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>

@@ -67,7 +67,7 @@ export function Dialog({title,onClose,children,wide=false,onPaste,className='',b
     document.body.style.overflow='hidden';
     const p=panel.current;(p.querySelector('[data-initial-focus="true"]')||p).focus({preventScroll:true});
     const key=e=>{
-      if(e.defaultPrevented||document.querySelector('dialog[data-desk-picker][open]'))return;
+      if(e.defaultPrevented||document.getElementById('root')?.hidden||document.querySelector('dialog[data-desk-picker][open]'))return;
       if(e.key==='Escape'){e.preventDefault();close.current();return;}
       if(e.key!=='Tab')return;
       const f=[...p.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]')].filter(x=>x.tabIndex>=0&&!x.matches(':disabled')&&x.getClientRects().length);

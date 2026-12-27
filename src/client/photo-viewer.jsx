@@ -1,6 +1,7 @@
+import {presentSessionDialog} from './session-dialog.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {X,Ellipsis,Reply,Forward,Download,Archive} from 'lucide-react';
+import {X,Ellipsis,Reply,Forward,Download} from 'lucide-react';
 import {watchSafeNavigationTaps} from './safe-navigation-tap.js';
 import {PhotoImage} from './photo-image.jsx';
 import {writeoffPhotoHistory} from './writeoff-photo-history.js';
@@ -57,11 +58,21 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
  step.current=onStep;menuOpen.current=menu;
  const dismiss=()=>{setMenu(false);toggle.current?.focus({preventScroll:true});};
  const back=()=>menuOpen.current?dismiss():close.current();
- useLayoutEffect(()=>{if(menu)choices.current?.querySelector('button,a')?.focus();},[menu]);
+ useLayoutEffect(()=>{
+   if(!menu)return;
+   const panel=choices.current,header=toggle.current.closest('header');
+   const position=()=>panel.style.setProperty('--commands-top',header.offsetTop+header.offsetHeight+4+'px');
+   position();panel.scrollTop=0;panel.querySelector('button,a')?.focus({preventScroll:true});
+   if(!window.ResizeObserver)return;
+   const observer=new ResizeObserver(position);observer.observe(header);
+   return ()=>observer.disconnect();
+ },[menu]);
  const [theme]=useState(()=>{const colors=getComputedStyle(document.activeElement||document.body);return Object.fromEntries(['--ink','--brand','--muted','--paper','--surface','--line','--soft','--canvas','--on-brand'].map(name=>[name,colors.getPropertyValue(name)]));});
  useEffect(()=>{
   const previous=document.activeElement,overflow=document.body.style.overflow,dialog=host.current;
-  document.body.style.overflow='hidden';dialog.showModal();dialog.querySelector('button').focus({preventScroll:true});
+  document.body.style.overflow='hidden';
+  const release=presentSessionDialog(dialog,()=>setMenu(false));
+  if(dialog.open)dialog.querySelector('button').focus({preventScroll:true});
   // Some touch browsers omit click immediately after a swipe. Only reversible
   // controls opt in, never the action menu, image, send or download commands.
   const unwatch=chat&&watchSafeNavigationTaps(document,
@@ -73,20 +84,22 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
   document.addEventListener('keydown',key,true);let history;
   const pop=()=>{if(menuOpen.current){dismiss();history();history=writeoffPhotoHistory(pop);}else close.current();};
   history=writeoffPhotoHistory(pop);
-  return ()=>{if(unwatch)unwatch();document.removeEventListener('keydown',key,true);history();dialog.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
+  return ()=>{if(unwatch)unwatch();document.removeEventListener('keydown',key,true);history();release();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
  },[]);
  return createPortal(<dialog className={'photo-viewer-host'+(chat?' chat-viewer':'')} style={theme} ref={host} aria-label={name} onCancel={event=>{event.preventDefault();back();}} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onClick={stop} onContextMenu={stop}>
   <div className="photo-viewer-panel">
    {chat?<header><button type="button" className="icon-button" aria-label="Закрыть" onClick={back}><X size={22}/></button>
     <h2 aria-live="polite">{name}</h2>
-    <button ref={toggle} type="button" className="icon-button" aria-label="Действия с фото" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Ellipsis size={24}/></button>
+    <button ref={toggle} type="button" className="icon-button" aria-label="Действия с фото" aria-expanded={!!menu} onClick={()=>setMenu(!menu)}><Ellipsis size={24}/></button>
    </header>:<header><h2>{name}</h2><button type="button" className="icon-button" aria-label="Закрыть" onClick={()=>close.current()}><X size={22}/></button></header>}
    {menu&&<><div className="photo-shield" onClick={dismiss}/>
     <div className="photo-commands" role="group" aria-label="Действия с фото" ref={choices}>
+      {menu==='album'?chat.album:<>
       {chat.onReply&&<button type="button" onClick={()=>{close.current();chat.onReply();}}><Reply size={20}/>Ответить на фото</button>}
       {chat.onForward&&<button type="button" onClick={()=>{close.current();chat.onForward();}}><Forward size={20}/>Переслать фото</button>}
       <a href={download} download={downloadName} onClick={dismiss}><Download size={20}/>Скачать фото</a>
-      {chat.album&&<a href={chat.album} download={'okta-photos-'+chat.seq+'.zip'} onClick={dismiss}><Archive size={20}/>Скачать все фото ({chat.count})</a>}
+      {chat.album&&<button type="button" onClick={()=>setMenu('album')}><Download size={20}/>Скачать все фото ({chat.count})</button>}
+      </>}
     </div></>}
    <PhotoZoom chat={Boolean(chat)} onStep={onStep} src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
    {children&&<div className="photo-viewer-footer">{children}</div>}

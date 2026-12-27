@@ -1,3 +1,4 @@
+import {presentSessionDialog} from './session-dialog.js';
 import React,{useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Check,ChevronDown,Search,X} from 'lucide-react';
@@ -19,11 +20,11 @@ function ChoiceDialog({id,control,trigger,name,close}){
   const searchable=options.length>=9;
   useLayoutEffect(()=>{
     const el=dialog.current;
-    if(typeof el.showModal==='function')el.showModal();else el.setAttribute('open','');
+    const release=presentSessionDialog(el);
     const selected=list.current?.querySelector('[aria-selected="true"]')||list.current?.querySelector('[role="option"]');
     (selected||el).focus({preventScroll:true});
     selected?.scrollIntoView({block:'nearest'});
-    return ()=>{if(el.open&&typeof el.close==='function')el.close();if(trigger.isConnected)trigger.focus({preventScroll:true});};
+    return ()=>{release();if(trigger.isConnected)trigger.focus({preventScroll:true});};
   },[trigger]);
   function choose(option){
     if(!control.isConnected||control.matches(':disabled')||option.disabled)return;

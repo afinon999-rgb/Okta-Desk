@@ -156,6 +156,7 @@ function showSessionCheck(visible,error=false){
  const gate=document.getElementById('session-check');
  if(!gate)return;
  document.getElementById('root').hidden=visible;gate.hidden=!visible;gate.inert=!visible;
+ document.dispatchEvent(new Event('desk-session-check'));
  gate.classList.toggle('has-error',error);
  gate.querySelector('[role=status]').textContent=error?'Не удалось проверить вход. Проверьте подключение к интернету.':'Проверяем вход…';
  gate.querySelector('[data-launch-retry]').hidden=!error;
@@ -164,11 +165,6 @@ function showSessionCheck(visible,error=false){
 // Keep the launch context across email sign-in redirects in the same task.
 trustedTabCode();
 installChatNoticeNavigation();
-function animateWorkspace(main){
-  if(!main?.animate||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
-  const frames=window.matchMedia('(pointer:coarse)').matches?[{opacity:.35},{opacity:1}]:[{opacity:.35,top:'6px'},{opacity:1,top:'0px'}];
-  return main.animate(frames,{duration:200,easing:'ease-out'});
-}
 function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const navigationRef=useNavigationViewport();
  React.useLayoutEffect(()=>{
@@ -204,12 +200,13 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const isFest=viewer?.active_format==='fest';
  const hasExpenses=Boolean(viewer?.expense_access);
  const route=requestedRoute.name==='owner-ai'&&!viewer?.personal_owner?{name:'overview',id:'',day:''}:requestedRoute.name==='expenses'&&viewer&&!hasExpenses?{name:'more',id:'',day:''}:(requestedRoute.name==='letters'||requestedRoute.name==='notebook'&&viewer&&!isLeader(viewer))?{name:'overview',id:'',day:''}:requestedRoute.name==='assistants'&&!viewer?.is_owner ? {name:'settings',id:'',day:''} : requestedRoute;
- // Animate navigation while keeping the open page, focus and unsent drafts mounted.
+ // The document switch reuses its container. Leave the tabs and search field in place.
  React.useLayoutEffect(()=>{
-   const main=document.getElementById('main-workspace');
-   const transition=animateWorkspace(main);
+   if(route.name!=='materials'||!route.libraryKind||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+   const content=document.querySelector('.staff-documents :is(.material-files,.staff-documents-empty)');
+   const transition=content?.animate?.([{opacity:.74},{opacity:1}],{duration:125,easing:'ease-out'});
    return ()=>transition?.cancel();
- },[viewer?.staff_access,route.name,route.id,route.view,route.libraryKind,route.region,route.table]);
+ },[route.name,route.libraryKind]);
 
  const canReadRecipes=materialAreas(viewer,'recipes').length>0,canReadTraining=materialAreas(viewer,'training').length>0;
  const documents=route.name==='materials'&&!route.id&&(route.libraryKind||!canReadRecipes&&!canReadTraining);

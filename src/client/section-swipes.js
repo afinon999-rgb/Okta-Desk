@@ -24,7 +24,7 @@ function tabGroup(target){
   return Array.from(scope.querySelectorAll(tabSelector)).find(group=>group.closest(scopeSelector)===scope&&controls(group).length>1);
 }
 export function watchSectionSwipes(){
-  const stopTaps=watchSafeNavigationTaps(document,appleTouchBrowser()?safeNavigationButtons:'.mobile-nav button');
+  const stopTaps=watchSafeNavigationTaps(document,appleTouchBrowser()?safeNavigationButtons:'.mobile-nav button,.thread-head .mobile-back');
   let gesture;
   function reset(){
     gesture=null;

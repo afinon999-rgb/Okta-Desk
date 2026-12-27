@@ -1,3 +1,4 @@
+import {retryModule} from '../module-retry.js';
 import {sweepUploads} from './uploads.js';
 import {mediaEnvironment} from './segmented-bucket.js';
 import {ownerAIWorker} from './owner-ai.js';
@@ -71,18 +72,20 @@ export default {async scheduled(_,env,ctx){
   const appleIcon=/^\/apple-touch-icon(?:-\d+x\d+)?(?:-precomposed)?\.png$/.test(url.pathname);
   const path=appleIcon?'/app-180.png':['/','/register','/register/','/recover','/recover/',mobileInstallPage].includes(url.pathname)?'/index.html':url.pathname,asset=assets[path];
   if(!asset)return new Response('Страница не найдена',{status:404});
+  const attempt=asset.retry&&/^\?retry=[1-3]$/.test(url.search)?Number(url.search.at(-1)):0;
+  const tag=attempt?asset.retry.tags[attempt-1]:asset.tag;
   const type=path.split('.').at(-1),headers={'Content-Type':types[type]||'application/octet-stream',
     'Cache-Control':assetCacheControl(path),
-    'ETag':asset.tag,'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin',
+    'ETag':tag,'X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin',
     'Strict-Transport-Security':'max-age=31536000'};
   if(type==='html'&&env.OKTA_PUBLIC_ORIGIN==='https://desk.oktabrew.ru'&&url.origin===env.OKTA_PUBLIC_ORIGIN){
     headers['X-Frame-Options']='SAMEORIGIN';
     headers['Content-Security-Policy']="frame-ancestors 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; worker-src 'self'";
   }
   if(path==='/sw.js')headers['Service-Worker-Allowed']='/';
-  const matches=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim().replace(/^W\//,'')===asset.tag||value.trim()==='*');
+  const matches=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim().replace(/^W\//,'')===tag||value.trim()==='*');
   if(matches)return new Response(null,{status:304,headers});
   if(request.method==='HEAD')return new Response(null,{headers});
   const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(asset.body):Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0));
-  return new Response(bytes,{headers});
+  return new Response(attempt?retryModule(new TextDecoder().decode(bytes),asset.retry.positions,attempt):bytes,{headers});
 }};

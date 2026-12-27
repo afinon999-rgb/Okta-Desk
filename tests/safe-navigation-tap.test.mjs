@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {watchSafeNavigationTaps} from '../src/client/safe-navigation-tap.js';
-function fixture(scope){
+import {watchSectionSwipes} from '../src/client/section-swipes.js';
+function fixture(watch=watchSafeNavigationTaps){
  const listeners=new Map(),windowEvents=new Map(),viewEvents=new Map(),timers=new Map();let sequence=0;
- const state={now:0,mobile:true,safe:true,form:false,composer:false,disabled:false,overlay:false,top:0,actions:[],hidden:false};
+ const state={now:0,safe:true,form:false,composer:false,disabled:false,overlay:false,top:0,actions:[],hidden:false};
  const listen=map=>({addEventListener:(k,fn)=>map.set(k,fn),removeEventListener:k=>map.delete(k)});
  const button={isConnected:true,type:'button',get disabled(){return state.disabled;},getAttribute:()=>null,
-  matches:selector=>selector.includes('.mobile-nav')?state.safe&&(selector.includes('.board-header')||state.mobile):state.composer,
+  matches:selector=>selector.includes('.mobile-nav')?state.safe:state.composer,
   closest:selector=>selector==='button'?button:selector==='form'&&state.form?{}:null,
   contains:el=>el===button||el?.ownerButton===button,getBoundingClientRect:()=>({left:0,top:state.top,width:44,height:44}),
   dispatchEvent:e=>{e.target=button;listeners.get('click')?.(e);if(!e.defaultPrevented)state.actions.push(e.isTrusted?'native':'fallback');}};
@@ -14,7 +15,7 @@ function fixture(scope){
   setTimeout:(fn,delay)=>{timers.set(++sequence,{fn,at:state.now+delay});return sequence;},clearTimeout:id=>timers.delete(id),
   MouseEvent:class{constructor(type,values){Object.assign(this,values,{type,isTrusted:false,defaultPrevented:false});}preventDefault(){this.defaultPrevented=true;}stopImmediatePropagation(){}}};
  const doc={defaultView:win,...listen(listeners),get hidden(){return state.hidden;},elementFromPoint:()=>state.overlay?{}:button};
- const stop=watchSafeNavigationTaps(doc,scope),finger={identifier:1,clientX:20,clientY:20};
+ const stop=watch(doc),finger={identifier:1,clientX:20,clientY:20};
  function fire(type,extra={}){
   const event={type,target:button,timeStamp:state.now,touches:type==='touchend'?[]:[finger],changedTouches:[finger],cancelable:true,
    defaultPrevented:false,isTrusted:true,detail:1,clientX:20,clientY:20,preventDefault(){this.defaultPrevented=true;},stopImmediatePropagation(){this.stopped=true;},...extra};
@@ -108,11 +109,36 @@ test('preventDefault after capture on pointerup or touchend cancels an already q
  }
 });
 
-test('Android scope only recovers mobile navigation, leaving header/actions and mouse native',()=>{
- for(const mobile of [true,false]){
-  const f=fixture('.mobile-nav button');f.state.mobile=mobile;
-  f.fire('touchstart');f.advance(50);f.fire('touchend',{cancelable:false});f.advance(400);
-  assert.deepEqual(f.state.actions,mobile?['fallback']:[]);f.stop();
+test('non-Apple section gestures recover only the bottom navigation and thread back button once',t=>{
+ t.mock.getter(globalThis,'navigator',()=>({userAgent:'Android',platform:'Linux'}));
+ t.after(()=>{delete globalThis.window;delete globalThis.document;});
+ const allowed=['.mobile-nav button','.thread-head .mobile-back'];
+ // Exercise the selector actually installed by the app, including the missing-click pointer path.
+ for(const target of [...allowed,'.thread-head .text-button','.board-actions>button']){
+  for(const mode of ['native','missing','late','cancel','move']){
+   const f=fixture(doc=>{
+    globalThis.document=doc;globalThis.window=doc.defaultView;
+    return watchSectionSwipes();
+   });
+   f.button.matches=selector=>{
+    const scope=selector.split(',');
+    assert.deepEqual(scope,allowed);
+    return scope.includes(target);
+   };
+   const pointer={pointerType:'touch',pointerId:7,isPrimary:true,button:0};
+   f.fire('pointerdown',pointer);f.advance(50);
+   if(mode==='move')f.fire('pointermove',{...pointer,clientY:36});
+   f.fire(mode==='cancel'?'pointercancel':'pointerup',pointer);
+   if(mode==='native')assert(!f.native().defaultPrevented);
+   const first=mode==='native'?['native']:[];
+   f.advance(399);assert.deepEqual(f.state.actions,first);
+   f.advance(51);
+   const fallback=allowed.includes(target)&&['missing','late'].includes(mode);
+   if(mode==='late')assert.equal(f.native().defaultPrevented,fallback);
+   const expected=fallback?['fallback']:mode==='late'?['native']:first;
+   assert.deepEqual(f.state.actions,expected,target+' '+mode);
+   f.stop();
+  }
  }
 });
 

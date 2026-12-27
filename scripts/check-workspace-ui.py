@@ -2074,6 +2074,10 @@ def main():
             section_title_text_bounds(browser,origin)
             narrow_month_buttons(browser,origin)
             stable_section_navigation(browser,origin)
+            recovery = runpy.run_path(str(ROOT / "scripts/check-section-recovery.py"))
+            with staff_preview(chat_colleagues=True) as local:
+                recovery["section"](browser, local)
+                recovery["poker"](browser, local)
             delegated_profile_confirmations(browser)
             touch_section_tabs(browser, origin)
             fingerprints = set()

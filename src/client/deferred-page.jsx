@@ -1,11 +1,27 @@
-import React, { Component, Suspense, lazy, useState } from 'react';
+import React, { Component, Suspense, useEffect, useState } from 'react';
 import {deferredResource} from './deferred-resource.js';
 
 export function deferredPage(load, css, name='default') {
   const preload=deferredResource(load,css,name);
+  // A fresh React.lazy on every mount suspended even a resolved module and
+  // kept the fallback visible during React's reveal delay. Keep only the code
+  // warm. Each mount still gets a fresh component and the current viewer.
+  function Section({read,props}){
+    const [result,setResult]=useState(preload.current);
+    useEffect(()=>{
+      if(result)return;
+      let active=true;
+      read().then(value=>{if(active)setResult(value);},error=>{if(active)setResult({error});});
+      return ()=>{active=false;};
+    },[read,result]);
+    if(!result)return <p className="muted" role="status">Открываем раздел…</p>;
+    if('error' in result)throw result.error;
+    const Page=result.default;
+    return <Page {...props}/>;
+  }
   function DeferredPage(props){
-    const [Page,setPage]=useState(()=>lazy(preload));
-    return <PageContent onRetry={()=>setPage(()=>lazy(preload.retry))}><Page {...props}/></PageContent>;
+    const [read,setRead]=useState(()=>preload);
+    return <PageContent onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
   }
   return Object.assign(DeferredPage,{preload});
 }
