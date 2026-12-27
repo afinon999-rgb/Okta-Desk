@@ -1397,7 +1397,7 @@ def group_removal_accounts(browser, owner, origin):
             order.get_by_role("button", name="Сохранить", exact=True).click()
         assert ordered.value.status == 200, ordered.value.text()
         expect(order).to_have_count(0)
-        assert topics.locator(".chat-list-title").all_text_contents() == ["Проверка удаления группы", "Планы смены", "Вопросы по группе"]
+        expect(topics.locator(".chat-list-title")).to_have_text(["Проверка удаления группы", "Планы смены", "Вопросы по группе"])
 
         owner.goto(origin+"/#topics?view=direct")
         for topic_id in [room, nested, second]:
@@ -1423,9 +1423,14 @@ def group_removal_accounts(browser, owner, origin):
         topics.get_by_role("button", name=re.compile("Вопросы по группе")).click()
         owner.locator(".thread-topic-title").click()
         menu = owner.get_by_role("dialog", name="Вопросы по группе", exact=True)
-        menu.get_by_role("button", name="Закрепить в группе", exact=True).click()
+        with owner.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic/pin")) as pinned:
+            menu.get_by_role("button", name="Закрепить в группе", exact=True).click()
+        expected_pin = {"id": second, "pinned": True}
+        assert pinned.value.request.post_data_json == expected_pin
+        assert pinned.value.status == 200, pinned.value.text()
+        assert pinned.value.json() == expected_pin
         expect(menu).to_have_count(0)
-        assert topics.locator(".chat-list-title").all_text_contents() == ["Проверка удаления группы", "Вопросы по группе", "Планы смены"]
+        expect(topics.locator(".chat-list-title")).to_have_text(["Проверка удаления группы", "Вопросы по группе", "Планы смены"])
 
         # A member who did not create this topic cannot globally pin or delete it.
         member.goto(origin + "/#topics/" + nested)
