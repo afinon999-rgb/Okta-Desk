@@ -151,3 +151,48 @@ test('a timed-out reply retains text and token, a successful manual retry preser
   const retry=send();await flush();assert.equal(calls[0].token,calls[1].token);
   draft='next';second.resolve(Response.json({}));await retry;assert.equal(draft,'next');assert(!webRequestPending());
 });
+
+for(const [route,budget,body] of [
+  ['message/delete',90000,{topic_id:'chat',seq:7}],
+  ['topic/remove',90000,{id:'chat',confirm:'chat',through_seq:7}],
+  ['topic/preference',20000,{topic:'chat',flag:'muted',enabled:true}],
+  ['topic/preference',20000,{topic:'chat',flag:'pinned',enabled:false}]
+]){
+  const warning=route==='topic/preference'?/подтвердить сохранение/:/подтвердить удаление/;
+  for(const region of ['kmv','domodedovo'])for(const stage of ['fetch','body']){
+    const endpoint=route+'?region='+region;
+    test(endpoint+' '+(body.flag||'')+' hanging '+stage+' releases on its own deadline without replay or stale completion',async t=>{
+      t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
+      const late=held(),logout=held(),calls=[];
+      t.mock.method(globalThis,'fetch',async(url,options)=>{
+        if(url.endsWith('/logout'))return logout.promise;
+        calls.push({url,options});
+        if(calls.length>1)return Response.json({fresh:true});
+        return stage==='fetch'?late.promise:{ok:true,status:200,json:()=>late.promise};
+      });
+      const failure=assert.rejects(api(endpoint,body),e=>e.code==='request_timeout'&&warning.test(e.message));
+      await flush();t.mock.timers.tick(budget-1);await flush();
+      const {url,options}=calls[0];
+      assert.equal(url,'/api/'+endpoint);assert.equal(options.method,'POST');assert.deepEqual(JSON.parse(options.body),body);
+      assert(webRequestPending());assert(!options.signal.aborted);
+      t.mock.timers.tick(1);await failure;assert(!webRequestPending());assert(options.signal.aborted);
+      t.mock.timers.tick(120000);await flush();assert.equal(calls.length,1);
+      const leaving=emailAuth('logout',{});await flush();assert(webRequestPending());
+      late.resolve(stage==='fetch'?Response.json({late:true}):{late:true});await flush();
+      assert(webRequestPending());assert.equal(calls.length,1);
+      logout.resolve(Response.json({}));await leaving;assert(!webRequestPending());
+      assert.deepEqual(await api(endpoint,body),{fresh:true});assert.equal(calls.length,2);assert(!webRequestPending());
+    });
+  }
+  test(route+' '+(body.flag||'')+' keeps connection and access failures distinct without resending',async t=>{
+    let calls=0;
+    t.mock.method(globalThis,'fetch',async()=>{
+      if(++calls===1)throw new TypeError('offline');
+      return Response.json({error:'Нет доступа.'},{status:403});
+    });
+    await assert.rejects(api(route+'?region=kmv',body),route==='topic/preference'?/Сохранение не подтверждено/:warning);
+    assert.equal(calls,1);assert(!webRequestPending());
+    await assert.rejects(api(route+'?region=domodedovo',body),e=>e.status===403&&e.message==='Нет доступа.');
+    assert.equal(calls,2);assert(!webRequestPending());
+  });
+}

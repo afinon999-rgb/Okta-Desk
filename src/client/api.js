@@ -74,11 +74,13 @@ const postReads=new Set(['letters/read','letters/mine']);
 const shortWrites=new Set(['writeoffs/edit','writeoffs/remove','invoice-edit','entry/remove','entry/restore','notebook','done','removeTask','letters/create','letters/reply',
   'staff/decision','staff/email-decision','staff/application-edit','account/staff-profile',
   'staff/email-link','staff/email-dismiss','staff/email-self','account/phone','task/comments','direct/hide',
-  'topic/archive-news','topic/move','topic/pin','message/pin','message/unread','message/reaction','chat/moderation',
+  'topic/archive-news','topic/move','topic/pin','topic/preference','message/pin','message/unread','message/reaction','chat/moderation',
   'chat/participants','direct/group-member','group-topic','group-topic/order','group-topic/pin','direct/scheduled','direct/scheduled/cancel',
   'topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite','push/device','push/android','push/test','activity/notifications',
   'format/choose','format/switch','staff/contact','account/workplace','support','support/edit','support/feedback','support/update','support/messages']);
 export const ordinaryWriteTimeout=20000;
+// Deletions can include message history and storage cleanup.
+const chatRemovals=new Set(['message/delete','topic/remove']);
 const uploadBudgets={'uploads/begin':30000,'uploads/finish':60000,'uploads/status':20000,'uploads/cancel':20000};
 // The public directory must never inherit account or format headers.
 export function readWorkplaces(format,signal,timeoutMs=ordinaryReadTimeout){
@@ -96,6 +98,7 @@ export function readWorkplaces(format,signal,timeoutMs=ordinaryReadTimeout){
 
 function writeTimeout(route,data){
   if(postReads.has(route))return ordinaryReadTimeout;
+  if(chatRemovals.has(route))return 90000;
   if(!shortWrites.has(route))return 0;
   if((route==='support'||route.startsWith('support/'))&&typeof FormData!=='undefined'&&data instanceof FormData){
     // Up to 32 MiB can still travel in the final multipart request. A staged
@@ -116,10 +119,11 @@ export function boundedJson(path,data,timeoutMs,signal){
   const writing=data&&!postReads.has(route);
   const checking=route==='push/test'||route==='activity/notifications'||
     ['push/device','push/android'].includes(route)&&['status','test-status'].includes(data?.mode);
-  const checkMessage='Не удалось завершить проверку. Результат не подтверждён.';
+  const actionMessage=checking?'Не удалось завершить проверку. Результат не подтверждён.':
+    writing&&chatRemovals.has(route)?'Не удалось подтвердить удаление. Проверьте результат перед повтором.':null;
   return requestDeadline(own=>requestJson(path,data,undefined,own,value=>{status=value;}),{timeoutMs,signal,
-    ...(checking?{message:checkMessage}:writing?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
-    .catch(error=>{if([401,403,429].includes(status))error.status=status;if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=checking?checkMessage:'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
+    ...(actionMessage?{message:actionMessage}:writing?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
+    .catch(error=>{if([401,403,429].includes(status))error.status=status;if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=actionMessage||'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
 }
 export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   const controller=new AbortController(),turn=generation;
