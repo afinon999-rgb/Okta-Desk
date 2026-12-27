@@ -23,27 +23,66 @@ export function stylesheet(href,signal,doc=document){
   return pending;
 }
 const ownModule=/^\/assets\/[A-Za-z0-9_-]+-[A-Z0-9]{8}\.js$/;
-export function sectionRetryUrl(load,doc=globalThis.document,attempt=1){
+function registeredModule(load,doc){
   const match=/\bimport\(\s*['"]([^'"]+)['"]\s*\)/.exec(Function.prototype.toString.call(load).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n\r]*/g,''));
-  if(!Number.isInteger(attempt)||attempt<1||attempt>3||!match||!ownModule.test(match[1]))return null;
-  try{const approved=JSON.parse(doc?.getElementById('desk-lazy-modules')?.textContent||'null');return Array.isArray(approved)&&approved.includes(match[1])?match[1]+'?retry='+attempt:null;}catch{return null;}
+  if(!match||!ownModule.test(match[1]))return null;
+  try{
+    const approved=JSON.parse(doc?.getElementById('desk-lazy-modules')?.textContent||'null');
+    return Array.isArray(approved)&&approved.includes(match[1])?match[1]:null;
+  }catch{return null;}
+}
+export function sectionRetryUrl(load,doc=globalThis.document,attempt=1){
+  if(!Number.isInteger(attempt)||attempt<1||attempt>3)return null;
+  const url=registeredModule(load,doc);
+  return url?url+'?retry='+attempt:null;
+}
+const warmed=new Set();
+function preloadChildren(load,doc=globalThis.document){
+  const file=registeredModule(load,doc);
+  if(!file)return;
+  try{
+    const graph=JSON.parse(doc.getElementById('desk-lazy-imports')?.textContent||'null');
+    for(const url of graph?.[file]||[]){
+      if(typeof url!=='string'||!ownModule.test(url)||warmed.has(url))continue;
+      const link=doc.createElement('link');
+      if(!link.relList?.supports?.('modulepreload'))return;
+      warmed.add(url);
+      link.rel='modulepreload';link.href=url;
+      link.onload=link.onerror=()=>link.remove();
+      doc.head.append(link);
+    }
+  }catch{/* The page import still works without optional preload hints. */}
 }
 export function moduleNetworkError(error){return error?.name==='TypeError'&&/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(error.message||'');}
 export function deferredResource(load,css,name='default'){
-  let pending,networkFailed=false,retries=0;
-  async function loadModule(manual){
+  let pending,ready,recovered,networkFailed=false,retries=0;
+  async function loadModule(manual,signal){
     const retry=manual&&networkFailed&&retries<3?sectionRetryUrl(load,globalThis.document,retries+1):null;
-    if(retry){retries++;return import(retry);}
-    try{return await load();}catch(error){if(moduleNetworkError(error))networkFailed=true;throw error;}
+    if(recovered)return recovered;
+    try{
+      if(retry){
+        retries++;
+        const module=await import(retry);
+        if(!signal.aborted)recovered=module;
+        return module;
+      }
+      preloadChildren(load);
+      return await load();
+    }catch(error){if(!signal.aborted)networkFailed=moduleNetworkError(error);throw error;}
   }
   const read=manual=>pending??=(async()=>{
     const lifetime=new AbortController();
     try{
-      return await requestDeadline(async ()=>{
-        const [module]=await Promise.all([loadModule(manual),css&&stylesheet(css,lifetime.signal)]);
-        return {default:module[name]};
+      ready=await requestDeadline(async ()=>{
+        // A failed import must not abort a healthy stylesheet and cause
+        // another full CSS transfer on the manual JS retry.
+        const [script,style]=await Promise.allSettled([loadModule(manual,lifetime.signal),css&&stylesheet(css,lifetime.signal)]);
+        if(script.status==='rejected')throw script.reason;
+        if(style.status==='rejected')throw style.reason;
+        return {default:script.value[name]};
       },{timeoutMs:sectionLoadTimeout,message:'Не удалось открыть раздел вовремя. Повторите попытку.'});
+      return ready;
     }catch(error){pending=null;throw error;}finally{lifetime.abort();}
   })();
-  return Object.assign(()=>read(false),{retry:()=>read(true)});
+  return Object.assign(()=>read(false),{retry:()=>read(true),current:()=>ready});
 }

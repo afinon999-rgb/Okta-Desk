@@ -29,11 +29,13 @@ function describeAction(event){
 // Only one poll is in flight. A reply that predates an action cannot rewind the table.
 function usePoker(tableId){
   const [state,setState]=useState(null),[networkError,setNetworkError]=useState(''),[actionError,setActionError]=useState('');
-  const [busy,setBusy]=useState(false);
+  const [busy,setBusy]=useState(false),[checking,setChecking]=useState(false);
   const alive=useRef(true),writing=useRef(false),generation=useRef(0),refresh=useRef(null),uncertain=useRef(null),offset=useRef(0);
   const dealerWindow=useRef(null);
   const accept=useCallback((next,sent)=>{
     offset.current=next.serverNow-(sent+Date.now())/2;
+    const before=dealerWindow.current?.table;
+    if(before&&(before.handId!==next.table?.handId||before.actorSeat!==next.table?.actorSeat||before.phase!==next.table?.phase||before.deadline!==next.table?.deadline))setActionError('');
     dealerWindow.current=next;
     setState(previous=>{
       if(previous&&previous.paused===next.paused&&previous.breakAt===next.breakAt&&previous.wallet===next.wallet&&previous.lastDailyDay===next.lastDailyDay&&previous.myTable===next.myTable&&previous.myPracticeTable===next.myPracticeTable){
@@ -43,7 +45,7 @@ function usePoker(tableId){
       }
       return next;
     });
-    setNetworkError('');
+    setChecking(false);setNetworkError('');
   },[]);
   useEffect(()=>{
     let timer,request,failures=0;
@@ -62,15 +64,22 @@ function usePoker(tableId){
       if(!active||document.hidden||request)return;
       if(writing.current){schedule();return;}
       const current=generation.current,sent=Date.now();
-      request=apiWithTimeout(path,undefined,8000);
+      const read=request=apiWithTimeout(path,undefined,8000);
       try {
-        const next=await request.result;
+        const next=await read.result;
         if(active&&current===generation.current){accept(next,sent);failures=0;}
       }catch(e){
         if(active&&current===generation.current){setNetworkError(e.message);failures++;}
-      }finally{request=null;schedule();}
+      }finally{if(read===request){request=null;schedule();}}
     }
-    function wake(){window.clearTimeout(timer);if(!document.hidden)poll();}
+    function wake(){
+      window.clearTimeout(timer);
+      if(document.hidden)return;
+      // Supersede a poll started before a command or a long background pause.
+      // Its rejection/finally must not cancel the fresh poll or its timer.
+      if(request){generation.current++;request.abort();request=null;}
+      poll();
+    }
     refresh.current=wake;wake();
     document.addEventListener('visibilitychange',wake);window.addEventListener('online',wake);
     return ()=>{active=false;alive.current=false;generation.current++;window.clearTimeout(timer);request?.abort();refresh.current=null;
@@ -85,7 +94,7 @@ function usePoker(tableId){
     return ()=>window.clearTimeout(timer);
   },[state?.breakAt,state?.paused,state?.resumesAt]);
   async function command(payload){
-    if(writing.current||!alive.current)return false;
+    if(writing.current||!alive.current||checking&&payload.command==='act')return false;
     if(state?.paused||state?.breakAt<=Date.now()+offset.current){refresh.current?.();return false;}
     if(payload.command==='act'&&state?.table?.deadline&&Date.now()+offset.current>=state.table.deadline){
       setActionError('Время хода истекло. Обновляем стол.');refresh.current?.();return false;
@@ -102,10 +111,17 @@ function usePoker(tableId){
       uncertain.current=null;
       if(target===tableId)accept(next,sent);
       return true;
-    }catch(e){if(alive.current){if(e.status>=400&&e.status<500)uncertain.current=null;setActionError(e.message);}return false;}
+    }catch(e){
+      if(alive.current){
+        if(e.status>=400&&e.status<500)uncertain.current=null;
+        if(payload.command==='act')setChecking(true);
+        setActionError(e.message);
+      }
+      return false;
+    }
     finally{writing.current=false;if(alive.current){setBusy(false);refresh.current?.();}}
   }
-  return {state,networkError,actionError,busy,command,refresh:()=>refresh.current?.(),offset:offset.current};
+  return {state,networkError,actionError,busy,checking,command,refresh:()=>refresh.current?.(),offset:offset.current};
 }
 function PlayingCard({code,small=false,highlight=false}){
   if(!code)return <span className={'pk-card pk-empty'+(small?' small':'')} aria-hidden="true"/>;
@@ -164,7 +180,7 @@ function PokerLobby({state,open,showRules,command,busy}){
     </section>
   </div>;
 }
-function TurnPanel({table,offset,status,actor,player,canAct,command,busy}){
+function TurnPanel({table,offset,status,actor,player,canAct,command,busy,error,checking,refresh}){
   const deadline=actor&&table.deadline>0?table.deadline:null;
   const seconds=Math.ceil((table.turnMs||17000)/1000);
   const [now,setNow]=useState(Date.now);
@@ -182,12 +198,20 @@ function TurnPanel({table,offset,status,actor,player,canAct,command,busy}){
     return ()=>{window.clearTimeout(id);document.removeEventListener('visibilitychange',sync);};
   },[deadline,offset]);
   const remaining=deadline===null?null:Math.max(0,Math.min(seconds,Math.ceil((deadline-offset-now)/1000)));
-  return <><div className={'pk-turn-heading'+(canAct?' your-turn':'')}>
-    <strong aria-live="polite">{remaining===0?'Время хода истекло':status}</strong>
+  const expired=remaining===0;
+  const refreshed=useRef(null);
+  useEffect(()=>{
+    if(expired&&refreshed.current!==deadline){
+      refreshed.current=deadline;
+      refresh();
+    }
+  },[expired,deadline,refresh]);
+  return <><div className={'pk-turn-heading'+(canAct&&!expired?' your-turn':'')}>
+    <strong aria-live="polite">{expired?'Время хода истекло':checking?'Уточняем результат хода…':status}</strong>
     {remaining!==null&&<span className={'pk-clock'+(remaining<=5?' urgent':'')} role="timer" aria-live="off" aria-label={'Осталось '+remaining+' с из '+seconds+' с'}>
       <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true"><circle className="pk-clock-track" cx="10" cy="10" r="7.5"/><circle cx="10" cy="10" r="7.5" pathLength="100" strokeDasharray={(remaining*100/seconds)+' 100'}/></svg>
       {remaining} с</span>}
-  </div>{player&&table.handId&&<TurnActions table={table} player={player} command={command} busy={busy||!canAct||remaining===0}/>}</>;
+  </div>{player&&table.handId&&<TurnActions table={table} player={player} command={command} busy={busy||checking||!canAct||expired} expired={expired||!canAct} error={error}/>}</>;
 }
 function LatestAction({event,previous,replaying,open}){
   if(!event)return null;
@@ -382,10 +406,11 @@ function PlayerList({table,viewer,onClose}){
     {!table.players.length&&<li>Пока свободны все места.</li>}
   </ul></Dialog>;
 }
-function TurnActions({table,player,command,busy}){
+function TurnActions({table,player,command,busy,expired,error}){
   const {legal}=table,[raiseFor,setRaiseFor]=useState(null),[amount,setAmount]=useState('');
-  const turn=[table.handId,table.phase,table.actorSeat,table.bet].join('/');
-  const raising=!!legal?.canRaise&&raiseFor===turn;
+  const turn=[table.handId,table.phase,table.actorSeat,table.bet,table.deadline].join('/');
+  const raising=!expired&&!!legal?.canRaise&&raiseFor===turn;
+  useEffect(()=>{if(!raising)setRaiseFor(null);},[raising]);
   const raiseTo=/^[0-9]+$/.test(amount)?Number(amount):NaN;
   const valid=!!legal&&Number.isSafeInteger(raiseTo)&&raiseTo>=legal.minRaiseTo&&raiseTo<=legal.maxRaiseTo;
   const callAllIn=legal&&!legal.canCheck&&legal.callAmount===player.stack;
@@ -402,6 +427,7 @@ function TurnActions({table,player,command,busy}){
   {legal&&!legal.canRaise&&<p className="pk-bet-limit">{callAllIn?'Для колла нужны все оставшиеся фишки.':legal.maxRaiseTo<legal.minRaiseTo&&legal.canAllIn?'Для полного повышения нужно '+chipCount(legal.minRaiseTo)+'. Повысить можно только олл-ином.':'Повышение закрыто. Можно уравнять ставку или выбрать пас.'}</p>}
   {raising&&<Dialog title={table.bet?'Повысить ставку':'Сделать ставку'} onClose={()=>setRaiseFor(null)}>
     <form className="pk-raise" onSubmit={async e=>{e.preventDefault();if(valid&&!busy){if(await act('raise',{amount:raiseTo}))setRaiseFor(null);}}}>
+      <FormError message={error}/>
       <small className="pk-bet-limit" id="raise-range">{legal.minRaiseTo===legal.maxRaiseTo?'Только '+chipCount(legal.maxRaiseTo)+' · все ваши фишки':'От '+format(legal.minRaiseTo)+' до '+chipCount(legal.maxRaiseTo)}</small>
       <label>Ставка до<input aria-describedby="raise-range" type="number" inputMode="numeric" min={legal.minRaiseTo} max={legal.maxRaiseTo} step={1} value={amount} placeholder={String(legal.minRaiseTo)} onChange={e=>setAmount(e.target.value)}/></label>
       <button type="submit" disabled={busy||!valid}>{valid?'Внести '+format(raiseTo-player.streetBet):'Внести ставку'}</button>
@@ -453,7 +479,7 @@ function TableChat({table,viewer,command,busy,error,onChatSound}){
       <small className="pk-chat-hint" id="pk-chat-compose-hint">Enter — отправить · Shift+Enter — новая строка</small>
     </Dialog>}</>;
 }
-function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onChatSound}){
+function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onChatSound,refresh,checking}){
   const {table}=state,[dialog,setDialog]=useState(''),[practiceEnded,setPracticeEnded]=useState(false);
   const [historyHand,setHistoryHand]=useState(null);
   function history(handId){setHistoryHand(handId);setDialog('history');}
@@ -489,7 +515,7 @@ function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onCha
         <div className="pk-stack"><small>Ваши фишки</small><strong><Coins size={19}/>{format(state.wallet)}</strong></div>}
       {practiceEnded&&<p className="pk-session-note" role="status">Тренировка завершена. {mine?'Ваше место за общим столом сохранено.':'Вы смотрите общий стол.'}</p>}
       {Array.isArray(table.chat)&&<TableChat key={viewer.id+'/'+table.id} table={table} viewer={viewer} command={command} busy={busy} error={error} onChatSound={onChatSound}/>}
-      <TurnPanel table={table} offset={offset} status={status} actor={actor} player={me} canAct={!!table.legal&&mine&&!me.leaving} command={command} busy={busy}/>
+      <TurnPanel error={error} checking={checking} refresh={refresh} table={table} offset={offset} status={status} actor={actor} player={me} canAct={!!table.legal&&mine&&!me.leaving} command={command} busy={busy}/>
       {table.phase==='complete'&&table.showdown?.length>0&&<details className="pk-showdown"><summary>Карты на вскрытии</summary>
         <div className="pk-showdown-board"><small>Общие карты</small><div className="pk-board">{table.board.map(c=>
           <PlayingCard key={c} code={c} small highlight={table.winningHands?.some(h=>h.cards.includes(c))}/>)}</div></div>
@@ -520,7 +546,7 @@ function GameSession({tableId,viewer,open,onChatSound}){
     {!game.state?.paused&&<FormError message={game.actionError}/>}
     {!game.state&&!game.networkError&&<p className="pk-loading" role="status">Открываем {tableId?'стол':'игровую комнату'}…</p>}
     {game.state?.paused&&<section className="pk-loading pk-recess" role="status"><h2>{game.state.message}</h2><p>Покер откроется в 00:00 по Москве.</p></section>}
-    {game.state&&!game.state.paused&&(tableId?<PokerTable error={game.actionError} state={game.state} viewer={viewer} command={game.command} busy={game.busy} offset={game.offset} back={()=>open(null)} showRules={()=>setRules(true)} onChatSound={onChatSound}/>:
+    {game.state&&!game.state.paused&&(tableId?<PokerTable refresh={game.refresh} checking={game.checking} error={game.actionError} state={game.state} viewer={viewer} command={game.command} busy={game.busy} offset={game.offset} back={()=>open(null)} showRules={()=>setRules(true)} onChatSound={onChatSound}/>:
       <PokerLobby state={game.state} open={open} showRules={()=>setRules(true)} command={game.command} busy={game.busy}/>)}
     {rules&&!game.state?.paused&&<GameRules onClose={()=>setRules(false)}/>}
   </div>;

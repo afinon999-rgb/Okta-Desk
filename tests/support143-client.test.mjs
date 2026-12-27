@@ -22,15 +22,15 @@ test('chat assets start together, share a pending load and retry a failed styles
   globalThis.document={createElement:()=>({remove(){this.removed=true;}}),head:{append:link=>links.push(link)}};
   t.after(()=>{globalThis.document=original;});
   const React={Component:class {},createElement:element};
-  const {deferredPage}=await isolated('deferred-page.jsx',{React,Component:React.Component,Suspense:()=>{},lazy:load=>({load}),useState:fn=>[fn(),()=>{}],deferredResource});
+  const {deferredPage}=await isolated('deferred-page.jsx',{React,Component:React.Component,Suspense:()=>{},useEffect:()=>{},useState:fn=>[fn(),()=>{}],deferredResource});
   let loads=0,resolveModule;
   const page=deferredPage(()=>{loads++;return new Promise(resolve=>{resolveModule=resolve;});},'/chat.css','Chats');
   assert.equal(loads,0);assert.equal(links.length,0);
   const warm=page.preload();await tick();assert.equal(loads,1);assert.equal(links.length,1);
-  assert.equal(page({}).props.children[0].type.load(),warm);assert.equal(page.preload(),warm);
+  assert.equal(page({}).props.children[0].props.read(),warm);assert.equal(page.preload(),warm);
   links[0].onload();const Chats=()=>{};resolveModule({Chats});
   assert.deepEqual(await warm,{default:Chats});
-  assert.equal(page({}).props.children[0].type.load(),warm);assert.equal(links.length,1);
+  const section=page({}).props.children[0];assert.equal(section.type(section.props).type,Chats);assert.equal(links.length,1);
   const failed=deferredPage(async()=>({default:Chats}),'/retry.css');
   const first=failed.preload();await tick();links[1].onerror();await assert.rejects(first,/оформление/);
   assert.equal(links[1].removed,true);
@@ -105,10 +105,10 @@ test('refresh caption sits above its own circle in a single labelled button and 
   assert.equal(trigger.props.icon,Ellipsis);assert.equal(trigger.props['aria-expanded'],false);
 });
 
-test('section retry replaces the rejected lazy instance locally; restart requires a second failure and confirmation',async t=>{
+test('section retry replaces the rejected loader locally; restart requires a second failure and confirmation',async t=>{
  const React={Component:class {},createElement:element};let current,sets=0,reloads=0,confirm=false;
- const {deferredPage,PageContent}=await isolated('deferred-page.jsx',{React,Component:React.Component,Suspense:()=>{},lazy:load=>({load}),useState:fn=>[current??=(fn()),update=>{current=update();sets++;}],deferredResource});
- const page=deferredPage(async()=>({default:()=>{}}));const first=page({}).props.children[0].type;page({}).props.onRetry();assert.equal(sets,1);assert.notEqual(page({}).props.children[0].type,first);
+ const {deferredPage,PageContent}=await isolated('deferred-page.jsx',{React,Component:React.Component,Suspense:()=>{},useEffect:()=>{},useState:fn=>[current??=(fn()),update=>{current=update();sets++;}],deferredResource});
+ const page=deferredPage(async()=>({default:()=>{}}));assert.equal(page({}).props.children[0].props.read,page.preload);page({}).props.onRetry();assert.equal(sets,1);assert.equal(page({}).props.children[0].props.read,page.preload.retry);
  const before=globalThis.window;globalThis.window={confirm:()=>confirm,location:{reload:()=>reloads++}};t.after(()=>{if(before===undefined)delete globalThis.window;else globalThis.window=before;});
  const boundary=new PageContent();boundary.props={onRetry:()=>{}};boundary.setState=fn=>{boundary.state={...boundary.state,...fn(boundary.state)};};boundary.state={failed:true,attempts:0};
  assert(!nodes(boundary.render()).some(n=>n.props.children.includes('Перезапустить приложение')));boundary.retry();assert.equal(boundary.state.failed,false);assert.equal(boundary.state.attempts,1);assert.equal(reloads,0);

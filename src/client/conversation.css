@@ -831,3 +831,13 @@
 }
 
 .message-feed .chat-load-retry {min-width:44px;min-height:44px}
+
+/* The selected state is immediate. Reveal only its decorative underline. */
+@media (prefers-reduced-motion:no-preference) and (max-width:760px){
+  .chat-mode-bar .chat-modes button[aria-pressed=true]{position:relative;border-bottom-color:transparent}
+  .chat-mode-bar .chat-modes button[aria-pressed=true]::after{
+    content:"";position:absolute;inset:auto 0 -2px;height:2px;background:var(--brand);pointer-events:none;
+    animation:chat-tab-line 135ms ease-out;
+  }
+}
+@keyframes chat-tab-line{from{transform:scaleX(.38)}to{transform:scaleX(1)}}
