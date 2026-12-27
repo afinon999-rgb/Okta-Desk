@@ -26,7 +26,7 @@ test('changing point or account hides the selected photo before effects even if 
  const listing={current:{entries:[entry]},reload(){}};
  const context={module,URLSearchParams,exports:module.exports,require:name=>name==='react'?react:name.includes('writeoff-photo.jsx')?'photo':name.includes('collections.jsx')?{useCollectionListing:()=>listing}:name.includes('collections.js')?{branchLabel:id=>id,invoiceLocationDetail:()=>'',inventoryUnits:{kg:'кг'}}:name.includes('roles')?{canParticipate:()=>false}:{}};
  vm.runInNewContext(code,context);
- function render(point,account='a'){cursor=0;return module.exports.default({viewer:{id:account,locations:[{id:'one'},{id:'two'}]},route:{id:point},notify(){}});}
+ function render(point,account='a'){cursor=0;const page=module.exports.default({viewer:{id:account,locations:[{id:'one'},{id:'two'}]},route:{id:point}});return page.type(page.props);}
  function find(node,predicate){if(!node||typeof node!=='object')return [];return [...(predicate(node)?[node]:[]),...(node.children||[]).flat(Infinity).flatMap(n=>find(n,predicate))];}
  let tree=render('one');assert.equal(find(tree,n=>n.type==='photo').length,0);find(tree,n=>n.props.entry===entry)[0].props.viewPhoto(file);
  assert.equal(find(render('one'),n=>n.type==='photo').length,1);assert.equal(find(render('two'),n=>n.type==='photo').length,0);assert.equal(find(render('one','b'),n=>n.type==='photo').length,0);

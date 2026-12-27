@@ -1871,6 +1871,22 @@ def invoice_card_layout(browser, origin):
         page.reload()
         expect(status).to_have_text("1 накладная · 1 файл")
         expect(toggle).to_be_visible()
+        page.set_viewport_size({"width":375, "height":667})
+        toggle.tap()
+        page.get_by_role("button", name="Убрать из списка", exact=True).tap()
+        removal = page.get_by_role("dialog", name="Убрать из списка?")
+        removal.get_by_role("button", name="Убрать", exact=True).tap()
+        expect(removal).to_be_hidden()
+        receipt = status.get_by_text("Накладная убрана из списка", exact=True)
+        expect(receipt).to_be_visible()
+        expect(page.locator(".toast").filter(has_text="Накладная убрана из списка")).to_have_count(0)
+        page.get_by_role("button", name="Okta-Desk · Главная").tap()
+        expect(receipt).to_have_count(0)
+        writeoffs = page.get_by_role("button", name="Списания", exact=True)
+        expect(writeoffs).to_be_visible()
+        check_mobile_target(writeoffs)
+        writeoffs.tap()
+        expect(page.get_by_role("button", name="Добавить списание")).to_be_visible()
 
 
 def grant_card_layout(browser, origin):

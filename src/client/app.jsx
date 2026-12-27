@@ -540,8 +540,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='payroll'&&<Payroll viewer={viewer}/>}
          {route.name==='warehouses'&&viewer.active_format==='brew'&&<Warehouses/>}
          {['duties','breakage'].includes(route.name)&&<WorkMaterials key={route.name} kind={route.name} viewer={viewer}/>}
-         {route.name==='writeoffs'&&<Writeoffs key={viewer.active_format+'/'+route.id} viewer={viewer} route={route} notify={notify}/>}
-         {route.name==='invoices'&&<InvoiceArchive key={viewer.id+'/'+viewer.active_format} route={route} viewer={viewer} today={today} notify={notify}/>}
+         {route.name==='writeoffs'&&<Writeoffs key={viewer.id+'/'+viewer.active_format} viewer={viewer} route={route}/>}
+         {route.name==='invoices'&&<InvoiceArchive key={viewer.id+'/'+viewer.active_format} route={route} viewer={viewer} today={today}/>}
          {route.name==='assistants'&&viewer.is_owner&&<Assistants key={viewer.id+'/'+viewer.active_format} viewer={viewer} members={data.members}/>}
          {route.name==='recipes'&&<RecipeCatalog key={viewer.id+'/'+route.region} route={route} viewer={viewer}/>}
          {route.name==='schedule'&&<StaffSchedule viewer={viewer} route={route} today={today}/>}

@@ -89,7 +89,16 @@ function WriteoffRow({entry,viewer,remove,viewPhoto,edit}){
   </li>;
 }
 
-export default function Writeoffs({viewer,route,notify}){
+// Only the confirmation follows a saved entry to its destination. Changing
+// the point still remounts the journal, including any open forms and photos.
+export default function WriteoffArchive({viewer,route}){
+  const [receipt,setReceipt]=useState(null);
+  const message=receipt&&receipt.branch===route.id?receipt.message:'';
+  useEffect(()=>{if(receipt&&!message)setReceipt(null);},[receipt,message]);
+  return <Writeoffs key={route.id} viewer={viewer} route={route} message={message} setReceipt={setReceipt}/>;
+}
+
+function Writeoffs({viewer,route,message,setReceipt}){
   const locations=viewer.task_locations||viewer.locations||[];
   const branch=locations.find(place=>place.id===route.id);
   const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null),[editing,setEditing]=useState(null);
@@ -97,21 +106,25 @@ export default function Writeoffs({viewer,route,notify}){
   const [photo,setPhoto]=useState(null);
   useEffect(()=>{setPhoto(null);setEditing(null);setDeleting(null);setForm(false);},[path,viewer.id,viewer.active_format]);
   const {current,error,moreBusy,more,reload}=useCollectionListing(path);
+  const active=useRef(true);
+  useEffect(()=>{active.current=true;return ()=>{active.current=false;};},[]);
   function saved(point){
+    if(!active.current)return;
     setForm(false);setEditing(null);
     if(branch?.id===point)reload();else goto('writeoffs',point);
-    notify('Списание сохранено');
+    setReceipt({branch:point,message:'Списание сохранено'});
   }
   return <>
     {branch&&<button className="archive-back" onClick={()=>goto('writeoffs')}><ChevronLeft size={17}/>Все точки</button>}
     <div className="page-heading section-heading archive-heading"><div><h1>Списания</h1>
       {branch&&<p className="archive-location">{[branchLabel(branch.id,locations),invoiceLocationDetail(branch)].filter(Boolean).join(' · ')}</p>}</div>
-      {canParticipate(viewer)&&locations.length>0&&<button className="button primary" onClick={()=>setForm(true)}><Plus size={17}/>Добавить списание</button>}</div>
+      {canParticipate(viewer)&&locations.length>0&&<button className="button primary" onClick={()=>{setReceipt(null);setForm(true);}}><Plus size={17}/>Добавить списание</button>}</div>
+    {branch&&<strong className="journal-receipt muted" role="status" aria-live="polite">{message||(!current&&!error?'Загружаем списания…':'')}</strong>}
     {error&&<div className="connection-error" role="alert"><FormError message={error}/><button className="text-button" onClick={reload}>Повторить</button></div>}
     {branch?<section className="panel writeoff-journal" aria-label="Журнал списаний">
-      {!current&&!error&&<p role="status">Загружаем списания…</p>}
       {current?.entries.length===0&&<Empty icon={ClipboardMinus} title="На этой точке пока нет списаний"/>}
-      {current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} edit={setEditing} remove={setDeleting} viewPhoto={file=>setPhoto({file,path,account:viewer.id})}/>)}</ul>}
+      {current?.entries.length>0&&<ul className="writeoff-list">{current.entries.map(entry=><WriteoffRow key={entry.id} entry={entry} viewer={viewer} edit={row=>{setReceipt(null);setEditing(row);}}
+        remove={row=>{setReceipt(null);setDeleting(row);}} viewPhoto={file=>{setReceipt(null);setPhoto({file,path,account:viewer.id});}}/>)}</ul>}
       {current?.cursor&&<button className="button secondary" onClick={more} disabled={moreBusy}>Показать ещё</button>}
     </section>:<>
       <h2 className="folder-heading">Папки точек</h2>
@@ -119,7 +132,7 @@ export default function Writeoffs({viewer,route,notify}){
         formatCount={stats=>countLabel(stats.count,'списание','списания','списаний')}/>:<Empty icon={ClipboardMinus} title="Пока нет доступных точек"/>}
     </>}
     {photo&&photo.path===path&&photo.account===viewer.id&&current?.entries.some(entry=>entry.files?.some(file=>file.id===photo.file.id))&&<WriteoffPhoto key={path+'/'+viewer.id+'/'+photo.file.id} file={photo.file} viewer={viewer} close={()=>setPhoto(null)}/>}
-    {deleting&&canChangeJournal(viewer,deleting.author,'writeoff')&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff',branchName:branchLabel(deleting.branch,locations)}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Списание убрано из списка');}}/>}
+    {deleting&&canChangeJournal(viewer,deleting.author,'writeoff')&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff',branchName:branchLabel(deleting.branch,locations)}} close={()=>setDeleting(null)} onDeleted={()=>{if(!active.current)return;setDeleting(null);reload();setReceipt({branch:branch.id,message:'Списание убрано из списка'});}}/>}
     {editing&&canChangeJournal(viewer,editing.author,'writeoff')&&<WriteoffForm key={editing.id} entry={editing} locations={locations} initialBranch={editing.branch} close={({refresh=false}={})=>{setEditing(null);if(refresh)reload({clear:true});}} saved={saved}/>}
     {form&&<WriteoffForm locations={locations} initialBranch={branch?.id||''} close={()=>setForm(false)} saved={saved}/>}
   </>;

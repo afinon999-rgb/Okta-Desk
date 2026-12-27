@@ -181,6 +181,8 @@
 .archive-selects select,.archive-selects input {width:100%;min-width:0;min-height:44px}
 .reset-invoices {justify-self:start}.archive-results {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:16px 0;color:var(--muted);font-size:.91rem}
 .archive-results .button,.archive-download {text-decoration:none}
+.archive-results > [role="status"] {min-width:min(100%,18em)}
+.journal-receipt {display:block;min-height:1.4em;line-height:1.4;overflow-wrap:anywhere}
 .archive-limit {margin:0 0 15px;font-size:.9rem;color:var(--muted)}
 .invoice-days {display:grid;gap:20px}.invoice-day h2 {font-size:1rem;letter-spacing:-.02em;line-height:1.4;margin:0 0 8px}
 .invoice-rows {padding:0 13px}.archive-document+.archive-document {border-top:1px solid var(--line-light)}

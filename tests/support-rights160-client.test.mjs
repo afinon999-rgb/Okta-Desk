@@ -21,8 +21,12 @@ test('writeoff 409 keeps the entered draft, clears the stale journal on close an
  const listing={current:{entries:[entry]},reload(options){reloads.push(options);if(options?.clear)listing.current=null;}};
  const ui={Dialog:'dialog',Field:'field',Select:'select',FormError:'error',api:async(path,body)=>{requests.push({path,body});if(requests.length===1)throw Object.assign(Error('Параллельная правка.'),{status:409});return {};}};
  const module=await load('writeoffs.jsx',name=>name==='react'?h.react:name.endsWith('ui.jsx')?ui:name.endsWith('collections.jsx')?{useCollectionListing:()=>listing}:name.endsWith('collections.js')?{branchLabel:x=>x,invoiceLocationDetail:()=>'',inventoryUnits:{l:'л'}}:name.endsWith('roles.js')?roles:{});
- const outer=[],inner=[],props={viewer:{id:'viewer',staff_access:true,role:'barista',active_format:'brew',locations:[{id:'one'}]},route:{id:'one'},notify(){}};
- const render=()=>h.render(module.default,props,outer),row=tree=>nodes(tree,n=>n.props.entry?.id===entry.id&&n.props.edit)[0];
+ const archive=[],outer=[],inner=[],props={viewer:{id:'viewer',staff_access:true,role:'barista',active_format:'brew',locations:[{id:'one'}]},route:{id:'one'},notify(){}};
+ function render(){
+  const page=h.render(module.default,props,archive);
+  return h.render(page.type,page.props,outer);
+ }
+ const row=tree=>nodes(tree,n=>n.props.entry?.id===entry.id&&n.props.edit)[0];
  row(render()).props.edit(entry);let formNode=nodes(render(),n=>n.props.entry?.id===entry.id&&!n.props.edit)[0];
  let form=h.render(formNode.type,formNode.props,inner);
  const amount=nodes(form,n=>n.type==='input'&&n.props.inputMode==='decimal')[0];amount.props.onChange({target:{value:'1,25'}});
@@ -40,6 +44,11 @@ test('writeoff 409 keeps the entered draft, clears the stale journal on close an
  formNode=nodes(render(),n=>n.props.entry?.id===entry.id&&!n.props.edit)[0];form=h.render(formNode.type,formNode.props,[]);
  assert.equal(nodes(form,n=>n.type==='input'&&n.props.inputMode==='decimal')[0].props.value,'2,75');
  await nodes(form,n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});assert.equal(requests[1].body.revision,'fresh');
+ const status=()=>nodes(render(),n=>n.props.role==='status'&&n.props['aria-live']==='polite');
+ assert.equal(status().length,1);assert.equal(status()[0].children[0],'Списание сохранено');
+ row(render()).props.remove(fresh);assert.equal(status()[0].children[0],'');
+ nodes(render(),n=>n.props.onDeleted)[0].props.onDeleted();
+ assert.equal(status()[0].children[0],'Списание убрано из списка');
 });
 
 test('the actual listing reload clears stale entries immediately when requested after conflict',async()=>{
@@ -64,4 +73,34 @@ test('staff directory reloads after the real contact save callback and invoice c
  assert.deepEqual(requests,[['entry/remove',entry.id,entry.revision]]);
  assert.match(read('workspace.css'),/\.entry-removal-description\s*\{[^}]*overflow-wrap:anywhere/);
  assert.match(read('staff-contact.jsx'),/await onSaved\?\.\(\);await chat\?\.refresh\?\.\(\)/);
+});
+
+test('journal receipts follow the saved destination only and clear on a new action or different filters',async()=>{
+ const h=hooks(),archive=[],folders=[],journal=[],entry={id:'entry',branch:'one',author:'viewer',files:[]};
+ const viewer={id:'viewer',staff_access:true,role:'barista',active_format:'brew',locations:[{id:'one'},{id:'two'}]};
+ let route={id:''};
+ const listing={current:{entries:[entry]},reload(){}};
+ const writeoffs=await load('writeoffs.jsx',name=>name==='react'?h.react:name.endsWith('roles.js')?roles:
+  name.endsWith('navigation.js')?{goto(section,id){assert.equal(section,'writeoffs');route={id};}}:
+  name.endsWith('collections.jsx')?{useCollectionListing:()=>listing}:
+  name.endsWith('collections.js')?{branchLabel:x=>x,invoiceLocationDetail:()=>''}:{});
+ function render(){
+  const page=h.render(writeoffs.default,{viewer,route},archive);
+  assert.equal(page.props.key,route.id);
+  return h.render(page.type,page.props,route.id?journal:folders);
+ }
+ const add=()=>nodes(render(),n=>n.type==='button'&&n.children.includes('Добавить списание'))[0].props.onClick();
+ add();nodes(render(),n=>n.props.saved)[0].props.saved('one');
+ const status=()=>nodes(render(),n=>n.props.role==='status'&&n.props['aria-live']==='polite')[0].children[0];
+ assert.equal(route.id,'one');assert.equal(status(),'Списание сохранено');
+ route={id:'two'};assert.equal(status(),'');
+ route={id:'one'};add();assert.equal(status(),'');
+ const invoices=await load('invoices.jsx',name=>name==='react'?h.react:{});
+ const page=[],filters={period:'range',from:'2026-12-28',to:'2026-12-28'};
+ const invoice=(id='one',selection=filters)=>h.render(invoices.InvoiceArchive,{viewer,route:{id,day:filters.from,filters:selection}},page).props;
+ invoice().setReceipt({branch:'one',day:filters.from,message:'Накладная сохранена'});
+ assert.equal(invoice().message,'Накладная сохранена');
+ invoice().setReceipt({branch:'one',filters,message:'Накладная убрана из списка'});
+ assert.equal(invoice().message,'Накладная убрана из списка');
+ assert.equal(invoice('two').message,'');assert.equal(invoice('one',{...filters,q:'другой'}).message,'');
 });
