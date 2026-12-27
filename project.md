@@ -3286,6 +3286,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Записать выпуск web-v167, проверки и оставшиеся ограничения (&#35;309)</code> [83937f1d](https://github.com/afinon999-rgb/Okta-Desk/commit/83937f1d52250472acd80dc7a82b996662310530)
+- 28.12.2026 · <code>Разделить этапы публикации web-v167 и независимую сверку файлов</code> [0c725251](https://github.com/afinon999-rgb/Okta-Desk/commit/0c725251e49dc7fce1d209b5bd437cd9503b2a36)
+- 28.12.2026 · <code>Зафиксировать публикацию и проверки web-v167</code> [16df60e8](https://github.com/afinon999-rgb/Okta-Desk/commit/16df60e811ee32b24da9702efab722e64913be45)
 - 28.12.2026 · <code>Восстановить границы экрана при вводе на iPhone и загрузку на слабой сети (&#35;308)</code> [dec667e6](https://github.com/afinon999-rgb/Okta-Desk/commit/dec667e6abb753d99d5f8394e710f565ebd1f775)
 - 28.12.2026 · <code>Уместить кнопки темы и две строки сообщения при увеличении на iPhone</code> [b8f838ee](https://github.com/afinon999-rgb/Okta-Desk/commit/b8f838ee70a36d118a3e94dfee4d1cefff82aa92)
 - 28.12.2026 · <code>Сохранить положение экрана при увеличении поля и доступ к кнопкам узкого чата</code> [bcb5cdf4](https://github.com/afinon999-rgb/Okta-Desk/commit/bcb5cdf4c15d1b2af8f81a153fb782bc4f2f808c)
@@ -3303,9 +3306,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 27.12.2026 · <code>Уточнить имитацию клавиатуры в проверке возврата из переписки</code> [c1a775a8](https://github.com/afinon999-rgb/Okta-Desk/commit/c1a775a8c1807d66a82c901cc196b74638d131fa)
 - 27.12.2026 · <code>Подтвердить публикацию web-v165 и результаты проверки переходов</code> [11f0109a](https://github.com/afinon999-rgb/Okta-Desk/commit/11f0109a422bb7877798563c65db90fba63ac03f)
 - 27.12.2026 · <code>Ускорить переходы и восстановление чата, исправить альбомы и ставки (&#35;303)</code> [44be76ec](https://github.com/afinon999-rgb/Okta-Desk/commit/44be76ec903144e7d373c8edc85d2d80ae040c5d)
-- 27.12.2026 · <code>Восстанавливать пропущенное касание кнопки возврата из переписки</code> [cc9a5d94](https://github.com/afinon999-rgb/Okta-Desk/commit/cc9a5d94e89b243f42d9f4c6a177b644d82891b1)
-- 27.12.2026 · <code>Проверять Escape в диалоге до и после подтверждения входа</code> [d9c5f8fd](https://github.com/afinon999-rgb/Okta-Desk/commit/d9c5f8fd552ec81ac0fe0f9b0d837dfd57364d22)
-- 27.12.2026 · <code>Восстанавливать зависшие разделы, освобождать экран проверки и согласовать подсказки хода</code> [86fb0005](https://github.com/afinon999-rgb/Okta-Desk/commit/86fb00051ccff142505d3afdd117bb649ef64038)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
