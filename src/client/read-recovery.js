@@ -2,7 +2,7 @@
 export async function recoverStateRead(read,{signal,current=()=>true,visible=()=>!document.hidden,delayMs=750}={}){
   try{return await read();}
   catch(error){
-    const transient=!error.cancelled&&(!error.status||error.status>=500);
+    const transient=!error.cancelled&&(!error.status||error.status>=500||(error.status===200&&error.invalidBody));
     if(!transient||signal?.aborted||!current()||!visible())throw error;
     await new Promise((resolve,reject)=>{
       const cancel=()=>{clearTimeout(timer);signal?.removeEventListener('abort',cancel);reject(Object.assign(new Error('Запрос отменён.'),{cancelled:true}));};

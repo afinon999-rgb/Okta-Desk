@@ -1171,6 +1171,9 @@ def main():
                 mobile_agent = pw.devices["iPhone 13" if engine == "webkit" else "Pixel 5"]["user_agent"]
                 group_topic_indicator(browser, mobile_agent)
                 security_heading(browser, mobile_agent)
+                startup = runpy.run_path(str(ROOT / "scripts/check-section-recovery.py"))
+                startup["shell_styles"](browser, guest)
+                startup["shell_modules"](browser, guest)
                 if engine == "webkit":
                     ios_install_guide(browser, guest, pw.devices["iPhone 13"]["user_agent"])
                     bottom_checks=runpy.run_path(str(ROOT / "scripts/check-bottom135-ui.py"))

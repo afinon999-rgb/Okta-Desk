@@ -180,3 +180,81 @@ def poker(browser, origin):
         expect(page.get_by_role("button", name="Ставка", exact=True)).to_be_disabled()
         for read in stale[1:] + fresh[1:]:
             read.abort()
+
+
+def shell_styles(browser, origin):
+    """The neutral retry remains accessible while the main CSS is missing."""
+    for failure in ("pending", "lost", "unavailable"):
+        with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True,
+                                 has_touch=True, service_workers="block") as context:
+            page = context.new_page()
+            attempts, pending = [], []
+            online = False
+
+            def intercept(route):
+                attempts.append(route.request.url)
+                if online:
+                    return route.continue_()
+                if failure == "pending":
+                    pending.append(route)
+                    return
+                if failure == "lost":
+                    return route.abort("internetdisconnected")
+                route.fulfill(status=503, headers={"Cache-Control": "no-store"}, body="")
+
+            page.route(re.compile(r"/assets/okta-desk-\w{8}\.css(?:\?retry=1)?$"), intercept)
+            page.goto(origin + "/register", wait_until="commit")
+            retry = page.locator("#startup-fallback a")
+            retry.wait_for()
+            page.wait_for_function("document.querySelector('#startup-fallback')._oktaWatching === true")
+            if failure == "pending":
+                page.wait_for_function("document.querySelector('link[rel=stylesheet]') !== null")
+                assert pending
+            else:
+                page.wait_for_function("document.querySelector('#desk-shell-style')._oktaReady.then(ready=>!ready)")
+                assert sum(url.endswith("?retry=1") for url in attempts) == 1, attempts
+            assert not page.locator("#root").evaluate("el=>el.hasChildNodes()")
+            assert retry.evaluate("el=>el.getBoundingClientRect().height >= 44")
+            online = True
+            if pending:
+                for route in pending:
+                    route.continue_()
+            else:
+                retry.click()
+            page.locator(".email-screen").wait_for()
+            expect(retry).to_be_hidden()
+            assert page.evaluate("""() => {
+                const links = document.querySelectorAll('link[rel=stylesheet][href*="/assets/okta-desk-"]');
+                return links.length === 1 && links[0].sheet.cssRules.length > 0;
+            }""")
+
+
+def shell_modules(browser, origin):
+    """A failed static dependency must not survive a manual restart in WebKit."""
+    for target in ("okta-desk", "chunk"):
+        with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True,
+                                 has_touch=True, service_workers="block") as context:
+            page = context.new_page()
+            failed, recovered = [], []
+            online = False
+
+            def interrupt(route):
+                url = route.request.url
+                if not failed or url == failed[0]:
+                    if not online:
+                        failed.append(url)
+                        return route.abort("internetdisconnected")
+                    recovered.append(url)
+                route.continue_()
+
+            page.route(re.compile(r"/assets/" + target + r"-\w{8}\.js$"), interrupt)
+            page.goto(origin + "/register", wait_until="load")
+            assert failed and not page.locator("link[rel=modulepreload]").count()
+            retry = page.locator("#startup-fallback a")
+            retry.wait_for()
+            assert not page.locator("#root").evaluate("el=>el.hasChildNodes()")
+            online = True
+            retry.click()
+            page.locator(".email-screen").wait_for()
+            assert failed[0] in recovered and page.url == origin + "/register"
+            expect(retry).to_be_hidden()

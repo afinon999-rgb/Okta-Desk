@@ -13,6 +13,9 @@ test('real client build omits redundant lazy CSS companions and keeps shell and 
   assert.equal(names.filter(name=>name.startsWith('/assets/'+prefix)&&name.endsWith('.css')).length,prefix==='recipe-catalog-'?1:0,prefix);
  }
  const html=await readFile(path.join(dir,'index.html'),'utf8');
+ const entry=html.match(/<script type="module" src="([^"]+)"/)[1];
+ assert(assets[entry]);
+ assert.doesNotMatch(html,/rel="modulepreload"/);
  const css=html.match(/href="([^"]+\.css)"/)[1];assert(assets[css]);
  const references=new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"#?]+)"/g)].map(m=>m[1]));
  for(const name of names.filter(name=>name.endsWith('.js'))){

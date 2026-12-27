@@ -405,7 +405,20 @@ def check_iphone_focus_viewport(browser, origin):
             page.evaluate("document.documentElement.style.removeProperty('font-size')")
             page.set_viewport_size({'width':393,'height':852})
             field.fill('Синтетический черновик')
-            page.evaluate("focusViewport({height:440,offsetTop:340})")
+            # Focus zoom may arrive well before any keyboard height is lost.
+            for left in [0,78.6]:
+                page.evaluate('left=>focusViewport({scale:1.25,width:314.4,height:681.6,offsetLeft:left})',left)
+                page.wait_for_function('''left=>{
+                    const r=document.querySelector(".scrim").getBoundingClientRect();
+                    return Math.abs(r.left-left)<1 && Math.abs(r.width-314.4)<1;
+                }''',arg=left)
+                for control in [field,dialog.get_by_role('button',name='Закрыть',exact=True)]:
+                    assert control.evaluate('''(el,left)=>{
+                        const r=el.getBoundingClientRect();return r.left>=left-1 && r.right<=left+315.5;
+                    }''',left)
+                assert field.evaluate('el=>document.activeElement===el')
+                assert field.input_value()=='Синтетический черновик'
+            page.evaluate("focusViewport({scale:1,width:393,height:440,offsetLeft:0,offsetTop:340})")
             page.wait_for_function("getComputedStyle(document.documentElement).getPropertyValue('--visible-top')==='340px'")
             page.wait_for_timeout(3200) # Exhaust the original focus budget while the keyboard stays open.
             field.evaluate('el=>el.blur()')
@@ -454,6 +467,34 @@ def check_iphone_focus_viewport(browser, origin):
             page.wait_for_function("!document.documentElement.hasAttribute('data-viewport-pan') && !document.documentElement.hasAttribute('data-chat-keyboard')",timeout=3000,polling=50)
             assert page.locator('.app-shell').evaluate('el=>Math.abs(el.getBoundingClientRect().top)<1 && Math.abs(el.getBoundingClientRect().height-852)<1')
             page.goto(origin+'/#topics')
+            page.locator('.chat-list-row').filter(has_text='Передача смены').first.click()
+            composer=page.locator('.composer textarea')
+            composer.fill('Проверка границ')
+            send=page.get_by_role('button',name='Отправить сообщение',exact=True)
+            # Width before scale, then a stale width with a valid X offset.
+            for scale,width,left in [(1,314.4,0),(1.25,393,72)]:
+                page.evaluate('p=>focusViewport(p)',dict(scale=scale,width=width,height=435,offsetTop=230,offsetLeft=left))
+                page.wait_for_function('''left=>{
+                    const r=document.querySelector(".app-shell").getBoundingClientRect();
+                    return Math.abs(r.left-left)<1 && Math.abs(r.width-314.4)<1;
+                }''',arg=left)
+                for control in [composer,send]:
+                    assert control.evaluate('''(el,left)=>{
+                        const r=el.getBoundingClientRect();
+                        return r.left>=left-1 && r.right<=left+315.5 && r.top>=229 && r.bottom<=666;
+                    }''',left)
+                assert composer.input_value()=='Проверка границ'
+            page.evaluate("focusViewport({scale:1,width:393,height:341,offsetTop:511,offsetLeft:0})")
+            page.wait_for_function("document.documentElement.style.getPropertyValue('--visible-top')==='511px'")
+            page.get_by_role('button',name='Список тем',exact=True).click()
+            page.locator('.chat-search-row input').wait_for()
+            page.evaluate("focusViewport({height:341,offsetTop:511})")
+            page.wait_for_function('''()=>{
+                const r=document.querySelector(".app-shell").getBoundingClientRect();
+                return Math.abs(r.top)<1 && Math.abs(r.height-852)<1;
+            }''',timeout=3000)
+            page.get_by_role('navigation',name='Нижнее меню').wait_for()
+            page.evaluate("focusViewport({height:852,offsetTop:0})")
             search=page.locator('.chat-search-row input');search.fill('')
             page.evaluate("focusViewport({height:440,offsetTop:340})")
             page.evaluate("focusViewport({scale:1.25,width:314.4,height:352,offsetLeft:72})")

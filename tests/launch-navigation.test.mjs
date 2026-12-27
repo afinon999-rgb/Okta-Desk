@@ -79,7 +79,9 @@ test('early independent script defers after gate markup and before the main modu
  assert(early<html.indexOf('<script type="module" src="__CLIENT_JS__">'));
  assert(!/<script[^>]*async[^>]*__LAUNCH_JS__/.test(html));
  const builder=readFileSync(new URL('../scripts/build-client.mjs',import.meta.url),'utf8');
- assert(builder.indexOf('as="script"')<builder.indexOf('rel="modulepreload"'));
+ assert(html.indexOf('__PRELOADS__')<early);
+ assert.match(builder,/as="script"/);
+ assert.doesNotMatch(builder,/rel="modulepreload"/);
 });
 
 test('launch marks only installed iPhone before reveal without duplicating viewport measurements',()=>{
