@@ -3076,14 +3076,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Переносить текст шагов установки Safari на узких экранах</code> [8d499677](https://github.com/afinon999-rgb/Okta-Desk/commit/8d499677ab23a8d477b9ea227f627b855ee8b87c)
+- 27.12.2026 · <code>Откладывать обновление до завершения передач и подтверждённой отправки</code> [d8c9537f](https://github.com/afinon999-rgb/Okta-Desk/commit/d8c9537f1424390a9e256dec6d55be42d17a9ad3)
+- 27.12.2026 · <code>Проверять обновления в открытой вкладке и при сбое загрузки раздела</code> [ebc248f2](https://github.com/afinon999-rgb/Okta-Desk/commit/ebc248f24856c0b8d48a4430d5d5288e5eb4c502)
 - 27.12.2026 · <code>Уточнить имитацию клавиатуры в проверке возврата из переписки</code> [c1a775a8](https://github.com/afinon999-rgb/Okta-Desk/commit/c1a775a8c1807d66a82c901cc196b74638d131fa)
 - 27.12.2026 · <code>Подтвердить публикацию web-v165 и результаты проверки переходов</code> [11f0109a](https://github.com/afinon999-rgb/Okta-Desk/commit/11f0109a422bb7877798563c65db90fba63ac03f)
 - 27.12.2026 · <code>Восстанавливать пропущенное касание кнопки возврата из переписки</code> [cc9a5d94](https://github.com/afinon999-rgb/Okta-Desk/commit/cc9a5d94e89b243f42d9f4c6a177b644d82891b1)
 - 27.12.2026 · <code>Восстанавливать зависшие разделы, освобождать экран проверки и согласовать подсказки хода</code> [86fb0005](https://github.com/afinon999-rgb/Okta-Desk/commit/86fb00051ccff142505d3afdd117bb649ef64038)
 - 27.12.2026 · <code>Ускорить открытие разделов, восстановить загрузку чата и исправить жесты, альбомы и синхронизацию ставок</code> [4daf9736](https://github.com/afinon999-rgb/Okta-Desk/commit/4daf97362bff7477634a4b37f54496ad1a2592dc)
-- 27.12.2026 · <code>Зафиксировать публикацию web-v164 и результаты проверки обращений</code> [abef2a41](https://github.com/afinon999-rgb/Okta-Desk/commit/abef2a41cb704c73ddeedfbf12027c4c998c3e1a)
-- 27.12.2026 · <code>Preserve chat drafts, reply targets and delivery receipts when a topic changes cities</code> [571ce399](https://github.com/afinon999-rgb/Okta-Desk/commit/571ce399efd5fa3be6a8f52073b6156a68786063)
-- 27.12.2026 · <code>Keep invoice text readable and grant and archive actions reachable on narrow screens</code> [89b7d3ba](https://github.com/afinon999-rgb/Okta-Desk/commit/89b7d3ba97c049678ab1f3e836826eaa10ad6455)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

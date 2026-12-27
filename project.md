@@ -3238,6 +3238,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Обновлять оставленную открытой веб-версию без потери черновиков (&#35;305)</code> [41669afd](https://github.com/afinon999-rgb/Okta-Desk/commit/41669afd43500a63585bd036d58df4dacdb77fea)
+- 27.12.2026 · <code>Переносить текст шагов установки Safari на узких экранах</code> [8d499677](https://github.com/afinon999-rgb/Okta-Desk/commit/8d499677ab23a8d477b9ea227f627b855ee8b87c)
+- 27.12.2026 · <code>Откладывать обновление до завершения передач и подтверждённой отправки</code> [d8c9537f](https://github.com/afinon999-rgb/Okta-Desk/commit/d8c9537f1424390a9e256dec6d55be42d17a9ad3)
+- 27.12.2026 · <code>Проверять обновления в открытой вкладке и при сбое загрузки раздела</code> [ebc248f2](https://github.com/afinon999-rgb/Okta-Desk/commit/ebc248f24856c0b8d48a4430d5d5288e5eb4c502)
 - 27.12.2026 · <code>Записать результаты выпуска web-v165 и проверки обращений (&#35;304)</code> [b3e0b2ca](https://github.com/afinon999-rgb/Okta-Desk/commit/b3e0b2ca687b1f1c60bdae3ac557824ba47add40)
 - 27.12.2026 · <code>Уточнить имитацию клавиатуры в проверке возврата из переписки</code> [c1a775a8](https://github.com/afinon999-rgb/Okta-Desk/commit/c1a775a8c1807d66a82c901cc196b74638d131fa)
 - 27.12.2026 · <code>Подтвердить публикацию web-v165 и результаты проверки переходов</code> [11f0109a](https://github.com/afinon999-rgb/Okta-Desk/commit/11f0109a422bb7877798563c65db90fba63ac03f)
@@ -3254,10 +3258,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 27.12.2026 · <code>Keep grant confirmations local and separate controls on narrow cards</code> [08c80e8f](https://github.com/afinon999-rgb/Okta-Desk/commit/08c80e8f7e7348089a7183baeb1741d718a95059)
 - 27.12.2026 · <code>Keep per-reader cursors and live markers across atomic topic moves</code> [a8ddedfe](https://github.com/afinon999-rgb/Okta-Desk/commit/a8ddedfe9bf9d7bb1735a02bf83a8102f8308b73)
 - 27.12.2026 · <code>Transfer administration by continuous group membership and record third-round verification</code> [55c937d4](https://github.com/afinon999-rgb/Okta-Desk/commit/55c937d4cefc2601a69b31fd2c3c0b746e8bfb4c)
-- 27.12.2026 · <code>Guard shared topic placement, resolve moved links and deduplicate creation retries across formats</code> [5308c1cd](https://github.com/afinon999-rgb/Okta-Desk/commit/5308c1cda986e1b40f5f6816e775c65ea39136e1)
-- 27.12.2026 · <code>Revoke archived group authority and personal unread markers in the guarded archive batch</code> [4fb0e349](https://github.com/afinon999-rgb/Okta-Desk/commit/4fb0e349e175cb435578bed6425224087bd8fa21)
-- 27.12.2026 · <code>Keep invoice confirmation by the filtered count and enlarge chat retry target</code> [4e2cc08c](https://github.com/afinon999-rgb/Okta-Desk/commit/4e2cc08c6a59631515d47c74ed150c0ab08a3237)
-- 27.12.2026 · <code>Verify independent kitchen histories and fit two-line photo captions in compact chat</code> [157bdb35](https://github.com/afinon999-rgb/Okta-Desk/commit/157bdb35d367de51875edc83abc95b3d41fe21a9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
