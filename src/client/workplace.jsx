@@ -1,3 +1,4 @@
+import {readWorkplaces} from './api.js';
 import {MapPin} from 'lucide-react';
 import React,{useEffect,useRef,useState} from 'react';
 import {Field,FormError,RequiredMark,Select,api} from './ui.jsx';
@@ -16,11 +17,7 @@ export function WorkplaceField({format,initial='',initialPlaces,disabled=false,r
     const request=new AbortController();
     async function load(){
       try{
-        const response=await fetch('/api/auth/workplaces?'+new URLSearchParams({format}),{
-          credentials:'omit',cache:'no-store',signal:request.signal
-        });
-        if(!response.ok)throw new Error();
-        const {workplaces,internalWorkplaces=[]}=await response.json();
+        const {workplaces,internalWorkplaces=[]}=await readWorkplaces(format,request.signal);
         if(!Array.isArray(workplaces)||!Array.isArray(internalWorkplaces))throw new Error();
         if(!request.signal.aborted)setDirectory({format,workplaces,internalWorkplaces});
       }catch{if(!request.signal.aborted)setDirectory({format,error:true});}

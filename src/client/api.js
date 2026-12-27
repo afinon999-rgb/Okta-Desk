@@ -50,13 +50,13 @@ async function requestJson(path,data,previous,signal,onResponse){
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
   let response;
   try{response=await fetch('/api/'+path,options);}
-  catch{throw new Error('Нет связи с Okta-Desk. Проверьте мобильную сеть или работу VPN и попробуйте ещё раз.');}
+  catch{current();throw new Error('Нет связи с Okta-Desk. Проверьте мобильную сеть или работу VPN и попробуйте ещё раз.');}
   current();onResponse?.(response.status);
   if(response.status===304&&previous?.etag)return previous;
 
   let value;
   try{value=await response.json();}
-  catch{throw Object.assign(new Error(responseError(response.status,Boolean(data))),{status:response.status});}
+  catch{current();throw Object.assign(new Error(responseError(response.status,Boolean(data))),{status:response.status,invalidBody:true});}
   current();
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,Boolean(data));
@@ -69,12 +69,37 @@ async function requestJson(path,data,previous,signal,onResponse){
 // Heavy document reads and unrelated writes retain their existing budgets.
 export const ordinaryReadTimeout=12000;
 const longReadPaths=new Set(['document-page','uploads/status']);
-const shortWrites=new Set(['topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite','push/device','push/android','push/test','activity/notifications']);
+const shortWrites=new Set(['topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite','push/device','push/android','push/test','activity/notifications',
+  'format/choose','format/switch','staff/contact','account/workplace','support','support/edit','support/feedback','support/update','support/messages']);
 export const ordinaryWriteTimeout=20000;
 const uploadBudgets={'uploads/begin':30000,'uploads/finish':60000,'uploads/status':20000,'uploads/cancel':20000};
+// The public directory must never inherit account or format headers.
+export function readWorkplaces(format,signal){
+  return requestDeadline(async own=>{
+    const release=beginWebRequest(own);
+    try{
+      const response=await fetch('/api/auth/workplaces?'+new URLSearchParams({format}),{
+        credentials:'omit',cache:'no-store',signal:own
+      });
+      if(!response.ok)throw new Error('Не удалось загрузить места работы.');
+      return await response.json();
+    }finally{release();}
+  },{timeoutMs:ordinaryReadTimeout,signal});
+}
+
+function writeTimeout(route,data){
+  if(!shortWrites.has(route))return 0;
+  if((route==='support'||route.startsWith('support/'))&&typeof FormData!=='undefined'&&data instanceof FormData){
+    // Up to 32 MiB can still travel in the final multipart request. A staged
+    // file only needs its reference linked, a text-only form needs neither.
+    if(data.has('file')||data.has('attachment'))return 1200000;
+    if(data.has('upload_session'))return 60000;
+  }
+  return ordinaryWriteTimeout;
+}
 export function api(path,data,signal){
   const route=path.split('?')[0];
-  const timeoutMs=uploadBudgets[route]||(!data&&!longReadPaths.has(route)?ordinaryReadTimeout:data&&shortWrites.has(route)?ordinaryWriteTimeout:0);
+  const timeoutMs=uploadBudgets[route]||(data?writeTimeout(route,data):longReadPaths.has(route)?0:ordinaryReadTimeout);
   return timeoutMs?boundedJson(path,data,timeoutMs,signal):requestJson(path,data,undefined,signal);
 }
 export function boundedJson(path,data,timeoutMs,signal){
@@ -88,7 +113,7 @@ export function boundedJson(path,data,timeoutMs,signal){
     .catch(error=>{if([401,403,429].includes(status))error.status=status;if(data&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=checking?checkMessage:'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
 }
 export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
-  const controller=new AbortController();
+  const controller=new AbortController(),turn=generation;
   const cancel=()=>controller.abort();
   if(recovery?.signal?.aborted)cancel();else recovery?.signal?.addEventListener('abort',cancel,{once:true});
   const read=()=>{
@@ -96,7 +121,8 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
     return requestDeadline(signal=>requestJson(path,data,undefined,signal,value=>{status=value;}),{timeoutMs,signal:controller.signal})
       .catch(error=>{if([401,403,429].includes(status))error.status=status;throw error;});
   };
-  const result=(recovery&&!data?recoverStateRead(read,{...recovery,signal:controller.signal}):read())
+  const current=()=>turn===generation&&(!recovery?.current||recovery.current());
+  const result=(recovery&&!data?recoverStateRead(read,{...recovery,current,signal:controller.signal}):read())
     .finally(()=>recovery?.signal?.removeEventListener('abort',cancel));
   return {result,abort:()=>controller.abort()};
 }

@@ -20,23 +20,29 @@ export function useMobileViewport() {
     }
     let frame = 0, revealFrame = 0, settleTimer = 0, revealField = false;
     let settleUntil = iphone ? performance.now() + 3000 : 0;
-    let settlingKeyboard = false, editingField = null;
+    let settlingKeyboard = false, editingField = null, fieldRemoved = false;
+    let rotating = false, focusEndedUntil = 0, followDismissal = false;
     let lastWidth = 0, restingHeight = 0, chatKeyboardOpen = false;
     let lastHeight = -1, lastTop = -1, lastBottom = -1, lastLeft = -1, lastVisibleWidth = -1;
     let keyboardAtZoom = false, keyboardOpen = false, focusMayZoom = false, focusZoom = false;
+
+    const isZoomed = scale => Math.abs(scale - 1) > .02 || (iphone && root.clientWidth * (1 - 1 / scale) > 1);
 
     function measure() {
       frame = 0;
       if (iphone && document.hidden) return;
       const active = document.activeElement;
       const editing = active?.matches('textarea,input:not([type=radio],[type=checkbox],[type=hidden],[type=button],[type=submit]),[contenteditable=true]');
-      if (iphone && editing) editingField = active;
+      if (iphone && editing) {
+        editingField = active;
+        fieldRemoved = false;
+      }
       const layoutHeight = Math.round(viewportEdge?.getBoundingClientRect().height || 0) || root.clientHeight || window.innerHeight;
       const visibleHeight = viewport?.height ?? (window.innerHeight || layoutHeight);
       if (visibleHeight <= 0) {
         // Safari may report zero throughout its keyboard animation and omit the final
         // resize event. Keep the last good layout and briefly retry while visible.
-        if (!document.hidden && performance.now() < settleUntil) {
+        if (!document.hidden && performance.now() < settlingDeadline()) {
           clearTimeout(settleTimer);
           settleTimer = setTimeout(queueMeasurement, 250);
         }
@@ -45,8 +51,18 @@ export function useMobileViewport() {
       const reveal = revealField;
       revealField = false;
       const width = root.clientWidth;
-      const scale = viewport?.scale || 1;
-      const zoomed = Math.abs(scale - 1) > .02;
+      const reportedScale = viewport?.scale || 1;
+      const reportedWidth = viewport?.width;
+      const expectedWidth = Math.min(width, width / reportedScale);
+      const validWidth = Number.isFinite(reportedWidth) && reportedWidth > 0 && Math.abs(reportedWidth - expectedWidth) <= 2;
+      if (width !== lastWidth && lastWidth) rotating = true;
+      if (validWidth) rotating = false;
+      // WebKit can deliver width before scale. Only infer enlargement while
+      // editing at native scale, never from a previous orientation's width.
+      const widthFirst = iphone && editing && focusMayZoom && !rotating && reportedScale === 1 &&
+        reportedWidth >= width / 2 && reportedWidth < width - 2 && visibleHeight < layoutHeight;
+      const scale = widthFirst ? width / reportedWidth : reportedScale;
+      const zoomed = isZoomed(scale);
       const unscaledHeight = Math.round(visibleHeight * scale);
       if (width !== lastWidth) {
         lastWidth = width;
@@ -55,31 +71,47 @@ export function useMobileViewport() {
       }
       // A pinch alone makes visualViewport.height smaller without covering the screen.
       // The keyboard also removes space after scaling the height back to screen units.
-      const covered = Math.max(restingHeight, layoutHeight) - unscaledHeight;
+      // Returning to the room list unmounts the old editor. Its keyboard
+      // coordinates can persist even after the last resize, with no new
+      // input on screen. A transient blur or an open picker is not a return.
+      const returnedToList = fieldRemoved && !editing && document.querySelector('.app-shell.chat-screen:not(.thread-open)') &&
+        !document.querySelector('.scrim,dialog[open]');
+      const missingHeight = Math.max(restingHeight, layoutHeight) - unscaledHeight;
+      const staleKeyboard = returnedToList && missingHeight >= 100;
+      const covered = staleKeyboard ? 0 : missingHeight;
       const hadZoomKeyboard = keyboardAtZoom;
       keyboardAtZoom = zoomed && covered >= 100 && (editing || hadZoomKeyboard || (iphone && keyboardOpen));
       // Keep focus-induced enlargement accessible even after the keyboard has
       // closed. Pinch zoom already present before focus never enters this mode.
       if (!zoomed) {
+        if (focusZoom && !keyboardOpen) focusEndedUntil = 0;
         focusZoom = false;
         // WebKit can release focus zoom while the same field remains active.
         // A later enlargement belongs to that now-unscaled editing session.
         if (editing) focusMayZoom = true;
       }
-      if (iphone && zoomed && (keyboardAtZoom || keyboardOpen) && focusMayZoom) focusZoom = true;
+      // Focus enlargement and keyboard coverage need not arrive together.
+      // Keep only a brief association after dismissal, independent of scroll
+      // and resize events, so subsequent reading zoom stays native.
+      if (iphone && keyboardOpen && covered < 100 && focusMayZoom) focusEndedUntil = performance.now() + 1000;
+      if (iphone && zoomed && focusMayZoom && (editing || keyboardOpen || performance.now() < focusEndedUntil)) focusZoom = true;
       if (zoomed && !keyboardAtZoom && !hadZoomKeyboard && !(iphone && keyboardOpen) && !focusZoom) {
         if (settlingKeyboard) retrySettling();
         return;
       }
       const restoring = zoomed && !keyboardAtZoom;
-      const keyboard = covered >= 100 && (editing || chatKeyboardOpen || keyboardAtZoom || keyboardOpen || (viewport?.offsetTop||0)>0);
+      const keyboard = covered >= 100 && (editing || chatKeyboardOpen || keyboardAtZoom || keyboardOpen || (!iphone && (viewport?.offsetTop||0)>0));
       keyboardOpen=keyboard;
       if (iphone && (keyboard || focusZoom)) {
+        // A tall viewport can still have a real keyboard. Losing the editor
+        // or leaving zoom needs the same finite tail, regardless of height.
+        if (!editing || hadZoomKeyboard) followDismissal = true;
         settlingKeyboard = true;
         retrySettling();
       } else if (iphone && settlingKeyboard) {
         // Stop after the keyboard and any focus enlargement have both settled.
         settlingKeyboard = false;
+        followDismissal = false;
         clearTimeout(settleTimer);settleTimer = 0;
       }
       const safeTop = installedApple && !zoomed && !keyboard ? parseFloat(window.getComputedStyle(viewportEdge).paddingTop) || 0 : 0;
@@ -95,18 +127,27 @@ export function useMobileViewport() {
       // reading/photo pinch zoom retains the layout viewport and native panning.
       const visualKeyboard = iphone && zoomed && (keyboard || focusZoom);
       root.toggleAttribute('data-viewport-focus-zoom', Boolean(visualKeyboard));
-      const height = keyboard ? (restoring ? unscaledHeight : Math.floor(visibleHeight)) : (focusZoom ? Math.floor(visibleHeight) : layoutHeight);
-      const top = keyboard && !restoring ? Math.max(0, Math.round(viewport?.offsetTop || 0)) : 0;
+      // A stale keyboard report can coexist with genuine focus enlargement.
+      // Keep that scale, but compute the list height from its own CSS edge.
+      const focusHeight = staleKeyboard ? layoutHeight / Math.max(1, scale) : visibleHeight;
+      const height = keyboard ? (restoring ? unscaledHeight : Math.floor(visibleHeight)) : (focusZoom ? Math.floor(focusHeight) : layoutHeight);
+      // During focus zoom WebKit can pan vertically even without a keyboard.
+      // Discard the previous keyboard's Y instead of snapping it to the edge.
+      const pan = Math.max(0, Math.round(viewport?.offsetTop || 0));
+      const maxPan = Math.max(0, layoutHeight - height);
+      const top = keyboard && !restoring ? (iphone ? Math.min(pan, maxPan) : pan) :
+        focusZoom && !returnedToList && !rotating && pan <= maxPan ? pan : 0;
       const bottom = Math.max(0, layoutHeight - top - height);
-      // Reject stale orientation reports before using their horizontal pan.
-      const expectedWidth = Math.min(width, width / scale);
-      const reportedWidth = viewport?.width;
-      const validWidth = Number.isFinite(reportedWidth) && reportedWidth > 0 && Math.abs(reportedWidth - expectedWidth) <= 2;
-      const visibleWidth = visualKeyboard ? (validWidth ? Math.min(width, reportedWidth) : expectedWidth) : width;
+      // A stale width on this orientation does not invalidate a bounded X
+      // offset. While rotating, wait for a matching width before using X.
+      const visibleWidth = visualKeyboard ? (validWidth || widthFirst ? Math.min(width, reportedWidth) : expectedWidth) : width;
       root.toggleAttribute('data-viewport-focus-narrow', Boolean(visualKeyboard && visibleWidth <= 365));
       root.toggleAttribute('data-viewport-focus-tight', Boolean(visualKeyboard && visibleWidth <= 340));
+      const compactChat = visualKeyboard && visibleWidth < 303;
+      root.toggleAttribute('data-zoom-chat', compactChat);
+      root.toggleAttribute('data-zoom-chat-stack', compactChat && (visibleWidth < 242 || height < 190));
       const reportedLeft = viewport?.offsetLeft || 0;
-      const left = visualKeyboard && validWidth && Number.isFinite(reportedLeft) &&
+      const left = visualKeyboard && !rotating && Number.isFinite(reportedLeft) &&
         reportedLeft >= 0 && reportedLeft <= width - visibleWidth + 1 ? Math.min(reportedLeft, width - visibleWidth) : 0;
       // Safari can leave the document panned after dismissing the keyboard even
       // though VisualViewport has returned to zero. The form scrolls internally.
@@ -156,8 +197,12 @@ export function useMobileViewport() {
       if (!frame) frame = requestAnimationFrame(measure);
     }
 
+    function settlingDeadline() {
+      return settleUntil + (focusZoom || chatKeyboardOpen || followDismissal ? 1500 : 0);
+    }
+
     function retrySettling() {
-      const remaining = settleUntil - performance.now();
+      const remaining = settlingDeadline() - performance.now();
       if (!iphone || document.hidden || remaining <= 0) return;
       // A positive but stale VisualViewport height can outlive the 450ms read.
       // Reads never renew the budget or force the keyboard state to clear.
@@ -174,7 +219,11 @@ export function useMobileViewport() {
       }
       if (event.type === 'focusin') {
         revealField = true;
-        focusMayZoom = Math.abs((viewport?.scale || 1) - 1) <= .02;
+        if (document.activeElement?.matches('textarea,input,[contenteditable=true]')) {
+          followDismissal = false;
+          focusMayZoom = focusZoom || !isZoomed(viewport?.scale || 1);
+          focusEndedUntil = 0;
+        }
       }
       if (event.type !== 'scroll') {
         // Safari can finish its keyboard animation after the last resize notification.
@@ -190,6 +239,7 @@ export function useMobileViewport() {
     const formChanges = iphone && window.MutationObserver ? new window.MutationObserver(() => {
       if (editingField && !editingField.isConnected) {
         editingField = null;
+        fieldRemoved = true;
         schedule({type:'fieldremoved'});
       }
     }) : null;
@@ -225,6 +275,8 @@ export function useMobileViewport() {
       root.removeAttribute('data-viewport-pan');
       root.removeAttribute('data-system-inset-reserved');
       root.removeAttribute('data-compact-viewport');
+      root.removeAttribute('data-zoom-chat');
+      root.removeAttribute('data-zoom-chat-stack');
       root.removeAttribute('data-chat-keyboard');
     };
   }, []);

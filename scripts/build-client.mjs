@@ -62,7 +62,9 @@ export async function buildClient(root, directory) {
     for(const file of files)for(const child of imports(file))files.add(child);
     return files;
   }
-  const shell=closure(entry),preload=[...shell].filter(file=>file!==entry);
+  const shell=closure(entry);
+  // Avoid preloading the entry or its static graph. In WebKit a failed
+  // preload can survive a manual reload even after the network recovers.
   // Warming starts only when a page opens. Never load other dynamic imports,
   // or give shell singletons (including React) alternate module identities.
   const graph={},retryImports={};
@@ -77,8 +79,7 @@ export async function buildClient(root, directory) {
   const html=(await readFile(path.join(root,'src/index.html'),'utf8'))
     .replace('__LAUNCH_JS__',url(launch)).replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
     .replace('__PRELOADS__',manifest('desk-lazy-modules',Object.keys(outputs).filter(file=>file.endsWith('.js')).map(url).sort())+
-      manifest('desk-lazy-imports',graph)+'<link rel="preload" as="script" href="'+url(launch)+'"/>\n  '+
-      preload.map(file=>'<link rel="modulepreload" href="'+url(file)+'"/>').join('\n  '));
+      manifest('desk-lazy-imports',graph)+'<link rel="preload" as="script" href="'+url(launch)+'"/>');
   await cp(path.join(root,'public'),directory,{recursive:true});
   await writeFile(path.join(directory,'privacy.html'),privacyDocument());
   const heif=path.join(root,'node_modules/libheif-js');

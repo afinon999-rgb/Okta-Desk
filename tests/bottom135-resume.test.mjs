@@ -27,7 +27,7 @@ function fixture({width=393,height=852,installed=true,agent='iPhone Safari',supp
  const focus=(kind='input')=>{document.activeElement={kind,isConnected:true,closest:()=>null,
   matches:selector=>selector.startsWith('.chat-tools')?kind==='chat':selector.includes('input')&&['input','chat'].includes(kind)};fire('focusin');};
  const resize=visible=>{state.visible=visible;fire('resize',viewEvents);};
- return {state,styles,attrs,timers,frames,document,root,viewport,tick,fire,focus,resize,show:()=>fire('pageshow',winEvents),
+ return {state,styles,attrs,timers,frames,document,root,viewport,tick,fire,focus,resize,scroll:()=>fire('scroll',viewEvents),show:()=>fire('pageshow',winEvents),
   blur(){document.activeElement=body;fire('focusout');},
   remove(){document.activeElement.isConnected=false;document.activeElement=body;state.observer?.([]);runFrames();},
   stop(){cleanup();assert.equal(timers.size,0);assert.equal(frames.size,0);}};
@@ -166,4 +166,113 @@ test('returning to scale one while editing rearms focus zoom after refocusing an
  assert(f.attrs.has('data-viewport-focus-zoom'));assert(f.attrs.has('data-viewport-focus-narrow'));
  assert.equal(f.styles.get('--visible-width'),'312px');assert.equal(f.styles.get('--visible-left'),'78px');
  assert.equal(f.styles.get('--visible-top'),'0px');assert(!f.attrs.has('data-chat-keyboard'));f.stop();
+});
+
+for(const installed of [false,true])test('iPhone focus scale and width can precede keyboard reports, standalone='+installed,()=>{
+ const f=fixture({installed});f.focus();
+ Object.assign(f.viewport,{scale:1.25,width:314.4,offsetLeft:78.6});f.resize(681.6);
+ assert.equal(f.styles.get('--visible-width'),'314.4px');assert.equal(f.styles.get('--visible-left'),'78.6px');
+ assert.equal(f.styles.get('--visible-height'),'681px');assert(!f.attrs.has('data-viewport-pan'));
+ Object.assign(f.viewport,{scale:1,offsetLeft:0,offsetTop:230});f.resize(435);
+ assert.equal(f.styles.get('--visible-width'),'314.4px');assert.equal(f.styles.get('--visible-top'),'230px');
+ assert.equal(f.styles.get('--visible-left'),'0px');assert(f.attrs.has('data-viewport-pan'));
+ Object.assign(f.viewport,{scale:1.25,width:393,offsetLeft:72});f.resize(348);
+ assert.equal(f.styles.get('--visible-width'),'314.4px');assert.equal(f.styles.get('--visible-left'),'72px');f.stop();
+});
+test('a small focus enlargement is visible but the same enlargement before focus is native',()=>{
+ const f=fixture();f.focus();f.viewport.scale=1.015;f.viewport.width=393/1.015;f.resize(852/1.015);
+ assert(f.attrs.has('data-viewport-focus-zoom'));assert(parseFloat(f.styles.get('--visible-width'))<388);f.stop();
+ const g=fixture();g.viewport.scale=1.015;g.viewport.width=393/1.015;g.resize(852/1.015);g.focus();g.resize(440);g.blur();g.resize(852/1.015);
+ assert(!g.attrs.has('data-viewport-focus-zoom'));assert.equal(g.styles.get('--visible-width'),'393px');g.stop();
+});
+test('delayed focus scale follows dismissal, later reading zoom does not',()=>{
+ for(const wait of [450,2000]){
+  const f=fixture();f.focus();f.resize(440);f.blur();f.resize(852);f.tick(wait);
+  Object.assign(f.viewport,{scale:1.25,width:314.4,offsetLeft:72});f.resize(681.6);
+  assert.equal(f.attrs.has('data-viewport-focus-zoom'),wait===450);f.stop();
+ }
+});
+test('iPhone ignores a stale pan without an editor and bounds pan where the keyboard is real',()=>{
+ const f=fixture();f.viewport.offsetTop=511;f.resize(341);
+ assert.equal(f.styles.get('--visible-top'),'0px');assert.equal(f.styles.get('--visible-height'),'852px');
+ f.focus('chat');f.resize(440);assert.equal(f.styles.get('--visible-top'),'412px');f.stop();
+});
+for(const scale of [1,1.25])test('return from a thread discards a disconnected editor even after a late resize, scale='+scale,()=>{
+ const f=fixture();f.focus('chat');
+ Object.assign(f.viewport,{scale,width:393/scale,offsetLeft:scale===1?0:72,offsetTop:405});
+ const height=scale===1?341:273;f.resize(height);f.tick(5100);assert(f.attrs.has('data-chat-keyboard'));
+ f.document.querySelector=selector=>selector.includes('.chat-screen:not(.thread-open)')?{}:null;
+ f.remove();f.resize(height);f.tick(5300);
+ assert.equal(f.styles.get('--visible-top'),'0px');assert.equal(f.styles.get('--visible-height'),Math.floor(852/scale)+'px');
+ assert.equal(f.styles.get('--covered-bottom'),(852-Math.floor(852/scale))+'px');
+ assert(!f.attrs.has('data-chat-keyboard'));assert(!f.attrs.has('data-viewport-pan'));assert.equal(f.timers.size,0);
+ f.focus('chat');f.resize(height);f.tick(5500);assert(f.attrs.has('data-chat-keyboard'));
+ f.blur();f.tick(5500);assert(f.attrs.has('data-chat-keyboard'));f.stop();
+});
+test('an overlay on the list retains the keyboard when the previous field is removed',()=>{
+ const f=fixture();f.focus('chat');f.viewport.offsetTop=511;f.resize(341);
+ f.document.querySelector=selector=>selector.includes('.chat-screen')||selector.includes('.scrim')?{}:null;
+ f.remove();f.tick(5100);assert.equal(f.styles.get('--visible-top'),'511px');assert(f.attrs.has('data-chat-keyboard'));f.stop();
+});
+test('late silent X and Y updates are measured once the first three seconds have elapsed',()=>{
+ const f=fixture();f.focus('chat');Object.assign(f.viewport,{scale:1.25,width:314.4,offsetLeft:78.6});f.resize(273);
+ f.tick(3225);f.viewport.offsetLeft=0;f.tick(530);assert.equal(f.styles.get('--visible-left'),'0px');
+ f.tick(1500);assert.equal(f.timers.size,0);f.stop();
+ const g=fixture();g.focus('chat');g.viewport.offsetTop=511;g.resize(341);g.blur();g.tick(3400);
+ g.state.visible=852;g.viewport.offsetTop=0;g.tick(530);
+ assert.equal(g.styles.get('--visible-top'),'0px');assert.equal(g.styles.get('--visible-height'),'852px');assert.equal(g.timers.size,0);g.stop();
+});
+
+for(const installed of [false,true])for(const [width,height] of [[375,812],[393,852],[430,932]]){
+ for(const finish of ['remove','blur','release'])test(`large keyboard viewport: ${finish}, ${width}×${height}, installed=${installed}`,()=>{
+  const f=fixture({width,height,installed});
+  f.focus('chat');f.resize(height-341);
+  if(finish==='remove'){
+   f.viewport.offsetTop=341;f.fire('focusin');f.tick(5300);
+   f.remove();f.tick(3460);
+  }else{
+   Object.assign(f.viewport,{scale:1.25,width:width/1.25,offsetTop:190,offsetLeft:Math.floor(width*.19)});
+   f.resize((height-341)/1.25);f.tick(5300);
+   if(finish==='blur')f.blur();
+   f.viewport.scale=1;f.resize(height-341);f.tick(3500);
+  }
+  assert(f.attrs.has('data-viewport-pan'));assert.equal(f.styles.get('--visible-height'),(height-341)+'px');
+  Object.assign(f.viewport,{width,offsetTop:0,offsetLeft:0});f.state.visible=height;f.tick(1500);
+  assert.equal(f.styles.get('--visible-top'),'0px');assert.equal(f.styles.get('--visible-height'),height+'px');
+  assert.equal(f.styles.get('--visible-width'),width+'px');assert.equal(f.styles.get('--visible-left'),'0px');
+  assert(!f.attrs.has('data-viewport-pan'));assert.equal(f.timers.size,0);f.stop();
+ });
+}
+test('scrolling does not renew the dismissal window or clear the reported keyboard',()=>{
+ const f=fixture();f.focus();f.resize(511);f.blur();
+ for(let i=0;i<30;i++){f.tick(200);f.scroll();}
+ assert(f.attrs.has('data-viewport-pan'));assert.equal(f.styles.get('--visible-height'),'511px');
+ assert.equal(f.timers.size,0);f.stop();
+});
+
+for(const installed of [false,true])test('focus zoom tracks valid vertical pan before and after the keyboard, standalone='+installed,()=>{
+ const f=fixture({installed});f.focus('chat');
+ Object.assign(f.viewport,{scale:1.25,width:314.4,offsetLeft:72,offsetTop:106.2});f.resize(681.6);
+ assert.equal(f.styles.get('--visible-top'),'106px');assert.equal(f.styles.get('--covered-bottom'),'65px');
+ f.tick(4900);f.resize(352);f.blur();f.resize(681.6);
+ assert.equal(f.styles.get('--visible-top'),'106px');assert(!f.attrs.has('data-viewport-pan'));
+ for(const top of [340,511,-1,Infinity]){
+  f.viewport.offsetTop=top;f.scroll();assert.equal(f.styles.get('--visible-top'),'0px');
+ }
+ f.viewport.offsetTop=105.7;f.scroll();assert.equal(f.styles.get('--visible-top'),'106px');
+ f.focus('chat');f.resize(352);
+ f.document.querySelector=selector=>selector.includes('.chat-screen:not(.thread-open)')?{}:null;
+ f.remove();assert.equal(f.styles.get('--visible-top'),'0px');
+ f.resize(681.6);assert.equal(f.styles.get('--visible-top'),'0px');f.stop();
+});
+
+test('split chat rows follow the focused visual size only',()=>{
+ const f=fixture();f.focus('chat');
+ for(const [width,height,compact,stack] of [[303,350,false,false],[302,350,true,false],[242,350,true,false],[241,350,true,true],[250,142,true,true],[160,142,true,true],[393,852,false,false]]){
+  Object.assign(f.viewport,{width,scale:393/width});f.resize(height);
+  assert.equal(f.attrs.has('data-zoom-chat'),compact);assert.equal(f.attrs.has('data-zoom-chat-stack'),stack);
+ }
+ f.stop();
+ const g=fixture();Object.assign(g.viewport,{width:196.5,scale:2});g.resize(426);
+ assert(!g.attrs.has('data-zoom-chat'));assert(!g.attrs.has('data-zoom-chat-stack'));g.stop();
 });

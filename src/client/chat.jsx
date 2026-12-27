@@ -53,7 +53,7 @@ import { editDraft, readDraft, prepareSend, finishSend, replaceRejectedDraftPhot
 import { allTopics, filterTopics, emojiMessageSize, defaultReaction, quickReactions, reactionNames } from '../topics.js';
 import {stickerBody,stickerMessage,isStickerBody,messageLabel} from '../stickers.js';
 import {StickerArt,StickerPalette} from './custom-stickers.jsx';
-import {pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
+import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
 const VideoRecorder=React.lazy(()=>import('./direct-video.jsx'));
 const VoiceRecorder=React.lazy(()=>import('./direct-voice.jsx'));
 const ScheduledDirect=React.lazy(()=>import('./direct-scheduled.jsx'));
@@ -515,11 +515,12 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
     let reconnectedAt=-Infinity;
     const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;accessVersion.current++;reads.invalidate();abortReads();void load(0,true);};
     window.addEventListener('online',reconnect);
+    const stopNetwork=navigator.connection&&watchNetworkChange(navigator.connection,reconnect);
     const onPush=({data:notice})=>{
       if(!document.hidden&&notice?.kind==='okta-chat'&&(notice.room===topic.id||(publishing&&notice.category==='news')))load(0,true,true);
     };
     navigator.serviceWorker?.addEventListener('message',onPush);
-    return ()=>{window.removeEventListener('online',reconnect);navigator.serviceWorker?.removeEventListener('message',onPush);alive.current=false;accessVersion.current++;reads.invalidate();abortReads();stop();};
+    return ()=>{window.removeEventListener('online',reconnect);stopNetwork?.();navigator.serviceWorker?.removeEventListener('message',onPush);alive.current=false;accessVersion.current++;reads.invalidate();abortReads();stop();};
   },[load,reads,topic.id,publishing,abortReads]);
   useEffect(()=>{
     const root=feed.current;

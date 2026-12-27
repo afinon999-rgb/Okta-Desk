@@ -1,4 +1,4 @@
-import {finishStartupRecovery} from './startup-recovery.js';
+import {finishStartupRecovery,loadShellStyle,watchStartupRecovery} from './startup-recovery.js';
 import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
 import {apiWithTimeout} from './api.js';
 import {useNavigationViewport} from './navigation-viewport.js';
@@ -35,7 +35,7 @@ import {MailButton,useMyLetters} from './letter-access.jsx';
 import {useMentionPush,MentionPushSetting} from './mention-push.jsx';
 import {ChatPushOffer} from './chat-push-offer.jsx';
 import {useTaskVenue,atVenue,VenuePicker} from './task-venues.jsx';
-import {pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
+import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
 import {useChatSound} from './chat-sound.js';
 import {useActivity,MentionBanner,MentionInbox} from './activity.jsx';
 import { FormatChoice,FormatLabel,FestHome,ApprovalStatus } from './workspaces.jsx';
@@ -307,8 +307,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    const stop=pollWhileVisible(15000,wake,lock),retry=document.querySelector('[data-launch-retry]');
    retry?.addEventListener('click',wake);
    window.addEventListener('pagehide',lock);window.addEventListener('pageshow',restore);window.addEventListener('focus',wake);window.addEventListener('online',reconnect);
+   const stopNetwork=navigator.connection&&watchNetworkChange(navigator.connection,reconnect);
    return ()=>{navigator.serviceWorker?.removeEventListener('message',onPush);stop();retry?.removeEventListener('click',wake);
-     window.removeEventListener('pagehide',lock);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',wake);window.removeEventListener('online',reconnect);requests.invalidate();};
+     window.removeEventListener('pagehide',lock);window.removeEventListener('pageshow',restore);window.removeEventListener('focus',wake);window.removeEventListener('online',reconnect);stopNetwork?.();requests.invalidate();};
  },[refresh,requests,cover]);
  useEffect(()=>{document.title=(!viewer||viewer.needs_registration?'Регистрация':!viewer.staff_access?'Заявка на доступ':androidNoticeEntry(window.location)?'Уведомления на Android':viewer.active_format==='fest'?'Окта-Фест':pages[route.name]?.name||'Главная')+' · Okta-Desk';},[route.name,viewer?.active_format,viewer?.needs_registration,viewer?.staff_access]);
  useEffect(()=>{
@@ -577,7 +578,11 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.kind==='error'?<TriangleAlert size={17}/>:toast.task?<Bell size={17}/>:<Check size={17}/>}<span>{toast.message}</span>{toast.task&&<button onClick={()=>{setDialog(null);openTask(toast.task,today);setToast(null);}}>Открыть</button>}<button aria-label="Скрыть уведомление" onClick={()=>setToast(null)}><X size={15}/></button></div>}
  </div>;
 }
-function renderApp(){
+// The early script may itself have failed.
+watchStartupRecovery();
+const shellReady=loadShellStyle();
+async function renderApp(){
+  if(!await shellReady)return;
   finishStartupRecovery();
   const launch=document.getElementById('session-check');if(launch)launch.dataset.launchAppReady='true';
   createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);

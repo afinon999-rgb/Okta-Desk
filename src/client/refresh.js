@@ -105,3 +105,18 @@ export function pollWhileVisible(every,wake,hide,doc=document){
   doc.addEventListener('visibilitychange',visibility);visibility();
   return ()=>{clearInterval(timer);doc.removeEventListener('visibilitychange',visibility);};
 }
+
+// A Wi-Fi/cellular handoff may never go offline. Ignore changes to bandwidth
+// or RTT alone: each request can adjust those estimates and trigger a loop.
+export function watchNetworkChange(connection,reconnect){
+  const kind=()=>connection.type||connection.effectiveType;
+  let previous=kind();
+  function change(){
+    const next=kind();
+    if(next===previous)return;
+    previous=next;
+    if(next&&next!=='none')reconnect();
+  }
+  connection.addEventListener?.('change',change);
+  return ()=>connection.removeEventListener?.('change',change);
+}
