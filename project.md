@@ -3264,6 +3264,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Сохранить верный порядок ответа в обращении при совпадении времени (&#35;307)</code> [adb75535](https://github.com/afinon999-rgb/Okta-Desk/commit/adb75535cd88bea4b23fd5655640a7144c8ecb4c)
+- 27.12.2026 · <code>Учитывать порядок записи при отметке «Автор ответил» в обращениях</code> [808208a9](https://github.com/afinon999-rgb/Okta-Desk/commit/808208a9540cfdd1a4c75f429a8e2393fed2541f)
 - 27.12.2026 · <code>Показывать число непрочитанных сообщений на кнопке тем внутри группы (&#35;306)</code> [c63942eb](https://github.com/afinon999-rgb/Okta-Desk/commit/c63942eb7498bf4ca281ff23e74ac0aec7ea29e8)
 - 27.12.2026 · <code>Принимать первое касание по краям счётчика тем группы</code> [fb6c617a](https://github.com/afinon999-rgb/Okta-Desk/commit/fb6c617a860229781de41e12cd40bd85773e9a8e)
 - 27.12.2026 · <code>Показать непрочитанные сообщения на кнопке тем группы и уместить уведомления на узком экране</code> [3197e0ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3197e0ed690e77639ce7c0878c14378b08725692)
@@ -3282,8 +3284,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 27.12.2026 · <code>Записать результаты выпуска web-v164 и проверки обращений (&#35;302)</code> [0794e310](https://github.com/afinon999-rgb/Okta-Desk/commit/0794e310e7fea452fd2f62327c276243f079c276)
 - 27.12.2026 · <code>Зафиксировать публикацию web-v164 и результаты проверки обращений</code> [abef2a41](https://github.com/afinon999-rgb/Okta-Desk/commit/abef2a41cb704c73ddeedfbf12027c4c998c3e1a)
 - 27.12.2026 · <code>Общий чат, фото, непрочитанные сообщения и права сотрудников (&#35;301)</code> [455f5340](https://github.com/afinon999-rgb/Okta-Desk/commit/455f5340f479e3f058b3c59e20fe0a1293127df2)
-- 27.12.2026 · <code>Preserve chat drafts, reply targets and delivery receipts when a topic changes cities</code> [571ce399](https://github.com/afinon999-rgb/Okta-Desk/commit/571ce399efd5fa3be6a8f52073b6156a68786063)
-- 27.12.2026 · <code>Keep invoice text readable and grant and archive actions reachable on narrow screens</code> [89b7d3ba](https://github.com/afinon999-rgb/Okta-Desk/commit/89b7d3ba97c049678ab1f3e836826eaa10ad6455)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
