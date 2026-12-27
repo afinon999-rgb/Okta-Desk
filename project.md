@@ -3143,6 +3143,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Записать результаты выпуска web-v164 и проверки обращений (&#35;302)</code> [0794e310](https://github.com/afinon999-rgb/Okta-Desk/commit/0794e310e7fea452fd2f62327c276243f079c276)
+- 27.12.2026 · <code>Зафиксировать публикацию web-v164 и результаты проверки обращений</code> [abef2a41](https://github.com/afinon999-rgb/Okta-Desk/commit/abef2a41cb704c73ddeedfbf12027c4c998c3e1a)
 - 27.12.2026 · <code>Общий чат, фото, непрочитанные сообщения и права сотрудников (&#35;301)</code> [455f5340](https://github.com/afinon999-rgb/Okta-Desk/commit/455f5340f479e3f058b3c59e20fe0a1293127df2)
 - 27.12.2026 · <code>Preserve chat drafts, reply targets and delivery receipts when a topic changes cities</code> [571ce399](https://github.com/afinon999-rgb/Okta-Desk/commit/571ce399efd5fa3be6a8f52073b6156a68786063)
 - 27.12.2026 · <code>Keep invoice text readable and grant and archive actions reachable on narrow screens</code> [89b7d3ba](https://github.com/afinon999-rgb/Okta-Desk/commit/89b7d3ba97c049678ab1f3e836826eaa10ad6455)
@@ -3161,8 +3163,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 27.12.2026 · <code>Scope staff role management by format, preserve archived profiles and allow approved colleagues personal text</code> [fe67c1a4](https://github.com/afinon999-rgb/Okta-Desk/commit/fe67c1a4033d8857ad63bd843a19a52a0d6c4fd0)
 - 27.12.2026 · <code>Share eligible work topics across formats, keep former common room read-only and preserve retired histories</code> [720e3787](https://github.com/afinon999-rgb/Okta-Desk/commit/720e37877d3747485fee34166c87f8c5c34c7004)
 - 27.12.2026 · <code>Scope report creation and accept ten photos per versioned feedback submission</code> [d65d5699](https://github.com/afinon999-rgb/Okta-Desk/commit/d65d569926c3de8eff63f96fa2090c250329dff2)
-- 27.12.2026 · <code>Load unread pages in order and add album gestures, photo actions and media picker</code> [5311e239](https://github.com/afinon999-rgb/Okta-Desk/commit/5311e2390c07dee6cf9e5a20749e6037f5b49173)
-- 27.12.2026 · <code>Open conversations at first unread and persist a private marker separately from receipts</code> [3c2a04fe](https://github.com/afinon999-rgb/Okta-Desk/commit/3c2a04fefd503114b32da8497d1867cd57964aa3)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
