@@ -173,7 +173,8 @@ export async function removeTopic(env,v,b,ctx){
       .bind(String(id).length+1,'/'+id,...args),
     db.prepare("DELETE FROM settings WHERE id IN (SELECT 'private-group-retired/'||id FROM ("+removalIds+")) AND "+removed).bind(...scopeArgs),
     db.prepare("DELETE FROM settings WHERE id>='private-group-version/'||hex(?)||'/' AND id<'private-group-version/'||hex(?)||'0' AND "+removed).bind(id,id,...args),
-    db.prepare("DELETE FROM chat_topic_orders WHERE workspace=? AND kind='group:'||? AND "+removed).bind(chatWorkspace,id,...args),
+    db.prepare("DELETE FROM settings WHERE id>='private-group-transfer/'||hex(?)||'/' AND id<'private-group-transfer/'||hex(?)||'0' AND "+removed).bind(id,id,...args),
+    db.prepare("DELETE FROM chat_topic_orders WHERE workspace=? AND kind IN ('group:'||?,'membership:'||?) AND "+removed).bind(chatWorkspace,id,id,...args),
     ...['chat_pins','chat_mutes','regional_reads','reads','messages'].map(table=>
       db.prepare(`DELETE FROM ${table} WHERE topic_id IN (${removalIds}) AND `+removed).bind(...scopeArgs))
   ]);

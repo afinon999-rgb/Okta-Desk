@@ -1,3 +1,4 @@
+import {captureGroupOrder,inviteMembership,leaveMembership,newMembershipOrder} from './group-membership.js';
 import {formatActor,formatActorArgs} from './format-rights.js';
 import {roleProfile} from '../roles.js';
 import {groupCreator,chatMember,privateGroupKey} from './conversations.js';
@@ -8,7 +9,7 @@ export async function savePrivateGroup(db,viewer,input,invite=false){
   const title=invite?'':str(input.title,80);
   const id=invite?str(input.id,100):'dmgroup:'+token(input.id);
   check(Array.isArray(input.members)&&input.members.length>0&&input.members.length<=100,'Выберите от одного до 100 коллег.');
-  const members=[...new Set([viewer.id,...input.members.map(person=>str(person,200))])].sort();
+  const members=[...new Set([viewer.id,...input.members.map(person=>str(person,200))])];
   check(members.length>=2,'Выберите хотя бы одного коллегу.');
   const roster=JSON.stringify(members);
   const eligible=`SELECT p.id FROM members p JOIN json_each(?) j ON j.value=p.id WHERE ${chatMember}`;
@@ -30,6 +31,7 @@ export async function savePrivateGroup(db,viewer,input,invite=false){
     const next='private-group-version/'+BufferlessHex(id)+'/'+crypto.randomUUID();
     const result=await db.batch([
       db.prepare(`INSERT INTO settings(id) SELECT ? WHERE EXISTS(${owner}) AND ${checked}`).bind(next,...ownerArgs,...scope),
+      ...inviteMembership(db,id,next,roster),
       db.prepare(markers+' WHERE EXISTS(SELECT 1 FROM settings WHERE id=?)').bind(id,roster,next),
       db.prepare("DELETE FROM settings WHERE id>='private-group-version/'||hex(?)||'/' AND id<'private-group-version/'||hex(?)||'0' AND id<>? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(id,id,next,next),
       db.prepare('SELECT 1 WHERE EXISTS('+authority+')').bind(id,viewer.id,viewer.id,viewer.id)
@@ -42,6 +44,7 @@ export async function savePrivateGroup(db,viewer,input,invite=false){
     [db.prepare(`INSERT INTO topics(id,title,description,area,emoji,author,created_at,workspace,region,kind)
       SELECT ?,?,'','all','👥',?,?,'brew','global','private_group' WHERE ${checked} ON CONFLICT(id) DO NOTHING`)
       .bind(id,title,viewer.id,Date.now(),...scope),
+    newMembershipOrder(db,id,roster),
     db.prepare(markers+' WHERE changes()=1').bind(id,roster)];
   const result=await db.batch([...changes,db.prepare(`SELECT 1 WHERE ${checked}`).bind(...scope),
     db.prepare(`SELECT 1 FROM topics t WHERE id=? AND workspace='brew' AND kind='private_group' AND ${groupCreator('t')}=? AND title=?`).bind(id,viewer.id,title),
@@ -72,6 +75,7 @@ export async function changeGroupMember(db,viewer,input){
   const results=await db.batch([
     db.prepare(`INSERT INTO settings(id) SELECT ? WHERE ${allowed}`).bind(next,...args),
     db.prepare("DELETE FROM settings WHERE id>='private-group-version/'||hex(?)||'/' AND id<'private-group-version/'||hex(?)||'0' AND id<>? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(id,id,next,next),
+    ...(operation==='remove'?leaveMembership(db,target,{id,next}):[captureGroupOrder(db,id,next)]),
     db.prepare("DELETE FROM settings WHERE id=? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(key,next),
     ...(operation==='admin'?[db.prepare('INSERT OR IGNORE INTO settings(id) SELECT ? WHERE EXISTS(SELECT 1 FROM settings WHERE id=?)').bind(key,next)]:[]),
     ...(operation==='remove'?[

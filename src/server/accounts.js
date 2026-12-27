@@ -1,3 +1,4 @@
+import {leaveMembership} from './group-membership.js';
 import {privateGroupKey} from './conversations.js';
 import {staffSnapshot} from './owner-profiles.js';
 import {formatActor,formatActorArgs} from './format-rights.js';
@@ -87,6 +88,7 @@ export async function removeAccount(req,env,ctx,viewer,restore=false){
       SELECT ?,'staff-archive','all',?,'',?,'',?,?,'private',?,? WHERE ${guard}`)
       .bind(key,id,target.role,viewer.id,now,revision,viewer.active_format,...args),
     staffAudit(db,viewer,'staff-archive',id,revision),revokeGrants(db,id),
+    ...leaveMembership(db,id,{archive:key,revision}),
     write("UPDATE members SET role='removed' WHERE id=?",id),
     write("UPDATE staff_registration SET approval_status='declined' WHERE member_id=?",id),
     write("UPDATE local_accounts SET version=version+1,recovery_code_hash=NULL WHERE member_id=?",id),
