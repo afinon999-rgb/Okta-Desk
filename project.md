@@ -3212,6 +3212,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Записать результаты выпуска web-v165 и проверки обращений (&#35;304)</code> [b3e0b2ca](https://github.com/afinon999-rgb/Okta-Desk/commit/b3e0b2ca687b1f1c60bdae3ac557824ba47add40)
+- 27.12.2026 · <code>Уточнить имитацию клавиатуры в проверке возврата из переписки</code> [c1a775a8](https://github.com/afinon999-rgb/Okta-Desk/commit/c1a775a8c1807d66a82c901cc196b74638d131fa)
+- 27.12.2026 · <code>Подтвердить публикацию web-v165 и результаты проверки переходов</code> [11f0109a](https://github.com/afinon999-rgb/Okta-Desk/commit/11f0109a422bb7877798563c65db90fba63ac03f)
 - 27.12.2026 · <code>Ускорить переходы и восстановление чата, исправить альбомы и ставки (&#35;303)</code> [44be76ec](https://github.com/afinon999-rgb/Okta-Desk/commit/44be76ec903144e7d373c8edc85d2d80ae040c5d)
 - 27.12.2026 · <code>Восстанавливать пропущенное касание кнопки возврата из переписки</code> [cc9a5d94](https://github.com/afinon999-rgb/Okta-Desk/commit/cc9a5d94e89b243f42d9f4c6a177b644d82891b1)
 - 27.12.2026 · <code>Проверять Escape в диалоге до и после подтверждения входа</code> [d9c5f8fd](https://github.com/afinon999-rgb/Okta-Desk/commit/d9c5f8fd552ec81ac0fe0f9b0d837dfd57364d22)
@@ -3229,9 +3232,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 27.12.2026 · <code>Revoke archived group authority and personal unread markers in the guarded archive batch</code> [4fb0e349](https://github.com/afinon999-rgb/Okta-Desk/commit/4fb0e349e175cb435578bed6425224087bd8fa21)
 - 27.12.2026 · <code>Keep invoice confirmation by the filtered count and enlarge chat retry target</code> [4e2cc08c](https://github.com/afinon999-rgb/Okta-Desk/commit/4e2cc08c6a59631515d47c74ed150c0ab08a3237)
 - 27.12.2026 · <code>Verify independent kitchen histories and fit two-line photo captions in compact chat</code> [157bdb35](https://github.com/afinon999-rgb/Okta-Desk/commit/157bdb35d367de51875edc83abc95b3d41fe21a9)
-- 27.12.2026 · <code>Identify both kitchen chats across recipients and history and recover missing viewer navigation taps</code> [fa1b11a0](https://github.com/afinon999-rgb/Okta-Desk/commit/fa1b11a030478427b1043167f219b00c0a821f9f)
-- 27.12.2026 · <code>Constrain portrait previews and keep photo numbering, accessible actions and form checks consistent</code> [5e0f5ec5](https://github.com/afinon999-rgb/Okta-Desk/commit/5e0f5ec5b2d6c28b3d83418a66eba39abdde2de1)
-- 27.12.2026 · <code>Drain orphan unread markers and refresh account, submission and expense regressions</code> [f338860f](https://github.com/afinon999-rgb/Okta-Desk/commit/f338860f62817bef5047f85ecd666783d7ab19f1)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
