@@ -10,7 +10,11 @@ import {trackDirectUpload,cancelFileUploads} from '../src/client/chunk-upload.js
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 const held=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return {promise,resolve};};
 for(const endpoint of ['notebook','done','removeTask','letters/create','letters/reply',
-  'staff/decision','staff/email-decision','staff/application-edit','account/staff-profile','task','topic','profile','expenses','role/profile','role/archive','payroll/rates','message/edit?region=kmv','direct','direct/group','direct/group-invite']){
+  'staff/decision','staff/email-decision','staff/application-edit','account/staff-profile',
+  'staff/email-link','staff/email-dismiss','staff/email-self','account/phone','task/comments','direct/hide',
+  'topic/archive-news','topic/move','topic/pin','message/pin','message/unread','message/reaction','chat/moderation',
+  'chat/participants','direct/group-member','group-topic','group-topic/order','group-topic/pin','direct/scheduled','direct/scheduled/cancel',
+  'task','topic','profile','expenses','role/profile','role/archive','payroll/rates','message/edit?region=kmv','direct','direct/group','direct/group-invite']){
   for(const stage of ['fetch','body'])test(`${endpoint}: hanging ${stage} is bounded, no automatic retry, late work ignored`,async t=>{
     t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let calls=0,signal;const late=held();
     t.mock.method(globalThis,'fetch',async(_path,options)=>{calls++;signal=options.signal;return stage==='fetch'?late.promise:{ok:true,status:200,json:()=>late.promise};});

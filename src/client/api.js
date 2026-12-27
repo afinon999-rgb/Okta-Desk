@@ -72,7 +72,11 @@ export const ordinaryReadTimeout=12000;
 const longReadPaths=new Set(['document-page','uploads/status']);
 const postReads=new Set(['letters/read','letters/mine']);
 const shortWrites=new Set(['writeoffs/edit','writeoffs/remove','invoice-edit','entry/remove','entry/restore','notebook','done','removeTask','letters/create','letters/reply',
-  'staff/decision','staff/email-decision','staff/application-edit','account/staff-profile','topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite','push/device','push/android','push/test','activity/notifications',
+  'staff/decision','staff/email-decision','staff/application-edit','account/staff-profile',
+  'staff/email-link','staff/email-dismiss','staff/email-self','account/phone','task/comments','direct/hide',
+  'topic/archive-news','topic/move','topic/pin','message/pin','message/unread','message/reaction','chat/moderation',
+  'chat/participants','direct/group-member','group-topic','group-topic/order','group-topic/pin','direct/scheduled','direct/scheduled/cancel',
+  'topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite','push/device','push/android','push/test','activity/notifications',
   'format/choose','format/switch','staff/contact','account/workplace','support','support/edit','support/feedback','support/update','support/messages']);
 export const ordinaryWriteTimeout=20000;
 const uploadBudgets={'uploads/begin':30000,'uploads/finish':60000,'uploads/status':20000,'uploads/cancel':20000};
