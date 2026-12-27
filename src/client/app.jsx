@@ -359,6 +359,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      update?.catch(()=>{});
    }catch{/* Badging is optional and differs between browsers and Android launchers. */}
    return()=>{
+     try{navigator.serviceWorker?.controller?.postMessage({kind:'okta-badge-reset'});}catch{}
      try{const update=navigator.clearAppBadge?.();update?.catch(()=>{});}catch{/* Optional browser API. */}
    };
  },[launcherUnread,viewer?.id,viewer?.active_format,viewer?.staff_access]);

@@ -333,14 +333,16 @@ export async function handleApi(req,env,ctx){
       if(action==='achievements/award'||action==='achievements/start')return json(await changeAchievement(db,v,action,b));
       if(action==='activity/notices'){
         check(Array.isArray(b.events)&&b.events.length<=100,'Проверьте уведомления.');
+        let badge;
         const keep=[],notices=[],allowPreview=b.preview!==false,deliveryMode=b.bindingMode==='delivery'&&!Object.hasOwn(b,'subscriptionProof'),proof=allowPreview?await boundPreviewDevice(db,v.id,b.subscriptionProof):null,deliveryProofs=allowPreview&&deliveryMode?await deliveryBindingProofs(db,v.id):[];
         for(const [index,event] of b.events.entries()){
           check(event&&typeof event==='object'&&typeof event.path==='string'&&event.path.length<=500,'Проверьте уведомление.');
           const previewVerified=allowPreview&&(await validPreviewBinding(env,v.id,proof,event)||(deliveryMode&&await validDeliveryBinding(env,v.id,deliveryProofs,event)));
           const notice=await renderAndroidNotice(db,{member_id:v.id,role:v.role,active_format:v.active_format,allowPreview:previewVerified},event,Date.now());
+          if(previewVerified&&b.badge===true&&b.events.length===1)badge=await launcherBadge(db,v);
           if(notice){keep.push(index);notices.push({index,title:notice.title,body:notice.body,previewVerified});}
         }
-        return json({keep,notices});
+        return json({keep,notices,...badge!==undefined&&{badge}});
       }
       if(action==='activity/notifications')return json(await reconcileChatNotifications(db,v,b));
       if(action==='push/device')return json(await pushDevice(db,v,b,env));

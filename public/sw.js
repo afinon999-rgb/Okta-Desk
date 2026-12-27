@@ -64,8 +64,11 @@ function notificationReadRegion(data){
     return ['direct','lead'].includes(params.get('view'))?'global':null;
   }catch{return null;}
 }
+let badgeVersion=0;
 self.addEventListener('message',event=>{
   const message=event.data;
+  if(message?.kind==='okta-badge-reset'){badgeVersion++;return;}
+  if(message?.kind==='okta-chat-read')badgeVersion++;
   event.waitUntil((async()=>{
     const notifications=await self.registration.getNotifications();
     if(message?.kind==='okta-chat-read'&&typeof message.room==='string'&&Number.isSafeInteger(message.seq)){
@@ -240,11 +243,12 @@ async function verifyNotices(message,end){
   const proof=await subscriptionProof();
   if(Date.now()>=end)return {};
   const current={event:messageRecord(message)},chat=['message','mention'].includes(message.kind);
+  const badge=chat&&message.previewBinding&&typeof self.navigator?.setAppBadge==='function';
   for(let attempt=0;attempt<(chat?2:1);attempt++){
     if(Date.now()>=end)return {};
     const started=Date.now();let legacy=false;
     try{
-      let response=await readNoticeResponse('/api/activity/notices',{events:[current.event],preview:true,...proof},end-Date.now());
+      let response=await readNoticeResponse('/api/activity/notices',{events:[current.event],preview:true,...proof,...badge&&{badge:true}},end-Date.now());
       // A confirmed old-server response determines the cleanup protocol too.
       if([400,404].includes(response.status)&&chat){
         legacy=true;if(Date.now()>=end)return {};
@@ -270,7 +274,9 @@ async function verifyNotices(message,end){
       if(!validKeep(result,1)||!Array.isArray(result.notices))return {};
       const notices=result.notices.filter(n=>n?.index===0);
       const notice=validNoticeEnvelope(result,1)&&notices.length===1&&(!chat||notices[0].previewVerified===true)&&typeof notices[0].title==='string'&&notices[0].title.trim()&&typeof notices[0].body==='string'&&notices[0].body.trim()?notices[0]:undefined;
-      return {deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined,confirmed:validNoticeEnvelope(result,1),legacy:false};
+      const confirmed=validNoticeEnvelope(result,1);
+      const count=badge&&confirmed&&(!result.keep.length||notice)&&Number.isSafeInteger(result.badge)&&result.badge>=0?result.badge:undefined;
+      return {badge:count,deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined,confirmed,legacy:false};
     }catch(error){
       if(legacy||!chat||attempt||!error?.retry||Date.now()>=end)return {};
       if(Date.now()-started<950&&typeof setTimeout==='function'&&typeof clearTimeout==='function')
@@ -312,6 +318,15 @@ async function dismissLatePush(tag){
     if(item.tag===tag)item.close();
   }
 }
+// The foreground app owns the icon while visible. Ask for the OS update only
+// after showing the notification. Unknown window state or a stale response
+// must never publish an old account's count.
+async function updateBadge(version,count){
+  if(version!==badgeVersion||count===undefined)return;
+  const snapshot=await browserSnapshot(async()=>({windows:await self.clients.matchAll({type:'window',includeUncontrolled:true})}));
+  if(version!==badgeVersion||!snapshot?.windows||snapshot.windows.some(w=>w.visibilityState==='visible'))return;
+  await browserSnapshot(()=>count?self.navigator.setAppBadge(count):self.navigator.clearAppBadge?.());
+}
 self.addEventListener('push',event=>{
   let message;try{message=event.data?.json();}catch{return;}
   // A delivery queued by an older release may outlive the sender.
@@ -321,15 +336,17 @@ self.addEventListener('push',event=>{
   let notice=notificationFor(message);if(!notice)return;
   const claim=eventIdentity(message);
   if(claim&&pushClaims.has(claim)){event.waitUntil(pushClaims.get(claim));return;}
+  const version=notice.event.kind==='okta-chat'?++badgeVersion:null;
   const delivery=(async()=>{
-    let cleanup;try{
+    let cleanup,badge;try{
     const chat=notice.event.kind==='okta-chat';
     const end=Date.now()+4500;
     // Keep a final 75ms for a fresh window snapshot even when fetch/JSON stalls.
     // Visibility must be read after validation, not captured before the wait.
     const [snapshot,validation]=await Promise.all([notificationSnapshot(),verifyNotices(message,end-75)]);
-    if(validation.denied)snapshot.forEach(closeNotice);
-    else if(validation.deliver===false)closeMatchingChat(snapshot,message,new Set());
+    if(validation.denied){badgeVersion++;snapshot.forEach(closeNotice);}
+    else if(version!==null)badge=validation.badge;
+    if(!validation.denied&&validation.deliver===false)closeMatchingChat(snapshot,message,new Set());
     if(validation.confirmed&&snapshot.length)cleanup=()=>reconcileOldNotices(message,validation.legacy,end);
     if(validation.deliver===false){await dismissLatePush(notice.tag+'-dismiss-'+crypto.randomUUID());return;}
     if(chat){
@@ -353,7 +370,7 @@ self.addEventListener('push',event=>{
       icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
       data:{path:message.path,kind:notice.event.kind,table:notice.event.table,room:notice.event.room,seq:notice.event.seq,event:messageRecord(message)}});
     if(isTest||!silent)tellWindows();
-    }finally{try{await cleanup?.();}catch{}}
+    }finally{try{await Promise.all([cleanup?.(),updateBadge(version,badge)]);}catch{}}
   })();
   if(claim){
     pushClaims.set(claim,delivery);
