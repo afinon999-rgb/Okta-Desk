@@ -2,6 +2,45 @@ import {check} from './common.js';
 import {accessibleTopic,chatRoomAccess,unreadKey} from './conversations.js';
 import {cityMessage,roomMessageView} from './news-access.js';
 
+// A move changes the city of one history, never a pair of regional histories.
+// The first statement must immediately follow the guarded UPDATE of that topic.
+export function moveReadingState(db,topic,destination){
+  const guard='topic-move/'+crypto.randomUUID();
+  const won='EXISTS(SELECT 1 FROM settings WHERE id=?)';
+  const {id,region,workspace}=topic;
+  return [
+    db.prepare(`INSERT INTO settings(id) SELECT ? WHERE changes()=1 AND EXISTS(
+      SELECT 1 FROM topics WHERE id=? AND workspace=? AND region=? AND kind='topic' AND department_access IS NULL)`)
+      .bind(guard,id,workspace,destination),
+    // Earlier versions could leave a cursor in either city. Keep the highest
+    // confirmed boundary per reader, including receipts for a since-deleted
+    // message. Neither foreign sequences nor global bulletin receipts qualify.
+    db.prepare(`INSERT INTO regional_reads(topic_id,member_id,region,through_seq)
+      SELECT ?,r.member_id,?,MAX(CASE WHEN m.topic_id=? OR
+        (m.seq IS NULL AND EXISTS(SELECT 1 FROM settings
+          WHERE id>='message-delete/'||r.through_seq||'/' AND id<'message-delete/'||r.through_seq||'0'))
+        THEN r.through_seq ELSE 0 END)
+      FROM (SELECT member_id,through_seq FROM regional_reads WHERE topic_id=? AND region IN (?,?)
+        UNION ALL SELECT member_id,through_seq FROM reads WHERE topic_id=?) r
+      LEFT JOIN messages m ON m.seq=r.through_seq
+      WHERE ${won} GROUP BY r.member_id
+      ON CONFLICT(topic_id,member_id,region) DO UPDATE SET through_seq=excluded.through_seq`)
+      .bind(id,destination,id,id,region,destination,id,guard),
+    db.prepare(`DELETE FROM regional_reads WHERE topic_id=? AND region=? AND ${won}`).bind(id,region,guard),
+    // Only the current city's live marker is authoritative. Clearing a marker
+    // before a move must also supersede a forgotten copy in the destination.
+    db.prepare(`DELETE FROM board_entries WHERE kind='chat-unread' AND area=? AND day IN (?,?)
+      AND (day<>? OR id<>${unreadKey('author','area','day')} OR NOT EXISTS(
+        SELECT 1 FROM messages m WHERE m.topic_id=? AND m.seq=CAST(board_entries.branch AS INTEGER)))
+      AND ${won}`).bind(id,region,destination,region,id,guard),
+    // Rotate signatures even for a round trip to the original city, so an
+    // acknowledgement delayed in another tab cannot consume this marker.
+    db.prepare(`UPDATE board_entries SET id=${unreadKey('author','area','?')},day=?,workspace=?,signature=lower(hex(randomblob(16)))
+      WHERE kind='chat-unread' AND area=? AND day=? AND ${won}`).bind(destination,destination,workspace,id,region,guard),
+    db.prepare('DELETE FROM settings WHERE id=?').bind(guard)
+  ];
+}
+
 // A marker identifies a single message. It never rewinds the delivered/read
 // cursor or changes the shared notification ledger. The signature makes a
 // delayed receipt from a different visit harmless after a second marking.

@@ -452,13 +452,20 @@ async function mutate(action,b,db,v,chatFile=null){
     const topic=await requireTopic(db,b.topic_id,v);
     const region=topic.kind==='topic'?v.region:'global';
     const view=roomMessageView(topic);
-    const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}${view.filter}`;
-    const args=[seq,view.id,topic.region,region];
+    // A single-city topic can move or exclude this reader between requireTopic
+    // and the batch. Recheck inside every write, including the notification.
+    const movable=topic.kind==='topic'&&topic.region!=='both'&&!topic.department_access;
+    const visible=movable?`SELECT m.seq FROM topics t JOIN members p ON p.id=? AND p.active_format=?
+      JOIN messages m ON m.topic_id=t.id AND m.seq=? WHERE t.id=? AND t.workspace=? AND t.region=?
+      AND t.kind='topic' AND t.department_access IS NULL AND ${chatRoomAccess}`:
+      `SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}${view.filter}`;
+    const args=movable?[v.id,v.active_format,seq,topic.id,topic.workspace,region]:[seq,view.id,topic.region,region];
     const markRead=(room,scope)=>db.prepare(`INSERT INTO regional_reads(topic_id,member_id,region,through_seq)
       SELECT ?,?,?,seq FROM (${visible}) WHERE 1
       ON CONFLICT(topic_id,member_id,region) DO UPDATE SET through_seq=excluded.through_seq
         WHERE excluded.through_seq>regional_reads.through_seq`).bind(room,v.id,scope,...args);
-    await db.batch([
+    const [allowed]=await db.batch([
+      ...(movable?[db.prepare(visible).bind(...args)]:[]),
       markRead(view.id,region),
       ...(typeof b.marker==='string'?[db.prepare(`DELETE FROM board_entries WHERE kind='chat-unread'
         AND author=? AND area=? AND day=? AND signature=? AND CAST(branch AS INTEGER)<=? AND EXISTS (${visible})`)
@@ -468,7 +475,9 @@ async function mutate(action,b,db,v,chatFile=null){
         AND EXISTS (SELECT 1 FROM messages m WHERE m.seq=message_mentions.message_seq
           AND m.topic_id=?${view.filter} AND ${cityMessage()})
         AND EXISTS (${visible})`).bind(Date.now(),v.id,seq,view.id,topic.region,region,...args)
-    ]);return {};
+    ]);
+    if(movable)check(allowed.results.length,'Сообщение недоступно.',404);
+    return {};
   }
   if(action==='material')return saveMaterial(db,v,b);
   if(action==='task')return saveTask(db,v,b);

@@ -1,3 +1,4 @@
+import {moveReadingState} from './chat-unread.js';
 import {formatActor,formatActorArgs} from './format-rights.js';
 import {check,list} from './common.js';
 import {accessibleTopic,commonChatRoom,effectiveRegion,chatRoomAccess} from './conversations.js';
@@ -36,16 +37,19 @@ export function threadPinStatement(db,topic,region){
 // The workspace of a shared room may differ from the actor's current format.
 // Recheck the visible snapshot and authorization in the write itself.
 export async function updateTopicPlacement(db,v,topic,{region=topic.region,pinned=topic.pinned}){
-  const [changed,current]=await db.batch([
+  const moving=region!==topic.region;
+  const results=await db.batch([
     db.prepare(`UPDATE topics AS t SET region=?,pinned=?
       WHERE t.id=? AND t.workspace=? AND t.region=? AND t.pinned=? AND t.kind IN ('topic','department')
       AND t.department_access IS ? AND ${formatActor}
+      ${moving?"AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('kmv','domodedovo')":''}
       AND EXISTS(SELECT 1 FROM members p WHERE p.id=? AND ${chatRoomAccess})`)
       .bind(region,pinned,topic.id,topic.workspace,topic.region,topic.pinned,topic.department_access,...formatActorArgs(v),v.id),
+    ...(moving?moveReadingState(db,topic,region):[]),
     db.prepare("SELECT region,pinned FROM topics WHERE id=? AND workspace=?").bind(topic.id,topic.workspace)
   ]);
-  const saved=current.results[0];
-  check(changed.meta.changes===1&&saved?.region===region&&saved.pinned===pinned,
+  const saved=results.at(-1).results[0];
+  check(results[0].meta.changes===1&&(!moving||results.at(-2).meta.changes===1)&&saved?.region===region&&saved.pinned===pinned,
     'Тема или права изменились. Обновите список тем.',409);
 }
 export async function setChatMark(db,v,action,b){
