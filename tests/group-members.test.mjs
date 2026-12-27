@@ -22,8 +22,16 @@ test('outsiders, unrelated topics and missing membership never reveal a private 
 test('row menus, header menus, parameters and existing invite form share the roster',()=>{
  const read=name=>readFileSync(new URL('../src/client/'+name,import.meta.url),'utf8');
  for(const name of ['chat.jsx','direct-chats.jsx','chat-topic-menu.jsx'])assert.match(read(name),/<GroupMembers topic=\{topic\}/);
- assert.match(read('chat-list-row.jsx'),/<ChatTopicMenu data=\{data\}/);
- for(const name of ['chat.jsx','direct-chats.jsx','group-topics.jsx'])assert.match(read(name),/<ChatListRow data=\{data\}/);
+ for(const name of ['chat-list-row.jsx','chat.jsx']){
+  const menu=read(name).match(/<ChatTopicMenu\b[\s\S]*?\/>/)?.[0];
+  assert.match(menu,/\sdata=\{data\}/,name);
+  assert.match(menu,/\srefreshActivity=\{refreshActivity\}/,name);
+ }
+ for(const name of ['chat.jsx','direct-chats.jsx','group-topics.jsx']){
+  const rows=read(name).match(/<ChatListRow\b[\s\S]*?\/>/g)||[];
+  assert.ok(rows.length,name);
+  for(const row of rows)assert.match(row,/\sdata=\{data\}/,name);
+ }
  assert.match(read('chat-topic-menu.jsx'),/canInviteGroup\(parent,viewer\)/);
 });
 
