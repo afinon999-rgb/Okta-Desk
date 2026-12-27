@@ -514,6 +514,8 @@
 .group-topic-tools small {margin-top:3px;color:var(--muted);font-size:.78rem}
 .group-topic-tools .icon-button {flex:0 0 40px;width:40px;height:40px}
 .group-topic-tools .mobile-back,.chat-layout .group-topics-toggle {display:none}
+.group-topics-toggle {position:relative}
+.group-topics-toggle>.activity-count {top:0;height:15px;line-height:13px;padding-inline:3px;box-shadow:0 0 0 1px var(--paper);pointer-events:none}
 .group-topic-divider {display:flex;align-items:center;gap:8px;padding:12px 13px 5px;color:var(--muted);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
 .group-topic-divider::after {content:"";height:1px;flex:1;background:var(--line-light)}
 .group-topic-list .room-results>.empty {padding-inline:16px;text-align:center}

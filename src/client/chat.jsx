@@ -10,7 +10,7 @@ import {ChatPlane,ChatClip,ChatSticker,ChatSmile} from './chat-icons.jsx';
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, BellOff, Pin, PinOff, Ellipsis} from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
-import {commonChatId,roomCaption,roomPurpose} from '../topics.js';
+import {commonChatId,groupTopicUnread,roomCaption,roomPurpose} from '../topics.js';
 import {canDo,isLeader,roleName,canDirectText,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
 import {ChatAlbum,ChatAlbumDraft} from './chat-album.jsx';
 import {ChatSearch,MessageInfo} from './chat-inspection.jsx';
@@ -30,7 +30,7 @@ import {TopicOrderDialog} from './topic-order.jsx';
 import {canInviteGroup} from './group-members.js';
 import {GroupMembers} from './group-members.jsx';
 import {DirectChats,GroupForm} from './direct-chats.jsx';
-import {GroupTopics} from './group-topics.jsx';
+import {GroupTopics,GroupTopicsToggle} from './group-topics.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 import {Copy,Forward,Reply,TextCursorInput,Pencil,Trash2} from 'lucide-react';
 import {ForwardMessage} from './forward-message.jsx';
@@ -256,7 +256,7 @@ function RegionalArchive({topic,data,anchor,close}){
     {messageInfo&&<MessageInfo topic={topic} message={messageInfo} region={data.region} history="shared" close={()=>setMessageInfo(null)}/>}
   </div></Dialog>;
 }
-function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,writeOwner,openGroupTopics,openSearch}){
+function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,settings,writeOwner,openGroupTopics,openSearch}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [reactionPalette,setReactionPalette]=useState(false);
   const [selectingText,setSelectingText]=useState(false),[archive,setArchive]=useState(false);
@@ -758,7 +758,7 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
     {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{publishing?'Новости':topic.title}</span>{topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}</button></h2><small>{purpose&&purpose+' · '}{!publishing&&participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {!common&&regular&&(brew||!topic.department_access)&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
-    {group&&<IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы" onClick={openGroupTopics}/>}
+    {group&&<GroupTopicsToggle unread={topicUnread} onClick={openGroupTopics}/>}
     <IconButton icon={Search} label="Поиск в теме" onClick={()=>openSearch?.(topic)}/>
     <IconButton icon={Ellipsis} label="Параметры чата" onClick={()=>setDetails(true)}/></header>
     {contact&&<StaffContact key={data.viewer.id+'/'+data.viewer.active_format+'/'+data.region+'/'+topic.id+'/'+contact} id={contact} topic={topic.id} chat={{data,topic,refresh,blocked:()=>{
@@ -928,6 +928,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   const filterCount=Number(filters.area!=='*')+Number(filters.unreadOnly);
   const brew=data.viewer.active_format==='brew',leadership=isLeader(data.viewer);
   const active=view==='lead'&&!leadership?'topic':view||'topic';
+  const childUnread=useMemo(()=>active==='direct'?groupTopicUnread(data.rooms):null,[active,data.rooms]);
   const filtersOpen=Boolean(openByFolder[active]);
   const orderScope=active+'/'+data.region+'/'+(id||'');
   useEffect(()=>{
@@ -983,7 +984,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       {createTopic&&<IconButton className="button primary create-button" icon={Plus} label="Новая тема" onClick={createTopic}/>}</div>
     </div>}
     <div ref={layout} className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
-    {active==='direct'&&<DirectChats data={data} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
+    {active==='direct'&&<DirectChats data={data} childUnread={childUnread} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
                 <div className="chat-filter-row">
@@ -1011,7 +1012,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     </aside>}
     {selectedGroup&&<GroupTopics data={data} parent={selectedGroup} selected={room.id} refresh={refresh} onClose={()=>setGroupPanel('')}/>}
     {room
-      ? <Thread latest={latest} key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)} openSearch={openSearch}/>
+      ? <Thread topicUnread={childUnread?.get(room.id)} latest={latest} key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)} openSearch={openSearch}/>
       : <div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':id?'Тема не найдена':'Выберите тему'}>
           {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
         </Empty></div>}

@@ -7,6 +7,10 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+import sqlite3
+import time
+import uuid
+from contextlib import closing
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -884,6 +888,145 @@ def divided_displays(browser, origin, guest):
             print(f"{orientation} hinge {gap}px: guest, role choice, profile, navigation and chat passed", flush=True)
 
 
+def group_topic_indicator(browser, user_agent):
+    paths = []
+    with shared["staff_preview"](chat_colleagues=True, prepare=paths.append) as host, browser.new_context(
+        viewport={"width": 320, "height": 640}, is_mobile=True, has_touch=True, user_agent=user_agent,
+        locale="ru-RU", reduced_motion="reduce", service_workers="block"
+    ) as context:
+        page = context.new_page()
+
+        def create(path, **fields):
+            response = page.request.post(host + "/api/" + path, data={"id": str(uuid.uuid4()), **fields})
+            assert response.ok, response.status
+            return response.json()["id"]
+
+        def receive(topic, count):
+            with closing(sqlite3.connect(paths[0])) as db, db:
+                db.executemany("""INSERT INTO messages(token,topic_id,author,body,created_at)
+                    VALUES(?,?,'chat-alpha','Проверка',?)""",
+                    [(str(uuid.uuid4()), topic, int(time.time()*1000)) for _ in range(count)])
+
+        parent = create("direct/group", title="Вопросы для следующей смены", members=["chat-alpha", "chat-beta"])
+        first, second = [create("group-topic", parent_id=parent, title=title, emoji="📋") for title in ("Планы", "Обсуждение")]
+        receive(first, 2)
+        receive(second, 3)
+        page.goto(host + "/#topics/" + parent + "?view=direct")
+        toggle = page.get_by_role("button", name="Темы группы", exact=True)
+        badge = toggle.locator(".activity-count")
+        panel = page.locator(".group-topic-list")
+        back = panel.get_by_role("button", name="Вернуться в группу")
+        expect(badge).to_have_text("5")
+        expect(toggle).to_have_accessible_description("Непрочитанных сообщений в темах группы 5")
+        box = toggle.bounding_box()
+        assert box["height"] >= 44 and box["width"] >= 44
+        draft = page.locator(".composer textarea")
+        draft.fill("План на завтра")
+        point = badge.bounding_box()
+        page.touchscreen.tap(point["x"] + point["width"]/2, point["y"] + point["height"]/2)
+        expect(panel).to_be_visible()
+        for title, count in (("Планы", "2"), ("Обсуждение", "3")):
+            expect(panel.locator(".chat-list-row", has_text=title).locator(".unread")).to_have_text(count)
+        back.tap()
+        expect(draft).to_have_value("План на завтра")
+        expect(badge).to_have_text("5")
+        draft.fill("")
+        for title, remaining in (("Планы", "3"), ("Обсуждение", None)):
+            toggle.press("Enter")
+            with page.expect_response(lambda r: r.url.startswith(host + "/api/read?") and r.request.method == "POST") as read:
+                panel.get_by_text(title, exact=True).tap()
+            assert read.value.ok
+            expect(page.locator(".thread-head h2")).to_have_text(title)
+            expect(toggle.locator(".activity-count")).to_have_count(0)  # child back arrow
+            toggle.tap()
+            back.tap()
+            expect(page.locator(".group-topics-toggle")).to_be_visible()
+            if remaining:
+                expect(badge).to_have_text(remaining)
+        expect(badge).to_have_count(0)
+        expect(toggle).not_to_have_attribute("aria-describedby", re.compile(".+"))
+        receive(second, 123)
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(badge).to_have_text("99+")
+        expect(toggle).to_have_accessible_description("Непрочитанных сообщений в темах группы 123")
+        expect(badge).to_have_attribute("aria-hidden", "true")
+        expect(badge).to_have_css("pointer-events", "none")
+        toggle.press("Space")
+        expect(panel).to_be_visible()
+        back.tap()
+        page.set_viewport_size({"width": 1024, "height": 768})
+        expect(panel).to_be_visible()
+        expect(page.locator(".group-topics-toggle")).to_be_hidden()
+        print("Group topic counts, badge tap, draft, child receipts, live refresh and desktop panel passed", flush=True)
+
+
+def security_heading(browser, user_agent):
+    with shared["staff_preview"]() as host, browser.new_context(
+        viewport={"width": 320, "height": 640}, is_mobile=True, has_touch=True, user_agent=user_agent,
+        locale="ru-RU", reduced_motion="reduce", service_workers="block"
+    ) as context:
+        page = context.new_page()
+
+        denied = browser.browser_type.name == "chromium"
+        if denied:
+            page.add_init_script("Object.defineProperty(Notification, 'permission', {value:'denied'})")
+
+        def feed(route):
+            response = route.fetch()
+            route.fulfill(response=response, json={**response.json(), "unread_security": count})
+
+        page.route(host + "/api/activity?chat=all", feed)
+        for fmt in ("brew", "fest"):
+            if fmt == "fest":
+                assert page.request.post(host + "/api/format/switch", data={"format": fmt}).ok
+            for count in (0, 123):
+                page.goto(host + ("/#settings" if fmt == "brew" else "/#overview"))
+                if fmt == "brew":
+                    page.locator(".settings-list .menu-choice", has_text="Уведомления").tap()
+                else:
+                    page.locator(".bell-button:visible").first.tap()
+                heading = page.locator(".security-heading")
+                expect(heading.locator("strong")).to_have_text("Безопасность")
+                if count:
+                    expect(heading.locator("span")).to_have_text("Новые · 123")
+                else:
+                    expect(heading.locator("span")).to_have_count(0)
+                if denied:
+                    help_button = page.get_by_role("button", name="Как разрешить", exact=True)
+                    help_button.tap()
+                    expect(help_button).to_have_attribute("aria-expanded", "true")
+                page.evaluate("document.fonts.ready")
+                for width in (390, 320, 280):
+                    page.set_viewport_size({"width": width, "height": 640})
+                    for size in (100, 165, 200):
+                        page.evaluate("z => document.documentElement.style.fontSize = z + '%'", size)
+                        fits = heading.evaluate("""button => {
+                            const panel = button.closest('[role=dialog]'), box = button.getBoundingClientRect();
+                            const rows = [...panel.querySelectorAll('.push-setting>.setting-line')];
+                            const fits = el => el.scrollWidth <= el.clientWidth + 1;
+                            const inside = el => {
+                                const bounds = el.getBoundingClientRect();
+                                return [...el.children].every(child => {
+                                    const r = child.getBoundingClientRect();
+                                    return r.width > 0 && r.left >= bounds.left - 1 && r.right <= bounds.right + 1;
+                                });
+                            };
+                            return box.height >= 44 && fits(panel) && fits(button) && inside(button) &&
+                                rows.length > 0 && rows.every(row => fits(row) && inside(row));
+                        }""")
+                        assert fits, (fmt, count, width, size)
+                original = heading.get_attribute("aria-expanded")
+                heading.tap()
+                expect(heading).to_have_attribute("aria-expanded", "false" if original == "true" else "true")
+                heading.tap()
+                expect(heading).to_have_attribute("aria-expanded", original)
+                if denied:
+                    help_button.tap()
+                    expect(help_button).to_have_attribute("aria-expanded", "false")
+                page.goto("about:blank")
+        print("Owner security heading and count fit both formats at 280/320/390px and 100/165/200% text", flush=True)
+
+
 def ios_install_guide(browser, guest, user_agent):
     """The pre-install guide uses numbered steps, unlike the installed app's help paragraphs."""
     if json.loads((ROOT / "ios/release.json").read_text())["url"]:
@@ -1004,6 +1147,9 @@ def main():
                 chat_mode_hit_targets(browser, origin)
                 route_indicator(browser, origin)
                 bottom_navigation_geometry(browser, origin, engine)
+                mobile_agent = pw.devices["iPhone 13" if engine == "webkit" else "Pixel 5"]["user_agent"]
+                group_topic_indicator(browser, mobile_agent)
+                security_heading(browser, mobile_agent)
                 if engine == "webkit":
                     ios_install_guide(browser, guest, pw.devices["iPhone 13"]["user_agent"])
                     bottom_checks=runpy.run_path(str(ROOT / "scripts/check-bottom135-ui.py"))
