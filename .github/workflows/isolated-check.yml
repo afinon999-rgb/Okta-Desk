@@ -95,10 +95,23 @@ jobs:
           PY
           echo "$RUNNER_TEMP/pw/bin" >> "$GITHUB_PATH"
           npm ci --ignore-scripts
-      - name: Сборка для измерений
+      - name: Сверить общедоступный номер сборки перед приёмкой
         run: |
-          npm run build
+          python3 - <<'PY'
+          import json, urllib.request, re
+          try:
+              with urllib.request.urlopen(urllib.request.Request('https://desk.oktabrew.ru/desk-version.json',headers={'Cache-Control':'no-cache'}),timeout=10) as r:
+                  version=json.loads(r.read(512)).get('build')
+                  print('LIVE-BUILD',version if re.fullmatch('[a-f0-9]{64}',version or '') and r.geturl()=='https://desk.oktabrew.ru/desk-version.json' else 'UNCONFIRMED')
+          except Exception as err:
+              print('LIVE-BUILD unconfirmed',type(err).__name__)
+          PY
+      - name: Проверить приложение, APK, миграцию и восстановление
+        run: npm run release:check
+      - name: Сверить сборку и отсутствие незапланированных правок
+        run: |
           cat dist/client/desk-version.json
+          git diff --exit-code HEAD --
       - name: Измерить видимую область чата
         run: |
           python3 - <<'PY'
@@ -149,30 +162,158 @@ jobs:
                print("BORDER",engine,w,scale,mode,json.dumps(summary,separators=(',',':')),flush=True)
             browser.close()
           PY
-      - name: Проверить касания и отправку в группе
+      - name: Проверить неполный ответ, смену сети и сохранность черновика
         run: |
           python3 - <<'PY'
-          import runpy,sys
-          from playwright.sync_api import sync_playwright
-          ui=runpy.run_path("scripts/check-mobile-layouts.py")
-          def detail(frame,event,a):
-              if event=="exception" and frame.f_code.co_name=="check_zoomed_group" and "page" in frame.f_locals:
-                  page=frame.f_locals["page"]
-                  try:
-                      print("GEOMETRY",page.evaluate("""()=>[...document.querySelectorAll('.app-shell,.thread-head,.thread-head>*,.thread-topic-title,.composer,.compose-line,.compose-line button,.composer textarea,.mobile-nav,.mobile-nav button,.chat-search-row,.chat-search-row input,.chat-search-row button')].map(e=>{
-                        let r=e.getBoundingClientRect();return [e.tagName,e.className,[r.x,r.y,r.width,r.height].map(Math.round),e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))]
-                      })"""),flush=True)
-                  except Exception:
-                      pass
-              return detail
-          with sync_playwright() as pw:
+          import time,uuid,runpy,re
+          from playwright.sync_api import sync_playwright,expect
+          shared=runpy.run_path("scripts/check-workspace-ui.py")
+          with shared["staff_preview"](chat_colleagues=True) as host, sync_playwright() as pw:
            for engine in ("webkit","chromium"):
             browser=getattr(pw,engine).launch()
-            sys.settrace(detail)
-            try:
-             ui["group_topic_indicator"](browser,pw.devices["iPhone 13"]["user_agent"])
-             print("ZOOMED-GROUP PASS",engine,flush=True)
-            finally:
-             sys.settrace(None)
-             browser.close()
+            agent=pw.devices["iPhone 13" if engine=="webkit" else "Pixel 5"]["user_agent"]
+            with browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,user_agent=agent,locale="ru-RU",reduced_motion="reduce",service_workers="block") as ctx:
+             if engine=="chromium":
+              ctx.add_init_script("""Object.defineProperty(navigator,'connection',{value:Object.assign(new EventTarget(),{type:'wifi',effectiveType:'4g'}),configurable:true})""")
+             page=ctx.new_page()
+             page.set_default_timeout(14500)
+             errors=[]
+             page.on('pageerror',lambda _: errors.append('pageerror'))
+             res=page.request.post(host+"/api/direct/group",data={"id":str(uuid.uuid4()),"title":"Сеть "+str(uuid.uuid4())[:6],"members":["chat-alpha","chat-beta"]})
+             assert res.ok,res.status
+             target=host+"/#topics/"+res.json()["id"]+"?view=direct"
+             attempts=[]
+             def fragment(route):
+              attempts.append(time.monotonic())
+              if len(attempts)==1:
+               route.fulfill(status=200,content_type='application/json',body='{"viewer":')
+              else:
+               route.continue_()
+             page.route('**/api/state?**',fragment)
+             page.goto(target)
+             composer=page.locator('.composer textarea')
+             composer.wait_for()
+             assert len(attempts)>=2
+             msg='Проверка канала '+str(uuid.uuid4())[:8]
+             composer.fill(msg)
+             page.wait_for_timeout(320)
+             events=[]
+             def count_request(req):
+              for name in ['thread','state','message']:
+               if req.url.startswith(host+'/api/'+name+'?'):
+                events.append((name,req.method,time.monotonic()))
+             page.on('request',count_request)
+             start=time.monotonic()
+             if engine=='chromium':
+              page.evaluate("""()=>{let c=navigator.connection;c.type='cellular';c.dispatchEvent(new Event('change'));c.dispatchEvent(new Event('change'));}""")
+             else:
+              page.evaluate("""()=>{window.dispatchEvent(new Event('offline'));window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('online'))}""")
+             page.wait_for_timeout(940)
+             states=[t for k,m,t in events if k=='state' and m=='GET']
+             threads=[t for k,m,t in events if k=='thread' and m=='GET']
+             print('HANDOFF',engine,'initial retry ms',round(1000*(attempts[1]-attempts[0])),'state and thread requests',len(states),len(threads),'start ms',[round((t-start)*1000) for t in states+threads],flush=True)
+             assert len(states)==len(threads)==1
+             expect(composer).to_have_value(msg)
+             page.get_by_role('button',name='Отправить сообщение',exact=True).tap()
+             expect(page.locator('.message').filter(has_text=msg)).to_have_count(1)
+             page.wait_for_timeout(400)
+             expect(composer).to_have_value('')
+             page.reload()
+             expect(page.locator('.message').filter(has_text=msg)).to_have_count(1)
+             writes=[t for k,m,t in events if k=='message' and m=='POST']
+             assert len(writes)==1 and not errors,(len(writes),len(errors))
+             print('HANDOFF',engine,'draft held, one submit, one message after reload, zero page errors',flush=True)
+            browser.close()
           PY
+  safari:
+    if: github.repository == 'afinon999-rgb/Okta-Desk' && github.ref == 'refs/heads/codex/check-both-1454ae29e872'
+    runs-on: macos-15
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPhone, iPad]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: bcb5cdf4c15d1b2af8f81a153fb782bc4f2f808c
+          persist-credentials: false
+      - name: Проверить исходную ревизию
+        run: |
+          set -eu
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = bcb5cdf4c15d1b2af8f81a153fb782bc4f2f808c
+          test -z "$(git status --porcelain)"
+          test ! -f .github/workflows/isolated-check.yml
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Подготовить веб-интерфейс для локальной проверки
+        run: |
+          set -eu
+          npm ci --ignore-scripts
+          node --input-type=module -e "import {buildClient} from './scripts/build-client.mjs'; await buildClient(process.cwd(), process.env.RUNNER_TEMP+'/ios-frontend')"
+          mkdir "$RUNNER_TEMP/ios-frontend/register"
+          cp "$RUNNER_TEMP/ios-frontend/index.html" "$RUNNER_TEMP/ios-frontend/register/index.html"
+          cp scripts/ios/viewport-probe.js "$RUNNER_TEMP/ios-frontend/viewport-probe.js"
+          python3 - "$RUNNER_TEMP/ios-frontend/register/index.html" <<'PY'
+          from pathlib import Path
+          import sys
+          page = Path(sys.argv[1])
+          page.write_text(page.read_text().replace('</body>', '<script type="module" src="/viewport-probe.js"></script></body>'))
+          PY
+          cp scripts/ios/chat-route-probe.js "$RUNNER_TEMP/ios-frontend/chat-route-probe.js"
+          python3 - "$RUNNER_TEMP/ios-frontend/index.html" <<'PY'
+          from pathlib import Path
+          import sys
+          page = Path(sys.argv[1])
+          page.write_text(page.read_text().replace('</body>', '<script type="module" src="/chat-route-probe.js"></script></body>'))
+          PY
+          cat "$RUNNER_TEMP/ios-frontend/desk-version.json"
+      - name: Подобрать установленный симулятор для схемы Xcode
+        env:
+          DEVICE_FAMILY: ${{ matrix.device }}
+        run: |
+          set -euo pipefail
+          if ! ruby -rxcodeproj -e 'exit'; then
+            gem install --no-document --user-install xcodeproj --version 1.27.0
+          fi
+          ruby scripts/ios/make-project.rb "$RUNNER_TEMP/keyboard-test"
+          python3 scripts/ios/select-simulator.py "$RUNNER_TEMP/keyboard-test/Keyboard.xcodeproj" "$DEVICE_FAMILY" >> "$GITHUB_ENV"
+      - name: Ввести текст и проверить удержание в Safari
+        run: |
+          set -euo pipefail
+          udid=$OKTA_IOS_SIMULATOR_UDID
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          defaults write com.apple.iphonesimulator DevicePreferences -dict-add "$udid" '<dict><key>ConnectHardwareKeyboard</key><false/></dict>'
+          python3 scripts/ios/viewport-server.py serve "$RUNNER_TEMP/ios-frontend" "$RUNNER_TEMP/geometry.jsonl" > "$RUNNER_TEMP/ios-http.log" 2>&1 &
+          server=$!
+          node scripts/ios/chat-fixture.mjs > "$RUNNER_TEMP/ios-chat.log" 2>&1 &
+          chat=$!
+          trap 'kill "$server" "$chat" || true; tail -5 "$RUNNER_TEMP/geometry.jsonl" || true; tail -12 "$RUNNER_TEMP/ios-http.log"; tail -6 "$RUNNER_TEMP/ios-chat.log"' EXIT
+          xcrun simctl bootstatus "$udid" -b > "$RUNNER_TEMP/keyboard-boot.log" || {
+            tail -20 "$RUNNER_TEMP/keyboard-boot.log"
+            exit 1
+          }
+          for attempt in {1..45}; do
+            if curl -fsS http://127.0.0.1:4866/open-chat -o /dev/null; then break; fi
+            kill -0 "$chat" || { cat "$RUNNER_TEMP/ios-chat.log"; exit 1; }
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4866/open-chat -o /dev/null
+          curl -fsS http://127.0.0.1:4867/diary-control -o /dev/null
+          curl -fsS http://127.0.0.1:4865/register/ -o /dev/null
+          # A running simulator can still be launching WebKit. Wait for the actual form
+          # to report its first paint before starting the keyboard and navigation scenarios.
+          if ! xcrun simctl openurl "$udid" http://127.0.0.1:4865/register/; then
+            echo 'Warm-up did not open the tab. XCTest will launch Safari and check the actual registration form.'
+          fi
+          for attempt in {1..30}; do
+            test ! -s "$RUNNER_TEMP/geometry.jsonl" || break
+            kill -0 "$server" || exit 1
+            sleep 2
+          done
+          # A new Safari profile can require its introduction to be dismissed by XCTest.
+          if test ! -s "$RUNNER_TEMP/geometry.jsonl"; then echo 'Waiting for first Safari form inside XCTest'; fi
+          bash scripts/ios/run-keyboard-tests.sh
