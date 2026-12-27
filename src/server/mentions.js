@@ -1,3 +1,4 @@
+import {movableTopic} from '../topics.js';
 import {chatParts,photoLabel,albumSignature,albumStatements} from './chat-album.js';
 import {forwardJoin,recordForward,writeForwardGuard} from './chat-forward.js';
 import {storeDeviceManifest} from './device-files.js';
@@ -72,11 +73,16 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
     check(row.video_duration===(file?.video?.duration_ms??null)&&row.video_mime===(file?.video?.mime??null),'Это сообщение уже отправлено с другим содержимым.',409);
     check(row.voice_digest===(voice?.digest??null)&&row.voice_mime===(voice?.mime??null)&&row.duration_ms===(voice?.duration_ms??null),
       'Это сообщение уже отправлено с другим содержимым.',409);
-    check(row?.author===v.id&&row.topic_id===storageId&&Boolean(row.lead_broadcast)===publishing&&['both',region].includes(row.region)&&row.body===body&&row.material_id===material&&row.mentions===encoded&&row.digest===(file?.digest??null)&&row.file_name===(file?.name??null),'Это сообщение уже отправлено с другим содержимым.',409);
+    const sameHistory=['both',region].includes(row.region)||movableTopic(topic)&&topic.region===v.region&&['kmv','domodedovo'].includes(row.region);
+    check(row?.author===v.id&&row.topic_id===storageId&&Boolean(row.lead_broadcast)===publishing&&sameHistory&&row.body===body&&row.material_id===material&&row.mentions===encoded&&row.digest===(file?.digest??null)&&row.file_name===(file?.name??null),'Это сообщение уже отправлено с другим содержимым.',409);
     return {id:topic.id,seq:row.seq};
   };
   const existing=await lookup();
-  if(existing)return match(existing);
+  if(existing){
+    if(movableTopic(topic))await assertChatCanPost(db,v.id,topic,v.region);
+    return match(existing);
+  }
+  check(!file?.retryOnly,'История изменилась. Обновите чат.',409);
   const ids=[...new Set(spans.map(s=>s.id))];
   if(ids.length){
     const people=await list(db.prepare(`SELECT p.id,p.name FROM members p JOIN topics t ON t.id=?

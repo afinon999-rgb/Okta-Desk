@@ -817,6 +817,7 @@
 
 .reply-indicator{display:none}
 .reply-ready .reply-indicator{display:block;position:absolute;z-index:1;right:4px;top:50%;transform:translateY(-50%);background:var(--paper);color:var(--brand);border-radius:50%;padding:5px;width:32px;height:32px}
+.composer .text-button.draft-switch,.composer .ops-reply .reply-check{display:flex;width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;align-items:center;justify-content:center;gap:8px;font-size:.92rem}
 .composer .ops-reply{display:flex;align-items:center;gap:6px;min-width:0}
 .composer .ops-reply span{flex:1;min-width:0;overflow-wrap:anywhere}
 .composer .ops-reply button{flex:none;min-width:44px;min-height:44px;font-size:1.3rem}

@@ -80,3 +80,7 @@ export function roomCaption({id,topic_id,title}){
   const purpose=roomPurpose(id??topic_id);
   return purpose?title+' · '+purpose:title;
 }
+
+
+// Only a single-city ordinary topic carries its whole history to another city.
+export const movableTopic=topic=>topic.kind==='topic'&&!topic.department_access&&['kmv','domodedovo'].includes(topic.region);

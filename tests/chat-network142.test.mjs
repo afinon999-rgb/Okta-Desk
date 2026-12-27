@@ -232,3 +232,21 @@ test('initial unread window is requested once and its visible position survives 
  assert.match(requests[0],/open=unread/);assert.doesNotMatch(requests[1],/open=unread/);
  assert.match(requests[1],/after=21/);assert.equal(h.state.messages.at(-1).seq,22);assert(h.state.messages.some(m=>m.seq===20));assert.equal(h.state.divider,20);
 });
+
+test('a pending or unavailable quote cannot send an unbound reply or erase input, even by submit shortcut',async t=>{
+ const h=sender(),ref={topic:'fixture',seq:7,part:1},posts=[];
+ editDraft(h.key,{replyRef:ref});
+ t.mock.method(globalThis,'fetch',async(_path,options)=>{posts.push(JSON.parse(options.body));return Response.json({seq:2});});
+ h.context.reply={blocked:true};
+ await h.send();
+ assert.equal(posts.length,0);assert.equal(readDraft(h.key).token,'');
+ h.context.reply=null;
+ await h.send();assert.equal(posts.length,0);
+ h.context.reply={seq:7,part:1,ref,verify:async()=>false};
+ await h.send();assert.equal(posts.length,0);assert.equal(readDraft(h.key).text,'Первый черновик');
+ const token=readDraft(h.key).token;
+ h.context.reply.verify=async()=>true;
+ await h.send();assert.equal(posts.length,1);
+ assert.equal(posts[0].token,token);assert.equal(posts[0].reply_to,7);assert.equal(posts[0].reply_part,1);
+ assert.equal(readDraft(h.key).text,'');
+});

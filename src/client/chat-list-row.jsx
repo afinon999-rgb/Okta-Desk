@@ -1,10 +1,10 @@
 import {roomPurpose} from '../topics.js';
 import {ChatTopicMenu} from './chat-topic-menu.jsx';
-import React,{useCallback,useState,useSyncExternalStore} from 'react';
+import React,{useState} from 'react';
 import {Pin,BellOff} from 'lucide-react';
 import {areas,cafeDay} from '../shared.js';
 import {announcementRoom} from '../broadcast.js';
-import {draftKey,readDraft,watchDraft} from './drafts.js';
+import {useChatDraft} from './chat-draft.js';
 import {goto} from './navigation.js';
 import {useTopicPress} from './topic-press.js';
 import {Avatar,TopicIcon} from './ui.jsx';
@@ -16,10 +16,8 @@ const fullDate=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'sho
 export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh,onOpen,childUnread=0,data}) {
   const [menu,setMenu]=useState(false);
   const press=useTopicPress(()=>{goto('topics',topic.id,'',region);onOpen?.();},()=>setMenu(true));
-  const key=draftKey(viewer,topic.id,region);
-  const subscribe=useCallback(notify=>watchDraft(key,notify),[key]);
-  const saved=useSyncExternalStore(subscribe,()=>readDraft(key));
-  const draft=topic.id===announcementRoom?'':saved.text.trim()||saved.fileHint?.name||(saved.material?'Материал':'');
+  const {current:saved}=useChatDraft(viewer,topic,region,actor?.active_format);
+  const draft=topic.id===announcementRoom?'':saved.text.trim()||saved.fileHint?.name||(saved.material?'Материал':saved.replyRef?'Ответ':'');
   const direct=topic.kind==='direct',group=topic.kind==='private_group',nested=topic.kind==='group_topic', unread=(Number(topic.unread)||0)+childUnread;
   const stamp=topic.last_at,purpose=roomPurpose(topic.id);
   const summary=topic.last_body||topic.description||(direct?'Личная переписка':nested?'Тема группы':areas[topic.area]);

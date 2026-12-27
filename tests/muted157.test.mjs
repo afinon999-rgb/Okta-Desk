@@ -9,7 +9,7 @@ const all=node=>!node||typeof node!=='object'?[]:[node,...(node.children||[]).fl
 async function compiled(source,extra={}){const module={exports:{}};vm.runInNewContext((await transform(source,{loader:'jsx',format:'cjs'})).code,{module,exports:module.exports,React,...extra});return module.exports;}
 test('personal muted status appears before unread and inside the existing title target, without moderation inference or new button',async()=>{
  const rowSource=(await readFile('src/client/chat-list-row.jsx','utf8')).replace(/^import .*;\n/gm,'');
- const {ChatListRow}=await compiled(rowSource,{roomPurpose,useState:()=>[false,()=>{}],useCallback:f=>f,useSyncExternalStore:()=>({text:''}),useTopicPress:()=>({}),draftKey:()=>'',readDraft:()=>({text:''}),watchDraft:()=>{},areas:{},announcementRoom:'announcements',TopicIcon:'topic-icon',Avatar:'avatar',Pin:'pin',BellOff:'bell-off'});
+ const {ChatListRow}=await compiled(rowSource,{roomPurpose,useState:()=>[false,()=>{}],useChatDraft:()=>({current:{text:''}}),useTopicPress:()=>({}),areas:{},announcementRoom:'announcements',TopicIcon:'topic-icon',Avatar:'avatar',Pin:'pin',BellOff:'bell-off'});
  const source=await readFile('src/client/chat.jsx','utf8'),start=source.indexOf('<button type="button" className="thread-topic-title'),end=source.indexOf('</button>',start)+9;
  const {Header}=await compiled('export const Header=({topic,publishing,titlePress={}})=>'+source.slice(start,end),{BellOff:'bell-off'});
  for(const [id,purpose] of [['dept:brew:kitchen','Рабочая группа кухни'],['okta-cooks','Отдельный чат кухни']]){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {localBucket} from '../scripts/local-bucket.mjs';
@@ -311,4 +311,70 @@ test('both-city histories and adjacent rooms are never consolidated by a move or
     assert.deepEqual(page.moderation.self,target==='reader'?{until:null}:null);
   }
   assert.equal(await DB.prepare("SELECT COUNT(*) n FROM settings WHERE id LIKE 'topic-move/%'").first('n'),0);
+});
+
+for(const from of ['kmv','domodedovo'])test('lost text and album receipts, including replies, follow the single-city history from '+from,async t=>{
+  const {env,ok,request,topic,to,move,ledger,seqs}=await fixture(t,'brew',from);
+  const folder=await mkdtemp(join(tmpdir(),'desk-draft-retry-'));
+  t.after(()=>rm(folder,{recursive:true,force:true}));
+  const bucket=localBucket(folder);let writes=0;
+  env.BUCKET={...bucket,put(...args){writes++;return bucket.put(...args);}};
+  const photos=await Promise.all([16,32].map(n=>readFile(new URL('../public/desk-favicon-'+n+'.png',import.meta.url))));
+  const upload={token:uuid(),topic_id:topic,body:'Фотографии',reply_to:seqs[0]};
+  function form(data=upload,files=photos){
+    const value=new FormData();value.set('message',JSON.stringify(data));
+    files.forEach((bytes,i)=>value.append('file',new Blob([bytes],{type:'image/png'}),'photo'+i+'.png'));
+    return value;
+  }
+  const route=city=>'chat-file-message?topic='+topic+'&region='+city;
+  const {seq:original}=await ok('author',route(from),form());
+  const single={...upload,token:uuid()};
+  const {seq:one}=await ok('author',route(from),form(single,[photos[0]]));
+  assert.equal(writes,3);
+  await ok('notify','profile',{name:'Читатель'});
+  const plain={topic_id:topic,token:uuid(),body:'@Читатель Проверьте',mentions:[{start:0,id:'notify',label:'Читатель'}]};
+  const {seq:text}=await ok('festival','message?region='+from,plain);
+  await move(from);
+  const before=await ledger();
+  assert.equal((await ok('festival','message?region='+to,plain)).seq,text);
+  assert.equal((await ok('author',route(to),form())).seq,original);
+  assert.equal((await ok('author',route(to),form(single,[photos[0]]))).seq,one);
+  for(const body of [{...plain,body:plain.body+'!'}, {...plain,mentions:[]}, {...plain,reply_to:original}, {...plain,topic_id:'bar'}])
+    assert.equal((await request('festival','message?region='+to,body)).status,409);
+  assert.equal((await request('author','message?region='+to,plain)).status,409);
+  assert.equal((await request('author',route(to),form(upload,[...photos].reverse()))).status,409);
+  assert.equal((await request('author',route(to),form(single,[photos[1]]))).status,409);
+  assert.equal((await request('author',route(to),form({...upload,body:'Другое'}))).status,409);
+  assert.equal(writes,3);
+  assert.deepEqual(await ledger(),before);
+  // The chosen original predates the move. A reply is accepted in the new city
+  // and a lost acknowledgement is recovered after moving the topic back.
+  const reply={topic_id:topic,token:uuid(),body:'Ответ на кадр',reply_to:original,reply_part:1};
+  const {seq}=await ok('author','message?region='+to,reply);
+  const caption={...upload,token:uuid(),reply_to:text};
+  const {seq:album}=await ok('author',route(to),form(caption));
+  await move(to);
+  const saved=await ledger();
+  assert.equal((await ok('author','message?region='+from,reply)).seq,seq);
+  assert.equal((await ok('author',route(from),form(caption))).seq,album);
+  assert.equal(writes,5);
+  for(const body of [{...reply,reply_part:0},{...reply,reply_to:one,reply_part:0},{...reply,reply_part:undefined}])
+    assert.equal((await request('author','message?region='+from,body)).status,409);
+  assert.deepEqual(await ledger(),saved);
+  const rows=(await ok('reader','thread?id='+topic+'&region='+from)).messages;
+  const linked=rows.filter(m=>m.seq===seq);
+  assert.equal(linked.length,1);assert.equal(linked[0].reply_to,original);assert.equal(linked[0].reply_part,1);
+  assert.equal(rows.find(m=>m.seq===album).reply_to,text);
+  await ok('owner','chat/participants?region='+from,{topic_id:topic,member_id:'author',excluded:true});
+  assert.equal((await request('author','message?region='+from,reply)).status,404);
+  assert.equal((await request('author',route(from),form())).status,404);
+  assert.equal(writes,5);
+});
+
+test('independent city branches still reject a cross-branch retry and cross-branch reply',async t=>{
+  const {ok,request}=await fixture(t);
+  const body={topic_id:'bar',token:uuid(),body:'Ветка'};
+  const {seq}=await ok('author','message?region=kmv',body);
+  assert.equal((await request('author','message?region=domodedovo',body)).status,409);
+  assert.equal((await request('author','message?region=domodedovo',{...body,token:uuid(),reply_to:seq})).status,404);
 });
