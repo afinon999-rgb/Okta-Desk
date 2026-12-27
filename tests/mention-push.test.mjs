@@ -11,6 +11,7 @@ import {runInNewContext} from 'node:vm';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
 import {commonChatId} from '../src/topics.js';
+import {seed} from '../src/server/seed.js';
 import {pushDevice,deliverMentions,deliverApplicationNotice,deliverPokerInvite,dispatchTaskAssignments,retryChatPush} from '../src/server/push.js';
 
 function signingKeys(){
@@ -121,6 +122,8 @@ test('a shared room sends one push across formats and honours reads, approval an
     assert.equal(response.status,200,await response.clone().text());
     return (await response.json()).seq;
   };
+  await seed(DB);
+  await DB.prepare("UPDATE topics SET kind='topic',title='Общий чат двух форматов',emoji='💬' WHERE id='formats-common'").run();
   assert.equal((await post('chief','message?region=kmv',{topic_id:commonChatId,token:crypto.randomUUID(),body:'Архив'})).status,403);
   await Promise.all(deliveries);
   assert.deepEqual(received,[]);

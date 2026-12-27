@@ -11,6 +11,7 @@ import {roomParticipants,setRoomParticipant,roomParticipantCount} from './chat-p
 import {ownerAI,personalOwner} from './owner-ai.js';
 import {withReactions,setReaction} from './chat-reactions.js';
 import {announcementRoom} from '../broadcast.js';
+import {archiveOrigin,commonArchive} from './common-archive.js';
 import {commonChatId} from '../topics.js';
 import {guideMedia,saveAvatar,serveAvatar} from './media.js';
 import {listCustomStickers,saveCustomSticker,removeCustomSticker,serveCustomSticker,projectCustomStickers} from './custom-stickers.js';
@@ -76,12 +77,12 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['topic','topic/pin','topic/move','chat/search','chat/message-info','chat/participants','thread','read','message/unread','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
+const sharedChatRoutes=new Set(['topic/common-archive','topic','topic/pin','topic/move','chat/search','chat/message-info','chat/participants','thread','read','message/unread','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
   'chat-file','chat-file-message','voice-note','voice-message','video-note','video-message']);
-const withoutSeed=new Set(['chat/search','chat/message-info',...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
+const withoutSeed=new Set(['topic/common-archive','chat/search','chat/message-info',...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','message/reaction','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -126,8 +127,11 @@ export async function handleApi(req,env,ctx){
       check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)||action==='support/feedback'&&url.searchParams.get('media')==='1'?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
     const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/')&&!action.startsWith('uploads/');
-    const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
+    const archiveAction=action==='topic/common-archive';
+    if(archiveAction)check(archiveOrigin(req,env)&&hasLocalSessionCookie(req),'Доступно только владельцу.',403);
+    const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed,{verifiedOwnerOnly:archiveAction}),db=env.DB;
     v.personal_owner=personalOwner(v,env);
+    if(action==='state'&&v.personal_owner&&v.auth_method==='email'&&archiveOrigin(req,env))v.can_remove_common_archive=true;
     if(['manager','kitchenChef','barChef','sousChef'].includes(v.role)&&['state','account/owner-directory','account/staff-profile','account/profile-extras','payroll'].includes(action))Object.assign(v,await staffGrants(db,v));
     if(action==='owner-ai')return await ownerAI(req,env,v);
     if(v.staff_access)actingStaff=v;
@@ -178,6 +182,7 @@ export async function handleApi(req,env,ctx){
       check(canParticipate(v)||['direct','message'].includes(action)&&canDirectText(v),'Для вашей должности доступен только просмотр.',403);
     }
     if(v.active_format==='fest')check(sharedChatRoutes.has(action)||[...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','push/android','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','role/archive','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(archiveAction)return json(await commonArchive(req,env,v));
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);

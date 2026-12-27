@@ -319,6 +319,7 @@ test('only the owner manages and claims grants including legacy requests; scoped
   const botTopics=ids=>ids.filter(id=>!id.startsWith('dept:')&&!['okta-cooks',commonChatId].includes(id));
   assert.deepEqual(await botOrder('kmv'),botTopics(chosen));
   assert.deepEqual(await botOrder('domodedovo'),botTopics(original));
+  await DB.prepare("UPDATE topics SET kind='topic',title='Общий чат двух форматов',emoji='💬' WHERE id=?").bind(commonChatId).run();
   const commonPost={topic_id:commonChatId,token:id(),body:'Синтетическое общее сообщение'};
   await DB.prepare("INSERT INTO messages(topic_id,token,body,region,author,created_at) VALUES(?,?,?,'kmv','owner',1)").bind(commonChatId,commonPost.token,commonPost.body).run();
   assert.equal((await api('staff','thread?id='+commonChatId+'&region=kmv')).messages[0].body,commonPost.body);

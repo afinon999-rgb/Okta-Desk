@@ -27,6 +27,7 @@ export async function setTopicPreference(db,v,b){
   check((['pinned','muted'].includes(b.flag)||b.flag==='hidden'&&topic.id===commonChatId)&&typeof b.enabled==='boolean','Проверьте настройку темы.');
   const id=topic.id===newsDesk&&b.flag==='muted'?announcementRoom:topic.id;
   const key="'chat-"+b.flag+"/'||hex(?)||'/'||?";
-  await db.prepare(b.enabled?'INSERT OR IGNORE INTO settings(id) SELECT '+key:'DELETE FROM settings WHERE id='+key).bind(v.id,id).run();
+  const live=b.enabled&&id===commonChatId?" WHERE EXISTS(SELECT 1 FROM topics WHERE id=? AND kind='topic')":'';
+  await db.prepare(b.enabled?'INSERT OR IGNORE INTO settings(id) SELECT '+key+live:'DELETE FROM settings WHERE id='+key).bind(v.id,id,...(live?[id]:[])).run();
   return {enabled:b.enabled};
 }

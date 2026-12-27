@@ -55,7 +55,8 @@ test('message info returns named reactions and proven read positions, without in
   const changed=await ok('reader','chat/message-info?topic=search-room&seq=20&region=kmv');assert.equal(changed.reactions.length,0);assert.equal(changed.readers.length,0);
 });
 test('common room hide is personal, reversible and does not change read access or mute; protected system histories cannot be deleted',async t=>{
-  const {DB,ok,request,message}=await fixture(t);await message(30,'Общий чат','kmv',commonChatId);
+  const {DB,ok,request,message}=await fixture(t);await DB.prepare("UPDATE topics SET kind='topic',title='Общий чат двух форматов',emoji='💬' WHERE id=?").bind(commonChatId).run();
+  await message(30,'Общий чат','kmv',commonChatId);
   for(const id of ['reader','festival']){
     const state=await ok(id,'state?chat=1&region=kmv');
     assert.equal(state.chat_archive.id,commonChatId);

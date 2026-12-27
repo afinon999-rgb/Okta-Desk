@@ -30,7 +30,7 @@ import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
 import {unreadMention,unreadJoin,openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
-async function memberFor(req,env,withSeedStatus=false){
+async function memberFor(req,env,withSeedStatus=false,{verifiedOwnerOnly=false}={}){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
   const local=hasLocalSessionCookie(req),expected=req.headers.get('X-Okta-Account');
   const nativeId=req.headers.get('oai-authenticated-user-id'),nativeEmail=req.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
@@ -56,6 +56,8 @@ async function memberFor(req,env,withSeedStatus=false){
   check(email,signIn,401);
   check(!expected||expected===id,changed,409);
   const ownerEmail=!!env.TEAM_OWNER_EMAIL&&email===env.TEAM_OWNER_EMAIL.trim().toLowerCase();
+  // The archival review and its confirmation must never bootstrap or repair a login.
+  if(verifiedOwnerOnly)check(local&&person?.owner_marker&&ownerEmail&&person.role==='manager'&&person.staff_approval==='approved','Доступно только владельцу.',403);
   const owner=Boolean(person?.owner_marker)||ownerEmail&&!local;
   if(!person){
     let name=req.headers.get('oai-authenticated-user-full-name')??'';
@@ -124,7 +126,7 @@ function chatStatements(db,viewer,region,short,roster){
 function chatSnapshot(rows,viewer,catalog){
   const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
   const groupOrders=Object.fromEntries(rows.groupOrders.map(order=>[order.kind,order]));
-  const archive=rows.topics.find(t=>t.id===commonChatId&&(t.last_at!=null||t.has_region_archive));
+  const archive=rows.topics.find(t=>t.id===commonChatId&&(viewer.can_remove_common_archive||t.last_at!=null||t.has_region_archive));
   const topics=applyPreferences(orderedTopics(rows.topics.filter(t=>t.id!==commonChatId),orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
   const parseGroup=room=>({...room,group_members:JSON.parse(room.group_members),group_admins:JSON.parse(room.group_admins||'[]')});
