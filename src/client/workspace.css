@@ -1276,3 +1276,5 @@
     .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
   }
 }
+.journal-actions {display:flex;flex-wrap:wrap;gap:0 18px;align-items:center}
+.journal-actions .text-button {min-height:44px;max-width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}

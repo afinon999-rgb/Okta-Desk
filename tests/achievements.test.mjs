@@ -133,7 +133,7 @@ test('archive and lesson progress count completed publications once including ol
   assert.deepEqual((await work('cook')).invoices,{kind:'invoices',count:1,level:1});
   assert.equal((await work('bar')).invoices.count,0);
   assert.equal((await work('chef','cook')).training,undefined);
-  await ok('owner','entry/remove',{id:invoice.id});assert.equal((await work('cook')).invoices.count,0);
+  await ok('owner','entry/remove',{id:invoice.id,revision:(await ok('owner','invoice-archive?branch=kirova')).entries.find(r=>r.id===invoice.id).revision});assert.equal((await work('cook')).invoices.count,0);
   const lesson={id:crypto.randomUUID(),kind:'training',branch:'',area:'kitchen',day:today,title:'Работа с тестом',body:'Замес и формовка',files:[]};
   await ok('chef','entry/begin',lesson);assert.equal((await work('chef')).training.count,0);
   await ok('chef','entry/publish',{id:lesson.id});await ok('chef','entry/publish',{id:lesson.id});

@@ -12,7 +12,7 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,ChevronRight,Download,FileText,Film,Folder,Image as ImageIcon,Paperclip,Pencil,Plus,Trash2,X } from 'lucide-react';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas,canEditTraining} from '../roles.js';
-import { allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
+import { inventoryUnits,allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { titleDay } from '../shared.js';
 import { goto } from './navigation.js';
@@ -280,17 +280,18 @@ export function useCollectionListing(path,enabled=true) {
 
 export function DeleteEntryDialog({entry,close,onDeleted}) {
   const writeoff=entry.kind==='writeoff';
-  const writeoffText='Списание «'+entry.item+'» будет удалено из журнала'+(entry.files?.length?' вместе с прикреплённым фото.':'.');
+  const journal=writeoff||entry.kind==='invoices';
+  const name=writeoff?'Списание «'+entry.item+'» · '+entry.quantity.replace('.',',')+' '+inventoryUnits[entry.unit]:'Накладная «'+(entry.title||'Без названия')+'»';
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   async function remove(){
     if(busy)return;setBusy(true);setError('');
-    try{await api(writeoff?'writeoffs/remove':'entry/remove',{id:entry.id});onDeleted();}
+    try{await api(writeoff?'writeoffs/remove':'entry/remove',{id:entry.id,...journal&&{revision:entry.revision}});onDeleted();}
     catch(e){setError(e.message);setBusy(false);}
   }
-  return <Dialog title={writeoff?'Удалить списание?':'Удалить запись?'} onClose={()=>{if(!busy)close();}}><div className="detail-stack">
-    <p className="entry-removal-description">{writeoff?writeoffText:entry.kind==='invoices'?'Накладная «'+(entry.title||'Без названия')+'» · '+(entry.branchName||branchLabel(entry.branch))+' · '+titleDay(entry.day)+'. Накладная исчезнет из журнала у всех сотрудников. Запись и файлы сохранятся в архиве.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
+  return <Dialog title={journal?'Убрать из списка?':'Удалить запись?'} onClose={()=>{if(!busy)close();}}><div className="detail-stack">
+    <p className="entry-removal-description">{journal?name+' · '+(entry.branchName||branchLabel(entry.branch))+' · '+titleDay(entry.day,{day:'numeric',month:'long',year:'numeric'})+'. Запись исчезнет из журнала у всех сотрудников. История и файлы сохранятся.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
     <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button>
-    <button className="button danger-bg" disabled={busy} onClick={remove}>{busy?'Удаляем…':'Удалить'}</button></div></div></Dialog>;
+    <button className="button danger-bg" disabled={busy} onClick={remove}>{journal?(busy?'Убираем…':'Убрать'):(busy?'Удаляем…':'Удалить')}</button></div></div></Dialog>;
 }
 
 export function CollectionsPage({route,viewer,today,notify}) {

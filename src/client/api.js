@@ -71,7 +71,7 @@ async function requestJson(path,data,previous,signal,onResponse){
 export const ordinaryReadTimeout=12000;
 const longReadPaths=new Set(['document-page','uploads/status']);
 const postReads=new Set(['letters/read','letters/mine']);
-const shortWrites=new Set(['notebook','done','removeTask','letters/create','letters/reply',
+const shortWrites=new Set(['writeoffs/edit','writeoffs/remove','invoice-edit','entry/remove','entry/restore','notebook','done','removeTask','letters/create','letters/reply',
   'staff/decision','staff/email-decision','staff/application-edit','account/staff-profile','topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite','push/device','push/android','push/test','activity/notifications',
   'format/choose','format/switch','staff/contact','account/workplace','support','support/edit','support/feedback','support/update','support/messages']);
 export const ordinaryWriteTimeout=20000;

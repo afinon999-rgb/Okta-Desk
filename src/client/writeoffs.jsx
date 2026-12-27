@@ -1,9 +1,9 @@
 import {prepareCompatiblePhoto} from './compatible-photo.js';
 import WriteoffPhoto from './writeoff-photo.jsx';
 import React,{useEffect,useRef,useState} from 'react';
-import {Camera,ChevronLeft,ClipboardMinus,Plus,Trash2,X} from 'lucide-react';
+import {Camera,ChevronLeft,ClipboardMinus,Plus,X} from 'lucide-react';
 import {branchLabel,bytesLabel,invoiceLocationDetail,inventoryUnits,photoLimit} from '../collections.js';
-import {canManageFormatRecords,canParticipate} from '../roles.js';
+import {canChangeJournal,canParticipate} from '../roles.js';
 import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,Select} from './ui.jsx';
 import {goto} from './navigation.js';
@@ -76,12 +76,15 @@ function WriteoffForm({locations,initialBranch,close,saved,entry}){
 }
 
 function WriteoffRow({entry,viewer,remove,viewPhoto,edit}){
-  const file=entry.files?.[0];
+  const file=entry.files?.[0],allowed=canChangeJournal(viewer,entry.author,'writeoff');
   return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b>
-    {viewer.is_owner&&<IconButton icon={Trash2} label={'Удалить списание «'+entry.item+'»'} onClick={()=>remove(entry)}/>}</div>
+    </div>
     <small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · Внёс: {entry.author_name}</small>
     {entry.reason&&<p className="writeoff-reason">{entry.reason}</p>}
-    {canManageFormatRecords(viewer)&&<button type="button" className="text-button" aria-label={'Изменить списание «'+entry.item+'»'} onClick={()=>edit(entry)}>Изменить</button>}
+    {allowed&&<div className="journal-actions">
+      <button type="button" className="text-button" aria-label={'Изменить списание «'+entry.item+'»'} onClick={()=>edit(entry)}>Изменить</button>
+      <button type="button" className="text-button danger" aria-label={'Убрать из списка списание «'+entry.item+'»'} onClick={()=>remove(entry)}>Убрать из списка</button>
+    </div>}
     {file&&<button type="button" className="text-button writeoff-photo-toggle" aria-haspopup="dialog" onClick={()=>viewPhoto(file)}><Camera size={17}/>Посмотреть фото</button>}
   </li>;
 }
@@ -92,7 +95,7 @@ export default function Writeoffs({viewer,route,notify}){
   const [form,setForm]=useState(false),[deleting,setDeleting]=useState(null),[editing,setEditing]=useState(null);
   const path=branch?'writeoffs?'+new URLSearchParams({branch:branch.id}):'writeoffs?view=folders';
   const [photo,setPhoto]=useState(null);
-  useEffect(()=>{setPhoto(null);setEditing(null);setForm(false);},[path,viewer.id,viewer.active_format]);
+  useEffect(()=>{setPhoto(null);setEditing(null);setDeleting(null);setForm(false);},[path,viewer.id,viewer.active_format]);
   const {current,error,moreBusy,more,reload}=useCollectionListing(path);
   function saved(point){
     setForm(false);setEditing(null);
@@ -116,8 +119,8 @@ export default function Writeoffs({viewer,route,notify}){
         formatCount={stats=>countLabel(stats.count,'списание','списания','списаний')}/>:<Empty icon={ClipboardMinus} title="Пока нет доступных точек"/>}
     </>}
     {photo&&photo.path===path&&photo.account===viewer.id&&current?.entries.some(entry=>entry.files?.some(file=>file.id===photo.file.id))&&<WriteoffPhoto key={path+'/'+viewer.id+'/'+photo.file.id} file={photo.file} viewer={viewer} close={()=>setPhoto(null)}/>}
-    {deleting&&viewer.is_owner&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff'}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Списание удалено');}}/>}
-    {editing&&canManageFormatRecords(viewer)&&<WriteoffForm key={editing.id} entry={editing} locations={locations} initialBranch={editing.branch} close={({refresh=false}={})=>{setEditing(null);if(refresh)reload({clear:true});}} saved={saved}/>}
+    {deleting&&canChangeJournal(viewer,deleting.author,'writeoff')&&<DeleteEntryDialog entry={{...deleting,kind:'writeoff',branchName:branchLabel(deleting.branch,locations)}} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);reload();notify('Списание убрано из списка');}}/>}
+    {editing&&canChangeJournal(viewer,editing.author,'writeoff')&&<WriteoffForm key={editing.id} entry={editing} locations={locations} initialBranch={editing.branch} close={({refresh=false}={})=>{setEditing(null);if(refresh)reload({clear:true});}} saved={saved}/>}
     {form&&<WriteoffForm locations={locations} initialBranch={branch?.id||''} close={()=>setForm(false)} saved={saved}/>}
   </>;
 }

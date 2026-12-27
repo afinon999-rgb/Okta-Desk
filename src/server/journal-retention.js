@@ -41,6 +41,10 @@ export async function expireJournalData(env,now=Date.now()){
   if(journal.length){
     const args=[JSON.stringify(journal.map(r=>r.id)),now-88*day,now/1000];
     const records=`SELECT id FROM board_entries WHERE id IN (${ids}) AND ${trackedJournal} AND ${journalDue}`;
+    // Age an edited writeoff out of the active journal without erasing its original photo.
+    statements.push(db.prepare(`UPDATE board_entries SET status='writeoff-archive'
+      WHERE kind='writeoff' AND status='ready' AND id IN (${records})
+      AND EXISTS(SELECT 1 FROM board_entries h WHERE h.id='writeoff-history:'||board_entries.id||':'||board_entries.signature)`).bind(...args));
     queueFiles(`SELECT object_key FROM board_uploads WHERE entry_id IN (${records}) AND object_key IS NOT NULL`,args);
     statements.push(db.prepare('DELETE FROM board_entries WHERE id IN ('+records+')').bind(...args));
   }

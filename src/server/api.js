@@ -50,6 +50,8 @@ import {payrollReport,salaryRates} from './payroll.js';
 import {setTopicPreference} from './chat-preferences.js';
 import {workMaterials} from './work-materials.js';
 import {warehouseLinks} from './warehouses.js';
+import {changeJournal} from './journal-change.js';
+import {uuid as journalId} from './media.js';
 import {listWriteoffs,saveWriteoff,editWriteoff,removeWriteoff,writeoffFolders} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
@@ -244,7 +246,7 @@ export async function handleApi(req,env,ctx){
     if(v.staff_access&&needsSeed&&!seeded&&(v.active_format==='brew'||sharedChatState||sharedChatRoutes.has(action)))await seed(db);
     if(v.active_format==='brew'&&v.staff_access){
       if(action.startsWith('invoice-')||action==='entries'||['entry/begin','entry/remove','entry/restore','entry/publish'].includes(action))v.locations=await invoiceLocationsFor(db,v.active_format);
-      if(['writeoffs','writeoffs/edit'].includes(action)||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','writeoffs/edit'].includes(action));
+      if(['writeoffs','writeoffs/edit','writeoffs/remove'].includes(action)||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','writeoffs/edit','writeoffs/remove'].includes(action));
     }
     if(req.method==='POST'){
       check(Number(req.headers.get('Content-Length')??0)<1950000,'Файл слишком большой.',413);
@@ -264,6 +266,7 @@ export async function handleApi(req,env,ctx){
       if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,b,true));
       if(action==='material/media')return json(await guideMedia(env,v,b.material,b,ctx));
       if(action==='material/remove')return json(await removeMaterial(db,v,b));
+      if(action==='invoice-edit')return json(await changeJournal(db,v,journalId(b.id),'invoices','edit',b));
       if(action==='writeoffs')return json(await saveWriteoff(env,v,b,undefined,ctx));
       if(action==='writeoffs/edit')return json(await editWriteoff(env,v,b));
       if(action==='writeoffs/remove')return json(await removeWriteoff(env,v,b));

@@ -4,7 +4,6 @@ import {mediaEnvironment} from './segmented-bucket.js';
 import {documentWriterWhere,documentWriterArgs,materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
-import {trainingWorkplace,prepWorkplace} from "../internal-workplaces.js";
 import {canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
 import { validDay } from '../shared.js';
 import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile,avatarImageLimit } from '../collections.js';
@@ -14,9 +13,7 @@ import {sweepVoiceObjects} from './voice-cleanup.js';
 import {multipart} from './chat-files.js';
 import { ApiError,check,changes,str,pick,list,sha256 } from './common.js';
 
-const invoicePoint=`((workspace='brew' AND branch='${trainingWorkplace.id}') OR EXISTS(
-  SELECT 1 FROM venues point WHERE point.workspace=board_entries.workspace AND point.id=board_entries.branch
-    AND (point.tasks_only=0 OR point.workspace='brew' AND point.id='${prepWorkplace.id}')))`;
+import {invoicePoint,changeJournal} from './journal-change.js';
 export function uuid(value) {
   check(typeof value==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value),'Неизвестный идентификатор.');
   return value.toLowerCase();
@@ -142,18 +139,7 @@ export async function collectionChange(action,b,env,v,ctx) {
     if(publish)check(entry.author===v.id&&['draft','ready'].includes(entry.status),'Загрузка недоступна.',409);
     if(entry.status==='draft'&&!publish)check(!restore&&entry.author===v.id,'Черновик недоступен.',403);
     if(entry.status!=='draft'&&!publish){
-      const from=restore?'invoice-archive':'ready',to=restore?'ready':'invoice-archive';
-      check([from,to].includes(entry.status),'Эта запись больше недоступна.',409);
-      const [change]=await db.batch([
-        db.prepare(`UPDATE board_entries SET status=? WHERE id=? AND workspace=? AND kind='invoices' AND status=? AND branch=?
-          AND ${invoicePoint} AND ${formatActor}`).bind(to,id,v.active_format,from,entry.branch,...formatActorArgs(v)),
-        db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
-          SELECT ?,'invoice-history',?,id,day,'','',?,?,'ready',signature,workspace FROM board_entries WHERE id=? AND changes()=1`)
-          .bind('invoice-history:'+crypto.randomUUID(),action,v.id,Date.now(),id)
-      ]);
-      if(!changes(change))check(await db.prepare(`SELECT 1 FROM board_entries WHERE id=? AND workspace=? AND kind='invoices' AND status=? AND branch=? AND ${invoicePoint} AND ${formatActor}`)
-        .bind(id,v.active_format,to,entry.branch,...formatActorArgs(v)).first(),'Запись или права изменились. Откройте раздел заново.',403);
-      return {id};
+      return changeJournal(db,v,id,'invoices',action,b);
     }
   }
   if(action==='publish'){
