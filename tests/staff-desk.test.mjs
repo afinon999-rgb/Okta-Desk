@@ -1214,3 +1214,117 @@ test('creation is closed to four roles in both formats, preserving prior reports
     assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM board_entries WHERE kind='support-attachments' AND branch=?").bind(ticket).first('n'),actor==='other'?0:2);
   }
 });
+
+test('support reply order follows successful writes per report with a fixed or late clock',async t=>{
+  const {ok,request}=await reportFixture(t),ticket=id(),other=id(),start=Date.now();
+  let now=start;
+  t.mock.method(Date,'now',()=>now);
+  const card=async(report=ticket)=>(await ok('tech','support')).items.find(item=>item.id===report);
+  const history=async()=>(await ok('tech','support/messages?id='+ticket)).items;
+  const checkCard=async(version,updatedAt,replied)=>{
+    const row=await card();
+    assert.deepEqual([row.version,row.updated_at,row.author_replied],[version,updatedAt,replied]);
+  };
+  await ok('other','support',form(ticket,'Сроки',null));
+  await checkCard(1,start,0);
+  const first={id:ticket,token:id(),body:'Первый вопрос'};
+  const receipt=await ok('other','support/messages',first);
+  assert.equal((await history())[0].created_at,start);
+  await checkCard(1,start,1); // Equal timestamps, including existing history, still count.
+  now=start+1000;
+  await ok('other','support',form(other,'Другая карточка',null));
+  await ok('other','support/messages',{id:other,token:id(),body:'Другой вопрос'});
+  const separate=await card(other);
+  now=start;
+  const update={id:ticket,version:1,response:'Ответ',status:'in_progress'};
+  await ok('tech','support/update',update);
+  await checkCard(2,start+1,0);
+  assert.deepEqual(await ok('other','support/messages',first),receipt);
+  await checkCard(2,start+1,0);
+  now=start-100;
+  const message=(actor,body)=>ok(actor,'support/messages',{id:ticket,token:id(),body});
+  await message('other','Уточнение');
+  await checkCard(2,start+1,1);
+  await ok('tech','support/update',update);
+  assert.equal((await request('tech','support/update',{...update,response:'Другая версия'})).status,409);
+  assert.equal((await request('other','support/messages',{...first,body:'Повтор с изменением'})).status,409);
+  await checkCard(2,start+1,1);
+  await message('tech','Ответ в переписке');
+  await checkCard(2,start+1,0);
+  await message('other','Ещё вопрос');
+  const messages=await history();
+  assert.deepEqual(messages.map(m=>m.created_at),[start,start+1,start+1,start+1]);
+  assert.deepEqual(messages.map(m=>m.side),['author','author','specialist','author']);
+  await checkCard(2,start+1,1);
+  await ok('other','support/edit',editForm(ticket,2,'Новые сроки'));
+  await checkCard(3,start+2,0);
+  await ok('tech','support/update',{...update,version:3,request_confirmation:true});
+  await checkCard(4,start+2,0); // No further clock shift without a new message.
+  await message('other','Проверка');
+  await ok('other','support/feedback',{id:ticket,version:4,accepted:true});
+  await checkCard(5,start+3,0);
+  await message('other','Дополнение');
+  await checkCard(5,start+3,1);
+  await ok('other','support/feedback',{id:ticket,version:5,accepted:false,reopen:true,feedback:'Остался вопрос'});
+  await checkCard(6,start+4,0);
+  now=start+100;
+  await message('other','Новый вопрос');
+  await checkCard(6,start+4,1);
+  now+=10;
+  await ok('tech','support/update',{...update,version:6});
+  await checkCard(7,now,0);
+  assert.deepEqual(await card(other),separate);
+});
+
+test('support media edits order against messages committed during upload, including feedback and purge retries',async t=>{
+  const {ok,request,env}=await reportFixture(t),ticket=id(),start=Date.now();
+  let now=start;
+  t.mock.method(Date,'now',()=>now);
+  const card=async()=>(await ok('tech','support')).items.find(item=>item.id===ticket);
+  const message=()=>ok('other','support/messages',{id:ticket,token:id(),body:'Проверка'});
+  const media=(data,operation=id())=>{
+    data.set('operation',operation);
+    data.append('attachment',new Blob([sample],{type:'image/png'}),'photo.png');
+    return data;
+  };
+  await ok('other','support?media=1',media(form(ticket,'Проверка',null)));
+  assert.equal((await card()).author_replied,0);
+  const put=env.BUCKET.put;
+  env.BUCKET.put=async(...args)=>{
+    const stored=await put(...args);
+    now=start+200;
+    await message();
+    assert.equal((await card()).author_replied,1);
+    return stored;
+  };
+  await ok('other','support/edit?media=1',media(editForm(ticket,1,'Правка')));
+  env.BUCKET.put=put;
+  let row=await card();
+  assert.deepEqual([row.updated_at,row.author_replied,row.attachments.length],[start+201,0,2]);
+  const review=version=>ok('tech','support/update',{id:ticket,version,status:'in_progress',response:'Проверьте',request_confirmation:true});
+  await review(2);
+  await message();
+  const operation=id(),feedback=()=>{
+    const data=new FormData();
+    data.set('id',ticket);data.set('version','3');data.set('feedback','Замечание');
+    return ok('other','support/feedback?media=1',media(data,operation));
+  };
+  await feedback();
+  row=await card();
+  assert.deepEqual([row.updated_at,row.author_replied,row.feedback_files.length],[start+202,0,1]);
+  await message();
+  await feedback();
+  assert.equal((await card()).author_replied,1);
+  await review(4);
+  await message();
+  const accepted={id:ticket,version:5,accepted:true};
+  await ok('other','support/feedback',accepted);
+  const confirmed=await card();
+  assert.deepEqual([confirmed.updated_at,confirmed.author_replied],[start+204,0]);
+  const {purgeResolvedReports}=await import('../src/server/support-retention.js');
+  assert.equal(await purgeResolvedReports(env,ticket),1);
+  now=confirmed.updated_at+3600000-1;
+  assert.equal((await ok('other','support/feedback',accepted)).status,'resolved');
+  now++;
+  assert.equal((await request('other','support/feedback',accepted)).status,404);
+});

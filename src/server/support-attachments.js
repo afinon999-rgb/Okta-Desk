@@ -1,3 +1,4 @@
+import {reportUpdatedAt} from './support-order.js';
 import {completedSupportUpload} from './uploads.js';
 import {formatActor,formatActorArgs} from './format-rights.js';
 import {canCreateReport,reportBundleLimit,reportMultipartLimit,reportFileCount,reportImageLimit,reportVideoLimit,recordingNames,screenshotNames} from '../support.js';
@@ -107,9 +108,9 @@ async function storeBundle(env,v,{id,description,version,removeImage,removed,mai
       check(o?.size===f.size&&o.version&&o.etag,'Не удалось сохранить вложение целиком.',503);
     }
     const previous=reopen?"r.status='resolved'":"r.status='in_progress' AND r.verification='waiting'";
-    const change=feedback?db.prepare(`UPDATE support_reports AS r SET status='in_progress',verification='needs_work',feedback=?,version=version+1,updated_at=?
+    const change=feedback?db.prepare(`UPDATE support_reports AS r SET status='in_progress',verification='needs_work',feedback=?,version=version+1,updated_at=${reportUpdatedAt}
       WHERE ${ownerScope} AND r.version=? AND ${previous} AND ${staff} AND ${lease}`).bind(description,now,...own,version,...leaseArgs):
-      version?db.prepare(`UPDATE support_reports AS r SET description=?,object_key=?,mime=?,size=?,digest=?,version=version+1,updated_at=?
+      version?db.prepare(`UPDATE support_reports AS r SET description=?,object_key=?,mime=?,size=?,digest=?,version=version+1,updated_at=${reportUpdatedAt}
       WHERE ${ownerScope} AND r.version=? AND ${staff} AND ${lease}`).bind(description,...fields,now,...own,version,...leaseArgs):
       db.prepare(`INSERT OR IGNORE INTO support_reports(id,workspace,author,description,object_key,mime,size,digest,created_at,updated_at)
       SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${staff} AND ${lease} AND ${quota}`).bind(...own,description,...fields,now,now,...leaseArgs,v.id,now-86400000);
