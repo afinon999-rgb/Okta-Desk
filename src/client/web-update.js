@@ -4,6 +4,7 @@ const lastBuild='okta-desk.last-web-build';
 const later='okta-desk.web-update-later';
 const attempted='okta-desk.web-update-attempt';
 const postponeMs=4*60*60*1000;
+const pollMs=90000,earlyMs=15000;
 const retryReloadMs=15*60*1000;
 function delayed(record,pair,delay){
   if(!record||!record.startsWith(pair+'/'))return false;
@@ -15,7 +16,9 @@ function write(device,area,key,value){try{device[area].setItem(key,value);}catch
 
 export function observeWebUpdates(device,onNotice,{once=false}={}){
   const doc=device.document,current=buildId(doc.querySelector('meta[name="okta-desk-build"]')?.content);
-  let target='',shown='',deferred='',lastCheck=-Infinity,pending=null,timer,controller,stopped=false,attempt='',failed=false;
+  let target='',shown='',deferred='',attempt='',retryStorageAt=0;
+  const unconfirmed=new Map();
+  let lastCheck=-Infinity,lastEarly=-Infinity,pending=null,poll,controller,stopped=false;
   const idle={check:async()=>'',dismiss(){},accept:async()=>false,stop(){}};
   if(!current)return idle;
   if(!buildId(read(device,'localStorage',lastBuild)))write(device,'localStorage',lastBuild,current);
@@ -37,34 +40,69 @@ export function observeWebUpdates(device,onNotice,{once=false}={}){
     target=latest;shown=suppressed?'':latest;
   }
   function isDelayed(pair){
-    if(once&&(attempt.startsWith(pair+'/')||read(device,'sessionStorage',attempted)?.startsWith(pair+'/')))return true;
+    if(once){
+      if(attempt.startsWith(pair+'/')||Date.now()<retryStorageAt)return true;
+      try{
+        const storage=device.sessionStorage,marker=storage.getItem(attempted+'/'+pair);
+        if(storage.getItem(attempted)?.startsWith(pair+'/')||marker&&marker!==unconfirmed.get(pair))return true;
+      }catch{return true;}
+    }
     return delayed(deferred,pair,postponeMs)||delayed(read(device,'sessionStorage',later),pair,postponeMs)
       ||delayed(attempt,pair,retryReloadMs)||delayed(read(device,'sessionStorage',attempted),pair,retryReloadMs);
   }
+  const active=()=>!stopped&&doc.visibilityState!=='hidden'&&device.navigator.onLine!==false;
+  function pause(){
+    device.clearTimeout(poll);poll=undefined;
+    controller?.abort();
+  }
+  // Anchor the next lookup to the start, not the response. Focus events that
+  // don't cause a request leave the deadline alone.
+  function schedule(){
+    if(!active()||poll!==undefined)return;
+    const remaining=pollMs-Math.max(0,Date.now()-lastCheck);
+    poll=device.setTimeout(()=>{poll=undefined;void check();},Math.max(0,remaining));
+  }
+  async function descriptor(signal){
+    try{
+      const response=await device.fetch('/desk-version.json',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
+      return response.ok?buildId((await response.json())?.build):'';
+    }catch{return '';}
+  }
   async function check(force=false){
-    if(stopped||doc.visibilityState==='hidden'||device.navigator.onLine===false)return '';
+    if(!active()){pause();return '';}
     if(pending)return pending;
-    if(!force&&Date.now()-lastCheck<90000)return '';
-    lastCheck=Date.now();failed=true;
+    const elapsed=Date.now()-lastCheck;
+    if(!force&&elapsed>=0&&elapsed<pollMs){schedule();return '';}
+    device.clearTimeout(poll);poll=undefined;
+    lastCheck=Date.now();
     controller=new AbortController();
-    timer=device.setTimeout(()=>controller.abort(),5000);
-    pending=(async()=>{
-      try{
-        const response=await device.fetch('/desk-version.json',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
-        if(!response.ok)return '';
-        const latest=buildId((await response.json())?.build);
-        if(latest)failed=false;
-        if(doc.visibilityState==='hidden')lastCheck=-Infinity;
-        else if(!stopped&&latest)announce(latest);
-        return latest;
-      }catch{return '';}
-      finally{device.clearTimeout(timer);}
-    })();
-    try{return await pending;}finally{pending=null;}
+    const {signal}=controller;
+    // Some WebViews can leave the response body pending even after abort.
+    const cancelled=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(''),{once:true}));
+    const timer=device.setTimeout(()=>controller.abort(),5000);
+    pending=Promise.race([descriptor(signal),cancelled]).then(latest=>{
+      if(!active())return '';
+      if(latest&&!signal.aborted){announce(latest);return latest;}
+      // A failed confirmation invalidates the quiet candidate. Wait for the
+      // next version lookup instead of repeating requests every 4.1 seconds.
+      if(once&&shown){target=shown='';onNotice(null);}
+      return '';
+    }).finally(()=>{
+      device.clearTimeout(timer);pending=controller=null;schedule();
+    });
+    return pending;
   }
   const wake=()=>{void check();};
-  const online=()=>{void check(failed);};
-  const events=[[doc,'visibilitychange',wake],[device,'pageshow',wake],[device,'focus',wake],[device,'online',online]];
+  function early(){
+    if(!active()){pause();return;}
+    const now=Date.now();
+    if(now-lastEarly>=0&&now-lastEarly<earlyMs){wake();return;}
+    lastEarly=now;
+    if(controller?.signal.aborted)pending.then(()=>check(true));
+    else void check(true);
+  }
+  const events=[[doc,'visibilitychange',early],[device,'pageshow',wake],[device,'focus',wake],
+    [device,'offline',pause],[device,'online',early],[device,'desk-section-load-error',early]];
   for(const [node,name,listener] of events)node.addEventListener(name,listener);
   wake();
   return {
@@ -80,33 +118,58 @@ export function observeWebUpdates(device,onNotice,{once=false}={}){
     async accept(expected,safeToReload,reload){
       if(!shown||shown!==expected||!safeToReload())return false;
       const latest=await check(true),pair=current+'/'+latest;
-      if(stopped||latest!==expected||shown!==expected||doc.visibilityState==='hidden'||!safeToReload()||isDelayed(pair))return false;
-      attempt=pair+'/'+Date.now();
-      write(device,'sessionStorage',attempted,attempt);
-      if(once&&read(device,'sessionStorage',attempted)!==attempt)return false;
+      if(!active()||latest!==expected||shown!==expected||!safeToReload()||isDelayed(pair))return false;
       shown='';onNotice(null);
+      const marker=pair+'/'+Date.now();
+      if(once){
+        // A write can succeed just before reads become unavailable. Only
+        // this observer knows that its own unconfirmed marker never ran.
+        const key=attempted+'/'+pair;
+        try{
+          device.sessionStorage.setItem(key,marker);
+          unconfirmed.set(pair,marker);
+        }catch{/* Read back before deciding whether a reload is safe. */}
+        if(unconfirmed.get(pair)!==marker||read(device,'sessionStorage',key)!==marker){
+          retryStorageAt=lastCheck+pollMs;
+          return false;
+        }
+        unconfirmed.delete(pair);
+      }else write(device,'sessionStorage',attempted,marker);
+      attempt=marker;
       reload();
       return true;
     },
     stop(){
-      stopped=true;controller?.abort();device.clearTimeout(timer);
+      stopped=true;pause();
       for(const [node,name,listener] of events)node.removeEventListener(name,listener);
     }
   };
 }
 
-export function updateGuard(doc,{includeDialogs=true}={}){
+export function updateGuard(doc,{includeDialogs=true,quiet=false}={}){
   // React-controlled radio buttons and selects can update defaultValue as well as value.
   const touched=new WeakSet();let lastActivity=Date.now();
   const activity=()=>{lastActivity=Date.now();};
   const activityEvents=['pointerdown','keydown','touchstart','input','change','submit','scroll'];
   for(const name of activityEvents)doc.addEventListener(name,activity,true);
   const mark=({target})=>{if(target?.form)touched.add(target);};
+  // A confirmed send clears the controlled inputs. Keep the guard for
+  // any later edit, live value, focus or another form. Launch and APK
+  // observers retain their original conservative treatment of touched fields.
+  const sent=({target})=>{
+    if(!target.matches?.('form.composer,form.pk-chat-compose'))return;
+    for(const field of target.querySelectorAll('textarea,input[type=file]'))touched.delete(field);
+  };
+  if(quiet)doc.addEventListener('desk-composer-sent',sent,true);
   doc.addEventListener('change',mark,true);
   doc.addEventListener('input',mark,true);
   return {
     activeRecently(delay=15000){return Date.now()-lastActivity<delay;},
     editing(){
+      if(quiet){
+        if(doc.querySelector('[data-web-update-sensitive]'))return true;
+        for(const media of doc.querySelectorAll('audio,video'))if(media.paused===false&&!media.ended)return true;
+      }
       if(includeDialogs&&doc.querySelector('[role="dialog"],dialog[open]'))return true;
       if(doc.activeElement?.matches?.('input,textarea,select,[contenteditable=true]'))return true;
       if(doc.querySelector('[data-update-sensitive],.mail-delivery,.backup-code-result,form fieldset:disabled,.upload-progress,[aria-busy=true],.voice-recording,.video-recording'))return true;
@@ -120,7 +183,11 @@ export function updateGuard(doc,{includeDialogs=true}={}){
       }
       return false;
     },
-    stop(){doc.removeEventListener('change',mark,true);doc.removeEventListener('input',mark,true);for(const name of activityEvents)doc.removeEventListener(name,activity,true);}
+    stop(){
+      if(quiet)doc.removeEventListener('desk-composer-sent',sent,true);
+      doc.removeEventListener('change',mark,true);doc.removeEventListener('input',mark,true);
+      for(const name of activityEvents)doc.removeEventListener(name,activity,true);
+    }
   };
 }
 
@@ -129,9 +196,11 @@ export function updateGuard(doc,{includeDialogs=true}={}){
 // per-build attempt marker. A stale shell cannot cause a reload loop.
 export function observeSilentWebUpdates(device,{safeToReload,reload}){
   let build='',busy=false,stopped=false,timer;
+  const active=()=>!stopped&&build&&device.document.visibilityState!=='hidden'&&device.navigator.onLine!==false;
+  function cancel(){device.clearTimeout(timer);timer=undefined;}
   function schedule(){
-    device.clearTimeout(timer);timer=undefined;
-    if(!stopped&&build)timer=device.setTimeout(async()=>{
+    if(!active())return cancel();
+    if(timer===undefined)timer=device.setTimeout(async()=>{
       timer=undefined;try{await attempt();}finally{schedule();}
     },4100);
   }
@@ -139,9 +208,14 @@ export function observeSilentWebUpdates(device,{safeToReload,reload}){
     build=notice?.kind==='available'?notice.build:'';schedule();
   },{once:true});
   async function attempt(){
-    if(stopped||busy||!build||device.document.visibilityState==='hidden'||device.navigator.onLine===false||!safeToReload())return false;
+    if(!active()||busy||!safeToReload())return false;
     busy=true;
     try{return await tracker.accept(build,safeToReload,reload);}finally{busy=false;}
   }
-  return {attempt,stop(){stopped=true;device.clearTimeout(timer);tracker.stop();}};
+  const events=[[device.document,'visibilitychange',schedule],[device,'offline',cancel],[device,'online',schedule]];
+  for(const [node,name,listener] of events)node.addEventListener(name,listener);
+  return {attempt,stop(){
+    stopped=true;cancel();tracker.stop();
+    for(const [node,name,listener] of events)node.removeEventListener(name,listener);
+  }};
 }

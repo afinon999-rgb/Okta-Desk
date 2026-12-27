@@ -9,7 +9,7 @@ import {observeSilentWebUpdates,updateGuard} from './web-update.js';
 const reloadPage=()=>window.location.reload();
 export function UpdateNotice({reload=reloadPage}){
   useEffect(()=>{
-    const guard=updateGuard(document);
+    const guard=updateGuard(document,{quiet:true});
     const tracker=observeSilentWebUpdates(window,{reload,safeToReload:()=>
       !document.getElementById('root')?.hidden&&!guard.activeRecently()&&!guard.editing()&&
       !hasUnsentMobileDraft()&&!hasExpenseDraft()&&!webRequestPending()&&(!webViewCode()||mobileSaveState(window)==='ready')});

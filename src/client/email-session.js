@@ -1,5 +1,6 @@
 import {passwordLengthError,validPassword} from '../password-policy.js';
 import {mobileInstallPage} from '../mobile-install.js';
+import {beginWebRequest} from './api.js';
 import {requestDeadline} from './request-deadline.js';
 export {validPassword};
 
@@ -56,6 +57,7 @@ export const recoveryExplanation='Если к этой почте привяза
 
 export function emailAuth(action,body,credentials='same-origin',signal) {
   let status;
+  const release=beginWebRequest();
   return requestDeadline(async own=>{
   let response;
   try{response=await fetch('/api/auth/'+action,{method:'POST',credentials,cache:'no-store',referrerPolicy:'same-origin',
@@ -66,5 +68,5 @@ export function emailAuth(action,body,credentials='same-origin',signal) {
   if(!response.ok){const error=new Error(result.error||'Не удалось выполнить запрос. Попробуйте ещё раз.');error.status=response.status;throw error;}
   return result;
   },{timeoutMs:20000,signal,message:'Не удалось подтвердить операцию. Проверьте результат перед повтором.'})
-    .catch(error=>{if([401,403,429].includes(status))error.status=status;throw error;});
+    .catch(error=>{if([401,403,429].includes(status))error.status=status;throw error;}).finally(release);
 }

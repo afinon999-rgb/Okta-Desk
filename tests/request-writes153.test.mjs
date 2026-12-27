@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {transform} from 'esbuild';
-import {api,setClientWorkspace} from '../src/client/api.js';
+import {api,beginWebRequest,setClientWorkspace,webRequestPending} from '../src/client/api.js';
 import {emailAuth} from '../src/client/email-session.js';
 import {requestDeadline} from '../src/client/request-deadline.js';
 import {trackDirectUpload,cancelFileUploads} from '../src/client/chunk-upload.js';
@@ -43,7 +43,7 @@ test('switching account rejects old writes and aborted screens ignore late auth 
 async function chunks(bindings){
   const source=readFileSync(new URL('../src/client/chunk-upload.js',import.meta.url),'utf8').replace(/^import .*\n/gm,'');
   const built=await transform(source,{format:'cjs'}),module={exports:{}};
-  const scope={requestDeadline,sessionHeaders:()=>({}),...bindings};new Function(...Object.keys(scope),'module','exports',built.code)(...Object.values(scope),module,module.exports);return module.exports;
+  const scope={beginWebRequest,requestDeadline,sessionHeaders:()=>({}),...bindings};new Function(...Object.keys(scope),'module','exports',built.code)(...Object.values(scope),module,module.exports);return module.exports;
 }
 for(const [route,budget] of [['uploads/begin',30000],['uploads/finish',60000],['uploads/status?id=synthetic',20000]])test(`${route} bounds its body independently of heavy writes`,async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let signal;
@@ -53,7 +53,7 @@ for(const [route,budget] of [['uploads/begin',30000],['uploads/finish',60000],['
 test('a hung part response body releases and retry uses its previous session and skips acknowledged parts',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let first=true,partSignal;const ids=[];
   const upload=await chunks({api:async(path,body)=>{if(path==='uploads/begin'){ids.push(body.id);return {parts:first?[]:[0],received:first?0:1,complete:false};}if(path==='uploads/finish')return {complete:true};throw Error(path);},fetch:async(_url,options)=>{partSignal=options.signal;return {ok:true,status:200,json:()=>new Promise(()=>{})};}});
-  const file=new File(['a'],'synthetic.mp4'),pending=upload.uploadChunks({target:'support'},file),failure=assert.rejects(pending,e=>e.code==='request_timeout');await flush();t.mock.timers.tick(120000);await failure;assert.equal(partSignal.aborted,true);
+  const file=new File(['a'],'synthetic.mp4'),pending=upload.uploadChunks({target:'support'},file),failure=assert.rejects(pending,e=>e.code==='request_timeout');await flush();assert(webRequestPending());t.mock.timers.tick(120000);await failure;assert.equal(partSignal.aborted,true);assert(!webRequestPending());
   first=false;await upload.uploadChunks({target:'support'},file);assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);
 });
 for(const status of [401,403,429])test(`part HTTP ${status} keeps its status even if its body never settles`,async t=>{
@@ -65,13 +65,58 @@ for(const status of [401,403,429])test(`part HTTP ${status} keeps its status eve
 test('checking has a 240s outer deadline including a stuck body and never accepts its late completion',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let complete=false,checkSignal;const ids=[],late=held(),progress=[];
   const upload=await chunks({api:async(path,body,signal)=>{if(path==='uploads/begin'){ids.push(body.id);return {parts:[0],received:1,status:'checking',complete:false};}if(path.startsWith('uploads/status')){checkSignal=signal;return complete?{complete:true}:late.promise;}throw Error(path);}});
-  const file=new File(['a'],'synthetic.mp4'),pending=upload.uploadChunks({target:'support'},file,(...args)=>progress.push(args)),failure=assert.rejects(pending,e=>e.code==='request_timeout');await flush();t.mock.timers.tick(240000);await failure;assert.equal(checkSignal.aborted,true);
+  const file=new File(['a'],'synthetic.mp4'),pending=upload.uploadChunks({target:'support'},file,(...args)=>progress.push(args)),failure=assert.rejects(pending,e=>e.code==='request_timeout');await flush();assert(webRequestPending());t.mock.timers.tick(240000);await failure;assert.equal(checkSignal.aborted,true);assert(!webRequestPending());
   const count=progress.length;late.resolve({complete:true});await flush();assert.equal(progress.length,count);complete=true;await upload.uploadChunks({target:'support'},file);assert.equal(ids[0],ids[1]);
 });
 test('small XHR has a finite timeout and cancellation reaches its active request',async()=>{
   const source=readFileSync(new URL('../src/client/collections.jsx',import.meta.url),'utf8');const code=source.slice(source.indexOf('function directUpload('),source.indexOf('export function upload('));let request;
-  class XHR{constructor(){request=this;this.upload={};}open(){}setRequestHeader(){}send(){}abort(){this.onabort();this.onloadend();}}
+  let fail=false;
+  class XHR{constructor(){request=this;this.upload={};}open(){}setRequestHeader(){}send(){if(fail)throw Error('offline');}abort(){this.onabort();this.onloadend();}}
   const upload=new Function('XMLHttpRequest','sessionHeaders','trackDirectUpload',code+';return directUpload;')(XHR,()=>({}),trackDirectUpload),file=new File(['a'],'synthetic.pdf');
-  const pending=upload('synthetic',file,()=>{}),failure=assert.rejects(pending,/Повторить загрузку/);assert.equal(request.timeout,120000);request.ontimeout();request.onloadend();await failure;
-  const next=upload('synthetic',file,()=>{}),cancelled=assert.rejects(next,/Повторить загрузку/);cancelFileUploads(file);await cancelled;
+  const pending=upload('synthetic',file,()=>{}),failure=assert.rejects(pending,/Повторить загрузку/);assert.equal(request.timeout,120000);assert(webRequestPending());request.ontimeout();request.onloadend();await failure;assert(!webRequestPending());
+  const next=upload('synthetic',file,()=>{}),cancelled=assert.rejects(next,/Повторить загрузку/);cancelFileUploads(file);await cancelled;assert(!webRequestPending());
+  fail=true;await assert.rejects(upload('synthetic',file,()=>{}),/offline/);assert(!webRequestPending());
+  fail=false;const success=upload('synthetic',file,()=>{});assert(webRequestPending());
+  request.status=200;request.onload();request.onloadend();await success;assert(!webRequestPending());
+});
+test('aborted body and late completion cannot release a parallel logout',async t=>{
+  const first=held(),logout=held(),controller=new AbortController();
+  t.mock.method(globalThis,'fetch',async url=>({ok:true,status:200,json:()=>url.endsWith('logout')?logout.promise:first.promise}));
+  const read=api('synthetic-read',undefined,controller.signal);
+  await flush();assert(webRequestPending());controller.abort();
+  await assert.rejects(read,e=>e.cancelled);assert(!webRequestPending());
+  const writing=emailAuth('logout',{});await flush();assert(webRequestPending());
+  first.resolve({});await flush();assert(webRequestPending());
+  logout.resolve({});await writing;assert(!webRequestPending());
+});
+test('direct transfer guards include the local read, provided bytes, received body and database commit',async t=>{
+  const {offerLocalFile,openDeviceFile}=await import('../src/client/device-files.js');
+  const bytes=new Uint8Array([1,2,3]),blob=new Blob([bytes]);
+  const digest=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+  const file={digest,name:'synthetic.bin',size:3,mime:'application/octet-stream'};
+  const provide=held(),receive=held(),writing=held(),original=globalThis.indexedDB;
+  setClientWorkspace('brew','fixture');
+  t.after(()=>{setClientWorkspace('','');if(original)globalThis.indexedDB=original;else delete globalThis.indexedDB;});
+  let cached=true;
+  const store={get:()=>({result:cached?{bytes,mime:file.mime}:null}),put:()=>({})};
+  const db={transaction(_,mode){
+    const tx={objectStore:()=>store};
+    if(mode==='readwrite')writing.resolve(tx);else queueMicrotask(()=>tx.oncomplete());
+    return tx;
+  }};
+  globalThis.indexedDB={open(){const req={result:db};queueMicrotask(()=>req.onsuccess());return req;}};
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.includes('/provide?'))return provide.promise;
+    if(url.includes('/request?'))return Response.json({id:'test'});
+    assert.match(url,/\/receive\?/);return {ok:true,blob:()=>receive.promise};
+  });
+  const serving=offerLocalFile('fixture',{id:'demo',token:'test',digest},new AbortController().signal);
+  assert(webRequestPending());await flush();assert(webRequestPending());
+  provide.resolve({ok:true});await serving;assert(!webRequestPending());
+  cached=false;
+  const controller=new AbortController();
+  const opening=openDeviceFile('fixture',{token:'test',author:'other',device_file:file,seq:1},controller.signal);
+  await flush();assert(webRequestPending());receive.resolve(blob);
+  const tx=await writing.promise;controller.abort();assert(webRequestPending());
+  tx.oncomplete();await opening;assert(!webRequestPending());
 });

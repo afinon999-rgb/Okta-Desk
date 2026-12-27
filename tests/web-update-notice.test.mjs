@@ -39,7 +39,8 @@ test('wake burst shares a single public no-store lookup, including on iOS Home S
   device.dispatchEvent(new Event('focus'));assert.equal(count,1);
 });
 
-test('invalid build IDs, offline startup and failed lookup do not claim an update',async()=>{
+test('invalid build IDs, offline startup and failed lookup do not claim an update',async t=>{
+  let now=0;t.mock.method(Date,'now',()=>now);
   const missing=browser('local');attach(missing).updates.stop();assert.equal(missing.calls.length,0);
   const device=browser();
   device.navigator.onLine=false;
@@ -48,6 +49,8 @@ test('invalid build IDs, offline startup and failed lookup do not claim an updat
   device.navigator.onLine=true;device.latest='not-a-build';device.dispatchEvent(new Event('online'));await finish();
   assert.deepEqual(views,[]);
   device.latest=B;device.dispatchEvent(new Event('online'));await finish();
+  assert.equal(device.calls.length,1);assert.deepEqual(views,[]);
+  now+=15000;device.dispatchEvent(new Event('online'));await finish();
   assert.deepEqual(views,[{kind:'available',build:B}]);
   updates.stop();
 });

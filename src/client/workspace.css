@@ -550,6 +550,7 @@
 .ios-install {margin-block:8px;color:var(--ink)}
 .ios-install summary {cursor:pointer;padding-block:11px;min-height:44px;font-weight:600;line-height:1.4;color:var(--brand)}
 .ios-install summary:focus-visible {outline:2px solid var(--brand);outline-offset:2px}
+.ios-install p,.ios-install li {overflow-wrap:anywhere}
 .ios-install p,.ios-install ol,.fest-home .android-release details {color:var(--muted);font-size:.9375rem;line-height:1.5}
 .ios-install ol {margin:0 0 12px;padding-inline-start:1.5em}
 .ios-install li+li {margin-top:6px}
@@ -1123,7 +1124,7 @@
 .settings-list .ios-install>summary {display:block;min-height:66px;padding:20px 0;font-size:.94rem;color:var(--ink)}
 .settings-list .ios-install>summary::marker {color:var(--sand-ink)}
 .settings-list .ios-install[open]>summary {color:var(--brand)}
-.settings-list .ios-install>ol {margin-inline-start:51px}
+.settings-list .ios-install>ol {margin-inline-start:clamp(0px,100% - 10.5rem,51px)}
 
 .page-settings .page-heading>div:first-child {min-width:0}
 .page-settings .page-heading h1 {overflow-wrap:anywhere;white-space:normal;text-wrap:balance}

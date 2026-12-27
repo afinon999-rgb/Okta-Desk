@@ -1,5 +1,5 @@
 import {durableTransaction,isMobileWebView,trackDeviceFile} from './mobile-settings.js';
-import {sessionHeaders} from './api.js';
+import {api,beginWebRequest,sessionHeaders} from './api.js';
 
 let connection;
 function database(){
@@ -34,8 +34,11 @@ async function digestOf(bytes){
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   return Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
 }
-export function saveLocalFile(account,token,file,digest){
-  return trackDeviceFile(storeFile(account,token,file,digest),globalThis.window);
+export async function saveLocalFile(account,token,file,digest){
+  // An IndexedDB write already in progress outlives the initiating screen.
+  const release=beginWebRequest();
+  try{return await trackDeviceFile(storeFile(account,token,file,digest),globalThis.window);}
+  finally{release();}
 }
 async function storeFile(account,token,file,digest){
   const bytes=await file.arrayBuffer();
@@ -49,11 +52,14 @@ export async function readLocalFile(account,token,digest){
 export async function offerLocalFile(account,offer,signal){
   const headers=sessionHeaders();
   if(!account||headers['X-Okta-Account']!==account)return;
-  const blob=await readLocalFile(account,offer.token,offer.digest);
-  if(!blob||signal.aborted)return;
-  await fetch('/api/direct-file/provide?'+new URLSearchParams({id:offer.id}),{
+  const release=beginWebRequest(signal);
+  try{
+    const blob=await readLocalFile(account,offer.token,offer.digest);
+    if(!blob||signal.aborted)return;
+    await fetch('/api/direct-file/provide?'+new URLSearchParams({id:offer.id}),{
       method:'POST',headers:{...headers,'Content-Type':'application/octet-stream'},body:blob,credentials:'same-origin',cache:'no-store',signal
-  });
+    });
+  }finally{release();}
 }
 export async function checkedLocalCopy(response,manifest){
   if(!response.ok){const message=await response.json().catch(()=>null);throw new Error(message?.error||'Устройство отправителя пока недоступно. Попробуйте ещё раз.');}
@@ -62,4 +68,22 @@ export async function checkedLocalCopy(response,manifest){
   const digest=await digestOf(await blob.arrayBuffer());
   if(digest!==manifest.digest)throw new Error('Копия файла не прошла проверку. Откройте заново.');
   return blob.slice(0,blob.size,manifest.mime);
+}
+
+export async function openDeviceFile(account,message,signal){
+  const file=message.device_file,release=beginWebRequest(signal);
+  try{
+    let blob=await readLocalFile(account,message.token,file.digest);
+    if(!blob){
+      if(message.author===account)throw new Error('Исходный файл хранится на устройстве, с которого вы его отправили.');
+      const {id}=await api('direct-file/request?'+new URLSearchParams({seq:message.seq}),{},signal);
+      const response=await fetch('/api/direct-file/receive?'+new URLSearchParams({id}),{headers:sessionHeaders(),credentials:'same-origin',cache:'no-store',signal});
+      blob=await checkedLocalCopy(response,file);
+      if(signal.aborted)throw new DOMException('Cancelled','AbortError');
+      await saveLocalFile(account,message.token,blob,file.digest);
+    }
+    const received=new File([blob],file.name,{type:file.mime});
+    const text=file.mime.startsWith('text/')?await received.slice(0,120000).text():'';
+    return {received,text};
+  }finally{release();}
 }

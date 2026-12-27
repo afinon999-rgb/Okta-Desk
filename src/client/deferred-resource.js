@@ -8,7 +8,7 @@ export function stylesheet(href,signal,doc=document){
   const pending=new Promise((resolve,reject)=>{
     const link=doc.createElement('link');
     const cleanup=()=>{link.onload=null;link.onerror=null;signal?.removeEventListener('abort',cancel);};
-    const fail=()=>{cleanup();link.remove();styleFailures.set(href,Math.min(3,(styleFailures.get(href)||0)+1));styles.delete(href);reject(new Error('Не удалось загрузить оформление. Повторите попытку.'));};
+    const fail=()=>{cleanup();link.remove();styleFailures.set(href,Math.min(3,(styleFailures.get(href)||0)+1));styles.delete(href);reject(Object.assign(new Error('Не удалось загрузить оформление. Повторите попытку.'),{code:'stylesheet_failed'}));};
     const cancel=()=>fail();
     link.rel='stylesheet';
     const retry=styleFailures.get(href)||0;

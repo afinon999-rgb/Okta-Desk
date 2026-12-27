@@ -600,6 +600,7 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
   }
   async function send(e){e.preventDefault();if(reply?.blocked||currentDraftKey.current!==key||filePreparationRef.current?.key===key||lock.current||preparingJpeg||photoPending||readOnly||!moderation||selfMute||fileHint&&!file||!draft.trim()&&!material&&!file)return;
     lock.current=true;setSaving(true);setSaveError('');setJpegRecovery(null);
+    const submitted=e.currentTarget?.form||e.currentTarget;
     let outgoing=prepareSend(key);const controller=new AbortController();sendRequest.current=controller;
     try {
       if((outgoing.replyRef??null)!==(reply?.ref??null))return;
@@ -627,7 +628,10 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
       if(!alive.current||currentDraftKey.current!==key||sendRequest.current!==controller)return;
       const sameDraft=readDraft(key).token===outgoing.token;
       finishSend(key,outgoing.token,topic.kind==='topic'?otherKey:null);
-      if(sameDraft){setReply(current=>current?.seq===reply?.seq?null:current);setAttaching(false);setPanel(null);}
+      if(sameDraft){
+        submitted?.dispatchEvent(new Event('desk-composer-sent',{bubbles:true}));
+        setReply(current=>current?.seq===reply?.seq?null:current);setAttaching(false);setPanel(null);
+      }
       moreAfter.current=false;sticking.current=true;setAway(false);
       if(anchor){latest.current=topic.id;goto('topics',topic.id,'',data.region);void refresh({join:true});}
       else void load().then(()=>{if(alive.current)void refresh({join:true});});
@@ -848,7 +852,8 @@ function Thread({topic,data,refresh,anchor,latest,refreshActivity,settings,write
     {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{common?'Архив · Только чтение':!participates?'Чат доступен для просмотра':mirror&&canReact?'Объявления руководства · Можно ставить реакции':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
       <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
         <VoiceRecorder topic={topic} replyTo={reply?.seq} replyPart={reply?.part} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
-      </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}>
+      </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}
+        data-web-update-sensitive={Boolean(saving||preparingFile||preparingJpeg||photoPending||reply||fileHint||saveError)||undefined}>
       <div className="composer-context" role="region" aria-label="Вложения и ответ" tabIndex={saveError||fileHint||reply||material||canSwitch?0:undefined}>
       {canSwitch&&<button type="button" className="text-button draft-switch" disabled={saving||preparingJpeg||Boolean(preparingFile)}
         aria-label={occupied?'Черновик '+(index+1)+' из 2. Перейти '+(index?'к первому':'ко второму'):'Открыть другой черновик'}

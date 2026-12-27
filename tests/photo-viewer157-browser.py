@@ -85,13 +85,13 @@ with sync_playwright() as pw:
     window.sent=[];window.saved=[];
     Object.defineProperties(navigator,{
       canShare:{value:data=>data.files.length===10},
-      share:{value:async data=>{sent.push(Object.keys(data));for(const f of data.files)sent.push([f.name,...new Uint8Array(await f.arrayBuffer())]);throw new DOMException('Cancel','AbortError');}}
+      share:{value:async data=>{sent.push(Object.keys(data));for(const f of data.files)sent.push([f.name,...new Uint8Array(await f.arrayBuffer())]);await new Promise(r=>window.finishShare=r);throw new DOMException('Cancel','AbortError');}}
     });
     const missing=()=>{throw new DOMException('Missing','NotFoundError')};
     const directory={getFileHandle:async(name,options)=>{
       if(name==='03-photo.png')return {exists:true};
       if(!options?.create)missing();
-      return {createWritable:async()=>({write:async file=>saved.push([name,...new Uint8Array(await file.arrayBuffer())]),close:async()=>{}})};
+      return {createWritable:async()=>({write:async file=>saved.push([name,...new Uint8Array(await file.arrayBuffer())]),close:async()=>{if(saved.length===1)await new Promise(r=>window.finishWrite=r)}})};
     }};
     window.showDirectoryPicker=async()=>({getDirectoryHandle:async(name,options)=>options?.create?directory:missing()});
   }""")
@@ -99,11 +99,15 @@ with sync_playwright() as pw:
   dialog.get_by_role('button',name='Подготовить фото',exact=False).click()
   share=dialog.get_by_role('button',name='Открыть меню «Поделиться»')
   expect(share).to_be_visible();assert page.evaluate('sent')==[] and originals==list(range(10))
-  share.click();expect(dialog.get_by_role('status')).to_have_text('Отменено.')
+  share.click();page.wait_for_function('!!window.finishShare');assert page.evaluate('pending()')
+  page.evaluate('finishShare()');expect(dialog.get_by_role('status')).to_have_text('Отменено.')
+  assert not page.evaluate('pending()')
   expected=[[f'{i+1:02}-photo.png',1,i,3] for i in range(10)]
   assert page.evaluate('sent')==[['files'],*expected]
   dialog.get_by_role('button',name='Выбрать папку').click()
-  expect(dialog.get_by_role('status')).to_contain_text('Сохранено 2 из 10')
+  page.wait_for_function('!!window.finishWrite');assert page.evaluate('pending()')
+  page.evaluate('finishWrite()');expect(dialog.get_by_role('status')).to_contain_text('Сохранено 2 из 10')
+  assert not page.evaluate('pending()')
   assert page.evaluate('saved')==expected[:2] and originals[10:]==[0,1,2]
   page.keyboard.press('Escape');expect(dialog.locator('h2')).to_have_text('Фото 2 из 10');page.keyboard.press('Escape')
   page.set_viewport_size({'width':320,'height':568});page.evaluate('document.documentElement.style.fontSize="100%"');page.locator('#profile-open').click();profile=page.locator('#profile');profile.get_by_role('button',name='Посмотреть фото',exact=False).click();dialog=page.locator('.photo-viewer-host');expect(dialog).to_be_visible();assert page.evaluate('document.elementFromPoint(10,10).closest(".photo-viewer-host")!==null');page.keyboard.press('Escape');expect(dialog).to_have_count(0);expect(profile).to_be_visible();assert profile.get_by_role('button',name='Посмотреть фото',exact=False).evaluate('e=>e===document.activeElement');page.keyboard.press('Escape');expect(profile).to_have_count(0)
