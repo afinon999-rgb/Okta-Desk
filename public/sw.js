@@ -61,6 +61,13 @@ function notificationReadRegion(data){
     if(!room||decodeURIComponent(room)!==data.room)return null;
     const params=new URL('/?'+(dest.hash.split('?')[1]||''),self.location.origin).searchParams;
     const region=params.get('region');
+    // Both city feeds and the lead mirror read the same published bulletin.
+    // Unmarked legacy cards still require authenticated reconciliation.
+    if(region==='both'){
+      const news=(data.category??data.event?.category)==='news'&&data.room==='announcements'&&
+        path==='/#topics/announcements?region=both&message='+data.seq;
+      return news?'both':null;
+    }
     if(['domodedovo','kmv','global'].includes(region))return region;
     return ['direct','lead'].includes(params.get('view'))?'global':null;
   }catch{return null;}
@@ -71,9 +78,11 @@ let badgeVersion=0,contextVersion=0,deliveryNumber=0;
 // account details or use an unread count change to invalidate a delivery.
 const workerId=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():String(Date.now());
 function matchesRead(data,message){
-  return data?.kind==='okta-chat'&&typeof message.room==='string'&&data.room===message.room&&
-    Number.isSafeInteger(message.seq)&&Number.isSafeInteger(data.seq)&&data.seq>0&&data.seq<=message.seq&&
-    typeof message.region==='string'&&notificationReadRegion(data)===message.region;
+  if(data?.kind!=='okta-chat'||typeof message.room!=='string'||data.room!==message.room||
+    !Number.isSafeInteger(message.seq)||!Number.isSafeInteger(data.seq)||data.seq<=0||data.seq>message.seq||
+    typeof message.region!=='string')return false;
+  const region=notificationReadRegion(data);
+  return region==='both'?['kmv','domodedovo','global'].includes(message.region):region===message.region;
 }
 function resetPushes(){
   badgeVersion++;contextVersion++;

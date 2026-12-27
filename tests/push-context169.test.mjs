@@ -105,3 +105,35 @@ test('a permission change during validation cannot publish a previously allowed 
   assert.equal(w.requests.length,1);assert.equal(w.posted.length,0);assert.deepEqual(w.badges,[]);
   assert.doesNotMatch(JSON.stringify(w.shown),/PRIVATE|Authorized now/);
 });
+
+const bulletin={...message,category:'news',path:'/#topics/announcements?region=both&message=11'};
+const readNews={...read,room:'announcements'};
+for(const region of ['kmv','domodedovo','global'])for(const kind of ['message','mention'])for(const visible of [false,true]){
+  test('shared news '+kind+' read in '+region+' while checking preview, visible='+visible,async t=>{
+    const delayed=Promise.withResolvers(),w=worker(t,{validate:()=>delayed.promise,visible});
+    const job=w.push({...bulletin,kind});
+    await flush();await w.tick(4409);await w.dispatch({...readNews,region});
+    await w.tick(1);delayed.resolve(fresh);await flush();await w.tick(175);await job;
+    assert.equal(w.requests.length,1);assert.equal(w.shown.length,1);
+    assert.equal(w.posted.length,0);assert.deepEqual(w.badges,[]);
+    assert.equal(w.shown[0].closed,1);assert.equal(w.shown[0].silent,true);
+    assert.doesNotMatch(JSON.stringify(w.shown),/PRIVATE|Authorized now/);
+  });
+}
+
+test('the lead mirror clears only marked shared bulletins through the read sequence',async t=>{
+  const data={kind:'okta-chat',room:'announcements',seq:11,path:bulletin.path};
+  const tray=[{}, {category:'message'}, {category:'news',path:bulletin.path+'2'},
+    {category:'news',room:'other',path:bulletin.path.replace('announcements','other')},
+    {category:'news',path:bulletin.path.replace('both','domodedovo')}, {event:bulletin}
+  ].map(fields=>({data:{...data,...fields},closed:0,close(){this.closed++;}}));
+  const w=worker(t,{tray});
+  await w.push(bulletin);
+  const card=w.shown[0];assert.equal(card.data.category,'news');assert.equal(card.data.event.category,'news');
+  await w.dispatch({...readNews,seq:10});
+  await w.dispatch({...readNews,region:'both'});
+  await w.dispatch({...readNews,room:'other'});
+  assert.ok(tray.every(c=>!c.closed));
+  await w.dispatch({...readNews,region:'global'});
+  assert.deepEqual(tray.map(c=>c.closed),[0,0,0,0,0,1,1]);
+});
