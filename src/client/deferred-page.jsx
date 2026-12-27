@@ -1,5 +1,5 @@
 import React, { Component, Suspense, useEffect, useState } from 'react';
-import {deferredResource} from './deferred-resource.js';
+import {deferredResource,moduleNetworkError} from './deferred-resource.js';
 
 export function deferredPage(load, css, name='default') {
   const preload=deferredResource(load,css,name);
@@ -11,7 +11,15 @@ export function deferredPage(load, css, name='default') {
     useEffect(()=>{
       if(result)return;
       let active=true;
-      read().then(value=>{if(active)setResult(value);},error=>{if(active)setResult({error});});
+      read().then(value=>{if(active)setResult(value);},error=>{
+        if(!active)return;
+        // Only a mounted page knows this failure blocks navigation. Preloads
+        // and component render errors must not initiate a version check.
+        if(moduleNetworkError(error)||error?.code==='request_timeout'||error?.code==='stylesheet_failed'){
+          window.dispatchEvent(new Event('desk-section-load-error'));
+        }
+        setResult({error});
+      });
       return ()=>{active=false;};
     },[read,result]);
     if(!result)return <p className="muted" role="status">Открываем раздел…</p>;

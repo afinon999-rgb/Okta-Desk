@@ -4,6 +4,7 @@ const lastBuild='okta-desk.last-web-build';
 const later='okta-desk.web-update-later';
 const attempted='okta-desk.web-update-attempt';
 const postponeMs=4*60*60*1000;
+const pollMs=90000,earlyMs=15000;
 const retryReloadMs=15*60*1000;
 function delayed(record,pair,delay){
   if(!record||!record.startsWith(pair+'/'))return false;
@@ -15,7 +16,8 @@ function write(device,area,key,value){try{device[area].setItem(key,value);}catch
 
 export function observeWebUpdates(device,onNotice,{once=false}={}){
   const doc=device.document,current=buildId(doc.querySelector('meta[name="okta-desk-build"]')?.content);
-  let target='',shown='',deferred='',lastCheck=-Infinity,pending=null,timer,controller,stopped=false,attempt='',failed=false;
+  let target='',shown='',deferred='',attempt='';
+  let lastCheck=-Infinity,lastEarly=-Infinity,pending=null,poll,controller,stopped=false;
   const idle={check:async()=>'',dismiss(){},accept:async()=>false,stop(){}};
   if(!current)return idle;
   if(!buildId(read(device,'localStorage',lastBuild)))write(device,'localStorage',lastBuild,current);
@@ -37,34 +39,64 @@ export function observeWebUpdates(device,onNotice,{once=false}={}){
     target=latest;shown=suppressed?'':latest;
   }
   function isDelayed(pair){
-    if(once&&(attempt.startsWith(pair+'/')||read(device,'sessionStorage',attempted)?.startsWith(pair+'/')))return true;
+    if(once&&(attempt.startsWith(pair+'/')||read(device,'sessionStorage',attempted)?.startsWith(pair+'/')
+      ||read(device,'sessionStorage',attempted+'/'+pair)))return true;
     return delayed(deferred,pair,postponeMs)||delayed(read(device,'sessionStorage',later),pair,postponeMs)
       ||delayed(attempt,pair,retryReloadMs)||delayed(read(device,'sessionStorage',attempted),pair,retryReloadMs);
   }
+  const active=()=>!stopped&&doc.visibilityState!=='hidden'&&device.navigator.onLine!==false;
+  function pause(){
+    device.clearTimeout(poll);poll=undefined;
+    controller?.abort();
+  }
+  // Anchor the next lookup to the start, not the response. Focus events that
+  // don't cause a request leave the deadline alone.
+  function schedule(){
+    if(!active()||poll!==undefined)return;
+    const remaining=pollMs-Math.max(0,Date.now()-lastCheck);
+    poll=device.setTimeout(()=>{poll=undefined;void check();},Math.max(0,remaining));
+  }
+  async function descriptor(signal){
+    try{
+      const response=await device.fetch('/desk-version.json',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
+      return response.ok?buildId((await response.json())?.build):'';
+    }catch{return '';}
+  }
   async function check(force=false){
-    if(stopped||doc.visibilityState==='hidden'||device.navigator.onLine===false)return '';
+    if(!active()){pause();return '';}
     if(pending)return pending;
-    if(!force&&Date.now()-lastCheck<90000)return '';
-    lastCheck=Date.now();failed=true;
+    const elapsed=Date.now()-lastCheck;
+    if(!force&&elapsed>=0&&elapsed<pollMs){schedule();return '';}
+    device.clearTimeout(poll);poll=undefined;
+    lastCheck=Date.now();
     controller=new AbortController();
-    timer=device.setTimeout(()=>controller.abort(),5000);
-    pending=(async()=>{
-      try{
-        const response=await device.fetch('/desk-version.json',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:controller.signal});
-        if(!response.ok)return '';
-        const latest=buildId((await response.json())?.build);
-        if(latest)failed=false;
-        if(doc.visibilityState==='hidden')lastCheck=-Infinity;
-        else if(!stopped&&latest)announce(latest);
-        return latest;
-      }catch{return '';}
-      finally{device.clearTimeout(timer);}
-    })();
-    try{return await pending;}finally{pending=null;}
+    const {signal}=controller;
+    // Some WebViews can leave the response body pending even after abort.
+    const cancelled=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(''),{once:true}));
+    const timer=device.setTimeout(()=>controller.abort(),5000);
+    pending=Promise.race([descriptor(signal),cancelled]).then(latest=>{
+      if(!active())return '';
+      if(latest&&!signal.aborted){announce(latest);return latest;}
+      // A failed confirmation invalidates the quiet candidate. Wait for the
+      // next version lookup instead of repeating requests every 4.1 seconds.
+      if(once&&shown){target=shown='';onNotice(null);}
+      return '';
+    }).finally(()=>{
+      device.clearTimeout(timer);pending=controller=null;schedule();
+    });
+    return pending;
   }
   const wake=()=>{void check();};
-  const online=()=>{void check(failed);};
-  const events=[[doc,'visibilitychange',wake],[device,'pageshow',wake],[device,'focus',wake],[device,'online',online]];
+  function early(){
+    if(!active()){pause();return;}
+    const now=Date.now();
+    if(now-lastEarly>=0&&now-lastEarly<earlyMs){wake();return;}
+    lastEarly=now;
+    if(controller?.signal.aborted)pending.then(()=>check(true));
+    else void check(true);
+  }
+  const events=[[doc,'visibilitychange',early],[device,'pageshow',wake],[device,'focus',wake],
+    [device,'offline',pause],[device,'online',early],[device,'desk-section-load-error',early]];
   for(const [node,name,listener] of events)node.addEventListener(name,listener);
   wake();
   return {
@@ -80,16 +112,19 @@ export function observeWebUpdates(device,onNotice,{once=false}={}){
     async accept(expected,safeToReload,reload){
       if(!shown||shown!==expected||!safeToReload())return false;
       const latest=await check(true),pair=current+'/'+latest;
-      if(stopped||latest!==expected||shown!==expected||doc.visibilityState==='hidden'||!safeToReload()||isDelayed(pair))return false;
+      if(!active()||latest!==expected||shown!==expected||!safeToReload()||isDelayed(pair))return false;
       attempt=pair+'/'+Date.now();
-      write(device,'sessionStorage',attempted,attempt);
-      if(once&&read(device,'sessionStorage',attempted)!==attempt)return false;
+      // A second release must not erase the guard for an earlier pair.
+      const key=once?attempted+'/'+pair:attempted;
+      write(device,'sessionStorage',key,attempt);
+      const recorded=!once||read(device,'sessionStorage',key)===attempt;
       shown='';onNotice(null);
+      if(!recorded)return false;
       reload();
       return true;
     },
     stop(){
-      stopped=true;controller?.abort();device.clearTimeout(timer);
+      stopped=true;pause();
       for(const [node,name,listener] of events)node.removeEventListener(name,listener);
     }
   };

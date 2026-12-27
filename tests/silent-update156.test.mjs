@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {observeSilentWebUpdates,updateGuard} from '../src/client/web-update.js';
+import {observeSilentWebUpdates,observeWebUpdates,updateGuard} from '../src/client/web-update.js';
 import {watchExpenseDraftStore,hasExpenseDraft,clearSentExpenseDraft} from '../src/client/expense-drafts.js';
 import {api,webRequestPending} from '../src/client/api.js';
 const A='a'.repeat(64),B='b'.repeat(64),C='c'.repeat(64),flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -18,6 +18,8 @@ test('quiet update checks safety before and after the descriptor round trip and 
   safe=true;device.fetch=original;assert.equal(await first.attempt(),true);assert.equal(reloads,1);first.stop();
   now+=86400000;const stale=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});await flush();assert.equal(await stale.attempt(),false);assert.equal(reloads,1);stale.stop();
   device.latest=C;const next=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});await flush();assert.equal(await next.attempt(),true);assert.equal(reloads,2);next.stop();
+  device.latest=B;const rollback=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});await flush();
+  assert.equal(await rollback.attempt(),false);assert.equal(reloads,2);rollback.stop();
 });
 test('quiet update never reloads offline, hidden or when its loop marker cannot be stored',async()=>{
   const device=browser();let reloads=0;const tracker=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});await flush();
@@ -46,13 +48,106 @@ test('pending API responses and writes stay guarded through body consumption and
   t.mock.method(globalThis,'fetch',async()=>({ok:false,status:503,json:async()=>({error:'Synthetic failure'})}));
   await assert.rejects(api('synthetic-write',{value:1}));assert.equal(webRequestPending(),false);
 });
-test('no update timer runs without a new build, and the 4.1s retry escapes a recurring 15s request poll',async t=>{
-  let now=0,id=0,reloads=0;const tasks=new Map();t.mock.method(Date,'now',()=>now);const device=browser();
-  device.setTimeout=(fn,delay)=>{const ticket=++id;tasks.set(ticket,{fn,at:now+delay,delay});return ticket;};device.clearTimeout=ticket=>tasks.delete(ticket);
-  device.latest=A;const unchanged=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});await flush();assert.equal(tasks.size,0);unchanged.stop();
-  device.latest=B;const available=observeSilentWebUpdates(device,{safeToReload:()=>now>=15000&&now%15000>=2000,reload:()=>reloads++});await flush();assert.deepEqual([...tasks.values()].map(task=>task.delay),[4100]);
-  for(let i=0;i<5;i++){
-    const [ticket,next]=[...tasks.entries()].sort((a,b)=>a[1].at-b[1].at)[0];tasks.delete(ticket);now=next.at;await next.fn();await flush();
+function clock(t){
+  let now=0,id=0;
+  const device=browser(),tasks=new Map();
+  t.mock.method(Date,'now',()=>now);
+  device.setTimeout=(fn,delay)=>{tasks.set(++id,{fn,at:now+delay});return id;};
+  device.clearTimeout=key=>tasks.delete(key);
+  async function advance(ms){
+    const end=now+ms;
+    await flush();
+    for(let i=0;i<100;i++){
+      const next=[...tasks.entries()].sort((a,b)=>a[1].at-b[1].at)[0];
+      if(!next||next[1].at>end){now=end;return;}
+      tasks.delete(next[0]);now=next[1].at;next[1].fn();await flush();
+    }
+    assert.fail('Unexpected timer loop');
   }
-  assert.equal(now,20500);assert.equal(reloads,1);assert.equal(tasks.size,0);available.stop();
+  return {device,advance,due:()=>[...tasks.values()].map(item=>item.at).sort((a,b)=>a-b)};
+}
+test('only the descriptor poll runs without a new build, and the 4.1s retry escapes a recurring 15s request poll',async t=>{
+  const {device,advance,due}=clock(t);let reloads=0;
+  device.latest=A;
+  const unchanged=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});
+  await flush();assert.deepEqual(due(),[90000]);unchanged.stop();assert.deepEqual(due(),[]);
+  device.latest=B;
+  const available=observeSilentWebUpdates(device,{safeToReload:()=>Date.now()>=15000&&Date.now()%15000>=2000,reload:()=>reloads++});
+  await flush();assert.deepEqual(due(),[4100,90000]);
+  await advance(20499);assert.equal(reloads,0);
+  await advance(1);assert.equal(reloads,1);available.stop();assert.deepEqual(due(),[]);
+});
+test('a permanently visible tab discovers a future release, but waits for input and 15 seconds of rest',async t=>{
+  const {device,advance,due}=clock(t),doc=device.document;
+  const field={tagName:'TEXTAREA',value:'Не отправлено',matches:()=>false};
+  device.latest=A;doc.querySelector=selector=>selector.startsWith('meta')?{content:A}:null;
+  doc.querySelectorAll=()=>[field];
+  const guard=updateGuard(doc);let reloads=0;
+  const tracker=observeSilentWebUpdates(device,{safeToReload:()=>!guard.activeRecently()&&!guard.editing(),reload:()=>reloads++});
+  await advance(179999);assert.equal(device.calls,2);
+  device.latest=B;await advance(1);assert.equal(device.calls,3);
+  await advance(20500);assert.equal(field.value,'Не отправлено');assert.equal(reloads,0);assert.equal(device.calls,3);
+  field.value='';doc.dispatchEvent(new Event('input'));
+  await advance(14999);assert.equal(reloads,0);
+  await advance(1401);assert.equal(reloads,1);assert.equal(device.calls,4);
+  tracker.stop();guard.stop();assert.deepEqual(due(),[]);
+});
+test('slow descriptors and repeated wake events do not drift, overlap, or poll while hidden or offline',async t=>{
+  const {device,advance,due}=clock(t),doc=device.document;
+  const starts=[];
+  device.fetch=()=>new Promise(resolve=>{
+    starts.push(Date.now());device.setTimeout(()=>resolve({ok:true,json:async()=>({build:A})}),4000);
+  });
+  const updates=observeWebUpdates(device,()=>assert.fail('unchanged'));
+  for(let i=0;i<19;i++){
+    await advance(10000);device.dispatchEvent(new Event('focus'));device.dispatchEvent(new Event('pageshow'));
+  }
+  assert.deepEqual(starts,[0,90000,180000]);
+  doc.visibilityState='hidden';doc.dispatchEvent(new Event('visibilitychange'));
+  await advance(180000);assert.deepEqual(due(),[]);assert.equal(starts.length,3);
+  doc.visibilityState='visible';doc.dispatchEvent(new Event('visibilitychange'));
+  await advance(20000);assert.equal(starts.length,4);
+  device.navigator.onLine=false;device.dispatchEvent(new Event('offline'));
+  await advance(90000);assert.equal(starts.length,4);assert.deepEqual(due(),[]);
+  device.navigator.onLine=true;device.dispatchEvent(new Event('online'));
+  for(let i=0;i<14;i++){
+    device.dispatchEvent(new Event('online'));device.dispatchEvent(new Event('desk-section-load-error'));await advance(1000);
+  }
+  assert.equal(starts.length,5);
+  await advance(1000);device.dispatchEvent(new Event('desk-section-load-error'));assert.equal(starts.length,6);
+  updates.stop();await advance(180000);device.dispatchEvent(new Event('online'));assert.equal(starts.length,6);assert.deepEqual(due(),[]);
+});
+test('hung response body, invalid confirmation and late replies cannot cause a reload or repeated 4.1s requests',async t=>{
+  const {device,advance,due}=clock(t);let complete,reloads=0,signal;
+  const original=device.fetch;
+  device.fetch=async(_,options)=>{
+    signal=options.signal;device.calls++;return {ok:true,json:()=>new Promise(resolve=>complete=resolve)};
+  };
+  const tracker=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});
+  await advance(5000);assert(signal.aborted);assert.deepEqual(due(),[90000]);
+  complete({build:B});await advance(84999);assert.equal(device.calls,1);assert.equal(reloads,0);
+  device.fetch=original;device.latest=B;await advance(1);
+  device.latest='bad';await advance(4100);assert.equal(device.calls,3);assert.equal(reloads,0);
+  await advance(89000);assert.equal(device.calls,3);
+  device.latest=B;await advance(1000);device.latest=C;await advance(4100);assert.equal(reloads,0);
+  await advance(4100);assert.equal(reloads,1);
+  tracker.stop();assert.deepEqual(due(),[]);
+});
+test('a late confirmation cannot reload after disconnection, backgrounding or unmount',async t=>{
+  const {device,advance,due}=clock(t),doc=device.document;
+  const original=device.fetch;let reloads=0;
+  for(const reason of ['offline','hidden','stop']){
+    const tracker=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>reloads++});
+    await flush();
+    let reply;
+    device.fetch=()=>new Promise(resolve=>reply=resolve);
+    const attempt=tracker.attempt();
+    if(reason==='offline')device.navigator.onLine=false;
+    if(reason==='hidden'){doc.visibilityState='hidden';doc.dispatchEvent(new Event('visibilitychange'));}
+    if(reason==='stop')tracker.stop();
+    reply({ok:true,json:async()=>({build:B})});
+    assert.equal(await attempt,false);assert.equal(reloads,0);
+    tracker.stop();await advance(91000);assert.deepEqual(due(),[]);
+    doc.visibilityState='visible';device.navigator.onLine=true;device.fetch=original;
+  }
 });
