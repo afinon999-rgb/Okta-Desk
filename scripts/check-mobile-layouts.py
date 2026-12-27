@@ -980,10 +980,10 @@ def group_topic_indicator(browser, user_agent):
         expect(page.locator(".group-topics-toggle")).to_be_hidden()
         print("Group topic counts, badge tap, draft, child receipts, live refresh and desktop panel passed", flush=True)
         page.close()
-        check_zoomed_group(context, host + "/#topics/" + parent + "?view=direct")
+        check_zoomed_group(context, host, parent)
 
 
-def check_zoomed_group(context, url):
+def check_zoomed_group(context, host, parent):
     """The real group actions and submit stay usable across split zoom reports."""
     page = context.new_page()
     page.add_init_script("""(() => {
@@ -998,7 +998,7 @@ def check_zoomed_group(context, url):
             visualViewport.dispatchEvent(new Event('resize'));
         };
     })()""")
-    page.goto(url)
+    page.goto(host + "/#topics/" + parent + "?view=direct")
     field = page.locator(".composer textarea")
     field.wait_for()
     page.wait_for_function("""() => [...document.styleSheets].some(sheet =>
@@ -1006,8 +1006,8 @@ def check_zoomed_group(context, url):
     field.fill("Первая строка\nВторая строка")
     field.focus()
     page.wait_for_function("document.activeElement === document.querySelector('.composer textarea')")
-    submit = page.get_by_role("button", name="Отправить сообщение", exact=True)
-    for scale, height, top in [(1.25, 512, 106), (1.25, 270, 170), (2, 142, 208)]:
+
+    def zoom(scale, height, top):
         view = dict(width=320/scale, height=height, scale=scale, offsetTop=top, offsetLeft=48)
         page.evaluate("view=>reportView(view)", view)
         page.wait_for_function("""view=>{
@@ -1015,10 +1015,9 @@ def check_zoomed_group(context, url):
             return Math.abs(r.width-view.width)<1 && Math.abs(r.height-view.height)<1 &&
                 Math.abs(r.left-view.offsetLeft)<1 && Math.abs(r.top-view.offsetTop)<1;
         }""", arg=view)
-        controls = [field, submit, page.locator(".thread-head .mobile-back"),
-                    page.locator(".thread-topic-title"), page.locator(".thread-head > button:last-child")]
-        if scale < 2:
-            controls += [page.locator(".group-topics-toggle"), page.get_by_role("button", name="Поиск в теме", exact=True)]
+        return view
+
+    def check_controls(view, controls):
         for control in controls:
             assert control.evaluate("""(el,v)=>{
                 const r=el.getBoundingClientRect(), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
@@ -1026,6 +1025,14 @@ def check_zoomed_group(context, url):
                     r.top>=v.offsetTop-1 && r.bottom<=v.offsetTop+v.height+1 &&
                     r.width>=44 && r.height>=44 && el.contains(hit);
             }""", view), (view, control.bounding_box())
+
+    submit = page.get_by_role("button", name="Отправить сообщение", exact=True)
+    for scale, height, top in [(1.25, 512, 106), (1.25, 270, 170), (2, 142, 208)]:
+        controls = [field, submit, page.locator(".thread-head .mobile-back"),
+                    page.locator(".thread-topic-title"), page.locator(".thread-head > button:last-child")]
+        if scale < 2:
+            controls += [page.locator(".group-topics-toggle"), page.get_by_role("button", name="Поиск в теме", exact=True)]
+        check_controls(zoom(scale, height, top), controls)
         expect(field).to_have_value("Первая строка\nВторая строка")
     with page.expect_response(lambda r: "/api/message?" in r.url and r.request.method == "POST") as sent:
         submit.tap()
@@ -1053,14 +1060,35 @@ def check_zoomed_group(context, url):
         el.scrollLeft=0;
         return buttons.length>0;
     }""")
-    field = page.locator(".chat-search-row input")
-    field.fill("План")
-    assert field.evaluate("""el=>{
+    search = page.locator(".chat-search-row input")
+    search.fill("План")
+    assert search.evaluate("""el=>{
         const row=el.closest('.chat-search-row'), items=[el,...row.querySelectorAll('button')];
         const boxes=items.map(item=>item.getBoundingClientRect()).filter(r=>r.width>0);
         return boxes.length>=2 && boxes.every((r,i)=>r.width>=44 && r.left>=47 && r.right<=209 &&
             boxes.slice(i+1).every(b=>b.left>=r.right-1 || b.right<=r.left+1 || b.top>=r.bottom-1 || b.bottom<=r.top+1));
     }""")
+
+    # A topic has an emoji and a pin. An empty direct chat keeps both recording controls.
+    direct = page.request.post(host + "/api/direct", headers={"Origin": host}, data={"person_id": "chat-alpha"})
+    assert direct.ok, direct.status
+    for room in ["bar", direct.json()["id"]]:
+        page.goto("about:blank")
+        page.goto(host + "/#topics/" + room)
+        field.focus()
+        page.wait_for_function("document.activeElement === document.querySelector('.composer textarea')")
+        options = page.get_by_role("button", name="Параметры чата", exact=True)
+        if room == "bar":
+            field.fill("Проверка\nдвух строк")
+            check_controls(zoom(1.25, 270, 170), [field, submit, options, page.locator(".topic-pin-toggle")])
+            assert field.evaluate("el=>el.scrollHeight<=el.clientHeight+1")
+            check_controls(zoom(2, 142, 208), [field, submit, options])
+            assert field.evaluate("el=>el.scrollHeight<=el.clientHeight+1")
+            page.evaluate("document.documentElement.style.fontSize='175%'")
+            assert field.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)>=28 && getComputedStyle(el).overflowY==='auto'")
+            expect(field).to_have_value("Проверка\nдвух строк")
+        else:
+            check_controls(zoom(2, 142, 208), [field, options, page.locator(".compose-video"), page.locator(".compose-record")])
 
 
 def security_heading(browser, user_agent):
