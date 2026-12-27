@@ -119,3 +119,16 @@ test('material save confirms only the matching card revision and preserves exist
   assert.match(views,/<span role="status" style=\{\{gridArea:'1 \/ 1'\}\}>\{saved\?'Материал сохранён':null\}<\/span>/);
   assert.match(app,/setMaterialConfirmation\(null\)/);
 });
+
+test('successful saves that navigate keep feedback on the destination while same-page saves stay visible',async()=>{
+  const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
+  const action=app.slice(app.indexOf(' async function saved('),app.indexOf(' const unread='));
+  const log=[];
+  const ctx=vm.createContext({refresh:async()=>({tasks:[]}),setDialog:()=>{},setChatFilters:()=>{},allTopics:{},day:'2026-12-27',
+    goto:(...args)=>log.push(args),gotoTasks:(...args)=>log.push(args),notify:text=>log.push(text)});
+  vm.runInContext(action,ctx);
+  await ctx.saved('topic',{id:'topic',region:'kmv'});
+  await ctx.saved('task',{id:'task',branch:'fixture'});
+  await ctx.saved('profile',{});
+  assert.deepEqual(log,[['topics','topic','','kmv'],'Тема создана',['fixture','task','2026-12-27'],'Задача сохранена','Профиль сохранён']);
+});

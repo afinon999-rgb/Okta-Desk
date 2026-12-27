@@ -55,6 +55,13 @@
 .upload-progress {font-size:.85rem;color:var(--brand);display:grid;gap:5px;overflow-wrap:anywhere}
 .upload-progress progress {width:100%;height:8px;accent-color:var(--brand)}
 .section-intro {margin:-6px 0 18px}
+.grant-feedback {display:grid;overflow-wrap:anywhere}
+.grant-feedback>* {grid-area:1/1}
+.grant-feedback>[aria-hidden="true"] {visibility:hidden}
+.grant-feedback>[role="status"] {color:var(--brand)}
+.grant-feedback.section-intro>[role="status"] {align-self:center}
+.grant-list,.grant-card {min-width:0}
+.grant-card {container:grant-card / inline-size;overflow-wrap:anywhere}
 .grant-list {display:grid;gap:12px}
 .grant-card {padding:17px}
 .grant-card header {align-items:center}.grant-card header>div {min-width:0;flex:1;overflow-wrap:anywhere}
@@ -64,6 +71,16 @@
 .grant-status.active,.grant-status.approved {color:var(--brand);background:var(--soft)}
 .grant-actions .text-button {min-height:44px}
 .grant-actions:not(:empty) {margin-top:10px}
+@container grant-card (max-width:28rem) {
+  .grant-card header {display:grid;grid-template-columns:41px minmax(0,1fr);align-items:start;gap:8px 10px}
+  .grant-status {grid-column:1/-1;justify-self:start;max-width:100%}
+  .grant-actions {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .grant-actions>button {width:100%;min-width:0;min-height:44px;justify-content:center;text-align:center;padding-inline:12px;white-space:normal}
+}
+@container grant-card (max-width:12rem) {
+  .grant-card header>div {grid-column:1/-1;grid-row:1}
+  .grant-status {grid-column:2;align-self:center}
+}
 .integration-guide {padding:8px 18px;margin-top:20px}
 .integration-guide h3 {margin:13px 0 6px;font-size:1rem}
 .integration-guide p {margin:8px 0;font-size:.9rem}

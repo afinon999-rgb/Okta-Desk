@@ -219,6 +219,7 @@ def other_sections(page, invoice_title):
         open_section(name)
         main = page.locator("main.page-" + path)
         main.get_by_role("heading", name=name, level=1).wait_for()
+        assert not page.get_by_text("Разрешение сохранено", exact=True).count()
         if path == "addresses":
             phones = main.locator('a[href^="tel:"]')
             phones.nth(3).wait_for()
@@ -283,6 +284,7 @@ def other_sections(page, invoice_title):
             expect(day_heading).to_have_attribute("datetime", document_date.isoformat())
             receipt = main.locator('.archive-results [aria-live="polite"]').get_by_text("Накладная сохранена", exact=True)
             expect(receipt).to_be_visible()
+            assert not page.get_by_text("Разрешение сохранено", exact=True).count()
             expect(page.locator(".toast").filter(has_text="Накладная сохранена")).to_have_count(0)
             for action in [invoice.locator(".document-toggle"), invoice.locator(".archive-download")]:
                 action.scroll_into_view_if_needed()

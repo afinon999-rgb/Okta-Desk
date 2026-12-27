@@ -91,9 +91,37 @@ function RequestForm({viewer,members,onSaved,close,grant,editing=false}) {
     </fieldset>
     <FormError message={error}/><button className="button primary" disabled={busy||!maySubmit}><Check size={17}/>{busy?'Сохраняем…':title}</button></form></Dialog>;
 }
-export function Assistants({viewer,members,notify}) {
+// Keep the description's space while reporting success. This live region
+// belongs to the current page or dialog and never outlives that context.
+function GrantFeedback({message,children,className=''}){
+  return <p className={'grant-feedback '+className}><span aria-hidden={Boolean(message)}>{children}</span>
+    <strong role="status" aria-atomic="true">{message}</strong></p>;
+}
+function TokenDialog({name,secret,close}){
+  const [message,setMessage]=useState('');
+  const field=useRef(null),copyAttempt=useRef(0);
+  async function copy(){
+    const attempt=++copyAttempt.current;
+    setMessage('');
+    try{
+      await navigator.clipboard.writeText(secret);
+      if(attempt===copyAttempt.current)setMessage('Токен скопирован');
+    }catch{
+      // Do not select a field in a different dialog after an earlier copy fails.
+      if(attempt!==copyAttempt.current||!field.current||document.hidden)return;
+      field.current.focus();field.current.select();setMessage('Токен выделен для копирования');
+    }
+  }
+  return <Dialog title="Токен помощника" onClose={close}><div className="detail-stack">
+    <GrantFeedback message={message}>Ключ бота «{name}». Открыть его снова можно кнопкой «Показать токен».</GrantFeedback>
+    <input ref={field} className="secret-value" aria-label="Токен бота" autoComplete="off" spellCheck={false} readOnly value={secret} onFocus={e=>e.target.select()}/>
+    <button className="button secondary" onClick={copy}><Copy size={17}/>Скопировать</button>
+    <button className="button primary" onClick={close}>Готово</button></div></Dialog>;
+}
+
+export function Assistants({viewer,members}) {
   const [items,setItems]=useState(null),[rev,setRev]=useState(0),[modal,setModal]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[secret,setSecret]=useState('');
-  const [listError,setListError]=useState('');
+  const [listError,setListError]=useState(''),[feedback,setFeedback]=useState('');
   const display=useRef(0),lock=useRef(false);
   useEffect(()=>{
     let current=true;
@@ -108,23 +136,23 @@ export function Assistants({viewer,members,notify}) {
     return ()=>{display.current++;clearInterval(poll);document.removeEventListener('visibilitychange',wake);window.removeEventListener('pagehide',hide);};
   },[]);
   function close(){if(lock.current)return;setModal(null);setSecret('');setError('');}
-  function open(type,grant){setError('');setSecret('');setModal({type,grant});}
-  function saved(){setModal(null);setRev(n=>n+1);notify('Разрешение сохранено');}
+  function open(type,grant){setFeedback('');setError('');setSecret('');setModal({type,grant});}
+  function saved(){setModal(null);setRev(n=>n+1);setFeedback('Разрешение сохранено');}
   async function act(action,g){
-    if(lock.current)return;lock.current=true;setBusy(true);setError('');
+    if(lock.current)return;lock.current=true;setBusy(true);setFeedback('');setError('');
     try{
       const current=display.current;
       const result=await api('grants/'+action,{id:g.id,...action==='save'&&{token:secret.trim()},...action==='replace'&&{confirm:true}});
       if(result.token){
         if(current===display.current&&!document.hidden){setSecret(result.token);setModal({type:'secret',grant:g});}
-      }else{setModal(null);notify(confirmations[action][3]);}
+      }else{setModal(null);setFeedback(confirmations[action][3]);}
       setRev(x=>x+1);
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
   return <>
     <button className="archive-back" onClick={()=>goto('settings')}><ChevronLeft size={17}/>Настройки</button>
     <div className="page-heading section-heading"><h1>Боты и токены</h1><button className="button primary" onClick={()=>open('request')}><Plus size={16}/>Выдать доступ</button></div>
-    <p className="section-intro">Главный администратор выбирает действия и срок доступа для каждого бота.</p>
+    <GrantFeedback className="section-intro" message={feedback}>Главный администратор выбирает действия и срок доступа для каждого бота.</GrantFeedback>
     {(listError||error&&!modal)&&<div className="connection-error" role="alert"><span>{listError||error}</span><button className="text-button" onClick={()=>{setError('');setRev(n=>n+1);}}>Обновить</button></div>}
     {!items&&!listError&&<p className="list-loading">Загружаем подключения…</p>}
     {items&&<section className="grant-list">{!items.length?<div className="panel"><Empty icon={Bot} title="Помощников пока нет"/></div>:items.map(g=><article className="panel grant-card" key={g.id}>
@@ -154,10 +182,7 @@ export function Assistants({viewer,members,notify}) {
       <Field label="Текущий токен"><input type="password" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={70} value={secret} onChange={e=>setSecret(e.target.value)}/></Field>
       <FormError message={error}/><button className="button primary" disabled={busy||!secret.trim()}>Сохранить текущий токен</button>
       <button type="button" className="text-button" disabled={busy} onClick={()=>open('replace',modal.grant)}>У меня нет ключа — заменить токен</button></form></Dialog>}
-    {modal?.type==='secret'&&<Dialog title="Токен помощника" onClose={close}><div className="detail-stack"><p>Ключ бота «{modal.grant.name}». Открыть его снова можно кнопкой «Показать токен».</p>
-      <input className="secret-value" aria-label="Токен бота" autoComplete="off" spellCheck={false} readOnly value={secret} onFocus={e=>e.target.select()}/>
-      <button className="button secondary" onClick={async()=>{try{await navigator.clipboard.writeText(secret);notify('Токен скопирован');}catch{const field=document.querySelector('.secret-value');field.focus();field.select();notify('Токен выделен для копирования');}}}><Copy size={17}/>Скопировать</button>
-      <button className="button primary" onClick={close}>Готово</button></div></Dialog>}
+    {modal?.type==='secret'&&<TokenDialog name={modal.grant.name} secret={secret} close={close}/>}
     {confirmations[modal?.type]&&<Dialog title={confirmations[modal.type][0]} onClose={close}><div className="detail-stack"><p><strong>{modal.grant.name}</strong></p><p>{confirmations[modal.type][1]}</p><FormError message={error}/>
       <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button><button className={'button '+(modal.type==='unlimit'?'primary':'danger-bg')} disabled={busy} onClick={()=>act(modal.type,modal.grant)}>{confirmations[modal.type][2]}</button></div></div></Dialog>}
   </>;
