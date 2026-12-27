@@ -5,7 +5,7 @@ import {MetaTime,IconButton} from './ui.jsx';
 import {offerLocalFile} from './device-files.js';
 import {chatRegions} from '../collections.js';
 import {announcementRoom} from '../broadcast.js';
-import {pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
+import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
 import {activityNotice} from './activity-notice.js';
 import {expireMentionBanner} from './mention-banner-lifetime.js';
 import {createChatNotificationSync} from './notification-sync.js';
@@ -21,10 +21,10 @@ export function useActivity(viewer,ring){
     return Boolean(current?.staff_access&&current.id+'/'+current.active_format===account);
   }}),[account,viewer?.staff_access]);
   useEffect(()=>()=>notificationSync.cancel(),[notificationSync]);
-  const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async current=>{
+  const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async (current,signal)=>{
     if(!account)return;
     try{
-      const feed=await apiWithTimeout('activity?chat=all').result;
+      const feed=await apiWithTimeout('activity?chat=all',undefined,12000,{signal,retry:false,onResponse:requests.response}).result;
       if(!current())return;
       setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
       void notificationSync.sync();
@@ -36,14 +36,15 @@ export function useActivity(viewer,ring){
         else setBanner(old=>old&&feed.items.some(m=>m.seq===old.seq)?old:null);
       }
       firstVisibleRead.current=false;
-    }catch(e){if(current())setError(e.message);}
+    }catch(e){if(current()){requests.failed(e);setError(e.message);}}
   },join,queue),[account,notificationSync,ring,requests]);
   useEffect(()=>{
     setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;noticeEvents.current={seen:new Map(),suppressed:new Map()};
     if(!account)return;
     try{const stored=Number(localStorage.getItem('okta-chat-alert/'+account));highest.current=Number.isSafeInteger(stored)&&stored>0?stored:0;}catch{}
     const wake=()=>{if(!document.hidden)refresh({join:true});};
-    const reconnect=()=>{if(!document.hidden){requests.invalidate();refresh({join:true});}};
+    const reconnect=()=>{if(!document.hidden)requests.reconnect(wake);};
+    const stopNetwork=navigator.connection&&watchNetworkChange(navigator.connection,reconnect);
     const hide=()=>{requests.invalidate();};
     const visible=()=>{if(!document.hidden)started.current=Date.now();};
     document.addEventListener('visibilitychange',visible);
@@ -57,7 +58,7 @@ export function useActivity(viewer,ring){
       if(['okta-chat','okta-mention','okta-personal-note','okta-support'].includes(e.data?.kind)&&!document.hidden)refresh({queue:true});
     };
     navigator.serviceWorker?.addEventListener('message',onPush);
-    return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();window.removeEventListener('online',reconnect);window.removeEventListener('focus',wake);};
+    return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();stopNetwork?.();window.removeEventListener('online',reconnect);window.removeEventListener('focus',wake);};
   },[account,refresh]);
   useEffect(()=>{
     if(!banner)return;

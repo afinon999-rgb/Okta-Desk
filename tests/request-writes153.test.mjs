@@ -9,12 +9,13 @@ import {trackDirectUpload,cancelFileUploads} from '../src/client/chunk-upload.js
 
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 const held=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return {promise,resolve};};
-for(const endpoint of ['task','topic','profile','expenses','role/profile','role/archive','payroll/rates','message/edit?region=kmv','direct','direct/group','direct/group-invite']){
+for(const endpoint of ['notebook','done','removeTask','letters/create','letters/reply',
+  'staff/decision','staff/email-decision','staff/application-edit','account/staff-profile','task','topic','profile','expenses','role/profile','role/archive','payroll/rates','message/edit?region=kmv','direct','direct/group','direct/group-invite']){
   for(const stage of ['fetch','body'])test(`${endpoint}: hanging ${stage} is bounded, no automatic retry, late work ignored`,async t=>{
     t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let calls=0,signal;const late=held();
     t.mock.method(globalThis,'fetch',async(_path,options)=>{calls++;signal=options.signal;return stage==='fetch'?late.promise:{ok:true,status:200,json:()=>late.promise};});
     const body={id:'synthetic'},writing=api(endpoint,body),failure=assert.rejects(writing,e=>e.code==='request_timeout'&&/подтвердить/.test(e.message));
-    await flush();t.mock.timers.tick(19999);await flush();assert.equal(signal.aborted,false);t.mock.timers.tick(1);await failure;assert.equal(signal.aborted,true);
+    await flush();t.mock.timers.tick(19999);await flush();assert.equal(signal.aborted,false);t.mock.timers.tick(1);await failure;assert.equal(signal.aborted,true);assert(!webRequestPending());
     late.resolve(stage==='fetch'?Response.json({late:true}):{late:true});await flush();assert.equal(calls,1);
     t.mock.method(globalThis,'fetch',async()=>{calls++;return Response.json({fresh:true});});assert.deepEqual(await api(endpoint,body),{fresh:true});assert.equal(calls,2);
   });
@@ -119,4 +120,30 @@ test('direct transfer guards include the local read, provided bytes, received bo
   await flush();assert(webRequestPending());receive.resolve(blob);
   const tx=await writing.promise;controller.abort();assert(webRequestPending());
   tx.oncomplete();await opening;assert(!webRequestPending());
+});
+
+for(const route of ['letters/read','letters/mine'])for(const stage of ['fetch','body'])test(route+' POST '+stage+' expires on the read budget without a save warning',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
+  const late=held(),calls=[];
+  t.mock.method(globalThis,'fetch',async(_path,options)=>{calls.push(options);return stage==='fetch'?late.promise:{ok:true,status:200,json:()=>late.promise};});
+  const failed=assert.rejects(api(route,{}),e=>e.code==='request_timeout'&&!/сохранение/.test(e.message));
+  await flush();t.mock.timers.tick(11999);assert(webRequestPending());
+  t.mock.timers.tick(1);await failed;assert(!webRequestPending());assert(calls[0].signal.aborted);
+  late.resolve(stage==='fetch'?Response.json({}):{});await flush();assert.equal(calls.length,1);
+});
+test('a timed-out reply retains text and token, a successful manual retry preserves subsequent edits',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});
+  const source=readFileSync(new URL('../src/client/letters.jsx',import.meta.url),'utf8');
+  const code=source.slice(source.indexOf('  async function send(e)'),source.indexOf('  const messages='));
+  const calls=[],first=held(),second=held(),attempt={current:null},sending={current:false};
+  let draft='test',error,busy;
+  const bindings={api,attempt,sending,entry:{id:'fixture'},inbox:false,load:async()=>{},
+    setError:value=>error=value,setBusy:value=>busy=value,setText:fn=>draft=fn(draft)};
+  const send=()=>new Function(...Object.keys(bindings),'text',code+';return send({preventDefault(){}});')(...Object.values(bindings),draft);
+  t.mock.method(globalThis,'fetch',async(_path,options)=>{calls.push(JSON.parse(options.body));return calls.length===1?first.promise:second.promise;});
+  const initial=send();await flush();t.mock.timers.tick(20000);await initial;
+  assert.equal(draft,'test');assert(!busy);assert.match(error,/подтвердить/);assert.equal(calls.length,1);
+  first.resolve(Response.json({}));await flush();assert.equal(draft,'test');
+  const retry=send();await flush();assert.equal(calls[0].token,calls[1].token);
+  draft='next';second.resolve(Response.json({}));await retry;assert.equal(draft,'next');assert(!webRequestPending());
 });

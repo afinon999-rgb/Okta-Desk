@@ -99,3 +99,31 @@ test('the actual App refresh renders an authorized Mobile chat while its private
   vm.runInContext(app.slice(start,end)+';globalThis.refreshApp=refresh;',context);
   await context.refreshApp();assert.equal(states.length,1);assert.equal(states[0].viewer.id,'mobile-fixture');
 });
+
+for(const format of ['brew','fest'])test(format+' visible state survives a handoff storm and retries after early failure',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:0});
+  const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
+  const start=app.indexOf(' const refresh=useCallback('),end=app.indexOf(' React.useLayoutEffect(()=>{',start);
+  const effect=app.indexOf(' useEffect(()=>{\n   const lock=',end),states=[],calls=[];
+  const doc=new EventTarget(),win=new EventTarget(),noop=()=>{};doc.hidden=false;doc.getElementById=()=>null;doc.querySelector=()=>null;
+  globalThis.document=doc;t.after(()=>{delete globalThis.document;});
+  let stop,online=false;
+  t.mock.method(globalThis,'fetch',async(_path,options)=>{
+    calls.push(options);if(!online)throw Error('offline');
+    return {ok:true,status:200,json:()=>new Promise(resolve=>setTimeout(()=>resolve({viewer:{id:'fixture',active_format:format}}),1350))};
+  });
+  const ctx=vm.createContext({useCallback:fn=>fn,useEffect:fn=>{stop=fn();},pollWhileVisible,requests:refreshRequests(),URLSearchParams,apiWithTimeout,
+    region:'kmv',day:'2030-01-01',overview:false,chatPage:true,Chats:{preload:async()=>{}},materialCardsOnly:true,branch:'',focusedTask:'',alarmDay:'',
+    installedApple:()=>true,waitForLaunchNavigation:async()=>{},window:win,document:doc,navigator:{},boundAccount:{current:null},boundFormat:{current:null},
+    expectedMember:'',clearWorkspaceView:noop,onUnauthorized:()=>assert.fail('authorized'),cover:noop,reveal:noop,confirmLaunchNavigation:()=>null,
+    setToday:noop,cafeDay:noop,hasLaunchDraft:()=>false,setData:fn=>states.push(fn(null)),shareSnapshot:(_a,b)=>b,setFault:noop,
+    showSessionCheck:noop,forgetLaunchNavigation:noop,setDialog:noop,setToast:noop,setClientWorkspace:noop});
+  vm.runInContext(app.slice(start,end)+app.slice(effect,app.indexOf(' useEffect(()=>{document.title=',effect)),ctx);
+  const tick=async ms=>{t.mock.timers.tick(ms);await flush();await flush();};
+  await tick(0);await tick(100);win.dispatchEvent(new Event('online'));await tick(0);await tick(750);
+  await tick(100);online=true;win.dispatchEvent(new Event('online'));await tick(0);
+  assert.equal(calls.length,4);
+  await tick(1100);win.dispatchEvent(new Event('online'));await tick(250);
+  assert.equal(states.length,1);assert.equal(states[0].viewer.active_format,format);assert(!calls.at(-1).signal.aborted);
+  stop();
+});

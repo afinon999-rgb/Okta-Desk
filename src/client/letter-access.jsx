@@ -40,6 +40,7 @@ export function useMyLetters(account){
   const refresh=useCallback(()=>window.dispatchEvent(new CustomEvent('okta-letter-refresh',{detail:account})),[account]);
   useEffect(()=>{
     if(!account)return;
+    const controller=new AbortController();
     let active=true,busy=false,pending=false;
     async function load(){
       if(document.hidden)return;
@@ -51,7 +52,7 @@ export function useMyLetters(account){
         const keys=stored(account),items=[];
         for(let i=0;i<keys.length&&active;i+=40){
           const batch=keys.slice(i,i+40).map(({id,key})=>({id,key}));
-          items.push(...(await api('letters/mine',{keys:batch})).items);
+          items.push(...(await api('letters/mine',{keys:batch},controller.signal)).items);
         }
         if(active)setResult(old=>!items.length&&old?.account===account&&old.items?.length===0&&!old.error?old:{account,items:items.sort((a,b)=>b.last_seq-a.last_seq),error:''});
       }catch(e){if(active)setResult(old=>({account,items:old?.account===account?old.items:null,error:e.message}));}
@@ -68,7 +69,7 @@ export function useMyLetters(account){
     window.addEventListener('focus',load);
     document.addEventListener('visibilitychange',load);
     return ()=>{
-      active=false;clearInterval(timer);
+      active=false;controller.abort();clearInterval(timer);
       window.removeEventListener(changed,onLocal);
       window.removeEventListener('okta-letter-refresh',onRequest);
       window.removeEventListener('storage',onStorage);

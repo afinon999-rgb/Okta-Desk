@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {readChatPage,readChatReceipt,writeChatMessage,prepareChatLocalFile,chatReadTimeout,chatTextTimeout,chatFileTimeout,chatLocalFileTimeout} from '../src/client/chat-request.js';
 import {setClientWorkspace} from '../src/client/api.js';
-import {refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from '../src/client/refresh.js';
+import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from '../src/client/refresh.js';
 import {draftKey,editDraft,readDraft,prepareSend,finishSend} from '../src/client/drafts.js';
 const source=readFileSync(new URL('../src/client/chat.jsx',import.meta.url),'utf8');
 const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
@@ -104,7 +104,7 @@ test('online recovery supersedes the pending read once; old responses cannot upd
   document:{get hidden(){return hidden;}},window:{addEventListener:(type,fn)=>{if(type==='online')online=fn;},removeEventListener:()=>{}},navigator:{}});
  vm.runInContext(sourceEffect,context);const old=context.load(0,true);await flush();online();online();online();await flush();assert.equal(loads,2);assert.equal(aborts,1);held.resolve('old');await old;assert.deepEqual(seen,['fresh']);
  hidden=true;online();await flush();assert.equal(loads,2);cleanup();
- const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');assert.match(app,/reconnectedAt=now;requests.invalidate\(\);wake\(\);/);
+ const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');assert.match(app,/requests.reconnect\(wake\);/);
 });
 
 test('pagination without a validator returns its value wrapper and does not send an ETag',async t=>{
@@ -124,13 +124,14 @@ test('late local preparation cannot continue the real send pipeline after its se
  assert.equal(posts,0);assert.equal(h.lock.current,false);assert.equal(h.state.saving,false);assert.equal(readDraft(h.key).file,file);assert.equal(readDraft(h.key).token,token);assert.match(h.state.error,/подготовить файл/);
  local.resolve();await flush();assert.equal(posts,0);
 });
-test('App online bursts schedule one visible recovery per short window, without feedback loops',()=>{
- const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');const start=app.indexOf('   let reconnectedAt=-Infinity;');
- const code=app.slice(start,app.indexOf('   const onPush=',start));let now=0,hidden=false,recoveries=0,invalidated=0;
- const context=vm.createContext({document:{get hidden(){return hidden;}},Date:{now:()=>now},requests:{invalidate:()=>invalidated++},wake:()=>recoveries++});
+test('App online bursts schedule one visible recovery per short window, without feedback loops',t=>{
+ t.mock.timers.enable({apis:['Date'],now:0});
+ const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');const start=app.indexOf('   const reconnect=');
+ const code=app.slice(start,app.indexOf('   const onPush=',start));let hidden=false,recoveries=0;
+ const context=vm.createContext({document:{get hidden(){return hidden;}},requests:refreshRequests(),wake:()=>recoveries++});
  vm.runInContext(code+'\nglobalThis.reconnect=reconnect;',context);
- context.reconnect();context.reconnect();now=500;context.reconnect();assert.equal(recoveries,1);assert.equal(invalidated,1);
- now=1000;context.reconnect();assert.equal(recoveries,2);hidden=true;now=2000;context.reconnect();assert.equal(recoveries,2);hidden=false;context.reconnect();assert.equal(recoveries,3);
+ context.reconnect();context.reconnect();t.mock.timers.tick(500);context.reconnect();assert.equal(recoveries,1);
+ t.mock.timers.tick(500);context.reconnect();assert.equal(recoveries,2);hidden=true;t.mock.timers.tick(1000);context.reconnect();assert.equal(recoveries,2);hidden=false;context.reconnect();assert.equal(recoveries,3);
 });
 
 test('sticker success releases its lock before history and the next identical sticker gets a new token',async t=>{
@@ -251,4 +252,46 @@ test('a pending or unavailable quote cannot send an unbound reply or erase input
  await h.send();assert.equal(posts.length,1);
  assert.equal(posts[0].token,token);assert.equal(posts[0].reply_to,7);assert.equal(posts[0].reply_part,1);
  assert.equal(readDraft(h.key).text,'');
+});
+
+function liveThread(){
+ const h=threadReader(),doc=new EventTarget(),win=new EventTarget(),connection=new EventTarget();
+ connection.effectiveType='3g';doc.hidden=false;
+ Object.assign(h.context,{document:doc,window:win,navigator:{connection},watchNetworkChange,publishing:false,
+   pollWhileVisible:(every,wake,hide)=>pollWhileVisible(every,wake,hide,doc),useEffect:fn=>{h.stop=fn();}});
+ vm.runInContext(source.slice(source.indexOf('  useEffect(()=>{alive.current=true;'),source.indexOf('  useEffect(()=>{\n    const root=feed.current;')),h.context);
+ return {...h,doc,win,change(){
+   connection.effectiveType=connection.effectiveType==='3g'?'4g':'3g';connection.dispatchEvent(new Event('change'));
+ }};
+}
+for(const format of ['brew','fest'])test(format+' thread receives messages during repeated changes in network speed',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:0});
+ setClientWorkspace(format,'reader');
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(_path,options)=>{
+   calls.push(options);const seq=calls.length;
+   return {ok:true,status:200,json:()=>new Promise(resolve=>setTimeout(()=>resolve({messages:[{seq}]}),1350))};
+ });
+ const h=liveThread();await flush();
+ for(let i=0;i<5;i++){
+   t.mock.timers.tick(1100);await flush();await flush();h.change();await flush();
+   if(i===2)assert.equal(h.state.messages.at(-1).seq,2);
+ }
+ assert.equal(calls[0].signal.aborted,true);assert.equal(calls[1].signal.aborted,false);
+ assert.equal(calls.length,4);h.stop();assert(calls.at(-1).signal.aborted);
+});
+test('online after a failed handoff retries the thread before the first poll',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:0});let calls=0;
+ t.mock.method(globalThis,'fetch',async()=>{if(++calls<3)throw Error('offline');return Response.json({messages:[{seq:9}]});});
+ const h=liveThread();await flush();await flush();
+ t.mock.timers.tick(100);h.change();await flush();await flush();
+ t.mock.timers.tick(850);h.win.dispatchEvent(new Event('online'));await flush();await flush();
+ assert.equal(calls,3);assert.equal(h.state.messages.at(-1).seq,9);h.stop();
+});
+for(const status of [401,403,429])test('thread HTTP '+status+' headers prevent reconnect even with an unreadable body',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:0});let calls=0;
+ t.mock.method(globalThis,'fetch',async()=>{calls++;return {status,ok:false,json:()=>new Promise(()=>{})};});
+ const h=liveThread();await flush();h.change();await flush();
+ t.mock.timers.tick(12000);await flush();await flush();h.win.dispatchEvent(new Event('online'));await flush();
+ assert.equal(calls,1);if(status!==429)assert.equal(h.state.messages.length,0);h.stop();
 });

@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import {apiWithTimeout,webRequestPending} from '../src/client/api.js';
 import {activityNotice} from '../src/client/activity-notice.js';
 import {refreshRequests,shareSnapshot} from '../src/client/refresh.js';
 const flush=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
 const deferred=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return {promise,resolve};};
 const item=(seq,kind='message')=>({seq,kind,created_at:Date.now(),topic_id:'example'});
 const notice=(worker,seq,extra={})=>{const event=new Event('message');event.data={kind:'okta-chat',room:'example',seq,category:'message',...extra};worker.dispatchEvent(event);};
-async function active(){
+async function active(transport,format='brew'){
   const source=readFileSync(new URL('../src/client/activity.jsx',import.meta.url),'utf8');
   const hook=source.slice(source.indexOf('export function useActivity('),source.indexOf('function contextFor(')).replace('export function','function');
   const polls=[],states=[],cleanups=[],doc=new EventTarget(),win=new EventTarget(),worker=new EventTarget(),calls=[],rings=[],storage=new Map();doc.hidden=false;
@@ -16,12 +17,12 @@ async function active(){
   const ctx=vm.createContext({activityNotice,Date,Map,Number,Boolean,String,Promise,empty:{items:[],total:0},
     useState:value=>{const state={value:typeof value==='function'?value():value};states.push(state);return [state.value,next=>{state.value=typeof next==='function'?next(state.value):next;}];},
     useRef:value=>({current:value}),useCallback:fn=>fn,useMemo:fn=>fn(),useEffect:fn=>{cleanups.push(fn());},
-    refreshRequests,shareSnapshot,createChatNotificationSync:()=>({sync:async()=>{},cancel(){}}),apiWithTimeout:path=>{calls.push(path);return {result:Promise.resolve(holder.feed)};},
+    refreshRequests,shareSnapshot,createChatNotificationSync:()=>({sync:async()=>{},cancel(){}}),apiWithTimeout:transport||(path=>{calls.push(path);return {result:Promise.resolve(holder.feed)};}),
     document:doc,window:win,navigator:{serviceWorker:worker},
     pollWhileVisible:(_,wake,hide)=>{polls.push({wake,hide});return ()=>{};},localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}
   });
   vm.runInContext(hook,ctx);
-  const api=ctx.useActivity({id:'reader',home_format:'brew',active_format:'brew',staff_access:true},(seq,channel)=>rings.push([seq,channel]));await api.refresh();
+  const api=ctx.useActivity({id:'reader',home_format:format,active_format:format,staff_access:true},(seq,channel)=>rings.push([seq,channel]));await api.refresh();
   return {api,worker,doc,win,polls,states,calls,rings,holder,dispose:()=>cleanups.forEach(fn=>fn?.())};
 }
 test('online supersedes an old Wi-Fi snapshot and ignores its late response',async()=>{
@@ -49,4 +50,31 @@ test('two pushes during a pending thread read coalesce into one trailing request
     pollWhileVisible:(_,wake,hide)=>{polls.push({wake,hide});return ()=>{};},topic:{id:'example'},publishing:false,alive:{current:true},abortReads:()=>{},accessVersion:{current:0},Date});
   vm.runInContext(source.slice(start,end),ctx);polls[0].wake();await flush();response=Promise.resolve();notice(worker,11);notice(worker,12);await flush();assert.equal(calls.length,1);
   pending.resolve();await flush();assert.equal(calls.length,2);cleanups.forEach(fn=>fn?.());
+});
+for(const format of ['brew','fest'])test(format+' activity supersedes a stuck body once and releases the pending counter during online bursts',async t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
+  const calls=[],first=deferred(),second=deferred();
+  t.mock.method(globalThis,'fetch',async(_path,options)=>{
+    calls.push(options);const seq=calls.length;
+    return {ok:true,status:200,json:()=>seq===2?first.promise:seq===3?second.promise:{items:[],latest:item(10)}};
+  });
+  const a=await active(apiWithTimeout,format);a.polls[0].wake();await flush();
+  for(let i=0;i<20;i++){t.mock.timers.tick(100);a.win.dispatchEvent(new Event('online'));await flush();}
+  assert.equal(calls.length,3);assert(calls[1].signal.aborted);assert(!calls[2].signal.aborted);
+  second.resolve({items:[item(11)],latest:item(11)});await flush();
+  assert(!webRequestPending());assert.equal(a.states[0].value.latest.seq,11);
+  first.resolve({items:[],latest:item(9)});await flush();assert.equal(a.states[0].value.latest.seq,11);
+  a.dispose();
+});
+test('online during an unsuccessful activity recovery is coalesced, and hiding drops queued work',async t=>{
+  const a=await active(),held=deferred();
+  a.holder.feed=held.promise;a.win.dispatchEvent(new Event('online'));await flush();
+  for(let i=0;i<10;i++)a.win.dispatchEvent(new Event('online'));
+  a.holder.feed={items:[],latest:item(11)};
+  held.resolve(Promise.reject(Error('offline')));await flush();
+  assert.equal(a.calls.length,3);assert.equal(a.states[0].value.latest.seq,11);
+  a.polls[0].hide();const next=deferred();a.holder.feed=next.promise;
+  a.win.dispatchEvent(new Event('online'));await flush();a.win.dispatchEvent(new Event('online'));
+  a.doc.hidden=true;a.polls[0].hide();next.resolve(Promise.reject(Error('offline')));await flush();
+  assert.equal(a.calls.length,4);a.dispose();
 });

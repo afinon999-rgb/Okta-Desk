@@ -447,9 +447,9 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
   function keepCaret(event){
     if(document.activeElement===composerText.current&&event.target.closest('button'))event.preventDefault();
   }
-  const fetchPage=useCallback(async(before,current)=>{
-    const revision=++pinRequest.current,access=accessVersion.current,controller=new AbortController();
-    readRequests.current.add(controller);
+  const fetchPage=useCallback(async(before,current,signal)=>{
+    const revision=++pinRequest.current,access=accessVersion.current,controller=signal?null:new AbortController();
+    if(controller)readRequests.current.add(controller);
     const available=()=>alive.current&&current()&&access===accessVersion.current;
     try{
       if(!available())return;
@@ -457,7 +457,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       const after=!before&&!anchor&&moreAfter.current&&lastVisibleSeq.current;
       const path='thread?region='+data.region+'&id='+encodeURIComponent(topic.id)+(before?'&before='+before:anchor?'&around='+anchor:opening?'&open=unread':after?'&after='+after:'');
       const previous=before||after?null:latestPage.current;
-      const page=await readChatPage(path,previous,controller.signal);
+      const page=await readChatPage(path,previous,signal||controller.signal,status=>{if(!before&&available())reads.response(status);});
       if(!available())return;
       if(!before){
         opened.current=true;latest.current=null;latestPage.current=opening||after?null:page;
@@ -497,23 +497,25 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       checkVisible.current?.();
     }catch(e){
       if(!available()||e.cancelled)return;
+      if(!before)reads.failed(e);
       setFault(e.message);
       if([401,403,404].includes(e.status)){
-        accessVersion.current++;reads.invalidate();abortReads();latestPage.current=null;
+        accessVersion.current++;reads.invalidate(e);abortReads();latestPage.current=null;
         moreAfter.current=false;opened.current=false;consume.current=null;setDivider(null);setPersonalMark(null);acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
         setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setDeleting(null);setModeration(null);setParticipantCount(null);setManageMutes(false);setRanges([]);
       }
     }finally{readRequests.current.delete(controller);}
   },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads,abortReads]);
-  const load=useCallback((before=0,join=false,queue=false)=>before?fetchPage(before,()=>true):reads.run(current=>fetchPage(0,current),join,queue),[reads,fetchPage]);
+  const load=useCallback((before=0,join=false,queue=false)=>before?fetchPage(before,()=>true):reads.run((current,signal)=>fetchPage(0,current,signal),join,queue),[reads,fetchPage]);
   const loadEarlier=useCallback(async before=>{
     setOlder(true);
     try{await load(before);}finally{if(alive.current)setOlder(false);}
   },[load]);
   useEffect(()=>{alive.current=true;
     const stop=pollWhileVisible(5000,()=>load(0,true),()=>{accessVersion.current++;reads.invalidate();abortReads();});
-    let reconnectedAt=-Infinity;
-    const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;accessVersion.current++;reads.invalidate();abortReads();void load(0,true);};
+    const reconnect=()=>{
+      if(!document.hidden)reads.reconnect(()=>{if(!document.hidden)void load(0,true);},()=>{accessVersion.current++;abortReads();});
+    };
     window.addEventListener('online',reconnect);
     const stopNetwork=navigator.connection&&watchNetworkChange(navigator.connection,reconnect);
     const onPush=({data:notice})=>{

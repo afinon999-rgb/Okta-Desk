@@ -251,7 +251,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
      // Only executable assets are warmed here. Chat data still waits for approved state.
      if(chatPage)Chats.preload().catch(()=>{});
-     const r=await apiWithTimeout('state?'+params,undefined,12000,{signal,current}).result;
+     const r=await apiWithTimeout('state?'+params,undefined,12000,{signal,current,onResponse:requests.response}).result;
      if(!current())return null;
      if(expectedMember&&(r.viewer.auth_method!=='email'||r.viewer.id!==expectedMember)){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;
@@ -272,7 +272,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(launchChoice&&!preserveTarget)goto(navigationPage(launchChoice,r.viewer));
      reveal();return r;
    }catch(e){if(current()){
-     setFault(e);
+     requests.failed(e);setFault(e);
      if(e.status===401||e.status===403)forgetLaunchNavigation();
      if(e.status===401){onUnauthorized(expectedMember&&!boundAccount.current?'Не удалось подтвердить вход. Разрешите файлы cookie для Okta-Desk и попробуйте ещё раз.':'');return null;}
      if(e.status===403){setData(null);setDialog(null);setToast(null);setClientWorkspace('');reveal();}
@@ -297,8 +297,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    const lock=()=>{clearLaunchChoice();if(boundAccount.current)cover();else requests.invalidate();};
    const wake=()=>{if(!document.hidden){if(document.getElementById('session-check')?.classList.contains('has-error'))showSessionCheck(true);setToday(cafeDay());refresh({join:true});}};
    const restore=e=>{if(e.persisted){if(!document.getElementById('root')?.hidden)lock();wake();}};
-   let reconnectedAt=-Infinity;
-   const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;requests.invalidate();wake();};
+   const reconnect=()=>{if(!document.hidden)requests.reconnect(wake);};
    const onPush=({data})=>{
      if(document.hidden)return;
      if(data?.kind==='okta-application'||(data?.kind==='okta-chat'&&data.category==='news'&&parseRoute().name==='overview'))refresh({queue:true});

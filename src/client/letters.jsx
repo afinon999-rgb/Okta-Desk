@@ -2,6 +2,7 @@ import React,{useState,useRef,useEffect,useCallback} from 'react';
 import { Inbox,Mail,Plus,KeyRound,Copy,Send,ChevronLeft,LockKeyhole } from 'lucide-react';
 import { api,Dialog,Empty,Field,FormError,MetaTime } from './ui.jsx';
 
+import {refreshRequests} from './refresh.js';
 import {stored,remember,markReplySeen} from './letter-access.jsx';
 
 const uuidPattern='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
@@ -45,13 +46,25 @@ function Writer({restore,account,back,open,guard}){
 function Conversation({entry,account,inbox,back,volatile,onRead}){
   const [thread,setThread]=useState(null),[older,setOlder]=useState([]),[noMore,setNoMore]=useState(false),[loadingOld,setLoadingOld]=useState(false);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[text,setText]=useState('');
-  const attempt=useRef(null),sending=useRef(false),sequence=useRef(0);
-  const lastSeen=useRef(0);
-  const load=useCallback(async()=>{
-    const seq=++sequence.current;try{const r=await api('letters/read',{...entry,inbox});if(seq===sequence.current){const newest=r.messages.at(-1)?.seq;if(inbox&&newest>lastSeen.current){lastSeen.current=newest;onRead();}setThread(previous=>{if(previous?.messages&&r.messages.length&&previous.messages.at(-1)?.seq<r.messages[0].seq)return r;return previous?{...r,messages:[...new Map([...previous.messages,...r.messages].map(m=>[m.seq,m])).values()]}:r;});setError('');}}
-    catch(e){if(seq===sequence.current)setError(e.message);}
-  },[entry,inbox,onRead]);
-  useEffect(()=>{load();const timer=setInterval(()=>{if(!document.hidden)load();},12000);return()=>{clearInterval(timer);sequence.current++;};},[load]);
+  const attempt=useRef(null),sending=useRef(false),lastSeen=useRef(0);
+  const [reads]=useState(refreshRequests);
+  const load=useCallback((join=true)=>reads.run(async(current,signal)=>{
+    try{
+      const r=await api('letters/read',{...entry,inbox},signal);
+      if(!current())return;
+      const newest=r.messages.at(-1)?.seq;
+      if(inbox&&newest>lastSeen.current){lastSeen.current=newest;onRead();}
+      setThread(previous=>{
+        if(!previous||r.messages.length&&previous.messages.at(-1)?.seq<r.messages[0].seq)return r;
+        return {...r,messages:[...new Map([...previous.messages,...r.messages].map(m=>[m.seq,m])).values()]};
+      });
+      setError('');
+    }catch(e){if(current())setError(e.message);}
+  },join),[entry,inbox,onRead,reads]);
+  useEffect(()=>{
+    load();const timer=setInterval(()=>{if(!document.hidden)load();},12000);
+    return()=>{clearInterval(timer);reads.invalidate();};
+  },[load,reads]);
   const lastOwner=thread?.messages.reduce((seq,m)=>m.side==='owner'?m.seq:seq,0);
   useEffect(()=>{
     if(inbox||!lastOwner)return;
@@ -62,7 +75,7 @@ function Conversation({entry,account,inbox,back,volatile,onRead}){
   async function send(e){
     e.preventDefault();const body=text.trim();if(sending.current||!body)return;sending.current=true;setBusy(true);setError('');
     if(attempt.current?.body!==body)attempt.current={token:crypto.randomUUID(),body};
-    try{await api('letters/reply',{...entry,inbox,...attempt.current});setText('');attempt.current=null;await load();}
+    try{await api('letters/reply',{...entry,inbox,...attempt.current});setText(draft=>draft.trim()===body?'':draft);attempt.current=null;await load(false);}
     catch(e){setError(e.message);}finally{sending.current=false;setBusy(false);}
   }
   const messages=[...new Map([...older,...thread?.messages||[]].map(m=>[m.seq,m])).values()].sort((a,b)=>a.seq-b.seq);
