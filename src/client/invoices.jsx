@@ -73,7 +73,7 @@ function EditInvoice({entry,viewer,close,saved}){
     }catch(e){if(e.status===409)stale.current=true;setError(e.message);}
     finally{pending.current=false;setBusy(false);}
   }
-  return <Dialog title="Изменить накладную" onClose={dismiss} busy={busy} className="invoice-dialog">
+  return <Dialog title="Изменить накладную" onClose={dismiss} busy={busy}>
     <form className="form" onSubmit={submit}><fieldset disabled={busy} className="writeoff-fields">
       <Field label="Точка" requiredMark><Select aria-label="Точка" required value={branch} onChange={e=>setBranch(e.target.value)}>
         {locations.map(p=><option key={p.id} value={p.id}>{branchLabel(p.id,locations)}</option>)}
@@ -94,6 +94,8 @@ function EditInvoice({entry,viewer,close,saved}){
 }
 
 function ArchiveFolder({branch,route,viewer,today,notify,upload}){
+  const [changed,setChanged]=useState(false);
+  useEffect(()=>{setChanged(false);},[route.filters,upload.revision]);
   const {filters}=route,[queryText,setQueryText]=useState(filters.q),[deleting,setDeleting]=useState(null),[editing,setEditing]=useState(null);
   useEffect(()=>{
     const timer=setTimeout(()=>setQueryText(filters.q),200);
@@ -130,7 +132,7 @@ function ArchiveFolder({branch,route,viewer,today,notify,upload}){
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button className="text-button" onClick={reload}>Повторить</button></div>}
     {validRange&&!current&&!error&&<p className="list-loading" role="status">Ищем накладные…</p>}
     {current&&<>
-      <div className="archive-results"><span role="status" aria-live="polite">{upload.confirmed&&<><strong>Накладная сохранена</strong><br/></>}{documentsLabel(summary.documents)} · {filesLabel(summary.files)}</span>
+      <div className="archive-results"><span role="status" aria-live="polite">{(upload.confirmed||changed)&&<><strong>{changed?'Изменения накладной сохранены':'Накладная сохранена'}</strong><br/></>}{documentsLabel(summary.documents)} · {filesLabel(summary.files)}</span>
         {canDownloadWorkFiles(viewer)&&summary.files>0&&!tooLarge&&<a className="button secondary" download href={'/api/invoice-download?'+params}><Download size={16}/>Скачать подборку ZIP</a>}</div>
       {canDownloadWorkFiles(viewer)&&tooLarge&&<p className="archive-limit">Для одной подборки ZIP выберите до {invoiceExportLimits.files} файлов общим объёмом до {bytesLabel(invoiceExportLimits.bytes)}.</p>}
       {current.entries.length?<InvoiceList format={filters.format} entries={current.entries} viewer={viewer} edit={setEditing} remove={entry=>setDeleting({...entry,branchName:branchLabel(branch.id,viewer.task_locations||viewer.locations)})}/>:
@@ -139,8 +141,8 @@ function ArchiveFolder({branch,route,viewer,today,notify,upload}){
     </>}
     {editing&&canChangeJournal(viewer,editing.author,'invoices')&&<EditInvoice key={editing.id} entry={editing} viewer={viewer}
       close={refresh=>{setEditing(null);if(refresh)reload({clear:true});}}
-      saved={()=>{setEditing(null);upload.clear();reload();notify('Изменения накладной сохранены');}}/>}
-    {deleting&&canChangeJournal(viewer,deleting.author,'invoices')&&<DeleteEntryDialog entry={deleting} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);upload.clear();reload();notify('Накладная убрана из списка');}}/>}
+      saved={()=>{setEditing(null);upload.clear();setChanged(true);reload();}}/>}
+    {deleting&&canChangeJournal(viewer,deleting.author,'invoices')&&<DeleteEntryDialog entry={deleting} close={()=>setDeleting(null)} onDeleted={()=>{setDeleting(null);setChanged(false);upload.clear();reload();notify('Накладная убрана из списка');}}/>}
   </>;
 }
 

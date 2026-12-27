@@ -289,7 +289,7 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
     catch(e){setError(e.message);setBusy(false);}
   }
   return <Dialog title={journal?'Убрать из списка?':'Удалить запись?'} onClose={()=>{if(!busy)close();}}><div className="detail-stack">
-    <p className="entry-removal-description">{journal?name+' · '+(entry.branchName||branchLabel(entry.branch))+' · '+titleDay(entry.day,{day:'numeric',month:'long',year:'numeric'})+'. Запись исчезнет из журнала у всех сотрудников. История и файлы сохранятся.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
+    <p className="entry-removal-description">{journal?name+' · '+(entry.branchName||branchLabel(entry.branch))+' · '+titleDay(entry.day,{day:'numeric',month:'long',year:'numeric'})+' — запись исчезнет из журнала у всех сотрудников. История и файлы сохранятся.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
     <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button>
     <button className="button danger-bg" disabled={busy} onClick={remove}>{journal?(busy?'Убираем…':'Убрать'):(busy?'Удаляем…':'Удалить')}</button></div></div></Dialog>;
 }
