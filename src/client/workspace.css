@@ -618,8 +618,10 @@
 
 .android-release .install-migration {margin:0 0 .75rem;color:var(--muted);font-size:.9rem;line-height:1.5}
 
-.security-heading{display:flex;align-items:center;gap:.5rem;width:100%;min-height:44px;color:var(--brand);text-align:left}
-.security-heading span{margin-left:auto;font-size:.875rem}
+.security-heading{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;width:100%;min-height:44px;color:var(--brand);text-align:left}
+.security-heading>svg{flex:none}
+.security-heading>strong{flex:1 1 6em;min-width:0;overflow-wrap:anywhere}
+.security-heading>span{margin-left:auto;font-size:.875rem;max-width:100%;overflow-wrap:anywhere}
 .security-event{display:grid;gap:.3rem;padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .security-event small,.security-event div{color:var(--muted);font-size:.875rem}
 .security-event .text-button{justify-self:start;min-height:40px}
@@ -1085,6 +1087,11 @@
   [data-nav-native-inset-reserved]:not([data-viewport-pan]) .mobile-nav {padding-bottom:2px}
 }
 .push-setting,.push-setting>section {display:grid;gap:12px}
+.dialog .push-setting {grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+.dialog .push-setting>.setting-line:has(>.text-button) {flex-wrap:wrap}
+.dialog .push-setting>.setting-line:has(>.text-button)>div {flex-basis:6.5em}
+/* Keep the switch's extended 44px touch target inside its row. */
+.dialog .push-setting>.setting-line:has(>.switch) {padding-inline-end:2px}
 .push-help>summary {min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--muted)}
 .push-help>summary::after {content:'⌄';margin-left:8px}
 .push-help[open]>summary::after {transform:rotate(180deg)}

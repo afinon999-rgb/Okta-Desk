@@ -6,6 +6,17 @@ import {validTopicEmoji} from '../topics.js';
 import {ChatListRow} from './chat-list-row.jsx';
 import {goto} from './navigation.js';
 
+export function GroupTopicsToggle({unread=0,onClick}){
+  const description=React.useId();
+  return <IconButton className="group-topics-toggle" icon={MessagesSquare} label="Темы группы"
+    aria-describedby={unread>0?description:undefined} onClick={onClick}>
+    {unread>0&&<>
+      <span className="activity-count" aria-hidden="true">{unread>99?'99+':unread}</span>
+      <span id={description} hidden>Непрочитанных сообщений в темах группы {unread}</span>
+    </>}
+  </IconButton>;
+}
+
 function GroupTopicForm({parent,topics,allowed,refresh,onClose}){
   const [title,setTitle]=useState(''),[emoji,setEmoji]=useState('💬'),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [id]=useState(()=>crypto.randomUUID()),[created,setCreated]=useState(null);

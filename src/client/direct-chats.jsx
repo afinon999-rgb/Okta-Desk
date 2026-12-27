@@ -9,7 +9,7 @@ import {goto} from './navigation.js';
 import {GroupMembers} from './group-members.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 
-export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true,searchQuery,onSearch}){
+export function DirectChats({data,childUnread,selected,refresh,lastQuery,searchOpen=true,searchQuery,onSearch}){
   const signal=useRequestSignal(data.viewer.id+'/'+data.viewer.active_format),lock=useRef(false);
   const [group,setGroup]=useState(false);
   const [picking,setPicking]=useState(false),[localQuery,setQuery]=useState(()=>lastQuery.current),[find,setFind]=useState('');
@@ -17,13 +17,6 @@ export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true,sea
   useEffect(()=>{setBusy(false);setError('');lock.current=false;},[signal]);
   const query=searchQuery??localQuery;
   const rooms=useMemo(()=>filterDirectChats(data.rooms,query),[data.rooms,query]);
-  const childUnread=useMemo(()=>{
-    const counts=new Map();
-    for(const room of data.rooms){
-      if(room.kind==='group_topic'&&room.unread>0)counts.set(room.parent_id,(counts.get(room.parent_id)||0)+room.unread);
-    }
-    return counts;
-  },[data.rooms]);
   function search(value){lastQuery.current=value;setQuery(value);onSearch?.(value);}
   const people=picking?(data.chat_members||[]).filter(p=>p.id!==data.viewer.id&&qFilter(p.name+' '+roleName(p),find)):[];
   async function open(person){

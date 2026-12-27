@@ -65,6 +65,17 @@ export function filterTopics(topics, filters) {
   });
 }
 
+// Use the full room list before search. The parent row adds its own unread separately.
+export function groupTopicUnread(rooms) {
+  const counts = new Map();
+  for (const room of rooms) {
+    if (room.kind !== 'group_topic' || !room.parent_id) continue;
+    const unread = Number(room.unread);
+    if (unread > 0) counts.set(room.parent_id, (counts.get(room.parent_id) || 0) + unread);
+  }
+  return counts;
+}
+
 export function filterDirectChats(rooms, value) {
   const query = searchText(value);
   return rooms.filter(room => ['direct','private_group'].includes(room.kind) && (

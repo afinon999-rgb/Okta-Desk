@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {database} from '../scripts/local-db.mjs';
 import {handleApi} from '../src/server/api.js';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
-import {filterDirectChats} from '../src/topics.js';
+import {filterDirectChats,groupTopicUnread} from '../src/topics.js';
 import {parseRoute} from '../src/client/navigation.js';
 
 const id=()=>crypto.randomUUID();
@@ -24,6 +24,47 @@ async function groupFixture(t,people=['creator','member','outsider']){
   return {...context,group};
 }
 const room=async(ok,user,id)=>(await ok(user,'state')).rooms.find(topic=>topic.id===id);
+
+test('group topic counts are per parent and independent of direct search, mute, pin and order',()=>{
+  assert.equal(groupTopicUnread([]).size,0);
+  const child=(parent_id,unread)=>({kind:'group_topic',parent_id,unread});
+  const rooms=[{id:'one',title:'Планы',kind:'private_group',unread:4},
+    {...child('one',2),muted:true},{...child('one',3),personal_pinned:true},child('two',7),
+    child('one',0),child('one',-1),child('one'),{kind:'direct',unread:10,parent_id:'one'}];
+  assert.deepEqual(groupTopicUnread(rooms),new Map([['one',5],['two',7]]));
+  const [parent]=filterDirectChats(rooms,'план');
+  assert.equal(parent.unread+groupTopicUnread(rooms).get(parent.id),9);
+  assert.deepEqual(groupTopicUnread(rooms.toReversed()),groupTopicUnread(rooms));
+  for(const unread of [1,9,10,99,100,123]){
+    assert.equal(groupTopicUnread([child('one',unread)]).get('one'),unread);
+  }
+});
+
+test('confirmed child reads reduce only their group total and a personal unread marker restores it',async t=>{
+  const {ok,group}=await groupFixture(t);
+  const make=async title=>(await ok('member','group-topic',{id:id(),parent_id:group.id,title,emoji:'📋'})).id;
+  const first=await make('Планы'),second=await make('Вопросы');
+  const total=async(user='creator')=>groupTopicUnread((await ok(user,'state')).rooms).get(group.id)||0;
+  const send=async(topic_id,n)=>{
+    let seq;
+    for(let i=0;i<n;i++)({seq}=await ok('member','message',{token:id(),topic_id,body:'Сообщение '+i}));
+    return {topic_id,seq};
+  };
+  const main=await send(group.id,4),a=await send(first,2),b=await send(second,3);
+  assert.equal(await total(),5);
+  assert.equal(await total('outsider'),0);
+  assert.equal(await total('member'),0);
+  assert.equal((await room(ok,'creator',group.id)).unread,4);
+  await ok('creator','read',main);
+  await ok('creator','thread?id='+first);
+  assert.equal(await total(),5);
+  await ok('creator','read',a);
+  assert.equal(await total(),3);
+  await ok('creator','read',b);
+  assert.equal(await total(),0);
+  await ok('creator','message/unread',{...a,enabled:true});
+  assert.equal(await total(),1);
+});
 
 test('group members create and use nested topics while the creator pins and orders them with optimistic retries',async t=>{
   const {DB,request,ok,group}=await groupFixture(t,['creator','member','outsider','invited']);
