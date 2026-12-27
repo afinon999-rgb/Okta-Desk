@@ -778,6 +778,7 @@
 [data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-field{display:flex;flex:1;min-width:0;border:0;background:transparent}
 [data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-input{margin:0;flex:1;min-width:0}
 [data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-measure{max-height:44px}
+[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-input :is(.compose-measure,textarea){padding-block:0}
 [data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded>.send-button{flex:none}
 
 .round-video-frame {display:block;width:min(204px,100%);aspect-ratio:1;border-radius:50%;overflow:hidden;isolation:isolate;clip-path:circle(50%)}
@@ -809,3 +810,24 @@
 .chat-muted-indicator{flex:none;color:var(--muted);width:16px;height:16px}.thread-topic-title{display:flex;align-items:center;gap:6px;min-height:44px}.thread-topic-title>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .composer-context{display:contents}[data-compact-viewport] .chat-screen .thread .composer-context{display:block;max-height:calc(var(--visible-height,100dvh) * .4);min-height:0;overflow-y:auto;overscroll-behavior:contain}
+
+.unread-divider{display:flex;align-items:center;gap:10px;flex:none;margin:8px 0;color:var(--accent);font-size:.8rem;font-weight:600}
+.unread-divider::before,.unread-divider::after{content:'';flex:1;height:1px;background:currentColor;opacity:.5}
+.dialog:has(.message-quote) .message-actions button,.composer .composer-tools button{min-height:48px;white-space:normal;overflow-wrap:anywhere}
+
+.reply-indicator{display:none}
+.reply-ready .reply-indicator{display:block;position:absolute;z-index:1;right:4px;top:50%;transform:translateY(-50%);background:var(--paper);color:var(--brand);border-radius:50%;padding:5px;width:32px;height:32px}
+.composer .text-button.draft-switch,.composer .ops-reply .reply-check{display:flex;width:100%;min-height:44px;white-space:normal;overflow-wrap:anywhere;align-items:center;justify-content:center;gap:8px;font-size:.92rem}
+.composer .ops-reply{display:flex;align-items:center;gap:6px;min-width:0}
+.composer .ops-reply span{flex:1;min-width:0;overflow-wrap:anywhere}
+.composer .ops-reply button{flex:none;min-width:44px;min-height:44px;font-size:1.3rem}
+.forward-photo{margin:0;text-align:center}
+.forward-photo img{width:100%;height:min(24vh,200px);object-fit:contain}
+
+/* The two identically named kitchen rooms need their subtitle in compact mode too. */
+@media (max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px) {
+  .chat-screen .thread .thread-head[data-room-purpose] .row-copy small {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chat-screen .thread-head[data-room-purpose] .thread-topic-title {padding-bottom:21px}
+}
+
+.message-feed .chat-load-retry {min-width:44px;min-height:44px}

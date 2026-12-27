@@ -219,23 +219,40 @@ def other_sections(page, invoice_title):
         open_section(name)
         main = page.locator("main.page-" + path)
         main.get_by_role("heading", name=name, level=1).wait_for()
+        assert not page.get_by_text("Разрешение сохранено", exact=True).count()
         if path == "addresses":
             phones = main.locator('a[href^="tel:"]')
             phones.nth(3).wait_for()
             assert phones.count() == 4
         elif path == "invoices":
+            upload = main.get_by_role("button", name="Загрузить накладную", exact=True)
+            dialog = page.get_by_role("dialog", name="Загрузить накладную")
+            point = dialog.locator('select[aria-label="Точка"]')
+            payment_field = dialog.locator('select[aria-label="Оплата"]')
+            upload.click()
+            assert dialog.locator("select[required]").count() == 2
+            assert dialog.locator("select[required]").evaluate_all("els => els.every(el => !el.value && !el.validity.valid)")
+            dialog.get_by_role("combobox", name="Точка").click()
+            page.get_by_role("option", name=re.compile("Кирова")).click()
+            expect(point).to_have_value("kirova")
+            dialog.get_by_role("combobox", name="Оплата").click()
+            page.get_by_role("option", name="Оплачено", exact=True).click()
+            expect(payment_field).to_have_value("paid")
+            dialog.get_by_role("button", name="Отмена", exact=True).click()
+            expect(dialog).to_be_hidden()
             folders = main.get_by_role("navigation", name="Папки точек")
             folders.get_by_role("button", name=re.compile("ЗЦ.*Заготовочный цех")).click()
             main.get_by_text("ЗЦ · Заготовочный цех", exact=True).wait_for()
             main.get_by_role("combobox").first.wait_for()
-            main.get_by_role("button", name="Загрузить накладную", exact=True).click()
-            dialog = page.get_by_role("dialog", name="Загрузить накладную")
+            upload.click()
             assert dialog.locator("select[required]").count() == 2
-            assert dialog.locator("select[required]").evaluate_all("els => els.every(el => !el.value && !el.validity.valid)")
+            expect(point).to_have_value("internal:prep-kitchen")
+            assert point.evaluate("el => el.validity.valid")
+            assert payment_field.evaluate("el => !el.value && !el.validity.valid")
             dialog.get_by_role("combobox", name="Оплата").click()
             page.get_by_role("option", name="Не оплачено", exact=True).click()
-            dialog.get_by_role("combobox", name="Точка").click()
-            page.get_by_role("option", name="ЗЦ · Заготовочный цех", exact=True).click()
+            expect(payment_field).to_have_value("unpaid")
+            expect(point).to_have_value("internal:prep-kitchen")
             day = dialog.get_by_label("День накладной", exact=True)
             document_date = datetime.strptime(day.input_value(), "%d.%m.%Y").date() - timedelta(days=2)
             day.fill(document_date.strftime("%d.%m.%Y"))
@@ -265,9 +282,22 @@ def other_sections(page, invoice_title):
             payment.wait_for()
             day_heading = main.locator(".invoice-day").filter(has_text=invoice_title).locator("time")
             expect(day_heading).to_have_attribute("datetime", document_date.isoformat())
+            status = main.locator('.archive-results [role="status"][aria-live="polite"]')
+            expect(status).to_have_count(1)
+            receipt = status.get_by_text("Накладная сохранена", exact=True)
+            expect(receipt).to_be_visible()
+            assert not page.get_by_text("Разрешение сохранено", exact=True).count()
+            expect(page.locator(".toast").filter(has_text="Накладная сохранена")).to_have_count(0)
+            for action in [invoice.locator(".document-toggle"), invoice.locator(".archive-download")]:
+                action.scroll_into_view_if_needed()
+                assert action.evaluate("""el => {
+                  const r=el.getBoundingClientRect();
+                  return r.width>=44 && r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                }""")
             page.reload()
             main.get_by_text("ЗЦ · Заготовочный цех", exact=True).wait_for()
             payment.wait_for()
+            expect(receipt).to_have_count(0)
         elif path == "writeoffs":
             main.get_by_role("button", name="Добавить списание").click()
             dialog = page.get_by_role("dialog", name="Новое списание")
@@ -443,10 +473,11 @@ def fest_desk(page):
     home.get_by_role("heading", name="Мои записи", exact=True).wait_for()
     home.get_by_role("button", name="Чат", exact=True).click()
     rooms = page.get_by_role("complementary", name="Темы чата")
-    rooms.get_by_role("button", name=re.compile("Общий чат двух форматов")).click()
-    thread = page.get_by_role("region", name="Общий чат двух форматов")
+    page.get_by_role("button", name="Чат руководства").wait_for()
+    assert rooms.get_by_role("button", name=re.compile("Общий чат двух форматов")).count() == 0
+    rooms.get_by_role("button", name=re.compile("Передача смены")).click()
+    thread = page.get_by_role("region", name="Передача смены")
     thread.get_by_role("textbox", name="Сообщение", exact=True).wait_for()
-    assert page.get_by_role("button", name="Чат руководства").count() == 0
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), "Общий чат Окта-Фест"
     thread.get_by_role("button", name="Список тем").click()
     page.get_by_role("navigation", name="Нижнее меню").get_by_role("button", name="Главная").click()

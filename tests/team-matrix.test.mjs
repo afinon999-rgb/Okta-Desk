@@ -29,7 +29,7 @@ function profilePayload(person,extra={}){
     birth_date:person.birth_date,gender:person.gender,...extra};
 }
 
-test('format managers edit employee details while only the owner manages roles without exposing owner-only accounts, notes or applications',async t=>{
+test('staff managers edit employee details and local roles without exposing owner-only accounts, notes or applications',async t=>{
   const {db,request,ok,join}=await fixture(t);
   await join('owner','manager');await join('manager','manager');await join('employee','barista');
   await join('chef','barChef');await join('fest-only','barista','fest');await join('partner','manager');
@@ -44,8 +44,8 @@ test('format managers edit employee details while only the owner manages roles w
   assert(!directory.members.some(person=>person.id==='fest-only'));
   for(const actor of ['chef','employee']){
     const safe=await (await request(actor,'account/owner-directory')).json();
-    assert(Array.isArray(safe.members));assert.equal(safe.role_catalog,undefined);
-    for(const person of safe.members)for(const key of ['email','full_name','birth_date','gender','owner_note','phone','workplace','workplace_name','extra_workplaces'])assert(!Object.hasOwn(person,key),key);
+    assert(Array.isArray(safe.members));assert.equal(Boolean(safe.role_catalog),actor==='chef');
+    for(const person of safe.members)for(const key of ['email','full_name','birth_date','gender','owner_note','phone',...(actor==='employee'?['role','role_label','is_owner']:[])])assert(!Object.hasOwn(person,key),key);
     assert.equal((await request(actor,'role/profile',{})).status,403);
   }
   const managed=await ok('manager',endpoint+'?id=employee');
@@ -60,7 +60,7 @@ test('format managers edit employee details while only the owner manages roles w
   assert.equal((await db.prepare("SELECT owner_note FROM staff_registration WHERE member_id='employee'").first('owner_note')),'Приватная синтетическая заметка');
   const after=(await ok('manager',endpoint+'?id=employee')).person;
   assert.equal(after.role,'barista');assert.equal(after.dual_access,0);
-  for(const patch of [{owner_note:'Недоступно'},{owner_access:true},{role:'owner'},{role:'cook'},{dual_access:true}])
+  for(const patch of [{owner_note:'Недоступно'},{owner_access:true},{role:'owner'},{dual_access:true}])
     assert.equal((await request('manager',endpoint,profilePayload(after,patch))).status,400);
   assert.equal((await request('manager',endpoint+'?id=owner')).status,403);
   assert.equal((await request('manager',endpoint+'?id=partner')).status,403);
@@ -70,7 +70,7 @@ test('format managers edit employee details while only the owner manages roles w
 
   const custom='custom:'+id();
   assert.equal((await request('manager','role/profile',{id:custom,title:'Синтетическая роль',area:'all',lead:true,
-    permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0})).status,403);
+    permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0})).status,200);
   await ok('owner','role/profile',{id:custom,title:'Синтетическая роль',area:'all',lead:true,permissions:['tasks.manage','tasks.delete'],permission_matrix:2,version:0});
   assert.equal((await request('manager','role',{id:'employee',role:custom})).status,403);
   await ok('owner','role',{id:'employee',role:custom});
@@ -213,4 +213,28 @@ for(const second of ['revision','permission','role','approval','removed','succes
  const id=crypto.randomUUID(),pending=mutate('topic',{id,title:'Synthetic race',area:'all',region:'kmv'},db,viewer),committed=second.startsWith('success-');
  if(committed)assert.equal((await pending).id,id);else await assert.rejects(pending,error=>error.status===(second==='revision'?409:403));
  assert.equal(attempts,second==='success-first'?1:2);assert.equal(await db.prepare('SELECT count(*) n FROM topics WHERE id=?').bind(id).first('n'),committed?1:0);
+});
+
+test('only the five staff management roles see colleagues’ roles in the team directory of each format',async t=>{
+  const {join,ok}=await fixture(t);
+  await join('owner','manager');
+  for(const format of ['brew','fest']){
+    const employee='cook-'+format;
+    await join(employee,'cook',format);
+    await ok('owner','format/switch',{format});
+    for(const role of ['owner','manager','kitchenChef','barChef','sousChef','barista']){
+      const actor=role==='owner'?'owner':role+'-'+format;
+      if(actor!=='owner')await join(actor,role,format);
+      const directory=await ok(actor,'account/owner-directory');
+      const person=directory.members.find(m=>m.id===employee);
+      assert.ok(person,role+' '+format);
+      if(role==='barista'){
+        for(const key of ['role','role_label','is_owner'])assert(!Object.hasOwn(person,key),key);
+        assert.equal(directory.role_catalog,undefined);
+      }else{
+        assert.equal(person.role,'cook',role);
+        assert.equal(person.role_label,directory.role_catalog.cook.title,role);
+      }
+    }
+  }
 });

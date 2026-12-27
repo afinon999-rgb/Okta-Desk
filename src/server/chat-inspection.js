@@ -4,6 +4,19 @@ import {cityMessage,roomMessageView} from './news-access.js';
 import {announcementRoom,newsDesk} from '../broadcast.js';
 import {normalizeChatSearch,chatSearchFragment} from '../chat-search.js';
 
+// A saved link can name the old city. Resolve only currently visible
+// single-city public topics and, when supplied, the exact message in that topic.
+export async function topicLinkTarget(db,viewer,params){
+  const seq=params.has('seq')?Number(params.get('seq')):null;
+  check(seq===null||Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
+  const result=await db.prepare(`SELECT t.id AS topic_id,t.region FROM topics t JOIN members p ON p.id=?
+    WHERE t.id=? AND t.kind='topic' AND t.department_access IS NULL AND t.region IN ('kmv','domodedovo')
+      AND ${chatRoomAccess} AND (? IS NULL OR EXISTS(SELECT 1 FROM messages m WHERE m.topic_id=t.id AND m.seq=?))`)
+    .bind(viewer.id,str(params.get('topic'),100),seq,seq).first();
+  check(result,'Переписка недоступна.',404);
+  return result;
+}
+
 export async function searchChat(db,viewer,params){
   const query=normalizeChatSearch(str(params.get('q'),100));check(query.length>=2,'Введите хотя бы два символа.');
   const view=params.get('view')||'topic';check(['topic','lead','direct'].includes(view),'Выберите вкладку чатов.');
@@ -13,7 +26,7 @@ export async function searchChat(db,viewer,params){
   const scope=`FROM topics t JOIN members p ON p.id=? WHERE ${chatRoomAccess} AND ${kinds}
     AND (t.kind NOT IN ('topic','department') OR t.region IN ('both',?))${selected?' AND t.id=?':''}`;
   const args=[viewer.id,viewer.region,...selected?[selected]:[]];
-  const topics=before===Number.MAX_SAFE_INTEGER?await list(db.prepare(`SELECT t.id AS topic_id,${roomName} AS title,t.kind,t.description ${scope} ORDER BY t.id`).bind(...args)):[];
+  const topics=before===Number.MAX_SAFE_INTEGER?await list(db.prepare(`SELECT t.id AS topic_id,${roomName} AS title,t.kind,t.description ${scope} AND t.id<>'formats-common' ORDER BY t.id`).bind(...args)):[];
   const matches=topics.filter(row=>normalizeChatSearch(row.title+' '+row.description).includes(query)).map(({description,...row})=>row);
   const rows=await list(db.prepare(`SELECT m.seq,m.body,m.created_at,a.name AS author,t.id AS topic_id,${roomName} AS title,t.kind,
     (SELECT name FROM chat_files WHERE message_seq=m.seq) AS file_name

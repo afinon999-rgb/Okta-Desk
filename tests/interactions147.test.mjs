@@ -16,7 +16,7 @@ test('read latest never rings; first launch baselines history and later unread s
 
 test('report submission shares a synchronous lock, retains errors, and ignores success after unmount',async()=>{
   const source=readFileSync(new URL('../src/client/staff-desk.jsx',import.meta.url),'utf8');
-  const hook=source.slice(source.indexOf('function useReportSubmit('),source.indexOf('function ReportEditor('));
+  const hook=source.slice(source.indexOf('function useReportSubmit('),source.indexOf('async function appendReportMedia('));
   const cleanups=[],states=[];
   const ctx=vm.createContext({useRef:value=>({current:value}),useState:value=>{const state={value};states.push(state);return [value,next=>{state.value=next;}];},useEffect:fn=>{cleanups.push(fn());}});
   vm.runInContext(hook,ctx);
@@ -118,4 +118,17 @@ test('material save confirms only the matching card revision and preserves exist
   assert.match(views,/<span aria-hidden="true" style=\{\{gridArea:'1 \/ 1',visibility:'hidden'\}\}>Материал сохранён<\/span>/);
   assert.match(views,/<span role="status" style=\{\{gridArea:'1 \/ 1'\}\}>\{saved\?'Материал сохранён':null\}<\/span>/);
   assert.match(app,/setMaterialConfirmation\(null\)/);
+});
+
+test('successful saves that navigate keep feedback on the destination while same-page saves stay visible',async()=>{
+  const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
+  const action=app.slice(app.indexOf(' async function saved('),app.indexOf(' const unread='));
+  const log=[];
+  const ctx=vm.createContext({refresh:async()=>({tasks:[]}),setDialog:()=>{},setChatFilters:()=>{},allTopics:{},day:'2026-12-27',
+    goto:(...args)=>log.push(args),gotoTasks:(...args)=>log.push(args),notify:text=>log.push(text)});
+  vm.runInContext(action,ctx);
+  await ctx.saved('topic',{id:'topic',region:'kmv'});
+  await ctx.saved('task',{id:'task',branch:'fixture'});
+  await ctx.saved('profile',{});
+  assert.deepEqual(log,[['topics','topic','','kmv'],'Тема создана',['fixture','task','2026-12-27'],'Задача сохранена','Профиль сохранён']);
 });

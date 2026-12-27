@@ -386,7 +386,7 @@ function TurnActions({table,player,command,busy}){
   const {legal}=table,[raiseFor,setRaiseFor]=useState(null),[amount,setAmount]=useState('');
   const turn=[table.handId,table.phase,table.actorSeat,table.bet].join('/');
   const raising=!!legal?.canRaise&&raiseFor===turn;
-  const raiseTo=amount===''?legal?.minRaiseTo:Number(amount);
+  const raiseTo=/^[0-9]+$/.test(amount)?Number(amount):NaN;
   const valid=!!legal&&Number.isSafeInteger(raiseTo)&&raiseTo>=legal.minRaiseTo&&raiseTo<=legal.maxRaiseTo;
   const callAllIn=legal&&!legal.canCheck&&legal.callAmount===player.stack;
   const act=(action,extra={})=>command({command:'act',handId:table.handId,revision:table.revision,action,...extra});
@@ -396,13 +396,16 @@ function TurnActions({table,player,command,busy}){
       {legal&&<span>{legal.canCheck?'Без ставки':chipCount(legal.callAmount)}</span>}
     </button>
     <button type="button" disabled={busy||!legal} onClick={()=>act('fold')}>Пас</button>
-    <button type="button" aria-haspopup="dialog" disabled={busy||!legal?.canRaise} onClick={()=>{setAmount('');setRaiseFor(turn);}}>{table.bet?'Повысить':'Ставка'}</button>
+    <button type="button" aria-haspopup="dialog" disabled={busy||!legal?.canRaise} onClick={()=>{setAmount(String(legal.minRaiseTo));setRaiseFor(turn);}}>{table.bet?'Повысить':'Ставка'}</button>
     <button type="button" disabled={busy||!legal?.canAllIn||callAllIn} onClick={()=>act('allin')}>Олл-ин</button>
-  </div>{raising&&<Dialog title={table.bet?'Повысить ставку':'Сделать ставку'} onClose={()=>setRaiseFor(null)}>
-    <form className="pk-raise" onSubmit={async e=>{e.preventDefault();if(valid&&!busy){await act('raise',{amount:raiseTo});setRaiseFor(null);}}}>
-      <label>Ставка до<input type="number" inputMode="numeric" min={legal.minRaiseTo} max={legal.maxRaiseTo} step={1} value={amount} placeholder={String(legal.minRaiseTo)} onChange={e=>setAmount(e.target.value)}/></label>
+  </div>
+  {legal&&!legal.canRaise&&<p className="pk-bet-limit">{callAllIn?'Для колла нужны все оставшиеся фишки.':legal.maxRaiseTo<legal.minRaiseTo&&legal.canAllIn?'Для полного повышения нужно '+chipCount(legal.minRaiseTo)+'. Повысить можно только олл-ином.':'Повышение закрыто. Можно уравнять ставку или выбрать пас.'}</p>}
+  {raising&&<Dialog title={table.bet?'Повысить ставку':'Сделать ставку'} onClose={()=>setRaiseFor(null)}>
+    <form className="pk-raise" onSubmit={async e=>{e.preventDefault();if(valid&&!busy){if(await act('raise',{amount:raiseTo}))setRaiseFor(null);}}}>
+      <small className="pk-bet-limit" id="raise-range">{legal.minRaiseTo===legal.maxRaiseTo?'Только '+chipCount(legal.maxRaiseTo)+' · все ваши фишки':'От '+format(legal.minRaiseTo)+' до '+chipCount(legal.maxRaiseTo)}</small>
+      <label>Ставка до<input aria-describedby="raise-range" type="number" inputMode="numeric" min={legal.minRaiseTo} max={legal.maxRaiseTo} step={1} value={amount} placeholder={String(legal.minRaiseTo)} onChange={e=>setAmount(e.target.value)}/></label>
       <button type="submit" disabled={busy||!valid}>{valid?'Внести '+format(raiseTo-player.streetBet):'Внести ставку'}</button>
-      <input type="range" aria-label="Размер ставки" min={legal.minRaiseTo} max={legal.maxRaiseTo} step={1} value={valid?raiseTo:legal.minRaiseTo} onChange={e=>setAmount(e.target.value)}/>
+      <input type="range" disabled={legal.minRaiseTo===legal.maxRaiseTo} aria-label="Размер ставки" min={legal.minRaiseTo} max={legal.maxRaiseTo} step={1} value={valid?raiseTo:legal.minRaiseTo} onChange={e=>setAmount(e.target.value)}/>
     </form>
   </Dialog>}</div>;
 }

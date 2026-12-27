@@ -3,7 +3,7 @@ import {PhotoImage} from './photo-image.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {ImageOff} from 'lucide-react';
 
-export function ChatMedia({name,url,type}){
+export function ChatMedia({name,url,type,actions}){
   const [expanded,setExpanded]=useState(false),[failed,setFailed]=useState(false),[visible,setVisible]=useState(false);
   const frame=useRef(null),video=type.startsWith('video/');
   const preview=url+'&view=1';
@@ -22,6 +22,6 @@ export function ChatMedia({name,url,type}){
         <button type="button" className="chat-media-photo" aria-label="Открыть фото" onClick={()=>setExpanded(true)}>
           <PhotoImage name={name} mime={type} alt={name} src={preview} loading="lazy" decoding="async" onError={()=>setFailed(true)}/>
         </button>}
-    {expanded&&<PhotoViewer src={preview} name={name} mime={type} original download={url} onClose={()=>setExpanded(false)}/>}
+    {expanded&&<PhotoViewer chat={actions||{}} src={preview} name={name||'Фото'} downloadName={name} mime={type} original download={url} onClose={()=>setExpanded(false)}/>}
   </div>;
 }

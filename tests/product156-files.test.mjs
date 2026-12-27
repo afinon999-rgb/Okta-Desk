@@ -44,7 +44,7 @@ test('photo album is one atomic message with one caption; parallel retry preserv
     const range=await request('reader','chat-file?message='+first.seq+'&region=kmv&part='+part,null,'GET',{Range:'bytes=0-7'});assert.equal(range.status,206);assert.deepEqual(Buffer.from(await range.arrayBuffer()),png.subarray(0,8));
   }
   assert.equal((await request('reader','chat-file?message='+first.seq+'&region=domodedovo&part=1')).status,404);
-  assert.equal((await request('festival','chat-file?message='+first.seq+'&part=1')).status,404);
+  assert.equal((await request('festival','chat-file?message='+first.seq+'&part=1')).status,200);
   assert.equal((await album(token,[['one.png',png],['changed.png',png]])).status,409);
 });
 test('invalid, mixed and oversized albums never commit a partial message',async t=>{
@@ -54,7 +54,7 @@ test('invalid, mixed and oversized albums never commit a partial message',async 
   }
   assert.equal(await DB.prepare("SELECT COUNT(*) n FROM board_entries WHERE kind='chat-album'").first('n'),0);
 });
-test('album forwarding copies the whole set; deleting source leaves destination intact, then deleting its topic removes every photo',async t=>{
+test('album forwarding copies the whole set; deleting source leaves destination intact, then retiring its topic keeps the inaccessible archive',async t=>{
   const {DB,env,request,ok,album}=await fixture(t),source=await (await album(crypto.randomUUID())).json();
   const destination=crypto.randomUUID();await ok('owner','topic',{id:destination,title:'Копия альбома',area:'bar'});
   const forwarded=await ok('owner','chat/forward?region=kmv',{source:source.seq,topic_id:destination,token:crypto.randomUUID()});
@@ -64,7 +64,7 @@ test('album forwarding copies the whole set; deleting source leaves destination 
   assert.equal((await request('reader','chat-file?message='+source.seq+'&part=1&region=kmv')).status,404);
   assert.equal((await request('reader','chat-file?message='+forwarded.seq+'&part=1&region=kmv')).status,200);
   const info=await ok('owner','topic/removal?id='+destination+'&region=kmv');await ok('owner','topic/remove?region=kmv',{id:destination,confirm:destination,through_seq:info.through_seq});
-  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM board_entries WHERE kind='chat-album'").first('n'),0);assert.equal((await request('reader','chat-file?message='+forwarded.seq+'&part=1&region=kmv')).status,404);
+  assert.equal(await DB.prepare("SELECT COUNT(*) n FROM board_entries WHERE kind='chat-album'").first('n'),1);assert.equal((await request('reader','chat-file?message='+forwarded.seq+'&part=1&region=kmv')).status,404);
 });
 test('staff directory exposes approved contacts and workplaces without roles, private notes or management',async t=>{
   const {DB,request,ok}=await fixture(t);await DB.prepare("UPDATE staff_registration SET workplace='kirova',workplace_name='Кирова',extra_workplaces=? WHERE member_id='owner'").bind(JSON.stringify([{id:'internal:prep-kitchen',name:'ЗЦ'}])).run();
@@ -176,6 +176,6 @@ for(const reverse of [false,true])test('Live Photo pair retains photo and MOV at
  const destination=crypto.randomUUID();await ok('owner','topic',{id:destination,title:'Live destination',area:'bar'});const forwarded=await ok('owner','chat/forward?region=kmv',{source:seq,topic_id:destination,token:crypto.randomUUID()});
  for(const messageSeq of [seq,forwarded.seq])for(const part of [0,1]){
   const result=await request('reader','chat-file?message='+messageSeq+'&part='+part+'&region=kmv&view=1');assert.equal(result.status,200);assert.deepEqual(Buffer.from(await result.arrayBuffer()),part?movie:png);
-  assert.equal((await request('festival','chat-file?message='+messageSeq+'&part='+part+'&region=kmv')).status,404);
+  assert.equal((await request('festival','chat-file?message='+messageSeq+'&part='+part+'&region=kmv')).status,200);
  }
 });

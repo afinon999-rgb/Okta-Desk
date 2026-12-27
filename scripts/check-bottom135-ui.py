@@ -209,7 +209,7 @@ def check_bottom_navigation(browser, origin):
             geometry(count=2)
             tap_label(1)
             geometry(count=2)
-            page.get_by_role('complementary',name='Темы чата').get_by_role('button',name='Общий чат двух форматов',exact=False).click()
+            page.get_by_role('complementary',name='Темы чата').get_by_role('button',name='Передача смены',exact=False).click()
             page.locator('.composer').wait_for()
             page.wait_for_function("document.querySelector('meta[name=viewport]').content===testViewportOriginal")
             assert page.locator('.navigation-insets').count()==(1 if device == 'iPhone' else 0)

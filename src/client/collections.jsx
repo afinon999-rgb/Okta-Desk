@@ -11,7 +11,7 @@ import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,ChevronRight,Download,FileText,Film,Folder,Image as ImageIcon,Paperclip,Pencil,Plus,Trash2,X } from 'lucide-react';
 import {DocumentReader,InlinePhoto} from './document-reader.jsx';
-import {canDo,isLeader,canManageFormatRecords,canParticipate,canDownloadWorkFiles,materialAreas,canEditTraining} from '../roles.js';
+import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas,canEditTraining} from '../roles.js';
 import { allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
 import { titleDay } from '../shared.js';
@@ -63,13 +63,13 @@ function directUpload(id,file,onProgress) {
   });
 }
 export function upload(id,file,onProgress){return file.size<=8*1024*1024||!file.type.startsWith('video/')&&file.size<=20*1024*1024?directUpload(id,file,onProgress):uploadChunks({target:'entry',file:{id}},file,onProgress);}
-export function EntryForm({kind,viewer,area,day,close,onSaved}) {
+export function EntryForm({kind,viewer,area,day,initialBranch,close,onSaved}) {
   const signal=useRequestSignal(viewer.id+'/'+viewer.active_format);
   const training=kind==='training',invoice=kind==='invoices';
   const choices=Object.entries(workAreas).filter(([key])=>materialAreas(viewer,'training').includes(key)&&canDo(viewer,'training.publish',key));
   const [department,setDepartment]=useState(choices.some(([id])=>id===area)?area:choices[0]?.[0]||'bar');
   const points=invoice?invoiceLocations(viewer.task_locations||viewer.locations,viewer.active_format):[];
-  const [location,setLocation]=useState(''),[payment,setPayment]=useState('');
+  const [location,setLocation]=useState(()=>points.find(p=>p.id===initialBranch)?.id||''),[payment,setPayment]=useState('');
   const [date,setDate]=useState(day),[title,setTitle]=useState(''),[body,setBody]=useState(''),[files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState(null),[adding,setAdding]=useState(false);
   const lock=useRef(false),attempt=useRef(null),mounted=useRef(true);
@@ -203,7 +203,7 @@ function Entry({entry,viewer,remove,edit}) {
     <h2>{title}</h2><small>{entry.author_name} · <MetaTime at={entry.created_at}/></small></div>
     {kind==='training'&&mayAttachLesson(viewer,entry.area)&&<IconButton icon={Paperclip} label={'Добавить файлы к уроку «'+title+'»'} onClick={()=>edit(entry)}/>}
     {kind==='training'&&canEditTraining(viewer,entry.area)&&<IconButton icon={Pencil} label={'Редактировать урок «'+title+'»'} onClick={()=>edit(entry)}/>}
-    {(kind==='training'?viewer.is_owner:entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate')||kind==='invoices'&&canManageFormatRecords(viewer))&&
+    {(kind==='training'?viewer.is_owner:entry.author===viewer.id&&canParticipate(viewer)||canDo(viewer,'entries.moderate')||kind==='invoices'&&viewer.staff_access)&&
       <IconButton icon={Trash2} label={'Удалить запись «'+title+'»'} onClick={()=>remove(entry)}/>}</header>
     {long?<details className="entry-reading"><summary>Читать полностью</summary>{content}</details>:entry.body&&content}
     {!!files.length&&<div className="attachment-grid">{files.map(file=><Attachment key={file.id} file={file} viewer={viewer} kind={kind}/>)}</div>}
@@ -287,7 +287,7 @@ export function DeleteEntryDialog({entry,close,onDeleted}) {
     catch(e){setError(e.message);setBusy(false);}
   }
   return <Dialog title={writeoff?'Удалить списание?':'Удалить запись?'} onClose={()=>{if(!busy)close();}}><div className="detail-stack">
-    <p className="entry-removal-description">{writeoff?writeoffText:entry.kind==='invoices'?'Накладная «'+(entry.title||'Без названия')+'» исчезнет из журнала. Файлы будут храниться три месяца со дня загрузки.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
+    <p className="entry-removal-description">{writeoff?writeoffText:entry.kind==='invoices'?'Накладная «'+(entry.title||'Без названия')+'» · '+(entry.branchName||branchLabel(entry.branch))+' · '+titleDay(entry.day)+'. Накладная исчезнет из журнала у всех сотрудников. Запись и файлы сохранятся в архиве.':'Запись и прикреплённые файлы будут удалены из раздела «'+sections[entry.kind]+'».'}</p><FormError message={error}/>
     <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button>
     <button className="button danger-bg" disabled={busy} onClick={remove}>{busy?'Удаляем…':'Удалить'}</button></div></div></Dialog>;
 }

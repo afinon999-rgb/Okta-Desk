@@ -1,9 +1,10 @@
+import {roomPurpose} from '../topics.js';
 import {ChatTopicMenu} from './chat-topic-menu.jsx';
-import React,{useCallback,useState,useSyncExternalStore} from 'react';
+import React,{useState} from 'react';
 import {Pin,BellOff} from 'lucide-react';
 import {areas,cafeDay} from '../shared.js';
 import {announcementRoom} from '../broadcast.js';
-import {draftKey,readDraft,watchDraft} from './drafts.js';
+import {useChatDraft} from './chat-draft.js';
 import {goto} from './navigation.js';
 import {useTopicPress} from './topic-press.js';
 import {Avatar,TopicIcon} from './ui.jsx';
@@ -15,12 +16,10 @@ const fullDate=new Intl.DateTimeFormat('ru-RU',{dateStyle:'short',timeStyle:'sho
 export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,active,actor,refresh,onOpen,childUnread=0,data}) {
   const [menu,setMenu]=useState(false);
   const press=useTopicPress(()=>{goto('topics',topic.id,'',region);onOpen?.();},()=>setMenu(true));
-  const key=draftKey(viewer,topic.id,region);
-  const subscribe=useCallback(notify=>watchDraft(key,notify),[key]);
-  const saved=useSyncExternalStore(subscribe,()=>readDraft(key));
-  const draft=topic.id===announcementRoom?'':saved.text.trim()||saved.fileHint?.name||(saved.material?'Материал':'');
+  const {current:saved}=useChatDraft(viewer,topic,region,actor?.active_format);
+  const draft=topic.id===announcementRoom?'':saved.text.trim()||saved.fileHint?.name||(saved.material?'Материал':saved.replyRef?'Ответ':'');
   const direct=topic.kind==='direct',group=topic.kind==='private_group',nested=topic.kind==='group_topic', unread=(Number(topic.unread)||0)+childUnread;
-  const stamp=topic.last_at;
+  const stamp=topic.last_at,purpose=roomPurpose(topic.id);
   const summary=topic.last_body||topic.description||(direct?'Личная переписка':nested?'Тема группы':areas[topic.area]);
   return <><button type="button" {...press} className={'topic-row chat-list-row topic-press-target'+(active?' active':'')} aria-current={active?'page':undefined}>
     <span className="chat-row-icon">{direct?<Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}
@@ -33,7 +32,7 @@ export const ChatListRow=React.memo(function ChatListRow({topic,viewer,region,ac
         </time>}
       </span>
       <span className="chat-list-line">
-        <span className="chat-list-preview">{draft?<><em className="draft-label">Черновик</em> · {draft}</>:summary}</span>
+        <span className="chat-list-preview">{purpose&&purpose+' · '}{draft?<><em className="draft-label">Черновик</em> · {draft}</>:summary}</span>
         {(topic.personal_pinned||!!topic.pinned)&&<Pin className="chat-list-pin" size={13} role="img" aria-label="Закреплено"/>}
         {topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}
         {unread>0&&<span className="unread" aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</span>}

@@ -1,3 +1,4 @@
+import {roomCaption} from '../topics.js';
 import React,{useRef,useState} from 'react';
 import {ArrowUp,ArrowDown} from 'lucide-react';
 import {Dialog,FormError,IconButton,TopicIcon,api} from './ui.jsx';
@@ -17,7 +18,7 @@ export function TopicOrderDialog({data,kind,refresh,onClose}){
     const next=[...list];
     [next[index+step],next[index]]=[next[index],next[index+step]];
     setList(next);
-    setAnnouncement(list[index].title+' · место '+(index+step+1)+' из '+list.length);
+    setAnnouncement(roomCaption(list[index])+' · место '+(index+step+1)+' из '+list.length);
   }
   async function save(){
     if(lock.current)return;
@@ -41,9 +42,9 @@ export function TopicOrderDialog({data,kind,refresh,onClose}){
   return <Dialog title="Порядок тем" onClose={()=>{if(!lock.current)onClose();}}>
     <p className="topic-order-scope">{kind==='lead'?'Чат руководства':'Общие чаты · '+chatRegions[data.region]}</p>
     <ol className="topic-order-list">{list.map((topic,index)=><li key={topic.id}>
-      <TopicIcon topic={topic}/><span>{topic.title}</span>
-      <IconButton icon={ArrowUp} label={'Поднять «'+topic.title+'»'} disabled={busy||conflict||index===0} onClick={()=>move(index,-1)}/>
-      <IconButton icon={ArrowDown} label={'Опустить «'+topic.title+'»'} disabled={busy||conflict||index===list.length-1} onClick={()=>move(index,1)}/>
+      <TopicIcon topic={topic}/><span>{roomCaption(topic)}</span>
+      <IconButton icon={ArrowUp} label={'Поднять «'+roomCaption(topic)+'»'} disabled={busy||conflict||index===0} onClick={()=>move(index,-1)}/>
+      <IconButton icon={ArrowDown} label={'Опустить «'+roomCaption(topic)+'»'} disabled={busy||conflict||index===list.length-1} onClick={()=>move(index,1)}/>
     </li>)}</ol>
     <span role="status" className="sr-only">{announcement}</span>
     <FormError message={error}/>

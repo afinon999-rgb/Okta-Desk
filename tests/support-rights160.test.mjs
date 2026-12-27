@@ -8,7 +8,7 @@ import {defaultRoles} from '../src/roles.js';
 const id=()=>crypto.randomUUID();
 async function fixture(t){
  const DB=database(),env={DB,TEAM_OWNER_EMAIL:'owner@rights.test'};t.after(()=>DB.close());
- const request=(user,path,body)=>handleApi(new Request('https://rights.test/api/'+path,{method:body===undefined?'GET':'POST',headers:{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@rights.test','content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
+ const request=(user,path,body)=>handleApi(new Request('https://rights.test/api/'+path,{method:body===undefined?'GET':'POST',headers:{'oai-authenticated-user-id':user,'oai-authenticated-user-email':user+'@rights.test',...(body instanceof FormData?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:body instanceof FormData?body:JSON.stringify(body)})}),env);
  const ok=async(...args)=>{const r=await request(...args);assert.equal(r.status,200,await r.clone().text());return r.json();};
  const join=async(user,role='barista',format='brew')=>{await ok(user,'format/choose',{...registrationDetails(user+'@rights.test',format),format,role:'barista'});await approveFixture(DB,user);await DB.prepare('UPDATE members SET role=? WHERE id=?').bind(role,user).run();};
  await join('owner');await join('staff');await join('manager','manager');await join('kitchen','kitchenChef');await join('bar','barChef');await join('sous','sousChef');await join('fest','manager','fest');
@@ -17,15 +17,15 @@ async function fixture(t){
 }
 const fields=p=>({id:p.id,revision:p.revision,name:p.name,full_name:p.full_name,birth_date:p.birth_date,gender:p.gender});
 
-test('four fixed roles edit only employee details in their format; roles and grants stay owner-only',async t=>{
+test('five fixed roles manage employee details and assignments in their format, protecting owner and independent grants',async t=>{
  const {DB,ok,request}=await fixture(t);
- for(const actor of ['owner','manager','kitchen','bar']){
+ for(const actor of ['owner','manager','kitchen','bar','sous']){
   const {person,roles}=await ok(actor,'account/staff-profile?id=staff');
-  if(actor!=='owner'){assert.deepEqual(roles,[]);assert.equal(person.can_assign,false);assert.equal(person.email,undefined);}
+  if(actor!=='owner'){assert.ok(roles.some(r=>r.id==='cook')&&!roles.some(r=>r.id==='owner'));assert.equal(person.can_assign,true);assert.equal(person.email,undefined);}
   await ok(actor,'account/staff-profile',{...fields(person),name:'Синтетика '+actor});
-  if(actor!=='owner')for(const extra of [{role:'manager'},{dual_access:true},{owner_access:true},{owner_note:'x'},{salary:1},{permissions:[]}])assert.equal((await request(actor,'account/staff-profile',{...fields(person),...extra})).status,400);
+  if(actor!=='owner')for(const extra of [{role:'owner'},{dual_access:true},{owner_access:true},{owner_note:'x'},{salary:1},{permissions:[]}])assert.equal((await request(actor,'account/staff-profile',{...fields(person),...extra})).status,400);
  }
- for(const actor of ['staff','sous','custom'])assert.equal((await request(actor,'account/staff-profile?id=manager')).status,403);
+ for(const actor of ['staff','custom'])assert.equal((await request(actor,'account/staff-profile?id=manager')).status,403);
  for(const actor of ['manager','kitchen','bar']){
   assert.equal((await request(actor,'account/staff-profile?id=fest')).status,404);
   for(const path of ['role','role/profile','staff/application-edit','staff/decision'])assert.equal((await request(actor,path,{})).status,403);
@@ -62,14 +62,14 @@ test('ordinary topic removal is restricted to fixed format managers and protects
  const {ok,request}=await fixture(t);
  for(const actor of ['owner','manager','kitchen','bar']){
   const topic=await ok('manager','topic',{id:id(),title:'Обычная синтетическая тема',area:'all',region:'kmv'});
-  for(const denied of ['staff','sous','custom','fest'])assert.notEqual((await request(denied,'topic/removal?id='+topic.id)).status,200);
+  for(const denied of ['staff','sous','custom'])assert.notEqual((await request(denied,'topic/removal?id='+topic.id)).status,200);
   const info=await ok(actor,'topic/removal?id='+topic.id),remove={id:topic.id,confirm:topic.id,through_seq:info.through_seq};
   await ok(actor,'topic/remove',remove);await ok(actor,'topic/remove',remove);
   assert.equal((await request('staff','thread?id='+topic.id)).status,404);
   for(const protectedId of ['bar','announcements','okta-cooks'])assert.notEqual((await request(actor,'topic/removal?id='+protectedId)).status,200);
  }
  const viewer={id:'manager',staff_access:true,role:'manager',profile:defaultRoles.manager,active_format:'brew'};
- for(const topic of [{id:'bar',kind:'topic',author:null},{id:'protected',kind:'topic',author:'x',department_access:'bar'},{id:'foreign',kind:'topic',author:'x',workspace:'fest'}])assert.equal(chatRemovalKind(topic,viewer),null);
+ for(const topic of [{id:'bar',kind:'topic',author:null},{id:'protected',kind:'topic',author:'x',department_access:'bar'}])assert.equal(chatRemovalKind(topic,viewer),null);
 });
 
 test('Fest ordinary topics create, appear, open, receive messages and retry only within the concrete room access',async t=>{
@@ -80,20 +80,26 @@ test('Fest ordinary topics create, appear, open, receive messages and retry only
  await ok('fest','thread?id='+topic.id);
  const message={token:id(),topic_id:topic.id,body:'Синтетический текст'};
  assert.deepEqual(await ok('fest','message',message),await ok('fest','message',message));
- assert.equal((await request('manager','thread?id='+topic.id)).status,404);
- assert.equal((await request('fest','thread?id=bar')).status,404);
- assert.equal((await request('fest','topic',{...payload,id:id(),kind:'lead'})).status,403);
+ assert.equal((await ok('manager','thread?id='+topic.id)).messages[0].body,message.body);
+ await ok('fest','thread?id=bar');
+ const lead=await ok('fest','topic',{...payload,id:id(),kind:'lead',region:'global'});
+ await ok('manager','thread?id='+lead.id);
+ assert.equal((await request('staff','thread?id='+lead.id)).status,404);
+ await ok('manager','topic/removal?id='+topic.id);
  await DB.prepare("INSERT INTO settings(id) VALUES('room-excluded/'||hex('fest')||'/'||?)").bind(topic.id).run();
  assert.equal((await request('fest','thread?id='+topic.id)).status,404);
  assert.notEqual((await request('fest','message',{...message,token:id()})).status,200);
  assert.equal((await DB.prepare('SELECT COUNT(*) n FROM messages WHERE topic_id=?').bind(topic.id).first('n')),1);
 });
 
-test('invoice removal adds fixed chiefs without granting writeoff deletion or other-format access',async t=>{
+test('invoice withdrawal is available to staff of all departments and limited to the active format',async t=>{
  const {DB,ok,request}=await fixture(t);
  const invoice=async(workspace='brew',author='staff')=>{const key=id();await DB.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace) VALUES(?,'invoices','paid','kirova','2026-01-01','Синтетическая накладная','',?,1,'ready','',?)").bind(key,author,workspace).run();return key;};
- for(const actor of ['owner','manager','kitchen','bar']){const key=await invoice();await ok(actor,'entry/remove',{id:key});await ok(actor,'entry/remove',{id:key});assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(key).first('status'),'withdrawn');}
- for(const actor of ['sous','custom'])assert.equal((await request(actor,'entry/remove',{id:await invoice()})).status,403);
+ for(const actor of ['owner','manager','kitchen','bar','sous','custom']){const key=await invoice();await ok(actor,'entry/remove',{id:key});await ok(actor,'entry/remove',{id:key});assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(key).first('status'),'invoice-archive');}
+ const hidden=await invoice();await DB.prepare("UPDATE board_entries SET branch='hidden' WHERE id=?").bind(hidden).run();
+ assert.equal((await request('staff','entry/remove',{id:hidden})).status,404);
+ const draft=await invoice();await DB.prepare("UPDATE board_entries SET status='draft' WHERE id=?").bind(draft).run();
+ assert.equal((await request('manager','entry/remove',{id:draft})).status,403);
  await ok('staff','entry/remove',{id:await invoice()});
  const foreign=await invoice('fest');for(const actor of ['owner','manager','kitchen','bar'])assert.equal((await request(actor,'entry/remove',{id:foreign})).status,404);
  const oldRole=(await ok('owner','state')).role_catalog.barista;
@@ -126,7 +132,9 @@ test('in-flight actor revocations block writeoff, profile, invoice and topic mut
  const nativePrepare=DB.prepare;
  async function revokeAt(pattern,action,body){
   let injected=false;
-  env.DB={...DB,prepare:sql=>{const prepared=nativePrepare(sql);if(!pattern.test(sql))return prepared;return {bind:(...args)=>{const bound=prepared.bind(...args);return {...bound,run:async()=>{if(!injected){injected=true;await nativePrepare("UPDATE members SET role='barista' WHERE id='manager'").run();}return bound.run();}};}};}};
+  const revoke=async()=>{if(!injected){injected=true;await nativePrepare("UPDATE members SET role='barista' WHERE id='manager'").run();}};
+  env.DB={...DB,batch:async stmts=>{if(stmts.some(s=>s.target))await revoke();return DB.batch(stmts);},
+    prepare:sql=>{const prepared=nativePrepare(sql);if(!pattern.test(sql))return prepared;return {bind:(...args)=>{const bound=prepared.bind(...args);return {...bound,target:true,run:async()=>{await revoke();return bound.run();}};}};}};
   const response=await request('manager',action,body);env.DB=DB;assert(injected);assert.notEqual(response.status,200,await response.text());
   await DB.prepare("UPDATE members SET role='manager' WHERE id='manager'").run();
  }
@@ -136,7 +144,7 @@ test('in-flight actor revocations block writeoff, profile, invoice and topic mut
  env.DB={...DB,batch:async stmts=>{await DB.prepare("UPDATE members SET role='barista' WHERE id='manager'").run();return DB.batch(stmts);}};
  assert.equal((await request('manager','account/staff-profile',{...fields(person),name:'Не должно сохраниться'})).status,409);env.DB=DB;
  await DB.prepare("UPDATE members SET role='manager' WHERE id='manager'").run();
- await revokeAt(/^UPDATE board_entries SET status=CASE/,'entry/remove',{id:inv});
+ await revokeAt(/^UPDATE board_entries SET status=/,'entry/remove',{id:inv});
  assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(inv).first('status'),'ready');
  await revokeAt(/^INSERT INTO topics\(id,title/,'topic',{id:id(),title:'Не должно сохраниться',area:'all',region:'kmv'});
 });
@@ -158,7 +166,8 @@ test('internal prep writeoffs are editable and a removed destination cannot win 
  await ok('staff','writeoffs',entry);const row=(await ok('kitchen','writeoffs?branch='+entry.branch)).entries[0];
  const update={...entry,revision:row.revision,quantity:'2'};const saved=await ok('kitchen','writeoffs/edit',update);
  const native=DB.prepare;let injected=false;
- env.DB={...DB,prepare:sql=>{const prepared=native(sql);if(!sql.startsWith('UPDATE board_entries SET branch='))return prepared;return {bind:(...args)=>{const bound=prepared.bind(...args);return {...bound,run:async()=>{injected=true;await native('DELETE FROM venues WHERE workspace=? AND id=?').bind('brew',entry.branch).run();return bound.run();}};}};}};
+ env.DB={...DB,batch:async stmts=>{if(stmts.some(s=>s.target)){injected=true;await native('DELETE FROM venues WHERE workspace=? AND id=?').bind('brew',entry.branch).run();}return DB.batch(stmts);},
+  prepare:sql=>{const prepared=native(sql);if(!sql.startsWith('UPDATE board_entries SET branch='))return prepared;return {bind:(...args)=>({...prepared.bind(...args),target:true})};}};
  assert.equal((await request('kitchen','writeoffs/edit',{...update,revision:saved.revision,quantity:'3'})).status,409);assert(injected);env.DB=DB;
  assert.equal(await DB.prepare('SELECT body FROM board_entries WHERE id=?').bind(entry.id).first('body'),JSON.stringify({quantity:'2',unit:'kg'}));
 });
@@ -170,10 +179,120 @@ test('authored leadership topics keep removal for the four fixed roles, never sy
   const topic=await ok('manager','topic',{id:id(),title:'Синтетическая тема руководства',area:'all',kind:'lead'});
   const state=await ok(actor,'state?chat=1'),room=state.rooms.find(r=>r.id===topic.id);
   assert.equal(room.author,'manager');assert.equal(room.workspace,'brew');assert.equal(chatRemovalKind(room,state.viewer),'delete');
-  for(const denied of ['staff','sous','custom','fest'])assert.notEqual((await request(denied,'topic/removal?id='+topic.id)).status,200);
+  for(const denied of ['staff','sous','custom'])assert.notEqual((await request(denied,'topic/removal?id='+topic.id)).status,200);
   for(const system of ['lead:brew:news','announcements'])assert.notEqual((await request(actor,'topic/removal?id='+system)).status,200);
   const info=await ok(actor,'topic/removal?id='+topic.id),remove={id:topic.id,confirm:topic.id,through_seq:info.through_seq};
   await ok(actor,'topic/remove',remove);await ok(actor,'topic/remove',remove);
  }
  assert.equal(chatRemovalKind({id:'lead:system',kind:'lead',workspace:'brew',author:null},{role:'manager',profile:defaultRoles.manager,staff_access:true,active_format:'brew'}),null);
+});
+
+test('writeoff history keeps precise before and after measures once per successful revision',async t=>{
+ const {DB,ok}=await fixture(t),entry={id:id(),branch:'kirova',item:'Проба',quantity:'0,125',unit:'kg'};
+ await ok('staff','writeoffs',entry);
+ const change={...entry,quantity:'0,375',revision:''};
+ await ok('kitchen','writeoffs/edit',change);await ok('kitchen','writeoffs/edit',change);
+ const rows=(await DB.prepare("SELECT author,body FROM board_entries WHERE kind='writeoff-history' AND branch=?").bind(entry.id).all()).results;
+ assert.equal(rows.length,1);assert.equal(rows[0].author,'kitchen');
+ const {before,after}=JSON.parse(rows[0].body);
+ assert.deepEqual(before.data,{quantity:'0.125',unit:'kg'});assert.deepEqual(after.data,{quantity:'0.375',unit:'kg'});
+});
+
+test('first unread in long private topics is personal and independent of receipts, older clients and notifications',async t=>{
+ const {DB,ok,request,join}=await fixture(t);await join('peer');await join('second');
+ const group=await ok('staff','direct/group',{id:id(),title:'Пример',members:['peer','second']});
+ const child=await ok('staff','group-topic',{id:id(),parent_id:group.id,title:'Тест',emoji:'📋'});
+ const topic_id=child.id;
+ for(let i=1;i<=145;i++)await DB.prepare("INSERT INTO messages(topic_id,author,body,created_at,token,region) VALUES(?,'staff',?,?,?,'global')").bind(topic_id,String(i),Date.now(),id()).run();
+ const rows=(await DB.prepare('SELECT seq FROM messages WHERE topic_id=? ORDER BY seq').bind(topic_id).all()).results;
+ const open=()=>ok('peer','thread?open=unread&id='+topic_id);
+ const count=async()=> (await ok('peer','state?chat=1')).rooms.find(r=>r.id===topic_id).unread;
+ const read=async(n,marker)=>ok('peer','read',{topic_id,seq:rows[n-1].seq,marker});
+ await read(19);const page=await open();
+ assert.equal(page.first_unread,rows[19].seq);assert(page.messages.some(m=>m.seq===page.first_unread));
+ assert.equal(page.more_after,true);
+ const path='thread?id='+topic_id+'&after=';
+ const next=await ok('peer',path+page.messages.at(-1).seq),last=await ok('peer',path+next.messages.at(-1).seq);
+ assert.equal(next.more_after,true);assert.equal(last.more_after,false);
+ assert.deepEqual([...page.messages,...next.messages.slice(1),...last.messages.slice(1)].map(m=>m.seq),rows.map(m=>m.seq));
+ assert.equal(await count(),126);assert.equal((await ok('peer','thread?id='+topic_id)).messages.at(-1).seq,rows.at(-1).seq);
+ await read(145);assert.equal((await open()).first_unread,null);
+ const mark=(n,enabled=true)=>ok('peer','message/unread',{topic_id,seq:rows[n-1].seq,enabled});
+ const notifications=async()=>DB.prepare("SELECT COUNT(*) n FROM message_mentions").first('n');
+ const initial=await notifications(),a=await mark(40);await read(145);
+ assert.equal(await count(),1);assert.equal(await notifications(),initial);
+ const b=await mark(20);await read(145,a.marker.signature);
+ assert.deepEqual((await open()).marker,b.marker);assert.equal((await open()).read_through,rows.at(-1).seq);
+ assert.equal((await request('manager','message/unread',{topic_id,seq:rows[1].seq,enabled:true})).status,404);
+ await read(23,b.marker.signature);assert.equal(await count(),0);
+ await mark(40);await mark(40,false);assert.equal(await count(),0);
+ assert.equal((await ok('second','thread?open=unread&id='+topic_id)).first_unread,rows[0].seq);
+});
+
+test('local role edits, assignments, archive and approval boundaries cover both formats',async t=>{
+ const {DB,ok,request,join}=await fixture(t);
+ await join('festival','barista','fest');await join('dual');
+ await ok('owner','role',{id:'dual',role:'barista',dual_access:true});
+ const global=await ok('owner','role/profile',{id:'custom:'+id(),title:'Общая должность',area:'all',lead:false,permissions:[],version:0});
+ for(const [actor,target,other,format] of [['sous','staff','fest','brew'],['fest','festival','manager','fest']]){
+   const local={id:'custom:'+id(),title:'Смена '+format,area:'all',lead:false,permissions:['invoices.upload'],version:0,permission_matrix:2};
+   await ok(actor,'role/profile',local);
+   const get=async()=>(await ok(actor,'account/staff-profile?id='+target)).person;
+   const catalog=(await ok(actor,'account/owner-directory')).role_catalog;
+   assert.equal(catalog[local.id].workspace,format);
+   assert.equal((await ok('owner','staff/applications')).role_formats[local.id],format);
+   const otherFormat=format==='brew'?'fest':'brew';
+   for(const forbidden of [otherFormat,'both']){
+     const proposal={id:target,status:'approved',role:local.id,format:forbidden};
+     assert.equal((await request('owner','staff/decision',proposal)).status,400);
+   }
+   assert.equal((await ok(other,'account/owner-directory')).role_catalog[local.id],undefined);
+   for(const forbidden of [global.id,'manager','sousChef']){
+     assert.equal((await request(actor,'role/profile',{...local,id:forbidden})).status,403);
+   }
+   for(const forbidden of [actor,'owner','dual']){
+     assert.notEqual((await request(actor,'account/staff-profile?id='+forbidden)).status,200);
+   }
+   await ok(actor,'account/staff-profile',{...fields(await get()),role:local.id});
+   assert.equal((await ok(target,'state')).viewer.role,local.id);
+   await ok(actor,'role/profile',{...local,title:local.title+' новая',version:1});
+   assert.equal((await ok(target,'state')).viewer.profile.title,local.title+' новая');
+   assert.equal((await request(other,'role/profile',{...local,version:2})).status,403);
+   assert.equal((await request('owner','role',{id:'dual',role:local.id})).status,403);
+   assert.equal((await request('owner','role',{id:other,role:local.id})).status,403);
+   const archive={id:local.id,version:2,archived:true,confirm_title:local.title+' новая',confirm_type:'Пользовательская роль'};
+   assert.equal((await request(actor,'role/archive',archive)).status,409);
+   await ok(actor,'account/staff-profile',{...fields(await get()),role:'cook'});
+   await ok(actor,'role/archive',archive);
+   assert.equal((await ok(actor,'account/owner-directory')).role_catalog[local.id],undefined);
+   assert.equal((await request(other,'role/archive',{...archive,version:3,archived:false})).status,403);
+   await ok(actor,'role/archive',{...archive,version:3,archived:false});
+   assert.equal((await ok(actor,'account/owner-directory')).role_catalog[local.id].version,4);
+   const history=(await DB.prepare("SELECT title,body FROM board_entries WHERE kind='staff-history' AND branch=? ORDER BY rowid").bind(local.id).all()).results;
+   assert.deepEqual(history.map(r=>r.title),['role-save','role-save','role-archive','role-restore']);
+   assert(history.every(r=>!r.body));
+ }
+});
+
+test('default viewing roles can send ordinary personal text only and an explicit restriction stays binding',async t=>{
+ const {DB,ok,request,join}=await fixture(t);
+ for(const [actor,role,format] of [['other','other','brew'],['tech','techSpecialist','fest']]){
+   await join(actor,role,format);
+   const peer=format==='brew'?'staff':'fest';
+   const info=(await ok(actor,'account/contact?id='+peer)).person;
+   assert.equal(info.id,peer);assert.equal(info.role,undefined);assert.equal(info.is_owner,undefined);
+   const {id:room}=await ok(actor,'direct',{person_id:peer});
+   const body={topic_id:room,body:'Синтетическое личное сообщение',token:id()};
+   const sent=await ok(actor,'message',body);
+   assert.equal((await ok(peer,'thread?id='+room)).messages[0].seq,sent.seq);
+   assert.equal((await request('sous','thread?id='+room)).status,404);
+   for(const extra of [{topic_id:'handover'},{material_id:'open-bar'},{body:'[[sticker:test]]'}])
+     assert.notEqual((await request(actor,'message',{...body,...extra,token:id()})).status,200);
+   for(const path of ['direct/scheduled','voice-message','video-message','chat-file-message','message/reaction','chat/forward'])
+     assert.equal((await request(actor,path,path.endsWith('-message')?new FormData():body)).status,403);
+   await ok('owner','role/profile',{...defaultRoles[role],participates:false,permission_matrix:2});
+   assert.equal((await request(actor,'message',{...body,token:id()})).status,403);
+   assert.equal((await request(actor,'direct',{person_id:peer})).status,403);
+   assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages WHERE topic_id=?').bind(room).first('n'),1);
+ }
 });

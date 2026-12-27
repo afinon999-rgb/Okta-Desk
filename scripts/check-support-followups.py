@@ -224,19 +224,50 @@ def support_attachment_limit(page, origin):
     page.goto(origin + "/#support")
     page.get_by_role("button", name="Новое обращение").click()
     dialog = page.get_by_role("dialog")
-    dialog.get_by_label("Что произошло?").fill("Тест восьми вложений")
+    dialog.get_by_label("Что произошло?").fill("Тест десяти вложений")
     pic = {"name": "photo.png", "mimeType": "image/png", "buffer": screenshot()}
-    dialog.get_by_label("Добавить вложения").set_input_files([dict(pic, name=f"{i}.png") for i in range(8)])
-    expect(dialog.locator(".report-media-item")).to_have_count(8)
+    dialog.get_by_label("Добавить вложения").set_input_files([dict(pic, name=f"{i}.png") for i in range(10)])
+    expect(dialog.locator(".report-media-item")).to_have_count(10)
     dialog.get_by_label("Скриншот", exact=True).set_input_files(pic)
-    expect(dialog.get_by_role("alert")).to_have_text("Можно приложить до восьми файлов.")
+    expect(dialog.get_by_role("alert")).to_have_text("Можно приложить до десяти файлов.")
     submit = dialog.get_by_role("button", name="Отправить обращение")
     expect(submit).to_be_disabled()
     expect(dialog.get_by_alt_text("Выбранный скриншот")).to_have_count(0)
     dialog.get_by_role("button", name="Оставить выбранные файлы").click()
     submit.click()
-    row = page.locator("button.desk-record").filter(has_text="Тест восьми вложений")
-    expect(row.get_by_text("8 вложений", exact=True)).to_be_visible()
+    row = page.locator("button.desk-record").filter(has_text="Тест десяти вложений")
+    expect(row.get_by_text("10 вложений", exact=True)).to_be_visible()
+
+
+def portrait_report(page, origin):
+    page.goto(origin + "/#support")
+    page.get_by_role("button", name="Новое обращение").click()
+    editor = page.get_by_role("dialog", name="Сообщить о проблеме")
+    pic = {"name": "portrait.png", "mimeType": "image/png", "buffer": screenshot(width=720, height=1440)}
+    editor.get_by_label("Скриншот", exact=True).set_input_files(pic)
+    expect(editor.get_by_alt_text("Выбранный скриншот")).to_be_visible()
+    more = editor.get_by_label("Добавить фото или скриншоты", exact=True)
+    more.set_input_files([dict(pic, name=f"{i}.png", buffer=screenshot()) for i in range(9)])
+    expect(editor.locator(".report-media-item")).to_have_count(9)
+    more.set_input_files(pic)
+    expect(editor.get_by_role("alert")).to_have_text("Можно приложить до десяти файлов.")
+    assert editor.get_by_alt_text("Скриншот 1", exact=True).evaluate("""async img=>{
+      await img.decode();
+      const bounds=img.closest('button').getBoundingClientRect(),photo=img.getBoundingClientRect();
+      return photo.top>=bounds.top-1 && photo.bottom<=bounds.bottom+1 && photo.height>0 &&
+        getComputedStyle(img).objectFit==='contain' && img.naturalHeight>img.naturalWidth;
+    }""")
+    for number in [2, 10]:
+        item = editor.locator(".report-media-item").nth(number-2)
+        expect(item.get_by_alt_text(f"Скриншот {number}", exact=True)).to_be_visible()
+        expect(item.locator("small")).to_contain_text(f"Скриншот {number} ·")
+        expect(item.get_by_role("button", name=f"Убрать фото {number}", exact=True)).to_be_enabled()
+    editor.get_by_role("button", name="Убрать фото 1", exact=True).click()
+    expect(editor.get_by_role("alert")).to_have_count(0)
+    first = editor.locator(".report-media-item").first
+    expect(first.get_by_alt_text("Скриншот 1", exact=True)).to_be_visible()
+    expect(first.get_by_role("button", name="Убрать фото 1", exact=True)).to_be_enabled()
+    editor.get_by_role("button", name="Закрыть", exact=True).click()
 
 
 def edit_report(page, origin):
@@ -1839,6 +1870,7 @@ def verify(browser, origin, agent):
         multi_report_and_duties(page, origin)
         support_history_and_retry(page, origin)
         support_attachment_limit(page, origin)
+        portrait_report(page, origin)
         session_cover(page, origin)
         application_correction(page, origin)
         roster(page, origin)
@@ -1925,6 +1957,22 @@ def inline_chat_media(browser, origin):
         expect(ordinary.locator(".chat-media")).to_have_count(0)
         page.set_viewport_size({"width": 320, "height": 568})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+        # A failed notification target stays reachable on a narrow phone.
+        page.goto(origin + "/#overview")
+        page.set_viewport_size({"width": 320, "height": 668})
+        page.route("**/api/thread?**", lambda route: route.abort("failed"))
+        target = messages[0][0]
+        page.goto(origin + "/#topics/" + topic + "?view=direct&message=" + str(target))
+        retry = page.get_by_role("button", name="Повторить", exact=True)
+        expect(retry).to_be_visible()
+        assert retry.evaluate("""el => {
+          const r=el.getBoundingClientRect();
+          return r.width>=44 && r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        }""")
+        page.unroute("**/api/thread?**")
+        retry.tap()
+        expect(page.locator(f"#chat-msg-{target}.message-target")).to_be_visible()
 
 
 def video_from_gallery(browser, origin, filename="round-stream.webm", system_camera=False, viewport=None):

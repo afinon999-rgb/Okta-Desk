@@ -3,7 +3,7 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {MessageCircle,PenSquare,Users} from 'lucide-react';
 import {api,Avatar,Dialog,Empty,Field,FormError} from './ui.jsx';
 import {SearchBox,qFilter} from './search-box.jsx';
-import {roleName,canParticipate} from '../roles.js';
+import {roleName,canDirectText} from '../roles.js';
 import {filterDirectChats} from '../topics.js';
 import {goto} from './navigation.js';
 import {GroupMembers} from './group-members.jsx';
@@ -34,7 +34,7 @@ export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true,sea
   return <><aside className="room-list direct-list" aria-label="Личные переписки">
     <div className="chat-tools">
       {searchQuery===undefined&&<div id="direct-filters" hidden={!searchOpen}><SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/></div>}
-      {canParticipate(data.viewer)&&<button type="button" className="button primary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
+      {canDirectText(data.viewer)&&<button type="button" className="button primary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
         <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
       </button>}
       {data.viewer.staff_access&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}
@@ -43,7 +43,7 @@ export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true,sea
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
     {group&&<GroupForm key={data.viewer.id+'/'+data.viewer.active_format} data={data} refresh={refresh} close={()=>setGroup(false)}/>}
-    {picking&&canParticipate(data.viewer)&&<Dialog busy={busy} title="Написать коллеге" onClose={()=>{if(!busy)setPicking(false);}}><SearchBox initialFocus value={find} onChange={setFind} placeholder="Имя или роль сотрудника"/>
+    {picking&&canDirectText(data.viewer)&&<Dialog busy={busy} title="Написать коллеге" onClose={()=>{if(!busy)setPicking(false);}}><SearchBox initialFocus value={find} onChange={setFind} placeholder="Имя или роль сотрудника"/>
       <div className="person-choices">{people.map(p=><button type="button" className="topic-row" key={p.id} disabled={busy} onClick={()=>open(p)}><Avatar chat id={p.id} version={p.avatar_version} name={p.name}/><span className="row-copy"><strong>{p.name}</strong><small>{roleName(p)}</small></span></button>)}
         {!people.length&&<Empty icon={Users} title={find?'Сотрудник не найден':'Коллег пока нет'}/>}</div><FormError message={error}/></Dialog>}
   </>;
@@ -51,6 +51,7 @@ export function DirectChats({data,selected,refresh,lastQuery,searchOpen=true,sea
 
 export function GroupForm({data,topic,refresh,close}){
   const signal=useRequestSignal(data.viewer.id+'/'+data.viewer.active_format),lock=useRef(false),committed=useRef(null);
+  const [version]=useState(()=>topic?.group_version||'');
   const [title,setTitle]=useState(''),[query,setQuery]=useState(''),[members,setMembers]=useState([]);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[id]=useState(()=>crypto.randomUUID());
   const people=(data.chat_members||[]).filter(m=>m.id!==data.viewer.id
@@ -59,7 +60,7 @@ export function GroupForm({data,topic,refresh,close}){
     event.preventDefault();if(lock.current||signal.aborted)return;lock.current=true;
     setBusy(true);setError('');
     try{
-      const result=committed.current||await api(topic?'direct/group-invite':'direct/group',{id:topic?.id||id,title,members,version:topic?.group_version||''},signal);
+      const result=committed.current||await api(topic?'direct/group-invite':'direct/group',{id:topic?.id||id,title,members,version},signal);
       if(signal.aborted)return;committed.current=result;
       const fresh=await refresh();if(signal.aborted)return;
       if(!fresh)throw Error('Не удалось обновить список переписок.');

@@ -7,6 +7,15 @@ export function draftKey(viewer, topic, region = 'kmv') {
   return 'okta-board.draft.' + encodeURIComponent(viewer) + '/' + encodeURIComponent(topic)+(region==='global'?'/global':region==='domodedovo'?'/domodedovo':'');
 }
 
+export const hasDraft=value=>Boolean(value&&(value.text||value.material||value.fileHint||value.replyRef));
+export function preferredDraft(first,second){
+  return hasDraft(second)&&(!hasDraft(first)||(second.picked||0)>(first.picked||0))?1:0;
+}
+export function selectDraft(key,other){
+  const value=readDraft(key);
+  if(hasDraft(value))writeDraft(key,{...value,picked:Math.max(value.picked||0,readDraft(other).picked||0)+1});
+}
+
 export function readDraft(key) {
   if (!cache.has(key)) {
     let value = empty;
@@ -23,7 +32,7 @@ export function readDraft(key) {
 function writeDraft(key, value) {
   cache.set(key, value);
   try {
-    if (value.text || value.material || value.fileHint) {
+    if (hasDraft(value)) {
       const {file,files,...saved}=value;
       window.sessionStorage.setItem(key,JSON.stringify(saved));
     }
@@ -52,11 +61,15 @@ export function editDraft(key, values) {
     next.files=values.files?.length>1?values.files:undefined;
     next.fileHints=next.files?.map(file=>({name:file.name,size:file.size,lastModified:file.lastModified}));
     next.fileHint=file?{name:file.name,size:file.size,lastModified:file.lastModified}:null;
-    if(file&&!current.file&&current.fileHint?.name===file.name&&current.fileHint.size===file.size&&current.fileHint.lastModified===file.lastModified&&JSON.stringify(current.fileHints||null)===JSON.stringify(next.fileHints||null))
+    const sameFiles=!current.file||file===current.file&&current.files?.length===next.files?.length&&
+      (!next.files||next.files.every((item,i)=>item===current.files[i]));
+    if(file&&sameFiles&&current.text===next.text&&current.material===next.material&&current.mentions===next.mentions&&
+      current.replyRef===next.replyRef&&current.fileHint?.name===file.name&&current.fileHint.size===file.size&&
+      current.fileHint.lastModified===file.lastModified&&JSON.stringify(current.fileHints||null)===JSON.stringify(next.fileHints||null))
       return writeDraft(key,next);
   }
   if(values.text!==undefined&&!values.mentions)next.mentions=moveSpans(current.text,next.text,current.mentions);
-  if (current.text===next.text && current.material===next.material && current.mentions===next.mentions&&current.file===next.file&&current.fileHint===next.fileHint&&current.files===next.files&&current.fileHints===next.fileHints) return current;
+  if (current.text===next.text && current.material===next.material && current.mentions===next.mentions&&current.file===next.file&&current.fileHint===next.fileHint&&current.files===next.files&&current.fileHints===next.fileHints&&current.replyRef===next.replyRef) return current;
   return writeDraft(key, {...next, token:''});
 }
 
@@ -72,12 +85,22 @@ export function replaceRejectedDraftPhotos(key,token,files){
   const file=files[0]||null;
   writeDraft(key,{...current,file,files:files.length>1?files:undefined,fileHint:file?{name:file.name,size:file.size,lastModified:file.lastModified}:null,fileHints:files.length>1?files.map(f=>({name:f.name,size:f.size,lastModified:f.lastModified})):undefined});return true;
 }
-export function finishSend(key, token) {
-  if (readDraft(key).token === token) writeDraft(key, empty);
+export function finishSend(key, token, otherKey) {
+  const sent=readDraft(key);
+  if(!token||sent.token!==token)return;
+  // Two matching texts alone never identify the same operation. In particular,
+  // a different attachment, reply, mention or pending token owns its own slot.
+  if(otherKey){
+    const other=readDraft(otherKey);
+    const payload=({picked,...data})=>JSON.stringify(data);
+    if(other.token===token&&sent.file===other.file&&sent.files===other.files&&payload(sent)===payload(other))
+      writeDraft(otherKey,empty);
+  }
+  writeDraft(key,empty);
 }
 
 export function hasUnsentMobileDraft(device=window){
-  for(const draft of cache.values())if(draft.text||draft.material||draft.file||draft.fileHint)return true;
+  for(const draft of cache.values())if(hasDraft(draft)||draft.file)return true;
   try{
     const storage=device.sessionStorage;
     for(let i=0;i<storage.length;i++)if(storage.key(i)?.startsWith('okta-board.draft.'))return true;

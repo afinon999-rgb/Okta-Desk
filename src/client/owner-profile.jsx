@@ -20,7 +20,7 @@ function ProfileFields({person:original,roles,onSaved,reload,detailsOnly,onCance
       if(places.workplace)Object.assign(values,places);
       else {delete values.workplace;delete values.workplaces;}
     }
-    if(person.can_assign)values.dual_access=values.dual_access==='on';
+    if(person.can_manage_owner)values.dual_access=values.dual_access==='on';
     if(person.can_manage_owner){
       values.owner_access=values.role===ownerRoleId;
       if(values.owner_access)values.role=person.role;
@@ -41,8 +41,8 @@ function ProfileFields({person:original,roles,onSaved,reload,detailsOnly,onCance
     {person.can_assign&&<fieldset className="profile-permissions"><legend>Должность и доступ</legend>
       <Field label="Роль сотрудника"><Select name="role" required value={selectedRole} onChange={event=>setSelectedRole(event.target.value)}>{roles.map(role=>
         <option key={role.id} value={role.id}>{role.title}</option>)}</Select></Field>
-      <label className="dual-check"><input type="checkbox" name="dual_access" defaultChecked={Boolean(person.dual_access)} disabled={selectedRole===ownerRoleId}/>
-        <span>Доступ к Окта-Брю и Окта-Фест{selectedRole===ownerRoleId&&<small className="muted">Владельцу доступны оба формата.</small>}</span></label>
+      {person.can_manage_owner&&<label className="dual-check"><input type="checkbox" name="dual_access" defaultChecked={Boolean(person.dual_access)} disabled={selectedRole===ownerRoleId}/>
+        <span>Доступ к Окта-Брю и Окта-Фест{selectedRole===ownerRoleId&&<small className="muted">Владельцу доступны оба формата.</small>}</span></label>}
     </fieldset>}
     {person.can_view_owner_note&&<Field label="Заметка владельца"><textarea name="owner_note" rows={3} maxLength={1500} defaultValue={person.owner_note||''}/>
       <small className="muted">Видна только владельцу.</small></Field>}
@@ -58,7 +58,7 @@ function ProfileExtras({id,viewer}){
   return <section className="detail-stack"><h3>{viewer.is_owner&&Boolean(data?.person.eligible)?'Личная ставка и отдельные полномочия':'Личная ставка'}</h3>{data&&<>
     <p>{data.person.name} · Окта-Брю</p>
     <p className="muted">Личная ставка справочная и не пересчитывает ведомость. Общие правила начислений не изменяются.</p>
-    {viewer.is_owner&&Boolean(data.person.eligible)&&<div className="detail-stack">{[['profiles','доступ к анкетам','Правки анкет своего отдела без должностей и доступа'],['payroll','доступ к ЗП','ЗП всей Окта-Брю, включая ручные начисления и личные ставки']].map(([scope,name,label])=><div key={scope}><p>{label}</p><button type="button" className="button secondary" disabled={busy||Boolean(pending)} onClick={()=>{setRateConfirmed(false);setError('');setPending({action:data.granted[scope]?'revoke':'grant',scope,role:data.person.role,label,title:(data.granted[scope]?'Отозвать ':'Выдать ')+name});}}>{data.granted[scope]?'Отозвать ':'Выдать '}{name}</button></div>)}</div>}
+    {viewer.is_owner&&Boolean(data.person.eligible)&&<div className="detail-stack">{[['profiles','доступ к анкетам','Отдельное право на анкеты своего отдела. Отзыв этого права не отменяет доступ, который даёт должность.'],['payroll','доступ к ЗП','ЗП всей Окта-Брю, включая ручные начисления и личные ставки']].map(([scope,name,label])=><div key={scope}><p>{label}</p><button type="button" className="button secondary" disabled={busy||Boolean(pending)} onClick={()=>{setRateConfirmed(false);setError('');setPending({action:data.granted[scope]?'revoke':'grant',scope,role:data.person.role,label,title:(data.granted[scope]?'Отозвать ':'Выдать ')+name});}}>{data.granted[scope]?'Отозвать ':'Выдать '}{name}</button></div>)}</div>}
     {pending&&<div className="detail-stack" role="group" aria-label="Подтверждение полномочия"><strong>{pending.title}</strong><p>Получатель — {data.person.name} · Окта-Брю</p><p>{pending.label}</p><div className="button-row"><button type="button" className="button primary" disabled={busy} onClick={()=>send({action:pending.action,scope:pending.scope,role:pending.role})}>Подтвердить</button><button type="button" className="button secondary" disabled={busy} onClick={()=>{setPending(null);setError('');}}>Отмена</button></div></div>}
 
     <form className="form profile-rate-form" ref={form} onSubmit={e=>{e.preventDefault();send({action:'rate',token:token.current,...Object.fromEntries(new FormData(form.current))});}}><fieldset disabled={busy||Boolean(pending)}>

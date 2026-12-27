@@ -4,15 +4,19 @@ import {mediaEnvironment} from './segmented-bucket.js';
 import {documentWriterWhere,documentWriterArgs,materialBody,requireMaterialWriter,materialWriterWhere,materialWriterArgs} from './material-access.js';
 import {inspectObject,openInspectedObject,forgetInspections,inspectBytes,withFileBudget} from './inspected-files.js';
 import {validateFileDeclaration} from './file-safety.js';
-import {canManageFormatRecords,canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
+import {trainingWorkplace,prepWorkplace} from "../internal-workplaces.js";
+import {canDo,isLeader,canParticipate,materialAreas,canEditTraining} from '../roles.js';
 import { validDay } from '../shared.js';
 import { sections,invoicePayments,workAreas,maxFiles,collectionFileLimit,allowedFile,avatarImageLimit } from '../collections.js';
 import {screenshotNames} from '../support.js';
-import {accessibleTopic,chatMember,chatRoomAccess} from './conversations.js';
+import {groupCreator,accessibleTopic,chatMember,chatRoomAccess} from './conversations.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
 import {multipart} from './chat-files.js';
 import { ApiError,check,changes,str,pick,list,sha256 } from './common.js';
 
+const invoicePoint=`((workspace='brew' AND branch='${trainingWorkplace.id}') OR EXISTS(
+  SELECT 1 FROM venues point WHERE point.workspace=board_entries.workspace AND point.id=board_entries.branch
+    AND (point.tasks_only=0 OR point.workspace='brew' AND point.id='${prepWorkplace.id}')))`;
 export function uuid(value) {
   check(typeof value==='string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value),'Неизвестный идентификатор.');
   return value.toLowerCase();
@@ -129,8 +133,29 @@ export async function collectionChange(action,b,env,v,ctx) {
     check(saved.meta.changes===1,'Урок или права изменились. Обновите раздел.',409);
     return {id,version};
   }
-  const entry=await db.prepare('SELECT author,status,kind,area FROM board_entries WHERE id=? AND workspace=?').bind(id,v.active_format).first();
+  const entry=await db.prepare('SELECT author,status,kind,area,branch FROM board_entries WHERE id=? AND workspace=?').bind(id,v.active_format).first();
   check(entry&&(Object.hasOwn(sections,entry.kind)||entry.kind==='writeoff'&&action==='publish'),'Запись не найдена.',404);
+  if(entry.kind==='invoices'&&['remove','restore','publish'].includes(action)){
+    check(v.locations.some(place=>place.id===entry.branch),'Точка накладной недоступна.',404);
+    const restore=action==='restore',publish=action==='publish';
+    if(restore)check(v.is_owner,'Восстановление доступно владельцу.',403);
+    if(publish)check(entry.author===v.id&&['draft','ready'].includes(entry.status),'Загрузка недоступна.',409);
+    if(entry.status==='draft'&&!publish)check(!restore&&entry.author===v.id,'Черновик недоступен.',403);
+    if(entry.status!=='draft'&&!publish){
+      const from=restore?'invoice-archive':'ready',to=restore?'ready':'invoice-archive';
+      check([from,to].includes(entry.status),'Эта запись больше недоступна.',409);
+      const [change]=await db.batch([
+        db.prepare(`UPDATE board_entries SET status=? WHERE id=? AND workspace=? AND kind='invoices' AND status=? AND branch=?
+          AND ${invoicePoint} AND ${formatActor}`).bind(to,id,v.active_format,from,entry.branch,...formatActorArgs(v)),
+        db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
+          SELECT ?,'invoice-history',?,id,day,'','',?,?,'ready',signature,workspace FROM board_entries WHERE id=? AND changes()=1`)
+          .bind('invoice-history:'+crypto.randomUUID(),action,v.id,Date.now(),id)
+      ]);
+      if(!changes(change))check(await db.prepare(`SELECT 1 FROM board_entries WHERE id=? AND workspace=? AND kind='invoices' AND status=? AND branch=? AND ${invoicePoint} AND ${formatActor}`)
+        .bind(id,v.active_format,to,entry.branch,...formatActorArgs(v)).first(),'Запись или права изменились. Откройте раздел заново.',403);
+      return {id};
+    }
+  }
   if(action==='publish'){
     check(['draft','ready'].includes(entry.status),'Эта запись больше недоступна.',409);
     check(entry.author===v.id,'Нет доступа к этой загрузке.',403);
@@ -143,16 +168,17 @@ export async function collectionChange(action,b,env,v,ctx) {
       await inspectObject(env,{...f,kind:entry.kind,workspace:v.active_format});
     }
     if(entry.status==='ready')return {id};
-    await db.prepare("UPDATE board_entries SET status='ready' WHERE id=? AND status='draft' AND NOT EXISTS(SELECT 1 FROM board_uploads WHERE entry_id=? AND object_key IS NULL)").bind(id,id).run();
+    await db.prepare(`UPDATE board_entries SET status='ready' WHERE id=? AND status='draft' AND NOT EXISTS(SELECT 1 FROM board_uploads WHERE entry_id=? AND object_key IS NULL)
+      AND (kind<>'invoices' OR (author=? AND workspace=? AND ${invoicePoint} AND ${formatActor}))`).bind(id,id,v.id,v.active_format,...formatActorArgs(v)).run();
     check(await db.prepare("SELECT id FROM board_entries WHERE id=? AND status='ready'").bind(id).first(),'Дождитесь загрузки всех файлов.',409);
     return {id};
   }
   if(action==='remove'){
     const protectedLesson=entry.kind==='training'&&entry.status!=='draft';
-    check(protectedLesson?v.is_owner:entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||v.is_owner||entry.kind==='invoices'&&canManageFormatRecords(v),
+    check(protectedLesson?v.is_owner:entry.author===v.id&&canParticipate(v)||canDo(v,'entries.moderate')||v.is_owner,
       protectedLesson?'Удалять обучение может только владелец.':'Удалить запись может автор или руководитель.',403);
-    const removed=await db.prepare(`UPDATE board_entries SET status=CASE
-      WHEN kind='invoices' AND status IN ('ready','withdrawn','expired') THEN 'withdrawn' ELSE 'discarded' END WHERE id=? AND workspace=? AND ${formatActor} AND (kind<>'training' OR status='draft' OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?))`).bind(id,v.active_format,...formatActorArgs(v),v.id).run();
+    const removed=await db.prepare(`UPDATE board_entries SET status='discarded' WHERE id=? AND workspace=? AND ${formatActor}
+      AND (kind<>'invoices' OR status='draft' AND author=?) AND (kind<>'training' OR status='draft' OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||?))`).bind(id,v.active_format,...formatActorArgs(v),v.id,v.id).run();
     check(removed.meta.changes,'Запись или права изменились. Откройте раздел заново.',403);
     await clearDiscarded(env).catch(()=>{});
     return {id};
@@ -353,10 +379,10 @@ async function avatarTarget(db,v,kind,id){
   check(v.staff_access,'Аватары доступны сотрудникам.',403);
   if(kind==='profile')return {target:v.id,entry:avatarEntry(kind,v.id),entryKind:'profile-avatar',workspace:v.active_format,guard:'1=1',args:[]};
   const topic=await accessibleTopic(db,str(id,100),v);
-  check(topic.kind==='private_group'&&topic.author===v.id,'Фотографию личной группы меняет её создатель.',403);
+  check(topic.kind==='private_group'&&topic.creator_id===v.id,'Фотографию личной группы меняет её создатель.',403);
   return {target:topic.id,entry:avatarEntry(kind,topic.id),entryKind:'group-avatar',workspace:topic.workspace,
     guard:`EXISTS(SELECT 1 FROM topics t JOIN members p ON p.id=?
-      WHERE t.id=? AND t.kind='private_group' AND t.author=p.id AND ${chatRoomAccess})`,args:[v.id,topic.id]};
+      WHERE t.id=? AND t.kind='private_group' AND ${groupCreator('t')}=p.id AND ${chatRoomAccess})`,args:[v.id,topic.id]};
 }
 const readAvatar=(db,entry,entryKind)=>db.prepare(`SELECT e.id,e.author,e.title storage_id,e.created_at version,e.signature digest,e.workspace,
   u.id upload_id,u.object_key,u.mime,u.size,u.name FROM board_entries e

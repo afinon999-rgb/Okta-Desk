@@ -1,4 +1,5 @@
-import {list,sha256} from './common.js';
+import {chatAlbumCount,chatFileLimit,chatMediaType} from '../chat-files.js';
+import {check,list,sha256} from './common.js';
 export const albumSignature=files=>sha256(JSON.stringify(files.map(({name,size,digest,mime})=>({name,size,digest,mime}))));
 export function albumStatements(db,token,first,files,signature){
   const extras=files.slice(1).map((file,index)=>({...file,id:crypto.randomUUID(),position:index+1}));
@@ -27,4 +28,23 @@ export async function withChatAlbums(db,messages){
     JOIN board_uploads f ON f.entry_id=e.id WHERE m.seq IN (SELECT value FROM json_each(?)) ORDER BY m.seq,f.position`).bind(JSON.stringify(messages.map(m=>m.seq))));
   const groups=new Map();for(const row of rows){if(!groups.has(row.seq))groups.set(row.seq,[]);groups.get(row.seq).push({name:row.name,size:row.size,part:row.position});}
   return messages.map(message=>groups.has(message.seq)?{...message,album:[{name:message.file_name,size:message.file_size,part:0},...groups.get(message.seq)]}:message);
+}
+
+// Position zero is the original chat_files record; only additional pictures
+// live in board_uploads. A missing middle item must never renumber the rest.
+export async function chatParts(db,seq){
+  const first=await db.prepare(`SELECT f.name,f.size,f.digest,f.object_key,json_array_length(e.body) AS n
+    FROM messages m JOIN chat_files f ON f.message_seq=m.seq
+    LEFT JOIN board_entries e ON e.id='chat-album:'||m.token AND e.kind='chat-album' WHERE m.seq=?`).bind(seq).first();
+  check(first,'Фото недоступно.',404);
+  const extra=await albumFiles(db,seq);
+  check((first.n===null&&!extra.length||first.n>=2&&first.n<=chatAlbumCount&&extra.length===first.n-1)
+    &&extra.every((file,i)=>file.position===i+1),'Коллекция фотографий неполна. Обновите чат.',409);
+  const files=[{...first,position:0,mime:chatMediaType(first.name)},...extra];
+  check(files.every(f=>Number.isSafeInteger(f.size)&&f.size>0)&&files.reduce((sum,f)=>sum+f.size,0)<=chatFileLimit,'Коллекция превышает допустимый размер.',413);
+  return files;
+}
+export function photoLabel(files,part){
+  check(Number.isSafeInteger(part)&&part>=0&&part<files.length&&chatMediaType(files[part].name).startsWith('image/'),'Выберите фото в сообщении.');
+  return files.length>1?'Фото '+(part+1)+' из '+files.length:'Фото';
 }

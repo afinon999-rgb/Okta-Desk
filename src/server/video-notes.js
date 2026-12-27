@@ -19,7 +19,7 @@ export async function sendVideoNote(req,env,viewer,id){
   check(Number.isSafeInteger(length)&&length>0&&length<=maximum,'Видеокружок превышает 24 МБ.',413);
   return withFileBudget(length*3+1024*1024,async()=>{
     const fields=await multipart(req,length);
-    check([...fields.keys()].length===(3+Number(fields.has('reply_to')))&&['token','duration_ms','file'].every(k=>fields.has(k)),'Проверьте данные видеокружка.');
+    check([...fields.keys()].length===(3+Number(fields.has('reply_to'))+Number(fields.has('reply_part')))&&['token','duration_ms','file'].every(k=>fields.has(k)),'Проверьте данные видеокружка.');
     const tokenId=token(fields.get('token')),durationText=fields.get('duration_ms'),file=fields.get('file');
     check(typeof durationText==='string'&&/^\d{1,6}$/.test(durationText),'Не удалось прочитать длительность видеокружка.');
     const duration=Number(durationText);
@@ -36,7 +36,7 @@ export async function sendVideoNote(req,env,viewer,id){
       const saved=await env.BUCKET.put(key,bytes,{httpMetadata:{contentType:'application/octet-stream'}});
       check(saved?.size===file.size&&saved.version&&saved.etag,'Не удалось сохранить видеокружок.',503);
       const video={mime,duration_ms:duration,version:saved.version,etag:saved.etag};
-      return await saveChatMessage(db,viewer,topic,tokenId,'Видеокружок',null,[],{key,name,size:file.size,digest,video,storageId},null,fields.has('reply_to')?Number(fields.get('reply_to')):null);
+      return await saveChatMessage(db,viewer,topic,tokenId,'Видеокружок',null,[],{key,name,size:file.size,digest,video,storageId},null,fields.has('reply_to')?Number(fields.get('reply_to')):null,null,fields.has('reply_part')?Number(fields.get('reply_part')):null);
     }finally{
       try{
         // Large recordings retain a cleanup entry: an older web release can delete their parent record.

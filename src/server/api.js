@@ -1,6 +1,6 @@
 import {boundPreviewDevice,validPreviewBinding,validDeliveryBinding,deliveryBindingProofs} from './push-preview-binding.js';
 import {withChatAlbums} from './chat-album.js';
-import {searchChat,messageInfo} from './chat-inspection.js';
+import {searchChat,messageInfo,topicLinkTarget} from './chat-inspection.js';
 import {expenseSuggestion} from './expenses.js';
 import {staffGrants,profileExtras,saveProfileExtras} from './staff-delegation.js';
 import {beginLessonFiles,publishLessonFiles} from './lesson-files.js';
@@ -20,6 +20,7 @@ import {roomBots,replyColumns,replyJoin} from './bot-chat.js';
 import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic,archiveNewsTopic} from './conversations.js';
+import {saveReportBundle} from './support-attachments.js';
 import {reportAttachment,reportFeedback,listReports,createReport,editReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
@@ -29,7 +30,8 @@ import {homeMaterials,saveHomeMaterial} from './home-materials.js';
 import {readRecipeCatalog,editRecipe} from './recipe-catalog.js';
 import {countSecurityAlerts,deniedChange,readSecurityAlerts,recordDenied,securityPage} from './security-alerts.js';
 import {issuePersonalRecoveryCode,recoverWithCode} from './recovery-code.js';
-import {removeAccount,removalDirectory} from './accounts.js';
+import {firstUnread,markUnread} from './chat-unread.js';
+import {removeAccount,removalDirectory,archivedStaff} from './accounts.js';
 import {mobileHome} from './mobile-home.js';
 import {emailPublicApi,emailStaffApi} from './email-applications.js';
 import {changePassword,hasLocalSessionCookie,localAuthEndpoint} from './local-auth.js';
@@ -63,7 +65,7 @@ import {publishedSchedule,publishedSummary,projectionStatus,requireScheduleReade
 import {domodedovoSource,refreshConfiguredSchedule} from './schedule-refresh.js';
 import {achievementPage,changeAchievement} from '../achievements.js';
 import { chatRegions } from '../collections.js';
-import {canParticipate,canDownloadWorkFiles,isLeader,scheduleRecipeArea} from '../roles.js';
+import {canDirectText,canParticipate,canDownloadWorkFiles,isLeader,scheduleRecipeArea} from '../roles.js';
 import { internalWorkplaces } from '../internal-workplaces.js';
 import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
@@ -72,7 +74,7 @@ import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['topic','chat/search','chat/message-info','chat/participants','thread','read','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
+const sharedChatRoutes=new Set(['topic','topic/pin','topic/move','chat/search','chat/message-info','chat/participants','thread','read','message/unread','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
@@ -119,7 +121,7 @@ export async function handleApi(req,env,ctx){
     if(req.method==='POST'){
       const origin=req.headers.get('Origin');
       check(!origin||origin===url.origin,'Откройте приложение заново.',403);
-      check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
+      check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)||action==='support/feedback'&&url.searchParams.get('media')==='1'?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
     const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/')&&!action.startsWith('uploads/');
     const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
@@ -129,7 +131,7 @@ export async function handleApi(req,env,ctx){
     if(v.staff_access)actingStaff=v;
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
     if(action==='account/password')return await changePassword(req,env,v);
-    if(action==='account/delete')return await removeAccount(req,env,ctx,v);
+    if(action==='account/delete'||action==='account/restore')return await removeAccount(req,env,ctx,v,action==='account/restore');
     if(action==='account/contact-directory'){
       check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);return json(await staffContactDirectory(db,v));
     }
@@ -147,6 +149,10 @@ export async function handleApi(req,env,ctx){
     if(action==='account/profile-extras'){
       requireStaff(v);requireFormat(v,req);
       return json(req.method==='GET'?await profileExtras(db,v,url.searchParams.get('id')):await saveProfileExtras(db,v,await req.json()));
+    }
+    if(action==='account/archived-staff'){
+      check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
+      return json(await archivedStaff(db,v));
     }
     if(action==='account/team'){
       check(req.method==='GET','Метод недоступен.',405);requireStaff(v);requireFormat(v,req);
@@ -167,7 +173,7 @@ export async function handleApi(req,env,ctx){
     if(action==='storage/usage'){check(req.method==='GET','Метод недоступен.',405);return json(await storageUsage(db,v,{manual:true}));}
     if(action==='chat-file'||action==='invoice-download')check(canDownloadWorkFiles(v),'Скачивание файлов закрыто для вашей должности.',403);
     if(action==='calendar'||req.method==='POST'&&(staffActions.has(action)||action==='direct/scheduled')){
-      check(canParticipate(v),'Для вашей должности доступен только просмотр.',403);
+      check(canParticipate(v)||['direct','message'].includes(action)&&canDirectText(v),'Для вашей должности доступен только просмотр.',403);
     }
     if(v.active_format==='fest')check(sharedChatRoutes.has(action)||[...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','push/android','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','role/archive','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
     if(action==='support'){
@@ -175,6 +181,10 @@ export async function handleApi(req,env,ctx){
       check(req.method==='POST','Метод недоступен.',405);
       const result=await createReport(req,env,v);if(result.created)await queueReportNotice(env,url.origin,ctx);
       return json(result);
+    }
+    if(action==='support/feedback'&&url.searchParams.get('media')==='1'){
+      check(req.method==='POST','Метод недоступен.',405);
+      return json(await saveReportBundle(req,env,v,true,true));
     }
     if(action==='support/edit'){
       check(req.method==='POST','Метод недоступен.',405);
@@ -234,7 +244,7 @@ export async function handleApi(req,env,ctx){
     const sharedChatState=action==='state'&&url.searchParams.get('chat')==='1';
     if(v.staff_access&&needsSeed&&!seeded&&(v.active_format==='brew'||sharedChatState||sharedChatRoutes.has(action)))await seed(db);
     if(v.active_format==='brew'&&v.staff_access){
-      if(action.startsWith('invoice-')||action==='entries'||action==='entry/begin')v.locations=await invoiceLocationsFor(db,v.active_format);
+      if(action.startsWith('invoice-')||action==='entries'||['entry/begin','entry/remove','entry/restore','entry/publish'].includes(action))v.locations=await invoiceLocationsFor(db,v.active_format);
       if(['writeoffs','writeoffs/edit'].includes(action)||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','writeoffs/edit'].includes(action));
     }
     if(req.method==='POST'){
@@ -290,6 +300,7 @@ export async function handleApi(req,env,ctx){
       if(action==='recipes/connect')return json(await connectDrive(env.BUCKET,v,b));
       if(action==='recipes/refresh')return json(await refreshDrive(env.BUCKET,v,b.slot));
       if(action==='recipes/edit')return json(await editRecipe(db,v,b));
+      if(action==='message/unread')return json(await markUnread(db,v,b));
       if(action==='message/reaction')return json(await setReaction(db,v,b));
       if(action==='message/delete'){
         const thread=await requireTopic(db,b.topic_id,v);
@@ -357,6 +368,7 @@ export async function handleApi(req,env,ctx){
     if(v.staff_access&&['thread','activity','direct/scheduled'].includes(action))await catchUpScheduled(env,url.origin,ctx);
     if(action==='direct/scheduled')return json(await scheduledList(db,v,url.searchParams.get('topic')));
     if(action==='topic/removal')return json(await removalInfo(db,v,url.searchParams.get('id')));
+    if(action==='chat/target'&&url.searchParams.has('topic'))return json(await topicLinkTarget(db,v,url.searchParams));
     if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
     if(action==='home-materials')return json(await homeMaterials(db,v));
     if(action==='recipes/drive'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams,true));
@@ -426,7 +438,9 @@ export async function handleApi(req,env,ctx){
     if(action==='thread'){
       const id=str(url.searchParams.get('id'),100);const topic=await requireTopic(db,id,v,true);
       const before=Number(url.searchParams.get('before')||Number.MAX_SAFE_INTEGER);check(Number.isSafeInteger(before)&&before>0,'Неверная страница.');
-      const around=url.searchParams.get('around');
+      const opening=url.searchParams.get('open')==='unread'&&!['before','around','history'].some(key=>url.searchParams.has(key))
+        ?await firstUnread(db,v,topic):null;
+      const around=opening?.first_unread??url.searchParams.get('around');
       const view=roomMessageView(topic);
       const archive=url.searchParams.get('history')==='shared';
       if(archive)check(topic.kind==='topic'&&topic.region==='both'&&topic.id!==announcementRoom,'Общий архив недоступен.',404);
@@ -434,13 +448,16 @@ export async function handleApi(req,env,ctx){
       const voiceColumns=direct?",CASE WHEN video.id IS NOT NULL THEN json_object('mime',json_extract(video.body,'$.mime'),'duration_ms',json_extract(video.body,'$.duration_ms'),'size',COALESCE(f.size,clip_file.size)) END video_json,device.title device_name,device.body device_json,CASE WHEN n.message_seq IS NOT NULL THEN json_object('mime',n.mime,'size',n.size,'duration_ms',n.duration_ms) END AS voice_json":'';
       const scope=" FROM messages m JOIN members p ON p.id=m.author LEFT JOIN chat_files f ON f.message_seq=m.seq "+replyJoin+(direct?'':forwardJoin)
         +(direct?"LEFT JOIN direct_voice_notes n ON n.message_seq=m.seq LEFT JOIN board_entries video ON video.id='direct-video:'||m.token AND video.kind='direct-video' LEFT JOIN board_uploads clip_file ON clip_file.entry_id=video.id AND clip_file.position=0 LEFT JOIN board_entries device ON device.id='device-file:'||m.token AND device.kind='device-file' ":'')+"WHERE m.topic_id=? AND "+(archive?"m.region='both'":cityMessage())+view.filter;
-      const select="SELECT m.*,p.name,p.role,"+avatarField('p.id')+" avatar_version,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id>='message-edit/'||m.seq||'/' AND s.id<'message-edit/'||m.seq||'0'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded")+scope;
+      const select="SELECT m.*,p.name,p.role,"+avatarField('p.id')+" avatar_version,f.name AS file_name,f.size AS file_size,COALESCE((SELECT MAX(CAST(substr(s.id,15+length(m.seq)) AS INTEGER)) FROM settings s WHERE s.id>='message-edit/'||m.seq||'/' AND s.id<'message-edit/'||m.seq||'0'),0) edited_at"+voiceColumns+replyColumns+(direct?'':",fw.id IS NOT NULL AS forwarded,NULLIF(fw.title,'') AS forwarded_photo")+scope;
       const args=archive?[view.id]:[view.id,topic.region,v.region];
+      const after=Number(url.searchParams.get('after')||0);
+      check(Number.isSafeInteger(after)&&after>=0&&(!after||around===null&&!archive&&!opening&&!url.searchParams.has('before')),'Неверная страница.');
       const pages=[];
-      if(around!==null){
+      if(after)pages.push(db.prepare(select+' AND m.seq>=? ORDER BY m.seq LIMIT 52').bind(...args,after));
+      else if(around!==null){
         const seq=Number(around);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
         pages.push(db.prepare(select+' AND m.seq<=? ORDER BY m.seq DESC LIMIT 26').bind(...args,seq),
-          db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 25').bind(...args,seq));
+          db.prepare(select+' AND m.seq>? ORDER BY m.seq LIMIT 26').bind(...args,seq));
       }else pages.push(db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before));
       const botScope=topic.id!==commonChatId&&(topic.kind==='lead'||topic.kind==='topic'&&!topic.department_access);
       const extras=direct?[]:[
@@ -451,7 +468,7 @@ export async function handleApi(req,env,ctx){
       const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...extras]);
       const pinned=pin.results[0]||null;
       if(pinned&&v.active_format==='fest'){pinned.material_id=null;pinned.material_title=null;}
-      const header={pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
+      const header={...opening,pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
         ...(['topic','department','lead'].includes(topic.kind)&&{participant_count:await roomParticipantCount(db,v,topic.id)}),
         moderation:{...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:v.active_format==='brew'&&canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
       const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
@@ -460,6 +477,7 @@ export async function handleApi(req,env,ctx){
         if(direct)return result.results.map(({voice_json,video_json,device_json,device_name,...row})=>({...row,...video_json&&{video_note:JSON.parse(video_json)},...voice_json&&{voice_note:JSON.parse(voice_json)},...device_json&&{device_file:{name:device_name,...JSON.parse(device_json)}}}));
         return result.results.map(({forwarded,...row})=>{
           if(forwarded)row.forwarded=true;
+          if(!row.forwarded_photo)delete row.forwarded_photo;
           if(row.author!==v.id)return row;
           const regional=topic.region==='both'?row.region:topic.region;
           const scope=topic.kind==='lead'?'global':regional;
@@ -469,20 +487,26 @@ export async function handleApi(req,env,ctx){
           return {...row,read_by_other:row.seq<=through};
         });
       }
-      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive];
+      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive,Boolean(opening),after];
       const hydrate=async rows=>{
         const messages=pageRows(rows);
         if(v.active_format==='fest')messages.forEach(message=>{message.material_id=null;});
         return withReactions(db,v,await projectCustomStickers(db,await withChatAlbums(db,messages)),topic.workspace);
       };
       const rows=await hydrate(results[0]);
+      if(after)return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,51),more:true,more_after:rows.length>51});
       if(around!==null){
+        if(opening&&rows[0]?.seq!==around){
+          // The message disappeared between finding the boundary and loading it.
+          const fallback=await hydrate(await db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before).all());
+          return await threadResponse(req,pageScope,{...header,first_unread:null,marker:null,messages:fallback.slice(0,50).reverse(),more:fallback.length>50});
+        }
         if(rows[0]?.seq!==Number(around)&&!archive&&topic.kind==='topic'&&topic.region==='both'&&id!==announcementRoom){
           const historic=await db.prepare("SELECT seq FROM messages WHERE seq=? AND topic_id=? AND region='both'").bind(Number(around),view.id).first();
           if(historic)return await threadResponse(req,pageScope,{...header,messages:[],more:false,archive_anchor:historic.seq});
         }
         check(rows[0]?.seq===Number(around),'Сообщение не найдено в этой теме.',404);
-        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...await hydrate(results[1])],more:rows.length>25});
+        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...(await hydrate(results[1])).slice(0,25)],more:rows.length>25,...opening&&{more_after:results[1].results.length>25}});
       }
       return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
     }

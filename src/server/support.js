@@ -1,7 +1,7 @@
 import {confirmedAfterPurge,pendingReportFiles} from './support-retention.js';
-import {reportFilesJson,attachmentRecord,saveReportBundle} from './support-attachments.js';
+import {feedbackFilesJson,reportFilesJson,attachmentRecord,saveReportBundle} from './support-attachments.js';
 import {canHandleReports} from '../roles.js';
-import {reportStatuses,reportFileCount,reportImageLimit,screenshotNames} from '../support.js';
+import {canCreateReport,reportCreationRestricted,reportStatuses,reportFileCount,reportImageLimit,screenshotNames} from '../support.js';
 import {check,changes,list,pick,str} from './common.js';
 import {serveUpload,uuid} from './media.js';
 import {multipart} from './chat-files.js';
@@ -20,7 +20,7 @@ export async function listReports(db,viewer,{before,status,verification}={}){
   const cursor=before==null?Number.MAX_SAFE_INTEGER:Number(before);
   check(Number.isSafeInteger(cursor)&&cursor>0,'Неизвестная страница.');
   const rows=await list(db.prepare(`SELECT r.seq,r.id,r.workspace,r.description,r.status,r.response,r.version,r.created_at,r.updated_at,
-    r.verification,r.feedback,
+    r.verification,r.feedback,${feedbackFilesJson} feedback_files,
     COALESCE((SELECT msg.side='author' FROM support_report_messages msg WHERE msg.report_id=r.id ORDER BY msg.seq DESC LIMIT 1),0)
       AND COALESCE((SELECT msg.created_at FROM support_report_messages msg WHERE msg.report_id=r.id ORDER BY msg.seq DESC LIMIT 1),0)>=r.updated_at AS author_replied,
     (r.author=? AND r.workspace=?) AS own_report,
@@ -28,7 +28,7 @@ export async function listReports(db,viewer,{before,status,verification}={}){
     FROM support_reports r LEFT JOIN members m ON m.id=r.author
     WHERE ${where} AND r.seq<? ${filter?'AND r.status=?':''} ${awaiting?"AND r.status='in_progress' AND r.verification='waiting'":''} ORDER BY r.seq DESC LIMIT 26`).bind(viewer.id,viewer.active_format,...args,cursor,...(filter?[filter]:[])));
   const cleanup=viewer.active_format==='brew'&&filter==='resolved'&&!awaiting&&canHandleReports(viewer)?{pending_files:await pendingReportFiles(db)}:undefined;
-  return {items:rows.slice(0,25).map(({attachments_json,...row})=>({...row,attachments:JSON.parse(attachments_json)})),before:rows.length>25?rows[24].seq:null,...cleanup&&{cleanup}};
+  return {items:rows.slice(0,25).map(({attachments_json,feedback_files,...row})=>({...row,attachments:JSON.parse(attachments_json),feedback_files:JSON.parse(feedback_files)})),before:rows.length>25?rows[24].seq:null,...cleanup&&{cleanup}};
 }
 export const openReportCount=db=>db.prepare("SELECT COUNT(*) AS n FROM support_reports WHERE status='new'").first('n');
 
@@ -80,6 +80,7 @@ async function saveReport(env,viewer,id,description,file){
   const existing=await previous();if(existing)return receipt(existing,false);
   const now=Date.now(),key=file?'files/'+id+'/'+crypto.randomUUID():null;
   const approved="EXISTS(SELECT 1 FROM members m JOIN staff_registration sr ON sr.member_id=m.id WHERE m.id=? AND m.active_format=? AND sr.approval_status='approved' AND m.role NOT IN ('removed','assistant'))";
+  const createAllowed=approved+" AND EXISTS(SELECT 1 FROM members m WHERE m.id=? AND (m.role NOT IN (SELECT value FROM json_each(?)) OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||m.id)))";
   const dailyLimit='(SELECT COUNT(*) FROM support_reports WHERE author=? AND created_at>=?)<30';
   if(file){
     check(env.BUCKET,'Хранилище скриншотов временно недоступно.',503);
@@ -96,12 +97,12 @@ async function saveReport(env,viewer,id,description,file){
     }
     const lease=file?" AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)":'';
     const statement=db.prepare(`INSERT OR IGNORE INTO support_reports(id,workspace,author,description,created_at,updated_at,object_key,mime,size,digest)
-      SELECT ?,?,?,?,?,?,?,?,?,? WHERE `+approved+' AND '+dailyLimit+lease)
-      .bind(id,viewer.active_format,viewer.id,description,now,now,key,file?.mime??null,file?.bytes.byteLength??null,digest,viewer.id,viewer.active_format,viewer.id,now-86400000,...(file?[key]:[]));
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE `+createAllowed+' AND '+dailyLimit+lease)
+      .bind(id,viewer.active_format,viewer.id,description,now,now,key,file?.mime??null,file?.bytes.byteLength??null,digest,viewer.id,viewer.active_format,viewer.id,JSON.stringify(reportCreationRestricted),viewer.id,now-86400000,...(file?[key]:[]));
     const insert=file?(await db.batch([statement,db.prepare('DELETE FROM voice_object_cleanup WHERE object_key=? AND EXISTS(SELECT 1 FROM support_reports WHERE object_key=?)').bind(key,key)]))[0]:await statement.run();
     committed=Boolean(changes(insert));
     const row=await previous();
-    if(!row)check(await db.prepare('SELECT '+approved+' AS allowed').bind(viewer.id,viewer.active_format).first('allowed'),'Доступ к этому формату изменился.',403);
+    if(!row)check(await db.prepare('SELECT '+createAllowed+' AS allowed').bind(viewer.id,viewer.active_format,viewer.id,JSON.stringify(reportCreationRestricted)).first('allowed'),'Доступ к этому формату изменился.',403);
     if(!row&&file)check(await db.prepare('SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>?').bind(key,Date.now()).first(),
       'Истекло время загрузки. Отправьте обращение ещё раз.',503);
     check(row,'За сутки можно отправить до 30 обращений.',429);
@@ -116,6 +117,7 @@ async function saveReport(env,viewer,id,description,file){
   }
 }
 export async function createReport(req,env,viewer){
+  check(canCreateReport(viewer),'Для вашей должности создание обращений закрыто.',403);
   if(new URL(req.url).searchParams.get('media')==='1')return saveReportBundle(req,env,viewer,false);
   const limit=reportImageLimit+65536,declared=req.headers.get('Content-Length');
   if(declared!==null)check(Number.isSafeInteger(Number(declared))&&Number(declared)>0&&Number(declared)<=limit,'Скриншот должен быть до 4 МБ.',413);
@@ -140,7 +142,7 @@ async function saveReportEdit(env,viewer,id,version,description,file,removeImage
   check(current.version===version,'Обращение уже изменилось. Откройте его заново.',409);
   if(file&&!current.object_key){
     const extras=await db.prepare("SELECT COUNT(*) AS n FROM board_uploads WHERE entry_id='support-attachments:'||?").bind(id).first('n');
-    check(extras<reportFileCount,'Можно приложить до восьми файлов.');
+    check(extras<reportFileCount,'Можно приложить до десяти файлов.');
   }
   const key=file?'files/'+id+'/'+crypto.randomUUID():null;
   const objectKey=file?key:removeImage?null:current.object_key;
@@ -256,6 +258,7 @@ export async function reportFeedback(db,viewer,body){
     const row=await db.prepare('SELECT verification,feedback,version FROM support_reports WHERE '+own).bind(...args).first();
     if(!row&&accepted&&viewer.active_format==='brew'&&await confirmedAfterPurge(db,id,viewer.id,version+1))return {id,status,version:version+1};
     check(row,'Обращение недоступно.',404);
+    if(!accepted)check(!await db.prepare("SELECT 1 FROM board_entries WHERE id=? AND kind='support-attachments'").bind('support-feedback:'+id+':'+version).first(),'Замечание уже отправлено с фото.',409);
     check(row.version===version+1&&row.verification===verification&&(accepted||row.feedback===feedback),'Обращение изменилось. Заново откройте ответ специалиста.',409);
   }
   return {id,status,version:version+1};

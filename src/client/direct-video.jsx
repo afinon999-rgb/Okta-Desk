@@ -57,7 +57,7 @@ function selectedDuration(url,signal){
     video.src=url;video.load();
   });
 }
-export default function VideoRecorder({topic,press,replyTo,onClose,onSent}){
+export default function VideoRecorder({topic,press,replyTo,replyPart,onClose,onSent}){
   const [phase,setPhase]=useState('idle'),[elapsed,setElapsed]=useState(0),[clip,setClip]=useState(null),[error,setError]=useState('');
   const current=useRef(null),alive=useRef(false),objectUrl=useRef(''),checking=useRef(null),sending=useRef(false),live=useRef(null);
   const camera=useRef(null),library=useRef(null);
@@ -180,6 +180,7 @@ export default function VideoRecorder({topic,press,replyTo,onClose,onSent}){
     const form=new FormData();
     form.set('file',clip.blob.type===clip.type?clip.blob:clip.blob.slice(0,clip.blob.size,clip.type),videoNames[clip.type]);
     if(replyTo)form.set('reply_to',String(replyTo));
+    if(Number.isInteger(replyPart))form.set('reply_part',String(replyPart));
     form.set('duration_ms',String(clip.duration));form.set('token',clip.token);
     try{await api('video-message?topic='+encodeURIComponent(topic.id),form);if(alive.current)onSent();}
     catch(e){if(alive.current){setError(e.message);setPhase('preview');}}

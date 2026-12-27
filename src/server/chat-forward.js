@@ -1,8 +1,7 @@
-import {albumFiles} from './chat-album.js';
-import {chatFileType,chatAlbumCount,chatFileLimit} from '../chat-files.js';
+import {chatParts,photoLabel} from './chat-album.js';
+import {chatFileType} from '../chat-files.js';
 import {announcementRoom,newsDesk,isNewsDesk} from '../broadcast.js';
-import {commonChatId} from '../topics.js';
-import {canDo} from '../roles.js';
+import {canDo,canDownloadWorkFiles} from '../roles.js';
 import {check,list,token} from './common.js';
 import {accessibleTopic,chatRoomAccess} from './conversations.js';
 import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
@@ -39,22 +38,23 @@ export async function forwardTargets(db,v,seq){
     .bind(v.id,source.topic_id,announcementRoom,newsDesk,source.topic_id,announcementRoom,newsDesk,Number(canDo(v,'news.publish')),v.region));
 }
 
-export function recordForward(db,tokenId,seq){
+export function recordForward(db,tokenId,seq,part='',label=''){
   return db.prepare(`INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
-    SELECT 'chat-forward:'||m.token,'chat-forward','',m.topic_id,'','',CAST(? AS TEXT),m.author,m.created_at,'ready','',t.workspace
-    FROM messages m JOIN topics t ON t.id=m.topic_id WHERE m.token=? AND changes()=1`).bind(seq,tokenId);
+    SELECT 'chat-forward:'||m.token,'chat-forward',?,m.topic_id,'',?,CAST(? AS TEXT),m.author,m.created_at,'ready','',t.workspace
+    FROM messages m JOIN topics t ON t.id=m.topic_id WHERE m.token=? AND changes()=1`).bind(String(part),label,seq,tokenId);
 }
 
 export async function forwardMessage(env,v,b){
-  const db=env.DB,tokenId=token(b.token),seq=b.source;
+  const db=env.DB,tokenId=token(b.token),seq=b.source,part=b.part??null;
+  if(part!==null)check(canDownloadWorkFiles(v)&&Number.isSafeInteger(part)&&part>=0&&part<10,'Проверьте выбранное фото.');
   check(Number.isSafeInteger(seq)&&seq>0,'Выберите сообщение для пересылки.');
   const topic=await accessibleTopic(db,b.topic_id,v);
   check(['topic','lead','private_group','group_topic'].includes(topic.kind),'Выберите группу для пересылки.');
   checkNewsWriter(topic,v);
   const publishing=isNewsDesk(topic),storageId=publishing?announcementRoom:topic.id;
-  const previous=await db.prepare('SELECT m.seq,m.topic_id,m.author,m.region,m.lead_broadcast,CAST(fw.body AS INTEGER) source FROM messages m'+forwardJoin+' WHERE m.token=?').bind(tokenId).first();
+  const previous=await db.prepare('SELECT m.seq,m.topic_id,m.author,m.region,m.lead_broadcast,fw.area AS part,CAST(fw.body AS INTEGER) source FROM messages m'+forwardJoin+' WHERE m.token=?').bind(tokenId).first();
   if(previous){
-    check(previous.source===seq&&previous.author===v.id&&previous.topic_id===storageId&&Boolean(previous.lead_broadcast)===publishing
+    check(previous.source===seq&&previous.part===String(part??'')&&previous.author===v.id&&previous.topic_id===storageId&&Boolean(previous.lead_broadcast)===publishing
       &&(topic.kind!=='topic'||topic.region!=='both'||['both',v.region].includes(previous.region)),
       'Это сообщение уже отправлено с другим содержимым.',409);
     return {id:topic.id,seq:previous.seq};
@@ -63,17 +63,17 @@ export async function forwardMessage(env,v,b){
   const source=await readSource(db,v,seq);
   check(source.topic_id!==storageId,'Выберите другую группу.');
   await requireCustomSticker(db,v,source.body,true);
-  const material=v.active_format==='brew'&&topic.id!==commonChatId?source.material_id:null;
+  if(part!==null)check(source.object_key,'Выберите сообщение с фотографией.');
+  const material=part===null&&v.active_format==='brew'&&topic.workspace==='brew'?source.material_id:null;
   check(source.body||source.object_key||material,'Перешлите текст или файл. Техкарта доступна в своём формате.',400);
-  const save=file=>saveChatMessage(db,v,topic,tokenId,source.body,material,[],file,null,null,seq);
+  const save=file=>saveChatMessage(db,v,topic,tokenId,part===null?source.body:'',material,[],file,null,null,seq,part);
   if(!source.object_key)return save(null);
 
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
-  const extras=await albumFiles(db,seq),expected=await db.prepare("SELECT json_array_length(e.body) AS n FROM messages m JOIN board_entries e ON e.id='chat-album:'||m.token AND e.kind='chat-album' WHERE m.seq=?").bind(seq).first('n');
-  if(expected!==null&&expected!==undefined)check(Number.isInteger(expected)&&expected>=2&&expected<=chatAlbumCount&&extras.length===expected-1&&extras.every((file,i)=>file.position===i+1),'Коллекция фотографий неполна. Обновите чат.',409);
-  else check(!extras.length,'Коллекция фотографий неполна. Обновите чат.',409);
-  const files=[{name:source.name,size:source.size,digest:source.digest,object_key:source.object_key,mime:chatFileType(source.name)},...extras];
-  check(files.length<=chatAlbumCount&&files.every(file=>Number.isSafeInteger(file.size)&&file.size>0)&&files.reduce((sum,file)=>sum+file.size,0)<=chatFileLimit,'Коллекция превышает допустимый размер.',413);
+  const album=await chatParts(db,seq);
+  if(part!==null)photoLabel(album,part);
+  album[0].mime=chatFileType(source.name);
+  const files=part===null?album:[album[part]];
   const copied=[];
   try{
     for(const file of files){

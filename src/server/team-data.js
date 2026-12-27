@@ -14,9 +14,10 @@ import {removedIdentity} from './accounts.js';
 import {currentSession,hasLocalSessionCookie,localSessionDigest,normalizeEmail,sessionJoins} from './local-auth.js';
 import {checkedMaterial} from './inspected-files.js';
 import { areas,kinds,repeats,inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
+import {visibleRoles} from './staff-rights.js';
 import {canAssignTaskTo,canDo,canManageTeam,canRemoveMaterial,defaultRoles,isLeader,ownerTitle,roleFunctions,roleProfile,scheduleRecipeArea} from '../roles.js';
 import {archivedRolesFromRows,findRole,roleCatalog,saveRoleProfile,assignRole,unpackRole,catalogFromRows,roleRows} from './role-profiles.js';
-import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark} from './bulletin.js';
+import {newsStatement,newsResult,pinnedTopicsStatement,setChatMark,updateTopicPlacement} from './bulletin.js';
 import { chatRegions } from '../collections.js';
 import {commonChatId,topicEmoji,validTopicEmoji} from '../topics.js';
 
@@ -27,7 +28,7 @@ import {blockedBulletinWrite} from './security-alerts.js';
 import {documentRemoverWhereFor,documentWriterWhereFor,documentWriterWhere,documentRemoverWhere,documentWriterArgs,materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
-import {openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
+import {unreadJoin,openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
@@ -66,6 +67,7 @@ async function memberFor(req,env,withSeedStatus=false){
     person=await member.first();
     check(person,'Аккаунт удалён.',401);
   }
+  check(person.role!=='removed','Аккаунт в архиве.',401);
   const restoreManager=owner&&person.role!=='manager';
   if(restoreManager){await env.DB.prepare("UPDATE members SET role='manager' WHERE id=?").bind(id).run();person.role='manager';}
   if(owner&&!person.owner_marker)await env.DB.prepare("INSERT OR IGNORE INTO settings(id) VALUES(?)").bind('owner/'+id).run();
@@ -95,21 +97,22 @@ function chatStatements(db,viewer,region,short,roster){
   return {
     topics:db.prepare(`SELECT t.*,${lastBodySql(short)} last_body,last.created_at last_at,
       (t.region='both' AND t.id<>'${announcementRoom}' AND EXISTS(SELECT 1 FROM messages historic WHERE historic.topic_id=t.id AND historic.region='both')) has_region_archive,
-      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND m.author<>?
+      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND (m.seq=CAST(marker.branch AS INTEGER) OR m.author<>?
         AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
-        AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0)) unread
+        AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0))) unread
       FROM topics t JOIN members p ON p.id=? AND p.active_format=?
       LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
       LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
+      ${unreadJoin('?')}
       LEFT JOIN reads legacy_read ON legacy_read.topic_id=t.id AND legacy_read.member_id=?
       LEFT JOIN messages last ON last.seq=(
         SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} ORDER BY m.seq DESC LIMIT 1)
       LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${chatRoomAccess}
       ORDER BY t.rowid`)
-      .bind(region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,viewer.id,region,region),
+      .bind(region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,region,viewer.id,region,region),
     rooms:privateRoomsStatement(db,viewer,short),
     personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
-    orders:topicOrdersStatement(db,chatWorkspace,region,viewer.active_format==='brew'&&isLeader(viewer)),
+    orders:topicOrdersStatement(db,chatWorkspace,region,isLeader(viewer)),
     groupOrders:groupTopicOrdersStatement(db,viewer),
     ...(roster&&{chatDirectory:db.prepare(`SELECT p.id,p.name,p.role,
       EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||p.id) is_owner,
@@ -120,7 +123,8 @@ function chatStatements(db,viewer,region,short,roster){
 function chatSnapshot(rows,viewer,catalog){
   const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
   const groupOrders=Object.fromEntries(rows.groupOrders.map(order=>[order.kind,order]));
-  const topics=applyPreferences(orderedTopics(rows.topics,orders.topic),rows.personalTopicPrefs);
+  const archive=rows.topics.find(t=>t.id===commonChatId&&(t.last_at!=null||t.has_region_archive));
+  const topics=applyPreferences(orderedTopics(rows.topics.filter(t=>t.id!==commonChatId),orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);
   const parseGroup=room=>({...room,group_members:JSON.parse(room.group_members),group_admins:JSON.parse(room.group_admins||'[]')});
   const parents=rows.rooms.filter(room=>room.kind==='direct'||room.kind==='private_group').map(room=>room.kind==='private_group'?{...parseGroup(room),group_order_version:groupOrders['group:'+room.id]?.version||0}:room);
@@ -134,7 +138,7 @@ function chatSnapshot(rows,viewer,catalog){
     const role=catalog[person.role]||defaultRoles.member;
     return {...person,role_label:person.is_owner?ownerTitle:role.title,role_area:person.is_owner?'all':role.area,is_lead:Boolean(person.is_owner||role.lead)};
   });
-  return {topics:topics.map(t=>({...t,kind:'topic',emoji:topicEmoji(t)})),rooms,
+  return {...(archive&&{chat_archive:applyPreferences([archive],rows.personalTopicPrefs)[0]}),topics:topics.map(t=>({...t,kind:'topic',emoji:topicEmoji(t)})),rooms,
     ...(chatMembers&&{chat_members:chatMembers}),
     ...(viewer.is_owner&&viewer.active_format==='brew'?{topic_order_versions:{topic:orders.topic?.version||0,lead:orders.lead?.version||0}}:{})};
 }
@@ -193,7 +197,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const currentProfile=catalog[viewer.role]||{...defaultRoles.member,permissions:[],participates:false,archived:true};
   viewer={...viewer,profile:viewer.is_owner?{...currentProfile,title:ownerTitle,lead:true,area:'all',participates:true,permissions:Object.keys(roleFunctions)}:currentProfile};
   const visible=(rows.tasks||[]).filter(t=>inScope(t,viewer)),visibleIds=new Set(visible.map(t=>t.id));
-  const directory=canManageTeam(viewer)?catalog:Object.fromEntries(Object.values(catalog).map(({id,title,area,lead})=>[id,{id,title,area,lead}]));
+  const directory=visibleRoles(canManageTeam(viewer)?catalog:Object.fromEntries(Object.values(catalog).filter(r=>!r.workspace||r.workspace===fmt).map(({id,title,area,lead})=>[id,{id,title,area,lead}])),fmt);
   const completions=[],alarmCompletions=[];
   for(const {day:completedDay,...done} of rows.done||[]){
     if(!visibleIds.has(done.task_id))continue;
@@ -206,7 +210,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     ...(scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
-    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,...(viewer.is_owner?{archived_roles:archivedRolesFromRows(rows.roles),role_counts:Object.fromEntries(rows.role_counts.map(row=>[row.role,row.count]))}:{}),
+    materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,...(viewer.is_owner?{archived_roles:archivedRolesFromRows(rows.roles).filter(r=>!r.workspace||r.workspace===fmt),role_counts:Object.fromEntries(rows.role_counts.map(row=>[row.role,row.count]))}:{}),
     members:rows.members.map(m=>{const r=catalog[m.role]||defaultRoles.member;return {...profileWorkplaces(m),role_label:m.is_owner?ownerTitle:r.title,dual_access:m.is_owner?1:m.dual_access,role_area:m.is_owner?'all':r.area,is_lead:Boolean(m.is_owner||r.lead)};}),
     completions,...(alarmDay?{alarm_completions:alarmCompletions}:{})};
 }
@@ -316,7 +320,7 @@ async function saveTask(db,v,b){
   const old=b.edit?await requireRow(db,'tasks',b.id,v.active_format):null;if(old)canEdit(v,'tasks.manage',old.area);
   const branch=await requireVenue(db,v.active_format,b.branch??old?.branch,true);
   const audience=b.person_id||b.audience==='everyone'?'everyone':str(b.audience,90);
-  const catalog=await roleCatalog(db);
+  const catalog=visibleRoles(await roleCatalog(db),v.active_format);
   if(audience!=='everyone')check(Object.hasOwn(catalog,audience),'Выберите роль сотрудника.');
   if(b.person_id){
     const person=await requireRow(db,'members',b.person_id,v.active_format,'Сотрудник не найден.');
@@ -361,7 +365,6 @@ async function mutate(action,b,db,v,chatFile=null){
     check(canDo(v,'topics.create'),denied,403);
     const kind=b.kind===undefined?'topic':pick(b.kind,{topic:true,lead:true});
     const leadership=kind==='lead';
-    check(!leadership||v.active_format==='brew','Раздел руководства недоступен в выбранном формате.',403);
     check(!leadership||b.region===undefined||b.region==='global','Темы руководства общие для всех городов.');
     const region=leadership?'global':pick(b.region||v.region,chatRegions);
     const requestId=token(b.id),leadId='lead:'+v.active_format+':'+requestId;
@@ -376,11 +379,12 @@ async function mutate(action,b,db,v,chatFile=null){
       WHERE p.id=? AND p.active_format=? AND p.role=? AND COALESCE(r.version,0)=?
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id)) AND ${chatMember} AND NOT EXISTS(SELECT 1 FROM settings WHERE id=${roomExclusionKey('p.id','?')})`;
     let actorArgs=[v.id,v.active_format,v.role,roleProfile(v).version,Number(Boolean(v.is_owner)),id];
-    // A retried request must never publish a private topic by changing its folder.
-    const otherId=leadership?requestId:leadId;
+    // Reserve all historical IDs for this request in the same statement,
+    // including a retry after the sender has changed formats.
+    const aliases=[requestId,'lead:brew:'+requestId,'lead:fest:'+requestId];
     const insert=()=>db.prepare(`INSERT INTO topics(id,title,description,area,emoji,created_at,author,workspace,region,kind)
-      SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(${actor}) AND NOT EXISTS(SELECT 1 FROM topics WHERE id=?) ON CONFLICT(id) DO NOTHING`)
-      .bind(id,title,description,area,emoji,Date.now(),v.id,v.active_format,region,kind,...actorArgs,otherId).run();
+      SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(${actor}) AND NOT EXISTS(SELECT 1 FROM topics WHERE id IN (?,?,?)) ON CONFLICT(id) DO NOTHING`)
+      .bind(id,title,description,area,emoji,Date.now(),v.id,v.active_format,region,kind,...actorArgs,...aliases).run();
     const conflict='Права изменились. Проверьте доступ и повторите попытку.';
     async function currentAuthority(){
       const current=await db.prepare(`SELECT p.role,EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) AS is_owner
@@ -404,18 +408,23 @@ async function mutate(action,b,db,v,chatFile=null){
         throw new ApiError(409,conflict);
       }
     }
+    let savedId=id;
     if(!changes(inserted)){
-      const existing=await db.prepare('SELECT 1 FROM topics WHERE id=? AND workspace=? AND region=? AND kind=? AND author=? AND title=? AND description=? AND area=? AND emoji=?')
-        .bind(id,v.active_format,region,kind,v.id,title,description,area,emoji).first();
-      check(existing,'Тема с таким номером уже создана. Откройте список тем.',409);
+      const existing=await db.prepare(`SELECT t.id FROM topics t JOIN members p ON p.id=?
+        WHERE t.id IN (?,?,?) AND t.region=? AND t.kind=? AND t.author=? AND t.title=? AND t.description=? AND t.area=? AND t.emoji=?
+          AND ${chatRoomAccess} AND EXISTS(${actor})
+        ORDER BY t.id=? DESC,t.id LIMIT 1`)
+        .bind(v.id,...aliases,region,kind,v.id,title,description,area,emoji,...actorArgs,id).first();
+      check(existing,'Не удалось повторить создание темы. Обновите список тем.',409);
+      savedId=existing.id;
     }
-    return leadership?{id,region,kind}:{id,region};
+    return leadership?{id:savedId,region,kind}:{id:savedId,region};
   }
   if(action==='topic/move'){
     check(canDo(v,'topics.move'),'Для вашей роли перенос тем закрыт.',403);
     const current=await requireTopic(db,b.id,v),region=pick(b.region,chatRegions);
     check(current.kind==='topic'&&current.region!=='both','Эта тема доступна в обеих вкладках.',409);
-    await db.prepare('UPDATE topics SET region=? WHERE id=? AND workspace=? AND region=?').bind(region,current.id,v.active_format,current.region).run();
+    await updateTopicPlacement(db,v,current,{region});
     return {id:current.id,region};
   }
   if(action==='message/edit'){
@@ -433,30 +442,42 @@ async function mutate(action,b,db,v,chatFile=null){
     const body=str(b.body,4000,false);check(body||b.material_id||chatFile,'Напишите сообщение или прикрепите файл.');
     await requireCustomSticker(db,v,body,false,b.token,thread.id);
     if(b.material_id){
-      check(thread.id!==commonChatId&&v.active_format==='brew','Для техкарт используйте рабочие разделы формата.',403);
+      check(thread.workspace==='brew'&&v.active_format==='brew','Для техкарт используйте рабочие разделы формата.',403);
       await requireRow(db,'materials',b.material_id,v.active_format);
     }
-    return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile,null,b.reply_to??null);
+    return saveChatMessage(db,v,thread,token(b.token),body,b.material_id||null,b.mentions??[],chatFile,null,b.reply_to??null,null,b.reply_part??null);
   }
   if(action==='read'){
     const seq=Number(b.seq);check(Number.isSafeInteger(seq)&&seq>0,'Неизвестное сообщение.');
     const topic=await requireTopic(db,b.topic_id,v);
     const region=topic.kind==='topic'?v.region:'global';
     const view=roomMessageView(topic);
-    const visible=`SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}${view.filter}`;
-    const args=[seq,view.id,topic.region,region];
+    // A single-city topic can move or exclude this reader between requireTopic
+    // and the batch. Recheck inside every write, including the notification.
+    const movable=topic.kind==='topic'&&topic.region!=='both'&&!topic.department_access;
+    const visible=movable?`SELECT m.seq FROM topics t JOIN members p ON p.id=? AND p.active_format=?
+      JOIN messages m ON m.topic_id=t.id AND m.seq=? WHERE t.id=? AND t.workspace=? AND t.region=?
+      AND t.kind='topic' AND t.department_access IS NULL AND ${chatRoomAccess}`:
+      `SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}${view.filter}`;
+    const args=movable?[v.id,v.active_format,seq,topic.id,topic.workspace,region]:[seq,view.id,topic.region,region];
     const markRead=(room,scope)=>db.prepare(`INSERT INTO regional_reads(topic_id,member_id,region,through_seq)
       SELECT ?,?,?,seq FROM (${visible}) WHERE 1
       ON CONFLICT(topic_id,member_id,region) DO UPDATE SET through_seq=excluded.through_seq
         WHERE excluded.through_seq>regional_reads.through_seq`).bind(room,v.id,scope,...args);
-    await db.batch([
+    const [allowed]=await db.batch([
+      ...(movable?[db.prepare(visible).bind(...args)]:[]),
       markRead(view.id,region),
+      ...(typeof b.marker==='string'?[db.prepare(`DELETE FROM board_entries WHERE kind='chat-unread'
+        AND author=? AND area=? AND day=? AND signature=? AND CAST(branch AS INTEGER)<=? AND EXISTS (${visible})`)
+        .bind(v.id,topic.id,region,b.marker,seq,...args)]:[]),
       ...(topic.id===announcementRoom?[markRead(announcementRoom,'global')]:[]),
       db.prepare(`UPDATE message_mentions SET read_at=? WHERE member_id=? AND read_at IS NULL AND message_seq<=?
         AND EXISTS (SELECT 1 FROM messages m WHERE m.seq=message_mentions.message_seq
           AND m.topic_id=?${view.filter} AND ${cityMessage()})
         AND EXISTS (${visible})`).bind(Date.now(),v.id,seq,view.id,topic.region,region,...args)
-    ]);return {};
+    ]);
+    if(movable)check(allowed.results.length,'Сообщение недоступно.',404);
+    return {};
   }
   if(action==='material')return saveMaterial(db,v,b);
   if(action==='task')return saveTask(db,v,b);

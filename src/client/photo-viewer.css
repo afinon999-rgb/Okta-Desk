@@ -3,4 +3,21 @@
 
 @media(max-height:420px){.photo-viewer-panel h2{max-height:1.2em;font-size:1rem}.photo-viewer-panel{gap:4px}}
 
-:root[data-compact-viewport] .photo-viewer-panel h2{max-height:1.2em;font-size:1rem}:root[data-compact-viewport] .photo-viewer-panel{gap:4px}
+:root[data-compact-viewport] .photo-viewer-host:not(.chat-viewer) .photo-viewer-panel h2{max-height:1.2em;font-size:1rem}:root[data-compact-viewport] .photo-viewer-panel{gap:4px}
+
+.photo-viewer-host.chat-viewer{padding:0;background:#090e18;color:#fff;overflow:hidden}
+.chat-viewer .photo-viewer-panel{max-width:none;gap:0;justify-content:center;text-align:center}
+.chat-viewer .photo-viewer-panel>header,.chat-viewer .photo-viewer-footer{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));pointer-events:none}
+.chat-viewer .photo-viewer-panel>header{top:max(8px,env(safe-area-inset-top));justify-content:space-between}
+.chat-viewer .photo-viewer-footer{bottom:max(8px,env(safe-area-inset-bottom))}
+.chat-viewer .icon-button,.chat-viewer .photo-viewer-panel h2{color:#f6dfb0;background:#101826df;border-radius:24px;padding:8px;line-height:1.2}
+.chat-viewer .photo-viewer-panel h2{flex:0 1 auto;padding:7px 12px;color:white;font-size:.95rem;margin:0;max-height:calc(2.4em + 14px);overflow:hidden}
+.chat-viewer .icon-button{width:44px;height:44px;pointer-events:auto}
+.chat-viewer .photo-zoom-stage{width:100%;height:100%;flex:none;outline-offset:-4px}
+.chat-viewer .photo-zoom-stage:not(.is-zoomed) img{width:100%;height:100%;object-fit:contain}
+.chat-viewer .photo-shield{position:absolute;inset:0;z-index:3;touch-action:none}
+.chat-viewer .photo-commands{position:absolute;z-index:4;right:max(8px,env(safe-area-inset-right));top:calc(50px + max(8px,env(safe-area-inset-top)));max-height:calc(100% - 60px - max(8px,env(safe-area-inset-top)) - env(safe-area-inset-bottom));box-sizing:border-box;width:min(288px,100% - 16px);background:#131e31;color:white;border:1px solid #ffffff38;border-radius:16px;box-shadow:0 10px 24px #0006;overflow:auto;overscroll-behavior:contain;padding:4px}
+.chat-viewer .photo-commands :is(a,button){font:inherit;text-decoration:none;box-sizing:border-box;display:flex;align-items:center;text-align:left;gap:12px;width:100%;min-height:48px;color:inherit;background:transparent;border:none;border-radius:12px;outline-offset:-3px;padding:10px 12px;white-space:normal;overflow-wrap:anywhere}
+.chat-viewer .photo-commands svg{color:#f6dfb0;flex:none}
+.chat-viewer .photo-commands :is(a,button):is(:hover,:focus-visible){background:#ffffff18}
+@media(max-height:420px){.chat-viewer .photo-viewer-footer{top:50%;bottom:auto;transform:translateY(-50%);justify-content:space-between}}

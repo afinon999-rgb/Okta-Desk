@@ -1,3 +1,6 @@
+import {movableTopic} from '../topics.js';
+import {zipSync} from 'fflate';
+import {chatParts,photoLabel} from './chat-album.js';
 import {chatAlbumCount,chatFileLimit,chatFileType,chatMediaType,livePhotoPair} from '../chat-files.js';
 import {checkNewsWriter} from './news-access.js';
 import {ApiError,check,str,token} from './common.js';
@@ -35,6 +38,12 @@ export async function chatFileMessage(req,env,v,id){
   check(Number.isSafeInteger(length)&&length>0&&length<=maxBody,'Файл больше 15 МБ.',413);
   return withFileBudget(length*3+1024*1024,()=>saveFileMessage(req,env,v,topic,length));
 }
+// A lost receipt may be retried after the topic has moved. Validate the
+// complete payload through the usual matcher before staging another object.
+async function knownUpload(db,topic,message){
+  return movableTopic(topic)&&await db.prepare('SELECT 1 FROM messages WHERE token=?').bind(message.token).first();
+}
+
 async function saveFileMessage(req,env,v,topic,length){
   const form=await multipart(req,length),files=form.getAll('file');
   check(files.length>=1&&files.length<=chatAlbumCount&&files.every(file=>typeof file?.arrayBuffer==='function'),'Выберите от одного до десяти файлов.');
@@ -56,6 +65,8 @@ async function saveFileMessage(req,env,v,topic,length){
   if(ephemeral){
     return mutate('message',message,env.DB,v,{device:true,name,size:file.size,mime:type,digest});
   }
+  if(await knownUpload(env.DB,topic,message))
+    return mutate('message',message,env.DB,v,{retryOnly:true,name,size:file.size,digest});
   const key='chat/'+crypto.randomUUID();
   await env.DB.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(key,Date.now()+3600000).run();
   let keep=false;
@@ -92,10 +103,12 @@ async function saveAlbumMessage(form,files,env,viewer,topic){
     prepared.push({name,mime,size:file.size,digest,bytes,key:'chat/'+crypto.randomUUID()});
   }
   if(live)prepared.sort((a,b)=>Number(a.mime.startsWith('video/'))-Number(b.mime.startsWith('video/')));
+  const album=prepared.map(({bytes,...file})=>file);
+  if(await knownUpload(env.DB,topic,message))
+    return mutate('message',message,env.DB,viewer,{...album[0],album,retryOnly:true});
   await env.DB.batch(prepared.map(file=>env.DB.prepare('INSERT INTO voice_object_cleanup(object_key,collect_after) VALUES(?,?)').bind(file.key,Date.now()+3600000)));
   try{
     for(const file of prepared){const stored=await env.BUCKET.put(file.key,file.bytes,{httpMetadata:{contentType:'application/octet-stream'}});check(stored?.size===file.size,'Не удалось загрузить фото целиком.',503);}
-    const album=prepared.map(({bytes,...file})=>file);
     return await mutate('message',message,env.DB,viewer,{...album[0],album});
   }finally{
     for(const file of prepared)await env.DB.prepare(`INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after)
@@ -119,6 +132,26 @@ export async function downloadChatFile(req,env,v,raw,preview=false){
   const type=chatMediaType(file.name);
   if(preview)check(type,'Предпросмотр доступен для фото и видео.',415);
   check(env.BUCKET,'Хранилище файлов временно недоступно.',503);
+  if(params.has('album')){
+    check(params.getAll('album').length===1&&params.get('album')==='1'&&!preview&&rawPart===null,'Укажите альбом или отдельное фото.');
+    const files=await chatParts(env.DB,seq);
+    check(files.length>1,'У сообщения нет альбома.');
+    return withFileBudget(chatFileLimit*3,async()=>{
+      const images={};
+      for(const [index,picture] of files.entries()){
+        photoLabel(files,index);
+        const info=await inspectObject(env,{...picture,workspace:topic.workspace,kind:'chat',mime:'application/octet-stream'});
+        const original=await openInspectedObject(env.BUCKET,info);
+        const bytes=new Uint8Array(await new Response(original.body).arrayBuffer());
+        check(bytes.length===picture.size,'Не удалось получить фото целиком.',503);
+        images[String(index+1).padStart(2,'0')+'-photo.'+picture.name.split('.').at(-1).toLowerCase()]=bytes;
+      }
+      const zip=zipSync(images,{level:0});
+      return new Response(req.method==='HEAD'?null:zip,{headers:{'Content-Type':'application/zip',
+        'Content-Disposition':'attachment; filename="okta-photos-'+seq+'.zip"','Content-Length':String(zip.length),
+        'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin'}});
+    });
+  }
   const verified=await inspectObject(env,{...file,workspace:topic.workspace,kind:'chat',mime:'application/octet-stream'});
   const headers={'Content-Type':preview?type:'application/octet-stream','X-Content-Type-Options':'nosniff',
     'Cache-Control':'private, no-store','Cross-Origin-Resource-Policy':'same-origin','Accept-Ranges':'bytes',

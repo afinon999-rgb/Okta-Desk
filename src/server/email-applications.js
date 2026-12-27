@@ -44,6 +44,7 @@ async function apply(req,env,b,email){
       db.prepare(`UPDATE staff_registration SET full_name=?,birth_date=?,gender=?,workplace=?,workplace_name=?,extra_workplaces=?,contact_note=?,contacted_at=?,
         approval_status='pending',reclaim_at=NULL WHERE member_id=? AND email=? AND mailbox_code IS NOT NULL
         AND reclaim_at IS NOT NULL AND approval_status IN ('pending','declined')
+        AND NOT EXISTS(SELECT 1 FROM board_entries WHERE id='staff-archive:'||staff_registration.member_id AND kind='staff-archive')
         AND EXISTS(SELECT 1 FROM local_accounts WHERE member_id=? AND password_hash=?)`)
         .bind(p.name,p.birth,p.gender,workplace,workplace_name,extra,p.note,now,signed.id,email,signed.id,credential),
       db.prepare('UPDATE members SET name=?,role=?,home_format=?,active_format=?,dual_access=0 WHERE changes()=1 AND id=?')
@@ -74,7 +75,7 @@ async function recovery(db,email){
   if(!email)return false;
   const result=await db.prepare(`INSERT OR IGNORE INTO email_access_requests(member_id,purpose,email,requested_at)
     SELECT a.member_id,'reset',a.email,? FROM local_accounts a JOIN staff_registration r ON r.member_id=a.member_id
-    WHERE a.email=? AND lower(r.email)=a.email AND `+uniqueProfileEmail).bind(Date.now(),email).run();
+    WHERE a.email=? AND lower(r.email)=a.email AND NOT EXISTS(SELECT 1 FROM board_entries WHERE id='staff-archive:'||r.member_id AND kind='staff-archive') AND `+uniqueProfileEmail).bind(Date.now(),email).run();
   return changes(result)>0;
 }
 

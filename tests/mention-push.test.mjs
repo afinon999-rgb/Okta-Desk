@@ -121,13 +121,14 @@ test('a shared room sends one push across formats and honours reads, approval an
     assert.equal(response.status,200,await response.clone().text());
     return (await response.json()).seq;
   };
-  await send('handover');await Promise.all(deliveries);
+  assert.equal((await post('chief','message?region=kmv',{topic_id:commonChatId,token:crypto.randomUUID(),body:'Архив'})).status,403);
+  await Promise.all(deliveries);
   assert.deepEqual(received,[]);
-  const seq=await send(commonChatId);await Promise.all(deliveries);
-  assert.deepEqual(received,[{id:'festival',kind:'message',seq,path:'/#topics/'+commonChatId+'?region=kmv&message='+seq}]);
-  const entries={notifications:[{seq,room:commonChatId}]};
+  const seq=await send('handover');await Promise.all(deliveries);
+  assert.deepEqual(received,[{id:'festival',kind:'message',seq,path:'/#topics/'+'handover'+'?region=kmv&message='+seq}]);
+  const entries={notifications:[{seq,room:'handover'}]};
   assert.deepEqual(await (await post('festival','activity/notifications',entries)).json(),{keep:[0]});
-  assert.equal((await post('festival','read?region=kmv',{topic_id:commonChatId,seq})).status,200);
+  assert.equal((await post('festival','read?region=kmv',{topic_id:'handover',seq})).status,200);
   assert.deepEqual(await (await post('festival','activity/notifications',entries)).json(),{keep:[]});
 });
 
@@ -156,12 +157,13 @@ test('committed direct messages and mirrored leadership news reach subscribed pe
   assert.equal(deliveries.length,2);await Promise.all(deliveries);
   const delivered=received.slice(1).sort((a,b)=>a.id.localeCompare(b.id));
   const bulletin={category:'news',seq:published,path:'/#topics/announcements?region=both&message='+published};
-  assert.deepEqual(delivered,[{id:'colleague',kind:'message',...bulletin},{id:'peer',kind:'mention',...bulletin}]);
+  assert.deepEqual(delivered,[{id:'colleague',kind:'message',...bulletin},{id:'fest',kind:'message',...bulletin},{id:'peer',kind:'mention',...bulletin}]);
 
   // Changing access after insertion invalidates the old recipient list.
   await DB.prepare("UPDATE members SET home_format='fest',dual_access=0 WHERE id='colleague'").run();
   await DB.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='peer'").run();
-  await deliverMentions(env,origin,published);assert.equal(received.length,3);
+  await DB.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='fest'").run();
+  await deliverMentions(env,origin,published);assert.equal(received.length,4);
 });
 
 test('ordinary leadership messages notify subscribed staff; indefinite mute silences them but preserves a named mention',async t=>{
@@ -464,6 +466,7 @@ test('the Worker sends to a fixed provider endpoint with its supported manual mo
 test('private note deadlines and problem reports reach only the intended opted-in devices in either format',async t=>{
   const {DB,env,origin,staff,received,deliveries,transport}=pushFixture(t);
   await staff('chief');const festDevice=await staff('shiftlead');await staff('employee');
+  await DB.prepare("UPDATE members SET role='utility' WHERE id='employee'").run();
   await DB.prepare("UPDATE staff_registration SET email='chief@test.cafe' WHERE member_id='chief'").run();
   await DB.prepare("INSERT INTO settings(id) VALUES('owner/chief')").run();
   await DB.prepare("UPDATE members SET role='manager',home_format='fest',active_format='fest' WHERE id='shiftlead'").run();

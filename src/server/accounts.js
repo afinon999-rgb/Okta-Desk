@@ -1,22 +1,25 @@
-import {sweepVoiceObjects} from './voice-cleanup.js';
+import {leaveMembership} from './group-membership.js';
+import {privateGroupKey} from './conversations.js';
+import {staffSnapshot} from './owner-profiles.js';
+import {formatActor,formatActorArgs} from './format-rights.js';
+import {activeRoleSql,staffAudit} from './staff-rights.js';
+import {revokeGrants} from './staff-delegation.js';
 import {profileWorkplaces} from '../internal-workplaces.js';
 import {canRemoveMember} from '../account-rights.js';
-import {defaultRoles} from '../roles.js';
+import {defaultRoles,canManageStaff} from '../roles.js';
 import {cafeDay} from '../shared.js';
-import {pokerRemovalStatements} from '../poker-service.js';
-import {ApiError,avatarField,check,json,list,sha256,str} from './common.js';
-import {readAuthBody,signedOutCookie} from './local-auth.js';
+import {avatarField,check,json,list,sha256,str} from './common.js';
+import {readAuthBody} from './local-auth.js';
 import {roleCatalog} from './role-profiles.js';
 import {requireFormat} from './workspaces.js';
 
 export const removedIdentity=id=>sha256('okta-desk:removed-account:v1:'+id);
-const removedLabel='Удалённый сотрудник';
 const protection='У аккаунта владельца нельзя отозвать доступ. Сначала необходимо передать владение приложением.';
 // A deletion is authorized against two member snapshots. Changes to either party's role,
 // membership, approval, workspace or role profile invalidate the write in the D1 batch.
 const members=`SELECT m.id,m.name,m.role,m.home_format,m.active_format,m.dual_access,${avatarField('m.id')} avatar_version,r.workplace,r.workplace_name,r.extra_workplaces,r.approval_status AS staff_approval,COALESCE(p.version,0) AS policy_version,
   CASE WHEN s.id IS NOT NULL OR lower(r.email)=? THEN 1 ELSE 0 END is_owner,
-  json_array(m.role,m.home_format,m.active_format,m.dual_access,r.approval_status,s.id,r.email,COALESCE(p.version,0)) snapshot
+  ${staffSnapshot} snapshot
   FROM members m LEFT JOIN staff_registration r ON r.member_id=m.id
   LEFT JOIN settings s ON s.id='owner/'||m.id LEFT JOIN role_profiles p ON p.id=m.role`;
 const ownerEmail=env=>(env.TEAM_OWNER_EMAIL||'').trim().toLowerCase();
@@ -26,7 +29,7 @@ function asMember(record,catalog){
     is_lead:Boolean(record.is_owner||profile.lead),staff_access:record.staff_approval==='approved'&&!!record.home_format};
 }
 export async function removalDirectory(env,viewer){
-  check(viewer.staff_access&&(viewer.is_owner||['manager','barChef','kitchenChef'].includes(viewer.role)),'Управление аккаунтами недоступно.',403);
+  check(canManageStaff(viewer),'Управление аккаунтами недоступно.',403);
   const [rows,catalog]=await Promise.all([list(env.DB.prepare(members+`
     WHERE m.id<>? AND m.home_format IS NOT NULL AND r.approval_status='approved' ORDER BY m.name COLLATE NOCASE`)
     .bind(ownerEmail(env),viewer.id)),roleCatalog(env.DB)]);
@@ -35,115 +38,92 @@ export async function removalDirectory(env,viewer){
     ({id,name,role,role_label,role_area,is_lead,is_owner,home_format,dual_access,avatar_version,...(viewer.is_owner?profileWorkplaces({workplace,workplace_name,extra_workplaces}):{})}))};
 }
 
-function reassign(db,id,former,now){
-  const move=(table,column)=>db.prepare('UPDATE '+table+' SET '+column+'=? WHERE '+column+'=?').bind(former,id);
-  const erase=table=>db.prepare('DELETE FROM '+table+' WHERE member_id=?').bind(id);
-  const avatarEntry='avatar:profile:'+id;
-  const avatarFiles="SELECT u.object_key FROM board_uploads u WHERE u.entry_id=? AND u.object_key IS NOT NULL";
-  const day=cafeDay(now),time=new Date(now+3*3600000).toISOString().slice(11,16);
-  // A kitchen half shift has no recorded end time. Keep today's undated-in-time
-  // assignment under the former employee label; future assignments still clear.
-  const upcoming="(day>? OR (day=? AND ?<CASE shift WHEN 'first' THEN '15:00' WHEN 'second' THEN '23:00' WHEN 'full' THEN '21:00' END))";
-  return [
-    db.prepare("INSERT INTO members(id,name,role,joined_at) VALUES(?,?,'removed',0)").bind(former,removedLabel),
-    db.prepare("DELETE FROM scheduled_direct_messages WHERE author=? OR topic_id IN (SELECT id FROM topics WHERE kind='direct' AND (peer_a=? OR peer_b=?))").bind(id,id,id),
-    db.prepare("UPDATE messages SET body='Голосовое сообщение удалено' WHERE author=? AND seq IN (SELECT message_seq FROM direct_voice_notes)").bind(id),
-    db.prepare('DELETE FROM direct_voice_notes WHERE message_seq IN (SELECT seq FROM messages WHERE author=?)').bind(id),
-    db.prepare("DELETE FROM settings WHERE id='push-preview/'||hex(?)").bind(id),
-    db.prepare("DELETE FROM settings WHERE id>='chat-hidden/'||hex(?)||'/' AND id<'chat-hidden/'||hex(?)||'0'").bind(id,id),
-    db.prepare("DELETE FROM settings WHERE id>='room-excluded/'||hex(?)||'/' AND id<'room-excluded/'||hex(?)||'0'").bind(id,id),
-    db.prepare("DELETE FROM settings WHERE id>='private-group/'||hex(?)||'/' AND id<'private-group/'||hex(?)||'0'").bind(id,id),
-    db.prepare("DELETE FROM settings WHERE id>='private-group-admin/'||hex(?)||'/' AND id<'private-group-admin/'||hex(?)||'0'").bind(id,id),
-    move('topics','author'),move('topics','peer_a'),move('topics','peer_b'),move('messages','author'),move('materials','editor'),move('recipe_edits','editor'),
-    // Preserve authored text, even when someone mentioned a former colleague. Remove the
-    // structured profile links and notification targets. Other UTF-16 mention offsets stay valid.
-    db.prepare(`UPDATE messages SET mentions=(SELECT json_group_array(json(value)) FROM json_each(messages.mentions)
-      WHERE json_extract(value,'$.id')<>?) WHERE EXISTS(SELECT 1 FROM json_each(messages.mentions) WHERE json_extract(value,'$.id')=?)`).bind(id,id),
-    move('tasks','person_id'),move('completions','member_id'),move('task_comments','author'),
-    db.prepare(`UPDATE schedule_shifts SET version=version+1,write_id=? WHERE EXISTS(SELECT 1 FROM schedule_assignments a
-      WHERE a.branch=schedule_shifts.branch AND a.day=schedule_shifts.day AND a.shift=schedule_shifts.shift AND a.area=schedule_shifts.area AND a.member_id=?)`)
-      .bind(crypto.randomUUID(),id),
-    db.prepare('DELETE FROM schedule_assignments WHERE member_id=? AND '+upcoming).bind(id,day,day,time),
-    move('schedule_assignments','member_id'),
-    db.prepare('INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after) SELECT object_key,0 FROM ('+avatarFiles+')').bind(avatarEntry),
-    db.prepare('DELETE FROM file_inspections WHERE object_key IN ('+avatarFiles+')').bind(avatarEntry),
-    db.prepare("DELETE FROM board_entries WHERE id=? AND kind='profile-avatar' AND author=?").bind(avatarEntry,id),
-    db.prepare("DELETE FROM board_entries WHERE author=? AND workspace='brew' AND kind='chat-reaction'").bind(id),
-    db.prepare("UPDATE board_entries SET status='archived' WHERE author=? AND kind='custom-sticker' AND status='ready'").bind(id),
-    db.prepare(`UPDATE board_entries SET status='discarded',title='',body='',signature=''
-      WHERE author=? AND kind<>'chat-album' AND status NOT IN ('ready','withdrawn','expired')`).bind(id),
-    db.prepare(`UPDATE board_uploads SET name='Файл' WHERE entry_id IN(SELECT id FROM board_entries WHERE author=? AND status='discarded')`).bind(id),
-    db.prepare("DELETE FROM board_entries WHERE author=? AND kind='staff-phone'").bind(id),
-    move('board_entries','author'),
-    db.prepare('DELETE FROM assistant_grants WHERE requested_by=? OR approved_by=?').bind(id,id),
-    move('employment_starts','updated_by'),move('staff_merits','awarded_by'),
-    ...['local_auth_tokens','mention_push_devices','message_mentions','regional_reads','reads'].map(erase)
-    // Deleting members cascades to the private registration, local credentials and sessions,
-    // email access requests, achievements, service dates, personal mutes and poker receipts.
-  ];
-}
-
-async function discardUploads(env,former){
-  // The transaction already hid incomplete uploads and erased their saved forms. Keep
-  // discarded rows until R2 confirms erasure so the regular upload garbage collector can retry.
-  const db=env.DB;
-  const filter="entry_id IN (SELECT id FROM board_entries WHERE author=? AND status='discarded')";
-  if(env.BUCKET)for(;;){
-    const files=await list(db.prepare('SELECT object_key FROM board_uploads WHERE '+filter+' AND object_key IS NOT NULL LIMIT 64').bind(former));
-    if(!files.length)break;
-    const keys=files.map(f=>f.object_key),encoded=JSON.stringify(keys);
-    await env.BUCKET.delete(keys);
-    await db.batch([
-      db.prepare('DELETE FROM file_inspections WHERE object_key IN (SELECT value FROM json_each(?))').bind(encoded),
-      db.prepare('UPDATE board_uploads SET object_key=NULL WHERE '+filter+' AND object_key IN (SELECT value FROM json_each(?))').bind(former,encoded)
-    ]);
-  }
-  await db.prepare(`DELETE FROM board_entries WHERE author=? AND status='discarded' AND NOT EXISTS
-    (SELECT 1 FROM board_uploads WHERE entry_id=board_entries.id AND object_key IS NOT NULL)`).bind(former).run();
-}
-
-export async function removeAccount(req,env,ctx,viewer){
-  const b=await readAuthBody(req,1024);
-  check(b.confirm===true&&Object.keys(b).every(k=>k==='id'||k==='confirm'),'Подтвердите удаление аккаунта.');
-  const id=str(b.id,200),self=id===viewer.id,db=env.DB;
-  check(!self,'Удаление собственного аккаунта недоступно.',403);
-  {
-    check(viewer.staff_access&&(viewer.is_owner||['manager','barChef','kitchenChef'].includes(viewer.role)),'Нет права на удаление аккаунтов.',403);
-    requireFormat(viewer,req);
-  }
+// Preserve the original member ID on all authored records. Revoked sessions,
+// scheduled sends and personal delegations cannot come back with a restoration.
+export async function removeAccount(req,env,ctx,viewer,restore=false){
+  const b=await readAuthBody(req,1024),db=env.DB;
+  check(b.confirm===true&&Object.keys(b).every(k=>['id','confirm','revision',...(restore?['role','role_version','dual_access']:[])].includes(k)),'Подтвердите изменение доступа.');
+  const id=str(b.id,200),key='staff-archive:'+id;
+  check(id!==viewer.id&&canManageStaff(viewer)&&(!restore||viewer.is_owner),'Нет права на изменение аккаунта.',403);
+  requireFormat(viewer,req);
   const owner=ownerEmail(env);
-  const [[people],catalog,digest]=await Promise.all([db.batch([
-    db.prepare(members+' WHERE m.id IN (?,?)').bind(owner,viewer.id,id)
-  ]),roleCatalog(db),removedIdentity(id)]);
-  const team=people.results.map(r=>asMember(r,catalog)),person=team.find(p=>p.id===viewer.id),target=team.find(p=>p.id===id);
-  check(person&&target,'Аккаунт недоступен.',404);
-  check(team.every(p=>p.policy_version===p.profile.version),'Роли изменились. Обновите экран.',409);
-  // A marker can protect a former owner; it must never confer rights to the caller.
-  const actor={...person,is_owner:viewer.is_owner};
+  const [record,catalog,archived]=await Promise.all([
+    db.prepare(members+' WHERE m.id=?').bind(owner,id).first(),roleCatalog(db),
+    db.prepare("SELECT workspace,title,signature FROM board_entries WHERE id=? AND kind='staff-archive' AND branch=?").bind(key,id).first()
+  ]);
+  check(record,'Аккаунт недоступен.',404);
+  const target=asMember(record,catalog);
   check(!target.is_owner,protection,403);
-  check(canRemoveMember(actor,target),'Вы не можете удалить этот аккаунт.',403);
-  const former='removed:'+crypto.randomUUID(),now=Date.now();
-  const guard='EXISTS(SELECT 1 FROM ('+members+') current WHERE current.id=? AND current.snapshot=?)';
-  const guardArgs=[owner,viewer.id,actor.snapshot,owner,id,target.snapshot];
-  for(let attempt=0;;attempt++){
-    const poker=await pokerRemovalStatements(db,id,former);
-    try{
-      await db.batch([
-        db.prepare('INSERT INTO account_removals(identity_digest) VALUES(CASE WHEN '+guard+' AND '+guard+' THEN ? ELSE NULL END)')
-          .bind(...guardArgs,digest),
-        ...reassign(db,id,former,now),...poker,
-        db.prepare('DELETE FROM members WHERE id=?').bind(id)
-      ]);
-      break;
-    }catch(error){
-      const msg=String(error?.message)+' '+String(error?.cause?.message??'');
-      if(/poker_table_version/.test(msg)&&attempt<5)continue;
-      if(/poker_table_version|account_removals.identity_digest/.test(msg))throw new ApiError(409,'Аккаунт или права изменились. Обновите экран.');
-      throw error;
-    }
+  check(target.home_format===viewer.active_format&&(viewer.is_owner||!target.dual_access),'Вы не можете изменить этот аккаунт.',403);
+  const guard=`${formatActor} AND EXISTS(SELECT 1 FROM (${members}) current WHERE current.id=? AND current.snapshot=? AND current.policy_version=? AND current.active_format=?)`;
+  const args=[...formatActorArgs(viewer),owner,id,target.snapshot,target.policy_version,target.active_format];
+  const conflict='Аккаунт или права изменились. Обновите список.';
+  if(restore){
+    check(archived&&archived.workspace===viewer.active_format&&archived.signature===b.revision&&target.role==='removed'&&target.staff_approval==='declined',conflict,409);
+    check(catalog[archived.title],'Сначала восстановите назначенную роль.',409);
+    check(b.role===archived.title&&b.role_version===catalog[archived.title].version&&b.dual_access===Boolean(target.dual_access),'Подтвердите текущую версию роли и доступ к форматам.',409);
+    const [changed]=await db.batch([
+      db.prepare(`UPDATE members SET role=? WHERE id=? AND ${guard} AND ${activeRoleSql('?')} AND COALESCE((SELECT version FROM role_profiles WHERE id=?),0)=?
+        AND EXISTS(SELECT 1 FROM board_entries WHERE id=? AND kind='staff-archive' AND signature=? AND title=?)`)
+        .bind(archived.title,id,...args,archived.title,archived.title,b.role_version,key,b.revision,archived.title),
+      db.prepare("UPDATE staff_registration SET approval_status='approved' WHERE member_id=? AND changes()=1").bind(id),
+      db.prepare("DELETE FROM board_entries WHERE id=? AND changes()=1").bind(key),
+      staffAudit(db,viewer,'staff-restore',id,b.revision)
+    ]);
+    check(changed.meta.changes,conflict,409);
+    return json({restored:true});
   }
-  const cleanup=Promise.all([discardUploads(env,former),sweepVoiceObjects(env,{drain:true})]).catch(()=>{});
-  if(ctx?.waitUntil)ctx.waitUntil(cleanup);else await cleanup;
-  const result=json({removed:true,self});
-  return result;
+  if(archived&&target.role==='removed')return json({removed:true,self:false,revision:archived.signature});
+  if(b.revision!==undefined)check(b.revision===await sha256(target.snapshot),conflict,409);
+  check(canRemoveMember(viewer,target),'Вы не можете удалить этот аккаунт.',403);
+  const revision=crypto.randomUUID(),now=Date.now();
+  const won="EXISTS(SELECT 1 FROM board_entries WHERE id=? AND kind='staff-archive' AND signature=?)";
+  const write=(sql,...values)=>db.prepare(sql+' AND '+won).bind(...values,key,revision);
+  const day=cafeDay(now),time=new Date(now+3*3600000).toISOString().slice(11,16);
+  const future="(day>? OR (day=? AND ?<CASE shift WHEN 'first' THEN '15:00' WHEN 'second' THEN '23:00' WHEN 'full' THEN '21:00' END))";
+  const groups=`FROM topics t WHERE t.kind='private_group'
+    AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('?','t.id')})`;
+  const [changed]=await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace)
+      SELECT ?,'staff-archive','all',?,'',?,'',?,?,'private',?,? WHERE ${guard}`)
+      .bind(key,id,target.role,viewer.id,now,revision,viewer.active_format,...args),
+    staffAudit(db,viewer,'staff-archive',id,revision),revokeGrants(db,id),
+    ...leaveMembership(db,id,{archive:key,revision}),
+    write("UPDATE members SET role='removed' WHERE id=?",id),
+    write("UPDATE staff_registration SET approval_status='declined' WHERE member_id=?",id),
+    write("UPDATE local_accounts SET version=version+1,recovery_code_hash=NULL WHERE member_id=?",id),
+    ...['local_sessions','local_auth_tokens','email_access_requests','mention_push_devices'].map(table=>write('DELETE FROM '+table+' WHERE member_id=?',id)),
+    write("DELETE FROM settings WHERE id='push-preview/'||hex(?)",id),
+    write("UPDATE assistant_grants SET status='revoked',digest=NULL WHERE (requested_by=? OR approved_by=?) AND status IN ('active','approved','pending')",id,id),
+    // Rotate each affected roster before removing its membership marker. A
+    // missing version is no longer accepted, even after an explicit restoration.
+    write(`DELETE FROM settings WHERE id IN (SELECT version.id FROM settings version JOIN topics t
+      ON version.id>='private-group-version/'||hex(t.id)||'/' AND version.id<'private-group-version/'||hex(t.id)||'0'
+      WHERE t.kind='private_group' AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('?','t.id')}))`,id),
+    write(`INSERT INTO settings(id) SELECT 'private-group-version/'||hex(t.id)||'/'||? ${groups}`,crypto.randomUUID(),id),
+    write(`INSERT OR IGNORE INTO settings(id) SELECT 'private-group-revoked/'||t.id ${groups}`,id),
+    write(`INSERT OR IGNORE INTO settings(id) SELECT 'private-group-retired/'||id FROM topics
+      WHERE kind IN ('private_group','group_topic') AND author=?`,id),
+    write("DELETE FROM board_entries WHERE kind='chat-unread' AND author=?",id),
+    ...['private-group','private-group-admin'].map(prefix=>write(`DELETE FROM settings WHERE id>='${prefix}/'||hex(?)||'/' AND id<'${prefix}/'||hex(?)||'0'`,id,id)),
+    write("DELETE FROM scheduled_direct_messages WHERE (author=? OR topic_id IN (SELECT id FROM topics WHERE kind='direct' AND (peer_a=? OR peer_b=?)))",id,id,id),
+    write(`UPDATE schedule_shifts SET version=version+1,write_id=? WHERE EXISTS(SELECT 1 FROM schedule_assignments a
+      WHERE a.branch=schedule_shifts.branch AND a.day=schedule_shifts.day AND a.shift=schedule_shifts.shift AND a.area=schedule_shifts.area AND a.member_id=? AND ${future})`,revision,id,day,day,time),
+    write('DELETE FROM schedule_assignments WHERE member_id=? AND '+future,id,day,day,time)
+  ]);
+  check(changed.meta.changes,conflict,409);
+  return json({removed:true,self:false,revision});
+}
+
+// The owner explicitly approves the actual current role on restoration. Expose
+// neither the contents of the archived profile nor any authentication data.
+export async function archivedStaff(db,viewer){
+  check(viewer.staff_access&&viewer.is_owner,'Восстановление доступно владельцу.',403);
+  const items=await list(db.prepare(`SELECT e.branch id,e.signature revision,e.title role,COALESCE(p.version,0) role_version,m.dual_access,e.created_at
+    FROM board_entries e JOIN members m ON m.id=e.branch AND m.role='removed' AND m.home_format=e.workspace
+    JOIN staff_registration r ON r.member_id=m.id AND r.approval_status='declined'
+    LEFT JOIN role_profiles p ON p.id=e.title
+    WHERE e.kind='staff-archive' AND e.workspace=? AND ${formatActor} ORDER BY e.created_at DESC`)
+    .bind(viewer.active_format,...formatActorArgs(viewer)));
+  return {items:items.map(r=>({...r,dual_access:Boolean(r.dual_access)}))};
 }

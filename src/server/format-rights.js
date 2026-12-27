@@ -1,5 +1,5 @@
 import {roleProfile} from '../roles.js';
-import {activeRoleSql} from './role-lifecycle.js';
+import {activeRoleSql} from './staff-rights.js';
 // Bind the approved identity, role revision and selected format inside the mutation.
 export const formatActor=`EXISTS(SELECT 1 FROM members p LEFT JOIN role_profiles actor_role ON actor_role.id=p.role
  WHERE p.id=? AND p.active_format=? AND p.role=? AND COALESCE(actor_role.version,0)=?

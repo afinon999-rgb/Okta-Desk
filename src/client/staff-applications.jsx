@@ -10,7 +10,7 @@ import {RemoveAccount} from './account-controls.jsx';
 const filters={pending:'Новые',issued:'Подготовленные письма',declined:'Отклонённые'};
 const accessFormats={...formats,both:'Оба формата'};
 
-function Application({person,roles,busy,decide,correct,remove,openProfile}){
+function Application({person,roles,roleFormats={},busy,decide,correct,remove,openProfile}){
   const requestedFormat=Object.hasOwn(formats,person.home_format)?person.home_format:'';
   const requestedRole=Object.hasOwn(roles,person.role)?person.role:'';
   const [format,setFormat]=useState(requestedFormat),[role,setRole]=useState(requestedRole);
@@ -25,11 +25,11 @@ function Application({person,roles,busy,decide,correct,remove,openProfile}){
     </details>}
     <div className="application-review">
       <div className="registration-pair">
-        <Field label="Рабочий доступ"><Select required disabled={busy} value={format} onChange={e=>setFormat(e.target.value)}>
+        <Field label="Рабочий доступ"><Select required disabled={busy} value={format} onChange={e=>{setFormat(e.target.value);if(roleFormats[role]&&roleFormats[role]!==e.target.value)setRole('');}}>
           <option value="" disabled>Выберите формат</option>{Object.entries(accessFormats).map(([id,label])=><option key={id} value={id}>{label}</option>)}
         </Select></Field>
         <Field label="Назначить должность"><Select required disabled={busy} value={role} onChange={e=>setRole(e.target.value)}>
-          <option value="" disabled>Выберите должность</option>{Object.entries(roles).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          <option value="" disabled>Выберите должность</option>{Object.entries(roles).filter(([id])=>!roleFormats[id]||roleFormats[id]===format).map(([id,label])=><option key={id} value={id}>{label}</option>)}
         </Select></Field>
       </div>
       <div className="button-row">{corrected&&<button type="button" className="button secondary" disabled={busy||!format||!role} onClick={()=>correct(person,{format,role})}><Save size={16}/>Сохранить исправление</button>}
@@ -84,7 +84,7 @@ export function StaffApplications({viewer,refresh,pendingCount,contactAt}){
   const mailRequests=data?.email_requests||[],requests=mailRequests.filter(p=>p.status===tab);
   const availableFilters=Object.entries(filters).filter(([id])=>id!=='issued'||tab==='issued'||mailRequests.some(p=>p.status==='issued'));
   if(profileId&&viewer?.is_owner)return <div className="detail-stack"><button className="text-button" onClick={()=>setProfileId(null)}>К заявкам</button><OwnerProfile viewer={viewer} id={profileId} onSaved={async()=>{await load();setProfileId(null);}}/></div>;
-  if(removing&&viewer?.is_owner)return <RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{setRemoving(null);setReceipt(null);setStatus('Аккаунт удалён');await load();await refresh?.();}}/>;
+  if(removing&&viewer?.is_owner)return <RemoveAccount viewer={viewer} person={removing} onCancel={()=>setRemoving(null)} onRemoved={async()=>{setRemoving(null);setReceipt(null);setStatus('Сотрудник в архиве');await load();await refresh?.();}}/>;
   return <section className="panel approval-list" data-swipe-scope>
     <header><h2>Заявки на доступ</h2><button type="button" className="text-button" disabled={busy} onClick={load}>Обновить</button></header>
     <div className="filters" data-swipe-tabs role="group" aria-label="Статус заявки">
@@ -95,6 +95,6 @@ export function StaffApplications({viewer,refresh,pendingCount,contactAt}){
     {!data&&!error&&<p role="status">Загружаем заявки…</p>}
     {data&&!applications.length&&!requests.length&&<Empty title={{declined:'Отклонённых заявок нет',issued:'Подготовленных писем нет',pending:'Новых заявок нет'}[tab]}/>}
     {requests.map(p=><EmailRequest key={p.purpose+'/'+p.id} item={p} busy={busy} issue={issue} dismiss={dismiss}/>)}
-    {applications.map(person=><Application key={person.id+'/'+(person.mailbox_code||'')} person={person} roles={data.roles} busy={busy} decide={decide} correct={correct} remove={setRemoving} openProfile={setProfileId}/>)}
+    {applications.map(person=><Application key={person.id+'/'+(person.mailbox_code||'')} person={person} roles={data.roles} roleFormats={data.role_formats} busy={busy} decide={decide} correct={correct} remove={setRemoving} openProfile={setProfileId}/>)}
   </section>;
 }

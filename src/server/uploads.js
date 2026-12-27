@@ -2,7 +2,7 @@ import {requireMaterialWriter} from './material-access.js';
 import {check,str,sha256} from './common.js';
 import {uuid,canPublish} from './media.js';
 import {collectionFileLimit} from '../collections.js';
-import {reportVideoLimit,recordingNames} from '../support.js';
+import {canCreateReport,reportImageLimit,screenshotNames,reportVideoLimit,recordingNames} from '../support.js';
 import {roleProfile,isLeader} from '../roles.js';
 import {validateFileDeclaration} from './file-safety.js';
 import {inspectObject,withFileBudget} from './inspected-files.js';
@@ -41,8 +41,9 @@ async function authorize(env,v,m){
     return {file:{id:f.id,name:f.name,mime:f.mime,size:f.size,kind:f.kind==='training-files'?'training':f.kind},bound:version,entry:f};
   }
   check(m.target==='support','Неизвестное назначение.');uuid(m.report);check(Number.isSafeInteger(m.version)&&m.version>=0,'Обновите обращение.');
+  check(m.version||canCreateReport(v),'Создание обращений закрыто.',403);
   const r=await env.DB.prepare('SELECT version FROM support_reports WHERE id=? AND author=? AND workspace=?').bind(m.report,v.id,v.active_format).first();
-  const attached=m.key&&await env.DB.prepare("SELECT 1 FROM board_uploads WHERE entry_id=? AND object_key=?").bind('support-attachments:'+m.report,m.key).first();
+  const attached=m.key&&await env.DB.prepare("SELECT 1 FROM board_uploads WHERE entry_id IN (?,?) AND object_key=?").bind('support-attachments:'+m.report,'support-feedback:'+m.report+':'+m.version,m.key).first();
   check(m.version?r&&(r.version===m.version||r.version===m.version+1&&attached):!r||r.version===1&&attached,'Обращение изменилось. Обновите список.',409);
   return {file:m.file};
 }
@@ -60,7 +61,9 @@ export async function uploadStatus(env,v,id){
 export async function beginUpload(env,v,b){
   await sweepUploads(env);const id=uuid(b.id);let m={target:b.target,file:{id:uuid(b.file?.id)},report:b.report,version:b.version};
   if(m.target==='support'){
-    const mime=validateFileDeclaration(str(b.file.name,200),b.file.mime);check(Object.hasOwn(recordingNames,mime),'Здесь загружаются видео MP4, MOV или WebM.',415);
+    const mime=validateFileDeclaration(str(b.file.name,200),b.file.mime);const image=Object.hasOwn(screenshotNames,mime);
+    check(image||Object.hasOwn(recordingNames,mime),'Выберите фото или запись экрана.',415);
+    if(image)check(b.file.size<=reportImageLimit,'Фото превышает 4 МиБ.',413);
     check(Number.isSafeInteger(b.file.size)&&b.file.size>0&&b.file.size<=reportVideoLimit,'Видео превышает 250 МиБ.',413);m.file={...m.file,name:b.file.name,mime,size:b.file.size,kind:'support-attachments'};
   }
   const auth=await authorize(env,v,m);m.file=auth.file;if(auth.bound)m.bound=auth.bound;

@@ -6,15 +6,15 @@ import {bytesLabel} from '../collections.js';
 import {PhotoImage} from './photo-image.jsx';
 import {IconButton} from './ui.jsx';
 import {chatMediaType} from '../chat-files.js';
-export function ChatAlbum({message,region,canDownload}){
+export function ChatAlbum({message,region,canDownload,actions}){
   const [selected,setSelected]=useState(null),frame=useRef(null),files=message.album;
   const url=file=>'/api/chat-file?'+new URLSearchParams({message:message.seq,region,part:file.part});
   const live=files.some(file=>chatMediaType(file.name).startsWith('video/'));
   if(!canDownload)return <span>{live?'Live Photo':files.length+' фото'}</span>;
-  if(live)return <div className="chat-album" aria-label="Live Photo">{files.map(file=><div key={file.part}><ChatMedia name={file.name} url={url(file)} type={chatMediaType(file.name)}/><a className="chat-album-download" href={url(file)} download={file.name}>Скачать {chatMediaType(file.name).startsWith('video/')?'видео':'фото'}</a></div>)}</div>;
+  if(live)return <div className="chat-album" aria-label="Live Photo">{files.map(file=><div key={file.part}><ChatMedia actions={actions?.(file.part)} name={file.name} url={url(file)} type={chatMediaType(file.name)}/><a className="chat-album-download" href={url(file)} download={file.name}>Скачать {chatMediaType(file.name).startsWith('video/')?'видео':'фото'}</a></div>)}</div>;
   const current=selected===null?null:files[selected];
   return <div className="chat-album" ref={frame}><div className="chat-album-grid">{files.slice(0,4).map((file,index)=><button type="button" className="chat-media-photo" key={file.part} aria-label={index===3&&files.length>4?'Открыть все '+files.length+' фото':'Открыть фото '+(index+1)+' из '+files.length} onClick={()=>setSelected(index)}><PhotoImage src={url(file)+'&view=1'} mime={chatMediaType(file.name)} name={file.name} alt={'Фото '+(index+1)} loading="lazy"/>{index===3&&files.length>4&&<span className="chat-album-more" aria-hidden="true">+{files.length-4}</span>}</button>)}</div>
-    {current&&<PhotoViewer src={url(current)+'&view=1'} name={'Фото '+(selected+1)+' из '+files.length} mime={chatMediaType(current.name)} original download={url(current)} downloadName={current.name} onClose={()=>setSelected(null)}>
+    {current&&<PhotoViewer chat={{...actions?.(current.part),album:'/api/chat-file?'+new URLSearchParams({message:message.seq,region,album:1}),seq:message.seq,count:files.length}} onStep={direction=>setSelected(index=>Math.min(files.length-1,Math.max(0,index+direction)))} src={url(current)+'&view=1'} name={'Фото '+(selected+1)+' из '+files.length} mime={chatMediaType(current.name)} original download={url(current)} downloadName={current.name} onClose={()=>setSelected(null)}>
       <IconButton icon={ChevronLeft} label="Предыдущее фото" disabled={selected===0} onClick={()=>setSelected(index=>index-1)}/><IconButton icon={ChevronRight} label="Следующее фото" disabled={selected===files.length-1} onClick={()=>setSelected(index=>index+1)}/>
     </PhotoViewer>}
   </div>;

@@ -406,6 +406,8 @@ def workspace(page, origin, android_code=None):
     capture("Настройки", page.locator(".page-settings h1"))
 
     page.get_by_role("button", name=re.compile("^Боты и токены")).click()
+    summary = page.locator(".grant-feedback.section-intro")
+    height = summary.evaluate("el => el.getBoundingClientRect().height")
     page.get_by_role("button", name="Выдать доступ", exact=True).click()
     grant = page.get_by_role("dialog", name="Выдать доступ")
     assert not grant.get_by_role("checkbox", name=re.compile("Читать обращения")).count()
@@ -422,6 +424,11 @@ def workspace(page, origin, android_code=None):
     assert sent.value.ok, sent.value.status
     assert sorted(sent.value.request.post_data_json["scopes"]) == ["support.manage", "support.read"]
     grant.wait_for(state="hidden")
+    status = summary.locator('[role=status][aria-atomic=true]')
+    expect(status).to_have_text("Разрешение сохранено")
+    expect(status).to_be_visible()
+    assert abs(summary.evaluate("el => el.getBoundingClientRect().height") - height) < 1
+    assert not page.locator(".toast").filter(has_text="Разрешение сохранено").count()
     return dimensions
 
 
@@ -1079,9 +1086,9 @@ def team_role_matrix_controls(browser):
             roster = page.locator(".team-roster.team-directory")
             expect(roster).to_be_visible()
             expect(roster.get_by_role("button", name="Профиль · Синтетический управляющий", exact=True)).to_be_visible()
-            expect(page.get_by_role("group", name="Управление командой", exact=True)).to_have_count(0)
-            expect(page.get_by_role("button", name="Сотрудники", exact=True)).to_have_count(0)
-            expect(page.get_by_role("button", name="Права ролей", exact=True)).to_have_count(0)
+            expect(page.get_by_role("group", name="Управление командой", exact=True)).to_have_count(1)
+            expect(page.get_by_role("button", name="Сотрудники", exact=True)).to_have_count(1)
+            expect(page.get_by_role("button", name="Права ролей", exact=True)).to_have_count(1)
             expect(page.get_by_role("button", name=re.compile("^Заявки"))).to_have_count(0)
 
         def open_manager_role():
@@ -1126,7 +1133,7 @@ def team_role_matrix_controls(browser):
         profile.wait_for()
         expect(profile.get_by_label("Заметка владельца", exact=True)).to_have_count(0)
         expect(profile.get_by_label("Владелец кофейни", exact=True)).to_have_count(0)
-        expect(profile.get_by_label("Роль сотрудника", exact=True)).to_have_count(0)
+        expect(profile.get_by_role("combobox", name=re.compile("^Роль сотрудника"))).to_be_visible()
         expect(profile.get_by_label(re.compile("Доступ к Окта-Брю и Окта-Фест"))).to_have_count(0)
         no_overflow("manager employee profile")
         profile.get_by_role("button", name="Закрыть", exact=True).click()
@@ -1165,7 +1172,7 @@ def team_role_matrix_controls(browser):
         expect(page.get_by_role("button", name="Редактировать профиль · " + owner_name, exact=True)).to_have_count(0)
         no_overflow("fest team")
         assert not errors, errors
-    print("Team matrix: manager edits staff details without role controls; only the owner changes role switches; task edit/delete stays independent", flush=True)
+    print("Team matrix: manager sees role controls and no owner fields or applications, owner changes global role switches, task edit/delete stays independent", flush=True)
 
 
 def touch_section_tabs(browser, origin):
@@ -1797,38 +1804,234 @@ def android_package_offers(browser, origin):
     print("Android shell markers: old and current packages, download digest, defer, manual check and unavailable server passed", flush=True)
 
 
+def check_mobile_target(action):
+    action.scroll_into_view_if_needed()
+    assert action.evaluate("""el=>{
+      const r=el.getBoundingClientRect(), x=r.width/2, y=r.height/2;
+      return r.width>=44 && r.height>=44 && el.scrollWidth<=el.clientWidth+1 &&
+        r.left>=0 && r.right<=innerWidth+1 && r.top>=-1 && r.bottom<=innerHeight+1 &&
+        [[x,y],[2,y],[r.width-2,y],[x,2],[x,r.height-2]].every(([dx,dy])=>
+          el.contains(document.elementFromPoint(r.left+dx,r.top+dy)));
+    }"""), (action, action.bounding_box())
+
+
+def invoice_card_layout(browser, origin):
+    with browser.new_context(viewport={"width":280, "height":653}, locale="ru-RU", has_touch=True,
+                             is_mobile=True, reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(origin + "/#invoices")
+        page.locator(".invoice-folder").filter(has_text="Кирова").first.tap()
+        page.get_by_role("button", name="Загрузить первую накладную").tap()
+        dialog = page.get_by_role("dialog", name="Загрузить накладную")
+        dialog.get_by_role("combobox", name="Оплата").tap()
+        page.get_by_role("option", name="Оплачено", exact=True).tap()
+        dialog.get_by_label("Поставщик и номер (необязательно)").fill("Накладная для проверки")
+        photo = ROOT / "public/desk-favicon-32.png"
+        dialog.get_by_label("Выбрать файлы").set_input_files(str(photo))
+        dialog.locator(".selected-files li").wait_for()
+        dialog.get_by_role("button", name="Сохранить", exact=True).tap()
+
+        status = page.locator(".archive-results [role=status][aria-live=polite]")
+        expect(status).to_have_text(re.compile("Накладная сохранена.*1 накладная · 1 файл", re.S))
+        toggle = page.locator(".document-toggle")
+        download = page.locator(".archive-download")
+        expect(toggle.locator(".invoice-payment")).to_have_text("Оплачено")
+        for width in [280, 320, 343, 344, 345, 360, 375, 760, 761, 1024]:
+            page.set_viewport_size({"width":width, "height":653})
+            for size in [100, 125]:
+                zoom = page.add_style_tag(content=f"html {{font-size:{size}% !important}}")
+                assert toggle.evaluate("""button => {
+                  const range=new Range();
+                  return document.documentElement.scrollWidth<=innerWidth+1 &&
+                    [...button.querySelectorAll('strong,small')].every(label=>{
+                      const node=label.firstChild;
+                      return [...node.data.matchAll(/[^ ]+/g)].every(word=>{
+                        range.setStart(node,word.index);
+                        range.setEnd(node,word.index+word[0].length);
+                        return range.getClientRects().length===1;
+                      });
+                    });
+                }"""), (width, size)
+                check_mobile_target(toggle)
+                check_mobile_target(download)
+                zoom.evaluate("el=>el.remove()")
+        page.set_viewport_size({"width":280, "height":653})
+        toggle.focus()
+        page.keyboard.press("Tab")
+        expect(download).to_be_focused()
+        with page.expect_download() as downloaded:
+            download.tap()
+        assert downloaded.value.path().read_bytes()==photo.read_bytes()
+        toggle.press("Enter")
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        page.get_by_role("button", name="Удалить накладную").tap()
+        page.get_by_role("dialog", name="Удалить запись?").get_by_role("button", name="Отмена").tap()
+        toggle.tap()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        page.reload()
+        expect(status).to_have_text("1 накладная · 1 файл")
+        expect(toggle).to_be_visible()
+
+
+def grant_card_layout(browser, origin):
+    # Local read-only fixtures. No key is requested or displayed.
+    sample = dict(channel="api", name="Технический помощник", requester="Руководитель", days=0,
+                  scopes=["support.read"], status="approved")
+    rows = [sample, dict(sample, status="active", days=7, scopes=["shift.read"]),
+            dict(sample, status="pending"), dict(sample, status="revoked"),
+            dict(sample, status="expired"), dict(sample, name="А"*64, channel="mcp", status="expired")]
+    with browser.new_context(viewport={"width":344, "height":882}, locale="ru-RU", has_touch=True,
+                             is_mobile=True, reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.route("**/api/grants/*", lambda route: route.abort())
+        page.route("**/api/grants", lambda route: route.fulfill(json={"items":[dict(row, id=str(i)) for i,row in enumerate(rows)]}))
+        page.goto(origin + "/#assistants")
+        cards = page.locator(".grant-card")
+        expect(cards).to_have_count(len(rows))
+        create = page.get_by_role("button", name="Выдать доступ", exact=True)
+        dialog = page.get_by_role("dialog", name="Выдать доступ", exact=True)
+        card = cards.first
+        expect(card.locator(".grant-status")).to_have_text("Можно получить токен")
+        assert not cards.last.locator(".grant-actions button").count()
+        for width in [280, 320, 344, 375]:
+            page.set_viewport_size({"width":width, "height":882})
+            for size in [100, 125]:
+                zoom = page.add_style_tag(content=f"html {{font-size:{size}% !important}}")
+                check_mobile_target(create)
+                assert card.evaluate("""card => {
+                  const title=card.querySelector('h2'), node=title.firstChild, range=new Range();
+                  const lines=new Set();
+                  for(const word of node.data.matchAll(/[^ ]+/g)){
+                    range.setStart(node,word.index);range.setEnd(node,word.index+word[0].length);
+                    const rects=range.getClientRects();
+                    if(rects.length!==1)return false;
+                    lines.add(rects[0].top);
+                  }
+                  return lines.size<=2 && title.offsetWidth>120;
+                }"""), (width, size)
+                assert cards.evaluate_all("""cards => cards.every(card=>{
+                  const box=card.getBoundingClientRect();
+                  if(card.scrollWidth>card.clientWidth+1 || box.right>innerWidth+1 || box.left<0)return false;
+                  const buttons=Array.from(card.querySelectorAll('.grant-actions button'));
+                  return buttons.every((button,i)=>{
+                    const r=button.getBoundingClientRect(), style=getComputedStyle(button);
+                    return r.width>=44 && r.height>=44 && r.left-box.left>=10 && box.right-r.right>=10 &&
+                      parseFloat(style.paddingLeft)>=10 && parseFloat(style.paddingRight)>=10 &&
+                      button.scrollWidth<=button.clientWidth+1 && (!i||r.top-buttons[i-1].getBoundingClientRect().bottom>=7);
+                  });
+                })"""), (width, size)
+                zoom.evaluate("el=>el.remove()")
+        page.set_viewport_size({"width":344, "height":882})
+        for keyboard in [True, False]:
+            if keyboard:
+                create.focus()
+                page.keyboard.press("Tab")
+                page.keyboard.press("Shift+Tab")
+                expect(create).to_be_focused()
+                assert create.evaluate("el=>parseFloat(getComputedStyle(el).outlineWidth)>0")
+                page.keyboard.press("Enter")
+            else:
+                create.tap()
+            expect(dialog).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(create).to_be_focused()
+            check_mobile_target(create)
+        issue = card.get_by_role("button", name="Получить токен", exact=True)
+        revoke = card.get_by_role("button", name="Отозвать доступ", exact=True)
+        for button in [issue,revoke]:
+            check_mobile_target(button)
+        issue.focus()
+        page.keyboard.press("Tab")
+        expect(revoke).to_be_focused()
+        assert revoke.evaluate("el=>parseFloat(getComputedStyle(el).outlineWidth)>0")
+        page.keyboard.press("Enter")
+        expect(page.get_by_role("dialog",name="Отозвать доступ?")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(revoke).to_be_focused()
+
+
 def working_bot_permissions(browser, origin):
     with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
         page = context.new_page()
+        # Exercise both clipboard outcomes without copying anything.
+        page.add_init_script("""Object.defineProperty(navigator,'clipboard',{value:{
+          writeText:async()=>{if(window.refuseCopy)throw Error('Unavailable')}
+        }})""")
         page.goto(origin + "/#assistants")
-        page.get_by_role("button", name="Выдать доступ", exact=True).click()
+        create = page.get_by_role("button", name="Выдать доступ", exact=True)
+        status = page.locator('.grant-feedback.section-intro [role=status]')
+        create.click()
         dialog = page.get_by_role("dialog")
         dialog.get_by_label("Имя помощника").fill("Тест рабочего токена")
         dialog.get_by_role("combobox", name="Срок действия, Бессрочно").wait_for()
         dialog.get_by_label("Читать темы и сообщения руководства").check()
         dialog.get_by_role("button", name="Выдать доступ").click()
         card = page.locator(".grant-card").filter(has_text="Тест рабочего токена")
+        expect(status).to_have_text("Разрешение сохранено")
+        expect(create).to_be_focused()
         card.get_by_role("button", name="Изменить права").click()
+        assert not status.inner_text()
         assert dialog.get_by_label("Читать темы и сообщения руководства").is_checked()
         dialog.get_by_label("Читать темы и сообщения руководства").uncheck()
         dialog.get_by_label("Читать чек-листы").check()
-        dialog.get_by_role("button", name="Сохранить права").click()
+        page.route("**/api/grants/permissions", lambda route: route.fulfill(status=409, json={"error":"Повторите изменение"}), times=1)
+        save = dialog.get_by_role("button", name="Сохранить права")
+        save.click()
+        expect(dialog.get_by_role("alert")).to_have_text("Повторите изменение")
+        assert not status.inner_text()
+        save.click()
+        expect(status).to_have_text("Разрешение сохранено")
         card.get_by_text(re.compile("Читать чек-листы")).wait_for()
         assert "Читать темы и сообщения руководства" not in card.inner_text()
         card.get_by_role("button", name="Получить токен").click()
         field = dialog.get_by_role("textbox", name="Токен бота")
         token = field.input_value()
         assert re.fullmatch(r"okb_[a-f0-9]{64}", token)
+        assert not status.inner_text()
+        copy = dialog.get_by_role("button", name="Скопировать", exact=True)
+        copy_status = dialog.locator('[role=status][aria-atomic=true]')
+        position = copy.bounding_box()
+        copy.tap()
+        expect(copy_status).to_have_text("Токен скопирован")
+        assert copy.bounding_box() == position
+        page.evaluate("window.refuseCopy = true")
+        copy.click()
+        expect(copy_status).to_have_text("Токен выделен для копирования")
+        assert field.evaluate("e => e===document.activeElement && !e.selectionStart && e.selectionEnd===e.value.length")
         dialog.get_by_role("button", name="Готово").click()
+        assert not page.locator(".toast").filter(has_text="Токен").count()
         page.reload()
         card.get_by_role("button", name="Показать токен").click()
         assert field.input_value() == token
         dialog.get_by_role("button", name="Готово").click()
-        card.get_by_role("button", name="Отозвать доступ").click()
+        revoke = card.get_by_role("button", name="Отозвать доступ")
+        revoke.click()
+        dialog.get_by_role("button", name="Отмена").click()
+        assert not status.inner_text()
+        revoke.click()
         dialog.get_by_role("button", name="Отозвать", exact=True).click()
+        expect(status).to_have_text("Доступ отозван")
         card.get_by_role("button", name="Удалить токен").click()
         dialog.get_by_role("button", name="Удалить", exact=True).click()
         card.wait_for(state="detached")
+        expect(status).to_have_text("Токен удалён")
+
+        # Resolve the synthetic request only after leaving its page.
+        pending = []
+        page.route("**/api/grants/request", lambda route: pending.append(route), times=1)
+        create.press("Enter")
+        dialog.get_by_label("Имя помощника").fill("Тест перехода")
+        with page.expect_request("**/api/grants/request"):
+            dialog.get_by_role("button", name="Выдать доступ").click()
+        page.evaluate("location.hash='#settings'")
+        page.locator(".page-settings h1").wait_for()
+        with page.expect_response("**/api/grants/request"):
+            pending.pop().fulfill(status=200, json={"ok": True})
+        assert not page.get_by_text("Разрешение сохранено", exact=True).count()
+        page.get_by_role("button", name=re.compile("^Боты и токены")).click()
+        expect(create).to_be_visible()
+        assert not status.inner_text()
+        assert not page.locator(".toast").filter(has_text="Разрешение сохранено").count()
     print("Owner issued, reopened, revoked and deleted a bot token in the mobile form", flush=True)
 
 
@@ -1858,6 +2061,9 @@ def main():
             android_notification_offers(browser, origin)
             narrow_push_offers(browser, origin)
             android_package_offers(browser, origin)
+            with staff_preview() as invoice_origin:
+                invoice_card_layout(browser, invoice_origin)
+            grant_card_layout(browser, origin)
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)
             runpy.run_path(str(ROOT / "scripts/check-avatar-fallback.py"))["verify"](browser)

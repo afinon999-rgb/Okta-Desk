@@ -20,6 +20,7 @@ import { api,setClientWorkspace,Area,Avatar,Dialog,Empty,FormError,IconButton,Me
 // Keep the shared stylesheet order while loading staff views on demand.
 import './news.css';
 import './overview-materials.css';
+import {canCreateReport} from '../support.js';
 import {canDo,canEditMaterials,canManageTeam,canManageProfiles,isLeader,canReadStaffSchedule,materialAreas,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {deferredPage,PageContent} from './deferred-page.jsx';
@@ -142,7 +143,7 @@ function TaskTabs({active,viewer,hasExpenses}){
  </nav>;
 }
 function WorkspaceLinks({compact=false,viewer}){
- const keys=compact?shortcuts:extraPages.filter(key=>(key!=='owner-ai'||viewer.personal_owner)&&(key!=='payroll'||isLeader(viewer)||viewer.payroll_grant)&&(key!=='warehouses'||viewer.active_format==='brew'));
+ const keys=compact?shortcuts:extraPages.filter(key=>(key!=='support'||canCreateReport(viewer))&&(key!=='owner-ai'||viewer.personal_owner)&&(key!=='payroll'||isLeader(viewer)||viewer.payroll_grant)&&(key!=='warehouses'||viewer.active_format==='brew'));
  return <nav className={compact?'workspace-shortcuts':'workspace-links'} aria-label={compact?'Разделы смены':'Рабочие разделы'}>
    {keys.map(key=>{const page=pages[key];return <button key={key} onClick={()=>goto(key)}><span className="work-link-icon"><page.icon size={compact?19:22}/></span>
      <span><strong>{page.name}</strong>{!compact&&<small>{page.detail}</small>}</span></button>;})}
@@ -332,13 +333,14 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    catch(e){setToggleErrors(old=>({...old,[key]:e.message}));notify(e.message,null,'error');}finally{togglePending.current.delete(key);setPending(new Set(togglePending.current));}
  }
  const show=(type,item)=>{setDialog({type,item});setDeleteError('');};
- const inLeadFolder=chatPage&&!isFest&&route.view==='lead'&&isLeader(viewer);
+ const inLeadFolder=chatPage&&route.view==='lead'&&isLeader(viewer);
  const folderFilters=inLeadFolder?leadFilters:chatFilters;
  const newTopic=()=>show('topicForm',{
    kind:inLeadFolder?'lead':'topic',
    region,area:route.name==='topics'&&folderFilters.area!=='*'?folderFilters.area:'all'
  });
  const info=pages[route.name];
+ const pageTitle=route.name==='support'&&!canCreateReport(viewer)?'История обращений':info?.name;
  const close=()=>{if(busyDelete||dialogBusy)return;if(dialog){setDialog(null);return;}if(route.name==='tasks'&&route.id)returnFromDetail('tasks',route.day);};
  const task=data?.day===day&&route.name==='tasks'&&route.id?(data.tasks.find(x=>x.id===route.id)||board.tasks.find(x=>x.id===route.id&&!x.branch)):null;
  const card=route.name==='materials'&&route.id?data?.materials.find(x=>x.id===route.id):null;
@@ -352,7 +354,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(kind==='task'){const row=next?.tasks.find(t=>t.id===result.id);gotoTasks(result.branch||row?.branch||branch,result.id,row?(onDay(row,day)?day:row.start_date):result.start_date||day);}
    notify(({topic:'Тема создана',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
- const unread=data&&[...data.topics,...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
+ const unread=data&&[...data.topics,...(data.chat_archive?[data.chat_archive]:[]),...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
  const launcherUnread=viewer?.staff_access?Number(activity.feed.launcher_unread||0):0;
  useEffect(()=>{
    try{
@@ -364,12 +366,12 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    };
  },[launcherUnread,viewer?.id,viewer?.active_format,viewer?.staff_access]);
  const dayTasks=data?.tasks.filter(t=>onDay(t,day)&&!data.completions.some(c=>c.task_id===t.id))||[];
- const canTopic=canDo(viewer,'topics.create')&&(!isFest||route.view!=='lead');
+ const canTopic=canDo(viewer,'topics.create');
  const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canEditMaterials(viewer,dialog?.item?.area,dialog?.item?.kind||dialog?.initialKind));
  const dialogName=mayOpenForm?(dialog?.type||(requestedRoute.name==='letters'?'letters':'')||((route.name==='tasks'&&route.id&&task)?'taskDetail':'')):'';
- const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Удалить аккаунт?',alarm:'Настройки сигнала',bell:'Уведомления'};
+ const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Убрать сотрудника в архив?',alarm:'Настройки сигнала',bell:'Уведомления'};
  const waitingForChat=chatPage&&!data?.chat_members;
- const openTopic=chatPage && [...(data?.topics||[]),...(data?.rooms||[])].some(topic=>topic.id===route.id);
+ const openTopic=chatPage && [...(data?.topics||[]),...(data?.rooms||[]),data?.chat_archive].some(topic=>topic?.id&&topic.id===route.id);
  const threadVisible=openTopic&&data?.day===day&&data?.region===region;
  const activitySeen=useRef(null),missingTarget=useRef('');
  useEffect(()=>{
@@ -389,13 +391,17 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(missing||changed)refresh({join:true});
  },[viewer?.staff_access,viewer?.active_format,route.name,route.id,openTopic,data,region,activity.feed.latest,overview,waitingForChat,refresh]);
  useEffect(()=>{
-   if(!viewer?.staff_access||route.name!=='topics'||!route.message||data?.region!==region||openTopic||waitingForChat)return;
+   if(!viewer?.staff_access||route.name!=='topics'||!route.id||data?.region!==region||openTopic||waitingForChat)return;
+   const params=new URLSearchParams();
+   if(route.view==='topic')params.set('topic',route.id);
+   else if(!route.message)return;
+   if(route.message)params.set('seq',route.message);
    let current=true;
-   api('chat/target?seq='+route.message).then(target=>{
+   api('chat/target?'+params).then(target=>{
      if(current&&target.topic_id===route.id&&target.region!=='global'&&target.region!==region)replaceRoute('topics',target.topic_id,'',target.region,route.message);
    }).catch(()=>{});
    return ()=>{current=false;};
- },[viewer?.active_format,viewer?.staff_access,route.name,route.message,route.id,data?.region,region,openTopic,waitingForChat]);
+ },[viewer?.id,viewer?.active_format,viewer?.staff_access,route.name,route.view,route.message,route.id,data?.region,region,openTopic,waitingForChat]);
  const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
    overview:(canTopic||canTask||canMaterial)&&['Создать',()=>show('create')]}[route.name];
@@ -465,8 +471,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const nativeUpdate=<><AndroidPackageUpdate android={androidPackage} blocked={!!dialogName}/><AndroidPushOffer id={participantId} push={androidPush} blocked={!!dialogName||androidPackage.offered}/></>;
  if(isFest&&!chatPage){
    if(route.name==='recipes')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><PageContent><RecipeCatalog key={deskKey+'/'+route.region} route={route} viewer={viewer}/></PageContent></div></main></>;
-   if(deskPage)return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pages[route.name].name}</h1>}<PageContent>{deskPage}</PageContent></div></main></>;
-   if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants viewer={viewer} members={board?.members||[viewer]} notify={notify}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</div></main></>;
+   if(deskPage)return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button>{['expenses','notebook'].includes(route.name)?<><h1>Дневник</h1><TaskTabs active={route.name} viewer={viewer} hasExpenses={hasExpenses}/></>:<h1>{pageTitle}</h1>}<PageContent>{deskPage}</PageContent></div></main></>;
+   if(viewer.is_owner&&route.name==='assistants')return <>{nativeUpdate}<main className="fest-team-page"><div className="main-content"><button className="archive-back" onClick={()=>goto('overview')}><ChevronLeft size={18}/>Окта-Фест</button><PageContent><Assistants key={viewer.id+'/'+viewer.active_format} viewer={viewer} members={board?.members||[viewer]}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</div></main></>;
    if(viewer.staff_access&&route.name==='team')return <>{nativeUpdate}<PageContent><FestTeamSettings viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/></PageContent>{toast&&<div className="toast" data-kind={toast.kind} role={toast.kind==='error'?'alert':'status'}>{toast.message}</div>}</>;
    const links=<>
      <button className="button secondary" onClick={()=>goto('topics')}><MessagesSquare size={17}/>Чат</button>
@@ -474,7 +480,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {viewer.personal_owner&&<button className="button secondary" onClick={()=>goto('owner-ai')}><BotMessageSquare size={17}/>Команда ИИ</button>}
      {(isLeader(viewer)||hasExpenses)&&<button className="button secondary" onClick={()=>goto(isLeader(viewer)?'notebook':'expenses')}><NotebookPen size={17}/>Дневник</button>}
      <button className="button secondary" onClick={()=>goto('poker')}><Club size={17}/>Покер</button>
-     <button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button>
+     {canCreateReport(viewer)&&<button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button>}
    </>;
    return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={bellButton} workLinks={links}
      installOptions={<>{nativeUpdate}<InstallOptions android={androidPackage}/></>}
@@ -505,7 +511,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        {viewer.is_owner&&!applicationsOpen&&pendingApplications>0&&<div className="application-notice-row" aria-live="polite">{applicationsButton}</div>}
        {(!customHeading||materialGroup)&&<div key={'heading/'+(diaryGroup?'diary':materialGroup?'materials':route.name)} className="page-heading"><div>
          {route.name==='overview'&&<p className="heading-date"><CalendarDays size={15}/><time dateTime={today}>{titleDay(today)}</time></p>}
-         <h1>{diaryGroup?'Дневник':materialGroup?'Материалы':info.name}</h1></div>
+         <h1>{diaryGroup?'Дневник':materialGroup?'Материалы':pageTitle}</h1></div>
          <div className="heading-actions">
            {createForPage&&route.name!=='topics'&&<button className="button primary create-button" onClick={createForPage[1]}><Plus size={18}/>{createForPage[0]}</button>}
          </div></div>}
@@ -535,8 +541,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='warehouses'&&viewer.active_format==='brew'&&<Warehouses/>}
          {['duties','breakage'].includes(route.name)&&<WorkMaterials key={route.name} kind={route.name} viewer={viewer}/>}
          {route.name==='writeoffs'&&<Writeoffs key={viewer.active_format+'/'+route.id} viewer={viewer} route={route} notify={notify}/>}
-         {route.name==='invoices'&&<InvoiceArchive key={route.id} route={route} viewer={viewer} today={today} notify={notify}/>}
-         {route.name==='assistants'&&viewer.is_owner&&<Assistants viewer={viewer} members={data.members} notify={notify}/>}
+         {route.name==='invoices'&&<InvoiceArchive key={viewer.id+'/'+viewer.active_format} route={route} viewer={viewer} today={today} notify={notify}/>}
+         {route.name==='assistants'&&viewer.is_owner&&<Assistants key={viewer.id+'/'+viewer.active_format} viewer={viewer} members={data.members}/>}
          {route.name==='recipes'&&<RecipeCatalog key={viewer.id+'/'+route.region} route={route} viewer={viewer}/>}
          {route.name==='schedule'&&<StaffSchedule viewer={viewer} route={route} today={today}/>}
          {route.name==='topics'&&<Chats createTopic={createForPage&&route.name==='topics'?createForPage[1]:null} view={route.view} settings={openNotifications} writeOwner={()=>show('writeLetter')} key={viewer.id+'/'+viewer.active_format+'/'+region} data={data} id={route.id} anchor={route.message} refreshActivity={activity.refresh} filters={folderFilters} setFilters={inLeadFolder?setLeadFilters:setChatFilters} refresh={refresh}
@@ -560,7 +566,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='materialForm'&&<MaterialForm onBusyChange={setDialogBusy} initialKind={dialog.initialKind} initialArea={dialog.initialArea} viewer={viewer} card={dialog?.item} onSaved={r=>saved('material',r)}/>}
      {dialogName==='taskForm'&&<TaskForm onBusyChange={setDialogBusy} branch={branch} initialTime={dialog?.initialTime} data={data} day={day} task={dialog?.item} onSaved={r=>saved('task',r)}/>}
      {dialogName==='role'&&(canManageProfiles(viewer)||viewer.payroll_grant)&&<OwnerProfile viewer={viewer} id={dialog.item.id} onSaved={r=>saved('role',r)}/>}
-     {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Аккаунт удалён');}}/>}
+     {dialogName==='removeAccount'&&dialog.item&&canRemoveMember(viewer,dialog.item)&&<RemoveAccount viewer={viewer} person={dialog.item} onCancel={close} onRemoved={async()=>{setDialog(null);await refresh();notify('Сотрудник в архиве');}}/>}
      {dialogName==='editProfile'&&<ProfileForm onBusyChange={setDialogBusy} viewer={viewer} onSaved={r=>saved('profile',r)}/>}
      {dialogName==='taskDetail'&&task&&<TaskDetail t={task} error={toggleErrors[task.id+'@'+day]} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
      {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}
