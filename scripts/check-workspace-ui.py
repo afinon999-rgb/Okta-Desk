@@ -1804,6 +1804,75 @@ def android_package_offers(browser, origin):
     print("Android shell markers: old and current packages, download digest, defer, manual check and unavailable server passed", flush=True)
 
 
+def check_mobile_target(action):
+    action.scroll_into_view_if_needed()
+    assert action.evaluate("""el=>{
+      const r=el.getBoundingClientRect(), x=r.width/2, y=r.height/2;
+      return r.width>=44 && r.height>=44 && el.scrollWidth<=el.clientWidth+1 &&
+        r.left>=0 && r.right<=innerWidth+1 && r.top>=-1 && r.bottom<=innerHeight+1 &&
+        [[x,y],[2,y],[r.width-2,y],[x,2],[x,r.height-2]].every(([dx,dy])=>
+          el.contains(document.elementFromPoint(r.left+dx,r.top+dy)));
+    }"""), (action, action.bounding_box())
+
+
+def invoice_card_layout(browser, origin):
+    with browser.new_context(viewport={"width":280, "height":653}, locale="ru-RU", has_touch=True,
+                             is_mobile=True, reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(origin + "/#invoices")
+        page.locator(".invoice-folder").filter(has_text="Кирова").first.tap()
+        page.get_by_role("button", name="Загрузить первую накладную").tap()
+        dialog = page.get_by_role("dialog", name="Загрузить накладную")
+        dialog.get_by_role("combobox", name="Оплата").tap()
+        page.get_by_role("option", name="Оплачено", exact=True).tap()
+        dialog.get_by_label("Поставщик и номер (необязательно)").fill("Накладная для проверки")
+        photo = ROOT / "public/desk-favicon-32.png"
+        dialog.get_by_label("Выбрать файлы").set_input_files(str(photo))
+        dialog.locator(".selected-files li").wait_for()
+        dialog.get_by_role("button", name="Сохранить", exact=True).tap()
+
+        status = page.locator(".archive-results [role=status][aria-live=polite]")
+        expect(status).to_have_text(re.compile("Накладная сохранена.*1 накладная · 1 файл", re.S))
+        toggle = page.locator(".document-toggle")
+        download = page.locator(".archive-download")
+        expect(toggle.locator(".invoice-payment")).to_have_text("Оплачено")
+        for width in [280, 320, 343, 344, 345, 360, 375, 760, 761, 1024]:
+            page.set_viewport_size({"width":width, "height":653})
+            for size in [100, 125]:
+                zoom = page.add_style_tag(content=f"html {{font-size:{size}% !important}}")
+                assert toggle.evaluate("""button => {
+                  const range=new Range();
+                  return document.documentElement.scrollWidth<=innerWidth+1 &&
+                    [...button.querySelectorAll('strong,small')].every(label=>{
+                      const node=label.firstChild;
+                      return [...node.data.matchAll(/[^ ]+/g)].every(word=>{
+                        range.setStart(node,word.index);
+                        range.setEnd(node,word.index+word[0].length);
+                        return range.getClientRects().length===1;
+                      });
+                    });
+                }"""), (width, size)
+                check_mobile_target(toggle)
+                check_mobile_target(download)
+                zoom.evaluate("el=>el.remove()")
+        page.set_viewport_size({"width":280, "height":653})
+        toggle.focus()
+        page.keyboard.press("Tab")
+        expect(download).to_be_focused()
+        with page.expect_download() as downloaded:
+            download.tap()
+        assert downloaded.value.path().read_bytes()==photo.read_bytes()
+        toggle.press("Enter")
+        expect(toggle).to_have_attribute("aria-expanded", "true")
+        page.get_by_role("button", name="Удалить накладную").tap()
+        page.get_by_role("dialog", name="Удалить запись?").get_by_role("button", name="Отмена").tap()
+        toggle.tap()
+        expect(toggle).to_have_attribute("aria-expanded", "false")
+        page.reload()
+        expect(status).to_have_text("1 накладная · 1 файл")
+        expect(toggle).to_be_visible()
+
+
 def grant_card_layout(browser, origin):
     # Local read-only fixtures. No key is requested or displayed.
     sample = dict(channel="api", name="Технический помощник", requester="Руководитель", days=0,
@@ -1819,6 +1888,8 @@ def grant_card_layout(browser, origin):
         page.goto(origin + "/#assistants")
         cards = page.locator(".grant-card")
         expect(cards).to_have_count(len(rows))
+        create = page.get_by_role("button", name="Выдать доступ", exact=True)
+        dialog = page.get_by_role("dialog", name="Выдать доступ", exact=True)
         card = cards.first
         expect(card.locator(".grant-status")).to_have_text("Можно получить токен")
         assert not cards.last.locator(".grant-actions button").count()
@@ -1826,6 +1897,7 @@ def grant_card_layout(browser, origin):
             page.set_viewport_size({"width":width, "height":882})
             for size in [100, 125]:
                 zoom = page.add_style_tag(content=f"html {{font-size:{size}% !important}}")
+                check_mobile_target(create)
                 assert card.evaluate("""card => {
                   const title=card.querySelector('h2'), node=title.firstChild, range=new Range();
                   const lines=new Set();
@@ -1850,15 +1922,24 @@ def grant_card_layout(browser, origin):
                 })"""), (width, size)
                 zoom.evaluate("el=>el.remove()")
         page.set_viewport_size({"width":344, "height":882})
+        for keyboard in [True, False]:
+            if keyboard:
+                create.focus()
+                page.keyboard.press("Tab")
+                page.keyboard.press("Shift+Tab")
+                expect(create).to_be_focused()
+                assert create.evaluate("el=>parseFloat(getComputedStyle(el).outlineWidth)>0")
+                page.keyboard.press("Enter")
+            else:
+                create.tap()
+            expect(dialog).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(create).to_be_focused()
+            check_mobile_target(create)
         issue = card.get_by_role("button", name="Получить токен", exact=True)
         revoke = card.get_by_role("button", name="Отозвать доступ", exact=True)
         for button in [issue,revoke]:
-            button.scroll_into_view_if_needed()
-            assert button.evaluate("""button=>{
-              const r=button.getBoundingClientRect();
-              return [[.5,.5],[.1,.5],[.9,.5],[.5,.2],[.5,.8]].every(([x,y])=>
-                button.contains(document.elementFromPoint(r.left+x*r.width,r.top+y*r.height)));
-            }""")
+            check_mobile_target(button)
         issue.focus()
         page.keyboard.press("Tab")
         expect(revoke).to_be_focused()
@@ -1980,6 +2061,8 @@ def main():
             android_notification_offers(browser, origin)
             narrow_push_offers(browser, origin)
             android_package_offers(browser, origin)
+            with staff_preview() as invoice_origin:
+                invoice_card_layout(browser, invoice_origin)
             grant_card_layout(browser, origin)
             working_bot_permissions(browser, origin)
             anonymous_replies(browser, origin)

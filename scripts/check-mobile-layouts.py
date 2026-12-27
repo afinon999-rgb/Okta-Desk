@@ -282,7 +282,9 @@ def other_sections(page, invoice_title):
             payment.wait_for()
             day_heading = main.locator(".invoice-day").filter(has_text=invoice_title).locator("time")
             expect(day_heading).to_have_attribute("datetime", document_date.isoformat())
-            receipt = main.locator('.archive-results [aria-live="polite"]').get_by_text("Накладная сохранена", exact=True)
+            status = main.locator('.archive-results [role="status"][aria-live="polite"]')
+            expect(status).to_have_count(1)
+            receipt = status.get_by_text("Накладная сохранена", exact=True)
             expect(receipt).to_be_visible()
             assert not page.get_by_text("Разрешение сохранено", exact=True).count()
             expect(page.locator(".toast").filter(has_text="Накладная сохранена")).to_have_count(0)
@@ -290,7 +292,7 @@ def other_sections(page, invoice_title):
                 action.scroll_into_view_if_needed()
                 assert action.evaluate("""el => {
                   const r=el.getBoundingClientRect();
-                  return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                  return r.width>=44 && r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
                 }""")
             page.reload()
             main.get_by_text("ЗЦ · Заготовочный цех", exact=True).wait_for()

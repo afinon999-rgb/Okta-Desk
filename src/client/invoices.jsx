@@ -91,7 +91,7 @@ function ArchiveFolder({branch,route,viewer,today,notify,upload}){
     {error&&<div className="connection-error" role="alert"><span>{error}</span><button className="text-button" onClick={reload}>Повторить</button></div>}
     {validRange&&!current&&!error&&<p className="list-loading" role="status">Ищем накладные…</p>}
     {current&&<>
-      <div className="archive-results"><span aria-live="polite">{upload.confirmed&&<><strong>Накладная сохранена</strong><br/></>}{documentsLabel(summary.documents)} · {filesLabel(summary.files)}</span>
+      <div className="archive-results"><span role="status" aria-live="polite">{upload.confirmed&&<><strong>Накладная сохранена</strong><br/></>}{documentsLabel(summary.documents)} · {filesLabel(summary.files)}</span>
         {canDownloadWorkFiles(viewer)&&summary.files>0&&!tooLarge&&<a className="button secondary" download href={'/api/invoice-download?'+params}><Download size={16}/>Скачать подборку ZIP</a>}</div>
       {canDownloadWorkFiles(viewer)&&tooLarge&&<p className="archive-limit">Для одной подборки ZIP выберите до {invoiceExportLimits.files} файлов общим объёмом до {bytesLabel(invoiceExportLimits.bytes)}.</p>}
       {current.entries.length?<InvoiceList format={filters.format} entries={current.entries} viewer={viewer} remove={entry=>setDeleting({...entry,branchName:branchLabel(branch.id,viewer.task_locations||viewer.locations)})}/>:

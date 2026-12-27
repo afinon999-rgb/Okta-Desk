@@ -151,7 +151,7 @@ export function Assistants({viewer,members}) {
   }
   return <>
     <button className="archive-back" onClick={()=>goto('settings')}><ChevronLeft size={17}/>Настройки</button>
-    <div className="page-heading section-heading"><h1>Боты и токены</h1><button className="button primary" onClick={()=>open('request')}><Plus size={16}/>Выдать доступ</button></div>
+    <div className="page-heading section-heading"><h1>Боты и токены</h1><button className="button primary grant-create" onClick={()=>open('request')}><Plus size={16}/>Выдать доступ</button></div>
     <GrantFeedback className="section-intro" message={feedback}>Главный администратор выбирает действия и срок доступа для каждого бота.</GrantFeedback>
     {(listError||error&&!modal)&&<div className="connection-error" role="alert"><span>{listError||error}</span><button className="text-button" onClick={()=>{setError('');setRev(n=>n+1);}}>Обновить</button></div>}
     {!items&&!listError&&<p className="list-loading">Загружаем подключения…</p>}
