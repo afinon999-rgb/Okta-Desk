@@ -1,4 +1,4 @@
-name: Проверка Okta-Desk на 1454ae29e872
+name: Проверка Okta-Desk на bcb5cdf4c15d
 on:
   push:
     branches: [codex/check-both-1454ae29e872]
@@ -12,13 +12,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 1454ae29e87299b38289d04bce3e318f7ab3bbf0
+          ref: bcb5cdf4c15d1b2af8f81a153fb782bc4f2f808c
           persist-credentials: false
       - name: Проверить исходную ревизию
         run: |
           set -eu
           git rev-parse HEAD
-          test "$(git rev-parse HEAD)" = 1454ae29e87299b38289d04bce3e318f7ab3bbf0
+          test "$(git rev-parse HEAD)" = bcb5cdf4c15d1b2af8f81a153fb782bc4f2f808c
           test -z "$(git status --porcelain)"
           test ! -f .github/workflows/isolated-check.yml
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -113,10 +113,10 @@ jobs:
               ctx.add_init_script("""(()=>{
                 const supports=CSS.supports.bind(CSS); CSS.supports=(...args)=>args[0]==='-webkit-touch-callout'?true:supports(...args);
                 Object.defineProperty(navigator,'standalone',{value:true,configurable:true});
-                const model={scale:1,width:document.documentElement?.clientWidth||innerWidth,height:innerHeight,offsetTop:0,offsetLeft:0};
+                const model={scale:1,width:PROBEW,height:PROBEH,offsetTop:0,offsetLeft:0};
                 for(const key of Object.keys(model))Object.defineProperty(visualViewport,key,{get:()=>model[key],configurable:true});
                 window.vprobe=p=>{Object.assign(model,p);visualViewport.dispatchEvent(new Event('resize'))}
-              })()""")
+              })()""".replace("PROBEW",str(w)).replace("PROBEH",str(h)))
               page=ctx.new_page()
               page.set_default_timeout(9000)
               response=page.request.post(host+"/api/direct/group",data={"id":str(uuid.uuid4()),"title":"Геометрия "+str(uuid.uuid4())[:6],"members":["chat-alpha","chat-beta"]})
@@ -134,7 +134,8 @@ jobs:
               for mode,height,y in [("early",h/scale,106),("keyboard",(h-265)/scale,106)]:
                x=24
                page.evaluate("m=>vprobe(m)",dict(width=w/scale,height=height,scale=scale,offsetTop=y,offsetLeft=x))
-               page.wait_for_timeout(490)
+               page.wait_for_function("document.documentElement.hasAttribute('data-viewport-focus-zoom')")
+               page.wait_for_timeout(300)
                summary=page.evaluate("""([x,y,w,h])=>{
                  const bounds=e=>{let b=e.getBoundingClientRect();return [Math.round(b.left-x),Math.round(b.top-y),Math.round(b.right-x-w),Math.round(b.bottom-y-h)]}
                  const hits=e=>{if(!e)return null;let b=e.getBoundingClientRect(),th=0;
@@ -148,66 +149,30 @@ jobs:
                print("BORDER",engine,w,scale,mode,json.dumps(summary,separators=(',',':')),flush=True)
             browser.close()
           PY
-      - name: Проверить неполный ответ, смену сети и сохранность черновика
+      - name: Проверить касания и отправку в группе
         run: |
           python3 - <<'PY'
-          import time,uuid,runpy,re
-          from playwright.sync_api import sync_playwright,expect
-          shared=runpy.run_path("scripts/check-workspace-ui.py")
-          with shared["staff_preview"](chat_colleagues=True) as host, sync_playwright() as pw:
+          import runpy,sys
+          from playwright.sync_api import sync_playwright
+          ui=runpy.run_path("scripts/check-mobile-layouts.py")
+          def detail(frame,event,a):
+              if event=="exception" and frame.f_code.co_name=="check_zoomed_group" and "page" in frame.f_locals:
+                  page=frame.f_locals["page"]
+                  try:
+                      print("GEOMETRY",page.evaluate("""()=>[...document.querySelectorAll('.app-shell,.thread-head,.thread-head>*,.thread-topic-title,.composer,.compose-line,.compose-line button,.composer textarea,.mobile-nav,.mobile-nav button,.chat-search-row,.chat-search-row input,.chat-search-row button')].map(e=>{
+                        let r=e.getBoundingClientRect();return [e.tagName,e.className,[r.x,r.y,r.width,r.height].map(Math.round),e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))]
+                      })"""),flush=True)
+                  except Exception:
+                      pass
+              return detail
+          with sync_playwright() as pw:
            for engine in ("webkit","chromium"):
             browser=getattr(pw,engine).launch()
-            agent=pw.devices["iPhone 13" if engine=="webkit" else "Pixel 5"]["user_agent"]
-            with browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,user_agent=agent,locale="ru-RU",reduced_motion="reduce",service_workers="block") as ctx:
-             if engine=="chromium":
-              ctx.add_init_script("""Object.defineProperty(navigator,'connection',{value:Object.assign(new EventTarget(),{type:'wifi',effectiveType:'4g'}),configurable:true})""")
-             page=ctx.new_page()
-             page.set_default_timeout(14500)
-             errors=[]
-             page.on('pageerror',lambda _: errors.append('pageerror'))
-             res=page.request.post(host+"/api/direct/group",data={"id":str(uuid.uuid4()),"title":"Сеть "+str(uuid.uuid4())[:6],"members":["chat-alpha","chat-beta"]})
-             assert res.ok,res.status
-             target=host+"/#topics/"+res.json()["id"]+"?view=direct"
-             attempts=[]
-             def fragment(route):
-              attempts.append(time.monotonic())
-              if len(attempts)==1:
-               route.fulfill(status=200,content_type='application/json',body='{"viewer":')
-              else:
-               route.continue_()
-             page.route('**/api/state?**',fragment)
-             page.goto(target)
-             composer=page.locator('.composer textarea')
-             composer.wait_for()
-             assert len(attempts)>=2
-             msg='Проверка канала '+str(uuid.uuid4())[:8]
-             composer.fill(msg)
-             page.wait_for_timeout(320)
-             events=[]
-             def count_request(req):
-              for name in ['thread','state','message']:
-               if req.url.startswith(host+'/api/'+name+'?'):
-                events.append((name,req.method,time.monotonic()))
-             page.on('request',count_request)
-             start=time.monotonic()
-             if engine=='chromium':
-              page.evaluate("""()=>{let c=navigator.connection;c.type='cellular';c.dispatchEvent(new Event('change'));c.dispatchEvent(new Event('change'));}""")
-             else:
-              page.evaluate("""()=>{window.dispatchEvent(new Event('offline'));window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('online'))}""")
-             page.wait_for_timeout(940)
-             states=[t for k,m,t in events if k=='state' and m=='GET']
-             threads=[t for k,m,t in events if k=='thread' and m=='GET']
-             print('HANDOFF',engine,'initial retry ms',round(1000*(attempts[1]-attempts[0])),'state and thread requests',len(states),len(threads),'start ms',[round((t-start)*1000) for t in states+threads],flush=True)
-             assert len(states)==len(threads)==1
-             expect(composer).to_have_value(msg)
-             page.get_by_role('button',name='Отправить сообщение',exact=True).tap()
-             expect(page.locator('.message').filter(has_text=msg)).to_have_count(1)
-             page.wait_for_timeout(400)
-             expect(composer).to_have_value('')
-             page.reload()
-             expect(page.locator('.message').filter(has_text=msg)).to_have_count(1)
-             writes=[t for k,m,t in events if k=='message' and m=='POST']
-             assert len(writes)==1 and not errors,(len(writes),len(errors))
-             print('HANDOFF',engine,'draft held, one submit, one message after reload, zero page errors',flush=True)
-            browser.close()
+            sys.settrace(detail)
+            try:
+             ui["group_topic_indicator"](browser,pw.devices["iPhone 13"]["user_agent"])
+             print("ZOOMED-GROUP PASS",engine,flush=True)
+            finally:
+             sys.settrace(None)
+             browser.close()
           PY
