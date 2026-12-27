@@ -670,10 +670,11 @@ def verify_poker_midnight(browser, android_code):
             page.get_by_role("heading", name="Дилер отошел в туалет", exact=True).wait_for()
             assert not page.locator(".pk-room, .pk-tables, .pk-training").count()
             # Reconnect during the break and check that the server schedules the reopening.
-            context.set_offline(False)
+            # Chromium emits online on reconnect. A second event can cancel the first response.
             with page.expect_response(lambda r: "/api/poker" in r.url) as reply:
-                page.evaluate("window.dispatchEvent(new Event('online'))")
-            assert reply.value.json()["paused"]
+                context.set_offline(False)
+            game = json.loads(reply.value.body())
+            assert game["paused"]
             clock.write_text(str(midnight))
             page.clock.fast_forward(901_000)
             page.locator(".pk-room, .pk-tables").wait_for()
