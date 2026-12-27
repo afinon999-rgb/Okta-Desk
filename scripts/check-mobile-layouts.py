@@ -979,6 +979,88 @@ def group_topic_indicator(browser, user_agent):
         expect(panel).to_be_visible()
         expect(page.locator(".group-topics-toggle")).to_be_hidden()
         print("Group topic counts, badge tap, draft, child receipts, live refresh and desktop panel passed", flush=True)
+        page.close()
+        check_zoomed_group(context, host + "/#topics/" + parent + "?view=direct")
+
+
+def check_zoomed_group(context, url):
+    """The real group actions and submit stay usable across split zoom reports."""
+    page = context.new_page()
+    page.add_init_script("""(() => {
+        Object.defineProperty(navigator,'userAgent',{value:'iPhone Safari',configurable:true});
+        const supports = CSS.supports.bind(CSS);
+        CSS.supports = (...args) => args[0]==='-webkit-touch-callout' || supports(...args);
+        const view = {width:320,height:640,scale:1,offsetTop:0,offsetLeft:0};
+        for (const key of Object.keys(view))
+            Object.defineProperty(visualViewport,key,{get:()=>view[key],configurable:true});
+        window.reportView = values => {
+            Object.assign(view,values);
+            visualViewport.dispatchEvent(new Event('resize'));
+        };
+    })()""")
+    page.goto(url)
+    field = page.locator(".composer textarea")
+    field.wait_for()
+    page.wait_for_function("""() => [...document.styleSheets].some(sheet =>
+        sheet.href?.includes('/assets/conversation-') && sheet.cssRules.length)""")
+    field.fill("Первая строка\nВторая строка")
+    field.focus()
+    page.wait_for_function("document.activeElement === document.querySelector('.composer textarea')")
+    submit = page.get_by_role("button", name="Отправить сообщение", exact=True)
+    for scale, height, top in [(1.25, 512, 106), (1.25, 270, 170), (2, 142, 208)]:
+        view = dict(width=320/scale, height=height, scale=scale, offsetTop=top, offsetLeft=48)
+        page.evaluate("view=>reportView(view)", view)
+        page.wait_for_function("""view=>{
+            const r=document.querySelector('.app-shell').getBoundingClientRect();
+            return Math.abs(r.width-view.width)<1 && Math.abs(r.height-view.height)<1 &&
+                Math.abs(r.left-view.offsetLeft)<1 && Math.abs(r.top-view.offsetTop)<1;
+        }""", arg=view)
+        controls = [field, submit, page.locator(".thread-head .mobile-back"),
+                    page.locator(".thread-topic-title"), page.locator(".thread-head > button:last-child")]
+        if scale < 2:
+            controls += [page.locator(".group-topics-toggle"), page.get_by_role("button", name="Поиск в теме", exact=True)]
+        for control in controls:
+            assert control.evaluate("""(el,v)=>{
+                const r=el.getBoundingClientRect(), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+                return r.left>=v.offsetLeft-1 && r.right<=v.offsetLeft+v.width+1 &&
+                    r.top>=v.offsetTop-1 && r.bottom<=v.offsetTop+v.height+1 &&
+                    r.width>=44 && r.height>=44 && el.contains(hit);
+            }""", view), (view, control.bounding_box())
+        expect(field).to_have_value("Первая строка\nВторая строка")
+    with page.expect_response(lambda r: "/api/message?" in r.url and r.request.method == "POST") as sent:
+        submit.tap()
+    assert sent.value.ok
+    expect(field).to_have_value("")
+    page.locator(".group-topics-toggle").tap()
+    expect(page.locator(".group-topic-list")).to_be_visible()
+    page.get_by_role("button", name="Вернуться в группу").tap()
+    page.locator(".thread-head .mobile-back").tap()
+    nav = page.get_by_role("navigation", name="Нижнее меню")
+    nav.wait_for()
+    page.evaluate("reportView({height:320,offsetTop:0})")
+    page.wait_for_function("""()=>{
+        const r=document.querySelector('.app-shell').getBoundingClientRect();
+        return Math.abs(r.width-160)<1 && Math.abs(r.top)<1 && Math.abs(r.height-320)<1;
+    }""")
+    assert nav.evaluate("""el=>{
+        const area=el.getBoundingClientRect(), buttons=[...el.querySelectorAll('button')];
+        if (area.left<47 || area.right>209 || area.bottom>321 || area.height<44) return false;
+        for (const button of buttons) {
+            el.scrollLeft=button.offsetLeft;
+            const r=button.getBoundingClientRect();
+            if (r.left<area.left-1 || r.right>area.right+1 || r.width<44 || r.height<44) return false;
+        }
+        el.scrollLeft=0;
+        return buttons.length>0;
+    }""")
+    field = page.locator(".chat-search-row input")
+    field.fill("План")
+    assert field.evaluate("""el=>{
+        const row=el.closest('.chat-search-row'), items=[el,...row.querySelectorAll('button')];
+        const boxes=items.map(item=>item.getBoundingClientRect()).filter(r=>r.width>0);
+        return boxes.length>=2 && boxes.every((r,i)=>r.width>=44 && r.left>=47 && r.right<=209 &&
+            boxes.slice(i+1).every(b=>b.left>=r.right-1 || b.right<=r.left+1 || b.top>=r.bottom-1 || b.bottom<=r.top+1));
+    }""")
 
 
 def security_heading(browser, user_agent):

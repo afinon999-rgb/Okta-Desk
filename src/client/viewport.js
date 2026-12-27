@@ -131,14 +131,21 @@ export function useMobileViewport() {
       // Keep that scale, but compute the list height from its own CSS edge.
       const focusHeight = staleKeyboard ? layoutHeight / Math.max(1, scale) : visibleHeight;
       const height = keyboard ? (restoring ? unscaledHeight : Math.floor(visibleHeight)) : (focusZoom ? Math.floor(focusHeight) : layoutHeight);
-      const pan = keyboard && !restoring ? Math.max(0, Math.round(viewport?.offsetTop || 0)) : 0;
-      const top = iphone ? Math.min(pan, Math.max(0, layoutHeight - height)) : pan;
+      // During focus zoom WebKit can pan vertically even without a keyboard.
+      // Discard the previous keyboard's Y instead of snapping it to the edge.
+      const pan = Math.max(0, Math.round(viewport?.offsetTop || 0));
+      const maxPan = Math.max(0, layoutHeight - height);
+      const top = keyboard && !restoring ? (iphone ? Math.min(pan, maxPan) : pan) :
+        focusZoom && !returnedToList && !rotating && pan <= maxPan ? pan : 0;
       const bottom = Math.max(0, layoutHeight - top - height);
       // A stale width on this orientation does not invalidate a bounded X
       // offset. While rotating, wait for a matching width before using X.
       const visibleWidth = visualKeyboard ? (validWidth || widthFirst ? Math.min(width, reportedWidth) : expectedWidth) : width;
       root.toggleAttribute('data-viewport-focus-narrow', Boolean(visualKeyboard && visibleWidth <= 365));
       root.toggleAttribute('data-viewport-focus-tight', Boolean(visualKeyboard && visibleWidth <= 340));
+      const compactChat = visualKeyboard && visibleWidth < 303;
+      root.toggleAttribute('data-zoom-chat', compactChat);
+      root.toggleAttribute('data-zoom-chat-stack', compactChat && (visibleWidth < 242 || height < 190));
       const reportedLeft = viewport?.offsetLeft || 0;
       const left = visualKeyboard && !rotating && Number.isFinite(reportedLeft) &&
         reportedLeft >= 0 && reportedLeft <= width - visibleWidth + 1 ? Math.min(reportedLeft, width - visibleWidth) : 0;
@@ -268,6 +275,8 @@ export function useMobileViewport() {
       root.removeAttribute('data-viewport-pan');
       root.removeAttribute('data-system-inset-reserved');
       root.removeAttribute('data-compact-viewport');
+      root.removeAttribute('data-zoom-chat');
+      root.removeAttribute('data-zoom-chat-stack');
       root.removeAttribute('data-chat-keyboard');
     };
   }, []);
