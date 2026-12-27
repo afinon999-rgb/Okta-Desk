@@ -1,3 +1,4 @@
+import {resetPushContext} from './account-device.js';
 import {browserDeadline,refreshNotificationWorker} from './browser-deadline.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {BellRing,Volume2} from 'lucide-react';
@@ -36,8 +37,11 @@ export function useMentionPush(viewer){
       const permission=Notification.permission,stale=Boolean(sub&&device?.enabled&&config?.enabled&&!matchesPushKey(sub,config.publicKey));
       // Legacy "all" and "mentions" subscriptions both remain valid. Room-level
       // preferences now decide which ordinary messages are audible; @mentions win.
+      const enabled=Boolean(device?.enabled&&permission==='granted'&&!stale);
+      if(owner.enabled&&!enabled||owner.preview&&!device?.preview)resetPushContext(reg);
+      owner.enabled=enabled;owner.preview=Boolean(device?.preview);
       if(device?.enabled)rememberPushScope(member,'mentions');
-      setState({config,permission,stale,preview:Boolean(device?.preview),previewKnown:!!device,scope:'mentions',enabled:Boolean(device?.enabled&&permission==='granted'&&!stale),error:'',errorSource:null});
+      setState({config,permission,stale,preview:Boolean(device?.preview),previewKnown:!!device,scope:'mentions',enabled,error:'',errorSource:null});
     }catch(e){if(current())update({error:e.message,errorSource:crypto.randomUUID(),previewKnown:false});}
     finally{owner.reading=false;}
   },[account,member,supported,update]);
@@ -88,6 +92,7 @@ export function useMentionPush(viewer){
         if(!current())return;
         const device=await enableDevice(reg,state.config,'mentions',(path,body)=>api(path,body,owner.signal),current);
         if(current()&&device){
+          owner.enabled=device.enabled;owner.preview=Boolean(device.preview);
           if(device.enabled)rememberPushScope(member,'mentions');
           update({enabled:device.enabled,preview:Boolean(device.preview),previewKnown:true,scope:'mentions',stale:false});
         }
@@ -96,8 +101,13 @@ export function useMentionPush(viewer){
         if(!current())return;
         if(action==='preview'){
           if(!sub)throw Error('Сначала включите уведомления на этом устройстве.');
+          if(state.preview)resetPushContext(reg);
           const updated=await api('push/device',{mode:'preview',enabled:!state.preview,detail:true,subscription:sub.toJSON()},owner.signal);
-          if(current())update({preview:Boolean(updated.preview),previewKnown:true});
+          if(current()){
+            owner.preview=Boolean(updated.preview);
+            if(!updated.preview)resetPushContext(reg);
+            update({preview:Boolean(updated.preview),previewKnown:true});
+          }
         }else if(action==='test'){
           if(!sub||Notification.permission!=='granted'){
             update({enabled:false,permission:Notification.permission});throw Error('Включите уведомления на этом устройстве ещё раз.');
@@ -117,10 +127,11 @@ export function useMentionPush(viewer){
           }
           if(current()&&result.accepted)setTest(previous=>previous==='received'?previous:'accepted');
         }else{
+          resetPushContext(reg);
           if(sub){
             await api('push/device',{mode:'remove',subscription:sub.toJSON()},owner.signal);
             if(!current())return;
-            update({enabled:false,stale:false});await browserDeadline(()=>sub.unsubscribe(),owner.signal);
+            owner.enabled=false;owner.preview=false;resetPushContext(reg);update({enabled:false,stale:false});await browserDeadline(()=>sub.unsubscribe(),owner.signal);
           }else update({enabled:false,stale:false});
         }
       }

@@ -1026,7 +1026,7 @@ def header_expenses_and_notifications(page, origin):
     expect(inbox.get_by_role("button", name=re.compile(r"^Обращения · "))).to_have_count(0)
     expect(inbox.locator(".push-setting")).to_have_count(0)
     inbox.get_by_role("button", name="Закрыть", exact=True).click()
-    page.locator(".settings-list .menu-choice", has_text="Уведомления").click()
+    page.locator(".settings-list button.menu-choice", has_text="Уведомления").click()
     settings = page.get_by_role("dialog", name="Настройки уведомлений", exact=True)
     expect(settings.locator(".push-setting")).to_be_visible()
     expect(settings.locator(".mention-inbox")).to_have_count(0)

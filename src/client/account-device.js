@@ -21,15 +21,31 @@ export function broadcastRemoval(id){
   try{localStorage.setItem(removalNoticeKey,id);localStorage.removeItem(removalNoticeKey);}catch{}
 }
 
+// The badge also changes within a session. Only an access or privacy change
+// should retire the worker's in-flight chat previews.
+export function resetPushContext(registration){
+  try{
+    const post=worker=>worker?.postMessage({kind:'okta-push-reset'});
+    if(registration?.active){post(registration.active);return true;}
+    const sw=globalThis.navigator?.serviceWorker;
+    if(sw?.controller){post(sw.controller);return true;}
+    const started=Date.now();
+    sw?.getRegistration?.().then(reg=>{if(Date.now()-started<1400)post(reg?.active);}).catch(()=>{});
+  }catch{/* Service workers are optional. */}
+  return false;
+}
+
 // The browser subscription belongs to this installation. Other employee devices keep their subscriptions.
 export async function stopDevicePush(viewer,removeSubscription,serviceWorker,limit=1400){
   try{serviceWorker??=globalThis.navigator?.serviceWorker;}catch{return false;}
+  const sent=serviceWorker?.controller&&resetPushContext({active:serviceWorker.controller});
   if(!serviceWorker?.getRegistration)return true;
   let active=true,timer;
   async function disconnect(){
     const registration=await serviceWorker.getRegistration();
     if(!registration)return true;
     if(!active)return false;
+    if(!sent&&registration.active)resetPushContext(registration);
     const notifications=Promise.resolve().then(()=>registration.getNotifications?.()).then(notices=>{
       if(active)notices?.forEach(notice=>notice.close());
     }).catch(()=>{});

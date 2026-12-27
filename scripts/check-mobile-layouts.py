@@ -1151,7 +1151,7 @@ def security_heading(browser, user_agent):
                 expect(heading).to_have_attribute("aria-expanded", original)
                 page.locator("[role=dialog]").get_by_role("button", name="Закрыть", exact=True).tap()
                 if fmt == "brew":
-                    page.locator(".settings-list .menu-choice", has_text="Уведомления").tap()
+                    page.locator(".settings-list button.menu-choice", has_text="Уведомления").tap()
                 else:
                     page.get_by_role("button", name="Настройки уведомлений", exact=True).tap()
                 expect(page.locator("[role=dialog] .mention-inbox")).to_have_count(0)

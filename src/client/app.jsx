@@ -1,3 +1,4 @@
+import {resetPushContext} from './account-device.js';
 import {finishStartupRecovery,loadShellStyle,watchStartupRecovery} from './startup-recovery.js';
 import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
 import {apiWithTimeout} from './api.js';
@@ -257,7 +258,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;
      }
      if(boundAccount.current&&boundAccount.current!==r.viewer.id){
-       forgetLaunchNavigation();cover();
+       resetPushContext();forgetLaunchNavigation();cover();
        window.history.replaceState(null,'',window.location.pathname+window.location.search);
        window.location.reload();return null;
      }
@@ -352,6 +353,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    notify(({topic:'Тема создана',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
  const unread=data&&[...data.topics,...(data.chat_archive?[data.chat_archive]:[]),...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
+ React.useLayoutEffect(()=>{
+   if(viewer?.staff_access)return ()=>resetPushContext();
+ },[viewer?.id,viewer?.staff_access]);
  const launcherUnread=viewer?.staff_access?Number(activity.feed.launcher_unread||0):0;
  useEffect(()=>{
    try{

@@ -1633,7 +1633,7 @@ def narrow_push_offers(browser, origin):
                 page.wait_for_timeout(500)
                 update=page.get_by_role("dialog", name="Доступно обновление", exact=True)
                 if update.is_visible(): update.get_by_role("button", name="Позже", exact=True).click()
-                page.locator(".settings-list .menu-choice",has_text="Уведомления").click()
+                page.locator(".settings-list button.menu-choice",has_text="Уведомления").click()
                 notification=page.get_by_role("dialog", name="Настройки уведомлений", exact=True)
                 expect(notification.get_by_role("switch", name="Сообщения и новости", exact=True)).to_have_count(0)
                 expect(notification.get_by_text("Запасной способ", exact=False)).to_have_count(0)

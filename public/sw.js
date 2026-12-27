@@ -2,6 +2,7 @@ self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 self.addEventListener('pushsubscriptionchange',event=>{
   if(!event.oldSubscription)return;
+  resetPushes();
   event.waitUntil((async()=>{
     if(typeof Notification!=='undefined'&&Notification.permission!=='granted')return;
     const manager=self.registration.pushManager;
@@ -64,18 +65,37 @@ function notificationReadRegion(data){
     return ['direct','lead'].includes(params.get('view'))?'global':null;
   }catch{return null;}
 }
-let badgeVersion=0;
+const pushClaims=new Map();
+let badgeVersion=0,contextVersion=0,deliveryNumber=0;
+// A local delivery ID distinguishes two OS cards with the same tag. Never store
+// account details or use an unread count change to invalidate a delivery.
+const workerId=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():String(Date.now());
+function matchesRead(data,message){
+  return data?.kind==='okta-chat'&&typeof message.room==='string'&&data.room===message.room&&
+    Number.isSafeInteger(message.seq)&&Number.isSafeInteger(data.seq)&&data.seq>0&&data.seq<=message.seq&&
+    typeof message.region==='string'&&notificationReadRegion(data)===message.region;
+}
+function resetPushes(){
+  badgeVersion++;contextVersion++;
+  for(const [key,record] of pushClaims)if(record.chat)pushClaims.delete(key);
+}
 self.addEventListener('message',event=>{
   const message=event.data;
   if(message?.kind==='okta-badge-reset'){badgeVersion++;return;}
-  if(message?.kind==='okta-chat-read')badgeVersion++;
+  const reset=message?.kind==='okta-push-reset',read=message?.kind==='okta-chat-read';
+  if(reset)resetPushes();
+  if(read){
+    badgeVersion++;
+    for(const {chat} of pushClaims.values())if(chat&&matchesRead(chat.data,message))chat.read=true;
+  }
+  const context=contextVersion;
   event.waitUntil((async()=>{
-    const notifications=await self.registration.getNotifications();
-    if(message?.kind==='okta-chat-read'&&typeof message.room==='string'&&Number.isSafeInteger(message.seq)){
+    const notifications=await notificationSnapshot();
+    if(context!==contextVersion)return;
+    if(reset||read){
       for(const notification of notifications){
         const data=notification.data;
-        if(data?.kind==='okta-chat'&&data.room===message.room&&Number.isSafeInteger(data.seq)&&data.seq>0&&data.seq<=message.seq&&
-          typeof message.region==='string'&&notificationReadRegion(data)===message.region)notification.close();
+        if(reset?data?.kind==='okta-chat'&&data.context!==workerId+'/'+context:matchesRead(data,message))closeNotice(notification);
       }
       return;
     }
@@ -157,8 +177,6 @@ async function browserSnapshot(read,budget=300){
 }
 function windowSnapshot(budget=300){return browserSnapshot(()=>self.clients.matchAll({type:'window',includeUncontrolled:true}),budget);}
 function notificationSnapshot(options,budget=300){return browserSnapshot(()=>self.registration.getNotifications?self.registration.getNotifications(options):[],budget);}
-const pushClaims=new Map();
-
 function storedEvent(notice){
   try{
     const data=notice.data||{};
@@ -239,19 +257,20 @@ function validKeep(result,length){
 function validNoticeEnvelope(result,length){
   return Array.isArray(result?.notices)&&result.notices.every(n=>n&&Number.isInteger(n.index)&&n.index>=0&&n.index<length&&result.keep.includes(n.index)&&typeof n.title==='string'&&n.title.trim()&&typeof n.body==='string'&&n.body.trim()&&(n.previewVerified===undefined||typeof n.previewVerified==='boolean'))&&new Set(result.notices.map(n=>n.index)).size===result.notices.length;
 }
-async function verifyNotices(message,end){
+async function verifyNotices(message,end,currentDelivery){
   const proof=await subscriptionProof();
-  if(Date.now()>=end)return {};
+  if(!currentDelivery()||Date.now()>=end)return {};
   const current={event:messageRecord(message)},chat=['message','mention'].includes(message.kind);
   const badge=chat&&message.previewBinding&&typeof self.navigator?.setAppBadge==='function';
   for(let attempt=0;attempt<(chat?2:1);attempt++){
-    if(Date.now()>=end)return {};
+    if(!currentDelivery()||Date.now()>=end)return {};
     const started=Date.now();let legacy=false;
     try{
       let response=await readNoticeResponse('/api/activity/notices',{events:[current.event],preview:true,...proof,...badge&&{badge:true}},end-Date.now());
+      if(!currentDelivery())return {};
       // A confirmed old-server response determines the cleanup protocol too.
       if([400,404].includes(response.status)&&chat){
-        legacy=true;if(Date.now()>=end)return {};
+        legacy=true;if(!currentDelivery()||Date.now()>=end)return {};
         const room=notificationFor(current.event)?.event.room;if(!room)return {};
         response=await readNoticeResponse('/api/activity/notifications',{notifications:[{seq:current.event.seq,room}]},end-Date.now());
         if(response.ok){
@@ -278,14 +297,14 @@ async function verifyNotices(message,end){
       const count=badge&&confirmed&&(!result.keep.length||notice)&&Number.isSafeInteger(result.badge)&&result.badge>=0?result.badge:undefined;
       return {badge:count,deliver:result.keep.includes(0),notice:result.keep.includes(0)?notice:undefined,confirmed,legacy:false};
     }catch(error){
-      if(legacy||!chat||attempt||!error?.retry||Date.now()>=end)return {};
+      if(!currentDelivery()||legacy||!chat||attempt||!error?.retry||Date.now()>=end)return {};
       if(Date.now()-started<950&&typeof setTimeout==='function'&&typeof clearTimeout==='function')
         await new Promise(resolve=>setTimeout(resolve,Math.min(Math.max(0,950-(Date.now()-started)),end-Date.now())));
     }
   }
   return {};
 }
-async function reconcileOldNotices(message,legacy,end){
+async function reconcileOldNotices(message,legacy,end,currentDelivery){
   if(Date.now()>=end)return;
   const snapshot=await notificationSnapshot(undefined,Math.min(300,end-Date.now())),old=[],identity=eventIdentity(message);
   for(const notice of snapshot){
@@ -298,20 +317,25 @@ async function reconcileOldNotices(message,legacy,end){
     }catch{}
     if(old.length===100)break;
   }
-  if(!old.length||Date.now()>=end)return;
+  if(!currentDelivery()||!old.length||Date.now()>=end)return;
   try{
     // Cleanup has one attempt, no preview/proof lookup, no fallback or retry.
     const response=await readNoticeResponse(legacy?'/api/activity/notifications':'/api/activity/notices',legacy?{notifications:old.map(({seq,room})=>({seq,room}))}:{events:old.map(item=>item.event),preview:false},end-Date.now());
-    if(response.status===401||response.status===403){snapshot.forEach(closeNotice);return;}
+    if(!currentDelivery())return;
+    if(response.status===401||response.status===403){resetPushes();snapshot.forEach(closeNotice);return;}
     if(!response.ok||!validKeep(response.result,old.length)||!legacy&&!validNoticeEnvelope(response.result,old.length))return;
     old.forEach((item,index)=>{if(!response.result.keep.includes(index))closeNotice(item.notice);});
   }catch{}
 }
 
-async function dismissLatePush(tag){
+async function dismissLatePush(tag,chat){
   // Browsers require a visible notification for Web Push. Acknowledge it silently
   // without the message preview, then clear only this delivery from the tray.
-  await self.registration.showNotification('Okta-Desk',{tag,silent:true,data:{path:'/#topics'}});
+  const options={tag,silent:true,data:{path:'/#topics'}};
+  if(chat){
+    options.data.delivery=chat.data.delivery;
+    await showChat('Okta-Desk',options,chat,()=>!chat.expired);
+  }else await self.registration.showNotification('Okta-Desk',options);
   // The OS tray can lag showNotification resolution. Let it register before closing.
   if(typeof setTimeout==='function'&&self.registration.getNotifications)await new Promise(resolve=>setTimeout(resolve,175));
   for(const item of await notificationSnapshot({tag})){
@@ -327,6 +351,22 @@ async function updateBadge(version,count){
   if(version!==badgeVersion||!snapshot?.windows||snapshot.windows.some(w=>w.visibilityState==='visible'))return;
   await browserSnapshot(()=>count?self.navigator.setAppBadge(count):self.navigator.clearAppBadge?.());
 }
+// showNotification cannot be aborted. If the read or session changes while
+// the OS is working, close only this card, including a late duplicate.
+async function showChat(title,options,chat,current){
+  let timer;
+  const showing=Promise.resolve(self.registration.showNotification(title,options)).then(async()=>{
+    if(current())return;
+    const cards=await notificationSnapshot({tag:options.tag});
+    for(const card of cards)if(card.tag===options.tag&&card.data?.delivery===chat.data.delivery)closeNotice(card);
+  });
+  if(typeof setTimeout!=='function'||typeof clearTimeout!=='function')return showing;
+  try{
+    await Promise.race([showing,new Promise(resolve=>{
+      timer=setTimeout(()=>{chat.expired=true;resolve();},4500);
+    })]);
+  }finally{clearTimeout(timer);}
+}
 self.addEventListener('push',event=>{
   let message;try{message=event.data?.json();}catch{return;}
   // A delivery queued by an older release may outlive the sender.
@@ -335,46 +375,50 @@ self.addEventListener('push',event=>{
   }
   let notice=notificationFor(message);if(!notice)return;
   const claim=eventIdentity(message);
-  if(claim&&pushClaims.has(claim)){event.waitUntil(pushClaims.get(claim));return;}
-  const version=notice.event.kind==='okta-chat'?++badgeVersion:null;
+  if(claim&&pushClaims.has(claim)){event.waitUntil(pushClaims.get(claim).promise);return;}
+  const context=contextVersion;
+  const chat=notice.event.kind==='okta-chat'?{permitted:previewPermission(),data:{...notice.event,path:message.path,
+    context:workerId+'/'+context,delivery:workerId+'/'+(++deliveryNumber)}}:null;
+  const current=()=>!chat||context===contextVersion&&!chat.read&&!chat.expired&&(!chat.permitted||previewPermission());
+  const version=chat?++badgeVersion:null,cutoff=deliveryNumber;
   const delivery=(async()=>{
     let cleanup,badge;try{
-    const chat=notice.event.kind==='okta-chat';
     const end=Date.now()+4500;
     // Keep a final 75ms for a fresh window snapshot even when fetch/JSON stalls.
     // Visibility must be read after validation, not captured before the wait.
-    const [snapshot,validation]=await Promise.all([notificationSnapshot(),verifyNotices(message,end-75)]);
-    if(validation.denied){badgeVersion++;snapshot.forEach(closeNotice);}
-    else if(version!==null)badge=validation.badge;
+    const [snapshot,validation]=await Promise.all([notificationSnapshot(),verifyNotices(message,end-75,current)]);
+    const dismiss=()=>dismissLatePush(notice.tag+'-dismiss-'+crypto.randomUUID(),chat);
+    if(!current())return await dismiss();
+    if(validation.denied){
+      if(context===contextVersion){resetPushes();snapshot.forEach(closeNotice);}
+    }else if(chat)badge=validation.badge;
     if(!validation.denied&&validation.deliver===false)closeMatchingChat(snapshot,message,new Set());
-    if(validation.confirmed&&snapshot.length)cleanup=()=>reconcileOldNotices(message,validation.legacy,end);
-    if(validation.deliver===false){await dismissLatePush(notice.tag+'-dismiss-'+crypto.randomUUID());return;}
-    if(chat){
-      if(validation.notice&&previewPermission())notice={...notice,title:validation.notice.title,body:validation.notice.body};
-    }
+    if(validation.confirmed&&snapshot.length)cleanup=()=>reconcileOldNotices(message,validation.legacy,end,
+      ()=>context===contextVersion&&deliveryNumber===cutoff&&current());
+    if(validation.deliver===false)return await dismiss();
     const windows=await windowSnapshot(Math.min(300,Math.max(0,end-Date.now())));
+    if(!current())return await dismiss();
+    if(chat?.permitted&&validation.notice&&previewPermission())notice={...notice,title:validation.notice.title,body:validation.notice.body};
     const isTest=message.kind==='test',clientSound=chat||message.kind==='poker-invite';
     const silent=!isTest&&clientSound&&windows.some(w=>w.visibilityState==='visible');
     function tellWindows(){
       for(const win of windows){try{win.postMessage(chat&&!silent?{...notice.event,systemSound:true}:notice.event);}catch{}}
     }
-    const identity=eventIdentity(message);
-    const duplicate=!isTest&&identity&&snapshot.some(n=>{try{return eventIdentity(storedEvent(n))===identity;}catch{return false;}});
-    if(duplicate){
-      await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent:true,data:{path:message.path,...notice.event,event:messageRecord(message)}});
-      return;
-    }
-    if(!isTest&&silent)tellWindows();
+    const duplicate=!isTest&&claim&&snapshot.some(n=>{try{return eventIdentity(storedEvent(n))===claim;}catch{return false;}});
+    if(!chat&&!duplicate&&!isTest&&silent)tellWindows();
     // Hidden/closed apps use the system notification sound; visible apps play their own short chime.
-    await self.registration.showNotification(notice.title,{body:notice.body,tag:notice.tag,silent,
-      icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest,
-      data:{path:message.path,kind:notice.event.kind,table:notice.event.table,room:notice.event.room,seq:notice.event.seq,event:messageRecord(message)}});
-    if(isTest||!silent)tellWindows();
-    }finally{try{await Promise.all([cleanup?.(),updateBadge(version,badge)]);}catch{}}
+    const details=chat?.data||(duplicate?notice.event:{kind:notice.event.kind,table:notice.event.table,room:notice.event.room,seq:notice.event.seq});
+    const options={body:notice.body,tag:notice.tag,silent:duplicate||silent,
+      ...!duplicate&&{icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest},
+      data:{path:message.path,...details,event:messageRecord(message)}};
+    if(chat)await showChat(notice.title,options,chat,current);
+    else await self.registration.showNotification(notice.title,options);
+    if(current()&&!duplicate&&(chat||isTest||!silent))tellWindows();
+    }finally{if(current())try{await Promise.all([cleanup?.(),updateBadge(version,badge)]);}catch{}}
   })();
   if(claim){
-    pushClaims.set(claim,delivery);
-    const release=()=>{if(pushClaims.get(claim)===delivery)pushClaims.delete(claim);};
+    pushClaims.set(claim,{promise:delivery,chat});
+    const release=()=>{if(pushClaims.get(claim)?.promise===delivery)pushClaims.delete(claim);};
     delivery.then(release,release);
   }
   event.waitUntil(delivery);

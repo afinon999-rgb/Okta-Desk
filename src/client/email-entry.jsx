@@ -4,7 +4,7 @@ import {AndroidDownloadPage} from './install-options.jsx';
 import {useMobileViewport} from './viewport.js';
 import {deferredPage,PageContent} from './deferred-page.jsx';
 import './email-auth.css';
-import {navigateTop,removalNoticeKey,sitesExitPath} from './account-device.js';
+import {navigateTop,removalNoticeKey,resetPushContext,sitesExitPath} from './account-device.js';
 import {forgetAccountOnDevice} from './account-controls.jsx';
 import {initialEmailEntry,leavePublicEntry,publishSessionNotice,sessionNoticeKey,signInDestination,takePasswordLink} from './email-session.js';
 import {watchLongPressGuard} from './long-press-guard.js';
@@ -25,7 +25,7 @@ export function EmailEntry({Board,shield}){
   },[shield]);
   const login=useCallback(member=>{
     if(!member){change({page:'login',notice:'Войдите ещё раз, чтобы открыть аккаунт.'});return;}
-    publishSessionNotice('in');change({page:'app',expectedMember:member});},[change]);
+    resetPushContext();publishSessionNotice('in');change({page:'app',expectedMember:member});},[change]);
   const logout=useCallback(({sites=false,switching=false,deleted=false,pushStopped=true}={})=>{
     window.history.replaceState(null,'','/');publishSessionNotice('out');
     const notice=deleted?'Аккаунт удалён.':switching?'Войдите в другой аккаунт.':'Вы вышли из Okta-Desk.';
