@@ -1,3 +1,4 @@
+import {presentSessionDialog} from './session-dialog.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {X,Ellipsis,Reply,Forward,Download} from 'lucide-react';
@@ -69,7 +70,9 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
  const [theme]=useState(()=>{const colors=getComputedStyle(document.activeElement||document.body);return Object.fromEntries(['--ink','--brand','--muted','--paper','--surface','--line','--soft','--canvas','--on-brand'].map(name=>[name,colors.getPropertyValue(name)]));});
  useEffect(()=>{
   const previous=document.activeElement,overflow=document.body.style.overflow,dialog=host.current;
-  document.body.style.overflow='hidden';dialog.showModal();dialog.querySelector('button').focus({preventScroll:true});
+  document.body.style.overflow='hidden';
+  const release=presentSessionDialog(dialog,()=>setMenu(false));
+  if(dialog.open)dialog.querySelector('button').focus({preventScroll:true});
   // Some touch browsers omit click immediately after a swipe. Only reversible
   // controls opt in, never the action menu, image, send or download commands.
   const unwatch=chat&&watchSafeNavigationTaps(document,
@@ -81,7 +84,7 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
   document.addEventListener('keydown',key,true);let history;
   const pop=()=>{if(menuOpen.current){dismiss();history();history=writeoffPhotoHistory(pop);}else close.current();};
   history=writeoffPhotoHistory(pop);
-  return ()=>{if(unwatch)unwatch();document.removeEventListener('keydown',key,true);history();dialog.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
+  return ()=>{if(unwatch)unwatch();document.removeEventListener('keydown',key,true);history();release();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
  },[]);
  return createPortal(<dialog className={'photo-viewer-host'+(chat?' chat-viewer':'')} style={theme} ref={host} aria-label={name} onCancel={event=>{event.preventDefault();back();}} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onClick={stop} onContextMenu={stop}>
   <div className="photo-viewer-panel">

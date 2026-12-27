@@ -64,7 +64,7 @@ function sameGroup(first,second){
 }
 const messageControls='button,a,input,select,textarea,video,audio,[role="button"],[contenteditable="true"]';
 // Allow a little recoil on release, but let a deliberate reversal disarm it.
-const replySwipe=(horizontal,vertical,ready)=>horizontal>=(ready?30:44)&&vertical<=42&&horizontal>vertical*1.35;
+const replySwipe=(horizontal,vertical,ready)=>vertical<=42&&(ready?horizontal>=30&&vertical<=horizontal*.8:horizontal>=44&&horizontal>vertical*1.35);
 const MessageRow=React.memo(function MessageRow({m,previous,next,viewerId,materials,region,personal,peerReadThrough,anchor,today,yesterday,allowMenu,openMenu,canDownload,onReply,onReact,lastTap,shared,onContact,divider,onForwardPhoto}){
   const hold=useRef(null),held=useRef(false),pointerType=useRef(''),bubble=useRef(null),contactSuppressed=useRef(false);
   function quickReact(){
@@ -228,6 +228,7 @@ function EditMessage({message,region,close,saved}){
 }
 
 function RegionalArchive({topic,data,anchor,close}){
+  const lastTap=useRef(null);
   const [messageInfo,setMessageInfo]=useState(null);
   const [page,setPage]=useState({messages:[],more:false}),[busy,setBusy]=useState(true),[error,setError]=useState('');
   const active=useRef(true),request=useRef(null),generation=useRef(0);
@@ -251,7 +252,7 @@ function RegionalArchive({topic,data,anchor,close}){
     <p>Эти сообщения были общими для КМВ и Домодедово. Город отправки для них не записывался.</p>
     <FormError message={error}/>{(page.more||error)&&<button type="button" className="button secondary" disabled={busy} onClick={()=>load(page.messages[0]?.seq)}>{error?'Повторить':'Предыдущие сообщения'}</button>}
     {busy&&<p role="status">Загружаем сообщения…</p>}
-    {page.messages.map((m,i)=><MessageRow key={m.seq} m={m} openMenu={setMessageInfo} allowMenu={true} previous={page.messages[i-1]} next={page.messages[i+1]} anchor={anchor} today={cafeDay()} yesterday={dayDelta(cafeDay(),-1)} materials={data.materials} viewerId={data.viewer.id} region={data.region} canDownload={canDownloadWorkFiles(data.viewer)}/>)}
+    {page.messages.map((m,i)=><MessageRow key={m.seq} m={m} lastTap={lastTap} openMenu={setMessageInfo} allowMenu={true} previous={page.messages[i-1]} next={page.messages[i+1]} anchor={anchor} today={cafeDay()} yesterday={dayDelta(cafeDay(),-1)} materials={data.materials} viewerId={data.viewer.id} region={data.region} canDownload={canDownloadWorkFiles(data.viewer)}/>)}
     {messageInfo&&<MessageInfo topic={topic} message={messageInfo} region={data.region} history="shared" close={()=>setMessageInfo(null)}/>}
   </div></Dialog>;
 }

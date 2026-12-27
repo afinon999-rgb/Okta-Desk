@@ -55,34 +55,45 @@ function preloadChildren(load,doc=globalThis.document){
 }
 export function moduleNetworkError(error){return error?.name==='TypeError'&&/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(error.message||'');}
 export function deferredResource(load,css,name='default'){
-  let pending,ready,recovered,networkFailed=false,retries=0;
+  let pending,ready,recovered,transportError,retries=0;
   async function loadModule(manual,signal){
-    const retry=manual&&networkFailed&&retries<3?sectionRetryUrl(load,globalThis.document,retries+1):null;
+    const retry=manual&&transportError&&retries<3?sectionRetryUrl(load,globalThis.document,retries+1):null;
     if(recovered)return recovered;
     try{
       if(retry){
         retries++;
         const module=await import(retry);
-        if(!signal.aborted)recovered=module;
+        if(!signal.aborted){recovered=module;transportError=null;}
         return module;
       }
       preloadChildren(load);
       return await load();
-    }catch(error){if(!signal.aborted)networkFailed=moduleNetworkError(error);throw error;}
+    }catch(error){if(!signal.aborted)transportError=moduleNetworkError(error)?error:null;throw error;}
   }
   const read=manual=>pending??=(async()=>{
     const lifetime=new AbortController();
+    let loadingScript=false;
     try{
       ready=await requestDeadline(async ()=>{
         // A failed import must not abort a healthy stylesheet and cause
         // another full CSS transfer on the manual JS retry.
-        const [script,style]=await Promise.allSettled([loadModule(manual,lifetime.signal),css&&stylesheet(css,lifetime.signal)]);
+        loadingScript=true;
+        const scriptRequest=loadModule(manual,lifetime.signal).finally(()=>{loadingScript=false;});
+        const [script,style]=await Promise.allSettled([scriptRequest,css&&stylesheet(css,lifetime.signal)]);
         if(script.status==='rejected')throw script.reason;
         if(style.status==='rejected')throw style.reason;
         return {default:script.value[name]};
       },{timeoutMs:sectionLoadTimeout,message:'Не удалось открыть раздел вовремя. Повторите попытку.'});
       return ready;
-    }catch(error){pending=null;throw error;}finally{lifetime.abort();}
+    }catch(error){
+      // A hanging import stays in the browser module map after our deadline.
+      // Only a JS timeout (never a CSS-only delay) needs a fresh manual URL.
+      if(loadingScript&&error.code==='request_timeout')transportError=error;
+      pending=null;
+      throw error;
+    }finally{lifetime.abort();}
   })();
-  return Object.assign(()=>read(false),{retry:()=>read(true),current:()=>ready});
+  // A background preload must not rejoin a hung import ahead of the button.
+  const preload=()=>!pending&&transportError&&registeredModule(load,globalThis.document)?Promise.reject(transportError):read(false);
+  return Object.assign(preload,{retry:()=>read(true),current:()=>ready});
 }

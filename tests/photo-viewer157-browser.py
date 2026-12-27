@@ -43,6 +43,14 @@ with sync_playwright() as pw:
    assert box['height']>=44 and box['y']+box['height']<=height+1
    assert not originals
    page.keyboard.press('Escape');expect(menu).to_be_focused()
+   if width==320 and height==568:
+    menu.click();all_photos.click()
+    lock="hidden=>{document.getElementById('root').hidden=hidden;document.dispatchEvent(new Event('desk-session-check'))}"
+    page.evaluate(lock,True);expect(dialog).to_be_hidden()
+    page.evaluate(lock,False);expect(dialog).to_be_visible()
+    expect(dialog.locator('h2')).to_have_text('Фото 2 из 10')
+    expect(dialog.locator('.photo-commands')).to_have_count(0)
+    assert not originals
    stage=dialog.locator('.photo-zoom-stage')
    stage.evaluate('e=>{for(const t of ["pointerdown","pointerup"])e.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerType:"touch",pointerId:1,clientX:t==="pointerdown"?80:165,clientY:100}))}')
    expect(dialog.locator('h2')).to_have_text('Фото 1 из 10');page.keyboard.press('ArrowRight');expect(dialog.locator('h2')).to_have_text('Фото 2 из 10')

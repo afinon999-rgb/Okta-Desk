@@ -173,3 +173,6 @@
 
 /* Immediate feedback keeps the control and gesture geometry unchanged. */
 :where(button:not(:disabled),a[href],summary):not([aria-disabled=true]):active {filter:brightness(.92)}
+
+/* Device prompts use a portal outside the workspace while it is locked. */
+#root[hidden] ~ .scrim {display:none}

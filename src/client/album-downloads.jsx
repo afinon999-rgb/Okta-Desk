@@ -35,11 +35,16 @@ export function AlbumDownloads({items}){
   };
   useLayoutEffect(()=>{
     const reset=()=>{
-      if(!document.hidden)return;
+      if(!document.hidden&&!document.getElementById('root')?.hidden)return;
       job.current?.abort();setPrepared(null);
     };
     document.addEventListener('visibilitychange',reset);
-    return ()=>{document.removeEventListener('visibilitychange',reset);job.current?.abort();job.current=null;};
+    document.addEventListener('desk-session-check',reset);
+    return ()=>{
+      document.removeEventListener('visibilitychange',reset);
+      document.removeEventListener('desk-session-check',reset);
+      job.current?.abort();job.current=null;
+    };
   },[]);
   useLayoutEffect(()=>{
     if(!prepared)return;

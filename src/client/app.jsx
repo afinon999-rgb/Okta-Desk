@@ -156,6 +156,7 @@ function showSessionCheck(visible,error=false){
  const gate=document.getElementById('session-check');
  if(!gate)return;
  document.getElementById('root').hidden=visible;gate.hidden=!visible;gate.inert=!visible;
+ document.dispatchEvent(new Event('desk-session-check'));
  gate.classList.toggle('has-error',error);
  gate.querySelector('[role=status]').textContent=error?'Не удалось проверить вход. Проверьте подключение к интернету.':'Проверяем вход…';
  gate.querySelector('[data-launch-retry]').hidden=!error;

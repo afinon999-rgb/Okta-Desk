@@ -180,7 +180,7 @@ function PokerLobby({state,open,showRules,command,busy}){
     </section>
   </div>;
 }
-function TurnPanel({table,offset,status,actor,player,canAct,command,busy,error,checking,refresh}){
+function TurnPanel({table,offset,status,actor,player,canAct,command,busy,error,checking,refresh,onExpired}){
   const deadline=actor&&table.deadline>0?table.deadline:null;
   const seconds=Math.ceil((table.turnMs||17000)/1000);
   const [now,setNow]=useState(Date.now);
@@ -200,12 +200,13 @@ function TurnPanel({table,offset,status,actor,player,canAct,command,busy,error,c
   const remaining=deadline===null?null:Math.max(0,Math.min(seconds,Math.ceil((deadline-offset-now)/1000)));
   const expired=remaining===0;
   const refreshed=useRef(null);
-  useEffect(()=>{
+  React.useLayoutEffect(()=>{
     if(expired&&refreshed.current!==deadline){
       refreshed.current=deadline;
+      onExpired(deadline);
       refresh();
     }
-  },[expired,deadline,refresh]);
+  },[expired,deadline,refresh,onExpired]);
   return <><div className={'pk-turn-heading'+(canAct&&!expired?' your-turn':'')}>
     <strong aria-live="polite">{expired?'Время хода истекло':checking?'Уточняем результат хода…':status}</strong>
     {remaining!==null&&<span className={'pk-clock'+(remaining<=5?' urgent':'')} role="timer" aria-live="off" aria-label={'Осталось '+remaining+' с из '+seconds+' с'}>
@@ -482,6 +483,10 @@ function TableChat({table,viewer,command,busy,error,onChatSound}){
 function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onChatSound,refresh,checking}){
   const {table}=state,[dialog,setDialog]=useState(''),[practiceEnded,setPracticeEnded]=useState(false);
   const [historyHand,setHistoryHand]=useState(null);
+  // Only expiration, not every clock tick, invalidates the other turn hints.
+  const [expiredDeadline,setExpiredDeadline]=useState(null);
+  const inactive=checking||table.deadline>0&&(expiredDeadline===table.deadline||table.deadline<=Date.now()+offset);
+  const display=inactive?{...table,actorSeat:null,legal:null,deadline:0}:table;
   function history(handId){setHistoryHand(handId);setDialog('history');}
   const practice=!!table.practice,wasPracticing=useRef(practice);
   useEffect(()=>{
@@ -506,7 +511,7 @@ function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onCha
         <div className="pk-room-title"><h2>{practice?'Тренировка':'Стол '+table.id}</h2><small>Блайнды {table.blinds.map(format).join(' / ')}</small></div>
         <div className="pk-room-menu"><button type="button" onClick={()=>setDialog('players')} aria-label="Игроки за столом"><Users size={16}/>{table.players.length}/{practice?2:10}</button><IconButton icon={Info} label="Правила покера" onClick={showRules}/></div>
       </header>
-      <TableActivity key={table.handId??'waiting'} table={table} viewer={viewer} history={()=>history(null)}/>
+      <TableActivity key={table.handId??'waiting'} table={display} viewer={viewer} history={()=>history(null)}/>
     </section>
     <section className="pk-player-panel" aria-label="Ваше место">
       {mine?<><div className="pk-hand"><div><small>Ваши карты</small><span className="pk-pocket">
@@ -515,7 +520,7 @@ function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onCha
         <div className="pk-stack"><small>Ваши фишки</small><strong><Coins size={19}/>{format(state.wallet)}</strong></div>}
       {practiceEnded&&<p className="pk-session-note" role="status">Тренировка завершена. {mine?'Ваше место за общим столом сохранено.':'Вы смотрите общий стол.'}</p>}
       {Array.isArray(table.chat)&&<TableChat key={viewer.id+'/'+table.id} table={table} viewer={viewer} command={command} busy={busy} error={error} onChatSound={onChatSound}/>}
-      <TurnPanel error={error} checking={checking} refresh={refresh} table={table} offset={offset} status={status} actor={actor} player={me} canAct={!!table.legal&&mine&&!me.leaving} command={command} busy={busy}/>
+      <TurnPanel onExpired={setExpiredDeadline} error={error} checking={checking} refresh={refresh} table={table} offset={offset} status={status} actor={actor} player={me} canAct={!!table.legal&&mine&&!me.leaving} command={command} busy={busy}/>
       {table.phase==='complete'&&table.showdown?.length>0&&<details className="pk-showdown"><summary>Карты на вскрытии</summary>
         <div className="pk-showdown-board"><small>Общие карты</small><div className="pk-board">{table.board.map(c=>
           <PlayingCard key={c} code={c} small highlight={table.winningHands?.some(h=>h.cards.includes(c))}/>)}</div></div>
@@ -531,8 +536,8 @@ function PokerTable({state,viewer,command,busy,error,offset,back,showRules,onCha
         mine&&!me.leaving&&<button type="button" className="pk-exit" disabled={busy} onClick={()=>setDialog('leave')}><LogOut size={15}/>Встать из-за стола</button>}
     </section></div>
     {prior&&<LastHand hand={prior} open={()=>history(prior.handId)}/>}
-    {dialog==='players'&&<PlayerList table={table} viewer={viewer} onClose={()=>setDialog('')}/>}
-    {dialog==='history'&&<ActionHistory table={table} viewerId={viewer.id} onClose={()=>setDialog('')} initialHand={historyHand}/>}
+    {dialog==='players'&&<PlayerList table={display} viewer={viewer} onClose={()=>setDialog('')}/>}
+    {dialog==='history'&&<ActionHistory table={display} viewerId={viewer.id} onClose={()=>setDialog('')} initialHand={historyHand}/>}
     {dialog==='leave'&&<Dialog title="Встать из-за стола?" onClose={()=>setDialog('')}><p className="pk-leave-note">Свободные фишки вернутся в запас. Если раздача уже идёт, расчёт завершится после неё.</p><div className="button-row">
       <button type="button" className="button secondary" onClick={()=>setDialog('')}>Остаться</button>
       <button type="button" className="button primary" disabled={busy} onClick={()=>{setDialog('');command({command:'leave'});}}>Встать</button></div></Dialog>}

@@ -1,4 +1,4 @@
-"""Regression cases for a missing shared ESM child, a short release recoil and a stalled poker read."""
+"""Regressions for section recovery, chat gestures, dialog stacking, revalidation and poker."""
 import re
 import time
 
@@ -48,19 +48,72 @@ def section(browser, origin):
         message.wait_for()
         composer.fill("Черновик")
         reply = page.locator(".composer-context .ops-reply")
-        for end, selected in [(27, False), (42, True)]:
-            message.evaluate("""(node,end)=>{
-              const pointer=(type,distance)=>node.dispatchEvent(new PointerEvent(type,{
-                bubbles:true,pointerType:'touch',pointerId:17,isPrimary:true,clientX:240-distance,clientY:100
+        for peak, end, dy, selected in [(57, 27, 0, False), (57, 42, 0, True), (50, 40, 30, True)]:
+            message.evaluate("""(node,[peak,end,dy])=>{
+              const pointer=(type,distance,y)=>node.dispatchEvent(new PointerEvent(type,{
+                bubbles:true,pointerType:'touch',pointerId:17,isPrimary:true,clientX:240-distance,clientY:100-y
               }));
-              pointer('pointerdown',0);pointer('pointermove',57);
+              pointer('pointerdown',0,0);pointer('pointermove',peak,dy);
               if(!node.closest('.reply-ready'))throw Error('Missing reply indicator');
-              pointer('pointermove',end);pointer('pointerup',end);
-            }""", end)
+              pointer('pointermove',end,dy);pointer('pointerup',end,dy);
+            }""", [peak, end, dy])
             expect(reply).to_have_count(int(selected))
+            if selected:
+                page.get_by_role("button", name="Отменить ответ", exact=True).click()
             expect(composer).to_have_value("Черновик")
-        page.get_by_role("button", name="Отменить ответ", exact=True).click()
-        expect(composer).to_have_value("Черновик")
+
+        page.set_viewport_size({"width": 1024, "height": 768})
+        for mode in ["reduce", "no-preference"]:
+            page.emulate_media(reduced_motion=mode)
+            for trigger in [page.get_by_role("button", name="Параметры чата", exact=True),
+                            page.locator(".message-feed .bubble-more").last]:
+                trigger.click()
+                close = page.locator(".thread .scrim").get_by_role("button", name="Закрыть", exact=True)
+                close.wait_for()
+                assert close.evaluate("""button=>{
+                    const r=button.getBoundingClientRect();
+                    return [[.5,.5],[.2,.2],[.8,.2],[.8,.8],[.2,.8]].every(([x,y])=>
+                      button.contains(document.elementFromPoint(r.left+x*r.width,r.top+y*r.height)));
+                }""")
+                close.click()
+                expect(composer).to_have_value("Черновик")
+
+    with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
+        page = context.new_page()
+        page.goto(origin + "/#topics")
+        page.get_by_role("button", name="Новая тема", exact=True).first.click()
+        title = page.locator(".topic-form input[maxlength='80']")
+        title.fill("Тестовый черновик")
+        page.locator(".topic-form .choice-trigger").first.click()
+        picker = page.locator("dialog.choice-dialog")
+        expect(picker).to_be_visible()
+        page.route("**/api/state?*", lambda r: r.fulfill(status=503, json={"error": "Сеть недоступна"}))
+        page.evaluate("""()=>{
+            Object.defineProperty(document,'hidden',{value:true,configurable:true});
+            document.dispatchEvent(new Event('visibilitychange'));
+            delete document.hidden;
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+        retry = page.locator("#session-check [data-launch-retry]")
+        expect(retry).to_be_visible()
+        expect(picker).to_be_hidden()
+        retry.focus()
+        expect(retry).to_be_focused()
+        page.unroute("**/api/state?*")
+        retry.click()
+        expect(picker).to_be_visible()
+        picker.get_by_role("button",name="Закрыть список").click()
+        expect(title).to_have_value("Тестовый черновик")
+
+        assert page.request.post(origin + "/api/format/switch", data={"format": "fest"}).ok
+        # A fresh document makes the selected format authoritative.
+        page.goto(origin + "/?fest=1#team")
+        home = page.locator(".fest-team-page header .text-button").first
+        expect(home).to_have_text("На главную")
+        assert home.bounding_box()["height"] >= 44
+        home.click()
+        page.locator(".fest-links").wait_for()
+        assert page.request.post(origin + "/api/format/switch", data={"format": "brew"}).ok
 
 
 def poker(browser, origin):
@@ -114,10 +167,16 @@ def poker(browser, origin):
         while not fresh and time.monotonic() < until:
             page.wait_for_timeout(20)
         assert fresh
-        fresh[0].fulfill(json=snapshot(2))
+        next_turn = snapshot(2)
+        next_turn["table"]["deadline"] = next_turn["serverNow"] + 3000
+        fresh[0].fulfill(json=next_turn)
         expect(form).to_have_count(0)
         expect(page.get_by_role("button", name="Ставка", exact=True)).to_be_enabled()
         expect(page.locator(".poker-game .form-error")).to_have_count(0)
         assert len(writes) == 1 and writes[0]["amount"] == 520
-        for read in stale[1:]:
+        expect(page.locator(".pk-seat.me")).to_contain_text("Ваш ход")
+        expect(page.locator(".pk-turn-heading")).to_contain_text("Время хода истекло", timeout=6000)
+        expect(page.locator(".pk-seat.me")).not_to_contain_text("Ваш ход")
+        expect(page.get_by_role("button", name="Ставка", exact=True)).to_be_disabled()
+        for read in stale[1:] + fresh[1:]:
             read.abort()

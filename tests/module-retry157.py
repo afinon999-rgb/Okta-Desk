@@ -7,9 +7,11 @@ bundle=subprocess.check_output(['node','--input-type=module','-e',script],text=T
 with sync_playwright() as pw:
  for engine in ['webkit','chromium']:
   with getattr(pw,engine).launch(**({'executable_path':os.getenv('CHROMIUM_PATH','/usr/bin/chromium')} if engine=='chromium' else {})) as browser:
-   for programming in [False,True]:
+   for scenario in ['network-recovery','program-error','stalled-import']:
     with browser.new_context(service_workers='block') as context:
-     requests=[];recovered=[False]
+     requests=[];recovered=[False];held=[]
+     if scenario=='stalled-import':
+      context.add_init_script('const later=window.setTimeout;window.setTimeout=(fn,ms,...rest)=>later(fn,ms===12000?300:ms,...rest)')
      def route(r):
       if not r.request.url.startswith('http://127.0.0.1:45555/'):return r.abort()
       path=r.request.url.split('45555')[1]
@@ -17,17 +19,20 @@ with sync_playwright() as pw:
       if path=='/entry.js':return r.fulfill(content_type='text/javascript',body=bundle)
       if path.startswith('/assets/demo-ABC12345.js'):
        requests.append(path)
-       if programming:return r.fulfill(content_type='text/javascript',body='throw new TypeError("program logic failed");')
+       if scenario=='program-error':return r.fulfill(content_type='text/javascript',body='throw new TypeError("program logic failed");')
+       if scenario=='stalled-import' and '?' not in path:
+        held.append(r);return
        if not recovered[0]:return r.abort('internetdisconnected')
        return r.fulfill(content_type='text/javascript',body='export default function Page(){return "Раздел восстановлен";}')
       return r.abort()
-     context.route('**/*',route);page=context.new_page();page.goto('http://127.0.0.1:45555/')
+     context.route('**/*',route);page=context.new_page();page.goto('http://127.0.0.1:45555/',wait_until='domcontentloaded')
      page.get_by_role('button',name='Повторить',exact=True).wait_for();page.get_by_role('textbox',name='Черновик').fill('Сохранить текст')
      page.evaluate('async()=>{for(let i=0;i<3;i++){try{await window.prefetch();}catch{}}}');assert not any('?retry=' in url for url in requests),requests;recovered[0]=True
      page.get_by_role('button',name='Повторить',exact=True).click()
-     if programming:
+     if scenario=='program-error':
       page.get_by_role('button',name='Перезапустить приложение',exact=True).wait_for();assert requests==['/assets/demo-ABC12345.js'],requests
      else:
       expect(page.locator('#root')).to_contain_text('Раздел восстановлен');assert requests[-1]=='/assets/demo-ABC12345.js?retry=1' and sum('?retry=' in url for url in requests)==1,requests
+     for pending in held:pending.abort()
      expect(page.get_by_role('textbox',name='Черновик')).to_have_value('Сохранить текст');page.get_by_role('link',name='Рабочая ссылка').click();assert page.url.endswith('#working')
-     print(engine,'program-error' if programming else 'network-recovery','PASS',requests,flush=True)
+     print(engine,scenario,'PASS',requests,flush=True)

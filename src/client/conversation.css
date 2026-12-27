@@ -841,3 +841,7 @@
   }
 }
 @keyframes chat-tab-line{from{transform:scaleX(.38)}to{transform:scaleX(1)}}
+
+/* A thread isolates its decorative layers. Lift that context above the sticky
+   header while the nested modal is open, including on reduced-motion desktops. */
+.chat-screen .thread:has(.scrim){z-index:36}
