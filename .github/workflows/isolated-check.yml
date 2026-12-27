@@ -1,4 +1,4 @@
-name: Проверка границ чата на 1454ae29e872
+name: Проверка Okta-Desk на 1454ae29e872
 on:
   push:
     branches: [codex/check-both-1454ae29e872]
@@ -95,22 +95,25 @@ jobs:
           PY
           echo "$RUNNER_TEMP/pw/bin" >> "$GITHUB_PATH"
           npm ci --ignore-scripts
-      - name: Собрать синтетический стенд и измерить границы чата
+      - name: Сборка для измерений
         run: |
           npm run build
           cat dist/client/desk-version.json
+      - name: Измерить видимую область чата
+        run: |
           python3 - <<'PY'
-          import uuid,runpy
+          import uuid,runpy,json
           from playwright.sync_api import sync_playwright
           shared=runpy.run_path("scripts/check-workspace-ui.py")
           with shared["staff_preview"](chat_colleagues=True) as host, sync_playwright() as pw:
            for engine in ("webkit","chromium"):
             browser=getattr(pw,engine).launch()
-            for w,h,scale in [(393,852,1.25),(320,640,1.25),(375,812,1.5),(320,640,2)]:
+            for w,h,scale in [(393,852,1.25),(320,640,1.25),(375,812,1.5),(320,640,2),(320,568,2),(430,932,1.25)]:
              with browser.new_context(viewport={"width":w,"height":h},is_mobile=True,has_touch=True,user_agent=pw.devices["iPhone 13"]["user_agent"],locale="ru-RU",reduced_motion="reduce",service_workers="block") as ctx:
               ctx.add_init_script("""(()=>{
                 const supports=CSS.supports.bind(CSS); CSS.supports=(...args)=>args[0]==='-webkit-touch-callout'?true:supports(...args);
-                const model={scale:1,width:innerWidth,height:innerHeight,offsetTop:0,offsetLeft:0};
+                Object.defineProperty(navigator,'standalone',{value:true,configurable:true});
+                const model={scale:1,width:document.documentElement?.clientWidth||innerWidth,height:innerHeight,offsetTop:0,offsetLeft:0};
                 for(const key of Object.keys(model))Object.defineProperty(visualViewport,key,{get:()=>model[key],configurable:true});
                 window.vprobe=p=>{Object.assign(model,p);visualViewport.dispatchEvent(new Event('resize'))}
               })()""")
@@ -122,17 +125,89 @@ jobs:
               page.get_by_role("button",name="Темы группы",exact=True).wait_for()
               composer=page.locator(".composer textarea")
               page.evaluate("m=>vprobe(m)",dict(width=w,height=h))
-              page.wait_for_timeout(120)
+              page.evaluate("document.fonts.ready")
+              page.wait_for_timeout(600)
               composer.fill("Проверка\nдвух строк")
+              composer.focus()
+              page.wait_for_function("document.activeElement?.matches('.composer textarea')")
+              page.wait_for_timeout(140)
               for mode,height,y in [("early",h/scale,106),("keyboard",(h-265)/scale,106)]:
                x=24
                page.evaluate("m=>vprobe(m)",dict(width=w/scale,height=height,scale=scale,offsetTop=y,offsetLeft=x))
-               page.wait_for_timeout(360)
+               page.wait_for_timeout(490)
                summary=page.evaluate("""([x,y,w,h])=>{
                  const bounds=e=>{let b=e.getBoundingClientRect();return [Math.round(b.left-x),Math.round(b.top-y),Math.round(b.right-x-w),Math.round(b.bottom-y-h)]}
+                 const hits=e=>{if(!e)return null;let b=e.getBoundingClientRect(),th=0;
+                  for(let [i,j] of [[.5,.5],[.28,.28],[.28,.72],[.72,.28],[.72,.72]]){
+                    const u=b.left+i*b.width,v=b.top+j*b.height;
+                    if(u>=x&&u<=x+w&&v>=y&&v<=y+h&&e.contains(document.elementFromPoint(u,v)))th++
+                  }return th};
                  const sel=['.app-shell','.thread-head>.icon-button:last-child','.composer button[type=submit]','.composer textarea']
-                 return sel.map(a=>[a,document.querySelector(a)?bounds(document.querySelector(a)):null])
+                 return {zoom:document.documentElement.hasAttribute('data-viewport-focus-zoom'),focus:document.activeElement.matches('.composer textarea'),size:sel.map(a=>document.querySelector(a)?bounds(document.querySelector(a)):null),hits:sel.map(a=>hits(document.querySelector(a))),error:document.querySelector('.composer textarea').value!=='Проверка\\nдвух строк'}
                }""",[x,y,w/scale,height])
-               print("BORDER",engine,w,scale,mode,summary,flush=True)
+               print("BORDER",engine,w,scale,mode,json.dumps(summary,separators=(',',':')),flush=True)
+            browser.close()
+          PY
+      - name: Проверить неполный ответ, смену сети и сохранность черновика
+        run: |
+          python3 - <<'PY'
+          import time,uuid,runpy,re
+          from playwright.sync_api import sync_playwright,expect
+          shared=runpy.run_path("scripts/check-workspace-ui.py")
+          with shared["staff_preview"](chat_colleagues=True) as host, sync_playwright() as pw:
+           for engine in ("webkit","chromium"):
+            browser=getattr(pw,engine).launch()
+            agent=pw.devices["iPhone 13" if engine=="webkit" else "Pixel 5"]["user_agent"]
+            with browser.new_context(viewport={"width":390,"height":844},is_mobile=True,has_touch=True,user_agent=agent,locale="ru-RU",reduced_motion="reduce",service_workers="block") as ctx:
+             if engine=="chromium":
+              ctx.add_init_script("""Object.defineProperty(navigator,'connection',{value:Object.assign(new EventTarget(),{type:'wifi',effectiveType:'4g'}),configurable:true})""")
+             page=ctx.new_page()
+             page.set_default_timeout(14500)
+             errors=[]
+             page.on('pageerror',lambda _: errors.append('pageerror'))
+             res=page.request.post(host+"/api/direct/group",data={"id":str(uuid.uuid4()),"title":"Сеть "+str(uuid.uuid4())[:6],"members":["chat-alpha","chat-beta"]})
+             assert res.ok,res.status
+             target=host+"/#topics/"+res.json()["id"]+"?view=direct"
+             attempts=[]
+             def fragment(route):
+              attempts.append(time.monotonic())
+              if len(attempts)==1:
+               route.fulfill(status=200,content_type='application/json',body='{"viewer":')
+              else:
+               route.continue_()
+             page.route('**/api/state?**',fragment)
+             page.goto(target)
+             composer=page.locator('.composer textarea')
+             composer.wait_for()
+             assert len(attempts)>=2
+             msg='Проверка канала '+str(uuid.uuid4())[:8]
+             composer.fill(msg)
+             page.wait_for_timeout(320)
+             events=[]
+             def count_request(req):
+              for name in ['thread','state','message']:
+               if req.url.startswith(host+'/api/'+name+'?'):
+                events.append((name,req.method,time.monotonic()))
+             page.on('request',count_request)
+             start=time.monotonic()
+             if engine=='chromium':
+              page.evaluate("""()=>{let c=navigator.connection;c.type='cellular';c.dispatchEvent(new Event('change'));c.dispatchEvent(new Event('change'));}""")
+             else:
+              page.evaluate("""()=>{window.dispatchEvent(new Event('offline'));window.dispatchEvent(new Event('online'));window.dispatchEvent(new Event('online'))}""")
+             page.wait_for_timeout(940)
+             states=[t for k,m,t in events if k=='state' and m=='GET']
+             threads=[t for k,m,t in events if k=='thread' and m=='GET']
+             print('HANDOFF',engine,'initial retry ms',round(1000*(attempts[1]-attempts[0])),'state and thread requests',len(states),len(threads),'start ms',[round((t-start)*1000) for t in states+threads],flush=True)
+             assert len(states)==len(threads)==1
+             expect(composer).to_have_value(msg)
+             page.get_by_role('button',name='Отправить сообщение',exact=True).tap()
+             expect(page.locator('.message').filter(has_text=msg)).to_have_count(1)
+             page.wait_for_timeout(400)
+             expect(composer).to_have_value('')
+             page.reload()
+             expect(page.locator('.message').filter(has_text=msg)).to_have_count(1)
+             writes=[t for k,m,t in events if k=='message' and m=='POST']
+             assert len(writes)==1 and not errors,(len(writes),len(errors))
+             print('HANDOFF',engine,'draft held, one submit, one message after reload, zero page errors',flush=True)
             browser.close()
           PY
