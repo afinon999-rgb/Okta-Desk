@@ -3183,6 +3183,11 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Ускорить переходы и восстановление чата, исправить альбомы и ставки (&#35;303)</code> [44be76ec](https://github.com/afinon999-rgb/Okta-Desk/commit/44be76ec903144e7d373c8edc85d2d80ae040c5d)
+- 27.12.2026 · <code>Восстанавливать пропущенное касание кнопки возврата из переписки</code> [cc9a5d94](https://github.com/afinon999-rgb/Okta-Desk/commit/cc9a5d94e89b243f42d9f4c6a177b644d82891b1)
+- 27.12.2026 · <code>Проверять Escape в диалоге до и после подтверждения входа</code> [d9c5f8fd](https://github.com/afinon999-rgb/Okta-Desk/commit/d9c5f8fd552ec81ac0fe0f9b0d837dfd57364d22)
+- 27.12.2026 · <code>Восстанавливать зависшие разделы, освобождать экран проверки и согласовать подсказки хода</code> [86fb0005](https://github.com/afinon999-rgb/Okta-Desk/commit/86fb00051ccff142505d3afdd117bb649ef64038)
+- 27.12.2026 · <code>Ускорить открытие разделов, восстановить загрузку чата и исправить жесты, альбомы и синхронизацию ставок</code> [4daf9736](https://github.com/afinon999-rgb/Okta-Desk/commit/4daf97362bff7477634a4b37f54496ad1a2592dc)
 - 27.12.2026 · <code>Записать результаты выпуска web-v164 и проверки обращений (&#35;302)</code> [0794e310](https://github.com/afinon999-rgb/Okta-Desk/commit/0794e310e7fea452fd2f62327c276243f079c276)
 - 27.12.2026 · <code>Зафиксировать публикацию web-v164 и результаты проверки обращений</code> [abef2a41](https://github.com/afinon999-rgb/Okta-Desk/commit/abef2a41cb704c73ddeedfbf12027c4c998c3e1a)
 - 27.12.2026 · <code>Общий чат, фото, непрочитанные сообщения и права сотрудников (&#35;301)</code> [455f5340](https://github.com/afinon999-rgb/Okta-Desk/commit/455f5340f479e3f058b3c59e20fe0a1293127df2)
@@ -3198,11 +3203,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 27.12.2026 · <code>Identify both kitchen chats across recipients and history and recover missing viewer navigation taps</code> [fa1b11a0](https://github.com/afinon999-rgb/Okta-Desk/commit/fa1b11a030478427b1043167f219b00c0a821f9f)
 - 27.12.2026 · <code>Constrain portrait previews and keep photo numbering, accessible actions and form checks consistent</code> [5e0f5ec5](https://github.com/afinon999-rgb/Okta-Desk/commit/5e0f5ec5b2d6c28b3d83418a66eba39abdde2de1)
 - 27.12.2026 · <code>Drain orphan unread markers and refresh account, submission and expense regressions</code> [f338860f](https://github.com/afinon999-rgb/Okta-Desk/commit/f338860f62817bef5047f85ecd666783d7ab19f1)
-- 27.12.2026 · <code>Document local preparation and verify personal text after approval and explicit restriction</code> [cda0dd90](https://github.com/afinon999-rgb/Okta-Desk/commit/cda0dd9071be28d89bc9eb13ab7caa726ab5260a)
-- 27.12.2026 · <code>Align staff, archive and role guidance with access checks and verify current profile before archiving</code> [dce06fdd](https://github.com/afinon999-rgb/Okta-Desk/commit/dce06fdd30f9a2c4c29ea17871616fafb14978ef)
-- 27.12.2026 · <code>Scope staff role management by format, preserve archived profiles and allow approved colleagues personal text</code> [fe67c1a4](https://github.com/afinon999-rgb/Okta-Desk/commit/fe67c1a4033d8857ad63bd843a19a52a0d6c4fd0)
-- 27.12.2026 · <code>Share eligible work topics across formats, keep former common room read-only and preserve retired histories</code> [720e3787](https://github.com/afinon999-rgb/Okta-Desk/commit/720e37877d3747485fee34166c87f8c5c34c7004)
-- 27.12.2026 · <code>Scope report creation and accept ten photos per versioned feedback submission</code> [d65d5699](https://github.com/afinon999-rgb/Okta-Desk/commit/d65d569926c3de8eff63f96fa2090c250329dff2)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

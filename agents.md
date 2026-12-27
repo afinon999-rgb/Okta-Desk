@@ -3021,14 +3021,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Восстанавливать пропущенное касание кнопки возврата из переписки</code> [cc9a5d94](https://github.com/afinon999-rgb/Okta-Desk/commit/cc9a5d94e89b243f42d9f4c6a177b644d82891b1)
+- 27.12.2026 · <code>Восстанавливать зависшие разделы, освобождать экран проверки и согласовать подсказки хода</code> [86fb0005](https://github.com/afinon999-rgb/Okta-Desk/commit/86fb00051ccff142505d3afdd117bb649ef64038)
+- 27.12.2026 · <code>Ускорить открытие разделов, восстановить загрузку чата и исправить жесты, альбомы и синхронизацию ставок</code> [4daf9736](https://github.com/afinon999-rgb/Okta-Desk/commit/4daf97362bff7477634a4b37f54496ad1a2592dc)
 - 27.12.2026 · <code>Зафиксировать публикацию web-v164 и результаты проверки обращений</code> [abef2a41](https://github.com/afinon999-rgb/Okta-Desk/commit/abef2a41cb704c73ddeedfbf12027c4c998c3e1a)
 - 27.12.2026 · <code>Preserve chat drafts, reply targets and delivery receipts when a topic changes cities</code> [571ce399](https://github.com/afinon999-rgb/Okta-Desk/commit/571ce399efd5fa3be6a8f52073b6156a68786063)
 - 27.12.2026 · <code>Keep invoice text readable and grant and archive actions reachable on narrow screens</code> [89b7d3ba](https://github.com/afinon999-rgb/Okta-Desk/commit/89b7d3ba97c049678ab1f3e836826eaa10ad6455)
 - 27.12.2026 · <code>Keep grant confirmations local and separate controls on narrow cards</code> [08c80e8f](https://github.com/afinon999-rgb/Okta-Desk/commit/08c80e8f7e7348089a7183baeb1741d718a95059)
 - 27.12.2026 · <code>Keep per-reader cursors and live markers across atomic topic moves</code> [a8ddedfe](https://github.com/afinon999-rgb/Okta-Desk/commit/a8ddedfe9bf9d7bb1735a02bf83a8102f8308b73)
-- 27.12.2026 · <code>Transfer administration by continuous group membership and record third-round verification</code> [55c937d4](https://github.com/afinon999-rgb/Okta-Desk/commit/55c937d4cefc2601a69b31fd2c3c0b746e8bfb4c)
-- 27.12.2026 · <code>Verify independent kitchen histories and fit two-line photo captions in compact chat</code> [157bdb35](https://github.com/afinon999-rgb/Okta-Desk/commit/157bdb35d367de51875edc83abc95b3d41fe21a9)
-- 27.12.2026 · <code>Document local preparation and verify personal text after approval and explicit restriction</code> [cda0dd90](https://github.com/afinon999-rgb/Okta-Desk/commit/cda0dd9071be28d89bc9eb13ab7caa726ab5260a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
