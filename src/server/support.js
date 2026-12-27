@@ -1,3 +1,4 @@
+import {reportUpdatedAt} from './support-order.js';
 import {confirmedAfterPurge,pendingReportFiles} from './support-retention.js';
 import {feedbackFilesJson,reportFilesJson,attachmentRecord,saveReportBundle} from './support-attachments.js';
 import {canHandleReports} from '../roles.js';
@@ -52,7 +53,7 @@ export async function reportMessages(db,viewer,{id,before,token,body},write=fals
     const accessArgs=[id,...args,...(grant?[grant.id,Date.now()]:[])];
     const [,stored]=await db.batch([
       db.prepare(`INSERT INTO support_report_messages(token,report_id,author,side,body,created_at)
-        SELECT ?,r.id,?,?,?,? FROM support_reports r WHERE r.id=? AND `+scope+' ON CONFLICT(token) DO NOTHING')
+        SELECT ?,r.id,?,?,?,MAX(?,r.updated_at) FROM support_reports r WHERE r.id=? AND `+scope+' ON CONFLICT(token) DO NOTHING')
         .bind(token,viewer.id,side,body,Date.now(),...accessArgs),
       db.prepare('SELECT seq FROM support_report_messages WHERE token=? AND report_id=? AND author=? AND side=? AND body=?')
         .bind(token,id,viewer.id,side,body)
@@ -156,8 +157,8 @@ async function saveReportEdit(env,viewer,id,version,description,file,removeImage
       const obj=await env.BUCKET.put(key,file.bytes,{httpMetadata:{contentType:mime}});
       check(obj?.size===size&&obj.version&&obj.etag,'Не удалось сохранить скриншот целиком.',503);
     }
-    const statements=[db.prepare(`UPDATE support_reports SET description=?,object_key=?,mime=?,size=?,digest=?,
-      version=version+1,updated_at=? WHERE ${own} AND version=?`)
+    const statements=[db.prepare(`UPDATE support_reports AS r SET description=?,object_key=?,mime=?,size=?,digest=?,
+      version=version+1,updated_at=${reportUpdatedAt} WHERE ${own} AND version=?`)
       .bind(description,objectKey,mime,size,digest,Date.now(),...ownArgs,version)];
     if(current.object_key&&current.object_key!==objectKey)statements.push(db.prepare(`INSERT OR REPLACE INTO voice_object_cleanup(object_key,collect_after)
       SELECT ?,0 WHERE changes()=1 AND EXISTS(SELECT 1 FROM support_reports WHERE id=? AND version=? AND object_key IS ?)`)
@@ -228,7 +229,7 @@ export async function updateReport(db,viewer,b,grant){
     verification=CASE WHEN ?=1 THEN 'waiting'
       WHEN ?=1 AND ?<>'in_progress' AND verification IN ('waiting','needs_work') THEN 'none'
       WHEN verification='confirmed' AND ?<>'resolved' THEN 'none' ELSE verification END,
-    version=version+1,updated_at=? WHERE r.id=? AND r.version=? AND
+    version=version+1,updated_at=${reportUpdatedAt} WHERE r.id=? AND r.version=? AND
     (?=1 OR ?='in_progress' OR ?=r.status OR verification IN ('none','confirmed')) AND `+where+guard)
     .bind(status,reply,Number(confirm),Number(override),status,status,Date.now(),id,b.version,Number(override),status,status,...args,...(grant?[grant.id,Date.now()]:[])).run();
   if(!changes(result)){
@@ -251,8 +252,8 @@ export async function reportFeedback(db,viewer,body){
   const status=accepted?'resolved':'in_progress',verification=accepted?'confirmed':'needs_work';
   const own='id=? AND author=? AND workspace=?',args=[id,viewer.id,viewer.active_format];
   const previous=reopen?"status='resolved'":"status='in_progress' AND verification='waiting'";
-  const updated=await db.prepare(`UPDATE support_reports SET status=?,verification=?,feedback=CASE WHEN ? THEN feedback ELSE ? END,
-    version=version+1,updated_at=? WHERE ${own} AND version=? AND ${previous}`)
+  const updated=await db.prepare(`UPDATE support_reports AS r SET status=?,verification=?,feedback=CASE WHEN ? THEN feedback ELSE ? END,
+    version=version+1,updated_at=${reportUpdatedAt} WHERE ${own} AND version=? AND ${previous}`)
     .bind(status,verification,Number(accepted),feedback,Date.now(),...args,version).run();
   if(!changes(updated)){
     const row=await db.prepare('SELECT verification,feedback,version FROM support_reports WHERE '+own).bind(...args).first();
