@@ -16,6 +16,7 @@ export function DirectChats({data,childUnread,selected,refresh,lastQuery,searchO
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   useEffect(()=>{setBusy(false);setError('');lock.current=false;},[signal]);
   const query=searchQuery??localQuery;
+  const mentionedGroups=useMemo(()=>new Set(data.rooms.filter(r=>r.kind==='group_topic'&&r.unread_mention).map(r=>r.parent_id)),[data.rooms]);
   const rooms=useMemo(()=>filterDirectChats(data.rooms,query),[data.rooms,query]);
   function search(value){lastQuery.current=value;setQuery(value);onSearch?.(value);}
   const people=picking?(data.chat_members||[]).filter(p=>p.id!==data.viewer.id&&qFilter(p.name+' '+roleName(p),find)):[];
@@ -32,7 +33,7 @@ export function DirectChats({data,childUnread,selected,refresh,lastQuery,searchO
       </button>}
       {data.viewer.staff_access&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}
     </div>
-    <div className="room-results">{rooms.map(r=><ChatListRow data={data} key={r.id} topic={r} childUnread={childUnread.get(r.id)} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
+    <div className="room-results">{rooms.map(r=><ChatListRow data={data} key={r.id} topic={r} childUnread={childUnread.get(r.id)} childMention={mentionedGroups.has(r.id)} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
     {group&&<GroupForm key={data.viewer.id+'/'+data.viewer.active_format} data={data} refresh={refresh} close={()=>setGroup(false)}/>}

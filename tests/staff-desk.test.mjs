@@ -93,7 +93,9 @@ test('a report reaches the owner, checks screenshot bytes, and isolates the auth
   for(const [actor,rows] of [['other',[ticket]],['tech',[ticket]],['tech2',[second]],['fest',[second]],['owner',[second,ticket]],['lead',[]],['peer',[]]]){
     const {items}=await ok(actor,'support');assert.deepEqual(items.map(r=>r.id),rows);assert(items.every(r=>!('object_key' in r)));
   }
-  assert.equal((await ok('owner','activity')).open_reports,2);assert(!('open_reports' in await ok('tech','activity')));
+  assert(!('open_reports' in await ok('owner','activity')));
+  assert.deepEqual(await ok('owner','activity/notices',{events:[{kind:'support',path:'/#support'}]}),{keep:[],notices:[]});
+  assert(!('open_reports' in await ok('tech','activity')));
   for(const actor of ['other','owner','tech']){
     const res=await request(actor,where);assert.equal(res.status,200);assert.match(res.headers.get('Cache-Control'),/no-store/);
     assert.deepEqual(Buffer.from(await res.arrayBuffer()),sample);assert.equal((await request(actor,where,undefined,{},'HEAD')).status,200);
@@ -109,7 +111,7 @@ test('a report reaches the owner, checks screenshot bytes, and isolates the auth
   assert.deepEqual(await ok('tech','support/update',review),await ok('tech','support/update',review));
   assert.equal((await request('owner','support/update',{...review,response:'Иной ответ'})).status,409);
   assert.equal((await ok('other','support')).items[0].response,review.response);
-  assert.equal((await ok('owner','activity')).open_reports,1);
+  assert(!('open_reports' in await ok('owner','activity?chat=all')));
   await ok('owner','support/update',{...review,id:second,status:'resolved'});
   const key=await db.prepare('SELECT object_key FROM support_reports WHERE id=?').bind(ticket).first('object_key');
   await env.BUCKET.put(key,Buffer.from('different'));assert.notEqual((await request('other',where)).status,200);

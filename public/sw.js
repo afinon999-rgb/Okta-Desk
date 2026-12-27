@@ -123,8 +123,6 @@ function notificationFor(message){
         tag:(comment?'okta-task-comment-':'okta-task-')+task[1],event:{kind:comment?'okta-task-comment':'okta-task-assigned'}};
     }
   }
-  if(message?.kind==='support'&&message.path==='/#support')
-    return {title:'Новое обращение в Okta-Desk',body:'Откройте очередь обращений сотрудников.',tag:'okta-support',event:{kind:'okta-support'}};
   if(message?.kind==='personal-note'&&message.path==='/#notebook'&&typeof message.id==='string'&&/^[a-f0-9-]{36}$/.test(message.id))
     return {title:'Личное напоминание',body:'Пришло время вашей записи в Okta-Desk.',tag:'okta-note-'+message.id,event:{kind:'okta-personal-note'}};
   if(message?.kind==='application'&&message.path==='/#settings/team/applications'){
@@ -316,6 +314,10 @@ async function dismissLatePush(tag){
 }
 self.addEventListener('push',event=>{
   let message;try{message=event.data?.json();}catch{return;}
+  // A delivery queued by an older release may outlive the sender.
+  if(message?.kind==='support'){
+    event.waitUntil(dismissLatePush('okta-dismiss-'+crypto.randomUUID()));return;
+  }
   let notice=notificationFor(message);if(!notice)return;
   const claim=eventIdentity(message);
   if(claim&&pushClaims.has(claim)){event.waitUntil(pushClaims.get(claim));return;}

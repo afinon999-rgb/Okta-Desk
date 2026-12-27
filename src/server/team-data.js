@@ -28,7 +28,7 @@ import {blockedBulletinWrite} from './security-alerts.js';
 import {documentRemoverWhereFor,documentWriterWhereFor,documentWriterWhere,documentRemoverWhere,documentWriterArgs,materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
-import {unreadJoin,openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
+import {unreadMention,unreadJoin,openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
@@ -97,6 +97,7 @@ function chatStatements(db,viewer,region,short,roster){
   return {
     topics:db.prepare(`SELECT t.*,${lastBodySql(short)} last_body,last.created_at last_at,
       (t.region='both' AND t.id<>'${announcementRoom}' AND EXISTS(SELECT 1 FROM messages historic WHERE historic.topic_id=t.id AND historic.region='both')) has_region_archive,
+      ${unreadMention('m.topic_id=t.id AND '+cityMessage('t.region'))} unread_mention,
       (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND (m.seq=CAST(marker.branch AS INTEGER) OR m.author<>?
         AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
         AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0))) unread
@@ -109,7 +110,7 @@ function chatStatements(db,viewer,region,short,roster){
         SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} ORDER BY m.seq DESC LIMIT 1)
       LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${chatRoomAccess}
       ORDER BY t.rowid`)
-      .bind(region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,region,viewer.id,region,region),
+      .bind(region,region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,region,viewer.id,region,region),
     rooms:privateRoomsStatement(db,viewer,short),
     personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
     orders:topicOrdersStatement(db,chatWorkspace,region,isLeader(viewer)),

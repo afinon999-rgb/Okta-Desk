@@ -463,7 +463,7 @@ test('the Worker sends to a fixed provider endpoint with its supported manual mo
 });
 
 
-test('private note deadlines and problem reports reach only the intended opted-in devices in either format',async t=>{
+test('private note deadlines reach only the intended opted-in devices, reports never notify',async t=>{
   const {DB,env,origin,staff,received,deliveries,transport}=pushFixture(t);
   await staff('chief');const festDevice=await staff('shiftlead');await staff('employee');
   await DB.prepare("UPDATE members SET role='utility' WHERE id='employee'").run();
@@ -475,17 +475,17 @@ test('private note deadlines and problem reports reach only the intended opted-i
   const body=new FormData();body.set('id',crypto.randomUUID());body.set('description','Экран регистрации');
   const report=await handleApi(new Request(origin+'/api/support',{method:'POST',headers,body}),env,{waitUntil:p=>deliveries.push(p)});
   assert.equal(report.status,200);await Promise.all(deliveries);
-  assert.deepEqual(received,[{id:'chief',kind:'support',path:'/#support'}]);
+  assert.deepEqual(received,[]);assert.equal(transport.mock.calls.length,0);
   const id=crypto.randomUUID(),now=Date.now();
   await DB.prepare('INSERT INTO personal_notes(id,author,body,due_at,next_push,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
     .bind(id,'shiftlead','Личная запись',now,now,now,now).run();
   await dispatchNoteReminders(env,origin,now);
   await dispatchNoteReminders(env,origin,now+1000);
-  assert.equal(transport.mock.calls.length,2);assert.equal(transport.mock.calls[1].arguments[0],festDevice.endpoint);
-  assert.deepEqual(received[1],{id,kind:'personal-note',path:'/#notebook',dueAt:now});
+  assert.equal(transport.mock.calls.length,1);assert.equal(transport.mock.calls[0].arguments[0],festDevice.endpoint);
+  assert.deepEqual(received[0],{id,kind:'personal-note',path:'/#notebook',dueAt:now});
   await DB.prepare("UPDATE personal_notes SET next_push=? WHERE id=?").bind(now,id).run();
   await DB.prepare("UPDATE members SET role='barista' WHERE id='shiftlead'").run();
-  await dispatchNoteReminders(env,origin,now+2000);assert.equal(received.length,2);
+  await dispatchNoteReminders(env,origin,now+2000);assert.equal(received.length,1);
 });
 
 

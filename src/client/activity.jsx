@@ -55,7 +55,7 @@ export function useActivity(viewer,ring){
         if(muted.size>200)muted.delete(muted.keys().next().value);
       }
       if(e.data?.kind==='okta-poker-invite'){if(!document.hidden)ring(Date.now(),'poker');return;}
-      if(['okta-chat','okta-mention','okta-personal-note','okta-support'].includes(e.data?.kind)&&!document.hidden)refresh({queue:true});
+      if(['okta-chat','okta-mention','okta-personal-note'].includes(e.data?.kind)&&!document.hidden)refresh({queue:true});
     };
     navigator.serviceWorker?.addEventListener('message',onPush);
     return ()=>{document.removeEventListener('visibilitychange',visible);navigator.serviceWorker?.removeEventListener('message',onPush);requests.invalidate();stop();stopNetwork?.();window.removeEventListener('online',reconnect);window.removeEventListener('focus',wake);};

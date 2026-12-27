@@ -1633,8 +1633,8 @@ def narrow_push_offers(browser, origin):
                 page.wait_for_timeout(500)
                 update=page.get_by_role("dialog", name="Доступно обновление", exact=True)
                 if update.is_visible(): update.get_by_role("button", name="Позже", exact=True).click()
-                page.get_by_role("button", name=re.compile("^Уведомления")).first.click()
-                notification=page.get_by_role("dialog", name="Уведомления", exact=True)
+                page.locator(".settings-list .menu-choice",has_text="Уведомления").click()
+                notification=page.get_by_role("dialog", name="Настройки уведомлений", exact=True)
                 expect(notification.get_by_role("switch", name="Сообщения и новости", exact=True)).to_have_count(0)
                 expect(notification.get_by_text("Запасной способ", exact=False)).to_have_count(0)
                 if "/13 " in suffix or suffix == " OktaDesk/14":

@@ -1112,45 +1112,54 @@ def security_heading(browser, user_agent):
                 assert page.request.post(host + "/api/format/switch", data={"format": fmt}).ok
             for count in (0, 123):
                 page.goto(host + ("/#settings" if fmt == "brew" else "/#overview"))
-                if fmt == "brew":
-                    page.locator(".settings-list .menu-choice", has_text="Уведомления").tap()
-                else:
-                    page.locator(".bell-button:visible").first.tap()
+                bell = page.locator(".bell-button:visible")
+                expect(bell).to_have_count(1)
+                bell.tap()
+                expect(page.locator("[role=dialog] .push-setting")).to_have_count(0)
                 heading = page.locator(".security-heading")
                 expect(heading.locator("strong")).to_have_text("Безопасность")
                 if count:
                     expect(heading.locator("span")).to_have_text("Новые · 123")
                 else:
                     expect(heading.locator("span")).to_have_count(0)
-                if denied:
-                    help_button = page.get_by_role("button", name="Как разрешить", exact=True)
-                    help_button.tap()
-                    expect(help_button).to_have_attribute("aria-expanded", "true")
                 page.evaluate("document.fonts.ready")
-                for width in (390, 320, 280):
-                    page.set_viewport_size({"width": width, "height": 640})
-                    for size in (100, 165, 200):
-                        page.evaluate("z => document.documentElement.style.fontSize = z + '%'", size)
-                        fits = heading.evaluate("""button => {
-                            const panel = button.closest('[role=dialog]'), box = button.getBoundingClientRect();
-                            const rows = [...panel.querySelectorAll('.push-setting>.setting-line')];
-                            const fits = el => el.scrollWidth <= el.clientWidth + 1;
-                            const inside = el => {
-                                const bounds = el.getBoundingClientRect();
-                                return [...el.children].every(child => {
-                                    const r = child.getBoundingClientRect();
-                                    return r.width > 0 && r.left >= bounds.left - 1 && r.right <= bounds.right + 1;
-                                });
-                            };
-                            return box.height >= 44 && fits(panel) && fits(button) && inside(button) &&
-                                rows.length > 0 && rows.every(row => fits(row) && inside(row));
-                        }""")
-                        assert fits, (fmt, count, width, size)
+                def check_rows(heading):
+                    for width in (390, 320, 280):
+                        page.set_viewport_size({"width": width, "height": 640})
+                        for size in (100, 165, 200):
+                            page.evaluate("z => document.documentElement.style.fontSize = z + '%'", size)
+                            fits = heading.evaluate("""button => {
+                                const panel = button.closest('[role=dialog]'), box = button.getBoundingClientRect();
+                                const rows = button.classList.contains('security-heading') ? [button] : [...panel.querySelectorAll('.push-setting>.setting-line')];
+                                const fits = el => el.scrollWidth <= el.clientWidth + 1;
+                                const inside = el => {
+                                    const bounds = el.getBoundingClientRect();
+                                    return [...el.children].every(child => {
+                                        const r = child.getBoundingClientRect();
+                                        return r.width > 0 && r.left >= bounds.left - 1 && r.right <= bounds.right + 1;
+                                    });
+                                };
+                                return box.height >= 44 && fits(panel) && fits(button) &&
+                                    rows.length > 0 && rows.every(row => fits(row) && inside(row));
+                            }""")
+                            assert fits, (fmt, count, width, size)
+                check_rows(heading)
                 original = heading.get_attribute("aria-expanded")
                 heading.tap()
                 expect(heading).to_have_attribute("aria-expanded", "false" if original == "true" else "true")
                 heading.tap()
                 expect(heading).to_have_attribute("aria-expanded", original)
+                page.locator("[role=dialog]").get_by_role("button", name="Закрыть", exact=True).tap()
+                if fmt == "brew":
+                    page.locator(".settings-list .menu-choice", has_text="Уведомления").tap()
+                else:
+                    page.get_by_role("button", name="Настройки уведомлений", exact=True).tap()
+                expect(page.locator("[role=dialog] .mention-inbox")).to_have_count(0)
+                if denied:
+                    help_button = page.get_by_role("button", name="Как разрешить", exact=True)
+                    help_button.tap()
+                    expect(help_button).to_have_attribute("aria-expanded", "true")
+                check_rows(page.locator("[role=dialog] .push-setting").first)
                 if denied:
                     help_button.tap()
                     expect(help_button).to_have_attribute("aria-expanded", "false")
@@ -1216,7 +1225,7 @@ def ios_install_guide(browser, guest, user_agent):
         assert page.request.post(host + "/api/format/switch", data={"format": "fest"}).ok
         page.goto(host + "/#overview")
         check(page, ".fest-home")
-        page.locator(".bell-button:visible").first.tap()
+        page.get_by_role("button", name="Настройки уведомлений", exact=True).tap()
         check(page, "[role=dialog] .push-setting")
         print("Safari install steps fit five panels at 280/320px and 100/165/200% text", flush=True)
 

@@ -31,7 +31,6 @@ export async function listReports(db,viewer,{before,status,verification}={}){
   const cleanup=viewer.active_format==='brew'&&filter==='resolved'&&!awaiting&&canHandleReports(viewer)?{pending_files:await pendingReportFiles(db)}:undefined;
   return {items:rows.slice(0,25).map(({attachments_json,feedback_files,...row})=>({...row,attachments:JSON.parse(attachments_json),feedback_files:JSON.parse(feedback_files)})),before:rows.length>25?rows[24].seq:null,...cleanup&&{cleanup}};
 }
-export const openReportCount=db=>db.prepare("SELECT COUNT(*) AS n FROM support_reports WHERE status='new'").first('n');
 
 const requireManageGrant=` AND EXISTS(SELECT 1 FROM assistant_grants g JOIN members m ON m.id=g.requested_by
   JOIN staff_registration sr ON sr.member_id=m.id JOIN staff_registration approver ON approver.member_id=g.approved_by

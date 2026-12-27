@@ -24,6 +24,7 @@ function nativeTarget(row){
 }
 
 export async function sendAndroidNotice(env,device,event,send=fetch,origin=null){
+  if(event.kind==='support')return {status:'expired'};
   const db=env.DB, ttl=['test','poker-invite'].includes(event.kind)?60:86400;
   const connected=await db.prepare('SELECT * FROM connected_android_push_devices WHERE id=? AND token=?').bind(device.device_id,device.native_token).first();
   if(!connected)return {status:'expired'};
@@ -167,7 +168,6 @@ function chatEntry(event){
 const applicationPath='/#settings/team/applications';
 const defaultBodies={
   application:['Новая заявка в Okta-Desk','Откройте список заявок на доступ.'],
-  support:['Новое обращение в Okta-Desk','Откройте очередь обращений сотрудников.'],
   'personal-note':['Личное напоминание','Пришло время вашей записи в Okta-Desk.'],
   'task-assigned':['Вам назначена задача','Откройте задачу в Okta-Desk.'],
   'task-comment':['Комментарий к задаче','Откройте задачу в Okta-Desk.'],
@@ -190,10 +190,9 @@ export async function renderAndroidNotice(db,device,event,now){
   if(event.kind==='poker-invite'&&Number.isInteger(event.table)&&event.table>=1&&event.table<=3)
     return {title:'Приглашение в покер',body:`Коллега приглашает вас за стол ${event.table}.`,path:event.path};
   if(!Object.hasOwn(defaultBodies,event.kind))return null;
-  if(event.kind==='application'||event.kind==='support'){
+  if(event.kind==='application'){
     if(!await db.prepare("SELECT 1 FROM settings WHERE id='owner/'||?").bind(device.member_id).first())return null;
-    if(event.kind==='application'&&(event.path!==applicationPath||!(await pendingApplicationsSummary(db,device.member_id))?.pending_applications))return null;
-    if(event.kind==='support'&&(event.path!=='/#support'||!await db.prepare("SELECT 1 FROM support_reports WHERE status='new' LIMIT 1").first()))return null;
+    if(event.path!==applicationPath||!(await pendingApplicationsSummary(db,device.member_id))?.pending_applications)return null;
   }
   if(event.kind==='personal-note'||event.kind.startsWith('task-')){
     const viewer={id:device.member_id,role:device.role,profile:(await roleCatalog(db))[device.role],
@@ -282,7 +281,7 @@ export async function pruneAndroidPush(env,now=Date.now(),send=fetch,origin=null
       AND ((COALESCE(json_extract(r.payload,'$.retryMode'),'')<>'rejected' AND json_extract(r.payload,'$.retryAt')>?)
         OR (json_extract(r.payload,'$.retryMode')='rejected' AND json_extract(r.payload,'$.retryUntil')>?))
       AND (json_extract(r.payload,'$.retryUntil') IS NULL OR json_extract(r.payload,'$.retryUntil')>?)
-      AND json_extract(r.payload,'$.kind') IN ('message','mention','task-assigned','task-comment','personal-note','application','support')
+      AND json_extract(r.payload,'$.kind') IN ('message','mention','task-assigned','task-comment','personal-note','application')
     ORDER BY json_extract(r.payload,'$.retryAt') LIMIT 10`).bind(now,now,now-24*3600000,now,now));
   await Promise.all(retry.map(async row=>{
     const claimed=await env.DB.prepare(`UPDATE android_push_receipts SET payload=json_remove(payload,'$.retryAt')

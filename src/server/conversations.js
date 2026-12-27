@@ -207,6 +207,10 @@ export function lastBodySql(short){
   const body="CASE WHEN last.body LIKE '[[sticker:%]]' THEN 'Стикер' ELSE "+original+' END';
   return short?'substr('+body+',1,180)':body;
 }
+// The addressee and read receipt belong to this viewer, even in a muted
+// room. Keep this flag independent of the unread count and the feed's page.
+export const unreadMention=scope=>`EXISTS(SELECT 1 FROM message_mentions n JOIN messages m ON m.seq=n.message_seq
+  WHERE n.member_id=p.id AND n.kind='mention' AND n.read_at IS NULL AND ${scope})`;
 export function privateRoomsStatement(db,v,short=false){
   return db.prepare(`SELECT t.id,t.kind,t.workspace,t.author,t.region,t.area,t.emoji,t.description,t.pinned,t.parent_id,t.created_at,${roomName} AS title,
     CASE WHEN t.kind IN ('private_group','group_topic') THEN (SELECT json_group_array(g.id) FROM members g JOIN settings marker ON marker.id='private-group-admin/'||hex(g.id)||'/'||${groupRoomId}) END group_admins,
@@ -219,6 +223,7 @@ export function privateRoomsStatement(db,v,short=false){
     ${avatarField("CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END")} peer_avatar_version,
     CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END AS peer_id,
     ${lastBodySql(short)} AS last_body,last.created_at AS last_at,last.seq AS last_seq,
+    ${unreadMention(listedMessage)} AS unread_mention,
     (SELECT COUNT(*) FROM messages m WHERE ${listedMessage} AND (m.seq=CAST(marker.branch AS INTEGER) OR m.author<>p.id AND m.seq>COALESCE(receipt.through_seq,0))) AS unread
     FROM topics t JOIN members p ON p.id=? AND p.active_format=?
     ${unreadJoin("'global'")}

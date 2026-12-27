@@ -21,7 +21,7 @@ import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic,archiveNewsTopic} from './conversations.js';
 import {saveReportBundle} from './support-attachments.js';
-import {reportAttachment,reportFeedback,listReports,createReport,editReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
+import {reportAttachment,reportFeedback,listReports,createReport,editReport,updateReport,reportImage,reportMessages} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
 import {scheduledList,scheduleDirect,cancelDirect,catchUpScheduled} from './scheduled-direct.js';
@@ -70,7 +70,7 @@ import { internalWorkplaces } from '../internal-workplaces.js';
 import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
-import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush,queueReportNotice} from './push.js';
+import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush} from './push.js';
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
@@ -179,8 +179,7 @@ export async function handleApi(req,env,ctx){
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
-      const result=await createReport(req,env,v);if(result.created)await queueReportNotice(env,url.origin,ctx);
-      return json(result);
+      return json(await createReport(req,env,v));
     }
     if(action==='support/feedback'&&url.searchParams.get('media')==='1'){
       check(req.method==='POST','Метод недоступен.',405);
@@ -402,13 +401,13 @@ export async function handleApi(req,env,ctx){
     if(action==='security/alerts')return json(await securityPage(db,v,url.searchParams.get('before')));
     if(action==='activity'){
       const allChat=url.searchParams.get('chat')==='all';
-      const [mentions,launcherUnread,unreadLetters,unreadSecurity,openReports,dueNotes,storage]=await Promise.all([
+      const [mentions,launcherUnread,unreadLetters,unreadSecurity,dueNotes,storage]=await Promise.all([
         mentionFeed(db,v,url.searchParams.get('before'),allChat),
         allChat?null:launcherBadge(db,v),v.is_owner?countUnreadLetters(db).first('unread'):null,
-        v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,
+        v.is_owner?countSecurityAlerts(db).first('unread'):null,
         isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null
       ]);
-      return json({...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
+      return json({...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,...(storage?.warning&&{storage_warning:true})}:{})});
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));

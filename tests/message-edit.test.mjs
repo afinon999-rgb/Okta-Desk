@@ -33,6 +33,8 @@ test('authors edit text and mentions for two minutes in team, direct and news ch
   const page=await after.json(),row=page.messages.find(m=>m.seq===sent.seq);
   assert.equal(row.body,'Готово, @owner');assert.equal(row.edited_at,edited.edited_at);
   assert.equal(await db.prepare("SELECT kind FROM message_mentions WHERE message_seq=? AND member_id='owner'").bind(sent.seq).first('kind'),'mention');
+  assert.equal((await ok('owner','state?region=kmv')).topics.find(t=>t.id==='handover').unread_mention,1);
+  assert.equal((await ok('barista','state?region=kmv')).topics.find(t=>t.id==='handover').unread_mention,0);
   await db.prepare('UPDATE messages SET created_at=? WHERE seq=?').bind(Date.now()-120001,sent.seq).run();
   assert.equal((await request('pastry','message/edit',{topic_id:'handover',seq:sent.seq,body:'Слишком поздно',mentions:[]})).status,410);
   assert.equal((await ok('pastry','thread?region=kmv&id=handover')).messages.find(m=>m.seq===sent.seq).body,'Готово, @owner');
