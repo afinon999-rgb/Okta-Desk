@@ -951,6 +951,27 @@ def group_topic_indicator(browser, user_agent):
         expect(toggle).to_have_accessible_description("Непрочитанных сообщений в темах группы 123")
         expect(badge).to_have_attribute("aria-hidden", "true")
         expect(badge).to_have_css("pointer-events", "none")
+        # The right-hand curve of the badge extends past the button's rounded background.
+        page.set_viewport_size({"width": 371, "height": 698})
+        page.wait_for_function("innerWidth === 371")
+        badge.scroll_into_view_if_needed()
+        point = badge.bounding_box()
+        left, top = point["x"], point["y"]
+        right, bottom = left + point["width"], top + point["height"]
+        cx, cy = (left + right) / 2, (top + bottom) / 2
+        for x, y in ((right - 3, top + 4), (right - 1, cy), (left + 1, cy), (cx, top + 1), (cx, bottom - 1)):
+            page.touchscreen.tap(x, y)
+            expect(panel).to_be_visible()
+            back.tap()
+            expect(badge).to_be_visible()
+        assert toggle.evaluate("""button => {
+            const box = button.getBoundingClientRect();
+            const hits = (x, y) => document.elementFromPoint(x, y)?.closest('button') === button;
+            for (let y = box.top + 1; y < box.bottom; y++) {
+                if (hits(box.left - 1, y) || hits(box.right + 1, y)) return false;
+            }
+            return true;
+        }""")
         toggle.press("Space")
         expect(panel).to_be_visible()
         back.tap()
