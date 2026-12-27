@@ -884,6 +884,69 @@ def divided_displays(browser, origin, guest):
             print(f"{orientation} hinge {gap}px: guest, role choice, profile, navigation and chat passed", flush=True)
 
 
+def ios_install_guide(browser, guest, user_agent):
+    """The pre-install guide uses numbered steps, unlike the installed app's help paragraphs."""
+    if json.loads((ROOT / "ios/release.json").read_text())["url"]:
+        return
+
+    def check(page, selector):
+        guide = page.locator(selector + " .ios-install")
+        summary = guide.locator("summary")
+        summary.tap()
+        items = guide.locator("li")
+        expect(items).to_have_count(3)
+        expect(items.first).to_contain_text("Поделиться")
+        expect(items.nth(1)).to_contain_text("Добавить")
+        page.evaluate("document.fonts.ready")
+        for width in (320, 280):
+            page.set_viewport_size({"width": width, "height": 568})
+            for size in (100, 165, 200):
+                page.evaluate("z => document.documentElement.style.fontSize = z + '%'", size)
+                # The document can fit even when a nested scrolling panel clips a word.
+                fit = guide.evaluate("""details => {
+                    const list = details.querySelector('ol'), css = getComputedStyle(list);
+                    const bounds = details.getBoundingClientRect();
+                    const lines = [...list.children].flatMap(item => {
+                        const range = document.createRange();
+                        range.selectNodeContents(item);
+                        return [...range.getClientRects()];
+                    });
+                    return {
+                        text: lines.length > 0 && lines.every(r => r.left >= bounds.left - 1 && r.right <= bounds.right + 1),
+                        panel: details.scrollWidth <= details.clientWidth + 1,
+                        numbers: css.listStyleType !== 'none' && parseFloat(css.paddingInlineStart) >= parseFloat(css.fontSize),
+                        margin: details.closest('.settings-list') ? parseFloat(css.marginInlineStart) : null
+                    };
+                }""")
+                assert fit["text"] and fit["panel"] and fit["numbers"], (selector, width, size, fit)
+                if fit["margin"] is not None:
+                    assert fit["margin"] == (51 if size == 100 else 0), (selector, width, size, fit)
+        items.last.evaluate("item => item.scrollIntoView({block:'end'})")
+        expect(items.last).to_be_in_viewport()
+        summary.tap()
+        expect(items.first).to_be_hidden()
+        page.evaluate("document.documentElement.style.removeProperty('font-size')")
+        page.set_viewport_size({"width": 320, "height": 568})
+
+    with shared["staff_preview"]() as host, browser.new_context(
+        viewport={"width": 320, "height": 568}, is_mobile=True, has_touch=True, user_agent=user_agent,
+        locale="ru-RU", reduced_motion="reduce", service_workers="block"
+    ) as context:
+        page = context.new_page()
+        page.goto(guest)
+        check(page, ".email-install")
+        page.goto(host + "/#settings")
+        check(page, ".settings-list")
+        page.goto(host + "/?notifications=android")
+        check(page, ".android-notice-page")
+        assert page.request.post(host + "/api/format/switch", data={"format": "fest"}).ok
+        page.goto(host + "/#overview")
+        check(page, ".fest-home")
+        page.locator(".bell-button:visible").first.tap()
+        check(page, "[role=dialog] .push-setting")
+        print("Safari install steps fit five panels at 280/320px and 100/165/200% text", flush=True)
+
+
 def guest_install(page, origin):
     release = json.loads((ROOT / "android/release.json").read_text())
     held = release["sha256"] in json.loads((ROOT / "android/quarantine.json").read_text())
@@ -942,6 +1005,7 @@ def main():
                 route_indicator(browser, origin)
                 bottom_navigation_geometry(browser, origin, engine)
                 if engine == "webkit":
+                    ios_install_guide(browser, guest, pw.devices["iPhone 13"]["user_agent"])
                     bottom_checks=runpy.run_path(str(ROOT / "scripts/check-bottom135-ui.py"))
                     with shared["staff_preview"](as_owner=False) as guest_origin:
                         bottom_checks["check_guest_without_navigation"](browser, guest_origin)
