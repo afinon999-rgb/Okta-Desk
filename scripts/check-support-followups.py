@@ -1071,7 +1071,11 @@ def application_correction(page, origin):
     choose_application_value(page, card, "Рабочий доступ", "Окта-Фест")
     choose_application_value(page, card, "Назначить должность", "Повар · Штатная")
     save = card.get_by_role("button", name="Сохранить исправление", exact=True)
-    committed = []
+    committed, attempts = [], []
+
+    def observe_edit(request):
+        if request.method == "POST" and request.url.endswith("/api/staff/application-edit"):
+            attempts.append(request.post_data_json)
 
     def lose_response(route):
         response = route.fetch()
@@ -1079,9 +1083,17 @@ def application_correction(page, origin):
         committed.append(response.json())
         route.abort("failed")
 
+    page.on("request", observe_edit)
     page.route("**/api/staff/application-edit", lose_response)
     save.click()
-    expect(page.get_by_role("alert")).to_contain_text("Нет связи с Okta-Desk")
+    expect(page.locator(".approval-list").get_by_role("alert")).to_have_text(
+        "Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.")
+    expect(card.get_by_role("combobox", name="Рабочий доступ, Окта-Фест", exact=True)).to_be_enabled()
+    expect(card.get_by_role("combobox", name="Назначить должность, Повар · Штатная", exact=True)).to_be_enabled()
+    expect(save).to_be_enabled()
+    assert len(attempts) == len(committed) == 1
+    assert attempts[0]["id"] == committed[0]["id"] and attempts[0]["revision"] != committed[0]["revision"]
+    assert attempts[0]["format"] == "fest" and attempts[0]["role"] == "cook"
     page.unroute("**/api/staff/application-edit", lose_response)
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/staff/application-edit")) as retried:
         save.click()
@@ -1094,6 +1106,9 @@ def application_correction(page, origin):
       const r=await fetch('/api/staff/applications');const data=await r.json();
       return data.applications.find(p=>p.full_name==='Петрова Анна Сергеевна');
     }""")
+    page.remove_listener("request", observe_edit)
+    assert len(attempts) == 2 and attempts[1] == attempts[0]
+    assert current["id"] == committed[0]["id"] and current["revision"] == committed[0]["revision"]
     assert current["status"] == "pending" and current["home_format"] == "fest" and current["role"] == "cook", current
     changed = page.request.post(origin + "/api/staff/application-edit", data={
         "id": current["id"], "revision": current["revision"], "format": "brew", "role": "barista"},
