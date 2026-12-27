@@ -3252,6 +3252,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 27.12.2026 · <code>Показывать число непрочитанных сообщений на кнопке тем внутри группы (&#35;306)</code> [c63942eb](https://github.com/afinon999-rgb/Okta-Desk/commit/c63942eb7498bf4ca281ff23e74ac0aec7ea29e8)
+- 27.12.2026 · <code>Принимать первое касание по краям счётчика тем группы</code> [fb6c617a](https://github.com/afinon999-rgb/Okta-Desk/commit/fb6c617a860229781de41e12cd40bd85773e9a8e)
+- 27.12.2026 · <code>Показать непрочитанные сообщения на кнопке тем группы и уместить уведомления на узком экране</code> [3197e0ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3197e0ed690e77639ce7c0878c14378b08725692)
 - 27.12.2026 · <code>Обновлять оставленную открытой веб-версию без потери черновиков (&#35;305)</code> [41669afd](https://github.com/afinon999-rgb/Okta-Desk/commit/41669afd43500a63585bd036d58df4dacdb77fea)
 - 27.12.2026 · <code>Переносить текст шагов установки Safari на узких экранах</code> [8d499677](https://github.com/afinon999-rgb/Okta-Desk/commit/8d499677ab23a8d477b9ea227f627b855ee8b87c)
 - 27.12.2026 · <code>Откладывать обновление до завершения передач и подтверждённой отправки</code> [d8c9537f](https://github.com/afinon999-rgb/Okta-Desk/commit/d8c9537f1424390a9e256dec6d55be42d17a9ad3)
@@ -3269,9 +3272,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 27.12.2026 · <code>Общий чат, фото, непрочитанные сообщения и права сотрудников (&#35;301)</code> [455f5340](https://github.com/afinon999-rgb/Okta-Desk/commit/455f5340f479e3f058b3c59e20fe0a1293127df2)
 - 27.12.2026 · <code>Preserve chat drafts, reply targets and delivery receipts when a topic changes cities</code> [571ce399](https://github.com/afinon999-rgb/Okta-Desk/commit/571ce399efd5fa3be6a8f52073b6156a68786063)
 - 27.12.2026 · <code>Keep invoice text readable and grant and archive actions reachable on narrow screens</code> [89b7d3ba](https://github.com/afinon999-rgb/Okta-Desk/commit/89b7d3ba97c049678ab1f3e836826eaa10ad6455)
-- 27.12.2026 · <code>Keep grant confirmations local and separate controls on narrow cards</code> [08c80e8f](https://github.com/afinon999-rgb/Okta-Desk/commit/08c80e8f7e7348089a7183baeb1741d718a95059)
-- 27.12.2026 · <code>Keep per-reader cursors and live markers across atomic topic moves</code> [a8ddedfe](https://github.com/afinon999-rgb/Okta-Desk/commit/a8ddedfe9bf9d7bb1735a02bf83a8102f8308b73)
-- 27.12.2026 · <code>Transfer administration by continuous group membership and record third-round verification</code> [55c937d4](https://github.com/afinon999-rgb/Okta-Desk/commit/55c937d4cefc2601a69b31fd2c3c0b746e8bfb4c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
