@@ -3208,14 +3208,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Сохранить отложенные разделы web-v167 для открытых вкладок при обновлении</code> [a288e487](https://github.com/afinon999-rgb/Okta-Desk/commit/a288e487a177ab4cce5ae9d38a58a5cef41b7586)
+- 28.12.2026 · <code>Восстановить мобильный запуск и экран iPhone, сжать состояние и дать автору 10 минут на правку</code> [88da483e](https://github.com/afinon999-rgb/Okta-Desk/commit/88da483ee10ca7e1a77f45100216226c528caaae)
+- 28.12.2026 · <code>Учесть восстановление web-v167 и сохранить записи обеих рабочих веток</code> [c79a73aa](https://github.com/afinon999-rgb/Okta-Desk/commit/c79a73aacc8f2d216d01c1c4eee3e34a1dabe6e4)
 - 28.12.2026 · <code>Зафиксировать восстановление web-v167, проверку сервиса и условия возврата к S3</code> [fd45790f](https://github.com/afinon999-rgb/Okta-Desk/commit/fd45790fe94e3068114da1b9b55fdb4c6222a4eb)
 - 28.12.2026 · <code>Вернуть работу с вложениями web-v167 при отказе записи в S3</code> [1386dffb](https://github.com/afinon999-rgb/Okta-Desk/commit/1386dffbb51484f16e5bdb016f1fbb232c686506)
+- 28.12.2026 · <code>Сократить число загрузок при первом запуске на мобильной сети</code> [7037b5b8](https://github.com/afinon999-rgb/Okta-Desk/commit/7037b5b8f53becaac962c1ceabfd4289c9abdbcb)
 - 28.12.2026 · <code>Зафиксировать HTTP 502 после попытки включения web-v168 — выпуск на REG.RU НЕ подтверждён</code> [19b78c54](https://github.com/afinon999-rgb/Okta-Desk/commit/19b78c54966983671863cffd9584feeeeb3a0e47)
 - 28.12.2026 · <code>Wait for local badge clearing after remote topic reads in UI checks</code> [faf26cd3](https://github.com/afinon999-rgb/Okta-Desk/commit/faf26cd35de7cd29204c6a34af7b9c4cf3364827)
-- 28.12.2026 · <code>Wait for committed topic ordering and restored iPhone geometry in UI checks</code> [b3d68959](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d68959c2ad3b52e839c3d90a5eeb0b19631629)
-- 28.12.2026 · <code>Observe the native reconnect once in the Moscow midnight UI check</code> [e3920220](https://github.com/afinon999-rgb/Okta-Desk/commit/e3920220933407b055def54eb38c36ffd4773778)
-- 28.12.2026 · <code>Retire stale Web Push previews on account, permission and chat read changes</code> [34ae33aa](https://github.com/afinon999-rgb/Okta-Desk/commit/34ae33aa57f22afe9dabca039e2a6391ab187019)
-- 28.12.2026 · <code>Record dual support access, mobile checks and guarded archive workflow</code> [15403833](https://github.com/afinon999-rgb/Okta-Desk/commit/154038330c5dfc0e3dfb929fb1cb2d3fd2d6618f)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

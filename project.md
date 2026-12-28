@@ -3358,10 +3358,15 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Merge pull request &#35;312 from afinon999-rgb/codex/mobile-start-recovery-20261228</code> [0dc9f480](https://github.com/afinon999-rgb/Okta-Desk/commit/0dc9f48084f89aaf9536a09aea45e321633f18eb)
+- 28.12.2026 · <code>Сохранить отложенные разделы web-v167 для открытых вкладок при обновлении</code> [a288e487](https://github.com/afinon999-rgb/Okta-Desk/commit/a288e487a177ab4cce5ae9d38a58a5cef41b7586)
+- 28.12.2026 · <code>Восстановить мобильный запуск и экран iPhone, сжать состояние и дать автору 10 минут на правку</code> [88da483e](https://github.com/afinon999-rgb/Okta-Desk/commit/88da483ee10ca7e1a77f45100216226c528caaae)
+- 28.12.2026 · <code>Учесть восстановление web-v167 и сохранить записи обеих рабочих веток</code> [c79a73aa](https://github.com/afinon999-rgb/Okta-Desk/commit/c79a73aacc8f2d216d01c1c4eee3e34a1dabe6e4)
 - 28.12.2026 · <code>Merge pull request &#35;313 from afinon999-rgb/codex/restore-167-storage-20261228</code> [e466e46b](https://github.com/afinon999-rgb/Okta-Desk/commit/e466e46b7e61c0cf0939cc82ff8cda2a5b3c6178)
 - 28.12.2026 · <code>Зафиксировать восстановление web-v167, проверку сервиса и условия возврата к S3</code> [fd45790f](https://github.com/afinon999-rgb/Okta-Desk/commit/fd45790fe94e3068114da1b9b55fdb4c6222a4eb)
 - 28.12.2026 · <code>Проверять версии копий вложений по содержимому при восстановлении</code> [9261ee63](https://github.com/afinon999-rgb/Okta-Desk/commit/9261ee63d4f0b32de83594ca9e7252df9bcd4cdc)
 - 28.12.2026 · <code>Вернуть работу с вложениями web-v167 при отказе записи в S3</code> [1386dffb](https://github.com/afinon999-rgb/Okta-Desk/commit/1386dffbb51484f16e5bdb016f1fbb232c686506)
+- 28.12.2026 · <code>Сократить число загрузок при первом запуске на мобильной сети</code> [7037b5b8](https://github.com/afinon999-rgb/Okta-Desk/commit/7037b5b8f53becaac962c1ceabfd4289c9abdbcb)
 - 28.12.2026 · <code>Зафиксировать проверку web-v168 и неподтверждённое переключение REG.RU (&#35;311)</code> [0a4aa11b](https://github.com/afinon999-rgb/Okta-Desk/commit/0a4aa11b1384fee62dd52528751dc8d2ae50559f)
 - 28.12.2026 · <code>Зафиксировать HTTP 502 после попытки включения web-v168 — выпуск на REG.RU НЕ подтверждён</code> [19b78c54](https://github.com/afinon999-rgb/Okta-Desk/commit/19b78c54966983671863cffd9584feeeeb3a0e47)
 - 28.12.2026 · <code>Мобильная сеть, непрочитанные сообщения и история документов (&#35;310)</code> [54ebc4b5](https://github.com/afinon999-rgb/Okta-Desk/commit/54ebc4b54362aa4d1194a067e61ea92156eba7f1)
@@ -3373,11 +3378,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Verify uncertain staff correction responses and explicit idempotent retries</code> [7d536167](https://github.com/afinon999-rgb/Okta-Desk/commit/7d536167ed4cc33274f660c09279c53ac7b87486)
 - 28.12.2026 · <code>Keep invoice and writeoff receipts inside the current journal</code> [ef62928e](https://github.com/afinon999-rgb/Okta-Desk/commit/ef62928e2a1ac7561407ddd62ed47a3ae2a638be)
 - 28.12.2026 · <code>Bound chat deletions and topic preferences without replaying stalled writes</code> [5cef34bb](https://github.com/afinon999-rgb/Okta-Desk/commit/5cef34bb8d2067da335192bf4d8f61677580b1d6)
-- 28.12.2026 · <code>Exercise both chat menu props and reviewed journal requests with actual role checks</code> [281539b9](https://github.com/afinon999-rgb/Okta-Desk/commit/281539b9da7f4cc158380da69a110e31b4105be9)
-- 28.12.2026 · <code>Record dual support access, mobile checks and guarded archive workflow</code> [15403833](https://github.com/afinon999-rgb/Okta-Desk/commit/154038330c5dfc0e3dfb929fb1cb2d3fd2d6618f)
-- 28.12.2026 · <code>Retire only the reviewed common archive under a live personal owner session</code> [ea6bef17](https://github.com/afinon999-rgb/Okta-Desk/commit/ea6bef17302afc87aaa3fc186e729287494df76a)
-- 28.12.2026 · <code>Keep invoice form focus and document actions clear of confirmations</code> [b0eef081](https://github.com/afinon999-rgb/Okta-Desk/commit/b0eef081bf2000233a638ff9e51a2d2ce93f19f2)
-- 28.12.2026 · <code>Sync the background web badge from the authenticated chat count</code> [ec926dd8](https://github.com/afinon999-rgb/Okta-Desk/commit/ec926dd889ce50b90a91513a0a1cd67ae20f0044)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
