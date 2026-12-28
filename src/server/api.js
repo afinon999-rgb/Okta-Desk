@@ -1,3 +1,4 @@
+import {stateResponse} from './state-response.js';
 import {boundPreviewDevice,validPreviewBinding,validDeliveryBinding,deliveryBindingProofs} from './push-preview-binding.js';
 import {withChatAlbums} from './chat-album.js';
 import {searchChat,messageInfo,topicLinkTarget} from './chat-inspection.js';
@@ -435,7 +436,7 @@ export async function handleApi(req,env,ctx){
     if(action==='state'){
       const day=url.searchParams.get('day')||cafeDay();check(validDay(day),'Неизвестная дата.');
       const alarmDay=url.searchParams.get('alarm_day');check(alarmDay===null||validDay(alarmDay),'Неизвестная дата напоминаний.');
-      return json(await state(env,v,day,v.region,url.searchParams.get('branch'),url.searchParams.get('tasks')==='venue',
+      return await stateResponse(req,await state(env,v,day,v.region,url.searchParams.get('branch'),url.searchParams.get('tasks')==='venue',
         url.searchParams.get('task_id'),url.searchParams.get('home_pins')!=='0',alarmDay,url.searchParams.get('materials')==='cards',url.searchParams.get('home')==='1',sharedChatState));
     }
     if(action==='news')return json(await newsPage(db,v.active_format,url.searchParams.get('before')));

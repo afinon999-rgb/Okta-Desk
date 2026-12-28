@@ -779,12 +779,12 @@
 .chat-participants .setting-line{padding:10px 0;margin:0;border-bottom:1px solid var(--line-light);gap:12px}
 .chat-participant-name{overflow-wrap:anywhere;font-weight:600}
 /* Reserve the 44px action row when the keyboard leaves very little height. */
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-line.compose-expanded{display:flex;gap:0;padding:0 2px 2px 0}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-field{display:flex;flex:1;min-width:0;border:0;background:transparent}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-input{margin:0;flex:1;min-width:0}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-measure{max-height:44px}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded .compose-input :is(.compose-measure,textarea){padding-block:0}
-[data-compact-viewport] .chat-screen .thread .composer:has(.chat-file-draft,.chat-album-draft) .compose-expanded>.send-button{flex:none}
+[data-compact-viewport] .chat-screen .thread .composer:is(:has(.chat-file-draft,.chat-album-draft),[data-short-chat] *) .compose-line.compose-expanded{display:flex;gap:0;padding:0 2px 2px 0}
+[data-compact-viewport] .chat-screen .thread .composer:is(:has(.chat-file-draft,.chat-album-draft),[data-short-chat] *) .compose-expanded .compose-field{display:flex;flex:1;min-width:0;border:0;background:transparent}
+[data-compact-viewport] .chat-screen .thread .composer:is(:has(.chat-file-draft,.chat-album-draft),[data-short-chat] *) .compose-expanded .compose-input{margin:0;flex:1;min-width:0}
+[data-compact-viewport] .chat-screen .thread .composer:is(:has(.chat-file-draft,.chat-album-draft),[data-short-chat] *) .compose-expanded .compose-measure{max-height:44px}
+[data-compact-viewport] .chat-screen .thread .composer:is(:has(.chat-file-draft,.chat-album-draft),[data-short-chat] *) .compose-expanded .compose-input :is(.compose-measure,textarea){padding-block:0}
+[data-compact-viewport] .chat-screen .thread .composer:is(:has(.chat-file-draft,.chat-album-draft),[data-short-chat] *) .compose-expanded>.send-button{flex:none}
 
 .round-video-frame {display:block;width:min(204px,100%);aspect-ratio:1;border-radius:50%;overflow:hidden;isolation:isolate;clip-path:circle(50%)}
 .round-video-frame>.round-video {width:100%;height:100%;max-width:100%;aspect-ratio:1;object-fit:cover}
@@ -850,6 +850,13 @@
 /* A thread isolates its decorative layers. Lift that context above the sticky
    header while the nested modal is open, including on reduced-motion desktops. */
 .chat-screen .thread:has(.scrim){z-index:36}
+
+/* In very shallow landscape windows keep the composer above the
+   keyboard. Let the header scroll locally when both rows cannot fit. */
+[data-short-chat] .chat-screen .thread .thread-head {
+  min-height:0;max-height:clamp(0px,calc(var(--visible-height) - 60px),46px);overflow-y:auto
+}
+[data-short-chat] .chat-screen .thread .composer {padding-block:2px;flex-shrink:0}
 
 /* Focus zoom changes the visual width without changing media queries. */
 [data-zoom-chat] .chat-screen .thread .thread-head {gap:2px;padding-inline:4px}

@@ -1,3 +1,4 @@
+import {messageEditHint,messageEditWindow} from '../message-edit.js';
 import {preparePhotoCollection} from './photo-collection.js';
 import {prepareCompatiblePhoto,isPreparedPhoto,safePhotoRejection,nameLivePhotoCopy} from './compatible-photo.js';
 import {useRequestSignal} from './request-signal.js';
@@ -219,7 +220,7 @@ function EditMessage({message,region,close,saved}){
   },saved,{confirmSave:true});
   return <Dialog busy={busy} title="Изменить сообщение" onClose={()=>{if(!busy)close();}}>
     <form className="form" onSubmit={submit}>
-      <p className="muted">Изменить сообщение можно в течение двух минут после отправки.</p>
+      <p className="muted">{messageEditHint}</p>
       <textarea aria-label="Новый текст сообщения" rows={5} maxLength={4000} value={text} disabled={busy||confirmed} data-initial-focus="true"
         onChange={e=>{const next=e.target.value;setSpans(moveSpans(text,next,spans,e.target.selectionStart));setText(next);}}/>
       <FormError message={error}/><div className="button-row"><button type="button" className="button secondary" disabled={busy} onClick={close}>Отмена</button>
@@ -831,7 +832,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
           catch{setSelectingText(true);setMarkError('Выделите нужный текст и выберите «Скопировать».');}
         }}><Copy size={18}/>Скопировать текст</button>
         <button type="button" onClick={()=>setSelectingText(true)}><TextCursorInput size={18}/>Выделить текст</button></>}
-        {actionMessage.author===data.viewer.id&&actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body)&&Date.now()-actionMessage.created_at<=120000&&<button type="button" disabled={markBusy} onClick={()=>{setEditing(actionMessage);setActionMessage(null);}}><Pencil size={18}/>Изменить сообщение</button>}
+        {actionMessage.author===data.viewer.id&&actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body)&&Date.now()-actionMessage.created_at<=messageEditWindow&&<button type="button" disabled={markBusy} onClick={()=>{setEditing(actionMessage);setActionMessage(null);}}><Pencil size={18}/>Изменить сообщение</button>}
         {actionMessage.author===data.viewer.id&&Date.now()-actionMessage.created_at<=120000&&<button type="button" className="danger" disabled={markBusy} onClick={()=>{setDeleting(actionMessage);setActionMessage(null);setMarkError('');}}><Trash2 size={18}/>Удалить сообщение</button>}
         {canForward&&<button type="button" disabled={markBusy} onClick={()=>{setActionMessage(null);setForwarding(actionMessage);}}><Forward size={18}/>Переслать</button>}
         {canPinMessage&&<button disabled={markBusy} onClick={()=>mark('message/pin',pinned?.seq!==actionMessage.seq,actionMessage)}><Pin size={18}/>{pinned?.seq===actionMessage.seq?'Открепить сообщение':'Закрепить сообщение'}</button>}

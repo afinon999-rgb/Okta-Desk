@@ -20,7 +20,7 @@ async function fixture(t){
   return {db,request,ok};
 }
 
-test('authors edit text and mentions for two minutes in team, direct and news chats',async t=>{
+test('authors edit text and mentions for ten minutes in team, direct and news chats',async t=>{
   const {db,request,ok}=await fixture(t);
   const sent=await ok('pastry','message',{topic_id:'handover',token:crypto.randomUUID(),body:'Первая версия',mentions:[]});
   assert.equal((await request('owner','message/edit',{topic_id:'handover',seq:sent.seq,body:'Чужая правка',mentions:[]})).status,403);
@@ -35,7 +35,7 @@ test('authors edit text and mentions for two minutes in team, direct and news ch
   assert.equal(await db.prepare("SELECT kind FROM message_mentions WHERE message_seq=? AND member_id='owner'").bind(sent.seq).first('kind'),'mention');
   assert.equal((await ok('owner','state?region=kmv')).topics.find(t=>t.id==='handover').unread_mention,1);
   assert.equal((await ok('barista','state?region=kmv')).topics.find(t=>t.id==='handover').unread_mention,0);
-  await db.prepare('UPDATE messages SET created_at=? WHERE seq=?').bind(Date.now()-120001,sent.seq).run();
+  await db.prepare('UPDATE messages SET created_at=? WHERE seq=?').bind(Date.now()-600001,sent.seq).run();
   assert.equal((await request('pastry','message/edit',{topic_id:'handover',seq:sent.seq,body:'Слишком поздно',mentions:[]})).status,410);
   assert.equal((await ok('pastry','thread?region=kmv&id=handover')).messages.find(m=>m.seq===sent.seq).body,'Готово, @owner');
 
@@ -47,6 +47,26 @@ test('authors edit text and mentions for two minutes in team, direct and news ch
   const news=await ok('owner','message',{topic_id:'lead:brew:news',token:crypto.randomUUID(),body:'Новость смены',mentions:[]});
   await ok('owner','message/edit',{topic_id:'lead:brew:news',seq:news.seq,body:'Исправленная новость',mentions:[]});
   assert.equal((await ok('barista','thread?region=kmv&id=announcements')).messages.find(m=>m.seq===news.seq).body,'Исправленная новость');
+});
+
+test('the original send time controls the inclusive ten-minute edit window, deletion remains two minutes',async t=>{
+  const {db,request,ok}=await fixture(t);
+  const dm=await ok('pastry','direct',{person_id:'barista'});
+  const now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  for(const [author,topic_id] of [['pastry','handover'],['pastry',dm.id],['owner','lead:brew:news']]){
+    const {seq}=await ok(author,'message',{topic_id,token:crypto.randomUUID(),body:'Первая версия'});
+    const age=ms=>db.prepare('UPDATE messages SET created_at=? WHERE seq=?').bind(now-ms,seq).run();
+    await age(120001);
+    assert.equal((await request(author,'message/delete',{topic_id,seq})).status,410);
+    await ok(author,'message/edit',{topic_id,seq,body:'Обновление'});
+    await age(600000);
+    await ok(author,'message/edit',{topic_id,seq,body:'Последняя правка'});
+    await age(600001);
+    const late=await request(author,'message/edit',{topic_id,seq,body:'Поздно'});
+    assert.equal(late.status,410);assert.match((await late.json()).error,/10 минут/);
+    assert.equal(await db.prepare('SELECT body FROM messages WHERE seq=?').bind(seq).first('body'),'Последняя правка');
+  }
 });
 
 test('message edits reject invalid bodies and cannot bypass chat access',async t=>{
@@ -124,7 +144,7 @@ test('same-millisecond edits remain idempotent while authorization and expiry st
   assert.equal((await after.json()).messages.find(m=>m.seq===sent.seq).body,'second');
   assert.equal(await db.prepare('SELECT COUNT(*) n FROM settings WHERE id>=? AND id<?').bind('message-edit/'+sent.seq+'/', 'message-edit/'+sent.seq+'0').first('n'),1);
   assert.equal((await request('owner','message/edit',{topic_id:'handover',seq:sent.seq,body:'foreign'})).status,403);
-  await db.prepare('UPDATE messages SET created_at=? WHERE seq=?').bind(now-120001,sent.seq).run();
+  await db.prepare('UPDATE messages SET created_at=? WHERE seq=?').bind(now-600001,sent.seq).run();
   assert.equal((await request('pastry','message/edit',{topic_id:'handover',seq:sent.seq,body:'late'})).status,410);
  }finally{Date.now=clock;}
 });

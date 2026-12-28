@@ -36,3 +36,32 @@ with sync_playwright() as pw:
    page.evaluate("document.getElementById('session-check').hidden=true;document.getElementById('root').textContent='Данные'")
    expect(fallback).to_be_hidden()
    print(engine.name+' double blocked scripts: neutral visible, reload, geometry, gate and late-start hiding pass',flush=True)
+   for old in pending[:-2]:old.abort()
+   # The real script element dispatches a trusted error for failures in
+   # both the entry and its static dependency. A second failure stays manual.
+   for blocked,failures in [('okta-desk-ABCD1234.js',1),('dependency.js',2)]:
+    with browser.new_context() as check:
+     view=check.new_page();view.set_default_timeout(10000);requests=[]
+     def retry_route(r):
+      name=r.request.url.rsplit('/',1)[1]
+      requests.append(name)
+      if r.request.resource_type=='document':
+       return r.fulfill(body=html.replace('/okta-desk-block.js','/assets/okta-desk-ABCD1234.js'),content_type='text/html')
+      if name==blocked and requests.count(name)<=failures:return r.abort('internetdisconnected')
+      if name=='okta-launch-block.js':body=helper+'\nwatchEntryFailure();watchStartupRecovery();'
+      elif name=='okta-desk-ABCD1234.js':body='import "./dependency.js";\n'+helper+'\nfinishStartupRecovery();document.getElementById("root").textContent="ready";fetch("/started");'
+      elif name in ['dependency.js','started']:body=''
+      else:return r.abort()
+      r.fulfill(body=body,content_type='text/javascript')
+     check.route('**/*',retry_route)
+     view.goto('https://fixture.test/',wait_until='load')
+     if failures==2:
+      view.wait_for_function("performance.getEntriesByType('navigation')[0].type==='reload'")
+      view.wait_for_timeout(800)
+      assert requests.count('')==2 and requests.count(blocked)==2 and 'started' not in requests,requests
+      view.locator('#startup-fallback a').click()
+     expect(view.locator('#root')).to_have_text('ready')
+     view.wait_for_load_state('networkidle')
+     assert requests.count('')==failures+1 and requests.count(blocked)==failures+1 and requests.count('started')==1,requests
+     check.unroute_all(behavior='wait')
+     assert not view.evaluate("sessionStorage.getItem('okta-startup-retry')")
