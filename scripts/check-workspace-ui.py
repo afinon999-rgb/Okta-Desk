@@ -1374,8 +1374,8 @@ def touch_section_tabs(browser, origin):
         for label, direction in [("Чат руководства", -85), ("Личные", -85), ("Чат руководства", 85), ("Общие чаты", 85)]:
             if label == "Личные":
                 # Use free space next to the room rows. The compact title is screen-reader only.
-                box = page.locator("main").bounding_box()
-                move(box["x"] + box["width"] / 2, box["y"] + 3, direction, 1)
+                box = page.locator(".room-results").bounding_box()
+                move(box["x"] + box["width"] / 2, box["y"] + box["height"] - 52, direction, 1)
             else:
                 swipe(direction)
             nav.get_by_role("button", name=label, pressed=True).wait_for(timeout=5000)
