@@ -19,8 +19,8 @@ test('SW verifies incoming push without Safari getNotifications and hides uncert
   const failed=await push({status:503});assert.notEqual(failed.shown[0].body,'SECRET');
 });
 test('expired sessions acknowledge without private cards and never replace the current notification tag',async()=>{
-  const result=await push({status:401,kind:'support'});
-  assert.equal(result.shown.length,1);assert.equal(result.shown[0].silent,true);assert.match(result.shown[0].tag,/dismiss-/);assert.notEqual(result.shown[0].tag,'okta-support');
+  const result=await push({status:401});
+  assert.equal(result.shown.length,1);assert.equal(result.shown[0].silent,true);assert.match(result.shown[0].tag,/dismiss-/);assert.notEqual(result.shown[0].tag,'okta-chat-1');
 });
 test('duplicate receipt keeps existing card and produces no second audible notification',async()=>{
   const result=await push({tray:[{tag:'okta-chat-1',data:{kind:'okta-chat',seq:1,room:'test'}}]});assert.equal(result.shown.length,1);assert.equal(result.shown[0].silent,true);assert.equal(result.shown[0].tag,'okta-chat-1');
@@ -47,10 +47,10 @@ test('current event is checked alone before one bounded old-only batch, includin
   assert.equal(w.requests.length,2);assert.deepEqual(w.requests[0].data.events.map(e=>e.seq),[999]);assert.equal(w.requests[1].data.events.length,100);assert.equal(w.requests[1].data.preview,false);assert(!w.requests[1].data.events.some(e=>e.seq===999));
   const failed=worker({getError:true});await failed.push(chatEvent(998));assert.equal(failed.requests.length,1);assert.equal(failed.requests[0].data.events[0].seq,998);assert.equal(failed.shown.length,1);
 });
-test('common service tags never suppress a new foreground event',async()=>{
+test('support deliveries queued before retirement never notify the page or reveal the category',async()=>{
   const tray=[{tag:'okta-support',data:{kind:'okta-support',path:'/#support'}}];
   const w=worker({tray});await w.push({kind:'support',path:'/#support'});await w.push({kind:'support',path:'/#support'});
-  assert.equal(w.posted.length,2);assert.equal(w.shown.length,2);assert.ok(w.shown.every(n=>n.tag==='okta-support'));
+  assert.equal(w.posted.length,0);assert.equal(w.shown.length,2);assert.ok(w.shown.every(n=>n.silent&&n.tag.startsWith('okta-dismiss-')));
 });
 test('new worker uses old server chat contract without trusting old preview',async()=>{
   const w=worker({oldServer:true});await w.push({...chatEvent(1),preview:{sender:'PRIVATE',text:'SECRET'}});

@@ -1,3 +1,6 @@
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import {ordinaryReadTimeout} from '../src/client/api.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api,apiWithTimeout,readWorkplaces,setClientWorkspace,webRequestPending} from '../src/client/api.js';
@@ -105,4 +108,36 @@ test('without Resource Timing the shell can load CSS and the startup link still 
  click({preventDefault:()=>{prevented=true;}});assert(prevented);assert.equal(reloads,1);
  links[0].sheet={cssRules:[{}]};links[0].onload();assert.equal(await ready,true);
  stop();assert.equal(click,null);
+});
+
+function directory(format){
+ const source=readFileSync(new URL('../src/client/workplace.jsx',import.meta.url),'utf8');
+ const win=new EventTarget(),changes=[];let stop;
+ vm.runInNewContext(source.slice(source.indexOf('  useEffect('),source.indexOf('  const locations=')),{
+   window:win,document:{hidden:false},Date,format,attempt:0,AbortController,ordinaryReadTimeout,readWorkplaces,
+   useEffect:fn=>{stop=fn();},setDirectory:value=>changes.push(value)
+ });
+ return {changes,stop,online:()=>win.dispatchEvent(new Event('online'))};
+}
+for(const format of ['brew','fest'])for(const stage of ['fetch','body','503'])test(format+' public directory recovers '+stage+' on one online event without inheriting credentials',async t=>{
+ clock(t);const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  calls.push({url,...options});
+  if(calls.length===1)return stage==='fetch'?stalled():stage==='body'?ok(stalled()):{ok:false,status:503};
+  return ok({workplaces:[]});
+ });
+ const h=directory(format);await flush();t.mock.timers.tick(1000);h.online();h.online();await flush();
+ assert.equal(h.changes.at(-1).format,format);assert(!h.changes.at(-1).error);assert.equal(calls.length,2);
+ for(const call of calls){assert.equal(call.credentials,'omit');assert.equal(call.headers,undefined);assert.equal(call.cache,'no-store');}
+ assert(!webRequestPending());h.stop();
+});
+test('directory replacement shares the original deadline and closing the form detaches online',async t=>{
+ const calls=transport(t,'body'),h=directory('brew');await flush();t.mock.timers.tick(10000);h.online();await flush();
+ t.mock.timers.tick(2000);await flush();assert(h.changes.at(-1).error);
+ assert.equal(calls.length,2);assert(calls.every(call=>call.signal.aborted));assert(!webRequestPending());
+ h.stop();const next=directory('fest');await flush();next.stop();next.online();await flush();assert.equal(calls.length,3);assert(!webRequestPending());
+});
+for(const status of [401,403,429])test('no automatic retry after directory HTTP '+status,async t=>{
+ clock(t);let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return {ok:false,status};});
+ const h=directory('brew');await flush();h.online();await flush();assert.equal(calls,1);h.stop();
 });

@@ -127,6 +127,7 @@ test('both formats share chat by room and city while retaining the workspace and
   assert.deepEqual(await ok('festival','activity/notifications',{notifications:[{seq:allowed.seq,room:'handover'}]}),{keep:[]});
   await ok('coffee','message/reaction',{topic_id:'handover',seq:reply.seq,emoji:'👍'});
   assert.equal((await thread('festival','handover')).messages.at(-1).reactions[0].count,1);
+  await DB.prepare("UPDATE topics SET kind='topic',title='Общий чат двух форматов',emoji='💬' WHERE id='formats-common'").run();
   assert.equal((await request('coffee','message',{topic_id:commonChatId,token:id(),material_id:'open-bar'})).status,403);
   assert.equal((await request('owner','topic/removal?id='+commonChatId)).status,404);
 

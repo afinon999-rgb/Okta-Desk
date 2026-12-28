@@ -181,6 +181,8 @@
 .archive-selects select,.archive-selects input {width:100%;min-width:0;min-height:44px}
 .reset-invoices {justify-self:start}.archive-results {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:16px 0;color:var(--muted);font-size:.91rem}
 .archive-results .button,.archive-download {text-decoration:none}
+.archive-results > [role="status"] {min-width:min(100%,18em)}
+.journal-receipt {display:block;min-height:1.4em;line-height:1.4;overflow-wrap:anywhere}
 .archive-limit {margin:0 0 15px;font-size:.9rem;color:var(--muted)}
 .invoice-days {display:grid;gap:20px}.invoice-day h2 {font-size:1rem;letter-spacing:-.02em;line-height:1.4;margin:0 0 8px}
 .invoice-rows {padding:0 13px}.archive-document+.archive-document {border-top:1px solid var(--line-light)}
@@ -963,7 +965,7 @@
   .board-identity .brand-format {display:inline-flex;margin:0;font-size:12px;line-height:1.2;flex:none}
   .board-identity .brand-format.format-switch {padding-inline:3px;min-height:44px}
   .board-identity .format-switch svg {flex:none}
-  .board-actions {flex:none;gap:0}
+  .board-actions {flex:none;gap:0;max-width:100%;flex-wrap:wrap}
   .board-actions .icon-button,.board-actions .account-button {width:44px;height:44px;flex:none}
   .mobile-nav {
     padding:1px max(4px,env(safe-area-inset-right,0px)) max(2px,env(safe-area-inset-bottom,0px)) max(4px,env(safe-area-inset-left,0px));
@@ -1266,3 +1268,15 @@
   max-height:max(44px,calc(var(--visible-height,100dvh) - 52px));
   overflow-y:auto;
 }
+
+/* The wallet is optional. Size the wordmark against the space left by the buttons. */
+@media (max-width:760px) {
+  .board-header-inner {flex-wrap:wrap;row-gap:0}
+  .board-header-inner .board-identity {flex:1 0 98px;container-type:inline-size}
+  @container (max-width:200px) {
+    .board-identity .board-wordmark {width:44px;min-width:44px;height:44px;justify-content:center;font-size:0}
+    .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
+  }
+}
+.journal-actions {display:flex;flex-wrap:wrap;gap:0 18px;align-items:center}
+.journal-actions .text-button {min-height:44px;max-width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}

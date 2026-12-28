@@ -227,3 +227,22 @@ test('only the three fixed management roles remove members, without acquiring in
  await DB.prepare("UPDATE members SET role='manager' WHERE id='outsider'").run();
  assert.equal((await request('outsider','direct/group-member',{id:group.id,target:'invited',operation:'remove',version:await current()})).status,409);
 });
+
+test('only an unread addressed mention marks a group topic, never its parent, peers or an ordinary reply',async t=>{
+  const {ok,group}=await groupFixture(t);
+  const topic_id=(await ok('member','group-topic',{id:id(),parent_id:group.id,title:'Планы',emoji:'📋'})).id;
+  const original=await ok('creator','message',{token:id(),topic_id,body:'Когда?'});
+  await ok('member','message',{token:id(),topic_id,reply_to:original.seq,body:'Завтра'});
+  assert.equal((await room(ok,'creator',topic_id)).unread_mention,0);
+  const sent=await ok('member','message',{token:id(),topic_id,reply_to:original.seq,body:'@creator',mentions:[{id:'creator',label:'creator',start:0}]});
+  const state=await ok('creator','state');
+  assert.equal(state.rooms.find(r=>r.id===topic_id).unread_mention,1);
+  assert.equal(state.rooms.find(r=>r.id===group.id).unread_mention,0);
+  assert.equal(groupTopicUnread(state.rooms).get(group.id),2);
+  assert.equal((await room(ok,'member',topic_id)).unread_mention,0);
+  assert.equal(await room(ok,'outsider',topic_id),undefined);
+  const activity=await ok('creator','activity?chat=all');
+  assert.equal(activity.items.filter(m=>m.seq===sent.seq).length,1);assert.equal(activity.launcher_unread,activity.total);
+  await ok('creator','read',{topic_id,seq:sent.seq});
+  assert.equal((await room(ok,'creator',topic_id)).unread_mention,0);
+});

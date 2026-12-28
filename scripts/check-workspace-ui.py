@@ -670,10 +670,11 @@ def verify_poker_midnight(browser, android_code):
             page.get_by_role("heading", name="Дилер отошел в туалет", exact=True).wait_for()
             assert not page.locator(".pk-room, .pk-tables, .pk-training").count()
             # Reconnect during the break and check that the server schedules the reopening.
-            context.set_offline(False)
+            # Chromium emits online on reconnect. A second event can cancel the first response.
             with page.expect_response(lambda r: "/api/poker" in r.url) as reply:
-                page.evaluate("window.dispatchEvent(new Event('online'))")
-            assert reply.value.json()["paused"]
+                context.set_offline(False)
+            game = json.loads(reply.value.body())
+            assert game["paused"]
             clock.write_text(str(midnight))
             page.clock.fast_forward(901_000)
             page.locator(".pk-room, .pk-tables").wait_for()
@@ -1633,8 +1634,8 @@ def narrow_push_offers(browser, origin):
                 page.wait_for_timeout(500)
                 update=page.get_by_role("dialog", name="Доступно обновление", exact=True)
                 if update.is_visible(): update.get_by_role("button", name="Позже", exact=True).click()
-                page.get_by_role("button", name=re.compile("^Уведомления")).first.click()
-                notification=page.get_by_role("dialog", name="Уведомления", exact=True)
+                page.locator(".settings-list button.menu-choice",has_text="Уведомления").click()
+                notification=page.get_by_role("dialog", name="Настройки уведомлений", exact=True)
                 expect(notification.get_by_role("switch", name="Сообщения и новости", exact=True)).to_have_count(0)
                 expect(notification.get_by_text("Запасной способ", exact=False)).to_have_count(0)
                 if "/13 " in suffix or suffix == " OktaDesk/14":
@@ -1864,13 +1865,29 @@ def invoice_card_layout(browser, origin):
         assert downloaded.value.path().read_bytes()==photo.read_bytes()
         toggle.press("Enter")
         expect(toggle).to_have_attribute("aria-expanded", "true")
-        page.get_by_role("button", name="Удалить накладную").tap()
-        page.get_by_role("dialog", name="Удалить запись?").get_by_role("button", name="Отмена").tap()
+        page.get_by_role("button", name="Убрать из списка", exact=True).tap()
+        page.get_by_role("dialog", name="Убрать из списка?").get_by_role("button", name="Отмена").tap()
         toggle.tap()
         expect(toggle).to_have_attribute("aria-expanded", "false")
         page.reload()
         expect(status).to_have_text("1 накладная · 1 файл")
         expect(toggle).to_be_visible()
+        page.set_viewport_size({"width":375, "height":667})
+        toggle.tap()
+        page.get_by_role("button", name="Убрать из списка", exact=True).tap()
+        removal = page.get_by_role("dialog", name="Убрать из списка?")
+        removal.get_by_role("button", name="Убрать", exact=True).tap()
+        expect(removal).to_be_hidden()
+        receipt = status.get_by_text("Накладная убрана из списка", exact=True)
+        expect(receipt).to_be_visible()
+        expect(page.locator(".toast").filter(has_text="Накладная убрана из списка")).to_have_count(0)
+        page.get_by_role("button", name="Okta-Desk · Главная").tap()
+        expect(receipt).to_have_count(0)
+        writeoffs = page.get_by_role("button", name="Списания", exact=True)
+        expect(writeoffs).to_be_visible()
+        check_mobile_target(writeoffs)
+        writeoffs.tap()
+        expect(page.get_by_role("button", name="Добавить списание")).to_be_visible()
 
 
 def grant_card_layout(browser, origin):

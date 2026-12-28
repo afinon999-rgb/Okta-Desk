@@ -15,19 +15,20 @@ const device={member_id:'reader',endpoint:subscription.endpoint,...subscription.
 const proofBytes=await webcrypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([device.endpoint,device.p256dh,device.auth])));
 event.previewBinding=await previewBinding({OKTA_PUSH_PRIVATE_KEY:'synthetic-preview154-fixture'},device,event);
 const fresh={keep:[0],notices:[{index:0,title:'Synthetic sender',body:'Fresh synthetic text',previewVerified:true}]};
-function worker({permission,reply,tray=[],visible=false,timers=false,abort=false}={}){
+function worker({permission,reply,badges,tray=[],visible=false,timers=false,abort=false}={}){
   const handlers={},shown=[],posted=[],requests=[],budgets=[],closed=[];
   let now=0;
   const self={location:{origin:'https://desk.test'},addEventListener:(name,fn)=>handlers[name]=fn,
     registration:{pushManager:{getSubscription:async()=>({toJSON:()=>subscription})},getNotifications:async()=>tray,showNotification:async(title,options)=>shown.push({title,...options})},
     clients:{matchAll:async()=>[{url:'https://desk.test/',visibilityState:visible?'visible':'hidden',postMessage:e=>posted.push(e)}]}};
+  if(badges)self.navigator={setAppBadge:n=>badges.push(n),clearAppBadge:()=>badges.push(0)};
   const context={self,URL,crypto:{randomUUID:()=>webcrypto.randomUUID(),subtle:{digest:async(algorithm,bytes)=>{assert.equal(algorithm,'SHA-256');assert.equal(new TextDecoder().decode(bytes),JSON.stringify([device.endpoint,device.p256dh,device.auth]));return proofBytes;}}},TextEncoder,Date:class extends Date{static now(){return now;}},
     fetch:async(url,options)=>{requests.push({url,body:JSON.parse(options.body),options,shown:shown.length});return reply?reply(requests.length,requests.at(-1)):Response.json(requests.at(-1).body.preview===false?{keep:[],notices:[]}:fresh);}};
   if(permission!==undefined)context.Notification=permission;
   if(abort)context.AbortController=AbortController;
   if(timers){context.setTimeout=(fn,ms)=>{if(ms!==175)budgets.push(ms);return setTimeout(()=>{now+=ms;fn();},ms/100);};context.clearTimeout=clearTimeout;}
   runInNewContext(source,context);
-  return {shown,posted,requests,budgets,closed,now:()=>now,elapse:ms=>{now+=ms;},push:async(message=event)=>{let pending;handlers.push({data:{json:()=>message},waitUntil:p=>pending=p});await pending;}};
+  return {reset:()=>handlers.message({data:{kind:'okta-badge-reset'}}),shown,posted,requests,budgets,closed,now:()=>now,elapse:ms=>{now+=ms;},push:async(message=event)=>{let pending;handlers.push({data:{json:()=>message},waitUntil:p=>pending=p});await pending;}};
 }
 function privateShown(w){
  assert.equal(w.shown.length,1);assert.equal(w.shown[0].title,fresh.notices[0].title);assert.equal(w.shown[0].body,fresh.notices[0].body);
@@ -60,9 +61,9 @@ test('malformed JSON is not retried',async()=>{const w=worker({reply:()=>new Res
 test('second failure ends retry and preserves generic fallback',async()=>{const w=worker({reply:()=>{throw Error('offline');}});await w.push();assert.equal(w.requests.length,2);assert.equal(w.shown.length,1);assert.notEqual(w.shown[0].body,fresh.notices[0].body);});
 for(const phase of ['fetch','json'])test(`bounded ${phase} timeout reserves the final 75ms of 4500ms for windows without AbortController`,async()=>{
   const w=worker({timers:true,reply:()=>phase==='fetch'?new Promise(()=>{}):{ok:true,status:200,json:()=>new Promise(()=>{})}});
-  await w.push();assert.equal(w.requests.length,1);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,75]);assert.equal(w.posted.length,1);assert.equal(w.posted[0].systemSound,true);assert.equal(w.shown.length,1);assert.notEqual(w.shown[0].body,fresh.notices[0].body);
+  await w.push();assert.equal(w.requests.length,1);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,75,4500]);assert.equal(w.posted.length,1);assert.equal(w.posted[0].systemSound,true);assert.equal(w.shown.length,1);assert.notEqual(w.shown[0].body,fresh.notices[0].body);
 });
-test('fast success clears deadline and does not wait or retry with AbortController',async()=>{const w=worker({timers:true,abort:true});await w.push();privateShown(w);assert.equal(w.requests.length,1);assert.equal(w.requests[0].options.signal.aborted,false);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425]);});
+test('fast success clears deadline and does not wait or retry with AbortController',async()=>{const w=worker({timers:true,abort:true});await w.push();privateShown(w);assert.equal(w.requests.length,1);assert.equal(w.requests[0].options.signal.aborted,false);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,4500]);});
 test('broken old records are omitted while valid old records are cleaned',async()=>{
   let closed=0;const tray=[null,{data:{event:{kind:'message',seq:2}}},{get data(){throw Error('broken');}},{data:{kind:'okta-chat',seq:2,room:'test'},close(){closed++;}}];
   const w=worker({tray});await w.push();privateShown(w);assert.deepEqual(w.requests.map(r=>r.body.events.map(e=>e.seq)),[[1],[2]]);assert.equal(w.requests[1].body.preview,false);assert.equal(closed,1);
@@ -85,13 +86,17 @@ test('real renderer respects preview setting and read state with unavailable wor
   const generic=worker({reply});await generic.push();assert.notEqual(generic.shown[0].body,'Synthetic fresh body');
   await DB.prepare("INSERT INTO settings(id) VALUES('push-preview/'||hex('reader'))").run();
   const detailed=worker({reply,permission:{get permission(){throw Error('unavailable');}}});await detailed.push();assert.equal(detailed.shown[0].body,'Synthetic fresh body');
+  const badges=[],hidden=worker({reply,badges});
+  await hidden.push();assert.deepEqual(badges,[1]);assert.equal(hidden.requests[0].body.badge,true);
+  await hidden.push({...event,previewBinding:'invalid'});assert.deepEqual(badges,[1]);
   await DB.prepare("UPDATE message_mentions SET read_at=1 WHERE message_seq=1").run();
+  await hidden.push();assert.deepEqual(badges,[1,0]);
   const read=worker({reply});await read.push();assert.equal(read.shown[0].title,'Okta-Desk');assert.equal(read.posted.length,0);assert.equal(read.requests.length,1);
 });
 
 test('immediate connection failure lets the network recover before one retry',async()=>{
   const w=worker({timers:true,reply:()=>{if(w.now()<800)throw Error('offline until 800ms');return Response.json(fresh);}});
-  await w.push();privateShown(w);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,950,3475]);assert.equal(w.requests.length,2);
+  await w.push();privateShown(w);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,950,3475,4500]);assert.equal(w.requests.length,2);
 });
 test('interrupted JSON consumption retries current delivery',async()=>{
   const w=worker({reply:n=>n===1?{ok:true,status:200,json:async()=>{throw new TypeError('terminated');}}:Response.json(fresh)});
@@ -159,16 +164,28 @@ for(const legacy of [false,true])test(`direct denial closes beyond-batch duplica
 
 for(const mode of ['late-network','late-http-error'])test('preview retry adds no recovery delay after '+mode,async()=>{
  const w=worker({timers:true,reply:n=>{if(n===1){if(mode==='late-network'){w.elapse(1000);throw Error('late disconnect');}w.elapse(1000);return new Response(null,{status:503});}return Response.json(fresh);}});
- await w.push();privateShown(w);assert.equal(w.requests.length,2);assert(!w.budgets.includes(950));assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,3425]);
+ await w.push();privateShown(w);assert.equal(w.requests.length,2);assert(!w.budgets.includes(950));assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,3425,4500]);
 });
 
 test('400ms transport failure leaves one recovery window until 950ms',async()=>{
  const w=worker({timers:true,reply:n=>{if(n===1){w.elapse(400);throw Error('connection lost');}if(w.now()<800)throw Error('still offline');return Response.json(fresh);}});
- await w.push();privateShown(w);assert.equal(w.requests.length,2);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,550,3475]);
+ await w.push();privateShown(w);assert.equal(w.requests.length,2);assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),[4425,550,3475,4500]);
 });
 
 for(const status of [408,500,502,503,504])for(const elapsed of [0,400,1100])test(`HTTP ${status} at ${elapsed}ms shares the 950ms recovery window`,async()=>{
  const w=worker({timers:true,reply:n=>{if(n===1){w.elapse(elapsed);return new Response(null,{status});}if(w.now()<780)return new Response(null,{status});return Response.json(fresh);}});
  await w.push();privateShown(w);assert.equal(w.requests.length,2);
- assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),elapsed<950?[4425,950-elapsed,3475]:[4425,4425-elapsed]);
+ assert.deepEqual(w.budgets.filter(ms=>ms!==300&&ms!==100),elapsed<950?[4425,950-elapsed,3475,4500]:[4425,4425-elapsed,4500]);
+});
+
+test('background badge drops late checks after a newer push or account reset and defers to visible windows',async()=>{
+ const badges=[],pending=Promise.withResolvers(),reply=n=>n===1?pending.promise:Response.json({...fresh,badge:7});
+ const w=worker({reply,badges});
+ const first=w.push();while(!w.requests.length)await new Promise(r=>setImmediate(r));
+ await w.push({...event,seq:2,path:'/#topics/test?message=2'});assert.deepEqual(badges,[7]);
+ pending.resolve(Response.json({...fresh,badge:2}));await first;assert.deepEqual(badges,[7]);
+ const leaving=worker({reply:()=>Response.json({...fresh,badge:8}),badges}),late=leaving.push();
+ leaving.reset();await late;assert.deepEqual(badges,[7]);
+ const active=worker({reply:()=>Response.json({...fresh,badge:9}),badges,visible:true});
+ await active.push();assert.deepEqual(badges,[7]);
 });

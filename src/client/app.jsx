@@ -1,3 +1,4 @@
+import {resetPushContext} from './account-device.js';
 import {finishStartupRecovery,loadShellStyle,watchStartupRecovery} from './startup-recovery.js';
 import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
 import {apiWithTimeout} from './api.js';
@@ -251,13 +252,13 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
      // Only executable assets are warmed here. Chat data still waits for approved state.
      if(chatPage)Chats.preload().catch(()=>{});
-     const r=await apiWithTimeout('state?'+params,undefined,12000,{signal,current}).result;
+     const r=await apiWithTimeout('state?'+params,undefined,12000,{signal,current,onResponse:requests.response}).result;
      if(!current())return null;
      if(expectedMember&&(r.viewer.auth_method!=='email'||r.viewer.id!==expectedMember)){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;
      }
      if(boundAccount.current&&boundAccount.current!==r.viewer.id){
-       forgetLaunchNavigation();cover();
+       resetPushContext();forgetLaunchNavigation();cover();
        window.history.replaceState(null,'',window.location.pathname+window.location.search);
        window.location.reload();return null;
      }
@@ -272,7 +273,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(launchChoice&&!preserveTarget)goto(navigationPage(launchChoice,r.viewer));
      reveal();return r;
    }catch(e){if(current()){
-     setFault(e);
+     requests.failed(e);setFault(e);
      if(e.status===401||e.status===403)forgetLaunchNavigation();
      if(e.status===401){onUnauthorized(expectedMember&&!boundAccount.current?'Не удалось подтвердить вход. Разрешите файлы cookie для Okta-Desk и попробуйте ещё раз.':'');return null;}
      if(e.status===403){setData(null);setDialog(null);setToast(null);setClientWorkspace('');reveal();}
@@ -297,8 +298,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    const lock=()=>{clearLaunchChoice();if(boundAccount.current)cover();else requests.invalidate();};
    const wake=()=>{if(!document.hidden){if(document.getElementById('session-check')?.classList.contains('has-error'))showSessionCheck(true);setToday(cafeDay());refresh({join:true});}};
    const restore=e=>{if(e.persisted){if(!document.getElementById('root')?.hidden)lock();wake();}};
-   let reconnectedAt=-Infinity;
-   const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;requests.invalidate();wake();};
+   const reconnect=()=>{if(!document.hidden)requests.reconnect(wake);};
    const onPush=({data})=>{
      if(document.hidden)return;
      if(data?.kind==='okta-application'||(data?.kind==='okta-chat'&&data.category==='news'&&parseRoute().name==='overview'))refresh({queue:true});
@@ -353,6 +353,9 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    notify(({topic:'Тема создана',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
  const unread=data&&[...data.topics,...(data.chat_archive?[data.chat_archive]:[]),...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
+ React.useLayoutEffect(()=>{
+   if(viewer?.staff_access)return ()=>resetPushContext();
+ },[viewer?.id,viewer?.staff_access]);
  const launcherUnread=viewer?.staff_access?Number(activity.feed.launcher_unread||0):0;
  useEffect(()=>{
    try{
@@ -360,6 +363,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      update?.catch(()=>{});
    }catch{/* Badging is optional and differs between browsers and Android launchers. */}
    return()=>{
+     try{navigator.serviceWorker?.controller?.postMessage({kind:'okta-badge-reset'});}catch{}
      try{const update=navigator.clearAppBadge?.();update?.catch(()=>{});}catch{/* Optional browser API. */}
    };
  },[launcherUnread,viewer?.id,viewer?.active_format,viewer?.staff_access]);
@@ -367,7 +371,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const canTopic=canDo(viewer,'topics.create');
  const mayOpenForm=!(dialog?.type==='topicForm'&&!canTopic||dialog?.type==='materialForm'&&!canEditMaterials(viewer,dialog?.item?.area,dialog?.item?.kind||dialog?.initialKind));
  const dialogName=mayOpenForm?(dialog?.type||(requestedRoute.name==='letters'?'letters':'')||((route.name==='tasks'&&route.id&&task)?'taskDetail':'')):'';
- const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Убрать сотрудника в архив?',alarm:'Настройки сигнала',bell:'Уведомления'};
+ const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Убрать сотрудника в архив?',alarm:'Настройки сигнала',bell:'Уведомления',pushSettings:'Настройки уведомлений'};
  const waitingForChat=chatPage&&!data?.chat_members;
  const openTopic=chatPage && [...(data?.topics||[]),...(data?.rooms||[]),data?.chat_archive].some(topic=>topic?.id&&topic.id===route.id);
  const threadVisible=openTopic&&data?.day===day&&data?.region===region;
@@ -445,24 +449,23 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    activity.hide();setDialog(null);openChatNotice(item.topic_id,item.region,item.seq);
  }
  const securityCount=viewer.is_owner?(activity.feed.unread_security||0):0;
- const reportCount=viewer.is_owner?(activity.feed.open_reports||0):0;
  const noteCount=isLeader(viewer)?(activity.feed.due_notes||0):0;
  const replyCount=viewer.is_owner?0:personalLetters.unread;
  const storageWarning=viewer.is_owner&&activity.feed.storage_warning;
  const storageChoice=viewer.is_owner&&<MenuChoice icon={HardDrive} title="Хранилище приложения" onClick={()=>show('storage')}/>;
- const notificationCount=activity.feed.total+securityCount+reportCount+noteCount+replyCount+Number(Boolean(storageWarning));
+ const notificationCount=activity.feed.total+securityCount+noteCount+replyCount+Number(Boolean(storageWarning));
  const deskNotices=<>{storageWarning&&<MenuChoice icon={HardDrive} title="Вложения заняли 80% запланированного места" onClick={()=>show('storage')}/>}{replyCount>0&&<MenuChoice icon={MailPlus} title={'Ответы владельца · '+replyCount} onClick={openMail}/>}
-   {reportCount>0&&<MenuChoice icon={CircleHelp} title={'Обращения · '+reportCount} sub="Статус «Новое» · оба формата" onClick={()=>selectPage('support')}/>}
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
  const deskPage=route.name==='owner-ai'&&viewer.personal_owner?<OwnerAI key={deskKey}/>:route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
  const notificationSummary=[
    activity.feed.total&&'новых сообщений '+activity.feed.total,securityCount&&'предупреждений безопасности '+securityCount,
-   reportCount&&reportCount+' '+plural(reportCount,['новое обращение','новых обращения','новых обращений']),noteCount&&'личных напоминаний '+noteCount,
+   noteCount&&'личных напоминаний '+noteCount,
    replyCount&&'ответов владельца '+replyCount,storageWarning&&'заканчивается место для файлов'
  ].filter(Boolean).join(' · ');
+ const openPushSettings=()=>show('pushSettings');
  const openNotifications=()=>{activity.hide();show('bell');};
- const bellButton=<IconButton className="bell-button" icon={securityCount?BellRing:Bell} label={notificationSummary?'Уведомления · '+notificationSummary:'Уведомления'}
+ const bellButton=<IconButton className="bell-button" icon={securityCount?BellRing:Bell} label={notificationCount?'Уведомления · '+notificationCount+' · '+notificationSummary:'Уведомления'}
    onClick={openNotifications}>
    {notificationCount>0&&<span className="activity-count" aria-hidden="true">{notificationCount>99?'99+':notificationCount}</span>}</IconButton>;
  const securityInbox=viewer.is_owner&&<PageContent><SecurityAlerts key={viewer.id+'/'+viewer.active_format} unread={securityCount} refresh={activity.refresh}/></PageContent>;
@@ -478,13 +481,15 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {viewer.personal_owner&&<button className="button secondary" onClick={()=>goto('owner-ai')}><BotMessageSquare size={17}/>Команда ИИ</button>}
      {(isLeader(viewer)||hasExpenses)&&<button className="button secondary" onClick={()=>goto(isLeader(viewer)?'notebook':'expenses')}><NotebookPen size={17}/>Дневник</button>}
      <button className="button secondary" onClick={()=>goto('poker')}><Club size={17}/>Покер</button>
+     <button className="button secondary" onClick={openPushSettings}><Bell size={17}/>Настройки уведомлений</button>
      {canCreateReport(viewer)&&<button className="button secondary" onClick={()=>goto('support')}><CircleHelp size={17}/>Сообщить о проблеме</button>}
    </>;
    return <><FestHome viewer={viewer} notes={isLeader(viewer)?data.home_notes:null} accountMenu={profileButton} bellButton={bellButton} workLinks={links}
      installOptions={<>{nativeUpdate}<InstallOptions android={androidPackage}/></>}
      teamButton={viewer.staff_access?<button className="button secondary" onClick={()=>selectPage('team')}><Users size={17}/>Сотрудники</button>:null}
      settings={()=>show('format')} mailButton={mailButton} applicationsButton={applicationsButton} emailSettings={canEnrollEmail?()=>show('emailLogin'):null}/>{mailDialog}
-     {dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/></Dialog>}
+     {dialogName==='pushSettings'&&<Dialog title={dialogTitles.pushSettings} onClose={close}><MentionPushSetting push={push} sound={sound}/></Dialog>}
+     {dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/></Dialog>}
      {dialogName==='directory'&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<Dialog title="Сотрудники" onClose={close}><FestDirectory viewer={viewer}/></Dialog>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<Dialog title={dialogTitles.emailLogin} onClose={close}><PageContent><EmailLoginSettings viewer={viewer}/></PageContent></Dialog>}
      {dialogName==='storage'&&viewer.is_owner&&<Dialog title="Хранилище приложения" onClose={close}><PageContent><StorageUsage/></PageContent></Dialog>}
@@ -498,6 +503,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      <nav className="desktop-nav" aria-label="Основное меню">{navPages.map(key=>navButton([key,pages[key]]))}</nav>
      <div className="board-actions">
        {hasExpenses&&<IconButton icon={Wallet} label="Открыть мои расходы" aria-current={route.name==='expenses'?'page':undefined} onClick={()=>selectPage('expenses')}/>}
+       {bellButton}
        {viewer.is_owner?mailButton:<MailButton compact account={viewer.id} count={personalLetters.unread} onClick={openMail}/>}
        {viewer&&<button className="account-button" onClick={()=>show('profile')} aria-label={'Профиль · '+viewer.name} title={viewer.name}><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/></button>}
      </div></div></header>
@@ -505,7 +511,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      <main id="main-workspace" tabIndex={-1} className={'main-content page-'+route.name+(threadVisible?' topic-open':'')}>
        {!iphoneBackdrop&&overviewBackdrop}
        {nativeUpdate}
-       {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={openNotifications}/>}
+       {participantId&&!dialogName&&<ChatPushOffer key={participantId} id={participantId} push={push} settings={openPushSettings}/>}
        {viewer.is_owner&&!applicationsOpen&&pendingApplications>0&&<div className="application-notice-row" aria-live="polite">{applicationsButton}</div>}
        {(!customHeading||materialGroup)&&<div key={'heading/'+(diaryGroup?'diary':materialGroup?'materials':route.name)} className="page-heading"><div>
          {route.name==='overview'&&<p className="heading-date"><CalendarDays size={15}/><time dateTime={today}>{titleDay(today)}</time></p>}
@@ -527,7 +533,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
            <MenuChoice icon={NotebookPen} title="Профиль" sub={viewer.is_owner?'Владелец · '+viewer.account_email:viewer.name} onClick={()=>show('profile')}/>
            {canEnrollEmail&&<MenuChoice icon={MailPlus} title="Вход по электронной почте" sub="Подключить пароль к своему аккаунту" onClick={()=>show('emailLogin')}/>}
            {Boolean(viewer.dual_access||viewer.is_owner)&&<MenuChoice icon={Layers} title="Рабочий формат" sub={formats[viewer.active_format]} onClick={()=>show('format')}/>}
-           <MenuChoice icon={Bell} title="Уведомления" sub={notificationSummary||'Новых уведомлений нет'} onClick={openNotifications}/>
+           <MenuChoice icon={Bell} title="Уведомления" sub="Устройство, звук и показ текста" onClick={openPushSettings}/>
            <MenuChoice icon={Clock3} title="Звук и напоминания" sub="Сообщения, @упоминания и задачи" onClick={()=>show('alarm')}/>
            <InstallOptions android={androidPackage}/>
            <AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh} showEnrollment={false}/>
@@ -538,12 +544,12 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='payroll'&&<Payroll viewer={viewer}/>}
          {route.name==='warehouses'&&viewer.active_format==='brew'&&<Warehouses/>}
          {['duties','breakage'].includes(route.name)&&<WorkMaterials key={route.name} kind={route.name} viewer={viewer}/>}
-         {route.name==='writeoffs'&&<Writeoffs key={viewer.active_format+'/'+route.id} viewer={viewer} route={route} notify={notify}/>}
-         {route.name==='invoices'&&<InvoiceArchive key={viewer.id+'/'+viewer.active_format} route={route} viewer={viewer} today={today} notify={notify}/>}
+         {route.name==='writeoffs'&&<Writeoffs key={viewer.id+'/'+viewer.active_format} viewer={viewer} route={route}/>}
+         {route.name==='invoices'&&<InvoiceArchive key={viewer.id+'/'+viewer.active_format} route={route} viewer={viewer} today={today}/>}
          {route.name==='assistants'&&viewer.is_owner&&<Assistants key={viewer.id+'/'+viewer.active_format} viewer={viewer} members={data.members}/>}
          {route.name==='recipes'&&<RecipeCatalog key={viewer.id+'/'+route.region} route={route} viewer={viewer}/>}
          {route.name==='schedule'&&<StaffSchedule viewer={viewer} route={route} today={today}/>}
-         {route.name==='topics'&&<Chats createTopic={createForPage&&route.name==='topics'?createForPage[1]:null} view={route.view} settings={openNotifications} writeOwner={()=>show('writeLetter')} key={viewer.id+'/'+viewer.active_format+'/'+region} data={data} id={route.id} anchor={route.message} refreshActivity={activity.refresh} filters={folderFilters} setFilters={inLeadFolder?setLeadFilters:setChatFilters} refresh={refresh}
+         {route.name==='topics'&&<Chats createTopic={createForPage&&route.name==='topics'?createForPage[1]:null} view={route.view} settings={openPushSettings} writeOwner={()=>show('writeLetter')} key={viewer.id+'/'+viewer.active_format+'/'+region} data={data} id={route.id} anchor={route.message} refreshActivity={activity.refresh} filters={folderFilters} setFilters={inLeadFolder?setLeadFilters:setChatFilters} refresh={refresh}
            />}
          {route.name==='materials'&&!route.id&&!trainingPage&&<Materials key={documents?'documents':'recipes'} data={data} initialKind={documents?(route.libraryKind||'guide'):undefined} createDocument={canMaterial?(initialKind,initialArea)=>setDialog({type:'materialForm',initialKind,initialArea}):null} filters={materialFilters} setFilters={setMaterialFilters} select={c=>goto('materials',c.id)}/>}
          {route.name==='materials'&&route.id&&data.material_cards_only&&!fault&&<p className="muted" role="status">Загружаем материал…</p>}
@@ -569,7 +575,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='taskDetail'&&task&&<TaskDetail t={task} error={toggleErrors[task.id+'@'+day]} data={task.branch?data:board} pending={pending} day={day} onToggle={toggle} edit={t=>show('taskForm',t)} remove={t=>show('delete',t)}/>}
      {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}
      {dialogName==='alarm'&&<><AlarmSettings alarm={alarm}/></>}
-     {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><MentionPushSetting push={push} sound={sound}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}<button className="button secondary" onClick={()=>show('alarm')}><Settings2 size={16}/>Настроить сигнал</button></div>}
+     {dialogName==='pushSettings'&&<MentionPushSetting push={push} sound={sound}/>}
+     {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}</div>}
      {dialogName==='profile'&&<div className="detail-stack"><AccountIdentity viewer={viewer}/><StaffPhoneEditor/><ProfilePhoto viewer={viewer} refresh={refresh}/>{!viewer.is_owner&&mailButton}<MenuChoice icon={NotebookPen} title="Редактировать профиль" onClick={()=>viewer.is_owner?show('role',viewer):show('editProfile')}/><MenuChoice icon={Settings2} title="Настройки" onClick={()=>selectPage('settings')}/>{accountActions}</div>}
      {dialogName==='delete'&&<div className="detail-stack"><p>Задание «{dialog.item.title}», его расписание и отметки выполнения будут удалены.</p><FormError message={deleteError}/><div className="button-row"><button className="button secondary" disabled={busyDelete} onClick={close}>Отмена</button><button className="button danger-bg" disabled={busyDelete} onClick={async()=>{setBusyDelete(true);try{await api('removeTask',{id:dialog.item.id,version:dialog.item.version});await refresh();setDialog(null);goto('tasks','',day);notify('Напоминание удалено');}catch(e){setDeleteError(e.message);}finally{setBusyDelete(false);}}}>Удалить</button></div></div>}
      </PageContent>

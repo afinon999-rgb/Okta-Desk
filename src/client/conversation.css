@@ -41,6 +41,7 @@
 .chat-list-preview {font:500 .84rem/1.35 var(--brand-body);color:var(--muted)}
 .chat-list-line time {flex:none;font:500 .73rem/1.2 Inter,sans-serif;color:var(--muted);font-variant-numeric:tabular-nums}
 .chat-list-pin {flex:none;color:var(--muted)}
+.chat-mention-mark {flex:none;color:var(--brand);font:700 17px/20px Inter,sans-serif;pointer-events:none}
 .chat-list-line .unread {
   flex:none;align-self:center;min-width:20px;min-height:20px;padding:1px 6px;border:0;
   border-radius:12px;background:var(--brand);color:var(--on-brand);font:650 .73rem/18px Inter,sans-serif;text-align:center

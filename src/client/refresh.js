@@ -1,19 +1,46 @@
+import {transientReadError} from './read-recovery.js';
+
 // Passive polls may share a pending read. A committed write, a new query or a privacy lock supersedes it.
 export function refreshRequests(){
-  let current=null;
+  let current=null,lastReconnect=-Infinity,denied=false;
+  const blocked=status=>[401,403,404,429].includes(status);
+  function response(status){if(blocked(status))denied=true;}
+  function invalidate(error){
+    current?.controller.abort();current=null;lastReconnect=-Infinity;denied=blocked(error?.status);
+  }
+  // The first handoff replaces the old transport. While its replacement
+  // is reading, remember a further online event only in case it fails.
+  function reconnect(wake,reset){
+    if(denied)return;
+    if(current?.recovering){current.retry=wake;return;}
+    const now=Date.now();
+    if(now>=lastReconnect&&now-lastReconnect<1000)return;
+    invalidate();reset?.();lastReconnect=now;
+    wake();
+    if(current)current.recovering=true;
+  }
+  function failed(error){
+    if(!current)return;
+    denied=blocked(error.status);
+    current.transient=transientReadError(error);
+    if(current.transient)lastReconnect=-Infinity;
+  }
   const run=(load,join=false,queue=false)=>{
     // Push bursts retain one trailing refresh, so a change arriving during a
     // snapshot is checked after it without starting parallel passive reads.
     if(queue&&current){current.next=load;return current.promise;}
     if(join&&current)return current.promise;
     current?.controller.abort();
-    const ticket={controller:new AbortController()};current=ticket;
+    const ticket={controller:new AbortController()};current=ticket;denied=false;
     ticket.promise=Promise.resolve().then(()=>load(()=>current===ticket,ticket.controller.signal)).finally(()=>{
-      if(current===ticket){current=null;if(ticket.next)return run(ticket.next,true);}
+      if(current!==ticket)return;
+      current=null;
+      if(ticket.next&&!denied)return run(ticket.next,true);
+      if(ticket.retry&&ticket.transient)reconnect(ticket.retry);
     });
     return ticket.promise;
   };
-  return {invalidate(){current?.controller.abort();current=null;},run};
+  return {invalidate,run,reconnect,response,failed};
 }
 
 // Snapshots are JSON. Keep existing references for unchanged subtrees so an unrelated update

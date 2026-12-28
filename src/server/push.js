@@ -228,9 +228,6 @@ export async function deliverPokerInvite(env,origin,viewer,table,send=fetch){
     AND r.approval_status='approved'`).bind(viewer.id));
   return deliverToDevices(env,origin,devices,()=>({kind:'poker-invite',path:'/#poker?table='+table,table}),send);
 }
-export function queueReportNotice(env,origin,ctx){
-  return queueDelivery(ownerNotice(env,origin,{kind:'support',path:'/#support'}),ctx);
-}
 export async function deliverNoteNotice(env,origin,devices,id,send=fetch){
   if(!devices.length)return true;
   if(!deliveryEnabled(env))return false;

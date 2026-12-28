@@ -44,14 +44,14 @@ test('writeoff edit is versioned, idempotent and keeps author, business date, ti
  const photo=id();await DB.prepare("INSERT INTO board_uploads(id,entry_id,name,mime,size,object_key,position) VALUES(?,?,'synthetic.png','image/png',4,'synthetic-photo',0)").bind(photo,entry.id).run();
  const before=await DB.prepare('SELECT * FROM board_entries WHERE id=?').bind(entry.id).first();
  let row=(await ok('manager','writeoffs?branch=kirova')).entries[0];
- for(const actor of ['owner','manager','kitchen','bar']){
+ for(const actor of ['owner','manager','staff']){
   const change={id:entry.id,revision:row.revision,branch:entry.branch,item:'Правка '+actor,quantity:'0,125',unit:'kg',reason:'После'};
   const [a,b]=await Promise.all([ok(actor,'writeoffs/edit',change),ok(actor,'writeoffs/edit',change)]);assert.deepEqual(a,b);
   assert.equal((await request(actor,'writeoffs/edit',{...change,item:'Конкурент'})).status,409);
   row=(await ok(actor,'writeoffs?branch=kirova')).entries[0];assert.equal(row.revision,a.revision);assert.equal(row.files[0].id,photo);
  }
- for(const actor of ['staff','sous','custom','fest'])assert.equal((await request(actor,'writeoffs/edit',{...entry,revision:row.revision})).status,403);
- for(const actor of ['manager','kitchen','bar'])assert.equal((await request(actor,'writeoffs/remove',{id:entry.id})).status,403);
+ for(const actor of ['kitchen','bar','sous','custom','fest'])assert.equal((await request(actor,'writeoffs/edit',{...entry,revision:row.revision})).status,403);
+ for(const actor of ['kitchen','bar'])assert.equal((await request(actor,'writeoffs/remove',{id:entry.id,revision:row.revision})).status,403);
  for(const extra of [{photo:{}},{author:'manager'},{day:'2020-01-01'},{quantity:'0'},{branch:'unknown'},{unit:'unknown'}])assert.equal((await request('manager','writeoffs/edit',{...entry,revision:row.revision,...extra})).status,400);
  const after=await DB.prepare('SELECT * FROM board_entries WHERE id=?').bind(entry.id).first();
  for(const key of ['author','day','created_at'])assert.equal(after[key],before[key]);
@@ -92,19 +92,20 @@ test('Fest ordinary topics create, appear, open, receive messages and retry only
  assert.equal((await DB.prepare('SELECT COUNT(*) n FROM messages WHERE topic_id=?').bind(topic.id).first('n')),1);
 });
 
-test('invoice withdrawal is available to staff of all departments and limited to the active format',async t=>{
+test('invoice withdrawal is limited to author, manager and owner and limited to the active format',async t=>{
  const {DB,ok,request}=await fixture(t);
  const invoice=async(workspace='brew',author='staff')=>{const key=id();await DB.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace) VALUES(?,'invoices','paid','kirova','2026-01-01','Синтетическая накладная','',?,1,'ready','',?)").bind(key,author,workspace).run();return key;};
- for(const actor of ['owner','manager','kitchen','bar','sous','custom']){const key=await invoice();await ok(actor,'entry/remove',{id:key});await ok(actor,'entry/remove',{id:key});assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(key).first('status'),'invoice-archive');}
+ for(const actor of ['kitchen','bar','sous','custom'])assert.equal((await request(actor,'entry/remove',{id:await invoice(),revision:''})).status,403);
+ for(const actor of ['owner','manager','staff']){const key=await invoice();await ok(actor,'entry/remove',{id:key,revision:''});await ok(actor,'entry/remove',{id:key,revision:''});assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(key).first('status'),'invoice-archive');}
  const hidden=await invoice();await DB.prepare("UPDATE board_entries SET branch='hidden' WHERE id=?").bind(hidden).run();
  assert.equal((await request('staff','entry/remove',{id:hidden})).status,404);
  const draft=await invoice();await DB.prepare("UPDATE board_entries SET status='draft' WHERE id=?").bind(draft).run();
  assert.equal((await request('manager','entry/remove',{id:draft})).status,403);
- await ok('staff','entry/remove',{id:await invoice()});
+ assert.equal((await request('staff','entry/remove',{id:await invoice()})).status,409);
  const foreign=await invoice('fest');for(const actor of ['owner','manager','kitchen','bar'])assert.equal((await request(actor,'entry/remove',{id:foreign})).status,404);
  const oldRole=(await ok('owner','state')).role_catalog.barista;
  await ok('owner','role/profile',{...oldRole,permissions:[...oldRole.permissions,'entries.moderate'],permission_matrix:2});
- await ok('staff','entry/remove',{id:await invoice('brew','owner')});
+ assert.equal((await request('staff','entry/remove',{id:await invoice('brew','owner'),revision:''})).status,403);
 });
 
 test('creator appoints admins, admins remove ordinary members and inherited topics revoke immediately',async t=>{
@@ -144,7 +145,7 @@ test('in-flight actor revocations block writeoff, profile, invoice and topic mut
  env.DB={...DB,batch:async stmts=>{await DB.prepare("UPDATE members SET role='barista' WHERE id='manager'").run();return DB.batch(stmts);}};
  assert.equal((await request('manager','account/staff-profile',{...fields(person),name:'Не должно сохраниться'})).status,409);env.DB=DB;
  await DB.prepare("UPDATE members SET role='manager' WHERE id='manager'").run();
- await revokeAt(/^UPDATE board_entries SET status=/,'entry/remove',{id:inv});
+ await revokeAt(/^UPDATE board_entries SET status=/,'entry/remove',{id:inv,revision:''});
  assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(inv).first('status'),'ready');
  await revokeAt(/^INSERT INTO topics\(id,title/,'topic',{id:id(),title:'Не должно сохраниться',area:'all',region:'kmv'});
 });
@@ -164,11 +165,11 @@ test('a room exclusion before topic INSERT denies the first write and every same
 test('internal prep writeoffs are editable and a removed destination cannot win an in-flight edit',async t=>{
  const {DB,env,ok,request}=await fixture(t),entry={id:id(),branch:'internal:prep-kitchen',item:'Синтетическая заготовка',quantity:'1',unit:'kg'};
  await ok('staff','writeoffs',entry);const row=(await ok('kitchen','writeoffs?branch='+entry.branch)).entries[0];
- const update={...entry,revision:row.revision,quantity:'2'};const saved=await ok('kitchen','writeoffs/edit',update);
+ const update={...entry,revision:row.revision,quantity:'2'};const saved=await ok('manager','writeoffs/edit',update);
  const native=DB.prepare;let injected=false;
  env.DB={...DB,batch:async stmts=>{if(stmts.some(s=>s.target)){injected=true;await native('DELETE FROM venues WHERE workspace=? AND id=?').bind('brew',entry.branch).run();}return DB.batch(stmts);},
   prepare:sql=>{const prepared=native(sql);if(!sql.startsWith('UPDATE board_entries SET branch='))return prepared;return {bind:(...args)=>({...prepared.bind(...args),target:true})};}};
- assert.equal((await request('kitchen','writeoffs/edit',{...update,revision:saved.revision,quantity:'3'})).status,409);assert(injected);env.DB=DB;
+ assert.equal((await request('manager','writeoffs/edit',{...update,revision:saved.revision,quantity:'3'})).status,409);assert(injected);env.DB=DB;
  assert.equal(await DB.prepare('SELECT body FROM board_entries WHERE id=?').bind(entry.id).first('body'),JSON.stringify({quantity:'2',unit:'kg'}));
 });
 
@@ -191,9 +192,9 @@ test('writeoff history keeps precise before and after measures once per successf
  const {DB,ok}=await fixture(t),entry={id:id(),branch:'kirova',item:'Проба',quantity:'0,125',unit:'kg'};
  await ok('staff','writeoffs',entry);
  const change={...entry,quantity:'0,375',revision:''};
- await ok('kitchen','writeoffs/edit',change);await ok('kitchen','writeoffs/edit',change);
+ await ok('manager','writeoffs/edit',change);await ok('manager','writeoffs/edit',change);
  const rows=(await DB.prepare("SELECT author,body FROM board_entries WHERE kind='writeoff-history' AND branch=?").bind(entry.id).all()).results;
- assert.equal(rows.length,1);assert.equal(rows[0].author,'kitchen');
+ assert.equal(rows.length,1);assert.equal(rows[0].author,'manager');
  const {before,after}=JSON.parse(rows[0].body);
  assert.deepEqual(before.data,{quantity:'0.125',unit:'kg'});assert.deepEqual(after.data,{quantity:'0.375',unit:'kg'});
 });
@@ -295,4 +296,43 @@ test('default viewing roles can send ordinary personal text only and an explicit
    assert.equal((await request(actor,'direct',{person_id:peer})).status,403);
    assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages WHERE topic_id=?').bind(room).first('n'),1);
  }
+});
+
+test('journal totals follow the single active revision, even across a move, duplicate and withdrawal',async t=>{
+ const {DB,ok,request}=await fixture(t);
+ const entry={id:id(),branch:'kirova',item:'Проба',quantity:'1,250',unit:'kg'};
+ await ok('staff','writeoffs',entry);
+ const total=async()=>Promise.all(['kirova','essentuki'].map(async branch=>(await ok('staff','writeoffs?branch='+branch)).entries
+   .reduce((sum,r)=>sum-Number(r.quantity),0)));
+ assert.deepEqual(await total(),[-1.25,0]);
+ const change={...entry,branch:'essentuki',quantity:'0,750',revision:''};
+ const updated=await ok('staff','writeoffs/edit',change);
+ assert.deepEqual(await ok('staff','writeoffs/edit',change),updated);
+ assert.deepEqual(await total(),[0,-0.75]);
+ assert.equal((await request('staff','writeoffs/remove',{id:entry.id,revision:''})).status,409);
+ await ok('manager','writeoffs/remove',updated);await ok('manager','writeoffs/remove',updated);
+ assert.deepEqual(await total(),[0,0]);
+ const rows=(await DB.prepare("SELECT * FROM board_entries WHERE kind='writeoff-history' AND branch=?").bind(entry.id).all()).results;
+ assert.equal(rows.length,2);
+ const removed=rows.find(r=>r.area==='remove'),snapshot=JSON.parse(removed.body);
+ assert.equal(removed.author,'manager');assert.equal(snapshot.before.author,'staff');
+ assert.equal(snapshot.after.data.quantity,'0.75');assert.equal(snapshot.before.branch,'essentuki');
+ assert.equal(snapshot.after.status,'writeoff-archive');
+});
+
+test('invoice edits are scoped, versioned and refuse foreign authors and hidden points',async t=>{
+ const {DB,ok,request}=await fixture(t),key=id();
+ await DB.prepare("INSERT INTO board_entries(id,kind,area,branch,day,title,body,author,created_at,status,signature,workspace) VALUES(?,'invoices','','kirova','2026-01-01','Первый','','staff',1,'ready','','brew')").bind(key).run();
+ const edit={id:key,revision:'',branch:'essentuki',day:'2026-02-01',title:'Второй',body:'Правка'};
+ for(const actor of ['kitchen','bar','custom','sous','fest'])assert.equal((await request(actor,'invoice-edit',edit)).status,403);
+ assert.equal((await request('manager','invoice-edit',{...edit,branch:'none'})).status,400);
+ assert.equal((await request('manager','invoice-edit',{...edit,files:[]})).status,400);
+ const saved=await ok('manager','invoice-edit',edit);
+ assert.deepEqual(await ok('manager','invoice-edit',edit),saved);
+ assert.equal((await request('staff','invoice-edit',edit)).status,409);
+ const row=await DB.prepare('SELECT * FROM board_entries WHERE id=?').bind(key).first();
+ assert.equal(row.author,'staff');assert.equal(row.created_at,1);assert.equal(row.area,'');assert.equal(row.branch,'essentuki');
+ const history=await DB.prepare("SELECT * FROM board_entries WHERE kind='invoice-history' AND branch=?").bind(key).first();
+ assert.equal(history.author,'manager');assert.equal(JSON.parse(history.body).before.title,'Первый');
+ for(const route of ['invoice-archive?branch=essentuki','invoice-folders','writeoffs?view=folders'])assert.equal((await request('fest',route)).status,403);
 });

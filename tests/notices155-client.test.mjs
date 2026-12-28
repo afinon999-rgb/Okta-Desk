@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {transform} from 'esbuild';
+import {resetPushContext} from '../src/client/account-device.js';
 import {browserDeadline} from '../src/client/browser-deadline.js';
 import {enableDevice,matchesPushKey,discardSubscription,notificationWorker} from '../src/client/push-subscription.js';
 
@@ -18,7 +19,7 @@ function fixture(t,android=false){
   const useRef=current=>{const key=index++;return hooks[key]??={current};};
   const useEffect=(run,deps)=>{const key=index++,previous=hooks[key];if(!previous||deps.some((dep,i)=>dep!==previous.deps[i]))effects.push(()=>{previous?.cleanup?.();hooks[key]={deps,cleanup:run()};});};
   const useCallback=(value,deps)=>{const key=index++,previous=hooks[key];if(!previous||deps.some((dep,i)=>dep!==previous.deps[i]))hooks[key]={deps,value};return hooks[key].value;};
-  const bindings={useState,useRef,useEffect,useCallback,React:{createElement(){}},window:win,document:doc,navigator:{serviceWorker:worker},Notification:win.Notification,
+  const bindings={resetPushContext,useState,useRef,useEffect,useCallback,React:{createElement(){}},window:win,document:doc,navigator:{serviceWorker:worker},Notification:win.Notification,
     onAppleMobile:()=>false,fromHomeScreen:()=>true,isDeskAndroid:()=>false,trustedTabCode:()=>false,supportsAndroidPush:()=>true,
     browserDeadline,enableDevice,matchesPushKey,discardSubscription,notificationWorker,refreshNotificationWorker:()=>updates.push('update'),
     rememberPushScope(){},rememberPushChoice(){},androidPushLink:code=>code,localStorage:{getItem(){},setItem(){}},
@@ -83,4 +84,17 @@ for(const phase of ['registration','subscription'])test('optional Web failure do
  const old=Date.now;t.mock.method(Date,'now',()=>old()+2000);f.win.dispatchEvent(new Event('focus'));await flush();
  assert.equal(f.render().available,true);assert.equal(f.render().enabled,true);
  await f.render().change('pair');assert.equal(f.calls.at(-1).body.mode,'pair');assert.equal(f.calls.at(-1).body.subscription,undefined);
+});
+
+test('revoking browser previews clears pending deliveries on the active registration',async t=>{
+  const f=fixture(t),sent=[];await flush();
+  const registration=await f.worker.getRegistration();
+  registration.active.postMessage=data=>sent.push(data.kind);
+  f.worker.getRegistration=async()=>registration;
+  await f.render().togglePreview();assert.equal(f.render().preview,true);assert.deepEqual(sent,[]);
+  const pending=deferred();f.held['push/device']=pending;
+  const disabling=f.render().togglePreview();await flush();
+  assert.deepEqual(sent,['okta-push-reset']);
+  pending.resolve({enabled:true,preview:false});await disabling;
+  assert.equal(f.render().preview,false);assert.deepEqual(sent,['okta-push-reset','okta-push-reset']);
 });

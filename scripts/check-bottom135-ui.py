@@ -464,7 +464,8 @@ def check_iphone_focus_viewport(browser, origin):
             page.wait_for_timeout(3200)
             group.get_by_role('button',name='Закрыть',exact=True).click()
             page.evaluate("setTimeout(()=>focusViewport({height:852,offsetTop:0},false),650)")
-            page.wait_for_function("!document.documentElement.hasAttribute('data-viewport-pan') && !document.documentElement.hasAttribute('data-chat-keyboard')",timeout=3000,polling=50)
+            page.wait_for_function("visualViewport.height===852 && visualViewport.offsetTop===0 && "
+                                   "!document.documentElement.hasAttribute('data-viewport-pan') && !document.documentElement.hasAttribute('data-chat-keyboard')",timeout=3000,polling=50)
             assert page.locator('.app-shell').evaluate('el=>Math.abs(el.getBoundingClientRect().top)<1 && Math.abs(el.getBoundingClientRect().height-852)<1')
             page.goto(origin+'/#topics')
             page.locator('.chat-list-row').filter(has_text='Передача смены').first.click()

@@ -299,6 +299,7 @@ test('both-city histories and adjacent rooms are never consolidated by a move or
     rows('SELECT * FROM board_entries WHERE area<>? ORDER BY rowid',topic),rows('SELECT * FROM chat_mutes'),rows('SELECT * FROM chat_pins'),
     rows('SELECT * FROM chat_topic_orders'),rows('SELECT * FROM settings ORDER BY id')
   ]);
+  await DB.prepare("UPDATE topics SET kind='topic',title='Общий чат двух форматов',emoji='💬' WHERE id='formats-common'").run();
   const unchanged=await shared();
   for(const id of ['bar','announcements','lead:brew','formats-common','okta-cooks',group])
     assert.equal((await request('owner','topic/move',{id,region:to})).status,id===group?404:409,id);

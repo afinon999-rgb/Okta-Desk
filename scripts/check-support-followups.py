@@ -966,7 +966,7 @@ def header_expenses_and_notifications(page, origin):
     expect(form).to_have_count(0)
     header = page.get_by_role("banner")
     wallet = header.get_by_role("button", name="Открыть мои расходы")
-    expect(header.get_by_role("button", name=re.compile("^Уведомления"))).to_have_count(0)
+    expect(header.get_by_role("button", name=re.compile("^Уведомления"))).to_have_count(1)
     wallet.click()
     expect(page.get_by_role("heading", name="Мои расходы", exact=True)).to_be_visible()
     expect(wallet).to_have_attribute("aria-current", "page")
@@ -995,7 +995,7 @@ def header_expenses_and_notifications(page, origin):
     page.go_back()
     expect(page.get_by_role("heading", name="Очередь обращений")).to_be_visible()
     page.goto(origin + "/#settings")
-    notices = page.get_by_role("button", name=re.compile("^Уведомления"))
+    notices = header.get_by_role("button", name=re.compile("^Уведомления"))
     state = page.request.get(origin + "/api/state")
     assert state.ok, state.text()
     viewer = state.json()["viewer"]
@@ -1017,19 +1017,22 @@ def header_expenses_and_notifications(page, origin):
     created = next(item for item in new_reports if item["id"] == report_id)
     assert created["description"] == subject and created["workspace"] == viewer["active_format"]
     activity = page.request.get(origin + "/api/activity?chat=all")
-    assert activity.ok and activity.json()["open_reports"] == count, activity.text()
-    noun = "новых обращений" if 11 <= count % 100 <= 14 else "новое обращение" if count % 10 == 1 else "новых обращения" if 2 <= count % 10 <= 4 else "новых обращений"
+    assert activity.ok and "open_reports" not in activity.json(), activity.text()
     expect(notices).to_have_count(1)
-    expect(notices.locator("strong")).to_have_text("Уведомления")
-    expect(notices.locator("small")).to_contain_text(re.compile(r"(?:^| · )" + re.escape(str(count) + " " + noun) + r"(?: · |$)"))
+    expect(notices).not_to_have_accessible_name(re.compile("обращени", re.I))
     notices.click()
     inbox = page.get_by_role("dialog", name="Уведомления", exact=True)
-    reports = inbox.get_by_role("button", name=re.compile(r"^Обращения · " + str(count) + r"\b"))
-    expect(reports).to_have_count(1)
-    expect(reports.locator("strong")).to_have_text("Обращения · " + str(count))
-    expect(reports.locator("small")).to_have_text("Статус «Новое» · оба формата")
+    expect(inbox).to_be_visible()
+    expect(inbox.get_by_role("button", name=re.compile(r"^Обращения · "))).to_have_count(0)
+    expect(inbox.locator(".push-setting")).to_have_count(0)
+    inbox.get_by_role("button", name="Закрыть", exact=True).click()
+    page.locator(".settings-list button.menu-choice", has_text="Уведомления").click()
+    settings = page.get_by_role("dialog", name="Настройки уведомлений", exact=True)
+    expect(settings.locator(".push-setting")).to_be_visible()
+    expect(settings.locator(".mention-inbox")).to_have_count(0)
     with page.expect_response(lambda res: res.request.method == "GET" and res.url.split("?")[0].endswith("/api/support")) as opened:
-        reports.click()
+        settings.get_by_role("button", name="Закрыть", exact=True).click()
+        page.goto(origin + "/#support")
     assert opened.value.ok, opened.value.text()
     assert any(item["id"] == report_id for item in opened.value.json()["items"])
     expect(page).to_have_url(origin + "/#support")
@@ -1068,7 +1071,11 @@ def application_correction(page, origin):
     choose_application_value(page, card, "Рабочий доступ", "Окта-Фест")
     choose_application_value(page, card, "Назначить должность", "Повар · Штатная")
     save = card.get_by_role("button", name="Сохранить исправление", exact=True)
-    committed = []
+    committed, attempts = [], []
+
+    def observe_edit(request):
+        if request.method == "POST" and request.url.endswith("/api/staff/application-edit"):
+            attempts.append(request.post_data_json)
 
     def lose_response(route):
         response = route.fetch()
@@ -1076,9 +1083,17 @@ def application_correction(page, origin):
         committed.append(response.json())
         route.abort("failed")
 
+    page.on("request", observe_edit)
     page.route("**/api/staff/application-edit", lose_response)
     save.click()
-    expect(page.get_by_role("alert")).to_contain_text("Нет связи с Okta-Desk")
+    expect(page.locator(".approval-list").get_by_role("alert")).to_have_text(
+        "Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.")
+    expect(card.get_by_role("combobox", name="Рабочий доступ, Окта-Фест", exact=True)).to_be_enabled()
+    expect(card.get_by_role("combobox", name="Назначить должность, Повар · Штатная", exact=True)).to_be_enabled()
+    expect(save).to_be_enabled()
+    assert len(attempts) == len(committed) == 1
+    assert attempts[0]["id"] == committed[0]["id"] and attempts[0]["revision"] != committed[0]["revision"]
+    assert attempts[0]["format"] == "fest" and attempts[0]["role"] == "cook"
     page.unroute("**/api/staff/application-edit", lose_response)
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/staff/application-edit")) as retried:
         save.click()
@@ -1091,6 +1106,9 @@ def application_correction(page, origin):
       const r=await fetch('/api/staff/applications');const data=await r.json();
       return data.applications.find(p=>p.full_name==='Петрова Анна Сергеевна');
     }""")
+    page.remove_listener("request", observe_edit)
+    assert len(attempts) == 2 and attempts[1] == attempts[0]
+    assert current["id"] == committed[0]["id"] and current["revision"] == committed[0]["revision"]
     assert current["status"] == "pending" and current["home_format"] == "fest" and current["role"] == "cook", current
     changed = page.request.post(origin + "/api/staff/application-edit", data={
         "id": current["id"], "revision": current["revision"], "format": "brew", "role": "barista"},
@@ -1379,7 +1397,7 @@ def group_removal_accounts(browser, owner, origin):
             order.get_by_role("button", name="Сохранить", exact=True).click()
         assert ordered.value.status == 200, ordered.value.text()
         expect(order).to_have_count(0)
-        assert topics.locator(".chat-list-title").all_text_contents() == ["Проверка удаления группы", "Планы смены", "Вопросы по группе"]
+        expect(topics.locator(".chat-list-title")).to_have_text(["Проверка удаления группы", "Планы смены", "Вопросы по группе"])
 
         owner.goto(origin+"/#topics?view=direct")
         for topic_id in [room, nested, second]:
@@ -1405,9 +1423,14 @@ def group_removal_accounts(browser, owner, origin):
         topics.get_by_role("button", name=re.compile("Вопросы по группе")).click()
         owner.locator(".thread-topic-title").click()
         menu = owner.get_by_role("dialog", name="Вопросы по группе", exact=True)
-        menu.get_by_role("button", name="Закрепить в группе", exact=True).click()
+        with owner.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/group-topic/pin")) as pinned:
+            menu.get_by_role("button", name="Закрепить в группе", exact=True).click()
+        expected_pin = {"id": second, "pinned": True}
+        assert pinned.value.request.post_data_json == expected_pin
+        assert pinned.value.status == 200, pinned.value.text()
+        assert pinned.value.json() == expected_pin
         expect(menu).to_have_count(0)
-        assert topics.locator(".chat-list-title").all_text_contents() == ["Проверка удаления группы", "Вопросы по группе", "Планы смены"]
+        expect(topics.locator(".chat-list-title")).to_have_text(["Проверка удаления группы", "Вопросы по группе", "Планы смены"])
 
         # A member who did not create this topic cannot globally pin or delete it.
         member.goto(origin + "/#topics/" + nested)
@@ -1808,7 +1831,8 @@ def badge_account_lifecycle(browser, owner, origin):
         close_after_wake(ordinary_seq)
         feed = page.evaluate("fetch('/api/activity?chat=all').then(r=>r.json())")
         assert feed["launcher_unread"] == 0 and feed["total"] == 0, feed
-        assert page.evaluate("window.__badge") == 0
+        # Closing the OS notification and updating the launcher badge finish independently.
+        page.wait_for_function("window.__badge === 0", timeout=12000)
 
         # An @mention in the same ordinary topic remains visible until its server-side read.
         # Registration stores a display name derived from the full name; use the actual directory label.

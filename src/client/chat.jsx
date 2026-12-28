@@ -16,6 +16,7 @@ import {ChatAlbum,ChatAlbumDraft} from './chat-album.jsx';
 import {ChatSearch,MessageInfo} from './chat-inspection.jsx';
 import {Eye,EyeOff,Info,SlidersHorizontal} from 'lucide-react';
 import {chatRemovalKind,chatRemovalLabel} from './chat-removal-policy.js';
+import {CommonArchive} from './common-archive.jsx';
 import {ChatRemoval} from './chat-removal.jsx';
 import { areas,cafeDay,dayDelta } from '../shared.js';
 import { Dialog,Empty,Avatar,TopicIcon,FormError,IconButton,api,Select,EmojiChoices,useSubmit } from './ui.jsx';
@@ -447,9 +448,9 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
   function keepCaret(event){
     if(document.activeElement===composerText.current&&event.target.closest('button'))event.preventDefault();
   }
-  const fetchPage=useCallback(async(before,current)=>{
-    const revision=++pinRequest.current,access=accessVersion.current,controller=new AbortController();
-    readRequests.current.add(controller);
+  const fetchPage=useCallback(async(before,current,signal)=>{
+    const revision=++pinRequest.current,access=accessVersion.current,controller=signal?null:new AbortController();
+    if(controller)readRequests.current.add(controller);
     const available=()=>alive.current&&current()&&access===accessVersion.current;
     try{
       if(!available())return;
@@ -457,7 +458,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       const after=!before&&!anchor&&moreAfter.current&&lastVisibleSeq.current;
       const path='thread?region='+data.region+'&id='+encodeURIComponent(topic.id)+(before?'&before='+before:anchor?'&around='+anchor:opening?'&open=unread':after?'&after='+after:'');
       const previous=before||after?null:latestPage.current;
-      const page=await readChatPage(path,previous,controller.signal);
+      const page=await readChatPage(path,previous,signal||controller.signal,status=>{if(!before&&available())reads.response(status);});
       if(!available())return;
       if(!before){
         opened.current=true;latest.current=null;latestPage.current=opening||after?null:page;
@@ -497,23 +498,25 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       checkVisible.current?.();
     }catch(e){
       if(!available()||e.cancelled)return;
+      if(!before)reads.failed(e);
       setFault(e.message);
       if([401,403,404].includes(e.status)){
-        accessVersion.current++;reads.invalidate();abortReads();latestPage.current=null;
+        accessVersion.current++;reads.invalidate(e);abortReads();latestPage.current=null;
         moreAfter.current=false;opened.current=false;consume.current=null;setDivider(null);setPersonalMark(null);acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
         setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setDeleting(null);setModeration(null);setParticipantCount(null);setManageMutes(false);setRanges([]);
       }
     }finally{readRequests.current.delete(controller);}
   },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads,abortReads]);
-  const load=useCallback((before=0,join=false,queue=false)=>before?fetchPage(before,()=>true):reads.run(current=>fetchPage(0,current),join,queue),[reads,fetchPage]);
+  const load=useCallback((before=0,join=false,queue=false)=>before?fetchPage(before,()=>true):reads.run((current,signal)=>fetchPage(0,current,signal),join,queue),[reads,fetchPage]);
   const loadEarlier=useCallback(async before=>{
     setOlder(true);
     try{await load(before);}finally{if(alive.current)setOlder(false);}
   },[load]);
   useEffect(()=>{alive.current=true;
     const stop=pollWhileVisible(5000,()=>load(0,true),()=>{accessVersion.current++;reads.invalidate();abortReads();});
-    let reconnectedAt=-Infinity;
-    const reconnect=()=>{if(document.hidden)return;const now=Date.now();if(now>=reconnectedAt&&now-reconnectedAt<1000)return;reconnectedAt=now;accessVersion.current++;reads.invalidate();abortReads();void load(0,true);};
+    const reconnect=()=>{
+      if(!document.hidden)reads.reconnect(()=>{if(!document.hidden)void load(0,true);},()=>{accessVersion.current++;abortReads();});
+    };
     window.addEventListener('online',reconnect);
     const stopNetwork=navigator.connection&&watchNetworkChange(navigator.connection,reconnect);
     const onPush=({data:notice})=>{
@@ -770,7 +773,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       if(reply)return 'Сначала отправьте или отмените ответ на сообщение. Текст черновика останется здесь.';
       return '';
     }}} onClose={()=>setContact(null)}/>}
-    {topicMenu&&<ChatTopicMenu data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
+    {topicMenu&&<ChatTopicMenu refreshActivity={refreshActivity} data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={nested?data.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic} refresh={refresh} close={()=>setInviting(false)}/>}
     {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} replyPart={reply?.part} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
@@ -785,10 +788,12 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
         {!mirror&&moderation?.can_manage&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setManageMutes(true);}}><span className="icon-tile all"><LockKeyhole size={21}/></span><span><strong>Кто может писать</strong></span></button>}
         <button type="button" className="menu-choice" onClick={()=>{setDetails(false);writeOwner();}}><span className="icon-tile all"><MailPlus size={21}/></span><span><strong>Анонимно владельцу</strong></span></button>
         {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setMoving(true);}}><span className="icon-tile all"><MapPin size={21}/></span><span><strong>Перенести тему</strong></span></button>}
+        {common&&data.viewer.can_remove_common_archive&&<button type="button" className="menu-choice danger" onClick={()=>{setDetails(false);setRemoving(true);}}><span className="icon-tile all"><Trash2 size={21}/></span><span><strong>Удалить архив для всех</strong></span></button>}
         {chatRemovalKind(topic,data.viewer)&&<button type="button" className={'menu-choice'+(common?'':' group-remove-action')} onClick={()=>{setDetails(false);setRemoving(true);}}><span className="icon-tile all"><RemovalIcon size={21}/></span><span><strong>{chatRemovalLabel(topic,chatRemovalKind(topic,data.viewer))}</strong></span></button>}
       </div></div></Dialog>}
     {manageMutes&&moderation?.can_manage&&<ChatModeration topic={topic} region={data.region} scope={regular?topic.title+' · '+chatRegions[data.region]:topic.title} onClose={()=>setManageMutes(false)}/>}
-    {removing&&<ChatRemoval topic={topic} region={data.region} through={Math.max(topic.last_seq||0,messages.at(-1)?.seq||0)} onClose={()=>setRemoving(false)} onDone={()=>{
+    {removing&&common&&data.viewer.can_remove_common_archive&&<CommonArchive close={()=>setRemoving(false)} done={()=>{setRemoving(false);goto('topics','','',data.region);refresh();refreshActivity?.();}}/>}
+    {removing&&!common&&<ChatRemoval topic={topic} region={data.region} through={Math.max(topic.last_seq||0,messages.at(-1)?.seq||0)} onClose={()=>setRemoving(false)} onDone={()=>{
       setRemoving(false);if(nested)goto('topics',topic.parent_id);else if(personal||group)gotoChatView('direct');else goto('topics','','',data.region);
       refresh();refreshActivity?.();
     }}/>}
@@ -1003,7 +1008,7 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
       <div className="room-results">
         {topics.map(topic => <ChatListRow data={data} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region} active={topic.id===room?.id}
           key={topic.id}/>)}
-        {active==='topic'&&data.chat_archive&&<details><summary>Архив общего чата форматов</summary><ChatListRow data={data} topic={data.chat_archive} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/></details>}
+        {active==='topic'&&data.chat_archive&&<details><summary>Архив общего чата форматов</summary><ChatListRow refreshActivity={refreshActivity} data={data} topic={data.chat_archive} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/></details>}
         {folderTopics.some(t=>t.personal_hidden)&&<details><summary>Скрытые у меня</summary>{folderTopics.filter(t=>t.personal_hidden).map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/>)}</details>}
         {isLeader(data.viewer)&&folderTopics.some(t=>t.archived)&&<details><summary>Убранные новостные темы</summary>{folderTopics.filter(t=>t.archived).map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region}/>)}</details>}
         {!topics.length && <Empty icon={filters.unreadOnly ? Mail : MessagesSquare}

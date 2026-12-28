@@ -11,6 +11,7 @@ import {roomParticipants,setRoomParticipant,roomParticipantCount} from './chat-p
 import {ownerAI,personalOwner} from './owner-ai.js';
 import {withReactions,setReaction} from './chat-reactions.js';
 import {announcementRoom} from '../broadcast.js';
+import {archiveOrigin,commonArchive} from './common-archive.js';
 import {commonChatId} from '../topics.js';
 import {guideMedia,saveAvatar,serveAvatar} from './media.js';
 import {listCustomStickers,saveCustomSticker,removeCustomSticker,serveCustomSticker,projectCustomStickers} from './custom-stickers.js';
@@ -21,7 +22,7 @@ import {storageUsage} from './storage-usage.js';
 import {driveCatalog,driveSearch,connectionInfo,archivedSource,connectDrive,refreshDrive} from './drive-catalog.js';
 import {hideDirect,removalInfo,removeTopic,archiveNewsTopic} from './conversations.js';
 import {saveReportBundle} from './support-attachments.js';
-import {reportAttachment,reportFeedback,listReports,createReport,editReport,updateReport,reportImage,openReportCount,reportMessages} from './support.js';
+import {reportAttachment,reportFeedback,listReports,createReport,editReport,updateReport,reportImage,reportMessages} from './support.js';
 import {expenseIndex,expenseLedger,expensePeople,writeExpense} from './expenses.js';
 import {listNotes,writeNote,dueNoteCount} from './personal-notes.js';
 import {scheduledList,scheduleDirect,cancelDirect,catchUpScheduled} from './scheduled-direct.js';
@@ -50,6 +51,8 @@ import {payrollReport,salaryRates} from './payroll.js';
 import {setTopicPreference} from './chat-preferences.js';
 import {workMaterials} from './work-materials.js';
 import {warehouseLinks} from './warehouses.js';
+import {changeJournal} from './journal-change.js';
+import {uuid as journalId} from './media.js';
 import {listWriteoffs,saveWriteoff,editWriteoff,removeWriteoff,writeoffFolders} from './writeoffs.js';
 import { invoiceFolders,invoiceArchive,downloadInvoices } from './invoices.js';
 import {newsPage,threadPinStatement} from './bulletin.js';
@@ -70,16 +73,16 @@ import { internalWorkplaces } from '../internal-workplaces.js';
 import { requireFormat,chooseFormat,locationsFor,invoiceLocationsFor,updateVenue,workplaceOptions,saveWorkplace } from './workspaces.js';
 import { letters,ownerInbox,countUnreadLetters } from './letters.js';
 import {mentionFeed,launcherBadge,readMention,notificationTarget,deleteChatMessage,reconcileChatNotifications} from './mentions.js';
-import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush,queueReportNotice} from './push.js';
+import {pushConfig,pushDevice,testPushDevice,queueChatPush,queueTaskCommentPush,queueApplicationPush} from './push.js';
 import {androidPushApp,androidPushSettings,queueAndroidReadState,renderAndroidNotice} from './android-push.js';
 const expenseRoutes=['expenses','expenses/ledger','expenses/people','expenses/suggestion'];
 const supportRoutes=['support','support/edit','support/image','support/attachment','support/update','support/feedback','support/messages'];
-const sharedChatRoutes=new Set(['topic','topic/pin','topic/move','chat/search','chat/message-info','chat/participants','thread','read','message/unread','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
+const sharedChatRoutes=new Set(['topic/common-archive','topic','topic/pin','topic/move','chat/search','chat/message-info','chat/participants','thread','read','message/unread','direct','direct/hide','direct/group','direct/group-invite','direct/group-member',
   'direct/scheduled','direct/scheduled/cancel','group-topic','group-topic/order','group-topic/pin',
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
   'chat-file','chat-file-message','voice-note','voice-message','video-note','video-message']);
-const withoutSeed=new Set(['chat/search','chat/message-info',...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
+const withoutSeed=new Set(['topic/common-archive','chat/search','chat/message-info',...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','message/reaction','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -124,8 +127,11 @@ export async function handleApi(req,env,ctx){
       check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)||action==='support/feedback'&&url.searchParams.get('media')==='1'?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
     const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/')&&!action.startsWith('uploads/');
-    const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed),db=env.DB;
+    const archiveAction=action==='topic/common-archive';
+    if(archiveAction)check(archiveOrigin(req,env)&&hasLocalSessionCookie(req),'Доступно только владельцу.',403);
+    const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed,{verifiedOwnerOnly:archiveAction}),db=env.DB;
     v.personal_owner=personalOwner(v,env);
+    if(action==='state'&&v.personal_owner&&v.auth_method==='email'&&archiveOrigin(req,env))v.can_remove_common_archive=true;
     if(['manager','kitchenChef','barChef','sousChef'].includes(v.role)&&['state','account/owner-directory','account/staff-profile','account/profile-extras','payroll'].includes(action))Object.assign(v,await staffGrants(db,v));
     if(action==='owner-ai')return await ownerAI(req,env,v);
     if(v.staff_access)actingStaff=v;
@@ -176,11 +182,11 @@ export async function handleApi(req,env,ctx){
       check(canParticipate(v)||['direct','message'].includes(action)&&canDirectText(v),'Для вашей должности доступен только просмотр.',403);
     }
     if(v.active_format==='fest')check(sharedChatRoutes.has(action)||[...expenseRoutes,...supportRoutes,'recipes/drive','recipes/connect','recipes/refresh','notebook','poker','push/config','push/test','grants','state','activity','security/alerts','security/read','push/device','push/android','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove','format/choose','format/switch','account/workplace','account/staff-profile','account/owner-directory','role/profile','role/archive','staff/applications','staff/application-edit','staff/decision','staff/contact'].includes(action)||action.startsWith('letters/')||action.startsWith('grants/')||action.startsWith('staff/email-'),'Раздел недоступен в выбранном формате.',403);
+    if(archiveAction)return json(await commonArchive(req,env,v));
     if(action==='support'){
       if(req.method==='GET')return json(await listReports(db,v,Object.fromEntries(url.searchParams)));
       check(req.method==='POST','Метод недоступен.',405);
-      const result=await createReport(req,env,v);if(result.created)await queueReportNotice(env,url.origin,ctx);
-      return json(result);
+      return json(await createReport(req,env,v));
     }
     if(action==='support/feedback'&&url.searchParams.get('media')==='1'){
       check(req.method==='POST','Метод недоступен.',405);
@@ -245,7 +251,7 @@ export async function handleApi(req,env,ctx){
     if(v.staff_access&&needsSeed&&!seeded&&(v.active_format==='brew'||sharedChatState||sharedChatRoutes.has(action)))await seed(db);
     if(v.active_format==='brew'&&v.staff_access){
       if(action.startsWith('invoice-')||action==='entries'||['entry/begin','entry/remove','entry/restore','entry/publish'].includes(action))v.locations=await invoiceLocationsFor(db,v.active_format);
-      if(['writeoffs','writeoffs/edit'].includes(action)||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','writeoffs/edit'].includes(action));
+      if(['writeoffs','writeoffs/edit','writeoffs/remove'].includes(action)||action==='work-materials')v.locations=await locationsFor(db,v.active_format,['writeoffs','writeoffs/edit','writeoffs/remove'].includes(action));
     }
     if(req.method==='POST'){
       check(Number(req.headers.get('Content-Length')??0)<1950000,'Файл слишком большой.',413);
@@ -265,6 +271,7 @@ export async function handleApi(req,env,ctx){
       if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,b,true));
       if(action==='material/media')return json(await guideMedia(env,v,b.material,b,ctx));
       if(action==='material/remove')return json(await removeMaterial(db,v,b));
+      if(action==='invoice-edit')return json(await changeJournal(db,v,journalId(b.id),'invoices','edit',b));
       if(action==='writeoffs')return json(await saveWriteoff(env,v,b,undefined,ctx));
       if(action==='writeoffs/edit')return json(await editWriteoff(env,v,b));
       if(action==='writeoffs/remove')return json(await removeWriteoff(env,v,b));
@@ -331,14 +338,16 @@ export async function handleApi(req,env,ctx){
       if(action==='achievements/award'||action==='achievements/start')return json(await changeAchievement(db,v,action,b));
       if(action==='activity/notices'){
         check(Array.isArray(b.events)&&b.events.length<=100,'Проверьте уведомления.');
+        let badge;
         const keep=[],notices=[],allowPreview=b.preview!==false,deliveryMode=b.bindingMode==='delivery'&&!Object.hasOwn(b,'subscriptionProof'),proof=allowPreview?await boundPreviewDevice(db,v.id,b.subscriptionProof):null,deliveryProofs=allowPreview&&deliveryMode?await deliveryBindingProofs(db,v.id):[];
         for(const [index,event] of b.events.entries()){
           check(event&&typeof event==='object'&&typeof event.path==='string'&&event.path.length<=500,'Проверьте уведомление.');
           const previewVerified=allowPreview&&(await validPreviewBinding(env,v.id,proof,event)||(deliveryMode&&await validDeliveryBinding(env,v.id,deliveryProofs,event)));
           const notice=await renderAndroidNotice(db,{member_id:v.id,role:v.role,active_format:v.active_format,allowPreview:previewVerified},event,Date.now());
+          if(previewVerified&&b.badge===true&&b.events.length===1)badge=await launcherBadge(db,v);
           if(notice){keep.push(index);notices.push({index,title:notice.title,body:notice.body,previewVerified});}
         }
-        return json({keep,notices});
+        return json({keep,notices,...badge!==undefined&&{badge}});
       }
       if(action==='activity/notifications')return json(await reconcileChatNotifications(db,v,b));
       if(action==='push/device')return json(await pushDevice(db,v,b,env));
@@ -402,13 +411,13 @@ export async function handleApi(req,env,ctx){
     if(action==='security/alerts')return json(await securityPage(db,v,url.searchParams.get('before')));
     if(action==='activity'){
       const allChat=url.searchParams.get('chat')==='all';
-      const [mentions,launcherUnread,unreadLetters,unreadSecurity,openReports,dueNotes,storage]=await Promise.all([
+      const [mentions,launcherUnread,unreadLetters,unreadSecurity,dueNotes,storage]=await Promise.all([
         mentionFeed(db,v,url.searchParams.get('before'),allChat),
         allChat?null:launcherBadge(db,v),v.is_owner?countUnreadLetters(db).first('unread'):null,
-        v.is_owner?countSecurityAlerts(db).first('unread'):null,v.is_owner?openReportCount(db):null,
+        v.is_owner?countSecurityAlerts(db).first('unread'):null,
         isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null
       ]);
-      return json({...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,open_reports:openReports,...(storage?.warning&&{storage_warning:true})}:{})});
+      return json({...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,...(storage?.warning&&{storage_warning:true})}:{})});
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));

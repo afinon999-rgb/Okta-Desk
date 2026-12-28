@@ -28,11 +28,10 @@ async function seedOriginal(db) {
 }
 
 export async function seed(db) {
-  // This system room is ensured independently of the one-time installation markers,
-  // so existing coffee shops receive it without a schema migration or reseeding.
+  // Reserve the retired room ID even on clean installs. Never touch an existing archive.
   await db.prepare(`INSERT OR IGNORE INTO topics(id,title,description,area,emoji,workspace,region,kind,department_access,official,created_at)
     VALUES('okta-cooks','Окта повара','Отдельный рабочий чат команды кухни.','kitchen','🐙','brew','both','department','kitchen',0,0),
-    (?,'Общий чат двух форматов','Для сотрудников Окта-Брю и Окта-Фест.','all','💬','fest','both','topic',NULL,0,0)`).bind(commonChatId).run();
+    (?,'','','all',NULL,'fest','both','removed',NULL,0,0)`).bind(commonChatId).run();
   const markers=(await db.prepare("SELECT id FROM settings WHERE id IN ('workspaces-v1','brew-news-v1')").all()).results;
   if(markers.length===2)return;
   const needsVenues=!markers.some(marker=>marker.id==='workspaces-v1');

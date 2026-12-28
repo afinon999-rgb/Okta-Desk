@@ -147,9 +147,17 @@ test('multi-photo invoices are visible only after publication, survive retries, 
   assert.equal(yesterday.entries.length,0);assert.equal(yesterday.days.length,1);
   assert.deepEqual(Buffer.from(await (await request('other','/api/attachment?id='+a.id)).arrayBuffer()),png);
   assert.equal((await request(null,'/api/attachment?id='+a.id)).status,401);
-  await api('other','entry/remove',{id:entry.id});
-  await api('staff','entry/remove',{id:entry.id});assert.equal((await request('staff','/api/attachment?id='+a.id)).status,404);
-  await api('staff','entry/remove',{id:entry.id});
+  const current=(await api('staff','invoice-archive?branch=kirova')).entries[0];
+  const edit={id:entry.id,revision:current.revision,branch:'kirova',day:today,payment:'unpaid',title:'Поставка',body:'Уточнение'};
+  const updated=await api('staff','invoice-edit',edit);
+  assert.deepEqual(await api('staff','invoice-edit',edit),updated);
+  assert.equal((await post('other','entry/remove',updated)).status,403);
+  assert.equal((await post('staff','entry/remove',{id:entry.id,revision:current.revision})).status,409);
+  const documents=await api('staff','invoice-archive?branch=kirova');
+  assert.equal(documents.summary.documents,1);assert.equal(documents.summary.files,2);assert.equal(documents.entries[0].payment,'unpaid');
+  const removed=await api('staff','entry/remove',updated);
+  assert.equal((await request('staff','/api/attachment?id='+a.id)).status,404);
+  assert.deepEqual(await api('staff','entry/remove',updated),removed);
   assert.equal((await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(entry.id).first()).status,'invoice-archive');
   assert.equal((await post('other','entry/restore',{id:entry.id})).status,403);
   const {expireJournalData}=await import('../src/server/journal-retention.js');
@@ -158,10 +166,11 @@ test('multi-photo invoices are visible only after publication, survive retries, 
   assert.equal((await api('staff','invoice-archive?branch=kirova')).summary.documents,0);
   assert.equal((await request('staff','/api/invoice-download?branch=kirova&id='+entry.id)).status,404);
   assert.equal(await DB.prepare("SELECT count(*) n FROM board_uploads WHERE entry_id=?").bind(entry.id).first('n'),2);
-  assert.equal(await DB.prepare("SELECT count(*) n FROM board_entries WHERE branch=? AND kind='invoice-history'").bind(entry.id).first('n'),1);
-  await api('owner','entry/restore',{id:entry.id});
+  assert.equal(await DB.prepare("SELECT count(*) n FROM board_entries WHERE branch=? AND kind='invoice-history'").bind(entry.id).first('n'),2);
+  const restored=await api('owner','entry/restore',removed);
+  assert.equal((await post('staff','entry/remove',updated)).status,409);
   assert.equal((await api('staff','invoice-archive?branch=kirova')).summary.documents,1);
-  await api('staff','entry/remove',{id:entry.id});
+  await api('staff','entry/remove',restored);
   assert.equal((await DB.prepare('SELECT COUNT(*) AS n FROM board_uploads WHERE entry_id=? AND object_key IS NOT NULL').bind(entry.id).first()).n,2);
 });
 test('training accepts role-scoped text and video, rejects mismatched bytes, and serves seekable media',async t=>{
@@ -310,6 +319,7 @@ test('only the owner manages and claims grants including legacy requests; scoped
   const botTopics=ids=>ids.filter(id=>!id.startsWith('dept:')&&!['okta-cooks',commonChatId].includes(id));
   assert.deepEqual(await botOrder('kmv'),botTopics(chosen));
   assert.deepEqual(await botOrder('domodedovo'),botTopics(original));
+  await DB.prepare("UPDATE topics SET kind='topic',title='Общий чат двух форматов',emoji='💬' WHERE id=?").bind(commonChatId).run();
   const commonPost={topic_id:commonChatId,token:id(),body:'Синтетическое общее сообщение'};
   await DB.prepare("INSERT INTO messages(topic_id,token,body,region,author,created_at) VALUES(?,?,?,'kmv','owner',1)").bind(commonChatId,commonPost.token,commonPost.body).run();
   assert.equal((await api('staff','thread?id='+commonChatId+'&region=kmv')).messages[0].body,commonPost.body);
@@ -580,6 +590,8 @@ test('invoice payment and location must be specified, old documents have unknown
   assert.equal((await find()).payment,'unpaid');
   await DB.prepare("UPDATE board_entries SET area='' WHERE id=?").bind(row.id).run();
   assert.equal((await find()).payment,null);
+  await api('staff','invoice-edit',{id:row.id,revision:(await find()).revision,branch:row.branch,day:today,title:'Уточнение',body:''});
+  assert.equal((await find()).payment,null);assert.equal((await find()).files[0].id,scan.id);
   assert.equal((await request(null,'/api/invoice-archive?branch=essentuki')).status,401);
 });
 
@@ -606,16 +618,17 @@ test('writeoff journal validates amount, unit, product and point, and retries ca
   assert.equal((await post('other','writeoffs',{...row,id:id()})).status,403);
 });
 
-test('only the owner can withdraw a writeoff and its photo; retries and storage failures preserve the result',async t=>{
+test('withdrawal retains the original writeoff and photo even during a storage outage',async t=>{
   const {DB,env,api,post,request,upload,file}=await fixture(t);
   const photo=file(),row={id:id(),branch:'kirova',item:'Учебный продукт',quantity:'2',unit:'pcs',photo};
   await api('staff','writeoffs',row);
   assert.equal((await upload('staff',photo,png)).status,200);
   await api('staff','entry/publish',{id:row.id});
   const key=await DB.prepare('SELECT object_key FROM board_uploads WHERE id=?').bind(photo.id).first('object_key');
-  const remove=user=>post(user,'writeoffs/remove',{id:row.id});
+  const removal={id:row.id,revision:(await api('staff','writeoffs?branch=kirova')).entries[0].revision};
+  const remove=user=>post(user,'writeoffs/remove',removal);
   await api('manager','state');await api('owner','role',{id:'manager',role:'manager'});
-  for(const user of ['staff','manager'])assert.equal((await remove(user)).status,403);
+  assert.equal((await remove('other')).status,403);
   assert.equal((await request(null,'/api/writeoffs/remove',{json:{id:row.id}})).status,401);
   assert.equal((await post('staff','entry/remove',{id:row.id})).status,404);
   assert.ok((await api('owner','writeoffs?branch=kirova')).entries.some(e=>e.id===row.id));
@@ -623,18 +636,18 @@ test('only the owner can withdraw a writeoff and its photo; retries and storage 
   assert.equal((await remove('owner')).status,403);
   await api('owner','format/switch',{format:'brew'});
   const bucket=env.BUCKET;env.BUCKET={...bucket,delete:async()=>{throw Error('Storage offline');}};
-  await Promise.all([api('owner','writeoffs/remove',{id:row.id}),api('owner','writeoffs/remove',{id:row.id})]);
+  await Promise.all([api('manager','writeoffs/remove',removal),api('manager','writeoffs/remove',removal)]);
   assert.equal((await request('owner','/api/attachment?id='+photo.id)).status,404);
   assert.ok(!(await api('owner','writeoffs?branch=kirova')).entries.some(e=>e.id===row.id));
-  assert.equal(await DB.prepare('SELECT status FROM board_entries WHERE id=?').bind(row.id).first('status'),'withdrawn');
-  assert.equal(await DB.prepare('SELECT COUNT(*) n FROM file_inspections WHERE object_key=?').bind(key).first('n'),0);
-  assert.equal(await DB.prepare('SELECT object_key FROM voice_object_cleanup WHERE object_key=?').bind(key).first('object_key'),key);
+  const saved=await DB.prepare('SELECT * FROM board_entries WHERE id=?').bind(row.id).first();
+  assert.equal(saved.status,'writeoff-archive');assert.equal(saved.title,row.item);
+  assert.equal(await DB.prepare('SELECT object_key FROM voice_object_cleanup WHERE object_key=?').bind(key).first('object_key'),null);
   assert.equal((await post('staff','writeoffs',row)).status,409);
   env.BUCKET=bucket;
-  await api('owner','writeoffs/remove',{id:row.id});
-  assert.equal(await bucket.head(key),null);
+  await api('manager','writeoffs/remove',removal);
+  assert.ok(await bucket.head(key));
   const plain={id:id(),branch:'kirova',item:'Учебная запись без фото',quantity:'1',unit:'kg'};
-  await api('staff','writeoffs',plain);await api('owner','writeoffs/remove',{id:plain.id});
+  await api('staff','writeoffs',plain);await api('staff','writeoffs/remove',{id:plain.id,revision:''});
   assert.equal((await post('staff','writeoffs',plain)).status,409);
 });
 

@@ -38,8 +38,8 @@ test('settled chat claim permits fresh read denial and closes old preview',async
   const w=worker({tray,reply:n=>Response.json({keep:n===1?[0]:[],notices:[]})});await w.push();await w.push();
   assert.equal(w.requests.length,2);assert.deepEqual(w.requests.map(r=>r.events.length),[1,1]);assert.equal(closed,1);assert.equal(w.posted.length,0);
 });
-for(const kind of ['task-comment','task-assigned','support','application'])test('visible '+kind+' keeps system sound',async()=>{
-  const path=kind.startsWith('task-')?'/#tasks/example?day=2030-01-02':kind==='support'?'/#support':'/#settings/team/applications';
+for(const kind of ['task-comment','task-assigned','application'])test('visible '+kind+' keeps system sound',async()=>{
+  const path=kind.startsWith('task-')?'/#tasks/example?day=2030-01-02':'/#settings/team/applications';
   const w=worker({visible:true});await w.push({kind,path});assert.equal(w.shown[0].silent,false);
 });
 test('rescheduled note retains current deadline for validation and can ring again',async()=>{

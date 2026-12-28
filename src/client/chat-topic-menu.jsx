@@ -1,4 +1,5 @@
-import {roomCaption} from '../topics.js';
+import {CommonArchive} from './common-archive.jsx';
+import {commonChatId,roomCaption} from '../topics.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {Bell,BellOff,Pin,PinOff,Trash2,Eye,EyeOff,LoaderCircle,Users} from 'lucide-react';
 import {api,Dialog,FormError} from './ui.jsx';
@@ -11,18 +12,19 @@ import {appleTouchBrowser} from './apple-chat-back.js';
 import {watchAppleTopicMenuTap} from './apple-topic-menu-tap.js';
 import {releaseTopicGesture} from './topic-gesture-guard.js';
 import {goto} from './navigation.js';
-export function ChatTopicMenu({topic,viewer,region,refresh,close,data}){
+export function ChatTopicMenu({topic,viewer,region,refresh,refreshActivity,close,data}){
   useEffect(()=>()=>releaseTopicGesture(),[]);
   const [participants,setParticipants]=useState(false),[inviting,setInviting]=useState(false);
   const parent=topic.kind==='group_topic'?data?.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic;
   const people=data?.chat_members||[];
   const hasRoster=groupRoster(topic,viewer,people).length>0;
+  const [archive,setArchive]=useState(false);
   const [remove,setRemove]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const surface=useRef(null),state=useRef(null),requestLock=useRef(false);state.current={busy,close};
   useEffect(()=>{
     if(!appleTouchBrowser()||!surface.current)return;
     return watchAppleTopicMenuTap(surface.current,{available:()=>!state.current.busy&&!requestLock.current,backdrop:()=>state.current.close()});
-  },[remove,participants,inviting]);
+  },[archive,remove,participants,inviting]);
   async function change(flag,enabled){
     if(requestLock.current)return;requestLock.current=true;setBusy(true);setError('');
     try{await api('topic/preference?region='+(region==='global'?'kmv':region),{topic:topic.id,flag,enabled});await refresh();close();}
@@ -38,6 +40,8 @@ export function ChatTopicMenu({topic,viewer,region,refresh,close,data}){
     <GroupMembers topic={topic} viewer={viewer} people={people} refresh={refresh}/>
     {canInviteGroup(parent,viewer)&&<button type="button" className="button secondary" onClick={()=>setInviting(true)}>Добавить участников</button>}
   </Dialog>;
+  const canRetire=topic.id===commonChatId&&viewer.can_remove_common_archive;
+  if(archive&&canRetire)return <CommonArchive close={close} done={()=>{close();goto('topics','','',region);refresh();refreshActivity?.();}}/>;
   if(remove)return <ChatRemoval topic={topic} region={region==='global'?'kmv':region} through={topic.last_seq||0} onClose={close} onDone={()=>{close();refresh();if(topic.kind==='group_topic')goto('topics',topic.parent_id);}}/>;
   const PinIcon=topic.personal_pinned?PinOff:Pin,GroupPinIcon=topic.pinned?PinOff:Pin, BellIcon=topic.muted?Bell:BellOff;
   const nested=topic.kind==='group_topic';
@@ -49,6 +53,7 @@ export function ChatTopicMenu({topic,viewer,region,refresh,close,data}){
     <button type="button" disabled={busy} onClick={()=>change('pinned',!topic.personal_pinned)}><PinIcon size={18}/>{topic.personal_pinned?'Открепить у меня':'Закрепить у меня'}</button>
     <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить звук и уведомления':'Без звука'}</button>
     <p className="muted">Режим действует бессрочно. Если вас отметят через @, уведомление придёт со звуком.</p>
+    {canRetire&&<button type="button" className="danger" disabled={busy} onClick={()=>setArchive(true)}><Trash2 size={18}/>Удалить архив для всех</button>}
     {canRemove&&<button type="button" className={removalKind==='common'?'':'danger'} disabled={busy} onClick={()=>setRemove(true)}><RemovalIcon size={18}/>{chatRemovalLabel(topic,removalKind)}</button>}
     <FormError message={error}/></div></Dialog>;
 }

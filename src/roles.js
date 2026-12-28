@@ -150,3 +150,8 @@ export const roleName=person=>person?.is_owner?ownerTitle:(person?.role_label||r
 export const canManageFormatRecords=person=>Boolean(person?.staff_access&&(person.is_owner||leadRoles.includes(person.role)&&!roleProfile(person).archived));
 export const canManageStaff=person=>canManageFormatRecords(person)||Boolean(person?.staff_access&&person.role==='sousChef'&&!roleProfile(person).archived);
 export const canManageProfiles=person=>Boolean(canManageStaff(person)||person?.profile_grant);
+
+export function canChangeJournal(viewer,author,kind){
+  return Boolean(viewer?.staff_access&&canParticipate(viewer)&&(viewer.is_owner||viewer.role==='manager'||
+    viewer.id===author&&(kind==='writeoff'||kind==='invoices'&&canDo(viewer,'invoices.upload'))));
+}

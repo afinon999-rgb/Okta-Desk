@@ -49,7 +49,7 @@ async function fixture(t){
 }
 
 import {dispatchNoteReminders} from '../src/server/personal-notes.js';
-import {deliverTaskComment,queueReportNotice,deliverApplicationNotice} from '../src/server/push.js';
+import {deliverTaskComment,deliverApplicationNotice} from '../src/server/push.js';
 import {renderAndroidNotice} from '../src/server/android-push.js';
 const noteId='12345678-1234-1234-1234-123456789012';
 async function scenario(t,{web=false,pairNative=true}={}){
@@ -111,7 +111,10 @@ test('OAuth temporary failure before first FCM contact for unpaired-web phone',a
 test('Initial FCM accepted, device loses network before delivery',async t=>{
   const {DB,env,device,target,tick,send,calls}=await scenario(t);
   const task='/#tasks/example?day=2030-01-02';
-  const events=[{kind:'message',path:'/#topics/room?message=70',seq:70},{kind:'application',path:'/#settings/team/applications'},{kind:'support',path:'/#support'},{kind:'task-assigned',path:task},{kind:'task-comment',path:task},{kind:'personal-note',id:noteId,path:'/#notebook'}];
+  const events=[{kind:'message',path:'/#topics/room?message=70',seq:70},{kind:'application',path:'/#settings/team/applications'},{kind:'task-assigned',path:task},{kind:'task-comment',path:task},{kind:'personal-note',id:noteId,path:'/#notebook'}];
+  const retired={kind:'support',path:'/#support'};
+  assert.equal(await renderAndroidNotice(DB,device,retired,Date.now()),null);
+  assert.equal((await sendAndroidNotice(env,target,retired,send,origin)).status,'expired');
   const map=new Map();
   for(const e of events){
     assert.ok(await renderAndroidNotice(DB,device,e,Date.now()),'authorized '+e.kind);
@@ -125,13 +128,13 @@ test('Initial FCM accepted, device loses network before delivery',async t=>{
 });
 for(const pairNative of [true,false]){
   for(const code of [429,503]){
-    test('Transient '+code+' for comment, application and support via '+(pairNative?'FCM':'Web Push'),async t=>{
+    test('Transient '+code+' for comment and application via '+(pairNative?'FCM':'Web Push'),async t=>{
       const {env,tick,send,calls,result}=await scenario(t,{web:!pairNative,pairNative});
-      result.native=result.web=code;await deliverTaskComment(env,origin,1,send);await deliverApplicationNotice(env,origin,send);await queueReportNotice(env,origin);
+      result.native=result.web=code;await deliverTaskComment(env,origin,1,send);await deliverApplicationNotice(env,origin,send);
       const count=()=>calls.native.length+calls.web.length;
-      const initial=count();assert.equal(initial,3);
+      const initial=count();assert.equal(initial,2);
       result.native=200;result.web=201;await tick(119999);const early=count()-initial;await tick(1);await tick(240000);
-      assert.equal(early,0);assert.equal(count()-initial,3);
+      assert.equal(early,0);assert.equal(count()-initial,2);
       t.diagnostic(JSON.stringify({initial,early,afterRetryAfter:count()-initial-early}));
     });
   }

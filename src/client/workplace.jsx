@@ -1,4 +1,4 @@
-import {readWorkplaces} from './api.js';
+import {readWorkplaces,ordinaryReadTimeout} from './api.js';
 import {MapPin} from 'lucide-react';
 import React,{useEffect,useRef,useState} from 'react';
 import {Field,FormError,RequiredMark,Select,api} from './ui.jsx';
@@ -14,16 +14,30 @@ export function WorkplaceField({format,initial='',initialPlaces,disabled=false,r
   const [choices,setChoices]=useState({});
   useEffect(()=>{
     if(!format)return;
-    const request=new AbortController();
-    async function load(){
+    const deadline=Date.now()+ordinaryReadTimeout;
+    let request=new AbortController();
+    const detach=()=>window.removeEventListener('online',reconnect);
+    async function load(signal){
       try{
-        const {workplaces,internalWorkplaces=[]}=await readWorkplaces(format,request.signal);
+        const {workplaces,internalWorkplaces=[]}=await readWorkplaces(format,signal,deadline-Date.now());
         if(!Array.isArray(workplaces)||!Array.isArray(internalWorkplaces))throw new Error();
-        if(!request.signal.aborted)setDirectory({format,workplaces,internalWorkplaces});
-      }catch{if(!request.signal.aborted)setDirectory({format,error:true});}
+        if(signal.aborted)return;
+        detach();setDirectory({format,workplaces,internalWorkplaces});
+      }catch(error){
+        if(signal.aborted)return;
+        if(error.status&&error.status<500)detach();
+        setDirectory({format,error:true});
+      }
     }
-    load();
-    return ()=>request.abort();
+    function reconnect(){
+      if(document.hidden)return;
+      detach();
+      if(Date.now()>=deadline)return;
+      request.abort();request=new AbortController();
+      setDirectory(null);load(request.signal);
+    }
+    window.addEventListener('online',reconnect);load(request.signal);
+    return ()=>{detach();request.abort();};
   },[format,attempt]);
   const locations=directory?.format===format?directory.workplaces:null;
   const failed=Boolean(format&&directory?.format===format&&directory.error);
