@@ -77,7 +77,19 @@ def session_cover(page, origin):
     cover=page.locator("#session-check")
     expect(cover.get_by_text("Okta-Desk",exact=True)).to_be_visible()
     expect(cover.get_by_role("status")).to_have_text("Проверяем вход…")
-    assert cover.locator("img").evaluate("img=>img.decode().then(()=>img.naturalWidth===180)")
+    # The cover uses the embedded master via CSS content, even when offline.
+    icon = cover.locator("img.launch-icon")
+    expect(icon).to_be_visible()
+    assert icon.evaluate("""async el => {
+        const content = getComputedStyle(el).content;
+        if (!content.startsWith('url("data:image/svg+xml;base64,')) return false;
+        const image = new Image();
+        image.src = content.slice(5, -2);
+        await image.decode();
+        const rect = el.getBoundingClientRect();
+        return image.naturalWidth === 1024 && image.naturalHeight === 1024 &&
+            rect.width === 80 && rect.height === 80;
+    }""")
     assert not page.locator("#root").is_visible()
     page.route("**/api/state?**",lambda route:route.abort("failed"))
     page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))")
