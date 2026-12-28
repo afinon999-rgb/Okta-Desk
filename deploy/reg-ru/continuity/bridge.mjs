@@ -3,7 +3,7 @@
 import {s3Bucket} from '/srv/okta-desk/current/dist/reg-ru/s3.mjs';
 import {constants as fs} from 'node:fs';
 import {open,lstat,mkdir,readFile,link,unlink,statfs} from 'node:fs/promises';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
 import path from 'node:path';
 
@@ -27,19 +27,40 @@ async function syncDir(dir){
   const fd=await open(dir,fs.O_RDONLY|fs.O_DIRECTORY|fs.O_NOFOLLOW);
   try{await fd.sync();}finally{await fd.close();}
 }
-function metadata(st){
+// Restoring a byte-identical backup can change the inode and timestamps.
+// Keep the manifest version stable. Inode and times are only cache hints.
+const hashes=new Map();
+async function metadata(fd,hash){
+  const st=await fd.stat({bigint:true});
   requireSafe(st.isFile()&&st.uid===BigInt(process.geteuid())&&(st.mode&0o777n)===0o600n&&st.size>0n&&st.size<=BigInt(maxBytes));
-  const tag=['local',st.ino,st.mtimeNs,st.size].join('-');
-  return {version:tag,etag:tag,size:Number(st.size)};
+  const size=Number(st.size);
+  const mark=[st.dev,st.ino,st.ctimeNs,st.mtimeNs,st.size].join('-');
+  let tag=hashes.get(mark);
+  if(!tag){
+    if(!hash){
+      hash=createHash('sha256');
+      const buf=Buffer.allocUnsafe(Math.min(size,128*1024));
+      for(let pos=0;pos<size;){
+        const {bytesRead}=await fd.read(buf,0,Math.min(size-pos,buf.length),pos);
+        requireSafe(bytesRead>0);hash.update(buf.subarray(0,bytesRead));pos+=bytesRead;
+      }
+    }
+    tag='local-'+hash.digest('hex');
+    if(hashes.size>=512)hashes.delete(hashes.keys().next().value);
+    hashes.set(mark,tag);
+  }
+  return {version:tag,etag:tag,size};
 }
 async function localHead(file){
-  try{return metadata(await lstat(file,{bigint:true}));}
+  let fd;
+  try{fd=await open(file,fs.O_RDONLY|fs.O_NOFOLLOW|fs.O_NONBLOCK);return await metadata(fd);}
   catch(e){if(e.code==='ENOENT')return null;throw e;}
+  finally{await fd?.close();}
 }
 async function readLocal(file,{range,onlyIf}={}){
   const fd=await open(file,fs.O_RDONLY|fs.O_NOFOLLOW);
   try{
-    const meta=metadata(await fd.stat({bigint:true}));
+    const meta=await metadata(fd);
     if(onlyIf?.etagMatches&&onlyIf.etagMatches!==meta.etag){await fd.close();return null;}
     if(range)requireSafe(Number.isSafeInteger(range.offset)&&range.offset>=0&&Number.isSafeInteger(range.length)&&range.length>0&&range.offset+range.length<=meta.size);
     const body=Readable.toWeb(fd.createReadStream(range?{start:range.offset,end:range.offset+range.length-1}:{}));
@@ -61,10 +82,12 @@ async function writeLocal(dir,file,body,declaredSize,checkLease){
   try{
     const fd=await open(temp,'wx',0o600);
     try{
+      const hash=createHash('sha256');
       let written=0;
       const chunks=stream?body:[body instanceof ArrayBuffer?new Uint8Array(body):new Uint8Array(body.buffer,body.byteOffset,body.byteLength)];
       for await(const chunk of chunks){
         requireSafe(chunk instanceof Uint8Array&&written+chunk.byteLength<=ceiling);
+        hash.update(chunk);
         for(let offset=0;offset<chunk.byteLength;){
           const {bytesWritten}=await fd.write(chunk,offset,chunk.byteLength-offset);
           requireSafe(bytesWritten>0);offset+=bytesWritten;written+=bytesWritten;
@@ -72,7 +95,7 @@ async function writeLocal(dir,file,body,declaredSize,checkLease){
       }
       requireSafe(written>0&&(size===undefined||size===written));
       await fd.sync();
-      const meta=metadata(await fd.stat({bigint:true}));
+      const meta=await metadata(fd,hash);
       requireSafe(meta.size===written);
       await checkLease();
       // Same filesystem, atomic no-clobber publication. Never replace a live attachment.
