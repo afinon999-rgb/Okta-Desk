@@ -3144,14 +3144,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Wait for local badge clearing after remote topic reads in UI checks</code> [faf26cd3](https://github.com/afinon999-rgb/Okta-Desk/commit/faf26cd35de7cd29204c6a34af7b9c4cf3364827)
+- 28.12.2026 · <code>Wait for committed topic ordering and restored iPhone geometry in UI checks</code> [b3d68959](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d68959c2ad3b52e839c3d90a5eeb0b19631629)
+- 28.12.2026 · <code>Observe the native reconnect once in the Moscow midnight UI check</code> [e3920220](https://github.com/afinon999-rgb/Okta-Desk/commit/e3920220933407b055def54eb38c36ffd4773778)
+- 28.12.2026 · <code>Retire stale Web Push previews on account, permission and chat read changes</code> [34ae33aa](https://github.com/afinon999-rgb/Okta-Desk/commit/34ae33aa57f22afe9dabca039e2a6391ab187019)
+- 28.12.2026 · <code>Record dual support access, mobile checks and guarded archive workflow</code> [15403833](https://github.com/afinon999-rgb/Okta-Desk/commit/154038330c5dfc0e3dfb929fb1cb2d3fd2d6618f)
 - 28.12.2026 · <code>Разделить этапы публикации web-v167 и независимую сверку файлов</code> [0c725251](https://github.com/afinon999-rgb/Okta-Desk/commit/0c725251e49dc7fce1d209b5bd437cd9503b2a36)
 - 28.12.2026 · <code>Зафиксировать публикацию и проверки web-v167</code> [16df60e8](https://github.com/afinon999-rgb/Okta-Desk/commit/16df60e811ee32b24da9702efab722e64913be45)
 - 28.12.2026 · <code>Уместить кнопки темы и две строки сообщения при увеличении на iPhone</code> [b8f838ee](https://github.com/afinon999-rgb/Okta-Desk/commit/b8f838ee70a36d118a3e94dfee4d1cefff82aa92)
-- 28.12.2026 · <code>Сохранить положение экрана при увеличении поля и доступ к кнопкам узкого чата</code> [bcb5cdf4](https://github.com/afinon999-rgb/Okta-Desk/commit/bcb5cdf4c15d1b2af8f81a153fb782bc4f2f808c)
-- 27.12.2026 · <code>Восстановить видимую область iPhone и запуск при обрывах мобильной сети</code> [1454ae29](https://github.com/afinon999-rgb/Okta-Desk/commit/1454ae29e87299b38289d04bce3e318f7ab3bbf0)
-- 27.12.2026 · <code>Учитывать порядок записи при отметке «Автор ответил» в обращениях</code> [808208a9](https://github.com/afinon999-rgb/Okta-Desk/commit/808208a9540cfdd1a4c75f429a8e2393fed2541f)
-- 27.12.2026 · <code>Принимать первое касание по краям счётчика тем группы</code> [fb6c617a](https://github.com/afinon999-rgb/Okta-Desk/commit/fb6c617a860229781de41e12cd40bd85773e9a8e)
-- 27.12.2026 · <code>Показать непрочитанные сообщения на кнопке тем группы и уместить уведомления на узком экране</code> [3197e0ed](https://github.com/afinon999-rgb/Okta-Desk/commit/3197e0ed690e77639ce7c0878c14378b08725692)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
