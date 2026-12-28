@@ -1,0 +1,26 @@
+[Unit]
+Description=Okta-Desk web-v167 managed only by Pacemaker
+After=network.target
+ConditionPathIsMountPoint=/var/lib/okta-desk
+
+[Service]
+Type=exec
+User=okta-desk
+Group=okta-desk
+WorkingDirectory=/srv/okta-desk/current
+EnvironmentFile=/etc/okta-desk/runtime.env
+ExecStartPre=+/usr/bin/python3 -I /usr/lib/ocf/resource.d/okta/okta-desk guard
+ExecStart=/usr/bin/python3 -I /usr/lib/ocf/resource.d/okta/okta-desk exec
+Restart=no
+UMask=0077
+TimeoutStartSec=15
+TimeoutStopSec=45
+KillMode=control-group
+MemoryHigh=448M
+MemoryMax=640M
+TasksMax=128
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/okta-desk/live

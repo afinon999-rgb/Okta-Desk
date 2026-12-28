@@ -1,0 +1,232 @@
+#!/usr/bin/python3 -I
+"""OCF application resource. Pacemaker owns fencing, promotion, mount and address."""
+import fcntl
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import socket
+import ssl
+import stat
+import subprocess
+import sys
+import time
+
+UNIT = "okta-desk-ha.service"
+OLD = "okta-desk.service"
+HOST = "desk.oktabrew.ru"
+MOUNT = Path("/var/lib/okta-desk")
+STATE = MOUNT / "live"
+ROOT = Path("/srv/okta-desk")
+BUILD = "b1a02390c6035c5a54e69f34a26c87a570bb344adaf26c4929e726d72826bd66"
+# Deliberately pinned to the recovered version. A different kit requires a new drill.
+FILES = {
+    "current/dist/server/index.js": "aea31060e36d6b476ffeb28817e53c5cf00140885d98c70a55a829d210acd103",
+    "current/dist/reg-ru/s3.mjs": "8e260c9d7533f0ca91d2ee159aadd5e07136f067e33f62d194aeebcdee9f8ff8",
+    "current/deploy/reg-ru/retention.mjs": "0fa0e84b9b58cd2e770ad48465a6b3337ef2200f80b8cdf8d299883ac2bd020d",
+    "current/scripts/local-db.mjs": "94f876ecb200294bd3ff1dc2a93e271574e17d1474a5c80d74733ba9f866c9c5",
+    "current/scripts/local-bucket.mjs": "61d458761fec28419fab213c4c6d8c68b78e6291673efbdfc5e2df75469ad9d8",
+    "restore167/restore.mjs": "7e5fa33e18e6b3a9900e0c6952377ea8e2f330b37202f31a6d9a983e89f3d43f",
+    "restore167/bridge.mjs": "dda378fed4f5aba1ff59b8a912d3fb661d5104581fff62aa8d792931d746b8c6",
+}
+NOT_RUNNING = 7
+META = """<?xml version="1.0"?>
+<resource-agent name="okta-desk" version="1.0">
+<version>1.0</version>
+<longdesc lang="en">Single writer on a promoted, fenced and mounted Okta-Desk volume.</longdesc>
+<shortdesc lang="en">Okta-Desk web-v167</shortdesc>
+<parameters/>
+<actions>
+<action name="start" timeout="90s"/>
+<action name="stop" timeout="65s"/>
+<action name="monitor" timeout="15s" interval="10s"/>
+<action name="meta-data" timeout="5s"/>
+<action name="validate-all" timeout="10s"/>
+</actions>
+</resource-agent>"""
+
+
+class Refused(Exception):
+    pass
+
+
+class WarmingUp(Refused):
+    pass
+
+
+def require(ok, reason):
+    if not ok:
+        raise Refused(reason)
+
+
+def command(*args, timeout=2):
+    # No shell, no user-supplied commands, no forwarding of unit settings or logs.
+    return subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          text=True, check=True, timeout=timeout).stdout.strip()
+
+
+def unit_state(unit):
+    return command("/usr/bin/systemctl", "show", unit, "-p", "ActiveState", "--value")
+
+
+def verify_release():
+    for name, digest in FILES.items():
+        with (ROOT / name).open("rb") as f:
+            require(hashlib.file_digest(f, "sha256").hexdigest() == digest, "release mismatch")
+    schema = hashlib.sha256()
+    for path in sorted((ROOT / "current/drizzle").glob("*.sql")):
+        schema.update(path.name.encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    require(schema.hexdigest() == "77e74920de576e5a79ecdec0e26feba0ae25e04fcd3e43a5d1541a3e03fd8cc1",
+            "migration mismatch")
+
+
+def primary_device(rows):
+    require(isinstance(rows, list) and len(rows) == 1, "ambiguous DRBD resource")
+    resource = rows[0]
+    require(resource["name"] == "okta-desk" and resource["role"] == "Primary"
+            and resource["suspended"] is False and resource["force-io-failures"] is False,
+            "unavailable primary")
+    devices = resource["devices"]
+    require(len(devices) == 1 and devices[0]["disk-state"] == "UpToDate"
+            and devices[0]["quorum"] is True, "no current volume or no quorum")
+    # Quorum and STONITH are enforced by the cluster. An unknown peer state
+    # after fencing is normal. A reported second Primary must never be accepted.
+    peers = resource["connections"]
+    require(len(peers) == 2 and len({p["peer-node-id"] for p in peers}) == 2
+            and any(p["connection-state"] == "Connected" and p["peer-role"] == "Secondary" for p in peers),
+            "missing configured peers or isolated primary")
+    require(all(p["peer-role"] in ("Secondary", "Unknown") for p in peers), "unexpected peer role")
+    minor = devices[0]["minor"]
+    require(type(minor) is int and minor >= 0, "invalid volume minor")
+    return Path(f"/dev/drbd{minor}")
+
+
+def verify_mount(device):
+    block = device.stat()
+    require(stat.S_ISBLK(block.st_mode) and not MOUNT.is_symlink() and MOUNT.is_mount()
+            and MOUNT.stat().st_dev == block.st_rdev, "wrong or missing state mount")
+    require(not (os.statvfs(MOUNT).f_flag & os.ST_RDONLY), "read-only state")
+    for path in (STATE, STATE / "desk.sqlite", STATE / "storage-backend.json",
+                 STATE / "pending-attachments-v1", STATE / "restore-complete"):
+        info = path.lstat()
+        directory = path == STATE or path.name == "pending-attachments-v1"
+        correct = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_size > 0
+        require(correct and info.st_dev == block.st_rdev and not path.is_mount(),
+                "state incomplete or outside volume")
+
+
+def guard():
+    status = json.loads(command("/usr/sbin/drbdsetup", "status", "okta-desk", "--json"))
+    verify_mount(primary_device(status))
+    old = command("/usr/bin/systemctl", "show", OLD, "-p", "LoadState", "-p", "ActiveState")
+    require(set(old.splitlines()) == {"LoadState=masked", "ActiveState=inactive"},
+            "ordinary unit not masked and inactive")
+
+
+class LocalTLS(http.client.HTTPSConnection):
+    def connect(self):
+        # Test this host with real SNI before advertising it, never the active peer.
+        with socket.create_connection(("127.0.0.1", 443), timeout=self.timeout) as raw:
+            self.sock = self._context.wrap_socket(raw, server_hostname=HOST)
+
+
+def probe(connection, route, expected):
+    try:
+        connection.request("GET", route, headers={"Host": HOST, "Cache-Control": "no-cache"})
+        response = connection.getresponse()
+        if response.status in (502, 503, 504):
+            raise WarmingUp("gateway unavailable")
+        require(response.status == expected, "unexpected HTTP status")
+        return response.read(16384)
+    finally:
+        connection.close()
+
+
+def health():
+    def https():
+        return LocalTLS(HOST, timeout=1.5, context=ssl.create_default_context())
+    version = probe(http.client.HTTPConnection("127.0.0.1", 4186, timeout=1.5),
+                    "/desk-version.json", 200)
+    require(json.loads(version)["build"] == BUILD, "wrong active build")
+    require(json.loads(probe(https(), "/desk-version.json", 200))["build"] == BUILD,
+            "wrong HTTPS build")
+    require(b"data-desk-email-only" in probe(https(), "/register", 200), "missing sign-in")
+    probe(https(), "/api/state", 401)
+
+
+def run_service():
+    # User=okta-desk. The lock is for accidental duplicate local launches only.
+    require(os.geteuid() != 0 and os.environ["OKTA_DATA_DIR"] == str(STATE)
+            and os.environ["OKTA_PUBLIC_ORIGIN"] == "https://" + HOST
+            and os.environ.get("PORT", "4186") == "4186", "invalid runtime identity")
+    lock = os.open(STATE / ".ha-writer", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.set_inheritable(lock, True)
+    node = str(ROOT / "node")
+    os.execv(node, [node, str(ROOT / "restore167/restore.mjs")])
+
+
+def action(op):
+    if op == "meta-data":
+        print(META)
+        return 0
+    if op == "exec":
+        run_service()
+    if op == "validate-all":
+        verify_release()
+        return 0
+    if op == "guard":
+        guard()
+        verify_release()
+        return 0
+    if op == "stop":
+        # The node may already have lost quorum. Never require a healthy
+        # disk to stop. If stopping fails, Pacemaker must fence this node.
+        command("/usr/bin/systemctl", "stop", UNIT, timeout=53)
+        require(unit_state(UNIT) == "inactive", "stop not confirmed")
+        return 0
+    if op not in ("start", "monitor"):
+        return 3
+    state = unit_state(UNIT)
+    if op == "monitor" and state in ("inactive", "failed"):
+        return NOT_RUNNING
+    guard()
+    if op == "start":
+        verify_release()
+        starting = state in ("inactive", "failed")
+        try:
+            if starting:
+                command("/usr/bin/systemctl", "start", UNIT, timeout=20)
+            deadline = time.monotonic() + 40
+            while True:
+                require(unit_state(UNIT) == "active", "service failed to start")
+                try:
+                    health()
+                    break
+                except (WarmingUp, OSError, http.client.HTTPException):
+                    if time.monotonic() >= deadline:
+                        raise Refused("readiness timeout") from None
+                    time.sleep(0.5)
+            guard()
+        except Exception:
+            # Withdraw a process started here. Pacemaker must confirm stop or
+            # fence the host before promotion elsewhere, even if this times out.
+            if starting:
+                command("/usr/bin/systemctl", "stop", "--no-block", UNIT)
+            raise
+    else:
+        require(state == "active", "service transitioning")
+        health()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(action(sys.argv[1]) if len(sys.argv) == 2 else 2)
+    except Refused as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)
+    except Exception as e:
+        print("Readiness failed:", type(e).__name__, file=sys.stderr)
+        sys.exit(1)
