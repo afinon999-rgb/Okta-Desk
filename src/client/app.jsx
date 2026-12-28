@@ -1,3 +1,4 @@
+import {stagedAppleList} from './apple-chat-back.js';
 import {resetPushContext} from './account-device.js';
 import {finishStartupRecovery,loadShellStyle,watchStartupRecovery} from './startup-recovery.js';
 import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
@@ -167,6 +168,7 @@ document.documentElement.dataset.entryStarted='true';
 // Keep the launch context across email sign-in redirects in the same task.
 trustedTabCode();
 installChatNoticeNavigation();
+const initialChatReturn=stagedAppleList();
 function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const navigationRef=useNavigationViewport();
  React.useLayoutEffect(()=>{
@@ -597,6 +599,7 @@ function StartupComplete(){
 }
 async function renderApp(){
   if(!await shellReady)return;
+  if(initialChatReturn)await initialChatReturn;
   const launch=document.getElementById('session-check');if(launch)launch.dataset.launchAppReady='true';
   createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/><StartupComplete/></>);
 }
