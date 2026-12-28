@@ -9,7 +9,11 @@ import {forgetAccountOnDevice} from './account-controls.jsx';
 import {initialEmailEntry,leavePublicEntry,publishSessionNotice,sessionNoticeKey,signInDestination,takePasswordLink} from './email-session.js';
 import {watchLongPressGuard} from './long-press-guard.js';
 
-const EmailAccess=deferredPage(()=>import('./email-auth.jsx'),null,'EmailAccess');
+const opening=<main className="format-welcome desk-launch"><div className="launch-content">
+  <img width="80" height="80" src="/app-180.png" alt=""/><span className="launch-name">Okta-Desk</span>
+  <div className="launch-progress" aria-hidden="true"/><p role="status">Открываем Okta-Desk…</p>
+</div></main>;
+const EmailAccess=deferredPage(()=>import('./email-auth.jsx'),null,'EmailAccess',opening);
 
 function publicEntry(){return initialEmailEntry(window.location,window.history);}
 export function EmailEntry({Board,shield}){
@@ -54,5 +58,5 @@ export function EmailEntry({Board,shield}){
   React.useLayoutEffect(()=>{if(entry.page!=='app')shield(false);},[entry,shield]);
   if(entry.page==='android-install')return <AndroidDownloadPage/>;
   if(entry.page==='app')return <Board key={entry.serial} expectedMember={entry.expectedMember} onUnauthorized={unauthorized} onSignedOut={logout} openAccountForm={change}/>;
-  return <PageContent key={entry.serial}><EmailAccess entry={entry} onSignedIn={login} onDismissLink={change} onNative={()=>{try{localStorage.removeItem(sessionNoticeKey);}catch{}}}/></PageContent>;
+  return <PageContent key={entry.serial} fallback={opening}><EmailAccess entry={entry} onSignedIn={login} onDismissLink={change} onNative={()=>{try{localStorage.removeItem(sessionNoticeKey);}catch{}}}/></PageContent>;
 }

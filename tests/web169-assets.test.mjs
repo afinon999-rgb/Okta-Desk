@@ -2,15 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
-import {withWeb167Assets} from '../scripts/web167-assets.mjs';
+import {withWeb169Assets} from '../scripts/web169-assets.mjs';
 import {packagedAsset} from '../scripts/web-release.mjs';
 import worker from '../dist/server/index.js';
 
-const previous=await withWeb167Assets({});
+const previous=await withWeb169Assets({});
 const get=(url,options)=>worker.fetch(new Request('https://desk.test'+url,options),{});
 
-test('web-v167 compatibility is confined to the previous lazy graph and preserves current files',async()=>{
-  assert.equal(Object.keys(previous).length,83);
+test('web-v169 compatibility is confined to the previous lazy graph and preserves current files',async()=>{
+  assert.equal(Object.keys(previous).length,64);
   for(const [url,asset] of Object.entries(previous)){
     assert.match(url,/^\/assets\/(?!okta-)[\w-]+-[A-Z0-9]{8}\.(?:js|css)$/);
     const source=Buffer.from(asset.body,'base64').toString('utf8');
@@ -31,20 +31,20 @@ test('web-v167 compatibility is confined to the previous lazy graph and preserve
     assert.equal(actual.headers.get('ETag'),packagedAsset(original).tag,name);
     assert.deepEqual(Buffer.from(await actual.arrayBuffer()),original,name);
   }
-  for(const url of ['/assets/okta-desk-HBGZH6NM.js','/assets/okta-desk-JSOS7WMY.css','/assets/okta-launch-IULW3HSQ.js',
-    '/assets/views-5ZRXOEVF.js.map','/assets/views-00000000.js','/views-5ZRXOEVF.js','/assets/web167-assets.json.br','/assets/test.apk']){
+  for(const url of ['/assets/okta-desk-HBRCRLGX.js','/assets/okta-desk-UZNO542A.css','/assets/okta-launch-ODWWBLBL.js',
+    '/assets/views-ZTMFXRJJ.js.map','/assets/views-00000000.js','/views-ZTMFXRJJ.js','/assets/web169-assets.json.br','/assets/test.apk']){
     assert.equal((await get(url)).status,404,url);
   }
 });
 
 test('legacy assets cannot shadow new bytes or change how shared modules retry',async()=>{
-  const url='/assets/views-5ZRXOEVF.js',current=Object.freeze({[url]:previous[url]});
-  assert.equal((await withWeb167Assets(current))[url],current[url]);
-  await assert.rejects(withWeb167Assets({[url]:packagedAsset('different')}),/collision/);
-  await assert.rejects(withWeb167Assets({[url]:{...previous[url],retry:undefined}}),/collision/);
+  const url='/assets/views-ZTMFXRJJ.js',current=Object.freeze({[url]:previous[url]});
+  assert.equal((await withWeb169Assets(current))[url],current[url]);
+  await assert.rejects(withWeb169Assets({[url]:packagedAsset('different')}),/collision/);
+  await assert.rejects(withWeb169Assets({[url]:{...previous[url],retry:undefined}}),/collision/);
 });
 
-test('all web-v167 sections and styles retain their exact bytes and ETags for all three retries',async()=>{
+test('all web-v169 sections and styles retain their exact bytes and ETags for all three retries',async()=>{
   const tags=[];
   for(const url of Object.keys(previous).sort()){
     for(const n of [0,1,2,3]){
@@ -55,10 +55,10 @@ test('all web-v167 sections and styles retain their exact bytes and ETags for al
       tags.push([path,tag]);
     }
   }
-  // Digest of all 332 [path, ETag] pairs extracted directly from web-v167.
+  // Digest of all 256 [path, ETag] pairs extracted directly from web-v169.
   assert.equal(createHash('sha256').update(JSON.stringify(tags)).digest('hex'),
-    'f41df90eb0483d909514a833e6382bc1e0951851a7221053309fbb10b3b7525b');
-  for(const url of ['/assets/views-5ZRXOEVF.js','/assets/chat-MCVLP2GO.js','/assets/conversation-HFMSVRG3.css']){
+    '621b978691f212015f6c1c2de0c7ff94e6a6251a4a9483bbf8a694686504a1ea');
+  for(const url of ['/assets/views-ZTMFXRJJ.js','/assets/chat-ISKSMHJ6.js','/assets/conversation-HQC2VEL7.css']){
     assert.equal((await get(url+'?retry=4')).headers.get('ETag'),previous[url].tag);
   }
 });

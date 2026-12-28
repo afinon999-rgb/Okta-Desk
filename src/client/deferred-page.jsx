@@ -1,7 +1,7 @@
 import React, { Component, Suspense, useEffect, useState } from 'react';
 import {deferredResource,moduleNetworkError} from './deferred-resource.js';
 
-export function deferredPage(load, css, name='default') {
+export function deferredPage(load, css, name='default',fallback) {
   const preload=deferredResource(load,css,name);
   // A fresh React.lazy on every mount suspended even a resolved module and
   // kept the fallback visible during React's reveal delay. Keep only the code
@@ -22,14 +22,14 @@ export function deferredPage(load, css, name='default') {
       });
       return ()=>{active=false;};
     },[read,result]);
-    if(!result)return <p className="muted" role="status">Открываем раздел…</p>;
+    if(!result)return fallback??<p className="muted" role="status">Открываем раздел…</p>;
     if('error' in result)throw result.error;
     const Page=result.default;
     return <Page {...props}/>;
   }
   function DeferredPage(props){
     const [read,setRead]=useState(()=>preload);
-    return <PageContent onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
+    return <PageContent fallback={fallback} onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
   }
   return Object.assign(DeferredPage,{preload});
 }

@@ -11,7 +11,7 @@ import {updateGuard} from './web-update.js';
 import {watchSectionSwipes} from './section-swipes.js';
 import {watchZoomPrevention} from './zoom-prevention.js';
 import {trustedTabCode} from './android-client.js';
-import {isNewsDesk} from '../broadcast.js';
+import {chatUnread} from './chat-unread.js';
 import {InstallOptions,AndroidPackageUpdate,useAndroidPackage} from './install-options.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
@@ -38,7 +38,7 @@ import {ChatPushOffer} from './chat-push-offer.jsx';
 import {useTaskVenue,atVenue,VenuePicker} from './task-venues.jsx';
 import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
 import {useChatSound} from './chat-sound.js';
-import {useActivity,MentionBanner,MentionInbox} from './activity.jsx';
+import {activityBreakdown,useActivity,MentionBanner,MentionInbox} from './activity.jsx';
 import { FormatChoice,FormatLabel,FestHome,ApprovalStatus } from './workspaces.jsx';
 import { formats,branchLabel } from '../collections.js';
 import {EmailEntry} from './email-entry.jsx';
@@ -163,6 +163,7 @@ function showSessionCheck(visible,error=false){
  gate.querySelector('[data-launch-retry]').hidden=!error;
  updateLaunchNavigation(visible&&(!gate.dataset.launchAllowed||!hasLaunchDraft()),error);
 }
+document.documentElement.dataset.entryStarted='true';
 // Keep the launch context across email sign-in redirects in the same task.
 trustedTabCode();
 installChatNoticeNavigation();
@@ -352,7 +353,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(kind==='task'){const row=next?.tasks.find(t=>t.id===result.id);gotoTasks(result.branch||row?.branch||branch,result.id,row?(onDay(row,day)?day:row.start_date):result.start_date||day);}
    notify(({topic:'Тема создана',task:'Задача сохранена',profile:'Профиль сохранён',role:'Профиль сохранён'})[kind]);
  }
- const unread=data&&[...data.topics,...(data.chat_archive?[data.chat_archive]:[]),...(data.rooms||[]).filter(room=>!isNewsDesk(room))].reduce((a,t)=>a+Number(t.unread||0),0)||0;
+ const unread=chatUnread(data);
  React.useLayoutEffect(()=>{
    if(viewer?.staff_access)return ()=>resetPushContext();
  },[viewer?.id,viewer?.staff_access]);
@@ -415,7 +416,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const customHeading=trainingPage||['recipes','training','invoices','assistants','writeoffs','duties','breakage'].includes(route.name);
  const navButton = ([key,page]) => <button key={key} className={'nav-link '+(selectedNav===key?'active':'')}
    aria-current={selectedNav===key?'page':undefined} onClick={()=>selectPage(key)}>
-   <page.icon size={17}/><span>{page.mobile}</span>{key==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}
+   <page.icon size={17}/><span>{page.mobile}</span>{key==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений с учётом архива и чатов без звука '+unread}>{unread>99?'99+':unread}</b>}
  </button>;
  async function formatChanged(){
    // The server has committed the selection. Unmount the previous workspace
@@ -425,7 +426,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  }
  const androidPackage=useAndroidPackage(viewer?.staff_access?viewer.id:null);
  if(!viewer)return <main className={'format-welcome desk-launch'+(fault?' has-error':'')}><div className="launch-content"><img width="80" height="80" src="/app-180.png" alt=""/><span className="launch-name">Okta-Desk</span><div className="launch-progress" aria-hidden="true"/>
-   {fault?<><p role="alert">{fault.message}</p><button className="button secondary" onClick={refresh}>Повторить</button></>:<p role="status">Открываем ваш аккаунт…</p>}</div></main>;
+   {fault?<><p role="alert">{fault.message}</p><button className="button secondary" onClick={refresh}>Повторить</button></>:<p role="status">Открываем Okta-Desk…</p>}</div></main>;
  const accountActions=<AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/>;
  const profileButton=<ProfileButton viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/>;
  if(viewer.needs_registration)return <FormatChoice first viewer={viewer} accountMenu={profileButton} onSaved={formatChanged}/>;
@@ -458,8 +459,10 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
  const deskPage=route.name==='owner-ai'&&viewer.personal_owner?<OwnerAI key={deskKey}/>:route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
+ const breakdown=activityBreakdown(activity.feed);
  const notificationSummary=[
-   activity.feed.total&&'новых сообщений '+activity.feed.total,securityCount&&'предупреждений безопасности '+securityCount,
+   activity.feed.total&&'новых сообщений '+activity.feed.total,
+   breakdown?.categories,breakdown?.regions,securityCount&&'предупреждений безопасности '+securityCount,
    noteCount&&'личных напоминаний '+noteCount,
    replyCount&&'ответов владельца '+replyCount,storageWarning&&'заканчивается место для файлов'
  ].filter(Boolean).join(' · ');
@@ -559,7 +562,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='team'&&<FestTeamSettings embedded viewer={viewer} applicationsOpen={applicationsOpen} refresh={refresh} notify={notify}/>}
        </PageContent>}
      </main>
-   <nav ref={navigationRef} className="mobile-nav" data-count={navPages.length} style={{'--nav-count':navPages.length}} aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
+   <nav ref={navigationRef} className="mobile-nav" data-count={navPages.length} style={{'--nav-count':navPages.length}} aria-label="Нижнее меню">{navPages.map(k=>[k,pages[k]]).map(([k,p])=><button key={k} className={selectedNav===k?'active':''} aria-current={selectedNav===k?'page':undefined} onClick={()=>selectPage(k)}><span className="mobile-nav-icon"><p.icon size={20}/>{k==='topics'&&unread>0&&<b aria-label={'Непрочитанных сообщений с учётом архива и чатов без звука '+unread}>{unread>99?'99+':unread}</b>}</span><span>{p.mobile}</span></button>)}</nav>
    {mailDialog}
    {data&&dialogName&&!['letters','writeLetter'].includes(dialogName)&&<Dialog key={viewer.id+'/'+viewer.active_format+'/'+dialogName+(dialog?.item?.id||dialog?.initialTime||'')} title={dialogTitles[dialogName]} onClose={close} busy={busyDelete||dialogBusy} wide={['materialForm','taskForm'].includes(dialogName)}>
      <PageContent>
@@ -588,11 +591,14 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
 // The early script may itself have failed.
 watchStartupRecovery();
 const shellReady=loadShellStyle();
+function StartupComplete(){
+  React.useLayoutEffect(()=>{finishStartupRecovery();},[]);
+  return null;
+}
 async function renderApp(){
   if(!await shellReady)return;
-  finishStartupRecovery();
   const launch=document.getElementById('session-check');if(launch)launch.dataset.launchAppReady='true';
-  createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/></>);
+  createRoot(document.getElementById('root')).render(<><EmailEntry Board={App} shield={showSessionCheck}/><UpdateNotice/><StartupComplete/></>);
 }
 if(isMobileWebView(window)){
   const guard=updateGuard(document,{includeDialogs:false});

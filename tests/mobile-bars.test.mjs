@@ -48,11 +48,14 @@ test('below 320px the short mark preserves the home accessible name and targets'
   const micro=css.slice(css.indexOf('/* Extra narrow screens'));
   assert.match(micro, /@media \(max-width:365px\)/);
   assert.match(micro, /width:44px;min-width:44px;height:44px;min-height:44px/);
-  assert.match(micro, /content:'OD';font-size:22px/);
+  assert.equal((micro.match(/content:'O-D';font-size:20px/g)||[]).length,3);
+  assert.doesNotMatch(micro,/content:'OD'/);
+  assert.match(micro,/margin-inline-end:auto/);
+  assert.match(micro,/\.board-actions \.icon-button>svg \{width:17px;height:17px\}/);
   assert.match(app, /aria-label="Okta-Desk · Главная"/);
   assert.match(micro, /\.mobile-nav \{gap:2px\}/);
   assert.match(micro, /\.mobile-nav button \{font-size:10px\}/);
-  assert.doesNotMatch(micro, /display:none|visibility:hidden|\.board-actions/);
+  assert.doesNotMatch(micro, /display:none|visibility:hidden|\.board-actions [^{]+\{(?:width|height):(?:3|4)\dpx/);
 });
 
 test('support 95 installed Apple bars separate system fill without changing Android geometry',async()=>{
@@ -65,4 +68,16 @@ test('support 95 installed Apple bars separate system fill without changing Andr
   assert.match(apple,/justify-content:flex-end;padding-bottom:1px;gap:1px/);
   assert.match(apple,/height:24px;min-height:24px/);
   assert.doesNotMatch(apple,/safe-area-inset-(?:top|right|left)|height:4[0-3]px|min-height:4[0-3]px/);
+});
+
+test('both navigation menus count one state snapshot, keeping archives, silent chats and only one news mirror',async()=>{
+  const {chatUnread}=await import('../src/client/chat-unread.js');
+  const topic={id:'bar',unread:7,muted:true},broadcast={kind:'lead',id:'lead:brew:news',unread:2};
+  const data={topics:[topic,{id:'announcements',unread:4}],rooms:[broadcast,{kind:'direct',unread:5}],chat_archive:{unread:3}};
+  assert.equal(chatUnread(null),0);
+  assert.equal(chatUnread(data),19);
+  assert.equal(chatUnread({...data,topics:[topic]}),17);
+  const app=await read('src/client/app.jsx');
+  assert.match(app,/const unread=chatUnread\(data\)/);
+  assert.equal((app.match(/Непрочитанных сообщений с учётом архива и чатов без звука/g)||[]).length,2);
 });

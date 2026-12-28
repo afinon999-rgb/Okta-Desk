@@ -7,10 +7,22 @@ export function watchEntryFailure(doc=document){
   const win=doc.defaultView,script=doc.querySelector('script[type="module"][src]');
   if(!script||!/^\/assets\/okta-desk-[A-Z0-9]{8}\.js$/.test(script.getAttribute('src')))return;
   const root=doc.getElementById('root'),gate=doc.getElementById('session-check');
-  let delay;
+  const connection=win.navigator.connection;
+  let delay,previous=connection?.type,idle,probe;
   function cancel(){
     win.clearTimeout(delay);
+    win.clearTimeout(idle);
+    probe?.abort();
+    win.removeEventListener('online',handoff);
     win.removeEventListener('online',retry);
+    win.removeEventListener('load',loaded);
+    connection?.removeEventListener?.('change',change);
+    script.removeEventListener?.('error',failed);
+  }
+  function protectedScreen(){
+    return doc.hidden||!root||root.hasChildNodes()||doc.documentElement.dataset.startupReady||
+      gate?.dataset.launchAppReady||gate?.dataset.launchChoice||gate?._oktaLaunchGesture||
+      doc.querySelector('input,textarea,[contenteditable=true]');
   }
   function retry(){
     if(win.navigator.onLine===false){
@@ -18,9 +30,7 @@ export function watchEntryFailure(doc=document){
       return;
     }
     cancel();
-    if(!root||root.hasChildNodes()||doc.documentElement.dataset.startupReady||
-      gate?.dataset.launchAppReady||gate?.dataset.launchChoice||gate?._oktaLaunchGesture||
-      doc.querySelector('input,textarea,[contenteditable=true]'))return;
+    if(protectedScreen())return;
     try{
       if(win.sessionStorage.getItem(retryKey))return;
       win.sessionStorage.setItem(retryKey,'1');
@@ -28,15 +38,66 @@ export function watchEntryFailure(doc=document){
     }catch{return;}
     win.location.reload();
   }
-  script.addEventListener('error',event=>{
+  // A silent transport stall need not cause an online event. Resource Timing
+  // reports completed assets only. Give each completed file another full
+  // quiet interval and never interrupt a reported very slow or metered link.
+  const quietMs=30000;
+  function lastAsset(){
+    let last=0;
+    for(const entry of win.performance.getEntriesByType('resource')){
+      if(entry.name.startsWith(win.location.origin+'/assets/'))last=Math.max(last,entry.responseEnd);
+    }
+    return last;
+  }
+  async function checkStall(){
+    if(protectedScreen()||delay!==undefined||win.navigator.onLine===false||
+      connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
+    try{
+      if(win.sessionStorage.getItem(retryKey))return;
+      const progress=lastAsset(),remaining=quietMs-(win.performance.now()-progress);
+      if(remaining>0){idle=win.setTimeout(checkStall,remaining);return;}
+      probe=new AbortController();
+      const {signal}=probe;
+      const timeout=win.setTimeout(()=>probe.abort(),5000);
+      try{
+        const descriptor=win.fetch('/desk-version.json',{signal,cache:'no-store',credentials:'omit',
+          mode:'same-origin',redirect:'error',referrerPolicy:'no-referrer'}).then(response=>response.ok?response.json():null);
+        const cancelled=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(null),{once:true}));
+        const value=await Promise.race([descriptor,cancelled]);
+        if(!signal.aborted&&typeof value?.build==='string'&&/^[a-f0-9]{64}$/.test(value.build)&&delay===undefined&&
+          win.navigator.onLine!==false&&progress===lastAsset())retry();
+      }finally{win.clearTimeout(timeout);}
+    }catch{/* No confirmed route to the app. Keep the manual restart. */}
+  }
+  if(win.fetch&&win.performance?.getEntriesByType)idle=win.setTimeout(checkStall,quietMs);
+  function schedule(ms){
+    if(delay!==undefined||doc.documentElement.dataset.startupReady)return;
+    delay=win.setTimeout(retry,ms);
+  }
+  function handoff(){schedule(1500);}
+  function change(){
+    const next=connection.type,changed=previous&&previous!==next;
+    previous=next;
+    if(changed&&next&&next!=='none')handoff();
+  }
+  function failed(event){
     if(!event.isTrusted)return;
-    win.addEventListener('pagehide',cancel,{once:true});
-    doc.getElementById('startup-fallback')?.querySelector('a')?.addEventListener('click',cancel,{once:true});
-    gate?.querySelector('[data-launch-retry]')?.addEventListener('click',cancel,{once:true});
-    delay=win.setTimeout(retry,350);
-  },{once:true});
+    const fallback=doc.getElementById('startup-fallback');
+    if(fallback)fallback.dataset.visible='true';
+    schedule(350);
+  }
+  // Both scripts load independently. A late helper may have missed the
+  // error, but window.load waits for both scripts to finish or fail.
+  function loaded(event){if(!doc.documentElement.dataset.entryStarted)failed(event);}
+  script.addEventListener('error',failed,{once:true});
+  win.addEventListener('load',loaded,{once:true});
+  win.addEventListener('online',handoff);
+  connection?.addEventListener?.('change',change);
+  win.addEventListener('pagehide',cancel,{once:true});
+  doc.getElementById('startup-fallback')?.querySelector('a')?.addEventListener('click',cancel,{once:true});
+  gate?.querySelector('[data-launch-retry]')?.addEventListener('click',cancel,{once:true});
+  script._oktaStopRecovery=cancel;
 }
-
 // Anonymous fallback also works if the main module never starts. It must not
 // replace the installed iOS launch navigation or display stored account data.
 export function watchStartupRecovery(doc=document){
@@ -53,6 +114,7 @@ export function watchStartupRecovery(doc=document){
 }
 export function finishStartupRecovery(doc=document){
   doc.documentElement.dataset.startupReady='true';
+  doc.querySelector?.('script[type="module"][src]')?._oktaStopRecovery?.();
   try{doc.defaultView.sessionStorage.removeItem(retryKey);}catch{}
   const fallback=doc.getElementById('startup-fallback');if(fallback)fallback.hidden=true;
 }
@@ -74,7 +136,11 @@ export function loadShellStyle(doc=document){
         style.remove();
         // WebKit can reuse a failed preload after a manual reload. Only the
         // immutable, same-origin shell CSS gets one distinct transport URL.
-        if(retry)resolve(false);
+        if(retry){
+          const fallback=doc.getElementById('startup-fallback');
+          if(fallback?.dataset)fallback.dataset.visible='true';
+          resolve(false);
+        }
         else attach(true);
       }
       style.onerror=failed;

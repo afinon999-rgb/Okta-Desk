@@ -119,6 +119,14 @@
   border-radius: 9px;
 }
 
+.dialog .staff-desk-form .field textarea.report-reply,
+.dialog .staff-desk-form .field textarea.report-reply:focus {
+  resize: none;
+  max-height: none;
+  overflow-y: hidden;
+  overflow-wrap: anywhere;
+}
+
 .desk-verbatim {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -255,7 +263,7 @@
   list-style: none;
   padding: 0;
   margin: 0;
-  max-height: 18rem;
+  max-height: max(18rem, var(--message-height, 0px));
   overflow: auto;
   overflow-anchor: none;
 }

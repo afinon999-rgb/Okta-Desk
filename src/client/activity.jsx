@@ -80,7 +80,7 @@ export function useActivity(viewer,ring){
   return {feed:state?.account===account?state:empty,banner:banner?.account===account?banner:null,hide:()=>setBanner(null),refresh,error};
 }
 function contextFor(item){
-  if(item.topic_id===announcementRoom)return 'Новости';
+  if(item.topic_id===announcementRoom&&item.lead_broadcast!==0)return 'Новости';
   return item.view==='direct'?'Личная переписка':item.view==='lead'?'Руководство':(chatRegions[item.region]||'Оба региона')+' · '+item.topic;
 }
 export function MentionBanner({item,open,hide,children}){
@@ -89,8 +89,16 @@ export function MentionBanner({item,open,hide,children}){
     <strong>{item.author}{item.kind==='mention'?' упоминает вас':''}</strong><small>{contextFor(item)}</small></button>
     <IconButton icon={X} label="Скрыть уведомление чата" onClick={hide}/>{children}</aside>;
 }
+export function activityBreakdown(feed){
+  const count=value=>Number.isSafeInteger(value)&&value>=0;
+  if(!count(feed.chat_unread)||!count(feed.news_unread)||feed.chat_unread+feed.news_unread!==feed.total)return null;
+  const {domodedovo,kmv,shared}=feed.chat_regions||{};
+  const regions=[domodedovo,kmv,shared].every(count)&&domodedovo+kmv+shared===feed.chat_unread?
+    'Домодедово '+domodedovo+' · КМВ '+kmv+' · Общие '+shared:'';
+  return {categories:'Чат · '+feed.chat_unread+' / Новости · '+feed.news_unread,regions};
+}
 export function MentionInbox({activity,open}){
-  const {feed,error,refresh}=activity;
+  const {feed,error,refresh}=activity,breakdown=activityBreakdown(feed);
   const [extra,setExtra]=useState([]),[cursor,setCursor]=useState(undefined),[busy,setBusy]=useState(false),[loadError,setLoadError]=useState('');
   const next=cursor===undefined?feed.cursor:cursor;
   const items=[...new Map([...feed.items,...extra].map(m=>[m.seq,m])).values()];
@@ -100,6 +108,10 @@ export function MentionInbox({activity,open}){
     catch(e){setLoadError(e.message);}finally{setBusy(false);}
   }
   return <section className="mention-inbox"><h3><MessagesSquare size={17}/>Новые сообщения {feed.total>0&&<span>{feed.total}</span>}</h3>
+    {breakdown&&<div className="mention-scope"><strong>{breakdown.categories}</strong>
+      {breakdown.regions&&<p className="muted">{breakdown.regions}</p>}
+      <p className="muted">Из чатов без звука приходят только упоминания.</p>
+    </div>}
     {error&&<p role="alert">{error} <button className="text-button" onClick={refresh}>Повторить</button></p>}
     {!error&&!items.length&&<p className="muted">Новых сообщений нет.</p>}
     {items.map(m=><button key={m.seq} className="mention-inbox-item" onClick={()=>open(m)}><strong>{m.author}</strong><MetaTime at={m.created_at}/><span>{m.body}</span><small>{contextFor(m)}{m.kind==='mention'?' · @упоминание':''}</small></button>)}
