@@ -217,9 +217,21 @@ def check_mobile_taps(browser,origin,names=None):
                     };record();
                     // DOMContentLoaded may precede stylesheet loading in WebKit;
                     // only the first rendering frame is the launch paint contract.
-                    function sample(){record(true);if(!gate.hidden)requestAnimationFrame(sample);}
-                    requestAnimationFrame(sample);
-                    new MutationObserver(record).observe(gate,{attributes:true,attributeFilter:['hidden','inert']});
+                    // Styles may attach two frames after the entry script. A hidden gate
+                    // must not stop observation before launch is even initialized.
+                    let frame;
+                    function sample(){
+                        frame=undefined;
+                        if(gate.hidden)return;
+                        record(true);
+                        if(gate.querySelector('.launch-nav').hidden)frame=requestAnimationFrame(sample);
+                    }
+                    function changed(){
+                        record();
+                        if(!gate.hidden&&frame===undefined)frame=requestAnimationFrame(sample);
+                    }
+                    changed();
+                    new MutationObserver(changed).observe(gate,{attributes:true,attributeFilter:['hidden','inert']});
                     const meta=document.querySelector('meta[name=viewport]');window.initialViewport=meta.content;
                     new MutationObserver(()=>{
                         metaWrites.push(meta.content);
