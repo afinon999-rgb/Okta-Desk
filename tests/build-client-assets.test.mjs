@@ -5,7 +5,7 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {buildClient} from '../scripts/build-client.mjs';
 
-test('real client build omits redundant lazy CSS companions and keeps shell and independent styles',async t=>{
+test('real client build keeps the startup graph small, separates lazy pages and drops redundant CSS companions',async t=>{
  const dir=await mkdtemp(path.join(tmpdir(),'desk-assets-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  const assets=await buildClient(process.cwd(),dir),names=Object.keys(assets);
  for(const prefix of ['chat-','views-','recipe-catalog-','role-settings-']){
@@ -16,6 +16,24 @@ test('real client build omits redundant lazy CSS companions and keeps shell and 
  const entry=html.match(/<script type="module" src="([^"]+)"/)[1];
  assert(assets[entry]);
  assert.doesNotMatch(html,/rel="modulepreload"/);
+ // Count the actual static imports the browser must resolve before /api/state.
+ // Keep both budgets so moving a whole lazy section into the shell cannot pass.
+ const shell=new Set([entry]);
+ let bytes=0;
+ for(const file of shell){
+  const source=Buffer.from(assets[file].body,'base64');
+  bytes+=source.length;
+  for(const match of source.toString().matchAll(/(?:from|import)\s*["'](\/assets\/[\w-]+\.js)["']/g))shell.add(match[1]);
+ }
+ assert(shell.size<=5,`shell uses ${shell.size} JS requests`);
+ assert(bytes<=540000,`shell uses ${bytes} JS bytes`);
+ const lazy=JSON.parse(html.match(/id="desk-lazy-imports">([^<]+)</)[1]);
+ for(const prefix of ['chat-','views-']){
+  const page=Object.keys(lazy).find(file=>file.startsWith('/assets/'+prefix));
+  assert(page&&!shell.has(page),prefix);
+  assert(lazy[page].length>0);
+  for(const child of lazy[page])assert(!shell.has(child),`must not preload shared module ${child}`);
+ }
  const css=html.match(/href="([^"]+\.css)"/)[1];assert(assets[css]);
  const references=new Set([...html.matchAll(/(?:src|href)="(\/assets\/[^"#?]+)"/g)].map(m=>m[1]));
  for(const name of names.filter(name=>name.endsWith('.js'))){

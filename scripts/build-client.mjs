@@ -5,6 +5,34 @@ import {cp,mkdir,readFile,readdir,writeFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {packagedAsset,stampWebRelease} from './web-release.mjs';
 
+// esbuild splits shared modules by the set of pages importing them. Give
+// lazy pages the same static shell dependencies to avoid dozens of small
+// requests before the first state check. Never add a page to the shell.
+async function shareShellImports(root,app){
+  const {metafile:{inputs}}=await esbuild.build({absWorkingDir:root,entryPoints:[app],
+    bundle:true,packages:'external',loader:{'.css':'empty'},write:false,metafile:true});
+  const staticImports=file=>inputs[file].imports.filter(item=>!item.external&&item.kind==='import-statement').map(item=>item.path);
+  const shell=new Set([app]);
+  for(const file of shell)for(const child of staticImports(file))shell.add(child);
+  // A page may also be statically imported (e.g. owner-profile). Injecting
+  // dependencies there could create a cycle or change the CSS cascade.
+  const pages=new Set();
+  for(const {imports} of Object.values(inputs))for(const item of imports){
+    if(item.kind==='dynamic-import'&&!item.external&&!shell.has(item.path))pages.add(path.resolve(root,item.path));
+  }
+  const shared=staticImports(app).filter(file=>!file.endsWith('?stylesheet'));
+  return {name:'shared-shell',setup(build){
+    build.onLoad({filter:/\.jsx$/},async ({path:file})=>{
+      if(!pages.has(file))return;
+      const imports=shared.map(child=>{
+        const local=path.relative(path.dirname(file),path.resolve(root,child)).split(path.sep).join('/');
+        return 'import '+JSON.stringify('./'+local)+';';
+      });
+      return {contents:await readFile(file,'utf8')+'\n'+imports.join('\n'),loader:'jsx'};
+    });
+  }};
+}
+
 // Both the VPS worker and the iOS simulator exercise these same browser assets.
 export async function buildClient(root, directory) {
   await mkdir(directory,{recursive:true});
@@ -21,31 +49,17 @@ export async function buildClient(root, directory) {
       });
     }
   };
-  // The shell and many lazy pages import overlapping sets of these small modules.
-  // Keep one shared ES module instead of a separate network request per overlap.
-  const sharedFiles=[
-    'src/shared.js','src/roles.js','src/topics.js','src/collections.js','src/account-rights.js','src/registration.js','src/broadcast.js','src/internal-workplaces.js',
-    ...['account-device','drafts','email-session','mention-text','navigation','refresh'].map(name=>'src/client/'+name+'.js')
-  ];
-  const sharedPaths=new Set(sharedFiles.map(file=>path.resolve(root,file)));
-  const shellHelpers={name:'shell-helpers',setup(build){
-    build.onResolve({filter:/\.js$/},args=>sharedPaths.has(path.resolve(args.resolveDir,args.path))?
-      {path:'shared-workspace',namespace:'shell-helpers'}:undefined);
-    build.onLoad({filter:/.*/,namespace:'shell-helpers'},async()=>{
-      const library=await esbuild.build({absWorkingDir:root,stdin:{contents:sharedFiles.map(file=>`export * from './${file}';`).join('\n'),resolveDir:root},
-        bundle:true,packages:'external',write:false,format:'esm',target:['safari16','chrome104'],charset:'utf8',legalComments:'none'});
-      return {contents:library.outputFiles[0].text,loader:'js',resolveDir:root};
-    });
-  }};
-  const js=await esbuild.build({absWorkingDir:root,entryPoints:['src/client/app.jsx'],outdir:path.join(directory,'assets'),entryNames:'okta-desk-[hash]',
+  const app='src/client/app.jsx';
+  const sharedShell=await shareShellImports(root,app);
+  const js=await esbuild.build({absWorkingDir:root,entryPoints:[app],outdir:path.join(directory,'assets'),entryNames:'okta-desk-[hash]',
     publicPath:'/assets',chunkNames:'[name]-[hash]',assetNames:'[name]-[hash]',splitting:true,format:'esm',minify:true,bundle:true,
-    target:['safari16','chrome104'],charset:'utf8',metafile:true,legalComments:'none',plugins:[routeStyles,shellHelpers],
+    target:['safari16','chrome104'],charset:'utf8',metafile:true,legalComments:'none',plugins:[routeStyles,sharedShell],
     external:['/fonts/*'],define:{'process.env.NODE_ENV':'"production"'}});
   const early=await esbuild.build({absWorkingDir:root,entryPoints:['src/client/launch-entry.js'],outdir:path.join(directory,'assets'),entryNames:'okta-launch-[hash]',
     bundle:true,format:'iife',minify:true,target:['safari16','chrome104'],metafile:true,legalComments:'none'});
   const [launch]=Object.keys(early.metafile.outputs);
   const outputs=js.metafile.outputs;
-  const [entry,main]=Object.entries(outputs).find(([,metadata])=>metadata.entryPoint==='src/client/app.jsx');
+  const [entry,main]=Object.entries(outputs).find(([,metadata])=>metadata.entryPoint===app);
   // esbuild emits CSS companions for lazy JS even when the shell already includes
   // every input. Keep independent stylesheet assets and the shell's CSS untouched.
   const mainStyleInputs=new Set(Object.keys(outputs[main.cssBundle]?.inputs||{}));
