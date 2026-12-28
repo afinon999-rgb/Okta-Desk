@@ -705,6 +705,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
     }catch(error){if(alive.current)setMarkError(error.message);}
     finally{markLock.current=false;if(alive.current)setMarkBusy(false);}
   },[topic.id,data.region,reads]);
+  const copyable=actionMessage&&actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body);
   const reactionMessage=actionMessage&&(messages.find(m=>m.seq===actionMessage.seq)||actionMessage);
   const ownReaction=reactionMessage?.reactions?.find(r=>r.mine)?.emoji;
   const chooseReply=useCallback(message=>{setReply(message);setActionMessage(null);setPanel(null);requestAnimationFrame(()=>composerText.current?.focus({preventScroll:true}));},[setReply]);
@@ -812,31 +813,33 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
         <button type="button" className="button primary" disabled={markBusy} onClick={removeMessage}>{markBusy?'Удаляем…':'Удалить'}</button></div>
     </Dialog>}
     {messageInfo&&<MessageInfo topic={topic} message={messageInfo} region={data.region} close={()=>setMessageInfo(null)}/>}
-    {actionMessage&&<Dialog title="Действия с сообщением" onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
-      <button type="button" className="button secondary message-info-action" onClick={()=>{setMessageInfo(actionMessage);setActionMessage(null);}}><Info size={18}/>Сведения</button>
+    {actionMessage&&<Dialog title="Действия с сообщением" className="message-sheet" busy={markBusy} onClose={()=>{if(!markBusy){setActionMessage(null);setMarkError('');}}}>
+      {selectingText?<textarea aria-label="Текст для выделения и копирования" readOnly autoFocus rows={5} value={actionMessage.body} onFocus={e=>e.target.select()}/>:<p className="message-quote">{messageLabel(actionMessage.body)||actionMessage.file_name||data.materials.find(c=>c.id===actionMessage.material_id)?.title||'Прикреплённый материал'}</p>}
       {canReact&&!selectingText&&<fieldset className="message-reaction-picker" disabled={markBusy}>
         <legend className="sr-only">Выберите реакцию</legend>
-        <p className="muted">Двойное нажатие на сообщение ставит {defaultReaction}.</p>
-        <div className="quick-reactions">{quickReactions.map(emoji=><button key={emoji} type="button"
+        <div className="reaction-strip"><div className="quick-reactions">{quickReactions.map(emoji=><button key={emoji} type="button"
           aria-label={reactionNames.get(emoji)} aria-pressed={ownReaction===emoji} onClick={()=>reactTo(reactionMessage,emoji)}>{emoji}</button>)}
-          <button type="button" aria-label="Другие реакции" aria-expanded={reactionPalette} onClick={()=>setReactionPalette(value=>!value)}><Smile size={19}/></button>
+          </div><button type="button" className="more-reactions" aria-label="Другие реакции" aria-expanded={reactionPalette} onClick={()=>setReactionPalette(value=>!value)}><Smile size={20}/>Ещё</button>
         </div>
         {reactionPalette&&<EmojiChoices selected={ownReaction} onPick={emoji=>reactTo(reactionMessage,emoji)} label="Все реакции"/>}
       </fieldset>}
-      {selectingText?<textarea aria-label="Текст для выделения и копирования" readOnly autoFocus rows={5} value={actionMessage.body} onFocus={e=>e.target.select()}/>:<p className="message-quote">{messageLabel(actionMessage.body)||actionMessage.file_name||data.materials.find(c=>c.id===actionMessage.material_id)?.title||'Прикреплённый материал'}</p>}
       <div className="message-actions">
-        {canReply&&<button type="button" onClick={()=>chooseReply(actionMessage)}><Reply size={18}/>Ответить</button>}
-        <button type="button" disabled={markBusy} onClick={()=>mark('message/unread',personalMark?.seq!==actionMessage.seq,actionMessage)}><Mail size={18}/>{personalMark?.seq===actionMessage.seq?'Снять отметку непрочитанного':'Отметить как непрочитанное'}</button>
-        {actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body)&&<><button type="button" onClick={async()=>{
+        {canReply&&<button type="button" disabled={markBusy} onClick={()=>chooseReply(actionMessage)}><Reply size={18}/>Ответить</button>}
+        {canForward&&<button type="button" disabled={markBusy} onClick={()=>{setActionMessage(null);setForwarding(actionMessage);}}><Forward size={18}/>Переслать</button>}
+        {copyable&&<button type="button" disabled={markBusy} onClick={async()=>{
           try{await navigator.clipboard.writeText(actionMessage.body);setActionMessage(null);}
           catch{setSelectingText(true);setMarkError('Выделите нужный текст и выберите «Скопировать».');}
-        }}><Copy size={18}/>Скопировать текст</button>
-        <button type="button" onClick={()=>setSelectingText(true)}><TextCursorInput size={18}/>Выделить текст</button></>}
-        {actionMessage.author===data.viewer.id&&actionMessage.body&&!actionMessage.voice_note&&!actionMessage.video_note&&!isStickerBody(actionMessage.body)&&Date.now()-actionMessage.created_at<=messageEditWindow&&<button type="button" disabled={markBusy} onClick={()=>{setEditing(actionMessage);setActionMessage(null);}}><Pencil size={18}/>Изменить сообщение</button>}
-        {actionMessage.author===data.viewer.id&&Date.now()-actionMessage.created_at<=120000&&<button type="button" className="danger" disabled={markBusy} onClick={()=>{setDeleting(actionMessage);setActionMessage(null);setMarkError('');}}><Trash2 size={18}/>Удалить сообщение</button>}
-        {canForward&&<button type="button" disabled={markBusy} onClick={()=>{setActionMessage(null);setForwarding(actionMessage);}}><Forward size={18}/>Переслать</button>}
+        }}><Copy size={18}/>Скопировать текст</button>}
+      </div>
+      <div className="message-actions">
+        {copyable&&<button type="button" disabled={markBusy} onClick={()=>setSelectingText(true)}><TextCursorInput size={18}/>Выделить текст</button>}
+        {actionMessage.author===data.viewer.id&&copyable&&Date.now()-actionMessage.created_at<=messageEditWindow&&<button type="button" disabled={markBusy} onClick={()=>{setEditing(actionMessage);setActionMessage(null);}}><Pencil size={18}/>Изменить сообщение</button>}
         {canPinMessage&&<button disabled={markBusy} onClick={()=>mark('message/pin',pinned?.seq!==actionMessage.seq,actionMessage)}><Pin size={18}/>{pinned?.seq===actionMessage.seq?'Открепить сообщение':'Закрепить сообщение'}</button>}
-      </div><FormError message={markError}/></Dialog>}
+        <button type="button" disabled={markBusy} onClick={()=>mark('message/unread',personalMark?.seq!==actionMessage.seq,actionMessage)}><Mail size={18}/>{personalMark?.seq===actionMessage.seq?'Снять отметку непрочитанного':'Отметить как непрочитанное'}</button>
+        <button type="button" disabled={markBusy} onClick={()=>{setMessageInfo(actionMessage);setActionMessage(null);}}><Info size={18}/>Сведения</button>
+      </div>
+      {actionMessage.author===data.viewer.id&&Date.now()-actionMessage.created_at<=120000&&<div className="message-actions"><button type="button" className="danger" disabled={markBusy} onClick={()=>{setDeleting(actionMessage);setActionMessage(null);setMarkError('');}}><Trash2 size={18}/>Удалить сообщение</button></div>}
+      <FormError message={markError}/></Dialog>}
     <div className="feed-stage"><div ref={feed} className="message-feed" onScroll={e=>{
       const el=e.currentTarget;
       const distance=el.scrollHeight-el.scrollTop-el.clientHeight;
@@ -944,14 +947,40 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
     return ()=>window.removeEventListener('hashchange',close);
   },[]);
   const room=(active==='topic'?[...data.topics,data.chat_archive].filter(Boolean):data.rooms).find(t=>t.id===id&&(t.kind===active||active==='direct'&&['private_group','group_topic'].includes(t.kind)));
-  // Wait for this route's actual chat DOM, including deep links after a cold import.
-  // Never move the title button, composer, feed or the adjacent desktop list.
-  const layout=useRef(null);
+  const [phone]=useState(()=>window.matchMedia('(max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px)'));
+  const [compact,setCompact]=useState(phone.matches),[menu,setMenu]=useState(false);
+  useEffect(()=>{
+    const sync=()=>setCompact(phone.matches);
+    sync();phone.addEventListener('change',sync);
+    return ()=>phone.removeEventListener('change',sync);
+  },[phone]);
+  useEffect(()=>setMenu(false),[compact,orderScope]);
+  const strip=useRef(null);
   useLayoutEffect(()=>{
+    const nav=strip.current,selected=nav.querySelector('[aria-pressed=true]');
+    if(!compact||!selected)return;
+    const reveal=()=>{
+      if(nav.scrollWidth<=nav.clientWidth)return;
+      const frame=nav.getBoundingClientRect(),tab=selected.getBoundingClientRect();
+      if(tab.left<frame.left)nav.scrollLeft+=tab.left-frame.left;
+      else if(tab.right>frame.right)nav.scrollLeft+=tab.right-frame.right;
+    };
+    reveal();
+    if(!window.ResizeObserver)return;
+    const observer=new ResizeObserver(reveal);observer.observe(nav);observer.observe(selected);
+    return ()=>observer.disconnect();
+  },[active,compact]);
+  // Keep the thread, composer and search field still. Wait for the new list before animating it.
+  const layout=useRef(null),previousMode=useRef(active);
+  useLayoutEffect(()=>{
+    const modes=['topic','lead','direct'];
+    const direction=Math.sign(modes.indexOf(active)-modes.indexOf(previousMode.current));
+    previousMode.current=active;
     if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     const target=layout.current?.querySelector(room?'.thread-topic-title > span':'.room-results');
-    const transition=target?.animate?.(room?[{opacity:.74,transform:'translateX(6px)'},{opacity:1,transform:'none'}]:
-      [{opacity:.74},{opacity:1}],{duration:room?145:125,easing:'ease-out'});
+    const transition=target?.animate?.([
+      {opacity:.74,transform:'translateX('+(room?6:direction*14)+'px)'},{opacity:1,transform:'none'}
+    ],{duration:room?145:165,easing:'ease-out'});
     return ()=>transition?.cancel();
   },[room?.id,active,data.region]);
   const groupId=room?.kind==='private_group'?room.id:room?.kind==='group_topic'?room.parent_id:'';
@@ -968,30 +997,54 @@ export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshA
   }
   function openSearch(topic=null){setSearchSelected(null);setSearchSpec({query:topic?'':active==='direct'?directQuery:filters.query,view:active,region:data.region,topic:topic?.id});setSearchOpen(true);}
   const canArrange=brew&&data.viewer.is_owner&&active!=='direct';
+  const regions=active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">
+    {Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-label={label} aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>
+      {compact&&key==='domodedovo'?<><span className="city-long">{label}</span><span className="city-short">ДМД</span></>:label}
+    </button>)}
+  </nav>;
+  const filterToggle=active!=='direct'&&<button type="button" className={compact?'button secondary':'icon-button'} aria-label="Фильтры тем" aria-expanded={filtersOpen} aria-controls="topic-filters" onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}>
+    <SlidersHorizontal size={19}/>{compact&&<span>Фильтры тем{filterCount?' · '+filterCount:''}</span>}
+  </button>;
+  const menuOpen=compact&&menu&&!room;
+  const actionsDialog=personal=>menuOpen&&<Dialog title="Действия чата" className="chat-topic-menu" onClose={()=>setMenu(false)}>
+    <div className="ops-topic-menu" onClick={event=>{if(event.target.closest('button'))setMenu(false);}}>
+      {personal}
+      {filterToggle}
+      {canArrange&&<button type="button" className="button secondary" onClick={()=>setOrderRoute(orderScope)}><ListOrdered size={19}/>Порядок тем</button>}
+      {createTopic&&<button type="button" className="button secondary" onClick={createTopic}><Plus size={19}/>Новая тема</button>}
+      {writeOwner&&<button type="button" className="button secondary" aria-haspopup="dialog" onClick={writeOwner}><MailPlus size={19}/>Анонимно владельцу</button>}
+    </div>
+  </Dialog>;
   return <>{searchSpec&&<ChatSearch key={searchScope+'/'+(searchSpec.topic||'')+'/'+searchSpec.query} spec={searchSpec} open={searchOpen} close={()=>{setSearchOpen(false);setSearchSpec(null);setSearchSelected(null);}} onReset={()=>setSearchSelected(null)} onSelect={item=>{setSearchSelected(item);setSearchOpen(false);}}/>}
     {searchSpec&&searchSelected&&id===searchSelected.topic_id&&(!searchSelected.seq||anchor===searchSelected.seq)&&!searchOpen&&<button type="button" className="text-button search-return" onClick={()=>setSearchOpen(true)}><ChevronLeft size={18}/>Вернуться к результатам поиска</button>}
     {orderRoute===orderScope&&canArrange&&<TopicOrderDialog key={active} data={data} kind={active} refresh={refresh} onClose={()=>setOrderRoute(null)}/>}
+    {active!=='direct'&&actionsDialog()}
     <div className={'chat-mode-bar'+(canArrange?' arrange-topics':'')}>
-    <nav className="chat-modes" data-swipe-tabs data-mode-count={leadership?3:2} data-mode-unread={privateUnread('topic')||privateUnread('lead')||privateUnread('direct')?true:undefined} aria-label="Виды переписок">
+    <nav ref={strip} className="chat-modes" data-swipe-tabs data-mode-count={leadership?3:2} data-mode-unread={privateUnread('topic')||privateUnread('lead')||privateUnread('direct')?true:undefined} aria-label="Виды переписок">
       {Object.entries({topic:'Общие чаты',...(leadership?{lead:'Чат руководства'}:{}),direct:'Личные'}).map(([key,label])=><button type="button" key={key} aria-label={label} aria-pressed={active===key} onClick={()=>gotoChatView(key)}>
         <span className="mode-long">{label}</span><span aria-hidden="true" className="mode-short">{{topic:'Общие',lead:'Руководство',direct:'Личные'}[key]}</span>
         {privateUnread(key)>0&&<b>{privateUnread(key)>99?'99+':privateUnread(key)}</b>}
       </button>)}
     </nav>
-    <div className={'chat-search-row'+(active!=='direct'?' with-filters':'')}>
-      <SearchBox icon={false} value={active==='direct'?directQuery:filters.query} onChange={query=>{if(active==='direct'){lastDirectQuery.current=query;setDirectQuery(query);}else changeFilter({query});}} placeholder={active==='direct'?'Имя или сообщение':'Тема или сообщение'} onSubmit={()=>openSearch()}/>
+    <div className={'chat-search-row'+(!compact&&active!=='direct'?' with-filters':'')}>
+      <SearchBox icon={false} value={active==='direct'?directQuery:filters.query} onChange={query=>{if(active==='direct'){lastDirectQuery.current=query;setDirectQuery(query);}else changeFilter({query});}} placeholder={compact?'Поиск чатов':active==='direct'?'Имя или сообщение':'Тема или сообщение'} onSubmit={()=>openSearch()}/>
       <button type="button" className="icon-button chat-search-toggle" aria-label="Найти по истории" onClick={()=>openSearch()}><Search size={19} aria-hidden="true"/></button>
-      {active!=='direct'&&<button type="button" className="icon-button" aria-label="Фильтры тем" aria-expanded={filtersOpen} aria-controls="topic-filters" onClick={()=>setOpenByFolder(current=>({...current,[active]:!current[active]}))}><SlidersHorizontal size={19}/></button>}
+      {compact?<>
+        {regions}
+        <button type="button" className="icon-button chat-actions-toggle" aria-label="Действия чата" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={()=>setMenu(true)}>
+          <Ellipsis size={22} aria-hidden="true"/>{active!=='direct'&&filterCount>0&&<b aria-label={'Фильтров: '+filterCount}>{filterCount}</b>}
+        </button>
+      </>:filterToggle}
     </div>
     </div>
-    {(active==='topic'||canArrange||createTopic||writeOwner)&&<div className="chat-context-actions">
-      {active==='topic'&&<nav className="city-switch" data-swipe-tabs aria-label="Регионы чата">{Object.entries(chatRegions).map(([key,label])=><button key={key} type="button" aria-pressed={data.region===key} onClick={()=>{if(key!==data.region)goto('topics','','',key);}}>{label}</button>)}</nav>}
+    {!compact&&(active==='topic'||canArrange||createTopic||writeOwner)&&<div className="chat-context-actions">
+      {regions}
       <div className="chat-context-buttons">{writeOwner&&<IconButton icon={MailPlus} label="Анонимно владельцу" aria-haspopup="dialog" onClick={writeOwner}>{active==='direct'&&<span>Анонимно владельцу</span>}</IconButton>}
       {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}><ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span></button>}
       {createTopic&&<IconButton className="button primary create-button" icon={Plus} label="Новая тема" onClick={createTopic}/>}</div>
     </div>}
     <div ref={layout} className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
-    {active==='direct'&&<DirectChats data={data} childUnread={childUnread} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
+    {active==='direct'&&<DirectChats actionsDialog={compact?actionsDialog:null} data={data} childUnread={childUnread} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
                 <div className="chat-filter-row">

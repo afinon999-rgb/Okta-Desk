@@ -813,7 +813,6 @@
   background:radial-gradient(ellipse at 50% 34%,var(--soft),transparent 58%),var(--canvas);
 }
 .launch-content {display:grid;justify-items:center;align-content:center;max-width:23rem;text-align:center;padding:24px}
-.launch-content img {display:block;border-radius:22%;box-shadow:0 12px 32px #14284929;margin-bottom:17px}
 .launch-name {font:680 clamp(1.7rem,6vw,2.25rem)/1.15 Inter,sans-serif;letter-spacing:-.055em;color:var(--ink)}
 .launch-content p {color:var(--muted);font-size:.875rem;line-height:1.55;margin:9px 0 0}
 .launch-content button {margin-top:16px}

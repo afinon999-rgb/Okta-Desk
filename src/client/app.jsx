@@ -425,7 +425,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    await refresh();
  }
  const androidPackage=useAndroidPackage(viewer?.staff_access?viewer.id:null);
- if(!viewer)return <main className={'format-welcome desk-launch'+(fault?' has-error':'')}><div className="launch-content"><img width="80" height="80" src="/app-180.png" alt=""/><span className="launch-name">Okta-Desk</span><div className="launch-progress" aria-hidden="true"/>
+ if(!viewer)return <main className={'format-welcome desk-launch'+(fault?' has-error':'')}><div className="launch-content"><img className="launch-icon" width="80" height="80" alt=""/><span className="launch-name">Okta-Desk</span><div className="launch-progress" aria-hidden="true"/>
    {fault?<><p role="alert">{fault.message}</p><button className="button secondary" onClick={refresh}>Повторить</button></>:<p role="status">Открываем Okta-Desk…</p>}</div></main>;
  const accountActions=<AccountActions viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/>;
  const profileButton=<ProfileButton viewer={viewer} onSignedOut={onSignedOut} refresh={refresh}/>;

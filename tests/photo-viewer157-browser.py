@@ -17,8 +17,30 @@ with sync_playwright() as pw:
     assert 'album' not in args and args['workspace']==['brew']
     assert r.request.headers['x-okta-account']=='fixture' and r.request.headers['x-okta-format']=='brew'
     r.fulfill(body=bytes([1,index,3]),content_type='application/octet-stream')
-   else:r.fulfill(body=png(200,600),content_type='image/png')
-  page.route('**/*',route);page.goto('https://fixture.test/#topics/fixture');page.locator('.chat-album-grid button').first.wait_for()
+   else:
+    part=int(parse_qs(urlparse(r.request.url).query).get('part',['1'])[0])
+    r.fulfill(body=png(200,600) if part%2 else png(600,150),content_type='image/png')
+  page.route('**/*',route)
+  page.add_init_script("""window.steps=[];
+    const animate=Element.prototype.animate;
+    Element.prototype.animate=function(frames,options){
+      if(this.matches('.photo-zoom-stage img'))steps.push([this.complete,frames[0].transform,options.duration]);
+      return animate.call(this,frames,options);
+    }""")
+  for count in (2,3,4):
+   page.goto(f'https://fixture.test/?{count}#topics/fixture')
+   grid=page.locator('.chat-album-grid')
+   expect(grid.locator('button')).to_have_count(count)
+   grid.locator("img").evaluate_all("images=>images.forEach(image=>image.loading='eager')")
+   page.wait_for_function("[...document.querySelectorAll('.chat-album-grid img')].every(i=>i.complete&&i.naturalWidth)")
+   sizes=grid.locator('img').evaluate_all("""images=>images.map(image=>{
+     const button=image.parentElement,s=getComputedStyle(image),box=button.getBoundingClientRect(),r=image.getBoundingClientRect();
+     return [s.objectFit,getComputedStyle(button).borderRadius,getComputedStyle(button).overflow,r.width,r.height,box.width,box.height,r.y];
+   })""")
+   assert all(row[:3]==['cover','11px','hidden'] and row[3:5]==row[5:7] and row[4]==sizes[0][4] for row in sizes),sizes
+   assert sizes[-2][3]==sizes[-1][3] and sizes[-2][-1]==sizes[-1][-1],sizes
+   if count==3:assert sizes[0][3]==sizes[1][3]*2+4 and sizes[0][-1]<sizes[1][-1],sizes
+  page.goto('https://fixture.test/#topics/fixture');page.locator('.chat-album-grid button').first.wait_for()
   assert page.locator('.chat-album-grid button').count()==4
   assert page.get_by_role('button',name='Открыть все 10 фото').inner_text()=='+6'
   for width,height,zoom in [(320,568,100),(390,844,165),(320,294,100),(900,420,165)]:
@@ -52,8 +74,16 @@ with sync_playwright() as pw:
     expect(dialog.locator('.photo-commands')).to_have_count(0)
     assert not originals
    stage=dialog.locator('.photo-zoom-stage')
+   page.emulate_media(reduced_motion='reduce' if height==294 else 'no-preference')
+   page.evaluate('steps.length=0')
    stage.evaluate('e=>{for(const t of ["pointerdown","pointerup"])e.dispatchEvent(new PointerEvent(t,{bubbles:true,pointerType:"touch",pointerId:1,clientX:t==="pointerdown"?80:165,clientY:100}))}')
-   expect(dialog.locator('h2')).to_have_text('Фото 1 из 10');page.keyboard.press('ArrowRight');expect(dialog.locator('h2')).to_have_text('Фото 2 из 10')
+   expect(dialog.locator('h2')).to_have_text('Фото 1 из 10')
+   expect(dialog.get_by_role('status')).to_have_count(0)
+   assert img.evaluate("i=>getComputedStyle(i).objectFit==='contain' && i.naturalWidth===600")
+   page.keyboard.press('ArrowRight');expect(dialog.locator('h2')).to_have_text('Фото 2 из 10')
+   expect(dialog.get_by_role('status')).to_have_count(0)
+   steps=page.evaluate('steps')
+   assert steps==([] if height==294 else [[True,'translateX(-24px)',185],[True,'translateX(24px)',185]]),steps
    if height==294:
     # Browser may drop click after a short swipe. Simulate cancellation, loss,
     # and a delayed compatibility click on exactly the original target.

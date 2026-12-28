@@ -9,7 +9,7 @@ import {goto} from './navigation.js';
 import {GroupMembers} from './group-members.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 
-export function DirectChats({data,childUnread,selected,refresh,lastQuery,searchOpen=true,searchQuery,onSearch}){
+export function DirectChats({data,childUnread,selected,refresh,lastQuery,searchOpen=true,searchQuery,onSearch,actionsDialog}){
   const signal=useRequestSignal(data.viewer.id+'/'+data.viewer.active_format),lock=useRef(false);
   const [group,setGroup]=useState(false);
   const [picking,setPicking]=useState(false),[localQuery,setQuery]=useState(()=>lastQuery.current),[find,setFind]=useState('');
@@ -25,14 +25,17 @@ export function DirectChats({data,childUnread,selected,refresh,lastQuery,searchO
     try{const r=await api('direct',{person_id:person.id},signal);if(signal.aborted)return;const fresh=await refresh();if(signal.aborted)return;if(!fresh)throw Error('Не удалось загрузить переписку. Попробуйте ещё раз.');search('');setPicking(false);goto('topics',r.id);}
     catch(e){if(!signal.aborted)setError(e.message);}finally{lock.current=false;if(!signal.aborted)setBusy(false);}
   }
-  return <><aside className="room-list direct-list" aria-label="Личные переписки">
-    <div className="chat-tools">
-      {searchQuery===undefined&&<div id="direct-filters" hidden={!searchOpen}><SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/></div>}
+  const actions=<>
       {canDirectText(data.viewer)&&<button type="button" className="button primary direct-compose" title="Написать коллеге" aria-label="Написать коллеге" aria-haspopup="dialog" onClick={()=>{setPicking(true);setFind('');setError('');}}>
-        <PenSquare size={17} aria-hidden="true"/><span>Написать</span>
+        <PenSquare size={17} aria-hidden="true"/><span>{actionsDialog?'Написать коллеге':'Написать'}</span>
       </button>}
       {data.viewer.staff_access&&<button type="button" className="button secondary" onClick={()=>setGroup(true)}><Users size={17}/>Новая группа</button>}
-    </div>
+  </>;
+  return <>{actionsDialog?.(actions)}<aside className="room-list direct-list" aria-label="Личные переписки">
+    {!actionsDialog&&<div className="chat-tools">
+      {searchQuery===undefined&&<div id="direct-filters" hidden={!searchOpen}><SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/></div>}
+      {actions}
+    </div>}
     <div className="room-results">{rooms.map(r=><ChatListRow data={data} key={r.id} topic={r} childUnread={childUnread.get(r.id)} childMention={mentionedGroups.has(r.id)} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>

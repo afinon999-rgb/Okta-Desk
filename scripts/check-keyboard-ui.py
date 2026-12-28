@@ -153,7 +153,8 @@ def check_keyboard(browser, origin, guest, options, top, height, pending_state):
 
         for route,hint in [('topics','Тема или сообщение'),('topics?view=direct','Имя или сообщение')]:
             page.goto(origin+'/#'+route)
-            search=page.get_by_placeholder(hint,exact=True)
+            compact=page.evaluate("matchMedia('(max-width:760px), (pointer:coarse) and (orientation:landscape) and (max-width:1000px) and (max-height:550px)').matches")
+            search=page.get_by_placeholder("Поиск чатов" if compact else hint,exact=True)
             search.fill('Сохранённый поиск')
             page.evaluate(KEYBOARD,[top,height])
             inside(search,top,height)

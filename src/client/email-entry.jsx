@@ -10,7 +10,7 @@ import {initialEmailEntry,leavePublicEntry,publishSessionNotice,sessionNoticeKey
 import {watchLongPressGuard} from './long-press-guard.js';
 
 const opening=<main className="format-welcome desk-launch"><div className="launch-content">
-  <img width="80" height="80" src="/app-180.png" alt=""/><span className="launch-name">Okta-Desk</span>
+  <img className="launch-icon" width="80" height="80" alt=""/><span className="launch-name">Okta-Desk</span>
   <div className="launch-progress" aria-hidden="true"/><p role="status">Открываем Okta-Desk…</p>
 </div></main>;
 const EmailAccess=deferredPage(()=>import('./email-auth.jsx'),null,'EmailAccess',opening);

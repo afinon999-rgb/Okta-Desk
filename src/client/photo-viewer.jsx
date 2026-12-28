@@ -7,13 +7,30 @@ import {PhotoImage} from './photo-image.jsx';
 import {writeoffPhotoHistory} from './writeoff-photo-history.js';
 import './photo-viewer.css';
 const stop=event=>event.stopPropagation();
-export function PhotoZoom({src,name,mime,original=false,actions,chat=false,onStep}){
+export function PhotoZoom({src,name,mime,original=false,actions,chat=false,onStep,index}){
  const [scale,setScale]=useState(1),[loaded,setLoaded]=useState(false),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ const lastFrame=useRef(null),motion=useRef(null);
  const swipe=useRef(null),tap=useRef(null),lastTouch=useRef(-Infinity);
  const stage=useRef(null),pointers=useRef(new Map()),drag=useRef(null),pinch=useRef(null);
- useLayoutEffect(()=>{swipe.current=null;tap.current=null;setScale(1);setLoaded(false);setFailed(false);pointers.current.clear();drag.current=null;pinch.current=null;},[src]);
+ useLayoutEffect(()=>{swipe.current=null;tap.current=null;setScale(1);setLoaded(false);setFailed(false);pointers.current.clear();drag.current=null;pinch.current=null;
+  return ()=>{motion.current?.cancel();motion.current=null;};
+ },[src]);
+ function ready(event){
+  const image=event.currentTarget;
+  if(!stage.current?.contains(image))return;
+  setLoaded(true);
+  if(index==null)return;
+  const previous=lastFrame.current;
+  lastFrame.current=index;
+  if(previous===null||previous===index||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  motion.current=image.animate?.([
+   {transform:'translateX('+(index>previous?24:-24)+'px)',opacity:.78},
+   {transform:'none',opacity:1}
+  ],{duration:185,easing:'ease-out'});
+ }
  function down(event){
   if(!loaded||event.button>0)return;
+  motion.current?.cancel();
   const el=stage.current;pointers.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
   if(chat){
    if(event.pointerType==='touch')lastTouch.current=event.timeStamp;
@@ -49,7 +66,7 @@ export function PhotoZoom({src,name,mime,original=false,actions,chat=false,onSte
     onKeyDown:e=>{
     if(loaded&&['Enter',' '].includes(e.key)){e.preventDefault();if(!e.repeat)setScale(zoomed?1:2);}
   }}} className={'photo-zoom-stage'+(zoomed?' is-zoomed':'')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onDoubleClick={e=>{if(loaded&&(!chat||e.timeStamp-lastTouch.current>500))setScale(zoomed?1:2);}}>
-   <PhotoImage key={src+'/'+retry} src={src} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
+   <PhotoImage key={src+'/'+retry} src={src} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={ready} onError={()=>setFailed(true)} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
   </div>}</>;
 }
 export function PhotoViewer({src,name='Фото',mime,original=false,download,downloadName=name,onClose,children,chat,onStep}){
@@ -101,7 +118,7 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
       {chat.album&&<button type="button" onClick={()=>setMenu('album')}><Download size={20}/>Скачать все фото ({chat.count})</button>}
       </>}
     </div></>}
-   <PhotoZoom chat={Boolean(chat)} onStep={onStep} src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
+   <PhotoZoom chat={Boolean(chat)} index={chat?.index} onStep={onStep} src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
    {children&&<div className="photo-viewer-footer">{children}</div>}
   </div></dialog>,document.body);
 }

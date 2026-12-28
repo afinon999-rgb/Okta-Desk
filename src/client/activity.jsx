@@ -94,7 +94,7 @@ export function activityBreakdown(feed){
   if(!count(feed.chat_unread)||!count(feed.news_unread)||feed.chat_unread+feed.news_unread!==feed.total)return null;
   const {domodedovo,kmv,shared}=feed.chat_regions||{};
   const regions=[domodedovo,kmv,shared].every(count)&&domodedovo+kmv+shared===feed.chat_unread?
-    'Домодедово '+domodedovo+' · КМВ '+kmv+' · Общие '+shared:'';
+    'Домодедово '+domodedovo+' · КМВ '+kmv+' · Без региона '+shared:'';
   return {categories:'Чат · '+feed.chat_unread+' / Новости · '+feed.news_unread,regions};
 }
 export function MentionInbox({activity,open}){

@@ -32,13 +32,23 @@ def check(browser, workspace):
         report = dict(id='11111111-2222-4333-8444-555555555555',seq=7,workspace=workspace,
             status='in_progress',description='Проверка',author_name='Бывший сотрудник' if former else 'Автор',
             created_at=1798000000000,own_report=False,response=reply,version=2,attachments=[],feedback_files=[])
-        pending, writes = [], []
-        stage = 'state'
+        pending, writes, icon_requests = [], [], []
+        stage = 'entry'
+        def icon(selector):
+            image=page.locator(selector+' .launch-icon')
+            image.wait_for()
+            box=image.bounding_box()
+            assert box['width']==box['height']==80 and image.get_attribute('alt')==''
+            assert 'data:image/svg+xml;base64,' in image.evaluate('el=>getComputedStyle(el).content')
         def route(r):
             u=urlparse(r.request.url)
             if u.hostname!='fixture.test':return r.abort()
             if r.request.method!='GET':writes.append(u.path)
-            if stage=='state' and u.path=='/api/state' or stage=='email' and '/assets/email-auth-' in u.path:
+            if u.path=='/app-180.png':
+                icon_requests.append(u.path)
+                return r.abort('internetdisconnected')
+            if (stage=='entry' and u.path.endswith(('.js','.css')) or stage=='state' and u.path=='/api/state'
+                    or stage=='email' and '/assets/email-auth-' in u.path):
                 pending.append(r)
                 return
             if u.path=='/api/state':
@@ -57,6 +67,12 @@ def check(browser, workspace):
             return r.abort()
         context.route('**/*',route)
         page.goto(origin+'/#support',wait_until='commit')
+        icon('#startup-fallback')
+        assert page.locator('#session-check .launch-icon[alt=""]').count()==1
+        stage='state'
+        held,pending=pending,[]
+        for r in held:route(r)
+        icon('#root .desk-launch')
         expect(page.locator('#root .desk-launch [role=status]')).to_have_text('Открываем Okta-Desk…',timeout=20000)
         assert page.evaluate('window.gaps')==0
         stage='normal'
@@ -94,6 +110,8 @@ def check(browser, workspace):
         stage='email'
         page.goto(origin+'/register',wait_until='commit')
         expect(page.locator('#root .desk-launch .launch-name')).to_have_text('Okta-Desk',timeout=20000)
+        icon('#root .desk-launch')
+        assert not icon_requests
         expect(page.locator('#root .desk-launch [role=status]')).to_have_text('Открываем Okta-Desk…')
         assert page.evaluate('window.gaps')==0
         stage='normal'

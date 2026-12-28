@@ -81,6 +81,7 @@ def section(browser, origin):
     with browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True) as context:
         page = context.new_page()
         page.goto(origin + "/#topics")
+        page.get_by_role("button", name="Действия чата", exact=True).click()
         page.get_by_role("button", name="Новая тема", exact=True).first.click()
         title = page.locator(".topic-form input[maxlength='80']")
         title.fill("Тестовый черновик")

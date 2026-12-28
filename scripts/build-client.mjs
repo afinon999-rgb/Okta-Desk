@@ -90,7 +90,11 @@ export async function buildClient(root, directory) {
     if(out.entryPoint)graph[url(file)]=[...closure(file)].filter(child=>child!==file&&!shell.has(child)).map(url);
   }
   const manifest=(id,value)=>'<script type="application/json" id="'+id+'">'+JSON.stringify(value)+'</script>';
+  // Share the approved master across the static cover, iOS gate and React
+  // screens. The first paint must not wait on a separate icon request.
+  const launchIcon=await readFile(path.join(root,'design/octopus-a-white/A-Ribbon/Icon.svg'));
   const html=(await readFile(path.join(root,'src/index.html'),'utf8'))
+    .replace('__LAUNCH_ICON__',launchIcon.toString('base64'))
     .replace('__LAUNCH_JS__',url(launch)).replace('__STYLESHEET__',url(main.cssBundle)).replace('__CLIENT_JS__',url(entry))
     .replace('__PRELOADS__',manifest('desk-lazy-modules',Object.keys(outputs).filter(file=>file.endsWith('.js')).map(url).sort())+
       manifest('desk-lazy-imports',graph)+'<link rel="preload" as="script" href="'+url(launch)+'"/>');

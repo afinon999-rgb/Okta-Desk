@@ -534,6 +534,9 @@ def hold_title(page, context, origin):
 def private_group_conversation(page, origin, title, touch_device=None):
     page.goto(origin + "/#topics")
     page.get_by_role("button", name="Личные", exact=True).click()
+    actions = page.get_by_role("button", name="Действия чата", exact=True)
+    if actions.is_visible():
+        actions.click()
     page.get_by_role("button", name="Новая группа", exact=True).click()
     form = page.get_by_role("dialog", name="Новая группа")
     form.get_by_label("Название группы").fill(title)
@@ -942,14 +945,27 @@ def forward_group_message(page, origin):
     page.get_by_role("button", name="Переслать", exact=True).click()
     dialog = page.get_by_role("dialog", name="Переслать сообщение")
     expect(dialog.get_by_role("button", name="Переслать", exact=True)).to_be_disabled()
-    dialog.get_by_role("combobox", name=re.compile("В какую группу")).click()
-    page.get_by_role("option", name="Передача смены · Домодедово", exact=True).click()
+    search = dialog.get_by_role("searchbox", name="Найти группу или тему", exact=True)
+    target = dialog.get_by_role("button", name="Передача смены · Домодедово", exact=True)
+    writes = []
+    page.on("request", lambda request: writes.append(request.post_data_json) if "/api/chat/forward?" in request.url else None)
+    search.fill("домодедово передача")
+    target.click()
+    expect(target).to_have_attribute("aria-pressed", "true")
+    search.press("Enter")
+    search.fill("несуществующая тема")
+    expect(target).to_have_count(0)
+    expect(dialog.get_by_role("button", name="Переслать", exact=True)).to_be_disabled()
+    search.fill("передача")
+    target.click()
+    assert not writes
     expect(dialog.get_by_text("Участники выбранной группы увидят копию сообщения и его вложений.")).to_be_visible()
     dialog.get_by_role("button", name="Переслать", exact=True).click()
     page.wait_for_url(re.compile(r".*#topics/handover.*region=domodedovo.*message="))
     expect(message.get_by_text("Пересланное сообщение", exact=True)).to_be_visible()
     page.reload()
     expect(message).to_have_count(1)
+    assert len(writes) == 1 and writes[0]["topic_id"] == "handover"
     expect(message.get_by_text("Пересланное сообщение", exact=True)).to_be_visible()
 
 
@@ -1337,6 +1353,9 @@ def group_removal_accounts(browser, owner, origin):
     try:
         owner.goto(origin + "/#topics")
         owner.get_by_role("button", name="Личные", exact=True).click()
+        actions = owner.get_by_role("button", name="Действия чата", exact=True)
+        if actions.is_visible():
+            actions.click()
         owner.get_by_role("button", name="Новая группа", exact=True).click()
         form = owner.get_by_role("dialog", name="Новая группа", exact=True)
         form.get_by_label("Название группы", exact=True).fill("Проверка удаления группы")
@@ -1776,8 +1795,8 @@ def badge_account_lifecycle(browser, owner, origin):
         wake_reconciliation()
         page.goto(origin + "/#topics")
         regions = page.get_by_role("navigation", name="Регионы чата", exact=True)
-        current = regions.locator("button[aria-pressed=true]").inner_text()
-        other = next(name for name in regions.get_by_role("button").all_inner_texts() if name != current)
+        other = regions.locator("button[aria-pressed=false]").get_attribute("aria-label")
+        assert other in ("КМВ", "Домодедово")
         target = regions.get_by_role("button", name=other, exact=True)
         target.click()
         expect(target).to_have_attribute("aria-pressed", "true")

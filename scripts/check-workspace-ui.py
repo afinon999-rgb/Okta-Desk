@@ -291,12 +291,21 @@ def workspace(page, origin, android_code=None):
     capture("Папки чата", modes)
     modes.get_by_role("button", name="Чат руководства").click()
     page.get_by_role("complementary", name="Темы руководства").wait_for()
+    actions = page.get_by_role("button", name="Действия чата", exact=True)
+    compact = actions.is_visible()
+    menu = page.get_by_role("dialog", name="Действия чата", exact=True)
     filters = page.get_by_role("button", name="Фильтры тем", exact=True)
     if not page.get_by_role("combobox", name="Раздел чата, Все разделы", exact=True).is_visible():
+        if compact:
+            actions.click()
         filters.click()
+    if compact:
+        actions.click()
     expect(filters).to_have_attribute("aria-expanded", "true")
+    if compact:
+        menu.get_by_role("button", name="Закрыть", exact=True).click()
     expect(page.get_by_role("combobox", name="Раздел чата, Все разделы", exact=True)).to_be_visible()
-    search = page.get_by_placeholder("Тема или сообщение", exact=True)
+    search = page.get_by_placeholder("Поиск чатов" if compact else "Тема или сообщение", exact=True)
     search.fill("проверка")
     assert search.input_value() == "проверка"
     capture("Поиск руководства", search)
@@ -305,14 +314,20 @@ def workspace(page, origin, android_code=None):
     expect(history.get_by_placeholder("Тема или сообщение", exact=True)).to_have_value("проверка")
     history.get_by_role("button", name="Закрыть", exact=True).click()
     modes.get_by_role("button", name="Личные").click()
-    direct = page.get_by_placeholder("Имя или сообщение", exact=True)
+    modes.get_by_role("button", name="Личные", pressed=True).wait_for()
+    direct = page.get_by_placeholder("Поиск чатов" if compact else "Имя или сообщение", exact=True)
     expect(page.get_by_role("button", name="Фильтры тем", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Найти по истории", exact=True)).to_be_visible()
     direct.fill("проверка")
     expect(direct).to_have_value("проверка")
     capture("Личные сообщения", direct)
+    if compact:
+        actions.click()
+        expect(menu.get_by_role("button", name="Фильтры тем", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Написать коллеге").get_by_text("Написать")).to_be_visible()
     expect(page.get_by_role("button", name="Новая группа", exact=True)).to_be_visible()
+    if compact:
+        menu.get_by_role("button", name="Закрыть", exact=True).click()
     page.get_by_role("button", name="Найти по истории", exact=True).click()
     expect(history.get_by_placeholder("Имя или сообщение", exact=True)).to_have_value("проверка")
     history.get_by_role("button", name="Закрыть", exact=True).click()
@@ -791,6 +806,14 @@ def reactions_and_shared_schedule(browser, origin):
         def choose(page, name, category=None):
             page.locator(selector).get_by_role("button", name="Действия с сообщением").click()
             dialog = page.get_by_role("dialog", name="Действия с сообщением")
+            strip = dialog.locator(".quick-reactions")
+            assert strip.evaluate("""el=>{
+                const buttons=[...el.querySelectorAll('button')],y=buttons[0].offsetTop;
+                return buttons.length>=15 && buttons.every(button=>{
+                    const r=button.getBoundingClientRect(),s=getComputedStyle(button);
+                    return r.width>=44&&r.height>=44&&button.offsetTop===y&&parseFloat(s.fontSize)>=29&&s.fontFamily.includes("Apple Color Emoji");
+                });
+            }""")
             if category:
                 dialog.get_by_role("button", name="Другие реакции").click()
                 dialog = dialog.get_by_role("group", name="Все реакции", exact=True)
@@ -846,7 +869,12 @@ def reactions_and_shared_schedule(browser, origin):
         staff.get_by_role("button", name="Добавить эмодзи в сообщение").click()
         staff.get_by_role("button", name="Все эмодзи", exact=True).click()
         staff.get_by_role("searchbox", name="Поиск эмодзи").fill("ленивец")
-        staff.get_by_role("button", name="ленивец", exact=True).click()
+        sloth = staff.get_by_role("button", name="ленивец", exact=True)
+        assert sloth.evaluate("""button=>{
+            const r=button.getBoundingClientRect(),s=getComputedStyle(button.querySelector("span"));
+            return r.width>=44 && r.height>=44 && parseFloat(s.fontSize)>=29 && s.fontFamily.includes("Apple Color Emoji");
+        }""")
+        sloth.click()
         expect(staff.get_by_role("textbox", name="Сообщение", exact=True)).to_have_value("🦥")
         staff.get_by_role("button", name="Отправить сообщение", exact=True).click()
         expect(staff.locator("article").filter(has_text="🦥").locator("blockquote")).to_contain_text("Проверка реакции")
@@ -1345,7 +1373,9 @@ def touch_section_tabs(browser, origin):
         nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for()
         for label, direction in [("Чат руководства", -85), ("Личные", -85), ("Чат руководства", 85), ("Общие чаты", 85)]:
             if label == "Личные":
-                swipe_content(page.locator("main h1").first, direction)
+                # Use free space next to the room rows. The compact title is screen-reader only.
+                box = page.locator("main").bounding_box()
+                move(box["x"] + box["width"] / 2, box["y"] + 3, direction, 1)
             else:
                 swipe(direction)
             nav.get_by_role("button", name=label, pressed=True).wait_for(timeout=5000)
@@ -1468,7 +1498,10 @@ def stable_section_navigation(browser,origin):
                     page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
                     search=page.locator('.chat-mode-bar>.chat-search-row')
                     expect(search.get_by_role('button',name='Найти по истории',exact=True)).to_have_count(1)
-                    expect(search.get_by_role('button',name='Фильтры тем',exact=True)).to_have_count(0 if name=='Личные' else 1)
+                    search.get_by_role('button',name='Действия чата',exact=True).click()
+                    menu=page.get_by_role('dialog',name='Действия чата',exact=True)
+                    expect(menu.get_by_role('button',name='Фильтры тем',exact=True)).to_have_count(0 if name=='Личные' else 1)
+                    menu.get_by_role('button',name='Закрыть',exact=True).click()
                     assert search.locator('button').evaluate_all('''buttons=>buttons.every(button=>{
                         const r=button.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth&&button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
                     })''')
