@@ -3412,6 +3412,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Merge pull request &#35;317 from afinon999-rgb/codex/web170-handoff-20261228</code> [671b4994](https://github.com/afinon999-rgb/Okta-Desk/commit/671b49947b008e455b6aa54f4599b911ae78ad1b)
+- 28.12.2026 · <code>Зафиксировать выпуск web-v170, проверки сети и состояние очереди</code> [26c2d3cd](https://github.com/afinon999-rgb/Okta-Desk/commit/26c2d3cdc6373b968143d7728a966ba1daa66e43)
 - 28.12.2026 · <code>Merge pull request &#35;316 from afinon999-rgb/codex/mobile-network-170</code> [e411603a](https://github.com/afinon999-rgb/Okta-Desk/commit/e411603a0b493a32867c9654ee6f9258235248e4)
 - 28.12.2026 · <code>Наблюдать первый видимый кадр навигации и при отложенной загрузке CSS WebKit</code> [f9638177](https://github.com/afinon999-rgb/Okta-Desk/commit/f9638177d4428e3acb4d7a34c06e12f41bbe3072)
 - 28.12.2026 · <code>Удерживать обрыв и при автоматическом повторе, затем проверять ручное восстановление чата</code> [ccd30e79](https://github.com/afinon999-rgb/Okta-Desk/commit/ccd30e791309e34e02c34dd96585f000f7a60879)
@@ -3430,8 +3432,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Восстановить мобильный запуск и экран iPhone, сжать состояние и дать автору 10 минут на правку</code> [88da483e](https://github.com/afinon999-rgb/Okta-Desk/commit/88da483ee10ca7e1a77f45100216226c528caaae)
 - 28.12.2026 · <code>Учесть восстановление web-v167 и сохранить записи обеих рабочих веток</code> [c79a73aa](https://github.com/afinon999-rgb/Okta-Desk/commit/c79a73aacc8f2d216d01c1c4eee3e34a1dabe6e4)
 - 28.12.2026 · <code>Merge pull request &#35;313 from afinon999-rgb/codex/restore-167-storage-20261228</code> [e466e46b](https://github.com/afinon999-rgb/Okta-Desk/commit/e466e46b7e61c0cf0939cc82ff8cda2a5b3c6178)
-- 28.12.2026 · <code>Зафиксировать восстановление web-v167, проверку сервиса и условия возврата к S3</code> [fd45790f](https://github.com/afinon999-rgb/Okta-Desk/commit/fd45790fe94e3068114da1b9b55fdb4c6222a4eb)
-- 28.12.2026 · <code>Проверять версии копий вложений по содержимому при восстановлении</code> [9261ee63](https://github.com/afinon999-rgb/Okta-Desk/commit/9261ee63d4f0b32de83594ca9e7252df9bcd4cdc)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
