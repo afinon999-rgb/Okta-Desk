@@ -21,7 +21,8 @@ def section(browser, origin):
         def load(route):
             url = route.request.url
             calls.append(url)
-            if not online and url == origin + child:
+            # Keep the child unavailable across the visible chat's one automatic retry.
+            if not online and url.split("?")[0] == origin + child:
                 return route.abort("internetdisconnected")
             route.continue_()
 
@@ -29,14 +30,18 @@ def section(browser, origin):
         page.locator(".mobile-nav").get_by_role("button", name="Чат", exact=True).click()
         retry = page.locator(".section-load-error").get_by_role("button", name="Повторить", exact=True)
         retry.wait_for()
-        assert not any(".js?retry=" in url for url in calls)
+        assert origin + child + "?retry=1" in calls, calls
+        assert origin + chat + "?retry=1" in calls, calls
+        assert not any(".js?retry=" in url and not url.endswith("?retry=1") for url in calls), calls
         page.evaluate("window.beforeRetry = true")
         online = True
         retry.click()
         row = page.locator(".chat-list-row").filter(has_text="Передача смены")
         row.wait_for()
         assert page.evaluate("window.beforeRetry")
-        assert origin + child + "?retry=1" in calls
+        assert origin + child + "?retry=2" in calls, calls
+        assert origin + chat + "?retry=2" in calls, calls
+        assert not any(url.endswith("?retry=3") for url in calls), calls
         assert all(url.split("?")[0] in {origin + key for key in [chat, *graph[chat]]}
                    for url in calls if ".js?retry=" in url)
         row.click()
