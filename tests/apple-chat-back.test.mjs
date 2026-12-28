@@ -112,6 +112,9 @@ test('Apple list starts only after returning from the cold document, not during 
   win.dispatchEvent(new Event('pageshow'));
   t.mock.timers.tick(1);
   assert.equal(assigned.length,1);
+  t.mock.timers.tick(9500);
+  await Promise.resolve();
+  assert.equal(mounted,0);
   win.dispatchEvent(new Event('pagehide'));
   t.mock.timers.tick(9000);
   await Promise.resolve();
@@ -123,7 +126,7 @@ test('Apple list starts only after returning from the cold document, not during 
   assert.equal(stagedAppleList(),undefined);
 });
 
-for (const mode of ['cancel','denied','ignored','lost storage','missing nonce']) {
+for (const mode of ['cancel','denied','lost storage','missing nonce']) {
   test('Apple staged list can render after navigation is interrupted: '+mode,async t=>{
     const {win,assigned,storage}=apple(t);
     t.mock.timers.enable({apis:['setTimeout']});
@@ -135,8 +138,7 @@ for (const mode of ['cancel','denied','ignored','lost storage','missing nonce'])
     if(mode==='missing nonce')storage.clear();
     win.dispatchEvent(new Event('load'));
     t.mock.timers.tick(1);
-    assert.equal(assigned.length,mode==='ignored'?1:0);
-    if(mode==='ignored')t.mock.timers.tick(8000);
+    assert.equal(assigned.length,0);
     assert.equal(stagedAppleList(),undefined);
     await waiting;
   });

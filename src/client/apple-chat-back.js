@@ -32,23 +32,23 @@ export function openAppleChatDocument(hash,parent){
   const waiting=new Promise(resolve=>{resume=resolve;});
   stagedLists.set(win,waiting);
   const events=new AbortController(),options={signal:events.signal};
-  let timer,leaving=false;
+  let leaving=false;
   function finish(){
-    clearTimeout(timer);
     events.abort();
     if(stagedLists.get(win)===waiting)stagedLists.delete(win);
     resume();
   }
   win.addEventListener('hashchange',finish,options);
   win.addEventListener('popstate',finish,options);
-  win.addEventListener('pagehide',()=>{leaving=true;clearTimeout(timer);},options);
+  win.addEventListener('pagehide',()=>{leaving=true;},options);
   win.addEventListener('pageshow',event=>{if(leaving||event.persisted)finish();},options);
   const open=()=>setTimeout(()=>{
     if(events.signal.aborted||leaving)return;
     try{
       if(win.location.hash!==parent||win.sessionStorage.getItem(launchKey)!==nonce)return finish();
-      // A refused navigation may neither throw nor send pagehide.
-      timer=setTimeout(finish,8000);
+      // A slow destination is indistinguishable from an ignored assignment.
+      // Keep the existing startup retry link. A reload of the list has no
+      // staged handoff; racing it with a timer poisons its imports again.
       win.location.assign(destination.href);
     }catch{finish();}
   },0);
