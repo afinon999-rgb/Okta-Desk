@@ -1,0 +1,96 @@
+<?xml version="1.0"?>
+<!-- Lab fragment only. Supply verified nodes and real fencing separately. -->
+<configuration>
+  <crm_config>
+    <cluster_property_set id="desk-safety">
+      <nvpair id="desk-stonith" name="stonith-enabled" value="true"/>
+      <nvpair id="desk-startup" name="startup-fencing" value="true"/>
+      <nvpair id="desk-quorum" name="no-quorum-policy" value="stop"/>
+    </cluster_property_set>
+  </crm_config>
+  <resources>
+    <clone id="desk-volume">
+      <meta_attributes id="desk-volume-meta">
+        <nvpair id="desk-promotable" name="promotable" value="true"/>
+        <nvpair id="desk-primary" name="promoted-max" value="1"/>
+        <nvpair id="desk-primary-node" name="promoted-node-max" value="1"/>
+        <nvpair id="desk-copies" name="clone-max" value="2"/>
+        <nvpair id="desk-copy-node" name="clone-node-max" value="1"/>
+        <nvpair id="desk-notify" name="notify" value="true"/>
+      </meta_attributes>
+      <primitive id="desk-drbd" class="ocf" provider="linbit" type="drbd">
+        <instance_attributes id="desk-drbd-params">
+          <nvpair id="desk-drbd-name" name="drbd_resource" value="okta-desk"/>
+          <nvpair id="desk-drbd-scores" name="adjust_master_score" value="0 10 1000 10000"/>
+        </instance_attributes>
+        <operations>
+          <op id="desk-drbd-start" name="start" interval="0" timeout="240s"/>
+          <op id="desk-drbd-stop" name="stop" interval="0" timeout="100s" on-fail="fence"/>
+          <op id="desk-drbd-promote" name="promote" interval="0" timeout="90s"/>
+          <op id="desk-drbd-demote" name="demote" interval="0" timeout="90s" on-fail="fence"/>
+          <op id="desk-drbd-notify" name="notify" interval="0" timeout="90s"/>
+          <op id="desk-drbd-read" name="monitor" role="Unpromoted" interval="20s" timeout="20s"/>
+          <op id="desk-drbd-write" name="monitor" role="Promoted" interval="10s" timeout="20s"/>
+        </operations>
+      </primitive>
+    </clone>
+    <group id="desk-stack">
+      <primitive id="desk-fs" class="ocf" provider="heartbeat" type="Filesystem">
+        <instance_attributes id="desk-fs-params">
+          <nvpair id="desk-device" name="device" value="/dev/drbd/by-res/okta-desk/0"/>
+          <nvpair id="desk-directory" name="directory" value="/var/lib/okta-desk"/>
+          <nvpair id="desk-fstype" name="fstype" value="ext4"/>
+        </instance_attributes>
+        <operations>
+          <op id="desk-mount" name="start" interval="0" timeout="60s"/>
+          <op id="desk-unmount" name="stop" interval="0" timeout="60s" on-fail="fence"/>
+          <op id="desk-check-fs" name="monitor" interval="15s" timeout="40s"/>
+        </operations>
+      </primitive>
+      <primitive id="desk-app" class="ocf" provider="okta" type="okta-desk">
+        <meta_attributes id="desk-app-meta">
+          <nvpair id="desk-stay" name="resource-stickiness" value="20000"/>
+          <nvpair id="desk-recover" name="migration-threshold" value="1"/>
+          <nvpair id="desk-hold" name="failure-timeout" value="0"/>
+        </meta_attributes>
+        <operations>
+          <op id="desk-start" name="start" interval="0" timeout="90s"/>
+          <op id="desk-stop" name="stop" interval="0" timeout="65s" on-fail="fence"/>
+          <op id="desk-monitor" name="monitor" interval="10s" timeout="15s" on-fail="restart"/>
+        </operations>
+      </primitive>
+      <!-- If approved, append the dedicated ingress resource here, last. -->
+    </group>
+  </resources>
+  <constraints>
+    <rsc_location id="desk-storage-only" rsc="desk-volume" resource-discovery="exclusive">
+      <rule id="desk-storage-role" score="0">
+        <expression id="desk-storage-node" attribute="desk-data" operation="eq" value="yes"/>
+      </rule>
+    </rsc_location>
+    <rsc_location id="desk-stack-only" rsc="desk-stack" resource-discovery="exclusive">
+      <rule id-ref="desk-storage-role"/>
+    </rsc_location>
+    <rsc_location id="desk-eligible" rsc="desk-volume">
+      <rule id="desk-deny" role="Promoted" score="-INFINITY" boolean-op="or">
+        <expression id="desk-unknown" attribute="master-desk-drbd" operation="not_defined"/>
+        <rule id="desk-no-local-copy" boolean-op="and">
+          <expression id="desk-not-local" attribute="master-desk-drbd" operation="ne" type="string" value="1000"/>
+          <expression id="desk-not-current" attribute="master-desk-drbd" operation="ne" type="string" value="10000"/>
+        </rule>
+      </rule>
+    </rsc_location>
+    <rsc_colocation id="desk-on-primary" score="INFINITY" rsc="desk-stack"
+                    with-rsc="desk-volume" with-rsc-role="Promoted" influence="true"/>
+    <rsc_order id="desk-after-primary" kind="Mandatory" symmetrical="true"
+               first="desk-volume" first-action="promote" then="desk-stack" then-action="start"/>
+  </constraints>
+  <alerts>
+    <alert id="desk-journal" path="/usr/local/lib/okta-desk/desk_alert.py">
+      <select><select_resources/></select>
+      <instance_attributes id="desk-journal-config">
+        <nvpair id="desk-standby" name="DESK_STANDBY" value=""/>
+      </instance_attributes>
+    </alert>
+  </alerts>
+</configuration>
