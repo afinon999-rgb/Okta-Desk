@@ -301,6 +301,9 @@ final class KeyboardTests: XCTestCase {
         swipeBackFromEdge()
         XCTAssertTrue(webLabel("label == %@", "QA route #topics?view=direct").waitForExistence(timeout: 12),
                       safari.debugDescription)
+        let list = webLabel("label BEGINSWITH %@", "Личные переписки")
+        let row = list.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Мария Тестовая")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 12), safari.debugDescription)
     }
 
     func testPrivateVideoNotePlaysAndComposerOpens() throws {
