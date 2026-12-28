@@ -3392,6 +3392,17 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Merge pull request &#35;316 from afinon999-rgb/codex/mobile-network-170</code> [e411603a](https://github.com/afinon999-rgb/Okta-Desk/commit/e411603a0b493a32867c9654ee6f9258235248e4)
+- 28.12.2026 · <code>Наблюдать первый видимый кадр навигации и при отложенной загрузке CSS WebKit</code> [f9638177](https://github.com/afinon999-rgb/Okta-Desk/commit/f9638177d4428e3acb4d7a34c06e12f41bbe3072)
+- 28.12.2026 · <code>Удерживать обрыв и при автоматическом повторе, затем проверять ручное восстановление чата</code> [ccd30e79](https://github.com/afinon999-rgb/Okta-Desk/commit/ccd30e791309e34e02c34dd96585f000f7a60879)
+- 28.12.2026 · <code>Восстанавливать загрузку открытого чата после обрыва и проверять свайп на видимой области</code> [f0618fbb](https://github.com/afinon999-rgb/Okta-Desk/commit/f0618fbbef5c8c6d4208117ec2f5d904e0f5e038)
+- 28.12.2026 · <code>Не прерывать переход из уведомления при долгом ожидании ответа</code> [5ed1724b](https://github.com/afinon999-rgb/Okta-Desk/commit/5ed1724b829647acc5e322399b664b9f3bc20ad8)
+- 28.12.2026 · <code>Открывать список после возврата из уведомления на iOS без прерванного импорта</code> [7a25e92c](https://github.com/afinon999-rgb/Okta-Desk/commit/7a25e92c0e8a0dde8b2c5443b5cafdc86e2ebaf9)
+- 28.12.2026 · <code>Сверять настоящий адрес после загрузки и возврата Safari, проверять строку диалога</code> [e8b82ac8](https://github.com/afinon999-rgb/Okta-Desk/commit/e8b82ac8317096fff5b91f71ed13027a05d0eaf0)
+- 28.12.2026 · <code>Проверять декодирование встроенного мастер-значка на экране повторного входа</code> [7676610b](https://github.com/afinon999-rgb/Okta-Desk/commit/7676610b2f4ef1323dccf456b43ccb726c5a90e9)
+- 28.12.2026 · <code>Проверять свайп на свободной части списка чатов без пересечения с баннером</code> [2768631c](https://github.com/afinon999-rgb/Okta-Desk/commit/2768631c0ecbe50eb7e7d05bf290418b98e8fad4)
+- 28.12.2026 · <code>Упростить шапку чата, пересылку, реакции и просмотр фото, встроить значок запуска</code> [255097ea](https://github.com/afinon999-rgb/Okta-Desk/commit/255097eae0c5c4b7c586b9888e9a8dab0e16fac7)
+- 28.12.2026 · <code>Восстановить запуск при смене сети и уточнить счётчики, шапку и ответы поддержки</code> [0fbc527e](https://github.com/afinon999-rgb/Okta-Desk/commit/0fbc527e1aa26d4895accf53657fdb9aa7e94162)
 - 28.12.2026 · <code>Merge pull request &#35;315 from afinon999-rgb/codex/web169-release-outcome</code> [bc235a9d](https://github.com/afinon999-rgb/Okta-Desk/commit/bc235a9de71583c82e7661bda16ecc55259b2502)
 - 28.12.2026 · <code>Зафиксировать выпуск web-v169 и границы проверок на мобильных устройствах</code> [96f407b6](https://github.com/afinon999-rgb/Okta-Desk/commit/96f407b6180c8dca2c0f04f3b74dc7a178926304)
 - 28.12.2026 · <code>Merge pull request &#35;312 from afinon999-rgb/codex/mobile-start-recovery-20261228</code> [0dc9f480](https://github.com/afinon999-rgb/Okta-Desk/commit/0dc9f48084f89aaf9536a09aea45e321633f18eb)
@@ -3401,17 +3412,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Merge pull request &#35;313 from afinon999-rgb/codex/restore-167-storage-20261228</code> [e466e46b](https://github.com/afinon999-rgb/Okta-Desk/commit/e466e46b7e61c0cf0939cc82ff8cda2a5b3c6178)
 - 28.12.2026 · <code>Зафиксировать восстановление web-v167, проверку сервиса и условия возврата к S3</code> [fd45790f](https://github.com/afinon999-rgb/Okta-Desk/commit/fd45790fe94e3068114da1b9b55fdb4c6222a4eb)
 - 28.12.2026 · <code>Проверять версии копий вложений по содержимому при восстановлении</code> [9261ee63](https://github.com/afinon999-rgb/Okta-Desk/commit/9261ee63d4f0b32de83594ca9e7252df9bcd4cdc)
-- 28.12.2026 · <code>Вернуть работу с вложениями web-v167 при отказе записи в S3</code> [1386dffb](https://github.com/afinon999-rgb/Okta-Desk/commit/1386dffbb51484f16e5bdb016f1fbb232c686506)
-- 28.12.2026 · <code>Сократить число загрузок при первом запуске на мобильной сети</code> [7037b5b8](https://github.com/afinon999-rgb/Okta-Desk/commit/7037b5b8f53becaac962c1ceabfd4289c9abdbcb)
-- 28.12.2026 · <code>Зафиксировать проверку web-v168 и неподтверждённое переключение REG.RU (&#35;311)</code> [0a4aa11b](https://github.com/afinon999-rgb/Okta-Desk/commit/0a4aa11b1384fee62dd52528751dc8d2ae50559f)
-- 28.12.2026 · <code>Зафиксировать HTTP 502 после попытки включения web-v168 — выпуск на REG.RU НЕ подтверждён</code> [19b78c54](https://github.com/afinon999-rgb/Okta-Desk/commit/19b78c54966983671863cffd9584feeeeb3a0e47)
-- 28.12.2026 · <code>Мобильная сеть, непрочитанные сообщения и история документов (&#35;310)</code> [54ebc4b5](https://github.com/afinon999-rgb/Okta-Desk/commit/54ebc4b54362aa4d1194a067e61ea92156eba7f1)
-- 28.12.2026 · <code>Wait for local badge clearing after remote topic reads in UI checks</code> [faf26cd3](https://github.com/afinon999-rgb/Okta-Desk/commit/faf26cd35de7cd29204c6a34af7b9c4cf3364827)
-- 28.12.2026 · <code>Wait for committed topic ordering and restored iPhone geometry in UI checks</code> [b3d68959](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d68959c2ad3b52e839c3d90a5eeb0b19631629)
-- 28.12.2026 · <code>Observe the native reconnect once in the Moscow midnight UI check</code> [e3920220](https://github.com/afinon999-rgb/Okta-Desk/commit/e3920220933407b055def54eb38c36ffd4773778)
-- 28.12.2026 · <code>Retire delayed shared news pushes on either city or lead mirror read</code> [ac3e656f](https://github.com/afinon999-rgb/Okta-Desk/commit/ac3e656fae299570da5c3183f2de084cbc2eb140)
-- 28.12.2026 · <code>Retire stale Web Push previews on account, permission and chat read changes</code> [34ae33aa](https://github.com/afinon999-rgb/Okta-Desk/commit/34ae33aa57f22afe9dabca039e2a6391ab187019)
-- 28.12.2026 · <code>Verify uncertain staff correction responses and explicit idempotent retries</code> [7d536167](https://github.com/afinon999-rgb/Okta-Desk/commit/7d536167ed4cc33274f660c09279c53ac7b87486)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

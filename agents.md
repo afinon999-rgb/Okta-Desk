@@ -3243,14 +3243,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Восстанавливать загрузку открытого чата после обрыва и проверять свайп на видимой области</code> [f0618fbb](https://github.com/afinon999-rgb/Okta-Desk/commit/f0618fbbef5c8c6d4208117ec2f5d904e0f5e038)
+- 28.12.2026 · <code>Открывать список после возврата из уведомления на iOS без прерванного импорта</code> [7a25e92c](https://github.com/afinon999-rgb/Okta-Desk/commit/7a25e92c0e8a0dde8b2c5443b5cafdc86e2ebaf9)
+- 28.12.2026 · <code>Упростить шапку чата, пересылку, реакции и просмотр фото, встроить значок запуска</code> [255097ea](https://github.com/afinon999-rgb/Okta-Desk/commit/255097eae0c5c4b7c586b9888e9a8dab0e16fac7)
+- 28.12.2026 · <code>Восстановить запуск при смене сети и уточнить счётчики, шапку и ответы поддержки</code> [0fbc527e](https://github.com/afinon999-rgb/Okta-Desk/commit/0fbc527e1aa26d4895accf53657fdb9aa7e94162)
 - 28.12.2026 · <code>Зафиксировать выпуск web-v169 и границы проверок на мобильных устройствах</code> [96f407b6](https://github.com/afinon999-rgb/Okta-Desk/commit/96f407b6180c8dca2c0f04f3b74dc7a178926304)
 - 28.12.2026 · <code>Сохранить отложенные разделы web-v167 для открытых вкладок при обновлении</code> [a288e487](https://github.com/afinon999-rgb/Okta-Desk/commit/a288e487a177ab4cce5ae9d38a58a5cef41b7586)
 - 28.12.2026 · <code>Восстановить мобильный запуск и экран iPhone, сжать состояние и дать автору 10 минут на правку</code> [88da483e](https://github.com/afinon999-rgb/Okta-Desk/commit/88da483ee10ca7e1a77f45100216226c528caaae)
 - 28.12.2026 · <code>Учесть восстановление web-v167 и сохранить записи обеих рабочих веток</code> [c79a73aa](https://github.com/afinon999-rgb/Okta-Desk/commit/c79a73aacc8f2d216d01c1c4eee3e34a1dabe6e4)
-- 28.12.2026 · <code>Зафиксировать восстановление web-v167, проверку сервиса и условия возврата к S3</code> [fd45790f](https://github.com/afinon999-rgb/Okta-Desk/commit/fd45790fe94e3068114da1b9b55fdb4c6222a4eb)
-- 28.12.2026 · <code>Вернуть работу с вложениями web-v167 при отказе записи в S3</code> [1386dffb](https://github.com/afinon999-rgb/Okta-Desk/commit/1386dffbb51484f16e5bdb016f1fbb232c686506)
-- 28.12.2026 · <code>Сократить число загрузок при первом запуске на мобильной сети</code> [7037b5b8](https://github.com/afinon999-rgb/Okta-Desk/commit/7037b5b8f53becaac962c1ceabfd4289c9abdbcb)
-- 28.12.2026 · <code>Зафиксировать HTTP 502 после попытки включения web-v168 — выпуск на REG.RU НЕ подтверждён</code> [19b78c54](https://github.com/afinon999-rgb/Okta-Desk/commit/19b78c54966983671863cffd9584feeeeb3a0e47)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
