@@ -28,14 +28,23 @@ export function useMobileViewport() {
 
     const isZoomed = scale => Math.abs(scale - 1) > .02 || (iphone && root.clientWidth * (1 - 1 / scale) > 1);
 
+    const rendered = field => field.isConnected !== false && field.getClientRects?.().length !== 0;
+    const textField = field => field?.matches('textarea,input,[contenteditable=true]') &&
+      !field.readOnly && !field.disabled && field.inputMode !== 'none' &&
+      (!field.type || /^(text|search|email|password|url|tel|number|textarea)$/.test(field.type)) &&
+      (!iphone || rendered(field));
+
     function measure() {
       frame = 0;
       if (iphone && document.hidden) return;
       const active = document.activeElement;
-      const editing = active?.matches('textarea,input:not([type=radio],[type=checkbox],[type=hidden],[type=button],[type=submit]),[contenteditable=true]');
+      const editing = textField(active);
       if (iphone && editing) {
         editingField = active;
         fieldRemoved = false;
+      } else if (editingField && !rendered(editingField)) {
+        editingField = null;
+        fieldRemoved = true;
       }
       const layoutHeight = Math.round(viewportEdge?.getBoundingClientRect().height || 0) || root.clientHeight || window.innerHeight;
       const visibleHeight = viewport?.height ?? (window.innerHeight || layoutHeight);
@@ -51,8 +60,12 @@ export function useMobileViewport() {
       const reveal = revealField;
       revealField = false;
       const width = root.clientWidth;
-      const reportedScale = viewport?.scale || 1;
       const reportedWidth = viewport?.width;
+      const rawScale = viewport?.scale || 1;
+      // Safari can return the full axes before scale, or return scale
+      // before width. A real zoom cannot expose more than the CSS height.
+      const nativeAxes = iphone && Math.abs(reportedWidth - width) <= 2 && visibleHeight >= layoutHeight - 2;
+      const reportedScale = nativeAxes && rawScale > 1 ? 1 : rawScale;
       const expectedWidth = Math.min(width, width / reportedScale);
       const validWidth = Number.isFinite(reportedWidth) && reportedWidth > 0 && Math.abs(reportedWidth - expectedWidth) <= 2;
       if (width !== lastWidth && lastWidth) rotating = true;
@@ -60,7 +73,7 @@ export function useMobileViewport() {
       // WebKit can deliver width before scale. Only infer enlargement while
       // editing at native scale, never from a previous orientation's width.
       const widthFirst = iphone && editing && focusMayZoom && !rotating && reportedScale === 1 &&
-        reportedWidth >= width / 2 && reportedWidth < width - 2 && visibleHeight < layoutHeight;
+        reportedWidth >= width / 2 && reportedWidth < width - 2 && visibleHeight * width / reportedWidth <= layoutHeight + 2;
       const scale = widthFirst ? width / reportedWidth : reportedScale;
       const zoomed = isZoomed(scale);
       const unscaledHeight = Math.round(visibleHeight * scale);
@@ -71,13 +84,13 @@ export function useMobileViewport() {
       }
       // A pinch alone makes visualViewport.height smaller without covering the screen.
       // The keyboard also removes space after scaling the height back to screen units.
-      // Returning to the room list unmounts the old editor. Its keyboard
-      // coordinates can persist even after the last resize, with no new
-      // input on screen. A transient blur or an open picker is not a return.
-      const returnedToList = fieldRemoved && !editing && document.querySelector('.app-shell.chat-screen:not(.thread-open)') &&
+      // A route change may remove the editor or just hide its ancestor.
+      // Ignore the old keyboard only on a real destination, never for a
+      // transient blur, an open picker or a second visible editor.
+      const editorGone = fieldRemoved && !editing && document.querySelector('.app-shell,.email-screen,.fest-home,.fest-team-page') &&
         !document.querySelector('.scrim,dialog[open]');
       const missingHeight = Math.max(restingHeight, layoutHeight) - unscaledHeight;
-      const staleKeyboard = returnedToList && missingHeight >= 100;
+      const staleKeyboard = editorGone && missingHeight >= 100;
       const covered = staleKeyboard ? 0 : missingHeight;
       const hadZoomKeyboard = keyboardAtZoom;
       keyboardAtZoom = zoomed && covered >= 100 && (editing || hadZoomKeyboard || (iphone && keyboardOpen));
@@ -128,7 +141,7 @@ export function useMobileViewport() {
       const visualKeyboard = iphone && zoomed && (keyboard || focusZoom);
       root.toggleAttribute('data-viewport-focus-zoom', Boolean(visualKeyboard));
       // A stale keyboard report can coexist with genuine focus enlargement.
-      // Keep that scale, but compute the list height from its own CSS edge.
+      // Keep that scale, but compute the destination height from its own CSS edge.
       const focusHeight = staleKeyboard ? layoutHeight / Math.max(1, scale) : visibleHeight;
       const height = keyboard ? (restoring ? unscaledHeight : Math.floor(visibleHeight)) : (focusZoom ? Math.floor(focusHeight) : layoutHeight);
       // During focus zoom WebKit can pan vertically even without a keyboard.
@@ -136,7 +149,7 @@ export function useMobileViewport() {
       const pan = Math.max(0, Math.round(viewport?.offsetTop || 0));
       const maxPan = Math.max(0, layoutHeight - height);
       const top = keyboard && !restoring ? (iphone ? Math.min(pan, maxPan) : pan) :
-        focusZoom && !returnedToList && !rotating && pan <= maxPan ? pan : 0;
+        focusZoom && !editorGone && !rotating && pan <= maxPan ? pan : 0;
       const bottom = Math.max(0, layoutHeight - top - height);
       // A stale width on this orientation does not invalidate a bounded X
       // offset. While rotating, wait for a matching width before using X.
@@ -144,6 +157,7 @@ export function useMobileViewport() {
       root.toggleAttribute('data-viewport-focus-narrow', Boolean(visualKeyboard && visibleWidth <= 365));
       root.toggleAttribute('data-viewport-focus-tight', Boolean(visualKeyboard && visibleWidth <= 340));
       const compactChat = visualKeyboard && visibleWidth < 303;
+      root.toggleAttribute('data-short-chat', Boolean(visualKeyboard && visibleWidth >= 303 && height < 160));
       root.toggleAttribute('data-zoom-chat', compactChat);
       root.toggleAttribute('data-zoom-chat-stack', compactChat && (visibleWidth < 242 || height < 190));
       const reportedLeft = viewport?.offsetLeft || 0;
@@ -154,7 +168,7 @@ export function useMobileViewport() {
       if (!zoomed && !editing && (viewport?.offsetTop||0) === 0 && covered < 100 && window.scrollY > 0 && document.querySelector('.email-screen')) {
         window.scrollTo(window.scrollX, 0);
       }
-      const editingChat = active?.matches('.chat-tools input,.direct-tools input,.chat-search-row input,.composer textarea');
+      const editingChat = editing && active?.matches('.chat-tools input,.direct-tools input,.chat-search-row input,.composer textarea');
       chatKeyboardOpen = height < 470 && (editingChat || chatKeyboardOpen) && covered >= 100;
       if (!zoomed && !editing && !chatKeyboardOpen) restingHeight = height;
       root.toggleAttribute('data-chat-keyboard', Boolean(chatKeyboardOpen));
@@ -178,7 +192,7 @@ export function useMobileViewport() {
     function keepFieldVisible() {
       revealFrame = 0;
       const active = document.activeElement;
-      if (!active?.matches('textarea,input:not([type=radio],[type=checkbox],[type=hidden]),[contenteditable=true]')) return;
+      if (!textField(active)) return;
       const panel = active.closest('.dialog,.email-scroll,.format-welcome,.main-content,.fest-team-page');
       if (!panel || panel.scrollHeight <= panel.clientHeight) return;
       const field = active.getBoundingClientRect();
@@ -219,7 +233,7 @@ export function useMobileViewport() {
       }
       if (event.type === 'focusin') {
         revealField = true;
-        if (document.activeElement?.matches('textarea,input,[contenteditable=true]')) {
+        if (textField(document.activeElement)) {
           followDismissal = false;
           focusMayZoom = focusZoom || !isZoomed(viewport?.scale || 1);
           focusEndedUntil = 0;
@@ -234,16 +248,15 @@ export function useMobileViewport() {
       }
       queueMeasurement();
     }
-    // Removing a focused field need not emit focusout in WebKit. Observe only
-    // its disconnection, not every content update, to start one fresh budget.
-    const formChanges = iphone && window.MutationObserver ? new window.MutationObserver(() => {
-      if (editingField && !editingField.isConnected) {
-        editingField = null;
-        fieldRemoved = true;
-        schedule({type:'fieldremoved'});
-      }
+    // WebKit can skip focusout on removal. An ancestor class can also
+    // hide the search field in-place. Check layout in the next frame and
+    // never renew the settling budget just because a class changed.
+    const formChanges = iphone && window.MutationObserver ? new window.MutationObserver(records => {
+      if (!editingField) return;
+      if (!editingField.isConnected) schedule({type:'fieldremoved'});
+      else if (records.some(record => record.type === 'attributes' && record.target.contains(editingField))) queueMeasurement();
     }) : null;
-    if (formChanges) formChanges.observe(document.body, {childList:true,subtree:true});
+    if (formChanges) formChanges.observe(document.body, {childList:true,subtree:true,attributeFilter:['class','hidden']});
     measure();
     viewport?.addEventListener('resize', schedule);
     viewport?.addEventListener('scroll', schedule);
@@ -275,6 +288,7 @@ export function useMobileViewport() {
       root.removeAttribute('data-viewport-pan');
       root.removeAttribute('data-system-inset-reserved');
       root.removeAttribute('data-compact-viewport');
+      root.removeAttribute('data-short-chat');
       root.removeAttribute('data-zoom-chat');
       root.removeAttribute('data-zoom-chat-stack');
       root.removeAttribute('data-chat-keyboard');

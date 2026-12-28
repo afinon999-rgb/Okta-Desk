@@ -230,7 +230,7 @@ def shell_styles(browser, origin):
 
 
 def shell_modules(browser, origin):
-    """A failed static dependency must not survive a manual restart in WebKit."""
+    """One automatic attempt after a failed graph, then recovery remains manual."""
     for target in ("okta-desk", "chunk"):
         with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True,
                                  has_touch=True, service_workers="block") as context:
@@ -250,6 +250,11 @@ def shell_modules(browser, origin):
             page.route(re.compile(r"/assets/" + target + r"-\w{8}\.js$"), interrupt)
             page.goto(origin + "/register", wait_until="load")
             assert failed and not page.locator("link[rel=modulepreload]").count()
+            # Wait through the second failed graph before offering the network.
+            # Otherwise a manual click races the one automatic reload on slow CI.
+            page.wait_for_function("performance.getEntriesByType('navigation')[0].type==='reload'")
+            page.wait_for_load_state("load")
+            assert len(failed) == 2 and failed[0] == failed[1], failed
             retry = page.locator("#startup-fallback a")
             retry.wait_for()
             assert not page.locator("#root").evaluate("el=>el.hasChildNodes()")

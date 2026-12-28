@@ -1,3 +1,4 @@
+import {messageEditHint,messageEditWindow} from '../message-edit.js';
 import {movableTopic} from '../topics.js';
 import {chatParts,photoLabel,albumSignature,albumStatements} from './chat-album.js';
 import {forwardJoin,recordForward,writeForwardGuard} from './chat-forward.js';
@@ -142,7 +143,7 @@ export async function editChatMessage(db,v,topic,b){
   const original=await db.prepare('SELECT author,created_at,body,mentions FROM messages m WHERE seq=? AND topic_id=? AND '+cityMessage()).bind(seq,storageId,topic.region,v.region).first();
   check(original,'Сообщение не найдено.',404);
   check(original.author===v.id,'Изменять можно только свои сообщения.',403);
-  const now=Date.now();check(now-original.created_at<=120000,'Редактировать сообщение можно в течение двух минут после отправки.',410);
+  const now=Date.now();check(now-original.created_at<=messageEditWindow,messageEditHint,410);
   const body=(typeof b.body==='string'?b.body:'').trim();check(body&&body.length<=4000,'Введите текст сообщения.');
   const spans=mentionSpans(body,b.mentions??[]),encoded=JSON.stringify(spans),ids=[...new Set(spans.map(s=>s.id))];
   if(ids.length){
@@ -163,7 +164,7 @@ export async function editChatMessage(db,v,topic,b){
         WHERE t.id=? AND p.active_format=? AND p.role=? AND COALESCE((SELECT version FROM role_profiles WHERE id=p.role),0)=?
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))
         AND ${chatRoomAccess} AND ${participationSql('p.id')} AND ${mayPostSql('p.id','?')})`)
-      .bind(body,encoded,seq,storageId,v.id,now-120000,original.body,original.mentions,v.id,topic.id,v.active_format,v.role,roleProfile(v).version,Number(Boolean(v.is_owner)),v.region),
+      .bind(body,encoded,seq,storageId,v.id,now-messageEditWindow,original.body,original.mentions,v.id,topic.id,v.active_format,v.role,roleProfile(v).version,Number(Boolean(v.is_owner)),v.region),
     db.prepare('INSERT INTO settings(id) SELECT ? WHERE changes()=1').bind(marker),
     // Capture only genuinely new recipients. Existing rows retain read state and
     // delivery history even after an @ is removed and subsequently added again.

@@ -1,3 +1,42 @@
+const retryKey='okta-startup-retry';
+
+// A failed static import also reports an error on the entry script. WebKit
+// remembers failed dependencies for the document, so restart the whole graph.
+// Reserve one retry per tab before navigating, even if the build changes.
+export function watchEntryFailure(doc=document){
+  const win=doc.defaultView,script=doc.querySelector('script[type="module"][src]');
+  if(!script||!/^\/assets\/okta-desk-[A-Z0-9]{8}\.js$/.test(script.getAttribute('src')))return;
+  const root=doc.getElementById('root'),gate=doc.getElementById('session-check');
+  let delay;
+  function cancel(){
+    win.clearTimeout(delay);
+    win.removeEventListener('online',retry);
+  }
+  function retry(){
+    if(win.navigator.onLine===false){
+      win.addEventListener('online',retry,{once:true});
+      return;
+    }
+    cancel();
+    if(!root||root.hasChildNodes()||doc.documentElement.dataset.startupReady||
+      gate?.dataset.launchAppReady||gate?.dataset.launchChoice||gate?._oktaLaunchGesture||
+      doc.querySelector('input,textarea,[contenteditable=true]'))return;
+    try{
+      if(win.sessionStorage.getItem(retryKey))return;
+      win.sessionStorage.setItem(retryKey,'1');
+      if(win.sessionStorage.getItem(retryKey)!=='1')return;
+    }catch{return;}
+    win.location.reload();
+  }
+  script.addEventListener('error',event=>{
+    if(!event.isTrusted)return;
+    win.addEventListener('pagehide',cancel,{once:true});
+    doc.getElementById('startup-fallback')?.querySelector('a')?.addEventListener('click',cancel,{once:true});
+    gate?.querySelector('[data-launch-retry]')?.addEventListener('click',cancel,{once:true});
+    delay=win.setTimeout(retry,350);
+  },{once:true});
+}
+
 // Anonymous fallback also works if the main module never starts. It must not
 // replace the installed iOS launch navigation or display stored account data.
 export function watchStartupRecovery(doc=document){
@@ -14,6 +53,7 @@ export function watchStartupRecovery(doc=document){
 }
 export function finishStartupRecovery(doc=document){
   doc.documentElement.dataset.startupReady='true';
+  try{doc.defaultView.sessionStorage.removeItem(retryKey);}catch{}
   const fallback=doc.getElementById('startup-fallback');if(fallback)fallback.hidden=true;
 }
 

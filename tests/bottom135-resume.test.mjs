@@ -201,7 +201,7 @@ for(const scale of [1,1.25])test('return from a thread discards a disconnected e
  const f=fixture();f.focus('chat');
  Object.assign(f.viewport,{scale,width:393/scale,offsetLeft:scale===1?0:72,offsetTop:405});
  const height=scale===1?341:273;f.resize(height);f.tick(5100);assert(f.attrs.has('data-chat-keyboard'));
- f.document.querySelector=selector=>selector.includes('.chat-screen:not(.thread-open)')?{}:null;
+ f.document.querySelector=selector=>selector.includes('.app-shell')?{}:null;
  f.remove();f.resize(height);f.tick(5300);
  assert.equal(f.styles.get('--visible-top'),'0px');assert.equal(f.styles.get('--visible-height'),Math.floor(852/scale)+'px');
  assert.equal(f.styles.get('--covered-bottom'),(852-Math.floor(852/scale))+'px');
@@ -211,7 +211,7 @@ for(const scale of [1,1.25])test('return from a thread discards a disconnected e
 });
 test('an overlay on the list retains the keyboard when the previous field is removed',()=>{
  const f=fixture();f.focus('chat');f.viewport.offsetTop=511;f.resize(341);
- f.document.querySelector=selector=>selector.includes('.chat-screen')||selector.includes('.scrim')?{}:null;
+ f.document.querySelector=selector=>selector.includes('.app-shell')||selector.includes('.scrim')?{}:null;
  f.remove();f.tick(5100);assert.equal(f.styles.get('--visible-top'),'511px');assert(f.attrs.has('data-chat-keyboard'));f.stop();
 });
 test('late silent X and Y updates are measured once the first three seconds have elapsed',()=>{
@@ -261,7 +261,7 @@ for(const installed of [false,true])test('focus zoom tracks valid vertical pan b
  }
  f.viewport.offsetTop=105.7;f.scroll();assert.equal(f.styles.get('--visible-top'),'106px');
  f.focus('chat');f.resize(352);
- f.document.querySelector=selector=>selector.includes('.chat-screen:not(.thread-open)')?{}:null;
+ f.document.querySelector=selector=>selector.includes('.app-shell')?{}:null;
  f.remove();assert.equal(f.styles.get('--visible-top'),'0px');
  f.resize(681.6);assert.equal(f.styles.get('--visible-top'),'0px');f.stop();
 });
@@ -275,4 +275,54 @@ test('split chat rows follow the focused visual size only',()=>{
  f.stop();
  const g=fixture();Object.assign(g.viewport,{width:196.5,scale:2});g.resize(426);
  assert(!g.attrs.has('data-zoom-chat'));assert(!g.attrs.has('data-zoom-chat-stack'));g.stop();
+});
+
+for(const installed of [false,true])for(const destination of ['.app-shell','.email-screen'])test(`iPhone restores ${destination} after its editor is replaced, standalone=${installed}`,()=>{
+ const f=fixture({installed});
+ f.document.querySelector=selector=>selector.includes(destination)?{}:null;
+ f.focus();f.viewport.offsetTop=340;f.resize(440);f.tick(5100);f.remove();f.tick(5400);
+ assert.equal(f.styles.get('--visible-height'),'852px');assert.equal(f.styles.get('--visible-top'),'0px');
+ assert(!f.attrs.has('data-viewport-pan'));assert.equal(f.timers.size,0);
+ f.focus();f.resize(440);assert(f.attrs.has('data-viewport-pan'));f.stop();
+});
+
+test('thread class hides a connected chat search without emitting a resize, a replacement input and a simple blur retain keyboard coverage',()=>{
+ const f=fixture();f.document.querySelector=selector=>selector.includes('.app-shell')?{}:null;
+ f.focus('chat');const search=f.document.activeElement;
+ f.viewport.offsetTop=300;f.resize(511);f.blur();f.tick(6000);assert(f.attrs.has('data-viewport-pan'));
+ search.getClientRects=()=>[];
+ f.state.observer([{type:'attributes',target:{contains:node=>node===search}}]);f.tick(10);
+ assert(search.isConnected);assert.equal(f.styles.get('--visible-height'),'852px');assert.equal(f.styles.get('--visible-top'),'0px');
+ f.focus('chat');f.resize(511);assert(f.attrs.has('data-viewport-pan'));
+ const previous=f.document.activeElement;previous.isConnected=false;
+ f.state.observer([]);f.focus();f.tick(5100);assert(f.attrs.has('data-viewport-pan'));f.stop();
+});
+
+for(const installed of [true,false])for(const mode of ['stale width','stale scale','stale scale after close'])test(`iPhone ignores impossible focus geometry: ${mode}, standalone=${installed}`,()=>{
+ const f=fixture({installed});f.document.querySelector=selector=>selector.includes('.app-shell')?{}:null;
+ f.focus('chat');f.resize(440);
+ Object.assign(f.viewport,{scale:1.25,width:314.4,offsetTop:273,offsetLeft:72});f.resize(352);
+ assert(f.attrs.has('data-viewport-focus-zoom'));
+ if(mode.endsWith('close'))f.remove();
+ if(mode==='stale width'){f.viewport.scale=1;f.resize(440);assert(f.attrs.has('data-viewport-pan'));f.resize(811);}
+ else{f.viewport.width=393;f.resize(852);}
+ f.tick(5200);
+ for(const name of ['data-viewport-focus-zoom','data-viewport-pan','data-zoom-chat','data-chat-keyboard'])assert(!f.attrs.has(name),name);
+ for(const [name,value] of Object.entries({width:393,height:852,left:0,top:0}))assert.equal(f.styles.get('--visible-'+name),value+'px');
+ f.stop();
+});
+
+test('file, color, range, date, disabled and read-only controls do not turn reading zoom into a keyboard session',()=>{
+ for(const options of [{type:'file'},{type:'range'},{type:'color'},{type:'date'},{type:'text',disabled:true},{type:'textarea',readOnly:true}]){
+  const f=fixture();f.document.activeElement={...options,isConnected:true,matches:selector=>selector.includes('input'),closest:()=>null};
+  f.fire('focusin');Object.assign(f.viewport,{scale:1.25,width:314.4,offsetLeft:72});f.resize(681.6);
+  assert(!f.attrs.has('data-viewport-focus-zoom'));assert.equal(f.styles.get('--visible-width'),'393px');f.stop();
+ }
+});
+
+test('shallow landscape chat reserves one row for composing, releasing it on keyboard close',()=>{
+ const f=fixture({width:844,height:390});f.focus('chat');
+ Object.assign(f.viewport,{scale:1.5,width:844/1.5,offsetLeft:236,offsetTop:162});f.resize(120);
+ assert(f.attrs.has('data-short-chat'));assert(!f.attrs.has('data-zoom-chat'));
+ f.resize(160);assert(!f.attrs.has('data-short-chat'));f.resize(120);f.stop();assert(!f.attrs.has('data-short-chat'));
 });
