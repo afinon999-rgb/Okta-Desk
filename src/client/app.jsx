@@ -66,7 +66,7 @@ const Materials=deferredPage(loadViews,null,'Materials');
 const MaterialDetail=deferredPage(loadViews,null,'MaterialDetail');
 const Tasks=deferredPage(loadViews,null,'Tasks');
 const TaskDetail=deferredPage(loadViews,null,'TaskDetail');
-const Chats=deferredPage(()=>import('./chat.jsx'),chatStyle,'Chats');
+const Chats=deferredPage(()=>import('./chat.jsx'),chatStyle,'Chats',undefined,{retryVisible:true});
 const SecurityAlerts=deferredPage(()=>import('./security-alerts.jsx'),null,'SecurityAlerts');
 const Letters=deferredPage(()=>import('./letters.jsx'),null,'Letters');
 const Coffeehouses=deferredPage(()=>import('./coffeehouses.jsx'),null,'Coffeehouses');

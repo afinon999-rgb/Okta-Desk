@@ -1,7 +1,7 @@
 import React, { Component, Suspense, useEffect, useState } from 'react';
 import {deferredResource,moduleNetworkError} from './deferred-resource.js';
 
-export function deferredPage(load, css, name='default',fallback) {
+export function deferredPage(load, css, name='default',fallback,{retryVisible=false}={}) {
   const preload=deferredResource(load,css,name);
   // A fresh React.lazy on every mount suspended even a resolved module and
   // kept the fallback visible during React's reveal delay. Keep only the code
@@ -11,16 +11,31 @@ export function deferredPage(load, css, name='default',fallback) {
     useEffect(()=>{
       if(result)return;
       let active=true;
-      read().then(value=>{if(active)setResult(value);},error=>{
-        if(!active)return;
-        // Only a mounted page knows this failure blocks navigation. Preloads
-        // and component render errors must not initiate a version check.
-        if(moduleNetworkError(error)||error?.code==='request_timeout'||error?.code==='stylesheet_failed'){
-          window.dispatchEvent(new Event('desk-section-load-error'));
-        }
+      // Only a mounted, visible chat may recover its immutable code once.
+      // Never replay API requests or retry component and evaluation errors.
+      const resourceFailure=error=>moduleNetworkError(error)||error?.code==='request_timeout'||error?.code==='stylesheet_failed';
+      let timer;
+      function attempt(retried){
+        const fetchCode=retried?preload.retry:read;
+        fetchCode().then(value=>{if(active)setResult(value);},error=>{
+          if(!active)return;
+          if(!retried&&retryVisible&&read===preload&&resourceFailure(error)&&canRetry()){
+            timer=setTimeout(()=>{
+              if(!active)return;
+              if(canRetry())attempt(true);else failed(error);
+            },450);
+          }else failed(error);
+        });
+      }
+      function canRetry(){
+        return !document.hidden&&navigator.onLine!==false&&!navigator.connection?.saveData;
+      }
+      function failed(error){
+        if(resourceFailure(error))window.dispatchEvent(new Event('desk-section-load-error'));
         setResult({error});
-      });
-      return ()=>{active=false;};
+      }
+      attempt(false);
+      return ()=>{active=false;clearTimeout(timer);};
     },[read,result]);
     if(!result)return fallback??<p className="muted" role="status">Открываем раздел…</p>;
     if('error' in result)throw result.error;

@@ -242,10 +242,17 @@ final class KeyboardTests: XCTestCase {
             }, object: nil)
             XCTAssertEqual(XCTWaiter.wait(for: [stable], timeout: 25), .completed, safari.debugDescription)
             if towardRight {
-                let heading = mainLandmark.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Чат")).firstMatch
-                XCTAssertTrue(heading.waitForExistence(timeout: 12), safari.debugDescription)
-                let x = max(bounds.minX + 40, heading.frame.minX + 16)
-                let y = heading.frame.midY
+                // The compact heading is accessibility-only and overlaps the
+                // notification prompt. Swipe in the empty list below the fixture row.
+                let list = webLabel("label BEGINSWITH %@", "Личные переписки")
+                let row = list.descendants(matching: .any).matching(NSPredicate(
+                    format: "label CONTAINS %@", "Мария Тестовая")).firstMatch
+                XCTAssertTrue(row.waitForExistence(timeout: 15), safari.debugDescription)
+                let panel = list.frame.intersection(self.web.frame).intersection(self.safari.frame)
+                let top = max(row.frame.maxY, panel.minY)
+                XCTAssertGreaterThan(panel.maxY - top, 36, safari.debugDescription)
+                let x = panel.minX + 50
+                let y = top + min(60, (panel.maxY - top) / 2)
                 point(x: x, y: y).press(forDuration: 0.05, thenDragTo: point(x: x + 110, y: y))
                 return
             }
