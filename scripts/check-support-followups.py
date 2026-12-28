@@ -1831,7 +1831,8 @@ def badge_account_lifecycle(browser, owner, origin):
         close_after_wake(ordinary_seq)
         feed = page.evaluate("fetch('/api/activity?chat=all').then(r=>r.json())")
         assert feed["launcher_unread"] == 0 and feed["total"] == 0, feed
-        assert page.evaluate("window.__badge") == 0
+        # Closing the OS notification and updating the launcher badge finish independently.
+        page.wait_for_function("window.__badge === 0", timeout=12000)
 
         # An @mention in the same ordinary topic remains visible until its server-side read.
         # Registration stores a display name derived from the full name; use the actual directory label.
