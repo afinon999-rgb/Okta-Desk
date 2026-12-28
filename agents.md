@@ -3219,6 +3219,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Зафиксировать выпуск web-v169 и границы проверок на мобильных устройствах</code> [96f407b6](https://github.com/afinon999-rgb/Okta-Desk/commit/96f407b6180c8dca2c0f04f3b74dc7a178926304)
 - 28.12.2026 · <code>Сохранить отложенные разделы web-v167 для открытых вкладок при обновлении</code> [a288e487](https://github.com/afinon999-rgb/Okta-Desk/commit/a288e487a177ab4cce5ae9d38a58a5cef41b7586)
 - 28.12.2026 · <code>Восстановить мобильный запуск и экран iPhone, сжать состояние и дать автору 10 минут на правку</code> [88da483e](https://github.com/afinon999-rgb/Okta-Desk/commit/88da483ee10ca7e1a77f45100216226c528caaae)
 - 28.12.2026 · <code>Учесть восстановление web-v167 и сохранить записи обеих рабочих веток</code> [c79a73aa](https://github.com/afinon999-rgb/Okta-Desk/commit/c79a73aacc8f2d216d01c1c4eee3e34a1dabe6e4)
@@ -3226,7 +3227,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 28.12.2026 · <code>Вернуть работу с вложениями web-v167 при отказе записи в S3</code> [1386dffb](https://github.com/afinon999-rgb/Okta-Desk/commit/1386dffbb51484f16e5bdb016f1fbb232c686506)
 - 28.12.2026 · <code>Сократить число загрузок при первом запуске на мобильной сети</code> [7037b5b8](https://github.com/afinon999-rgb/Okta-Desk/commit/7037b5b8f53becaac962c1ceabfd4289c9abdbcb)
 - 28.12.2026 · <code>Зафиксировать HTTP 502 после попытки включения web-v168 — выпуск на REG.RU НЕ подтверждён</code> [19b78c54](https://github.com/afinon999-rgb/Okta-Desk/commit/19b78c54966983671863cffd9584feeeeb3a0e47)
-- 28.12.2026 · <code>Wait for local badge clearing after remote topic reads in UI checks</code> [faf26cd3](https://github.com/afinon999-rgb/Okta-Desk/commit/faf26cd35de7cd29204c6a34af7b9c4cf3364827)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

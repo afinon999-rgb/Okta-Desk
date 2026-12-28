@@ -3368,6 +3368,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Merge pull request &#35;315 from afinon999-rgb/codex/web169-release-outcome</code> [bc235a9d](https://github.com/afinon999-rgb/Okta-Desk/commit/bc235a9de71583c82e7661bda16ecc55259b2502)
+- 28.12.2026 · <code>Зафиксировать выпуск web-v169 и границы проверок на мобильных устройствах</code> [96f407b6](https://github.com/afinon999-rgb/Okta-Desk/commit/96f407b6180c8dca2c0f04f3b74dc7a178926304)
 - 28.12.2026 · <code>Merge pull request &#35;312 from afinon999-rgb/codex/mobile-start-recovery-20261228</code> [0dc9f480](https://github.com/afinon999-rgb/Okta-Desk/commit/0dc9f48084f89aaf9536a09aea45e321633f18eb)
 - 28.12.2026 · <code>Сохранить отложенные разделы web-v167 для открытых вкладок при обновлении</code> [a288e487](https://github.com/afinon999-rgb/Okta-Desk/commit/a288e487a177ab4cce5ae9d38a58a5cef41b7586)
 - 28.12.2026 · <code>Восстановить мобильный запуск и экран iPhone, сжать состояние и дать автору 10 минут на правку</code> [88da483e](https://github.com/afinon999-rgb/Okta-Desk/commit/88da483ee10ca7e1a77f45100216226c528caaae)
@@ -3386,8 +3388,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Retire delayed shared news pushes on either city or lead mirror read</code> [ac3e656f](https://github.com/afinon999-rgb/Okta-Desk/commit/ac3e656fae299570da5c3183f2de084cbc2eb140)
 - 28.12.2026 · <code>Retire stale Web Push previews on account, permission and chat read changes</code> [34ae33aa](https://github.com/afinon999-rgb/Okta-Desk/commit/34ae33aa57f22afe9dabca039e2a6391ab187019)
 - 28.12.2026 · <code>Verify uncertain staff correction responses and explicit idempotent retries</code> [7d536167](https://github.com/afinon999-rgb/Okta-Desk/commit/7d536167ed4cc33274f660c09279c53ac7b87486)
-- 28.12.2026 · <code>Keep invoice and writeoff receipts inside the current journal</code> [ef62928e](https://github.com/afinon999-rgb/Okta-Desk/commit/ef62928e2a1ac7561407ddd62ed47a3ae2a638be)
-- 28.12.2026 · <code>Bound chat deletions and topic preferences without replaying stalled writes</code> [5cef34bb](https://github.com/afinon999-rgb/Okta-Desk/commit/5cef34bb8d2067da335192bf4d8f61677580b1d6)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
