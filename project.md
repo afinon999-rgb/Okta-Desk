@@ -3320,6 +3320,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Зафиксировать проверку web-v168 и неподтверждённое переключение REG.RU (&#35;311)</code> [0a4aa11b](https://github.com/afinon999-rgb/Okta-Desk/commit/0a4aa11b1384fee62dd52528751dc8d2ae50559f)
+- 28.12.2026 · <code>Зафиксировать HTTP 502 после попытки включения web-v168 — выпуск на REG.RU НЕ подтверждён</code> [19b78c54](https://github.com/afinon999-rgb/Okta-Desk/commit/19b78c54966983671863cffd9584feeeeb3a0e47)
 - 28.12.2026 · <code>Мобильная сеть, непрочитанные сообщения и история документов (&#35;310)</code> [54ebc4b5](https://github.com/afinon999-rgb/Okta-Desk/commit/54ebc4b54362aa4d1194a067e61ea92156eba7f1)
 - 28.12.2026 · <code>Wait for local badge clearing after remote topic reads in UI checks</code> [faf26cd3](https://github.com/afinon999-rgb/Okta-Desk/commit/faf26cd35de7cd29204c6a34af7b9c4cf3364827)
 - 28.12.2026 · <code>Wait for committed topic ordering and restored iPhone geometry in UI checks</code> [b3d68959](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d68959c2ad3b52e839c3d90a5eeb0b19631629)
@@ -3338,8 +3340,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Keep journal revisions and files when authors and authorized managers amend records</code> [d05148ef](https://github.com/afinon999-rgb/Okta-Desk/commit/d05148ef5567d350f5886ba83f05faef4cdab42d)
 - 28.12.2026 · <code>Separate unread notices from settings, flag mentions and retire support alerts</code> [9666b8a3](https://github.com/afinon999-rgb/Okta-Desk/commit/9666b8a3d38d6f5f3c0638c3460c3abc24562f00)
 - 28.12.2026 · <code>Keep mobile reads alive through network handoffs and bound short requests</code> [c6e4d31a](https://github.com/afinon999-rgb/Okta-Desk/commit/c6e4d31a93a8b8eb57d68e0d1616608c4f8ab223)
-- 28.12.2026 · <code>Записать выпуск web-v167, проверки и оставшиеся ограничения (&#35;309)</code> [83937f1d](https://github.com/afinon999-rgb/Okta-Desk/commit/83937f1d52250472acd80dc7a82b996662310530)
-- 28.12.2026 · <code>Разделить этапы публикации web-v167 и независимую сверку файлов</code> [0c725251](https://github.com/afinon999-rgb/Okta-Desk/commit/0c725251e49dc7fce1d209b5bd437cd9503b2a36)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

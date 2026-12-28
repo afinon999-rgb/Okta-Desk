@@ -3150,6 +3150,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 28.12.2026 · <code>Зафиксировать HTTP 502 после попытки включения web-v168 — выпуск на REG.RU НЕ подтверждён</code> [19b78c54](https://github.com/afinon999-rgb/Okta-Desk/commit/19b78c54966983671863cffd9584feeeeb3a0e47)
 - 28.12.2026 · <code>Wait for local badge clearing after remote topic reads in UI checks</code> [faf26cd3](https://github.com/afinon999-rgb/Okta-Desk/commit/faf26cd35de7cd29204c6a34af7b9c4cf3364827)
 - 28.12.2026 · <code>Wait for committed topic ordering and restored iPhone geometry in UI checks</code> [b3d68959](https://github.com/afinon999-rgb/Okta-Desk/commit/b3d68959c2ad3b52e839c3d90a5eeb0b19631629)
 - 28.12.2026 · <code>Observe the native reconnect once in the Moscow midnight UI check</code> [e3920220](https://github.com/afinon999-rgb/Okta-Desk/commit/e3920220933407b055def54eb38c36ffd4773778)
@@ -3157,7 +3158,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 28.12.2026 · <code>Record dual support access, mobile checks and guarded archive workflow</code> [15403833](https://github.com/afinon999-rgb/Okta-Desk/commit/154038330c5dfc0e3dfb929fb1cb2d3fd2d6618f)
 - 28.12.2026 · <code>Разделить этапы публикации web-v167 и независимую сверку файлов</code> [0c725251](https://github.com/afinon999-rgb/Okta-Desk/commit/0c725251e49dc7fce1d209b5bd437cd9503b2a36)
 - 28.12.2026 · <code>Зафиксировать публикацию и проверки web-v167</code> [16df60e8](https://github.com/afinon999-rgb/Okta-Desk/commit/16df60e811ee32b24da9702efab722e64913be45)
-- 28.12.2026 · <code>Уместить кнопки темы и две строки сообщения при увеличении на iPhone</code> [b8f838ee](https://github.com/afinon999-rgb/Okta-Desk/commit/b8f838ee70a36d118a3e94dfee4d1cefff82aa92)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
