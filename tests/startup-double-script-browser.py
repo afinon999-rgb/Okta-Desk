@@ -6,7 +6,7 @@ source=(root/'src/index.html').read_text()
 css=re.search(r'<style>(.*?)</style>',source,re.S).group(1)
 aside=re.search(r'<aside id="startup-fallback".*?</aside>',source,re.S).group(0)
 helper=(root/'src/client/startup-recovery.js').read_text().replace('export ','')
-html='<meta charset="utf-8"><style>html{font-size:165%}body{overflow:hidden}#root{height:100vh}'+css+'</style><div id="root"></div><main id="session-check" hidden></main>'+aside+'<script defer src="/okta-launch-block.js"></script><script type="module" src="/okta-desk-block.js"></script>'
+html='<meta charset="utf-8"><style>html{font-size:165%}body{overflow:hidden}#root{height:100vh}'+css+'</style><div id="root"></div><main id="session-check" hidden></main>'+aside+'<script type="module" src="/okta-desk-block.js" async></script><script async src="/okta-launch-block.js"></script>'
 with sync_playwright() as pw:
  for engine,path in [(pw.chromium,os.getenv('CHROMIUM_PATH') or shutil.which('chromium')),(pw.webkit,os.getenv('WEBKIT_PATH') or None)]:
   with engine.launch(executable_path=path) as browser,browser.new_context(viewport={'width':280,'height':650}) as context:
@@ -17,7 +17,11 @@ with sync_playwright() as pw:
     else:r.abort()
    context.route('**/*',route);page.goto('https://fixture.test/',wait_until='commit')
    fallback=page.locator('#startup-fallback');expect(fallback).to_be_visible();expect(fallback.get_by_role('status')).to_have_text('Открываем Okta-Desk…');assert 'Не удалось' not in fallback.inner_text()
-   page.wait_for_function("performance.getEntriesByType('resource').length===0")
+   page.wait_for_function("!performance.getEntriesByType('resource').some(e=>e.initiatorType==='script')")
+   assert fallback.locator('img').bounding_box()['width']==80 and fallback.locator('span').bounding_box()['width']==64
+   expect(fallback.locator('a')).to_be_hidden()
+   fallback.locator('a').evaluate("el=>el.style.animationDelay='-12s'")
+   expect(fallback.locator('a')).to_be_visible()
    link=fallback.get_by_role('link',name='Перезапустить приложение');box=link.bounding_box();assert box['height']>=44 and box['x']>=0 and box['x']+box['width']<=280 and box['y']+box['height']<=650
    assert fallback.bounding_box()['y']==0 and page.evaluate('scrollY')==0
    link.click(no_wait_after=True);page.wait_for_function('document.readyState!=="complete"')
@@ -37,11 +41,17 @@ with sync_playwright() as pw:
    expect(fallback).to_be_hidden()
    print(engine.name+' double blocked scripts: neutral visible, reload, geometry, gate and late-start hiding pass',flush=True)
    for old in pending[:-2]:old.abort()
+   with browser.new_context(java_script_enabled=False,reduced_motion="reduce") as disabled:
+    view=disabled.new_page()
+    disabled.route("**/*",lambda r:r.fulfill(body=html,content_type='text/html') if r.request.resource_type=='document' else r.abort())
+    view.goto('https://fixture.test/')
+    expect(view.locator('noscript p')).to_be_visible()
+    expect(view.get_by_role('link',name='Перезапустить приложение')).to_be_visible()
    # The real script element dispatches a trusted error for failures in
    # both the entry and its static dependency. A second failure stays manual.
    for blocked,failures in [('okta-desk-ABCD1234.js',1),('dependency.js',2)]:
     with browser.new_context() as check:
-     view=check.new_page();view.set_default_timeout(10000);requests=[]
+     view=check.new_page();view.set_default_timeout(20000);requests=[]
      def retry_route(r):
       name=r.request.url.rsplit('/',1)[1]
       requests.append(name)

@@ -22,13 +22,13 @@ import { chatRegions } from '../collections.js';
 import {commonChatId,topicEmoji,validTopicEmoji} from '../topics.js';
 
 import {ApiError,avatarField,check,list,changes,str,pick,token} from './common.js';
-import {announcementRoom} from '../broadcast.js';
+import {announcementRoom,newsDesk,isNewsDesk} from '../broadcast.js';
 import {cityMessage,roomMessageView,checkNewsWriter} from './news-access.js';
 import {blockedBulletinWrite} from './security-alerts.js';
 import {documentRemoverWhereFor,documentWriterWhereFor,documentWriterWhere,documentRemoverWhere,documentWriterArgs,materialBody,materialRemoverArgs,materialRemoverWhere,materialWriterArgs,materialWriterWhere,recheckMaterialRemover,recheckMaterialWriter,requireMaterialWriter} from './material-access.js';
 import {saveChatMessage,editChatMessage} from './mentions.js';
 import {requireCustomSticker} from './sticker-access.js';
-import {unreadMention,unreadJoin,openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
+import {unreadMention,unreadJoin,unreadKey,openDirect,accessibleTopic,privateRoomsStatement,lastBodySql,chatMember,chatRoomAccess,chatWorkspace,roomExclusionKey} from './conversations.js';
 function canEdit(viewer,key,area){check(canDo(viewer,key,area),'Для вашей роли редактирование этого раздела закрыто.',403);}
 async function memberFor(req,env,withSeedStatus=false,{verifiedOwnerOnly=false}={}){
   // A selected local session never falls back to an ambient Sites login, even after revocation.
@@ -96,13 +96,20 @@ async function memberFor(req,env,withSeedStatus=false,{verifiedOwnerOnly=false}=
 }
 const memberInWorkspace="(home_format=? OR dual_access=1 OR EXISTS(SELECT 1 FROM settings s WHERE s.id='owner/'||members.id))";
 function chatStatements(db,viewer,region,short,roster){
+  // A personal marker in the publishing room may point at an already read
+  // broadcast (or the viewer's own). Count it only if the mirror doesn't.
+  const unread=`(m.seq IS CAST(marker.branch AS INTEGER) OR m.author<>p.id
+    AND (m.lead_broadcast=0 OR m.seq>COALESCE(broadcast_read.through_seq,0))
+    AND m.seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0))`;
   return {
     topics:db.prepare(`SELECT t.*,${lastBodySql(short)} last_body,last.created_at last_at,
       (t.region='both' AND t.id<>'${announcementRoom}' AND EXISTS(SELECT 1 FROM messages historic WHERE historic.topic_id=t.id AND historic.region='both')) has_region_archive,
       ${unreadMention('m.topic_id=t.id AND '+cityMessage('t.region'))} unread_mention,
-      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND (m.seq=CAST(marker.branch AS INTEGER) OR m.author<>?
-        AND (lead_broadcast=0 OR seq>COALESCE(broadcast_read.through_seq,0))
-        AND seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0))) unread
+      (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND ${unread}) unread,
+      CASE WHEN t.id='${announcementRoom}' THEN EXISTS(
+        SELECT 1 FROM board_entries desk JOIN messages m ON m.seq=CAST(desk.branch AS INTEGER)
+        WHERE desk.id=${unreadKey('p.id',"'"+newsDesk+"'","'global'")} AND desk.kind='chat-unread' AND desk.author=p.id
+        AND m.topic_id=t.id AND m.lead_broadcast=1 AND NOT ${unread}) END desk_only
       FROM topics t JOIN members p ON p.id=? AND p.active_format=?
       LEFT JOIN regional_reads broadcast_read ON broadcast_read.topic_id=t.id AND broadcast_read.member_id=? AND broadcast_read.region='global'
       LEFT JOIN regional_reads regional_read ON regional_read.topic_id=t.id AND regional_read.member_id=? AND regional_read.region=?
@@ -112,7 +119,7 @@ function chatStatements(db,viewer,region,short,roster){
         SELECT m.seq FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} ORDER BY m.seq DESC LIMIT 1)
       LEFT JOIN chat_files f ON f.message_seq=last.seq WHERE t.kind IN ('topic','department') AND t.region IN ('both',?) AND ${chatRoomAccess}
       ORDER BY t.rowid`)
-      .bind(region,region,viewer.id,viewer.id,viewer.active_format,viewer.id,viewer.id,region,region,viewer.id,region,region),
+      .bind(region,region,viewer.id,viewer.active_format,viewer.id,viewer.id,region,region,viewer.id,region,region),
     rooms:privateRoomsStatement(db,viewer,short),
     personalTopicPrefs:topicPreferencesStatement(db,viewer.id),
     orders:topicOrdersStatement(db,chatWorkspace,region,isLeader(viewer)),
@@ -126,6 +133,9 @@ function chatStatements(db,viewer,region,short,roster){
 function chatSnapshot(rows,viewer,catalog){
   const orders=Object.fromEntries(rows.orders.map(order=>[order.kind,order]));
   const groupOrders=Object.fromEntries(rows.groupOrders.map(order=>[order.kind,order]));
+  const desk=rows.rooms.find(isNewsDesk);
+  if(desk&&rows.topics.some(t=>t.desk_only))desk.unread_outside_announcements=1;
+  for(const topic of rows.topics)delete topic.desk_only;
   const archive=rows.topics.find(t=>t.id===commonChatId&&(viewer.can_remove_common_archive||t.last_at!=null||t.has_region_archive));
   const topics=applyPreferences(orderedTopics(rows.topics.filter(t=>t.id!==commonChatId),orders.topic),rows.personalTopicPrefs);
   const leadership=orderedTopics(rows.rooms.filter(room=>room.kind==='lead'),orders.lead);

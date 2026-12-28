@@ -50,8 +50,16 @@ const videoLink='/?qa=video#topics/'+encodeURIComponent(videoRoom.id)+'?view=dir
 function serveMember(port,member,destinations){
   const origin='http://127.0.0.1:'+port;
   const server=http.createServer(async(req,res)=>{
+    const started=Date.now();
+    let url;
+    res.on('close',()=>{
+      const elapsed=Date.now()-started;
+      if(!res.writableFinished||res.statusCode>=400||elapsed>3000){
+        console.warn('fixture',port,req.method,url?.pathname.startsWith('/assets/')?url.pathname:'request',res.statusCode,elapsed,res.writableFinished);
+      }
+    });
     try{
-      const url=new URL(req.url,origin);
+      url=new URL(req.url,origin);
       if(req.headers.host!==new URL(origin).host||url.origin!==origin){res.writeHead(400).end();return;}
       if(port===4869&&req.method==='GET'&&url.pathname==='/__qa_camera_movie.mp4'){
         res.writeHead(200,{'Content-Type':'video/mp4','Cache-Control':'no-store'});
@@ -76,6 +84,10 @@ function serveMember(port,member,destinations){
       if(url.pathname.startsWith('/api/'))for(const key of ['accept-ranges','content-range','content-length']){
         if(result.headers.has(key))responseHeaders[key]=result.headers.get(key);
       }
+      if(res.destroyed){await result.body?.cancel();return;}
+      if(!url.pathname.startsWith('/api/')&&result.headers.has('content-length')){
+        responseHeaders['content-length']=result.headers.get('content-length');
+      }
       res.writeHead(result.status,responseHeaders);
       if(result.body)await pipeline(Readable.fromWeb(result.body),res);else res.end();
     }catch(error){
@@ -84,6 +96,8 @@ function serveMember(port,member,destinations){
       if(error.code!=='ERR_STREAM_PREMATURE_CLOSE')console.error(error);
     }
   });
+  // Keep the HTTP/1.1 fixture connection alive through native UI interactions.
+  server.keepAliveTimeout=65000;
   server.listen(port,'127.0.0.1');
 }
 serveMember(4866,reader,{'/open-chat':notification,'/chat-list-control':'/?qa=normal-chat#topics?view=direct'});

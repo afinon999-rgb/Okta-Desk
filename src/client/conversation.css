@@ -411,8 +411,8 @@
 .dm-notice {color:var(--brand);font-size:.85rem}
 @media(max-width:355px){.dm-when{grid-template-columns:1fr}}
 
-.chat-screen {
-  --chat-emoji:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+:root {
+  --chat-emoji:"Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",emoji,sans-serif;
 }
 .message.emoji-only .bubble {
   background:transparent;border-color:transparent;box-shadow:none;padding:3px 4px;
@@ -423,8 +423,9 @@
 }
 .message.emoji-single .bubble-copy p {font-size:3.15rem}
 .emoji-only .bubble-meta {border-radius:1rem;background:var(--paper);padding:3px 7px}
-.chat-screen .emoji-choices span {font-family:var(--chat-emoji);font-size:min(1.55rem,30px);line-height:1.2}
-.chat-screen .composer textarea {font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",var(--chat-emoji)}
+.emoji-picker .emoji-choices button span,.message-sheet .quick-reactions button {font:normal 30px/1.2 var(--chat-emoji);font-variant-emoji:emoji;letter-spacing:normal}
+.emoji-picker .emoji-choices button {height:46px}
+.message-reactions button span[aria-hidden] {font:normal 25px/1.2 var(--chat-emoji);font-variant-emoji:emoji}
 
 .chat-receipt{display:inline-flex;align-items:center;gap:3px;margin-inline:2px;color:var(--muted)}
 .chat-receipt.is-read{color:var(--brand)}
@@ -572,11 +573,15 @@
 .message-reactions,.quick-reactions {display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .message-reactions {margin-top:5px}
 .message-reactions button,.quick-reactions button {display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid var(--blue-line);border-radius:1rem;background:var(--paper);color:var(--ink);font:inherit;cursor:pointer}
-.message-reactions button {min-height:32px;padding:2px 9px;font-size:.82rem;font-variant-numeric:tabular-nums}
+.message-reactions button {min-height:44px;min-width:44px;padding:2px 9px;font-size:.82rem;font-variant-numeric:tabular-nums}
 .message-reactions button[aria-pressed=true],.quick-reactions button[aria-pressed=true] {border-color:var(--brand);background:var(--soft);box-shadow:inset 0 0 0 1px var(--brand)}
 .message-reactions button:disabled {opacity:1;cursor:default}
 .message-reaction-picker {border:0;padding:0;margin:0 0 12px;min-width:0}
-.quick-reactions button {min-width:44px;min-height:44px;padding:4px;font-size:1.3rem}
+.reaction-strip {display:flex;align-items:center;gap:6px;min-width:0}
+.reaction-strip .quick-reactions {flex-wrap:nowrap;overflow-x:auto;min-width:0;gap:2px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.quick-reactions button {flex:0 0 46px;min-height:46px;padding:0;outline-offset:-3px;border-radius:50%}
+.reaction-strip .more-reactions {flex:none;display:grid;place-items:center;min-height:46px;min-width:46px;border-radius:14px;background:var(--soft);color:var(--brand);font-size:12px}
+.reaction-strip .more-reactions[aria-expanded=true] {background:var(--brand);color:var(--on-brand)}
 .message-reaction-picker .emoji-picker {margin-top:8px}
 
 .bubble.reply-enabled,.bubble.reaction-enabled {touch-action:pan-y pinch-zoom}
@@ -609,7 +614,7 @@
 .chat-screen .thread :is(.avatar,.icon-tile){background:var(--tile);color:var(--tint);box-shadow:inset 0 1px 0 #ffffff60}
 .chat-screen .thread-head .icon-tile{border-radius:12px}
 .chat-screen .thread .thread-head h2{color:var(--ink);letter-spacing:0;font-size:1.07rem}
-.chat-screen .thread :is(.thread-head h2,.thread-head .row-copy small,.avatar,.bubble-author,.date-divider,.chat-receipt small,.bubble-meta time,.compose-measure,.compose-line textarea),
+.chat-screen .thread :is(.thread-head h2,.thread-head .row-copy small,.avatar,.bubble-author,.date-divider,.chat-receipt small,.bubble-meta time),
 .chat-screen .message-feed .message:not(.emoji-only) .bubble-copy p,.chat-screen .chat-list-line :is(.chat-list-title,.chat-list-preview,time),.chat-screen .chat-modes button,.chat-screen .chat-mode-bar button,.chat-screen .page-heading h1{
  font-family:var(--face);letter-spacing:0
 }
@@ -653,8 +658,8 @@
 .chat-screen .thread .message-feed .message .bubble .chat-media-download svg{color:inherit}
 .chat-screen .thread .thread-head :is(.topic-pin-toggle,.icon-button) svg{color:inherit}
 .chat-screen .thread .message-feed .media-message .bubble-copy p{text-wrap:pretty}
-.chat-screen .thread .message-feed .media-message .chat-media-photo{border-radius:calc(var(--radius) - 5px)}
-.chat-screen .thread .message-feed .media-message .chat-media-photo img{width:100%;height:auto}
+.chat-screen .thread .message-feed .media-message .chat-media .chat-media-photo{border-radius:calc(var(--radius) - 5px)}
+.chat-screen .thread .message-feed .media-message .chat-media .chat-media-photo img{width:100%;height:auto}
 
 
 .chat-screen .thread .message-feed .message .voice-note{--brand:var(--accent);--muted:var(--meta);--ink:var(--letters);--blue-line:color-mix(in srgb,var(--letters) 34%,transparent)}
@@ -712,7 +717,9 @@
 .chat-screen .thread .thread-head small{color:var(--muted);font-size:13px;font-weight:400;line-height:18px;margin-top:3px}
 .chat-screen .thread .composer{padding-top:7px;padding-bottom:max(8px,env(safe-area-inset-bottom,0px));border-top:1px solid #a6c1ff40;box-shadow:0 -4px 18px #00124b20}
 .chat-screen .thread .compose-field{border-radius:24px;padding:2px 4px;background:linear-gradient(145deg,#244ba5dd,#14347cdd);border:1px solid #8daeff66;box-shadow:inset 0 1px 0 #c1d4ff29,0 2px 10px #00174426}
-.chat-screen .thread .compose-line textarea,.chat-screen .thread .compose-measure{font-size:16px;line-height:1.35;font-weight:400}
+.chat-screen .thread .compose-line textarea,.chat-screen .thread .compose-measure{
+ font:400 16px/1.35 OktaRoboto,-apple-system,BlinkMacSystemFont,"Segoe UI",var(--chat-emoji);letter-spacing:0
+}
 .chat-screen .thread .message-feed .message:not(.media-message,.emoji-only,.sticker-message,.video-note-message) .bubble-meta{justify-self:end;width:max-content;max-width:100%;margin-left:auto}
 .chat-screen .thread .message-feed .message.mine:not(.media-message,.emoji-only,.sticker-message,.video-note-message)>.bubble{background:linear-gradient(145deg,#fff9e536,#ead6a91a),var(--glass)}
 .chat-screen .thread .message-feed .media-message>.bubble>.bubble-line{border:1px solid var(--rim)}
@@ -735,7 +742,7 @@
 [data-compact-viewport] .chat-screen .thread .composer{padding-top:2px;padding-bottom:max(2px,env(safe-area-inset-bottom,0px))}
 [data-compact-viewport] .chat-screen .thread .compose-field{padding-block:0}
 [data-compact-viewport] .chat-screen .thread .compose-line .send-button{width:44px;height:44px;min-width:44px}
-.dialog:has(.message-quote) .message-actions button.danger{color:#ffc1b5;background:#ffb5a312}
+.message-sheet.dialog .message-actions button.danger{color:var(--danger-ink);background:#ffb5a312}
 
 /* The textarea stays mounted: only its grid placement changes while writing. */
 .chat-screen .thread .compose-line.compose-expanded {
@@ -907,3 +914,40 @@
 [data-zoom-chat-stack] .chat-screen .chat-search-row {grid-template-columns:repeat(2,minmax(44px,1fr));justify-items:center}
 [data-zoom-chat-stack] .chat-screen .chat-search-row .search-box {grid-column:1/-1;width:100%;padding-inline:6px;gap:4px}
 [data-zoom-chat-stack] .chat-screen .chat-search-row .chat-search-toggle:only-of-type {grid-column:1/-1}
+
+/* One action sheet with a separately scrollable reaction row. */
+.scrim .dialog:is(.message-sheet,.forward-dialog){width:min(460px,100%);max-height:100%;padding:12px 14px;overflow:auto;overscroll-behavior:contain}
+.dialog:is(.message-sheet,.forward-dialog) .dialog-head{gap:8px;align-items:center;margin-bottom:6px}
+.dialog:is(.message-sheet,.forward-dialog) .dialog-head h2{flex:1;font-size:17px;line-height:1.25;overflow-wrap:anywhere}
+.dialog:is(.message-sheet,.forward-dialog) .message-quote{-webkit-line-clamp:2;line-height:1.35;margin:0 0 8px;white-space:pre-wrap}
+.message-sheet .message-actions:empty{display:none}
+.message-sheet .message-actions:not(:empty)+.message-actions{border-top:1px solid var(--line);margin-top:5px;padding-top:5px}
+.dialog.message-sheet .message-actions button{width:100%;min-width:0;min-height:46px;padding:8px;color:var(--ink);font-size:15px;line-height:20px;white-space:normal;overflow-wrap:anywhere}
+.dialog.message-sheet .message-actions button svg{flex:none;color:var(--brand)}
+.dialog.message-sheet .message-actions button.danger svg{color:inherit}
+.dialog.message-sheet textarea{width:100%;user-select:text;-webkit-user-select:text}
+@media(max-width:760px){
+ .scrim:has(>.message-sheet){align-items:flex-end;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+ .scrim .dialog.message-sheet{border-radius:20px}
+}
+
+/* Search and confirmation stay outside the scrolling list of writable destinations. */
+.scrim .dialog.forward-dialog{display:flex;flex-direction:column;gap:8px}
+.forward-dialog>*{flex:none}
+.forward-dialog .search-box{margin:0;min-height:44px}
+.forward-dialog .forward-photo{display:flex;align-items:center;margin:0;gap:10px}
+.forward-dialog .forward-photo img{width:48px;height:48px;object-fit:contain}
+.forward-dialog .forward-targets{flex:0 1 auto;min-height:56px;max-height:min(46dvh,440px);overflow-y:auto;overscroll-behavior:contain}
+.forward-targets button{display:grid;grid-template-columns:36px minmax(0,1fr) 20px;gap:9px;align-items:center;width:100%;min-height:56px;padding:7px 8px;background:transparent;color:var(--ink);text-align:left;border-radius:12px;outline-offset:-3px}
+.forward-targets button[aria-pressed=true]{background:var(--soft);color:var(--brand)}
+.forward-targets button .icon-tile{width:36px;height:36px;font-size:20px}
+.forward-targets button :is(strong,small){display:block;font-size:15px;white-space:normal;overflow-wrap:anywhere}
+.forward-targets button small,.forward-confirm p{font-size:13px;color:var(--muted);margin:2px 0 0}
+.forward-confirm{border-top:1px solid var(--line);padding-top:8px;overflow-wrap:anywhere}
+.forward-dialog .button-row{gap:6px;flex-wrap:wrap}
+.forward-dialog .button-row button{flex:1;min-height:44px;white-space:normal;overflow-wrap:anywhere;padding-inline:8px}
+@media(max-width:340px){
+ .scrim .dialog:is(.message-sheet,.forward-dialog){padding:8px}
+ .forward-dialog .search-box{padding-inline:6px}
+ .forward-dialog .search-box input::placeholder{font-size:13px}
+}

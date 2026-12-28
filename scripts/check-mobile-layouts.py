@@ -706,20 +706,18 @@ def chat_mode_hit_targets(browser, origin):
                         result = page.evaluate("""({arrange, unread}) => {
                             const bar=document.querySelector('.chat-mode-bar');
                             bar.classList.toggle('arrange-topics',arrange);
-                            const order=document.querySelector('.chat-context-actions .topic-order-toggle');
-                            if(order)order.style.display=arrange?'':'none';
                             const nav=bar.querySelector('.chat-modes');
                             nav.querySelectorAll('b').forEach(el=>el.remove());
                             if(unread)nav.dataset.modeUnread='true';else delete nav.dataset.modeUnread;
-                            if(unread)[...nav.querySelectorAll('button')].slice(1).forEach(button=>{
+                            if(unread)[...nav.querySelectorAll('button')].forEach(button=>{
                                 const badge=document.createElement('b');badge.textContent='99+';button.append(badge);
                             });
                             const search=bar.querySelector('.chat-search-row .chat-search-toggle');
                             if(!search||search.ariaLabel!=='Найти по истории')throw Error('missing accessible history search target');
-                            const filter=bar.querySelector('button[aria-label="Фильтры тем"]');
-                            const direct=nav.querySelector('button[aria-label="Личные"]').getAttribute('aria-pressed')==='true';
-                            if(Boolean(filter)===direct)throw Error('incorrect folder filter target');
-                            if(filter&&(filter.getAttribute('aria-controls')!=='topic-filters'||!['true','false'].includes(filter.getAttribute('aria-expanded'))))throw Error('inaccessible topic filter');
+                            const actions=bar.querySelector('button[aria-label="Действия чата"]');
+                            if(!actions||actions.getAttribute('aria-haspopup')!=='dialog')throw Error('missing accessible chat actions');
+                            if(bar.querySelector('input').placeholder!=='Поиск чатов'||nav.getBoundingClientRect().top<search.getBoundingClientRect().bottom-.5)throw Error('search row must come before modes');
+                            if(bar.getBoundingClientRect().height>92)throw Error('chat controls took an extra line');
                             const inspect=()=>{
                             const buttons=[...bar.querySelectorAll('button')].filter(el=>el.offsetWidth);
                             for(const button of buttons){
@@ -752,16 +750,30 @@ def chat_mode_hit_targets(browser, origin):
                             return bar.getBoundingClientRect().height;
                         }""", {"arrange": arrange, "unread": unread})
                         heights.append(result)
-                        assert page.locator('.chat-context-actions button:visible').evaluate_all("""buttons=>buttons.every(button=>{
+                        actions=page.get_by_role('button',name='Действия чата',exact=True)
+                        actions.click()
+                        menu=page.get_by_role('dialog',name='Действия чата',exact=True)
+                        expect(menu).to_be_visible()
+                        expect(menu.get_by_role('button',name='Анонимно владельцу',exact=True)).to_be_visible()
+                        toggle=menu.get_by_role('button',name='Фильтры тем',exact=True)
+                        if mode=='direct':
+                            expect(toggle).to_have_count(0)
+                        else:
+                            expect(toggle).to_have_attribute('aria-controls','topic-filters')
+                            assert toggle.get_attribute('aria-expanded') in ['true','false']
+                        assert menu.locator('button:visible').evaluate_all("""buttons=>buttons.every(button=>{
                             const r=button.getBoundingClientRect();return r.width>=44&&r.height>=44&&r.left>=0&&r.right<=innerWidth&&button.scrollWidth<=button.clientWidth+1&&button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
                         })""")
-                        order=page.get_by_role('button',name='Порядок тем',exact=True)
+                        order=menu.get_by_role('button',name='Порядок тем',exact=True)
                         if arrange and not unread and mode=='topic' and order.count():
                             order.click()
                             dialog=page.get_by_role('dialog',name='Порядок тем',exact=True)
                             expect(dialog).to_be_visible()
                             dialog.get_by_role('button',name='Закрыть',exact=True).click()
                             expect(dialog).to_have_count(0)
+                        else:
+                            menu.get_by_role('button',name='Закрыть',exact=True).click()
+                        expect(menu).to_have_count(0)
                         nav = page.get_by_role("navigation", name="Виды переписок")
                         nav.get_by_role("button", name="Личные", exact=True).click()
                         nav.get_by_role("button", name="Личные", exact=True, pressed=True).wait_for()

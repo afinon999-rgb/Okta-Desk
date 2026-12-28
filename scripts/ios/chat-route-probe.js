@@ -7,7 +7,12 @@ function reportRoute() {
 }
 window.addEventListener('hashchange', reportRoute);
 window.addEventListener('popstate', reportRoute);
-reportRoute();
+// A cold notification creates the list with replaceState in the async entry.
+// It emits no hashchange. Read the actual address once entry scripts are done
+// and on a back/forward-cache restore, which may have no popstate either.
+window.addEventListener('pageshow', reportRoute);
+if (document.readyState === 'complete') reportRoute();
+else window.addEventListener('load', reportRoute, {once:true});
 
 const fixture = new URLSearchParams(location.search).get('qa');
 // Report painted icon geometry from the real Safari page. Decorative SVGs are hidden from VoiceOver.

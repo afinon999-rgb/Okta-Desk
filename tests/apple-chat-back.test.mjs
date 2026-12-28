@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {finishAppleChatDocument,openAppleChatDocument,watchAppleChatSwipe} from '../src/client/apple-chat-back.js';
+import {stagedAppleList,finishAppleChatDocument,openAppleChatDocument,watchAppleChatSwipe} from '../src/client/apple-chat-back.js';
 
 const folder='#topics?view=direct',thread='#topics/dm%3Apeer?view=direct&message=71';
 function apple(t,hash=folder){
@@ -29,6 +29,7 @@ test('Apple stages a different document after load, keeps other query values and
   assert.equal(storage.size,0);assert.equal(new URL(win.location.href).search,'?keep=value');
   assert.equal(finishAppleChatDocument(thread,folder),false);
   assert.deepEqual(win.history.state,{boardRoute:thread,boardFrom:folder,chatNotice:true});
+  win.dispatchEvent(new Event('pagehide'));
 });
 
 function touchInput(win){
@@ -99,3 +100,46 @@ test('a sparse drag outside the edge, with zoom or over a short or diagonal dist
     t.mock.timers.runAll();assert.equal(countBack(),0);
   }
 });
+
+test('Apple list starts only after returning from the cold document, not during the initial pageshow',async t=>{
+  const {win,assigned}=apple(t);
+  t.mock.timers.enable({apis:['setTimeout']});
+  assert.equal(stagedAppleList(),undefined);
+  assert.equal(openAppleChatDocument(thread,folder),true);
+  let mounted=0;
+  const waiting=stagedAppleList().then(()=>mounted++);
+  win.dispatchEvent(new Event('load'));
+  win.dispatchEvent(new Event('pageshow'));
+  t.mock.timers.tick(1);
+  assert.equal(assigned.length,1);
+  t.mock.timers.tick(9500);
+  await Promise.resolve();
+  assert.equal(mounted,0);
+  win.dispatchEvent(new Event('pagehide'));
+  t.mock.timers.tick(9000);
+  await Promise.resolve();
+  assert.equal(mounted,0);
+  win.dispatchEvent(Object.assign(new Event('pageshow'),{persisted:true}));
+  await waiting;
+  win.dispatchEvent(new Event('popstate'));
+  assert.equal(mounted,1);
+  assert.equal(stagedAppleList(),undefined);
+});
+
+for (const mode of ['cancel','denied','lost storage','missing nonce']) {
+  test('Apple staged list can render after navigation is interrupted: '+mode,async t=>{
+    const {win,assigned,storage}=apple(t);
+    t.mock.timers.enable({apis:['setTimeout']});
+    assert.equal(openAppleChatDocument(thread,folder),true);
+    const waiting=stagedAppleList();
+    if(mode==='cancel')win.dispatchEvent(new Event('hashchange'));
+    if(mode==='denied')win.location.assign=()=>{throw new Error('test refused');};
+    if(mode==='lost storage')win.sessionStorage.getItem=()=>{throw new Error('test storage blocked');};
+    if(mode==='missing nonce')storage.clear();
+    win.dispatchEvent(new Event('load'));
+    t.mock.timers.tick(1);
+    assert.equal(assigned.length,0);
+    assert.equal(stagedAppleList(),undefined);
+    await waiting;
+  });
+}

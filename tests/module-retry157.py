@@ -4,13 +4,13 @@ from playwright.sync_api import sync_playwright,expect
 entry="""import React from 'react';import {createRoot} from 'react-dom/client';import {deferredPage} from './src/client/deferred-page.jsx';
 window.checks=0;
 window.addEventListener('desk-section-load-error',()=>window.checks++);
-const Page=deferredPage(()=>import('/assets/demo-ABC12345.js'),window.testCss);
-window.prefetch=Page.preload;if(!window.testCss)void Page.preload().catch(()=>{});createRoot(document.getElementById('root')).render(<><input aria-label="Черновик"/><a href="#working">Рабочая ссылка</a><Page/></>);"""
+const Page=deferredPage(()=>import('/assets/demo-ABC12345.js'),window.testCss,'default',undefined,{retryVisible:window.chatTest});
+window.prefetch=Page.preload;if(!window.testCss)void Page.preload().catch(()=>{});const root=createRoot(document.getElementById('root'));window.leave=()=>root.unmount();root.render(<><input aria-label="Черновик"/><a href="#working">Рабочая ссылка</a><Page/></>);"""
 script="import {build} from 'esbuild';const result=await build({stdin:{contents:"+json.dumps(entry)+",resolveDir:process.cwd(),loader:'jsx'},write:false,bundle:true,format:'iife',external:['/assets/*'],define:{'process.env.NODE_ENV':'\"production\"'}});process.stdout.write(result.outputFiles[0].text);"
 bundle=subprocess.check_output(['node','--input-type=module','-e',script],text=True)
 with sync_playwright() as pw:
  for engine in ['webkit','chromium']:
-  with getattr(pw,engine).launch(**({'executable_path':os.getenv('CHROMIUM_PATH','/usr/bin/chromium')} if engine=='chromium' else {})) as browser:
+  with getattr(pw,engine).launch(**({'executable_path':os.getenv('CHROMIUM_PATH','/usr/bin/chromium')} if engine=='chromium' else {'executable_path':os.getenv('WEBKIT_PATH') or None})) as browser:
    for scenario in ['network-recovery','program-error','render-error','stalled-import','css-error']:
     with browser.new_context(service_workers='block') as context:
      requests=[];recovered=[False];held=[]
@@ -55,3 +55,46 @@ with sync_playwright() as pw:
      for pending in held:pending.abort()
      expect(page.get_by_role('textbox',name='Черновик')).to_have_value('Сохранить текст');page.get_by_role('link',name='Рабочая ссылка').click();assert page.url.endswith('#working')
      print(engine,scenario,'PASS',requests,flush=True)
+
+   for scenario in ['transient','permanent','late','program','left','hidden','css']:
+    with browser.new_context(service_workers='block') as context:
+     requests=[];held=[]
+     context.add_init_script('window.chatTest=true;'+{
+      'late':'const later=window.setTimeout;window.setTimeout=(fn,ms,...a)=>later(fn,ms===12000?300:ms,...a)',
+      'hidden':"Object.defineProperty(document,'hidden',{value:true})",
+      'css':"window.testCss='/assets/demo-ABC12345.css'"
+     }.get(scenario,''))
+     def serve(r):
+      assert r.request.method=='GET'
+      path=r.request.url.split('45555')[1]
+      if path=='/':return r.fulfill(content_type='text/html',body='<script type="application/json" id="desk-lazy-modules">["/assets/demo-ABC12345.js"]</script><div id="root"></div><script src="/entry.js"></script>')
+      if path=='/entry.js':return r.fulfill(content_type='text/javascript',body=bundle)
+      if not path.startswith('/assets/demo-ABC12345.'):return r.abort()
+      requests.append(path)
+      if '.css' in path:
+       if '?' not in path:return r.abort()
+       return r.fulfill(content_type='text/css',body='body{}')
+      if scenario=='program':return r.fulfill(content_type='text/javascript',body='throw new TypeError("incorrect data")')
+      if scenario in ('late','left') and '?' not in path:
+       held.append(r);return
+      if scenario=='permanent' or ('?' not in path and scenario!='css'):return r.abort()
+      return r.fulfill(content_type='text/javascript',body='export default function Page(){return "Чат загружен";}')
+     context.route('**/*',serve);page=context.new_page()
+     page.goto('http://127.0.0.1:45555/',wait_until='domcontentloaded')
+     field=page.get_by_role('textbox',name='Черновик');field.fill('Не потерять')
+     if scenario=='left':
+      page.evaluate('window.leave()')
+      assert held
+      held.pop().abort()
+      page.evaluate('new Promise(done=>setTimeout(done,650))')
+      assert page.evaluate('window.checks')==0
+     else:
+      failed=scenario in ('permanent','hidden','program')
+      if failed:expect(page.get_by_role('button',name='Повторить',exact=True)).to_be_visible(timeout=8000)
+      else:expect(page.locator('#root')).to_contain_text('Чат загружен',timeout=8000)
+      expect(field).to_have_value('Не потерять')
+      assert page.evaluate('window.checks')==int(failed and scenario!='program')
+     assert [u for u in requests if '?' in u]==([] if scenario in ('left','hidden','program') else
+       ['/assets/demo-ABC12345.'+('css' if scenario=='css' else 'js')+'?retry=1']), requests
+     for r in held:r.abort()
+     print(engine,'visible chat',scenario,'PASS',requests,flush=True)

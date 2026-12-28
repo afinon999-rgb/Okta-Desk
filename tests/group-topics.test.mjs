@@ -246,3 +246,20 @@ test('only an unread addressed mention marks a group topic, never its parent, pe
   await ok('creator','read',{topic_id,seq:sent.seq});
   assert.equal((await room(ok,'creator',topic_id)).unread_mention,0);
 });
+
+test('forward destinations reveal nested titles only through current parent membership',async t=>{
+  const {DB,ok,group}=await groupFixture(t);
+  const other=await ok('creator','direct/group',{id:id(),title:'Новая группа',members:['outsider']});
+  const create=parent_id=>ok('creator','group-topic',{id:id(),parent_id,title:'График',emoji:'📋'});
+  const first=await create(group.id),second=await create(other.id);
+  const source=await ok('creator','message',{token:id(),topic_id:'handover',body:'Новый график'});
+  const destinations=async user=>(await ok(user,'chat/forward-targets?source='+source.seq)).filter(row=>row.kind==='group_topic');
+  const owner=await destinations('creator');
+  assert.equal(owner.find(row=>row.id===first.id).parent_title,'Закрытая группа');
+  assert.equal(owner.find(row=>row.id===second.id).parent_title,'Новая группа');
+  assert.deepEqual((await destinations('member')).map(row=>row.id),[first.id]);
+  await DB.prepare("UPDATE members SET role='manager' WHERE id='outsider'").run();
+  assert.deepEqual((await destinations('outsider')).map(row=>row.id),[second.id]);
+  await DB.prepare("DELETE FROM settings WHERE id='private-group/'||hex('creator')||'/'||?").bind(group.id).run();
+  assert.deepEqual((await destinations('creator')).map(row=>row.id),[second.id]);
+});

@@ -14,6 +14,7 @@
 .chat-viewer .photo-viewer-panel h2{flex:0 1 auto;padding:7px 12px;color:white;font-size:.95rem;margin:0;max-height:calc(2.4em + 14px);overflow:hidden}
 .chat-viewer .icon-button{width:44px;height:44px;pointer-events:auto}
 .chat-viewer .photo-zoom-stage{width:100%;height:100%;flex:none;outline-offset:-4px}
+.chat-viewer .photo-zoom-stage:not(.is-zoomed){overflow:hidden}
 .chat-viewer .photo-zoom-stage:not(.is-zoomed) img{width:100%;height:100%;object-fit:contain}
 .chat-viewer .photo-shield{position:absolute;inset:0;z-index:3;touch-action:none}
 .chat-viewer .photo-commands{position:absolute;z-index:4;right:max(8px,env(safe-area-inset-right));top:var(--commands-top);max-height:calc(100% - var(--commands-top) - max(8px,env(safe-area-inset-bottom)));box-sizing:border-box;width:min(288px,100% - 16px);background:#131e31;color:white;border:1px solid #ffffff38;border-radius:16px;box-shadow:0 10px 24px #0006;overflow:auto;overscroll-behavior:contain;padding:4px}

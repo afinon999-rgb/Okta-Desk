@@ -29,7 +29,11 @@ async function readSource(db,v,seq){
 
 export async function forwardTargets(db,v,seq){
   const source=await readSource(db,v,seq);
-  return list(db.prepare(`SELECT t.id,t.title,city.value region,t.kind IN ('topic','department') regional
+  // chatRoomAccess below permits a group_topic only with membership in its
+  // private_group in the same workspace, including for its original creator.
+  return list(db.prepare(`SELECT t.id,t.title,t.kind,t.emoji,t.area,t.official,city.value region,t.kind IN ('topic','department') regional,
+    CASE WHEN t.kind='group_topic' THEN (SELECT parent.title FROM topics parent
+      WHERE parent.id=t.parent_id AND parent.workspace=t.workspace AND parent.kind='private_group') END parent_title
     FROM topics t JOIN members p ON p.id=? CROSS JOIN json_each('["kmv","domodedovo"]') city
     WHERE ${readable} AND t.id NOT IN (?,?) AND (t.id<>? OR ?<>?) AND ${participationSql('p.id')}
     AND (t.id<>? AND COALESCE(t.official,0)=0 OR ?=1)

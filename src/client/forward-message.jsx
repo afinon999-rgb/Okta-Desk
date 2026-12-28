@@ -1,23 +1,50 @@
 import {roomCaption} from '../topics.js';
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {chatRegions} from '../collections.js';
 import {newsDesk} from '../broadcast.js';
-import {Dialog,FormError,Select,api} from './ui.jsx';
+import {Dialog,FormError,TopicIcon,api} from './ui.jsx';
+import {SearchBox} from './search-box.jsx';
+import {Check} from 'lucide-react';
 
-const destination=group=>roomCaption(group)+(group.regional?' · '+chatRegions[group.region]:'');
+function context(group){
+  if(group.regional)return chatRegions[group.region];
+  if(group.kind==='group_topic')return 'Группа · '+group.parent_title;
+  if(group.kind==='lead')return 'Руководство';
+  return 'Группа';
+}
+const destination=group=>roomCaption(group)+' · '+context(group);
+const normalize=text=>text.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
 export function ForwardMessage({message,region,account,onClose,onSent}){
-  const [targets,setTargets]=useState(null),[choice,setChoice]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(0),[busy,setBusy]=useState(false);
+  const [targets,setTargets]=useState(null),[target,setTarget]=useState(null),[query,setQuery]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(0),[busy,setBusy]=useState(false);
   const lock=useRef(false),pending=useRef(new Map());
   useEffect(()=>{
     let current=true;
-    setTargets(null);setError('');setChoice('');
+    setTargets(null);setError('');setTarget(null);setQuery('');
     api('chat/forward-targets?'+new URLSearchParams({source:message.seq,region}))
       .then(rows=>{if(current)setTargets(rows);}).catch(e=>{if(current)setError(e.message);});
     return ()=>{current=false;};
   },[message.seq,region,loading]);
-  const target=choice===''?null:targets?.[Number(choice)];
-  async function send(e){
-    e.preventDefault();
+  // The confirmation may shorten the list, especially with a keyboard or a long group name.
+  const list=useRef(null);
+  useLayoutEffect(()=>{
+    if(!target)return;
+    const container=list.current,row=container.querySelector('[aria-pressed=true]');
+    const reveal=()=>{
+      const frame=container.getBoundingClientRect(),item=row.getBoundingClientRect();
+      if(item.top<frame.top)container.scrollTop+=item.top-frame.top;
+      else if(item.bottom>frame.bottom)container.scrollTop+=item.bottom-frame.bottom;
+    };
+    reveal();
+    if(!window.ResizeObserver)return;
+    const observer=new ResizeObserver(reveal);observer.observe(container);
+    return ()=>observer.disconnect();
+  },[target]);
+  const words=normalize(query).split(/\s+/);
+  const matches=targets?.filter(group=>{
+    const text=normalize(destination(group));
+    return words.every(word=>text.includes(word));
+  });
+  async function send(){
     if(lock.current||!target)return;
     lock.current=true;setBusy(true);setError('');
     const key='okta-forward/'+JSON.stringify([account,message.seq,message.part??null,target.id,target.region]);
@@ -33,22 +60,33 @@ export function ForwardMessage({message,region,account,onClose,onSent}){
       onSent(result,target.region);
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
-  return <Dialog title="Переслать сообщение" onClose={()=>{if(!lock.current)onClose();}}>
-    <form className="detail-stack" onSubmit={send}>
-      {message.photoLabel&&<figure className="forward-photo"><img alt={message.photoLabel} src={'/api/chat-file?'+new URLSearchParams({message:message.seq,region,part:message.part,view:1})}/><figcaption>{message.photoLabel}</figcaption></figure>}
-      {message.body&&<p className="message-quote">{message.body}</p>}
-      {message.file_name&&<p>{message.file_name}</p>}
-      {targets===null&&!error&&<p role="status">Загружаем группы…</p>}
-      {targets?.length===0&&<p>Других групп, куда вы можете писать, пока нет.</p>}
-      {targets?.length>0&&<label>В какую группу<Select aria-label="В какую группу" value={choice} disabled={busy} onChange={e=>{setChoice(e.target.value);setError('');}}>
-        <option value="">Выберите группу</option>
-        {targets.map((group,i)=><option key={group.id+'/'+group.region} value={i}>{destination(group)}</option>)}
-      </Select></label>}
-      {target&&<p><strong>{destination(target)}</strong><br/>{target.id===newsDesk?'Копия появится в объявлениях для сотрудников обоих регионов.':message.photoLabel?'Участники группы увидят только выбранное фото.':'Участники выбранной группы увидят копию сообщения и его вложений.'}</p>}
-      <FormError message={error}/>
-      <div className="button-row"><button type="button" className="button secondary" disabled={busy} onClick={onClose}>Отмена</button>
-        {targets===null&&error?<button type="button" className="button primary" onClick={()=>setLoading(n=>n+1)}>Повторить</button>
-          :<button className="button primary" type="submit" disabled={!target||busy}>{busy?'Пересылаем…':'Переслать'}</button>}</div>
-    </form>
+  return <Dialog title="Переслать сообщение" className="forward-dialog" busy={busy} onClose={()=>{if(!lock.current)onClose();}}>
+    {message.photoLabel?<figure className="forward-photo"><img alt="" src={'/api/chat-file?'+new URLSearchParams({message:message.seq,region,part:message.part,view:1})}/><figcaption>{message.photoLabel}</figcaption></figure>:
+      <p className="message-quote">{[message.body,message.file_name].filter(Boolean).join(' · ')||'Прикреплённый материал'}</p>}
+    {targets===null&&!error&&<p role="status">Загружаем группы…</p>}
+    {targets?.length===0&&<p>Других групп, куда вы можете писать, пока нет.</p>}
+    {targets?.length>0&&<>
+      <SearchBox value={query} placeholder="Найти группу или тему" onChange={value=>{
+        if(lock.current)return;
+        setQuery(value);setTarget(null);setError('');
+      }}/>
+      <div ref={list} className="forward-targets" role="group" aria-label="Группы и темы">
+        {matches.map(group=><button type="button" key={group.id+'/'+group.region} aria-pressed={group===target} disabled={busy}
+          aria-label={destination(group)} onClick={()=>{setTarget(group);setError('');}}>
+          <TopicIcon topic={group} size="small"/>
+          <span><strong>{roomCaption(group)}</strong><small>{context(group)}</small></span>
+          {group===target&&<Check size={20} aria-hidden="true"/>}
+        </button>)}
+        {!matches.length&&<p role="status">Группы и темы не найдены.</p>}
+      </div>
+    </>}
+    {target&&<div className="forward-confirm" aria-live="polite">
+      <strong>{destination(target)}</strong>
+      <p>{target.id===newsDesk?'Копия появится в объявлениях для сотрудников обоих регионов.':message.photoLabel?'Участники группы увидят только выбранное фото.':'Участники выбранной группы увидят копию сообщения и его вложений.'}</p>
+    </div>}
+    <FormError message={error}/>
+    <div className="button-row"><button type="button" className="button secondary" disabled={busy} onClick={onClose}>Отмена</button>
+      {targets===null&&error?<button type="button" className="button primary" onClick={()=>setLoading(n=>n+1)}>Повторить</button>
+        :<button className="button primary" type="button" onClick={send} disabled={!target||busy}>{busy?'Пересылаем…':'Переслать'}</button>}</div>
   </Dialog>;
 }

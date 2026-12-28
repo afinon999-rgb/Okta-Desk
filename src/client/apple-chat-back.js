@@ -8,6 +8,12 @@ export function appleTouchBrowser(){
 const marker='desk_chat_launch';
 const launchKey='okta-chat-document';
 
+// Safari can freeze the list while the new document is taking over and
+// cache a cancelled dynamic import. Only the initial app mount waits for
+// this handoff. Ordinary links and a fresh load of the list never wait.
+const stagedLists=new WeakMap();
+export function stagedAppleList(){return stagedLists.get(window);}
+
 export function openAppleChatDocument(hash,parent){
   if(!appleTouchBrowser()||navigator.userActivation?.hasBeenActive)return false;
   const destination=new URL(window.location.href);
@@ -21,14 +27,35 @@ export function openAppleChatDocument(hash,parent){
   destination.searchParams.delete('desk_chat_list');
   destination.searchParams.set(marker,nonce);
   destination.hash=hash;
+  const win=window;
+  let resume;
+  const waiting=new Promise(resolve=>{resume=resolve;});
+  stagedLists.set(win,waiting);
+  const events=new AbortController(),options={signal:events.signal};
+  let leaving=false;
+  function finish(){
+    events.abort();
+    if(stagedLists.get(win)===waiting)stagedLists.delete(win);
+    resume();
+  }
+  win.addEventListener('hashchange',finish,options);
+  win.addEventListener('popstate',finish,options);
+  win.addEventListener('pagehide',()=>{leaving=true;},options);
+  win.addEventListener('pageshow',event=>{if(leaving||event.persisted)finish();},options);
   const open=()=>setTimeout(()=>{
-    if(window.location.hash===parent&&window.sessionStorage.getItem(launchKey)===nonce)
-      window.location.assign(destination.href);
+    if(events.signal.aborted||leaving)return;
+    try{
+      if(win.location.hash!==parent||win.sessionStorage.getItem(launchKey)!==nonce)return finish();
+      // A slow destination is indistinguishable from an ignored assignment.
+      // Keep the existing startup retry link. A reload of the list has no
+      // staged handoff; racing it with a timer poisons its imports again.
+      win.location.assign(destination.href);
+    }catch{finish();}
   },0);
   // A scripted navigation during the initial load can replace the current
   // document. A later task keeps the list as an actual back destination.
   if(document.readyState==='complete')open();
-  else window.addEventListener('load',open,{once:true});
+  else win.addEventListener('load',open,{...options,once:true});
   return true;
 }
 

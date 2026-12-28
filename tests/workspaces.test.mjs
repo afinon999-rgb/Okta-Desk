@@ -1224,3 +1224,58 @@ for(const initial of ['brew','fest'])test('lead topic retry after leaving '+init
   assert.equal(await count(),3);
   assert.deepEqual(await stored(),before);
 });
+
+test('chat and news notification totals span both regions and all pages without double counting broadcasts',async t=>{
+  const {ok,choose,DB}=fixture(t);
+  await choose('owner');await choose('reader');await choose('festival','fest');
+  const bulletin={topic_id:'lead:brew:news',body:'Объявление',token:id()};
+  const first=await ok('owner','message',bulletin);
+  assert.equal((await ok('owner','message',bulletin)).seq,first.seq);
+  await DB.prepare(`INSERT INTO messages(token,topic_id,author,body,created_at,as_news,region)
+    VALUES('historic','announcements','owner','Старое объявление',1,1,'both')`).run();
+  await DB.prepare(`INSERT INTO messages(token,topic_id,author,body,created_at,region)
+    WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<32)
+    SELECT 'local-'||i,'bar','owner','Тест',i,CASE WHEN i%2 THEN 'kmv' ELSE 'domodedovo' END FROM n`).run();
+  for(const user of ['reader','festival']){
+    await DB.prepare(`INSERT INTO message_mentions(message_seq,member_id,kind)
+      SELECT seq,?,CASE WHEN token='local-1' THEN 'mention' ELSE 'message' END
+      FROM messages WHERE token='historic' OR token LIKE 'local-%'`).bind(user).run();
+    const feed=before=>ok(user,'activity?chat=all'+(before?'&before='+before:''));
+    const page=await feed(),next=await feed(page.cursor);
+    assert.equal(page.items.length,30);
+    assert(!page.items.some(item=>item.topic_id==='announcements'));
+    assert.equal(next.items.filter(item=>item.lead_broadcast).length,1);
+    for(const result of [page,next]){
+      assert.deepEqual([result.total,result.launcher_unread,result.chat_unread,result.news_unread],[34,34,33,1]);
+      assert.deepEqual(result.chat_regions,{domodedovo:16,kmv:16,shared:1});
+    }
+    await DB.prepare("INSERT INTO settings(id) VALUES('chat-muted/'||hex(?)||'/bar')").bind(user).run();
+    const muted=await feed();
+    assert.deepEqual([muted.total,muted.chat_unread,muted.news_unread],[3,2,1]);
+    assert.equal(muted.items.filter(item=>item.topic_id==='bar').length,1);
+    assert.deepEqual(muted.chat_regions,{domodedovo:0,kmv:1,shared:1});
+    await ok(user,'read?region=kmv',{topic_id:'announcements',seq:first.seq});
+    assert.equal((await feed()).news_unread,0);
+  }
+});
+
+test('a personal news marker contributes once to chat and never creates a notification',async t=>{
+  const {chatUnread}=await import('../src/client/chat-unread.js');
+  const {ok,choose}=fixture(t);await choose('owner');await choose('lead');
+  await ok('owner','role',{id:'lead',role:'manager',dual_access:false});
+  const source='lead:brew:news',mirror='announcements';
+  const post=()=>ok('owner','message',{topic_id:source,body:'Объявление',token:id()});
+  const mark=(user,topic_id,seq)=>ok(user,'message/unread?region=kmv',{topic_id,seq,enabled:true});
+  const counts=async(user,expected)=>{
+    const state=await ok(user,'state?region=kmv');
+    assert.deepEqual([state.topics.find(t=>t.id===mirror).unread,state.rooms.find(t=>t.id===source).unread,
+      chatUnread(state),(await ok(user,'activity?chat=all')).total],expected);
+  };
+  const {seq}=await post();
+  await mark('owner',source,seq);await counts('owner',[0,1,1,0]);
+  await mark('owner',mirror,seq);await counts('owner',[1,1,1,0]);
+  await mark('lead',source,seq);await counts('lead',[1,1,1,1]);
+  await ok('lead','read?region=kmv',{topic_id:mirror,seq});
+  await counts('lead',[0,1,1,0]);
+  await post();await counts('lead',[1,2,2,1]);
+});

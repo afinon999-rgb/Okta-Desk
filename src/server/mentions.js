@@ -237,7 +237,7 @@ export async function deleteChatMessage(env,v,topic,b,ctx){
 
 const notificationJoins=` FROM message_mentions n JOIN members p ON p.id=n.member_id JOIN messages m ON m.seq=n.message_seq JOIN topics t ON t.id=m.topic_id
   WHERE p.id=? AND ${chatRoomAccess} AND ${launcherNotification}`;
-const notificationFields=`SELECT m.seq,substr(COALESCE(NULLIF(m.body,''),(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq),m.body),1,240) AS body,m.created_at,t.id AS topic_id,${roomName} AS topic,
+const notificationFields=`SELECT m.seq,m.lead_broadcast,substr(COALESCE(NULLIF(m.body,''),(SELECT f.name FROM chat_files f WHERE f.message_seq=m.seq),m.body),1,240) AS body,m.created_at,t.id AS topic_id,${roomName} AS topic,
   COALESCE((SELECT name FROM members WHERE id=m.author),'Коллега') AS author,${effectiveRegion} AS region,${roomView} AS view,n.kind,COALESCE((SELECT MAX(CAST(substr(s.id,length('chat-notice/'||m.seq||'/'||hex(p.id)||'/')+1) AS INTEGER)) FROM settings s
     WHERE s.id>='chat-notice/'||m.seq||'/'||hex(p.id)||'/' AND s.id<'chat-notice/'||m.seq||'/'||hex(p.id)||'0'),0) AS notice_at`;
 
@@ -249,7 +249,13 @@ export async function notificationTarget(db,v,seq,all=false){
 }
 export function mentionPageStatements(db,v,cursor,all,limit){
   const filter=notificationJoins+" AND n.read_at IS NULL"+(all?'':" AND n.kind='mention'");
-  return [db.prepare('SELECT COUNT(*) AS total'+filter).bind(v.id),
+  // Count both categories over the complete accessible feed, before the
+  // cursor. Historical announcements without a broadcast flag remain chat.
+  const broadcast=`t.id='${announcementRoom}' AND m.lead_broadcast=1`;
+  const totals=all?`,COUNT(CASE WHEN ${broadcast} THEN 1 END) AS news_unread,
+    COUNT(CASE WHEN NOT (${broadcast}) AND ${effectiveRegion}='domodedovo' THEN 1 END) AS domodedovo,
+    COUNT(CASE WHEN NOT (${broadcast}) AND ${effectiveRegion}='kmv' THEN 1 END) AS kmv`:'';
+  return [db.prepare('SELECT COUNT(*) AS total'+totals+filter).bind(v.id),
     db.prepare(notificationFields+filter+' AND n.message_seq<? ORDER BY n.message_seq DESC LIMIT ?').bind(v.id,cursor,limit)];
 }
 export async function mentionFeed(db,v,before,all=false){
@@ -258,7 +264,10 @@ export async function mentionFeed(db,v,before,all=false){
     ...(all&&!before?[db.prepare(notificationFields+notificationJoins+' ORDER BY n.message_seq DESC LIMIT 1').bind(v.id)]:[])
   ]);
   const rows=page.results;
-  return {total:count.results[0].total,items:rows.slice(0,30),cursor:rows.length>30?rows[29].seq:null,...(latest?{latest:latest.results[0]||null}:{})};
+  const {total,news_unread,domodedovo,kmv}=count.results[0];
+  const breakdown=all?{news_unread,chat_unread:total-news_unread,
+    chat_regions:{domodedovo,kmv,shared:total-news_unread-domodedovo-kmv}}:{};
+  return {total,...breakdown,items:rows.slice(0,30),cursor:rows.length>30?rows[29].seq:null,...(latest?{latest:latest.results[0]||null}:{})};
 }
 
 export async function launcherBadge(db,v){

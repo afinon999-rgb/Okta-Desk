@@ -72,12 +72,12 @@ test('duplicate pointer/touch start holds verification until actual completion; 
  f.fire('click');f.fire('touchstart');const covered=waitForLaunchNavigation(f.doc);clearLaunchChoice(f.doc);await covered;assert.equal(confirmLaunchNavigation(brew,f.doc),'');
 });
 
-test('early independent script defers after gate markup and before the main module, with its preload first',()=>{
+test('independent launch and main scripts load in either order after the gate, with the preload first',()=>{
  const html=readFileSync(new URL('../src/index.html',import.meta.url),'utf8');
- const early=html.indexOf('<script defer data-launch-entry src="__LAUNCH_JS__"></script>');
+ const early=html.indexOf('<script async data-launch-entry src="__LAUNCH_JS__"></script>');
  assert(early>html.indexOf('data-launch-route="more"'));
- assert(early<html.indexOf('<script type="module" src="__CLIENT_JS__">'));
- assert(!/<script[^>]*async[^>]*__LAUNCH_JS__/.test(html));
+ const main=html.indexOf('<script type="module" src="__CLIENT_JS__" async>');
+ assert(main>html.indexOf('data-launch-route="more"')&&main<early);
  const builder=readFileSync(new URL('../scripts/build-client.mjs',import.meta.url),'utf8');
  assert(html.indexOf('__PRELOADS__')<early);
  assert.match(builder,/as="script"/);

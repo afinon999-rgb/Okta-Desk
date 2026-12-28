@@ -304,9 +304,28 @@ function ReportConversation({id,lock,onBusy,blocked=false}){
   useLayoutEffect(()=>{
     const el=history.current,previous=position.current;
     if(!el){position.current={};return;}
+    // Keep at least one full message visible, even when it wraps after a
+    // resize. Longer histories retain their own pagination and scroll anchor.
+    function fit(){
+      let tallest=0;
+      for(const row of el.children)tallest=Math.max(tallest,row.offsetHeight);
+      el.style.setProperty('--message-height',tallest+'px');
+    }
+    fit();
     if(previous.latest===undefined||first>previous.latest||latest!==previous.latest&&(sent.current||previous.atEnd))el.scrollTop=el.scrollHeight;
     else if(first<previous.first)el.scrollTop=previous.top+el.scrollHeight-previous.height;
     sent.current=false;rememberPosition(el);
+    let frame;
+    const observer=new ResizeObserver(()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>{
+        fit();
+        if(position.current.atEnd)el.scrollTop=el.scrollHeight;
+        rememberPosition(el);
+      });
+    });
+    for(const row of el.children)observer.observe(row);
+    return ()=>{observer.disconnect();cancelAnimationFrame(frame);};
   },[first,latest]);
   return <section className="desk-conversation" aria-label="Переписка по обращению">
     <header className="section-heading"><h3>Переписка</h3><IconButton icon={RefreshCw} label="Обновить переписку" disabled={page.busy} onClick={()=>page.load()}/></header>
@@ -316,7 +335,7 @@ function ReportConversation({id,lock,onBusy,blocked=false}){
       <p className="desk-verbatim">{message.body}</p>
     </li>)}</ol>}
     <form className="form" onSubmit={submit}>
-      <label className="field"><span>Сообщение по обращению</span><textarea rows={2} maxLength={2000} value={draft} disabled={busy||blocked} onChange={event=>setDraft(event.target.value)} required/></label>
+      <ReportReply conversation disabled={busy||blocked} value={draft} onChange={setDraft}/>
       <FormError message={error}/><SaveButton busy={busy} disabled={blocked||!draft.trim()}>Отправить сообщение</SaveButton>
     </form>
   </section>;
@@ -330,6 +349,34 @@ function ReportFilesCount({item}){
   const count=Number(Boolean(item.has_image))+(item.attachments?.length||0)+(item.feedback_files||[]).reduce((n,g)=>n+g.files.length,0);
   return count>0&&<span className="desk-file-count"><Paperclip size={14} aria-hidden="true"/>{count} {plural(count,['вложение','вложения','вложений'])}</span>;
 }
+// Grow the reply inside the scrolling dialog, including on WebKit versions
+// without field-sizing. ResizeObserver only reacts to changes in line width.
+function ReportReply({disabled,value,onChange,conversation=false}){
+  const field=useRef(null);
+  useLayoutEffect(()=>{
+    const input=field.current,dialog=input.closest('.dialog');
+    const fit=()=>{
+      if(!input.isConnected)return;
+      const top=dialog?.scrollTop;
+      input.style.height='auto';
+      input.style.height=(input.scrollHeight+input.offsetHeight-input.clientHeight)+'px';
+      if(dialog&&dialog.scrollTop!==top)dialog.scrollTop=top;
+    };
+    fit();
+    let width=input.clientWidth,frame;
+    const observer=new ResizeObserver(()=>{
+      if(width===input.clientWidth)return;
+      width=input.clientWidth;
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(fit);
+    });
+    observer.observe(input);
+    document.fonts?.addEventListener('loadingdone',fit);
+    return ()=>{observer.disconnect();cancelAnimationFrame(frame);document.fonts?.removeEventListener('loadingdone',fit);};
+  },[value]);
+  return <label className="field"><span>{conversation?'Сообщение по обращению':'Ответ сотруднику'}</span><textarea className="report-reply" ref={field}
+    required={conversation} disabled={disabled} rows={conversation?2:3} maxLength={2000} value={value} onChange={event=>onChange(event.target.value)}/></label>;
+}
 function ReportDetail({item,viewer,close,saved}){
   const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false),[mediaOpen,setMediaOpen]=useState(false);
   const [confirm,setConfirm]=useState(false),[reopen,setReopen]=useState(false),[editing,setEditing]=useState(false);
@@ -341,7 +388,9 @@ function ReportDetail({item,viewer,close,saved}){
       status!==item.status?'Статус обращения обновлён':response!==item.response?'Ответ сохранён':'Обращение сохранено'),lock);
   if(editing)return <ReportEditor item={item} workspace={viewer.active_format} close={()=>setEditing(false)} saved={()=>saved('Обращение обновлено')}/>;
   return <Dialog busy={busy||feedbackBusy} title={'Обращение №'+item.seq} onClose={()=>{if(!lock.current)close();}}><div className="staff-desk-form">
-    <span className={'desk-status '+item.status}>{reportStatusText(item)}</span><p className="desk-verbatim">{item.description}</p>
+    <span className={'desk-status '+item.status}>{reportStatusText(item)}</span>
+    <p className="desk-verbatim muted">Автор · <strong>{item.author_name||'Бывший сотрудник'}</strong></p>
+    <p className="desk-verbatim">{item.description}</p>
     {Boolean(item.has_image)&&<>{image?<PhotoPreview className="desk-screenshot" name={item.attachments?.length?'Скриншот 1':'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот{item.attachments?.length?' 1':''}</button>}</>}
     {item.attachments?.length>0&&<details className="report-media-list" onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>Вложения ({item.attachments.length})</summary>
       {mediaOpen&&item.attachments.map((f,i)=>{
@@ -359,7 +408,7 @@ function ReportDetail({item,viewer,close,saved}){
     {review?<form className="form" onSubmit={submit}><label className="field"><span>Статус</span><Select disabled={busy||feedbackBusy} value={status} onChange={e=>setStatus(e.target.value)}>{Object.entries(reportStatuses).map(([key,title])=><option key={key} value={key} disabled={!viewer.is_owner&&pending&&key!=='in_progress'&&key!==item.status}>{title}</option>)}</Select></label>
       {status==='resolved'&&item.workspace==='brew'&&<p>При следующей очистке обращение, переписка и вложения будут удалены без возможности восстановления.</p>}
       {ownerOverride&&!(status==='resolved'&&item.workspace==='brew')&&<p className="muted">{status==='resolved'?'Вы закрываете обращение вручную. Автор сможет вернуть его в работу.':'После сохранения обращение вернётся в очередь новых.'}</p>}
-      <label className="field"><span>Ответ сотруднику</span><textarea disabled={busy||feedbackBusy} rows={3} maxLength={2000} value={response} onChange={e=>setResponse(e.target.value)}/></label>
+      <ReportReply disabled={busy||feedbackBusy} value={response} onChange={setResponse}/>
       {status==='in_progress'&&<label><input disabled={busy||feedbackBusy} type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Попросить автора проверить исправление</label>}
       <FormError message={error}/><SaveButton busy={busy} disabled={feedbackBusy}>Сохранить</SaveButton></form>:item.response&&<div className="desk-response"><strong>Ответ специалиста</strong><p className="desk-verbatim">{item.response}</p></div>}
     {Boolean(item.own_report)&&item.status==='in_progress'&&item.verification==='waiting'&&<ReportFeedback item={item} saved={saved} lock={lock} onBusy={setFeedbackBusy} blocked={busy||feedbackBusy}/>}

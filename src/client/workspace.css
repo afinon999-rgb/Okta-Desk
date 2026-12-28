@@ -296,6 +296,7 @@
 .mention-banner-open {background:transparent;border:0;cursor:pointer;min-width:0;flex:1;text-align:left;font:inherit;color:inherit}
 .mention-banner-open strong,.mention-banner-open small {display:block;overflow-wrap:anywhere}
 .mention-banner-open small,.mention-inbox-item small,.mention-inbox-item time {color:var(--muted);font-size:.77rem}
+.mention-scope {display:grid;gap:5px;margin-bottom:14px;overflow-wrap:anywhere}
 .mention-inbox h3 {display:flex;align-items:center;gap:7px;margin:0 0 12px;color:var(--brand);font-size:1rem}
 .mention-inbox h3 span {font-size:.77rem}.mention-inbox-item {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;width:100%;padding:10px 2px;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;font:inherit;color:var(--ink);cursor:pointer}
 .mention-inbox-item span,.mention-inbox-item small {grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -812,7 +813,6 @@
   background:radial-gradient(ellipse at 50% 34%,var(--soft),transparent 58%),var(--canvas);
 }
 .launch-content {display:grid;justify-items:center;align-content:center;max-width:23rem;text-align:center;padding:24px}
-.launch-content img {display:block;border-radius:22%;box-shadow:0 12px 32px #14284929;margin-bottom:17px}
 .launch-name {font:680 clamp(1.7rem,6vw,2.25rem)/1.15 Inter,sans-serif;letter-spacing:-.055em;color:var(--ink)}
 .launch-content p {color:var(--muted);font-size:.875rem;line-height:1.55;margin:9px 0 0}
 .launch-content button {margin-top:16px}
@@ -990,7 +990,9 @@
   .board-identity .board-wordmark {
     width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;font-size:0;
   }
-  .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
+  .board-identity .board-wordmark::before {content:'O-D';font-size:20px;line-height:1;white-space:nowrap}
+  .board-identity .brand-format {margin-inline-end:auto}
+  .board-actions .icon-button>svg {width:17px;height:17px}
   .mobile-nav {gap:2px}
   [data-installed-iphone] #session-check .launch-nav {gap:2px}
   [data-installed-iphone] #session-check .launch-nav button {font-size:10px}
@@ -1139,8 +1141,6 @@
 .page-settings .page-heading h1 {overflow-wrap:anywhere;white-space:normal;text-wrap:balance}
 @media (max-width:365px) {
   .page-settings .page-heading h1 {font-size:clamp(1.5rem,4.6vw,1.75rem);white-space:normal}
-  .board-identity .board-wordmark {width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;font-size:0}
-  .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
 }
 
 .lesson-edit-form,.lesson-edit-form fieldset {min-width:0;max-width:100%;margin:0;padding:0;border:0;display:grid;gap:13px}
@@ -1255,7 +1255,9 @@
 [data-viewport-focus-narrow] .board-identity .board-wordmark {
   width:44px;min-width:44px;height:44px;min-height:44px;justify-content:center;font-size:0;
 }
-[data-viewport-focus-narrow] .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
+[data-viewport-focus-narrow] .board-identity .board-wordmark::before {content:'O-D';font-size:20px;line-height:1;white-space:nowrap}
+[data-viewport-focus-narrow] .board-identity .brand-format {margin-inline-end:auto}
+[data-viewport-focus-narrow] .board-actions .icon-button>svg {width:17px;height:17px}
 /* Only an empty, narrowed focus-zoom search needs a truncated hint.
    Typed text retains the input's native cursor scrolling. */
 [data-viewport-focus-narrow] .chat-search-row input:placeholder-shown {text-overflow:ellipsis}
@@ -1271,11 +1273,23 @@
 
 /* The wallet is optional. Size the wordmark against the space left by the buttons. */
 @media (max-width:760px) {
-  .board-header-inner {flex-wrap:wrap;row-gap:0}
-  .board-header-inner .board-identity {flex:1 0 98px;container-type:inline-size}
+  .board-header-inner {flex-wrap:wrap;row-gap:0;container:header-actions / inline-size}
+  .board-header-inner .board-identity {flex:1 0 108px;container-type:inline-size}
   @container (max-width:200px) {
     .board-identity .board-wordmark {width:44px;min-width:44px;height:44px;justify-content:center;font-size:0}
-    .board-identity .board-wordmark::before {content:'OD';font-size:22px;line-height:1}
+    .board-identity .board-wordmark::before {content:'O-D';font-size:20px;line-height:1;white-space:nowrap}
+    .board-identity .brand-format {margin-inline-end:auto}
+  }
+  @container (max-width:134px) {
+    .board-identity .brand-format.format-switch {flex-shrink:1;min-width:44px;padding-inline:0;gap:0;white-space:normal;font-size:11px}
+  }
+  /* The action row is a sibling. Allow the same 200px for the identity
+     plus the 6px gap and either three or four fixed 44px buttons. */
+  @container header-actions (max-width:338px) {
+    .board-actions .icon-button>svg {width:17px;height:17px}
+  }
+  @container header-actions (max-width:382px) {
+    .board-actions:has(>button:nth-child(4)) .icon-button>svg {width:17px;height:17px}
   }
 }
 .journal-actions {display:flex;flex-wrap:wrap;gap:0 18px;align-items:center}
