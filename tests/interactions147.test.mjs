@@ -89,10 +89,13 @@ test('a failed task toggle remains inline through modal lifetime and a successfu
   const action=app.slice(app.indexOf(' async function toggle('),app.indexOf(' const show='));
   const errors={},notices=[];let fail=true;
   const ctx=vm.createContext({day:'2026-12-22',Set,togglePending:{current:new Set()},setPending:()=>{},setToggleErrors:update=>Object.assign(errors,update(errors)),
-    api:async()=>{if(fail)throw Error('offline');},refresh:async()=>{},notify:(...args)=>notices.push(args)});
+    api:async()=>{if(fail)throw Error('offline');},currentRefresh:{current:()=>assert.fail('stale home query')},notify:(...args)=>notices.push(args)});
   vm.runInContext(action,ctx);await ctx.toggle({id:'local-task',branch:'fixture'},true);
   assert.equal(errors['local-task@2026-12-22'],'offline');assert.equal(notices.at(-1)[2],'error');
-  fail=false;await ctx.toggle({id:'local-task',branch:'fixture'},true);assert.equal(errors['local-task@2026-12-22'],'');
+  fail=false;let diaryReads=0;
+  const completion=ctx.toggle({id:'local-task',branch:'fixture'},true);
+  ctx.currentRefresh.current=async()=>{diaryReads++;};
+  await completion;assert.equal(diaryReads,1);assert.equal(errors['local-task@2026-12-22'],'');
   assert.match(app,/error=\{toggleErrors\[task.id\+'@'\+day\]\}/);
   const views=readFileSync(new URL('../src/client/views.jsx',import.meta.url),'utf8');
   const detail=views.slice(views.indexOf('export function TaskDetail('),views.indexOf('export function Team('));assert.match(detail,/<FormError message=\{error\}\/>/);

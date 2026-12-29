@@ -1,4 +1,4 @@
-import {stateResponse} from './state-response.js';
+import {stateResponse,activityResponse,compressRead} from './state-response.js';
 import {boundPreviewDevice,validPreviewBinding,validDeliveryBinding,deliveryBindingProofs} from './push-preview-binding.js';
 import {withChatAlbums} from './chat-album.js';
 import {searchChat,messageInfo,topicLinkTarget} from './chat-inspection.js';
@@ -93,7 +93,8 @@ async function threadResponse(request,pageScope,data){
   const tag='"'+await sha256(JSON.stringify(pageScope)+'\n'+body)+'"';
   const headers={'ETag':tag,'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
   const cached=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim()==='*'||value.trim().replace(/^W\//,'')===tag);
-  return new Response(cached?null:body,{status:cached?304:200,headers});
+  if(cached)return new Response(null,{status:304,headers:{...headers,Vary:'Accept-Encoding'}});
+  return compressRead(request,new Response(body,{headers}));
 }
 
 export async function handleApi(req,env,ctx){
@@ -418,7 +419,7 @@ export async function handleApi(req,env,ctx){
         v.is_owner?countSecurityAlerts(db).first('unread'):null,
         isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null
       ]);
-      return json({...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,...(storage?.warning&&{storage_warning:true})}:{})});
+      return await activityResponse(req,{...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,...(storage?.warning&&{storage_warning:true})}:{})});
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));
@@ -437,7 +438,7 @@ export async function handleApi(req,env,ctx){
       const day=url.searchParams.get('day')||cafeDay();check(validDay(day),'Неизвестная дата.');
       const alarmDay=url.searchParams.get('alarm_day');check(alarmDay===null||validDay(alarmDay),'Неизвестная дата напоминаний.');
       return await stateResponse(req,await state(env,v,day,v.region,url.searchParams.get('branch'),url.searchParams.get('tasks')==='venue',
-        url.searchParams.get('task_id'),url.searchParams.get('home_pins')!=='0',alarmDay,url.searchParams.get('materials')==='cards',url.searchParams.get('home')==='1',sharedChatState));
+        url.searchParams.get('task_id'),url.searchParams.get('home_pins')!=='0',alarmDay,url.searchParams.get('materials')==='cards',url.searchParams.get('home')==='1',sharedChatState,url.searchParams.get('compact')==='1'));
     }
     if(action==='news')return json(await newsPage(db,v.active_format,url.searchParams.get('before')));
     if(action==='chat/forward-targets')return json(await forwardTargets(db,v,Number(url.searchParams.get('source'))));
@@ -478,7 +479,10 @@ export async function handleApi(req,env,ctx){
       const [pin,...results]=await db.batch([threadPinStatement(db,topic,v.region),...pages,...extras]);
       const pinned=pin.results[0]||null;
       if(pinned&&v.active_format==='fest'){pinned.material_id=null;pinned.material_title=null;}
-      const header={...opening,pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
+      // The unmarked latest page and a fully read opening are identical.
+      // Real unread boundaries and anchors still have their own validator.
+      const tail=!after&&around===null&&!archive&&before===Number.MAX_SAFE_INTEGER;
+      const header={...(opening||(tail?{first_unread:null,marker:null}:null)),pinned,read_through:topic.read_through,...(direct&&{peer_read_through:topic.peer_read_through}),
         ...(['topic','department','lead'].includes(topic.kind)&&{participant_count:await roomParticipantCount(db,v,topic.id)}),
         moderation:{...(botScope&&results[pages.length+1].results.length>0&&{bot_reader:true,bots:results[pages.length+1].results}),can_manage:v.active_format==='brew'&&canModerateTopic(v,topic),self:direct?null:results[pages.length].results[0]||null}};
       const others=direct?{}:Object.fromEntries(results.at(-1).results.map(row=>[row.region,row.seq]));
@@ -497,7 +501,7 @@ export async function handleApi(req,env,ctx){
           return {...row,read_by_other:row.seq<=through};
         });
       }
-      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive,Boolean(opening),after];
+      const pageScope=[v.id,v.active_format,v.region,topic.id,before,around,archive,Boolean(opening&&!tail),after];
       const hydrate=async rows=>{
         const messages=pageRows(rows);
         if(v.active_format==='fest')messages.forEach(message=>{message.material_id=null;});

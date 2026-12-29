@@ -11,7 +11,7 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=fa
     useEffect(()=>{
       if(result)return;
       let active=true;
-      // Only a mounted, visible chat may recover its immutable code once.
+      // Only a mounted, visible chat or overview may recover its immutable code once.
       // Never replay API requests or retry component and evaluation errors.
       const resourceFailure=error=>moduleNetworkError(error)||error?.code==='request_timeout'||error?.code==='stylesheet_failed';
       let timer;

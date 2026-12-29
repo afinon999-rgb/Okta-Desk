@@ -449,6 +449,9 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
   function keepCaret(event){
     if(document.activeElement===composerText.current&&event.target.closest('button'))event.preventDefault();
   }
+  // A refresh of the latest messages cannot repair a missing older page.
+  const [historyFault,setHistoryFault]=useState(null);
+  const historyRequest=useRef(null);
   const fetchPage=useCallback(async(before,current,signal)=>{
     const revision=++pinRequest.current,access=accessVersion.current,controller=signal?null:new AbortController();
     if(controller)readRequests.current.add(controller);
@@ -462,7 +465,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       const page=await readChatPage(path,previous,signal||controller.signal,status=>{if(!before&&available())reads.response(status);});
       if(!available())return;
       if(!before){
-        opened.current=true;latest.current=null;latestPage.current=opening||after?null:page;
+        opened.current=true;latest.current=null;latestPage.current=after||(opening&&page.value.first_unread!==null)?null:page;
         moreAfter.current=Boolean(page.value.more_after);
         if(moreAfter.current||after){sticking.current=false;setAway(true);}
         if(opening&&page.value.first_unread){
@@ -494,29 +497,46 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
         setMessages(previous=>mergeMessages(freshTail?[]:previous,r.messages,from,to));setLoaded(true);
         if(!before)lastVisibleSeq.current=Math.max(lastVisibleSeq.current,seq);
       }
-      setFault('');
+      if(before)setHistoryFault(null);
+      else setFault('');
       read.current=Math.max(read.current,r.read_through||0);
       checkVisible.current?.();
     }catch(e){
       if(!available()||e.cancelled)return;
       if(!before)reads.failed(e);
-      setFault(e.message);
-      if([401,403,404].includes(e.status)){
-        accessVersion.current++;reads.invalidate(e);abortReads();latestPage.current=null;
+      const denied=[401,403,404].includes(e.status);
+      if(before&&!denied)setHistoryFault({before,message:e.message});
+      else setFault(e.message);
+      if(denied){
+        setHistoryFault(null);
+        historyRequest.current=null;setOlder(false);accessVersion.current++;reads.invalidate(e);abortReads();latestPage.current=null;
         moreAfter.current=false;opened.current=false;consume.current=null;setDivider(null);setPersonalMark(null);acknowledged.current=false;read.current=0;lastVisibleSeq.current=0;
         setMessages([]);setPinned(null);setPeerReadThrough(0);setActionMessage(null);setForwarding(null);setEditing(null);setDeleting(null);setModeration(null);setParticipantCount(null);setManageMutes(false);setRanges([]);
       }
     }finally{readRequests.current.delete(controller);}
-  },[topic.id,personal,refresh,data.region,data.viewer.id,anchor,refreshActivity,reads,abortReads]);
+  },[topic.id,personal,data.region,data.viewer.id,anchor,reads,abortReads]);
   const load=useCallback((before=0,join=false,queue=false)=>before?fetchPage(before,()=>true):reads.run((current,signal)=>fetchPage(0,current,signal),join,queue),[reads,fetchPage]);
   const loadEarlier=useCallback(async before=>{
-    setOlder(true);
-    try{await load(before);}finally{if(alive.current)setOlder(false);}
+    const ticket={before};
+    historyRequest.current=ticket;setOlder(true);
+    try{await load(before);}finally{
+      if(ticket===historyRequest.current){historyRequest.current=null;if(alive.current)setOlder(false);}
+    }
   },[load]);
   useEffect(()=>{alive.current=true;
-    const stop=pollWhileVisible(5000,()=>load(0,true),()=>{accessVersion.current++;reads.invalidate();abortReads();});
+    const pauseHistory=()=>{
+      if(historyRequest.current){
+        setHistoryFault({before:historyRequest.current.before,message:'Загрузка истории прервалась.'});
+      }
+    };
+    const stop=pollWhileVisible(5000,()=>load(0,true),()=>{pauseHistory();accessVersion.current++;reads.invalidate();abortReads();});
     const reconnect=()=>{
-      if(!document.hidden)reads.reconnect(()=>{if(!document.hidden)void load(0,true);},()=>{accessVersion.current++;abortReads();});
+      if(!document.hidden)reads.reconnect(()=>{
+        if(document.hidden)return;
+        void load(0,true);
+        const pending=historyRequest.current;
+        if(pending)void loadEarlier(pending.before);
+      },()=>{accessVersion.current++;abortReads();});
     };
     window.addEventListener('online',reconnect);
     const stopNetwork=navigator.connection&&watchNetworkChange(navigator.connection,reconnect);
@@ -525,7 +545,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
     };
     navigator.serviceWorker?.addEventListener('message',onPush);
     return ()=>{window.removeEventListener('online',reconnect);stopNetwork?.();navigator.serviceWorker?.removeEventListener('message',onPush);alive.current=false;accessVersion.current++;reads.invalidate();abortReads();stop();};
-  },[load,reads,topic.id,publishing,abortReads]);
+  },[load,loadEarlier,reads,topic.id,publishing,abortReads]);
   useEffect(()=>{
     const root=feed.current;
     if(!root||!messages.length)return;
@@ -847,7 +867,8 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       sticking.current=!moreAfter.current&&distance<40;
       setAway(!sticking.current);rememberPlace();
     }}>
-      {fault&&<p className="form-error" role="alert">{fault} <button type="button" className="text-button chat-load-retry" onClick={()=>load()}>Повторить</button></p>}
+      {fault&&<p className="form-error" role="alert">{fault} <button type="button" className="text-button chat-load-retry" onClick={()=>load(0,true)}>Повторить</button></p>}
+      {historyFault&&<p className="form-error" role="alert">{historyFault.message} <button type="button" className="text-button chat-load-retry" disabled={older} onClick={()=>loadEarlier(historyFault.before)}>Повторить</button></p>}
       {!loaded&&!fault&&<p className="muted">Загружаем сообщения…</p>}
       {loaded&&!messages.length&&<Empty icon={MessageCircle} title={publishing||mirror?'Пока нет объявлений':personal?'Начните переписку':'Обсуждение открыто'}>{publishing?'Опубликуйте новость для сотрудников обоих регионов.':mirror?'Здесь появятся новости руководства.':personal?'Сообщения видите вы и ваш собеседник.':regular?'Здесь появятся сообщения коллег по теме «'+topic.title+'».':group||nested?'Переписку видят участники этой группы.':'Здесь появятся сообщения руководства.'}</Empty>}
       <MessageList onForwardPhoto={canForward?setForwarding:null} divider={divider} onContact={setContact} messages={messages} ranges={ranges} older={older} loadEarlier={loadEarlier} viewerId={data.viewer.id} materials={data.materials} region={data.region} shared={shared}

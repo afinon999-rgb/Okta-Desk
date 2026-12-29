@@ -161,7 +161,7 @@ async function festChatSnapshot(db,viewer,region){
   const rows=Object.fromEntries(Object.keys(queries).map((key,i)=>[key,records[i].results]));
   return chatSnapshot(rows,viewer,catalogFromRows(rows.roles));
 }
-async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,includePins=true,alarmDay=null,materialCardsOnly=false,overview=false,includeChat=false){
+async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,includePins=true,alarmDay=null,materialCardsOnly=false,overview=false,includeChat=false,compact=false){
   const db=env.DB,fmt=viewer.active_format;
   if(fmt!=='brew'||!viewer.staff_access){
     const summary=viewer.is_owner&&viewer.staff_access?await applicationSummaryStatement(db,viewer.id).first():null;
@@ -170,12 +170,14 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
     return {viewer:{...viewer,personal_owner:personalOwner(viewer,env),expense_access:canUseExpenses(viewer)},day,region,...(notes?{home_notes:await list(notes)}:{}),topics:[],materials:[],tasks:[],members:[],completions:[],...(alarmDay?{alarm_completions:[]}:{}),...summary,...chat};
   }
   if(branch!==null)check(typeof branch==='string'&&branch.length>0&&branch.length<=80,'Сначала выберите точку.');
+  // Older clients still receive the complete cards and task history.
+  const refsOnly=compact&&materialCardsOnly&&scoped&&!focus;
   const taskScope=scoped?'(branch=? OR id=?)':'(? IS NULL OR branch=?)';
   const taskArgs=scoped?[branch,focus]:[branch,branch];
   // Batch the workspace reads into a single D1 round trip and read a consistent snapshot.
   const queries={
     ...chatStatements(db,viewer,region,materialCardsOnly,includeChat),
-    materials:db.prepare('SELECT '+(materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
+    materials:db.prepare('SELECT '+(refsOnly?'id,title,kind,area,sample':materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
     members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${canManageTeam(viewer)?',r.workplace,r.workplace_name,r.extra_workplaces':''},
       EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner,
       ${avatarField('members.id')} avatar_version,${avatarField('members.id','profile',true)} avatar_revision
@@ -188,7 +190,13 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   };
   // With scoped tasks and no selected venue or focused task, both lists are empty.
   if(!scoped||branch!==null||focus){
-    queries.tasks=db.prepare('SELECT tasks.*,EXISTS(SELECT 1 FROM completions history WHERE history.task_id=tasks.id) AS has_completions FROM tasks WHERE workspace=? AND '+taskScope+' ORDER BY time,title').bind(fmt,...taskArgs);
+    // Skip archived one-off tasks before materialising their descriptions.
+    // The full diary still includes history. Recheck recurrence and scope below.
+    const fields=refsOnly?'id,branch,title,time,start_date,repeat_mode,person_id,audience,area':
+      'tasks.*,EXISTS(SELECT 1 FROM completions history WHERE history.task_id=tasks.id) AS has_completions';
+    const dates=refsOnly?" AND (repeat_mode<>'once' OR start_date IN (?,?))":'';
+    queries.tasks=db.prepare('SELECT '+fields+' FROM tasks WHERE workspace=? AND '+taskScope+dates+' ORDER BY time,title')
+      .bind(fmt,...taskArgs,...(refsOnly?[day,alarmDay||day]:[]));
     queries.done=db.prepare(`SELECT c.task_id,c.day,c.member_id,c.done_at,m.name FROM completions c JOIN members m ON m.id=c.member_id
       JOIN tasks t ON t.id=c.task_id WHERE c.day ${alarmDay?'IN (?,?)':'=?'} AND t.workspace=? AND `+
       (scoped?'(t.branch=? OR t.id=?)':'(? IS NULL OR t.branch=?)')).bind(day,...(alarmDay?[alarmDay]:[]),fmt,...taskArgs);
@@ -209,7 +217,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const catalog=catalogFromRows(rows.roles);
   const currentProfile=catalog[viewer.role]||{...defaultRoles.member,permissions:[],participates:false,archived:true};
   viewer={...viewer,profile:viewer.is_owner?{...currentProfile,title:ownerTitle,lead:true,area:'all',participates:true,permissions:Object.keys(roleFunctions)}:currentProfile};
-  const visible=(rows.tasks||[]).filter(t=>inScope(t,viewer)),visibleIds=new Set(visible.map(t=>t.id));
+  const visible=(rows.tasks||[]).filter(t=>inScope(t,viewer)&&(!refsOnly||onDay(t,day)||(alarmDay&&onDay(t,alarmDay)))),visibleIds=new Set(visible.map(t=>t.id));
   const directory=visibleRoles(canManageTeam(viewer)?catalog:Object.fromEntries(Object.values(catalog).filter(r=>!r.workspace||r.workspace===fmt).map(({id,title,area,lead})=>[id,{id,title,area,lead}])),fmt);
   const completions=[],alarmCompletions=[];
   for(const {day:completedDay,...done} of rows.done||[]){
@@ -220,7 +228,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   const sheet=scheduleRecipeArea(viewer)?undefined:googleSheetUrl(viewer.is_owner?env.OKTA_OWNER_SCHEDULE_URL:env.OKTA_STAFF_SCHEDULE_URL);
   const locations=rows.locations.filter(place=>!place.tasks_only).map(({tasks_only,...place})=>place);
   return {viewer:{...viewer,personal_owner:personalOwner(viewer,env),expense_access:canUseExpenses(viewer),locations,task_locations:rows.locations,schedule_sheet_url:sheet},day,region,...chatSnapshot(rows,viewer,catalog),...(materialCardsOnly?{material_cards_only:true}:{}),
-    ...(scoped?{task_branch:branch}:{}),
+    ...(refsOnly?{compact_state:true}:scoped?{task_branch:branch}:{}),
     ...(viewer.is_owner?{waiting_letters:rows.letters[0].waiting,...rows.applications[0]}:{}),
     ...(rows.home_tasks?{home_tasks:rows.home_tasks}:{}),...(rows.home_notes?{home_notes:rows.home_notes}:{}),
     materials:rows.materials,tasks:visible,news:newsResult(rows.news,3),pinned_topics:rows.pins||[],role_catalog:directory,...(viewer.is_owner?{archived_roles:archivedRolesFromRows(rows.roles).filter(r=>!r.workspace||r.workspace===fmt),role_counts:Object.fromEntries(rows.role_counts.map(row=>[row.role,row.count]))}:{}),

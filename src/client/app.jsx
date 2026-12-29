@@ -60,8 +60,7 @@ const hasLaunchDraft=()=>launchGuard?.editing();
 const navigationPage=(key,viewer)=>key==='tasks'&&isLeader(viewer)?'notebook':key==='materials'&&canReadStaffSchedule(viewer)?'schedule':key;
 const allMaterials={area:'*',query:''};
 const loadViews=()=>import('./views.jsx');
-if(launchLocation())loadViews().catch(()=>{});
-const Overview=deferredPage(loadViews,null,'Overview');
+const Overview=deferredPage(loadViews,null,'Overview',undefined,{retryVisible:true});
 const Materials=deferredPage(loadViews,null,'Materials');
 const MaterialDetail=deferredPage(loadViews,null,'MaterialDetail');
 const Tasks=deferredPage(loadViews,null,'Tasks');
@@ -232,6 +231,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const iphoneBackdrop=/iPhone/.test(navigator.userAgent)&&window.CSS?.supports('-webkit-touch-callout','none');
  const overviewBackdrop=overview?<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>:null;
  const chatPage=route.name==='topics';
+ const compactState=route.name!=='materials'&&route.name!=='tasks';
  const materialCardsOnly=route.name!=='materials'||(!route.id&&!materialFilters.query.trim());
  const notify=useCallback((message,task=null,kind=task?'task':'status')=>{clearTimeout(toastTimer.current);setToast({message,task,kind});if(kind==='status')toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
  const due=useCallback(t=>notify(branchLabel(t.branch)+' · Пора выполнить задачу «'+t.title+'»',t),[notify]);
@@ -243,19 +243,23 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    replaceRoute('overview');
  },[]);
  const alarmDay=alarm.enabled&&day!==today?today:'';
+ const currentRefresh=useRef(null);
  const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async (current,signal)=>{
    try{
      const params=new URLSearchParams({region,tasks:'venue',home_pins:'0',day});
      if(overview)params.set('home','1');
      if(chatPage)params.set('chat','1');
      if(materialCardsOnly)params.set('materials','cards');
+     if(compactState)params.set('compact','1');
      if(branch)params.set('branch',branch);
      if(focusedTask)params.set('task_id',focusedTask);
      if(alarmDay)params.set('alarm_day',alarmDay);
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
      // Only executable assets are warmed here. Chat data still waits for approved state.
+     const stateRequest=apiWithTimeout('state?'+params,undefined,12000,{signal,current,onResponse:requests.response});
      if(chatPage)Chats.preload().catch(()=>{});
-     const r=await apiWithTimeout('state?'+params,undefined,12000,{signal,current,onResponse:requests.response}).result;
+     else if(overview&&!window.navigator?.connection?.saveData)Overview.preload().catch(()=>{});
+     const r=await stateRequest.result;
      if(!current())return null;
      if(expectedMember&&(r.viewer.auth_method!=='email'||r.viewer.id!==expectedMember)){
        onUnauthorized('Не удалось открыть выбранный аккаунт. Проверьте, что браузер сохраняет файлы cookie, и войдите ещё раз.');return null;
@@ -282,10 +286,15 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(e.status===403){setData(null);setDialog(null);setToast(null);setClientWorkspace('');reveal();}
      else if(!document.getElementById('session-check')?.hidden)showSessionCheck(true,true);
    }return null;}
- },join,queue),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
+ },join,queue),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,compactState,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
  // Shared state belongs to the query/session context, not the visible chat tab.
  // A write may refresh immediately before navigation commits the same query.
  React.useLayoutEffect(()=>{return ()=>requests.invalidate();},[refresh,requests]);
+ // A late completion of a home task must re-read the currently open route.
+ React.useLayoutEffect(()=>{
+   currentRefresh.current=refresh;
+   return ()=>{currentRefresh.current=null;};
+ },[refresh]);
  React.useLayoutEffect(()=>{
    const nav=event=>{
      const next=parseRoute();
@@ -330,7 +339,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  }
  async function toggle(t,done,selected=day){
    const key=t.id+'@'+selected;if(togglePending.current.has(key))return;togglePending.current.add(key);setPending(new Set(togglePending.current));setToggleErrors(old=>({...old,[key]:''}));
-   try{await api('done',{id:t.id,branch:t.branch,day:selected,done});await refresh();notify(done?'Выполнение отмечено':'Отметка снята');}
+   try{await api('done',{id:t.id,branch:t.branch,day:selected,done});await currentRefresh.current?.();notify(done?'Выполнение отмечено':'Отметка снята');}
    catch(e){setToggleErrors(old=>({...old,[key]:e.message}));notify(e.message,null,'error');}finally{togglePending.current.delete(key);setPending(new Set(togglePending.current));}
  }
  const show=(type,item)=>{setDialog({type,item});setDeleteError('');};
@@ -343,7 +352,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const info=pages[route.name];
  const pageTitle=route.name==='support'&&!canCreateReport(viewer)?'История обращений':info?.name;
  const close=()=>{if(busyDelete||dialogBusy)return;if(dialog){setDialog(null);return;}if(route.name==='tasks'&&route.id)returnFromDetail('tasks',route.day);};
- const task=data?.day===day&&route.name==='tasks'&&route.id?(data.tasks.find(x=>x.id===route.id)||board.tasks.find(x=>x.id===route.id&&!x.branch)):null;
+ const task=!data?.compact_state&&data?.day===day&&route.name==='tasks'&&route.id?(data.tasks.find(x=>x.id===route.id)||board.tasks.find(x=>x.id===route.id&&!x.branch)):null;
  const card=route.name==='materials'&&route.id?data?.materials.find(x=>x.id===route.id):null;
  async function saved(kind,result){
    const next=await refresh();if(!next)throw Error('Не удалось обновить список.');setDialog(null);

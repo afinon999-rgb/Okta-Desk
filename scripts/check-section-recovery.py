@@ -241,7 +241,26 @@ def shell_modules(browser, origin):
         with browser.new_context(viewport={"width": 393, "height": 852}, is_mobile=True,
                                  has_touch=True, service_workers="block") as context:
             page = context.new_page()
-            failed, recovered = [], []
+            failed, recovered, documents, failures = [], [], [], []
+            page.on("request", lambda req: documents.append(req.url) if req.is_navigation_request() else None)
+            # Include transient hints removed on load. WebKit must never see one.
+            page.add_init_script("""
+                window.shellHints = [];
+                new MutationObserver(changes => {
+                    for (const change of changes) for (const node of change.addedNodes)
+                        if (node.rel === 'modulepreload') window.shellHints.push(node.getAttribute('href'));
+                }).observe(document, {subtree:true, childList:true});
+            """)
+            def verify_hints():
+                hints, allowed = page.evaluate("""() => [
+                    window.shellHints,
+                    navigator.userAgentData?.brands?.some(b=>b.brand==='Chromium') && !navigator.connection?.saveData
+                        ? JSON.parse(document.getElementById('desk-shell-imports').textContent) : []
+                ]""")
+                assert sorted(hints) == sorted(allowed), (hints, allowed)
+                assert len(set(hints)) == len(hints)
+                return bool(hints)
+
             online = False
 
             def interrupt(route):
@@ -249,18 +268,26 @@ def shell_modules(browser, origin):
                 if not failed or url == failed[0]:
                     if not online:
                         failed.append(url)
+                        failures.append(len(documents))
                         return route.abort("internetdisconnected")
                     recovered.append(url)
                 route.continue_()
 
             page.route(re.compile(r"/assets/" + target + r"-\w{8}\.js$"), interrupt)
             page.goto(origin + "/register", wait_until="load")
-            assert failed and not page.locator("link[rel=modulepreload]").count()
+            assert failed and len(documents) == 1
+            warmed = verify_hints()
             # Wait through the second failed graph before offering the network.
             # Otherwise a manual click races the one automatic reload on slow CI.
             page.wait_for_function("performance.getEntriesByType('navigation')[0].type==='reload'")
             page.wait_for_load_state("load")
-            assert len(failed) == 2 and failed[0] == failed[1], failed
+            assert documents == [origin + "/register"] * 2, documents
+            assert verify_hints() == warmed
+            # Chromium can fall back to the actual import after an interrupted
+            # hint. Both requests must belong to the same entry in that document.
+            cap = 2 if warmed and target == "chunk" else 1
+            assert len(set(failed)) == 1 and set(failures) == {1, 2}, (failed, failures)
+            assert all(1 <= failures.count(n) <= cap for n in (1, 2)), failures
             retry = page.locator("#startup-fallback a")
             retry.wait_for()
             assert not page.locator("#root").evaluate("el=>el.hasChildNodes()")
@@ -268,4 +295,6 @@ def shell_modules(browser, origin):
             retry.click()
             page.locator(".email-screen").wait_for()
             assert failed[0] in recovered and page.url == origin + "/register"
+            assert documents == [origin + "/register"] * 3 and len(recovered) == 1, (documents, recovered)
+            expect(page.locator("link[rel=modulepreload]")).to_have_count(0)
             expect(retry).to_be_hidden()

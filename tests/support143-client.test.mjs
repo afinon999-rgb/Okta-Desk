@@ -37,7 +37,9 @@ test('chat assets start together, share a pending load and retry a failed styles
   const retry=failed.preload();assert.notEqual(first,retry);await tick();links[2].onload();
   assert.deepEqual(await retry,{default:Chats});
   const app=await source('app.jsx');
-  assert.match(app,/if\(chatPage\)Chats\.preload\(\)\.catch\(\(\)=>\{\}\);\s*const r=await apiWithTimeout\('state\?'/);
+  // Start the high-priority state read, then warm the chat bundle without
+  // waiting for its response. No script or style should delay the API call.
+  assert.match(app,/const stateRequest=apiWithTimeout\('state\?[^\n]*\n\s*if\(chatPage\)Chats\.preload\(\)\.catch\(\(\)=>\{\}\);\s*(?:else if[^\n]*)?\s*const r=await stateRequest\.result;/);
   assert.doesNotMatch(app,/e\.key\.toLowerCase\(\)==='k'/);
 });
 

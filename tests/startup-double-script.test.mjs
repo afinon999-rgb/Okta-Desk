@@ -38,8 +38,8 @@ test('one visible startup retry on handoff protects drafts, gestures, session st
       setTimeout:fn=>{timer=fn;return 1;},clearTimeout:()=>{timer=null;},
       sessionStorage:{getItem:()=>marker,setItem:(_,value)=>{marker=value;}}});
     script.getAttribute=()=>'/assets/okta-desk-ABCD1234.js';
-    const doc={defaultView:win,documentElement:{dataset:{}},querySelector:s=>s.startsWith('script')?script:guard==='draft'?{}:null,
-      getElementById:id=>id==='root'?root:id==='session-check'?gate:fallback};
+    const doc=Object.assign(new EventTarget(),{defaultView:win,documentElement:{dataset:{}},querySelector:s=>s.startsWith('script')?script:guard==='draft'?{}:null,
+      getElementById:id=>id==='root'?root:id==='session-check'?gate:fallback});
     watchEntryFailure(doc);
     connection.effectiveType='3g';connection.dispatchEvent(new Event('change'));
     assert(!timer);
@@ -53,9 +53,16 @@ test('one visible startup retry on handoff protects drafts, gestures, session st
     if(guard==='choice')gate.dataset.launchChoice='topics';
     if(guard==='hidden')doc.hidden=true;
     if(guard==='manual')link.dispatchEvent(new Event('click'));
-    timer?.();
+    // A one-shot timer has already left the queue when its callback runs.
+    const fire=timer;timer=null;fire?.();
     win.dispatchEvent(new Event('online'));
     assert(!timer);assert.equal(reloads,Number(['none','online'].includes(guard)),guard);
+    if(guard==='hidden'){
+      doc.hidden=false;
+      doc.dispatchEvent(new Event('visibilitychange'));
+      doc.dispatchEvent(new Event('visibilitychange'));
+      assert.equal(reloads,1);assert.equal(marker,'1');assert(!timer);
+    }
   }
 });
 

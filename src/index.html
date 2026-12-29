@@ -10,6 +10,9 @@
   <meta name="theme-color" content="#1d3793"/>
   <style>html{color-scheme:dark;background:#101b35;color:#f6f1e4;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{margin:0;background:#101b35}
 #session-check[hidden],#startup-fallback{display:none}
+html:not([data-startup-ready]){font-family:system-ui,sans-serif!important}
+html:has(>body>#session-check:not([hidden]),>body>#root>.desk-launch){font-family:system-ui,sans-serif!important}
+#startup-fallback,#startup-fallback *,#session-check,#session-check *,#root .desk-launch,#root .desk-launch *{font-family:system-ui,sans-serif!important}
 #root:empty+#session-check[hidden]~#startup-fallback:not([hidden]){display:grid;grid-template-rows:1fr auto 1fr;justify-items:center;position:fixed;inset:0;z-index:100;overflow:auto;max-height:100dvh;box-sizing:border-box;overflow-wrap:anywhere;background:radial-gradient(ellipse at 50% 34%,#283e68,transparent 58%),#101b35;padding:max(16px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));text-align:center;font-family:Inter,sans-serif}
 #startup-fallback>div{grid-row:2;display:grid;justify-items:center;padding:24px;min-width:0}
 img.launch-icon{content:url("data:image/svg+xml;base64,__LAUNCH_ICON__");width:80px;height:80px;display:block;border-radius:22%;box-shadow:0 12px 32px #14284929;margin-bottom:17px}

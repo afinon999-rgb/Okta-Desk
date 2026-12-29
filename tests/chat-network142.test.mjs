@@ -100,9 +100,9 @@ test('online recovery supersedes the pending read once; old responses cannot upd
  const sourceEffect=source.slice(source.indexOf('  useEffect(()=>{alive.current=true;'),source.indexOf('  useEffect(()=>{\n    const root=feed.current;'));
  let cleanup,online,loads=0,aborts=0,hidden=false;const read=refreshRequests(),held=deferred(),seen=[];
  const context=vm.createContext({useEffect:fn=>{cleanup=fn();},alive:{current:true},accessVersion:{current:0},reads:read,topic:{id:'fixture'},publishing:false,abortReads:()=>aborts++,
-  pollWhileVisible:()=>()=>{},load:(_before,join)=>read.run(async current=>{loads++;const value=loads===1?await held.promise:'fresh';if(current())seen.push(value);},join),
+  historyRequest:{current:{before:91}},loadEarlier:before=>seen.push(before),pollWhileVisible:()=>()=>{},load:(_before,join)=>read.run(async current=>{loads++;const value=loads===1?await held.promise:'fresh';if(current())seen.push(value);},join),
   document:{get hidden(){return hidden;}},window:{addEventListener:(type,fn)=>{if(type==='online')online=fn;},removeEventListener:()=>{}},navigator:{}});
- vm.runInContext(sourceEffect,context);const old=context.load(0,true);await flush();online();online();online();await flush();assert.equal(loads,2);assert.equal(aborts,1);held.resolve('old');await old;assert.deepEqual(seen,['fresh']);
+ vm.runInContext(sourceEffect,context);const old=context.load(0,true);await flush();online();online();online();await flush();assert.equal(loads,2);assert.equal(aborts,1);held.resolve('old');await old;assert.deepEqual(seen,[91,'fresh']);
  hidden=true;online();await flush();assert.equal(loads,2);cleanup();
  const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');assert.match(app,/requests.reconnect\(wake\);/);
 });
@@ -166,12 +166,12 @@ test('all thread/history paths use bounded reads, and cleanup aborts reads and w
 function threadReader(){
  const state={messages:[{seq:1,body:'Сохранённая история'}],ranges:[],fault:'',older:false,moderation:{can_manage:true}};
  const readRequests={current:new Set()},accessVersion={current:0},latestPage={current:null};
- const context=vm.createContext({useCallback:fn=>fn,AbortController,readRequests,accessVersion,latestPage,moreAfter:{current:false},opened:{current:false},latest:{current:null},consume:{current:null},pendingBoundary:{current:0},pinRequest:{current:0},alive:{current:true},
+ const context=vm.createContext({useCallback:fn=>fn,AbortController,readRequests,accessVersion,latestPage,historyRequest:{current:null},moreAfter:{current:false},opened:{current:false},latest:{current:null},consume:{current:null},pendingBoundary:{current:0},pinRequest:{current:0},alive:{current:true},
   topic:{id:'fixture'},personal:false,data:{region:'kmv',viewer:{id:'reader'}},anchor:0,refresh:async()=>{},refreshActivity:()=>{},reads:refreshRequests(),
   readChatPage,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds,focused:{current:false},sticking:{current:true},lastVisibleSeq:{current:1},
   feed:{current:null},read:{current:0},acknowledged:{current:false},checkVisible:{current:null},
   abortReads:()=>{for(const controller of readRequests.current)controller.abort();readRequests.current.clear();}});
- for(const field of ['Messages','Ranges','Fault','Older','Moderation','Pinned','PeerReadThrough','ActionMessage','Forwarding','Editing','Deleting','ParticipantCount','ManageMutes','Loaded','HistoryPlace','Archive','PersonalMark','Divider','Away']){
+ for(const field of ['Messages','Ranges','Fault','HistoryFault','Older','Moderation','Pinned','PeerReadThrough','ActionMessage','Forwarding','Editing','Deleting','ParticipantCount','ManageMutes','Loaded','HistoryPlace','Archive','PersonalMark','Divider','Away']){
   const key=field[0].toLowerCase()+field.slice(1);context['set'+field]=value=>{state[key]=typeof value==='function'?value(state[key]):value;};
  }
  const start=source.indexOf('  const fetchPage=useCallback('),end=source.indexOf('  useEffect(()=>{alive.current=true;',start);
@@ -181,8 +181,13 @@ function threadReader(){
 test('real pagination releases its busy flag on deadline and recovers without discarding existing history early',async t=>{
  t.mock.timers.enable({apis:['setTimeout','Date'],now:0});const h=threadReader();
  t.mock.method(globalThis,'fetch',()=>new Promise(()=>{}));const pending=h.context.loadEarlier(99);await flush();assert.equal(h.state.older,true);
- t.mock.timers.tick(chatReadTimeout);await pending;assert.equal(h.state.older,false);assert.equal(h.state.messages[0].seq,1);assert.match(h.state.fault,/долго отвечает/);assert.equal(h.readRequests.current.size,0);
- t.mock.method(globalThis,'fetch',async()=>Response.json({messages:[{seq:2}],more:false}));await h.context.loadEarlier(99);
+ t.mock.timers.tick(chatReadTimeout);await pending;assert.equal(h.state.older,false);assert.equal(h.state.messages[0].seq,1);assert.match(h.state.historyFault.message,/долго отвечает/);assert.equal(h.state.historyFault.before,99);assert.equal(h.readRequests.current.size,0);
+ let url;
+ t.mock.method(globalThis,'fetch',async path=>{url=path;return Response.json({messages:[{seq:2}],more:false});});
+ await h.context.fetchPage(0,()=>true);
+ assert.equal(h.state.historyFault.before,99);
+ await h.context.loadEarlier(h.state.historyFault.before);
+ assert.match(url,/before=99/);assert.equal(h.state.historyFault,null);
  assert.equal(h.state.fault,'');assert.equal(h.state.messages[0].seq,2);assert.equal(h.state.older,false);
 });
 for(const status of [401,403,404])test(`real thread HTTP ${status} clears private history and ignores a late earlier page`,async t=>{

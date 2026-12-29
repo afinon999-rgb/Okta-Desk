@@ -1,5 +1,14 @@
 import {requestDeadline} from './request-deadline.js';
 export const sectionLoadTimeout=12000;
+// Module imports expose no stream to JS. Give them extra time only when
+// completed same-origin assets actually took seconds on this navigation.
+function sectionBudget(){
+  try{
+    if(performance.getEntriesByType('resource').some(item=>
+      item.name.startsWith(location.origin+'/assets/')&&item.duration>3000))return 30000;
+  }catch{/* Resource Timing may be disabled. */}
+  return sectionLoadTimeout;
+}
 const styles=new Map(),styleFailures=new Map();
 // Only immutable same-origin build assets may receive a bounded retry suffix.
 const retryableStyle=/^\/assets\/[A-Za-z0-9_-]+-[A-Z0-9]{8}\.css$/;
@@ -68,7 +77,8 @@ export function deferredResource(load,css,name='default'){
       }
       preloadChildren(load);
       return await load();
-    }catch(error){if(!signal.aborted)transportError=moduleNetworkError(error)?error:null;throw error;}
+    }catch(error){if(!signal.aborted)transportError=moduleNetworkError(error)||
+        (error?.name==='SyntaxError'&&/Unexpected end of (input|script)/i.test(error.message))?error:null;throw error;}
   }
   const read=manual=>pending??=(async()=>{
     const lifetime=new AbortController();
@@ -83,7 +93,7 @@ export function deferredResource(load,css,name='default'){
         if(script.status==='rejected')throw script.reason;
         if(style.status==='rejected')throw style.reason;
         return {default:script.value[name]};
-      },{timeoutMs:sectionLoadTimeout,message:'Не удалось открыть раздел вовремя. Повторите попытку.'});
+      },{timeoutMs:sectionBudget(),message:'Не удалось открыть раздел вовремя. Повторите попытку.'});
       return ready;
     }catch(error){
       // A hanging import stays in the browser module map after our deadline.

@@ -1,5 +1,5 @@
 import {requestDeadline} from './request-deadline.js';
-import {api,revalidatePage} from './api.js';
+import {api,revalidatePage,snapshotBudget} from './api.js';
 
 export const chatReadTimeout=12000;
 export const chatTextTimeout=20000;
@@ -11,7 +11,7 @@ export const unknownChatDelivery='Не удалось подтвердить д�
 export const chatDeadline=(start,options)=>requestDeadline(start,{message:'Сервер долго отвечает. Не удалось обновить сообщения. Проверьте мобильную сеть или работу VPN и повторите попытку.',...options,code:'chat_timeout'});
 export async function readChatPage(path,previous,signal,onResponse){
   let status;
-  try{return await chatDeadline(own=>revalidatePage(path,previous,own,value=>{status=value;onResponse?.(value);}),{timeoutMs:chatReadTimeout,signal});}
+  try{return await chatDeadline((own,progress)=>revalidatePage(path,previous,own,value=>{status=value;onResponse?.(value);},progress),{timeoutMs:chatReadTimeout,...snapshotBudget,signal});}
   catch(error){if([401,403,404,429].includes(status))error.status=status;throw error;}
 }
 export const readChatReceipt=(path,body,signal)=>chatDeadline(own=>api(path,body,own),{timeoutMs:chatReadTimeout,signal});
