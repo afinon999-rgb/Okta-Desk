@@ -4,6 +4,7 @@ import {getEventListeners} from 'node:events';
 import {api,setClientWorkspace,webRequestPending} from '../src/client/api.js';
 import {refreshRequests} from '../src/client/refresh.js';
 import {readChatPage} from '../src/client/chat-request.js';
+import {watchPlayback} from '../src/client/media-wait.js';
 
 const flush=async()=>{for(let i=0;i<32;i++)await Promise.resolve();};
 function browser(t,fetch){
@@ -160,3 +161,32 @@ for(const name of ['warehouses','recipes/drive','chat/forward-targets','home-mat
     assert.deepEqual(await result,{ready:true});assert.equal(calls,2);
   });
 }
+
+test('a silent partial media response expires only after 12 seconds without progress while playing',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const media=Object.assign(new EventTarget(),{paused:true,readyState:0});
+  const emit=type=>media.dispatchEvent(new Event(type)),failures=[];
+  const stop=watchPlayback(media,element=>failures.push(element));
+  emit('waiting');t.mock.timers.tick(15000);
+  media.paused=false;
+  emit('play');emit('waiting');t.mock.timers.tick(11000);
+  emit('progress');t.mock.timers.tick(11999);
+  assert.deepEqual(failures,[]);
+  t.mock.timers.tick(1);
+  assert.deepEqual(failures,[media]);
+  stop();
+});
+
+test('media progress after playback, pause, failure or unmount cannot start a second failure timer',t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const media=Object.assign(new EventTarget(),{paused:false,readyState:1});
+  const emit=type=>media.dispatchEvent(new Event(type));
+  const stop=watchPlayback(media,()=>assert.fail('stale media timeout'));
+  for(const name of ['playing','pause','error','ended']){
+    emit('waiting');emit(name);emit('progress');t.mock.timers.tick(15000);
+  }
+  media.readyState=4;emit('play');t.mock.timers.tick(15000);
+  media.readyState=0;emit('waiting');stop();emit('play');t.mock.timers.tick(15000);
+  assert.equal(getEventListeners(media,'play').length,0);
+  assert.equal(getEventListeners(media,'waiting').length,0);
+});

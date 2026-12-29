@@ -2115,6 +2115,30 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         box = play.bounding_box()
         assert box and abs(box["width"]-box["height"]) <= 1, box
         assert box and box["x"] >= 0 and box["x"] + box["width"] <= 320, box
+        # Stop the preview while a play() is pending. WebKit may report
+        # paused=false on a failed player. One more tap must start this clip.
+        endpoint = origin + "/api/video-note?message=" + str(message)
+        held = []
+        writes = []
+        page.on("request", lambda r: writes.append(r.url) if "/api/video-message?" in r.url else None)
+        page.route(endpoint, lambda route: held.append(route), times=1)
+        with page.expect_request(endpoint):
+            page.reload(wait_until="domcontentloaded")
+            expect(play).to_be_visible()
+        play.click()
+        expect(pause).to_be_visible()
+        assert len(held) == 1
+        held[0].fulfill(status=503, body="Unavailable")
+        expect(row).to_contain_text("Не удалось воспроизвести.")
+        expect(play).to_be_visible()
+        with page.expect_response(lambda res: res.url == endpoint and res.status in (200, 206)):
+            play.click()
+        page.wait_for_function("""selector => {
+            const v = document.querySelector(selector);
+            return v && v.currentTime > 0 && v.videoWidth > 0 && !v.error;
+        }""", arg=selector)
+        expect(row).not_to_contain_text("Не удалось воспроизвести.")
+        assert not writes
         path = "system camera input" if system_camera else "gallery"
         print(f"{filename}: {path}, preview, send and playback passed")
 
