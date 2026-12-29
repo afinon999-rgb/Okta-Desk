@@ -3,12 +3,27 @@ import assert from 'node:assert/strict';
 import {readFile,readdir} from 'node:fs/promises';
 import {join,relative,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {packagedAsset,stampWebRelease} from '../scripts/web-release.mjs';
+import {embeddedAssets,packagedAsset,stampWebRelease} from '../scripts/web-release.mjs';
 
 test('public asset packaging rejects installers including a renamed APK',async()=>{
   const signed=await readFile(new URL('../android/artifacts/Okta-Desk-1.0.0.apk',import.meta.url));
   assert.throws(()=>packagedAsset(Buffer.from('placeholder'),'public/file.APK'),/verified release handler/);
   assert.throws(()=>packagedAsset(signed,'public/photos/file.webp'),/verified release handler/);
+});
+
+test('Worker text embedding preserves exact bytes, retry offsets and tags with binary fallback',()=>{
+  const text='// 🐙 Привет\r\nimport("./lazy.js")',retry={positions:[text.indexOf('./lazy.js')]};
+  const source={'/app.js':{...packagedAsset(text),retry},'/empty.css':packagedAsset(''),
+    '/bad.txt':packagedAsset(Buffer.from([0xc3,0x28])),'/bom.js':packagedAsset('\uFEFF'+text),
+    '/photo.png':packagedAsset('ascii')};
+  const embedded=embeddedAssets(source);
+  assert.deepEqual(embedded['/app.js'],{text,tag:source['/app.js'].tag,retry});
+  assert.equal(embedded['/empty.css'].text,'');
+  for(const url of ['/bad.txt','/bom.js','/photo.png'])assert.deepEqual(embedded[url],source[url]);
+  for(const [url,asset] of Object.entries(embedded)){
+    const bytes=typeof asset.text==='string'?Buffer.from(asset.text):Buffer.from(asset.body,'base64');
+    assert.deepEqual(bytes,Buffer.from(source[url].body,'base64'));
+  }
 });
 
 const template='<!doctype html><meta name="okta-desk-build" content="__DESK_BUILD__"/><title>Okta-Desk</title>';

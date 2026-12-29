@@ -6,6 +6,7 @@ import { readFile,writeFile,mkdir,cp,rm } from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildClient} from './build-client.mjs';
+import {embeddedAssets} from './web-release.mjs';
 import {withWeb171Assets} from './web171-assets.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
@@ -42,12 +43,12 @@ if(distributable.length){
 }
 const client=await buildClient(root,path.resolve('dist/client'));
 const assets=await withWeb171Assets(client);
-await esbuild.build({absWorkingDir:root,entryPoints:['src/server/worker.js'],outfile:'dist/server/index.js',bundle:true,minify:true,format:'esm',platform:'browser',target:'es2022',legalComments:'none',
+await esbuild.build({absWorkingDir:root,entryPoints:['src/server/worker.js'],outfile:'dist/server/index.js',bundle:true,minify:true,format:'esm',platform:'browser',charset:'utf8',target:'es2022',legalComments:'none',
  plugins:[{name:'embed-site-assets',setup(build){
   build.onResolve({filter:/^virtual:android-installer$/},()=>({path:'android-installer',namespace:'private-release'}));
   build.onLoad({filter:/.*/,namespace:'private-release'},()=>({loader:'json',contents:JSON.stringify({current:release.file,channels:installerHeads(release,older),installers})}));
   build.onResolve({filter:/^virtual:coffee-assets$/},()=>({path:'coffee-assets',namespace:'embed'}));
-  build.onLoad({filter:/.*/,namespace:'embed'},()=>({contents:JSON.stringify(assets),loader:'json'}));
+  build.onLoad({filter:/.*/,namespace:'embed'},()=>({contents:JSON.stringify(embeddedAssets(assets)),loader:'json'}));
  }}]});
 // Standalone VPS tools use Node's APIs. Their dependencies stay outside the browser and Sites Worker.
 await esbuild.build({entryPoints:['deploy/reg-ru/s3.mjs','deploy/reg-ru/fresh.mjs'],outdir:'dist/reg-ru',

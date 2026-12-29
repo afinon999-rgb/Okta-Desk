@@ -1058,11 +1058,15 @@ def header_expenses_and_notifications(page, origin):
     settings = page.get_by_role("dialog", name="Настройки уведомлений", exact=True)
     expect(settings.locator(".push-setting")).to_be_visible()
     expect(settings.locator(".mention-inbox")).to_have_count(0)
-    with page.expect_response(lambda res: res.request.method == "GET" and res.url.split("?")[0].endswith("/api/support")) as opened:
-        settings.get_by_role("button", name="Закрыть", exact=True).click()
+    settings.get_by_role("button", name="Закрыть", exact=True).click()
+    # Headers can arrive before an obsolete screen aborts its read. Verify the
+    # completed browser request, including the actual payload and rendered card.
+    with page.expect_event("requestfinished", predicate=lambda req:
+                           req.method == "GET" and req.url.split("?")[0] == origin + "/api/support") as opened:
         page.goto(origin + "/#support")
-    assert opened.value.ok, opened.value.text()
-    assert any(item["id"] == report_id for item in opened.value.json()["items"])
+    response = opened.value.response()
+    assert response is not None and response.ok, response.status if response else "No response"
+    assert any(item["id"] == report_id for item in response.json()["items"])
     expect(page).to_have_url(origin + "/#support")
     expect(page.get_by_role("heading", name="Очередь обращений", exact=True)).to_be_visible()
     record = page.locator("button.desk-record").filter(has_text=subject)

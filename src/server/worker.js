@@ -86,6 +86,9 @@ export default {async scheduled(_,env,ctx){
   const matches=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim().replace(/^W\//,'')===tag||value.trim()==='*');
   if(matches)return new Response(null,{status:304,headers});
   if(request.method==='HEAD')return new Response(null,{headers});
+  if(typeof asset.text==='string'){
+    return new Response(attempt?retryModule(asset.text,asset.retry.positions,attempt):asset.text,{headers});
+  }
   const bytes=typeof Uint8Array.fromBase64==='function'?Uint8Array.fromBase64(asset.body):Uint8Array.from(atob(asset.body),c=>c.charCodeAt(0));
   return new Response(attempt?retryModule(new TextDecoder().decode(bytes),asset.retry.positions,attempt):bytes,{headers});
 }};
