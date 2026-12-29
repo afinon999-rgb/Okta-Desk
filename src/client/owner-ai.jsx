@@ -1,3 +1,4 @@
+import DiagnosticPanel from './diagnostic-panel.jsx';
 import React, {useEffect, useRef, useState} from 'react';
 import {BotMessageSquare, Send} from 'lucide-react';
 import {api, Field, Select, Dialog, FormError, Empty, MetaTime} from './ui.jsx';
@@ -8,7 +9,8 @@ import {pollWhileVisible, refreshRequests} from './refresh.js';
 const labels = {queued:'Ожидает компьютера', running:'В работе', paused:'Пауза', stopped:'Остановлено', completed:'Завершено'};
 const finished = job => ['completed', 'stopped'].includes(job.status);
 
-export default function OwnerAI() {
+export default function OwnerAI({brew}) {
+  const [diagnostics,showDiagnostics]=useState(false);
   const [jobs, setJobs] = useState([]);
   const [selected, select] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -101,6 +103,8 @@ export default function OwnerAI() {
     {connectionError && <div className="connection-error" role="alert"><span>{connectionError}</span><button className="button secondary" onClick={load}>Повторить</button></div>}
     <div className="owner-ai-top">
       <div className="owner-ai-private"><BotMessageSquare size={22}/><span>Видно только вам</span><span className="muted" role="status">{loading ? 'Проверяем связь' : connectionError ? 'Статус компьютера неизвестен' : device.online ? 'Компьютер на связи' : device.paired ? 'Компьютер не в сети' : 'Компьютер не подключён'}</span></div>
+      {brew&&<button type="button" className="button secondary" onClick={()=>showDiagnostics(true)}>Диагностика</button>}
+      {brew&&diagnostics&&<DiagnosticPanel close={()=>showDiagnostics(false)}/>}
       <details className="owner-ai-connection"><summary>Подключение</summary>
         <p className="muted">Для выполнения нужен подключённый компьютер в поддерживаемой стране.</p>
         <div className="owner-ai-actions">

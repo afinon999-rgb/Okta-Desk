@@ -1,3 +1,5 @@
+import {screenReads,sectionArea} from '../section-codes.js';
+import {bindDiagnostics,watchRead,sectionEvent} from './section-diagnostics.js';
 import {requestDeadline} from './request-deadline.js';
 import {recoverStateRead,recoverScreenRead} from './read-recovery.js';
 let workspace='',account='',generation=0,pendingRequests=0;
@@ -24,6 +26,7 @@ export function setClientWorkspace(value,viewerId){
   }
   workspace=value||'';
   if(viewerId)account=viewerId;
+  bindDiagnostics(workspace,account);
 }
 export function sessionHeaders(){
   return {...workspace&&{'X-Okta-Format':workspace},...account&&{'X-Okta-Account':account}};
@@ -58,16 +61,6 @@ async function readJson(response,progress,signal){
 }
 // These endpoints supply finite, idempotent screen data. Never replay a
 // POST, download, sync job or registration check here.
-const screenReads=new Set([
-  'chat/target','chat/search','chat/message-info','chat/participants','chat/forward-targets',
-  'mentions/target','direct/scheduled','chat/moderation','stickers','home-materials','news','entries','work-materials',
-  'material','account/staff-profile','support','support/messages',
-  'invoice-folders','invoice-archive','writeoffs','warehouses','recipes/drive','recipes','material/media',
-  'schedule/published','schedule','schedule/source','schedule/extra-hours','task/comments',
-  'account/contact-directory','account/contact','account/team','account/owner-directory',
-  'staff/applications','achievements','payroll','payroll/matrix','payroll/rates',
-  'expenses','expenses/ledger','notebook','letters/inbox','storage/usage'
-]);
 const snapshotPaths=new Set(['state','activity','thread',...screenReads]);
 function screen(path,data){
   if(data||typeof window==='undefined'||!window.location||typeof document==='undefined')return false;
@@ -90,7 +83,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress){
   const turn=generation;
   const current=()=>{if(turn!==generation||signal?.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});};
   current();
-  const release=beginWebRequest(signal);
+  const release=beginWebRequest(signal),started=Date.now();
   try{
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const route=path.split('?')[0],writing=Boolean(data)&&!postReads.has(route);
@@ -108,7 +101,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress){
 
   let value;
   try{value=await readJson(response,progress,signal);}
-  catch{current();throw Object.assign(new Error(responseError(response.status,writing)),{status:response.status,invalidBody:true});}
+  catch(error){current();throw Object.assign(new Error(responseError(response.status,writing)),{status:response.status,invalidBody:true,invalidJson:error?.name==='SyntaxError'});}
   current();
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,writing);
@@ -118,6 +111,12 @@ async function requestJson(path,data,previous,signal,onResponse,progress){
     window.dispatchEvent?.(new Event('desk-read-ready'));
   }
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
+  }catch(error){
+    if(data&&!error.cancelled&&(!error.status||error.status>=500||error.invalidBody)){
+      const area=sectionArea(path.split('?')[0],true);
+      if(area)sectionEvent(area,'write',error.invalidJson?'json':error.status>=500?'http':'network',started,error.status);
+    }
+    throw error;
   }finally{release();}
 }
 
@@ -131,7 +130,7 @@ const shortWrites=new Set(['writeoffs/edit','writeoffs/remove','invoice-edit','e
   'topic/archive-news','topic/move','topic/pin','topic/preference','message/pin','message/unread','message/reaction','chat/moderation',
   'chat/participants','direct/group-member','group-topic','group-topic/order','group-topic/pin','direct/scheduled','direct/scheduled/cancel',
   'topic','task','profile','expenses','role/profile','role/archive','payroll/rates','message/edit','direct','direct/group','direct/group-invite','push/device','push/android','push/test','activity/notifications',
-  'format/choose','format/switch','staff/contact','account/workplace','support','support/edit','support/feedback','support/update','support/messages']);
+  'format/choose','format/switch','staff/contact','account/workplace','support','support/edit','support/feedback','support/update','support/messages','support/diagnostics/profile']);
 export const ordinaryWriteTimeout=20000;
 // Deletions can include message history and storage cleanup.
 const chatRemovals=new Set(['message/delete','topic/remove']);
@@ -174,16 +173,17 @@ export function api(path,data,signal){
 }
 export function boundedJson(path,data,timeoutMs,signal,opening=false){
   let status;
+  const trace=data?null:watchRead(path);
   const route=path.split('?')[0];
   const writing=data&&!postReads.has(route);
   const checking=route==='push/test'||route==='activity/notifications'||
     ['push/device','push/android'].includes(route)&&['status','test-status'].includes(data?.mode);
   const actionMessage=checking?'Не удалось завершить проверку. Результат не подтверждён.':
     writing&&chatRemovals.has(route)?'Не удалось подтвердить удаление. Проверьте результат перед повтором.':null;
-  return requestDeadline((own,progress)=>requestJson(path,data,undefined,own,value=>{status=value;},progress),{timeoutMs,signal,
+  return requestDeadline((own,progress)=>requestJson(path,data,undefined,own,value=>{status=value;trace?.headers(value);},trace?.body(progress)||progress),{timeoutMs,signal,
     ...(!data&&snapshotPaths.has(route)?opening?openingBudget:snapshotBudget:{}),
     ...(actionMessage?{message:actionMessage}:writing?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
-    .catch(error=>{returned(status,error);if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=actionMessage||'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
+    .then(value=>{trace?.end();return value;},error=>{trace?.end(error);returned(status,error);if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=actionMessage||'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
 }
 export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   const controller=new AbortController(),turn=generation;
@@ -191,10 +191,11 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   if(recovery?.signal?.aborted)cancel();else recovery?.signal?.addEventListener('abort',cancel,{once:true});
   const read=attempt=>{
     let status;
+    const trace=data?null:watchRead(path);
     const opening=!!recovery?.opening||attempt===0;
-    return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;recovery?.onResponse?.(value);},progress),
+    return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;trace?.headers(value);recovery?.onResponse?.(value);},trace?.body(progress)||progress),
       {timeoutMs,signal:controller.signal,...(!data&&snapshotPaths.has(path.split('?')[0])?opening?openingBudget:snapshotBudget:{})})
-      .catch(error=>{throw returned(status,error);});
+      .then(value=>{trace?.end();return value;},error=>{trace?.end(error);throw returned(status,error);});
   };
   const current=()=>turn===generation&&(!recovery?.current||recovery.current());
   const result=(!recovery&&screen(path,data)?recoverScreenRead(read,{current,signal:controller.signal}):

@@ -1,3 +1,4 @@
+import {bindDiagnostics} from './section-diagnostics.js';
 import {forgetLaunchNavigation} from './launch-navigation.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AndroidDownloadPage} from './install-options.jsx';
@@ -21,6 +22,7 @@ export function EmailEntry({Board,shield}){
   useEffect(watchLongPressGuard,[]);
   const [entry,setEntry]=useState(publicEntry),serial=useRef(0);
   const change=useCallback(next=>{
+    bindDiagnostics('');
     forgetLaunchNavigation();
     leavePublicEntry(window.location,window.history);
     // Keep the previous workspace hidden until the new account is checked.

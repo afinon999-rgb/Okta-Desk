@@ -233,7 +233,9 @@ test('technical API token can read screenshots and respond only to its assigned 
   await ok('owner','grants/claim',{id:grantId,digest:createHash('sha256').update(raw).digest('hex')});
   const run=(tool,args={})=>request(null,'assistant/run',{tool,arguments:args},headers);
   assert.deepEqual((await ok(null,'assistant/run',undefined,headers)).tools.map(x=>x.name).sort(),
-    ['support_messages','support_post_message','support_reports','support_screenshot','support_update']);
+    ['support_diagnostics','support_messages','support_post_message','support_reports','support_screenshot','support_update']);
+  assert.deepEqual(await (await run('support_diagnostics')).json(),{items:[],truncated:false});
+  assert.equal((await run('support_diagnostics',{id:ticket})).status,400);
   let response=await run('support_reports');assert.equal(response.status,200);assert.deepEqual((await response.json()).items.map(i=>i.id),[ticket]);
   response=await run('support_screenshot',{id:ticket});assert.equal(response.status,200);assert.equal((await response.json()).image.data,sample.toString('base64'));
   const additional=id(),bundle=form(additional);
@@ -259,6 +261,7 @@ test('technical API token can read screenshots and respond only to its assigned 
   await db.prepare("UPDATE members SET role='cook' WHERE id='tech'").run();assert.equal((await run('support_reports')).status,403);
   await db.prepare("UPDATE members SET role='techSpecialist' WHERE id='tech'").run();
   await ok('owner','grants/revoke',{id:grantId});assert.equal((await run('support_reports')).status,401);
+  assert.equal((await run('support_diagnostics')).status,401);
 });
 
 test('report conversations stay with the author and assigned format, and the author can reopen a confirmed report',async t=>{
@@ -1329,4 +1332,88 @@ test('support media edits order against messages committed during upload, includ
   assert.equal((await ok('other','support/feedback',accepted)).status,'resolved');
   now++;
   assert.equal((await request('other','support/feedback',accepted)).status,404);
+});
+
+test('section evidence is scoped, closed, idempotent and expires without another submission',async t=>{
+  const {request,db,ok}=await reportFixture(t);
+  const {purgeSections,sectionSummary,collectSections}=await import('../src/server/section-diagnostics.js');
+  const path='support/diagnostics',build='c'.repeat(64),nonce='1'.repeat(32);
+  const headers={'X-Okta-Account':'other','X-Okta-Format':'brew',Origin:'https://desk.test'};
+  const row=['history','stream','deadline',200,7,'cellular','android',1,-1];
+  const body={age:1,build,nonce,events:[row]};
+  for(const actor of ['other','tech','fest','pending','lead'])assert.equal((await request(actor,path)).status,403);
+  const post=(payload,extra={})=>request('other',path,payload,{...headers,...extra});
+  assert.equal((await post(body,{Origin:'https://foreign.test'})).status,403);
+  for(const field of ['X-Okta-Account','X-Okta-Format'])assert.equal((await post(body,{[field]:'wrong'})).status,409);
+  assert.equal((await request('fest',path,body,{...headers,'X-Okta-Format':'fest','X-Okta-Account':'fest'})).status,403);
+  for(const patch of [{age:24},{events:[['thread?secret',...row.slice(1)]]},{nonce:'name'},{events:[[...row,'secret']]},
+    {events:Array(9).fill(row)},{path:'secret'},{build:'secret'},{events:[row.slice(0,8).concat('secret')]}]){
+    const response=await post({...body,...patch});
+    assert.equal(response.status,400);assert.doesNotMatch(await response.text(),/secret/);
+  }
+  assert.equal((await post({...body,path:'x'.repeat(2000)})).status,413);
+  assert.deepEqual(await ok('owner',path),{items:[],truncated:false,enabled:false,canIdentify:false});
+  assert.equal((await post(body)).status,200);
+  assert.equal((await post(body)).status,200);
+  const {items}=await ok('owner',path);
+  assert.equal(items.length,1);
+  assert.match(items[0].incident,/^[0-9a-f]{16}$/);
+  assert.deepEqual(items[0],{at:(Math.floor(Date.now()/300000)-1)*300000,incident:items[0].incident,linked:false,area:'history',stage:'stream',cause:'deadline',
+    status:200,seconds:7,link:'cellular',surface:'android',attempt:1,file:-1,build:'other',hits:1});
+  const assets={'/desk-version.json':{text:JSON.stringify({build})}};
+  await collectSections(db,{...body,nonce:'2'.repeat(32)},'other',assets);
+  const summary=await sectionSummary(db);
+  assert.equal(summary.items.length,2);
+  assert(summary.items.some(item=>item.build===build));
+  const stored=await db.prepare("SELECT * FROM local_auth_rates WHERE bucket LIKE 'section/%'").all();
+  assert.doesNotMatch(JSON.stringify(stored),/secret|other@|desk.test|11111111111111111111111111111111/);
+  const later=Date.now()+7*86400000;
+  assert.equal((await sectionSummary(db,later)).items.length,0);
+  await db.prepare("INSERT INTO local_auth_rates VALUES('auth/test',1,1,'')").run();
+  await purgeSections(db,later);
+  assert.equal(await db.prepare("SELECT count(*) AS n FROM local_auth_rates WHERE bucket LIKE 'section/%'").first('n'),0);
+  assert.equal(await db.prepare("SELECT hits FROM local_auth_rates WHERE bucket='auth/test'").first('hits'),1);
+});
+
+test('only the personal local owner can enable short-lived incident links and resolve an active profile',async t=>{
+  const {request,ok,db}=await reportFixture(t);
+  const {createSession}=await import('../src/server/local-auth.js');
+  const {sectionSummary,ownerSummary,diagnosticProfiles,serverFailure}=await import('../src/server/section-diagnostics.js');
+  const path='support/diagnostics',profile=path+'/profile',origin='https://desk.test';
+  const headers={'X-Okta-Account':'owner','X-Okta-Format':'brew',Origin:origin};
+  const enable={mode:'enable-after-notice'};
+  assert.equal((await request('owner',profile,enable,headers)).status,403);
+  for(const actor of ['other','tech','lead','fest'])assert.equal((await request(actor,profile,enable,{...headers,'X-Okta-Account':actor,'X-Okta-Format':actor==='fest'?'fest':'brew'})).status,403);
+  await db.prepare("INSERT INTO local_accounts(member_id,email,password_hash) VALUES('owner','owner@desk.test','fixture')").run();
+  const local={...headers,Cookie:(await createSession(db,'owner',1)).split(';')[0]};
+  assert.equal((await request(null,profile,enable,{...local,Origin:'https://elsewhere.test'})).status,403);
+  assert.equal((await request(null,profile,{...enable,name:'leak'},local)).status,400);
+  const actor={id:'other',active_format:'brew',staff_access:true};
+  const fail=()=>serverFailure(db,actor,'thread','GET',new TypeError('PRIVATE_TRACE'));
+  await fail();
+  assert.deepEqual(await ok(null,profile,enable,local),{enabled:true});
+  assert.equal((await ok(null,path,undefined,local)).items[0].linked,false);
+  await fail();
+  const summary=await ok(null,path,undefined,local),linked=summary.items.filter(r=>r.linked);
+  assert.equal(summary.canIdentify,true);assert.equal(linked.length,1);assert.equal(linked[0].cause,'type');assert.equal(linked[0].stage,'server');
+  const match={incident:linked[0].incident};
+  const person=await ok(null,profile,match,local);
+  assert.equal(person.name,'other');
+  const staff=await sectionSummary(db);
+  assert.equal(staff.items.length,2);
+  assert(staff.items.every(r=>!('name' in r)&&!('linked' in r)));
+  assert.doesNotMatch(JSON.stringify(staff),/PRIVATE_TRACE|other@/);
+  const stored=await db.prepare("SELECT bucket,stamp FROM local_auth_rates WHERE bucket LIKE 'section/%'").all();
+  assert.doesNotMatch(JSON.stringify(stored),/PRIVATE_TRACE|other@|\|other\|thread\|other/);
+  await db.prepare("UPDATE staff_registration SET approval_status='pending' WHERE member_id='other'").run();
+  assert.equal((await request(null,profile,match,local)).status,404);
+  await approveFixture(db,'other');
+  assert.deepEqual(await ok(null,profile,{mode:'disable'},local),{enabled:false});
+  assert.equal((await request(null,profile,match,local)).status,404);
+  await ok(null,profile,enable,local);
+  assert.equal((await request(null,profile,match,local)).status,404);
+  await fail();
+  assert((await ownerSummary(db)).items.some(row=>row.linked));
+  assert(!(await ownerSummary(db,Date.now()+86400000)).items.some(row=>row.linked));
+  await assert.rejects(diagnosticProfiles(db,match),{status:404});
 });
