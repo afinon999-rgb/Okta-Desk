@@ -2,27 +2,28 @@ import {transientReadError} from './read-recovery.js';
 
 // Passive polls may share a pending read. A committed write, a new query or a privacy lock supersedes it.
 export function refreshRequests(){
-  let current=null,lastReconnect=-Infinity,denied=false;
-  const blocked=status=>[401,403,404,429].includes(status);
-  function response(status){if(blocked(status))denied=true;}
+  let current=null,lastReconnect=-Infinity,denied=false,transient=false,opening=true;
+  const blocked=status=>status>=400&&status<500;
+  function response(status){if(current)current.headers=true;if(blocked(status))denied=true;}
   function invalidate(error){
-    current?.controller.abort();current=null;lastReconnect=-Infinity;denied=blocked(error?.status);
+    current?.controller.abort();current=null;lastReconnect=-Infinity;denied=blocked(error?.status);opening=true;
   }
-  // The first handoff replaces the old transport. While its replacement
-  // is reading, remember a further online event only in case it fails.
+  // Coalesce noisy changes, but a second real handoff must be able to
+  // dislodge a stalled replacement. Never interrupt a response with headers.
   function reconnect(wake,reset){
     if(denied)return;
-    if(current?.recovering){current.retry=wake;return;}
     const now=Date.now();
+    if(current?.recovering&&(current.headers||now-lastReconnect<1500||current.replaced)){current.retry=wake;return;}
+    const replaced=!!current?.recovering;
     if(now>=lastReconnect&&now-lastReconnect<1000)return;
     invalidate();reset?.();lastReconnect=now;
     wake();
-    if(current)current.recovering=true;
+    if(current){current.recovering=true;current.replaced=replaced;}
   }
   function failed(error){
     if(!current)return;
     denied=blocked(error.status);
-    current.transient=transientReadError(error);
+    transient=current.transient=transientReadError(error);
     if(current.transient)lastReconnect=-Infinity;
   }
   const run=(load,join=false,queue=false)=>{
@@ -31,16 +32,16 @@ export function refreshRequests(){
     if(queue&&current){current.next=load;return current.promise;}
     if(join&&current)return current.promise;
     current?.controller.abort();
-    const ticket={controller:new AbortController()};current=ticket;denied=false;
+    const ticket={controller:new AbortController()};current=ticket;denied=transient=false;
     ticket.promise=Promise.resolve().then(()=>load(()=>current===ticket,ticket.controller.signal)).finally(()=>{
       if(current!==ticket)return;
-      current=null;
+      current=null;opening=false;
       if(ticket.next&&!denied)return run(ticket.next,true);
       if(ticket.retry&&ticket.transient)reconnect(ticket.retry);
     });
     return ticket.promise;
   };
-  return {invalidate,run,reconnect,response,failed};
+  return {invalidate,run,reconnect,response,failed,opening:()=>opening,retryable:()=>transient&&!denied&&!current};
 }
 
 // Snapshots are JSON. Keep existing references for unchanged subtrees so an unrelated update

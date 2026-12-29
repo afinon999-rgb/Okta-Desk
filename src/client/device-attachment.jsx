@@ -6,7 +6,8 @@ import {bytesLabel} from '../collections.js';
 import {beginWebRequest} from './api.js';
 import {openDeviceFile} from './device-files.js';
 
-const LocalPdf=React.lazy(()=>import('./local-pdf.jsx'));
+import {deferredPage} from './deferred-page.jsx';
+const LocalPdf=deferredPage(()=>import('./local-pdf.jsx'),null,'default',<small role="status">Открываем PDF…</small>);
 
 export function DeviceAttachment({message,account}){
   const file=message.device_file;

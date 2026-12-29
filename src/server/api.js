@@ -382,8 +382,8 @@ export async function handleApi(req,env,ctx){
     if(action==='chat/target'&&url.searchParams.has('topic'))return json(await topicLinkTarget(db,v,url.searchParams));
     if(action==='mentions/target'||action==='chat/target')return json(await notificationTarget(db,v,Number(url.searchParams.get('seq')),action==='chat/target'));
     if(action==='home-materials')return json(await homeMaterials(db,v));
-    if(action==='recipes/drive'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams,true));
-    if(action==='recipes/drive')return json(await driveCatalog(env.BUCKET,v,url.searchParams.get('zone'),url.searchParams.get('section')));
+    if(action==='recipes/drive'&&url.searchParams.has('search'))return await compressRead(req,json(await driveSearch(env.BUCKET,v,url.searchParams,true)));
+    if(action==='recipes/drive')return await compressRead(req,json(await driveCatalog(env.BUCKET,v,url.searchParams.get('zone'),url.searchParams.get('section'))));
     if(action==='recipes/connect'&&url.searchParams.has('version'))return await archivedSource(env.BUCKET,v,url.searchParams.get('version'));
     if(action==='recipes/connect')return json(await connectionInfo(env.BUCKET,v));
     if(action==='recipes'&&url.searchParams.has('search'))return json(await driveSearch(env.BUCKET,v,url.searchParams));
@@ -397,7 +397,7 @@ export async function handleApi(req,env,ctx){
     }
     if(action==='material/media')return json(await guideMedia(env,v,url.searchParams.get('id')));
     if(action==='schedule/source')return json(await domodedovoSource(db,v));
-    if(action==='schedule/published')return json(await publishedSchedule(db,v,Object.fromEntries(url.searchParams)));
+    if(action==='schedule/published')return await compressRead(req,json(await publishedSchedule(db,v,Object.fromEntries(url.searchParams))));
     if(action==='schedule/extra-hours')return json(await scheduleExtraHours(db,v,Object.fromEntries(url.searchParams)));
     if(action==='schedule'){
       const options=Object.fromEntries(url.searchParams);
@@ -425,14 +425,14 @@ export async function handleApi(req,env,ctx){
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));
     if(action==='payroll/rates')return json(await salaryRates(db,v,url.searchParams.get('role')));
     if(action==='payroll/matrix')return json(await payrollMatrix(db,v));
-    if(action==='work-materials')return json(await workMaterials(db,v,url.searchParams));
+    if(action==='work-materials')return await compressRead(req,json(await workMaterials(db,v,url.searchParams)));
     if(action==='warehouses')return json(await warehouseLinks(db,v));
     if(action==='support/messages')return json(await reportMessages(db,v,Object.fromEntries(url.searchParams)));
     if(action==='writeoffs')return json(url.searchParams.get('view')==='folders'?await writeoffFolders(db,v):await listWriteoffs(db,v,url.searchParams));
     if(action==='invoice-folders')return json(await invoiceFolders(db,v));
     if(action==='invoice-archive')return json(await invoiceArchive(db,Object.fromEntries(url.searchParams),v));
     if(action==='invoice-download')return await downloadInvoices(env,Object.fromEntries(url.searchParams),v);
-    if(action==='entries')return json(await collectionQuery(db,Object.fromEntries(url.searchParams),v));
+    if(action==='entries')return await compressRead(req,json(await collectionQuery(db,Object.fromEntries(url.searchParams),v)));
     if(action==='grants')return json(await listGrants(db,v));
     if(action==='state'){
       const day=url.searchParams.get('day')||cafeDay();check(validDay(day),'Неизвестная дата.');
@@ -442,7 +442,7 @@ export async function handleApi(req,env,ctx){
     }
     if(action==='news')return json(await newsPage(db,v.active_format,url.searchParams.get('before')));
     if(action==='chat/forward-targets')return json(await forwardTargets(db,v,Number(url.searchParams.get('source'))));
-    if(action==='chat/search')return json(await searchChat(db,v,url.searchParams));
+    if(action==='chat/search')return await compressRead(req,json(await searchChat(db,v,url.searchParams)));
     if(action==='chat/message-info')return json(await messageInfo(db,v,url.searchParams));
     if(action==='chat/participants')return json(await roomParticipants(db,v,url.searchParams.get('topic_id')));
     if(action==='chat/moderation')return json(await moderationRoster(db,v,url.searchParams.get('topic_id')));

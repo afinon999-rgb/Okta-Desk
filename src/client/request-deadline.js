@@ -3,7 +3,7 @@
 export function requestDeadline(start,{timeoutMs,maxMs=timeoutMs,idleMs=timeoutMs,signal,message='Сервер долго отвечает. Проверьте мобильную сеть или работу VPN и повторите попытку.',code='request_timeout'}){
   const controller=new AbortController(),startAt=Date.now(),limit=startAt+maxMs;
   let deadline=Math.min(limit,startAt+timeoutMs);
-  let settled=false,rejectGate,timer;
+  let settled=false,receiving=false,rejectGate,timer;
   const gate=new Promise((_,reject)=>{rejectGate=reject;});
   const stop=error=>{if(settled)return;rejectGate(error);controller.abort();};
   const expired=()=>Object.assign(new Error(message),{code});
@@ -17,7 +17,10 @@ export function requestDeadline(start,{timeoutMs,maxMs=timeoutMs,idleMs=timeoutM
     if(settled||controller.signal.aborted)return;
     if(now>=deadline){stop(expired());return;}
     const next=Math.min(limit,now+idleMs);
-    if(next<=deadline)return;
+    // The first body chunk switches from the first-byte deadline to
+    // the idle interval. Keep the full wait for a slow first byte.
+    if(receiving&&next<=deadline)return;
+    receiving=true;
     deadline=next;clearTimeout(timer);
     timer=setTimeout(()=>stop(expired()),deadline-now);
   }

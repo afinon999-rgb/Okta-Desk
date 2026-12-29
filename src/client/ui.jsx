@@ -10,12 +10,14 @@ export const kindIcon={recipe:BookOpen,checklist:ClipboardCheck,guide:FileText,n
 export function TopicIcon({topic,size='normal'}){
   return <span className={'icon-tile topic-emoji '+size} aria-hidden="true">{topicEmoji(topic)}</span>;
 }
+import {deferredResource} from './deferred-resource.js';
+let emojiList;
 function FullEmojiLibrary({onPick,selected}){
   const [library,setLibrary]=useState(null),[error,setError]=useState(false),[attempt,retry]=useState(0);
   const [query,setQuery]=useState(''),[category,setCategory]=useState('0'),[limit,setLimit]=useState(60);
   useEffect(()=>{
     let active=true;setError(false);
-    import('./emoji-library.js').then(({library})=>{if(active)setLibrary(library);},()=>{if(active)setError(true);});
+    (emojiList??=deferredResource(()=>import('./emoji-library.js'),null,'library')).mounted().then(({default:library})=>{if(active)setLibrary(library);},()=>{if(active)setError(true);});
     return ()=>{active=false;};
   },[attempt]);
   const normalized=query.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');

@@ -1,15 +1,23 @@
 import {StaffContact} from './staff-contact.jsx';
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {roleName} from '../roles.js';
 import {api,FormError} from './ui.jsx';
 export function ChatParticipants({topic,refresh,roles}){
   const [contact,setContact]=useState(null);
   const [filter,setFilter]=useState(''),[expanded,setExpanded]=useState(false),[data,setData]=useState(null),[error,setError]=useState(''),[selected,setSelected]=useState(null),[busy,setBusy]=useState(false);
-  const load=()=>api('chat/participants?'+new URLSearchParams({topic_id:topic.id})).then(setData).catch(e=>setError(e.message));
-  useEffect(()=>{void load();},[topic.id]);
+  const request=useRef(null);
+  async function load(){
+    request.current?.abort();
+    const controller=new AbortController();request.current=controller;
+    try{
+      const result=await api('chat/participants?'+new URLSearchParams({topic_id:topic.id}),undefined,controller.signal);
+      if(!controller.signal.aborted){setData(result);setError('');}
+    }catch(error){if(!controller.signal.aborted)setError(error.message);}
+  }
+  useEffect(()=>{void load();return ()=>request.current?.abort();},[topic.id]);
   async function change(){
     if(busy)return;setBusy(true);setError('');
-    try{await api('chat/participants',{topic_id:topic.id,member_id:selected.id,excluded:!selected.excluded});setSelected(null);await load();await refresh();}
+    try{await api('chat/participants',{topic_id:topic.id,member_id:selected.id,excluded:!selected.excluded});setSelected(null);if(!request.current?.signal.aborted)void load();await refresh();}
     catch(e){setError(e.message);}finally{setBusy(false);}
   }
   const filtered=data?.members.filter(p=>p.name.toLocaleLowerCase().includes(filter.toLocaleLowerCase()))||[];

@@ -45,7 +45,8 @@ import {Video} from 'lucide-react';
 import {VideoPlayback} from './video-playback.jsx';
 import {VoicePlayback} from './voice-playback.jsx';
 import {useVoicePress} from './voice-press.js';
-import {PageContent} from './deferred-page.jsx';
+import {onReadRecovery,transientReadError} from './read-recovery.js';
+import {deferredPage,PageContent} from './deferred-page.jsx';
 import {ChatModeration,ReadOnlyChat} from './chat-moderation.jsx';
 import {AvatarEditor} from './avatar-editor.jsx';
 import {normalizedMessage,moveSpans} from './mention-text.js';
@@ -56,9 +57,9 @@ import { allTopics, filterTopics, emojiMessageSize, defaultReaction, quickReacti
 import {stickerBody,stickerMessage,isStickerBody,messageLabel} from '../stickers.js';
 import {StickerArt,StickerPalette} from './custom-stickers.jsx';
 import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
-const VideoRecorder=React.lazy(()=>import('./direct-video.jsx'));
-const VoiceRecorder=React.lazy(()=>import('./direct-voice.jsx'));
-const ScheduledDirect=React.lazy(()=>import('./direct-scheduled.jsx'));
+const VideoRecorder=deferredPage(()=>import('./direct-video.jsx'),null,'default',undefined,{interactive:true});
+const VoiceRecorder=deferredPage(()=>import('./direct-voice.jsx'),null,'default',<p role="status">Открываем микрофон…</p>,{interactive:true});
+const ScheduledDirect=deferredPage(()=>import('./direct-scheduled.jsx'));
 const time=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'});
 const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',year:'numeric'});
 function sameGroup(first,second){
@@ -452,6 +453,36 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
   // A refresh of the latest messages cannot repair a missing older page.
   const [historyFault,setHistoryFault]=useState(null);
   const historyRequest=useRef(null);
+  // A tail refresh cannot recover an interrupted cursor. Keep that
+  // cursor until the requested page itself has been merged. One timer and
+  // one link event at most, even if subsequent requests keep failing.
+  const cursorRecovery=useRef({}),tailRecovery=useRef(false);
+  useEffect(()=>{
+    if(!historyFault){cursorRecovery.current={};return;}
+    const {before,error}=historyFault;
+    if(older||!transientReadError(error))return;
+    if(cursorRecovery.current.before!==before)cursorRecovery.current={before,attempts:0};
+    const cursor=cursorRecovery.current;
+    if(cursor.attempts>=2)return;
+    const wake=()=>{
+      if(!alive.current||document.hidden||historyRequest.current||cursor!==cursorRecovery.current)return;
+      cursor.attempts++;
+      void loadEarlier(before,true);
+    };
+    const stop=onReadRecovery(wake);
+    const timer=cursor.attempts===0?setTimeout(()=>{if(navigator.onLine!==false)wake();},700):null;
+    return ()=>{stop();clearTimeout(timer);};
+  },[historyFault,older]);
+  useEffect(()=>{
+    if(!fault){tailRecovery.current=false;return;}
+    if(tailRecovery.current)return;
+    const timer=setTimeout(()=>{
+      if(alive.current&&!document.hidden&&navigator.onLine!==false&&reads.retryable()){
+        tailRecovery.current=true;void load(0,true);
+      }
+    },650);
+    return ()=>clearTimeout(timer);
+  },[fault,reads]);
   const fetchPage=useCallback(async(before,current,signal)=>{
     const revision=++pinRequest.current,access=accessVersion.current,controller=signal?null:new AbortController();
     if(controller)readRequests.current.add(controller);
@@ -462,7 +493,8 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       const after=!before&&!anchor&&moreAfter.current&&lastVisibleSeq.current;
       const path='thread?region='+data.region+'&id='+encodeURIComponent(topic.id)+(before?'&before='+before:anchor?'&around='+anchor:opening?'&open=unread':after?'&after='+after:'');
       const previous=before||after?null:latestPage.current;
-      const page=await readChatPage(path,previous,signal||controller.signal,status=>{if(!before&&available())reads.response(status);});
+      const initial=before?!historyRequest.current?.retrying:!opened.current&&reads.opening();
+      const page=await readChatPage(path,previous,signal||controller.signal,status=>{if(!before&&available())reads.response(status);},initial);
       if(!available())return;
       if(!before){
         opened.current=true;latest.current=null;latestPage.current=after||(opening&&page.value.first_unread!==null)?null:page;
@@ -505,7 +537,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       if(!available()||e.cancelled)return;
       if(!before)reads.failed(e);
       const denied=[401,403,404].includes(e.status);
-      if(before&&!denied)setHistoryFault({before,message:e.message});
+      if(before&&!denied)setHistoryFault({before,message:e.message,error:e});
       else setFault(e.message);
       if(denied){
         setHistoryFault(null);
@@ -516,8 +548,8 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
     }finally{readRequests.current.delete(controller);}
   },[topic.id,personal,data.region,data.viewer.id,anchor,reads,abortReads]);
   const load=useCallback((before=0,join=false,queue=false)=>before?fetchPage(before,()=>true):reads.run((current,signal)=>fetchPage(0,current,signal),join,queue),[reads,fetchPage]);
-  const loadEarlier=useCallback(async before=>{
-    const ticket={before};
+  const loadEarlier=useCallback(async(before,retrying=false)=>{
+    const ticket={before,retrying};
     historyRequest.current=ticket;setOlder(true);
     try{await load(before);}finally{
       if(ticket===historyRequest.current){historyRequest.current=null;if(alive.current)setOlder(false);}
@@ -526,7 +558,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
   useEffect(()=>{alive.current=true;
     const pauseHistory=()=>{
       if(historyRequest.current){
-        setHistoryFault({before:historyRequest.current.before,message:'Загрузка истории прервалась.'});
+        setHistoryFault({before:historyRequest.current.before,message:'Загрузка истории прервалась.',error:{}});
       }
     };
     const stop=pollWhileVisible(5000,()=>load(0,true),()=>{pauseHistory();accessVersion.current++;reads.invalidate();abortReads();});
@@ -797,7 +829,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
     }}} onClose={()=>setContact(null)}/>}
     {topicMenu&&<ChatTopicMenu refreshActivity={refreshActivity} data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={nested?data.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic} refresh={refresh} close={()=>setInviting(false)}/>}
-    {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} replyPart={reply?.part} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
+    {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder onUnavailable={()=>{closeVideo();setSaveError('Не удалось открыть камеру. Повторите попытку.');}} key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} replyPart={reply?.part} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
     {details&&<Dialog title={roomCaption(topic)} className={group||nested?"group-details":""} onClose={()=>setDetails(false)}>
@@ -882,7 +914,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
     {anchor&&<button className="recent-messages" onClick={()=>{latest.current=topic.id;goto('topics',topic.id,'',data.region);}}>К последним сообщениям</button>}
     {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{common?'Архив · Только чтение':!participates?'Чат доступен для просмотра':mirror&&canReact?'Объявления руководства · Можно ставить реакции':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
       <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
-        <VoiceRecorder topic={topic} replyTo={reply?.seq} replyPart={reply?.part} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
+        <VoiceRecorder onUnavailable={()=>{closeVoice();setSaveError('Не удалось открыть микрофон. Повторите попытку.');}} topic={topic} replyTo={reply?.seq} replyPart={reply?.part} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}
         data-web-update-sensitive={Boolean(saving||preparingFile||preparingJpeg||photoPending||reply||fileHint||saveError)||undefined}>
       <div className="composer-context" role="region" aria-label="Вложения и ответ" tabIndex={saveError||fileHint||reply||material||canSwitch?0:undefined}>
@@ -948,7 +980,8 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       </div>
     </form>}</section>;
 }
-export function Chats({ data, id, filters, setFilters, refresh, anchor, refreshActivity, view, settings,writeOwner,createTopic }) {
+export function Chats({ onDisplayed, data, id, filters, setFilters, refresh, anchor, refreshActivity, view, settings,writeOwner,createTopic }) {
+  useLayoutEffect(()=>{onDisplayed?.(true);return ()=>onDisplayed?.(false);},[onDisplayed]);
   const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null),[groupPanel,setGroupPanel]=useState('');
   const latest=useRef(null);
   const lastDirectQuery=useRef(''),[directQuery,setDirectQuery]=useState('');

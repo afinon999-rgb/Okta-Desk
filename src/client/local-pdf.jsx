@@ -1,3 +1,4 @@
+import {getDocumentProxy} from './pdf-reader.js';
 import React,{useEffect,useRef,useState} from 'react';
 
 export default function LocalPdf({file}){
@@ -6,7 +7,6 @@ export default function LocalPdf({file}){
   useEffect(()=>{
     let active=true,document;
     (async()=>{
-      const {getDocumentProxy}=await import('unpdf');
       document=await getDocumentProxy(new Uint8Array(await file.arrayBuffer()),{isEvalSupported:false,useWorkerFetch:false,useWasm:false,maxImageSize:6000000,verbosity:0});
       if(active)setPdf(document);else await document.loadingTask.destroy();
     })().catch(()=>{if(active)setError('Не удалось прочитать этот PDF на устройстве.');});

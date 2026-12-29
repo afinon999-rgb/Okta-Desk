@@ -16,7 +16,7 @@ import {prepareCameraPhoto} from './camera-photo.js';
 import {mergeMessages} from './refresh.js';
 
 function useList(path,cursorKey,nextKey,conversation=false){
-  const [state,setState]=useState({}),generation=useRef(0);
+  const [state,setState]=useState({}),generation=useRef(0),request=useRef(null);
   const load=useCallback(async(cursor=null,changedId=null)=>{
     const turn=++generation.current;
     setState(old=>{
@@ -25,7 +25,8 @@ function useList(path,cursorKey,nextKey,conversation=false){
       return {...current,items,path,busy:true,error:''};
     });
     try{
-      const data=await api(path+(cursor===null?'':(path.includes('?')?'&':'?')+cursorKey+'='+cursor));
+      request.current?.abort();request.current=new AbortController();
+      const data=await api(path+(cursor===null?'':(path.includes('?')?'&':'?')+cursorKey+'='+cursor),undefined,request.current.signal);
       if(turn!==generation.current)return;
       setState(old=>{
         let items=data.items,next=data[nextKey];
@@ -47,7 +48,7 @@ function useList(path,cursorKey,nextKey,conversation=false){
       setState(old=>({...(unavailable?{path,items:[]}:old),busy:false,error:e.message,retryCursor:unavailable?null:cursor}));
     }
   },[path,cursorKey,nextKey,conversation]);
-  useEffect(()=>{load();return ()=>{generation.current++;};},[load]);
+  useEffect(()=>{load();return ()=>{generation.current++;request.current?.abort();};},[load]);
   return {...(state.path===path?state:{items:[],busy:true}),load};
 }
 function ListFooter({page,moreLabel='Показать ещё'}){
@@ -296,7 +297,7 @@ function ReportConversation({id,lock,onBusy,blocked=false}){
     const body=draft.trim();
     if(pending.current?.body!==body)pending.current={body,token:crypto.randomUUID()};
     return api('support/messages',{id,...pending.current});
-  },async()=>{setDraft('');pending.current=null;sent.current=true;await page.load();},lock,onBusy);
+  },()=>{setDraft('');pending.current=null;sent.current=true;void page.load();},lock,onBusy);
   const messages=page.items,first=messages[0]?.seq,latest=messages.at(-1)?.seq;
   function rememberPosition(el){
     position.current={first,latest,top:el.scrollTop,height:el.scrollHeight,atEnd:el.scrollHeight-el.scrollTop-el.clientHeight<24};

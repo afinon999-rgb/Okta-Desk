@@ -1,5 +1,5 @@
 import {requestDeadline} from './request-deadline.js';
-import {api,revalidatePage,snapshotBudget} from './api.js';
+import {api,readScreen,revalidatePage,snapshotBudget,openingBudget} from './api.js';
 
 export const chatReadTimeout=12000;
 export const chatTextTimeout=20000;
@@ -9,10 +9,14 @@ export const unknownStickerDelivery='Не удалось подтвердить 
 export const unknownChatDelivery='Не удалось подтвердить доставку. Черновик сохранён. Проверьте чат и при необходимости повторите отправку.';
 
 export const chatDeadline=(start,options)=>requestDeadline(start,{message:'Сервер долго отвечает. Не удалось обновить сообщения. Проверьте мобильную сеть или работу VPN и повторите попытку.',...options,code:'chat_timeout'});
-export async function readChatPage(path,previous,signal,onResponse){
-  let status;
-  try{return await chatDeadline((own,progress)=>revalidatePage(path,previous,own,value=>{status=value;onResponse?.(value);},progress),{timeoutMs:chatReadTimeout,...snapshotBudget,signal});}
-  catch(error){if([401,403,404,429].includes(status))error.status=status;throw error;}
+export async function readChatPage(path,previous,signal,onResponse,opening=false){
+  // The regional archive has no visible-thread poll of its own.
+  return readScreen(path,signal,async attempt=>{
+    let status;
+    const budget=opening||attempt===0?openingBudget:snapshotBudget;
+    try{return await chatDeadline((own,progress)=>revalidatePage(path,previous,own,value=>{status=value;onResponse?.(value);},progress),{timeoutMs:chatReadTimeout,...budget,signal});}
+    catch(error){if(status>=400&&status<500)error.status=status;throw error;}
+  });
 }
 export const readChatReceipt=(path,body,signal)=>chatDeadline(own=>api(path,body,own),{timeoutMs:chatReadTimeout,signal});
 export const prepareChatLocalFile=(start,signal)=>chatDeadline(start,{timeoutMs:chatLocalFileTimeout,signal,message:'Не удалось подготовить файл вовремя. Выбранный файл и текст остаются в черновике. Попробуйте ещё раз.'});
