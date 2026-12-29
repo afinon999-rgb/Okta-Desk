@@ -3422,6 +3422,10 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 29.12.2026 · <code>Merge pull request &#35;318 from afinon999-rgb/codex/mobile-fast-171</code> [f370c488](https://github.com/afinon999-rgb/Okta-Desk/commit/f370c488036f15dfa5137c9627efb80fa9ef4876)
+- 29.12.2026 · <code>Проверить граф запуска по фактическим запросам Chromium и WebKit</code> [e4f9f424](https://github.com/afinon999-rgb/Okta-Desk/commit/e4f9f424ec5b8eebb26096042ada935419b1e911)
+- 29.12.2026 · <code>Проверить приоритет запроса и отложенный возврат в видимую вкладку</code> [f1741dea](https://github.com/afinon999-rgb/Okta-Desk/commit/f1741dea9ab08a48be0343eb5e325f30754f27a1)
+- 29.12.2026 · <code>Ускорить загрузку чата и восстановить чтение при сбоях мобильной сети</code> [0b114e24](https://github.com/afinon999-rgb/Okta-Desk/commit/0b114e24f728382374f23a0e6e00f77a944b5702)
 - 28.12.2026 · <code>Merge pull request &#35;317 from afinon999-rgb/codex/web170-handoff-20261228</code> [671b4994](https://github.com/afinon999-rgb/Okta-Desk/commit/671b49947b008e455b6aa54f4599b911ae78ad1b)
 - 28.12.2026 · <code>Зафиксировать выпуск web-v170, проверки сети и состояние очереди</code> [26c2d3cd](https://github.com/afinon999-rgb/Okta-Desk/commit/26c2d3cdc6373b968143d7728a966ba1daa66e43)
 - 28.12.2026 · <code>Merge pull request &#35;316 from afinon999-rgb/codex/mobile-network-170</code> [e411603a](https://github.com/afinon999-rgb/Okta-Desk/commit/e411603a0b493a32867c9654ee6f9258235248e4)
@@ -3438,10 +3442,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Merge pull request &#35;315 from afinon999-rgb/codex/web169-release-outcome</code> [bc235a9d](https://github.com/afinon999-rgb/Okta-Desk/commit/bc235a9de71583c82e7661bda16ecc55259b2502)
 - 28.12.2026 · <code>Зафиксировать выпуск web-v169 и границы проверок на мобильных устройствах</code> [96f407b6](https://github.com/afinon999-rgb/Okta-Desk/commit/96f407b6180c8dca2c0f04f3b74dc7a178926304)
 - 28.12.2026 · <code>Merge pull request &#35;312 from afinon999-rgb/codex/mobile-start-recovery-20261228</code> [0dc9f480](https://github.com/afinon999-rgb/Okta-Desk/commit/0dc9f48084f89aaf9536a09aea45e321633f18eb)
-- 28.12.2026 · <code>Сохранить отложенные разделы web-v167 для открытых вкладок при обновлении</code> [a288e487](https://github.com/afinon999-rgb/Okta-Desk/commit/a288e487a177ab4cce5ae9d38a58a5cef41b7586)
-- 28.12.2026 · <code>Восстановить мобильный запуск и экран iPhone, сжать состояние и дать автору 10 минут на правку</code> [88da483e](https://github.com/afinon999-rgb/Okta-Desk/commit/88da483ee10ca7e1a77f45100216226c528caaae)
-- 28.12.2026 · <code>Учесть восстановление web-v167 и сохранить записи обеих рабочих веток</code> [c79a73aa](https://github.com/afinon999-rgb/Okta-Desk/commit/c79a73aacc8f2d216d01c1c4eee3e34a1dabe6e4)
-- 28.12.2026 · <code>Merge pull request &#35;313 from afinon999-rgb/codex/restore-167-storage-20261228</code> [e466e46b](https://github.com/afinon999-rgb/Okta-Desk/commit/e466e46b7e61c0cf0939cc82ff8cda2a5b3c6178)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
