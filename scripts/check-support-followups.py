@@ -1059,14 +1059,27 @@ def header_expenses_and_notifications(page, origin):
     expect(settings.locator(".push-setting")).to_be_visible()
     expect(settings.locator(".mention-inbox")).to_have_count(0)
     settings.get_by_role("button", name="Закрыть", exact=True).click()
-    # Headers can arrive before an obsolete screen aborts its read. Verify the
-    # completed browser request, including the actual payload and rendered card.
-    with page.expect_event("requestfinished", predicate=lambda req:
-                           req.method == "GET" and req.url.split("?")[0] == origin + "/api/support") as opened:
+    # Chromium can report ERR_ABORTED to DevTools even after the UI parsed
+    # the complete queue. Inspect a clone of the actual same-document fetch
+    # in the renderer. No synthetic response or second request.
+    page.evaluate("""id => {
+        const original = window.fetch;
+        window.fetch = async function(input, init) {
+            const result = original.call(this, input, init);
+            if ((init?.method || input.method || 'GET') === 'GET' &&
+                new URL(input.url || input, location.href).href === location.origin + '/api/support') {
+                window.fetch = original;
+                window.queueRead = result.then(response => response.clone().json())
+                    .then(body => body.items.some(item => item.id === id), () => false);
+            }
+            return result;
+        };
+    }""", report_id)
+    with page.expect_response(lambda res: res.request.method == "GET" and res.url == origin + "/api/support") as opened:
         page.goto(origin + "/#support")
-    response = opened.value.response()
-    assert response is not None and response.ok, response.status if response else "No response"
-    assert any(item["id"] == report_id for item in response.json()["items"])
+    assert opened.value.ok, opened.value.status
+    assert page.evaluate("() => window.queueRead") is True
+    page.evaluate("() => { delete window.queueRead; }")
     expect(page).to_have_url(origin + "/#support")
     expect(page.get_by_role("heading", name="Очередь обращений", exact=True)).to_be_visible()
     record = page.locator("button.desk-record").filter(has_text=subject)
