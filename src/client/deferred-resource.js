@@ -9,6 +9,44 @@ function sectionBudget(){
   }catch{/* Resource Timing may be disabled. */}
   return sectionLoadTimeout;
 }
+// Some broken mobile transfers end cleanly with HTTP 200. Only use positive
+// measurements from this exact build. A missing timing entry proves nothing.
+// A long session can fill the browser's Resource Timing buffer before
+// the first visit to a section. Keep only the latest size of our immutable
+// JS/CSS files, never API URLs, and do not clear shared browser metrics.
+const observedSizes=new Map();
+let observer;
+function remember(entries){
+  const prefix=location.origin+'/assets/';
+  for(const entry of entries){
+    if(!entry.name.startsWith(prefix)||!/^[-\w]+-[A-Z0-9]{8}\.(?:js|css)(?:\?retry=[123])?$/.test(entry.name.slice(prefix.length)))continue;
+    if(observedSizes.size>=512&&!observedSizes.has(entry.name))observedSizes.delete(observedSizes.keys().next().value);
+    observedSizes.set(entry.name,entry.decodedBodySize);
+  }
+}
+try{
+  observer=new PerformanceObserver(list=>remember(list.getEntries()));
+  observer.observe({entryTypes:['resource']});
+}catch{observer=null;}
+function shortAsset(path,doc){
+  try{
+    const {styles,sizes}=JSON.parse(doc.getElementById('desk-lazy-bytes').textContent);
+    const modules=JSON.parse(doc.getElementById('desk-lazy-modules').textContent);
+    const size=sizes[modules.concat(styles).indexOf(path.split('?')[0])];
+    if(observer)remember(observer.takeRecords());
+    const url=location.origin+path;
+    const actual=observedSizes.get(url)??performance.getEntriesByName(url).at(-1)?.decodedBodySize;
+    return actual>0&&actual<size;
+  }catch{return false;}
+}
+function shortGraph(load,doc,retry){
+  const file=registeredModule(load,doc);
+  if(!file)return false;
+  try{
+    const graph=JSON.parse(doc.getElementById('desk-lazy-imports').textContent);
+    return [file,...graph[file]||[]].some(path=>shortAsset(path+retry,doc));
+  }catch{return false;}
+}
 const styles=new Map(),styleFailures=new Map();
 // Only immutable same-origin build assets may receive a bounded retry suffix.
 const retryableStyle=/^\/assets\/[A-Za-z0-9_-]+-[A-Z0-9]{8}\.css$/;
@@ -21,8 +59,9 @@ export function stylesheet(href,signal,doc=document){
     const cancel=()=>fail();
     link.rel='stylesheet';
     const retry=styleFailures.get(href)||0;
-    link.href=retry&&retryableStyle.test(href)?href+'?retry='+retry:href;
-    link.onload=()=>{cleanup();resolve();};link.onerror=fail;
+    const path=retry&&retryableStyle.test(href)?href+'?retry='+retry:href;
+    link.href=path;
+    link.onload=()=>{if(shortAsset(path,doc))return fail();cleanup();resolve();};link.onerror=fail;
     signal?.addEventListener('abort',cancel,{once:true});
     if(signal?.aborted)cancel();else doc.head.append(link);
   });
@@ -63,22 +102,28 @@ function preloadChildren(load,doc=globalThis.document){
   }catch{/* The page import still works without optional preload hints. */}
 }
 export function moduleNetworkError(error){return error?.name==='TypeError'&&/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(error.message||'');}
+export const assetFailure=error=>moduleNetworkError(error)||['request_timeout','stylesheet_failed','short_module'].includes(error?.code);
 export function deferredResource(load,css,name='default'){
   let pending,ready,recovered,transportError,retries=0;
   async function loadModule(manual,signal){
     const retry=manual&&transportError&&retries<3?sectionRetryUrl(load,globalThis.document,retries+1):null;
     if(recovered)return recovered;
     try{
-      if(retry){
-        retries++;
-        const module=await import(retry);
-        if(!signal.aborted){recovered=module;transportError=null;}
-        return module;
+      if(retry)retries++;
+      else preloadChildren(load);
+      const module=await (retry?import(retry):load());
+      if(shortGraph(load,globalThis.document,retry?'?retry='+retries:''))throw Object.assign(new Error('Incomplete module'),{code:'short_module'});
+      if(retry&&!signal.aborted){recovered=module;transportError=null;}
+      return module;
+    }catch(error){
+      if(signal.aborted)throw error;
+      if(error?.name==='SyntaxError'&&(/Unexpected end of (input|script)|Unexpected EOF/i.test(error.message)||
+          shortGraph(load,globalThis.document,retry?'?retry='+retries:''))){
+        error=Object.assign(new Error('Incomplete module'),{code:'short_module',cause:error});
       }
-      preloadChildren(load);
-      return await load();
-    }catch(error){if(!signal.aborted)transportError=moduleNetworkError(error)||
-        (error?.name==='SyntaxError'&&/Unexpected end of (input|script)/i.test(error.message))?error:null;throw error;}
+      transportError=assetFailure(error)?error:null;
+      throw error;
+    }
   }
   const read=manual=>pending??=(async()=>{
     const lifetime=new AbortController();
@@ -105,5 +150,8 @@ export function deferredResource(load,css,name='default'){
   })();
   // A background preload must not rejoin a hung import ahead of the button.
   const preload=()=>!pending&&transportError&&registeredModule(load,globalThis.document)?Promise.reject(transportError):read(false);
-  return Object.assign(preload,{retry:()=>read(true),current:()=>ready});
+  // A new foreground mount is a real intent to open the section. A passive
+  // preload must never consume the three alternate graph URLs.
+  return Object.assign(preload,{retry:()=>read(true),current:()=>ready,
+    mounted:()=>transportError?read(true):preload(),canRestore:()=>!transportError||retries<2});
 }

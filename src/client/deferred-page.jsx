@@ -1,7 +1,8 @@
 import React, { Component, Suspense, useEffect, useState } from 'react';
-import {deferredResource,moduleNetworkError} from './deferred-resource.js';
+import {deferredResource,assetFailure} from './deferred-resource.js';
+import {onReadRecovery} from './read-recovery.js';
 
-export function deferredPage(load, css, name='default',fallback,{retryVisible=false}={}) {
+export function deferredPage(load, css, name='default',fallback,{retryVisible=true,interactive=false}={}) {
   const preload=deferredResource(load,css,name);
   // A fresh React.lazy on every mount suspended even a resolved module and
   // kept the fallback visible during React's reveal delay. Keep only the code
@@ -11,15 +12,16 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=fa
     useEffect(()=>{
       if(result)return;
       let active=true;
-      // Only a mounted, visible chat or overview may recover its immutable code once.
-      // Never replay API requests or retry component and evaluation errors.
-      const resourceFailure=error=>moduleNetworkError(error)||error?.code==='request_timeout'||error?.code==='stylesheet_failed';
+      // Never reopen a recorder in response to a network event. Only an
+      // explicit user action can trigger microphone or camera permissions.
       let timer;
       function attempt(retried){
-        const fetchCode=retried?preload.retry:read;
+        // Joining a rejected prefetch consumes no URL. A visible mount
+        // then has exactly one timed retry, regardless of prefetch timing.
+        const fetchCode=retried?preload.retry:interactive&&read===preload?preload.mounted:read;
         fetchCode().then(value=>{if(active)setResult(value);},error=>{
           if(!active)return;
-          if(!retried&&retryVisible&&read===preload&&resourceFailure(error)&&canRetry()){
+          if(!retried&&retryVisible&&!interactive&&read===preload&&assetFailure(error)&&preload.canRestore()&&canRetry()){
             timer=setTimeout(()=>{
               if(!active)return;
               if(canRetry())attempt(true);else failed(error);
@@ -31,7 +33,10 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=fa
         return !document.hidden&&navigator.onLine!==false&&!navigator.connection?.saveData;
       }
       function failed(error){
-        if(resourceFailure(error))window.dispatchEvent(new Event('desk-section-load-error'));
+        if(assetFailure(error)){
+          window.dispatchEvent(new Event('desk-section-load-error'));
+          if(interactive){props.onUnavailable();return;}
+        }
         setResult({error});
       }
       attempt(false);
@@ -44,7 +49,7 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=fa
   }
   function DeferredPage(props){
     const [read,setRead]=useState(()=>preload);
-    return <PageContent fallback={fallback} onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
+    return <PageContent restore={retryVisible&&!interactive&&preload.canRestore} fallback={fallback} onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
   }
   return Object.assign(DeferredPage,{preload});
 }
@@ -52,7 +57,16 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=fa
 export class PageContent extends Component {
   state={failed:false,attempts:0};
   static getDerivedStateFromError(){return {failed:true};}
-  retry=()=>{this.props.onRetry?.();this.setState(state=>({failed:false,attempts:state.attempts+1}));};
+  componentDidCatch(error){
+    if(!this.props.restore||this.state.restored||!assetFailure(error)||!this.props.restore())return;
+    this.stopRestore=onReadRecovery(()=>{
+      if(navigator.connection?.saveData)return;
+      this.props.onRetry();
+      this.setState({failed:false,restored:true});
+    });
+  }
+  componentWillUnmount(){this.stopRestore?.();}
+  retry=()=>{this.stopRestore?.();this.props.onRetry?.();this.setState(state=>({failed:false,attempts:state.attempts+1}));};
   restart=()=>{
     if(window.confirm('Перезапуск закроет открытые формы. Скопируйте несохранённый текст и проверьте результат отправок. Перезапустить приложение?'))window.location.reload();
   };

@@ -201,13 +201,39 @@ def check_roster_period(browser, origin):
         employee.click()
         page.get_by_role("option", name="Тестовая Смена").click()
         kitchen = page.get_by_role("group", name="Направление графика").get_by_role("button", name="Кухня")
-        page.route("**/api/schedule/published?*", lambda route: route.fulfill(status=503, json={"error": "Нет связи с графиком"}), times=1)
-        kitchen.click()
         retry = page.get_by_role("button", name="Повторить загрузку")
-        retry.wait_for()
+        dates = page.get_by_role("region", name="Кухня · Кирова", exact=True).locator("thead time")
+        published = "**/api/schedule/published?*"
+        requests = []
+        page.on("request", lambda req: requests.append(req.url) if "/api/schedule/published?" in req.url else None)
+
+        def unavailable(route):
+            assert route.request.method == "GET"
+            route.fulfill(status=503, json={"error": "Нет связи с графиком"})
+
+        # A transient error should now recover without a manual action.
+        page.route(published, unavailable, times=1)
+        kitchen.click()
+        dates.nth(28).wait_for(state="attached")
+        assert len(requests) == 2 and len(set(requests)) == 1, requests
         assert "Все сотрудники" in employee.get_attribute("aria-label")
+        assert not retry.is_visible()
+
+        # Preserve the manual retry and reset checks for a sustained outage.
+        page.get_by_role("group", name="Направление графика").get_by_role("button", name="Бар").click()
+        page.get_by_role("region", name="Бар · Кирова", exact=True).locator("thead time").nth(28).wait_for(state="attached")
+        employee.click()
+        page.get_by_role("option", name="Тестовая Смена").click()
+        requests.clear()
+        page.route(published, unavailable)
+        kitchen.click()
+        retry.wait_for()
+        assert len(requests) == 3 and len(set(requests)) == 1, requests
+        assert "Все сотрудники" in employee.get_attribute("aria-label")
+        page.unroute(published, unavailable)
         retry.click()
-        page.get_by_role("region", name="Кухня · Кирова", exact=True).locator("thead time").nth(28).wait_for(state="attached")
+        dates.nth(28).wait_for(state="attached")
+        assert len(requests) == 4 and len(set(requests)) == 1, requests
         assert not retry.is_visible()
         assert not refreshes, refreshes
 

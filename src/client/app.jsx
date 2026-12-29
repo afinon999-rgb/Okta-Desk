@@ -2,6 +2,7 @@ import {stagedAppleList} from './apple-chat-back.js';
 import {resetPushContext} from './account-device.js';
 import {finishStartupRecovery,loadShellStyle,watchStartupRecovery} from './startup-recovery.js';
 import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
+import {onReadRecovery,transientReadError} from './read-recovery.js';
 import {apiWithTimeout} from './api.js';
 import {useNavigationViewport} from './navigation-viewport.js';
 import {StaffPhoneEditor} from './staff-contact.jsx';
@@ -256,7 +257,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(alarmDay)params.set('alarm_day',alarmDay);
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
      // Only executable assets are warmed here. Chat data still waits for approved state.
-     const stateRequest=apiWithTimeout('state?'+params,undefined,12000,{signal,current,onResponse:requests.response});
+     const stateRequest=apiWithTimeout('state?'+params,undefined,12000,{signal,current,onResponse:requests.response,opening:requests.opening()});
      if(chatPage)Chats.preload().catch(()=>{});
      else if(overview&&!window.navigator?.connection?.saveData)Overview.preload().catch(()=>{});
      const r=await stateRequest.result;
@@ -306,6 +307,21 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    };
    return subscribeRoute(nav);
  },[]);
+ // If both state reads failed there may be no feed or activity to wake
+ // us. Allow one further foreground refresh per outage, then normal polling.
+ const pendingRestore=useRef(false);
+ useEffect(()=>{
+   if(!fault){pendingRestore.current=false;return;}
+   if(pendingRestore.current||!transientReadError(fault))return;
+   const wake=()=>{
+     if(document.hidden||pendingRestore.current)return;
+     pendingRestore.current=true;
+     refresh({join:true});
+   };
+   const timer=setTimeout(()=>{if(navigator.onLine!==false)wake();},1800);
+   window.addEventListener('desk-read-ready',wake);
+   return ()=>{clearTimeout(timer);window.removeEventListener('desk-read-ready',wake);};
+ },[fault,refresh]);
  useEffect(()=>{
    const lock=()=>{clearLaunchChoice();if(boundAccount.current)cover();else requests.invalidate();};
    const wake=()=>{if(!document.hidden){if(document.getElementById('session-check')?.classList.contains('has-error'))showSessionCheck(true);setToday(cafeDay());refresh({join:true});}};
@@ -386,7 +402,8 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const dialogTitles={storage:'Хранилище приложения',emailLogin:'Вход по электронной почте',format:'Рабочий формат',create:'Создать',topicForm:dialog?.item?.kind==='lead'?'Новая тема руководства':'Новая тема',materialForm:dialog?.item?'Редактировать материал':({guide:'Новая инструкция',checklist:'Новый чек-лист'}[dialog?.initialKind]||'Новый материал'),taskForm:dialog?.item?'Редактировать задачу':'Новая задача',taskDetail:'Задача',delete:'Удалить напоминание?',role:'Профиль сотрудника',profile:'Профиль',editProfile:'Редактировать профиль',removeAccount:'Убрать сотрудника в архив?',alarm:'Настройки сигнала',bell:'Уведомления',pushSettings:'Настройки уведомлений'};
  const waitingForChat=chatPage&&!data?.chat_members;
  const openTopic=chatPage && [...(data?.topics||[]),...(data?.rooms||[]),data?.chat_archive].some(topic=>topic?.id&&topic.id===route.id);
- const threadVisible=openTopic&&data?.day===day&&data?.region===region;
+ const [chatMounted,setChatMounted]=useState(false);
+ const threadVisible=chatMounted&&openTopic&&data?.day===day&&data?.region===region;
  const activitySeen=useRef(null),missingTarget=useRef('');
  useEffect(()=>{
    if(!viewer?.staff_access){activitySeen.current=null;missingTarget.current='';return;}
@@ -410,11 +427,15 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    if(route.view==='topic')params.set('topic',route.id);
    else if(!route.message)return;
    if(route.message)params.set('seq',route.message);
-   let current=true;
-   api('chat/target?'+params).then(target=>{
-     if(current&&target.topic_id===route.id&&target.region!=='global'&&target.region!==region)replaceRoute('topics',target.topic_id,'',target.region,route.message);
-   }).catch(()=>{});
-   return ()=>{current=false;};
+   const controller=new AbortController();
+   let stop;
+   const locate=()=>api('chat/target?'+params,undefined,controller.signal).then(target=>{
+     if(!controller.signal.aborted&&target.topic_id===route.id&&target.region!=='global'&&target.region!==region)replaceRoute('topics',target.topic_id,'',target.region,route.message);
+   }).catch(error=>{
+     if(!controller.signal.aborted&&!stop&&transientReadError(error))stop=onReadRecovery(locate);
+   });
+   locate();
+   return ()=>{controller.abort();stop?.();};
  },[viewer?.id,viewer?.active_format,viewer?.staff_access,route.name,route.view,route.message,route.id,data?.region,region,openTopic,waitingForChat]);
  const canTask=canDo(viewer,'tasks.manage'),canMaterial=canEditMaterials(viewer);
  const createForPage={topics:canTopic&&route.view!=='direct'&&['Новая тема',newTopic],
@@ -563,7 +584,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
          {route.name==='assistants'&&viewer.is_owner&&<Assistants key={viewer.id+'/'+viewer.active_format} viewer={viewer} members={data.members}/>}
          {route.name==='recipes'&&<RecipeCatalog key={viewer.id+'/'+route.region} route={route} viewer={viewer}/>}
          {route.name==='schedule'&&<StaffSchedule viewer={viewer} route={route} today={today}/>}
-         {route.name==='topics'&&<Chats createTopic={createForPage&&route.name==='topics'?createForPage[1]:null} view={route.view} settings={openPushSettings} writeOwner={()=>show('writeLetter')} key={viewer.id+'/'+viewer.active_format+'/'+region} data={data} id={route.id} anchor={route.message} refreshActivity={activity.refresh} filters={folderFilters} setFilters={inLeadFolder?setLeadFilters:setChatFilters} refresh={refresh}
+         {route.name==='topics'&&<Chats onDisplayed={setChatMounted} createTopic={createForPage&&route.name==='topics'?createForPage[1]:null} view={route.view} settings={openPushSettings} writeOwner={()=>show('writeLetter')} key={viewer.id+'/'+viewer.active_format+'/'+region} data={data} id={route.id} anchor={route.message} refreshActivity={activity.refresh} filters={folderFilters} setFilters={inLeadFolder?setLeadFilters:setChatFilters} refresh={refresh}
            />}
          {route.name==='materials'&&!route.id&&!trainingPage&&<Materials key={documents?'documents':'recipes'} data={data} initialKind={documents?(route.libraryKind||'guide'):undefined} createDocument={canMaterial?(initialKind,initialArea)=>setDialog({type:'materialForm',initialKind,initialArea}):null} filters={materialFilters} setFilters={setMaterialFilters} select={c=>goto('materials',c.id)}/>}
          {route.name==='materials'&&route.id&&data.material_cards_only&&!fault&&<p className="muted" role="status">Загружаем материал…</p>}

@@ -97,17 +97,19 @@ export function Letters({viewer,onClose,onRead,personal,compose=false}){
   useEffect(()=>{if(!inbox&&!selected&&!modal)refreshPersonal();},[inbox,selected,modal,refreshPersonal]);
   const guard=useRef(false),beforePage=useRef(false);
   useEffect(()=>{
-    if(!inbox||selected||modal)return;beforePage.current=false;let active=true,version=0;
+    if(!inbox||selected||modal)return;beforePage.current=false;let active=true,version=0,request;
     async function refresh(){
       const seq=++version;
       try{
-        const result=await api('letters/inbox');
+        request?.abort();request=new AbortController();
+        const result=await api('letters/inbox',undefined,request.signal);
         if(active&&seq===version){setItems(result.items);setCursor(result.cursor||null);setError('');}
       }catch(e){if(active&&seq===version)setError(e.message);}
+      finally{if(seq===version)request=null;}
     }
     refresh();const wake=()=>{if(!document.hidden)refresh();};window.addEventListener('focus',wake);
-    const timer=setInterval(()=>{if(!document.hidden&&!beforePage.current)refresh();},15000);
-    return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',wake);};
+    const timer=setInterval(()=>{if(!document.hidden&&!beforePage.current&&!request)refresh();},15000);
+    return()=>{active=false;request?.abort();clearInterval(timer);window.removeEventListener('focus',wake);};
   },[inbox,account,selected,rev,modal]);
   const open=(r,v=false)=>{setSelected(r);setVolatile(v);setModal('');};
   const title=inbox?'Входящие владельца':selected?'Переписка с владельцем':modal==='write'?'Анонимное письмо':modal==='restore'?'Открыть по коду':'Мои письма';

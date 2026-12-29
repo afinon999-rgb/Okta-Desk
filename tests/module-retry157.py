@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright,expect
 entry="""import React from 'react';import {createRoot} from 'react-dom/client';import {deferredPage} from './src/client/deferred-page.jsx';
 window.checks=0;
 window.addEventListener('desk-section-load-error',()=>window.checks++);
-const Page=deferredPage(()=>import('/assets/demo-ABC12345.js'),window.testCss,'default',undefined,{retryVisible:window.chatTest});
+const Page=deferredPage(()=>import('/assets/demo-ABC12345.js'),window.testCss,'default',undefined,{retryVisible:window.chatTest===true});
 window.prefetch=Page.preload;if(!window.testCss)void Page.preload().catch(()=>{});const root=createRoot(document.getElementById('root'));window.leave=()=>root.unmount();root.render(<><input aria-label="Черновик"/><a href="#working">Рабочая ссылка</a><Page/></>);"""
 script="import {build} from 'esbuild';const result=await build({stdin:{contents:"+json.dumps(entry)+",resolveDir:process.cwd(),loader:'jsx'},write:false,bundle:true,format:'iife',external:['/assets/*'],define:{'process.env.NODE_ENV':'\"production\"'}});process.stdout.write(result.outputFiles[0].text);"
 bundle=subprocess.check_output(['node','--input-type=module','-e',script],text=True)
@@ -56,11 +56,12 @@ with sync_playwright() as pw:
      expect(page.get_by_role('textbox',name='Черновик')).to_have_value('Сохранить текст');page.get_by_role('link',name='Рабочая ссылка').click();assert page.url.endswith('#working')
      print(engine,scenario,'PASS',requests,flush=True)
 
-   for scenario in ['transient','permanent','late','program','left','hidden','css']:
+   for scenario in ['transient','permanent','late','program','left','hidden','css','reconnected','foreground','ready']:
     with browser.new_context(service_workers='block') as context:
      requests=[];held=[]
      context.add_init_script('window.chatTest=true;'+{
       'late':'const later=window.setTimeout;window.setTimeout=(fn,ms,...a)=>later(fn,ms===12000?300:ms,...a)',
+      'foreground':"Object.defineProperty(document,'hidden',{value:true,configurable:true})",
       'hidden':"Object.defineProperty(document,'hidden',{value:true})",
       'css':"window.testCss='/assets/demo-ABC12345.css'"
      }.get(scenario,''))
@@ -77,6 +78,7 @@ with sync_playwright() as pw:
       if scenario=='program':return r.fulfill(content_type='text/javascript',body='throw new TypeError("incorrect data")')
       if scenario in ('late','left') and '?' not in path:
        held.append(r);return
+      if scenario in ('reconnected','ready') and path.endswith('?retry=1'):return r.abort()
       if scenario=='permanent' or ('?' not in path and scenario!='css'):return r.abort()
       return r.fulfill(content_type='text/javascript',body='export default function Page(){return "Чат загружен";}')
      context.route('**/*',serve);page=context.new_page()
@@ -89,12 +91,22 @@ with sync_playwright() as pw:
       page.evaluate('new Promise(done=>setTimeout(done,650))')
       assert page.evaluate('window.checks')==0
      else:
+      resumed=scenario in ('reconnected','ready','foreground')
+      if resumed:
+       expect(page.get_by_role('button',name='Повторить',exact=True)).to_be_visible(timeout=8000)
+       page.evaluate({
+        'ready':"window.dispatchEvent(new Event('desk-read-ready'))",
+        'reconnected':"window.dispatchEvent(new Event('online'))",
+        'foreground':"Object.defineProperty(document,'hidden',{value:false});document.dispatchEvent(new Event('visibilitychange'))"
+       }[scenario])
       failed=scenario in ('permanent','hidden','program')
       if failed:expect(page.get_by_role('button',name='Повторить',exact=True)).to_be_visible(timeout=8000)
       else:expect(page.locator('#root')).to_contain_text('Чат загружен',timeout=8000)
       expect(field).to_have_value('Не потерять')
-      assert page.evaluate('window.checks')==int(failed and scenario!='program')
-     assert [u for u in requests if '?' in u]==([] if scenario in ('left','hidden','program') else
+      assert page.evaluate('window.checks')==int(resumed or failed and scenario!='program')
+     if scenario in ('reconnected','ready'):
+      assert requests==['/assets/demo-ABC12345.js'+suffix for suffix in ('','?retry=1','?retry=2')],requests
+     else:assert [u for u in requests if '?' in u]==([] if scenario in ('left','hidden','program') else
        ['/assets/demo-ABC12345.'+('css' if scenario=='css' else 'js')+'?retry=1']), requests
      for r in held:r.abort()
      print(engine,'visible chat',scenario,'PASS',requests,flush=True)

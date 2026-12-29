@@ -10,15 +10,23 @@ const formatted=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'n
 export default function ScheduledDirect({topic,draftKey,text,attached,writable,onClose,onDelivered}){
   const [start]=useState(()=>Date.now()+30*60000),[date,setDate]=useState(()=>cafeDay(start)),[time,setTime]=useState(()=>cafeTime(start));
   const [items,setItems]=useState(null),[readError,setReadError]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState('');
-  const alive=useRef(false),revision=useRef(0),lock=useRef(false);
+  const alive=useRef(false),revision=useRef(0),lock=useRef(false),request=useRef(null);
   const load=useCallback(async()=>{
     const key=++revision.current;
+    request.current?.abort();
+    request.current=new AbortController();
     try{
-      const result=await api('direct/scheduled?'+new URLSearchParams({topic:topic.id}));
+      const result=await api('direct/scheduled?'+new URLSearchParams({topic:topic.id}),undefined,request.current.signal);
       if(alive.current&&key===revision.current){setItems(result.items);setReadError('');}
     }catch(e){if(alive.current&&key===revision.current){setReadError(e.message);if([401,403,404].includes(e.status))setItems(null);}}
+    finally{if(key===revision.current)request.current=null;}
   },[topic.id]);
-  useEffect(()=>{alive.current=true;const stop=pollWhileVisible(15000,load,()=>{revision.current++;});return ()=>{alive.current=false;revision.current++;stop();};},[load]);
+  useEffect(()=>{
+    const cancel=()=>{revision.current++;request.current?.abort();request.current=null;};
+    alive.current=true;
+    const stop=pollWhileVisible(15000,()=>{if(!request.current)void load();},cancel);
+    return ()=>{alive.current=false;cancel();stop();};
+  },[load]);
   async function schedule(event){
     event.preventDefault();if(lock.current||!writable||attached||!text.trim())return;
     setNotice('');setError('');
@@ -31,14 +39,14 @@ export default function ScheduledDirect({topic,draftKey,text,attached,writable,o
       const result=await api('direct/scheduled',{id:outgoing.token,topic_id:topic.id,body:outgoing.text.trim(),due_at:due});
       finishSend(draftKey,outgoing.token);if(!alive.current)return;
       setNotice(result.sent?'Сообщение уже отправлено.':'Запланировано на '+formatted.format(due)+' МСК.');
-      if(result.sent)onDelivered();await load();
-    }catch(e){if(alive.current){setError(e.message);await load();}}finally{lock.current=false;if(alive.current)setBusy('');}
+      if(result.sent)onDelivered();void load();
+    }catch(e){if(alive.current){setError(e.message);void load();}}finally{lock.current=false;if(alive.current)setBusy('');}
   }
   async function cancel(id){
     if(lock.current)return;lock.current=true;setBusy(id);setError('');setNotice('');
     try{await api('direct/scheduled/cancel',{id,topic_id:topic.id});if(!alive.current)return;
       setItems(current=>current?.filter(item=>item.id!==id));setNotice('Отправка отменена.');}
-    catch(e){if(alive.current)setError(e.message);}finally{if(alive.current)await load();lock.current=false;if(alive.current)setBusy('');}
+    catch(e){if(alive.current)setError(e.message);}finally{if(alive.current)void load();lock.current=false;if(alive.current)setBusy('');}
   }
   return <Dialog title="Отложенные сообщения" onClose={()=>{if(!lock.current)onClose();}}><div className="dm-tools">
     <p className="dm-to">Кому · {topic.title}</p>

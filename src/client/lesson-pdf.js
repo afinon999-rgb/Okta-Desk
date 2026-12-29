@@ -1,3 +1,4 @@
+import {getDocumentProxy} from './pdf-reader.js';
 const encode=new TextEncoder();
 const word=value=>encode.encode(value);
 
@@ -22,7 +23,6 @@ export function pageImagePdf(pages){
   return new Blob(parts,{type:'application/pdf'});
 }
 export async function makeLessonPdf(file,maxSize,onPage){
-  const {getDocumentProxy}=await import('unpdf');
   const doc=await getDocumentProxy(new Uint8Array(await file.arrayBuffer()),{
     isEvalSupported:false,useWorkerFetch:false,useWasm:false,maxImageSize:8000000,verbosity:0
   });

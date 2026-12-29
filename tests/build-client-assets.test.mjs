@@ -13,6 +13,14 @@ test('real client build keeps the startup graph small, separates lazy pages and 
   assert.equal(names.filter(name=>name.startsWith('/assets/'+prefix)&&name.endsWith('.css')).length,prefix==='recipe-catalog-'?1:0,prefix);
  }
  const html=await readFile(path.join(dir,'index.html'),'utf8');
+ const modules=JSON.parse(html.match(/id="desk-lazy-modules">([^<]+)</)[1]);
+ const {styles:lazyStyles,sizes}=JSON.parse(html.match(/id="desk-lazy-bytes">([^<]+)</)[1]);
+ assert.equal(modules.length+lazyStyles.length,sizes.length);
+ assert(lazyStyles.length>0&&lazyStyles.every(file=>file.endsWith('.css')));
+ for(const [index,name] of [...modules,...lazyStyles].entries()){
+  assert(assets[name],name);
+  assert.equal(Buffer.from(assets[name].body,'base64').length,sizes[index],name);
+ }
  const entry=html.match(/<script type="module" src="([^"]+)"/)[1];
  assert(assets[entry]);
  const icons=[...html.matchAll(/data:image\/svg\+xml;base64,([A-Za-z0-9+/=]+)/g)];
@@ -48,6 +56,7 @@ test('real client build keeps the startup graph small, separates lazy pages and 
  for(const reference of references)assert(assets[reference],reference);
  // The route-style namespace emits independent styles as file assets, referenced by lazy pages.
  const styles=names.filter(name=>name.endsWith('.css')&&name!==css);assert(styles.length>0);
+ assert.deepEqual(lazyStyles,[...styles].sort());
  for(const style of styles)assert(references.has(style),style);
  assert(assets['/photo-decoder/LICENSE.txt']);
 });

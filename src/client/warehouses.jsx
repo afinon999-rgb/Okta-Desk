@@ -17,10 +17,10 @@ function EditLink({item,close,saved}){
 export default function Warehouses(){
   const [editable,setEditable]=useState(false),[items,setItems]=useState(null),[error,setError]=useState(''),[edit,setEdit]=useState(null),[refresh,setRefresh]=useState(0);
   useEffect(()=>{
-    let active=true;
+    const controller=new AbortController();
     setError('');
-    api('warehouses').then(result=>{if(active){setItems(result.items);setEditable(result.editable);}}).catch(error=>{if(active)setError(error.message);});
-    return ()=>{active=false;};
+    api('warehouses',undefined,controller.signal).then(result=>{if(!controller.signal.aborted){setItems(result.items);setEditable(result.editable);}}).catch(error=>{if(!controller.signal.aborted)setError(error.message);});
+    return ()=>controller.abort();
   },[refresh]);
   function saved(changed){
     setItems(rows=>rows.map(item=>item.id===changed.id?{...item,...changed}:item));

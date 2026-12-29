@@ -56,11 +56,11 @@ export default function ScheduleExtraHours({area,day,dates}){
   const [result,setResult]=useState(null),[error,setError]=useState(''),[edit,setEdit]=useState(null),[refresh,setRefresh]=useState(0);
   const first=dates[0],last=dates.at(-1);
   useEffect(()=>{
-    let active=true;
+    const controller=new AbortController();
     setError('');
-    api('schedule/extra-hours?'+new URLSearchParams({area,day:first})).then(data=>{if(active)setResult(data);})
-      .catch(error=>{if(active)setError(error.message);});
-    return ()=>{active=false;};
+    api('schedule/extra-hours?'+new URLSearchParams({area,day:first}),undefined,controller.signal).then(data=>{if(!controller.signal.aborted)setResult(data);})
+      .catch(error=>{if(!controller.signal.aborted)setError(error.message);});
+    return ()=>controller.abort();
   },[area,first,refresh]);
   function saved(){setEdit(null);setRefresh(n=>n+1);}
   const people=new Map();

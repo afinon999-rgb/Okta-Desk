@@ -23,6 +23,8 @@ const labels={
 };
 const branchName=b=>[branchLabel(b.id,[b]),invoiceLocationDetail(b)].filter(Boolean).join(' · ');
 const plurals=new Intl.PluralRules('ru');
+import {deferredResource} from './deferred-resource.js';
+let lessonCopy;
 export function countLabel(count,one,few,many){
   return count+' '+({one,few}[plurals.select(count)]||many);
 }
@@ -94,7 +96,7 @@ export function EntryForm({kind,viewer,area,day,initialBranch,close,onSaved}) {
     }catch(e){setError(e.message);}finally{setAdding(false);}
   }
   async function visualCopy(item){
-    const {makeLessonPdf}=await import('./lesson-pdf.js');
+    const {default:makeLessonPdf}=await (lessonCopy??=deferredResource(()=>import('./lesson-pdf.js'),null,'makeLessonPdf')).mounted();
     const copy=await makeLessonPdf(item.file,collectionFileLimit(kind,item.mime),(page,total)=>setProgress({text:'Подготовка безопасной копии PDF · страница '+page+' / '+total,value:100*page/total}));
     return {...item,key:crypto.randomUUID(),file:copy,prepared:true};
   }
@@ -263,9 +265,10 @@ export function useCollectionListing(path,enabled=true) {
   const reload=useCallback(options=>{if(options?.clear===true){sequence.current++;moreLock.current=false;setMoreBusy(false);setListing(null);}setRevision(n=>n+1);},[]);
   useEffect(()=>{
     const seq=++sequence.current;moreLock.current=false;setMoreBusy(false);setError('');
-    if(enabled)api(path).then(data=>{if(seq===sequence.current)setListing({...data,path});})
+    const controller=new AbortController();
+    if(enabled)api(path,undefined,controller.signal).then(data=>{if(seq===sequence.current)setListing({...data,path});})
       .catch(e=>{if(seq===sequence.current)setError(e.message);});
-    return ()=>{sequence.current++;};
+    return ()=>{sequence.current++;controller.abort();};
   },[path,enabled,revision]);
   useEffect(()=>{const wake=()=>{if(!document.hidden)reload();};document.addEventListener('visibilitychange',wake);return ()=>document.removeEventListener('visibilitychange',wake);},[reload]);
   const current=enabled&&listing?.path===path?listing:null;

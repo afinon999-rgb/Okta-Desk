@@ -62,12 +62,15 @@ export async function buildClient(root, directory) {
   const [entry,main]=Object.entries(outputs).find(([,metadata])=>metadata.entryPoint===app);
   // esbuild emits CSS companions for lazy JS even when the shell already includes
   // every input. Keep independent stylesheet assets and the shell's CSS untouched.
+  const removedStyles=new Set();
   const mainStyleInputs=new Set(Object.keys(outputs[main.cssBundle]?.inputs||{}));
   for(const metadata of Object.values(outputs)){
     const css=metadata.cssBundle;
     if(!css||css===main.cssBundle)continue;
     const inputs=Object.keys(outputs[css]?.inputs||{});
-    if(inputs.length&&inputs.every(input=>mainStyleInputs.has(input)))await rm(path.resolve(root,css),{force:true});
+    if(inputs.length&&inputs.every(input=>mainStyleInputs.has(input))){
+      await rm(path.resolve(root,css),{force:true});removedStyles.add(css);
+    }
   }
   const url=file=>'/'+path.relative(directory,path.resolve(root,file)).split(path.sep).join('/');
   const imports=file=>outputs[file].imports.filter(item=>item.kind==='import-statement'&&!item.external).map(item=>item.path);
@@ -89,6 +92,9 @@ export async function buildClient(root, directory) {
     retryImports[url(file)]=children;
     if(out.entryPoint)graph[url(file)]=[...closure(file)].filter(child=>child!==file&&!shell.has(child)).map(url);
   }
+  const modules=Object.keys(outputs).filter(file=>file.endsWith('.js')).map(url).sort();
+  const lengths=Object.fromEntries(Object.entries(outputs).filter(([file])=>file.endsWith('.js')||file.endsWith('.css')&&!removedStyles.has(file)).map(([file,out])=>[url(file),out.bytes]));
+  const styles=Object.keys(lengths).filter(path=>path.endsWith('.css')&&!path.startsWith('/assets/okta-')).sort();
   const manifest=(id,value)=>'<script type="application/json" id="'+id+'">'+JSON.stringify(value)+'</script>';
   // Share the approved master across the static cover, iOS gate and React
   // screens. The first paint must not wait on a separate icon request.
@@ -99,7 +105,8 @@ export async function buildClient(root, directory) {
     .replace('__PRELOADS__','<link rel="preload" as="script" href="'+url(launch)+'"/>'+
       manifest('desk-shell-bytes',Object.fromEntries([...shell].map(file=>[url(file),outputs[file].bytes])))+
       manifest('desk-shell-imports',[...shell].filter(file=>file!==entry).map(url))+
-      manifest('desk-lazy-modules',Object.keys(outputs).filter(file=>file.endsWith('.js')).map(url).sort())+
+      manifest('desk-lazy-modules',modules)+
+      manifest('desk-lazy-bytes',{styles,sizes:[...modules,...styles].map(path=>lengths[path])})+
       manifest('desk-lazy-imports',graph));
   await cp(path.join(root,'public'),directory,{recursive:true});
   await writeFile(path.join(directory,'privacy.html'),privacyDocument());
