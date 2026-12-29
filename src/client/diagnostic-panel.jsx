@@ -83,7 +83,7 @@ export default function DiagnosticPanel({close}){
     {data&&<>
       {data.canIdentify?<details className="failure-option">
         <summary>Связь с профилем · {data.enabled?'включена':'выключена'}</summary>
-        <p>Только для помощи при сбое. Имя доступно лично вам до 24 часов или до перезапуска сервера. При отключении связи удаляются сразу.</p>
+        <p>Только для помощи при сбое. Для телефонов и браузеров привязка начнётся со следующего пятиминутного интервала. Имя доступно лично вам до 24 часов или до перезапуска сервера. При отключении связи удаляются сразу.</p>
         {!data.enabled&&<label><input type="checkbox" checked={confirmed} onChange={event=>confirm(event.target.checked)}/>
           Подтверждаю полномочия для всех сотрудников Окта-Брю, основания обработки и ознакомление сотрудников с правилами диагностики.</label>}
         <button type="button" className="button secondary" disabled={busy||!data.enabled&&!confirmed}

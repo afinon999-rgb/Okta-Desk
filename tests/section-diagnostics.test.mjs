@@ -124,3 +124,11 @@ test('the first registered script frame yields only an index and numeric offsets
   assert(!JSON.stringify(requests).includes('test.invalid'));
   for(const extra of [[-1,4],[1,1e9],[1,privateMarker]])assert(!validSectionEvent([...event.slice(0,9),...extra]));
 });
+test('a permanently unavailable collector stops after three attempts including fetch errors',async t=>{
+  const {tick,requests,window,fail}=browser(t);
+  fail(true);watchRead('thread').end(Error(privateMarker));
+  for(let i=0;i<7;i++){
+    window.dispatchEvent(new Event('desk-read-ready'));await tick(130000);
+  }
+  assert.equal(requests.length,3);assert.equal(new Set(requests.map(r=>r.body.nonce)).size,1);
+});

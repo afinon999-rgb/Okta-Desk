@@ -4,8 +4,9 @@ import {validSectionEvent,sectionArea} from '../section-codes.js';
 const interval=300000,hour=3600000,root='section/v1/brew/',seen=root+'ack/',counts=root+'count/';
 const invalid='Проверьте технические коды.';
 const windows=new WeakMap(),associations=new WeakMap();
-const setting='section/profile/brew';
-const enabled=async db=>!!await db.prepare('SELECT 1 AS yes FROM settings WHERE id=?').bind(setting).first();
+const setting='section/profile/brew/';
+const activated="SELECT MAX(CAST(substr(id,length('section/profile/brew/')+1) AS INTEGER)) AS since FROM settings WHERE id GLOB 'section/profile/brew/*'";
+const enabled=async db=>!!await db.prepare(activated).first('since');
 function liveLinks(db,now){
   let map=associations.get(db);
   if(!map){map=new Map();associations.set(db,map);}
@@ -30,13 +31,13 @@ export async function diagnosticProfiles(db,body,now=Date.now()){
   }
   check(keys.length===1&&['enable-after-notice','disable'].includes(body.mode),invalid);
   if(body.mode==='disable'){
-    await db.prepare('DELETE FROM settings WHERE id=?').bind(setting).run();
+    await db.prepare("DELETE FROM settings WHERE id GLOB 'section/profile/brew/*'").run();
     associations.delete(db);
-  }else await db.prepare('INSERT OR IGNORE INTO settings(id) VALUES(?)').bind(setting).run();
+  }else await db.prepare("INSERT OR IGNORE INTO settings(id) SELECT ? WHERE NOT EXISTS(SELECT 1 FROM settings WHERE id GLOB 'section/profile/brew/*')").bind(setting+now).run();
   return {enabled:await enabled(db)};
 }
 export async function ownerSummary(db,now=Date.now()){
-  const summary=await sectionSummary(db,now);
+  const summary=await readSections(db,now);
   const allow=await enabled(db),links=liveLinks(db,now);
   return {...summary,enabled:allow,items:summary.items.map(row=>({...row,linked:allow&&links.has(row.incident)}))};
 }
@@ -76,9 +77,13 @@ export async function collectSections(db,body,viewer,assets,now=Date.now(),serve
   const map=liveLinks(db,now);
   const result=await db.batch([accept,increment(receipt,(current+1)*hour),
     ...events.map((row,index)=>increment(prefix+(8-index)+'|'+version+'|'+row.join('|'),period*interval+168*hour)),
-    db.prepare('SELECT hits,EXISTS(SELECT 1 FROM settings WHERE id=?) AS profiles FROM local_auth_rates WHERE bucket=?').bind(setting,token)]);
+    db.prepare(`SELECT hits,(${activated}) AS since FROM local_auth_rates WHERE bucket=?`).bind(token)]);
   check(result.at(-1).results.length===1,'Слишком много попыток.',429);
-  if(!events.some(row=>row[0]==='launch')&&result[0].meta.changes&&result.at(-1).results[0].profiles&&associations.get(db)===map){
+  // Do not link delayed observations predating consent, including the
+  // partial five-minute slot containing the switch. Launch has no viewer.
+  const since=result.at(-1).results[0].since;
+  const eligible=since&&(server?now:period*interval)>=since&&!events.some(row=>row[0]==='launch');
+  if(eligible&&result[0].meta.changes&&associations.get(db)===map){
     if(map.size>=1000)map.delete(map.keys().next().value);
     map.set(incident,{viewer,until:period*interval+24*hour});
   }
@@ -86,10 +91,20 @@ export async function collectSections(db,body,viewer,assets,now=Date.now(),serve
 }
 export function purgeSections(db,now=Date.now()){
   liveLinks(db,now);
+  if(windows.get(db)?.slot!==Math.floor(now/120000))windows.delete(db);
   return db.prepare('DELETE FROM local_auth_rates WHERE bucket>=? AND bucket<? AND until_at<=?')
     .bind(root,root.slice(0,-1)+'0',now).run();
 }
 export async function sectionSummary(db,now=Date.now()){
+  // Group events within this response, never expose owner lookup keys.
+  const summary=await readSections(db,now),groups=new Map();
+  for(const item of summary.items){
+    if(!groups.has(item.incident))groups.set(item.incident,crypto.randomUUID().replaceAll('-','').slice(0,16));
+    item.incident=groups.get(item.incident);
+  }
+  return summary;
+}
+async function readSections(db,now){
   const rows=await list(db.prepare(`SELECT bucket,hits FROM local_auth_rates
     WHERE bucket>=? AND bucket<? AND until_at>? ORDER BY bucket DESC LIMIT 201`)
     .bind(counts,counts.slice(0,-1)+'0',now));

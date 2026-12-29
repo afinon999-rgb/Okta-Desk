@@ -1401,7 +1401,7 @@ test('only the personal local owner can enable short-lived incident links and re
   assert.equal(person.name,'other');
   const staff=await sectionSummary(db);
   assert.equal(staff.items.length,2);
-  assert(staff.items.every(r=>!('name' in r)&&!('linked' in r)));
+  assert(staff.items.every(r=>!('name' in r)&&!('linked' in r)&&r.incident!==match.incident));
   assert.doesNotMatch(JSON.stringify(staff),/PRIVATE_TRACE|other@/);
   const stored=await db.prepare("SELECT bucket,stamp FROM local_auth_rates WHERE bucket LIKE 'section/%'").all();
   assert.doesNotMatch(JSON.stringify(stored),/PRIVATE_TRACE|other@|\|other\|thread\|other/);
@@ -1416,4 +1416,23 @@ test('only the personal local owner can enable short-lived incident links and re
   assert((await ownerSummary(db)).items.some(row=>row.linked));
   assert(!(await ownerSummary(db,Date.now()+86400000)).items.some(row=>row.linked));
   await assert.rejects(diagnosticProfiles(db,match),{status:404});
+});
+
+test('delayed batches never link to an earlier activation, including after switching off and on',async t=>{
+  const {db}=await reportFixture(t);
+  const {ownerSummary,diagnosticProfiles,collectSections}=await import('../src/server/section-diagnostics.js');
+  const start=1800000000010,enable={mode:'enable-after-notice'};
+  await diagnosticProfiles(db,enable,start);
+  const send=(n,age,at)=>collectSections(db,{age,build:'e'.repeat(64),nonce:String(n).repeat(32),
+    events:[['Chats','js','network',0,1,'unknown','web',0,1]]},'other',null,at);
+  const linked=async at=>(await ownerSummary(db,at)).items.filter(row=>row.linked).length;
+  await send(1,0,start+1);
+  await send(2,12,start+300000);
+  assert.equal(await linked(start+300000),0);
+  await send(3,0,start+300000);
+  assert.equal(await linked(start+300001),1);
+  await diagnosticProfiles(db,{mode:'disable'},start+300002);
+  await diagnosticProfiles(db,enable,start+300003);
+  await send(4,1,start+600000);
+  assert.equal(await linked(start+600000),0);
 });

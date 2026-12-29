@@ -25,6 +25,7 @@ async function send(){
   if(!fresh(pending))pending=null;
   if(!batch){batch=pending;pending=null;}
   if(!batch)return;
+  batch.sends++;
   const controller=active=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),8000);
   let acknowledged=false;
@@ -37,12 +38,13 @@ async function send(){
     });
     acknowledged=response.ok&&(await response.json()).ok===true;
     if(active!==controller)return;
-    if(acknowledged||++batch.sends>=3||[400,401,403,409,413].includes(response.status))batch=null;
+    if(acknowledged||[400,401,403,409,413].includes(response.status))batch=null;
     if([401,403,409].includes(response.status))pending=null;
   }catch{/* Retry only after another sign of connectivity. */}
   finally{
     clearTimeout(timeout);
     if(active===controller){
+      if(batch?.sends>=3)batch=null;
       active=null;earliest=Date.now()+(acknowledged?30000:120000);
       if(acknowledged&&pending)wake();
     }
