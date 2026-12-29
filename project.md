@@ -3466,6 +3466,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 29.12.2026 · <code>Merge pull request &#35;322 from afinon999-rgb/codex/web172-browser-read</code> [73840c5e](https://github.com/afinon999-rgb/Okta-Desk/commit/73840c5e28794be1c4ca561521c19c6bf6a99356)
+- 29.12.2026 · <code>Verify the actual queue response in the page before checking the support card</code> [669f0c8d](https://github.com/afinon999-rgb/Okta-Desk/commit/669f0c8df3333c989f941acfb0e3e94251c11901)
 - 29.12.2026 · <code>Merge pull request &#35;321 from afinon999-rgb/codex/web172-text-assets</code> [55a0af6e](https://github.com/afinon999-rgb/Okta-Desk/commit/55a0af6ee4b3a9df55e8d1aae3ccab4a5bcd8ed3)
 - 29.12.2026 · <code>Check the completed support read before asserting its body and UI</code> [8fd706e9](https://github.com/afinon999-rgb/Okta-Desk/commit/8fd706e95439af0ce6ce0dd43f2c607432a6693f)
 - 29.12.2026 · <code>Embed verified text as UTF-8 so both clients fit in the REG.RU release</code> [4b0f2759](https://github.com/afinon999-rgb/Okta-Desk/commit/4b0f275995c2c71c4393efd0b76a47f28010c908)
@@ -3484,8 +3486,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Зафиксировать выпуск web-v170, проверки сети и состояние очереди</code> [26c2d3cd](https://github.com/afinon999-rgb/Okta-Desk/commit/26c2d3cdc6373b968143d7728a966ba1daa66e43)
 - 28.12.2026 · <code>Merge pull request &#35;316 from afinon999-rgb/codex/mobile-network-170</code> [e411603a](https://github.com/afinon999-rgb/Okta-Desk/commit/e411603a0b493a32867c9654ee6f9258235248e4)
 - 28.12.2026 · <code>Наблюдать первый видимый кадр навигации и при отложенной загрузке CSS WebKit</code> [f9638177](https://github.com/afinon999-rgb/Okta-Desk/commit/f9638177d4428e3acb4d7a34c06e12f41bbe3072)
-- 28.12.2026 · <code>Удерживать обрыв и при автоматическом повторе, затем проверять ручное восстановление чата</code> [ccd30e79](https://github.com/afinon999-rgb/Okta-Desk/commit/ccd30e791309e34e02c34dd96585f000f7a60879)
-- 28.12.2026 · <code>Восстанавливать загрузку открытого чата после обрыва и проверять свайп на видимой области</code> [f0618fbb](https://github.com/afinon999-rgb/Okta-Desk/commit/f0618fbbef5c8c6d4208117ec2f5d904e0f5e038)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
