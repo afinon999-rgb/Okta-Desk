@@ -1,7 +1,8 @@
 // A real deadline also releases callers when fetch, body parsing or a local
 // store ignores abort. Late work cannot resolve the returned promise.
-export function requestDeadline(start,{timeoutMs,signal,message='Сервер долго отвечает. Проверьте мобильную сеть или работу VPN и повторите попытку.',code='request_timeout'}){
-  const controller=new AbortController(),deadline=Date.now()+timeoutMs;
+export function requestDeadline(start,{timeoutMs,maxMs=timeoutMs,idleMs=timeoutMs,signal,message='Сервер долго отвечает. Проверьте мобильную сеть или работу VPN и повторите попытку.',code='request_timeout'}){
+  const controller=new AbortController(),startAt=Date.now(),limit=startAt+maxMs;
+  let deadline=Math.min(limit,startAt+timeoutMs);
   let settled=false,rejectGate,timer;
   const gate=new Promise((_,reject)=>{rejectGate=reject;});
   const stop=error=>{if(settled)return;rejectGate(error);controller.abort();};
@@ -9,9 +10,20 @@ export function requestDeadline(start,{timeoutMs,signal,message='Сервер д
   const cancel=()=>stop(Object.assign(new Error('Запрос отменён.'),{name:'AbortError',cancelled:true}));
   if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
   timer=setTimeout(()=>stop(expired()),timeoutMs);
+  // Headers alone never extend the wait. Only callers reading a finite
+  // response body opt in. A late chunk cannot revive an expired request.
+  function progress(){
+    const now=Date.now();
+    if(settled||controller.signal.aborted)return;
+    if(now>=deadline){stop(expired());return;}
+    const next=Math.min(limit,now+idleMs);
+    if(next<=deadline)return;
+    deadline=next;clearTimeout(timer);
+    timer=setTimeout(()=>stop(expired()),deadline-now);
+  }
   const work=Promise.resolve().then(()=>{
     if(controller.signal.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});
-    return start(controller.signal);
+    return start(controller.signal,maxMs>timeoutMs?progress:undefined);
   }).then(value=>{if(Date.now()>=deadline){const error=expired();stop(error);throw error;}return value;});
   return Promise.race([gate,work]).finally(()=>{settled=true;clearTimeout(timer);signal?.removeEventListener('abort',cancel);});
 }

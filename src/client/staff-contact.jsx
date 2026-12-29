@@ -21,7 +21,7 @@ export function StaffContact({id,topic,onClose,onSaved,chat,directory}){
     const current=()=>alive.current&&!controller.signal.aborted&&scope.every((value,index)=>value===[latest.current.directory?.viewer.id,latest.current.directory?.viewer.active_format,latest.current.id][index]);
     try{
       const room=await api('direct',{person_id:id},controller.signal);if(!current())return;
-      const fresh=await api('state?chat=1',null,controller.signal);if(!current())return;
+      const fresh=await api('state?chat=1&tasks=venue&home_pins=0&materials=cards&compact=1',null,controller.signal);if(!current())return;
       if(fresh.viewer?.id!==scope[0]||fresh.viewer?.active_format!==scope[1]||!fresh.rooms?.some(row=>row.id===room.id&&row.kind==='direct'&&row.peer_id===id))throw Error('Не удалось подтвердить личную переписку. Повторите позже.');
       dismiss();goto('topics',room.id);
     }catch(error){if(current())setDirectError(error.message);}finally{if(directoryRequest.current===controller)directoryRequest.current=null;if(current())setOpening(false);}

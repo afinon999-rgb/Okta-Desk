@@ -1,5 +1,20 @@
 const retryKey='okta-startup-retry';
 
+// Some transports report an incomplete JS file as a successful response.
+// Repair only a measured, truncated file from this build before the one
+// allowed reload. Never clear browser storage or repeat a private request.
+function shortShellFiles(doc,win){
+  try{
+    const sizes=JSON.parse(doc.getElementById('desk-shell-bytes').textContent);
+    return Object.keys(sizes).filter(path=>{
+      if(!/^\/assets\/(okta-desk|chunk)-[A-Z0-9]{8}\.js$/.test(path))return false;
+      const entries=win.performance.getEntriesByName(win.location.origin+path);
+      const n=entries[entries.length-1]?.decodedBodySize;
+      return n>0&&n<sizes[path];
+    });
+  }catch{return [];}
+}
+
 // A failed static import also reports an error on the entry script. WebKit
 // remembers failed dependencies for the document, so restart the whole graph.
 // Reserve one retry per tab before navigating, even if the build changes.
@@ -8,11 +23,13 @@ export function watchEntryFailure(doc=document){
   if(!script||!/^\/assets\/okta-desk-[A-Z0-9]{8}\.js$/.test(script.getAttribute('src')))return;
   const root=doc.getElementById('root'),gate=doc.getElementById('session-check');
   const connection=win.navigator.connection;
-  let delay,previous=connection?.type,idle,probe;
+  let delay,previous=connection?.type,idle,probe,repair,stopped=false,failedEntry=false;
   function cancel(){
     win.clearTimeout(delay);
     win.clearTimeout(idle);
-    probe?.abort();
+    stopped=true;repair?.abort();probe?.abort();
+    doc.removeEventListener?.('visibilitychange',resume);
+    doc.removeEventListener?.('visibilitychange',resumeStall);
     win.removeEventListener('online',handoff);
     win.removeEventListener('online',retry);
     win.removeEventListener('load',loaded);
@@ -24,13 +41,41 @@ export function watchEntryFailure(doc=document){
       gate?.dataset.launchAppReady||gate?.dataset.launchChoice||gate?._oktaLaunchGesture||
       doc.querySelector('input,textarea,[contenteditable=true]');
   }
+  function resume(){
+    if(doc.hidden)return;
+    doc.removeEventListener?.('visibilitychange',resume);
+    retry();
+  }
+  function resumeStall(){
+    if(doc.hidden)return;
+    doc.removeEventListener?.('visibilitychange',resumeStall);
+    checkStall();
+  }
   function retry(){
+    if(stopped)return;
+    if(doc.hidden){
+      doc.addEventListener?.('visibilitychange',resume);
+      return;
+    }
     if(win.navigator.onLine===false){
       win.addEventListener('online',retry,{once:true});
       return;
     }
+    if(protectedScreen()){cancel();return;}
+    if(failedEntry&&!repair&&win.fetch){
+      const paths=shortShellFiles(doc,win);
+      if(paths.length){
+        repair=new AbortController();
+        const timeout=win.setTimeout(()=>repair.abort(),5000);
+        Promise.allSettled(paths.map(async path=>{
+          const response=await win.fetch(path,{cache:'reload',mode:'same-origin',credentials:'omit',
+            redirect:'error',signal:repair.signal});
+          if(response.ok)await response.arrayBuffer();
+        })).then(()=>{win.clearTimeout(timeout);retry();});
+        return;
+      }
+    }
     cancel();
-    if(protectedScreen())return;
     try{
       if(win.sessionStorage.getItem(retryKey))return;
       win.sessionStorage.setItem(retryKey,'1');
@@ -50,6 +95,10 @@ export function watchEntryFailure(doc=document){
     return last;
   }
   async function checkStall(){
+    if(doc.hidden){
+      doc.addEventListener?.('visibilitychange',resumeStall);
+      return;
+    }
     if(protectedScreen()||delay!==undefined||win.navigator.onLine===false||
       connection?.saveData||['slow-2g','2g'].includes(connection?.effectiveType))return;
     try{
@@ -82,6 +131,7 @@ export function watchEntryFailure(doc=document){
   }
   function failed(event){
     if(!event.isTrusted)return;
+    failedEntry=true;
     const fallback=doc.getElementById('startup-fallback');
     if(fallback)fallback.dataset.visible='true';
     schedule(350);

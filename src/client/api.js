@@ -36,7 +36,28 @@ function responseError(status,writing){
   return writing?'Не удалось сохранить изменения.':'Не удалось загрузить данные.';
 }
 
-async function requestJson(path,data,previous,signal,onResponse){
+// Match response.json() for older WebViews. Never expose a partial page.
+async function readJson(response,progress,signal){
+  if(!progress||!response.ok||!response.body?.getReader||typeof TextDecoder!=='function')return response.json();
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  const cancel=()=>{reader.cancel().catch(()=>{});};
+  signal.addEventListener('abort',cancel,{once:true});
+  try{
+    let text='';
+    while(!signal.aborted){
+      const {done,value}=await reader.read();
+      if(done)break;
+      if(value.byteLength){progress();text+=decoder.decode(value,{stream:true});}
+    }
+    if(signal.aborted)throw new Error('cancelled');
+    return JSON.parse(text+decoder.decode());
+  }finally{signal.removeEventListener('abort',cancel);reader.releaseLock();}
+}
+const snapshotPaths=new Set(['state','activity','thread']);
+// Preserve the existing first-byte timeout. A moving download can survive
+// a cellular handoff, but a trickle cannot keep the request open forever.
+export const snapshotBudget={maxMs:90000,idleMs:20000};
+async function requestJson(path,data,previous,signal,onResponse,progress){
   const turn=generation;
   const current=()=>{if(turn!==generation||signal?.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});};
   current();
@@ -48,6 +69,7 @@ async function requestJson(path,data,previous,signal,onResponse){
   if(previous?.etag)headers['If-None-Match']=previous.etag;
   if(data&&!multipart)headers['Content-Type']='application/json';
   const options={cache:'no-store',credentials:'same-origin',headers,...signal&&{signal}};
+  if(!data&&snapshotPaths.has(route))options.priority=route==='activity'?'low':'high';
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
   let response;
   try{response=await fetch('/api/'+path,options);}
@@ -56,7 +78,7 @@ async function requestJson(path,data,previous,signal,onResponse){
   if(response.status===304&&previous?.etag)return previous;
 
   let value;
-  try{value=await response.json();}
+  try{value=await readJson(response,progress,signal);}
   catch{current();throw Object.assign(new Error(responseError(response.status,writing)),{status:response.status,invalidBody:true});}
   current();
   if(!response.ok){
@@ -121,7 +143,8 @@ export function boundedJson(path,data,timeoutMs,signal){
     ['push/device','push/android'].includes(route)&&['status','test-status'].includes(data?.mode);
   const actionMessage=checking?'Не удалось завершить проверку. Результат не подтверждён.':
     writing&&chatRemovals.has(route)?'Не удалось подтвердить удаление. Проверьте результат перед повтором.':null;
-  return requestDeadline(own=>requestJson(path,data,undefined,own,value=>{status=value;}),{timeoutMs,signal,
+  return requestDeadline((own,progress)=>requestJson(path,data,undefined,own,value=>{status=value;},progress),{timeoutMs,signal,
+    ...(!data&&snapshotPaths.has(route)?snapshotBudget:{}),
     ...(actionMessage?{message:actionMessage}:writing?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
     .catch(error=>{if([401,403,429].includes(status))error.status=status;if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=actionMessage||'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
 }
@@ -131,7 +154,8 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   if(recovery?.signal?.aborted)cancel();else recovery?.signal?.addEventListener('abort',cancel,{once:true});
   const read=()=>{
     let status;
-    return requestDeadline(signal=>requestJson(path,data,undefined,signal,value=>{status=value;recovery?.onResponse?.(value);}),{timeoutMs,signal:controller.signal})
+    return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;recovery?.onResponse?.(value);},progress),
+      {timeoutMs,signal:controller.signal,...(!data&&snapshotPaths.has(path.split('?')[0])?snapshotBudget:{})})
       .catch(error=>{if([401,403,429].includes(status))error.status=status;throw error;});
   };
   const current=()=>turn===generation&&(!recovery?.current||recovery.current());
@@ -140,4 +164,4 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   return {result,abort:()=>controller.abort()};
 }
 // The caller retains its own page only for the lifetime of the open conversation.
-export const revalidatePage=(path,previous,signal,onResponse)=>requestJson(path,undefined,previous||null,signal,onResponse);
+export const revalidatePage=(path,previous,signal,onResponse,progress)=>requestJson(path,undefined,previous||null,signal,onResponse,progress);

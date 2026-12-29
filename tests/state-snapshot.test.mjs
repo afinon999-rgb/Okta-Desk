@@ -63,6 +63,20 @@ test('the optional alarm date returns only visible completions in the same venue
   const path='state?tasks=venue&branch=kirova&home_pins=0';
   const combined=await ok('staff',path+'&day=2026-10-04&alarm_day=2026-10-05');
   const otherDay=await ok('staff',path+'&day=2026-10-05');
+  await DB.prepare(`INSERT INTO tasks(id,title,details,area,audience,branch,start_date,time,repeat_mode,updated_at,sample,version)
+    VALUES('past','past','details','all','barista','kirova','2026-09-01','07:00','once',1,0,1)`).run();
+  const url=path+'&day=2026-10-04&alarm_day=2026-10-05&materials=cards';
+  const chat=await ok('staff',url+'&chat=1&compact=1');
+  assert.equal(chat.compact_state,true);assert.equal(chat.task_branch,undefined);
+  assert.deepEqual(chat.tasks.map(task=>task.id),['visible']);
+  assert.deepEqual(chat.completions,combined.completions);
+  assert.deepEqual(chat.alarm_completions,otherDay.completions);
+  assert.deepEqual(chat.materials,combined.materials.map(({id,title,kind,area,sample})=>({id,title,kind,area,sample})));
+  for(const lookup of [url,url+'&compact=1&task_id=past']){
+    const diary=await ok('staff',lookup);
+    assert.equal(diary.task_branch,'kirova');
+    assert.equal(diary.tasks.find(task=>task.id==='past').details,'details');
+  }
   assert.deepEqual(combined.alarm_completions,otherDay.completions);
   assert.deepEqual(combined.completions.map(c=>[c.task_id,c.done_at]),[['visible',1]]);
   assert.deepEqual(combined.alarm_completions.map(c=>[c.task_id,c.done_at]),[['visible',2]]);

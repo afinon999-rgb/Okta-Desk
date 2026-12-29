@@ -590,8 +590,8 @@
 .compose-video {touch-action:none}
 @media (prefers-reduced-motion:reduce){.bubble.reply-enabled {translate:none}}
 
-@font-face{font-family:OktaRoboto;font-weight:400 500;src:url(/fonts/roboto-regular.woff2) format("woff2");font-display:swap}
-@font-face{font-family:OktaRoboto;font-weight:600 900;src:url(/fonts/roboto-bold.woff2) format("woff2");font-display:swap}
+@font-face{font-family:OktaRoboto;font-weight:400 500;src:local("Roboto Regular"),local("Roboto"),url(/fonts/roboto-regular.woff2) format("woff2");font-display:swap}
+@font-face{font-family:OktaRoboto;font-weight:600 900;src:local("Roboto Bold"),url(/fonts/roboto-bold.woff2) format("woff2");font-display:swap}
 @media screen and (forced-colors:none){
 .app-shell.chat-screen{
  --face:OktaRoboto,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--ink:#f3f7ff;--brand:#ffdfa3;--muted:#cfddff;--paper:#102965;--soft:#29468a;--canvas:#0b2056;--surface:#203b80;--line:#637eb8;--line-light:#a6c1ff40;--blue-line:#aabfff61;
