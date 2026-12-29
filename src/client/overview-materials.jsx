@@ -11,11 +11,12 @@ const Editor=deferredPage(()=>import('./overview-material-editor.jsx'));
 export function OverviewMaterials({data}){
   const {viewer}=data;
   const [result,setResult]=useState(null),[error,setError]=useState(''),[editing,setEditing]=useState(false);
-  const request=useRef(0);
+  const request=useRef(0),controller=useRef(null);
   async function load(){
     const generation=++request.current;
     try{
-      const value=await api('home-materials');
+      controller.current?.abort();controller.current=new AbortController();
+      const value=await api('home-materials',undefined,controller.current.signal);
       if(generation===request.current){setResult(value);setError('');}
     }catch(e){
       if(generation===request.current){
@@ -28,7 +29,7 @@ export function OverviewMaterials({data}){
     load();
     const visible=()=>{if(!document.hidden)load();};
     document.addEventListener('visibilitychange',visible);
-    return ()=>{request.current++;document.removeEventListener('visibilitychange',visible);};
+    return ()=>{request.current++;controller.current?.abort();document.removeEventListener('visibilitychange',visible);};
   },[viewer.id,viewer.active_format]);
   const cards=result?.cards||[];
   const editable=cards.some(card=>((viewer.is_owner||!viewer.role?.startsWith('custom:'))&&canEditMaterials(viewer,card.area)));
@@ -50,7 +51,7 @@ export function OverviewMaterials({data}){
     </div>
     {editing&&editable&&<Dialog title="Настроить подборку" onClose={()=>setEditing(false)}><PageContent>
       <Editor viewer={viewer} cards={cards} team={data.materials} onConflict={load} onSaved={next=>{
-        request.current++;setResult(next);setError('');setEditing(false);
+        request.current++;controller.current?.abort();setResult(next);setError('');setEditing(false);
       }}/>
     </PageContent></Dialog>}
   </section>;

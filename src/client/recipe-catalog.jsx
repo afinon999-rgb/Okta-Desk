@@ -103,10 +103,10 @@ function RecipeCatalogView({route,viewer}){
   const knownId=!route.id||(route.id.startsWith(route.region+'-')&&/^(?:(?:moscow|kmv)-\d+|kitchen-\d+(?:-\d+)?)$/.test(route.id));
   useEffect(()=>{
     if(!title||!knownId)return;
-    let active=true;
-    api('recipes/drive?section='+route.region).then(result=>{if(active){setData(result);setError('');}})
-      .catch(e=>{if(active){if([401,403,409].includes(e.status))setData(null);setError(e.message);}});
-    return ()=>{active=false;};
+    const controller=new AbortController();
+    api('recipes/drive?section='+route.region,undefined,controller.signal).then(result=>{if(!controller.signal.aborted){setData(result);setError('');}})
+      .catch(e=>{if(!controller.signal.aborted){if([401,403,409].includes(e.status))setData(null);setError(e.message);}});
+    return ()=>controller.abort();
   },[route.region,revision,title,knownId]);
   useEffect(()=>setQuery(route.q||''),[route.q,route.id]);
   function update(source){setData(old=>({...old,sources:old.sources.map(item=>item.slot===source.slot?source:item)}));}

@@ -137,3 +137,26 @@ test('a late first byte is allowed but an opening thread with a stuck partial bo
   t.mock.timers.tick(400);await rejected;
   assert.equal(count,1);
 });
+test('a failed wallet poll reports a persistent failure in time to keep the draft editable',async t=>{
+  let calls=0;
+  browser(t,async()=>{calls++;throw Error('reset');});
+  const result=assert.rejects(api('expenses'),/Нет связи/);
+  await flush();t.mock.timers.tick(750);await flush();
+  assert.equal(calls,2);
+  t.mock.timers.tick(2100);await flush();await result;
+  assert.equal(calls,3);
+  window.dispatchEvent(new Event('online'));await flush();assert.equal(calls,3);
+});
+for(const name of ['warehouses','recipes/drive','chat/forward-targets','home-materials','schedule/extra-hours']){
+  test('a mounted '+name+' still wakes after a 16 s outage without background traffic',async t=>{
+    let calls=0;
+    browser(t,async()=>{if(++calls===1)throw Error('offline');return Response.json({ready:true});});
+    Object.defineProperty(navigator,'onLine',{configurable:true,value:false});
+    t.after(()=>{delete navigator.onLine;});
+    const result=api(name,undefined,new AbortController().signal);
+    await flush();t.mock.timers.tick(16000);await flush();
+    assert.equal(calls,1);
+    delete navigator.onLine;window.dispatchEvent(new Event('online'));await flush();
+    assert.deepEqual(await result,{ready:true});assert.equal(calls,2);
+  });
+}

@@ -51,10 +51,12 @@ export async function recoverScreenRead(read,{signal,current}){
       // Without a component-owned abort signal the lifetime must be
       // finite, even if the device never emits another network event.
       const limit=signal?null:setTimeout(cancel,12000);
+      // Preserve prompt error feedback on a persistent foreground
+      // failure (including a wallet refresh with an unfinished draft).
       const timer=setTimeout(()=>{
         if(!valid())cancel();
         else if(!document.hidden&&navigator.onLine!==false)finish(true);
-      },short?750:7000);
+      },short?750:2000);
       function finish(retry){
         stop();clearTimeout(limit);clearTimeout(timer);signal?.removeEventListener('abort',cancel);
         window.removeEventListener('hashchange',cancel);

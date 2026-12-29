@@ -18,11 +18,11 @@ export function ForwardMessage({message,region,account,onClose,onSent}){
   const [targets,setTargets]=useState(null),[target,setTarget]=useState(null),[query,setQuery]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(0),[busy,setBusy]=useState(false);
   const lock=useRef(false),pending=useRef(new Map());
   useEffect(()=>{
-    let current=true;
+    const controller=new AbortController();
     setTargets(null);setError('');setTarget(null);setQuery('');
-    api('chat/forward-targets?'+new URLSearchParams({source:message.seq,region}))
-      .then(rows=>{if(current)setTargets(rows);}).catch(e=>{if(current)setError(e.message);});
-    return ()=>{current=false;};
+    api('chat/forward-targets?'+new URLSearchParams({source:message.seq,region}),undefined,controller.signal)
+      .then(rows=>{if(!controller.signal.aborted)setTargets(rows);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);});
+    return ()=>controller.abort();
   },[message.seq,region,loading]);
   // The confirmation may shorten the list, especially with a keyboard or a long group name.
   const list=useRef(null);
