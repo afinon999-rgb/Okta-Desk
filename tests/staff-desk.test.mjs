@@ -1430,9 +1430,11 @@ test('delayed batches never link to an earlier activation, including after switc
   await send(2,12,start+300000);
   assert.equal(await linked(start+300000),0);
   await send(3,0,start+300000);
-  assert.equal(await linked(start+300001),1);
-  await diagnosticProfiles(db,{mode:'disable'},start+300002);
-  await diagnosticProfiles(db,enable,start+300003);
-  await send(4,1,start+600000);
-  assert.equal(await linked(start+600000),0);
+  assert.equal(await linked(start+300001),0);
+  await send(5,0,start+600000);
+  assert.equal(await linked(start+600001),1);
+  await diagnosticProfiles(db,{mode:'disable'},start+600002);
+  await diagnosticProfiles(db,enable,start+600003);
+  await send(4,1,start+900000);
+  assert.equal(await linked(start+900000),0);
 });

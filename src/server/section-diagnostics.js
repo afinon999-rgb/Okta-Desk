@@ -80,9 +80,10 @@ export async function collectSections(db,body,viewer,assets,now=Date.now(),serve
     db.prepare(`SELECT hits,(${activated}) AS since FROM local_auth_rates WHERE bucket=?`).bind(token)]);
   check(result.at(-1).results.length===1,'Слишком много попыток.',429);
   // Do not link delayed observations predating consent, including the
-  // partial five-minute slot containing the switch. Launch has no viewer.
+  // partial slot containing the switch. Reserve a full extra slot for
+  // a request crossing the boundary while in flight. Launch has no viewer.
   const since=result.at(-1).results[0].since;
-  const eligible=since&&(server?now:period*interval)>=since&&!events.some(row=>row[0]==='launch');
+  const eligible=since&&(server?now:(period-1)*interval)>=since&&!events.some(row=>row[0]==='launch');
   if(eligible&&result[0].meta.changes&&associations.get(db)===map){
     if(map.size>=1000)map.delete(map.keys().next().value);
     map.set(incident,{viewer,until:period*interval+24*hour});
