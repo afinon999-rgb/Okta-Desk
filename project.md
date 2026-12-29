@@ -3460,6 +3460,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 29.12.2026 · <code>Merge pull request &#35;321 from afinon999-rgb/codex/web172-text-assets</code> [55a0af6e](https://github.com/afinon999-rgb/Okta-Desk/commit/55a0af6ee4b3a9df55e8d1aae3ccab4a5bcd8ed3)
+- 29.12.2026 · <code>Check the completed support read before asserting its body and UI</code> [8fd706e9](https://github.com/afinon999-rgb/Okta-Desk/commit/8fd706e95439af0ce6ce0dd43f2c607432a6693f)
+- 29.12.2026 · <code>Embed verified text as UTF-8 so both clients fit in the REG.RU release</code> [4b0f2759](https://github.com/afinon999-rgb/Okta-Desk/commit/4b0f275995c2c71c4393efd0b76a47f28010c908)
 - 29.12.2026 · <code>Merge pull request &#35;320 from afinon999-rgb/codex/reconnect-172</code> [96336972](https://github.com/afinon999-rgb/Okta-Desk/commit/963369725f2d6e6d1f263d4b3387a10bd27911e8)
 - 29.12.2026 · <code>Восстановить видео и голосовые после обрыва в чате без повторной отправки</code> [3b27d4e3](https://github.com/afinon999-rgb/Okta-Desk/commit/3b27d4e3a3a1bf48ce4b9deed3d57f9e7a36c0e0)
 - 29.12.2026 · <code>Проверять график смен и при одном обрыве, и при длительной недоступности</code> [69fb09fa](https://github.com/afinon999-rgb/Okta-Desk/commit/69fb09fa5320fe0c649111a046e33e0825e882b1)
@@ -3477,9 +3480,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Наблюдать первый видимый кадр навигации и при отложенной загрузке CSS WebKit</code> [f9638177](https://github.com/afinon999-rgb/Okta-Desk/commit/f9638177d4428e3acb4d7a34c06e12f41bbe3072)
 - 28.12.2026 · <code>Удерживать обрыв и при автоматическом повторе, затем проверять ручное восстановление чата</code> [ccd30e79](https://github.com/afinon999-rgb/Okta-Desk/commit/ccd30e791309e34e02c34dd96585f000f7a60879)
 - 28.12.2026 · <code>Восстанавливать загрузку открытого чата после обрыва и проверять свайп на видимой области</code> [f0618fbb](https://github.com/afinon999-rgb/Okta-Desk/commit/f0618fbbef5c8c6d4208117ec2f5d904e0f5e038)
-- 28.12.2026 · <code>Не прерывать переход из уведомления при долгом ожидании ответа</code> [5ed1724b](https://github.com/afinon999-rgb/Okta-Desk/commit/5ed1724b829647acc5e322399b664b9f3bc20ad8)
-- 28.12.2026 · <code>Открывать список после возврата из уведомления на iOS без прерванного импорта</code> [7a25e92c](https://github.com/afinon999-rgb/Okta-Desk/commit/7a25e92c0e8a0dde8b2c5443b5cafdc86e2ebaf9)
-- 28.12.2026 · <code>Сверять настоящий адрес после загрузки и возврата Safari, проверять строку диалога</code> [e8b82ac8](https://github.com/afinon999-rgb/Okta-Desk/commit/e8b82ac8317096fff5b91f71ed13027a05d0eaf0)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

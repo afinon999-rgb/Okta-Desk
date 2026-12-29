@@ -3319,14 +3319,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 29.12.2026 · <code>Check the completed support read before asserting its body and UI</code> [8fd706e9](https://github.com/afinon999-rgb/Okta-Desk/commit/8fd706e95439af0ce6ce0dd43f2c607432a6693f)
+- 29.12.2026 · <code>Embed verified text as UTF-8 so both clients fit in the REG.RU release</code> [4b0f2759](https://github.com/afinon999-rgb/Okta-Desk/commit/4b0f275995c2c71c4393efd0b76a47f28010c908)
 - 29.12.2026 · <code>Восстановить видео и голосовые после обрыва в чате без повторной отправки</code> [3b27d4e3](https://github.com/afinon999-rgb/Okta-Desk/commit/3b27d4e3a3a1bf48ce4b9deed3d57f9e7a36c0e0)
 - 29.12.2026 · <code>Привязать ожидание сети к открытому экрану и вовремя сообщать о стойком отказе</code> [3f2abf2b](https://github.com/afinon999-rgb/Okta-Desk/commit/3f2abf2bc8c115941705f74a34c103d115b3663c)
 - 29.12.2026 · <code>Восстановить загрузку чатов, разделов и списков после обрыва мобильной сети</code> [11c5004c](https://github.com/afinon999-rgb/Okta-Desk/commit/11c5004ce7d3d45ef7f199587dcf1bd2f3f3fbf8)
 - 29.12.2026 · <code>Зафиксировать выпуск web-v171 и замеры мобильной загрузки</code> [196608ef](https://github.com/afinon999-rgb/Okta-Desk/commit/196608efddcfe0cc644577eda199dc365ed84b60)
 - 29.12.2026 · <code>Ускорить загрузку чата и восстановить чтение при сбоях мобильной сети</code> [0b114e24](https://github.com/afinon999-rgb/Okta-Desk/commit/0b114e24f728382374f23a0e6e00f77a944b5702)
 - 28.12.2026 · <code>Зафиксировать выпуск web-v170, проверки сети и состояние очереди</code> [26c2d3cd](https://github.com/afinon999-rgb/Okta-Desk/commit/26c2d3cdc6373b968143d7728a966ba1daa66e43)
-- 28.12.2026 · <code>Восстанавливать загрузку открытого чата после обрыва и проверять свайп на видимой области</code> [f0618fbb](https://github.com/afinon999-rgb/Okta-Desk/commit/f0618fbbef5c8c6d4208117ec2f5d904e0f5e038)
-- 28.12.2026 · <code>Открывать список после возврата из уведомления на iOS без прерванного импорта</code> [7a25e92c](https://github.com/afinon999-rgb/Okta-Desk/commit/7a25e92c0e8a0dde8b2c5443b5cafdc86e2ebaf9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
