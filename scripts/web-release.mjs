@@ -13,6 +13,18 @@ export function packagedAsset(bytes,filename=''){
   return {body:contents.toString('base64'),tag:'"'+digest(contents)+'"'};
 }
 
+// Embed text only after stamping and merging the previous client. This keeps
+// the release compressible without changing hashes, import offsets or binaries.
+export function embeddedAssets(assets){
+  return Object.fromEntries(Object.entries(assets).map(([url,asset])=>{
+    if(!/\.(?:js|css|html|txt|svg|json|webmanifest)$/.test(url))return [url,asset];
+    const {body,...metadata}=asset,bytes=Buffer.from(body,'base64'),text=bytes.toString('utf8');
+    // Keep the original decoder for BOM-prefixed modules and non-UTF-8 data.
+    if(text.startsWith('\uFEFF')||!Buffer.from(text).equals(bytes))return [url,asset];
+    return [url,{...metadata,text}];
+  }));
+}
+
 export function stampWebRelease(html,assets){
   if(html.match(buildMeta)?.length!==1)throw new Error('Expected one Okta-Desk build meta tag in the HTML shell.');
   const template=html.replace(buildMeta,placeholder);
