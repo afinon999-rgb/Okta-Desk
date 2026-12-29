@@ -3434,6 +3434,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 29.12.2026 · <code>Merge pull request &#35;319 from afinon999-rgb/codex/web171-published</code> [a3ca99ff](https://github.com/afinon999-rgb/Okta-Desk/commit/a3ca99ff22287236db3d68d4ec193f39b016ed97)
+- 29.12.2026 · <code>Зафиксировать выпуск web-v171 и замеры мобильной загрузки</code> [196608ef](https://github.com/afinon999-rgb/Okta-Desk/commit/196608efddcfe0cc644577eda199dc365ed84b60)
 - 29.12.2026 · <code>Merge pull request &#35;318 from afinon999-rgb/codex/mobile-fast-171</code> [f370c488](https://github.com/afinon999-rgb/Okta-Desk/commit/f370c488036f15dfa5137c9627efb80fa9ef4876)
 - 29.12.2026 · <code>Проверить граф запуска по фактическим запросам Chromium и WebKit</code> [e4f9f424](https://github.com/afinon999-rgb/Okta-Desk/commit/e4f9f424ec5b8eebb26096042ada935419b1e911)
 - 29.12.2026 · <code>Проверить приоритет запроса и отложенный возврат в видимую вкладку</code> [f1741dea](https://github.com/afinon999-rgb/Okta-Desk/commit/f1741dea9ab08a48be0343eb5e325f30754f27a1)
@@ -3452,8 +3454,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 28.12.2026 · <code>Упростить шапку чата, пересылку, реакции и просмотр фото, встроить значок запуска</code> [255097ea](https://github.com/afinon999-rgb/Okta-Desk/commit/255097eae0c5c4b7c586b9888e9a8dab0e16fac7)
 - 28.12.2026 · <code>Восстановить запуск при смене сети и уточнить счётчики, шапку и ответы поддержки</code> [0fbc527e](https://github.com/afinon999-rgb/Okta-Desk/commit/0fbc527e1aa26d4895accf53657fdb9aa7e94162)
 - 28.12.2026 · <code>Merge pull request &#35;315 from afinon999-rgb/codex/web169-release-outcome</code> [bc235a9d](https://github.com/afinon999-rgb/Okta-Desk/commit/bc235a9de71583c82e7661bda16ecc55259b2502)
-- 28.12.2026 · <code>Зафиксировать выпуск web-v169 и границы проверок на мобильных устройствах</code> [96f407b6](https://github.com/afinon999-rgb/Okta-Desk/commit/96f407b6180c8dca2c0f04f3b74dc7a178926304)
-- 28.12.2026 · <code>Merge pull request &#35;312 from afinon999-rgb/codex/mobile-start-recovery-20261228</code> [0dc9f480](https://github.com/afinon999-rgb/Okta-Desk/commit/0dc9f48084f89aaf9536a09aea45e321633f18eb)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
