@@ -3558,6 +3558,11 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 30.12.2026 · <code>Merge pull request &#35;329 from afinon999-rgb/codex/chat-mobile-175</code> [5ba191a0](https://github.com/afinon999-rgb/Okta-Desk/commit/5ba191a08098a19e0954284c5e3c37220ca52822)
+- 30.12.2026 · <code>Проверять текст цитаты и переход к исходному сообщению с мобильного экрана</code> [b463e60e](https://github.com/afinon999-rgb/Okta-Desk/commit/b463e60ed043062aa6c05af6984819129c678d55)
+- 30.12.2026 · <code>Сразу возвращать ввод в форму при закрытии скриншота и проверять текст после сохранения</code> [182fa047](https://github.com/afinon999-rgb/Okta-Desk/commit/182fa0475405fc32efedad3c356cf0c9b54e62c6)
+- 30.12.2026 · <code>Увеличить область возврата к последним сообщениям до 44 пикселей</code> [9c79ea11](https://github.com/afinon999-rgb/Okta-Desk/commit/9c79ea11e51cf358ba136725931138dde267529d)
+- 30.12.2026 · <code>Приоритизировать открытый чат при сбоях сети и упростить работу с перепиской и фото</code> [237f9486](https://github.com/afinon999-rgb/Okta-Desk/commit/237f9486a4fee39219caa6033c4d2f65007897dc)
 - 30.12.2026 · <code>Merge pull request &#35;328 from afinon999-rgb/codex/web174-published</code> [47edb7b9](https://github.com/afinon999-rgb/Okta-Desk/commit/47edb7b9aeeb5fd6cf9cadbcda5390090bc3ce73)
 - 30.12.2026 · <code>Записать проверенный выпуск web-v174 и состояние очереди Окта-Брю</code> [608d282e](https://github.com/afinon999-rgb/Okta-Desk/commit/608d282e9b1ac5d894a4e3d64f35a17b25098f05)
 - 30.12.2026 · <code>Merge pull request &#35;327 from afinon999-rgb/codex/video-intercept-174</code> [131aa852](https://github.com/afinon999-rgb/Okta-Desk/commit/131aa8520caf937dea1fa755639185f7740cbae1)
@@ -3573,11 +3578,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 30.12.2026 · <code>Записать выпуск web-v173, проверку диагностики и ограничения мобильной сети</code> [9916a0ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9916a0acfa59179734f3e1b00ec802ce2e85a7cd)
 - 30.12.2026 · <code>Merge pull request &#35;324 from afinon999-rgb/codex/mobile-evidence-173</code> [ad1f94f5](https://github.com/afinon999-rgb/Okta-Desk/commit/ad1f94f573b7efd8ce64b51758341682c195c74a)
 - 30.12.2026 · <code>Exercise current owner state and serve the Android fixture’s diagnostic imports</code> [0ee8944f](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee8944f493fb6021c30875503db9ae316754c83)
-- 30.12.2026 · <code>Защитить границу включения профилей при задержке сети</code> [c526290a](https://github.com/afinon999-rgb/Okta-Desk/commit/c526290aeb35d963f9cee7bb2b46912d1c6ed497)
-- 30.12.2026 · <code>Ограничить попытки доставки и исключить привязку старых сбоев к сотруднику</code> [b5ab8b64](https://github.com/afinon999-rgb/Okta-Desk/commit/b5ab8b64f9803b0f0bea46270a9df7f1488c8b4b)
-- 30.12.2026 · <code>Записывать этапы сбоев загрузки и открыть владельцу закрытую диагностику Брю</code> [11fb9e27](https://github.com/afinon999-rgb/Okta-Desk/commit/11fb9e27c581ef1ee5f0e37b3fef579fa39ea0f2)
-- 30.12.2026 · <code>Merge pull request &#35;323 from afinon999-rgb/codex/web172-published</code> [8634f8bf](https://github.com/afinon999-rgb/Okta-Desk/commit/8634f8bfe1a5c010bb17c093e6fc14d09e08d1ee)
-- 30.12.2026 · <code>Зафиксировать проверенный выпуск web-v172 и границы проверки мобильной сети</code> [b90fd488](https://github.com/afinon999-rgb/Okta-Desk/commit/b90fd488b863ab81af4b2c973893a36a8f442a71)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
