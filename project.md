@@ -3611,6 +3611,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Merge pull request &#35;334 from afinon999-rgb/codex/mobile22-token-rotation</code> [6f551bf3](https://github.com/afinon999-rgb/Okta-Desk/commit/6f551bf395d90ad406f604985634aa6433d59a39)
+- 31.12.2026 · <code>Учитывать позднее пробуждение Android при смене регистрации в период ожидания</code> [1195c53e](https://github.com/afinon999-rgb/Okta-Desk/commit/1195c53e40930f37c76f1eb4da589ded11c6a326)
+- 31.12.2026 · <code>Сохранить новую регистрацию уведомлений при смене адреса Android Mobile</code> [d952bfc6](https://github.com/afinon999-rgb/Okta-Desk/commit/d952bfc62aab3dc7650d8bacd9161014df6a10d8)
 - 31.12.2026 · <code>Merge pull request &#35;333 from afinon999-rgb/codex/web176-published</code> [f3ac7942](https://github.com/afinon999-rgb/Okta-Desk/commit/f3ac7942df57b61a993ddbe7c8c909d9948f41ad)
 - 31.12.2026 · <code>Зафиксировать выпуск web-v176, проверку очереди и ограничения доставки</code> [522fc72f](https://github.com/afinon999-rgb/Okta-Desk/commit/522fc72fd303957b871142a72a80b000483ae723)
 - 31.12.2026 · <code>Merge pull request &#35;332 from afinon999-rgb/codex/chat-width-205</code> [525e9e7d](https://github.com/afinon999-rgb/Okta-Desk/commit/525e9e7de019475038ae5fb722054c9729e3b5b7)
@@ -3628,9 +3631,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 30.12.2026 · <code>Записать проверенный выпуск web-v174 и состояние очереди Окта-Брю</code> [608d282e](https://github.com/afinon999-rgb/Okta-Desk/commit/608d282e9b1ac5d894a4e3d64f35a17b25098f05)
 - 30.12.2026 · <code>Merge pull request &#35;327 from afinon999-rgb/codex/video-intercept-174</code> [131aa852](https://github.com/afinon999-rgb/Okta-Desk/commit/131aa8520caf937dea1fa755639185f7740cbae1)
 - 30.12.2026 · <code>Сохранять отказ до настоящего нажатия «Повторить» в тесте открытия сообщения</code> [221c741a](https://github.com/afinon999-rgb/Okta-Desk/commit/221c741a84478d35fc1e4ef14a38d8a4e84a1334)
-- 30.12.2026 · <code>Дождаться перехвата запроса WebKit перед ответом 503 в тесте видеокружка</code> [4bb95c23](https://github.com/afinon999-rgb/Okta-Desk/commit/4bb95c238887fe5bdf1a4dcd400c3d7a3da00d8a)
-- 30.12.2026 · <code>Merge pull request &#35;326 from afinon999-rgb/codex/support-access-174</code> [9d3cd4d6](https://github.com/afinon999-rgb/Okta-Desk/commit/9d3cd4d68de2b80ff8342b4941b564a20cd5a7ac)
-- 30.12.2026 · <code>Учитывать видимый список чата на планшете и тип фото при пересылке с iPhone</code> [9ce304da](https://github.com/afinon999-rgb/Okta-Desk/commit/9ce304dadc5ae92f98d48478ab5ae2402ab97219)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
