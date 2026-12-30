@@ -490,7 +490,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const deskNotices=<>{storageWarning&&<MenuChoice icon={HardDrive} title="Вложения заняли 80% запланированного места" onClick={()=>show('storage')}/>}{replyCount>0&&<MenuChoice icon={MailPlus} title={'Ответы владельца · '+replyCount} onClick={openMail}/>}
    {noteCount>0&&<MenuChoice icon={NotebookPen} title={'Личные напоминания · '+noteCount} onClick={()=>selectPage('notebook')}/>}</>;
  const deskKey=viewer.id+'/'+viewer.role+'/'+viewer.active_format;
- const deskPage=route.name==='owner-ai'&&viewer.personal_owner?<OwnerAI key={deskKey}/>:route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
+ const deskPage=route.name==='owner-ai'&&viewer.personal_owner?<OwnerAI key={deskKey} brew={viewer.active_format==='brew'}/>:route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
  const breakdown=activityBreakdown(activity.feed);
  const notificationSummary=[
    activity.feed.total&&'новых сообщений '+activity.feed.total,

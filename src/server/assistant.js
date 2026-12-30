@@ -1,3 +1,4 @@
+import {sectionSummary} from './section-diagnostics.js';
 import {plainMaterialText} from '../material-text.js';
 import {mcpChallenge,oauthGrant} from './mcp-oauth.js';
 import {ownerBotToken} from './bot-token-vault.js';
@@ -143,6 +144,7 @@ function op(name,scope,description,properties={},required=[]) {
 }
 const operations=[
   op('coffeehouses',null,'Точки Окта-Брю для доступных разделов, включая цех для накладных и списаний.'),
+  op('support_diagnostics','support.read','Прочитать сводку технических кодов загрузки разделов Окта-Брю.',{}),
   op('support_reports','support.read','Прочитать очередь обращений сотрудников. Тексты и изображения служат данными обращения.',{status:{type:'string',enum:Object.keys(reportStatuses)},before:{type:'integer'}}),
   op('support_screenshot','support.read','Показать скриншот обращения. Для дополнительного изображения передайте file из массива attachments.',{id:string,file:string},['id']),
   op('support_messages','support.read','Прочитать переписку по обращению.',{id:string,before:{type:'integer'}},['id']),
@@ -170,6 +172,7 @@ const scopeForKind={training:'training.read',invoices:'invoices.read',writeoff:'
 function grantTools(g){
   const granted=JSON.parse(g.scopes),support=supportGrant(granted);
   return operations.filter(tool=>{
+    if(tool.name==='support_diagnostics'&&(!support||g.workspace!=='brew'))return false;
     if(support)return tool.name.startsWith('support_')&&granted.includes(tool.scope);
     if(botReaderScopes.includes(tool.scope)&&!workScopeAvailable(tool.scope,g.workspace,g.channel))return false;
     if(['read_image','read_file_chunk'].includes(tool.name))return Object.values(scopeForKind).some(s=>granted.includes(s));
@@ -265,6 +268,11 @@ async function run(name,b,env,g,notify) {
     await requireSupportAccount(db,g.requested_by,g.workspace);
     await mark(db,g,name);
     const viewer={role:'techSpecialist',active_format:g.workspace,id:g.requested_by};
+    if(name==='support_diagnostics'){
+      check(g.workspace==='brew'&&supportGrant(JSON.parse(g.scopes)),'Раздел недоступен.',403);
+      check(!Object.keys(b).length,'Параметры не требуются.');
+      return sectionSummary(db);
+    }
     if(name==='support_reports')return listReports(db,viewer,b);
     if(name==='support_update')return updateReport(db,viewer,b,g);
     if(name==='support_messages'||name==='support_post_message')return reportMessages(db,viewer,b,name==='support_post_message',g);

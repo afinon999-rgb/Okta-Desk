@@ -1,3 +1,4 @@
+import {sectionEvent} from './section-diagnostics.js';
 import {requestDeadline} from './request-deadline.js';
 export const sectionLoadTimeout=12000;
 // Module imports expose no stream to JS. Give them extra time only when
@@ -44,8 +45,40 @@ function shortGraph(load,doc,retry){
   if(!file)return false;
   try{
     const graph=JSON.parse(doc.getElementById('desk-lazy-imports').textContent);
-    return [file,...graph[file]||[]].some(path=>shortAsset(path+retry,doc));
+    return [file,...graph[file]||[]].find(path=>shortAsset(path+retry,doc));
   }catch{return false;}
+}
+// Retain the category only. File indexes refer to the manifests of this build.
+const errors=new WeakMap();
+export function reportSection(error,load,name,visible=false){
+  try{
+    const info=errors.get(error);
+    const {start=Date.now(),attempt=0,style,css}=info||{};
+    const entry=load&&registeredModule(load,document);
+    const files=JSON.parse(document.getElementById('desk-lazy-modules').textContent)
+      .concat(JSON.parse(document.getElementById('desk-lazy-bytes').textContent).styles);
+    const suffix=attempt?'?retry='+attempt:'';
+    const short=style?shortAsset(css+suffix,document)&&css:load&&shortGraph(load,document,suffix);
+    let path=short||(style?css:entry),http=0;
+    if(info){
+      const graph=JSON.parse(document.getElementById('desk-lazy-imports').textContent);
+      for(const file of [path,...(!style&&graph[entry]||[])]){
+        const timing=performance.getEntriesByName?.(location.origin+file+suffix).at(-1);
+        const status=timing?.responseStatus||0;
+        if(file===path)http=status;
+        if(status>=400){http=status;path=file;break;}
+      }
+    }
+    const reason=visible&&info?'visible':error?.code==='request_timeout'?'deadline':
+      http>=400?'http':short||error?.code==='short_module'?'incomplete':assetFailure(error)?'network':
+      ({TypeError:'type',SyntaxError:'syntax',RangeError:'range',ReferenceError:'reference'})[error?.name]||'other';
+    // Map only a compiled file in this build. Never forward a stack or URL.
+    const point=!info&&/\/assets\/([\w-]+\.js)(?:\?retry=\d)?:(\d{1,7}):(\d{1,7})\b/.exec(error?.stack);
+    const file=point&&'/assets/'+point[1];
+    const found=point&&files.includes(file);
+    sectionEvent(name,info?style?'css':'js':'render',reason,start,http,attempt,
+      files.indexOf(found?file:path),found?[+point[2],+point[3]]:[]);
+  }catch{/* Timing details are optional. */}
 }
 const styles=new Map(),styleFailures=new Map();
 // Only immutable same-origin build assets may receive a bounded retry suffix.
@@ -127,7 +160,8 @@ export function deferredResource(load,css,name='default'){
   }
   const read=manual=>pending??=(async()=>{
     const lifetime=new AbortController();
-    let loadingScript=false;
+    const start=Date.now(),styleAttempt=styleFailures.get(css)||0;
+    let loadingScript=false,scriptFailed=false;
     try{
       ready=await requestDeadline(async ()=>{
         // A failed import must not abort a healthy stylesheet and cause
@@ -135,7 +169,7 @@ export function deferredResource(load,css,name='default'){
         loadingScript=true;
         const scriptRequest=loadModule(manual,lifetime.signal).finally(()=>{loadingScript=false;});
         const [script,style]=await Promise.allSettled([scriptRequest,css&&stylesheet(css,lifetime.signal)]);
-        if(script.status==='rejected')throw script.reason;
+        if(script.status==='rejected'){scriptFailed=true;throw script.reason;}
         if(style.status==='rejected')throw style.reason;
         return {default:script.value[name]};
       },{timeoutMs:sectionBudget(),message:'Не удалось открыть раздел вовремя. Повторите попытку.'});
@@ -144,6 +178,8 @@ export function deferredResource(load,css,name='default'){
       // A hanging import stays in the browser module map after our deadline.
       // Only a JS timeout (never a CSS-only delay) needs a fresh manual URL.
       if(loadingScript&&error.code==='request_timeout')transportError=error;
+      const style=!!css&&!loadingScript&&!scriptFailed;
+      if(error&&typeof error==='object')errors.set(error,{start,style,css,attempt:style?styleAttempt:retries});
       pending=null;
       throw error;
     }finally{lifetime.abort();}

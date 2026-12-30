@@ -334,3 +334,16 @@
 .report-strip .report-media-item{display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;flex:0 0 min(180px,75%);margin:0}
 .report-strip .report-media-item .icon-button,.desk-attachment .icon-button{min-width:44px;min-height:44px}
 .report-strip .report-media-item img{width:100%;height:100px;object-fit:contain}
+
+.failure-panel .failure-option, .failure-panel .failure-record {
+  padding: 14px; border: 1px solid var(--line); border-radius: 16px; overflow-wrap: anywhere;
+}
+.failure-panel summary, .failure-panel .text-button { cursor: pointer; min-height: 44px; align-content: center; }
+.failure-panel summary { font-weight: 600; }
+.failure-panel p { margin: 6px 0; line-height: 1.5; }
+.failure-panel label { display: block; margin: 12px 0; line-height: 1.45; }
+.failure-panel input[type="checkbox"] { width: 18px; height: 18px; vertical-align: middle; margin-right: 8px; }
+.failure-record + .failure-record { margin-top: 10px; }
+.failure-record .owner-ai-meta, .failure-record time { color: var(--muted); font-size: .9rem; }
+.failure-record dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; }
+.failure-record dd { margin: 0; font-variant-numeric: tabular-nums; }

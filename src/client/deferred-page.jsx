@@ -1,5 +1,6 @@
 import React, { Component, Suspense, useEffect, useState } from 'react';
-import {deferredResource,assetFailure} from './deferred-resource.js';
+import {sectionEvent} from './section-diagnostics.js';
+import {deferredResource,assetFailure,reportSection} from './deferred-resource.js';
 import {onReadRecovery} from './read-recovery.js';
 
 export function deferredPage(load, css, name='default',fallback,{retryVisible=true,interactive=false}={}) {
@@ -19,8 +20,14 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=tr
         // Joining a rejected prefetch consumes no URL. A visible mount
         // then has exactly one timed retry, regardless of prefetch timing.
         const fetchCode=retried?preload.retry:interactive&&read===preload?preload.mounted:read;
-        fetchCode().then(value=>{if(active)setResult(value);},error=>{
+        const start=Date.now();
+        fetchCode().then(value=>{
           if(!active)return;
+          if(retried||read===preload.retry)sectionEvent(name,'done','recovered',start);
+          setResult(value);
+        },error=>{
+          if(!active)return;
+          reportSection(error,load,name);
           if(!retried&&retryVisible&&!interactive&&read===preload&&assetFailure(error)&&preload.canRestore()&&canRetry()){
             timer=setTimeout(()=>{
               if(!active)return;
@@ -49,7 +56,7 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=tr
   }
   function DeferredPage(props){
     const [read,setRead]=useState(()=>preload);
-    return <PageContent restore={retryVisible&&!interactive&&preload.canRestore} fallback={fallback} onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
+    return <PageContent source={load} section={name} restore={retryVisible&&!interactive&&preload.canRestore} fallback={fallback} onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
   }
   return Object.assign(DeferredPage,{preload});
 }
@@ -58,6 +65,7 @@ export class PageContent extends Component {
   state={failed:false,attempts:0};
   static getDerivedStateFromError(){return {failed:true};}
   componentDidCatch(error){
+    reportSection(error,this.props.source,this.props.section,true);
     if(!this.props.restore||this.state.restored||!assetFailure(error)||!this.props.restore())return;
     this.stopRestore=onReadRecovery(()=>{
       if(navigator.connection?.saveData)return;

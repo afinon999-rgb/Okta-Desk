@@ -1,0 +1,34 @@
+// Closed vocabulary shared by the client queue and the server. No request URLs.
+export const screenReads=new Set([
+  'chat/target','chat/search','chat/message-info','chat/participants','chat/forward-targets',
+  'mentions/target','direct/scheduled','chat/moderation','stickers','home-materials','news','entries','work-materials',
+  'material','account/staff-profile','support','support/messages',
+  'invoice-folders','invoice-archive','writeoffs','warehouses','recipes/drive','recipes','material/media',
+  'schedule/published','schedule','schedule/source','schedule/extra-hours','task/comments',
+  'account/contact-directory','account/contact','account/team','account/owner-directory',
+  'staff/applications','achievements','payroll','payroll/matrix','payroll/rates',
+  'expenses','expenses/ledger','notebook','letters/inbox','storage/usage'
+]);
+
+const areas=new Set([...screenReads,'state','launch','activity','thread','message','save','upload','history','around','tail','shared',
+  'Overview','Materials','MaterialDetail','Tasks','TaskDetail','Chats','SecurityAlerts','Letters','Coffeehouses',
+  'TopicForm','MaterialForm','TaskForm','ProfileForm','OwnerProfile','EmailLoginSettings','section']);
+export const knownArea=area=>areas.has(area)?area:'section';
+const stages=['js','css','render','write','server','headers','body','stream','done'];
+const causes=['network','http','incomplete','deadline','json','syntax','type','reference','range','other','db_busy','disk_full','recovered','visible'];
+export function validSectionEvent(row){
+  if(!Array.isArray(row)||row.length!==9&&row.length!==11)return false;
+  const [area,stage,cause,status,seconds,link,surface,attempt,file]=row;
+  if(row.length===11&&(!['render','server'].includes(stage)||row.slice(9).some(v=>!Number.isInteger(v)||v<1||v>9999999)))return false;
+  return areas.has(area)&&stages.includes(stage)&&causes.includes(cause)&&
+    Number.isInteger(status)&&(status===0||status>=100&&status<=599)&&
+    Number.isInteger(seconds)&&seconds>=0&&seconds<=90&&
+    ['offline','wifi','cellular','unknown'].includes(link)&&['web','standalone','android','server'].includes(surface)&&
+    Number.isInteger(attempt)&&attempt>=0&&attempt<=3&&Number.isInteger(file)&&file>=-1&&file<512;
+}
+
+export function sectionArea(route,write){
+  if(route.startsWith('support/diagnostic'))return;
+  if(screenReads.has(route)||['thread','state','activity'].includes(route))return route;
+  if(write)return route.includes('message')?'message':route.startsWith('uploads/')?'upload':'save';
+}

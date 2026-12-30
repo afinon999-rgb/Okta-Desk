@@ -1,3 +1,4 @@
+import {purgeSections} from './section-diagnostics.js';
 import {retryModule} from '../module-retry.js';
 import {sweepUploads} from './uploads.js';
 import {mediaEnvironment} from './segmented-bucket.js';
@@ -35,6 +36,7 @@ export default {async scheduled(_,env,ctx){
   const origin=env.OKTA_PUBLIC_ORIGIN||'https://desk.oktabrew.ru';
   ctx.waitUntil(maintainJournalData(env));
   ctx.waitUntil(purgeResolvedReports(env));
+  ctx.waitUntil(purgeSections(env.DB));
   ctx.waitUntil(payrollTick(env.DB));
   ctx.waitUntil(runNativeClock(env,origin,ctx).then(()=>{
     if(!clockObserved){clockObserved=true;console.info('Okta-Desk direct delivery timer is active');}
@@ -62,7 +64,7 @@ export default {async scheduled(_,env,ctx){
   }
   const file=url.pathname==='/api/install/android'?release.channels.legacy:url.pathname.startsWith('/android/')?url.pathname.slice(9):'';
   if(Object.hasOwn(release.installers,file))return downloadInstaller(request,env,release.installers[file]);
-  if(url.pathname.startsWith('/api/'))return handleApi(request,env,ctx);
+  if(url.pathname.startsWith('/api/'))return handleApi(request,env,ctx,assets);
   if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
   // The WebView handles this link natively. A browser opening it should reach the installer.
   if(url.pathname==='/android/check-update'||retiredDownload){

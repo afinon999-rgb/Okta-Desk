@@ -1,3 +1,4 @@
+import {collectSections,ownerSummary,diagnosticProfiles,serverFailure} from './section-diagnostics.js';
 import {stateResponse,activityResponse,compressRead} from './state-response.js';
 import {boundPreviewDevice,validPreviewBinding,validDeliveryBinding,deliveryBindingProofs} from './push-preview-binding.js';
 import {withChatAlbums} from './chat-album.js';
@@ -36,7 +37,7 @@ import {firstUnread,markUnread} from './chat-unread.js';
 import {removeAccount,removalDirectory,archivedStaff} from './accounts.js';
 import {mobileHome} from './mobile-home.js';
 import {emailPublicApi,emailStaffApi} from './email-applications.js';
-import {changePassword,hasLocalSessionCookie,localAuthEndpoint} from './local-auth.js';
+import {readAuthBody,changePassword,hasLocalSessionCookie,localAuthEndpoint} from './local-auth.js';
 import {requireStaff,staffApplications,editApplication,decideApplication,contactOwner} from './staff-approval.js';
 import { inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
 import { seed } from './seed.js';
@@ -83,7 +84,7 @@ const sharedChatRoutes=new Set(['topic/common-archive','topic','topic/pin','topi
   'topic/preference','topic/removal','topic/remove','message','message/edit','message/delete','message/reaction','message/pin',
   'chat/forward','chat/forward-targets','chat/target','mentions/target','mentions/read','activity/notifications','activity/notices',
   'chat-file','chat-file-message','voice-note','voice-message','video-note','video-message']);
-const withoutSeed=new Set(['topic/common-archive','chat/search','chat/message-info',...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
+const withoutSeed=new Set(['support/diagnostics','support/diagnostics/profile','topic/common-archive','chat/search','chat/message-info',...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','message/reaction','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
 
 async function threadResponse(request,pageScope,data){
@@ -97,7 +98,7 @@ async function threadResponse(request,pageScope,data){
   return compressRead(request,new Response(body,{headers}));
 }
 
-export async function handleApi(req,env,ctx){
+export async function handleApi(req,env,ctx,assets){
   env=mediaEnvironment(env);
   const url=new URL(req.url),action=url.pathname.slice(5);
   let actingStaff;
@@ -169,6 +170,20 @@ export async function handleApi(req,env,ctx){
     if(action==='mobile/home'){check(req.method==='GET','Метод недоступен.',405);return json(await mobileHome(db,v));}
     v.region=pick(url.searchParams.get('region')||req.headers.get('X-Okta-Region')||'kmv',chatRegions);
     if(!(req.method==='POST'&&['format/choose','staff/contact'].includes(action))&&action!=='state'){requireStaff(v);requireFormat(v,req);}
+    if(action==='support/diagnostics/profile'){
+      check(!url.search&&v.active_format==='brew'&&v.personal_owner&&v.auth_method==='email','Доступно только владельцу.',403);
+      check(req.headers.get('X-Okta-Format')==='brew'&&req.headers.get('X-Okta-Account')===v.id,'Проверьте аккаунт.',409);
+      return json(await diagnosticProfiles(db,await readAuthBody(req,128)));
+    }
+    if(action==='support/diagnostics'){
+      check(!url.search&&v.active_format==='brew','Раздел недоступен.',403);
+      if(req.method==='GET'){
+        check(v.personal_owner,'Доступно только владельцу.',403);
+        return json({...await ownerSummary(db),canIdentify:v.auth_method==='email'});
+      }
+      check(req.headers.get('X-Okta-Format')==='brew'&&req.headers.get('X-Okta-Account')===v.id,'Рабочий формат изменился.',409);
+      return json(await collectSections(db,await readAuthBody(req,1600),v.id,assets));
+    }
     if(action.startsWith('uploads/')){
       if(req.method==='GET'&&action==='uploads/status')return json(await uploadStatus(env,v,url.searchParams.get('id')));
       check(req.method==='POST','Метод недоступен.',405);const input=await req.json();
@@ -537,7 +552,11 @@ export async function handleApi(req,env,ctx){
   } catch(e){
     const kind=actingStaff&&deniedChange(req.method,action,e);
     if(kind)await recordDenied(env.DB,'staff',actingStaff.id,actingStaff.active_format,kind);
-    if(!(e instanceof ApiError)) console.error('Team API failed', e?.message);
+    if(!(e instanceof ApiError)){
+      console.error('Team API failed',e instanceof TypeError?'TypeError':'internal');
+      const record=serverFailure(env.DB,actingStaff,action,req.method,e,assets).catch(()=>{});
+      if(ctx?.waitUntil)ctx.waitUntil(record);else await record;
+    }
     return json({error:e instanceof ApiError?e.message:'Не удалось загрузить данные кофейни. Попробуйте ещё раз.',
       ...(e instanceof ApiError&&e.code==='unsupported_file_structure'&&{code:e.code,...Number.isInteger(e.fileIndex)&&e.fileIndex>=0&&e.fileIndex<10&&{fileIndex:e.fileIndex}})},e instanceof ApiError?e.status:500);
   }

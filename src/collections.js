@@ -64,7 +64,7 @@ export const scopeLabels = {
   'guides.read':'Читать инструкции',
   'checklists.read':'Читать чек-листы',
   'writeoffs.read':'Читать журнал списаний',
-  'support.read':'Читать обращения и скриншоты',
+  'support.read':'Читать обращения и скриншоты, в Окта-Брю также коды сбоев',
   'support.manage':'Обрабатывать обращения и отвечать сотрудникам'
 };
 export function bytesLabel(size) {
