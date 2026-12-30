@@ -2173,13 +2173,19 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         held = []
         writes = []
         page.on("request", lambda r: writes.append(r.url) if "/api/video-message?" in r.url else None)
+        # WebKit can signal the media request before its interceptable range request.
+        # Wait for the route callback itself before injecting the failure.
+        requested = []
+        page.on("request", lambda r: requested.append(r.method) if r.url == endpoint else None)
+        page.expose_function("qaVideoIntercepted", lambda: bool(held))
         page.route(endpoint, lambda route: held.append(route), times=1)
         page.reload(wait_until="domcontentloaded")
         expect(play).to_be_visible()
-        assert not held
+        assert not requested and not held
         with page.expect_request(endpoint):
             play.click()
         expect(pause).to_be_visible()
+        page.wait_for_function("() => window.qaVideoIntercepted()", timeout=5000)
         assert len(held) == 1
         held[0].fulfill(status=503, body="Unavailable")
         expect(row).to_contain_text("Не удалось воспроизвести.")
