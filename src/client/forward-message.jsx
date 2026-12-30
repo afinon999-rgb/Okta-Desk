@@ -1,6 +1,7 @@
 import {roomCaption} from '../topics.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {chatRegions} from '../collections.js';
+import {chatMediaType} from '../chat-files.js';
 import {newsDesk} from '../broadcast.js';
 import {Dialog,FormError,TopicIcon,api} from './ui.jsx';
 import {SearchBox} from './search-box.jsx';
@@ -62,7 +63,7 @@ export function ForwardMessage({message,region,account,onClose,onSent}){
     }catch(e){setError(e.message);}finally{lock.current=false;setBusy(false);}
   }
   return <Dialog title="Переслать сообщение" className="forward-dialog" busy={busy} onClose={()=>{if(!lock.current)onClose();}}>
-    {message.photoLabel?<figure className="forward-photo"><PhotoPreview name={message.photoLabel} compact src={'/api/chat-file?'+new URLSearchParams({message:message.seq,region,part:message.part,view:1})}/><figcaption>{message.photoLabel}</figcaption></figure>:
+    {message.photoLabel?<figure className="forward-photo"><PhotoPreview name={message.photoLabel} mime={chatMediaType(message.file_name)} compact src={'/api/chat-file?'+new URLSearchParams({message:message.seq,region,part:message.part,view:1})}/><figcaption>{message.photoLabel}</figcaption></figure>:
       <p className="message-quote">{[message.body,message.file_name].filter(Boolean).join(' · ')||'Прикреплённый материал'}</p>}
     {targets===null&&!error&&<p role="status">Загружаем группы…</p>}
     {targets?.length===0&&<p>Других групп, куда вы можете писать, пока нет.</p>}

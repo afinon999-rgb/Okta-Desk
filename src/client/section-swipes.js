@@ -12,7 +12,8 @@ const selected=el=>el.matches('[aria-current="page"],[aria-pressed="true"],[aria
 function tabGroup(target,row){
   if(target.closest('input,textarea,select,[contenteditable="true"],video,audio,[role="slider"],.thread'))return;
   const strip=target.closest(tabSelector);
-  if(!strip&&(target.closest('a,form,summary,[role="button"],.thread-open')||(!row&&target.closest('button'))))return;
+  if(!strip&&(target.closest('a,form,summary,[role="button"],.group-topic-list')||
+    (!row&&target.closest('button,.thread-open'))))return;
   const scope=target.closest(scopeSelector);
   if(scope?.querySelector('[data-swipe-draft="true"]'))return;
   // A swipe on an overflowing tab strip selects its neighbour; tables and other
