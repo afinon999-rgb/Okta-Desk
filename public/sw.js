@@ -4,35 +4,48 @@ self.addEventListener('pushsubscriptionchange',event=>{
   if(!event.oldSubscription)return;
   resetPushes();
   event.waitUntil((async()=>{
-    if(typeof Notification!=='undefined'&&Notification.permission!=='granted')return;
-    const manager=self.registration.pushManager;
+    const manager=self.registration.pushManager,owner=contextVersion,end=Date.now()+12000;
+    const allowed=()=>owner===contextVersion&&Date.now()<end&&(typeof Notification==='undefined'||Notification.permission==='granted');
+    // Reading a cold PushManager can take longer than a tray snapshot.
+    const bounded=(fn,budget=2500)=>browserSnapshot(()=>allowed()?fn():null,Math.min(budget,end-Date.now()));
+    const readLive=()=>bounded(()=>manager?.getSubscription());
+    async function stillBound(current){
+      const live=await readLive();
+      if(!allowed()||typeof live?.toJSON!=='function')return false;
+      const actual=live.toJSON();
+      return Boolean(actual?.endpoint&&actual.endpoint===current.endpoint&&actual.keys?.auth===current.keys?.auth&&actual.keys?.p256dh===current.keys?.p256dh);
+    }
+    if(!allowed())return;
     let subscription=event.newSubscription,created=false;
     if(!subscription){
-      const existing=await browserSnapshot(()=>manager?.getSubscription());
+      const existing=await readLive();
+      if(!allowed())return;
       if(existing&&typeof existing.toJSON!=='function')return;
       subscription=existing;
     }
     const key=event.oldSubscription.options?.applicationServerKey;
     if(!subscription&&key&&manager&&typeof Notification!=='undefined'&&Notification.permission==='granted'){
-      subscription=await manager.subscribe({userVisibleOnly:true,applicationServerKey:key});created=true;
+      subscription=await bounded(()=>manager.subscribe({userVisibleOnly:true,applicationServerKey:key}),end-Date.now()-3000);
+      if(!allowed()||typeof subscription?.toJSON!=='function')return;
+      created=true;
     }
     if(!subscription)return;
     // Only renew an existing opt-in, retaining keys in this event's memory only.
-    const previous=event.oldSubscription.toJSON(),current=subscription.toJSON(),end=Date.now()+12000;
+    const previous=event.oldSubscription.toJSON(),current=subscription.toJSON();
     for(let attempt=0;attempt<3;attempt++){
-      if(typeof Notification!=='undefined'&&Notification.permission!=='granted')return;
+      if(!allowed())return;
       if(typeof manager?.getSubscription==='function'||attempt){
-        const live=await browserSnapshot(()=>manager?.getSubscription());
-        if(typeof live?.toJSON!=='function'||JSON.stringify(live.toJSON())!==JSON.stringify(current))return;
+        if(!await stillBound(current)||!allowed())return;
       }
       let response;
       try{response=await readNoticeResponse('/api/push/device',{mode:'renew',previous,subscription:current},Math.min(2500,end-Date.now()));}
       catch{response=null;}
       if(response?.ok)return;
       if([401,403,409,410].includes(response?.status)){
-        if(created)await subscription.unsubscribe();return;
+        if(created&&allowed()&&await stillBound(current))await bounded(()=>subscription.unsubscribe());
+        return;
       }
-      if(response&&response.status!==429&&!(response.status>=500&&response.status<600))return;
+      if(response&&response.status!==408&&response.status!==429&&!(response.status>=500&&response.status<600))return;
       const delay=Math.max(200,response?.retryAfter||0);
       if(attempt===2||Date.now()+delay+300>=end||typeof setTimeout!=='function')return;
       await new Promise(resolve=>setTimeout(resolve,delay));
@@ -362,10 +375,10 @@ async function updateBadge(version,count){
 }
 // showNotification cannot be aborted. If the read or session changes while
 // the OS is working, close only this card, including a late duplicate.
-async function showChat(title,options,chat,current){
+async function showChat(title,options,chat,current,keepLate){
   let timer;
   const showing=Promise.resolve(self.registration.showNotification(title,options)).then(async()=>{
-    if(current())return;
+    if(current()||chat.expired&&keepLate&&await keepLate())return;
     const cards=await notificationSnapshot({tag:options.tag});
     for(const card of cards)if(card.tag===options.tag&&card.data?.delivery===chat.data.delivery)closeNotice(card);
   });
@@ -420,7 +433,25 @@ self.addEventListener('push',event=>{
     const options={body:notice.body,tag:notice.tag,silent:duplicate||silent,
       ...!duplicate&&{icon:'/app-192.png?v=octopus-a-white-18',badge:'/desk-badge-96.png?v=octopus-a-white-18',renotify:message.kind==='application'||message.kind==='poker-invite'||isTest},
       data:{path:message.path,...details,event:messageRecord(message)}};
-    if(chat)await showChat(notice.title,options,chat,current);
+    // A slow OS may finish after waitUntil. Keep only a current, independently
+    // revalidated generic card. Never restore a preview or request a second display.
+    const keepUntil=Date.now()+120000;
+    async function keepLate(){
+      const live=()=>Date.now()<keepUntil&&context===contextVersion&&version===badgeVersion&&!chat.read&&previewPermission();
+      if(duplicate||validation.notice||!validation.confirmed||!validation.deliver||!live())return false;
+      try{
+        const response=await readNoticeResponse('/api/activity/notices',{events:[messageRecord(message)],preview:false},750);
+        if(!live()||!response.ok||!validKeep(response.result,1)||!validNoticeEnvelope(response.result,1)||!response.result.keep.includes(0))return false;
+        // A silent system card relies on the live window for its alert.
+        if(silent){
+          const open=await windowSnapshot();
+          if(!live())return false;
+          for(const win of open)if(win.visibilityState==='visible')try{win.postMessage(notice.event);}catch{}
+        }
+        return true;
+      }catch{return false;}
+    }
+    if(chat)await showChat(notice.title,options,chat,current,keepLate);
     else await self.registration.showNotification(notice.title,options);
     if(current()&&!duplicate&&(chat||isTest||!silent))tellWindows();
     }finally{if(current())try{await Promise.all([cleanup?.(),updateBadge(version,badge)]);}catch{}}

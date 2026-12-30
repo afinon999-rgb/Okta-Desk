@@ -36,7 +36,7 @@ export function useActivity(viewer,ring){
         if(item){if(item.notice_at&&item.seq<=through)ring(item.notice_at,'mention');else ring(item.seq);setBanner({...item,account});}
         else setBanner(old=>old&&feed.items.some(m=>m.seq===old.seq)?old:null);
       }
-      firstVisibleRead.current=false;
+      noticeEvents.current.startup?.clear();firstVisibleRead.current=false;
     }catch(e){if(current()){requests.failed(e);setError(e.message);}}
   },join,queue),[account,notificationSync,ring,requests]);
   useEffect(()=>{
@@ -46,7 +46,7 @@ export function useActivity(viewer,ring){
     const wake=()=>{if(!document.hidden)refresh({join:true});};
     const reconnect=()=>{if(!document.hidden)requests.reconnect(wake);};
     const stopNetwork=navigator.connection&&watchNetworkChange(navigator.connection,reconnect);
-    const hide=()=>{requests.invalidate();};
+    const hide=()=>{noticeEvents.current.startup?.clear();requests.invalidate();};
     const visible=()=>{if(!document.hidden)started.current=Date.now();};
     document.addEventListener('visibilitychange',visible);
     const stop=pollWhileVisible(6000,()=>requests.poll(wake),hide);window.addEventListener('online',reconnect);window.addEventListener('focus',wake);
@@ -54,6 +54,13 @@ export function useActivity(viewer,ring){
       if(e.data?.kind==='okta-chat'&&(e.data.systemSound===true||document.hidden)&&Number.isSafeInteger(e.data.seq)){
         const muted=noticeEvents.current.suppressed;muted.set(e.data.seq,Date.now());
         if(muted.size>200)muted.delete(muted.keys().next().value);
+      }
+      // A foreground push can arrive while the first feed is loading. Keep the
+      // last few sequence numbers only. A matching recent unread row must still come from the API.
+      if(firstVisibleRead.current&&!document.hidden&&e.data?.kind==='okta-chat'&&e.data.systemSound!==true&&Number.isSafeInteger(e.data.seq)){
+        const startup=noticeEvents.current.startup??=new Set();
+        startup.add(e.data.seq);
+        if(startup.size>30)startup.delete(startup.values().next().value);
       }
       if(e.data?.kind==='okta-poker-invite'){if(!document.hidden)ring(Date.now(),'poker');return;}
       if(['okta-chat','okta-mention','okta-personal-note'].includes(e.data?.kind)&&!document.hidden)refresh({queue:true});

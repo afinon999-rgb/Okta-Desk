@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {api,Dialog,FormError,MetaTime} from './ui.jsx';
 
 const areaNames={
+  pushApple:'Уведомления чата · Apple',pushWeb:'Уведомления чата · браузер',
   Chats:'Чат',thread:'Сообщения',tail:'Новые сообщения',history:'История чата',shared:'Архив чата',around:'Переход к сообщению',
   'chat/target':'Переход в чат','chat/search':'Поиск в чате',message:'Сообщение',save:'Сохранение',upload:'Загрузка файла',
   read:'Прочтение чата','mentions/read':'Прочтение упоминания','chat/forward':'Пересылка',direct:'Личный чат',
@@ -13,7 +14,10 @@ const areaNames={
 };
 const stages={js:'Загрузка кода',css:'Загрузка оформления',render:'Отображение экрана',headers:'Ожидание ответа',
   body:'Чтение ответа',stream:'Получена часть данных',write:'Отправка',server:'Обработка на сервере',done:'Повтор'};
-const reasons={db_busy:'База занята',disk_full:'На сервере закончилось место',network:'Не удалось получить данные',http:'Сервер вернул ошибку',incomplete:'Файл получен не полностью',
+const reasons={
+  pushQueued:'Сервис отклонил отправку. Назначен повтор',pushGone:'Подписка устройства устарела',
+  pushRefused:'Сервис отклонил отправку',pushUncertain:'Нет подтверждения приёма от сервиса',
+  pushConfig:'Не удалось подготовить уведомление',db_busy:'База занята',disk_full:'На сервере закончилось место',network:'Не удалось получить данные',http:'Сервер вернул ошибку',incomplete:'Файл получен не полностью',
   deadline:'Истекло время ожидания',json:'Ответ не удалось разобрать',syntax:'Ошибка синтаксиса',type:'Ошибка типа данных',
   reference:'Не найдено значение',range:'Значение вне диапазона',other:'Внутренняя ошибка',recovered:'Загрузка восстановлена',visible:'Показана ошибка раздела'};
 const networks={unknown:'Сеть неизвестна',wifi:'Wi-Fi',cellular:'Мобильная сеть',offline:'Без сети'};
@@ -23,7 +27,7 @@ function Incident({rows,show,person,busy,canIdentify}){
   const first=rows[0],last=rows.at(-1);
   return <article className="failure-record">
     <div className="owner-ai-history-heading"><strong>{areaNames[first.area]||'Данные раздела'}</strong><MetaTime at={first.at}/></div>
-    <p>{stages[first.stage]} · {reasons[first.cause]}{first.status>=400?' (HTTP '+first.status+')':''}</p>
+    <p>{first.area==='pushApple'||first.area==='pushWeb'?'Отправка':stages[first.stage]} · {reasons[first.cause]}{first.status>=400?' (HTTP '+first.status+')':''}</p>
     <div className="owner-ai-meta">
       <span>{clients[first.surface]}</span>{first.surface!=='server'&&<span>{networks[first.link]}</span>}
       {last!==first&&last.cause==='recovered'&&<strong>Повторная загрузка прошла</strong>}

@@ -1,4 +1,4 @@
-import {purgeSections} from './section-diagnostics.js';
+import {purgeSections,bindPushBuild} from './section-diagnostics.js';
 import {retryModule} from '../module-retry.js';
 import {sweepUploads} from './uploads.js';
 import {mediaEnvironment} from './segmented-bucket.js';
@@ -16,6 +16,7 @@ import {androidChannels,latestAndroidPath,mobileInstallPage} from '../mobile-ins
 import {downloadInstaller,installerResponse,mobileRelease} from './installer.js';
 import {scheduleRefresh} from './schedule-refresh.js';
 import { handleApi } from './api.js';
+bindPushBuild(assets['/desk-version.json']);
 const channelRoutes=new Map();
 for(const [name,channel] of Object.entries(androidChannels)){
   channelRoutes.set(channel.metadata,{name,metadata:true});
