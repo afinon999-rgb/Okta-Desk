@@ -3526,6 +3526,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 30.12.2026 · <code>Merge pull request &#35;327 from afinon999-rgb/codex/video-intercept-174</code> [131aa852](https://github.com/afinon999-rgb/Okta-Desk/commit/131aa8520caf937dea1fa755639185f7740cbae1)
+- 30.12.2026 · <code>Сохранять отказ до настоящего нажатия «Повторить» в тесте открытия сообщения</code> [221c741a](https://github.com/afinon999-rgb/Okta-Desk/commit/221c741a84478d35fc1e4ef14a38d8a4e84a1334)
+- 30.12.2026 · <code>Дождаться перехвата запроса WebKit перед ответом 503 в тесте видеокружка</code> [4bb95c23](https://github.com/afinon999-rgb/Okta-Desk/commit/4bb95c238887fe5bdf1a4dcd400c3d7a3da00d8a)
 - 30.12.2026 · <code>Merge pull request &#35;326 from afinon999-rgb/codex/support-access-174</code> [9d3cd4d6](https://github.com/afinon999-rgb/Okta-Desk/commit/9d3cd4d68de2b80ff8342b4941b564a20cd5a7ac)
 - 30.12.2026 · <code>Учитывать видимый список чата на планшете и тип фото при пересылке с iPhone</code> [9ce304da](https://github.com/afinon999-rgb/Okta-Desk/commit/9ce304dadc5ae92f98d48478ab5ae2402ab97219)
 - 30.12.2026 · <code>Переносить заголовки уведомлений при крупном тексте и уточнить отзыв права</code> [ff360901](https://github.com/afinon999-rgb/Okta-Desk/commit/ff360901539d8105a8799fdb274f00955b488365)
@@ -3543,9 +3546,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 30.12.2026 · <code>Зафиксировать проверенный выпуск web-v172 и границы проверки мобильной сети</code> [b90fd488](https://github.com/afinon999-rgb/Okta-Desk/commit/b90fd488b863ab81af4b2c973893a36a8f442a71)
 - 29.12.2026 · <code>Merge pull request &#35;322 from afinon999-rgb/codex/web172-browser-read</code> [73840c5e](https://github.com/afinon999-rgb/Okta-Desk/commit/73840c5e28794be1c4ca561521c19c6bf6a99356)
 - 29.12.2026 · <code>Verify the actual queue response in the page before checking the support card</code> [669f0c8d](https://github.com/afinon999-rgb/Okta-Desk/commit/669f0c8df3333c989f941acfb0e3e94251c11901)
-- 29.12.2026 · <code>Merge pull request &#35;321 from afinon999-rgb/codex/web172-text-assets</code> [55a0af6e](https://github.com/afinon999-rgb/Okta-Desk/commit/55a0af6ee4b3a9df55e8d1aae3ccab4a5bcd8ed3)
-- 29.12.2026 · <code>Check the completed support read before asserting its body and UI</code> [8fd706e9](https://github.com/afinon999-rgb/Okta-Desk/commit/8fd706e95439af0ce6ce0dd43f2c607432a6693f)
-- 29.12.2026 · <code>Embed verified text as UTF-8 so both clients fit in the REG.RU release</code> [4b0f2759](https://github.com/afinon999-rgb/Okta-Desk/commit/4b0f275995c2c71c4393efd0b76a47f28010c908)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
