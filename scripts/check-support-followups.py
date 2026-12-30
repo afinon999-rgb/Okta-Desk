@@ -314,13 +314,19 @@ def edit_report(page, origin):
     enlarged = page.get_by_role("dialog", name="Текущий скриншот", exact=True)
     assert enlarged.locator("img").evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
     enlarged.get_by_role("button", name="Закрыть", exact=True).click()
-    editor.get_by_role("textbox", name="Что произошло?").fill(updated)
+    # Type immediately after close. A native viewer that is still modal can
+    # swallow this edit even though the input behind it is already visible.
+    description = editor.get_by_role("textbox", name="Что произошло?")
+    description.fill(updated)
+    expect(description).to_have_value(updated)
     editor.get_by_label("Скриншот", exact=True).set_input_files({
         "name": "replacement.png", "mimeType": "image/png", "buffer": screenshot()})
     editor.get_by_alt_text("Выбранный скриншот", exact=True).wait_for()
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/support/edit")) as replaced:
         editor.get_by_role("button", name="Сохранить изменения", exact=True).click()
     assert replaced.value.status == 200, replaced.value.text()
+    stored = page.request.get(origin + "/api/support")
+    assert stored.ok and sum(item["description"] == updated for item in stored.json()["items"]) == 1
     expect(page.get_by_role("status").filter(has_text="Обращение обновлено")).to_be_visible()
     row = page.locator("button.desk-record").filter(has_text=updated)
     expect(row.get_by_text("1 вложение", exact=True)).to_be_visible()

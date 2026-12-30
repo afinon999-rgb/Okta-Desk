@@ -93,11 +93,13 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
  const [menu,setMenu]=useState(false),toggle=useRef(null),choices=useRef(null),step=useRef(onStep),menuOpen=useRef(false);
  step.current=onStep;menuOpen.current=menu;
  const dismiss=()=>{setMenu(false);toggle.current?.focus({preventScroll:true});};
- function back(){
+ function back(swipe=false){
   if(menuOpen.current){dismiss();return;}
   const dialog=host.current;
   if(!dialog?.open||dialog.hasAttribute('data-closing'))return;
-  if(reducedMotion()||!dialog.animate){close.current();return;}
+  // A modal leaves its editor inert until it closes. Release focus immediately
+  // for buttons and Back, and animate only the continuation of an actual pull.
+  if(!swipe||reducedMotion()||!dialog.animate){close.current();return;}
   dialog.setAttribute('data-closing','');
   const exit=dialog.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(24px)'}],{duration:160,easing:'ease-out',fill:'forwards'});
   exit.onfinish=()=>{if(dialog.isConnected)close.current();};
@@ -134,10 +136,10 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
  },[]);
  return createPortal(<dialog className={'photo-viewer-host'+(chat?' chat-viewer':'')} style={theme} ref={host} aria-label={name} onCancel={event=>{event.preventDefault();back();}} onPointerDown={stop} onPointerUp={stop} onPointerMove={stop} onClick={stop} onContextMenu={stop}>
   <div className="photo-viewer-panel">
-   {chat?<header><button type="button" className="icon-button photo-close" aria-label="Закрыть" onClick={back}><ChevronDown size={20}/></button>
+   {chat?<header><button type="button" className="icon-button photo-close" aria-label="Закрыть" onClick={()=>back()}><ChevronDown size={20}/></button>
     <h2 aria-live="polite">{name}</h2>
     <button ref={toggle} type="button" className="icon-button" aria-label="Действия с фото" aria-expanded={!!menu} onClick={()=>setMenu(!menu)}><Ellipsis size={24}/></button>
-   </header>:<header><h2>{name}</h2><button type="button" className="icon-button photo-close" aria-label="Закрыть" onClick={back}><ChevronDown size={20}/></button></header>}
+   </header>:<header><h2>{name}</h2><button type="button" className="icon-button photo-close" aria-label="Закрыть" onClick={()=>back()}><ChevronDown size={20}/></button></header>}
    {menu&&<><div className="photo-shield" onClick={dismiss}/>
     <div className="photo-commands" role="group" aria-label="Действия с фото" ref={choices}>
       {menu==='album'?chat.album:<>
@@ -147,7 +149,7 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
       {chat.album&&<button type="button" onClick={()=>setMenu('album')}><Download size={20}/>Скачать все фото ({chat.count})</button>}
       </>}
     </div></>}
-   <PhotoZoom onDismiss={back} chat={Boolean(chat)} index={chat?.index} onStep={onStep} src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
+   <PhotoZoom onDismiss={()=>back(true)} chat={Boolean(chat)} index={chat?.index} onStep={onStep} src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
    {children&&<div className="photo-viewer-footer">{children}</div>}
   </div></dialog>,document.body);
 }
