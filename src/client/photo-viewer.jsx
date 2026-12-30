@@ -4,6 +4,7 @@ import {createPortal} from 'react-dom';
 import {X,Ellipsis,Reply,Forward,Download} from 'lucide-react';
 import {watchSafeNavigationTaps} from './safe-navigation-tap.js';
 import {PhotoImage} from './photo-image.jsx';
+import {MediaCover} from './media-cover.jsx';
 import {writeoffPhotoHistory} from './writeoff-photo-history.js';
 import './photo-viewer.css';
 const stop=event=>event.stopPropagation();
@@ -122,7 +123,14 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
    {children&&<div className="photo-viewer-footer">{children}</div>}
   </div></dialog>,document.body);
 }
-export function PhotoPreview({src,name='Фото',mime,original=false,download,className='',children,...props}){
- const [open,setOpen]=useState(false);
- return <><button type="button" className={'photo-preview '+className} aria-label={'Посмотреть фото «'+name+'»'} onClick={()=>setOpen(true)}>{children||<PhotoImage {...props} src={src} name={name} mime={mime} alt={name} draggable={original?undefined:false} onContextMenu={original?undefined:event=>event.preventDefault()}/>}</button>{open&&<PhotoViewer src={src} name={name} mime={mime} original={original} download={download} onClose={()=>setOpen(false)}/>}</>;
+export function PhotoPreview({src,name='Фото',mime,original=false,download,className='',children,compact=false,label}){
+ const [opened,setOpened]=useState(null);
+ const local=/^(blob:|data:)/i.test(src);
+ return <>
+  <button type="button" className={'photo-preview '+className} aria-haspopup="dialog"
+    aria-label={label||'Посмотреть фото «'+name+'»'} onClick={()=>setOpened(src)}>
+    {children||(local?<PhotoImage src={src} name={name} mime={mime} alt={name} draggable={false} onContextMenu={original?undefined:event=>event.preventDefault()}/>:<MediaCover compact={compact}/>)}
+  </button>
+  {opened&&opened===src&&<PhotoViewer src={src} name={name} mime={mime} original={original} download={download} onClose={()=>setOpened(null)}/>}
+ </>;
 }

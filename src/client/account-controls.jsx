@@ -1,6 +1,6 @@
 import {PhotoPreview} from './photo-viewer.jsx';
 import {useRequestSignal} from './request-signal.js';
-import {StaffPhoneEditor} from './staff-contact.jsx';
+import {StaffPhoneEditor} from './staff-phone-editor.jsx';
 import React,{useEffect,useRef,useState} from 'react';
 import {ArrowLeftRight,ImagePlus,LogOut,Trash2,UserRound} from 'lucide-react';
 import {canRemoveMember} from '../account-rights.js';

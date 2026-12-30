@@ -95,12 +95,12 @@ test('the actual App refresh renders an authorized Mobile chat while its private
   const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
   const start=app.indexOf(' const refresh=useCallback('),end=app.indexOf(' React.useLayoutEffect(()=>{',start),states=[];
   t.mock.method(globalThis,'fetch',async()=>Response.json({viewer:{id:'mobile-fixture',active_format:'brew',staff_access:true,auth_method:'email'}}));
-  const noop=()=>{};const context=vm.createContext({useCallback:fn=>fn,requests:refreshRequests(),URLSearchParams,apiWithTimeout,region:'kmv',day:'2030-01-01',overview:false,chatPage:true,Chats:{preload:async()=>{}},materialCardsOnly:true,compactState:true,branch:'',focusedTask:'',alarmDay:'',installedApple:()=>false,window:{},document:{getElementById:()=>({hidden:false})},boundAccount:{current:null},boundFormat:{current:null},expectedMember:'',clearWorkspaceView:noop,onUnauthorized:()=>assert.fail('authorized account'),cover:noop,reveal:noop,confirmLaunchNavigation:()=>null,hasLaunchDraft:()=>false,setData:fn=>states.push(fn(null)),shareSnapshot:(_a,b)=>b,setFault:noop,forgetLaunchNavigation:noop,setDialog:noop,setToast:noop,setClientWorkspace:noop});
+  const noop=()=>{};const context=vm.createContext({useCallback:fn=>fn,requests:refreshRequests(),URLSearchParams,apiWithTimeout,region:'kmv',day:'2030-01-01',overview:false,chatPage:true,festBell:false,Chats:{preload:async()=>{}},materialCardsOnly:true,compactState:true,branch:'',focusedTask:'',alarmDay:'',installedApple:()=>false,window:{},document:{getElementById:()=>({hidden:false})},boundAccount:{current:null},boundFormat:{current:null},expectedMember:'',clearWorkspaceView:noop,onUnauthorized:()=>assert.fail('authorized account'),cover:noop,reveal:noop,confirmLaunchNavigation:()=>null,hasLaunchDraft:()=>false,setData:fn=>states.push(fn(null)),shareSnapshot:(_a,b)=>b,setFault:noop,forgetLaunchNavigation:noop,setDialog:noop,setToast:noop,setClientWorkspace:noop});
   vm.runInContext(app.slice(start,end)+';globalThis.refreshApp=refresh;',context);
   await context.refreshApp();assert.equal(states.length,1);assert.equal(states[0].viewer.id,'mobile-fixture');
 });
 
-for(const format of ['brew','fest'])test(format+' visible state survives a handoff storm and retries after early failure',async t=>{
+for(const [format,festBell] of [['brew',false],['fest',false],['fest',true]])test(format+(festBell?' notifications':'')+' visible state survives a handoff storm and retries after early failure',async t=>{
   t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:0});
   const app=readFileSync(new URL('../src/client/app.jsx',import.meta.url),'utf8');
   const start=app.indexOf(' const refresh=useCallback('),end=app.indexOf(' React.useLayoutEffect(()=>{',start);
@@ -109,11 +109,11 @@ for(const format of ['brew','fest'])test(format+' visible state survives a hando
   globalThis.document=doc;t.after(()=>{delete globalThis.document;});
   let stop,online=false;
   t.mock.method(globalThis,'fetch',async(_path,options)=>{
-    calls.push(options);if(!online)throw Error('offline');
+    calls.push({...options,path:_path});if(!online)throw Error('offline');
     return {ok:true,status:200,json:()=>new Promise(resolve=>setTimeout(()=>resolve({viewer:{id:'fixture',active_format:format}}),1350))};
   });
   const ctx=vm.createContext({useCallback:fn=>fn,useEffect:fn=>{stop=fn();},pollWhileVisible,requests:refreshRequests(),URLSearchParams,apiWithTimeout,
-    region:'kmv',day:'2030-01-01',overview:false,chatPage:true,Chats:{preload:async()=>{}},materialCardsOnly:true,compactState:true,branch:'',focusedTask:'',alarmDay:'',
+    region:'kmv',day:'2030-01-01',overview:false,chatPage:!festBell,festBell,Chats:{preload:async()=>{}},materialCardsOnly:true,compactState:true,branch:'',focusedTask:'',alarmDay:'',
     installedApple:()=>true,waitForLaunchNavigation:async()=>{},window:win,document:doc,navigator:{},boundAccount:{current:null},boundFormat:{current:null},
     expectedMember:'',clearWorkspaceView:noop,onUnauthorized:()=>assert.fail('authorized'),cover:noop,reveal:noop,confirmLaunchNavigation:()=>null,
     setToday:noop,cafeDay:noop,hasLaunchDraft:()=>false,setData:fn=>states.push(fn(null)),shareSnapshot:(_a,b)=>b,setFault:noop,
@@ -123,6 +123,7 @@ for(const format of ['brew','fest'])test(format+' visible state survives a hando
   await tick(0);await tick(100);win.dispatchEvent(new Event('online'));await tick(0);await tick(750);
   await tick(100);online=true;win.dispatchEvent(new Event('online'));await tick(0);
   assert.equal(calls.length,4);
+  for(const call of calls)assert.equal(new URL(call.path,'https://desk.test').searchParams.get('chat'),'1');
   await tick(1100);win.dispatchEvent(new Event('online'));await tick(250);
   assert.equal(states.length,1);assert.equal(states[0].viewer.active_format,format);assert(!calls.at(-1).signal.aborted);
   stop();

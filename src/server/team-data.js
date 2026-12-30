@@ -102,7 +102,7 @@ function chatStatements(db,viewer,region,short,roster){
     AND (m.lead_broadcast=0 OR m.seq>COALESCE(broadcast_read.through_seq,0))
     AND m.seq>COALESCE(regional_read.through_seq,legacy_read.through_seq,0))`;
   return {
-    topics:db.prepare(`SELECT t.*,${lastBodySql(short)} last_body,last.created_at last_at,
+    topics:db.prepare(`SELECT t.*,${lastBodySql(short)} last_body,last.created_at last_at,last.seq last_seq,marker.signature unread_signature,
       (t.region='both' AND t.id<>'${announcementRoom}' AND EXISTS(SELECT 1 FROM messages historic WHERE historic.topic_id=t.id AND historic.region='both')) has_region_archive,
       ${unreadMention('m.topic_id=t.id AND '+cityMessage('t.region'))} unread_mention,
       (SELECT COUNT(*) FROM messages m WHERE m.topic_id=t.id AND ${cityMessage('t.region')} AND ${unread}) unread,
@@ -476,17 +476,23 @@ async function mutate(action,b,db,v,chatFile=null){
     // A single-city topic can move or exclude this reader between requireTopic
     // and the batch. Recheck inside every write, including the notification.
     const movable=topic.kind==='topic'&&topic.region!=='both'&&!topic.department_access;
-    const visible=movable?`SELECT m.seq FROM topics t JOIN members p ON p.id=? AND p.active_format=?
-      JOIN messages m ON m.topic_id=t.id AND m.seq=? WHERE t.id=? AND t.workspace=? AND t.region=?
-      AND t.kind='topic' AND t.department_access IS NULL AND ${chatRoomAccess}`:
+    // Explicit bulk reads acknowledge exactly the snapshot behind the button.
+    // Re-check the viewer, membership and city in the batch, including for
+    // private groups, department rooms and the leadership news mirror.
+    const strict=b.all===true||movable;
+    const visible=strict?`SELECT m.seq FROM topics t JOIN members p ON p.id=? AND p.active_format=?
+      JOIN messages m ON m.topic_id=? AND m.seq=? WHERE t.id=? AND t.workspace=? AND t.region=?
+      AND (CASE WHEN t.kind='department' THEN 'topic' ELSE t.kind END)=?
+      AND t.department_access IS ? AND ${chatRoomAccess} AND ${cityMessage('t.region')}${view.filter}`:
       `SELECT m.seq FROM messages m WHERE m.seq=? AND m.topic_id=? AND ${cityMessage()}${view.filter}`;
-    const args=movable?[v.id,v.active_format,seq,topic.id,topic.workspace,region]:[seq,view.id,topic.region,region];
+    const args=strict?[v.id,v.active_format,view.id,seq,topic.id,topic.workspace,topic.region,topic.kind,topic.department_access,region]:
+      [seq,view.id,topic.region,region];
     const markRead=(room,scope)=>db.prepare(`INSERT INTO regional_reads(topic_id,member_id,region,through_seq)
       SELECT ?,?,?,seq FROM (${visible}) WHERE 1
       ON CONFLICT(topic_id,member_id,region) DO UPDATE SET through_seq=excluded.through_seq
         WHERE excluded.through_seq>regional_reads.through_seq`).bind(room,v.id,scope,...args);
     const [allowed]=await db.batch([
-      ...(movable?[db.prepare(visible).bind(...args)]:[]),
+      ...(strict?[db.prepare(visible).bind(...args)]:[]),
       markRead(view.id,region),
       ...(typeof b.marker==='string'?[db.prepare(`DELETE FROM board_entries WHERE kind='chat-unread'
         AND author=? AND area=? AND day=? AND signature=? AND CAST(branch AS INTEGER)<=? AND EXISTS (${visible})`)
@@ -497,7 +503,7 @@ async function mutate(action,b,db,v,chatFile=null){
           AND m.topic_id=?${view.filter} AND ${cityMessage()})
         AND EXISTS (${visible})`).bind(Date.now(),v.id,seq,view.id,topic.region,region,...args)
     ]);
-    if(movable)check(allowed.results.length,'Сообщение недоступно.',404);
+    if(strict)check(allowed.results.length,'Сообщение недоступно.',404);
     return {};
   }
   if(action==='material')return saveMaterial(db,v,b);

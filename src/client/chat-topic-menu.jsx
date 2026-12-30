@@ -1,7 +1,7 @@
 import {CommonArchive} from './common-archive.jsx';
 import {commonChatId,roomCaption} from '../topics.js';
 import React,{useEffect,useRef,useState} from 'react';
-import {Bell,BellOff,Pin,PinOff,Trash2,Eye,EyeOff,LoaderCircle,Users} from 'lucide-react';
+import {CheckCheck,Bell,BellOff,Pin,PinOff,Trash2,Eye,EyeOff,LoaderCircle,Users} from 'lucide-react';
 import {api,Dialog,FormError} from './ui.jsx';
 import {GroupMembers} from './group-members.jsx';
 import {groupRoster,canInviteGroup} from './group-members.js';
@@ -12,7 +12,26 @@ import {appleTouchBrowser} from './apple-chat-back.js';
 import {watchAppleTopicMenuTap} from './apple-topic-menu-tap.js';
 import {releaseTopicGesture} from './topic-gesture-guard.js';
 import {goto} from './navigation.js';
-export function ChatTopicMenu({topic,viewer,region,refresh,refreshActivity,close,data}){
+export function ReadAllButton({topic,readAll,close,busy,setBusy,requestLock,details=false}){
+  const [error,setError]=useState('');
+  async function submit(){
+    if(requestLock.current)return;
+    requestLock.current=true;setBusy(true);setError('');
+    try{await readAll(topic);close();}
+    catch(e){if(!e.cancelled)setError(e.message);}
+    finally{requestLock.current=false;setBusy(false);}
+  }
+  const label='Отметить все сообщения как прочитанные';
+  return <>
+    <button type="button" className={details?'menu-choice':undefined} onClick={submit}
+      disabled={busy||!topic.last_seq||!(topic.unread||topic.unread_mention)}>
+      {details?<><span className="icon-tile all"><CheckCheck size={21}/></span><span><strong>{label}</strong></span></>:<><CheckCheck size={18}/>{label}</>}
+    </button>
+    <FormError message={error}/>
+  </>;
+}
+
+export function ChatTopicMenu({topic,readAll,viewer,region,refresh,refreshActivity,close,data}){
   useEffect(()=>()=>releaseTopicGesture(),[]);
   const [participants,setParticipants]=useState(false),[inviting,setInviting]=useState(false);
   const parent=topic.kind==='group_topic'?data?.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic;
@@ -50,6 +69,7 @@ export function ChatTopicMenu({topic,viewer,region,refresh,refreshActivity,close
   return <Dialog title={roomCaption(topic)} onClose={()=>{if(!busy&&!requestLock.current)close();}} busy={busy} surfaceRef={surface} className="chat-topic-menu">{busy&&<LoaderCircle className="spin topic-menu-busy" size={14} aria-label="Выполняем действие"/>}<div className="menu-list ops-topic-menu">
     {hasRoster&&<button type="button" disabled={busy} onClick={()=>setParticipants(true)}><Users size={18}/>Участники группы</button>}
     {nested&&topic.group_creator===viewer.id&&<button type="button" disabled={busy} onClick={toggleGroupPin}><GroupPinIcon size={18}/>{topic.pinned?'Открепить в группе':'Закрепить в группе'}</button>}
+    <ReadAllButton topic={topic} readAll={readAll} close={close} busy={busy} setBusy={setBusy} requestLock={requestLock}/>
     <button type="button" disabled={busy} onClick={()=>change('pinned',!topic.personal_pinned)}><PinIcon size={18}/>{topic.personal_pinned?'Открепить у меня':'Закрепить у меня'}</button>
     <button type="button" disabled={busy} onClick={()=>change('muted',!topic.muted)}><BellIcon size={18}/>{topic.muted?'Включить звук и уведомления':'Без звука'}</button>
     <p className="muted">Режим действует бессрочно. Если вас отметят через @, уведомление придёт со звуком.</p>

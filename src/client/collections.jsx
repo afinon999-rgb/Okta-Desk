@@ -2,7 +2,6 @@ import {prepareCompatiblePhoto,isPreparedPhoto} from './compatible-photo.js';
 import {PhotoPreview} from './photo-viewer.jsx';
 import {boundedJson} from './api.js';
 import {useRequestSignal} from './request-signal.js';
-import {PhotoImage} from './photo-image.jsx';
 import {MediaVideo} from './media-video.jsx';
 import {prepareUploadFile} from './upload-file.js';
 import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText,trackDirectUpload} from './chunk-upload.js';
@@ -10,7 +9,7 @@ import {MaterialText,MaterialTextEditor} from './material-text.jsx';
 import {DateInput} from './date-input.jsx';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import { BookOpen,Camera,ChevronRight,Download,FileText,Film,Folder,Image as ImageIcon,Paperclip,Pencil,Plus,Trash2,X } from 'lucide-react';
-import {DocumentReader,InlinePhoto} from './document-reader.jsx';
+import {DocumentReader} from './document-reader.jsx';
 import {canDo,isLeader,canParticipate,canDownloadWorkFiles,materialAreas,canEditTraining} from '../roles.js';
 import { inventoryUnits,allowedFile,branchLabel,bytesLabel,invoiceLocationDetail,invoiceLocations,invoicePayments,collectionFileLimit,fileType,maxFiles,officeTypes,sections,workAreas } from '../collections.js';
 import { api,sessionHeaders,Dialog,Empty,Field,Filters,FormError,IconButton,MetaTime,Select } from './ui.jsx';
@@ -182,16 +181,16 @@ export function EntryForm({kind,viewer,area,day,initialBranch,close,onSaved}) {
 }
 export function Attachment({file,invoice=false,viewer=null,kind}) {
   const original=invoice||kind==='writeoff'?canDownloadWorkFiles(viewer):canDo(viewer,'files.download');
-  const [failed,setFailed]=useState(false),src=(original?'/api/attachment?id=':'/api/media-preview?id=')+encodeURIComponent(file.id);
+  const src=(original?'/api/attachment?id=':'/api/media-preview?id=')+encodeURIComponent(file.id);
   const image=file.mime.startsWith('image/'),video=file.mime.startsWith('video/'),office=officeTypes.includes(file.mime);
   const Icon=image?ImageIcon:video?Film:FileText;
   return <figure className={'attachment'+(invoice?' invoice-photo':'')}>
     {office?original?<a className="attachment-open" href={src+'&download=1'} download={file.name}><Icon size={24}/>Скачать {file.mime.endsWith('.document')?'Word DOCX':'Excel XLSX'}</a>:
       <p className="attachment-open"><Icon size={24}/>Документ доступен для скачивания руководителю.</p>:
-      !original&&file.mime==='application/pdf'?<DocumentReader id={file.id} name={file.name} source={invoice?'invoices':kind}/>:!original&&failed?<p>Просмотр этого формата на устройстве недоступен.</p>:
-      !original&&image?<InlinePhoto src={src} name={file.name} onError={()=>setFailed(true)}/>:image&&!failed?<PhotoPreview src={src} name={file.name} mime={file.mime} original download={src+'&download=1'} loading="lazy" onError={()=>setFailed(true)}/>:
-      video&&!failed?<MediaVideo original={original} src={src} label={file.name} onError={()=>setFailed(true)}/>:
-      <a className="attachment-open" href={src} target="_blank" rel="noreferrer"><Icon size={24}/>{failed?'Открыть оригинал':'Открыть PDF'}</a>}
+      !original&&file.mime==='application/pdf'?<DocumentReader id={file.id} name={file.name} source={invoice?'invoices':kind}/>:
+      image?<PhotoPreview src={src} name={file.name} mime={file.mime} original={original} download={original?src+'&download=1':undefined}/>:
+      video?<MediaVideo key={src} original={original} src={src} label={file.name}/>:
+      <a className="attachment-open" href={src} target="_blank" rel="noreferrer"><Icon size={24}/>Открыть PDF</a>}
     <figcaption><span>{file.name}<small>{bytesLabel(file.size)}</small></span>
       {original&&!office&&<a href={src+'&download=1'} download={file.name} aria-label={'Скачать '+file.name}><Download size={17}/>{invoice&&'Скачать'}</a>}</figcaption>
   </figure>;

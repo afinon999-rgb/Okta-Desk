@@ -1,6 +1,6 @@
 // A real deadline also releases callers when fetch, body parsing or a local
 // store ignores abort. Late work cannot resolve the returned promise.
-export function requestDeadline(start,{timeoutMs,maxMs=timeoutMs,idleMs=timeoutMs,signal,message='Сервер долго отвечает. Проверьте мобильную сеть или работу VPN и повторите попытку.',code='request_timeout'}){
+export function requestDeadline(start,{onProgress,timeoutMs,maxMs=timeoutMs,idleMs=timeoutMs,signal,message='Сервер долго отвечает. Проверьте мобильную сеть или работу VPN и повторите попытку.',code='request_timeout'}){
   const controller=new AbortController(),startAt=Date.now(),limit=startAt+maxMs;
   let deadline=Math.min(limit,startAt+timeoutMs);
   let settled=false,receiving=false,rejectGate,timer;
@@ -16,6 +16,7 @@ export function requestDeadline(start,{timeoutMs,maxMs=timeoutMs,idleMs=timeoutM
     const now=Date.now();
     if(settled||controller.signal.aborted)return;
     if(now>=deadline){stop(expired());return;}
+    onProgress?.();
     const next=Math.min(limit,now+idleMs);
     // The first body chunk switches from the first-byte deadline to
     // the idle interval. Keep the full wait for a slow first byte.

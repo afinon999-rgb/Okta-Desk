@@ -7,7 +7,7 @@ import {purgeResolvedReports} from './support-retention.js';
 import {payrollTick} from './payroll.js';
 import {maintainJournalData} from './journal-retention.js';
 import {retireLocalRecipes} from './retire-recipes.js';
-import {scheduledTick,runMaintenance,runNativeClock} from './scheduled-direct.js';
+import {catchUpScheduled,scheduledTick,runMaintenance,runNativeClock} from './scheduled-direct.js';
 import {mcpOAuth} from './mcp-oauth.js';
 import { handleMcp } from './assistant.js';
 import assets from 'virtual:coffee-assets';
@@ -28,12 +28,27 @@ function assetCacheControl(path){
   if(/^\/(?:fonts\/[^/]+\.woff2?|photos\/[^/]+\.webp)$/.test(path))return 'private, max-age=3600';
   return 'private, no-cache';
 }
+// The host ticks once a minute, offset by its startup time. Align the
+// delivery check with the minute selected by the sender, even with no clients.
+const deliveryTimers=new WeakMap();
+function wakeOutbox(env,origin,ctx){
+  const db=env.DB;
+  ctx.waitUntil(catchUpScheduled(env,origin,ctx));
+  if(!env.OKTA_PUBLIC_ORIGIN||!globalThis.process?.versions?.node||deliveryTimers.has(db))return;
+  const timer=setTimeout(()=>{
+    deliveryTimers.delete(db);
+    ctx.waitUntil(catchUpScheduled(env,origin,ctx));
+  },60000-Date.now()%60000);
+  timer.unref?.();
+  deliveryTimers.set(db,timer);
+}
 let clockObserved=false;
 export default {async scheduled(_,env,ctx){
   env=mediaEnvironment(env);
+  const origin=env.OKTA_PUBLIC_ORIGIN||'https://desk.oktabrew.ru';
+  wakeOutbox(env,origin,ctx);
   await sweepUploads(env);
   await retireLocalRecipes(env.DB);
-  const origin=env.OKTA_PUBLIC_ORIGIN||'https://desk.oktabrew.ru';
   ctx.waitUntil(maintainJournalData(env));
   ctx.waitUntil(purgeResolvedReports(env));
   ctx.waitUntil(purgeSections(env.DB));

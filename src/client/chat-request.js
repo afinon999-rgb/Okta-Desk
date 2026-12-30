@@ -10,7 +10,7 @@ export const unknownStickerDelivery='Не удалось подтвердить 
 export const unknownChatDelivery='Не удалось подтвердить доставку. Черновик сохранён. Проверьте чат и при необходимости повторите отправку.';
 
 export const chatDeadline=(start,options)=>requestDeadline(start,{message:'Сервер долго отвечает. Не удалось обновить сообщения. Проверьте мобильную сеть или работу VPN и повторите попытку.',...options,code:'chat_timeout'});
-export async function readChatPage(path,previous,signal,onResponse,opening=false){
+export async function readChatPage(path,previous,signal,onResponse,opening=false,onProgress,canReplace){
   // The regional archive has no visible-thread poll of its own.
   return readScreen(path,signal,async attempt=>{
     let status;
@@ -19,7 +19,7 @@ export async function readChatPage(path,previous,signal,onResponse,opening=false
     try{
       const page=await chatDeadline((own,progress)=>revalidatePage(path,previous,own,value=>{
         status=value;trace?.headers(value);onResponse?.(value);
-      },trace?.body(progress)||progress),{timeoutMs:chatReadTimeout,...budget,signal});
+      },trace?.body(progress)||progress,canReplace),{timeoutMs:chatReadTimeout,...budget,signal,onProgress});
       trace?.end();return page;
     }
     catch(error){trace?.end(error);if(status>=400&&status<500)error.status=status;throw error;}

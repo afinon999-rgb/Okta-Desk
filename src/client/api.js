@@ -79,7 +79,44 @@ export const snapshotBudget={maxMs:90000,idleMs:20000};
 // uses the shorter silence interval between chunks. Never shorten the
 // first-byte limit. Later refresh cycles use the full 20 s idle window.
 export const openingBudget={maxMs:90000,idleMs:6500};
-async function requestJson(path,data,previous,signal,onResponse,progress){
+// Only visible thread/activity polls can use a restored connection. A fast
+// neighbour alone says nothing about a slow first byte. Require an actual
+// transport reset while waiting, then a later authenticated GET that completed.
+// No probes or timers. The original request deadline still owns both attempts.
+const waitingHeaders=new Set();
+function liveScreen(){
+  return account&&workspace&&typeof document!=='undefined'&&!document.hidden&&
+    typeof window!=='undefined'&&window.location&&navigator.onLine!==false;
+}
+function waitForHeaders(route,path,started,signal,canReplace){
+  if(!signal||!liveScreen()||typeof AbortSignal.any!=='function')return;
+  const query=new URLSearchParams(path.split('?')[1]);
+  if(path!=='activity?chat=all'&&(route!=='thread'||query.has('history')||query.has('before')))return;
+  const first=new AbortController(),hash=window.location.hash,turn=generation;
+  const ticket={route,started,turn,canReplace,hash};
+  const wake=new Promise(resolve=>{ticket.resume=()=>resolve(null);});
+  function stop(){
+    signal.removeEventListener('abort',stop);
+    waitingHeaders.delete(ticket);
+  }
+  signal.addEventListener('abort',stop,{once:true});
+  waitingHeaders.add(ticket);
+  return {signal:AbortSignal.any([signal,first.signal]),wake,stop,
+    replace(){first.abort();return hash===window.location.hash&&turn===generation&&liveScreen();}};
+}
+function peerRead(route,started,failed){
+  if(!waitingHeaders.size||!liveScreen())return;
+  const now=Date.now();
+  for(const ticket of waitingHeaders){
+    if(ticket.turn!==generation||ticket.route===route||ticket.hash!==window.location.hash)continue;
+    if(failed){ticket.lost=now;continue;}
+    const age=now-ticket.started;
+    if(ticket.lost!=null&&started>ticket.lost&&started>ticket.started&&
+       age>=(ticket.route==='thread'?5000:6000)&&age<10000&&ticket.canReplace())ticket.resume();
+  }
+}
+
+async function requestJson(path,data,previous,signal,onResponse,progress,canReplace){
   const turn=generation;
   const current=()=>{if(turn!==generation||signal?.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});};
   current();
@@ -93,9 +130,25 @@ async function requestJson(path,data,previous,signal,onResponse,progress){
   const options={cache:'no-store',credentials:'same-origin',headers,...signal&&{signal}};
   if(!data&&['state','activity','thread'].includes(route))options.priority=route==='activity'?'low':'high';
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
-  let response;
-  try{response=await fetch('/api/'+path,options);}
-  catch{current();throw new Error('Нет связи с Okta-Desk. Проверьте мобильную сеть или работу VPN и попробуйте ещё раз.');}
+  const read=!data&&snapshotPaths.has(route);
+  const pending=read&&canReplace&&waitForHeaders(route,path,started,signal,canReplace);
+  let response,replaced=false;
+  try{
+    if(pending){
+      try{response=await Promise.race([fetch('/api/'+path,{...options,signal:pending.signal}),pending.wake]);}
+      finally{pending.stop();}
+      if(!response){
+        current();
+        if(!pending.replace())throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});
+        replaced=true;
+      }
+    }
+    if(!pending||replaced)response=await fetch('/api/'+path,options);
+  }catch(error){
+    current();
+    if(error?.cancelled)throw error;
+    if(read&&!replaced)peerRead(route,started,true);
+    throw new Error('Нет связи с Okta-Desk. Проверьте мобильную сеть или работу VPN и попробуйте ещё раз.');}
   current();onResponse?.(response.status);
   if(response.status===304&&previous?.etag)return previous;
 
@@ -105,8 +158,9 @@ async function requestJson(path,data,previous,signal,onResponse,progress){
   current();
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,writing);
-    throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code,...Number.isInteger(value.fileIndex)&&value.fileIndex>=0&&value.fileIndex<10&&{fileIndex:value.fileIndex}}});
+    throw Object.assign(new Error(message),{status:response.status,...value?.code==='schedule_cancelled'&&{code:value.code},...value?.code==='unsupported_file_structure'&&{code:value.code,...Number.isInteger(value.fileIndex)&&value.fileIndex>=0&&value.fileIndex<10&&{fileIndex:value.fileIndex}}});
   }
+  if(read&&!replaced&&(route!=='state'||value?.viewer?.id===account&&value.viewer.active_format===workspace))peerRead(route,started,false);
   if(!data&&(route==='activity'||route==='state')&&typeof window!=='undefined'){
     window.dispatchEvent?.(new Event('desk-read-ready'));
   }
@@ -193,8 +247,8 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
     let status;
     const trace=data?null:watchRead(path);
     const opening=!!recovery?.opening||attempt===0;
-    return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;trace?.headers(value);recovery?.onResponse?.(value);},trace?.body(progress)||progress),
-      {timeoutMs,signal:controller.signal,...(!data&&snapshotPaths.has(path.split('?')[0])?opening?openingBudget:snapshotBudget:{})})
+    return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;trace?.headers(value);recovery?.onResponse?.(value);},trace?.body(progress)||progress,recovery?.canReplace),
+      {timeoutMs,signal:controller.signal,onProgress:recovery?.onProgress,...(!data&&snapshotPaths.has(path.split('?')[0])?opening?openingBudget:snapshotBudget:{})})
       .then(value=>{trace?.end();return value;},error=>{trace?.end(error);throw returned(status,error);});
   };
   const current=()=>turn===generation&&(!recovery?.current||recovery.current());
@@ -204,4 +258,4 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   return {result,abort:()=>controller.abort()};
 }
 // The caller retains its own page only for the lifetime of the open conversation.
-export const revalidatePage=(path,previous,signal,onResponse,progress)=>requestJson(path,undefined,previous||null,signal,onResponse,progress);
+export const revalidatePage=(path,previous,signal,onResponse,progress,canReplace)=>requestJson(path,undefined,previous||null,signal,onResponse,progress,canReplace);

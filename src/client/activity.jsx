@@ -3,6 +3,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {AtSign,X,MessagesSquare} from 'lucide-react';
 import {MetaTime,IconButton} from './ui.jsx';
 import {offerLocalFile} from './device-files.js';
+import {chatUnreadDetails} from './chat-unread.js';
 import {chatRegions} from '../collections.js';
 import {announcementRoom} from '../broadcast.js';
 import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot} from './refresh.js';
@@ -24,7 +25,7 @@ export function useActivity(viewer,ring){
   const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async (current,signal)=>{
     if(!account)return;
     try{
-      const feed=await apiWithTimeout('activity?chat=all',undefined,12000,{signal,retry:false,onResponse:requests.response}).result;
+      const feed=await apiWithTimeout('activity?chat=all',undefined,12000,{signal,retry:false,onResponse:requests.response,onProgress:requests.progress,canReplace:requests.canReplace}).result;
       if(!current())return;
       setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
       void notificationSync.sync();
@@ -48,7 +49,7 @@ export function useActivity(viewer,ring){
     const hide=()=>{requests.invalidate();};
     const visible=()=>{if(!document.hidden)started.current=Date.now();};
     document.addEventListener('visibilitychange',visible);
-    const stop=pollWhileVisible(6000,wake,hide);window.addEventListener('online',reconnect);window.addEventListener('focus',wake);
+    const stop=pollWhileVisible(6000,()=>requests.poll(wake),hide);window.addEventListener('online',reconnect);window.addEventListener('focus',wake);
     const onPush=e=>{
       if(e.data?.kind==='okta-chat'&&(e.data.systemSound===true||document.hidden)&&Number.isSafeInteger(e.data.seq)){
         const muted=noticeEvents.current.suppressed;muted.set(e.data.seq,Date.now());
@@ -95,9 +96,10 @@ export function activityBreakdown(feed){
   const {domodedovo,kmv,shared}=feed.chat_regions||{};
   const regions=[domodedovo,kmv,shared].every(count)&&domodedovo+kmv+shared===feed.chat_unread?
     'Домодедово '+domodedovo+' · КМВ '+kmv+' · Без региона '+shared:'';
-  return {categories:'Чат · '+feed.chat_unread+' / Новости · '+feed.news_unread,regions};
+  return {categories:'Сообщения · '+feed.chat_unread+' / Новости · '+feed.news_unread,regions};
 }
-export function MentionInbox({activity,open}){
+export function MentionInbox({activity,open,chat,unread}){
+  const counts=chat?.rooms&&chatUnreadDetails(chat);
   const {feed,error,refresh}=activity,breakdown=activityBreakdown(feed);
   const [extra,setExtra]=useState([]),[cursor,setCursor]=useState(undefined),[busy,setBusy]=useState(false),[loadError,setLoadError]=useState('');
   const next=cursor===undefined?feed.cursor:cursor;
@@ -107,13 +109,21 @@ export function MentionInbox({activity,open}){
     try{const r=await apiWithTimeout('activity?chat=all&before='+next).result;setExtra(old=>[...old,...r.items]);setCursor(r.cursor);}
     catch(e){setLoadError(e.message);}finally{setBusy(false);}
   }
-  return <section className="mention-inbox"><h3><MessagesSquare size={17}/>Новые сообщения {feed.total>0&&<span>{feed.total}</span>}</h3>
+  return <section className="mention-inbox">
+    {counts&&<>
+      <h3><MessagesSquare size={17}/>Непрочитано в чате <span>{unread}</span></h3>
+      <div className="mention-scope">
+        <strong>Общие · {counts.topics}{counts.lead>0&&` / Руководство · ${counts.lead}`} / Личные · {counts.direct}</strong>
+        <p className="muted">Темы региона {chatRegions[chat.region]} и переписки без региона. Учтены архив, личные отметки и чаты без звука ({counts.muted}). Новости считаются один раз.</p>
+      </div>
+    </>}
+    <h3>Уведомления из обоих регионов {feed.total>0&&<span>{feed.total}</span>}</h3>
     {breakdown&&<div className="mention-scope"><strong>{breakdown.categories}</strong>
       {breakdown.regions&&<p className="muted">{breakdown.regions}</p>}
-      <p className="muted">Из чатов без звука приходят только упоминания.</p>
+      <p className="muted">Из чатов без звука сюда попадают только @упоминания. Личные отметки уведомлений не создают.</p>
     </div>}
     {error&&<p role="alert">{error} <button className="text-button" onClick={refresh}>Повторить</button></p>}
-    {!error&&!items.length&&<p className="muted">Новых сообщений нет.</p>}
+    {!error&&!items.length&&<p className="muted">Новых уведомлений из чатов нет.</p>}
     {items.map(m=><button key={m.seq} className="mention-inbox-item" onClick={()=>open(m)}><strong>{m.author}</strong><MetaTime at={m.created_at}/><span>{m.body}</span><small>{contextFor(m)}{m.kind==='mention'?' · @упоминание':''}</small></button>)}
     {loadError&&<p role="alert">{loadError}</p>}{next&&<button className="text-button" disabled={busy} onClick={more}>Показать ещё</button>}</section>;
 }

@@ -833,6 +833,11 @@ def reactions_and_shared_schedule(browser, origin):
         text.tap()
         staff_chip = staff.locator(selector).get_by_role("button", name="Палец вверх · 1")
         expect(staff_chip).to_have_attribute("aria-pressed", "true")
+        assert staff_chip.evaluate("""button => {
+            const box = button.getBoundingClientRect();
+            const size = parseFloat(getComputedStyle(button.querySelector('[aria-hidden]')).fontSize);
+            return box.width >= 44 && box.height >= 44 && size >= 20 && size < 25;
+        }""")
         text.tap()
         text.tap()
         assert [r["emoji"] for r in quick_writes] == ["👍"]
@@ -1369,8 +1374,16 @@ def touch_section_tabs(browser, origin):
             device.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
         menu.get_by_role("button", name="Закрыть", exact=True).tap()
         menu.wait_for(state="hidden")
-        swipe_content(row, -85)
+        held = row.bounding_box()
+        move(held["x"] + held["width"] / 2, held["y"] + held["height"] / 2, -7, -55)
         nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for()
+        swipe_content(row, -85)
+        nav.get_by_role("button", name="Чат руководства", pressed=True).wait_for(timeout=5000)
+        expect(page.locator(".thread:visible")).to_have_count(0)
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        swipe_content(row, 85)
+        nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for(timeout=5000)
+        expect(page.locator(".thread:visible")).to_have_count(0)
         for label, direction in [("Чат руководства", -85), ("Личные", -85), ("Чат руководства", 85), ("Общие чаты", 85)]:
             if label == "Личные":
                 # Use free space next to the room rows. The compact title is screen-reader only.
@@ -1380,6 +1393,15 @@ def touch_section_tabs(browser, origin):
                 swipe(direction)
             nav.get_by_role("button", name=label, pressed=True).wait_for(timeout=5000)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        # On tablets an open chat leaves the list visible in the other column.
+        page.set_viewport_size({"width":1024,"height":768})
+        row.tap()
+        page.locator(".thread-open .thread:visible").wait_for()
+        expect(row).to_be_visible()
+        swipe_content(row, -85)
+        nav.get_by_role("button", name="Чат руководства", pressed=True).wait_for(timeout=5000)
+        swipe_content(row, 85)
+        nav.get_by_role("button", name="Общие чаты", pressed=True).wait_for(timeout=5000)
     print("Diary, materials and chat switch from content and tabs. Nested filters, controls and edge gestures work independently", flush=True)
 
 

@@ -46,13 +46,17 @@ export function allowedFile(kind,type) {
     (kind==='training' && type.startsWith('video/')) || ((kind==='training'||kind==='invoices') && (type==='application/pdf'||officeTypes.includes(type))));
 }
 export const botReaderScopes=['chat.lead.read','recipes.read','guides.read','checklists.read','writeoffs.read'];
+export const diagnosticScope='diagnostics.read';
 export function workScopeAvailable(code,format,channel){
+  // Enabled separately on a specific existing connection, never via a work preset.
+  if(code===diagnosticScope)return false;
   if(botReaderScopes.includes(code)){
     return channel==='api'&&(format==='brew'||code==='recipes.read');
   }
   return format==='brew'&&Object.hasOwn(scopeLabels,code)&&!code.startsWith('support.');
 }
 export const scopeLabels = {
+  'diagnostics.read':'Читать диагностику сбоев',
   'shift.read':'Смотреть задачи и их выполнение',
   'chat.read':'Читать общие темы и сообщения',
   'chat.write':'Писать в темы от имени бота',

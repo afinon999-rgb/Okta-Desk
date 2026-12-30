@@ -141,9 +141,13 @@ def invoice_camera(page, origin):
         copy = archive.read(jpeg)
         assert copy != camera and copy[:2] == bytes.fromhex("ffd8") and copy[-2:] == bytes.fromhex("ffd9")
     image = page.get_by_alt_text("camera (копия).jpg", exact=True)
-    if not image.count():
+    preview = page.get_by_role("button", name="Посмотреть фото «camera (копия).jpg»", exact=True)
+    if not preview.is_visible():
         page.get_by_text("Проверка фото камеры", exact=True).click()
+    expect(image).to_have_count(0)
+    preview.click()
     check_visible_photo(image, 320, 180)
+    page.get_by_role("dialog", name="camera (копия).jpg", exact=True).get_by_role("button", name="Закрыть").click()
     print("Invoice camera copy visible, original attachments verified in ZIP", flush=True)
 
 

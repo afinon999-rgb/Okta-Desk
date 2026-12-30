@@ -85,6 +85,13 @@ export function replaceRejectedDraftPhotos(key,token,files){
   const file=files[0]||null;
   writeDraft(key,{...current,file,files:files.length>1?files:undefined,fileHint:file?{name:file.name,size:file.size,lastModified:file.lastModified}:null,fileHints:files.length>1?files.map(f=>({name:f.name,size:f.size,lastModified:f.lastModified})):undefined});return true;
 }
+// A lost acknowledgement can leave the queued identifier on a live draft.
+// Once its cancellation is confirmed the next schedule needs a fresh id.
+export function clearCancelledToken(key,token){
+  const current=readDraft(key);
+  if(token&&current.token===token)writeDraft(key,{...current,token:''});
+}
+
 export function finishSend(key, token, otherKey) {
   const sent=readDraft(key);
   if(!token||sent.token!==token)return;

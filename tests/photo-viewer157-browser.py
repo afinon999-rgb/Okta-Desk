@@ -1,4 +1,5 @@
 import sys,json,os,shutil,struct,zlib
+from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright,expect
 fixture=json.load(sys.stdin)
@@ -8,9 +9,20 @@ def png(w,h):
 with sync_playwright() as pw:
  for engine,path in [(pw.chromium,os.getenv('CHROMIUM_PATH') or shutil.which('chromium')),(pw.webkit,os.getenv('WEBKIT_PATH') or None)]:
   browser=engine.launch(executable_path=path);page=browser.new_page(viewport={'width':320,'height':568});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+  root=Path(__file__).resolve().parents[1]
+  previews=[]
+  forwarded=[]
   originals=[]
   def route(r):
    if r.request.resource_type=='document':r.fulfill(body='<style>'+fixture['css']+'</style><div id="root"></div><script>'+fixture['js']+'</script>',content_type='text/html')
+   elif '/api/chat/forward-targets?' in r.request.url:r.fulfill(json=[])
+   elif '/api/chat-file?message=5&' in r.request.url:
+    args=parse_qs(urlparse(r.request.url).query)
+    assert args['view']==['1'] and args['part']==['1']
+    forwarded.append(r.request.resource_type)
+    r.fulfill(path=root/'tests/fixtures/avatar-test.heic',content_type='image/heic')
+   elif '/photo-decoder/heic-worker.js' in r.request.url:r.fulfill(path=root/'src/client/heic-worker.js',content_type='text/javascript')
+   elif '/photo-decoder/libheif-worker-library.js' in r.request.url:r.fulfill(path=root/'node_modules/libheif-js/libheif-wasm/libheif-bundle.mjs',content_type='text/javascript')
    elif '/api/chat-file?' in r.request.url and 'view=1' not in r.request.url:
     args=parse_qs(urlparse(r.request.url).query)
     index=int(args['part'][0]);originals.append(index)
@@ -19,6 +31,7 @@ with sync_playwright() as pw:
     r.fulfill(body=bytes([1,index,3]),content_type='application/octet-stream')
    else:
     part=int(parse_qs(urlparse(r.request.url).query).get('part',['1'])[0])
+    if '/api/chat-file?' in r.request.url:previews.append(part)
     r.fulfill(body=png(200,600) if part%2 else png(600,150),content_type='image/png')
   page.route('**/*',route)
   page.add_init_script("""window.steps=[];
@@ -31,21 +44,25 @@ with sync_playwright() as pw:
    page.goto(f'https://fixture.test/?{count}#topics/fixture')
    grid=page.locator('.chat-album-grid')
    expect(grid.locator('button')).to_have_count(count)
-   grid.locator("img").evaluate_all("images=>images.forEach(image=>image.loading='eager')")
-   page.wait_for_function("[...document.querySelectorAll('.chat-album-grid img')].every(i=>i.complete&&i.naturalWidth)")
-   sizes=grid.locator('img').evaluate_all("""images=>images.map(image=>{
-     const button=image.parentElement,s=getComputedStyle(image),box=button.getBoundingClientRect(),r=image.getBoundingClientRect();
-     return [s.objectFit,getComputedStyle(button).borderRadius,getComputedStyle(button).overflow,r.width,r.height,box.width,box.height,r.y];
+   expect(grid.locator('img')).to_have_count(0)
+   covers=grid.locator('.media-cover')
+   expect(covers).to_have_count(count)
+   sizes=covers.evaluate_all("""items=>items.map(cover=>{
+     const button=cover.parentElement,s=getComputedStyle(cover),box=button.getBoundingClientRect(),r=cover.getBoundingClientRect();
+     return [s.backgroundImage.includes('gradient'),getComputedStyle(button).borderRadius,getComputedStyle(button).overflow,r.width,r.height,box.width,box.height,r.y];
    })""")
-   assert all(row[:3]==['cover','11px','hidden'] and row[3:5]==row[5:7] and row[4]==sizes[0][4] for row in sizes),sizes
+   assert not previews and not originals
+   assert all(row[:3]==[True,'11px','hidden'] and row[3:5]==row[5:7] and row[4]==sizes[0][4] for row in sizes),sizes
    assert sizes[-2][3]==sizes[-1][3] and sizes[-2][-1]==sizes[-1][-1],sizes
    if count==3:assert sizes[0][3]==sizes[1][3]*2+4 and sizes[0][-1]<sizes[1][-1],sizes
   page.goto('https://fixture.test/#topics/fixture');page.locator('.chat-album-grid button').first.wait_for()
   assert page.locator('.chat-album-grid button').count()==4
+  assert not previews and not originals
   assert page.get_by_role('button',name='Открыть все 10 фото').inner_text()=='+6'
   for width,height,zoom in [(320,568,100),(390,844,165),(320,294,100),(900,420,165)]:
    page.set_viewport_size({'width':width,'height':height});page.evaluate('(z)=>document.documentElement.style.fontSize=z+"%"',zoom)
    trigger=page.get_by_role('button',name='Открыть фото 2 из 10',exact=True);trigger.click();dialog=page.locator('.photo-viewer-host');expect(dialog).to_be_visible();img=dialog.locator('img');assert img.evaluate('(i)=>i.decode().then(()=>i.naturalWidth>0)')
+   if height==568:assert set(previews)=={1},previews
    assert dialog.evaluate('d=>d.parentElement===document.body')
    page.evaluate('compact=>document.documentElement.toggleAttribute("data-compact-viewport",compact)',height<=420)
    assert dialog.locator('h2').evaluate('e=>e.scrollHeight<=e.clientHeight+1')
@@ -143,4 +160,13 @@ with sync_playwright() as pw:
   page.set_viewport_size({'width':320,'height':568});page.evaluate('document.documentElement.style.fontSize="100%"');page.locator('#profile-open').click();profile=page.locator('#profile');profile.get_by_role('button',name='Посмотреть фото',exact=False).click();dialog=page.locator('.photo-viewer-host');expect(dialog).to_be_visible();assert page.evaluate('document.elementFromPoint(10,10).closest(".photo-viewer-host")!==null');page.keyboard.press('Escape');expect(dialog).to_have_count(0);expect(profile).to_be_visible();assert profile.get_by_role('button',name='Посмотреть фото',exact=False).evaluate('e=>e===document.activeElement');page.keyboard.press('Escape');expect(profile).to_have_count(0)
   page.set_viewport_size({'width':320,'height':294});thumb=page.locator('.chat-album-draft .photo-preview').first;thumb.scroll_into_view_if_needed();box=thumb.bounding_box();page.mouse.click(box['x']+box['width']/2,box['y']+box['height']/2);expect(page.locator('.photo-viewer-host')).to_be_visible();assert page.locator('.chat-album-draft>div>div').count()==10;page.keyboard.press('Escape');expect(page.locator('.photo-viewer-host')).to_have_count(0)
   assert page.locator('.chat-album-draft>div>div').count()==10;remove=page.get_by_role('button',name='Убрать фото 2',exact=True);assert remove.bounding_box()['height']>=44;remove.click();assert page.locator('.chat-album-draft>div>div').count()==9
+  if engine.name=='chromium':
+   page.goto('https://fixture.test/?forward')
+   preview=page.locator('.forward-photo .photo-preview')
+   expect(preview).to_be_visible()
+   assert not forwarded
+   preview.click()
+   page.wait_for_function("document.querySelector('.photo-viewer-host img')?.naturalWidth>0",timeout=12000)
+   assert forwarded and forwarded[0]=='image'
+   print('Forwarded HEIC frame decoded after explicit tap',forwarded)
   assert not errors,errors;browser.close();print(engine.name+' portal, ten frames, zoom/pan, compact controls, 165%, native parent, focus and separate removal passed')

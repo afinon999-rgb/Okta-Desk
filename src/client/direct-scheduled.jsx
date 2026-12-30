@@ -3,7 +3,7 @@ import {Clock,Trash2} from 'lucide-react';
 import {cafeDay,cafeTime,dayDelta,taskUnix,validDay} from '../shared.js';
 import {api,Dialog,Field,FormError} from './ui.jsx';
 import {DateInput} from './date-input.jsx';
-import {editDraft,finishSend,prepareSend} from './drafts.js';
+import {clearCancelledToken,editDraft,finishSend,prepareSend} from './drafts.js';
 import {pollWhileVisible} from './refresh.js';
 
 const formatted=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
@@ -40,11 +40,15 @@ export default function ScheduledDirect({topic,draftKey,text,attached,writable,o
       finishSend(draftKey,outgoing.token);if(!alive.current)return;
       setNotice(result.sent?'Сообщение уже отправлено.':'Запланировано на '+formatted.format(due)+' МСК.');
       if(result.sent)onDelivered();void load();
-    }catch(e){if(alive.current){setError(e.message);void load();}}finally{lock.current=false;if(alive.current)setBusy('');}
+    }catch(e){
+      if(e.status===409&&e.code==='schedule_cancelled')clearCancelledToken(draftKey,outgoing.token);
+      if(alive.current){setError(e.message);void load();}
+    }finally{lock.current=false;if(alive.current)setBusy('');}
   }
   async function cancel(id){
     if(lock.current)return;lock.current=true;setBusy(id);setError('');setNotice('');
-    try{await api('direct/scheduled/cancel',{id,topic_id:topic.id});if(!alive.current)return;
+    try{await api('direct/scheduled/cancel',{id,topic_id:topic.id});
+      clearCancelledToken(draftKey,id);if(!alive.current)return;
       setItems(current=>current?.filter(item=>item.id!==id));setNotice('Отправка отменена.');}
     catch(e){if(alive.current)setError(e.message);}finally{if(alive.current)void load();lock.current=false;if(alive.current)setBusy('');}
   }

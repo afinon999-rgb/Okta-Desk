@@ -62,11 +62,13 @@ def attachments(page, origin, clipboard=True):
         with page.expect_response(lambda r: "/api/support/image?" in r.url) as received:
             detail.get_by_role("button", name="Посмотреть скриншот").click()
         assert received.value.status == 200 and b"vpAg" not in received.value.body()
-        picture = detail.get_by_alt_text(re.compile("Скриншот к обращению"))
+        enlarged = page.get_by_role("dialog", name=re.compile("^Скриншот к обращению"))
+        picture = enlarged.locator("img")
         assert picture.evaluate("""async img => {
           await img.decode();const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
           ctx.drawImage(img,0,0);return [img.naturalWidth,img.naturalHeight,...ctx.getImageData(0,0,1,1).data]
         }""") == [24, 16, 22, 76, 132, 255]
+        enlarged.get_by_role("button", name="Закрыть", exact=True).click()
         detail.get_by_role("button", name="Закрыть", exact=True).click()
 
 
@@ -124,11 +126,25 @@ def multi_report_and_duties(page, origin):
     assert saved.value.status == 200, saved.value.text()
     row = page.locator("button.desk-record").filter(has_text="Тест нескольких вложений")
     expect(row.get_by_text("3 вложения", exact=True)).to_be_visible()
+    reads = []
+    def record_media(request):
+        if "/api/support/attachment?" in request.url:
+            reads.append(request.url)
+    page.on("request", record_media)
     row.click()
     detail = page.get_by_role("dialog", name=re.compile("Обращение №"))
     detail.get_by_text("Вложения (3)", exact=True).click()
-    expect(detail.get_by_alt_text("Скриншот 1")).to_be_visible()
-    assert detail.get_by_alt_text("Скриншот 2").evaluate("img=>img.decode().then(()=>img.naturalWidth===24)")
+    buttons = detail.locator(".report-media-list button.photo-preview.desk-screenshot")
+    expect(buttons).to_have_count(2)
+    expect(buttons.first).to_be_visible()
+    assert not reads
+    for index in (0, 1):
+        buttons.nth(index).click()
+        enlarged = page.get_by_role("dialog", name="Скриншот " + str(index + 1), exact=True)
+        assert enlarged.locator("img").evaluate("img=>img.decode().then(()=>img.naturalWidth===24)")
+        assert len(set(reads)) == index + 1
+        enlarged.get_by_role("button", name="Закрыть", exact=True).click()
+    page.remove_listener("request", record_media)
     video = detail.get_by_label("Запись экрана 3", exact=True)
     expect(video).to_be_hidden()
     assert video.get_attribute("src") is None
@@ -292,9 +308,12 @@ def edit_report(page, origin):
     detail.get_by_role("button", name="Редактировать обращение", exact=True).click()
     editor = page.get_by_role("dialog", name="Редактировать обращение", exact=True)
     expect(editor.get_by_role("textbox", name="Что произошло?")).to_have_value(original)
-    current = editor.get_by_alt_text("Текущий скриншот", exact=True)
-    current.wait_for()
-    assert current.evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
+    current = editor.get_by_role("button", name="Посмотреть фото «Текущий скриншот»", exact=True)
+    expect(current.locator("img")).to_have_count(0)
+    current.click()
+    enlarged = page.get_by_role("dialog", name="Текущий скриншот", exact=True)
+    assert enlarged.locator("img").evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
+    enlarged.get_by_role("button", name="Закрыть", exact=True).click()
     editor.get_by_role("textbox", name="Что произошло?").fill(updated)
     editor.get_by_label("Скриншот", exact=True).set_input_files({
         "name": "replacement.png", "mimeType": "image/png", "buffer": screenshot()})
@@ -310,7 +329,7 @@ def edit_report(page, origin):
     editor.get_by_role("button", name="Убрать скриншот", exact=True).click()
     expect(editor.get_by_text("Скриншот будет удалён.", exact=False)).to_be_visible()
     editor.get_by_role("button", name="Оставить прежний", exact=True).click()
-    editor.get_by_alt_text("Текущий скриншот", exact=True).wait_for()
+    expect(current).to_be_visible()
     editor.get_by_role("button", name="Убрать скриншот", exact=True).click()
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/support/edit")) as removed:
         editor.get_by_role("button", name="Сохранить изменения", exact=True).click()
@@ -1980,7 +1999,16 @@ def inline_chat_media(browser, origin):
                 "file": {"name": name, "mimeType": mime, "buffer": data}})
             assert response.ok, (name, response.text())
             messages.append((response.json()["seq"], name, data, label))
+        reads = []
+        page.on("request", lambda r: reads.append(r.url) if "/api/chat-file?" in r.url else None)
         page.goto(origin + "/#topics/" + topic + "?view=direct")
+        page.get_by_role("button", name="Открыть фото", exact=True).wait_for()
+        start = page.get_by_role("button", name="Воспроизвести · clip.mp4", exact=True)
+        start.scroll_into_view_if_needed()
+        player = page.locator("video[aria-label='clip.mp4']")
+        assert player.get_attribute("src") is None
+        expect(page.locator(".chat-media img")).to_have_count(0)
+        assert not reads, reads
         for seq, name, data, label in messages:
             row = page.locator(f"#chat-msg-{seq}")
             expect(row).to_contain_text("Подпись к вложению")
@@ -1995,18 +2023,20 @@ def inline_chat_media(browser, origin):
                 download.click()
             assert received.value.suggested_filename == name
             assert received.value.path().read_bytes() == data
-        picture = page.get_by_alt_text("portrait.png", exact=True)
+        reads.clear()
+        page.get_by_role("button", name="Открыть фото", exact=True).click()
+        dialog = page.get_by_role("dialog", name="portrait.png", exact=True)
+        picture = dialog.get_by_alt_text("portrait.png", exact=True)
         assert picture.evaluate("""async img => {
             await img.decode();
             return img.naturalHeight === 480 && Math.abs(img.width / img.height - 180 / 480) < .02;
         }""")
-        page.get_by_role("button", name="Открыть фото", exact=True).click()
-        dialog = page.get_by_role("dialog", name="portrait.png", exact=True)
-        expect(dialog.get_by_alt_text("portrait.png", exact=True)).to_be_visible()
+        expect(picture).to_be_visible()
+        assert reads and all("message=" + str(messages[0][0]) in url and "view=1" in url for url in reads), reads
         dialog.get_by_role("button", name="Закрыть", exact=True).click()
-        player = page.locator("video[aria-label='clip.mp4']")
+        player.evaluate("video => { video.muted = true; }")
+        start.click()
         expect(player).to_be_visible()
-        player.evaluate("async video => { video.muted = true; await video.play(); }")
         page.wait_for_function("document.querySelector('video[aria-label=\"clip.mp4\"]').currentTime > 0")
         for name, mime, data in [("uploaded.png", "image/png", photo)]:
             page.get_by_label("Файл для чата", exact=True).set_input_files({
@@ -2015,7 +2045,11 @@ def inline_chat_media(browser, origin):
                 page.get_by_role("button", name="Отправить сообщение", exact=True).click()
             assert sent.value.ok, sent.value.text()
             row = page.locator(f"#chat-msg-{sent.value.json()['seq']}")
-            expect(row.get_by_alt_text(name, exact=True)).to_be_visible()
+            expect(row.locator("img[alt='uploaded.png']")).to_have_count(0)
+            row.get_by_role("button", name="Открыть фото", exact=True).click()
+            opened = page.get_by_role("dialog", name=name, exact=True)
+            expect(opened.get_by_alt_text(name, exact=True)).to_be_visible()
+            opened.get_by_role("button", name="Закрыть", exact=True).click()
             download = row.get_by_role("link", name="Скачать фото", exact=True)
             with page.expect_download() as received:
                 download.click()
@@ -2103,6 +2137,8 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         overlay = row.locator(".video-toggle span")
         expect(overlay).to_be_visible()
         selector = f'#chat-msg-{message} video'
+        assert page.locator(selector).get_attribute("src") is None
+        play.click()
         page.wait_for_function("""selector => {const video=document.querySelector(selector);
             return video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0}""", arg=selector)
         # Solid-colour fixtures prove decoding through opaque non-black pixels, not texture contrast.
@@ -2118,7 +2154,6 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
             return frame.total>0&&frame.decoded/frame.total>.95 ? frame : false;
         }""", arg=selector).json_value()
         assert frame["total"] > 0 and frame["decoded"] / frame["total"] > 0.95, frame
-        play.click()
         pause = row.get_by_role("button", name="Приостановить видеокружок")
         expect(pause).to_be_visible()
         expect(overlay).to_have_count(0)
@@ -2139,10 +2174,11 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         writes = []
         page.on("request", lambda r: writes.append(r.url) if "/api/video-message?" in r.url else None)
         page.route(endpoint, lambda route: held.append(route), times=1)
+        page.reload(wait_until="domcontentloaded")
+        expect(play).to_be_visible()
+        assert not held
         with page.expect_request(endpoint):
-            page.reload(wait_until="domcontentloaded")
-            expect(play).to_be_visible()
-        play.click()
+            play.click()
         expect(pause).to_be_visible()
         assert len(held) == 1
         held[0].fulfill(status=503, body="Unavailable")

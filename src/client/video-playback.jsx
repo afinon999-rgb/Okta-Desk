@@ -39,9 +39,9 @@ export function VideoPlayback({message}){
       if(error.name!=='AbortError'&&currentVideo===video)playbackFailed(video);
     }
   }
-  return <div className="video-note"><button type="button" className="round-video video-toggle" onClick={toggle}
+  return <div className="video-note"><button type="button" className="round-video video-toggle media-mist" onClick={toggle}
     aria-label={playing?'Приостановить видеокружок':'Воспроизвести видеокружок'}>
-    <video key={generation} ref={player} src={generation===0?source:undefined} playsInline preload="metadata"
+    <video key={generation} ref={player} playsInline preload="none"
       onPlay={event=>{if(!event.currentTarget.paused)setPlaying(true);}} onPause={()=>setPlaying(false)}
       onEnded={()=>setPlaying(false)} onError={event=>playbackFailed(event.currentTarget)}/>
     {!playing&&<span aria-hidden="true"><Play size={22} fill="currentColor"/></span>}</button>

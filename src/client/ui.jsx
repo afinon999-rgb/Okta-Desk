@@ -1,6 +1,6 @@
 import {taskRecipient} from '../shared.js';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import { BookOpen, Check, X, ClipboardCheck, FileText, StickyNote, Pin, Inbox, LoaderCircle } from 'lucide-react';
+import { BookOpen, Check, Image as Picture, X, ClipboardCheck, FileText, StickyNote, Pin, Inbox, LoaderCircle } from 'lucide-react';
 import {Select} from './choice-field.jsx';
 import {defaultRoles} from '../roles.js';
 import { areas,kinds } from '../shared.js';
@@ -110,9 +110,9 @@ export function TopicRow({topic,onClick,active=false,compact=false,draft=''}){
 }
 export function CardTile({card,onClick}){
   const I=kindIcon[card.kind]||BookOpen;
-  const image=card.file_type?.startsWith('image/')?'/api/material-preview?id='+encodeURIComponent(card.id):card.photo;
+  const image=card.file_type?.startsWith('image/')||card.photo;
   return <button className="card-tile" onClick={onClick}>
-    {image?<img src={image} alt="" loading="lazy"/>:<span className={'tile-placeholder '+card.area}><I size={30}/></span>}
+    {image?<span className="tile-placeholder media-mist" aria-hidden="true"><Picture size={22}/></span>:<span className={'tile-placeholder '+card.area}><I size={30}/></span>}
     <span className="tile-copy"><small><I size={13}/>{kinds[card.kind]}</small><strong>{card.title}</strong><span><Area code={card.area}/></span></span></button>;
 }
 export function MenuChoice({icon:I,title,sub,onClick}){return <button className="menu-choice" onClick={onClick}><span className="icon-tile all"><I size={21}/></span><span><strong>{title}</strong>{sub&&sub!==title&&<small>{sub}</small>}</span></button>;}
