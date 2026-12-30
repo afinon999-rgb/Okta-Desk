@@ -17,11 +17,12 @@ const isToken=value=>typeof value==='string'&&/^okb_[0-9a-f]{64}$/.test(value);
 
 // The database holds only the wrapping key's fingerprint. The private bucket
 // holds only the key. Neither backup by itself can disclose a bearer token.
-async function wrappingKey(db,bucket,create){
+export async function wrappingKey(db,bucket,create){
   if(!bucket)throw unavailable();
   const find=db.prepare("SELECT id FROM settings WHERE id GLOB 'bot-wrap-v1/*' LIMIT 1");
   let stored=await find.first('id'),raw;
   if(!stored&&create){
+    if(await db.prepare("SELECT 1 FROM settings WHERE id GLOB 'presto-v1/*' LIMIT 1").first())throw unavailable();
     if(await db.prepare("SELECT 1 FROM assistant_grants WHERE substr(digest,65,4)=':v1:' LIMIT 1").first())throw unavailable();
     const candidate=crypto.getRandomValues(new Uint8Array(32)),fingerprint=await fingerprintOf(candidate);
     await bucket.put(objectKey(fingerprint),candidate);
