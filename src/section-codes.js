@@ -10,7 +10,10 @@ export const screenReads=new Set([
   'expenses','expenses/ledger','notebook','letters/inbox','storage/usage'
 ]);
 
-const areas=new Set([...screenReads,'state','launch','activity','thread','message','save','upload','history','around','tail','shared',
+// Names only, never a request path, message identifier or request body.
+const chatWrites=new Set(['read','mentions/read','chat/forward','direct','direct/group-member','topic/preference',
+  'message/reaction','message/edit','message/delete','voice-message','video-message','chat-file-message']);
+const areas=new Set([...screenReads,...chatWrites,'state','launch','activity','thread','message','save','upload','history','around','tail','shared',
   'Overview','Materials','MaterialDetail','Tasks','TaskDetail','Chats','SecurityAlerts','Letters','Coffeehouses',
   'TopicForm','MaterialForm','TaskForm','ProfileForm','OwnerProfile','EmailLoginSettings','section']);
 export const knownArea=area=>areas.has(area)?area:'section';
@@ -29,6 +32,7 @@ export function validSectionEvent(row){
 
 export function sectionArea(route,write){
   if(route.startsWith('support/diagnostic'))return;
+  if(write&&chatWrites.has(route))return route;
   if(screenReads.has(route)||['thread','state','activity'].includes(route))return route;
   if(write)return route.includes('message')?'message':route.startsWith('uploads/')?'upload':'save';
 }

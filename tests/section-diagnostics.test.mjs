@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate} from 'node:timers/promises';
 import {renderSummary} from '../scripts/section-summary.mjs';
-import {validSectionEvent} from '../src/section-codes.js';
+import {validSectionEvent,sectionArea} from '../src/section-codes.js';
 import {bindDiagnostics,watchRead,sectionEvent} from '../src/client/section-diagnostics.js';
 import {reportSection} from '../src/client/deferred-resource.js';
 import {api,setClientWorkspace} from '../src/client/api.js';
@@ -131,4 +131,16 @@ test('a permanently unavailable collector stops after three attempts including f
     window.dispatchEvent(new Event('desk-read-ready'));await tick(130000);
   }
   assert.equal(requests.length,3);assert.equal(new Set(requests.map(r=>r.body.nonce)).size,1);
+});
+
+test('chat write diagnostics distinguish known operations without arbitrary paths or identifiers',()=>{
+  for(const area of ['read','mentions/read','chat/forward','direct','direct/group-member','topic/preference',
+    'message/reaction','message/edit','message/delete','voice-message','video-message','chat-file-message']){
+    assert.equal(sectionArea(area,true),area);
+    assert.ok(validSectionEvent([area,'server','other',500,0,'unknown','server',0,-1]));
+    assert.equal(sectionArea(area,false),undefined);
+    assert.ok(!sectionArea(area+'/'+privateMarker,true).includes(privateMarker));
+    assert.ok(!validSectionEvent([area+'/'+privateMarker,'server','other',500,0,'unknown','server',0,-1]));
+  }
+  assert.equal(sectionArea('support/diagnostics',true),undefined);
 });

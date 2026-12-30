@@ -685,9 +685,9 @@
 .chat-screen .thread .message-feed .message.mine:not(.emoji-only,.media-message,.sticker-message,.video-note-message):not(.group-end)>.bubble{border-bottom-right-radius:var(--tail)}
 
 /* Content sized bubbles and restrained engraved backdrop. */
-.chat-screen .thread{position:relative;isolation:isolate;background:linear-gradient(145deg,#10276f 0%,#325cea 54%,#153ba9 100%)}
-.chat-screen .thread::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--picture) center/cover no-repeat;opacity:.42}
-.chat-screen .thread::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:#fff0d0;opacity:.22;mask:url('/photos/okta-octopus.webp') right -75px center / 440px auto no-repeat;-webkit-mask:url('/photos/okta-octopus.webp') right -75px center / 440px auto no-repeat}
+.chat-screen .thread{position:relative;isolation:isolate;background:linear-gradient(#414b6052,#414b6052),linear-gradient(145deg,#10276f 0%,#325cea 54%,#153ba9 100%)}
+.chat-screen .thread::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:var(--picture) center/cover no-repeat;opacity:.36;filter:blur(1.25px)}
+.chat-screen .thread::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:#fff0d0;opacity:.16;mask:url('/photos/okta-octopus.webp') right -75px center / 440px auto no-repeat;-webkit-mask:url('/photos/okta-octopus.webp') right -75px center / 440px auto no-repeat}
 .chat-screen .room-list{background:#102451}
 .chat-screen .page-heading h1,.chat-screen:not(.thread-open) .page-heading h1{font-size:24px;line-height:29px;font-weight:700;text-transform:none;letter-spacing:-.02em}
 .chat-screen .room-results .chat-list-title{font-size:16px;line-height:20px;font-weight:700;letter-spacing:0}
@@ -706,12 +706,9 @@
 .chat-screen .thread .message-feed .bubble-author{font:700 14px/18px var(--face)}
 .chat-screen .thread .message-feed .bubble-meta,.chat-screen .thread .message-feed .bubble-meta time,.chat-screen .thread .message-feed .message-edited{font-size:12px;font-weight:400;line-height:16px}
 .chat-screen .thread .message-feed .bubble-more{opacity:1;visibility:visible}
-.chat-screen .thread .message-feed .media-message>.bubble{max-width:min(86%,288px)}
-.chat-screen .thread .message-feed .media-message>.bubble>.bubble-line{padding:4px 4px 0;width:fit-content;max-width:100%;border-radius:0 0 20px 20px}
-.chat-screen .thread .message-feed .media-message .bubble-author{display:block;margin:0;padding:7px 9px 5px;border:1px solid var(--rim);border-bottom:0;border-radius:20px 20px 0 0;background:var(--glass)}
+.chat-screen .thread .message-feed .media-message>.bubble>.bubble-line{padding:4px 4px 0;width:100%;max-width:100%;border-radius:0 0 20px 20px}
+.chat-screen .thread .message-feed .media-message .bubble-author{display:block;width:100%;text-align:left;margin:0;padding:7px 9px 5px;border:1px solid var(--rim);border-bottom:0;border-radius:20px 20px 0 0;background:var(--glass)}
 .chat-screen .thread .message-feed .media-message>.bubble:not(:has(>.bubble-author))>.bubble-line{border-radius:20px}
-.chat-screen .thread .message-feed .media-message .chat-media{max-width:280px;width:100%}
-.chat-screen .thread .message-feed .media-message .bubble-copy{max-width:100%}
 .chat-screen .thread .message-feed .message .voice-play{color:var(--actiontext);background:var(--action)}
 .chat-screen .thread .message-feed .message.mine .voice-play{color:#f5ead2;background:#163784}
 .chat-screen .thread .thread-head{padding-top:max(7px,env(safe-area-inset-top,0px));padding-bottom:7px;min-height:62px;gap:7px;box-shadow:0 1px 0 #9cbbff16,0 4px 18px #00124b20}
@@ -953,14 +950,41 @@
  .forward-dialog .search-box input::placeholder{font-size:13px}
 }
 
+/* Let the available row set photo width, even for a short caption, a
+   read-only chat or an album whose covers have no intrinsic image size. */
+.chat-screen .thread .message-feed .media-message{width:100%;max-width:none}
+.chat-screen .thread .message-feed .media-message.mine{justify-content:flex-end}
+.chat-screen .thread .message-feed .media-message>.bubble{width:min(86%,288px);max-width:100%}
+.chat-screen .thread .message-feed .media-message :is(.bubble-copy,.chat-media){width:100%;max-width:100%;grid-template-columns:minmax(0,1fr)}
+.direct-attachment .photo-preview{width:278px;max-width:100%}
+.direct-attachment .photo-preview img{width:100%;height:auto}
 .chat-media :is(button.chat-media-photo,button.media-video-start){
-  width:min(68vw,18rem);max-width:100%;aspect-ratio:16/10
+  width:100%;max-width:100%;aspect-ratio:16/10
 }
 .chat-media video:not([src]){display:none}
 .video-toggle video:not([src]){opacity:0}
-.chat-album .chat-album-grid{width:280px;max-width:100%}
+.chat-album .chat-album-grid{width:100%;max-width:280px}
 .chat-album-grid button:nth-child(2n) .media-cover{--light-x:85%}
 .chat-album-grid button:nth-child(3n) .media-cover{--light-x:54%}
 .chat-album-grid .media-cover-action,.forward-photo .media-cover-action{padding:10px}
 .chat-album-grid .chat-media-photo:has(.chat-album-more) .media-cover-action{display:none}
 .forward-dialog .forward-photo .photo-preview{width:48px;height:48px;flex:none}
+
+.message .quote-link{
+ display:block;width:100%;min-height:44px;text-align:start;border:0;border-inline-start:3px solid currentColor;
+ background:var(--soft);color:inherit;cursor:pointer;border-radius:4px 10px 10px 4px
+}
+.message .quote-link:focus-visible,.message-target .bubble{outline:2px solid var(--accent,var(--brand));outline-offset:2px}
+.group-details .message-actions .group-leave{min-height:46px;border-block-start:1px solid var(--line);margin-top:5px}
+.forward-dialog .message-quote{padding:7px 10px;border-inline-start:3px solid var(--brand);border-radius:4px 10px 10px 4px;background:var(--soft)}
+.forward-dialog .forward-sort{display:block;color:var(--muted);padding:4px 6px;font-size:12px}
+.forward-dialog .forward-targets button{min-height:56px;padding:7px 9px;border-radius:13px;text-align:left}
+.forward-targets .forward-tick{color:var(--muted);opacity:.64}
+.forward-targets .forward-check{width:20px;height:20px;display:grid;place-items:center;background:var(--brand);color:var(--on-brand,#fff);border-radius:50%}
+.forward-dialog .forward-confirm strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.forward-dialog .forward-confirm.is-warning p{font-weight:600;color:inherit}
+@media(max-height:440px){
+ .forward-dialog .forward-confirm:not(.is-warning) p,.forward-dialog .message-quote,.forward-dialog .forward-sort{display:none}
+ .scrim .dialog.forward-dialog{gap:4px}
+ .forward-dialog .forward-confirm{padding-top:2px}
+}

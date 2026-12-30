@@ -79,6 +79,41 @@ export const snapshotBudget={maxMs:90000,idleMs:20000};
 // uses the shorter silence interval between chunks. Never shorten the
 // first-byte limit. Later refresh cycles use the full 20 s idle window.
 export const openingBudget={maxMs:90000,idleMs:6500};
+// The activity listener can run before the session and foreground chat on
+// resume. Fetch priority alone does not reserve a connection in WebViews.
+// Let this turn start the foreground reads. A passive activity poll waits
+// at most one chat tick, never eating into its own first-byte deadline.
+const primaryHeaders=new Set(),activityWaiters=new Set();
+function primaryRead(signal){
+  function done(){
+    if(!primaryHeaders.delete(done))return;
+    signal.removeEventListener('abort',done);
+    window.removeEventListener('desk-workspace-changed',done);
+    for(const release of activityWaiters)release();
+  }
+  primaryHeaders.add(done);
+  signal.addEventListener('abort',done,{once:true});
+  window.addEventListener('desk-workspace-changed',done);
+  return done;
+}
+function yieldActivity(signal){
+  return new Promise(resolve=>{
+    let timer=setTimeout(()=>{
+      if(!primaryHeaders.size)return release();
+      activityWaiters.add(release);
+      timer=setTimeout(release,5000);
+    },0);
+    function release(){
+      clearTimeout(timer);
+      activityWaiters.delete(release);
+      signal.removeEventListener('abort',release);
+      window.removeEventListener('desk-workspace-changed',release);
+      resolve();
+    }
+    signal.addEventListener('abort',release,{once:true});
+    window.addEventListener('desk-workspace-changed',release);
+  });
+}
 // Only visible thread/activity polls can use a restored connection. A fast
 // neighbour alone says nothing about a slow first byte. Require an actual
 // transport reset while waiting, then a later authenticated GET that completed.
@@ -132,6 +167,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
   const read=!data&&snapshotPaths.has(route);
   const pending=read&&canReplace&&waitForHeaders(route,path,started,signal,canReplace);
+  const releaseSlot=signal&&!data&&route==='thread'&&liveScreen()?primaryRead(signal):null;
   let response,replaced=false;
   try{
     if(pending){
@@ -149,6 +185,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
     if(error?.cancelled)throw error;
     if(read&&!replaced)peerRead(route,started,true);
     throw new Error('Нет связи с Okta-Desk. Проверьте мобильную сеть или работу VPN и попробуйте ещё раз.');}
+  finally{releaseSlot?.();}
   current();onResponse?.(response.status);
   if(response.status===304&&previous?.etag)return previous;
 
@@ -243,18 +280,25 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   const controller=new AbortController(),turn=generation;
   const cancel=()=>controller.abort();
   if(recovery?.signal?.aborted)cancel();else recovery?.signal?.addEventListener('abort',cancel,{once:true});
-  const read=attempt=>{
+  // Keep the reservation through a first transport reset. The normal state
+  // retry (750 ms) can then reopen the connection for both reads.
+  const releaseState=!data&&path.split('?')[0]==='state'&&liveScreen()&&!controller.signal.aborted?primaryRead(controller.signal):null;
+  const read=async attempt=>{
+    if(!data&&path==='activity?chat=all'&&recovery?.passive&&liveScreen()&&!controller.signal.aborted){
+      await yieldActivity(controller.signal);
+      if(controller.signal.aborted||!current()||document.hidden)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});
+    }
     let status;
     const trace=data?null:watchRead(path);
     const opening=!!recovery?.opening||attempt===0;
-    return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;trace?.headers(value);recovery?.onResponse?.(value);},trace?.body(progress)||progress,recovery?.canReplace),
+    return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;trace?.headers(value);releaseState?.();recovery?.onResponse?.(value);},trace?.body(progress)||progress,recovery?.canReplace),
       {timeoutMs,signal:controller.signal,onProgress:recovery?.onProgress,...(!data&&snapshotPaths.has(path.split('?')[0])?opening?openingBudget:snapshotBudget:{})})
       .then(value=>{trace?.end();return value;},error=>{trace?.end(error);throw returned(status,error);});
   };
   const current=()=>turn===generation&&(!recovery?.current||recovery.current());
   const result=(!recovery&&screen(path,data)?recoverScreenRead(read,{current,signal:controller.signal}):
     recovery&&recovery.retry!==false&&!data?recoverStateRead(read,{...recovery,current,signal:controller.signal}):read())
-    .finally(()=>recovery?.signal?.removeEventListener('abort',cancel));
+    .finally(()=>{releaseState?.();recovery?.signal?.removeEventListener('abort',cancel);});
   return {result,abort:()=>controller.abort()};
 }
 // The caller retains its own page only for the lifetime of the open conversation.

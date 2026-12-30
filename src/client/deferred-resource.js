@@ -145,7 +145,11 @@ export function deferredResource(load,css,name='default'){
       if(retry)retries++;
       else preloadChildren(load);
       const module=await (retry?import(retry):load());
-      if(shortGraph(load,globalThis.document,retry?'?retry='+retries:''))throw Object.assign(new Error('Incomplete module'),{code:'short_module'});
+      // A zero-byte HTTP success is a valid but empty JS module. Reject it
+      // before React caches an undefined component. Timing size zero alone
+      // could simply mean the browser did not expose a measurement.
+      if((!Object.keys(module).length&&registeredModule(load,globalThis.document))||
+          shortGraph(load,globalThis.document,retry?'?retry='+retries:''))throw Object.assign(new Error('Incomplete module'),{code:'short_module'});
       if(retry&&!signal.aborted){recovered=module;transportError=null;}
       return module;
     }catch(error){
@@ -154,7 +158,9 @@ export function deferredResource(load,css,name='default'){
           shortGraph(load,globalThis.document,retry?'?retry='+retries:''))){
         error=Object.assign(new Error('Incomplete module'),{code:'short_module',cause:error});
       }
-      transportError=assetFailure(error)?error:null;
+      // A broken child or interrupted token may surface as SyntaxError.
+      // Keep that diagnostic; only a user retry gets a fresh graph URL.
+      transportError=assetFailure(error)||error?.name==='SyntaxError'?error:null;
       throw error;
     }
   }

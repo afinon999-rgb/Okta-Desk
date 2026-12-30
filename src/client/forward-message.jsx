@@ -5,7 +5,7 @@ import {chatMediaType} from '../chat-files.js';
 import {newsDesk} from '../broadcast.js';
 import {Dialog,FormError,TopicIcon,api} from './ui.jsx';
 import {SearchBox} from './search-box.jsx';
-import {Check} from 'lucide-react';
+import {Check,Circle} from 'lucide-react';
 import {PhotoPreview} from './photo-viewer.jsx';
 
 function context(group){
@@ -16,7 +16,7 @@ function context(group){
 }
 const destination=group=>roomCaption(group)+' · '+context(group);
 const normalize=text=>text.trim().toLocaleLowerCase('ru').replace(/ё/g,'е');
-export function ForwardMessage({message,region,account,onClose,onSent}){
+export function ForwardMessage({message,region,account,topics=[],rooms=[],onClose,onSent}){
   const [targets,setTargets]=useState(null),[target,setTarget]=useState(null),[query,setQuery]=useState(''),[error,setError]=useState(''),[loading,setLoading]=useState(0),[busy,setBusy]=useState(false);
   const lock=useRef(false),pending=useRef(new Map());
   useEffect(()=>{
@@ -42,10 +42,14 @@ export function ForwardMessage({message,region,account,onClose,onSent}){
     return ()=>observer.disconnect();
   },[target]);
   const words=normalize(query).split(/\s+/);
+  // Annotate only destinations returned by the permission-checked endpoint.
+  // Never reuse another city's activity timestamp for a regional room.
+  const recent=new Map([...topics,...rooms].map(item=>[item.id,item.last_at||0]));
+  const time=group=>group.regional&&group.region!==region?0:recent.get(group.id)||0;
   const matches=targets?.filter(group=>{
     const text=normalize(destination(group));
     return words.every(word=>text.includes(word));
-  });
+  }).sort((a,b)=>time(b)-time(a));
   async function send(){
     if(lock.current||!target)return;
     lock.current=true;setBusy(true);setError('');
@@ -73,16 +77,17 @@ export function ForwardMessage({message,region,account,onClose,onSent}){
         setQuery(value);setTarget(null);setError('');
       }}/>
       <div ref={list} className="forward-targets" role="group" aria-label="Группы и темы">
+        {!query.trim()&&matches.length>0&&time(matches[0])>0&&<small className="forward-sort">Сначала недавние</small>}
         {matches.map(group=><button type="button" key={group.id+'/'+group.region} aria-pressed={group===target} disabled={busy}
-          aria-label={destination(group)} onClick={()=>{setTarget(group);setError('');}}>
+          aria-label={destination(group)} onClick={()=>{setTarget(group===target?null:group);setError('');}}>
           <TopicIcon topic={group} size="small"/>
           <span><strong>{roomCaption(group)}</strong><small>{context(group)}</small></span>
-          {group===target&&<Check size={20} aria-hidden="true"/>}
+          {group===target?<span className="forward-check"><Check size={16} aria-hidden="true"/></span>:<Circle className="forward-tick" size={20} aria-hidden="true"/>}
         </button>)}
         {!matches.length&&<p role="status">Группы и темы не найдены.</p>}
       </div>
     </>}
-    {target&&<div className="forward-confirm" aria-live="polite">
+    {target&&<div className={'forward-confirm'+(target.id===newsDesk||message.photoLabel?' is-warning':'')} aria-live="polite">
       <strong>{destination(target)}</strong>
       <p>{target.id===newsDesk?'Копия появится в объявлениях для сотрудников обоих регионов.':message.photoLabel?'Участники группы увидят только выбранное фото.':'Участники выбранной группы увидят копию сообщения и его вложений.'}</p>
     </div>}

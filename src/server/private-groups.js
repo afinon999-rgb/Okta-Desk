@@ -58,27 +58,31 @@ export async function savePrivateGroup(db,viewer,input,invite=false){
 export async function changeGroupMember(db,viewer,input){
   check(typeof input.version==='string','Обновите состав группы.',409);
   const id=str(input.id,100),target=str(input.target,200),operation=str(input.operation,20),version=str(input.version??'',250,0);
-  check(['admin','member','remove'].includes(operation),'Неизвестное действие.');
+  check(['admin','member','remove','leave'].includes(operation),'Неизвестное действие.');
+  const removing=operation==='remove'||operation==='leave';
   const key='private-group-admin/'+BufferlessHex(target)+'/'+id;
   const allowed=`EXISTS(SELECT 1 FROM topics t JOIN members p ON p.id=? JOIN members target ON target.id=?
     WHERE t.id=? AND t.workspace='brew' AND t.kind='private_group' AND ${chatMember}
     AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('p.id','t.id')})
     AND EXISTS(SELECT 1 FROM settings WHERE id=${privateGroupKey('target.id','t.id')})
-    AND target.id<>p.id AND target.id IS NOT ${groupCreator('t')} AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||target.id)
-    AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) OR ${groupCreator('t')}=p.id AND (?<>'remove' OR NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))
-      OR (?='remove' AND (p.role IN ('manager','barChef','kitchenChef') OR EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(p.id)||'/'||t.id)
-        AND NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))))
+    AND target.id IS NOT ${groupCreator('t')}
+    AND CASE WHEN ?='leave' THEN target.id=p.id ELSE
+      target.id<>p.id AND NOT EXISTS(SELECT 1 FROM settings WHERE id='owner/'||target.id)
+      AND (EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id) OR ${groupCreator('t')}=p.id AND (?<>'remove' OR NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))
+        OR (?='remove' AND (p.role IN ('manager','barChef','kitchenChef') OR EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(p.id)||'/'||t.id)
+          AND NOT EXISTS(SELECT 1 FROM settings WHERE id='private-group-admin/'||hex(target.id)||'/'||t.id))))
+    END
     AND ${formatActor}
     AND COALESCE((SELECT id FROM settings WHERE id>='private-group-version/'||hex(t.id)||'/' AND id<'private-group-version/'||hex(t.id)||'0'),'')=?)`;
-  const args=[viewer.id,target,id,operation,operation,...formatActorArgs(viewer),version];
+  const args=[viewer.id,target,id,operation,operation,operation,...formatActorArgs(viewer),version];
   const next='private-group-version/'+BufferlessHex(id)+'/'+crypto.randomUUID();
   const results=await db.batch([
     db.prepare(`INSERT INTO settings(id) SELECT ? WHERE ${allowed}`).bind(next,...args),
     db.prepare("DELETE FROM settings WHERE id>='private-group-version/'||hex(?)||'/' AND id<'private-group-version/'||hex(?)||'0' AND id<>? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(id,id,next,next),
-    ...(operation==='remove'?leaveMembership(db,target,{id,next}):[captureGroupOrder(db,id,next)]),
+    ...(removing?leaveMembership(db,target,{id,next}):[captureGroupOrder(db,id,next)]),
     db.prepare("DELETE FROM settings WHERE id=? AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(key,next),
     ...(operation==='admin'?[db.prepare('INSERT OR IGNORE INTO settings(id) SELECT ? WHERE EXISTS(SELECT 1 FROM settings WHERE id=?)').bind(key,next)]:[]),
-    ...(operation==='remove'?[
+    ...(removing?[
       db.prepare("DELETE FROM board_entries WHERE kind='chat-unread' AND author=? AND area IN (SELECT id FROM topics WHERE id=? OR parent_id=?) AND EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(target,id,id,next),
       db.prepare(`DELETE FROM settings WHERE id=${privateGroupKey('?','?')} AND EXISTS(SELECT 1 FROM settings WHERE id=?)`).bind(target,id,next),
       db.prepare("INSERT OR IGNORE INTO settings(id) SELECT 'private-group-revoked/'||? WHERE EXISTS(SELECT 1 FROM settings WHERE id=?)").bind(id,next)

@@ -52,8 +52,8 @@ export async function resolveReply(ref,topicId,region,signal,read=readChatPage){
 
 // Only the identity of the original travels with a movable draft. Obtain the
 // quote from the authorized thread on restoration and check again on submit.
-export function useChatReply(key,movable,topicId,region,ref){
-  const [local,setLocal]=useState(null),[check,setCheck]=useState(null);
+export function useChatReply(key,movable,topicId,region,ref,localReply){
+  const [local,setLocal]=localReply,[check,setCheck]=useState(null);
   const verify=useCallback(async signal=>{
     try{
       const message=await resolveReply(ref,topicId,region,signal);

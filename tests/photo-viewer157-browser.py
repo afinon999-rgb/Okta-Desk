@@ -54,6 +54,13 @@ with sync_playwright() as pw:
    assert not previews and not originals
    assert all(row[:3]==[True,'11px','hidden'] and row[3:5]==row[5:7] and row[4]==sizes[0][4] for row in sizes),sizes
    assert sizes[-2][3]==sizes[-1][3] and sizes[-2][-1]==sizes[-1][-1],sizes
+   if count==2:
+    # Short incoming album at 320px. Neither tile may shrink to the caption or pass the bubble edge.
+    edges=grid.evaluate("""g=>{
+      const b=g.closest('.bubble').getBoundingClientRect(),r=g.getBoundingClientRect();
+      return [b.left,r.left-b.left,b.right-r.right,innerWidth-b.right];
+    }""")
+    assert min(edges)>=0 and min(row[3] for row in sizes)>=110,(edges,sizes)
    if count==3:assert sizes[0][3]==sizes[1][3]*2+4 and sizes[0][-1]<sizes[1][-1],sizes
   page.goto('https://fixture.test/#topics/fixture');page.locator('.chat-album-grid button').first.wait_for()
   assert page.locator('.chat-album-grid button').count()==4
@@ -126,7 +133,20 @@ with sync_playwright() as pw:
     dialog.get_by_role('button',name='Следующее фото').click();expect(dialog.locator('h2')).to_have_text('Фото '+str(index)+' из 10');expect(stage).to_have_attribute('aria-pressed','false');menu.click();assert 'part='+str(index-1) in dialog.get_by_role('link',name='Скачать фото').get_attribute('href');page.keyboard.press('Escape')
    assert dialog.get_by_role('button',name='Следующее фото').is_disabled()
    for _ in range(8):page.keyboard.press('Tab');assert page.evaluate('!!document.activeElement.closest(".photo-viewer-host")')
-   page.keyboard.press('Escape');expect(dialog).to_have_count(0);assert trigger.evaluate('e=>e===document.activeElement')
+   if height==568:
+    # Pull from the outer edge, cancel once and then finish the same drag.
+    pull="""(stage,end)=>{
+      const target=document.elementFromPoint(2,120);
+      if(!stage.contains(target))throw Error('Blocked image edge');
+      for(const [type,clientY] of [['pointerdown',120],['pointermove',260],[end,260]])
+        target.dispatchEvent(new PointerEvent(type,{bubbles:true,pointerType:'touch',pointerId:1,clientX:2,clientY}));
+    }"""
+    stage.evaluate(pull,'pointercancel')
+    page.wait_for_function("getComputedStyle(document.querySelector('.photo-zoom-stage')).transform==='none'")
+    expect(dialog.locator('h2')).to_have_text('Фото 10 из 10')
+    stage.evaluate(pull,'pointerup')
+   else:page.keyboard.press('Escape')
+   expect(dialog).to_have_count(0);assert trigger.evaluate('e=>e===document.activeElement')
   # Stub only the native chooser. The menu still fetches each same-origin original.
   page.evaluate("""()=>{
     window.sent=[];window.saved=[];

@@ -113,7 +113,7 @@ export default function VoiceRecorder({topic,press,replyTo,replyPart,onClose,onS
       take.limit=setTimeout(()=>stop(take),voiceDurationLimit);
     }catch(e){
       release(take);if(!alive.current||current.current!==take)return;current.current=null;setPhase('idle');
-      setError(['NotAllowedError','SecurityError'].includes(e.name)?'Доступ к микрофону закрыт. Разрешите его в настройках сайта или откройте чат в браузере.':e.name==='NotFoundError'?'Микрофон не найден. Подключите его или напишите сообщение.':'Не удалось начать запись. Проверьте микрофон и попробуйте снова.');
+      setError(['NotAllowedError','SecurityError'].includes(e.name)?(/OktaDesk\//.test(navigator.userAgent)?'Откройте настройки Android → Приложения → Okta-Desk → Разрешения → Микрофон.':'Разрешите микрофон для браузера в настройках устройства и для этого сайта в браузере. Затем нажмите «Начать запись».'):e.name==='NotFoundError'?'Микрофон не найден. Подключите его или напишите сообщение.':'Не удалось начать запись. Проверьте микрофон и попробуйте снова.');
     }
   }
   async function selectFile(event){
@@ -166,7 +166,7 @@ export default function VoiceRecorder({topic,press,replyTo,replyPart,onClose,onS
     {phase==='idle'&&<div className="voice-fallback">
       {supported&&<button type="button" className="button secondary" onClick={start}><Mic size={17}/>Начать запись</button>}
       <input type="file" accept="audio/*" capture="user" ref={picker} hidden aria-label="Аудиозапись с устройства" onChange={selectFile}/>
-      <button type="button" className="button secondary" onClick={()=>picker.current?.click()}><FileAudio size={17}/>Выбрать аудиозапись</button>
+      {(!supported||error)&&<button type="button" className="button secondary" onClick={()=>picker.current?.click()}><FileAudio size={17}/>Диктофон устройства</button>}
       <small>M4A или WebM, до двух минут и 4 МБ</small></div>}
     <FormError message={error}/>
   </section>;

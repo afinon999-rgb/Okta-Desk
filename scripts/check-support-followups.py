@@ -983,6 +983,10 @@ def forward_group_message(page, origin):
     search.fill("домодедово передача")
     target.click()
     expect(target).to_have_attribute("aria-pressed", "true")
+    target.click()
+    expect(target).to_have_attribute("aria-pressed", "false")
+    expect(dialog.get_by_role("button", name="Переслать", exact=True)).to_be_disabled()
+    target.click()
     search.press("Enter")
     search.fill("несуществующая тема")
     expect(target).to_have_count(0)
@@ -2110,16 +2114,24 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         before_seq = before.json()["seq"]
         page.goto(origin + "/#topics/" + topic + "?view=direct")
         page.get_by_role("button", name="Действия с личным сообщением").click()
-        page.get_by_role("button", name="Видеокружок", exact=True).click()
+        record = page.get_by_role("button", name="Видеокружок", exact=True)
         dialog = page.get_by_role("dialog", name="Видеокружок")
         source = Path(__file__).resolve().parents[1] / "tests/fixtures" / filename
         if system_camera:
+            # One tap, while Safari still has the user's transient activation.
             with page.expect_file_chooser() as picker:
-                dialog.get_by_role("button", name="Открыть камеру").click()
+                record.click()
             assert picker.value.element.get_attribute("capture") == "user"
+            assert picker.value.element.get_attribute("accept") == "video/*"
+            expect(dialog).to_have_count(0)
             picker.value.set_files(str(source))
         else:
-            dialog.get_by_label("Выбрать видео для видеокружка").set_input_files(str(source))
+            # No camera in this browser fixture. Exercise the device fallback.
+            record.click()
+            with page.expect_file_chooser() as picker:
+                dialog.get_by_role("button", name=re.compile("^(Камера устройства|Открыть камеру)$")).click()
+            picker.value.set_files(str(source))
+        expect(dialog.get_by_role("button", name="Выбрать видео")).to_have_count(0)
         preview = dialog.locator(".round-video-frame")
         expect(preview).to_be_visible()
         shape = preview.evaluate("el=>{const r=el.getBoundingClientRect();const s=getComputedStyle(el);return {w:r.width,h:r.height,clip:s.clipPath,overflow:s.overflow}}")
