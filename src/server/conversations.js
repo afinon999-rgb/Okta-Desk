@@ -222,7 +222,7 @@ export function privateRoomsStatement(db,v,short=false){
     ${avatarField(groupRoomId,'group')} avatar_version,${avatarField(groupRoomId,'group',true)} avatar_revision,
     ${avatarField("CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END")} peer_avatar_version,
     CASE WHEN t.kind='direct' THEN CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END END AS peer_id,
-    ${lastBodySql(short)} AS last_body,last.created_at AS last_at,last.seq AS last_seq,
+    ${lastBodySql(short)} AS last_body,last.created_at AS last_at,last.seq AS last_seq,marker.signature AS unread_signature,
     ${unreadMention(listedMessage)} AS unread_mention,
     (SELECT COUNT(*) FROM messages m WHERE ${listedMessage} AND (m.seq=CAST(marker.branch AS INTEGER) OR m.author<>p.id AND m.seq>COALESCE(receipt.through_seq,0))) AS unread
     FROM topics t JOIN members p ON p.id=? AND p.active_format=?

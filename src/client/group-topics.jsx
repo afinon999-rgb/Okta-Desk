@@ -97,7 +97,7 @@ function GroupTopicOrderDialog({data,parent,refresh,onClose}){
   </Dialog>;
 }
 
-export function GroupTopics({data,parent,selected,refresh,onClose}){
+export function GroupTopics({data,readAll,parent,selected,refresh,onClose}){
   const [creating,setCreating]=useState(false),[ordering,setOrdering]=useState(false);
   const topics=data.rooms.filter(room=>room.kind==='group_topic'&&room.parent_id===parent.id);
   const scope=JSON.stringify([parent.id,data.viewer.id,data.viewer.active_format,selected]);
@@ -111,9 +111,9 @@ export function GroupTopics({data,parent,selected,refresh,onClose}){
       {manager&&topics.length>1&&<IconButton icon={ListOrdered} label="Изменить порядок тем группы" onClick={()=>setOrdering(true)}/>}
     </div>
     <div className="room-results">
-      <ChatListRow data={data} topic={parent} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={selected===parent.id} onOpen={onClose}/>
+      <ChatListRow readAll={readAll} data={data} topic={parent} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={selected===parent.id} onOpen={onClose}/>
       <div className="group-topic-divider"><span>Темы · {topics.length}</span></div>
-      {topics.map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={topic.id===selected}/>)}
+      {topics.map(topic=><ChatListRow readAll={readAll} data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={topic.id===selected}/>)}
       {!topics.length&&<Empty icon={MessagesSquare} title="Тем пока нет" action={canParticipate(data.viewer)&&<button type="button" className="text-button" onClick={()=>setCreating(scope)}>Добавить первую тему</button>}>
         Общий чат группы останется доступным отдельно.
       </Empty>}

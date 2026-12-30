@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {handleApi} from '../src/server/api.js';
-import {dispatchScheduled,scheduledTick} from '../src/server/scheduled-direct.js';
+import {dispatchScheduled,scheduledTick,runNativeClock} from '../src/server/scheduled-direct.js';
 import {database} from '../scripts/local-db.mjs';
 import {registrationDetails,approveFixture} from './registration-fixture.mjs';
 
@@ -156,4 +156,66 @@ test('the companion clock submits a bodyless request to the current REG.RU addre
     return new Response(null,{status:204});
   });
   await assert.rejects(tick(async()=>new Response(null,{status:503})),/HTTP 503/);
+});
+
+const {default:worker}=await import('../dist/server/index.js');
+const count=db=>db.prepare('SELECT COUNT(*) AS n FROM messages').first('n');
+const now=Date.now();
+const at=Math.ceil(now/60000)*60000+120000;
+test('stalled storage cleanup while no chat open',async t=>{
+ const {db,env,room,ok}=await fixture(t);
+ const msg={...draft(room),due_at:at};
+ await ok('ana','direct/scheduled',msg);
+ const pending=[],ctx={waitUntil(p){pending.push(p)}};
+ const start=Promise.withResolvers(),release=Promise.withResolvers();
+ env.BUCKET={segmented:true,delete:async keys=>{start.resolve();await release.promise}};
+ await db.prepare('INSERT INTO voice_object_cleanup (object_key,collect_after) VALUES(?,0)').bind('test-local').run();
+ t.mock.method(Date,'now',()=>at);
+ const native=worker.scheduled(null,env,ctx);
+ await start.promise;await new Promise(r=>setImmediate(r));
+ const before=await count(db);
+ release.resolve();
+ await native;await Promise.all(pending);
+ assert.equal(await count(db),1);assert.equal(before,1);
+});
+test('96 cancelled records due before valid message',async t=>{
+ const {db,env,room,ok}=await fixture(t);
+ await db.batch(Array.from({length:96},()=>db.prepare("INSERT INTO scheduled_direct_messages(id,topic_id,author,body,due_at,created_at,cancelled_at) VALUES(?,?,?,'',?,?,?)").bind(crypto.randomUUID(),room,'ana',at-1,at-2*86400000,at-86400001)));
+ const d={...draft(room),due_at:at};await ok('ana','direct/scheduled',d);
+ t.mock.method(Date,'now',()=>at);await runNativeClock(env,origin);
+ assert.equal(await count(db),1);
+ await runNativeClock(env,origin);assert.equal(await count(db),1);
+});
+test('two messages scheduled for one minute',async t=>{
+ const {db,env,room,ok}=await fixture(t);
+ for(const [id,body] of [['bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','first'],['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','second']])await ok('ana','direct/scheduled',{...draft(room),id,body,due_at:at});
+ const list=(await ok('ana','direct/scheduled?topic='+room)).items.map(x=>x.body);
+ await dispatchScheduled(env,origin,null,at);
+ assert.deepEqual((await db.prepare('SELECT body FROM messages ORDER BY seq').all()).results.map(x=>x.body),['first','second']);assert.deepEqual(list,['first','second']);
+});
+test('saved despite lost acknowledgement then cancel and reschedule same draft',async t=>{
+ const {db,env,room,ok,call}=await fixture(t);
+ const {clearCancelledToken,editDraft,prepareSend}=await import('../src/client/drafts.js');
+ const key='test';editDraft(key,{text:'same draft'});
+ const d={...draft(room),id:prepareSend(key).token,body:prepareSend(key).text,due_at:at};
+ await ok('ana','direct/scheduled',d); // simulate missing response by skipping finishSend
+ const queued=(await ok('ana','direct/scheduled?topic='+room)).items;
+ await ok('ana','direct/scheduled/cancel',queued[0]);
+ clearCancelledToken(key,queued[0].id);
+ const res=await call('ana','direct/scheduled',{...d,id:prepareSend(key).token,due_at:at+60000});
+ assert.equal(res.status,200);
+});
+test('timer at offset 58s on closed phones',async t=>{
+ const {db,env,room,ok}=await fixture(t);
+ const d={...draft(room),due_at:at};await ok('ana','direct/scheduled',d);
+
+ env.OKTA_PUBLIC_ORIGIN=origin;
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:at-2000});
+ const pending=[],ctx={waitUntil(p){pending.push(p)}};
+ await worker.scheduled(null,env,ctx);await Promise.all(pending);
+ t.mock.timers.tick(1999);await Promise.all(pending);assert.equal(await count(db),0);
+ t.mock.timers.tick(1);await Promise.all(pending);
+ t.mock.timers.tick(58000);await worker.scheduled(null,env,ctx);await Promise.all(pending);
+ assert.equal(await count(db),1);
+ assert.equal((await db.prepare('SELECT created_at FROM messages').first('created_at'))-at,0);
 });

@@ -1,5 +1,5 @@
 import {StaffDirectory} from './staff-directory.jsx';
-import {StaffPhoneEditor} from './staff-contact.jsx';
+import {StaffPhoneEditor} from './staff-phone-editor.jsx';
 import {ProfileForm} from './forms.jsx';
 import {canManageStaff,roleProfile,roleOptionLabel,roleDisplayGroup,roleDisplayGroups} from '../roles.js';
 import {RoleRates} from './payroll.jsx';

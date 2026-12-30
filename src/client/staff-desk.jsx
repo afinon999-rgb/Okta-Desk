@@ -1,5 +1,6 @@
 import {sendCompatiblePhotoForm} from './compatible-photo.js';
 import {PhotoPreview} from './photo-viewer.jsx';
+import {MediaVideo} from './media-video.jsx';
 import {prepareUploadFile,clipboardMediaFiles} from './upload-file.js';
 import {uploadChunks,cancelFileUploads,forgetFileUploads,progressText} from './chunk-upload.js';
 import React,{useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
@@ -60,24 +61,6 @@ const reportAttachmentUrl=(id,file,workspace)=>'/api/support/attachment?'+new UR
 const attachmentCountError='Можно приложить до десяти файлов.';
 const attachmentBytes=size=>bytesLabel(size).replace(/ МБ$/,' МиБ').replace(/ КБ$/,' КиБ');
 const attachmentSizeError='На одну отправку доступно 282 МиБ.';
-function SavedRecording({src,label}){
-  const player=useRef(null),[opened,setOpened]=useState(false),[error,setError]=useState('');
-  const failed='Не удалось воспроизвести запись.';
-  function play(){
-    const video=player.current;
-    setError('');setOpened(true);
-    // Assign the URL and start playback within the tap, also in mobile Safari.
-    video.hidden=false;video.src=src;
-    video.play().catch(e=>{if(e.name!=='AbortError'&&e.name!=='NotAllowedError')setError(failed);});
-  }
-  useEffect(()=>{
-    const video=player.current;
-    return ()=>{if(video.hasAttribute('src')){video.pause();video.removeAttribute('src');video.load();}};
-  },[]);
-  return <><FormError message={error}/>
-    {(!opened||error)&&<button type="button" className="button secondary" onClick={play}><Play size={16} aria-hidden="true"/>{error?'Повторить воспроизведение':'Воспроизвести'} · {label}</button>}
-    <video ref={player} hidden={!opened} className="desk-screenshot" controls playsInline preload="metadata" aria-label={label} onError={()=>setError(failed)}/></>;
-}
 function AttachmentPreview({file,src,mime,label}){
   const [preview,setPreview]=useState('');
   useEffect(()=>{
@@ -88,10 +71,10 @@ function AttachmentPreview({file,src,mime,label}){
   const source=src||preview;
   if(!source)return null;
   if(mime.startsWith('video/')){
-    if(src)return <SavedRecording src={src} label={label}/>;
+    if(src)return <MediaVideo key={src} src={src} label={label} className="desk-screenshot" original/>;
     return <video className="desk-screenshot" controls playsInline preload="metadata" aria-label={label} src={source}/>;
   }
-  return <PhotoPreview className="desk-screenshot" loading="lazy" name={label} src={source}/>;
+  return <PhotoPreview className="desk-screenshot" name={label} src={source}/>;
 }
 // A synchronous lock also covers Escape and a second action before React commits.
 function useReportSubmit(save,saved,sharedLock,onBusy){
@@ -379,7 +362,7 @@ function ReportReply({disabled,value,onChange,conversation=false}){
     required={conversation} disabled={disabled} rows={conversation?2:3} maxLength={2000} value={value} onChange={event=>onChange(event.target.value)}/></label>;
 }
 function ReportDetail({item,viewer,close,saved}){
-  const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[image,setImage]=useState(false),[mediaOpen,setMediaOpen]=useState(false);
+  const review=canHandleReports(viewer),[status,setStatus]=useState(item.status),[response,setResponse]=useState(item.response),[mediaOpen,setMediaOpen]=useState(false);
   const [confirm,setConfirm]=useState(false),[reopen,setReopen]=useState(false),[editing,setEditing]=useState(false);
   const lock=useRef(false),[feedbackBusy,setFeedbackBusy]=useState(false);
   const pending=['waiting','needs_work'].includes(item.verification);
@@ -392,7 +375,9 @@ function ReportDetail({item,viewer,close,saved}){
     <span className={'desk-status '+item.status}>{reportStatusText(item)}</span>
     <p className="desk-verbatim muted">Автор · <strong>{item.author_name||'Бывший сотрудник'}</strong></p>
     <p className="desk-verbatim">{item.description}</p>
-    {Boolean(item.has_image)&&<>{image?<PhotoPreview className="desk-screenshot" name={item.attachments?.length?'Скриншот 1':'Скриншот к обращению №'+item.seq} src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>:<button className="button secondary" onClick={()=>setImage(true)}><Paperclip size={16}/>Посмотреть скриншот{item.attachments?.length?' 1':''}</button>}</>}
+    {Boolean(item.has_image)&&<PhotoPreview className="desk-screenshot" label={'Посмотреть скриншот'+(item.attachments?.length?' 1':'')}
+      name={item.attachments?.length?'Скриншот 1':'Скриншот к обращению №'+item.seq}
+      src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>}
     {item.attachments?.length>0&&<details className="report-media-list" onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>Вложения ({item.attachments.length})</summary>
       {mediaOpen&&item.attachments.map((f,i)=>{
         const label=(f.mime.startsWith('video/')?'Запись экрана ':'Скриншот ')+(i+1+Number(Boolean(item.has_image)));

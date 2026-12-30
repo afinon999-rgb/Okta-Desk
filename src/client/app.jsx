@@ -4,8 +4,8 @@ import {finishStartupRecovery,loadShellStyle,watchStartupRecovery} from './start
 import {clearLaunchChoice,confirmLaunchNavigation,forgetLaunchNavigation,initializeLaunchNavigation,installedApple,launchLocation,waitForLaunchNavigation,updateLaunchNavigation} from './launch-navigation.js';
 import {onReadRecovery,transientReadError} from './read-recovery.js';
 import {apiWithTimeout} from './api.js';
+import {StaffPhoneEditor} from './staff-phone-editor.jsx';
 import {useNavigationViewport} from './navigation-viewport.js';
-import {StaffPhoneEditor} from './staff-contact.jsx';
 import {useAndroidPush,AndroidPushOffer} from './android-push.jsx';
 import {isMobileWebView,initializeMobileSettings,mobileSaveState} from './mobile-settings.js';
 import {hasUnsentMobileDraft} from './drafts.js';
@@ -232,6 +232,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const iphoneBackdrop=/iPhone/.test(navigator.userAgent)&&window.CSS?.supports('-webkit-touch-callout','none');
  const overviewBackdrop=overview?<div className="overview-backdrop" aria-hidden="true"><span className="overview-latte"><img src="/photos/cappuccino.webp" alt="" decoding="async"/></span></div>:null;
  const chatPage=route.name==='topics';
+ const festBell=isFest&&dialog?.type==='bell';
  const compactState=route.name!=='materials'&&route.name!=='tasks';
  const materialCardsOnly=route.name!=='materials'||(!route.id&&!materialFilters.query.trim());
  const notify=useCallback((message,task=null,kind=task?'task':'status')=>{clearTimeout(toastTimer.current);setToast({message,task,kind});if(kind==='status')toastTimer.current=setTimeout(()=>setToast(null),4200);},[]);
@@ -249,7 +250,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
    try{
      const params=new URLSearchParams({region,tasks:'venue',home_pins:'0',day});
      if(overview)params.set('home','1');
-     if(chatPage)params.set('chat','1');
+     if(chatPage||festBell)params.set('chat','1');
      if(materialCardsOnly)params.set('materials','cards');
      if(compactState)params.set('compact','1');
      if(branch)params.set('branch',branch);
@@ -257,7 +258,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(alarmDay)params.set('alarm_day',alarmDay);
      const guarded=installedApple(window)&&(!boundAccount.current||document.getElementById('root')?.hidden);
      // Only executable assets are warmed here. Chat data still waits for approved state.
-     const stateRequest=apiWithTimeout('state?'+params,undefined,12000,{signal,current,onResponse:requests.response,opening:requests.opening()});
+     const stateRequest=apiWithTimeout('state?'+params,undefined,12000,{signal,current,onResponse:requests.response,onProgress:requests.progress,opening:requests.opening()});
      if(chatPage)Chats.preload().catch(()=>{});
      else if(overview&&!window.navigator?.connection?.saveData)Overview.preload().catch(()=>{});
      const r=await stateRequest.result;
@@ -287,7 +288,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      if(e.status===403){setData(null);setDialog(null);setToast(null);setClientWorkspace('');reveal();}
      else if(!document.getElementById('session-check')?.hidden)showSessionCheck(true,true);
    }return null;}
- },join,queue),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,compactState,overview,chatPage,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
+ },join,queue),[requests,day,region,branch,focusedTask,alarmDay,materialCardsOnly,compactState,overview,chatPage,festBell,clearWorkspaceView,expectedMember,onUnauthorized,reveal,cover]);
  // Shared state belongs to the query/session context, not the visible chat tab.
  // A write may refresh immediately before navigation commits the same query.
  React.useLayoutEffect(()=>{return ()=>requests.invalidate();},[refresh,requests]);
@@ -493,7 +494,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
  const deskPage=route.name==='owner-ai'&&viewer.personal_owner?<OwnerAI key={deskKey} brew={viewer.active_format==='brew'}/>:route.name==='expenses'&&hasExpenses?<Expenses key={deskKey} viewer={viewer} onActivity={refresh}/>:route.name==='poker'?<Poker viewer={viewer} onChatSound={sound.play}/>:(route.name==='support'||route.name==='notebook'&&isLeader(viewer))?<StaffDesk key={deskKey} section={route.name} noteId={route.id} viewer={viewer} onActivity={activity.refresh}/>:null;
  const breakdown=activityBreakdown(activity.feed);
  const notificationSummary=[
-   activity.feed.total&&'новых сообщений '+activity.feed.total,
+   activity.feed.total&&'уведомлений из чатов '+activity.feed.total,
    breakdown?.categories,breakdown?.regions,securityCount&&'предупреждений безопасности '+securityCount,
    noteCount&&'личных напоминаний '+noteCount,
    replyCount&&'ответов владельца '+replyCount,storageWarning&&'заканчивается место для файлов'
@@ -524,7 +525,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      teamButton={viewer.staff_access?<button className="button secondary" onClick={()=>selectPage('team')}><Users size={17}/>Сотрудники</button>:null}
      settings={()=>show('format')} mailButton={mailButton} applicationsButton={applicationsButton} emailSettings={canEnrollEmail?()=>show('emailLogin'):null}/>{mailDialog}
      {dialogName==='pushSettings'&&<Dialog title={dialogTitles.pushSettings} onClose={close}><MentionPushSetting push={push} sound={sound}/></Dialog>}
-     {dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/></Dialog>}
+     {dialogName==='bell'&&<Dialog title="Уведомления" onClose={close}>{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention} chat={data} unread={unread}/></Dialog>}
      {dialogName==='directory'&&isLeader(viewer)&&canDo(viewer,'accounts.remove')&&<Dialog title="Сотрудники" onClose={close}><FestDirectory viewer={viewer}/></Dialog>}
      {canEnrollEmail&&dialogName==='emailLogin'&&<Dialog title={dialogTitles.emailLogin} onClose={close}><PageContent><EmailLoginSettings viewer={viewer}/></PageContent></Dialog>}
      {dialogName==='storage'&&viewer.is_owner&&<Dialog title="Хранилище приложения" onClose={close}><PageContent><StorageUsage/></PageContent></Dialog>}
@@ -611,7 +612,7 @@ function App({onUnauthorized,onSignedOut,openAccountForm,expectedMember}){
      {dialogName==='storage'&&viewer.is_owner&&<StorageUsage/>}
      {dialogName==='alarm'&&<><AlarmSettings alarm={alarm}/></>}
      {dialogName==='pushSettings'&&<MentionPushSetting push={push} sound={sound}/>}
-     {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}</div>}
+     {dialogName==='bell'&&<div className="detail-stack">{deskNotices}{securityInbox}<MentionInbox key={viewer.role} activity={activity} open={openMention} chat={data} unread={unread}/><div className="small-heading">Задачи · {titleDay(day)}</div>{dayTasks.length?dayTasks.map(t=><button className="mini-task" onClick={()=>{setDialog(null);openTask(t);}} key={t.id}><Clock3 size={17}/><strong>{t.time}</strong><span>{t.title} · {branchLabel(t.branch)}</span></button>):<p className="muted">На этот день открытых задач нет.</p>}</div>}
      {dialogName==='profile'&&<div className="detail-stack"><AccountIdentity viewer={viewer}/><StaffPhoneEditor/><ProfilePhoto viewer={viewer} refresh={refresh}/>{!viewer.is_owner&&mailButton}<MenuChoice icon={NotebookPen} title="Редактировать профиль" onClick={()=>viewer.is_owner?show('role',viewer):show('editProfile')}/><MenuChoice icon={Settings2} title="Настройки" onClick={()=>selectPage('settings')}/>{accountActions}</div>}
      {dialogName==='delete'&&<div className="detail-stack"><p>Задание «{dialog.item.title}», его расписание и отметки выполнения будут удалены.</p><FormError message={deleteError}/><div className="button-row"><button className="button secondary" disabled={busyDelete} onClick={close}>Отмена</button><button className="button danger-bg" disabled={busyDelete} onClick={async()=>{setBusyDelete(true);try{await api('removeTask',{id:dialog.item.id,version:dialog.item.version});await refresh();setDialog(null);goto('tasks','',day);notify('Напоминание удалено');}catch(e){setDeleteError(e.message);}finally{setBusyDelete(false);}}}>Удалить</button></div></div>}
      </PageContent>

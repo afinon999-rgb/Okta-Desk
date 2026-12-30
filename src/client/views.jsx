@@ -1,5 +1,4 @@
 import {PhotoPreview} from './photo-viewer.jsx';
-import {PhotoImage} from './photo-image.jsx';
 import {StaffContact} from './staff-contact.jsx';
 import {GuideMedia} from './guide-media.jsx';
 import {MaterialText} from './material-text.jsx';
@@ -9,7 +8,7 @@ import {useRecipeSearch} from './recipe-search.js';
 import {workplaceDescription} from '../internal-workplaces.js';
 import { MessagesSquare, CalendarDays, Clock3, Check, BookOpen, Paperclip, ChevronLeft, ChevronRight, Bell, ListChecks, Pencil, Trash2, Users, CalendarPlus, FileText, Sunrise, Sunset, Plus, Mountain, Building2,Utensils } from 'lucide-react';
 import { areas,kinds,repeats,onDay,titleDay,dayDelta,cafeDay,taskUnix,shifts,shiftForTime,validDay,recipeSections } from '../shared.js';
-import {DocumentReader,InlinePhoto} from './document-reader.jsx';
+import {DocumentReader} from './document-reader.jsx';
 import {canDo,canEditMaterials,canManageTeam,canManageProfiles,canRemoveMaterial,canParticipate,isLeader,roleName,recipeDepartment} from '../roles.js';
 import {canRemoveMember} from '../account-rights.js';
 import {HomeNotes,HomeTasks} from './home-personal.jsx';
@@ -153,13 +152,12 @@ export function MaterialDetail({card,data,edit,onRemoved,saved=false}){
   const image=card.file_type?.startsWith('image/')?'/api/material-preview?id='+encodeURIComponent(card.id):card.photo;
   return <div className="material-detail"><button className="back" onClick={()=>returnFromDetail('materials')}><ChevronLeft size={17}/>{materialReturnLabel()}</button>
     <article className="document"><div className="document-intro"><div><div className="doc-tags"><span className="type-tag"><I size={14}/>{kinds[card.kind]}</span><Area code={card.area}/></div>
-      <h1>{card.title}</h1>{card.summary&&<p>{card.summary}</p>}<div className="doc-meta">Версия {card.version} · {titleDay(cafeDay(card.updated_at),{day:'numeric',month:'long',year:'numeric'})}{card.editor&&' · '+(data.members.find(m=>m.id===card.editor)?.name||'Команда')}<div style={{display:'grid'}}><span aria-hidden="true" style={{gridArea:'1 / 1',visibility:'hidden'}}>Материал сохранён</span><span role="status" style={{gridArea:'1 / 1'}}>{saved?'Материал сохранён':null}</span></div></div></div>{image&&<PhotoPreview name={card.file_name} mime={card.file_type} src={image}/>}</div>
+      <h1>{card.title}</h1>{card.summary&&<p>{card.summary}</p>}<div className="doc-meta">Версия {card.version} · {titleDay(cafeDay(card.updated_at),{day:'numeric',month:'long',year:'numeric'})}{card.editor&&' · '+(data.members.find(m=>m.id===card.editor)?.name||'Команда')}<div style={{display:'grid'}}><span aria-hidden="true" style={{gridArea:'1 / 1',visibility:'hidden'}}>Материал сохранён</span><span role="status" style={{gridArea:'1 / 1'}}>{saved?'Материал сохранён':null}</span></div></div></div>{image&&<PhotoPreview name={card.file_name||card.title} mime={card.file_type} src={image}/>}</div>
       <div className="document-body">{!!card.sample&&<div className="note"><FileText size={17}/><span>Образец для заполнения. Шеф может адаптировать его под рецептуру и стандарты кофейни.</span></div>}
       {card.kind==='recipe'&&card.yield_text&&<div className="portion"><span>Выход</span><strong>{card.yield_text}</strong></div>}
       {card.kind==='recipe'&&card.ingredients&&<section><h2>Ингредиенты</h2><ul className="ingredient-list">{lines(card.ingredients).map((s,i)=><li key={i}>{s}</li>)}</ul></section>}
       {card.steps&&<section><h2>{card.kind==='recipe'?'Приготовление и подача':card.kind==='checklist'?'Порядок действий':'Содержание'}</h2>{card.kind==='recipe'?<ol className="instructions">{lines(card.steps).map((s,i)=><li key={i}>{s}</li>)}</ol>:<MaterialText value={card.steps}/>}</section>}
       {card.file_name&&canDo(data.viewer,'files.download')&&<p><a className="button secondary" href={'/api/file?id='+encodeURIComponent(card.id)} target="_blank" rel="noreferrer"><Paperclip size={16}/>{card.file_name}</a></p>}
-      {card.file_type?.startsWith('image/')&&!canDo(data.viewer,'files.download')&&<InlinePhoto src={image} name={card.file_name} buttonLabel="Посмотреть фото"/>}
       {card.file_type==='application/pdf'&&!canDo(data.viewer,'files.download')&&<DocumentReader source="material" id={card.id} name={card.file_name}/>}
       {card.kind==='guide'&&<GuideMedia key={card.id} viewer={data.viewer} card={card}/>}
       {canEditMaterials(data.viewer,card.area,card.kind)&&<button className="button secondary" onClick={()=>edit(card)}><Pencil size={16}/>Редактировать материал</button>}

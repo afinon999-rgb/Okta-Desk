@@ -1,5 +1,4 @@
-import {PhotoPreview,PhotoViewer} from './photo-viewer.jsx';
-import {PhotoImage} from './photo-image.jsx';
+import {PhotoPreview} from './photo-viewer.jsx';
 import React,{useEffect,useState} from 'react';
 import {ChevronLeft,ChevronRight,FileText} from 'lucide-react';
 import {api,Dialog,IconButton} from './ui.jsx';
@@ -24,12 +23,4 @@ export function DocumentReader({id,source,name}){
       </>}
     </div></Dialog>}
   </>;
-}
-
-export function InlinePhoto({src,name,onError,buttonLabel}){
-  const [open,setOpen]=useState(false);
-  const originalMenu=e=>e.preventDefault();
-  return <><button type="button" className={buttonLabel?'button secondary':'inline-photo-thumb'} aria-label={'Посмотреть фото «'+name+'»'} onClick={()=>setOpen(true)}>
-    {buttonLabel||<PhotoImage name={name} loading="lazy" src={src} alt={name} draggable={false} onContextMenu={originalMenu} onError={onError}/>}
-  </button>{open&&<PhotoViewer src={src} name={name} onClose={()=>setOpen(false)}/>}</>;
 }

@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import { ChevronLeft,Bot,Check,Copy,KeyRound,Plug,Plus } from 'lucide-react';
-import { scopeLabels, workScopeAvailable } from '../collections.js';
+import { diagnosticScope,scopeLabels, workScopeAvailable } from '../collections.js';
 import { api,Dialog,Empty,Field,FormError,MetaTime,Select } from './ui.jsx';
 
 import { goto } from './navigation.js';
@@ -9,6 +9,8 @@ const statusLabels={pending:'Ожидает решения',approved:'Можно
 const formatDate=ms=>new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',dateStyle:'medium'}).format(ms);
 const duration=days=>days===0?'Бессрочно':days+' дн.';
 const confirmations={
+  enableDiagnostics:['Разрешить диагностику?','Помощник сможет читать коды ошибок, время, раздел и тип сети. Это право не открывает имена, переписку и вложения.','Разрешить диагностику','Диагностика доступна помощнику'],
+  disableDiagnostics:['Отключить диагностику?','Помощник потеряет доступ к сводке. Остальные права и срок действия сохранятся.','Отключить диагностику','Доступ к диагностике отключён'],
   revoke:['Отозвать доступ?','Помощник потеряет доступ по этому разрешению.','Отозвать','Доступ отозван'],
   reject:['Отклонить запрос?','Помощник не получит доступ по этому запросу.','Отклонить','Запрос отклонён'],
   delete:['Удалить недействительный токен?','Карточка исчезнет из списка ботов.','Удалить','Токен удалён'],
@@ -142,7 +144,9 @@ export function Assistants({viewer,members}) {
     if(lock.current)return;lock.current=true;setBusy(true);setFeedback('');setError('');
     try{
       const current=display.current;
-      const result=await api('grants/'+action,{id:g.id,...action==='save'&&{token:secret.trim()},...action==='replace'&&{confirm:true}});
+      const result=['enableDiagnostics','disableDiagnostics'].includes(action)
+        ?await api('grants/diagnostics',{id:g.id,previous:g.scopes,enabled:action==='enableDiagnostics',confirm:true})
+        :await api('grants/'+action,{id:g.id,...action==='save'&&{token:secret.trim()},...action==='replace'&&{confirm:true}});
       if(result.token){
         if(current===display.current&&!document.hidden){setSecret(result.token);setModal({type:'secret',grant:g});}
       }else{setModal(null);setFeedback(confirmations[action][3]);}
@@ -165,6 +169,9 @@ export function Assistants({viewer,members}) {
         {g.status==='active'&&g.channel==='api'&&<button className="button secondary" disabled={busy} onClick={()=>g.token_saved?act('reveal',g):open('legacy',g)}><KeyRound size={15}/>{g.token_saved?'Показать токен':'Настроить повторный просмотр'}</button>}
         {g.channel==='api'&&['active','approved'].includes(g.status)&&g.days>0&&<button className="text-button" onClick={()=>open('unlimit',g)}>Сделать бессрочным</button>}
         {g.channel==='api'&&['active','approved'].includes(g.status)&&!g.scopes.includes(reportRead)&&<button className="button secondary" onClick={()=>open('permissions',g)}>Изменить права</button>}
+        {g.can_choose_diagnostics&&g.status==='active'&&<button type="button" className="button secondary" disabled={busy}
+          onClick={()=>open(g.scopes.includes(diagnosticScope)?'disableDiagnostics':'enableDiagnostics',g)}>
+          {g.scopes.includes(diagnosticScope)?'Отключить диагностику':'Разрешить диагностику'}</button>}
         {['active','approved','pending'].includes(g.status)&&<button className="text-button danger" onClick={()=>open('revoke',g)}>{g.status==='pending'?'Отозвать запрос':'Отозвать доступ'}</button>}
         {g.channel==='api'&&['revoked','rejected','expired'].includes(g.status)&&<button className="text-button danger" onClick={()=>open('delete',g)}>Удалить токен</button>}</div>
     </article>)}</section>}
@@ -183,7 +190,8 @@ export function Assistants({viewer,members}) {
       <FormError message={error}/><button className="button primary" disabled={busy||!secret.trim()}>Сохранить текущий токен</button>
       <button type="button" className="text-button" disabled={busy} onClick={()=>open('replace',modal.grant)}>У меня нет ключа — заменить токен</button></form></Dialog>}
     {modal?.type==='secret'&&<TokenDialog name={modal.grant.name} secret={secret} close={close}/>}
-    {confirmations[modal?.type]&&<Dialog title={confirmations[modal.type][0]} onClose={close}><div className="detail-stack"><p><strong>{modal.grant.name}</strong></p><p>{confirmations[modal.type][1]}</p><FormError message={error}/>
-      <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button><button className={'button '+(modal.type==='unlimit'?'primary':'danger-bg')} disabled={busy} onClick={()=>act(modal.type,modal.grant)}>{confirmations[modal.type][2]}</button></div></div></Dialog>}
+    {confirmations[modal?.type]&&<Dialog title={confirmations[modal.type][0]} onClose={close}><div className="detail-stack"><p><strong>{modal.grant.name}</strong></p><p>{confirmations[modal.type][1]}</p>
+      {modal.type==='enableDiagnostics'&&<p>{modal.grant.channel==='mcp'?'Доступ получат все действующие подключения ChatGPT и Codex по этому разрешению.':'Сводка станет доступна по уже выданному ключу.'} Отключить его можно в этой же карточке.</p>}<FormError message={error}/>
+      <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button><button className={'button '+(['unlimit','enableDiagnostics'].includes(modal.type)?'primary':'danger-bg')} disabled={busy} onClick={()=>act(modal.type,modal.grant)}>{confirmations[modal.type][2]}</button></div></div></Dialog>}
   </>;
 }

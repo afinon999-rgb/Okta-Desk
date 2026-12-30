@@ -24,7 +24,7 @@ async function direct(db,viewer,topicId){
 }
 export async function scheduledList(db,viewer,topicId){
   const topic=await direct(db,viewer,topicId);
-  const rows=await db.prepare('SELECT id,topic_id,body,due_at FROM scheduled_direct_messages WHERE author=? AND topic_id=? AND cancelled_at=0 ORDER BY due_at,id LIMIT ?')
+  const rows=await db.prepare('SELECT id,topic_id,body,due_at FROM scheduled_direct_messages WHERE author=? AND topic_id=? AND cancelled_at=0 ORDER BY due_at,created_at,rowid LIMIT ?')
     .bind(viewer.id,topic.id,pendingLimit).all();
   return {items:rows.results};
 }
@@ -63,7 +63,7 @@ export async function cancelDirect(db,viewer,input,now=Date.now()){
 }
 export async function dispatchScheduled(env,origin,ctx,now=Date.now()){
   const db=env.DB;
-  const due=await db.prepare('SELECT id FROM scheduled_direct_messages WHERE due_at<=? ORDER BY due_at,id LIMIT ?').bind(now,batchSize).all();
+  const due=await db.prepare('SELECT id FROM scheduled_direct_messages WHERE cancelled_at=0 AND due_at<=? ORDER BY due_at,created_at,rowid LIMIT ?').bind(now,batchSize).all();
   if(!due.results.length)return 0;
   const statements=[];
   for(const {id} of due.results){
@@ -86,7 +86,7 @@ export async function dispatchScheduled(env,origin,ctx,now=Date.now()){
 
 async function drainDue(env,origin,ctx,now){
   // Catch up after downtime in bounded batches while leaving room for other work.
-  for(let pass=0;pass<4;pass++){
+  for(let pass=0;pass<Math.ceil(pendingLimit/batchSize);pass++){
     if(await dispatchScheduled(env,origin,ctx,now)<batchSize)break;
   }
 }
@@ -114,7 +114,9 @@ export async function runMaintenance(env,origin,ctx,nativeTimer=false){
   else await checkOnce(env,origin,ctx);
   if(Date.now()<(cleanups.get(env.DB)||0))return;
   cleanups.set(env.DB,Date.now()+60000);
-  try{await Promise.all([sweepVoiceObjects(env),dispatchNoteReminders(env,origin),dispatchTaskAssignments(env,origin),resetPokerPeriod(env.DB),pruneAndroidPush(env,Date.now(),fetch,origin),retryChatPush(env,origin)]);}catch(error){cleanups.delete(env.DB);throw error;}
+  // Expired cancellations must not consume delivery slots.
+  const purge=env.DB.prepare('DELETE FROM scheduled_direct_messages WHERE id IN (SELECT id FROM scheduled_direct_messages WHERE cancelled_at<>0 AND due_at<=? LIMIT 200)').bind(Date.now());
+  try{await Promise.all([purge.run(),sweepVoiceObjects(env),dispatchNoteReminders(env,origin),dispatchTaskAssignments(env,origin),resetPokerPeriod(env.DB),pruneAndroidPush(env,Date.now(),fetch,origin),retryChatPush(env,origin)]);}catch(error){cleanups.delete(env.DB);throw error;}
 }
 // A dated, non-personal marker lets the operator verify that the host actually fires
 // scheduled events. Requests from open clients and fallback HTTP jobs cannot set it.

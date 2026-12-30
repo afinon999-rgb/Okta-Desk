@@ -36,7 +36,7 @@ import {GroupTopics,GroupTopicsToggle} from './group-topics.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 import {Copy,Forward,Reply,TextCursorInput,Pencil,Trash2} from 'lucide-react';
 import {ForwardMessage} from './forward-message.jsx';
-import {ChatTopicMenu} from './chat-topic-menu.jsx';
+import {ChatTopicMenu,ReadAllButton} from './chat-topic-menu.jsx';
 import {useTopicPress} from './topic-press.js';
 import {DeviceAttachment} from './device-attachment.jsx';
 import {saveLocalFile} from './device-files.js';
@@ -259,7 +259,7 @@ function RegionalArchive({topic,data,anchor,close}){
     {messageInfo&&<MessageInfo topic={topic} message={messageInfo} region={data.region} history="shared" close={()=>setMessageInfo(null)}/>}
   </div></Dialog>;
 }
-function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,settings,writeOwner,openGroupTopics,openSearch}){
+function Thread({topic,data,readAll,receipt,topicUnread,refresh,anchor,latest,refreshActivity,settings,writeOwner,openGroupTopics,openSearch}){
   const [messages,setMessages]=useState([]),[ranges,setRanges]=useState([]),[loaded,setLoaded]=useState(false),[fault,setFault]=useState(''),[saveError,setSaveError]=useState(''),[saving,setSaving]=useState(false),[older,setOlder]=useState(false);
   const [reactionPalette,setReactionPalette]=useState(false);
   const [selectingText,setSelectingText]=useState(false),[archive,setArchive]=useState(false);
@@ -366,6 +366,19 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
   useLayoutEffect(()=>()=>{alive.current=false;accessVersion.current++;reads.invalidate();abortReads();sendRequest.current?.abort();sendRequest.current=null;},[abortReads,reads]);
   const moreAfter=useRef(false),opened=useRef(false),pendingBoundary=useRef(0),consume=useRef(null);
   const [divider,setDivider]=useState(null),[personalMark,setPersonalMark]=useState(null);
+  const lastReceipt=useRef(receipt),readAllLock=useRef(false);
+  const [readingAll,setReadingAll]=useState(false);
+  useLayoutEffect(()=>{
+    if(receipt===lastReceipt.current)return;
+    lastReceipt.current=receipt;
+    if(receipt.topic_id!==topic.id)return;
+    read.current=Math.max(read.current,receipt.seq);
+    if(consume.current?.signature===receipt.marker)consume.current=null;
+    if(personalMark&&personalMark.signature!==receipt.marker)return;
+    setPersonalMark(null);
+    if(pendingBoundary.current<=receipt.seq)pendingBoundary.current=0;
+    setDivider(previous=>previous<=receipt.seq?null:previous);
+  },[receipt,topic.id,personalMark]);
   const visiblePlace=useRef(null);
   const rememberPlace=useCallback(()=>{
     const el=feed.current;if(!el||sticking.current)return;
@@ -494,7 +507,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       const path='thread?region='+data.region+'&id='+encodeURIComponent(topic.id)+(before?'&before='+before:anchor?'&around='+anchor:opening?'&open=unread':after?'&after='+after:'');
       const previous=before||after?null:latestPage.current;
       const initial=before?!historyRequest.current?.retrying:!opened.current&&reads.opening();
-      const page=await readChatPage(path,previous,signal||controller.signal,status=>{if(!before&&available())reads.response(status);},initial);
+      const page=await readChatPage(path,previous,signal||controller.signal,status=>{if(!before&&available())reads.response(status);},initial,before?undefined:reads.progress,before?undefined:reads.canReplace);
       if(!available())return;
       if(!before){
         opened.current=true;latest.current=null;latestPage.current=after||(opening&&page.value.first_unread!==null)?null:page;
@@ -561,7 +574,7 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
         setHistoryFault({before:historyRequest.current.before,message:'Загрузка истории прервалась.',error:{}});
       }
     };
-    const stop=pollWhileVisible(5000,()=>load(0,true),()=>{pauseHistory();accessVersion.current++;reads.invalidate();abortReads();});
+    const stop=pollWhileVisible(5000,()=>reads.poll(()=>load(0,true)),()=>{pauseHistory();accessVersion.current++;reads.invalidate();abortReads();});
     const reconnect=()=>{
       if(!document.hidden)reads.reconnect(()=>{
         if(document.hidden)return;
@@ -827,17 +840,18 @@ function Thread({topic,data,topicUnread,refresh,anchor,latest,refreshActivity,se
       if(reply)return 'Сначала отправьте или отмените ответ на сообщение. Текст черновика останется здесь.';
       return '';
     }}} onClose={()=>setContact(null)}/>}
-    {topicMenu&&<ChatTopicMenu refreshActivity={refreshActivity} data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
+    {topicMenu&&<ChatTopicMenu readAll={readAll} refreshActivity={refreshActivity} data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={nested?data.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic} refresh={refresh} close={()=>setInviting(false)}/>}
     {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder onUnavailable={()=>{closeVideo();setSaveError('Не удалось открыть камеру. Повторите попытку.');}} key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} replyPart={reply?.part} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
     {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
     {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
-    {details&&<Dialog title={roomCaption(topic)} className={group||nested?"group-details":""} onClose={()=>setDetails(false)}>
+    {details&&<Dialog title={roomCaption(topic)} className={group||nested?"group-details":""} busy={readingAll} onClose={()=>{if(!readAllLock.current)setDetails(false);}}>
       <div className="group-details-content">      {(topic.description!==topic.title&&(topic.description||!(group||nested)))&&<p className="thread-description">{topic.description||subtitle}</p>}
       {['topic','department','lead'].includes(topic.kind)&&<ChatParticipants topic={topic} refresh={refresh} roles={data.role_catalog}/>}
       {Boolean(topic.has_region_archive)&&<button className="button secondary" onClick={()=>{setDetails(false);setArchive(true);}}>Общий архив до разделения</button>}
       {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<GroupPhoto key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}{canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setInviting(true);}}><span className="icon-tile all"><UserPlus size={21}/></span><span><strong>Добавить участников</strong></span></button>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
       </>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
+        <ReadAllButton details topic={topic} readAll={readAll} close={()=>setDetails(false)} busy={readingAll} setBusy={setReadingAll} requestLock={readAllLock}/>
         {personal&&moderation&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><span className="icon-tile all"><Clock size={21}/></span><span><strong>Отложенные сообщения</strong></span></button>}
         {!mirror&&moderation?.can_manage&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setManageMutes(true);}}><span className="icon-tile all"><LockKeyhole size={21}/></span><span><strong>Кто может писать</strong></span></button>}
         <button type="button" className="menu-choice" onClick={()=>{setDetails(false);writeOwner();}}><span className="icon-tile all"><MailPlus size={21}/></span><span><strong>Анонимно владельцу</strong></span></button>
@@ -984,6 +998,16 @@ export function Chats({ onDisplayed, data, id, filters, setFilters, refresh, anc
   useLayoutEffect(()=>{onDisplayed?.(true);return ()=>onDisplayed?.(false);},[onDisplayed]);
   const [openByFolder,setOpenByFolder]=useState({}),[orderRoute,setOrderRoute]=useState(null),[groupPanel,setGroupPanel]=useState('');
   const latest=useRef(null);
+  const [receipt,setReceipt]=useState(null);
+  const signal=useRequestSignal(data.viewer.id+'/'+data.viewer.active_format+'/'+data.region);
+  const readAll=useCallback(async topic=>{
+    // A group row includes unread children. Only acknowledge its own timeline.
+    const request={topic_id:topic.id,seq:topic.last_seq,all:true,...topic.unread_signature&&{marker:topic.unread_signature}};
+    await readChatReceipt('read?region='+data.region,request,signal);
+    if(signal.aborted)throw Object.assign(new Error(),{cancelled:true});
+    setReceipt(request);
+    refresh();refreshActivity();
+  },[data.region,refresh,refreshActivity,signal]);
   const lastDirectQuery=useRef(''),[directQuery,setDirectQuery]=useState('');
   const [searchSpec,setSearchSpec]=useState(null),[searchOpen,setSearchOpen]=useState(false),[searchSelected,setSearchSelected]=useState(null);
   const searchScope=data.viewer.id+'/'+data.viewer.active_format+'/'+data.region+'/'+(view||'topic');
@@ -1098,7 +1122,7 @@ export function Chats({ onDisplayed, data, id, filters, setFilters, refresh, anc
       {createTopic&&<IconButton className="button primary create-button" icon={Plus} label="Новая тема" onClick={createTopic}/>}</div>
     </div>}
     <div ref={layout} className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
-    {active==='direct'&&<DirectChats actionsDialog={compact?actionsDialog:null} data={data} childUnread={childUnread} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
+    {active==='direct'&&<DirectChats readAll={readAll} actionsDialog={compact?actionsDialog:null} data={data} childUnread={childUnread} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
                 <div className="chat-filter-row">
@@ -1114,19 +1138,19 @@ export function Chats({ onDisplayed, data, id, filters, setFilters, refresh, anc
         {filterCount>0&&topics.length>0&&<button type="button" className="text-button topic-filter-reset" onClick={()=>setFilters(allTopics)}>Сбросить фильтры</button>}
       </div>
       <div className="room-results">
-        {topics.map(topic => <ChatListRow data={data} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region} active={topic.id===room?.id}
+        {topics.map(topic => <ChatListRow readAll={readAll} data={data} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region} active={topic.id===room?.id}
           key={topic.id}/>)}
-        {active==='topic'&&data.chat_archive&&<details><summary>Архив общего чата форматов</summary><ChatListRow refreshActivity={refreshActivity} data={data} topic={data.chat_archive} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/></details>}
-        {folderTopics.some(t=>t.personal_hidden)&&<details><summary>Скрытые у меня</summary>{folderTopics.filter(t=>t.personal_hidden).map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/>)}</details>}
-        {isLeader(data.viewer)&&folderTopics.some(t=>t.archived)&&<details><summary>Убранные новостные темы</summary>{folderTopics.filter(t=>t.archived).map(topic=><ChatListRow data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region}/>)}</details>}
+        {active==='topic'&&data.chat_archive&&<details><summary>Архив общего чата форматов</summary><ChatListRow readAll={readAll} refreshActivity={refreshActivity} data={data} topic={data.chat_archive} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/></details>}
+        {folderTopics.some(t=>t.personal_hidden)&&<details><summary>Скрытые у меня</summary>{folderTopics.filter(t=>t.personal_hidden).map(topic=><ChatListRow readAll={readAll} data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/>)}</details>}
+        {isLeader(data.viewer)&&folderTopics.some(t=>t.archived)&&<details><summary>Убранные новостные темы</summary>{folderTopics.filter(t=>t.archived).map(topic=><ChatListRow readAll={readAll} data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region}/>)}</details>}
         {!topics.length && <Empty icon={filters.unreadOnly ? Mail : MessagesSquare}
           title={filters.unreadOnly ? 'Нет непрочитанных тем' : 'Темы не найдены'}
           action={filterCount>0&&<button type="button" className="text-button" onClick={()=>setFilters(allTopics)}>Сбросить фильтры</button>}/>}
       </div>
     </aside>}
-    {selectedGroup&&<GroupTopics data={data} parent={selectedGroup} selected={room.id} refresh={refresh} onClose={()=>setGroupPanel('')}/>}
+    {selectedGroup&&<GroupTopics readAll={readAll} data={data} parent={selectedGroup} selected={room.id} refresh={refresh} onClose={()=>setGroupPanel('')}/>}
     {room
-      ? <Thread topicUnread={childUnread?.get(room.id)} latest={latest} key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)} openSearch={openSearch}/>
+      ? <Thread readAll={readAll} receipt={receipt} topicUnread={childUnread?.get(room.id)} latest={latest} key={[data.viewer.id,data.viewer.active_format,data.region,room.id,anchor||''].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)} openSearch={openSearch}/>
       : <div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':id?'Тема не найдена':'Выберите тему'}>
           {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
         </Empty></div>}

@@ -1,3 +1,4 @@
+import {guardTopicGesture} from './topic-gesture-guard.js';
 import {appleTouchBrowser} from './apple-chat-back.js';
 import {safeNavigationButtons,watchSafeNavigationTaps} from './safe-navigation-tap.js';
 
@@ -8,10 +9,10 @@ const passive={passive:true,capture:true},active={passive:false,capture:true};
 const controls=group=>Array.from(group.children).filter(el=>el.matches('button:enabled')&&el.getClientRects().length);
 const selected=el=>el.matches('[aria-current="page"],[aria-pressed="true"],[aria-selected="true"]');
 
-function tabGroup(target){
+function tabGroup(target,row){
   if(target.closest('input,textarea,select,[contenteditable="true"],video,audio,[role="slider"],.thread'))return;
   const strip=target.closest(tabSelector);
-  if(!strip&&target.closest('a,button,form,summary,[role="button"],.thread-open'))return;
+  if(!strip&&(target.closest('a,form,summary,[role="button"],.thread-open')||(!row&&target.closest('button'))))return;
   const scope=target.closest(scopeSelector);
   if(scope?.querySelector('[data-swipe-draft="true"]'))return;
   // A swipe on an overflowing tab strip selects its neighbour; tables and other
@@ -21,6 +22,9 @@ function tabGroup(target){
   for(let el=target;el&&el!==scope;el=el.parentElement){
     if(el.scrollWidth>el.clientWidth+2&&/auto|scroll/.test(getComputedStyle(el).overflowX))return;
   }
+  // Rows occupy most of the list. Only the visible conversation modes own
+  // their swipes, never the region selector or a filter inside the page.
+  if(row)return scope.querySelector('.chat-modes[data-swipe-tabs]');
   return Array.from(scope.querySelectorAll(tabSelector)).find(group=>group.closest(scopeSelector)===scope&&controls(group).length>1);
 }
 export function watchSectionSwipes(){
@@ -38,7 +42,8 @@ export function watchSectionSwipes(){
     reset();
     const touch=event.touches[0];
     if(event.touches.length!==1||window.visualViewport?.scale>1.02)return;
-    const group=event.target.closest&&tabGroup(event.target);
+    const row=event.target.closest?.('.room-results button.chat-list-row');
+    const group=event.target.closest&&tabGroup(event.target,row);
     if(!group)return;
     const tabs=controls(group),current=tabs.find(selected);
     if(tabs.length<2||!current)return;
@@ -46,7 +51,8 @@ export function watchSectionSwipes(){
     const tapped=button&&button.parentElement===group?button:null;
     const edge=touch.clientX<28||touch.clientX>innerWidth-28;
     if(edge&&!tapped)return;
-    gesture={group,current,tapped,edge,started:event.timeStamp,x:touch.clientX,y:touch.clientY,id:touch.identifier,scrollY:window.scrollY};
+    const list=row?.closest('.room-results');
+    gesture={group,current,tapped,edge,row,list,scrollTop:list?.scrollTop,started:event.timeStamp,x:touch.clientX,y:touch.clientY,id:touch.identifier,scrollY:window.scrollY};
     document.addEventListener('touchmove',move,active);
   }
   function move(event){
@@ -66,7 +72,10 @@ export function watchSectionSwipes(){
     const dx=touch.clientX-gesture.x,dy=Math.abs(touch.clientY-gesture.y);
     // Safari can deliver a full horizontal drag with only its start and end
     // available to the page, or with a non-cancelable move.
-    const group=gesture.group;
+    const {group,row,list,scrollTop}=gesture;
+    // A held row may already have opened its own menu before touchend.
+    if(row&&(!row.isConnected||Math.abs(list.scrollTop-scrollTop)>10||
+      document.querySelector('.chat-topic-menu,dialog[open],[role="dialog"][aria-modal="true"]')))return reset();
     // Safari sometimes ends a stationary touch without generating a click.
     // Use the ordinary button action once. Scrolls, long presses and pinches stay native.
     const tapped=gesture.tapped;
@@ -77,6 +86,7 @@ export function watchSectionSwipes(){
     reset();
     if(!button)return;
     if(event.cancelable)event.preventDefault();
+    if(row)guardTopicGesture(row);
     button.click();
     if(group.isConnected&&group.scrollWidth>group.clientWidth+2){
       const strip=group.getBoundingClientRect(),tab=button.getBoundingClientRect();

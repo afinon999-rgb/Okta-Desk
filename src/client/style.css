@@ -176,3 +176,35 @@
 
 /* Device prompts use a portal outside the workspace while it is locked. */
 #root[hidden] ~ .scrim {display:none}
+
+/* A soft cobalt and coffee backdrop drawn entirely on the device. */
+.media-cover.media-mist,.card-tile .tile-placeholder.media-mist,.round-video.video-toggle.media-mist {
+  color:#fff;
+  background:
+    radial-gradient(ellipse at var(--light-x,12%) 4%,#eac699 0%,transparent 55%),
+    radial-gradient(ellipse at 68% 115%,#344b77 4%,transparent 57%),
+    linear-gradient(130deg,#916e58,#7287a5 60%,#a8c5c6);
+}
+button.media-video-start,.photo-preview:has(>.media-cover) {
+  display:block;overflow:hidden;padding:0;border:0;border-radius:12px;background:none;cursor:pointer;max-width:100%;
+}
+.media-cover {
+  display:grid;place-items:center;box-sizing:border-box;width:100%;height:100%;
+  min-height:44px;text-align:center;padding:4px;
+}
+.media-cover .media-cover-action {
+  display:inline-flex;flex:none;align-items:center;justify-content:center;gap:7px;
+  padding:8px 11px;max-width:100%;border-radius:24px;
+  color:#fff;background:#112444c9;font:600 .85rem/1.3 var(--brand-body);
+  overflow-wrap:anywhere;box-shadow:inset 0 0 0 1px #ffffff38;
+}
+.media-cover-action svg{flex:none}
+button:is(:focus-visible,:active)>.media-cover .media-cover-action{background:#0d2144}
+.attachment :is(.photo-preview,button.media-video-start){width:100%;height:clamp(120px,17vw,220px);border-radius:0}
+.attachment button.media-video-start>.media-cover>.media-cover-action{flex:none}
+.document-intro .photo-preview,button.media-video-start.desk-screenshot,.photo-preview.desk-screenshot:has(.media-cover){width:min(100%,224px);height:126px}
+.report-strip .photo-preview.desk-screenshot:has(.media-cover){height:100px}
+@media(max-width:600px){
+  .document-intro:has(>.photo-preview){flex-wrap:wrap}
+  .document-intro .photo-preview{width:100%;height:110px}
+}

@@ -58,6 +58,30 @@ test('direct MCP uses the local account and its revocable grant through authoriz
   assert.ok(Array.isArray(summary.tasks));
   const read=await (await call(tokens.access_token)).json();
   assert.ok(JSON.parse(read.result.content[0].text).branches.length);
+  // Existing OAuth sessions follow the owner's grant. Do not issue new credentials.
+  const owner={id:'reader',is_owner:true,personal_owner:true,auth_method:'email',active_format:'brew'};
+  const edit={id:grant,previous:['shift.read'],confirm:true,enabled:true};
+  const consentTo=(...args)=>changeGrant('diagnostics',args[0]??edit,DB,args[1]??owner);
+  const tool=async(name,args={})=>(await (await rpc('tools/call',{name,arguments:args},tokens.access_token)).json()).result;
+  const diagnostic=()=>tool('support_diagnostics');
+  assert.equal((await diagnostic()).isError,true);
+  await assert.rejects(consentTo(),e=>e.status===403);
+  await DB.prepare("INSERT INTO settings(id) VALUES('owner/reader')").run();
+  for(const deny of [{personal_owner:false},{auth_method:'sites'},{id:'peer'},{active_format:'fest'}])
+    await assert.rejects(consentTo(edit,{...owner,...deny}),e=>e.status===403||e.status===404);
+  await assert.rejects(consentTo({...edit,confirm:false}),e=>e.status===400);
+  await assert.rejects(consentTo({...edit,previous:[]}),e=>e.status===409);
+  await consentTo();
+  const after=(await (await rpc('tools/list',{},tokens.access_token)).json()).result.tools;
+  assert.deepEqual(after.filter(t=>t.name.startsWith('support_')).map(t=>t.name),['support_diagnostics']);
+  assert.deepEqual(JSON.parse((await diagnostic()).content[0].text),{items:[],truncated:false});
+  assert.equal((await tool('support_diagnostics',{id:'unavailable'})).isError,true);
+  assert.equal((await tool('support_reports')).isError,true);
+  assert.equal((await tool('support_messages')).isError,true);
+  assert.ok(!((await tool('coffeehouses')).isError));
+  await consentTo({...edit,enabled:false,previous:['diagnostics.read','shift.read']});
+  assert.equal((await diagnostic()).isError,true);
+  assert.ok(!((await tool('coffeehouses')).isError));
   const refresh={grant_type:'refresh_token',client_id:client,resource,refresh_token:tokens.refresh_token};
   const renewed=await (await exchange(refresh)).json();
   assert.ok(renewed.access_token);assert.equal((await call(tokens.access_token)).status,401);

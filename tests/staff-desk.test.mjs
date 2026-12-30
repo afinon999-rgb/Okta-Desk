@@ -1438,3 +1438,43 @@ test('delayed batches never link to an earlier activation, including after switc
   await send(4,1,start+900000);
   assert.equal(await linked(start+900000),0);
 });
+
+test('only signed-in personal owner can add and remove diagnostic summaries without rotating a live key',async t=>{
+  const {createSession}=await import('../src/server/local-auth.js');
+  const {db,request,ok}=await fixture(t);
+  const grant={id:id(),channel:'api',name:'Рабочая интеграция',days:7,scopes:['chat.read']};
+  const raw='okb_'+createHash('sha256').update(id()).digest('hex'),headers={'X-Okta-Token':raw};
+  const run=tool=>request(null,'assistant/run',{tool,arguments:{}},headers);
+  const edit={id:grant.id,previous:grant.scopes,enabled:true,confirm:true};
+  await ok('owner','grants/request',grant);
+  await ok('owner','grants/claim',{id:grant.id,digest:createHash('sha256').update(raw).digest('hex')});
+  assert.equal((await run('support_diagnostics')).status,403);
+  assert.equal((await request('owner','grants/diagnostics',edit)).status,403);
+  assert.ok(!(await ok('owner','grants')).items[0].can_choose_diagnostics);
+  await db.prepare("INSERT INTO local_accounts(member_id,email,password_hash) VALUES('owner','owner@desk.test','test')").run();
+  const session={Cookie:(await createSession(db,'owner',1)).split(';')[0],Origin:'https://desk.test'};
+  const get=async()=>(await ok(null,'grants',undefined,session)).items[0];
+  const before=await get();
+  assert.equal(before.can_choose_diagnostics,true);
+  const both=['chat.read','diagnostics.read'];
+  assert.equal((await request(null,'grants/permissions',{...edit,scopes:both},session)).status,403);
+  await ok(null,'grants/diagnostics',edit,session);
+  const active=await get();
+  assert.equal(before.expires_at,active.expires_at);
+  assert.deepEqual(active.scopes,both);
+  assert.deepEqual(await (await run('support_diagnostics')).json(),{items:[],truncated:false});
+  for(const tool of ['support_reports','support_update','support_screenshot','support_messages'])
+    assert.equal((await run(tool)).status,403);
+  const work=['shift.read'];
+  await ok(null,'grants/permissions',{id:grant.id,previous:both,scopes:work},session);
+  assert.equal((await run('support_diagnostics')).status,200);
+  assert.equal((await request(null,'grants/diagnostics',{...edit,previous:both,enabled:false},session)).status,409);
+  await ok(null,'grants/diagnostics',{...edit,previous:(await get()).scopes,enabled:false},session);
+  assert.deepEqual((await get()).scopes,work);
+  assert.equal((await run('support_diagnostics')).status,403);
+  assert.equal((await run('coffeehouses')).status,200);
+  await db.prepare('UPDATE assistant_grants SET expires_at=1 WHERE id=?').bind(grant.id).run();
+  assert.ok(!(await get()).can_choose_diagnostics);
+  assert.ok([403,409].includes((await request(null,'grants/diagnostics',{...edit,previous:work},session)).status));
+  assert.equal((await run('support_diagnostics')).status,401);
+});

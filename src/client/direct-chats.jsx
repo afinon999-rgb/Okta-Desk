@@ -9,7 +9,7 @@ import {goto} from './navigation.js';
 import {GroupMembers} from './group-members.jsx';
 import {ChatListRow} from './chat-list-row.jsx';
 
-export function DirectChats({data,childUnread,selected,refresh,lastQuery,searchOpen=true,searchQuery,onSearch,actionsDialog}){
+export function DirectChats({data,readAll,childUnread,selected,refresh,lastQuery,searchOpen=true,searchQuery,onSearch,actionsDialog}){
   const signal=useRequestSignal(data.viewer.id+'/'+data.viewer.active_format),lock=useRef(false);
   const [group,setGroup]=useState(false);
   const [picking,setPicking]=useState(false),[localQuery,setQuery]=useState(()=>lastQuery.current),[find,setFind]=useState('');
@@ -36,7 +36,7 @@ export function DirectChats({data,childUnread,selected,refresh,lastQuery,searchO
       {searchQuery===undefined&&<div id="direct-filters" hidden={!searchOpen}><SearchBox value={query} onChange={search} placeholder="Имя или сообщение"/></div>}
       {actions}
     </div>}
-    <div className="room-results">{rooms.map(r=><ChatListRow data={data} key={r.id} topic={r} childUnread={childUnread.get(r.id)} childMention={mentionedGroups.has(r.id)} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
+    <div className="room-results">{rooms.map(r=><ChatListRow readAll={readAll} data={data} key={r.id} topic={r} childUnread={childUnread.get(r.id)} childMention={mentionedGroups.has(r.id)} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region="global" active={r.id===selected}/>)}
     {!rooms.length&&<Empty icon={MessageCircle} title={query.trim()?'Переписки не найдены':'Личных сообщений пока нет'}
       action={query.trim()&&<button type="button" className="text-button" onClick={()=>search('')}>Сбросить поиск</button>}/>}</div></aside>
     {group&&<GroupForm key={data.viewer.id+'/'+data.viewer.active_format} data={data} refresh={refresh} close={()=>setGroup(false)}/>}

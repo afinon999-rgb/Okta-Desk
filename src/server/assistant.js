@@ -21,7 +21,7 @@ import {assertChatCanPost,mayPostSql} from './chat-moderation.js';
 import {queueChatPush} from './push.js';
 import {requireVenue} from './team-data.js';
 import { areas,validDay,cafeDay,onDay } from '../shared.js';
-import { botReaderScopes,chatRegions,scopeLabels,workAreas,workScopeAvailable } from '../collections.js';
+import { diagnosticScope,botReaderScopes,chatRegions,scopeLabels,workAreas,workScopeAvailable } from '../collections.js';
 import { ApiError,check,str,pick,list,json,sha256 } from './common.js';
 import { attachmentRecord,collectionQuery,serveUpload,uuid } from './media.js';
 import { invoiceLocationsFor,locationsFor } from './workspaces.js';
@@ -32,7 +32,7 @@ const dayMs=86400000;
 const noExpiry=253402300799999;
 const grantExpiry=(now,days)=>days===0?noExpiry:now+days*dayMs;
 const approvedAccount=column=>`EXISTS(SELECT 1 FROM staff_registration staff WHERE staff.member_id=${column} AND staff.approval_status='approved')`;
-const publicFields="g.id,g.name,g.channel,g.requested_by,g.scopes,g.days,g.status,g.created_at,g.approved_by,g.expires_at,g.last_used_at,g.last_action,m.name requester,substr(g.digest,65,4)=':v1:' token_saved";
+const publicFields="g.id,g.workspace,g.name,g.channel,g.requested_by,g.scopes,g.days,g.status,g.created_at,g.approved_by,g.expires_at,g.last_used_at,g.last_action,m.name requester,substr(g.digest,65,4)=':v1:' token_saved";
 const supportGrant=scopes=>scopes.some(scope=>scope.startsWith('support.'));
 const projectInstructions=[
   'Перед началом каждого поручения и при возобновлении работы получите SHA текущей main репозитория https://github.com/afinon999-rgb/Okta-Desk.',
@@ -58,10 +58,16 @@ export function chatBotReaderStatement(db,workspace,scope){
   return db.prepare("SELECT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.channel='api' AND g.workspace=? AND g.status='active' AND g.expires_at>? AND "+approvedGrant('g')+" AND EXISTS(SELECT 1 FROM json_each(g.scopes) WHERE value=?)) AS enabled")
     .bind(workspace,Date.now(),scope);
 }
+function canChooseDiagnostics(v,g){
+  // A grant can serve several OAuth sessions. Only their own signed-in
+  // account can consent for the whole connection. Support already includes it.
+  return v.personal_owner&&v.auth_method==='email'&&v.active_format==='brew'&&g.workspace==='brew'&&
+    g.requested_by===v.id&&g.status==='active'&&g.expires_at>Date.now()&&['api','mcp'].includes(g.channel)&&!supportGrant(JSON.parse(g.scopes));
+}
 export async function listGrants(db,viewer) {
   check(viewer.is_owner,'Настройки доступны только главному администратору.',403);
   const items=await list(db.prepare("SELECT "+publicFields+" FROM assistant_grants g JOIN members m ON m.id=g.requested_by WHERE g.workspace=? ORDER BY (g.status='pending') DESC,g.created_at DESC").bind(viewer.active_format));
-  return {items:items.map(g=>({...g,scopes:JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)),status:g.expires_at&&g.expires_at<=Date.now()&&['active','approved'].includes(g.status)?'expired':g.status}))};
+  return {items:items.map(g=>({...g,...canChooseDiagnostics(viewer,g)&&{can_choose_diagnostics:true},scopes:JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)),status:g.expires_at&&g.expires_at<=Date.now()&&['active','approved'].includes(g.status)?'expired':g.status}))};
 }
 export async function changeGrant(action,b,db,v,bucket) {
   check(v.is_owner,'Настройки доступны только главному администратору.',403);
@@ -97,11 +103,28 @@ export async function changeGrant(action,b,db,v,bucket) {
     check(removed.meta.changes,'Удалить можно только недействительный токен.',409);
     return {id};
   }
+  if(action==='diagnostics'){
+    check(canChooseDiagnostics(v,g),'Изменить диагностику можно только у своего действующего подключения Окта-Брю.',403);
+    check(typeof b.enabled==='boolean'&&b.confirm===true&&Array.isArray(b.previous),'Подтвердите изменение доступа.');
+    const current=JSON.parse(g.scopes).sort(),next=current.filter(s=>s!==diagnosticScope);
+    if(b.enabled){
+      await requireSupportAccount(db,g.requested_by,g.workspace);
+      next.push(diagnosticScope);
+    }
+    const wanted=JSON.stringify(next.sort());
+    check(JSON.stringify(current)===JSON.stringify([...b.previous].sort())||JSON.stringify(current)===wanted,'Права уже изменились. Обновите список.',409);
+    const changed=await db.prepare("UPDATE assistant_grants SET scopes=? WHERE id=? AND requested_by=? AND workspace='brew' AND channel=? AND scopes=? AND status='active' AND expires_at>?")
+      .bind(wanted,g.id,v.id,g.channel,g.scopes,Date.now()).run();
+    check(changed.meta.changes,'Доступ изменился или истёк. Обновите список.',409);
+    return {id};
+  }
   if(action==='permissions'){
     const previous=JSON.parse(g.scopes).filter(scope=>Object.hasOwn(scopeLabels,scope)).sort();
     const next=selectedScopes(b.scopes);
     check(g.channel==='api'&&!supportGrant(previous)&&!supportGrant(next),'Для обращений используется отдельное разрешение.',403);
     checkWorkspaceScopes(next,g.workspace,g.channel);
+    if(previous.includes(diagnosticScope))next.push(diagnosticScope);
+    next.sort();
     check(Array.isArray(b.previous),'Обновите список ботов.');
     const current=JSON.stringify(previous),wanted=JSON.stringify(next),expected=JSON.stringify([...b.previous].sort());
     check(current===expected||current===wanted,'Права уже изменились. Обновите список.',409);
@@ -172,7 +195,7 @@ const scopeForKind={training:'training.read',invoices:'invoices.read',writeoff:'
 function grantTools(g){
   const granted=JSON.parse(g.scopes),support=supportGrant(granted);
   return operations.filter(tool=>{
-    if(tool.name==='support_diagnostics'&&(!support||g.workspace!=='brew'))return false;
+    if(tool.name==='support_diagnostics')return g.workspace==='brew'&&(granted.includes('support.read')||granted.includes(diagnosticScope));
     if(support)return tool.name.startsWith('support_')&&granted.includes(tool.scope);
     if(botReaderScopes.includes(tool.scope)&&!workScopeAvailable(tool.scope,g.workspace,g.channel))return false;
     if(['read_image','read_file_chunk'].includes(tool.name))return Object.values(scopeForKind).some(s=>granted.includes(s));
@@ -262,17 +285,21 @@ async function run(name,b,env,g,notify) {
   check(b&&typeof b==='object'&&!Array.isArray(b),'Проверьте параметры.');
   if(supportGrant(JSON.parse(g.scopes)))check(name.startsWith('support_'),'Этот токен даёт доступ только к обращениям.',403);
   if(botReaderScopes.includes(tool.scope))check(workScopeAvailable(tool.scope,g.workspace,g.channel),'Команда недоступна для этого подключения.',403);
-  permission(g,tool.scope);
   const db=env.DB;
+  if(name==='support_diagnostics'){
+    const scopes=JSON.parse(g.scopes);
+    check(g.workspace==='brew'&&(scopes.includes('support.read')||scopes.includes(diagnosticScope)),'Раздел недоступен.',403);
+    check(!Object.keys(b).length,'Параметры не требуются.');
+    await requireSupportAccount(db,g.requested_by,g.workspace);
+    const summary=await sectionSummary(db);
+    await mark(db,g,name);
+    return summary;
+  }
+  permission(g,tool.scope);
   if(name.startsWith('support_')){
     await requireSupportAccount(db,g.requested_by,g.workspace);
     await mark(db,g,name);
     const viewer={role:'techSpecialist',active_format:g.workspace,id:g.requested_by};
-    if(name==='support_diagnostics'){
-      check(g.workspace==='brew'&&supportGrant(JSON.parse(g.scopes)),'Раздел недоступен.',403);
-      check(!Object.keys(b).length,'Параметры не требуются.');
-      return sectionSummary(db);
-    }
     if(name==='support_reports')return listReports(db,viewer,b);
     if(name==='support_update')return updateReport(db,viewer,b,g);
     if(name==='support_messages'||name==='support_post_message')return reportMessages(db,viewer,b,name==='support_post_message',g);

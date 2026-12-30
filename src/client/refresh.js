@@ -13,6 +13,7 @@ export function refreshRequests(){
   function reconnect(wake,reset){
     if(denied)return;
     const now=Date.now();
+    if(current?.chunk!=null&&now>=current.chunk&&now-current.chunk<1500){current.retry=wake;return;}
     if(current?.recovering&&(current.headers||now-lastReconnect<1500||current.replaced)){current.retry=wake;return;}
     const replaced=!!current?.recovering;
     if(now>=lastReconnect&&now-lastReconnect<1000)return;
@@ -20,6 +21,15 @@ export function refreshRequests(){
     wake();
     if(current){current.recovering=true;current.replaced=replaced;}
   }
+  // A missed passive tick can fund one replacement of a silent poll.
+  // Never spend a focus, push, reconnect or committed write as a tick.
+  function poll(wake){
+    if(!current)return wake();
+    current.missed=true;
+    return current.promise;
+  }
+  function canReplace(){return current?.missed&&!current.headers&&!current.recovering&&!denied;}
+  function progress(){if(current)current.chunk=Date.now();}
   function failed(error){
     if(!current)return;
     denied=blocked(error.status);
@@ -41,7 +51,7 @@ export function refreshRequests(){
     });
     return ticket.promise;
   };
-  return {invalidate,run,reconnect,response,failed,opening:()=>opening,retryable:()=>transient&&!denied&&!current};
+  return {invalidate,run,reconnect,response,progress,poll,canReplace,failed,opening:()=>opening,retryable:()=>transient&&!denied&&!current};
 }
 
 // Snapshots are JSON. Keep existing references for unchanged subtrees so an unrelated update
