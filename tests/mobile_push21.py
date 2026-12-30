@@ -1,6 +1,6 @@
 """Run actual Mobile21 recovery Java on the JVM with private-storage/Android/network fakes."""
 from pathlib import Path
-import hashlib, os, runpy, subprocess, tempfile, xml.etree.ElementTree as ET
+import hashlib, os, runpy, subprocess, sys, tempfile, xml.etree.ElementTree as ET
 ROOT=Path(__file__).resolve().parents[1]
 FILES={
 'org/json/Json.java': r'''package org.json;import java.util.*;
@@ -10,7 +10,7 @@ class Json {
 }
 ''',
 'org/json/JSONObject.java': r'''package org.json;import java.util.*;public class JSONObject {
- final Map<String,Object> map;public JSONObject(){map=new LinkedHashMap<>();}JSONObject(Map<String,Object> m){map=m;}public JSONObject(String s){map=((JSONObject)new Json(s).parse()).map;}public JSONObject put(String k,Object v){map.put(k,v);return this;}public String getString(String k){Object v=map.get(k);if(!(v instanceof String))throw new RuntimeException(k);return (String)v;}public String optString(String k){return optString(k,"");}public String optString(String k,String d){Object v=map.get(k);return v==null?d:String.valueOf(v);}public long getLong(String k){return ((Number)map.get(k)).longValue();}public long optLong(String k){Object v=map.get(k);return v instanceof Number?((Number)v).longValue():0;}public int optInt(String k){return (int)optLong(k);}public boolean optBoolean(String k){return Boolean.TRUE.equals(map.get(k));}public JSONObject getJSONObject(String k){return (JSONObject)map.get(k);}public JSONObject optJSONObject(String k){Object v=map.get(k);return v instanceof JSONObject?(JSONObject)v:null;}public JSONArray optJSONArray(String k){Object v=map.get(k);return v instanceof JSONArray?(JSONArray)v:null;}public String toString(){return Json.text(map);}
+ final Map<String,Object> map;public JSONObject(){map=new LinkedHashMap<>();}JSONObject(Map<String,Object> m){map=m;}public JSONObject(String s){map=((JSONObject)new Json(s).parse()).map;}public JSONObject put(String k,Object v){map.put(k,v);return this;}public String getString(String k){Object v=map.get(k);if(!(v instanceof String))throw new RuntimeException(k);return (String)v;}public Object opt(String k){return map.get(k);}public String optString(String k){return optString(k,"");}public String optString(String k,String d){Object v=map.get(k);return v==null?d:String.valueOf(v);}public long getLong(String k){return ((Number)map.get(k)).longValue();}public long optLong(String k){Object v=map.get(k);return v instanceof Number?((Number)v).longValue():0;}public int optInt(String k){return (int)optLong(k);}public boolean optBoolean(String k){return Boolean.TRUE.equals(map.get(k));}public JSONObject getJSONObject(String k){return (JSONObject)map.get(k);}public JSONObject optJSONObject(String k){Object v=map.get(k);return v instanceof JSONObject?(JSONObject)v:null;}public JSONArray optJSONArray(String k){Object v=map.get(k);return v instanceof JSONArray?(JSONArray)v:null;}public String toString(){return Json.text(map);}
 }''',
 'org/json/JSONArray.java': r'''package org.json;import java.util.*;public class JSONArray {final List<Object> list;public JSONArray(){list=new ArrayList<>();}JSONArray(List<Object> a){list=a;}public JSONArray(String s){list=((JSONArray)new Json(s).parse()).list;}public JSONArray put(Object v){list.add(v);return this;}public int length(){return list.size();}public JSONObject getJSONObject(int i){return (JSONObject)list.get(i);}public int getInt(int i){return ((Number)list.get(i)).intValue();}public String toString(){return Json.text(list);}}''',
 'android/content/SharedPreferences.java': '''package android.content;public interface SharedPreferences {String getString(String k,String d);boolean contains(String k);Editor edit();interface Editor{Editor putString(String k,String v);Editor remove(String k);boolean commit();void apply();}}''',
@@ -42,7 +42,7 @@ class Json {
 'android/app/job/JobService.java': 'package android.app.job;public class JobService extends android.content.Context{public int finished;public boolean onStartJob(JobParameters p){return false;}public boolean onStopJob(JobParameters p){return false;}public void jobFinished(JobParameters p,boolean retry){finished++;}}',
 'com/google/android/gms/tasks/Task.java': 'package com.google.android.gms.tasks;public class Task<T>{public T value;public Exception error;public Task(T v,Exception e){value=v;error=e;}}',
 'com/google/android/gms/tasks/Tasks.java': 'package com.google.android.gms.tasks;public class Tasks {public static <T>T await(Task<T> t,long time,java.util.concurrent.TimeUnit u)throws Exception{if(Thread.currentThread().isInterrupted())throw new InterruptedException();if(t.error!=null)throw t.error;return t.value;}}',
-'com/google/firebase/messaging/FirebaseMessaging.java': 'package com.google.firebase.messaging;public class FirebaseMessaging {public static final FirebaseMessaging instance=new FirebaseMessaging();public String token="fresh-current-token";public Exception failure;public int reads;public static FirebaseMessaging getInstance(){return instance;}public com.google.android.gms.tasks.Task<String> getToken(){reads++;return new com.google.android.gms.tasks.Task<String>(token,failure);}public void setAutoInitEnabled(boolean b){}}',
+'com/google/firebase/messaging/FirebaseMessaging.java': 'package com.google.firebase.messaging;public class FirebaseMessaging {public static final FirebaseMessaging instance=new FirebaseMessaging();public String token="fresh-current-token";public Exception failure;public int reads;public static Runnable hook;public static FirebaseMessaging getInstance(){return instance;}public com.google.android.gms.tasks.Task<String> getToken(){reads++;String result=token;Runnable change=hook;hook=null;if(change!=null)change.run();return new com.google.android.gms.tasks.Task<String>(result,failure);}public void setAutoInitEnabled(boolean b){}}',
 'com/google/firebase/FirebaseOptions.java': 'package com.google.firebase;public class FirebaseOptions {public String getApplicationId(){return "id";}public static class Builder {public Builder setApplicationId(String s){return this;}public Builder setProjectId(String s){return this;}public Builder setGcmSenderId(String s){return this;}public Builder setApiKey(String s){return this;}public FirebaseOptions build(){return new FirebaseOptions();}}}',
 'com/google/firebase/FirebaseApp.java': 'package com.google.firebase;public class FirebaseApp {public static java.util.List<FirebaseApp> getApps(android.content.Context c){return new java.util.ArrayList<>();}public String getName(){return "[DEFAULT]";}public FirebaseOptions getOptions(){return new FirebaseOptions();}public void delete(){}public static FirebaseApp initializeApp(android.content.Context c,FirebaseOptions o){return new FirebaseApp();}}',
 'ru/oktabrew/desk/mobile/DeskActivity.java': 'package ru.oktabrew.desk.mobile;public class DeskActivity extends android.content.Context {}',
@@ -126,10 +126,15 @@ public class PushTest {
 }''',
 })
 
+rotation = sys.argv[1:] == ['--rotation']
+if rotation:
+    FILES['ru/oktabrew/desk/mobile/TokenRotationTest.java'] = (ROOT/'tests/android/TokenRotationTest.java').read_text()
 prepare=runpy.run_path(str(ROOT/'android/mobile/build.py'))['prepare']
 with tempfile.TemporaryDirectory(prefix='mobile21-') as work:
     root=Path(work)
-    source=root/'21';source.mkdir();prepare(source,'2.0.9',21,None)
+    source=root/'generated';source.mkdir()
+    if rotation: prepare(source,'2.0.10',22,None)
+    else: prepare(source,'2.0.9',21,None)
     java=source/'src/ru/oktabrew/desk/mobile'
     harness=root/'harness'
     for name,text in FILES.items():
@@ -144,6 +149,12 @@ with tempfile.TemporaryDirectory(prefix='mobile21-') as work:
         boot=str(platform)+os.pathsep+str(Path(os.environ['ANDROID_BUILD_TOOLS_DIR'])/'core-lambda-stubs.jar')
         production=[str(harness/'ru/oktabrew/desk/mobile'/(name+'.java')) for name in ('DeskPushClient','DeskPushRetry','DeskPushRetryJob','DeskPushService')]
         subprocess.run(['java','-m','jdk.compiler/com.sun.tools.javac.Main','-source','8','-target','8','-Xlint:-options','-bootclasspath',boot,'-classpath',str(harness),'-d',str(api),*production],check=True)
-        print('Mobile21 production recovery compiled against Android API with Java 8 inputs',flush=True)
+        print('Mobile production recovery compiled against Android API with Java 8 inputs',flush=True)
     prefs=root/'prefs';prefs.mkdir()
-    subprocess.run(['java','-cp',str(harness),'ru.oktabrew.desk.mobile.PushTest',str(prefs)],check=True,timeout=90)
+    if rotation:
+        java_test=['java','-cp',str(harness),'ru.oktabrew.desk.mobile.TokenRotationTest',str(prefs)]
+        for phase,expected in [('normal',0),('crash',77),('restore',0)]:
+            result=subprocess.run([*java_test,phase],timeout=30)
+            if result.returncode!=expected: raise AssertionError((phase,result.returncode))
+    else:
+        subprocess.run(['java','-cp',str(harness),'ru.oktabrew.desk.mobile.PushTest',str(prefs)],check=True,timeout=90)

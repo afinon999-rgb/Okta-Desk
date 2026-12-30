@@ -98,4 +98,19 @@ with tempfile.TemporaryDirectory(prefix='mobile21-generation-') as work:
     blocked(lambda:sign['check_notification_components'](broken,True,True));blocked(lambda:gate['check_manifest'](badging,broken,gate['MOBILE']))
    blocked(lambda:gate['check_manifest'](badging+"uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'\n",compiled,gate['MOBILE']))
    legacybadging=badging.replace("versionCode='21'","versionCode='20'");blocked(lambda:gate['check_manifest'](legacybadging,compiled,gate['MOBILE']))
+  # Pin the complete official generation, including test-only network inputs.
+  assert fingerprint(new)==((52,'417cb68ecdd04fb95e010f403e1d7d9052f9dc2396542e058da18e86bfa1900b') if testing else
+                            (50,'001dd1d2dd499f97aff1336f10a49575f14c941966d9a4ae4103f28c1f11c511'))
+  future=root/('22-'+str(testing));future.mkdir()
+  prepare(future,'2.0.10',22,ca if testing else None)
+  current,future_files=files(new),files(future)
+  assert current.keys()==future_files.keys()
+  assert {name for name in current if current[name]!=future_files[name]}=={
+    'AndroidManifest.xml',str(package/'DeskPushClient.java'),str(package/'DeskPushRetry.java')}
+  manifest=(future/'AndroidManifest.xml').read_bytes()
+  assert manifest.replace(b'android:versionCode="22"',b'android:versionCode="21"').replace(
+      b'android:versionName="2.0.10"',b'android:versionName="2.0.9"')==(new/'AndroidManifest.xml').read_bytes()
+  if not testing:
+   future_badging=badging.replace("versionCode='21'","versionCode='22'").replace("versionName='2.0.9'","versionName='2.0.10'")
+   assert gate['check_manifest'](future_badging,tree_from_xml(ET.fromstring(manifest)),gate['MOBILE'])==sorted(permissions)
 print('Mobile21 offline generation: 12–20 byte-identical in both modes; installer20 retained; exact sole job and negative signing checks passed')
