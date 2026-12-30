@@ -1168,7 +1168,7 @@ export function Chats({ onDisplayed, data, id, filters, setFilters, refresh, anc
       {canArrange&&<button type="button" className="topic-order-toggle" title="Порядок тем" aria-label="Порядок тем" onClick={()=>setOrderRoute(orderScope)}><ListOrdered size={19} aria-hidden="true"/><span>Порядок тем</span></button>}
       {createTopic&&<IconButton className="button primary create-button" icon={Plus} label="Новая тема" onClick={createTopic}/>}</div>
     </div>}
-    <div ref={layout} className={'chat-layout '+(room?'in-chat':'no-chat')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
+    <div ref={layout} className={'chat-layout '+(room?'in-chat':id?'no-chat':'no-chat chat-index')+(selectedGroup?' with-group-topics '+(room.kind==='group_topic'?'child-open':'parent-open'):'')+(groupPanel===room?.id&&room?.kind==='private_group'?' parent-topics-open':'')}>
     {active==='direct'&&<DirectChats readAll={readAll} actionsDialog={compact?actionsDialog:null} data={data} childUnread={childUnread} selected={groupId||id} refresh={refresh} lastQuery={lastDirectQuery} searchOpen={filtersOpen} searchQuery={directQuery} onSearch={setDirectQuery}/>}
     {active!=='direct'&&<aside className="room-list" aria-label={active==='lead'?'Темы руководства':'Темы чата'}>
       <div id="topic-filters" className={'chat-tools topic-filters'+(filtersOpen?' expanded':'')}>
@@ -1198,7 +1198,7 @@ export function Chats({ onDisplayed, data, id, filters, setFilters, refresh, anc
     {selectedGroup&&<GroupTopics readAll={readAll} data={data} parent={selectedGroup} selected={room.id} refresh={refresh} onClose={()=>setGroupPanel('')}/>}
     {room
       ? <RoomThread readAll={readAll} receipt={receipt} topicUnread={childUnread?.get(room.id)} latest={latest} key={[data.viewer.id,data.viewer.active_format,data.region,room.id].join('/')} anchor={anchor} refreshActivity={refreshActivity} topic={room} data={data} refresh={refresh} settings={settings} writeOwner={writeOwner} openGroupTopics={()=>setGroupPanel(groupId)} openSearch={openSearch}/>
-      : <div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':id?'Тема не найдена':'Выберите тему'}>
+      : id&&<div className="chat-placeholder"><Empty icon={MessagesSquare} title={active==='direct'?'Личные сообщения':'Тема не найдена'}>
           {active==='direct'?'Выберите переписку или напишите коллеге.':'Откройте тему, чтобы прочитать переписку или написать коллегам.'}
         </Empty></div>}
   </div></>;
