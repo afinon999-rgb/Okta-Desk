@@ -191,7 +191,7 @@ export function Assistants({viewer,members}) {
       <button type="button" className="text-button" disabled={busy} onClick={()=>open('replace',modal.grant)}>У меня нет ключа — заменить токен</button></form></Dialog>}
     {modal?.type==='secret'&&<TokenDialog name={modal.grant.name} secret={secret} close={close}/>}
     {confirmations[modal?.type]&&<Dialog title={confirmations[modal.type][0]} onClose={close}><div className="detail-stack"><p><strong>{modal.grant.name}</strong></p><p>{confirmations[modal.type][1]}</p>
-      {modal.type==='enableDiagnostics'&&<p>{modal.grant.channel==='mcp'?'Доступ получат все действующие подключения ChatGPT и Codex по этому разрешению.':'Сводка станет доступна по уже выданному ключу.'} Отключить его можно в этой же карточке.</p>}<FormError message={error}/>
+      {modal.type==='enableDiagnostics'&&<p>{modal.grant.channel==='mcp'?'Доступ получат все действующие подключения ChatGPT и Codex по этому разрешению.':'Сводка станет доступна по уже выданному ключу.'} Отключить диагностику можно в этой же карточке.</p>}<FormError message={error}/>
       <div className="button-row"><button className="button secondary" disabled={busy} onClick={close}>Отмена</button><button className={'button '+(['unlimit','enableDiagnostics'].includes(modal.type)?'primary':'danger-bg')} disabled={busy} onClick={()=>act(modal.type,modal.grant)}>{confirmations[modal.type][2]}</button></div></div></Dialog>}
   </>;
 }

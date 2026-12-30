@@ -297,7 +297,9 @@
 .mention-banner-open strong,.mention-banner-open small {display:block;overflow-wrap:anywhere}
 .mention-banner-open small,.mention-inbox-item small,.mention-inbox-item time {color:var(--muted);font-size:.77rem}
 .mention-scope {display:grid;gap:5px;margin-bottom:14px;overflow-wrap:anywhere}
-.mention-inbox h3 {display:flex;align-items:center;gap:7px;margin:0 0 12px;color:var(--brand);font-size:1rem}
+.mention-inbox {min-width:0;max-width:100%;overflow-wrap:anywhere}
+.mention-inbox h3 {display:block;margin:0 0 12px;color:var(--brand);font-size:1rem}
+.mention-inbox h3 svg {vertical-align:middle;margin-right:7px}
 .mention-inbox h3 span {font-size:.77rem}.mention-inbox-item {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;width:100%;padding:10px 2px;text-align:left;border:0;border-top:1px solid var(--line);background:transparent;font:inherit;color:var(--ink);cursor:pointer}
 .mention-inbox-item span,.mention-inbox-item small {grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .task-date-controls {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
