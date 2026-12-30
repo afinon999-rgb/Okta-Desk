@@ -25,14 +25,16 @@ const clients={web:'Браузер',android:'Android',standalone:'С рабоч�
 
 function Incident({rows,show,person,busy,canIdentify}){
   const first=rows[0],last=rows.at(-1);
+  const push=first.area==='pushApple'||first.area==='pushWeb';
   return <article className="failure-record">
     <div className="owner-ai-history-heading"><strong>{areaNames[first.area]||'Данные раздела'}</strong><MetaTime at={first.at}/></div>
-    <p>{first.area==='pushApple'||first.area==='pushWeb'?'Отправка':stages[first.stage]} · {reasons[first.cause]}{first.status>=400?' (HTTP '+first.status+')':''}</p>
+    <p>{push?'Отправка':stages[first.stage]} · {reasons[first.cause]}{first.status>=400?' (HTTP '+first.status+')':''}</p>
     <div className="owner-ai-meta">
       <span>{clients[first.surface]}</span>{first.surface!=='server'&&<span>{networks[first.link]}</span>}
       {last!==first&&last.cause==='recovered'&&<strong>Повторная загрузка прошла</strong>}
     </div>
-    {canIdentify&&first.linked&&(person?<p>Профиль · <strong>{person}</strong></p>:
+    {push&&<p className="muted">Выборка ошибок отправки без привязки к сотруднику. Показ на устройстве проверить по ней нельзя.</p>}
+    {!push&&canIdentify&&first.linked&&(person?<p>Профиль · <strong>{person}</strong></p>:
       <button type="button" className="text-button" disabled={busy} onClick={()=>show(first.incident)}>Показать сотрудника</button>)}
     <details>
       <summary>Технические данные</summary>
@@ -40,8 +42,8 @@ function Incident({rows,show,person,busy,canIdentify}){
         <dt>Код сбоя</dt><dd>{first.incident}</dd>
         <dt>Сборка</dt><dd>{first.build==='other'?'Другая версия':first.build.slice(0,12)}</dd>
       </dl>
-      {rows.map((row,index)=><p key={index}>{row.area} · {stages[row.stage]} · {reasons[row.cause]}
-        {' · '+row.seconds+' с'}{row.status?' · HTTP '+row.status:''}{row.file>=0?' · файл №'+row.file:''}
+      {rows.map((row,index)=><p key={index}>{row.area} · {push?'Отправка':stages[row.stage]} · {reasons[row.cause]}
+        {!push&&' · '+row.seconds+' с'}{row.status?' · HTTP '+row.status:''}{row.file>=0?' · файл №'+row.file:''}
         {row.attempt?' · повтор '+row.attempt:''}{row.line?' · строка '+row.line+', позиция '+row.column:''}</p>)}
     </details>
   </article>;
