@@ -158,7 +158,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
   current();
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,writing);
-    throw Object.assign(new Error(message),{status:response.status,...value?.code==='unsupported_file_structure'&&{code:value.code,...Number.isInteger(value.fileIndex)&&value.fileIndex>=0&&value.fileIndex<10&&{fileIndex:value.fileIndex}}});
+    throw Object.assign(new Error(message),{status:response.status,...value?.code==='schedule_cancelled'&&{code:value.code},...value?.code==='unsupported_file_structure'&&{code:value.code,...Number.isInteger(value.fileIndex)&&value.fileIndex>=0&&value.fileIndex<10&&{fileIndex:value.fileIndex}}});
   }
   if(read&&!replaced&&(route!=='state'||value?.viewer?.id===account&&value.viewer.active_format===workspace))peerRead(route,started,false);
   if(!data&&(route==='activity'||route==='state')&&typeof window!=='undefined'){

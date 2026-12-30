@@ -38,7 +38,6 @@ test('in progress responses before first network change',async t=>{
   }})));
   h.mount('thread',5000);h.mount('activity',6000);h.mount('state',15000);
   await settle();await h.tick(700);h.change();await settle();await h.tick(300);await h.tick(700);
-  console.log('first network change',h.log);
   assert.equal(h.log.filter(e=>e[2]==='abort').length,0);
   assert.equal(h.log.filter(e=>e[2]==='GET').length,3);
 });
@@ -46,14 +45,13 @@ test('black hole before headers only, working again after 1000ms',async t=>{
   const h=harness(t,()=>Date.now()<1000?new Promise(()=>{}):Response.json({ok:true}));
   h.mount('thread',5000);h.mount('activity',6000);
   await settle();for(const delta of [5000,1000,4000,2000,3000,3000])await h.tick(delta);
-  console.log('silent connection',h.log);
   assert.equal(h.log.filter(e=>e[0]===12000&&e[2].includes('timeout')).length,2);
 });
 test('simultaneous initial and recurring polls, all data healthy',async t=>{
   const h=harness(t,()=>Response.json({ok:true}));
   h.mount('thread',5000);h.mount('activity',6000);h.mount('state',15000);
   await settle();for(let sec=1;sec<=30;sec++)await h.tick(1000);
-  const a=h.log.filter(e=>e[2]==='GET'&&(e[0]===0||e[0]===30000));console.log('normal',a);assert.equal(a.length,6);
+  const a=h.log.filter(e=>e[2]==='GET'&&(e[0]===0||e[0]===30000));assert.equal(a.length,6);
 });
 test('a stream that stopped progressing is superseded at network change',async t=>{
   let cnt=0;
@@ -67,4 +65,16 @@ test('a stream failed after a coalesced handoff, the retry is released',async t=
   h.mount('thread',5000);await settle();await h.tick(300);h.change();await settle();
   assert.deepEqual(h.log,[[0,'thread','GET']]);await h.tick(100);stream.error(new Error('reset'));await settle();
   assert.equal(h.log.filter(e=>e[2]==='GET').length,2);assert.equal(h.log.at(-1)[2],'done');
+});
+
+test('deferred handoff invalidates the parallel history request before replacing the interrupted stream',async()=>{
+  const reads=refreshRequests(),history=new AbortController();
+  const events=[];
+  await reads.run(async()=>{
+    reads.progress();
+    reads.reconnect(()=>events.push(history.signal.aborted?'fresh':'stale'),()=>{events.push('abort');history.abort();});
+    assert.deepEqual(events,[]);
+    reads.failed(new Error('reset'));
+  });
+  assert.deepEqual(events,['abort','fresh']);
 });

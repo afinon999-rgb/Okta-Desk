@@ -1,7 +1,7 @@
 import {resetPokerPeriod} from '../poker-period.js';
 import {dispatchNoteReminders} from './personal-notes.js';
 import {dispatchTaskAssignments,retryChatPush} from './push.js';
-import {check,requestBodyIsEmpty,str} from './common.js';
+import {ApiError,check,requestBodyIsEmpty,str} from './common.js';
 import {accessibleTopic,chatMember,recipientStatement} from './conversations.js';
 import {mayPostSql} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
@@ -34,6 +34,8 @@ export async function scheduleDirect(db,viewer,input,now=Date.now()){
   const previous=()=>db.prepare('SELECT topic_id,author,body,due_at,cancelled_at FROM scheduled_direct_messages WHERE id=?').bind(id).first();
   const sent=()=>db.prepare('SELECT topic_id,author,body FROM messages WHERE token=?').bind(messageToken(id)).first();
   const confirm=(row,delivered=false)=>{
+    if(row.cancelled_at&&row.author===viewer.id&&row.topic_id===topic.id)
+      throw new ApiError(409,'Предыдущая отправка отменена. Чтобы запланировать заново, нажмите кнопку ещё раз.','schedule_cancelled');
     check(row.author===viewer.id&&row.topic_id===topic.id&&!row.cancelled_at&&row.body===body&&(delivered||row.due_at===due),'Сообщение с этим номером уже было изменено или отменено.',409);
     return {id,...delivered&&{sent:true}};
   };

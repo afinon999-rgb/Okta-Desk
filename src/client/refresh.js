@@ -13,8 +13,8 @@ export function refreshRequests(){
   function reconnect(wake,reset){
     if(denied)return;
     const now=Date.now();
-    if(current?.chunk!=null&&now>=current.chunk&&now-current.chunk<1500){current.retry=wake;return;}
-    if(current?.recovering&&(current.headers||now-lastReconnect<1500||current.replaced)){current.retry=wake;return;}
+    if(current?.chunk!=null&&now>=current.chunk&&now-current.chunk<1500){current.retry={wake,reset};return;}
+    if(current?.recovering&&(current.headers||now-lastReconnect<1500||current.replaced)){current.retry={wake,reset};return;}
     const replaced=!!current?.recovering;
     if(now>=lastReconnect&&now-lastReconnect<1000)return;
     invalidate();reset?.();lastReconnect=now;
@@ -47,7 +47,7 @@ export function refreshRequests(){
       if(current!==ticket)return;
       current=null;opening=false;
       if(ticket.next&&!denied)return run(ticket.next,true);
-      if(ticket.retry&&ticket.transient)reconnect(ticket.retry);
+      if(ticket.retry&&ticket.transient)reconnect(ticket.retry.wake,ticket.retry.reset);
     });
     return ticket.promise;
   };

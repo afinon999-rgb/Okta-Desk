@@ -43,7 +43,7 @@ test('one state recovery replaces both silent polls, no probe or parallel duplic
   await flush();await tick(t,750);await state;
   assert.equal(calls.length,6);assert.deepEqual(await result,[{ok:true},{ok:true}]);
   assert.deepEqual(calls.map(c=>c.at),[0,0,5350,6100,6100,6100]);
-  assert(calls.every(c=>!c.method));console.log('transport reset and healthy state',calls.map(c=>[c.at,c.url,c.signal.aborted]));
+  assert(calls.every(c=>!c.method));
 });
 for(const mode of ['no tick','no reset','slow body','hidden','late','format','hash','wrong state','401','403','429','before','write','document','no auth','no newer GET'])test('no extra fetch with '+mode,async t=>{
   let count=0,resolve,peer;

@@ -40,7 +40,10 @@ export default function ScheduledDirect({topic,draftKey,text,attached,writable,o
       finishSend(draftKey,outgoing.token);if(!alive.current)return;
       setNotice(result.sent?'Сообщение уже отправлено.':'Запланировано на '+formatted.format(due)+' МСК.');
       if(result.sent)onDelivered();void load();
-    }catch(e){if(alive.current){setError(e.message);void load();}}finally{lock.current=false;if(alive.current)setBusy('');}
+    }catch(e){
+      if(e.status===409&&e.code==='schedule_cancelled')clearCancelledToken(draftKey,outgoing.token);
+      if(alive.current){setError(e.message);void load();}
+    }finally{lock.current=false;if(alive.current)setBusy('');}
   }
   async function cancel(id){
     if(lock.current)return;lock.current=true;setBusy(id);setError('');setNotice('');

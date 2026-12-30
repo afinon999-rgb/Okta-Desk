@@ -558,6 +558,6 @@ export async function handleApi(req,env,ctx,assets){
       if(ctx?.waitUntil)ctx.waitUntil(record);else await record;
     }
     return json({error:e instanceof ApiError?e.message:'Не удалось загрузить данные кофейни. Попробуйте ещё раз.',
-      ...(e instanceof ApiError&&e.code==='unsupported_file_structure'&&{code:e.code,...Number.isInteger(e.fileIndex)&&e.fileIndex>=0&&e.fileIndex<10&&{fileIndex:e.fileIndex}})},e instanceof ApiError?e.status:500);
+      ...(e instanceof ApiError&&e.code==='schedule_cancelled'&&{code:e.code}),...(e instanceof ApiError&&e.code==='unsupported_file_structure'&&{code:e.code,...Number.isInteger(e.fileIndex)&&e.fileIndex>=0&&e.fileIndex<10&&{fileIndex:e.fileIndex}})},e instanceof ApiError?e.status:500);
   }
 }

@@ -47,7 +47,12 @@ test('only DM participants can schedule; a pending text is private to its author
   assert.equal((await ok('ana',list)).items.length,1);
   await ok('ana','direct/scheduled/cancel',d);await ok('ana','direct/scheduled/cancel',d);
   assert.equal((await ok('ana',list)).items.length,0);
-  assert.equal((await call('ana','direct/scheduled',d)).status,409);
+  const retry=await call('ana','direct/scheduled',d);
+  assert.equal(retry.status,409);
+  assert.equal((await retry.json()).code,'schedule_cancelled');
+  const other=await call('jan','direct/scheduled',d);
+  assert.equal(other.status,409);
+  assert.equal((await other.json()).code,undefined);
   assert.equal((await db.prepare('SELECT body FROM scheduled_direct_messages WHERE id=?').bind(d.id).first()).body,'');
 });
 
