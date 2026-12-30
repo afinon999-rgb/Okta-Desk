@@ -72,6 +72,49 @@ export async function prestoService(credentials,revision){
     }
     throw new ApiError(422,'Saby отклонил авторизацию. Проверьте подключение.');
   };
+  get.edo=async(method,params)=>{
+    valid(['СБИС.СписокДокументов','СБИС.ПрочитатьДокумент'].includes(method));
+    const token=await sessions.get(revision);
+    check(token,'Проверьте подключение заново.',409);
+    throttle(key);
+    const data=await request('https://online.sbis.ru/service/?srv=1',{
+      method:'POST',headers:{'X-SBISAccessToken':token,'Content-Type':'application/json'},signal,
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})
+    });
+    check(data?.result,'Нет доступа к входящим документам. Проверьте права ЭДО.',422);
+    return data.result;
+  };
+  get.invoiceXml=async link=>{
+    // Only signed download links supplied by ReadDocument. Do not forward
+    // the service token, cookies, or follow a redirect to any file host.
+    valid(typeof link==='string'&&link.length<=8192);
+    const url=new URL(link);
+    valid(!url.username&&!url.password&&['https://online.sbis.ru','https://online.saby.ru'].includes(url.origin));
+    throttle(key);
+    const res=await fetch(url.href,{method:'GET',credentials:'omit',cache:'no-store',redirect:'error',signal});
+    const max=2*1024*1024;
+    if(!res.ok||Number(res.headers.get('content-length'))>max){
+      await res.body?.cancel().catch(()=>{});
+      throw new ApiError(502,bad);
+    }
+    const reader=res.body.getReader(),chunks=[];
+    let size=0;
+    try{
+      while(true){
+        const {value,done}=await reader.read();
+        if(done)break;
+        size+=value.length;
+        valid(size<=max);chunks.push(value);
+      }
+    }finally{await reader.cancel().catch(()=>{});}
+    const bytes=new Uint8Array(size);
+    let offset=0;
+    for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
+    const header=new TextDecoder().decode(bytes.subarray(0,200));
+    const encoding=header.match(/^\s*<\?xml\s+[^>]*encoding\s*=\s*['"]([^'"]+)['"]/i)?.[1]||'utf-8';
+    valid(/^(?:windows-1251|utf-8)$/i.test(encoding));
+    return new TextDecoder(encoding,{fatal:true}).decode(bytes);
+  };
   get.updateDelivery=async(id,order,etag)=>{
     const token=await sessions.get(revision);
     check(token,'Проверьте подключение заново.',409);
@@ -171,6 +214,18 @@ export async function prestoReport(get,b,points){
   check(point,'Точка недоступна в этом кабинете. Обновите список.',409);
   const pointId=point.id;
   if(b.action==='sales')return sales(get,pointId,b.day);
+  if(b.action==='findPrice'){
+    const {priceListId,query}=b;
+    check(point.prices.includes(priceListId),'Прайс недоступен для этой точки. Обновите список.',409);
+    check(typeof query==='string'&&query.trim()&&query.length<=120,'Уточните название.');
+    const data=await get('v2/nomenclature/list',{pointId,priceListId,searchString:query.trim(),page:0,pageSize:25});
+    const partial=more(data,data.nomenclatures,25);
+    const items=data.nomenclatures.filter(n=>!n?.isParent&&n?.published!==false).map(n=>{
+      valid(title(n?.name)&&isId(n.id));
+      return {id:n.id,name:title(n.name),code:title(n.nomNumber),unit:title(n.unit),price:n.cost==null?null:amount(n.cost)};
+    });
+    return {items,partial,shared:points.filter(p=>p.prices.includes(priceListId)).map(p=>({id:p.id,name:p.name}))};
+  }
   const menu=b.action==='menu';
   check(menu||b.action==='stop','Выберите отчёт.');
   check(Number.isSafeInteger(b.page)&&b.page>=0&&b.page<10000,'Проверьте страницу.');

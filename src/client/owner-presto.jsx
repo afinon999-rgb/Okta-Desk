@@ -144,7 +144,7 @@ function Cabinet({region,revision,onSave,setSaving}){
     {point&&mode==='read'&&<details className="presto-office">
       <summary>Другие изменения в Saby</summary>
       <p>Проверьте кабинет «{name}» и выберите точку «{point.name}» №{point.id}. Saby откроется под вашим текущим логином.</p>
-      <a href="https://rest.saby.ru/" target="_blank" rel="noopener noreferrer">Открыть офис Presto <ExternalLink size={15}/></a>
+      <a href="https://resto.saby.ru/" target="_blank" rel="noopener noreferrer">Открыть офис Presto <ExternalLink size={15}/></a>
       <p>Для смены цены проверьте, где действует меню. В кассе откройте «Стоп-лист» и проверьте список точек. После сохранения заново запросите данные.</p>
     </details>}
     {mode==='read'&&<div className="presto-links">

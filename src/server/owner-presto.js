@@ -1,3 +1,6 @@
+import {driveCatalog} from './drive-catalog.js';
+import {productMatches} from '../presto-products.js';
+import {incomingPurchases} from './presto-incoming.js';
 import {deliveryOrder} from './presto-order.js';
 import {ApiError,check,json,sha256} from './common.js';
 import {personalOwner,readBoundedJSON} from './owner-ai.js';
@@ -6,7 +9,7 @@ import {archiveOrigin} from './common-archive.js';
 import {forgetPresto,prestoService,prestoReport,salePoints} from './presto-reports.js';
 
 const regions=['kmv','msk'];
-const actions=['status','connect','disconnect','points','sales','stop','menu','order','updateOrder'];
+const actions=['status','connect','disconnect','points','sales','stop','menu','order','updateOrder','findPrice','purchases','recipes'];
 const encoder=new TextEncoder();
 const hex=value=>Array.from(new Uint8Array(value),n=>n.toString(16).padStart(2,'0')).join('');
 const bytes=value=>Uint8Array.from(value.match(/../g),pair=>parseInt(pair,16));
@@ -44,7 +47,7 @@ async function save(env,scope,other,previous,credentials,revision,fingerprint){
   check((await write.run()).meta.changes===1,changed,409);
 }
 
-async function run(env,owner,b){
+async function run(env,owner,b,viewer){
   const db=env.DB,base='presto-v1/'+owner+'/';
   if(b.action==='status'){
     const pairs=await Promise.all(regions.map(async region=>[region,(await saved(db,base+region+'/')).revision]));
@@ -53,6 +56,20 @@ async function run(env,owner,b){
   const scope=base+b.region+'/',other=base+regions.find(r=>r!==b.region)+'/';
   const old=await saved(db,scope);
   check(b.revision===old.revision,changed,409);
+  if(b.action==='recipes'){
+    check(typeof b.query==='string'&&b.query.trim()&&b.query.length<=120,'Уточните название блюда.');
+    const {sources}=await driveCatalog(env.BUCKET,viewer,b.region==='msk'?'moscow':'kmv');
+    const items=[];
+    let size=0,partial=false;
+    for(const source of sources)for(const card of source.cards){
+      if(!productMatches(card.title,b.query))continue;
+      size+=card.lines.reduce((sum,l)=>sum+l.length,0);
+      if(items.length>=25||size>180000){partial=true;break;}
+      const {title,section,lines}=card;
+      items.push({title,section,lines,checkedAt:source.checkedAt,common:source.slot==='kitchen'});
+    }
+    return {revision:old.revision,report:{items,partial}};
+  }
   const connect=b.action==='connect';
   check(old.row||connect,'Сначала подключите кабинет.',409);
   if(b.action==='disconnect'){
@@ -77,7 +94,8 @@ async function run(env,owner,b){
     const points=await salePoints(get);
     const current=async()=>check((await saved(db,scope)).row===old.row,changed,409);
     let report;
-    if(b.action==='order'||b.action==='updateOrder'){
+    if(b.action==='purchases')report=await incomingPurchases(get,b);
+    else if(b.action==='order'||b.action==='updateOrder'){
       check(points.some(p=>p.id===b.pointId),'Точка недоступна в этом кабинете.',409);
       report=await deliveryOrder(get,b,current);
     }else if(!connect&&b.action!=='points')report=await prestoReport(get,b,points);
@@ -102,7 +120,7 @@ export async function ownerPresto(req,env,v){
   const owner=await sha256('presto/'+v.id);
   let status=500;
   try{
-    const data=await run(env,owner,b);
+    const data=await run(env,owner,b,v);
     status=200;
     return json(data);
   }catch(e){

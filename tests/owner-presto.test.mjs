@@ -40,6 +40,12 @@ async function fixture(t){
     if(u.pathname==='/retail/point/list')return Response.json({salesPoints:[{id,name:'Точка '+id,prices:[id+5],phones:['private-phone']}],outcome:{hasMore:false}});
     if(u.pathname==='/retail/order/list')return Response.json({orders:a?orders:[{...sale,TotalPrice:200.25}]});
     if(u.pathname==='/retail/nomenclature/stop-list')return Response.json({nomenclatures:[],outcome:false});
+    if(u.pathname==='/service/'&&u.hostname==='online.sbis.ru'){
+      if(JSON.parse(init.body).method==='СБИС.СписокДокументов')return Response.json({result:{Документ:[],Навигация:{ЕстьЕще:'Нет'}}});
+      throw Error();
+    }
+    if(u.pathname==='/retail/v2/nomenclature/list'&&u.searchParams.get('searchString'))return Response.json({
+      nomenclatures:[{id:73,name:'Эспрессо',cost:a?155:205,reason:'private-reason'}],outcome:false});
     if(u.pathname==='/retail/v2/nomenclature/list')return Response.json({nomenclatures:[{name:'Кофе',cost:190,balance:'2.5',unit:'кг',reason:'private-reason'}],outcome:true});
     throw Error('unexpected source');
   });
@@ -53,7 +59,7 @@ async function fixture(t){
     assert.doesNotMatch(JSON.stringify([data,logs]),/private-|synthetic-|test-session-|0000000000/);
     return data;
   }
-  return {send,DB,run,calls,upstream};
+  return {send,DB,run,calls,upstream,env};
 }
 test('Presto requires approved personal owner, brew, local login, matching origin and account',async t=>{
   const {send,run,calls}=await fixture(t);
@@ -250,4 +256,38 @@ test('delivery edit does not retry dropped requests or confirm mismatched snapsh
     assert.equal(puts.length,before+1);
     flags[flag]=false;
   }
+});
+
+test('product chat reads the selected regional card without a Saby connection, never a service URL',async t=>{
+  const {send,env,calls}=await fixture(t);
+  const sources={};
+  for(const slot of ['kmv','moscow','kitchen'])sources[slot]={url:'private-source',checkedAt:1,
+    cards:[{section:slot,title:'Латте',lines:['Молоко 200 мл'],anchor:'private-heading'}]};
+  const bucket=env.BUCKET;
+  await bucket.put('files/6a2af806-cc79-4833-b1ef-99f09fa42b11/dad06628-1693-4152-b994-fbcd2e920c3c',
+    new TextEncoder().encode(JSON.stringify({sources})));
+  const q={action:'recipes',region:'msk',query:'латте',revision:null};
+  await send(q,409,{'X-Okta-Account':'other'});
+  const data=await send(q);
+  assert.deepEqual(data.report.items.map(it=>[it.section,it.common]),[['moscow',false],['kitchen',true]]);
+  assert.deepEqual((await send({...q,region:'kmv'})).report.items.map(it=>it.section),['kmv','kitchen']);
+  assert.equal(calls.length,0);
+});
+test('price and documents have owner, account, revision and menu guards',async t=>{
+  const {send,calls}=await fixture(t);
+  const a=await send(connect('kmv','101')),b=await send(connect('msk','202'));
+  const q={action:'findPrice',region:'msk',revision:b.revision,pointId:22,priceListId:27,query:'Эспрессо'};
+  await send(q,409,{'X-Okta-Account':'wrong'});
+  await send({...q,region:'kmv'},409);
+  await send({...q,priceListId:16},409);
+  await send({...q,pointId:11},409);
+  assert.equal((await send(q)).report.items[0].price,20500);
+  assert.equal((await send({...q,region:'kmv',revision:a.revision,pointId:11,priceListId:16})).report.items[0].price,15500);
+  const request={action:'purchases',region:'kmv',revision:a.revision,query:'молока',from:day,to:day};
+  await send(request,403,{'X-Okta-Format':'fest'});
+  await send({...request,revision:b.revision},409);
+  assert.equal((await send(request)).report.checked,0);
+  assert.equal(calls.filter(c=>c.url.pathname==='/service/').length,1);
+  assert.equal(calls.at(-1).init.headers['X-SBISAccessToken'],'test-session-101');
+  assert.equal(calls.filter(c=>c.init.method==='PUT').length,0);
 });
