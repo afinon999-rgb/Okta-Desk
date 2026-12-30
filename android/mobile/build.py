@@ -295,8 +295,79 @@ def prepare(source, version_name, version_code, test_ca):
             else:
                 text = edit_once(text, "super.onResume();", "super.onResume();\n        DeskPushClient.refresh(getApplicationContext());")
             path.write_text(text)
+    if version_code >= 22:
+        # Keep the generated input for Mobile 21 and earlier byte-identical.
+        refresh_token_registration(java)
     if replacements:
         raise ValueError(f"Missing Android components: {', '.join(replacements)}")
+
+
+def refresh_token_registration(java):
+    client = java / "DeskPushClient.java"
+    client.write_text(edit_once(client.read_text(),
+        "String ignored) { DeskPushRetry.wake(context); }",
+        "String ignored) { DeskPushRetry.tokenChanged(context); }"))
+    target = java / "DeskPushRetry.java"
+    text = edit_once(target.read_text(), "    static void wake(Context context) {", """    // One worker owns the queue. A rotation keeps the existing durable token
+    // request pending until the server confirms the latest Firebase value.
+    // No token, counter or new identifier is added to SharedPreferences.
+    private static volatile boolean newerToken;
+    static void tokenChanged(Context context) {
+        synchronized (lock) {
+            newerToken = true;
+            wake(context);
+        }
+    }
+    // A new registration must not inherit the last milliseconds of the old one.
+    // Keep both the service's minimum delay and the initial privacy limit.
+    private static boolean deferCurrent(Context context, ArrayList<JSONObject> rows, int i, long retryAt) {
+        JSONObject row = rows.get(i);
+        long due = Math.max(retryAt, row.optLong("retryAt"));
+        long keep = row.optLong("remember");
+        try {
+            if (due >= keep) rows.remove(i);
+            else row.put("retryAt", due).put("attempt", 0)
+                    .put("deadline", Math.min(keep, due + LIFE));
+            return write(context, rows);
+        } catch (Exception error) { return false; }
+    }
+    static void wake(Context context) {""")
+    text = edit_once(text,
+        '            for (JSONObject row : rows) if (receipt.equals(row.optString("receipt"))) return true;',
+        """            for (int i = 0; i < rows.size(); i++) {
+                JSONObject row = rows.get(i);
+                if (!receipt.equals(row.optString("receipt"))) continue;
+                if (!"token".equals(stage)) return true;
+                if (row.optLong("deadline") > clock.now())
+                    return !newerToken || deferCurrent(context, rows, i, clock.now());
+                rows.remove(i); // The phone slept through the old token request's deadline.
+                break;
+            }""")
+    text = edit_once(text, 'row.optLong("retryAt") <= clock.now()) return row;',
+        """row.optLong("retryAt") <= clock.now()) {
+                    if ("token".equals(stage)) newerToken = false;
+                    return row;
+                }""")
+    text = edit_once(text, '                    if ("token-done".equals(stage)) rows.remove(i);',
+        """                    // A stale completion cannot retire a pending refresh.
+                    // Preserve provider backoff on a transient refusal.
+                    if ("token".equals(entry.optString("stage"))) {
+                        JSONObject pending = rows.get(i);
+                        // A rotation can replace an expired marker during the request.
+                        // Carry the delay to the current slot, never the old payload.
+                        if (newerToken && retryAt > 0) return deferCurrent(context, rows, i, retryAt);
+                        if (entry.optLong("deadline") != pending.optLong("deadline") ||
+                                newerToken && retryAt == 0) return false;
+                    }
+                    if ("token-done".equals(stage)) rows.remove(i);""")
+    text = edit_once(text, "                    if (status == 401) {",
+        """                    if ("token".equals(entry.optString("stage")) && status >= 200 && status < 300) status = 0;
+                    if (status == 401) {""")
+    text = edit_once(text, '            DeskPushClient.request("token", new JSONObject().put("token", token), identity);',
+        """            if (newerToken) return;
+            JSONObject reply = DeskPushClient.request("token", new JSONObject().put("token", token), identity);
+            if (!Boolean.TRUE.equals(reply.opt("enabled"))) throw new java.io.IOException("Unconfirmed push registration");""")
+    target.write_text(text)
 
 
 def main():

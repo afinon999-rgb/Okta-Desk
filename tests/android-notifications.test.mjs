@@ -362,3 +362,32 @@ for(const primary of ['accepted','lost'])test('uncertain retry keeps its origina
  if(row.retryAt){assert.equal(row.retryUntil,until);assert.ok(row.retryAttempt>=attempt);attempt=row.retryAttempt;}}
  assert.ok(calls<8);assert.ok(attempt>1);
 });
+
+test('Android token rotation is idempotent and a late unregistered reply cannot remove the replacement',async t=>{
+  const {DB,env,employee,mobile,pair}=await fixture(t);
+  const a=await employee('first-app','brew'),b=await employee('other-app','brew');
+  const first=await pair(a,'a'.repeat(64),'synthetic_mobile_token_01_'+'a'.repeat(20));
+  const other=await pair(b,'b'.repeat(64),'synthetic_mobile_token_02_'+'b'.repeat(20));
+  const next='synthetic_mobile_replacement_'+'c'.repeat(20);
+  const target=await DB.prepare('SELECT id AS device_id,token AS native_token FROM android_push_devices WHERE token=?').bind(first.token).first();
+  const current=()=>DB.prepare('SELECT token FROM android_push_devices WHERE id=?').bind(target.device_id).first('token');
+  const refresh=token=>mobile('token',{token},first.device);
+  const ack={status:200,body:{enabled:true}};
+  let providers=0;
+  const result=await sendAndroidNotice(env,target,{kind:'test',path:'/#topics'},async(url,request)=>{
+    if(url.includes('oauth2'))return Response.json({access_token:'synthetic_token_rotation_oauth',expires_in:3600});
+    providers++;
+    assert.equal(JSON.parse(request.body).message.token,first.token);
+    assert.deepEqual(await refresh(next),ack);
+    return Response.json({error:{details:[{'@type':'type.googleapis.com/google.firebase.fcm.v1.FcmError',errorCode:'UNREGISTERED'}]}},{status:404});
+  });
+  assert.equal(providers,1);assert.equal(result.status,'expired');
+  assert.equal(await current(),next);
+  assert.deepEqual(await refresh(next),ack);
+  assert.equal((await refresh(other.token)).status,409);
+  assert.equal(await current(),next);
+  assert.deepEqual(await a.settings('disable'),{enabled:false});
+  assert.equal((await refresh(next)).status,401);
+  assert.equal(await current(),null);
+  assert.equal((await b.settings('status')).enabled,true);
+});
