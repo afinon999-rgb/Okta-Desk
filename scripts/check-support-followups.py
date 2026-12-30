@@ -2067,7 +2067,14 @@ def inline_chat_media(browser, origin):
         # A failed notification target stays reachable on a narrow phone.
         page.goto(origin + "/#overview")
         page.set_viewport_size({"width": 320, "height": 668})
-        page.route("**/api/thread?**", lambda route: route.abort("failed"))
+        # Do not let the 650 ms automatic retry restore the route between
+        # the visibility assertion and the real tap. Fail every earlier read.
+        def until_tap(route):
+            if page.evaluate("window.qaThreadRetryTapped === true"):
+                route.continue_()
+            else:
+                route.abort("failed")
+        page.route("**/api/thread?**", until_tap)
         target = messages[0][0]
         page.goto(origin + "/#topics/" + topic + "?view=direct&message=" + str(target))
         retry = page.get_by_role("button", name="Повторить", exact=True)
@@ -2076,9 +2083,14 @@ def inline_chat_media(browser, origin):
           const r=el.getBoundingClientRect();
           return r.width>=44 && r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
         }""")
-        page.unroute("**/api/thread?**")
-        retry.tap()
+        retry.evaluate("""el => el.addEventListener('click', () => {
+          window.qaThreadRetryTapped = true;
+        }, {capture:true,once:true})""")
+        with page.expect_response(lambda r: "/api/thread?" in r.url and r.ok):
+            retry.tap()
+        assert page.evaluate("window.qaThreadRetryTapped === true")
         expect(page.locator(f"#chat-msg-{target}.message-target")).to_be_visible()
+        page.unroute("**/api/thread?**", until_tap)
 
 
 def video_from_gallery(browser, origin, filename="round-stream.webm", system_camera=False, viewport=None):
@@ -2173,13 +2185,19 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         held = []
         writes = []
         page.on("request", lambda r: writes.append(r.url) if "/api/video-message?" in r.url else None)
+        # WebKit can signal the media request before its interceptable range request.
+        # Wait for the route callback itself before injecting the failure.
+        requested = []
+        page.on("request", lambda r: requested.append(r.method) if r.url == endpoint else None)
+        page.expose_function("qaVideoIntercepted", lambda: bool(held))
         page.route(endpoint, lambda route: held.append(route), times=1)
         page.reload(wait_until="domcontentloaded")
         expect(play).to_be_visible()
-        assert not held
+        assert not requested and not held
         with page.expect_request(endpoint):
             play.click()
         expect(pause).to_be_visible()
+        page.wait_for_function("() => window.qaVideoIntercepted()", timeout=5000)
         assert len(held) == 1
         held[0].fulfill(status=503, body="Unavailable")
         expect(row).to_contain_text("Не удалось воспроизвести.")
