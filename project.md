@@ -3571,6 +3571,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 30.12.2026 · <code>Merge pull request &#35;331 from afinon999-rgb/codex/web175-published</code> [09f4e4d9](https://github.com/afinon999-rgb/Okta-Desk/commit/09f4e4d9a310eb28950fdef7f2448e5aa01c8f0c)
+- 30.12.2026 · <code>Зафиксировать проверку и включение web-v175, границы диагностики и новую карточку №205</code> [5575b6d7](https://github.com/afinon999-rgb/Okta-Desk/commit/5575b6d741f0c243fbbf7a2a3a129939df393984)
 - 30.12.2026 · <code>Merge pull request &#35;329 from afinon999-rgb/codex/chat-mobile-175</code> [5ba191a0](https://github.com/afinon999-rgb/Okta-Desk/commit/5ba191a08098a19e0954284c5e3c37220ca52822)
 - 30.12.2026 · <code>Проверять текст цитаты и переход к исходному сообщению с мобильного экрана</code> [b463e60e](https://github.com/afinon999-rgb/Okta-Desk/commit/b463e60ed043062aa6c05af6984819129c678d55)
 - 30.12.2026 · <code>Сразу возвращать ввод в форму при закрытии скриншота и проверять текст после сохранения</code> [182fa047](https://github.com/afinon999-rgb/Okta-Desk/commit/182fa0475405fc32efedad3c356cf0c9b54e62c6)
@@ -3589,8 +3591,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 30.12.2026 · <code>Включать диагностику по согласию владельца и исправить работу чатов и вложений</code> [f5663a41](https://github.com/afinon999-rgb/Okta-Desk/commit/f5663a41dd04b590f2e66a317cdcae88f52936fb)
 - 30.12.2026 · <code>Merge pull request &#35;325 from afinon999-rgb/codex/web173-published</code> [0652b20c](https://github.com/afinon999-rgb/Okta-Desk/commit/0652b20ccc4e0e13998a87a13cc9e264a81b5587)
 - 30.12.2026 · <code>Записать выпуск web-v173, проверку диагностики и ограничения мобильной сети</code> [9916a0ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9916a0acfa59179734f3e1b00ec802ce2e85a7cd)
-- 30.12.2026 · <code>Merge pull request &#35;324 from afinon999-rgb/codex/mobile-evidence-173</code> [ad1f94f5](https://github.com/afinon999-rgb/Okta-Desk/commit/ad1f94f573b7efd8ce64b51758341682c195c74a)
-- 30.12.2026 · <code>Exercise current owner state and serve the Android fixture’s diagnostic imports</code> [0ee8944f](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee8944f493fb6021c30875503db9ae316754c83)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
