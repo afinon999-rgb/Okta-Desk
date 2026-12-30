@@ -3508,6 +3508,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 30.12.2026 · <code>Merge pull request &#35;325 from afinon999-rgb/codex/web173-published</code> [0652b20c](https://github.com/afinon999-rgb/Okta-Desk/commit/0652b20ccc4e0e13998a87a13cc9e264a81b5587)
+- 30.12.2026 · <code>Записать выпуск web-v173, проверку диагностики и ограничения мобильной сети</code> [9916a0ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9916a0acfa59179734f3e1b00ec802ce2e85a7cd)
 - 30.12.2026 · <code>Merge pull request &#35;324 from afinon999-rgb/codex/mobile-evidence-173</code> [ad1f94f5](https://github.com/afinon999-rgb/Okta-Desk/commit/ad1f94f573b7efd8ce64b51758341682c195c74a)
 - 30.12.2026 · <code>Exercise current owner state and serve the Android fixture’s diagnostic imports</code> [0ee8944f](https://github.com/afinon999-rgb/Okta-Desk/commit/0ee8944f493fb6021c30875503db9ae316754c83)
 - 30.12.2026 · <code>Защитить границу включения профилей при задержке сети</code> [c526290a](https://github.com/afinon999-rgb/Okta-Desk/commit/c526290aeb35d963f9cee7bb2b46912d1c6ed497)
@@ -3526,8 +3528,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 29.12.2026 · <code>Привязать ожидание сети к открытому экрану и вовремя сообщать о стойком отказе</code> [3f2abf2b](https://github.com/afinon999-rgb/Okta-Desk/commit/3f2abf2bc8c115941705f74a34c103d115b3663c)
 - 29.12.2026 · <code>Восстановить загрузку чатов, разделов и списков после обрыва мобильной сети</code> [11c5004c](https://github.com/afinon999-rgb/Okta-Desk/commit/11c5004ce7d3d45ef7f199587dcf1bd2f3f3fbf8)
 - 29.12.2026 · <code>Merge pull request &#35;319 from afinon999-rgb/codex/web171-published</code> [a3ca99ff](https://github.com/afinon999-rgb/Okta-Desk/commit/a3ca99ff22287236db3d68d4ec193f39b016ed97)
-- 29.12.2026 · <code>Зафиксировать выпуск web-v171 и замеры мобильной загрузки</code> [196608ef](https://github.com/afinon999-rgb/Okta-Desk/commit/196608efddcfe0cc644577eda199dc365ed84b60)
-- 29.12.2026 · <code>Merge pull request &#35;318 from afinon999-rgb/codex/mobile-fast-171</code> [f370c488](https://github.com/afinon999-rgb/Okta-Desk/commit/f370c488036f15dfa5137c9627efb80fa9ef4876)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
