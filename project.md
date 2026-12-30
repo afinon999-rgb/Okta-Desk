@@ -3603,6 +3603,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Merge pull request &#35;333 from afinon999-rgb/codex/web176-published</code> [f3ac7942](https://github.com/afinon999-rgb/Okta-Desk/commit/f3ac7942df57b61a993ddbe7c8c909d9948f41ad)
+- 31.12.2026 · <code>Зафиксировать выпуск web-v176, проверку очереди и ограничения доставки</code> [522fc72f](https://github.com/afinon999-rgb/Okta-Desk/commit/522fc72fd303957b871142a72a80b000483ae723)
 - 31.12.2026 · <code>Merge pull request &#35;332 from afinon999-rgb/codex/chat-width-205</code> [525e9e7d](https://github.com/afinon999-rgb/Okta-Desk/commit/525e9e7de019475038ae5fb722054c9729e3b5b7)
 - 30.12.2026 · <code>Пояснить границы отчёта Web Push и убрать неизмеренное время отправки</code> [ada0b08a](https://github.com/afinon999-rgb/Okta-Desk/commit/ada0b08ac988caf76bb65ef96835c771ffa4cf9c)
 - 30.12.2026 · <code>Восстанавливать чтение чата после обрыва, продлевать Web Push и удерживать форму iPad</code> [f699b11e](https://github.com/afinon999-rgb/Okta-Desk/commit/f699b11e5117ed598840710762b7231530cfe5e8)
@@ -3621,8 +3623,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 30.12.2026 · <code>Дождаться перехвата запроса WebKit перед ответом 503 в тесте видеокружка</code> [4bb95c23](https://github.com/afinon999-rgb/Okta-Desk/commit/4bb95c238887fe5bdf1a4dcd400c3d7a3da00d8a)
 - 30.12.2026 · <code>Merge pull request &#35;326 from afinon999-rgb/codex/support-access-174</code> [9d3cd4d6](https://github.com/afinon999-rgb/Okta-Desk/commit/9d3cd4d68de2b80ff8342b4941b564a20cd5a7ac)
 - 30.12.2026 · <code>Учитывать видимый список чата на планшете и тип фото при пересылке с iPhone</code> [9ce304da](https://github.com/afinon999-rgb/Okta-Desk/commit/9ce304dadc5ae92f98d48478ab5ae2402ab97219)
-- 30.12.2026 · <code>Переносить заголовки уведомлений при крупном тексте и уточнить отзыв права</code> [ff360901](https://github.com/afinon999-rgb/Okta-Desk/commit/ff360901539d8105a8799fdb274f00955b488365)
-- 30.12.2026 · <code>Сохранить проверенные модули хранилища и проверить обновление уведомлений при обрыве связи</code> [28c5c6c0](https://github.com/afinon999-rgb/Okta-Desk/commit/28c5c6c08ede082edaec2b00c0e85ac56e54ef24)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

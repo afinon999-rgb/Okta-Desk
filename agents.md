@@ -3489,6 +3489,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Зафиксировать выпуск web-v176, проверку очереди и ограничения доставки</code> [522fc72f](https://github.com/afinon999-rgb/Okta-Desk/commit/522fc72fd303957b871142a72a80b000483ae723)
 - 30.12.2026 · <code>Восстанавливать чтение чата после обрыва, продлевать Web Push и удерживать форму iPad</code> [f699b11e](https://github.com/afinon999-rgb/Okta-Desk/commit/f699b11e5117ed598840710762b7231530cfe5e8)
 - 30.12.2026 · <code>Развернуть список на всю ширину до выбора переписки и расширить его рядом с чатом</code> [f0df0160](https://github.com/afinon999-rgb/Okta-Desk/commit/f0df0160fdaf0acb284d21a970f8433e67dfdc5c)
 - 30.12.2026 · <code>Зафиксировать проверку и включение web-v175, границы диагностики и новую карточку №205</code> [5575b6d7](https://github.com/afinon999-rgb/Okta-Desk/commit/5575b6d741f0c243fbbf7a2a3a129939df393984)
@@ -3496,7 +3497,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 30.12.2026 · <code>Приоритизировать открытый чат при сбоях сети и упростить работу с перепиской и фото</code> [237f9486](https://github.com/afinon999-rgb/Okta-Desk/commit/237f9486a4fee39219caa6033c4d2f65007897dc)
 - 30.12.2026 · <code>Записать проверенный выпуск web-v174 и состояние очереди Окта-Брю</code> [608d282e](https://github.com/afinon999-rgb/Okta-Desk/commit/608d282e9b1ac5d894a4e3d64f35a17b25098f05)
 - 30.12.2026 · <code>Сохранять отказ до настоящего нажатия «Повторить» в тесте открытия сообщения</code> [221c741a](https://github.com/afinon999-rgb/Okta-Desk/commit/221c741a84478d35fc1e4ef14a38d8a4e84a1334)
-- 30.12.2026 · <code>Дождаться перехвата запроса WebKit перед ответом 503 в тесте видеокружка</code> [4bb95c23](https://github.com/afinon999-rgb/Okta-Desk/commit/4bb95c238887fe5bdf1a4dcd400c3d7a3da00d8a)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
