@@ -3542,6 +3542,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 30.12.2026 · <code>Merge pull request &#35;328 from afinon999-rgb/codex/web174-published</code> [47edb7b9](https://github.com/afinon999-rgb/Okta-Desk/commit/47edb7b9aeeb5fd6cf9cadbcda5390090bc3ce73)
+- 30.12.2026 · <code>Записать проверенный выпуск web-v174 и состояние очереди Окта-Брю</code> [608d282e](https://github.com/afinon999-rgb/Okta-Desk/commit/608d282e9b1ac5d894a4e3d64f35a17b25098f05)
 - 30.12.2026 · <code>Merge pull request &#35;327 from afinon999-rgb/codex/video-intercept-174</code> [131aa852](https://github.com/afinon999-rgb/Okta-Desk/commit/131aa8520caf937dea1fa755639185f7740cbae1)
 - 30.12.2026 · <code>Сохранять отказ до настоящего нажатия «Повторить» в тесте открытия сообщения</code> [221c741a](https://github.com/afinon999-rgb/Okta-Desk/commit/221c741a84478d35fc1e4ef14a38d8a4e84a1334)
 - 30.12.2026 · <code>Дождаться перехвата запроса WebKit перед ответом 503 в тесте видеокружка</code> [4bb95c23](https://github.com/afinon999-rgb/Okta-Desk/commit/4bb95c238887fe5bdf1a4dcd400c3d7a3da00d8a)
@@ -3560,8 +3562,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 30.12.2026 · <code>Записывать этапы сбоев загрузки и открыть владельцу закрытую диагностику Брю</code> [11fb9e27](https://github.com/afinon999-rgb/Okta-Desk/commit/11fb9e27c581ef1ee5f0e37b3fef579fa39ea0f2)
 - 30.12.2026 · <code>Merge pull request &#35;323 from afinon999-rgb/codex/web172-published</code> [8634f8bf](https://github.com/afinon999-rgb/Okta-Desk/commit/8634f8bfe1a5c010bb17c093e6fc14d09e08d1ee)
 - 30.12.2026 · <code>Зафиксировать проверенный выпуск web-v172 и границы проверки мобильной сети</code> [b90fd488](https://github.com/afinon999-rgb/Okta-Desk/commit/b90fd488b863ab81af4b2c973893a36a8f442a71)
-- 29.12.2026 · <code>Merge pull request &#35;322 from afinon999-rgb/codex/web172-browser-read</code> [73840c5e](https://github.com/afinon999-rgb/Okta-Desk/commit/73840c5e28794be1c4ca561521c19c6bf6a99356)
-- 29.12.2026 · <code>Verify the actual queue response in the page before checking the support card</code> [669f0c8d](https://github.com/afinon999-rgb/Okta-Desk/commit/669f0c8df3333c989f941acfb0e3e94251c11901)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
