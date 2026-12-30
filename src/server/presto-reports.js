@@ -103,7 +103,7 @@ function amount(price){
 }
 export async function sales(get,pointId,day){
   check(validDay(day)&&day<=cafeDay(),'Выберите прошедший день или сегодня.');
-  const receipts=new Map(),entities=new Map();
+  const receipts=new Map(),entities=new Map(),companyIds=new Map();
   let duplicates=0;
   for(let page=0;page<40;page++){
     const data=await get('order/list',{pointId,fromDateTime:day+' 00:00:00',toDateTime:day+' 23:59:59',pageSize:100,page});
@@ -115,6 +115,10 @@ export async function sales(get,pointId,day){
       valid(o.Return||value>=0);
       const entity=typeof o.CompanyINN==='string'?o.CompanyINN.trim():'';
       valid(o.Deleted||entity);
+      if(entity&&isId(o.Company)){
+        valid(!companyIds.has(entity)||companyIds.get(entity)===o.Company);
+        companyIds.set(entity,o.Company);
+      }
       const stamp=JSON.stringify([entity,o.Return,o.Deleted,value]);
       if(receipts.has(o.Key)){
         valid(stamp===receipts.get(o.Key));
@@ -129,7 +133,18 @@ export async function sales(get,pointId,day){
       valid(Number.isSafeInteger(group.gross)&&Number.isSafeInteger(group.returned));
       group.net=group.gross-group.returned;
     }
-    if(!next)return {day,groups:[...entities.values()],duplicates};
+    if(!next){
+      const groups=[];
+      for(const [entity,group] of entities){
+        if(entities.size>1){
+          // Never send tax identifiers or legal names to the browser.
+          group.label=!entity?'Без организации':companyIds.has(entity)?'Организация №'+companyIds.get(entity)
+            :'Организация · '+(await sha256('presto-company/'+entity)).slice(0,8).toUpperCase();
+        }
+        groups.push(group);
+      }
+      return {day,groups,duplicates};
+    }
     valid(receipts.size>before);
   }
   throw new ApiError(502,'За день слишком много записей. Сверьте полный отчёт в Presto.');
@@ -147,6 +162,13 @@ export async function prestoReport(get,b,points){
   if(menu){
     check(point.prices.includes(b.priceListId),'Прайс недоступен для этой точки. Обновите список.',409);
     Object.assign(params,{priceListId:b.priceListId,withBalance:true});
+    // Page-based catalog access stops at 1000 entries. Continue by the
+    // last hierarchical ID, keeping the preceding cursors for Back.
+    if(b.page>=40){
+      check(isId(b.position),'Откройте прайс-лист с начала.');
+      delete params.page;
+      Object.assign(params,{order:'after',position:b.position});
+    }
   }
   const data=await get(menu?'v2/nomenclature/list':'nomenclature/stop-list',params);
   const next=more(data,data.nomenclatures,params.pageSize);
@@ -158,5 +180,10 @@ export async function prestoReport(get,b,points){
     valid(balance===null||/^-?\d{1,15}([.,]\d{1,9})?$/.test(balance));
     return {name,balance,...(menu?{unit:title(n.unit),price:n.cost==null?null:amount(n.cost)}:{})};
   });
+  if(menu&&next&&b.page>=39){
+    const position=data.nomenclatures.at(-1)?.hierarchicalId;
+    valid(isId(position)&&position!==b.position);
+    return {items,next,page:b.page,position};
+  }
   return {items,next,page:b.page};
 }

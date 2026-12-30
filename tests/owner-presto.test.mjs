@@ -8,7 +8,7 @@ import {localBucket} from '../scripts/local-bucket.mjs';
 import {approveFixture} from './registration-fixture.mjs';
 import {createSession} from '../src/server/local-auth.js';
 import {handleApi} from '../src/server/api.js';
-import {sales} from '../src/server/presto-reports.js';
+import {sales,prestoReport} from '../src/server/presto-reports.js';
 
 const origin='https://desk.oktabrew.ru',day='2025-03-19';
 const sale={CompanyINN:'0000000000',Key:'test-sale',TotalPrice:350.1,Deleted:false,Return:false,Customer:'private-customer'};
@@ -120,7 +120,7 @@ test('failed replacement preserves old account, rotation invalidates old revisio
   assert.equal(await current(),null);
   await send({...remove,action:'points'},409);
 });
-test('blocked upstream and overdue reports cannot expose errors or present partial totals',async t=>{
+test('upstream failures do not expose error bodies or present partial totals',async t=>{
   const {send,upstream}=await fixture(t);
   const {revision}=await send(connect('kmv','401'));
   const q={region:'kmv',action:'points',revision};
@@ -136,4 +136,38 @@ test('sales pagination, entity separation and failure on ambiguous records',asyn
     await assert.rejects(sales(async()=>data,11,day),e=>e.status===502);
   }
   await assert.rejects(sales(async()=>({orders:[sale],outcome:true}),11,day),e=>e.status===502);
-})
+});
+test('stable company labels across reordered reports without tax IDs',async()=>{
+  const other={...sale,Company:18,CompanyINN:'2222222222',Key:'new'};
+  const a=await sales(async()=>({orders:[sale,other]}),11,day);
+  const b=await sales(async()=>({orders:[other,sale]}),11,day);
+  assert.equal(a.groups[0].label,b.groups[1].label);
+  assert.equal(a.groups[1].label,'Организация №18');
+  assert.doesNotMatch(JSON.stringify(a),/0000000000|2222222222/);
+});
+test('menu moves past 1000 positions using hierarchicalId and refuses repeated cursor',async()=>{
+  const points=[{id:2,prices:[8]}],q={action:'menu',pointId:2,priceListId:8,page:39};
+  const get=async(_,params)=>{
+    if(params.order){assert.equal(params.position,1245);assert.equal(params.order,'after');assert.ok(!('page' in params));}
+    else assert.equal(params.page,39);
+    return {nomenclatures:[{name:'Десерты',hierarchicalId:1245,isParent:true}],outcome:true};
+  };
+  const page=await prestoReport(get,q,points);
+  assert.equal(page.position,1245);
+  await assert.rejects(prestoReport(get,{...q,page:40,position:page.position},points),e=>e.status===502);
+});
+test('when credentials change during a request the previous report is discarded',async t=>{
+  const {send,upstream}=await fixture(t);
+  const {revision}=await send(connect('kmv','501'));
+  const ready=Promise.withResolvers(),release=Promise.withResolvers();
+  upstream.mock.mockImplementationOnce(async()=>{
+    ready.resolve();
+    await release.promise;
+    return Response.json({salesPoints:[{id:22,name:'Старая точка'}]});
+  });
+  const slow=send({region:'kmv',revision,action:'points'},409);
+  await ready.promise;
+  await send(connect('kmv','502',revision));
+  release.resolve();
+  await slow;
+});

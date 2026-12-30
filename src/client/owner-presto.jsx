@@ -44,7 +44,7 @@ function Cabinets({close}){
 }
 
 function Cabinet({region,revision,onSave,setSaving}){
-  const active=useRef(null),panel=useRef(null);
+  const active=useRef(null),panel=useRef(null),cursors=useRef([]);
   const [mode,setMode]=useState(revision?'read':'edit'),[busy,setBusy]=useState(''),[error,setError]=useState('');
   const [points,setPoints]=useState([]),[pointId,setPoint]=useState(0),[checked,setChecked]=useState(0);
   const [kind,setKind]=useState('sales'),[price,setPrice]=useState(0),[day,setDay]=useState(cafeDay);
@@ -101,7 +101,9 @@ function Cabinet({region,revision,onSave,setSaving}){
     send('connect',{clientId,secret,confirm:!!revision});
   }
   function report(page=0){
-    send(kind,{pointId,...(kind==='sales'?{day}:{page}),...(kind==='menu'?{priceListId:price}:{})});
+    if(!page)cursors.current=[];
+    if(kind==='menu'&&page>39&&page===result?.page+1)cursors.current[page]=result.position;
+    send(kind,{pointId,...(kind==='sales'?{day}:{page}),...(kind==='menu'?{priceListId:price,position:cursors.current[page]}:{})});
   }
   return <div ref={panel} className="presto-stack" aria-busy={!!busy}>
     {mode==='edit'?<form className="presto-stack" autoComplete="off" onSubmit={connect}>
@@ -149,7 +151,7 @@ function Report({data,kind,caption,page}){
     {kind==='sales'?<>
       {!data.groups.length&&<p>За день продаж нет.</p>}
       {data.groups.map((g,i)=><div key={i}>
-        {data.groups.length>1&&<strong>Организация {i+1}</strong>}
+        {data.groups.length>1&&<strong>{g.label}</strong>}
         <div className="presto-total">Продажи за вычетом возвратов<b>{rub(g.net)}</b></div>
         <div className="presto-row"><span>Продажи · {g.count}</span><b>{rub(g.gross)}</b></div>
         <div className="presto-row"><span>Возвраты · {g.refunds}</span><b>{rub(g.returned)}</b></div>
