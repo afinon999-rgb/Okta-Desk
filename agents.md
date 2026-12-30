@@ -3364,6 +3364,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 30.12.2026 · <code>Записывать этапы сбоев загрузки и открыть владельцу закрытую диагностику Брю</code> [11fb9e27](https://github.com/afinon999-rgb/Okta-Desk/commit/11fb9e27c581ef1ee5f0e37b3fef579fa39ea0f2)
 - 30.12.2026 · <code>Зафиксировать проверенный выпуск web-v172 и границы проверки мобильной сети</code> [b90fd488](https://github.com/afinon999-rgb/Okta-Desk/commit/b90fd488b863ab81af4b2c973893a36a8f442a71)
 - 29.12.2026 · <code>Verify the actual queue response in the page before checking the support card</code> [669f0c8d](https://github.com/afinon999-rgb/Okta-Desk/commit/669f0c8df3333c989f941acfb0e3e94251c11901)
 - 29.12.2026 · <code>Check the completed support read before asserting its body and UI</code> [8fd706e9](https://github.com/afinon999-rgb/Okta-Desk/commit/8fd706e95439af0ce6ce0dd43f2c607432a6693f)
@@ -3371,7 +3372,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 29.12.2026 · <code>Восстановить видео и голосовые после обрыва в чате без повторной отправки</code> [3b27d4e3](https://github.com/afinon999-rgb/Okta-Desk/commit/3b27d4e3a3a1bf48ce4b9deed3d57f9e7a36c0e0)
 - 29.12.2026 · <code>Привязать ожидание сети к открытому экрану и вовремя сообщать о стойком отказе</code> [3f2abf2b](https://github.com/afinon999-rgb/Okta-Desk/commit/3f2abf2bc8c115941705f74a34c103d115b3663c)
 - 29.12.2026 · <code>Восстановить загрузку чатов, разделов и списков после обрыва мобильной сети</code> [11c5004c](https://github.com/afinon999-rgb/Okta-Desk/commit/11c5004ce7d3d45ef7f199587dcf1bd2f3f3fbf8)
-- 29.12.2026 · <code>Зафиксировать выпуск web-v171 и замеры мобильной загрузки</code> [196608ef](https://github.com/afinon999-rgb/Okta-Desk/commit/196608efddcfe0cc644577eda199dc365ed84b60)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
