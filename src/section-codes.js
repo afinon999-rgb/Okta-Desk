@@ -19,9 +19,17 @@ const areas=new Set([...screenReads,...chatWrites,'state','launch','activity','t
 export const knownArea=area=>areas.has(area)?area:'section';
 const stages=['js','css','render','write','server','headers','body','stream','done'];
 const causes=['network','http','incomplete','deadline','json','syntax','type','reference','range','other','db_busy','disk_full','recovered','visible'];
+// A server-only delivery outcome. No endpoint, subscription or chat identity.
+export const pushAreas=new Set(['pushApple','pushWeb']);
 export function validSectionEvent(row){
   if(!Array.isArray(row)||row.length!==9&&row.length!==11)return false;
   const [area,stage,cause,status,seconds,link,surface,attempt,file]=row;
+  if(pushAreas.has(area))return row.length===9&&stage==='server'&&surface==='server'&&link==='unknown'&&
+    seconds===0&&attempt===0&&file===-1&&Number.isInteger(status)&&(
+      cause==='pushQueued'&&(status===408||status===429||status>=500&&status<=599)||
+      cause==='pushGone'&&(status===404||status===410)||
+      cause==='pushRefused'&&status>=300&&status<=599||
+      (cause==='pushUncertain'||cause==='pushConfig')&&status===0);
   if(row.length===11&&(!['render','server'].includes(stage)||row.slice(9).some(v=>!Number.isInteger(v)||v<1||v>9999999)))return false;
   return areas.has(area)&&stages.includes(stage)&&causes.includes(cause)&&
     Number.isInteger(status)&&(status===0||status>=100&&status<=599)&&

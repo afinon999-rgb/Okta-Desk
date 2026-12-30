@@ -288,9 +288,20 @@ def workspace(page, origin, android_code=None):
 
     tab("Чат")
     modes = page.get_by_role("navigation", name="Виды переписок")
+    def check_chat_index():
+        # No conversation means no empty second pane, even on a laptop.
+        layout = page.locator(".chat-layout.no-chat")
+        expect(layout.locator(":scope > .room-list")).to_be_visible()
+        assert layout.evaluate("""box => {
+            const list=box.querySelector(':scope > .room-list');
+            return Math.abs(list.offsetWidth-box.clientWidth)<=1 && box.scrollWidth<=box.clientWidth+1;
+        }""")
+
     capture("Папки чата", modes)
+    check_chat_index()
     modes.get_by_role("button", name="Чат руководства").click()
     page.get_by_role("complementary", name="Темы руководства").wait_for()
+    check_chat_index()
     actions = page.get_by_role("button", name="Действия чата", exact=True)
     compact = actions.is_visible()
     menu = page.get_by_role("dialog", name="Действия чата", exact=True)
@@ -315,6 +326,7 @@ def workspace(page, origin, android_code=None):
     history.get_by_role("button", name="Закрыть", exact=True).click()
     modes.get_by_role("button", name="Личные").click()
     modes.get_by_role("button", name="Личные", pressed=True).wait_for()
+    check_chat_index()
     direct = page.get_by_placeholder("Поиск чатов" if compact else "Имя или сообщение", exact=True)
     expect(page.get_by_role("button", name="Фильтры тем", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Найти по истории", exact=True)).to_be_visible()
@@ -1401,6 +1413,12 @@ def touch_section_tabs(browser, origin):
         row.tap()
         page.locator(".thread-open .thread:visible").wait_for()
         expect(row).to_be_visible()
+        columns = page.locator(".chat-layout.in-chat")
+        assert columns.evaluate("""box => {
+            const left=box.querySelector('.room-list').getBoundingClientRect();
+            const chat=box.querySelector('.thread').getBoundingClientRect();
+            return left.width>=box.clientWidth*.32 && left.right<=chat.left+1 && chat.width>left.width;
+        }""")
         swipe_content(row, -85)
         nav.get_by_role("button", name="Чат руководства", pressed=True).wait_for(timeout=5000)
         swipe_content(row, 85)

@@ -1,5 +1,5 @@
 import {check,list,sha256} from './common.js';
-import {validSectionEvent,sectionArea} from '../section-codes.js';
+import {validSectionEvent,sectionArea,pushAreas} from '../section-codes.js';
 
 const interval=300000,hour=3600000,root='section/v1/brew/',seen=root+'ack/',counts=root+'count/';
 const invalid='Проверьте технические коды.';
@@ -84,7 +84,7 @@ export async function collectSections(db,body,viewer,assets,now=Date.now(),serve
   // a request crossing the boundary while in flight. Launch has no viewer.
   const since=result.at(-1).results[0].since;
   const eligible=since&&(server?now:(period-1)*interval)>=since&&!events.some(row=>row[0]==='launch');
-  if(eligible&&result[0].meta.changes&&associations.get(db)===map){
+  if(eligible&&!events.some(row=>pushAreas.has(row[0]))&&result[0].meta.changes&&associations.get(db)===map){
     if(map.size>=1000)map.delete(map.keys().next().value);
     map.set(incident,{viewer,until:period*interval+24*hour});
   }
@@ -115,6 +115,23 @@ async function readSections(db,now){
       link,surface,attempt:Number(attempt),file:Number(file),hits,...line&&{line:Number(line),column:Number(column)}};
   });
   return {items,truncated:rows.length>200};
+}
+
+// The bundle registers its public version once, including scheduled delivery.
+// Limit before any database access. A provider outage must not fill the report.
+let pushBuild;
+export function bindPushBuild(version){pushBuild=version;}
+const pushWindows=new WeakMap(),pushSource=Symbol('chat-provider');
+export async function pushFailure(db,area,cause,status,now=Date.now()){
+  const period=Math.floor(now/interval),key=area+'|'+cause+'|'+status;
+  let bucket=pushWindows.get(db);
+  if(bucket?.period!==period){bucket={period,keys:new Set()};pushWindows.set(db,bucket);}
+  if(bucket.keys.size>=2||bucket.keys.has(key))return;
+  bucket.keys.add(key);
+  const assets=pushBuild&&{'/desk-version.json':pushBuild};
+  const build=pushBuild?JSON.parse(pushBuild.text).build:'0'.repeat(64);
+  await collectSections(db,{age:0,nonce:crypto.randomUUID().replaceAll('-',''),build,
+    events:[[area,'server',cause,status,0,'unknown','server',0,-1]]},pushSource,assets,now,true);
 }
 
 // A real server exception can be recorded even if the response never

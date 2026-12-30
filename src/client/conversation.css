@@ -229,11 +229,12 @@
   .chat-screen .page-heading {margin-bottom:10px}
   .chat-screen .page-heading h1 {font-size:clamp(2.15rem,3.5vw,3.2rem)}
   .chat-screen .chat-layout {
-    display:grid;grid-template-columns:clamp(15rem,29%,20rem) minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+    display:grid;grid-template-columns:min(35%,26rem) minmax(0,1fr);grid-template-rows:minmax(0,1fr);
     flex:1;min-width:0;min-height:0;height:auto;max-height:none;
   }
-  .chat-screen .chat-layout.lead-layout {grid-template-columns:minmax(0,1fr)}
+  .chat-screen .chat-layout.chat-index {grid-template-columns:minmax(0,1fr)}
   .chat-screen .chat-layout .room-list {min-height:0;border-right:1px solid var(--line)}
+  .chat-screen .chat-layout.chat-index>.room-list {border-right:0}
   .chat-screen .room-results {flex:1;min-height:0}
   .chat-screen .room-list .chat-tools {padding:10px}
   .chat-screen .thread {height:auto}

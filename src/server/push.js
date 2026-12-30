@@ -1,3 +1,4 @@
+import {pushFailure} from './section-diagnostics.js';
 import {previewBinding} from './push-preview-binding.js';
 import {buildPushPayload} from '@block65/webcrypto-web-push';
 import {check,changes,list,sha256} from './common.js';
@@ -78,7 +79,7 @@ export async function pushDevice(db,v,b,env){
 }
 
 function mentionDevices(env,seq,targets=pushTargets(env)){
-  return list(env.DB.prepare(`SELECT d.*,m.topic_id,${effectiveRegion} AS region,${roomView} AS view,n.kind,
+  return list(env.DB.prepare(`SELECT d.*,m.topic_id,(p.active_format='brew' AND t.workspace='brew') AS brew_notice,${effectiveRegion} AS region,${roomView} AS view,n.kind,
     EXISTS(SELECT 1 FROM settings WHERE id='push-preview/'||hex(p.id)) AS show_preview,
     (SELECT name FROM members WHERE id=m.author) AS sender,t.title AS room_title,substr(m.body,1,160) AS excerpt,
     CASE WHEN m.lead_broadcast=1 AND t.id=? THEN 'news' WHEN t.kind='direct' THEN 'direct' END AS category
@@ -148,11 +149,20 @@ async function finishWebChat(env,origin,queue,key,entry,device,event,send,now,cl
   try{result=await sendToDevice(env,origin,device,event,send,false,{topic:entry.topic,ttl:entry.attempt||entry.bounded?Math.floor((entry.until-current)/1000):86400,...(entry.attempt||entry.bounded)&&{until:entry.until,now:current}});}
   catch{result={status:'unavailable'};}
   const retryAt=result.status==='deferred'?nextChatRetry(Math.max(now,Date.now()),result.retryAt,entry.attempt,entry.until):null;
+  let queued=false;
   if(retryAt!==null){
     entry.attempt++;entry.retryAt=retryAt;entry.running=false;
-    if(!await saveWebRetry(env.DB,key,entry,claimed))console.warn('Push retry capacity or claim unavailable');
+    queued=!!await saveWebRetry(env.DB,key,entry,claimed);
+    if(!queued)console.warn('Push retry capacity or claim unavailable');
   }else await clearWebRetry(env.DB,claimed);
   queue.delete(key);
+  // Only a failed, eligible Brew chat delivery. Never attach receipt or recipient.
+  if(device.brew_notice&&['message','mention'].includes(event.kind)&&!['accepted','elapsed'].includes(result.status)){
+    const cause=queued?'pushQueued':result.status==='expired'?'pushGone':result.status==='configuration'?'pushConfig':
+      result.http?'pushRefused':'pushUncertain';
+    const area=/^https:\/\/(?:[a-z0-9-]+\.)+push\.apple\.com\//i.test(device.endpoint)?'pushApple':'pushWeb';
+    await pushFailure(env.DB,area,cause,result.http||0).catch(()=>{});
+  }
   return result.status;
 }
 export async function retryChatPush(env,origin,now=Date.now(),send=fetch){
@@ -305,7 +315,8 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
     const binding=message.preview?await previewBinding(env,d,message):undefined;if(binding)wire.previewBinding=binding;
     payload=await buildPushPayload({data:wire,options:{ttl:chatRetry?.ttl||(['test','poker-invite'].includes(message.kind)?60:86400),urgency:'high',topic}},subscription,vapid);
   }catch{return chatRetry?{status:'configuration'}:'configuration';}
-  const outcome=status=>chatRetry?{status}:status;
+  let http=0;
+  const outcome=status=>chatRetry?{status,http}:status;
   // Invites keep synchronous failure/manual retry semantics, never a durable queue.
   let rejected=false;
   for(let attempt=0;attempt<(retry?2:1);attempt++){
@@ -320,6 +331,7 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
     // Workers support manual redirects. Never forward VAPID credentials or the encrypted message.
     try{response=await send(d.endpoint,{...payload,redirect:'manual',signal:AbortSignal.timeout(6000)});}
     catch{rejected=false;if(chatRetry)return outcome('unavailable');continue;}
+    http=response.status;
     await response.body?.cancel().catch(()=>{});
     if(response.ok)return outcome('accepted');
     if(response.status>=300&&response.status<400)return outcome('refused');
@@ -328,7 +340,7 @@ async function sendToDevice(env,origin,d,message,send,retry,chatRetry){
       return outcome('expired');
     }
     if(response.status===401||response.status===403)return outcome('credentials');
-    if(chatRetry&&!chatRetry.shortLived&&(response.status===429||response.status>=500))return {status:'deferred',retryAt:providerRetryAt(response)};
+    if(chatRetry&&!chatRetry.shortLived&&(response.status===408&&['message','mention'].includes(message.kind)||response.status===429||response.status>=500))return {status:'deferred',http,retryAt:providerRetryAt(response)};
     if(response.status===429||response.headers.has('Retry-After'))return outcome(chatRetry?.shortLived?'refused':'unavailable');
     if(response.status<500)return outcome('refused');
     rejected=true;
@@ -360,7 +372,7 @@ export async function fallbackAndroidChat(env,origin,device,event,binding,send=f
     .bind(receipt,device.device_id,Date.now()).first())return;
   const fresh={kind:current.kind,seq:event.seq,path:event.path,...event.category&&{category:event.category}};
   if(current.show_preview)fresh.preview=messagePreview(current.sender,event.category==='direct'?null:current.room_title,current.excerpt);
-  return deliverWebChat(env,origin,fallback,fresh,send,device,until);
+  return deliverWebChat(env,origin,{...fallback,brew_notice:current.brew_notice},fresh,send,device,until);
 }
 function chatRoom(path){try{return decodeURIComponent(/^\/#topics\/([^/?#]+)\?/.exec(path)?.[1]||'');}catch{return '';}}
 
@@ -385,6 +397,7 @@ async function deliverToDevices(env,origin,devices,message,send){
             await env.DB.prepare('SELECT 1 FROM connected_android_push_devices WHERE id=? AND token=? AND member_id=?').bind(d.device_id,d.native_token,d.member_id).first():
             await env.DB.prepare(`SELECT 1 FROM ${pushTargets(env)} WHERE endpoint=? AND member_id=? AND p256dh=? AND auth=?`).bind(d.endpoint,d.member_id,d.p256dh,d.auth).first();
           if(!bound)continue;
+          d.brew_notice=current.brew_notice;
           event.kind=current.kind;
           if(current.show_preview)event.preview=messagePreview(current.sender,d.category==='direct'?null:current.room_title,current.excerpt);
           else delete event.preview;

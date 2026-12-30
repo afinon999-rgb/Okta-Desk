@@ -12,6 +12,8 @@ export function useMobileViewport() {
     const appleInput = /iPhone|iPad/.test(window.navigator?.userAgent || '') ||
       (window.navigator?.platform === 'MacIntel' && window.navigator?.maxTouchPoints > 1);
     root.toggleAttribute('data-apple-input', Boolean(appleInput));
+    const ipadBrowser = appleInput && !installedApple && !/iPhone/.test(window.navigator?.userAgent || '');
+    const inRegistrationNote = () => document.activeElement?.matches('.email-screen textarea[name="note"]');
     const viewportEdge = installedApple ? document.createElement('div') : null;
     if (viewportEdge) {
       viewportEdge.setAttribute('aria-hidden', 'true');
@@ -168,6 +170,18 @@ export function useMobileViewport() {
       if (!zoomed && !editing && (viewport?.offsetTop||0) === 0 && covered < 100 && window.scrollY > 0 && document.querySelector('.email-screen')) {
         window.scrollTo(window.scrollX, 0);
       }
+      // On iPad the root can scroll past the keyboard's maximum pan while
+      // Safari reveals the registration note. Keep the keyboard pan itself.
+      // Hardware keyboard or keyboard dismissed with the note still focused:
+      // require the full viewport and the same measured clipping before moving.
+      if (ipadBrowser && editing && !zoomed && !document.hidden &&
+          (keyboard ? top > 0 && Math.abs(top - maxPan) <= 2 : pan === 0 && Math.abs(visibleHeight - layoutHeight) <= 2) &&
+          window.scrollY > top + 2 && inRegistrationNote()) {
+        const form = active.closest('.email-screen').getBoundingClientRect();
+        if (form.top < -2 && Math.abs(form.top + window.scrollY - top) <= 2 && Math.abs(form.height - height) <= 2) {
+          window.scrollTo(window.scrollX, top);
+        }
+      }
       const editingChat = editing && active?.matches('.chat-tools input,.direct-tools input,.chat-search-row input,.composer textarea');
       chatKeyboardOpen = height < 470 && (editingChat || chatKeyboardOpen) && covered >= 100;
       if (!zoomed && !editing && !chatKeyboardOpen) restingHeight = height;
@@ -260,6 +274,12 @@ export function useMobileViewport() {
     measure();
     viewport?.addEventListener('resize', schedule);
     viewport?.addEventListener('scroll', schedule);
+    // The second pan can arrive with no VisualViewport change.
+    const notePan = () => {
+      if (document.hidden || !window.scrollY) return;
+      if (inRegistrationNote() || (!textField(document.activeElement) && document.querySelector('.email-screen'))) queueMeasurement();
+    };
+    if (ipadBrowser) window.addEventListener('scroll', notePan);
     window.addEventListener('resize', schedule);
     window.addEventListener('pageshow', schedule);
     window.addEventListener('orientationchange', schedule);
@@ -270,6 +290,7 @@ export function useMobileViewport() {
       formChanges?.disconnect();
       viewport?.removeEventListener('resize', schedule);
       viewport?.removeEventListener('scroll', schedule);
+      if (ipadBrowser) window.removeEventListener('scroll', notePan);
       window.removeEventListener('resize', schedule);
       window.removeEventListener('pageshow', schedule);
       window.removeEventListener('orientationchange', schedule);

@@ -94,7 +94,16 @@ export function stylesheet(href,signal,doc=document){
     const retry=styleFailures.get(href)||0;
     const path=retry&&retryableStyle.test(href)?href+'?retry='+retry:href;
     link.href=path;
-    link.onload=()=>{if(shortAsset(path,doc))return fail();cleanup();resolve();};link.onerror=fail;
+    link.onload=()=>{
+      if(shortAsset(path,doc))return fail();
+      // A zero-byte CSS transfer can fire load with an empty sheet.
+      // Timing data alone may be absent on WebViews.
+      if(retryableStyle.test(href)){
+        try{if(link.sheet?.cssRules?.length===0)return fail();}
+        catch{/* Restricted CSSOM access alone does not mean the sheet failed. */}
+      }
+      cleanup();resolve();
+    };link.onerror=fail;
     signal?.addEventListener('abort',cancel,{once:true});
     if(signal?.aborted)cancel();else doc.head.append(link);
   });

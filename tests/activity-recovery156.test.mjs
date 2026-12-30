@@ -9,7 +9,7 @@ const flush=async()=>{for(let i=0;i<80;i++)await Promise.resolve();};
 const deferred=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return {promise,resolve};};
 const item=(seq,kind='message')=>({seq,kind,created_at:Date.now(),topic_id:'example'});
 const notice=(worker,seq,extra={})=>{const event=new Event('message');event.data={kind:'okta-chat',room:'example',seq,category:'message',...extra};worker.dispatchEvent(event);};
-async function active(transport,format='brew'){
+async function active(transport,format='brew',initial=true){
   const source=readFileSync(new URL('../src/client/activity.jsx',import.meta.url),'utf8');
   const hook=source.slice(source.indexOf('export function useActivity('),source.indexOf('function contextFor(')).replace('export function','function');
   const polls=[],states=[],cleanups=[],doc=new EventTarget(),win=new EventTarget(),worker=new EventTarget(),calls=[],rings=[],storage=new Map();doc.hidden=false;
@@ -22,7 +22,7 @@ async function active(transport,format='brew'){
     pollWhileVisible:(_,wake,hide)=>{polls.push({wake,hide});return ()=>{};},localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}
   });
   vm.runInContext(hook,ctx);
-  const api=ctx.useActivity({id:'reader',home_format:format,active_format:format,staff_access:true},(seq,channel)=>rings.push([seq,channel]));await api.refresh();
+  const api=ctx.useActivity({id:'reader',home_format:format,active_format:format,staff_access:true},(seq,channel)=>rings.push([seq,channel]));if(initial)await api.refresh();
   return {api,worker,doc,win,polls,states,calls,rings,holder,dispose:()=>cleanups.forEach(fn=>fn?.())};
 }
 test('online supersedes an old Wi-Fi snapshot and ignores its late response',async()=>{
@@ -91,3 +91,31 @@ test('only passive feed reads yield to the visible state and thread',async()=>{
   assert.deepEqual(flags,[false,true,true,false,false]);
   h.dispose();
 });
+
+test('a silent foreground push during first activity load still alerts for the same recent unread row exactly once',async()=>{
+  for(const mode of ['foreground','background','history','missing','other','old']){
+    const a=await active(undefined,'brew',false);
+    const row={...item(11),created_at:Date.now()-(mode==='old'?180000:1500)};
+    const feed={latest:row,items:mode==='missing'?[]:[row]},wait=deferred();
+    a.holder.feed=wait.promise;const first=a.api.refresh();await flush();a.holder.feed=feed;
+    if(mode!=='history')notice(a.worker,mode==='other'?12:11,mode==='background'?{systemSound:true}:{});
+    wait.resolve(feed);await first;await flush();await a.api.refresh();await flush();
+    assert.equal(a.rings.length,mode==='foreground'?1:0,mode);
+    assert.equal(a.states[1].value?.seq,mode==='foreground'?11:undefined,mode);
+    a.dispose();
+  }
+});
+
+for(const burst of [[11,10],[10,11],[11,12],[11,11]]){
+  test('a second startup push never suppresses a different unread message '+burst.join(','),async()=>{
+    const a=await active(undefined,'brew',false);
+    const row={...item(11),created_at:Date.now()-1500};
+    const feed={latest:row,items:[row]},wait=deferred();
+    a.holder.feed=wait.promise;const first=a.api.refresh();await flush();a.holder.feed=feed;
+    for(const seq of burst)notice(a.worker,seq);
+    wait.resolve(feed);await first;await flush();await a.api.refresh();await flush();
+    assert.equal(a.rings.length,1);
+    assert.equal(a.states[1].value?.seq,11);
+    a.dispose();
+  });
+}

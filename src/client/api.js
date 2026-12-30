@@ -119,28 +119,35 @@ function yieldActivity(signal){
 // transport reset while waiting, then a later authenticated GET that completed.
 // No probes or timers. The original request deadline still owns both attempts.
 const waitingHeaders=new Set();
-function liveScreen(){
+function visibleSession(){
   return account&&workspace&&typeof document!=='undefined'&&!document.hidden&&
-    typeof window!=='undefined'&&window.location&&navigator.onLine!==false;
+    typeof window!=='undefined'&&window.location;
+}
+// Tracking a pending read sends no probe. A newer authenticated response
+// can prove the route is working even with a stale OS offline hint.
+function liveScreen(){
+  return visibleSession()&&navigator.onLine!==false;
 }
 function waitForHeaders(route,path,started,signal,canReplace){
-  if(!signal||!liveScreen()||typeof AbortSignal.any!=='function')return;
+  if(!signal||!visibleSession())return;
   const query=new URLSearchParams(path.split('?')[1]);
   if(path!=='activity?chat=all'&&(route!=='thread'||query.has('history')||query.has('before')))return;
   const first=new AbortController(),hash=window.location.hash,turn=generation;
   const ticket={route,started,turn,canReplace,hash};
   const wake=new Promise(resolve=>{ticket.resume=()=>resolve(null);});
   function stop(){
-    signal.removeEventListener('abort',stop);
     waitingHeaders.delete(ticket);
   }
-  signal.addEventListener('abort',stop,{once:true});
+  // Older WebViews and Safari have AbortController but no AbortSignal.any.
+  // Keep the parent connected through body consumption after leaving the set.
+  function abort(){stop();first.abort();}
+  signal.addEventListener('abort',abort,{once:true});
   waitingHeaders.add(ticket);
-  return {signal:AbortSignal.any([signal,first.signal]),wake,stop,
-    replace(){first.abort();return hash===window.location.hash&&turn===generation&&liveScreen();}};
+  return {signal:first.signal,wake,stop,dispose:()=>signal.removeEventListener('abort',abort),
+    replace(){first.abort();return hash===window.location.hash&&turn===generation&&visibleSession();}};
 }
 function peerRead(route,started,failed){
-  if(!waitingHeaders.size||!liveScreen())return;
+  if(!waitingHeaders.size||!visibleSession())return;
   const now=Date.now();
   for(const ticket of waitingHeaders){
     if(ticket.turn!==generation||ticket.route===route||ticket.hash!==window.location.hash)continue;
@@ -156,6 +163,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
   const current=()=>{if(turn!==generation||signal?.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});};
   current();
   const release=beginWebRequest(signal),started=Date.now();
+  let pending;
   try{
   const multipart=typeof FormData!=='undefined'&&data instanceof FormData;
   const route=path.split('?')[0],writing=Boolean(data)&&!postReads.has(route);
@@ -166,7 +174,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
   if(!data&&['state','activity','thread'].includes(route))options.priority=route==='activity'?'low':'high';
   if(data){options.method='POST';options.body=multipart?data:JSON.stringify(data);}
   const read=!data&&snapshotPaths.has(route);
-  const pending=read&&canReplace&&waitForHeaders(route,path,started,signal,canReplace);
+  pending=read&&canReplace?waitForHeaders(route,path,started,signal,canReplace):null;
   const releaseSlot=signal&&!data&&route==='thread'&&liveScreen()?primaryRead(signal):null;
   let response,replaced=false;
   try{
@@ -191,7 +199,13 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
 
   let value;
   try{value=await readJson(response,progress,signal);}
-  catch(error){current();throw Object.assign(new Error(responseError(response.status,writing)),{status:response.status,invalidBody:true,invalidJson:error?.name==='SyntaxError'});}
+  catch(error){
+    current();
+    // A broken stream can signal the same transport reset as a failed fetch.
+    // Malformed JSON, HTTP errors and cancelled requests are not link signals.
+    if(read&&!replaced&&response.status===200&&error?.name==='TypeError')peerRead(route,started,true);
+    throw Object.assign(new Error(responseError(response.status,writing)),{status:response.status,invalidBody:true,invalidJson:error?.name==='SyntaxError'});
+  }
   current();
   if(!response.ok){
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,writing);
@@ -208,7 +222,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
       if(area)sectionEvent(area,'write',error.invalidJson?'json':error.status>=500?'http':'network',started,error.status);
     }
     throw error;
-  }finally{release();}
+  }finally{pending?.dispose();release();}
 }
 
 // Heavy document reads and unrelated writes retain their existing budgets.
@@ -288,12 +302,18 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
       await yieldActivity(controller.signal);
       if(controller.signal.aborted||!current()||document.hidden)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});
     }
-    let status;
+    let status,received=false;
+    const state=!data&&path.split('?')[0]==='state';
     const trace=data?null:watchRead(path);
     const opening=!!recovery?.opening||attempt===0;
     return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;trace?.headers(value);releaseState?.();recovery?.onResponse?.(value);},trace?.body(progress)||progress,recovery?.canReplace),
-      {timeoutMs,signal:controller.signal,onProgress:recovery?.onProgress,...(!data&&snapshotPaths.has(path.split('?')[0])?opening?openingBudget:snapshotBudget:{})})
-      .then(value=>{trace?.end();return value;},error=>{trace?.end(error);throw returned(status,error);});
+      {timeoutMs,signal:controller.signal,onProgress:()=>{received=true;recovery?.onProgress?.();},...(!data&&snapshotPaths.has(path.split('?')[0])?opening?openingBudget:snapshotBudget:{})})
+      .then(value=>{trace?.end();return value;},error=>{
+        // An opening state that stopped mid-body can time out without the
+        // engine surfacing a reset. Only a later authenticated GET can wake peers.
+        if(state&&opening&&status===200&&received&&error.code==='request_timeout'&&current())peerRead('state',0,true);
+        trace?.end(error);throw returned(status,error);
+      });
   };
   const current=()=>turn===generation&&(!recovery?.current||recovery.current());
   const result=(!recovery&&screen(path,data)?recoverScreenRead(read,{current,signal:controller.signal}):

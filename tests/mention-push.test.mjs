@@ -545,7 +545,7 @@ test('partial task delivery persists accepted-device markers across dispatcher r
 });
 
 
-test('Web chat retries only explicit refusals for each unchanged subscription, with stable Topic and provider deadlines',async t=>{
+for(const status of [408,429])test('Web chat retries explicit '+status+' for each unchanged subscription, with stable Topic and provider deadlines',async t=>{
   const {DB,env,origin,staff}=pushFixture(t);await staff('sender');const first=await staff('reader');
   const second={...first,endpoint:first.endpoint+'-independent'};
   await pushDevice(DB,{id:'reader',active_format:'brew'},{mode:'enable',subscription:second},env);
@@ -557,7 +557,7 @@ test('Web chat retries only explicit refusals for each unchanged subscription, w
   const send=async(endpoint,options)=>{
     calls.push({endpoint,topic:options.headers.topic});
     if(endpoint===second.endpoint)return new Response(null,{status:201});
-    return new Response(null,fail?{status:429,headers:{'Retry-After':'120'}}:{status:201});
+    return new Response(null,fail?{status,headers:{'Retry-After':'120'}}:{status:201});
   };
   await Promise.all([deliverMentions(env,origin,901,send),deliverMentions(env,origin,901,send)]);
   assert.equal(calls.filter(c=>c.endpoint===first.endpoint).length,1);assert.equal(calls.filter(c=>c.endpoint===second.endpoint).length,1);
@@ -657,4 +657,63 @@ test('editing a muted message addresses only its new human mention without leaki
   await edit();assert.equal(received.length,1);
   await edit(false);await DB.prepare("UPDATE message_mentions SET read_at=1 WHERE message_seq=? AND member_id='edit-peer'").bind(seq).run();
   await edit();assert.equal(received.length,1);
+});
+
+import {bindPushBuild,collectSections,diagnosticProfiles,ownerSummary,sectionSummary,pushFailure} from '../src/server/section-diagnostics.js';
+import {renderSummary} from '../scripts/section-summary.mjs';
+import {validSectionEvent} from '../src/section-codes.js';
+
+for(const [status,cause] of [[408,'pushQueued'],[429,'pushQueued'],[410,'pushGone'],[401,'pushRefused'],[0,'pushUncertain'],[201,null]]){
+  test('Web Push chat failure report without identifiers or profile, outcome '+status,async t=>{
+    const {DB,env,origin,staff}=pushFixture(t);
+    const build='b'.repeat(64);
+    bindPushBuild({text:JSON.stringify({build})});
+    await staff('sender');const reader=await staff('private-person');
+    await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('private-room','Тест','','chat',1)").run();
+    await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(903,'private-token','private-room','sender','private-message','domodedovo',1)").run();
+    await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(903,'private-person','message')").run();
+    await diagnosticProfiles(DB,{mode:'enable-after-notice'},Date.now()-4000000);
+    let deliveries=0;
+    await deliverMentions(env,origin,903,async()=>{
+      deliveries++;
+      if(!status)throw Error('private-error');
+      return new Response(null,{status});
+    });
+    assert.equal(deliveries,1);
+    const report=await ownerSummary(DB),summary=await sectionSummary(DB);
+    assert(report.enabled);
+    assert.equal(report.items.length,cause?1:0);
+    assert.equal(summary.items.length,report.items.length);
+    assert.equal((await DB.prepare("SELECT COUNT(*) AS n FROM settings WHERE id LIKE 'web-push-retry/%'").first()).n,cause==='pushQueued'?1:0);
+    if(!cause)return;
+    const one=report.items[0];
+    assert.equal(one.linked,false);
+    assert.equal(one.area,'pushApple');assert.equal(one.stage,'server');
+    assert.equal(one.cause,cause);assert.equal(one.status,status);assert.equal(one.build,build);
+    assert.notEqual(summary.items[0].incident,one.incident);
+    const result=renderSummary(summary);
+    assert.match(result,/pushApple/);
+    const raw=JSON.stringify({report,summary,result});
+    assert(!raw.includes('private-')&&!raw.includes(reader.endpoint)&&!raw.includes(reader.keys.auth)&&!raw.includes(reader.keys.p256dh));
+    await assert.rejects(diagnosticProfiles(DB,{incident:one.incident}));
+  });
+}
+
+test('Chat delivery reports cannot be forged by a client or displace all other diagnoses',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const now=1800000000000;
+  const event=['pushWeb','server','pushQueued',408,0,'unknown','server',0,-1];
+  assert(validSectionEvent(event));
+  for(const [index,value] of [[1,'headers'],[2,'network'],[3,200],[3,401],[4,9],[5,'wifi'],[6,'web'],[7,1],[8,1]]){
+    assert(!validSectionEvent(event.with(index,value)));
+  }
+  await assert.rejects(collectSections(DB,{age:0,nonce:'f'.repeat(32),build:'a'.repeat(64),events:[event]},'viewer',null,now));
+  const emit=(key,time=now)=>pushFailure(DB,key,'pushQueued',408,time);
+  await Promise.all(Array.from({length:50},()=>emit('pushWeb')));
+  await emit('pushApple');
+  await pushFailure(DB,'pushWeb','pushGone',410,now);
+  assert.deepEqual((await ownerSummary(DB,now)).items.map(item=>item.area).sort(),['pushApple','pushWeb']);
+  await emit('pushWeb',now+300000);
+  assert.equal((await ownerSummary(DB,now+300000)).items.length,3);
+  assert.equal((await ownerSummary(DB,now+300000+7*86400000)).items.length,0);
 });
