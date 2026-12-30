@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {database} from '../scripts/local-db.mjs';
+import {localBucket} from '../scripts/local-bucket.mjs';
+import {approveFixture} from './registration-fixture.mjs';
+import {createSession} from '../src/server/local-auth.js';
+import {handleApi} from '../src/server/api.js';
+import {sales} from '../src/server/presto-reports.js';
+
+const origin='https://desk.oktabrew.ru',day='2025-03-19';
+const sale={CompanyINN:'0000000000',Key:'test-sale',TotalPrice:350.1,Deleted:false,Return:false,Customer:'private-customer'};
+const orders=[sale,sale,{...sale,TotalPrice:-50.1,Return:true,Key:'refund'},{...sale,TotalPrice:900,Deleted:true,Key:'removed'}];
+const connect=(region,clientId,revision=null)=>({action:'connect',region,clientId,secret:'synthetic-'+clientId,revision,confirm:!!revision});
+
+async function fixture(t){
+  const DB=database(),folder=await mkdtemp(path.join(tmpdir(),'desk-report-'));
+  const env={DB,BUCKET:localBucket(folder),OKTA_PUBLIC_ORIGIN:origin,TEAM_OWNER_EMAIL:'test@test.invalid'};
+  t.after(async()=>{DB.close();await rm(folder,{recursive:true,force:true});});
+  const run=sql=>DB.prepare(sql).run();
+  await run("INSERT INTO members(id,name,role,joined_at,home_format,active_format) VALUES('test','Тест','manager',1,'brew','brew')");
+  await approveFixture(DB,'test');
+  await run("INSERT INTO settings VALUES('owner/test')");
+  await run("INSERT INTO local_accounts(member_id,email,password_hash) VALUES('test','test@test.invalid','-')");
+  const cookie=(await createSession(DB,'test',1)).split(';')[0];
+  const calls=[],logs=[];
+  t.mock.method(console,'info',(...args)=>logs.push(args));
+  const upstream=t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const u=new URL(url);
+    calls.push({url:u,init});
+    if(u.origin==='https://online.saby.ru'&&u.pathname==='/oauth/service/'){
+      const {app_client_id:id,app_secret:secret}=JSON.parse(init.body);
+      if(secret!=='synthetic-'+id)return new Response('private-saby-error',{status:401});
+      return Response.json({token:'test-session-'+id});
+    }
+    const a=init.headers['X-SBISAccessToken']==='test-session-101';
+    const id=a?11:22;
+    if(u.pathname==='/retail/point/list')return Response.json({salesPoints:[{id,name:'Точка '+id,prices:[id+5],phones:['private-phone']}],outcome:{hasMore:false}});
+    if(u.pathname==='/retail/order/list')return Response.json({orders:a?orders:[{...sale,TotalPrice:200.25}]});
+    if(u.pathname==='/retail/nomenclature/stop-list')return Response.json({nomenclatures:[],outcome:false});
+    if(u.pathname==='/retail/v2/nomenclature/list')return Response.json({nomenclatures:[{name:'Кофе',cost:190,balance:'2.5',unit:'кг',reason:'private-reason'}],outcome:true});
+    throw Error('unexpected source');
+  });
+  async function send(body,expected=200,headers={},host=origin){
+    const res=await handleApi(new Request(host+'/api/owner-presto',{
+      method:body?'POST':'GET',headers:{cookie,origin:host,'X-Okta-Format':'brew','X-Okta-Account':'test','Content-Type':'application/json',...headers},
+      body:body?JSON.stringify(body):undefined}),env);
+    const data=await res.json();
+    assert.equal(res.status,expected,JSON.stringify(data));
+    assert.equal(res.headers.get('Cache-Control'),'no-store');
+    assert.doesNotMatch(JSON.stringify([data,logs]),/private-|synthetic-|test-session-|0000000000/);
+    return data;
+  }
+  return {send,DB,run,calls,upstream};
+}
+test('Presto requires approved personal owner, brew, local login, matching origin and account',async t=>{
+  const {send,run,calls}=await fixture(t);
+  const b=connect('kmv','101');
+  assert.deepEqual((await send({action:'status'})).accounts,{kmv:null,msk:null});
+  await send(null,405);
+  await send(b,403,{},'https://preview.invalid');
+  for(const headers of [{cookie:''},{origin:'https://preview.invalid'},{'X-Okta-Format':'fest'},{'X-Okta-Account':''}])await send(b,403,headers);
+  await send({action:'payment',region:'kmv'},400);
+  await send({...b,region:'all'},400);
+  await run("UPDATE members SET active_format='fest'");
+  await send(b,403);
+  await run("UPDATE members SET active_format='brew',role='member'");
+  await send(b,403);
+  await run("UPDATE members SET role='manager'");
+  await run("DELETE FROM settings WHERE id='owner/test'");
+  await send(b,403);
+  assert.equal(calls.length,0);
+});
+test('separate encrypted accounts, per-point totals, catalog and stop list, no queue or raw customer fields',async t=>{
+  const {send,DB,calls}=await fixture(t);
+  const a=await send(connect('kmv','101')),b=await send(connect('msk','202'));
+  assert.notEqual(a.revision,b.revision);
+  assert.deepEqual(a.points,[{id:11,name:'Точка 11',prices:[16]}]);
+  const rows=(await DB.prepare("SELECT id FROM settings WHERE id GLOB 'presto-v1/*'").all()).results;
+  assert.equal(rows.length,2);
+  assert.doesNotMatch(JSON.stringify(rows),/synthetic-|test-session-|app_secret/);
+  const qa={region:'kmv',revision:a.revision,action:'sales',pointId:11,day};
+  const qb={...qa,region:'msk',revision:b.revision,pointId:22};
+  const x=(await send(qa)).report,y=(await send(qb)).report;
+  assert.equal(x.duplicates,1);
+  assert.deepEqual(x.groups[0],{count:1,gross:35010,returned:5010,refunds:1,deleted:1,net:30000});
+  assert.equal(y.groups[0].net,20025);
+  assert.equal(x.groups[0].net+y.groups[0].net,50025);
+  await send({...qa,pointId:22},409);
+  await send({...qa,revision:b.revision},409);
+  await send({...qa,action:'menu',page:0,priceListId:27},409);
+  const menu=(await send({...qa,action:'menu',page:0,priceListId:16})).report;
+  assert.deepEqual(menu,{items:[{name:'Кофе',price:19000,balance:'2.5',unit:'кг'}],next:true,page:0});
+  assert.deepEqual((await send({...qb,action:'stop',page:0})).report,{items:[],next:false,page:0});
+  for(const {url,init} of calls){
+    assert.equal(init.redirect,'error');
+    assert.equal(init.credentials,'omit');
+    assert.equal(url.origin,init.method==='POST'?'https://online.saby.ru':'https://api.sbis.ru');
+    assert.doesNotMatch(url.href,/test-session|synthetic/);
+    if(url.pathname==='/retail/order/list'){
+      assert.equal(url.searchParams.get('fromDateTime'),day+' 00:00:00');
+      assert.equal(url.searchParams.get('toDateTime'),day+' 23:59:59');
+    }
+  }
+});
+test('failed replacement preserves old account, rotation invalidates old revision, removal is explicit',async t=>{
+  const {send}=await fixture(t);
+  const a=await send(connect('kmv','301'));
+  await send(connect('msk','301'),409);
+  await send({...connect('kmv','302',a.revision),secret:'wrong-key'},422);
+  const current=async()=>(await send({action:'status'})).accounts.kmv;
+  assert.equal(await current(),a.revision);
+  const b=await send(connect('kmv','302',a.revision));
+  await send({region:'kmv',action:'points',revision:a.revision},409);
+  const remove={region:'kmv',revision:b.revision,action:'disconnect'};
+  await send(remove,400);
+  await send({...remove,confirm:true});
+  assert.equal(await current(),null);
+  await send({...remove,action:'points'},409);
+});
+test('blocked upstream and overdue reports cannot expose errors or present partial totals',async t=>{
+  const {send,upstream}=await fixture(t);
+  const {revision}=await send(connect('kmv','401'));
+  const q={region:'kmv',action:'points',revision};
+  upstream.mock.mockImplementationOnce(async()=>new Response('private-error',{status:429}));
+  await send(q,429);
+  upstream.mock.mockImplementation(async()=>new Response('private-error',{status:403}));
+  await send(q,422);
+});
+test('sales pagination, entity separation and failure on ambiguous records',async()=>{
+  const get=async(_,p)=>p.page===0?{orders:[sale],outcome:{hasMore:true}}:{orders:[{...sale,CompanyINN:'1111111111',Key:'other'}],outcome:false};
+  assert.equal((await sales(get,11,day)).groups.length,2);
+  for(const data of [{},{orders:[sale,{...sale,TotalPrice:22}]},{orders:[{...sale,TotalPrice:-1}]},{orders:[{...sale,TotalPrice:1.003}]},{orders:[],outcome:true},{orders:[{...sale,Deleted:null}]}]){
+    await assert.rejects(sales(async()=>data,11,day),e=>e.status===502);
+  }
+  await assert.rejects(sales(async()=>({orders:[sale],outcome:true}),11,day),e=>e.status===502);
+})

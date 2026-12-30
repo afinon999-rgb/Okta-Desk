@@ -347,3 +347,33 @@
 .failure-record .owner-ai-meta, .failure-record time { color: var(--muted); font-size: .9rem; }
 .failure-record dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; }
 .failure-record dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* Private reporting. Keep all controls in the owner's existing scroll surface. */
+.presto-dialog {overflow-wrap:anywhere}
+.presto-dialog .presto-stack,.presto-summary {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+.presto-dialog :is(h3,p){margin:0}
+.presto-dialog p,.presto-dialog footer,.presto-dialog .presto-row {font-size:.875rem;line-height:1.45}
+.presto-dialog a {color:var(--brand);text-underline-offset:3px}
+.presto-dialog .field,.presto-dialog .field input,.presto-dialog .selectbox {min-width:0;max-width:100%}
+.presto-dialog .field input {font-size:1rem;min-height:44px}
+.presto-dialog .desk-select select {overflow:hidden;min-height:44px}
+.presto-dialog .field .date-calendar input {min-height:0}
+.presto-dialog .presto-summary {scroll-margin-top:12px}
+.presto-tabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:4px;margin:2px 0 18px;background:var(--soft);border-radius:16px}
+.presto-tabs button {display:grid;align-content:center;gap:4px;line-height:1.25;color:var(--ink);background:transparent;border:0;border-radius:12px;min-height:60px;padding:10px 6px}
+.presto-tabs button[aria-pressed=true] {background:var(--brand);color:var(--on-brand)}
+.presto-tabs button span {font-size:.75rem}
+.presto-row,.presto-links {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.presto-row .button {padding-inline:12px}
+.presto-links {border-top:1px solid var(--line-light);padding-top:6px;gap:4px}
+.presto-links button {min-height:44px;background:transparent;border:none;color:var(--brand);font-weight:600;padding:4px;font-size:.875rem}
+.presto-links button:last-child {color:var(--danger-ink)}
+.presto-dialog .button.presto-remove {background:var(--danger-surface);color:var(--danger-ink)}
+.presto-dialog footer {display:grid;color:var(--muted);gap:4px;margin-top:8px}
+.presto-dialog footer a {display:inline-flex;align-items:center;gap:6px;min-height:44px;justify-self:start;font-weight:600}
+.presto-summary {background:var(--surface);padding:14px;border-radius:16px;gap:8px}
+.presto-summary .presto-total {border-radius:12px;background:var(--sand);color:var(--sand-ink);padding:12px;display:grid;gap:5px;font-size:.875rem;margin:6px 0 12px}
+.presto-total b {font-size:1.45rem}
+.presto-summary .presto-row {padding:4px 0}
+.presto-item {display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--line);font-size:.9rem}
+.presto-item span {color:var(--muted)}
