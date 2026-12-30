@@ -56,7 +56,7 @@ export function workScopeAvailable(code,format,channel){
   return format==='brew'&&Object.hasOwn(scopeLabels,code)&&!code.startsWith('support.');
 }
 export const scopeLabels = {
-  [diagnosticScope]:'Читать диагностику сбоев',
+  'diagnostics.read':'Читать диагностику сбоев',
   'shift.read':'Смотреть задачи и их выполнение',
   'chat.read':'Читать общие темы и сообщения',
   'chat.write':'Писать в темы от имени бота',
