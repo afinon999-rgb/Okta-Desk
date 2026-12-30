@@ -56,7 +56,7 @@ with sync_playwright() as pw:
      expect(page.get_by_role('textbox',name='Черновик')).to_have_value('Сохранить текст');page.get_by_role('link',name='Рабочая ссылка').click();assert page.url.endswith('#working')
      print(engine,scenario,'PASS',requests,flush=True)
 
-   for scenario in ['transient','permanent','late','program','left','hidden','css','reconnected','foreground','ready']:
+   for scenario in ['empty-module','cut-token','transient','permanent','late','program','left','hidden','css','reconnected','foreground','ready']:
     with browser.new_context(service_workers='block') as context:
      requests=[];held=[]
      context.add_init_script('window.chatTest=true;'+{
@@ -75,6 +75,8 @@ with sync_playwright() as pw:
       if '.css' in path:
        if '?' not in path:return r.abort()
        return r.fulfill(content_type='text/css',body='body{}')
+      if '?' not in path and scenario in ('empty-module','cut-token'):
+       return r.fulfill(content_type='text/javascript',body='' if scenario=='empty-module' else 'export fun')
       if scenario=='program':return r.fulfill(content_type='text/javascript',body='throw new TypeError("incorrect data")')
       if scenario in ('late','left') and '?' not in path:
        held.append(r);return
@@ -99,6 +101,13 @@ with sync_playwright() as pw:
         'reconnected':"window.dispatchEvent(new Event('online'))",
         'foreground':"Object.defineProperty(document,'hidden',{value:false});document.dispatchEvent(new Event('visibilitychange'))"
        }[scenario])
+      if scenario=='cut-token':
+       # Without byte counts, keep the parser diagnostic and refresh the
+       # registered graph only on explicit retry.
+       retry=page.get_by_role('button',name='Повторить',exact=True)
+       expect(retry).to_be_visible(timeout=8000)
+       assert requests==['/assets/demo-ABC12345.js'],requests
+       retry.click()
       failed=scenario in ('permanent','hidden','program')
       if failed:expect(page.get_by_role('button',name='Повторить',exact=True)).to_be_visible(timeout=8000)
       else:expect(page.locator('#root')).to_contain_text('Чат загружен',timeout=8000)

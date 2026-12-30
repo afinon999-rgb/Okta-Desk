@@ -285,7 +285,7 @@
 .chat-mention {background:var(--soft);color:var(--brand);border-radius:3px;font-weight:650;overflow-wrap:anywhere}
 .mine .chat-mention {background:var(--paper);color:var(--brand)}
 .message-target .bubble {outline:2px solid var(--brand);outline-offset:2px}
-.recent-messages {min-height:36px;color:var(--brand);background:var(--soft);border:0;border-top:1px solid var(--line);font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
+.recent-messages {min-height:44px;color:var(--brand);background:var(--soft);border:0;border-top:1px solid var(--line);font:inherit;font-size:.85rem;font-weight:600;cursor:pointer}
 .mention-picker {border:1px solid var(--line);background:var(--paper);border-radius:9px;margin:0 0 6px;overflow:hidden}
 .mention-menu-title {padding:6px 10px;color:var(--muted);font-size:.72rem;font-weight:600}
 .mention-picker [role=listbox] {max-height:min(145px,21dvh);overflow-y:auto;overscroll-behavior:contain}

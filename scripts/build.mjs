@@ -7,7 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {buildClient} from './build-client.mjs';
 import {embeddedAssets} from './web-release.mjs';
-import {withWeb173Assets} from './web173-assets.mjs';
+import {withWeb174Assets} from './web174-assets.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 await rm('dist',{force:true,recursive:true});
@@ -42,7 +42,7 @@ if(distributable.length){
   }
 }
 const client=await buildClient(root,path.resolve('dist/client'));
-const assets=await withWeb173Assets(client);
+const assets=await withWeb174Assets(client);
 await esbuild.build({absWorkingDir:root,entryPoints:['src/server/worker.js'],outfile:'dist/server/index.js',bundle:true,minify:true,format:'esm',platform:'browser',charset:'utf8',target:'es2022',legalComments:'none',
  plugins:[{name:'embed-site-assets',setup(build){
   build.onResolve({filter:/^virtual:android-installer$/},()=>({path:'android-installer',namespace:'private-release'}));

@@ -4,6 +4,10 @@ import {api,Dialog,FormError,MetaTime} from './ui.jsx';
 const areaNames={
   Chats:'Чат',thread:'Сообщения',tail:'Новые сообщения',history:'История чата',shared:'Архив чата',around:'Переход к сообщению',
   'chat/target':'Переход в чат','chat/search':'Поиск в чате',message:'Сообщение',save:'Сохранение',upload:'Загрузка файла',
+  read:'Прочтение чата','mentions/read':'Прочтение упоминания','chat/forward':'Пересылка',direct:'Личный чат',
+  'direct/group-member':'Участие в группе','topic/preference':'Настройки чата','message/reaction':'Реакция',
+  'message/edit':'Правка сообщения','message/delete':'Удаление сообщения','voice-message':'Голосовое сообщение',
+  'video-message':'Видеокружок','chat-file-message':'Сообщение с файлом',
   launch:'Запуск',state:'Обновление данных',activity:'Изменения',Materials:'Материалы',material:'Материал',Overview:'Главная',
   news:'Новости',Tasks:'Задачи',entries:'Дневник',warehouses:'Склад',expenses:'Расходы',section:'Раздел'
 };

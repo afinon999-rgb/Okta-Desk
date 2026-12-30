@@ -78,3 +78,16 @@ test('online during an unsuccessful activity recovery is coalesced, and hiding d
   a.doc.hidden=true;a.polls[0].hide();next.resolve(Promise.reject(Error('offline')));await flush();
   assert.equal(a.calls.length,4);a.dispose();
 });
+test('only passive feed reads yield to the visible state and thread',async()=>{
+  const flags=[];
+  const h=await active((path,data,deadline,recovery)=>{
+    flags.push(recovery.passive);
+    return {result:Promise.resolve({latest:item(10),items:[]})};
+  });
+  h.polls[0].wake();await flush();
+  h.win.dispatchEvent(new Event('focus'));await flush();
+  notice(h.worker,11);await flush();
+  await h.api.refresh();
+  assert.deepEqual(flags,[false,true,true,false,false]);
+  h.dispose();
+});

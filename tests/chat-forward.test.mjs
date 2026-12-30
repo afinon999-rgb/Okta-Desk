@@ -367,3 +367,28 @@ test('both kitchen rooms retain distinct searchable histories and forwarding cho
   assert.deepEqual((await search('pastry','Окта повара','kmv')).topics.map(roomCaption),[labels[1]]);
   assert.deepEqual((await search('pastry','Образец','kmv')).items.map(roomCaption),[labels[1]]);
 });
+
+test('private group self-leave drops a pending forward, revokes original bytes and preserves already forwarded copy',async t=>{
+  const {request,ok,contents,env,route,db,payload}=await board(t);
+  const {id}=await ok('owner','direct/group',{id:crypto.randomUUID(),title:'Пример',members:['pastry']});
+  const child=(await ok('pastry','group-topic',{id:crypto.randomUUID(),parent_id:id,title:'Вопросы',emoji:'📋'})).id;
+  const form=new FormData();
+  form.set('message',JSON.stringify({token:crypto.randomUUID(),body:'Пример'}));
+  form.set('file',new Blob([contents],{type:'application/pdf'}),'Пример.pdf');
+  const source=await ok('owner','chat-file-message?topic='+encodeURIComponent(child),form);
+  const fetchBytes=async (actor,seq)=>request(actor,'chat-file?region=domodedovo&message='+seq);
+  assert.equal((await fetchBytes('pastry',source.seq)).status,200);
+  const copy=await ok('pastry',route,payload(source.seq,'handover'));
+  const bucket=env.BUCKET;
+  env.BUCKET={...bucket,async put(...args){
+    const stored=await bucket.put(...args);
+    await ok('pastry','direct/group-member',{id,target:'pastry',operation:'leave',version:''});
+    return stored;
+  }};
+  const delayed=await request('pastry',route,payload(source.seq,'handover'));
+  assert.equal(delayed.status,403);
+  assert.equal((await fetchBytes('pastry',source.seq)).status,404);
+  assert.deepEqual(Buffer.from(await (await fetchBytes('owner',source.seq)).arrayBuffer()),Buffer.from(contents));
+  assert.deepEqual(Buffer.from(await (await fetchBytes('pastry',copy.seq)).arrayBuffer()),Buffer.from(contents));
+  assert.equal(await db.prepare("SELECT COUNT(*) n FROM board_entries WHERE kind='chat-forward'").first('n'),1);
+});

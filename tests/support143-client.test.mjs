@@ -73,12 +73,12 @@ test('iPhone inline recording waits for choice and playable bytes, preserves sys
   const button=text=>{const result=buttons().find(node=>node.props.children.includes(text));assert(result,text);return result;};
   const error=()=>nodes(tree).find(node=>node.props.message)?.props.message;
   const cleanup=()=>{for(const hook of hooks)hook?.cleanup?.();hooks=[];effects=[];};t.after(cleanup);
-  render();assert.equal(cameraRequests,0);assert(button('Записать видеокружок'));assert.equal(button('Открыть камеру').props['aria-label'],'Открыть камеру');assert(button('Выбрать видео'));
+  render();assert.equal(cameraRequests,0);assert(button('Записать видеокружок'));assert.equal(button('Открыть камеру').props['aria-label'],'Открыть камеру');assert(!buttons().some(node=>node.props.children.includes('Выбрать видео')));
   await button('Записать видеокружок').props.onClick();render();assert.equal(cameraRequests,1);
   assert(nodes(tree).some(node=>node.type==='video'&&node.props.className==='round-video live-video'));
   button('Остановить запись').props.onClick();await lastRecorder.done;render();
   assert(streams.at(-1).track.stopped);assert(button('Отправить видеокружок'));assert.equal(sends,0);
-  button('Выбрать заново').props.onClick();render();
+  button('Записать заново').props.onClick();render();
   for(const mode of ['empty','invalid','encoder-error','permission']){
     recording=mode==='invalid'?'valid':mode;metadata=mode==='invalid'?'invalid':'ready';failPermission=mode==='permission';
     await button('Записать видеокружок').props.onClick();render();

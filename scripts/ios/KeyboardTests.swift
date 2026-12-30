@@ -327,10 +327,9 @@ final class KeyboardTests: XCTestCase {
         let circle = web.buttons["Видеокружок"].firstMatch
         XCTAssertTrue(circle.waitForExistence(timeout: 20))
         circle.tap()
-        XCTAssertTrue(web.buttons["Выбрать видео"].firstMatch.waitForExistence(timeout: 20), safari.debugDescription)
-        let camera = web.buttons["Открыть камеру"].firstMatch
-        XCTAssertTrue(camera.waitForExistence(timeout: 20), safari.debugDescription)
-        camera.tap()
+        // A single real tap must reach the front-camera input; the fixture
+        // supplies a local movie only on a click of that exact capture input.
+        XCTAssertFalse(web.buttons["Выбрать видео"].firstMatch.exists)
         let send = web.buttons["Отправить видеокружок"].firstMatch
         XCTAssertTrue(send.waitForExistence(timeout: 20), safari.debugDescription)
         send.tap()

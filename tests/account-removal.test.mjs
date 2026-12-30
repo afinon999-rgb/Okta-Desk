@@ -481,3 +481,71 @@ test('group removal clears the join ledger, keeps the deletion tombstone and lea
   assert.equal(await room(id,'first'),undefined);
   assert.deepEqual(await readOrder(control),before);
 });
+
+for(const format of ['brew','fest']){
+  test(format+' private group self-leave revokes inherited access and preserves history and other members',async t=>{
+    const {DB,ok,req,create,room,change,invite,version,readOrder}=await groupFixture(t,format,['creator','member','reader','outside']);
+    const id=await create(['member','reader','owner']),other=await create(['member']);
+    const child=(await ok('member','group-topic',{id:crypto.randomUUID(),parent_id:id,title:'Вопросы',emoji:'📋'})).id;
+    const post=async topic_id=>ok('member','message',{token:crypto.randomUUID(),topic_id,body:'Обсуждение'});
+    const {seq}=await post(child);
+    await ok('member','read',{topic_id:child,seq});
+    for(const topic_id of [id,child,other]){
+      const message=topic_id===child?seq:(await post(topic_id)).seq;
+      for(const actor of ['member','creator'])await ok(actor,'message/unread',{topic_id,seq:message,enabled:true});
+    }
+    const marks=async author=>(await DB.prepare("SELECT area FROM board_entries WHERE kind='chat-unread' AND author=? ORDER BY area").bind(author).all()).results.map(r=>r.area);
+    const retained=await marks('creator'),initial=await version(id,'member');
+    const leave=(actor,version,target=actor,root=id)=>req(actor,'direct/group-member',{id:root,target,operation:'leave',version});
+    for(const actor of ['creator','outside'])assert.equal((await leave(actor,initial)).status,409);
+    assert.equal((await leave('member',initial,'member',child)).status,409);
+    assert.equal((await leave('member',undefined)).status,409);
+    await change('creator',id,'member','admin');
+    const current=await version(id,'member');
+    assert.equal((await leave('member',initial)).status,409);
+    assert.equal((await leave('member',current,'reader')).status,409);
+    assert.equal((await req('member','topic/removal?id='+id)).status,403);
+    assert.equal((await marks('member')).length,3);
+    const notice=await ok('creator','message',{token:crypto.randomUUID(),topic_id:child,body:'@member перепроверка',mentions:[{start:0,id:'member',label:'member'}]});
+    const notifications=()=>ok('member','activity/notifications',{notifications:[{seq:notice.seq,room:child}]});
+    const search=async()=>(await ok('member','chat/search?view=direct&q=перепроверка')).items.map(m=>m.seq);
+    assert.deepEqual(await notifications(),{keep:[0]});assert.deepEqual(await search(),[notice.seq]);
+    const attempts=await Promise.all([leave('member',current),leave('member',current)]);
+    assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+    for(const topic of [id,child]){
+      assert.equal(await room(topic,'member'),undefined);
+      assert.equal((await req('member','thread?id='+topic)).status,404);
+      assert.deepEqual((await room(topic,'creator')).group_admins,[]);
+    }
+    assert.deepEqual(await notifications(),{keep:[]});assert.deepEqual(await search(),[]);
+    for(const path of ['chat/target?seq='+seq,'chat/forward-targets?source='+seq,'chat/message-info?topic='+child+'&seq='+seq])
+      assert.equal((await req('member',path)).status,404);
+    assert.equal((await req('member','message',{token:crypto.randomUUID(),topic_id:child,body:'Позднее'})).status,404);
+    assert.deepEqual(await marks('member'),[other]);assert.deepEqual(await marks('creator'),retained);
+    assert.equal((await readOrder(id)).member,undefined);
+    assert.equal(await DB.prepare("SELECT through_seq FROM regional_reads WHERE topic_id=? AND member_id='member'").bind(child).first('through_seq'),seq);
+    assert.equal((await ok('creator','thread?id='+child)).messages[0].author,'member');
+    for(const version of [current,undefined])assert.equal((await req('creator','direct/group-invite',{id,members:['member'],version})).status,409);
+    await invite('creator',id,'member');
+    assert.equal((await leave('member',current)).status,409);
+    assert.deepEqual((await room(id,'member')).group_admins,[]);
+    assert.equal((await ok('member','thread?id='+child)).messages[0].seq,seq);
+    await DB.prepare("UPDATE members SET role='other' WHERE id='reader'").run();
+    for(const actor of ['member','reader','owner'])await change(actor,id,actor,'leave');
+    assert.deepEqual((await room(id,'creator')).group_members,['creator']);
+  });
+}
+
+test('self-leave by the last administrator transfers management, never authorship or deletion rights',async t=>{
+  const {req,create,room,change,archive,events}=await groupFixture(t,'brew',['creator','first','second']);
+  const id=await create(['first','second']);
+  await archive('creator');
+  assert.deepEqual((await room(id,'first')).group_admins,['first']);
+  await change('first',id,'first','leave');
+  const remaining=await room(id,'second');
+  assert.equal(remaining.group_creator,null);assert.deepEqual(remaining.group_admins,['second']);
+  assert.equal(await events(id),2);
+  assert.equal((await req('second','topic/removal?id='+id)).status,403);
+  await change('second',id,'second','leave');
+  assert.equal(await room(id,'second'),undefined);
+});

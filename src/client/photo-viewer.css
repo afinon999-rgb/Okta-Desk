@@ -1,11 +1,38 @@
-.photo-viewer-host{position:fixed;inset:var(--visible-top,0px) 0 auto;margin:0;padding:8px;width:100%;height:var(--visible-height,100dvh);max-width:none;max-height:none;box-sizing:border-box;border:0;background:var(--canvas);color:var(--ink)}.photo-viewer-host::backdrop{background:#000b}.photo-viewer-panel{height:100%;display:flex;flex-direction:column;gap:8px;min-height:0;max-width:1100px;margin:auto}.photo-viewer-panel>header{display:flex;align-items:center;gap:8px;flex:none}.photo-viewer-panel h2{flex:1;min-width:0;font-size:1.05rem;overflow-wrap:anywhere;line-height:1.2}.photo-viewer-panel .icon-button,.photo-viewer-panel .button{min-width:44px;min-height:44px;flex:none}.photo-zoom-actions,.photo-viewer-footer{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;flex:none}.photo-zoom-stage{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:none;display:flex;align-items:center;justify-content:center}.photo-zoom-stage img{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;flex:none;user-select:none}.photo-zoom-stage.is-zoomed{display:block;cursor:grab}.photo-zoom-stage.is-zoomed:active{cursor:grabbing}.photo-preview{display:block;max-width:100%;min-width:44px;min-height:44px;padding:0;text-align:inherit}.photo-preview img{max-width:100%}.photo-viewer-footer .button{white-space:normal}
+.photo-viewer-host{position:fixed;inset:var(--visible-top,0px) 0 auto;margin:0;padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));width:100%;height:var(--visible-height,100dvh);max-width:none;max-height:none;box-sizing:border-box;border:0;background:transparent;color:var(--ink);overscroll-behavior:contain}
+.photo-viewer-host::backdrop{background:#19243ce6}
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ .photo-viewer-host::backdrop{background:#17243980;-webkit-backdrop-filter:blur(20px) saturate(.72);backdrop-filter:blur(20px) saturate(.72)}
+}
+/* WebKit can report backdrop blur on an open native dialog without
+   compositing it. Blur the inert page and any parent dialog in that case. */
+@supports (-webkit-backdrop-filter:blur(1px)) and selector(body:has(>dialog[open])){
+ body:has(>.photo-viewer-host[open]) :is(#root,dialog[open]:not(.photo-viewer-host)){filter:blur(17px) saturate(.72)}
+ .photo-viewer-host::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media (prefers-reduced-transparency:reduce){
+ body:has(>.photo-viewer-host[open]) :is(#root,dialog[open]:not(.photo-viewer-host)){filter:none}
+ .photo-viewer-host::backdrop{background:#19243c;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+.photo-viewer-host[data-closing] .photo-viewer-panel,.photo-viewer-host[data-closing] .icon-button{pointer-events:none}
+.photo-zoom-stage[data-pulling]{outline:none}
+.photo-viewer-host .photo-viewer-panel .photo-close{width:44px;height:44px;color:#fff;background:radial-gradient(circle,#111e35cb 15px,transparent 16px);border:0}
+.photo-viewer-panel .photo-close svg{width:20px;height:20px;stroke-width:2}
+.photo-viewer-panel .photo-close:focus-visible{outline-width:2px;outline-offset:-3px}
+@keyframes photo-close{to{opacity:0}}
+@keyframes photo-dim{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ .photo-viewer-host[open],.photo-viewer-host[open]::backdrop{animation:photo-dim 160ms ease-out}
+ .photo-viewer-host[data-closing]::backdrop{animation:photo-close 160ms ease-out forwards}
+ .photo-zoom-stage:not([data-pulling]){transition:transform 155ms ease-out}
+}
+.photo-viewer-panel{height:100%;display:flex;flex-direction:column;gap:8px;min-height:0;max-width:1100px;margin:auto}.photo-viewer-panel>header{display:flex;align-items:center;gap:8px;flex:none}.photo-viewer-panel h2{flex:1;min-width:0;font-size:1.05rem;overflow-wrap:anywhere;line-height:1.2}.photo-viewer-panel .icon-button,.photo-viewer-panel .button{min-width:44px;min-height:44px;flex:none}.photo-zoom-actions,.photo-viewer-footer{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;flex:none}.photo-zoom-stage{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:none;display:flex;align-items:center;justify-content:center}.photo-zoom-stage img{width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;flex:none;user-select:none}.photo-zoom-stage.is-zoomed{display:block;cursor:grab}.photo-zoom-stage.is-zoomed:active{cursor:grabbing}.photo-preview{display:block;max-width:100%;min-width:44px;min-height:44px;padding:0;text-align:inherit}.photo-preview img{max-width:100%}.photo-viewer-footer .button{white-space:normal}
 .photo-viewer-panel h2{max-height:3.6em;overflow:auto}
 
 @media(max-height:420px){.photo-viewer-panel h2{max-height:1.2em;font-size:1rem}.photo-viewer-panel{gap:4px}}
 
 :root[data-compact-viewport] .photo-viewer-host:not(.chat-viewer) .photo-viewer-panel h2{max-height:1.2em;font-size:1rem}:root[data-compact-viewport] .photo-viewer-panel{gap:4px}
 
-.photo-viewer-host.chat-viewer{padding:0;background:#090e18;color:#fff;overflow:hidden}
+.photo-viewer-host.chat-viewer{padding:0;color:#fff;overflow:hidden}
 .chat-viewer .photo-viewer-panel{max-width:none;gap:0;justify-content:center;text-align:center}
 .chat-viewer .photo-viewer-panel>header,.chat-viewer .photo-viewer-footer{position:absolute;z-index:2;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));pointer-events:none}
 .chat-viewer .photo-viewer-panel>header{top:max(8px,env(safe-area-inset-top));justify-content:space-between}

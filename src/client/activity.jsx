@@ -25,7 +25,7 @@ export function useActivity(viewer,ring){
   const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async (current,signal)=>{
     if(!account)return;
     try{
-      const feed=await apiWithTimeout('activity?chat=all',undefined,12000,{signal,retry:false,onResponse:requests.response,onProgress:requests.progress,canReplace:requests.canReplace}).result;
+      const feed=await apiWithTimeout('activity?chat=all',undefined,12000,{signal,retry:false,passive:join&&!queue,onResponse:requests.response,onProgress:requests.progress,canReplace:requests.canReplace}).result;
       if(!current())return;
       setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
       void notificationSync.sync();

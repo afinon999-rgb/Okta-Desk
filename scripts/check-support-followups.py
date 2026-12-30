@@ -314,13 +314,19 @@ def edit_report(page, origin):
     enlarged = page.get_by_role("dialog", name="Текущий скриншот", exact=True)
     assert enlarged.locator("img").evaluate("img => img.decode().then(() => img.naturalWidth === 24)")
     enlarged.get_by_role("button", name="Закрыть", exact=True).click()
-    editor.get_by_role("textbox", name="Что произошло?").fill(updated)
+    # Type immediately after close. A native viewer that is still modal can
+    # swallow this edit even though the input behind it is already visible.
+    description = editor.get_by_role("textbox", name="Что произошло?")
+    description.fill(updated)
+    expect(description).to_have_value(updated)
     editor.get_by_label("Скриншот", exact=True).set_input_files({
         "name": "replacement.png", "mimeType": "image/png", "buffer": screenshot()})
     editor.get_by_alt_text("Выбранный скриншот", exact=True).wait_for()
     with page.expect_response(lambda r: r.request.method == "POST" and r.url.endswith("/api/support/edit")) as replaced:
         editor.get_by_role("button", name="Сохранить изменения", exact=True).click()
     assert replaced.value.status == 200, replaced.value.text()
+    stored = page.request.get(origin + "/api/support")
+    assert stored.ok and sum(item["description"] == updated for item in stored.json()["items"]) == 1
     expect(page.get_by_role("status").filter(has_text="Обращение обновлено")).to_be_visible()
     row = page.locator("button.desk-record").filter(has_text=updated)
     expect(row.get_by_text("1 вложение", exact=True)).to_be_visible()
@@ -983,6 +989,10 @@ def forward_group_message(page, origin):
     search.fill("домодедово передача")
     target.click()
     expect(target).to_have_attribute("aria-pressed", "true")
+    target.click()
+    expect(target).to_have_attribute("aria-pressed", "false")
+    expect(dialog.get_by_role("button", name="Переслать", exact=True)).to_be_disabled()
+    target.click()
     search.press("Enter")
     search.fill("несуществующая тема")
     expect(target).to_have_count(0)
@@ -2110,16 +2120,24 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         before_seq = before.json()["seq"]
         page.goto(origin + "/#topics/" + topic + "?view=direct")
         page.get_by_role("button", name="Действия с личным сообщением").click()
-        page.get_by_role("button", name="Видеокружок", exact=True).click()
+        record = page.get_by_role("button", name="Видеокружок", exact=True)
         dialog = page.get_by_role("dialog", name="Видеокружок")
         source = Path(__file__).resolve().parents[1] / "tests/fixtures" / filename
         if system_camera:
+            # One tap, while Safari still has the user's transient activation.
             with page.expect_file_chooser() as picker:
-                dialog.get_by_role("button", name="Открыть камеру").click()
+                record.click()
             assert picker.value.element.get_attribute("capture") == "user"
+            assert picker.value.element.get_attribute("accept") == "video/*"
+            expect(dialog).to_have_count(0)
             picker.value.set_files(str(source))
         else:
-            dialog.get_by_label("Выбрать видео для видеокружка").set_input_files(str(source))
+            # No camera in this browser fixture. Exercise the device fallback.
+            record.click()
+            with page.expect_file_chooser() as picker:
+                dialog.get_by_role("button", name=re.compile("^(Камера устройства|Открыть камеру)$")).click()
+            picker.value.set_files(str(source))
+        expect(dialog.get_by_role("button", name="Выбрать видео")).to_have_count(0)
         preview = dialog.locator(".round-video-frame")
         expect(preview).to_be_visible()
         shape = preview.evaluate("el=>{const r=el.getBoundingClientRect();const s=getComputedStyle(el);return {w:r.width,h:r.height,clip:s.clipPath,overflow:s.overflow}}")

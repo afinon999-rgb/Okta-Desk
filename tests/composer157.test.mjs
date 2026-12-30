@@ -48,3 +48,17 @@ test('paired 415 recovery renames only the prepared still and retains its token,
  f.bindings.writeChatMessage=async(_path,form)=>{calls++;tokens.push(JSON.parse(form.get('message')).token);if(calls===1)throw Object.assign(Error('rejected'),{status:415,code:'unsupported_file_structure',fileIndex:0});assert.deepEqual(form.getAll('file').map(file=>file.name),['Live.jpg','Live.MOV']);assert.equal(await form.getAll('file')[1].text(),'MOV fixture');const draft=readDraft(f.key);assert.equal(draft.files[1],movie);assert.equal(originalPhoto(draft.files[0]),original);assert(isPreparedPhoto(draft.files[0]));};
  await f.handlers().send({preventDefault(){}});assert.equal(calls,2);assert.equal(new Set(tokens).size,1);assert.equal(f.state.error,'');
 });
+
+test('a queued attachment menu focus respects a later choice to type a caption',()=>{
+ const code=source.slice(source.indexOf('  function togglePanel('),source.indexOf('  function keepCaret('));
+ const trigger={},input={},document={activeElement:trigger,body:{}},focused=[];
+ let frame;
+ const composer={current:{querySelector:selector=>({focus:()=>focused.push(selector)})}};
+ const open=new Function('document','requestAnimationFrame','composer','mention','setPanel','panel',code+';return togglePanel;')
+   (document,fn=>{frame=fn;},composer,{dismiss(){}},()=>{},null);
+ open('tools',{detail:0});document.activeElement=input;frame();
+ assert.deepEqual(focused,[]);
+ document.activeElement=trigger;open('tools',{detail:0});frame();
+ assert.deepEqual(focused,['#message-tools button']);
+ frame=null;open('tools',{detail:1});assert.equal(frame,null);
+});
