@@ -20,7 +20,7 @@ function throttle(key){
   traffic.set(key,[...recent,Date.now()]);
 }
 
-async function request(url,options,auth=false){
+async function request(url,options,auth=false,meta){
   try{
     const response=await fetch(url,{...options,redirect:'error',credentials:'omit',cache:'no-store'});
     if(!response.ok){
@@ -30,6 +30,10 @@ async function request(url,options,auth=false){
       if(auth&&[400,401,403].includes(response.status))throw new ApiError(422,'Saby не принял подключение. Проверьте ID и защищённый ключ.');
       if([400,403,404].includes(response.status))throw new ApiError(422,'Saby отклонил запрос. Проверьте доступ к этому методу API и настройки точки.');
       throw Error();
+    }
+    if(meta){
+      const etag=response.headers.get('etag');
+      if(etag&&/^"[!-~]{1,256}"$/.test(etag))meta.etag=etag;
     }
     const value=await readBoundedJSON(response,auth?32768:8*1024*1024);
     valid(value&&typeof value==='object'&&!value.error&&!value.errors?.length);
@@ -49,9 +53,9 @@ async function authorize(credentials,key){
   return token;
 }
 
-export async function prestoReader(credentials,revision){
+export async function prestoService(credentials,revision){
   const key=await sha256(credentials.app_client_id),signal=AbortSignal.timeout(25000);
-  return async function get(path,params){
+  async function get(path,params,meta){
     for(let attempt=0;attempt<2;attempt++){
       signal.throwIfAborted();
       const session=sessions.get(revision)||authorize(credentials,key);
@@ -60,14 +64,26 @@ export async function prestoReader(credentials,revision){
       try{token=await session;}
       catch(e){if(sessions.get(revision)===session)sessions.delete(revision);throw e;}
       throttle(key);
-      const data=await request('https://api.sbis.ru/retail/'+path+'?'+new URLSearchParams(params),{
+      const data=await request('https://api.sbis.ru/retail/'+path+(params?'?'+new URLSearchParams(params):''),{
         method:'GET',headers:{'X-SBISAccessToken':token},signal
-      });
+      },false,meta);
       if(data)return data;
       if(sessions.get(revision)===session)sessions.delete(revision);
     }
     throw new ApiError(422,'Saby отклонил авторизацию. Проверьте подключение.');
   };
+  get.updateDelivery=async(id,order,etag)=>{
+    const token=await sessions.get(revision);
+    check(token,'Проверьте подключение заново.',409);
+    throttle(key);
+    const response=await fetch('https://api.sbis.ru/retail/order/'+id+'/update',{
+      method:'PUT',credentials:'omit',cache:'no-store',redirect:'error',signal,
+      headers:{'X-SBISAccessToken':token,'Content-Type':'application/json',...etag&&{'If-Match':etag}},body:JSON.stringify(order)
+    });
+    await response.body?.cancel().catch(()=>{});
+    check(response.ok,'Изменение не подтверждено.',502);
+  };
+  return get;
 }
 
 function more(value,rows,size){

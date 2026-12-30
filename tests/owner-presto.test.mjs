@@ -171,3 +171,83 @@ test('when credentials change during a request the previous report is discarded'
   release.resolve();
   await slow;
 });
+
+async function orderFixture(t,clientId='601'){
+  const {send,upstream}=await fixture(t);
+  const {revision}=await send(connect('kmv',clientId));
+  const externalId='00000000-0000-4000-8000-000000000001';
+  const base={region:'kmv',revision,pointId:22,externalId,action:'order'};
+  const data={externalId,pointId:22,number:'T-8',delivery:{persons:2,isPickup:false,address:'private-address',paymentType:1},
+    datetime:'2025-03-19 10:00:00',customer:{name:'private-customer',phone:'private-phone'},totalPrice:250.25,totalSum:250.25,
+    nomenclatures:[{name:'Тест',count:1,cost:250.25}],comment:'С собой'};
+  const puts=[];
+  const flags={};
+  upstream.mock.mockImplementation(async(url,init)=>{
+    const u=new URL(url);
+    if(u.pathname==='/oauth/service/')return Response.json({token:'test-session-601'});
+    if(u.pathname==='/retail/point/list')return Response.json({salesPoints:[{id:22,name:'Точка'},{id:23,name:'Другая'}]});
+    if(u.pathname==='/retail/order/'+externalId&&init.method==='GET')return Response.json(data,{headers:flags.noVersion?{}:{ETag:'"test-order"'}});
+    if(u.pathname==='/retail/order/'+externalId+'/state')return Response.json({state:1,payState:0,payments:[]});
+    if(init.method==='PUT'){
+      const body=JSON.parse(init.body);
+      puts.push({body,url,init});
+      if(flags.drop)throw Error('private-error');
+      if(!flags.ignore)Object.assign(data,body);
+      if(flags.changed)data.totalPrice+=1;
+      if(flags.moved)data.delivery.address='private-changed';
+      return new Response(null,{status:204});
+    }
+    throw Error('unexpected path');
+  });
+  const edit=async()=>({...base,action:'updateOrder',version:(await send(base)).report.version,confirm:true,comment:'Без сахара',persons:3});
+  return {send,base,data,puts,edit,flags};
+}
+test('delivery edit is point bound and confirmed; only service fields change and amounts stay identical',async t=>{
+  const {send,base,data,puts,edit}=await orderFixture(t);
+  const before=structuredClone(data);
+  const {report}=await send(base);
+  assert.deepEqual(Object.keys(report).sort(),['comment','datetime','editable','number','persons','version']);
+  await send({...base,pointId:23},422);
+  await send({...base,externalId:'invalid'},400);
+  const patch=await edit();
+  await send({...patch,confirm:false},400);
+  await send({...patch,persons:-1},400);
+  await send({...patch,pointId:23},422);
+  await send({...patch,comment:'С собой',persons:2},400);
+  assert.equal(puts.length,0);
+  const changed=await send({...patch,totalPrice:1,nomenclatures:[],customer:{},delivery:{address:'other'}});
+  assert.equal(changed.report.verified,true);
+  assert.equal(changed.report.comment,patch.comment);
+  assert.equal(changed.report.persons,3);
+  assert.equal(puts.length,1);
+  assert.equal(puts[0].url,'https://api.sbis.ru/retail/order/'+base.externalId+'/update');
+  assert.equal(puts[0].init.redirect,'error');
+  assert.equal(puts[0].init.headers['If-Match'],'"test-order"');
+  assert.deepEqual(puts[0].body,{...before,comment:patch.comment,delivery:{...before.delivery,persons:3}});
+  assert.equal(data.totalPrice-before.totalPrice,0);
+  await send(patch,409);
+  assert.equal(puts.length,1);
+});
+test('delivery edit rejects missing version and concurrent changes before PUT',async t=>{
+  const {send,data,puts,edit,flags}=await orderFixture(t,'602');
+  const patch=await edit();
+  flags.noVersion=true;
+  assert.equal((await send({...patch,action:'order'})).report.editable,false);
+  await send(patch,422);
+  flags.noVersion=false;
+  data.customer.name='private-other';
+  await send(patch,409);
+  assert.equal(puts.length,0);
+});
+test('delivery edit does not retry dropped requests or confirm mismatched snapshots',async t=>{
+  const {send,data,puts,edit,flags}=await orderFixture(t,'603');
+  for(const flag of ['drop','ignore','changed','moved']){
+    data.comment='Исходное';data.delivery.persons=2;
+    const b=await edit(),before=puts.length;
+    flags[flag]=true;
+    const result=await send(b,502);
+    assert.match(result.error,/не подтверждён/);
+    assert.equal(puts.length,before+1);
+    flags[flag]=false;
+  }
+});

@@ -377,3 +377,7 @@
 .presto-summary .presto-row {padding:4px 0}
 .presto-item {display:grid;gap:4px;padding-top:10px;border-top:1px solid var(--line);font-size:.9rem}
 .presto-item span {color:var(--muted)}
+.presto-office {font-size:.875rem;line-height:1.45;color:var(--muted)}
+.presto-office summary {font-weight:600;color:var(--brand);min-height:44px}
+.presto-office a {display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
+.presto-dialog textarea {font-size:1rem;resize:vertical;min-height:74px}

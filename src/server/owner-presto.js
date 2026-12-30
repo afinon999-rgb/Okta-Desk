@@ -1,11 +1,12 @@
+import {deliveryOrder} from './presto-order.js';
 import {ApiError,check,json,sha256} from './common.js';
 import {personalOwner,readBoundedJSON} from './owner-ai.js';
 import {wrappingKey} from './bot-token-vault.js';
 import {archiveOrigin} from './common-archive.js';
-import {forgetPresto,prestoReader,prestoReport,salePoints} from './presto-reports.js';
+import {forgetPresto,prestoService,prestoReport,salePoints} from './presto-reports.js';
 
 const regions=['kmv','msk'];
-const actions=['status','connect','disconnect','points','sales','stop','menu'];
+const actions=['status','connect','disconnect','points','sales','stop','menu','order','updateOrder'];
 const encoder=new TextEncoder();
 const hex=value=>Array.from(new Uint8Array(value),n=>n.toString(16).padStart(2,'0')).join('');
 const bytes=value=>Uint8Array.from(value.match(/../g),pair=>parseInt(pair,16));
@@ -72,13 +73,18 @@ async function run(env,owner,b){
   const revision=connect?crypto.randomUUID():old.revision;
   let keep=false;
   try{
-    const get=await prestoReader(credentials,revision);
+    const get=await prestoService(credentials,revision);
     const points=await salePoints(get);
-    const report=connect||b.action==='points'?undefined:await prestoReport(get,b,points);
+    const current=async()=>check((await saved(db,scope)).row===old.row,changed,409);
+    let report;
+    if(b.action==='order'||b.action==='updateOrder'){
+      check(points.some(p=>p.id===b.pointId),'Точка недоступна в этом кабинете.',409);
+      report=await deliveryOrder(get,b,current);
+    }else if(!connect&&b.action!=='points')report=await prestoReport(get,b,points);
     if(connect){
       await save(env,scope,other,old,credentials,revision,fingerprint);
       forgetPresto(old.revision);
-    }else check((await saved(db,scope)).row===old.row,changed,409);
+    }else await current();
     keep=true;
     return {revision,checkedAt:Date.now(),points,report};
   }finally{if(!keep)forgetPresto(revision);}
