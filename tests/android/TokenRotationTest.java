@@ -77,7 +77,24 @@ public final class TokenRotationTest extends PushTest {
                     "retry at or beyond retention kept a stale job");
         }
     }
+    static void lateWake(boolean duringRequest) throws Exception {
+        begin();
+        long old=marker().getLong("deadline"), keep=marker().getLong("remember");
+        now=old-120001;
+        DeskNet.reply("token", 429, "{}", "120", duringRequest ? TokenRotationTest::rotate : null);
+        dispatch();
+        if (!duringRequest) { now++; rotate(); drain(); }
+        Context.stores.clear();
+        check(marker().getLong("retryAt")==old-1 && marker().getLong("remember")==keep,
+                "changed provider deadline or retention");
+        now=old-2; dispatch();
+        check(DeskNet.count("token")==1, "late wake bypassed delay");
+        // JobScheduler runs just after the previous registration would have expired.
+        now=old+1; ack(); dispatch(); completed(2);
+    }
     static void cases() throws Exception {
+        lateWake(true);
+        lateWake(false);
         acrossDeadline("120");
         acrossDeadline("86400");
         deferredRotation(DeskPushRetry.ATTEMPTS-1, 503, "120", 900000);

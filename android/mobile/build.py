@@ -313,8 +313,23 @@ def refresh_token_registration(java):
     // No token, counter or new identifier is added to SharedPreferences.
     private static volatile boolean newerToken;
     static void tokenChanged(Context context) {
-        synchronized (lock) { newerToken = true; }
-        wake(context);
+        synchronized (lock) {
+            newerToken = true;
+            wake(context);
+        }
+    }
+    // A new registration must not inherit the last milliseconds of the old one.
+    // Keep both the service's minimum delay and the initial privacy limit.
+    private static boolean deferCurrent(Context context, ArrayList<JSONObject> rows, int i, long retryAt) {
+        JSONObject row = rows.get(i);
+        long due = Math.max(retryAt, row.optLong("retryAt"));
+        long keep = row.optLong("remember");
+        try {
+            if (due >= keep) rows.remove(i);
+            else row.put("retryAt", due).put("attempt", 0)
+                    .put("deadline", Math.min(keep, due + LIFE));
+            return write(context, rows);
+        } catch (Exception error) { return false; }
     }
     static void wake(Context context) {""")
     text = edit_once(text,
@@ -322,7 +337,9 @@ def refresh_token_registration(java):
         """            for (int i = 0; i < rows.size(); i++) {
                 JSONObject row = rows.get(i);
                 if (!receipt.equals(row.optString("receipt"))) continue;
-                if (!"token".equals(stage) || row.optLong("deadline") > clock.now()) return true;
+                if (!"token".equals(stage)) return true;
+                if (row.optLong("deadline") > clock.now())
+                    return !newerToken || deferCurrent(context, rows, i, clock.now());
                 rows.remove(i); // The phone slept through the old token request's deadline.
                 break;
             }""")
@@ -338,14 +355,7 @@ def refresh_token_registration(java):
                         JSONObject pending = rows.get(i);
                         // A rotation can replace an expired marker during the request.
                         // Carry the delay to the current slot, never the old payload.
-                        if (newerToken && "expired".equals(stage) && retryAt > 0) {
-                            long due = Math.max(retryAt, pending.optLong("retryAt"));
-                            long keep = pending.optLong("remember");
-                            if (due >= keep) rows.remove(i);
-                            else pending.put("retryAt", due).put("attempt", 0)
-                                    .put("deadline", Math.min(keep, due + LIFE));
-                            return write(context, rows);
-                        }
+                        if (newerToken && retryAt > 0) return deferCurrent(context, rows, i, retryAt);
                         if (entry.optLong("deadline") != pending.optLong("deadline") ||
                                 newerToken && retryAt == 0) return false;
                     }
