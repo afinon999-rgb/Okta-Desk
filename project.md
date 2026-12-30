@@ -3522,6 +3522,12 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 30.12.2026 · <code>Merge pull request &#35;326 from afinon999-rgb/codex/support-access-174</code> [9d3cd4d6](https://github.com/afinon999-rgb/Okta-Desk/commit/9d3cd4d68de2b80ff8342b4941b564a20cd5a7ac)
+- 30.12.2026 · <code>Учитывать видимый список чата на планшете и тип фото при пересылке с iPhone</code> [9ce304da](https://github.com/afinon999-rgb/Okta-Desk/commit/9ce304dadc5ae92f98d48478ab5ae2402ab97219)
+- 30.12.2026 · <code>Переносить заголовки уведомлений при крупном тексте и уточнить отзыв права</code> [ff360901](https://github.com/afinon999-rgb/Okta-Desk/commit/ff360901539d8105a8799fdb274f00955b488365)
+- 30.12.2026 · <code>Сохранить проверенные модули хранилища и проверить обновление уведомлений при обрыве связи</code> [28c5c6c0](https://github.com/afinon999-rgb/Okta-Desk/commit/28c5c6c08ede082edaec2b00c0e85ac56e54ef24)
+- 30.12.2026 · <code>Сбрасывать запрос истории при отложенном переподключении и различать подтверждённую отмену</code> [50b6caf5](https://github.com/afinon999-rgb/Okta-Desk/commit/50b6caf503af4c769511f2e69c8227e2a24b968f)
+- 30.12.2026 · <code>Включать диагностику по согласию владельца и исправить работу чатов и вложений</code> [f5663a41](https://github.com/afinon999-rgb/Okta-Desk/commit/f5663a41dd04b590f2e66a317cdcae88f52936fb)
 - 30.12.2026 · <code>Merge pull request &#35;325 from afinon999-rgb/codex/web173-published</code> [0652b20c](https://github.com/afinon999-rgb/Okta-Desk/commit/0652b20ccc4e0e13998a87a13cc9e264a81b5587)
 - 30.12.2026 · <code>Записать выпуск web-v173, проверку диагностики и ограничения мобильной сети</code> [9916a0ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9916a0acfa59179734f3e1b00ec802ce2e85a7cd)
 - 30.12.2026 · <code>Merge pull request &#35;324 from afinon999-rgb/codex/mobile-evidence-173</code> [ad1f94f5](https://github.com/afinon999-rgb/Okta-Desk/commit/ad1f94f573b7efd8ce64b51758341682c195c74a)
@@ -3536,12 +3542,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 29.12.2026 · <code>Merge pull request &#35;321 from afinon999-rgb/codex/web172-text-assets</code> [55a0af6e](https://github.com/afinon999-rgb/Okta-Desk/commit/55a0af6ee4b3a9df55e8d1aae3ccab4a5bcd8ed3)
 - 29.12.2026 · <code>Check the completed support read before asserting its body and UI</code> [8fd706e9](https://github.com/afinon999-rgb/Okta-Desk/commit/8fd706e95439af0ce6ce0dd43f2c607432a6693f)
 - 29.12.2026 · <code>Embed verified text as UTF-8 so both clients fit in the REG.RU release</code> [4b0f2759](https://github.com/afinon999-rgb/Okta-Desk/commit/4b0f275995c2c71c4393efd0b76a47f28010c908)
-- 29.12.2026 · <code>Merge pull request &#35;320 from afinon999-rgb/codex/reconnect-172</code> [96336972](https://github.com/afinon999-rgb/Okta-Desk/commit/963369725f2d6e6d1f263d4b3387a10bd27911e8)
-- 29.12.2026 · <code>Восстановить видео и голосовые после обрыва в чате без повторной отправки</code> [3b27d4e3](https://github.com/afinon999-rgb/Okta-Desk/commit/3b27d4e3a3a1bf48ce4b9deed3d57f9e7a36c0e0)
-- 29.12.2026 · <code>Проверять график смен и при одном обрыве, и при длительной недоступности</code> [69fb09fa](https://github.com/afinon999-rgb/Okta-Desk/commit/69fb09fa5320fe0c649111a046e33e0825e882b1)
-- 29.12.2026 · <code>Привязать ожидание сети к открытому экрану и вовремя сообщать о стойком отказе</code> [3f2abf2b](https://github.com/afinon999-rgb/Okta-Desk/commit/3f2abf2bc8c115941705f74a34c103d115b3663c)
-- 29.12.2026 · <code>Восстановить загрузку чатов, разделов и списков после обрыва мобильной сети</code> [11c5004c](https://github.com/afinon999-rgb/Okta-Desk/commit/11c5004ce7d3d45ef7f199587dcf1bd2f3f3fbf8)
-- 29.12.2026 · <code>Merge pull request &#35;319 from afinon999-rgb/codex/web171-published</code> [a3ca99ff](https://github.com/afinon999-rgb/Okta-Desk/commit/a3ca99ff22287236db3d68d4ec193f39b016ed97)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

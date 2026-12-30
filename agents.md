@@ -3398,14 +3398,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 30.12.2026 · <code>Учитывать видимый список чата на планшете и тип фото при пересылке с iPhone</code> [9ce304da](https://github.com/afinon999-rgb/Okta-Desk/commit/9ce304dadc5ae92f98d48478ab5ae2402ab97219)
+- 30.12.2026 · <code>Включать диагностику по согласию владельца и исправить работу чатов и вложений</code> [f5663a41](https://github.com/afinon999-rgb/Okta-Desk/commit/f5663a41dd04b590f2e66a317cdcae88f52936fb)
 - 30.12.2026 · <code>Записать выпуск web-v173, проверку диагностики и ограничения мобильной сети</code> [9916a0ac](https://github.com/afinon999-rgb/Okta-Desk/commit/9916a0acfa59179734f3e1b00ec802ce2e85a7cd)
 - 30.12.2026 · <code>Записывать этапы сбоев загрузки и открыть владельцу закрытую диагностику Брю</code> [11fb9e27](https://github.com/afinon999-rgb/Okta-Desk/commit/11fb9e27c581ef1ee5f0e37b3fef579fa39ea0f2)
 - 30.12.2026 · <code>Зафиксировать проверенный выпуск web-v172 и границы проверки мобильной сети</code> [b90fd488](https://github.com/afinon999-rgb/Okta-Desk/commit/b90fd488b863ab81af4b2c973893a36a8f442a71)
 - 29.12.2026 · <code>Verify the actual queue response in the page before checking the support card</code> [669f0c8d](https://github.com/afinon999-rgb/Okta-Desk/commit/669f0c8df3333c989f941acfb0e3e94251c11901)
 - 29.12.2026 · <code>Check the completed support read before asserting its body and UI</code> [8fd706e9](https://github.com/afinon999-rgb/Okta-Desk/commit/8fd706e95439af0ce6ce0dd43f2c607432a6693f)
 - 29.12.2026 · <code>Embed verified text as UTF-8 so both clients fit in the REG.RU release</code> [4b0f2759](https://github.com/afinon999-rgb/Okta-Desk/commit/4b0f275995c2c71c4393efd0b76a47f28010c908)
-- 29.12.2026 · <code>Восстановить видео и голосовые после обрыва в чате без повторной отправки</code> [3b27d4e3](https://github.com/afinon999-rgb/Okta-Desk/commit/3b27d4e3a3a1bf48ce4b9deed3d57f9e7a36c0e0)
-- 29.12.2026 · <code>Привязать ожидание сети к открытому экрану и вовремя сообщать о стойком отказе</code> [3f2abf2b](https://github.com/afinon999-rgb/Okta-Desk/commit/3f2abf2bc8c115941705f74a34c103d115b3663c)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
