@@ -3647,6 +3647,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Merge pull request &#35;337 from afinon999-rgb/codex/web177-published</code> [9e976464](https://github.com/afinon999-rgb/Okta-Desk/commit/9e976464f94aede78ba5c29e7a4b78ed8eb02334)
+- 31.12.2026 · <code>Зафиксировать проверенный выпуск web-v177, Mobile 22 и повторную сверку обращений</code> [ff85b22c](https://github.com/afinon999-rgb/Okta-Desk/commit/ff85b22c8001bf9b9bacb97ceaf96712b85b06ee)
 - 31.12.2026 · <code>Merge pull request &#35;336 from afinon999-rgb/codex/mobile-diagnostics-177</code> [8b9574db](https://github.com/afinon999-rgb/Okta-Desk/commit/8b9574db2e4a82d4fb52a91801885982f9ce8726)
 - 31.12.2026 · <code>Подключить настоящие обработчики диагностики в изолированные тесты загрузки и уведомлений</code> [a8290d3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a8290d3ca79856a419fc6dd9721ca4708f275b55)
 - 31.12.2026 · <code>Разделить лимиты причин сбоя Android и резервной доставки Web Push</code> [c7d7fb8d](https://github.com/afinon999-rgb/Okta-Desk/commit/c7d7fb8d2934506df67c35984ba7be9b6d8c5000)
@@ -3665,8 +3667,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 30.12.2026 · <code>Развернуть список на всю ширину до выбора переписки и расширить его рядом с чатом</code> [f0df0160](https://github.com/afinon999-rgb/Okta-Desk/commit/f0df0160fdaf0acb284d21a970f8433e67dfdc5c)
 - 30.12.2026 · <code>Merge pull request &#35;331 from afinon999-rgb/codex/web175-published</code> [09f4e4d9](https://github.com/afinon999-rgb/Okta-Desk/commit/09f4e4d9a310eb28950fdef7f2448e5aa01c8f0c)
 - 30.12.2026 · <code>Зафиксировать проверку и включение web-v175, границы диагностики и новую карточку №205</code> [5575b6d7](https://github.com/afinon999-rgb/Okta-Desk/commit/5575b6d741f0c243fbbf7a2a3a129939df393984)
-- 30.12.2026 · <code>Merge pull request &#35;329 from afinon999-rgb/codex/chat-mobile-175</code> [5ba191a0](https://github.com/afinon999-rgb/Okta-Desk/commit/5ba191a08098a19e0954284c5e3c37220ca52822)
-- 30.12.2026 · <code>Проверять текст цитаты и переход к исходному сообщению с мобильного экрана</code> [b463e60e](https://github.com/afinon999-rgb/Okta-Desk/commit/b463e60ed043062aa6c05af6984819129c678d55)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
