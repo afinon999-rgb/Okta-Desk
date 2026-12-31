@@ -1,0 +1,2 @@
+69260358df500fdb3863bd4c21eee865b194bd910081e4d9cf2266392fb987e9  Okta-Desk-2.0.10.apk
+5a0a0718bbcb82a02cdb4284637aae16fd0e681bbd97f451fdc21e5ad0a97ea6  Okta-Desk-REG-RU-web180.tar.gz
