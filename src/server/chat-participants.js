@@ -26,8 +26,14 @@ export async function setRoomParticipant(db,v,b){
   check(typeof b.excluded==='boolean','Укажите действие.');
   const eligible=base+` AND p.id=? AND NOT ${owner('p.id')} AND ${actor}`;
   const args=[topic.id,id,v.id];
-  const result=b.excluded?await db.prepare(`INSERT OR IGNORE INTO settings(id) SELECT ${roomExclusionKey('p.id','t.id')} `+eligible).bind(...args).run():
-    await db.prepare(`DELETE FROM settings WHERE id IN (SELECT ${roomExclusionKey('p.id','t.id')} `+eligible+')').bind(...args).run();
+  if(b.excluded){
+    const now=Date.now();
+    await db.batch([
+      db.prepare(`INSERT OR IGNORE INTO settings(id) SELECT ${roomExclusionKey('p.id','t.id')} `+eligible).bind(...args),
+      db.prepare(`UPDATE scheduled_direct_messages SET body='',cancelled_at=?,due_at=max(due_at,?)
+        WHERE topic_id=? AND author=? AND cancelled_at=0 AND changes()=1`).bind(now,now+86400000,topic.id,id)
+    ]);
+  }else await db.prepare(`DELETE FROM settings WHERE id IN (SELECT ${roomExclusionKey('p.id','t.id')} `+eligible+')').bind(...args).run();
   check(await db.prepare('SELECT p.id '+eligible).bind(...args).first(),'Нельзя изменить доступ этого участника.',403);
   return {ok:true};
 }

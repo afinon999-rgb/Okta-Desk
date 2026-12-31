@@ -1,10 +1,12 @@
+import {watchMedia} from './section-diagnostics.js';
+import {writeChatMessage} from './chat-request.js';
 import {prepareUploadFile} from './upload-file.js';
 import {fileType} from '../collections.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {videoByteLimit,videoDurationLimit,videoNames} from '../video-notes.js';
 import {webViewCode} from './android-client.js';
 import {onAppleMobile} from './apple-install.jsx';
-import {api,Dialog,FormError} from './ui.jsx';
+import {Dialog,FormError} from './ui.jsx';
 
 const recordTypes=['video/mp4;codecs=avc1,mp4a.40.2','video/webm;codecs=vp8,opus','video/mp4','video/webm'];
 function startRecorder(stream,types){
@@ -57,7 +59,8 @@ function selectedDuration(url,signal){
     video.src=url;video.load();
   });
 }
-export default function VideoRecorder({topic,press,replyTo,replyPart,onClose,onSent}){
+export default function VideoRecorder({topic,press,replyTo,replyPart,onClose,onSent,onUnavailable}){
+  const transfer=useRef(null);
   const [phase,setPhase]=useState('idle'),[elapsed,setElapsed]=useState(0),[clip,setClip]=useState(null),[error,setError]=useState('');
   const current=useRef(null),alive=useRef(false),objectUrl=useRef(''),checking=useRef(null),sending=useRef(false),live=useRef(null);
   const camera=useRef(null);
@@ -104,7 +107,7 @@ export default function VideoRecorder({topic,press,replyTo,replyPart,onClose,onS
     };
     document.addEventListener('visibilitychange',hide);
     return ()=>{
-      active=false;alive.current=false;if(press)press.notify=null;document.removeEventListener('visibilitychange',hide);checking.current?.abort();
+      active=false;alive.current=false;transfer.current?.abort();if(press)press.notify=null;document.removeEventListener('visibilitychange',hide);checking.current?.abort();
       const take=current.current;current.current=null;
       if(take?.recorder?.state==='recording')take.recorder.stop();
       release(take);if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);
@@ -118,6 +121,7 @@ export default function VideoRecorder({topic,press,replyTo,replyPart,onClose,onS
   }
   async function record(){
     if(!canRecord||document.hidden||current.current||sending.current||checking.current)return;
+    const report=watchMedia('cameraCapture');
     const take={parts:[],bytes:0};current.current=take;setError('');setPhase('requesting');setElapsed(0);
     try{
       take.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:480},height:{ideal:480}},audio:true});
@@ -150,12 +154,13 @@ export default function VideoRecorder({topic,press,replyTo,replyPart,onClose,onS
           if(alive.current&&!task.signal.aborted){setPhase('idle');setError('Запись не готова к просмотру. Нажмите «'+cameraLabel+'».');}
         }finally{if(checking.current===task)checking.current=null;}
       };
-      recorder.onerror=()=>{if(current.current!==take)return;current.current=null;release(take);setPhase('idle');setError('Запись прервалась. Попробуйте камеру устройства.');};
+      recorder.onerror=()=>{if(current.current!==take)return;report('recorderFailed');current.current=null;release(take);setPhase('idle');setError('Запись прервалась. Попробуйте камеру устройства.');};
       setPhase('recording');
       take.tick=setInterval(()=>setElapsed(Math.min(videoDurationLimit/1000,Math.floor((performance.now()-take.started)/1000))),200);
       take.limit=setTimeout(()=>stop(take),videoDurationLimit);
     }catch(e){
       release(take);if(!alive.current||take!==current.current)return;current.current=null;setPhase('idle');
+      report(['NotAllowedError','SecurityError'].includes(e.name)?'permissionDenied':'recorderFailed');
       setError(['NotAllowedError','SecurityError'].includes(e.name)?'Браузер не получил доступ к камере или микрофону. Нажмите «'+cameraLabel+'». Для записи в чате разрешите оба доступа в настройках браузера и сайта.':take.stream?'Браузер не смог запустить видеозапись. Нажмите «'+cameraLabel+'».':'Не удалось открыть камеру или микрофон. Попробуйте камеру устройства.');
     }
   }
@@ -169,7 +174,11 @@ export default function VideoRecorder({topic,press,replyTo,replyPart,onClose,onS
       const prepared=await prepareUploadFile(file);
       if(!alive.current)return;
       file=prepared.file;type=usableType(file);
-    }catch{if(alive.current){setError('Не удалось прочитать видео. Повторите запись.');setPhase('idle');}return;}
+    }catch{
+      if(!alive.current)return;
+      if(file===press?.file&&onUnavailable){onUnavailable();return;}
+      setError('Не удалось прочитать видео. Повторите запись.');setPhase('idle');return;
+    }
     if(!type||!file.size||file.size>videoByteLimit){setError('Нужна запись MP4, MOV или WebM до 24 МБ.');setPhase('idle');return;}
     const task=new AbortController(),url=URL.createObjectURL(file);checking.current=task;setPhase('checking');
     try{
@@ -186,14 +195,18 @@ export default function VideoRecorder({topic,press,replyTo,replyPart,onClose,onS
   async function send(){
     if(!clip||sending.current)return;
     sending.current=true;setPhase('sending');setError('');
-    const form=new FormData();
-    form.set('file',clip.blob.type===clip.type?clip.blob:clip.blob.slice(0,clip.blob.size,clip.type),videoNames[clip.type]);
-    if(replyTo)form.set('reply_to',String(replyTo));
-    if(Number.isInteger(replyPart))form.set('reply_part',String(replyPart));
-    form.set('duration_ms',String(clip.duration));form.set('token',clip.token);
-    try{await api('video-message?topic='+encodeURIComponent(topic.id),form);if(alive.current)onSent();}
+    const controller=new AbortController();transfer.current=controller;
+    try{
+      const form=new FormData();
+      form.set('file',clip.blob.type===clip.type?clip.blob:clip.blob.slice(0,clip.blob.size,clip.type),videoNames[clip.type]);
+      if(replyTo)form.set('reply_to',String(replyTo));
+      if(Number.isInteger(replyPart))form.set('reply_part',String(replyPart));
+      form.set('duration_ms',String(clip.duration));form.set('token',clip.token);
+      await writeChatMessage('video-message?topic='+encodeURIComponent(topic.id),form,{signal:controller.signal});
+      if(alive.current)onSent();
+    }
     catch(e){if(alive.current){setError(e.message);setPhase('preview');}}
-    finally{sending.current=false;}
+    finally{transfer.current=null;sending.current=false;}
   }
   return <Dialog title="Видеокружок" onClose={()=>{if(!sending.current)onClose();}}>
     <div className="video-recorder" data-update-sensitive>

@@ -10,7 +10,7 @@ import {trackDirectUpload,cancelFileUploads} from '../src/client/chunk-upload.js
 
 const flush=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
 const held=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return {promise,resolve};};
-for(const endpoint of ['notebook','done','removeTask','letters/create','letters/reply',
+for(const endpoint of ['writeoffs','entry/publish','notebook','done','removeTask','letters/create','letters/reply',
   'staff/decision','staff/email-decision','staff/application-edit','account/staff-profile',
   'staff/email-link','staff/email-dismiss','staff/email-self','account/phone','task/comments','direct/hide',
   'topic/archive-news','topic/move','topic/pin','message/pin','message/unread','message/reaction','chat/moderation',
@@ -20,7 +20,7 @@ for(const endpoint of ['notebook','done','removeTask','letters/create','letters/
     t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let calls=0,signal;const late=held();
     t.mock.method(globalThis,'fetch',async(_path,options)=>{calls++;signal=options.signal;return stage==='fetch'?late.promise:{ok:true,status:200,json:()=>late.promise};});
     const body={id:'synthetic'},writing=api(endpoint,body),failure=assert.rejects(writing,e=>e.code==='request_timeout'&&/подтвердить/.test(e.message));
-    await flush();t.mock.timers.tick(19999);await flush();assert.equal(signal.aborted,false);t.mock.timers.tick(1);await failure;assert.equal(signal.aborted,true);assert(!webRequestPending());
+    await flush();t.mock.timers.tick(['writeoffs','entry/publish'].includes(endpoint)?59999:19999);await flush();assert.equal(signal.aborted,false);t.mock.timers.tick(1);await failure;assert.equal(signal.aborted,true);assert(!webRequestPending());
     late.resolve(stage==='fetch'?Response.json({late:true}):{late:true});await flush();assert.equal(calls,1);
     t.mock.method(globalThis,'fetch',async()=>{calls++;return Response.json({fresh:true});});assert.deepEqual(await api(endpoint,body),{fresh:true});assert.equal(calls,2);
   });

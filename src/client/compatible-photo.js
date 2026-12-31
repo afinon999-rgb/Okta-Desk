@@ -4,7 +4,7 @@ import {prepareCameraPhoto} from './camera-photo.js';
 import {sessionHeaders} from './api.js';
 import {validateJpegStructure} from '../jpeg-structure.js';
 import {prepareChatJpeg} from './chat-photo.js';
-import {prepareUploadFile,uploadFileName} from './upload-file.js';
+import {prepareDeviceFile,prepareUploadFile,uploadFileName} from './upload-file.js';
 const preparation=new WeakMap(),forced=new WeakMap(),copies=new WeakSet(),originals=new WeakMap();
 export const isPreparedPhoto=file=>copies.has(file);
 export const originalPhoto=file=>originals.get(file)||file;
@@ -24,7 +24,7 @@ export function prepareCompatiblePhoto(input,limit,{force=false}={}){
  if(copies.has(input)&&input.size<=limit)return Promise.resolve(input);
  if(copies.has(input)&&input.size>limit)input=originalPhoto(input);
  const cached=force?forced.get(input):preparation.get(input),previous=cached?.limit===limit?cached.task:null;if(previous)return previous;
- const task=(async()=>{
+ const task=prepareDeviceFile(async()=>{
   const {file,mime}=await prepareUploadFile(input);
   if(['image/heic','image/heif'].includes(mime)&&force){
    if(!file.size||file.size>20*1024*1024||!await staticPhoto(file))throw Error('Live Photo с движением не удалось подготовить. Выберите совместимое фото или пару фото и MOV.');
@@ -41,7 +41,7 @@ export function prepareCompatiblePhoto(input,limit,{force=false}={}){
   validateJpegStructure(await converted.arrayBuffer());
   if(!converted.size||converted.size>limit||converted.type!=='image/jpeg')throw Error('Не удалось подготовить совместимую JPEG-копию.');
   rememberPhotoCopy(converted,input);return converted;
- })();
+ });
  if(force)forced.set(input,{limit,task});else preparation.set(input,{limit,task});task.catch(()=>{if(preparation.get(input)?.task===task)preparation.delete(input);if(forced.get(input)?.task===task)forced.delete(input);});return task;
 }
 export function safePhotoRejection(error,file){return error?.status===415&&error.code==='unsupported_file_structure'&&['image/jpeg','image/heic','image/heif'].includes(file?.type)&&!copies.has(file);}

@@ -1,11 +1,13 @@
+import {writeChatMessage} from './chat-request.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {FileAudio,Mic,RotateCcw,SendHorizontal,Square,Trash2,X} from 'lucide-react';
 import {voiceByteLimit,voiceDurationLimit} from '../voice-notes.js';
-import {api,FormError,IconButton} from './ui.jsx';
+import {FormError,IconButton} from './ui.jsx';
 
 import {captureMime,fileDuration,voiceFileMime} from './voice-capture.js';
 
 export default function VoiceRecorder({topic,press,replyTo,replyPart,onClose,onSent}){
+  const transfer=useRef(null);
   const [phase,setPhase]=useState('idle'),[elapsed,setElapsed]=useState(0),[clip,setClip]=useState(null),[error,setError]=useState('');
   const current=useRef(null),alive=useRef(false),preview=useRef(''),sending=useRef(false),picker=useRef(null),metadata=useRef(null),player=useRef(null);
   const [held,setHeld]=useState(Boolean(press?.held&&!press.result)),wave=useRef(null),stopButton=useRef(null);
@@ -63,7 +65,7 @@ export default function VoiceRecorder({topic,press,replyTo,replyPart,onClose,onS
     const hide=()=>{if(document.hidden&&current.current)stop(current.current);};
     document.addEventListener('visibilitychange',hide);
     return ()=>{
-      active=false;alive.current=false;if(press)press.notify=null;document.removeEventListener('keydown',escape);metadata.current?.abort();document.removeEventListener('visibilitychange',hide);
+      active=false;alive.current=false;transfer.current?.abort();if(press)press.notify=null;document.removeEventListener('keydown',escape);metadata.current?.abort();document.removeEventListener('visibilitychange',hide);
       const take=current.current;current.current=null;
       if(take){if(take.recorder?.state==='recording')take.recorder.stop();release(take);}
       if(preview.current)URL.revokeObjectURL(preview.current);
@@ -133,12 +135,16 @@ export default function VoiceRecorder({topic,press,replyTo,replyPart,onClose,onS
   async function send(recorded=clip){
     if(!recorded||sending.current)return;sending.current=true;setPhase('sending');setError('');
     player.current?.pause();
-    const form=new FormData();form.set('token',recorded.token);form.set('duration_ms',String(recorded.duration));
-    if(replyTo)form.set('reply_to',String(replyTo));
-    if(Number.isInteger(replyPart))form.set('reply_part',String(replyPart));
-    form.set('file',recorded.blob,recorded.blob.type==='audio/mp4'?'voice.m4a':'voice.webm');
-    try{await api('voice-message?'+new URLSearchParams({topic:topic.id}),form);if(alive.current)onSent();}
-    catch(e){if(alive.current){setError(e.message);setPhase('preview');}}finally{sending.current=false;}
+    const controller=new AbortController();transfer.current=controller;
+    try{
+      const form=new FormData();form.set('token',recorded.token);form.set('duration_ms',String(recorded.duration));
+      if(replyTo)form.set('reply_to',String(replyTo));
+      if(Number.isInteger(replyPart))form.set('reply_part',String(replyPart));
+      form.set('file',recorded.blob,recorded.blob.type==='audio/mp4'?'voice.m4a':'voice.webm');
+      await writeChatMessage('voice-message?'+new URLSearchParams({topic:topic.id}),form,{signal:controller.signal});
+      if(alive.current)onSent();
+    }
+    catch(e){if(alive.current){setError(e.message);setPhase('preview');}}finally{transfer.current=null;sending.current=false;}
   }
   const seconds=clip?Math.ceil(clip.duration/1000):Math.floor(elapsed/1000);
   const clock=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');

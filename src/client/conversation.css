@@ -336,6 +336,7 @@
 .moderation-actions button,.chat-moderation select {min-height:44px}
 .chat-mute-notice {display:flex;align-items:center;gap:9px;line-height:1.4}
 .chat-mute-notice strong {font-size:.91rem;font-weight:600}
+.chat-mute-notice .compose-schedule {margin-left:auto;flex:none;width:44px;height:44px}
 
 .chat-mode-bar .topic-order-toggle {
   order:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;
@@ -404,7 +405,11 @@
 .voice-error {grid-column:1/-1;color:var(--danger-ink);font-size:.82rem}
 .voice-error a {display:block;color:var(--brand)}
 .dm-when {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px}
-.dm-when .field {min-width:0}.dm-when input[type=time] {width:100%;min-width:0}
+.dm-when .field {min-width:0}.dm-when input[type=time] {width:100%;min-width:0;min-height:44px}
+.schedule-dialog .dialog-head h2,.schedule-dialog .button {overflow-wrap:anywhere;white-space:normal}
+.schedule-dialog .dm-outbox li>div {min-width:0}
+.schedule-dialog .dm-outbox time {overflow-wrap:anywhere}
+.schedule-dialog .dm-outbox .text-button {min-height:44px}
 .dm-outbox {border-top:1px solid var(--line);padding-top:12px;gap:7px}
 .dm-outbox h3 {margin:0;font-size:1rem}.dm-outbox>p {color:var(--muted);font-size:.85rem}
 .dm-outbox ul {margin:0;padding:0;list-style:none}
@@ -752,8 +757,9 @@
 .chat-screen .thread .compose-expanded .compose-field {display:contents}
 .chat-screen .thread .compose-expanded .compose-input {grid-column:1/-1;grid-row:1;margin:0 12px}
 .chat-screen .thread .compose-expanded .compose-attach {grid-column:1;grid-row:2}
-.chat-screen .thread .compose-expanded .compose-field>.icon-button:not(.compose-attach) {grid-row:2;grid-column:3}
-.chat-screen .thread .compose-expanded .compose-field>.icon-button:last-child {grid-column:4}
+.chat-screen .thread .compose-expanded .compose-schedule {grid-column:2;grid-row:2;justify-self:start}
+.chat-screen .thread .compose-expanded .compose-input+.icon-button {grid-area:2/3}
+.chat-screen .thread .compose-expanded .compose-field>.icon-button:last-child {grid-area:2/4}
 .chat-screen .thread .compose-expanded>.send-button {grid-column:5;grid-row:2;margin:0}
 .chat-screen .thread .compose-expanded .compose-measure {max-height:clamp(44px,calc(var(--visible-height,100dvh) * .22),7rem)}
 .group-details-content {display:grid;gap:16px;min-width:0}
@@ -776,6 +782,18 @@
 
 .chat-screen .thread .compose-line.compose-expanded{grid-template-columns:44px minmax(0,1fr) 44px 44px 46px;padding:0 4px 4px 0}
 .chat-screen .thread .compose-expanded .compose-input{margin:0 8px 4px 12px}
+.chat-screen .thread .compose-line button[type=submit] {
+  touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none
+}
+/* On small phones keep a usable empty input alongside both recorders. */
+@media(max-width:420px){
+  .chat-screen .thread .compose-recorders .compose-field {display:grid;grid-template-columns:44px minmax(44px,1fr) 44px 44px}
+  .chat-screen .thread .compose-recorders .compose-input {grid-area:1/1/2/-1;margin-inline:8px}
+}
+@media(max-width:306px){
+  .chat-screen .thread .compose-recorders .compose-field {grid-template-columns:repeat(3,minmax(44px,1fr))}
+  .chat-screen .thread .compose-recorders .compose-input {grid-column:2/-1}
+}
 .group-details .message-actions{gap:8px}
 .group-details .message-actions>.group-remove-action{color:var(--danger-ink)}
 
@@ -878,6 +896,8 @@
 }
 [data-zoom-chat] .chat-screen .thread .compose-line>.send-button {width:44px;min-width:44px;height:44px;margin:0}
 [data-zoom-chat] .chat-screen .thread .compose-line>button[type=submit] {grid-row:2;grid-column:5}
+[data-zoom-chat]:not([data-zoom-chat-stack]) .app-shell.chat-screen.thread-open .thread form.composer .compose-recorders .compose-input {grid-column:1/5}
+[data-zoom-chat]:not([data-zoom-chat-stack]) .chat-screen .thread .compose-recorders>.compose-video {grid-area:1/5}
 /* Reserve space for two lines before adding vertical padding. */
 [data-zoom-chat] .chat-screen .thread .compose-expanded :is(textarea,.compose-measure) {
   padding-block:clamp(0px,calc(var(--visible-height) * .11 - 1.4em),11px)
@@ -899,10 +919,10 @@
 }
 [data-zoom-chat-stack] .chat-screen .thread form.composer .composer-context {display:block;min-height:0;overflow-y:auto}
 [data-zoom-chat-stack] .app-shell.chat-screen.thread-open .thread form.composer .compose-input {grid-column:1/3;margin:0 3px}
-[data-zoom-chat-stack] .app-shell.chat-screen.thread-open .thread form.composer .compose-line:has(.compose-video) .compose-input {grid-column:1;margin-inline:2px}
+[data-zoom-chat-stack] .app-shell.chat-screen.thread-open .thread form.composer .compose-recorders .compose-input {grid-column:1;margin-inline:2px}
 [data-zoom-chat-stack] .chat-screen .thread .compose-line>.compose-video {grid-area:1/2}
-[data-zoom-chat-stack] .chat-screen .thread .compose-line>:is(.compose-record,button[type=submit]) {grid-area:1/3}
-[data-zoom-chat-stack] .chat-screen .thread .compose-line .compose-field>.icon-button {grid-row:2;grid-column:auto}
+[data-zoom-chat-stack] .chat-screen .thread .compose-line>.send-button:last-child {grid-area:1/3}
+[data-zoom-chat-stack] .chat-screen .thread .compose-line .compose-field>.icon-button {grid-area:auto;justify-self:center}
 
 /* A return to the list can retain focus zoom after the composer unmounts. */
 [data-zoom-chat-stack] .app-shell.chat-screen:not(.thread-open) .mobile-nav {

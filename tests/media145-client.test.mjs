@@ -19,7 +19,7 @@ const element=(type,props,...children)=>({type,props:{...props,children:children
 function nodes(node){return !node||typeof node!=='object'?[]:[node,...(node.props?.children||[]).flatMap(nodes)];}
 async function composer(){
  const text=await source('chat.jsx'),state={error:'',pending:null,reply:{seq:3},sends:[],draft:{text:'Текст',file:new File(['old'],'previous.jpg'),token:'token',mentions:[]}};
- const bindings={sendRequest:{current:null},photoAttempt:{current:0},currentDraftKey:{current:'room'},filePreparationRef:{current:null},key:'room',alive:{current:true},lock:{current:false},
+ const bindings={directTool:null,schedulePress:{},sendRequest:{current:null},photoAttempt:{current:0},currentDraftKey:{current:'room'},filePreparationRef:{current:null},key:'room',alive:{current:true},lock:{current:false},
   saving:false,preparingJpeg:false,photoPending:false,photoReduction:null,photoProgress:'',readOnly:false,moderation:{},selfMute:null,fileHint:state.draft.file,file:state.draft.file,draft:'Текст',material:'',reply:state.reply,
   topic:{id:'room'},data:{region:'kmv'},personal:false,chatFileLimit,chatFileType,chatMediaType,chatAlbumCount,preparePhotoCollection:async files=>({files}),isPreparedPhoto:()=>false,safePhotoRejection:()=>false,setPhotoProgress:()=>{},
   readDraft:()=>state.draft,editDraft:(_key,values)=>{Object.assign(state.draft,values);},prepareSend:()=>state.draft,
@@ -170,9 +170,17 @@ test('transient file read failures are not retained, and unknown declarations do
  await prepareUploadFile(file);assert.equal(reads,2);
  const unknown=await prepareUploadFile(new File(['not an image'],'wrong.exe',{type:'application/octet-stream'}));assert.equal(unknown.mime,'');
 });
-test('both chat pickers retain JFIF when tools replace the native accept declaration',async()=>{
- assert(chatFileAccept.split(',').includes('.jfif'));assert(chatMediaAccept.split(',').includes('.jfif'));
- const chat=await source('chat.jsx');assert.match(chat,/filePicker.current.accept=chatMediaAccept/);assert.match(chat,/filePicker.current.accept=chatFileAccept/);
+test('camera capture never leaks into the combined gallery or file picker, and JFIF stays available in both',async()=>{
+ const jpeg=await readFile(new URL('./fixtures/media134/scene.jpeg',import.meta.url));
+ const {file}=await prepareUploadFile(new File([jpeg],'sample.jfif',{type:'image/jpeg'}));
+ assert(chatFileAccept.split(',').includes('.jfif'));assert.equal(chatMediaType(file.name),'image/jpeg');
+ assert.equal(chatMediaAccept,'image/*,video/*');
+ const chat=await source('chat.jsx'),code=chat.slice(chat.indexOf('  function pickAttachment('),chat.indexOf('\n  }',chat.indexOf('  function pickAttachment('))+4);
+ const picks=[],input={setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];},click(){picks.push([this.accept,this.multiple,this.capture]);}};
+ const choose=new Function('filePicker','lock','setPanel',code+';return pickAttachment;')({current:input},{current:false},()=>{});
+ choose('image/*',true);choose(chatMediaAccept);choose('image/*',true);choose(chatFileAccept);
+ const camera=['image/*',false,'environment'];
+ assert.deepEqual(picks,[camera,[chatMediaAccept,true,undefined],camera,[chatFileAccept,true,undefined]]);
 });
 
 test('all failed clipboard media reads show a retry error without consuming text or old attachments',async()=>{

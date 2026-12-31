@@ -6,7 +6,7 @@ const source=readFileSync(new URL('../src/client/chat.jsx',import.meta.url),'utf
 const photo=(name='one.png')=>new File([png],name,{type:'image/png'});
 function fixture(){const key=draftKey('composer157',crypto.randomUUID()),state={error:'',sends:[],progress:''};editDraft(key,{text:'Подпись'});
  const noop=()=>{},bindings={key,readDraft,editDraft,prepareSend,finishSend,replaceRejectedDraftPhotos,photoAttempt:{current:0},currentDraftKey:{current:key},filePreparationRef:{current:null},alive:{current:true},lock:{current:false},sendRequest:{current:null},
- saving:false,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,personal:false,topic:{id:'fixture'},data:{region:'kmv'},reply:null,anchor:0,moreAfter:{current:false},sticking:{current:false},
+ directTool:null,saving:false,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,personal:false,topic:{id:'fixture'},data:{region:'kmv'},reply:null,anchor:0,moreAfter:{current:false},sticking:{current:false},
  setFilePreparation:noop,setPreparingJpeg:noop,setJpegRecovery:noop,setJpegReady:noop,setSaving:noop,setReply:noop,setAttaching:noop,setPanel:noop,setAway:noop,setPhotoProgress:value=>state.progress=value,setSaveError:value=>state.error=value,
  chatAlbumCount,chatFileLimit,chatMediaType,chatFileType,prepareUploadFile,preparePhotoCollection:async files=>({files}),isPreparedPhoto:()=>false,canPrepareChatJpeg:()=>false,safePhotoRejection,nameLivePhotoCopy,
  normalizedMessage:d=>({body:d.text,mentions:[]}),load:async()=>{},refresh:async()=>{},writeChatMessage:async(_path,form)=>{state.sends.push(form);},mention:{props:{onPaste:noop}}};
@@ -22,7 +22,14 @@ test('sequential selection and paste accumulate ten photos, refusal of eleven pr
  for(let i=2;i<10;i++)await f.handlers().many([photo(i+'.png')],true);
  assert.equal(readDraft(f.key).files.length,10);await f.handlers().many([photo('eleven.png')],true);assert.match(f.state.error,/до 10/);assert.equal(readDraft(f.key).files.length,10);assert.equal(readDraft(f.key).photoPending,false);
  await f.handlers().send({preventDefault(){}});assert.equal(f.state.sends.length,1);assert.equal(f.state.sends[0].getAll('file').length,10);assert.equal(JSON.parse(f.state.sends[0].get('message')).body,'Подпись');
- assert.match(source,/<input type="file" hidden multiple ref=\{filePicker\}/);for(const label of ['Фото из медиатеки','Добавить фото или видео','Прикрепить файл'])assert.match(source,new RegExp('multiple=true;filePicker.current.click\\(\\);\\}\\}\\}><[^>]+/>'+label));
+ assert.match(source,/<input type="file" hidden multiple ref=\{filePicker\}/);
+});
+test('opening the schedule window blocks a second submit of the underlying draft',async()=>{
+ const f=fixture();f.bindings.directTool='scheduled';
+ await f.handlers().send({preventDefault(){}});assert.equal(f.state.sends.length,0);
+ assert.equal(readDraft(f.key).text,'Подпись');
+ f.bindings.directTool=null;
+ await f.handlers().send({preventDefault(){}});assert.equal(f.state.sends.length,1);
 });
 test('failed preparation retains the offending frame and text, blocks send, and removal restores a usable draft',async()=>{
  const f=fixture(),good=photo(),bad=photo('bad.png');await f.handlers().one(good);

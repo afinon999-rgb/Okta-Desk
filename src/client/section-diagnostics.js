@@ -104,6 +104,14 @@ export function bindDiagnostics(format,viewer){
     wake();
   }catch{/* Browser events are optional. */}
 }
+// Only fixed media outcomes. A picker, permission dialog or decoder may
+// complete after a switch of account. Never report that work to the new one.
+export function watchMedia(area){
+  const turn=generation,started=Date.now();
+  return cause=>{
+    if(turn===generation&&account)sectionEvent(area,'render',cause,started);
+  };
+}
 export function sectionEvent(area,stage,cause,start,status=0,attempt=0,file=-1,point=[]){
   try{
     if(!account){if(!initial||area!=='state')return;area='launch';}

@@ -32,9 +32,10 @@ export async function readChatReceipt(path,body,signal){
 }
 export const prepareChatLocalFile=(start,signal)=>chatDeadline(start,{timeoutMs:chatLocalFileTimeout,signal,message:'Не удалось подготовить файл вовремя. Выбранный файл и текст остаются в черновике. Попробуйте ещё раз.'});
 export async function writeChatMessage(path,body,{signal,file=false,sticker=false}={}){
-  const timeout=watchWrite(path.split('?')[0]);
-  const message=sticker?unknownStickerDelivery:unknownChatDelivery;
-  try{return await chatDeadline(own=>api(path,body,own),{timeoutMs:file?chatFileTimeout:chatTextTimeout,signal,message:'Сервер долго отвечает. '+message});}
+  const route=path.split('?')[0],recording=route==='video-message'||route==='voice-message';
+  const timeout=watchWrite(route);
+  const message=recording?'Не удалось подтвердить доставку записи. Проверьте чат перед повторной отправкой.':sticker?unknownStickerDelivery:unknownChatDelivery;
+  try{return await chatDeadline(own=>api(path,body,own),{timeoutMs:file||recording?chatFileTimeout:chatTextTimeout,signal,message:'Сервер долго отвечает. '+message});}
   catch(error){
     if(error.cancelled)throw error;
     if(error.code==='chat_timeout')timeout?.(error);

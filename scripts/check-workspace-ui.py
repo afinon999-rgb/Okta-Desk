@@ -2139,6 +2139,7 @@ def main():
             with staff_preview(with_roster=True, roster_names=("Альфа", "Бета"), chat_colleagues=True) as support_origin:
                 followups["verify"](browser, support_origin, ANDROID_AGENT)
             with staff_preview(chat_colleagues=True) as video_origin:
+                followups["composer_actions"](browser, video_origin)
                 followups["inline_chat_media"](browser, video_origin)
                 followups["video_from_gallery"](browser, video_origin)
             with staff_preview() as expense_origin:

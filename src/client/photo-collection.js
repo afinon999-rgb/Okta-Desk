@@ -1,7 +1,7 @@
 import {staticPhoto} from './static-photo.js';
 import {chatAlbumCount,chatFileLimit,chatMediaType,livePhotoPair} from '../chat-files.js';
 import {photoLimit} from '../collections.js';
-import {prepareUploadFile,uploadFileName} from './upload-file.js';
+import {prepareDeviceFile,prepareUploadFile,uploadFileName} from './upload-file.js';
 import {prepareCameraPhoto} from './camera-photo.js';
 import {prepareCompatiblePhoto,originalPhoto,rememberPhotoCopy,nameLivePhotoCopy} from './compatible-photo.js';
 const reduced=new WeakMap();
@@ -10,13 +10,13 @@ async function reducePhoto(file,budget){
  if(file.size<=budget)return file;
  const source=originalPhoto(file);let cache=reduced.get(source);if(!cache){cache=new Map();reduced.set(source,cache);}
  if(cache.has(budget))return cache.get(budget);
- const task=(async()=>{
+ const task=prepareDeviceFile(async()=>{
   const result=(await prepareCameraPhoto(source,budget,{normalize:true,jpegOnly:true})).file;
   const safeName=uploadFileName((source.name.replace(/\.[^.]*$/,'')||'Фото')+' (копия).jpg');
   const copy=new File([result],safeName,{type:result.type});
   if(!copy.size||copy.size>budget||copy.type!=='image/jpeg')throw Error('Фото не помещается в доступный размер. Уберите один кадр и попробуйте снова.');
   const checked=await prepareCompatiblePhoto(copy,budget);rememberPhotoCopy(checked,source);return checked;
- })();cache.set(budget,task);while(cache.size>3)cache.delete(cache.keys().next().value);task.catch(()=>cache.delete(budget));return task;
+ });cache.set(budget,task);while(cache.size>3)cache.delete(cache.keys().next().value);task.catch(()=>cache.delete(budget));return task;
 }
 export async function preparePhotoCollection(selected,onProgress=()=>{}){
  if(!selected.length||selected.length>chatAlbumCount)throw Error('В одном сообщении можно отправить от 1 до '+chatAlbumCount+' фото.');
@@ -38,7 +38,7 @@ export async function preparePhotoCollection(selected,onProgress=()=>{}){
  if(total>chatFileLimit){
   const fair=chatFileLimit/files.length,shrink=[];let remaining=chatFileLimit;
   for(const [index,file] of files.entries()){
-   if(file.size<=fair||!await staticPhoto(file))remaining-=file.size;else shrink.push(index);
+   if(file.size<=fair||!await prepareDeviceFile(()=>staticPhoto(file)))remaining-=file.size;else shrink.push(index);
   }
   if(remaining<=0||!shrink.length)throw Error('Коллекция превышает 15 МБ. Видео и анимацию не уменьшаем: уберите часть файлов.');
   for(const [position,index] of shrink.entries()){

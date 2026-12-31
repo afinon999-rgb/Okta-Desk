@@ -69,7 +69,7 @@ function sender(){
  const state={saving:false,error:'',reply:null,panels:[],refreshes:0,confirmed:0};const lock={current:false},sendRequest={current:null};
  const form=new EventTarget();
  form.addEventListener('desk-composer-sent',()=>state.confirmed++);
- const bindings={Event,key,currentDraftKey:{current:key},filePreparationRef:{current:null},lock,sendRequest,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,fileHint:null,file:null,draft:'Первый черновик',material:'',
+ const bindings={Event,key,directTool:null,currentDraftKey:{current:key},filePreparationRef:{current:null},lock,sendRequest,preparingJpeg:false,photoPending:false,readOnly:false,moderation:{},selfMute:null,fileHint:null,file:null,draft:'Первый черновик',material:'',
  setSaving:value=>{state.saving=value;},setSaveError:value=>{state.error=value;},setJpegRecovery:()=>{},prepareSend,finishSend,readDraft,
  data:{region:'kmv',viewer:{id:'query142-tests'}},topic:{id:'fixture'},normalizedMessage:d=>({body:d.text,mentions:[]}),reply:null,writeChatMessage,prepareChatLocalFile,
  alive:{current:true},setReply:update=>{state.reply=typeof update==='function'?update(state.reply):update;},setAttaching:()=>{},setPanel:update=>state.panels.push(update),moreAfter:{current:false},sticking:{current:false},setAway:()=>{},anchor:0,
@@ -77,6 +77,15 @@ function sender(){
  const code=source.slice(source.indexOf('  async function send(e)'),source.indexOf('  async function sendSticker'));
  const context=vm.createContext(bindings);vm.runInContext(code,context);return {state,key,lock,sendRequest,context,send:()=>context.send({preventDefault(){},currentTarget:form})};
 }
+test('a failed local operation ID releases the composer without losing the draft or sending anything',async t=>{
+ const h=sender();let sends=0;
+ t.mock.method(globalThis,'fetch',async()=>{sends++;return Response.json({seq:1});});
+ h.context.prepareSend=()=>{throw new TypeError('No operation identifier');};
+ await h.send();
+ assert.equal(h.lock.current,false);assert.equal(h.state.saving,false);assert.equal(h.sendRequest.current,null);
+ assert.equal(readDraft(h.key).text,'Первый черновик');assert.equal(sends,0);assert.match(h.state.error,/подготовить сообщение/);
+ h.context.prepareSend=prepareSend;await h.send();assert.equal(sends,1);assert.equal(h.state.confirmed,1);
+});
 test('successful POST releases the composer even when history never settles, preserving a newer draft/reply',async t=>{
  const h=sender(),post=deferred();t.mock.method(globalThis,'fetch',()=>post.promise);
  const pending=h.send();await flush();editDraft(h.key,{text:'Следующий черновик'});h.state.reply={seq:10};

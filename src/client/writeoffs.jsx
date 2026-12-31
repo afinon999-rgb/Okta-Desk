@@ -8,7 +8,7 @@ import {titleDay} from '../shared.js';
 import {api,Dialog,Empty,Field,FormError,IconButton,Select} from './ui.jsx';
 import {goto} from './navigation.js';
 import {prepareCameraPhoto} from './camera-photo.js';
-import {BranchFolders,countLabel,DeleteEntryDialog,upload,useCollectionListing} from './collections.jsx';
+import {BranchFolders,countLabel,DeleteEntryDialog,upload,useCollectionListing,writeoffMeasure} from './collections.jsx';
 
 function WriteoffForm({locations,initialBranch,close,saved,entry}){
   const [branch,setBranch]=useState(initialBranch),[item,setItem]=useState(entry?.item||''),[quantity,setQuantity]=useState(entry?.quantity?.replace('.',',')||''),[unit,setUnit]=useState(entry?.unit||'');
@@ -33,8 +33,9 @@ function WriteoffForm({locations,initialBranch,close,saved,entry}){
     event.preventDefault();
     if(pending.current||preparing)return;
     const fields={branch,item:item.trim(),quantity:quantity.trim(),unit,reason:reason.trim(),photo:photo?.metadata};
-    if(!fields.item||!branch||!unit||!/^\d{1,9}(?:[.,]\d{1,3})?$/.test(fields.quantity)||Number(fields.quantity.replace(',','.'))<=0){
-      setError('Выберите точку и единицу, укажите продукт и положительный вес или количество.');return;
+    if(!fields.item||!branch){setError('Выберите точку и укажите, что списано.');return;}
+    if(fields.quantity&&(!/^\d{1,9}(?:[.,]\d{1,3})?$/.test(fields.quantity)||Number(fields.quantity.replace(',','.'))<=0)){
+      setError('Введите положительный вес или количество до трёх знаков после запятой.');return;
     }
     const key=JSON.stringify(fields);
     if(attempt.current?.key!==key)attempt.current={key,id:crypto.randomUUID()};
@@ -61,8 +62,8 @@ function WriteoffForm({locations,initialBranch,close,saved,entry}){
         <option value="">Выберите точку</option>{locations.map(place=><option key={place.id} value={place.id}>{branchLabel(place.id,locations)}</option>)}
       </Select></Field>
       <Field label="Что списано" requiredMark><input required maxLength={160} value={item} onChange={e=>setItem(e.target.value)} placeholder="Например, молоко"/></Field>
-      <div className="writeoff-measure"><Field label="Вес или количество" requiredMark><input required inputMode="decimal" maxLength={20} value={quantity} onChange={e=>setQuantity(e.target.value)} placeholder="0,5"/></Field>
-      <Field label="Единица" requiredMark><Select aria-label="Единица" required value={unit} onChange={e=>setUnit(e.target.value)}><option value="">Выберите</option>
+      <div className="writeoff-measure"><Field label="Вес или количество (необязательно)"><input inputMode="decimal" maxLength={20} value={quantity} onChange={e=>setQuantity(e.target.value)} placeholder="0,5"/></Field>
+      <Field label="Единица (необязательно)"><Select aria-label="Единица" value={unit} onChange={e=>setUnit(e.target.value)}><option value="">Не указана</option>
         {Object.entries(inventoryUnits).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></Field></div>
       <Field label="Причина (необязательно)"><textarea rows={2} maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></Field>
       {!entry&&<div className="writeoff-photo-field">
@@ -77,7 +78,7 @@ function WriteoffForm({locations,initialBranch,close,saved,entry}){
 
 function WriteoffRow({entry,viewer,remove,viewPhoto,edit}){
   const file=entry.files?.[0],allowed=canChangeJournal(viewer,entry.author,'writeoff');
-  return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{entry.quantity.replace('.',',')} {inventoryUnits[entry.unit]}</b>
+  return <li><div className="writeoff-row-head"><strong>{entry.item}</strong><b>{writeoffMeasure(entry)}</b>
     </div>
     <small>{titleDay(entry.day,{day:'numeric',month:'short',year:'numeric'})} · Внёс: {entry.author_name}</small>
     {entry.reason&&<p className="writeoff-reason">{entry.reason}</p>}

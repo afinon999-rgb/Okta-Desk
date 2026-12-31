@@ -1992,6 +1992,84 @@ def verify(browser, origin, agent):
         custom_stickers(page, origin)
     print("Support image file and paste, author editing, application correction, manual owner status, desktop roster group message forwarding and touch on both chat titles passed", flush=True)
 
+def composer_actions(browser, origin):
+    """A cancelled gesture, the original release and choosing a file must never send."""
+    with browser.new_context(viewport={"width": 320, "height": 568}, is_mobile=True,
+                             has_touch=True, reduced_motion="reduce") as context:
+        page = context.new_page()
+        room = page.request.post(origin + "/api/direct", data={"person_id": "chat-alpha"}, headers={"Origin": origin})
+        assert room.ok, room.text()
+        device = context.new_cdp_session(page)
+        posts = []
+        page.on("request", lambda r: posts.append(r.url.split("?")[0]) if r.method == "POST"
+                and re.search(r"/api/(message|chat-file-message|direct/scheduled(/cancel)?)(\?|$)", r.url) else None)
+        field = page.locator(".composer textarea")
+        send = page.get_by_role("button", name="Отправить сообщение", exact=True)
+        clock = page.get_by_role("button", name="Отложенные сообщения", exact=True)
+        dialog = page.get_by_role("dialog", name="Отложенные сообщения", exact=True)
+        tools = page.locator("#message-tools")
+        for topic in [room.json()["id"], "bar"]:
+            page.goto(origin + "/#topics/" + topic)
+            field.fill("Открытие утром")
+            for label in ["Снять фото", "Фото и видео"]:
+                page.get_by_role("button", name="Вложения", exact=True).tap()
+                expect(tools.get_by_role("button")).to_have_text(
+                    ["Фото и видео", "Снять фото", "Прикрепить файл", "Прикрепить материал"])
+                with page.expect_file_chooser() as picker:
+                    tools.get_by_role("button", name=label, exact=True).tap()
+                if label == "Снять фото":
+                    assert not picker.value.is_multiple()
+                    assert picker.value.element.get_attribute("capture") == "environment"
+                    picker.value.set_files([])
+                else:
+                    assert picker.value.is_multiple()
+                    assert picker.value.element.get_attribute("capture") is None
+                    assert picker.value.element.get_attribute("accept") == "image/*,video/*"
+                    picker.value.set_files({"name": "morning.png", "mimeType": "image/png", "buffer": screenshot()})
+                    expect(send).to_be_enabled()
+                    clock.tap()
+                    expect(dialog).to_contain_text("уберите вложение")
+                    expect(dialog.locator("form")).to_have_count(0)
+                    page.keyboard.press("Escape")
+                    page.get_by_role("button", name="Убрать файл", exact=True).tap()
+            expect(field).to_have_value("Открытие утром")
+            assert not posts, posts
+
+        # A movement that ends on the send button is still a cancelled gesture.
+        for action in ["cancel", "move", "hold"]:
+            x, y = send.evaluate("el=>{const r=el.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}")
+            device.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            try:
+                if action == "hold":
+                    dialog.wait_for(timeout=5000)
+                elif action == "move":
+                    device.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x-12, "y": y}]})
+            finally:
+                device.send("Input.dispatchTouchEvent", {"type": "touchCancel" if action == "cancel" else "touchEnd", "touchPoints": []})
+            if action != "hold":
+                page.wait_for_timeout(450)
+                expect(dialog).to_have_count(0)
+        expect(dialog.locator("[name=scheduled_body]")).to_have_value("Открытие утром")
+        assert not posts, posts
+        page.keyboard.press("Escape")
+        expect(field).to_have_value("Открытие утром")
+        send.press("Shift+F10")
+        dialog.get_by_role("button", name="Запланировать").tap()
+        expect(dialog.locator(".dm-outbox li")).to_have_count(1)
+        page.keyboard.press("Escape")
+        expect(field).to_have_value("")
+        page.reload()
+        clock.tap()
+        dialog.get_by_role("button", name=re.compile("^Отменить отправку")).tap()
+        expect(dialog.locator(".dm-outbox li")).to_have_count(0)
+        expect(dialog).to_contain_text("Отправка отменена")
+        page.keyboard.press("Escape")
+        field.fill("Отправить сейчас")
+        send.tap()
+        expect(field).to_have_value("")
+        assert posts == [origin + "/api/" + p for p in ["direct/scheduled", "direct/scheduled/cancel", "message"]], posts
+
+
 def inline_chat_media(browser, origin):
     photo = screenshot(width=180, height=480, device_metadata=False)
     clip = (Path(__file__).resolve().parents[1] / "tests/fixtures/blue-frame.mp4").read_bytes()
@@ -2119,8 +2197,7 @@ def video_from_gallery(browser, origin, filename="round-stream.webm", system_cam
         assert before.ok, before.text()
         before_seq = before.json()["seq"]
         page.goto(origin + "/#topics/" + topic + "?view=direct")
-        page.get_by_role("button", name="Действия с личным сообщением").click()
-        record = page.get_by_role("button", name="Видеокружок", exact=True)
+        record = page.get_by_role("button", name="Видеосообщение", exact=True)
         dialog = page.get_by_role("dialog", name="Видеокружок")
         source = Path(__file__).resolve().parents[1] / "tests/fixtures" / filename
         if system_camera:

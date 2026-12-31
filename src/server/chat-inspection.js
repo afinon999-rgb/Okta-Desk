@@ -1,6 +1,7 @@
 import {check,list,str} from './common.js';
 import {accessibleTopic,chatRoomAccess,roomName} from './conversations.js';
 import {cityMessage,roomMessageView} from './news-access.js';
+import {commonChatId} from '../topics.js';
 import {announcementRoom,newsDesk} from '../broadcast.js';
 import {normalizeChatSearch,chatSearchFragment} from '../chat-search.js';
 
@@ -26,14 +27,14 @@ export async function searchChat(db,viewer,params){
   const scope=`FROM topics t JOIN members p ON p.id=? WHERE ${chatRoomAccess} AND ${kinds}
     AND (t.kind NOT IN ('topic','department') OR t.region IN ('both',?))${selected?' AND t.id=?':''}`;
   const args=[viewer.id,viewer.region,...selected?[selected]:[]];
-  const topics=before===Number.MAX_SAFE_INTEGER?await list(db.prepare(`SELECT t.id AS topic_id,${roomName} AS title,t.kind,t.description ${scope} AND t.id<>'formats-common' ORDER BY t.id`).bind(...args)):[];
+  const topics=before===Number.MAX_SAFE_INTEGER?await list(db.prepare(`SELECT t.id AS topic_id,${roomName} AS title,t.kind,t.description ${scope} AND t.id<>'${commonChatId}' ORDER BY t.id`).bind(...args)):[];
   const matches=topics.filter(row=>normalizeChatSearch(row.title+' '+row.description).includes(query)).map(({description,...row})=>row);
   const rows=await list(db.prepare(`SELECT m.seq,m.body,m.created_at,a.name AS author,t.id AS topic_id,${roomName} AS title,t.kind,
     (SELECT name FROM chat_files WHERE message_seq=m.seq) AS file_name
     FROM topics t JOIN members p ON p.id=? JOIN messages m ON m.topic_id=CASE WHEN t.id='${newsDesk}' THEN '${announcementRoom}' ELSE t.id END
     JOIN members a ON a.id=m.author WHERE ${chatRoomAccess} AND ${kinds}
     AND (t.kind NOT IN ('topic','department') OR t.region IN ('both',?)) AND ${cityMessage('t.region')}
-    AND (t.id<>'${newsDesk}' OR m.lead_broadcast=1)${selected?' AND t.id=?':''} AND m.seq<? ORDER BY m.seq DESC LIMIT 201`)
+    AND t.id<>'${commonChatId}' AND (t.id<>'${newsDesk}' OR m.lead_broadcast=1)${selected?' AND t.id=?':''} AND m.seq<? ORDER BY m.seq DESC LIMIT 201`)
     .bind(viewer.id,viewer.region,viewer.region,...selected?[selected]:[],before));
   const items=[];let scanned=0;
   for(const row of rows.slice(0,200)){

@@ -2,8 +2,10 @@ import {resetPokerPeriod} from '../poker-period.js';
 import {dispatchNoteReminders} from './personal-notes.js';
 import {dispatchTaskAssignments,retryChatPush} from './push.js';
 import {ApiError,check,requestBodyIsEmpty,str} from './common.js';
-import {accessibleTopic,chatMember,recipientStatement} from './conversations.js';
-import {mayPostSql} from './chat-moderation.js';
+import {accessibleTopic,chatMember,chatRoomAccess,recipientStatement} from './conversations.js';
+import {announcementRoom,newsDesk} from '../broadcast.js';
+import {commonChatId} from '../topics.js';
+import {mayPostSql,assertChatCanPost} from './chat-moderation.js';
 import {participationSql} from './role-profiles.js';
 import {queueChatPush} from './push.js';
 import {sweepVoiceObjects} from './voice-cleanup.js';
@@ -15,66 +17,89 @@ const idFor=value=>{
   return value;
 };
 const eligible=id=>`EXISTS(SELECT 1 FROM members p WHERE p.id=${id} AND ${chatMember})`;
-const participants=`t.kind='direct' AND t.workspace='brew' AND ${eligible('t.peer_a')} AND ${eligible('t.peer_b')}`;
 const messageToken=id=>'scheduled:'+id;
-async function direct(db,viewer,topicId){
+// Direct messages keep their original, unencoded body. For other rooms the
+// envelope fixes the destination at creation without changing the table or
+// relying on the author's current city when the timer runs.
+const regional="t.kind IN ('topic','department')";
+const broadcast=`t.id NOT IN ('${announcementRoom}','${newsDesk}','${commonChatId}') AND t.official=0`;
+const writable=region=>`${chatRoomAccess} AND ${broadcast} AND ${participationSql('p.id')}
+  AND ${mayPostSql('p.id',region)}
+  AND (CASE WHEN ${regional} THEN ${region} IN ('kmv','domodedovo') AND t.region IN ('both',${region})
+    ELSE ${region}='global' END)
+  AND (t.kind<>'direct' OR (t.workspace='brew' AND ${eligible('t.peer_a')} AND ${eligible('t.peer_b')}))`;
+async function destination(db,viewer,topicId){
   const topic=await accessibleTopic(db,topicId,viewer);
-  check(viewer.staff_access&&topic.kind==='direct','Доступно только в личной переписке.',403);
-  return topic;
+  check(viewer.staff_access&&!topic.official&&![announcementRoom,newsDesk,commonChatId].includes(topic.id),
+    'Для этого канала отложенная отправка недоступна.',403);
+  const scope=topic.kind==='topic'?viewer.region:'global';
+  return {topic,scope};
 }
+const queueRegion="CASE WHEN t.kind='direct' THEN 'global' WHEN json_valid(q.body) THEN json_extract(q.body,'$.region') END";
+const queueText="CASE WHEN t.kind='direct' THEN q.body WHEN json_valid(q.body) THEN json_extract(q.body,'$.text') END";
 export async function scheduledList(db,viewer,topicId){
-  const topic=await direct(db,viewer,topicId);
-  const rows=await db.prepare('SELECT id,topic_id,body,due_at FROM scheduled_direct_messages WHERE author=? AND topic_id=? AND cancelled_at=0 ORDER BY due_at,created_at,rowid LIMIT ?')
-    .bind(viewer.id,topic.id,pendingLimit).all();
+  const {topic,scope}=await destination(db,viewer,topicId);
+  const rows=await db.prepare(`SELECT q.id,q.topic_id,${queueText} AS body,q.due_at FROM scheduled_direct_messages q JOIN topics t ON t.id=q.topic_id
+    WHERE q.author=? AND q.topic_id=? AND q.cancelled_at=0 AND ${queueRegion}=?
+    ORDER BY q.due_at,q.created_at,q.rowid LIMIT ?`)
+    .bind(viewer.id,topic.id,scope,pendingLimit).all();
   return {items:rows.results};
 }
 export async function scheduleDirect(db,viewer,input,now=Date.now()){
   const id=idFor(input.id),body=str(input.body,4000),due=input.due_at;
-  const topic=await direct(db,viewer,input.topic_id);
+  const {topic,scope}=await destination(db,viewer,input.topic_id);
+  check(!body.startsWith('[[sticker:'),'Можно запланировать только текст.');
+  const stored=topic.kind==='direct'?body:JSON.stringify({region:scope,text:body});
   const previous=()=>db.prepare('SELECT topic_id,author,body,due_at,cancelled_at FROM scheduled_direct_messages WHERE id=?').bind(id).first();
-  const sent=()=>db.prepare('SELECT topic_id,author,body FROM messages WHERE token=?').bind(messageToken(id)).first();
+  const sent=()=>db.prepare('SELECT topic_id,author,body,region FROM messages WHERE token=?').bind(messageToken(id)).first();
   const confirm=(row,delivered=false)=>{
     if(row.cancelled_at&&row.author===viewer.id&&row.topic_id===topic.id)
       throw new ApiError(409,'Предыдущая отправка отменена. Чтобы запланировать заново, нажмите кнопку ещё раз.','schedule_cancelled');
-    check(row.author===viewer.id&&row.topic_id===topic.id&&!row.cancelled_at&&row.body===body&&(delivered||row.due_at===due),'Сообщение с этим номером уже было изменено или отменено.',409);
+    check(row.author===viewer.id&&row.topic_id===topic.id&&!row.cancelled_at&&(delivered?row.body===body&&row.region===scope:row.body===stored&&row.due_at===due),'Сообщение с этим номером уже было изменено или отменено.',409);
     return {id,...delivered&&{sent:true}};
   };
   let row=await previous();if(row)return confirm(row);
   let delivered=await sent();if(delivered)return confirm(delivered,true);
   check(Number.isSafeInteger(due)&&due>now&&due<=now+365*day,'Выберите будущее время в пределах года.');
+  await assertChatCanPost(db,viewer.id,topic,scope);
   const insert=await db.prepare(`INSERT OR IGNORE INTO scheduled_direct_messages(id,topic_id,author,body,due_at,created_at)
-    SELECT ?,t.id,?,?,?,? FROM topics t WHERE t.id=? AND ? IN(t.peer_a,t.peer_b) AND ${participants}
-    AND ${participationSql('?')} AND ${mayPostSql("?", "'global'")}
-    AND NOT EXISTS(SELECT 1 FROM messages WHERE token=?)
-    AND (SELECT COUNT(*) FROM scheduled_direct_messages WHERE author=? AND cancelled_at=0)<?`)
-    .bind(id,viewer.id,body,due,now,topic.id,viewer.id,viewer.id,viewer.id,messageToken(id),viewer.id,pendingLimit).run();
+    SELECT ?,t.id,p.id,?,?,? FROM topics t JOIN members p ON p.id=? CROSS JOIN (SELECT ? AS region) dest
+    WHERE t.id=? AND ${writable('dest.region')}
+    AND NOT EXISTS(SELECT 1 FROM messages WHERE token IN (?,?))
+    AND (SELECT COUNT(*) FROM scheduled_direct_messages WHERE author=p.id AND cancelled_at=0)<?`)
+    .bind(id,stored,due,now,viewer.id,scope,topic.id,messageToken(id),id,pendingLimit).run();
   if(insert.meta.changes)return {id};
   row=await previous();if(row)return confirm(row);
   delivered=await sent();if(delivered)return confirm(delivered,true);
+  check(!await db.prepare("SELECT 1 FROM messages WHERE token=? AND author=?").bind(id,viewer.id).first(),
+    'Сообщение уже отправлено. Проверьте переписку.',409);
   check(false,'Не удалось запланировать сообщение. Проверьте доступ к переписке и число отложенных сообщений (до 100).',409);
 }
 export async function cancelDirect(db,viewer,input,now=Date.now()){
-  const id=idFor(input.id),topic=await direct(db,viewer,input.topic_id);
+  const id=idFor(input.id),{topic,scope}=await destination(db,viewer,input.topic_id);
   // Keep the cancelled identifier briefly so a delayed retry cannot revive the text.
-  const [,published]=await db.batch([
-    db.prepare("UPDATE scheduled_direct_messages SET cancelled_at=?,due_at=max(due_at,?),body='' WHERE id=? AND topic_id=? AND author=? AND cancelled_at=0")
-      .bind(now,now+day,id,topic.id,viewer.id),
+  const [,pending,published]=await db.batch([
+    db.prepare("UPDATE scheduled_direct_messages SET cancelled_at=?,due_at=max(due_at,?),body='' WHERE id=? AND topic_id=? AND author=? AND cancelled_at=0 AND (CASE WHEN ?='direct' THEN 'global' WHEN json_valid(body) THEN json_extract(body,'$.region') END)=?")
+      .bind(now,now+day,id,topic.id,viewer.id,topic.kind,scope),
+    db.prepare('SELECT 1 FROM scheduled_direct_messages WHERE id=? AND topic_id=? AND author=? AND cancelled_at=0')
+      .bind(id,topic.id,viewer.id),
     db.prepare('SELECT 1 FROM messages WHERE token=? AND topic_id=? AND author=?').bind(messageToken(id),topic.id,viewer.id)
   ]);
+  check(!pending.results.length,'Отмените отправку в городе, где выбрали время.',409);
   check(!published.results.length,'Сообщение уже отправлено.',409);return {ok:true};
 }
 export async function dispatchScheduled(env,origin,ctx,now=Date.now()){
   const db=env.DB;
-  const due=await db.prepare('SELECT id FROM scheduled_direct_messages WHERE cancelled_at=0 AND due_at<=? ORDER BY due_at,created_at,rowid LIMIT ?').bind(now,batchSize).all();
+  const due=await db.prepare('SELECT q.id,t.kind FROM scheduled_direct_messages q JOIN topics t ON t.id=q.topic_id WHERE q.cancelled_at=0 AND q.due_at<=? ORDER BY q.due_at,q.created_at,q.rowid LIMIT ?').bind(now,batchSize).all();
   if(!due.results.length)return 0;
   const statements=[];
-  for(const {id} of due.results){
+  for(const {id,kind} of due.results){
     const token=messageToken(id);
     statements.push(db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,created_at,region)
-      SELECT ?,t.id,q.author,q.body,?,'global' FROM scheduled_direct_messages q JOIN topics t ON t.id=q.topic_id
-      WHERE q.id=? AND q.due_at<=? AND q.cancelled_at=0 AND q.author IN(t.peer_a,t.peer_b)
-      AND ${participants} AND ${participationSql('q.author')} AND ${mayPostSql('q.author',"'global'")}`).bind(token,now,id,now),
-      recipientStatement(db,token,'direct'),
+      SELECT ?,t.id,q.author,${queueText},?,${queueRegion} FROM scheduled_direct_messages q JOIN topics t ON t.id=q.topic_id
+      JOIN members p ON p.id=q.author WHERE q.id=? AND q.due_at<=? AND q.cancelled_at=0 AND t.kind=?
+      AND ${writable(queueRegion)}`).bind(token,now,id,now,kind),
+      recipientStatement(db,token,kind),
       db.prepare('DELETE FROM scheduled_direct_messages WHERE id=? AND due_at<=?').bind(id,now));
   }
   const result=await db.batch(statements);

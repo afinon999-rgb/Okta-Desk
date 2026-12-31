@@ -57,6 +57,10 @@ test('message info returns named reactions and proven read positions, without in
 test('common room hide is personal, reversible and does not change read access or mute; protected system histories cannot be deleted',async t=>{
   const {DB,ok,request,message}=await fixture(t);await DB.prepare("UPDATE topics SET kind='topic',title='Общий чат двух форматов',emoji='💬' WHERE id=?").bind(commonChatId).run();
   await message(30,'Общий чат','kmv',commonChatId);
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(30,'reader','mention')").run();
+  assert.equal((await ok('reader','activity?chat=all')).total,0);
+  const hits=await ok('reader','chat/search?view=topic&q='+encodeURIComponent('Общий чат'));
+  assert.deepEqual(hits.topics,[]);assert.deepEqual(hits.items,[]);
   for(const id of ['reader','festival']){
     const state=await ok(id,'state?chat=1&region=kmv');
     assert.equal(state.chat_archive.id,commonChatId);

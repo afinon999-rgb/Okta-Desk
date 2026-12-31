@@ -146,15 +146,23 @@ function waitForHeaders(route,path,started,signal,canReplace){
   return {signal:first.signal,wake,stop,dispose:()=>signal.removeEventListener('abort',abort),
     replace(){first.abort();return hash===window.location.hash&&turn===generation&&visibleSession();}};
 }
+// A reset and a successful retry may both precede the next passive poll.
+// Recheck on that tick, including any intervening reset or change of page.
+function restoredRead(ticket,started){
+  if(!waitingHeaders.has(ticket)||ticket.lost==null||started<=ticket.lost||started<=ticket.started||
+    ticket.turn!==generation||!visibleSession()||ticket.hash!==window.location.hash)return;
+  const age=Date.now()-ticket.started;
+  if(age>=10000)return;
+  const missed=ticket.canReplace(()=>restoredRead(ticket,started));
+  if(missed&&age>=(ticket.route==='thread'?5000:6000))ticket.resume();
+}
 function peerRead(route,started,failed){
   if(!waitingHeaders.size||!visibleSession())return;
   const now=Date.now();
   for(const ticket of waitingHeaders){
     if(ticket.turn!==generation||ticket.route===route||ticket.hash!==window.location.hash)continue;
     if(failed){ticket.lost=now;continue;}
-    const age=now-ticket.started;
-    if(ticket.lost!=null&&started>ticket.lost&&started>ticket.started&&
-       age>=(ticket.route==='thread'?5000:6000)&&age<10000&&ticket.canReplace())ticket.resume();
+    restoredRead(ticket,started);
   }
 }
 
@@ -258,6 +266,7 @@ export function readWorkplaces(format,signal,timeoutMs=ordinaryReadTimeout){
 function writeTimeout(route,data){
   if(postReads.has(route))return ordinaryReadTimeout;
   if(chatRemovals.has(route))return 90000;
+  if(route==='entry/publish'||route==='writeoffs')return 60000;
   if(!shortWrites.has(route))return 0;
   if((route==='support'||route.startsWith('support/'))&&typeof FormData!=='undefined'&&data instanceof FormData){
     // Up to 32 MiB can still travel in the final multipart request. A staged

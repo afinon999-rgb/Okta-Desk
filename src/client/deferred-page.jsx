@@ -40,7 +40,7 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=tr
         return !document.hidden&&navigator.onLine!==false&&!navigator.connection?.saveData;
       }
       function failed(error){
-        if(assetFailure(error)){
+        if(assetFailure(error)||interactive&&error?.name==='SyntaxError'){
           window.dispatchEvent(new Event('desk-section-load-error'));
           if(interactive){props.onUnavailable();return;}
         }

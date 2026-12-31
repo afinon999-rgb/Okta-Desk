@@ -1,3 +1,5 @@
+import {watchMedia} from './section-diagnostics.js';
+import {requestDeadline} from './request-deadline.js';
 import {fileType} from '../collections.js';
 const extension={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','image/heic':'heic','image/heif':'heif','image/avif':'avif','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm'};
 // The chat endpoint allows 180 UTF-16 units. Preserve the final extension and
@@ -14,6 +16,20 @@ export function uploadFileName(name,max=180){
   }
   return stem+suffix;
 }
+// A document provider may stop responding after returning a File. Bound the
+// local operation before caching its promise, so a retry never joins a stale read.
+export function prepareDeviceFile(start){
+  const report=watchMedia('mediaFile');
+  return requestDeadline(start,{timeoutMs:60000,message:'Не удалось прочитать файл вовремя. Повторите попытку.'})
+    .catch(error=>{
+      if(error?.code==='request_timeout')report('deadline');
+      if(['NotReadableError','NotFoundError','SecurityError'].includes(error?.name)){
+        report('unreadable');
+        throw new Error('Не удалось прочитать файл. Повторите попытку или выберите его заново.');
+      }
+      throw error;
+    });
+}
 // Camera pickers can disagree on the name and MIME. Only known signatures select a canonical declaration.
 // This does not certify the file; the server still checks the entire container and hash.
 const preparedFiles=new WeakMap();
@@ -22,7 +38,7 @@ export function prepareUploadFile(file){
   if(saved)return Promise.resolve(saved);
   // File contents are immutable. Reuse only the declaration, never a byte buffer
   // or a server security verdict. Canonical aliases share the same preparation.
-  const pending=inspectUploadFile(file).then(result=>{
+  const pending=prepareDeviceFile(()=>inspectUploadFile(file)).then(result=>{
     const prepared=Object.freeze(result);
     preparedFiles.set(file,prepared);preparedFiles.set(prepared.file,prepared);
     return prepared;

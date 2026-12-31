@@ -12,10 +12,11 @@ function muteLabel(mute) {
   return mute.until ? `Только чтение до ${deadline.format(mute.until)} МСК` : 'Только чтение до отмены';
 }
 
-export function ReadOnlyChat({mute}) {
+export function ReadOnlyChat({mute,children}) {
   return <div className="chat-readonly chat-mute-notice" role="status">
     <LockKeyhole size={18} aria-hidden="true"/><span><strong>Вам доступно только чтение</strong>
     <small>{mute.until ? `Отправка откроется ${deadline.format(mute.until)} МСК.` : 'Руководитель может снова разрешить отправку.'}</small></span>
+    {children}
   </div>;
 }
 

@@ -37,6 +37,9 @@ export function moveReadingState(db,topic,destination){
     // acknowledgement delayed in another tab cannot consume this marker.
     db.prepare(`UPDATE board_entries SET id=${unreadKey('author','area','?')},day=?,workspace=?,signature=lower(hex(randomblob(16)))
       WHERE kind='chat-unread' AND area=? AND day=? AND ${won}`).bind(destination,destination,workspace,id,region,guard),
+    // A queued message was authorized for the previous audience alone.
+    db.prepare(`UPDATE scheduled_direct_messages SET body='',cancelled_at=?,due_at=max(due_at,?)
+      WHERE topic_id=? AND cancelled_at=0 AND ${won}`).bind(Date.now(),Date.now()+86400000,id,guard),
     db.prepare('DELETE FROM settings WHERE id=?').bind(guard)
   ];
 }

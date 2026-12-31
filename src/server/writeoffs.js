@@ -35,12 +35,14 @@ export async function saveWriteoff(env,viewer,input,now=Date.now(),ctx){
 }
 
 function writeoffFields(viewer,input){
-  const item=str(input.item,160),{branch,unit}=input;
+  const item=str(input.item,160),{branch}=input;
   requireLocation(viewer,branch);
-  check(typeof unit==='string'&&Object.hasOwn(inventoryUnits,unit),'Выберите единицу измерения.');
-  const raw=str(input.quantity,20).replace(',','.');
-  check(/^\d{1,9}(?:\.\d{1,3})?$/.test(raw)&&Number(raw)>0,'Введите положительный вес или количество до трёх знаков после запятой.');
-  const quantity=String(Number(raw)),reason=str(input.reason,500,false);
+  const unit=str(input.unit,20,false);
+  check(!unit||Object.hasOwn(inventoryUnits,unit),'Выберите единицу измерения из списка.');
+  const raw=str(input.quantity,20,false).replace(',','.');
+  check(!raw||/^\d{1,9}(?:\.\d{1,3})?$/.test(raw)&&Number(raw)>0,'Введите положительный вес или количество до трёх знаков после запятой.');
+  // Keep string fields for existing clients and preserve the original JSON order for retries.
+  const quantity=raw?String(Number(raw)):'',reason=str(input.reason,500,false);
   const body=JSON.stringify({quantity,unit,...(reason&&{reason})});
   return {branch,title:item,body};
 }
