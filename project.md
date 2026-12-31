@@ -3621,6 +3621,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Merge pull request &#35;335 from afinon999-rgb/codex/support-176-responses</code> [167eef0f](https://github.com/afinon999-rgb/Okta-Desk/commit/167eef0f05aaac232bab3fb6e8bf980e075920a3)
+- 31.12.2026 · <code>Записать результаты ответов Окта-Брю и подготовку передачи Android 22</code> [b64c6355](https://github.com/afinon999-rgb/Okta-Desk/commit/b64c6355443f4226afd5fccf2399f0f2f99ba788)
 - 31.12.2026 · <code>Merge pull request &#35;334 from afinon999-rgb/codex/mobile22-token-rotation</code> [6f551bf3](https://github.com/afinon999-rgb/Okta-Desk/commit/6f551bf395d90ad406f604985634aa6433d59a39)
 - 31.12.2026 · <code>Учитывать позднее пробуждение Android при смене регистрации в период ожидания</code> [1195c53e](https://github.com/afinon999-rgb/Okta-Desk/commit/1195c53e40930f37c76f1eb4da589ded11c6a326)
 - 31.12.2026 · <code>Сохранить новую регистрацию уведомлений при смене адреса Android Mobile</code> [d952bfc6](https://github.com/afinon999-rgb/Okta-Desk/commit/d952bfc62aab3dc7650d8bacd9161014df6a10d8)
@@ -3639,8 +3641,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 30.12.2026 · <code>Приоритизировать открытый чат при сбоях сети и упростить работу с перепиской и фото</code> [237f9486](https://github.com/afinon999-rgb/Okta-Desk/commit/237f9486a4fee39219caa6033c4d2f65007897dc)
 - 30.12.2026 · <code>Merge pull request &#35;328 from afinon999-rgb/codex/web174-published</code> [47edb7b9](https://github.com/afinon999-rgb/Okta-Desk/commit/47edb7b9aeeb5fd6cf9cadbcda5390090bc3ce73)
 - 30.12.2026 · <code>Записать проверенный выпуск web-v174 и состояние очереди Окта-Брю</code> [608d282e](https://github.com/afinon999-rgb/Okta-Desk/commit/608d282e9b1ac5d894a4e3d64f35a17b25098f05)
-- 30.12.2026 · <code>Merge pull request &#35;327 from afinon999-rgb/codex/video-intercept-174</code> [131aa852](https://github.com/afinon999-rgb/Okta-Desk/commit/131aa8520caf937dea1fa755639185f7740cbae1)
-- 30.12.2026 · <code>Сохранять отказ до настоящего нажатия «Повторить» в тесте открытия сообщения</code> [221c741a](https://github.com/afinon999-rgb/Okta-Desk/commit/221c741a84478d35fc1e4ef14a38d8a4e84a1334)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
