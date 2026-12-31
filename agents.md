@@ -3529,14 +3529,14 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Разделить лимиты причин сбоя Android и резервной доставки Web Push</code> [c7d7fb8d](https://github.com/afinon999-rgb/Okta-Desk/commit/c7d7fb8d2934506df67c35984ba7be9b6d8c5000)
+- 31.12.2026 · <code>Сохранить разделы открытых вкладок web-v176 и выровнять показатели диагностики</code> [e647f340](https://github.com/afinon999-rgb/Okta-Desk/commit/e647f340f9e44f62141e55043702d0371970f6f0)
+- 31.12.2026 · <code>Различать задержки, отказы отправки и восстановление в диагностике Брю</code> [9c5db68b](https://github.com/afinon999-rgb/Okta-Desk/commit/9c5db68b162dfd44787d1e09e9aea79fe1361ad8)
 - 31.12.2026 · <code>Записать результаты ответов Окта-Брю и подготовку передачи Android 22</code> [b64c6355](https://github.com/afinon999-rgb/Okta-Desk/commit/b64c6355443f4226afd5fccf2399f0f2f99ba788)
 - 31.12.2026 · <code>Учитывать позднее пробуждение Android при смене регистрации в период ожидания</code> [1195c53e](https://github.com/afinon999-rgb/Okta-Desk/commit/1195c53e40930f37c76f1eb4da589ded11c6a326)
 - 31.12.2026 · <code>Сохранить новую регистрацию уведомлений при смене адреса Android Mobile</code> [d952bfc6](https://github.com/afinon999-rgb/Okta-Desk/commit/d952bfc62aab3dc7650d8bacd9161014df6a10d8)
 - 31.12.2026 · <code>Зафиксировать выпуск web-v176, проверку очереди и ограничения доставки</code> [522fc72f](https://github.com/afinon999-rgb/Okta-Desk/commit/522fc72fd303957b871142a72a80b000483ae723)
 - 30.12.2026 · <code>Восстанавливать чтение чата после обрыва, продлевать Web Push и удерживать форму iPad</code> [f699b11e](https://github.com/afinon999-rgb/Okta-Desk/commit/f699b11e5117ed598840710762b7231530cfe5e8)
-- 30.12.2026 · <code>Развернуть список на всю ширину до выбора переписки и расширить его рядом с чатом</code> [f0df0160](https://github.com/afinon999-rgb/Okta-Desk/commit/f0df0160fdaf0acb284d21a970f8433e67dfdc5c)
-- 30.12.2026 · <code>Зафиксировать проверку и включение web-v175, границы диагностики и новую карточку №205</code> [5575b6d7](https://github.com/afinon999-rgb/Okta-Desk/commit/5575b6d741f0c243fbbf7a2a3a129939df393984)
-- 30.12.2026 · <code>Сразу возвращать ввод в форму при закрытии скриншота и проверять текст после сохранения</code> [182fa047](https://github.com/afinon999-rgb/Okta-Desk/commit/182fa0475405fc32efedad3c356cf0c9b54e62c6)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
