@@ -3709,6 +3709,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 01.01.2027 · <code>Merge pull request &#35;342 from afinon999-rgb/codex/photo-211</code> [fb6dadfa](https://github.com/afinon999-rgb/Okta-Desk/commit/fb6dadfac4886f5db1b48edd8d037acb24121bc7)
+- 01.01.2027 · <code>Проверять доступ при явном повторном открытии и зафиксировать смену месяца по Москве в тесте</code> [2c483912](https://github.com/afinon999-rgb/Okta-Desk/commit/2c48391268bac0f9b4c90b75d39d5d988e80b5f1)
+- 31.12.2026 · <code>Оставить чёткую миниатюру просмотренного снимка без повторной загрузки и сохранить совместимость с web-v179</code> [a6df59a6](https://github.com/afinon999-rgb/Okta-Desk/commit/a6df59a6681cd1b5264a58e552ab8b47edbd6a79)
 - 31.12.2026 · <code>Merge pull request &#35;341 from afinon999-rgb/codex/web179-published</code> [ea5d2e82](https://github.com/afinon999-rgb/Okta-Desk/commit/ea5d2e82e21cfee880b10486ec4f35a26c71537f)
 - 31.12.2026 · <code>Записать результаты web-v179 и состояние обращений после выпуска</code> [52e8f159](https://github.com/afinon999-rgb/Okta-Desk/commit/52e8f159e070595f827f8c33aed4dd0bf2e65ad4)
 - 31.12.2026 · <code>Merge pull request &#35;340 from afinon999-rgb/codex/health-179</code> [9f8ef8ee](https://github.com/afinon999-rgb/Okta-Desk/commit/9f8ef8eeecb54a26094397cdc0dc26738e09947f)
@@ -3726,9 +3729,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Зафиксировать проверенный выпуск web-v177, Mobile 22 и повторную сверку обращений</code> [ff85b22c](https://github.com/afinon999-rgb/Okta-Desk/commit/ff85b22c8001bf9b9bacb97ceaf96712b85b06ee)
 - 31.12.2026 · <code>Merge pull request &#35;336 from afinon999-rgb/codex/mobile-diagnostics-177</code> [8b9574db](https://github.com/afinon999-rgb/Okta-Desk/commit/8b9574db2e4a82d4fb52a91801885982f9ce8726)
 - 31.12.2026 · <code>Подключить настоящие обработчики диагностики в изолированные тесты загрузки и уведомлений</code> [a8290d3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a8290d3ca79856a419fc6dd9721ca4708f275b55)
-- 31.12.2026 · <code>Разделить лимиты причин сбоя Android и резервной доставки Web Push</code> [c7d7fb8d](https://github.com/afinon999-rgb/Okta-Desk/commit/c7d7fb8d2934506df67c35984ba7be9b6d8c5000)
-- 31.12.2026 · <code>Сохранить разделы открытых вкладок web-v176 и выровнять показатели диагностики</code> [e647f340](https://github.com/afinon999-rgb/Okta-Desk/commit/e647f340f9e44f62141e55043702d0371970f6f0)
-- 31.12.2026 · <code>Различать задержки, отказы отправки и восстановление в диагностике Брю</code> [9c5db68b](https://github.com/afinon999-rgb/Okta-Desk/commit/9c5db68b162dfd44787d1e09e9aea79fe1361ad8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
