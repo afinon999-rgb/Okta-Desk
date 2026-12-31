@@ -3,14 +3,24 @@ import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {ChevronDown,Ellipsis,Reply,Forward,Download} from 'lucide-react';
 import {watchSafeNavigationTaps} from './safe-navigation-tap.js';
+import {ViewedPhoto,frameKey,rememberFrame} from './viewed-photo.jsx';
 import {PhotoImage} from './photo-image.jsx';
 import {MediaCover} from './media-cover.jsx';
 import {writeoffPhotoHistory} from './writeoff-photo-history.js';
 import './photo-viewer.css';
+let explicitOpen=0;
 const stop=event=>event.stopPropagation();
 const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-export function PhotoZoom({src,name,mime,original=false,actions,chat=false,onStep,index,onDismiss}){
+export function PhotoZoom({src,revision,name,mime,original=false,actions,chat=false,onStep,index,onDismiss}){
+ const key=React.useMemo(()=>frameKey(src,revision),[src,revision]);
+ function remember(image){
+  if(key&&key===frameKey(src,revision))rememberFrame(key,image);
+ }
  const [scale,setScale]=useState(1),[loaded,setLoaded]=useState(false),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ // A browser can reuse decoded pixels in the same document even for
+ // no-store responses. Only an explicit open, step or retry gets a fresh read.
+ const requestSrc=React.useMemo(()=>src.startsWith('/api/')?
+   src+(src.includes('?')?'&':'?')+'open='+(++explicitOpen):src,[src,revision,retry]);
  const lastFrame=useRef(null),motion=useRef(null);
  const swipe=useRef(null),tap=useRef(null),lastTouch=useRef(-Infinity);
  const stage=useRef(null),pointers=useRef(new Map()),drag=useRef(null),pinch=useRef(null);
@@ -26,6 +36,7 @@ export function PhotoZoom({src,name,mime,original=false,actions,chat=false,onSte
   const image=event.currentTarget;
   if(!stage.current?.contains(image))return;
   setLoaded(true);
+  if(!image.closest('dialog[data-closing]'))remember(image);
   if(index==null)return;
   const previous=lastFrame.current;
   lastFrame.current=index;
@@ -85,10 +96,10 @@ export function PhotoZoom({src,name,mime,original=false,actions,chat=false,onSte
     onKeyDown:e=>{
     if(loaded&&['Enter',' '].includes(e.key)){e.preventDefault();if(!e.repeat)setScale(zoomed?1:2);}
   }}} className={'photo-zoom-stage'+(zoomed?' is-zoomed':'')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onDoubleClick={e=>{if(loaded&&(!chat||e.timeStamp-lastTouch.current>500))setScale(zoomed?1:2);}}>
-   <PhotoImage key={src+'/'+retry} src={src} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={ready} onError={()=>setFailed(true)} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
+   <PhotoImage key={src+'/'+retry} src={requestSrc} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={ready} onError={()=>{remember(null);setFailed(true);}} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
   </div>}</>;
 }
-export function PhotoViewer({src,name='Фото',mime,original=false,download,downloadName=name,onClose,children,chat,onStep}){
+export function PhotoViewer({src,revision,name='Фото',mime,original=false,download,downloadName=name,onClose,children,chat,onStep}){
  const host=useRef(null),close=useRef(onClose);close.current=onClose;
  const [menu,setMenu]=useState(false),toggle=useRef(null),choices=useRef(null),step=useRef(onStep),menuOpen=useRef(false);
  step.current=onStep;menuOpen.current=menu;
@@ -149,18 +160,19 @@ export function PhotoViewer({src,name='Фото',mime,original=false,download,do
       {chat.album&&<button type="button" onClick={()=>setMenu('album')}><Download size={20}/>Скачать все фото ({chat.count})</button>}
       </>}
     </div></>}
-   <PhotoZoom onDismiss={()=>back(true)} chat={Boolean(chat)} index={chat?.index} onStep={onStep} src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
+   <PhotoZoom revision={revision} onDismiss={()=>back(true)} chat={Boolean(chat)} index={chat?.index} onStep={onStep} src={src} name={name} mime={mime} original={original} actions={download&&<a className="button secondary" href={download} download={downloadName}>Скачать фото</a>}/>
    {children&&<div className="photo-viewer-footer">{children}</div>}
   </div></dialog>,document.body);
 }
-export function PhotoPreview({src,name='Фото',mime,original=false,download,className='',children,compact=false,label}){
+export function PhotoPreview({src,revision,name='Фото',mime,original=false,download,className='',children,compact=false,label}){
  const [opened,setOpened]=useState(null);
  const local=/^(blob:|data:)/i.test(src);
+ const identity=frameKey(src,revision)||src;
  return <>
   <button type="button" className={'photo-preview '+className} aria-haspopup="dialog"
-    aria-label={label||'Посмотреть фото «'+name+'»'} onClick={()=>setOpened(src)}>
-    {children||(local?<PhotoImage src={src} name={name} mime={mime} alt={name} draggable={false} onContextMenu={original?undefined:event=>event.preventDefault()}/>:<MediaCover compact={compact}/>)}
+    aria-label={label||'Посмотреть фото «'+name+'»'} onClick={()=>setOpened(identity)}>
+    {children||(local?<PhotoImage src={src} name={name} mime={mime} alt={name} draggable={false} onContextMenu={original?undefined:event=>event.preventDefault()}/>:<ViewedPhoto src={src} revision={revision}><MediaCover compact={compact}/></ViewedPhoto>)}
   </button>
-  {opened&&opened===src&&<PhotoViewer src={src} name={name} mime={mime} original={original} download={download} onClose={()=>setOpened(null)}/>}
+  {opened&&opened===identity&&<PhotoViewer src={src} revision={revision} name={name} mime={mime} original={original} download={download} onClose={()=>setOpened(null)}/>}
  </>;
 }
