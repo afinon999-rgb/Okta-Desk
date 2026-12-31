@@ -182,7 +182,7 @@ const operations=[
   op('recipe_card','recipes.read','Текст сохранённой техкарты из списка. Большие карточки возвращаются частями.',{section:{type:'string',enum:['kitchen','kmv','moscow']},id:string,offset:{type:'integer'}},['section','id']),
   op('guide_list','guides.read','Рабочие инструкции и их содержание.',{after:string}),
   op('checklist_list','checklists.read','Рабочие чек-листы и их пункты.',{after:string}),
-  op('writeoff_list','writeoffs.read','Журнал списаний выбранной точки, в том числе ЗЦ.',{branch:string,cursor:string},['branch']),
+  op('writeoff_list','writeoffs.read','Журнал списаний выбранной точки, в том числе ЗЦ. Пустая строка в quantity или unit означает, что поле не заполнено. В итогах по количеству учитывайте только записи с обоими полями, отдельно по единицам.',{branch:string,cursor:string},['branch']),
   op('post_message','chat.write','Написать сообщение от имени помощника в рабочую тему.',{topic:string,region:{type:'string',enum:Object.keys(chatRegions)},text:string,reply_to:{type:'integer',minimum:1},request_id:key},['topic','text','request_id']),
   op('create_reminder','tasks.write','Создать однократную задачу для смены на выбранной точке. Время московское.',{branch:string,title:string,details:string,area:{type:'string',enum:Object.keys(areas)},day:date,time:string,request_id:key},['branch','title','day','time','request_id']),
   op('training_list','training.read','Учебные материалы кухни и бара.',{area:{type:'string',enum:Object.keys(workAreas)},cursor:string}),

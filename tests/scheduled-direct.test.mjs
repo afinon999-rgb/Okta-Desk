@@ -31,11 +31,11 @@ async function fixture(t,file){
 }
 function draft(topic_id){return {id:crypto.randomUUID(),topic_id,body:'Согласуем поставку на завтра',due_at:Date.now()+600000};}
 
-test('only DM participants can schedule; a pending text is private to its author and can be cancelled safely',async t=>{
+test('only participants can schedule in a DM; a pending text is private to its author and can be cancelled safely',async t=>{
   const {call,ok,db,room}=await fixture(t),d=draft(room);
   const list='direct/scheduled?topic='+encodeURIComponent(room);
   assert.equal((await call(null,list)).status,401);
-  assert.equal((await call('ana','direct/scheduled',{...d,topic_id:'bar'})).status,403);
+  assert.equal((await call('ana','direct/scheduled',{...d,topic_id:'announcements'})).status,403);
   assert.equal((await call('owner','direct/scheduled',d)).status,404);
   assert.equal((await call('ana','direct/scheduled',{...d,due_at:Date.now()-1})).status,400);
   assert.equal((await call('ana','direct/scheduled',{...d,body:' '.repeat(5)})).status,400);
@@ -223,4 +223,81 @@ test('timer at offset 58s on closed phones',async t=>{
  t.mock.timers.tick(58000);await worker.scheduled(null,env,ctx);await Promise.all(pending);
  assert.equal(await count(db),1);
  assert.equal((await db.prepare('SELECT created_at FROM messages').first('created_at'))-at,0);
+});
+
+test('city queue binds the selected city and checks moderation again at dispatch',async t=>{
+  const {db,env,ok,call}=await fixture(t);
+  const a=draft('bar'),b={...draft('bar'),body:'{"region":"kmv","text":"встреча"}'};
+  const route='direct/scheduled',list=route+'?topic=bar&region=';
+  await ok('ana',route+'?region=kmv',a);
+  await ok('ana',route+'?region=domodedovo',b);
+  assert.deepEqual((await ok('ana',list+'kmv')).items,[a]);
+  assert.deepEqual((await ok('ana',list+'domodedovo')).items,[b]);
+  assert.deepEqual((await ok('owner',list+'kmv')).items,[]);
+  assert.equal((await call('ana',route+'/cancel?region=kmv',b)).status,409);
+  assert.equal((await call('ana',route+'?region=kmv',b)).status,409);
+  await db.prepare("INSERT INTO chat_mutes(topic_id,region,member_id,version) VALUES('bar','kmv','ana',1)").run();
+  assert.equal((await call('ana',route,draft('bar'))).status,403);
+  const delivery=()=>dispatchScheduled(env,origin,null,b.due_at+1);
+  await Promise.all([delivery(),delivery()]);
+  const rows=(await db.prepare("SELECT token,region,body FROM messages WHERE topic_id='bar'").all()).results;
+  assert.deepEqual(rows.map(x=>({...x})),[{token:'scheduled:'+b.id,region:'domodedovo',body:b.body}]);
+  assert.deepEqual(await ok('ana',route+'?region=domodedovo',b),{id:b.id,sent:true});
+  assert.equal((await call('ana',route+'?region=kmv',b)).status,409);
+  assert.equal((await ok('ana',list+'kmv')).items.length,0);
+});
+
+test('group, subtopic and leadership use live membership, real recipients and private cancellation',async t=>{
+  const {db,env,call,ok}=await fixture(t);
+  const group=await ok('ana','direct/group',{id:crypto.randomUUID(),title:'Команда',members:['jan']});
+  const sub=await ok('jan','group-topic',{id:crypto.randomUUID(),parent_id:group.id,title:'Открытие',emoji:'📋'});
+  const route='direct/scheduled',sender='jan';
+  const all=[draft(group.id),draft(sub.id),draft('lead:brew')];
+  for(const d of all){
+    const who=d===all[2]?'owner':sender;
+    await ok(who,route,d);
+    assert.deepEqual((await ok(who,route+'?topic='+d.topic_id)).items,[d]);
+  }
+  assert.equal((await call('ana',route,draft('lead:brew'))).status,404);
+  assert.equal((await call('owner',route,draft('lead:brew:news'))).status,403);
+  assert.equal((await call('owner',route,draft(sub.id))).status,404);
+  const due=all.at(-1).due_at+100;
+  await dispatchScheduled(env,origin,null,due);
+  for(const d of all){
+    const m=await db.prepare("SELECT seq,body,region FROM messages WHERE token=? AND topic_id=?").bind('scheduled:'+d.id,d.topic_id).first();
+    assert.equal(m.body,d.body);assert.equal(m.region,'global');
+    if(d!==all[2])assert.deepEqual((await db.prepare('SELECT member_id FROM message_mentions WHERE message_seq=?').bind(m.seq).all()).results.map(x=>x.member_id),['ana']);
+  }
+  const gone=draft(sub.id),cancel=draft(group.id);
+  await ok(sender,route,gone);await ok(sender,route,cancel);await ok(sender,route+'/cancel',cancel);
+  await db.prepare("DELETE FROM settings WHERE id='private-group/'||hex('jan')||'/'||?").bind(group.id).run();
+  await dispatchScheduled(env,origin,null,cancel.due_at+100);
+  assert.equal(await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE token IN (?,?)").bind('scheduled:'+gone.id,'scheduled:'+cancel.id).first('n'),0);
+});
+
+test('moving an ordinary topic cancels old queued texts even on a round trip',async t=>{
+  const {ok,call,db,env}=await fixture(t),id=crypto.randomUUID();
+  await ok('owner','topic',{id,title:'Пример',area:'all',region:'kmv'});
+  const d=draft(id);
+  await ok('ana','direct/scheduled?region=kmv',d);
+  await ok('owner','topic/move?region=kmv',{id,region:'domodedovo'});
+  await ok('owner','topic/move?region=domodedovo',{id,region:'kmv'});
+  assert.equal(await db.prepare("SELECT body FROM scheduled_direct_messages WHERE id=? AND cancelled_at>0").bind(d.id).first('body'),'');
+  assert.equal((await call('ana','direct/scheduled?region=kmv',d)).status,409);
+  await dispatchScheduled(env,origin,{},d.due_at+1);
+  assert.equal(await db.prepare('SELECT count(*) AS n FROM messages WHERE topic_id=?').bind(id).first('n'),0);
+});
+
+test('one draft cannot be sent twice by changing delivery mode after a lost response',async t=>{
+  const {ok,call,db,env}=await fixture(t);
+  for(const first of ['now','later']){
+    const d=draft('bar'),now=()=>call('ana','message?region=kmv',{token:d.id,topic_id:d.topic_id,body:d.body}),
+      later=()=>call('ana','direct/scheduled?region=kmv',d);
+    const [post,retry]=first==='now'?[now,later]:[later,now];
+    assert.equal((await post()).status,200);
+    assert.equal((await retry()).status,409);
+    await dispatchScheduled(env,origin,{waitUntil(){}},d.due_at+1);
+    assert.equal((await retry()).status,409);
+    assert.equal(await db.prepare("SELECT count(*) AS n FROM messages WHERE token IN (?,?)").bind(d.id,'scheduled:'+d.id).first('n'),1);
+  }
 });

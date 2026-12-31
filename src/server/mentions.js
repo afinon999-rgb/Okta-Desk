@@ -95,6 +95,8 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
   const [insert]=await db.batch([
     db.prepare(`INSERT OR IGNORE INTO messages(token,topic_id,author,body,material_id,created_at,region,mentions,lead_broadcast)
       SELECT ?,?,p.id,?,?,?,?,?,? FROM topics t JOIN members p ON p.id=? WHERE t.id=?
+      AND NOT EXISTS(SELECT 1 FROM scheduled_direct_messages WHERE id=? AND cancelled_at=0)
+      AND NOT EXISTS(SELECT 1 FROM messages WHERE token='scheduled:'||?)
       AND ${chatRoomAccess} AND (t.kind<>'topic' OR t.region IN ('both',?))
       AND ${publishing?`p.role=? AND COALESCE((SELECT version FROM role_profiles WHERE id=p.role),0)=?
         AND (?=0 OR EXISTS(SELECT 1 FROM settings WHERE id='owner/'||p.id))
@@ -109,7 +111,7 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
         AND EXISTS(SELECT 1 FROM voice_object_cleanup WHERE object_key=? AND collect_after>(julianday('now')-2440587.5)*86400000)`:''}
       AND NOT EXISTS(SELECT 1 FROM json_each(?) mention WHERE NOT EXISTS(
         SELECT 1 FROM members recipient WHERE recipient.id=json_extract(mention.value,'$.id') AND recipient.role NOT IN ('assistant','removed')) AND NOT EXISTS(SELECT 1 FROM assistant_grants g WHERE g.workspace=t.workspace AND 'assistant/'||g.id=json_extract(mention.value,'$.id') AND '🤖 '||g.name=json_extract(mention.value,'$.label') AND ${readableBot}))`)
-      .bind(token,storageId,body,material,Date.now(),region,encoded,Number(publishing),v.id,topic.id,region,
+      .bind(token,storageId,body,material,Date.now(),region,encoded,Number(publishing),v.id,topic.id,token,token,region,
         ...(publishing?[v.role,roleProfile(v).version,Number(v.is_owner),announcementRoom]:[announcementRoom]),parent,parent,storageId,topic.region,v.region,region,v.active_format,v.id,...(source===null?[]:[v.id,source,storageId]),...(file&&!file.device&&!file.video?[file.key]:[]),...(file?.album?[JSON.stringify(file.album)]:[]),...(voice||file?.video?[v.id,(voice||file).key]:[]),encoded),
     ...(file?.device?[storeDeviceManifest(db,token,file)]:[]),
     ...(file&&!file.device&&!file.storageId?[db.prepare(`INSERT INTO chat_files(message_seq,object_key,name,size,digest)
@@ -131,7 +133,12 @@ export async function saveChatMessage(db,v,topic,token,body,material,raw,file=nu
       AND EXISTS(SELECT 1 FROM direct_voice_notes WHERE object_key=?)`).bind(voice.key,voice.key)]:[]),
   ]);
   const saved=await lookup();
-  if(!saved)await assertChatCanPost(db,v.id,topic,v.region);
+  if(!saved){
+    await assertChatCanPost(db,v.id,topic,v.region);
+    check(!await db.prepare(`SELECT 1 FROM scheduled_direct_messages WHERE id=? AND author=? AND cancelled_at=0
+      UNION ALL SELECT 1 FROM messages WHERE token='scheduled:'||? AND author=?`).bind(token,v.id,token,v.id).first(),
+      'Сообщение уже запланировано или отправлено. Проверьте чат и очередь.',409);
+  }
   return {...match(saved),deliver:insert.meta.changes===1};
 
 }

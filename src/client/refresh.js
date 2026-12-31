@@ -26,9 +26,17 @@ export function refreshRequests(){
   function poll(wake){
     if(!current)return wake();
     current.missed=true;
+    const check=current.onPoll;
+    current.onPoll=null;
+    check?.();
     return current.promise;
   }
-  function canReplace(){return current?.missed&&!current.headers&&!current.recovering&&!denied;}
+  function canReplace(onPoll){
+    if(!current||current.headers||current.recovering||denied)return false;
+    // Keep at most one recovery check on the operation that missed the tick.
+    current.onPoll=onPoll;
+    return current.missed;
+  }
   function progress(){if(current)current.chunk=Date.now();}
   function failed(error){
     if(!current)return;

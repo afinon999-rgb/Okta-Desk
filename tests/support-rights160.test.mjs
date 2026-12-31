@@ -38,6 +38,40 @@ test('five fixed roles manage employee details and assignments in their format, 
  assert.equal((await request('bar','account/contact?id=fest')).status,404);
 });
 
+test('writeoff 206 keeps quantity and unit independently optional through edits, retries and withdrawal',async t=>{
+ const {DB,ok,request}=await fixture(t),branch='kirova',item='Учебный продукт';
+ const list=async()=>(await ok('staff','writeoffs?branch='+branch)).entries;
+ const count=async()=>(await ok('staff','writeoffs?view=folders')).folders.find(f=>f.branch===branch).count;
+ const rows=[{},{unit:'kg'},{quantity:'2'},{quantity:'0,125',unit:'kg'}].map(fields=>({id:id(),branch,item,...fields}));
+ for(const row of rows)await ok('staff','writeoffs',row);
+ await ok('staff','writeoffs',{...rows[0],quantity:' ',unit:null});
+ assert.equal((await request('staff','writeoffs',{...rows[0],quantity:'1'})).status,409);
+ const entries=await list();
+ assert.equal(await count(),4);
+ assert.deepEqual(rows.map(({id})=>{const row=entries.find(r=>r.id===id);return [row.quantity,row.unit];}),
+   [['',''],['','kg'],['2',''],['0.125','kg']]);
+ for(const invalid of [{unit:'unknown'},{unit:false},{quantity:0},{quantity:'0'},{quantity:'-1'},{quantity:'1e2'},{quantity:'0,0001'},{item:' '},{branch:''}]){
+  assert.equal((await request('staff','writeoffs',{...rows[0],id:id(),...invalid})).status,400);
+  assert.equal((await request('staff','writeoffs/edit',{...rows[0],revision:'',...invalid})).status,400);
+ }
+ const change={...rows[2],unit:'kg',revision:''};
+ const saved=await ok('staff','writeoffs/edit',change);
+ assert.deepEqual(await ok('staff','writeoffs/edit',change),saved);
+ const kilos=async()=>(await list()).filter(e=>e.unit==='kg'&&e.quantity).reduce((sum,e)=>sum+Number(e.quantity),0);
+ assert.equal(await kilos(),2.125);
+ const cleared=await ok('manager','writeoffs/edit',{...change,revision:saved.revision,quantity:'',unit:''});
+ assert.equal(await kilos(),0.125);
+ assert.equal((await request('staff','writeoffs/edit',change)).status,409);
+ const history=(await DB.prepare("SELECT body FROM board_entries WHERE kind='writeoff-history' AND branch=?").bind(change.id).all()).results;
+ assert.equal(history.length,2);
+ const last=history.map(r=>JSON.parse(r.body)).find(h=>h.after.revision===cleared.revision);
+ assert.deepEqual(last.before.data,{quantity:'2',unit:'kg'});
+ assert.deepEqual(last.after.data,{quantity:'',unit:''});
+ await ok('staff','writeoffs/remove',cleared);
+ assert.equal(await count(),3);
+ assert.equal(await kilos(),0.125);
+});
+
 test('writeoff edit is versioned, idempotent and keeps author, business date, timestamp and photo',async t=>{
  const {DB,ok,request}=await fixture(t),entry={id:id(),branch:'kirova',item:'Синтетический продукт',quantity:'1',unit:'kg',reason:'До'};
  await ok('staff','writeoffs',entry);

@@ -1,4 +1,4 @@
-import {PhotoPreview} from './photo-viewer.jsx';
+import './photo-viewer.css';
 import {useRequestSignal} from './request-signal.js';
 import {StaffPhoneEditor} from './staff-phone-editor.jsx';
 import React,{useEffect,useRef,useState} from 'react';
@@ -16,6 +16,16 @@ import './account-controls.css';
 import {DevicePermissionLinks} from './android-notice-setup.jsx';
 import {WorkplaceSetting} from './workplace.jsx';
 import {workplaceDescription} from '../internal-workplaces.js';
+// The account menu is part of startup, the full viewer is only needed on demand.
+const ProfileViewer=deferredPage(()=>import('./photo-viewer.jsx'),null,'PhotoViewer');
+function ProfilePreview({src}){
+  const [opened,setOpened]=useState(false);
+  return <>
+    <button className="photo-preview profile-photo-action button secondary" type="button" aria-haspopup="dialog"
+      aria-label="Посмотреть фото «Фото профиля»" onClick={()=>setOpened(true)}><span>Посмотреть фото</span></button>
+    {opened&&<ProfileViewer src={src} name="Фото профиля" onClose={()=>setOpened(false)}/>}
+  </>;
+}
 const AvatarEditor=deferredPage(()=>import('./avatar-editor.jsx'),null,'AvatarEditor');
 
 const AccountPassword=deferredPage(()=>import('./account-password.jsx'),null,'AccountPassword');
@@ -24,7 +34,7 @@ export function forgetAccountOnDevice(id){
   forgetLetterCodes(id);forgetAlarmSettings(id);return clearDeviceData(id);
 }
 export function AccountIdentity({viewer}){
-  return <div className="profile-line"><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/><div className="profile-identity-copy"><strong>{viewer.name}</strong><small>{roleName(viewer)}{viewer.account_email?' · '+viewer.account_email:''}</small>{Number(viewer.avatar_version)>0&&<PhotoPreview className="profile-photo-action button secondary" src={'/api/avatar/profile?'+new URLSearchParams({id:viewer.id,v:String(viewer.avatar_version)})} name="Фото профиля"><span>Посмотреть фото</span></PhotoPreview>}</div></div>;
+  return <div className="profile-line"><Avatar id={viewer.id} version={viewer.avatar_version} name={viewer.name}/><div className="profile-identity-copy"><strong>{viewer.name}</strong><small>{roleName(viewer)}{viewer.account_email?' · '+viewer.account_email:''}</small>{Number(viewer.avatar_version)>0&&<ProfilePreview key={viewer.id+'/'+viewer.avatar_version} src={'/api/avatar/profile?'+new URLSearchParams({id:viewer.id,v:String(viewer.avatar_version)})}/>}</div></div>;
 }
 export function ProfilePhoto({viewer,refresh}){
   const [editing,setEditing]=useState(false);

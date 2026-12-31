@@ -121,7 +121,7 @@ export function MentionInbox({activity,open,chat,unread}){
       <h3><MessagesSquare size={17}/>Непрочитано в чате <span>{unread}</span></h3>
       <div className="mention-scope">
         <strong>Общие · {counts.topics}{counts.lead>0&&` / Руководство · ${counts.lead}`} / Личные · {counts.direct}</strong>
-        <p className="muted">Темы региона {chatRegions[chat.region]} и переписки без региона. Учтены архив, личные отметки и чаты без звука ({counts.muted}). Новости считаются один раз.</p>
+        <p className="muted">Темы региона {chatRegions[chat.region]} и переписки без региона. Учтены личные отметки и чаты без звука ({counts.muted}). Новости считаются один раз.</p>
       </div>
     </>}
     <h3>Уведомления из обоих регионов {feed.total>0&&<span>{feed.total}</span>}</h3>

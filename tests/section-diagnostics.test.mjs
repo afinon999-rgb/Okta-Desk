@@ -253,3 +253,21 @@ test('a stalled final scan reports one deadline even when each status read works
   await tick(0);await tick(240001);await failed;await tick(950);
   assert.deepEqual(requests.flatMap(r=>r.body.events.map(row=>row.slice(0,3))),[['uploads/status','write','deadline']]);
 });
+
+test('media diagnostics separate local file, permission and playback incidents without source data or late attribution',async t=>{
+  const {watchMedia}=await import('../src/client/section-diagnostics.js');
+  const {requests,tick}=browser(t);
+  const camera=watchMedia('cameraCapture'),player=watchMedia('mediaPlayer'),file=watchMedia('mediaFile');
+  camera('permissionDenied');camera('recorderFailed');player('noFrames');player('noFrames');file('unreadable');
+  await tick(5000);
+  assert.equal(requests.length,1);
+  const events=requests[0].body.events;
+  assert.equal(events.length,4);assert(events.every(validSectionEvent));
+  for(const row of events){
+    assert(!validSectionEvent([...row.slice(0,2),privateMarker,...row.slice(3)]));
+    assert(!validSectionEvent([row[0],'headers',...row.slice(2)]));
+    assert(!validSectionEvent(['state',...row.slice(1)]));
+  }
+  bindDiagnostics('brew','fixture-B');player('decodeFailed');await tick(310000);
+  assert.equal(requests.length,1);
+});

@@ -53,10 +53,10 @@ export async function buildClient(root, directory) {
   const sharedShell=await shareShellImports(root,app);
   const js=await esbuild.build({absWorkingDir:root,entryPoints:[app],outdir:path.join(directory,'assets'),entryNames:'okta-desk-[hash]',
     publicPath:'/assets',chunkNames:'[name]-[hash]',assetNames:'[name]-[hash]',splitting:true,format:'esm',minify:true,bundle:true,
-    target:['safari16','chrome104'],charset:'utf8',metafile:true,legalComments:'none',plugins:[routeStyles,sharedShell],
+    target:['safari16','chrome86'],charset:'utf8',metafile:true,legalComments:'none',plugins:[routeStyles,sharedShell],
     external:['/fonts/*'],define:{'process.env.NODE_ENV':'"production"'}});
   const early=await esbuild.build({absWorkingDir:root,entryPoints:['src/client/launch-entry.js'],outdir:path.join(directory,'assets'),entryNames:'okta-launch-[hash]',
-    bundle:true,format:'iife',minify:true,target:['safari16','chrome104'],metafile:true,legalComments:'none'});
+    bundle:true,format:'iife',minify:true,target:['safari16','chrome86'],metafile:true,legalComments:'none'});
   const [launch]=Object.keys(early.metafile.outputs);
   const outputs=js.metafile.outputs;
   const [entry,main]=Object.entries(outputs).find(([,metadata])=>metadata.entryPoint===app);

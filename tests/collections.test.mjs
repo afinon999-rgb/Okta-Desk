@@ -707,6 +707,10 @@ test('owners can update a working API token in place; group readers are disclose
   await api('owner','writeoffs',{id:id(),branch:venue,item:'Тестовая позиция',quantity:'2',unit:'kg'});
   assert((await (await call('coffeehouses')).json()).branches.some(x=>x.id===venue));
   assert.equal((await (await call('writeoff_list',{branch:venue})).json()).entries[0].quantity,'2');
+  const missing={id:id(),branch:venue,item:'Без измерений'};
+  await api('owner','writeoffs',missing);
+  const unmeasured=(await (await call('writeoff_list',{branch:venue})).json()).entries.find(row=>row.id===missing.id);
+  assert.deepEqual([unmeasured.quantity,unmeasured.unit],['','']);
   assert.equal((await call('invoice_list',{branch:'kirova',day:today})).status,200);
   assert.deepEqual((await (await call('recipe_list',{section:'kitchen'})).json()).items,[]);
   assert.equal((await post('owner','grants/request',{...grant,id:id(),channel:'mcp',scopes:['chat.lead.read']})).status,403);
@@ -717,6 +721,18 @@ test('owners can update a working API token in place; group readers are disclose
   assert(!(await api('owner','thread?id='+lead.id)).moderation.bot_reader);
   await api('owner','grants/revoke',{id:grant.id});
   assert.equal((await call('guide_list')).status,401);
+});
+
+test('writeoff 206 publishes a photo without measurements and retries the same draft',async t=>{
+  const {api,upload,file}=await fixture(t);
+  const photo=file(),row={id:id(),branch:'internal:prep-kitchen',item:'Без измерений',photo};
+  assert.equal((await api('staff','writeoffs',row)).ready,false);
+  assert.equal((await upload('staff',photo,png)).status,200);
+  assert.deepEqual((await api('staff','writeoffs',{...row,quantity:'',unit:''})).uploaded,[photo.id]);
+  await api('staff','entry/publish',{id:row.id});
+  assert.equal((await api('staff','writeoffs',row)).ready,true);
+  const {entries}=await api('staff','writeoffs?branch='+row.branch);
+  assert.deepEqual(entries.map(e=>[e.quantity,e.unit,e.files[0].id]),[['','',photo.id]]);
 });
 
 test('writeoff photos and reasons remain optional, retryable and private until publication',async t=>{

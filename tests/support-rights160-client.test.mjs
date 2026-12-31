@@ -51,6 +51,33 @@ test('writeoff 409 keeps the entered draft, clears the stale journal on close an
  assert.equal(status()[0].children[0],'Списание убрано из списка');
 });
 
+test('writeoff 206 allows clearing both fields and shows each partial measurement consistently',async()=>{
+ const h=hooks(),requests=[],ui={Dialog:'dialog',Field:'field',Select:'select',api:async(path,body)=>requests.push([path,body.quantity,body.unit])};
+ const entry={id:'a',kind:'writeoff',branch:'one',author:'viewer',item:'Учебный продукт',quantity:'0.125',unit:'kg',revision:'r1'};
+ const listing={current:{entries:[entry]},reload(){}};
+ const imports=name=>name==='react'?h.react:name.endsWith('ui.jsx')?ui:name.endsWith('roles.js')?roles:
+   {branchLabel:x=>x,titleDay:()=>'',invoiceLocationDetail:()=>'',inventoryUnits:{kg:'кг'}};
+ const collection=await load('collections.jsx',imports);
+ const module=await load('writeoffs.jsx',name=>name.endsWith('collections.jsx')?{...collection,useCollectionListing:()=>listing}:imports(name));
+ const viewer={id:'viewer',staff_access:true,role:'barista',locations:[{id:'one'}]},outer=[],inner=[];
+ const page=h.render(module.default,{viewer,route:{id:'one'}},[]);
+ const render=()=>h.render(page.type,page.props,outer);
+ const row=nodes(render(),n=>n.props.edit)[0];
+ for(const [quantity,unit,label] of [['','','Количество не указано'],['2','','2 без единицы'],['','kg','Единица — кг'],['0.125','kg','0,125 кг']]){
+  const record={...entry,quantity,unit};
+  const line=h.render(row.type,{...row.props,entry:record},[]);
+  assert.equal(nodes(line,n=>n.type==='b')[0].children[0],label);
+  const confirm=h.render(collection.DeleteEntryDialog,{entry:record},[]);
+  assert.ok(nodes(confirm,n=>n.props.className==='entry-removal-description')[0].children[0].includes(' · '+label+' · '));
+ }
+ row.props.edit(entry);
+ const edit=nodes(render(),n=>n.props.saved)[0],form=()=>h.render(edit.type,edit.props,inner);
+ const amount=nodes(form(),n=>n.props.inputMode==='decimal')[0],unit=nodes(form(),n=>n.props['aria-label']==='Единица')[0];
+ for(const field of [amount,unit]){assert.ok(!field.props.required);field.props.onChange({target:{value:''}});}
+ await nodes(form(),n=>n.type==='form')[0].props.onSubmit({preventDefault(){}});
+ assert.deepEqual(requests,[['writeoffs/edit','','']]);
+});
+
 test('the actual listing reload clears stale entries immediately when requested after conflict',async()=>{
  let finishMore;const h=hooks(),module=await load('collections.jsx',name=>name==='react'?h.react:name.endsWith('ui.jsx')?{api:()=>new Promise(resolve=>{finishMore=resolve;})}:{}),state=[0,{path:'writeoffs?branch=one',entries:[{id:'old'}],cursor:'older'},'',false];
  let listing=h.render(module.useCollectionListing,'writeoffs?branch=one',state);assert.equal(listing.current.entries[0].id,'old');

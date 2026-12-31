@@ -321,10 +321,7 @@ final class KeyboardTests: XCTestCase {
         play.tap()
         let decoded = webLabel("label == %@", "QA decoded video")
         XCTAssertTrue(decoded.waitForExistence(timeout: 30), safari.debugDescription)
-        let tools = web.buttons["Действия с личным сообщением"].firstMatch
-        XCTAssertTrue(tools.waitForExistence(timeout: 20))
-        tools.tap()
-        let circle = web.buttons["Видеокружок"].firstMatch
+        let circle = web.buttons["Видеосообщение"].firstMatch
         XCTAssertTrue(circle.waitForExistence(timeout: 20))
         circle.tap()
         // A single real tap must reach the front-camera input; the fixture

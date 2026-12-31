@@ -16,9 +16,9 @@ const chatWrites=new Set(['read','mentions/read','chat/forward','direct','direct
 // Observability only. These names must not change retry or timeout policy.
 const extraReads=new Set(['push/config','uploads/status','document-page','activity/notices','topic/common-archive']);
 const extraWrites=new Set(['push/device','push/android','push/test','entry/upload','uploads/part','uploads/status','uploads/begin','uploads/finish','uploads/cancel','message/pin','message/unread','topic/remove','topic','group-topic','direct/group','direct/group-invite','direct/scheduled/cancel','support/update','support/edit','support/feedback','entry/remove','entry/restore','invoice-edit','writeoffs/edit','writeoffs/remove','letters/create','letters/reply','task','done','profile']);
-const areas=new Set([...screenReads,...chatWrites,...extraReads,...extraWrites,'state','launch','activity','thread','message','save','upload','history','around','tail','shared',
+const areas=new Set([...screenReads,...chatWrites,...extraReads,...extraWrites,'mediaFile','mediaPlayer','cameraCapture','state','launch','activity','thread','message','save','upload','history','around','tail','shared',
   'Overview','Materials','MaterialDetail','Tasks','TaskDetail','Chats','SecurityAlerts','Letters','Coffeehouses',
-  'TopicForm','MaterialForm','TaskForm','ProfileForm','OwnerProfile','EmailLoginSettings','section']);
+  'TopicForm','MaterialForm','TaskForm','ProfileForm','OwnerProfile','PhotoViewer','EmailLoginSettings','section']);
 export const knownArea=area=>areas.has(area)?area:'section';
 const stages=['js','css','render','write','server','headers','body','stream','done'];
 const causes=['network','http','incomplete','deadline','json','syntax','type','reference','range','other','db_busy','disk_full','recovered','visible'];
@@ -37,6 +37,10 @@ export function validSectionEvent(row){
   if(row.length===11&&(!['render','server'].includes(stage)||row.slice(9).some(v=>!Number.isInteger(v)||v<1||v>9999999)))return false;
   const readStage=['headers','body','stream'].includes(stage);
   const extended=row.length===9&&surface!=='server'&&file===-1&&(
+    stage==='render'&&status===0&&attempt===0&&(
+      area==='mediaPlayer'&&['noFrames','decodeFailed'].includes(cause)||
+      area==='mediaFile'&&cause==='unreadable'||
+      area==='cameraCapture'&&['permissionDenied','recorderFailed'].includes(cause))||
     cause==='slow'&&readStage&&seconds>=10&&(status>=200&&status<300||status===304)||
     cause==='httpFormat'&&readStage&&status>=400||
     cause==='replaced'&&stage==='headers'&&status===0&&['activity','thread'].includes(area)||

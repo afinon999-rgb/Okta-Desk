@@ -3,6 +3,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {api,Dialog,FormError,MetaTime} from './ui.jsx';
 
 const areaNames={
+  PhotoViewer:'Просмотр фото',mediaPlayer:'Просмотр видео',mediaFile:'Чтение выбранного файла',cameraCapture:'Камера и микрофон',
   pushAndroid:'Уведомления чата · Android', 'push/android':'Уведомления Android','push/device':'Подписка на уведомления',
   'push/test':'Проверка уведомлений','push/config':'Настройки уведомлений','activity/notices':'Оповещения',
   'entry/upload':'Файл дневника','uploads/begin':'Начало загрузки','uploads/part':'Часть файла',
@@ -38,6 +39,9 @@ const areaNames={
 const stages={js:'Загрузка кода',css:'Загрузка оформления',render:'Отображение экрана',headers:'Ожидание ответа',
   body:'Чтение ответа',stream:'Получена часть данных',write:'Отправка',server:'Обработка на сервере',done:'Повтор'};
 const reasons={
+  noFrames:'Воспроизведение началось без изображения',decodeFailed:'Не удалось декодировать видео',
+  unreadable:'Устройство не отдало файл',permissionDenied:'Доступ к камере или микрофону не получен',
+  recorderFailed:'Не удалось начать или завершить запись',
   slow:'Загрузка заняла 10 секунд или дольше',httpFormat:'В ответе с ошибкой не удалось прочитать JSON',
   replaced:'Зависший запрос заменён после восстановления связи',unconfirmed:'Нет подтверждения тестового уведомления',
   pushCredentials:'Сервис отклонил данные авторизации',pushDeferred:'Сервис отложил приём уведомления',

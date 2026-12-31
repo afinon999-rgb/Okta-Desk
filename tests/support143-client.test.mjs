@@ -65,7 +65,7 @@ test('iPhone inline recording waits for choice and playable bytes, preserves sys
   const useState=initial=>{const position=index++;if(!(position in hooks))hooks[position]=typeof initial==='function'?initial():initial;return [hooks[position],next=>{hooks[position]=typeof next==='function'?next(hooks[position]):next;}];};
   const useRef=initial=>{const position=index++;return hooks[position]??=( {current:initial});};
   const useEffect=(effect,deps)=>{const position=index++,old=hooks[position];if(!old||deps.some((dep,i)=>dep!==old.deps[i]))effects.push(()=>{old?.cleanup?.();hooks[position]={deps,cleanup:effect()};});};
-  const {default:VideoRecorder}=await isolated('direct-video.jsx',{React:{createElement:element},useEffect,useRef,useState,videoNames,videoByteLimit,videoDurationLimit,
+  const {default:VideoRecorder}=await isolated('direct-video.jsx',{watchMedia:()=>()=>{},React:{createElement:element},useEffect,useRef,useState,videoNames,videoByteLimit,videoDurationLimit,
     webViewCode:()=>embedded,onAppleMobile:()=>true,fileType:(_name,type)=>type,prepareUploadFile:async file=>({file}),api:async()=>{sends++;},Dialog:()=>{},FormError:()=>{}});
   let tree,closed=0;
   const render=()=>{index=0;tree=VideoRecorder({topic:{id:'synthetic'},press:{held:true},onClose:()=>closed++,onSent:()=>{}});for(const run of effects.splice(0))run();return tree;};

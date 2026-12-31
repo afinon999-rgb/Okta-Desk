@@ -288,10 +288,16 @@ export function useCollectionListing(path,enabled=true) {
   return {current,error,moreBusy,more,reload};
 }
 
+export function writeoffMeasure({quantity,unit}){
+  const amount=quantity?.replace('.',','),label=inventoryUnits[unit];
+  if(!amount)return label?'Единица — '+label:'Количество не указано';
+  return amount+(label?' '+label:' без единицы');
+}
+
 export function DeleteEntryDialog({entry,close,onDeleted}) {
   const writeoff=entry.kind==='writeoff';
   const journal=writeoff||entry.kind==='invoices';
-  const name=writeoff?'Списание «'+entry.item+'» · '+entry.quantity.replace('.',',')+' '+inventoryUnits[entry.unit]:'Накладная «'+(entry.title||'Без названия')+'»';
+  const name=writeoff?'Списание «'+entry.item+'» · '+writeoffMeasure(entry):'Накладная «'+(entry.title||'Без названия')+'»';
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   async function remove(){
     if(busy)return;setBusy(true);setError('');

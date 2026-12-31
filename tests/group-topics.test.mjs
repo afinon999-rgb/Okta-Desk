@@ -156,6 +156,9 @@ test('deleting a private group cascades all nested history and rejects a stale a
   const second=await ok('creator','group-topic',{id:id(),parent_id:group.id,title:'Вторая',emoji:'2️⃣'});
   await ok('creator','group-topic/order',{parent_id:group.id,version:0,ids:[second.id,first.id]});
   await ok('member','message',{token:id(),topic_id:group.id,body:'Общий чат'});
+  for(const topic_id of [group.id,first.id,second.id])
+    await ok('member','direct/scheduled',{id:id(),topic_id,body:'До удаления',due_at:Date.now()+3600000});
+  const countPending=()=>DB.prepare('SELECT COUNT(*) n FROM scheduled_direct_messages WHERE author=?').bind('member').first('n');
   const firstMessage=await ok('member','message',{token:id(),topic_id:first.id,body:'Первая тема'});
   const last=await ok('member','message',{token:id(),topic_id:second.id,body:'Вторая тема'});
   await ok('member','read',{topic_id:first.id,seq:firstMessage.seq});
@@ -163,9 +166,11 @@ test('deleting a private group cascades all nested history and rejects a stale a
   assert.equal(info.count,3);assert.equal(info.nested_count,2);assert.equal(info.through_seq,last.seq);
   const newer=await ok('member','message',{token:id(),topic_id:first.id,body:'Нельзя потерять незаметно'});
   assert.equal((await request('creator','topic/remove?region=kmv',{id:group.id,confirm:group.id,through_seq:info.through_seq})).status,409);
+  assert.equal(await countPending(),3);
   const fresh=await ok('creator','topic/removal?id='+group.id);assert.equal(fresh.count,4);assert.equal(fresh.through_seq,newer.seq);
   const removal={id:group.id,confirm:group.id,through_seq:fresh.through_seq};
   await ok('creator','topic/remove?region=kmv',removal);await ok('creator','topic/remove?region=kmv',removal);
+  assert.equal(await countPending(),0);
   for(const topic of [group.id,first.id,second.id]){
     assert.equal((await DB.prepare('SELECT kind FROM topics WHERE id=?').bind(topic).first()).kind,'removed');
     assert.equal(await DB.prepare('SELECT COUNT(*) n FROM messages WHERE topic_id=?').bind(topic).first('n'),0);
@@ -262,4 +267,16 @@ test('forward destinations reveal nested titles only through current parent memb
   assert.deepEqual((await destinations('outsider')).map(row=>row.id),[second.id]);
   await DB.prepare("DELETE FROM settings WHERE id='private-group/'||hex('creator')||'/'||?").bind(group.id).run();
   assert.deepEqual((await destinations('creator')).map(row=>row.id),[second.id]);
+});
+
+test('leaving a group clears only the departing author’s queued texts, including nested rooms',async t=>{
+  const {DB,ok,group}=await groupFixture(t);
+  const topic=await ok('member','group-topic',{id:id(),parent_id:group.id,title:'Вопросы',emoji:'📋'});
+  for(const person of ['creator','member'])for(const topic_id of [group.id,topic.id])
+    await ok(person,'direct/scheduled',{id:id(),topic_id,body:'Буду позже',due_at:Date.now()+3600000});
+  const version=(await room(ok,'member',group.id)).group_version||'';
+  await ok('member','direct/group-member',{id:group.id,target:'member',operation:'leave',version});
+  const rows=(await DB.prepare('SELECT author,body,cancelled_at FROM scheduled_direct_messages').all()).results;
+  assert.equal(rows.filter(m=>m.author==='member'&&!m.body&&m.cancelled_at>0).length,2);
+  assert.equal(rows.filter(m=>m.author==='creator'&&m.body&&!m.cancelled_at).length,2);
 });

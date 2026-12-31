@@ -1,7 +1,7 @@
 let activeRelease=null;
 export function releaseTopicGesture(){activeRelease?.();}
-// Only the topic gesture owns this capture guard. A fresh input releases it.
-export function guardTopicGesture(target){
+// A release can land on the newly opened dialog. A fresh input releases the guard.
+export function guardTopicGesture(target,dialogSelector='.chat-topic-menu'){
   releaseTopicGesture();
   const events=['touchend','mousedown','mouseup','click'];
   const fresh=['pointerdown','touchstart','keydown'];
@@ -12,7 +12,7 @@ export function guardTopicGesture(target){
   };
   const block=event=>{
     if(event.type==='click'&&event.detail===0)return;
-    if(target?.contains(event.target)||event.target.closest?.('.scrim')?.querySelector('.chat-topic-menu')){
+    if(target?.contains(event.target)||event.target.closest?.('.scrim')?.querySelector(dialogSelector)){
       if(event.cancelable)event.preventDefault();
       event.stopImmediatePropagation();
     }

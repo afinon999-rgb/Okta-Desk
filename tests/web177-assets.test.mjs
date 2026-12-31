@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFile,readdir} from 'node:fs/promises';
-import {withWeb176Assets} from '../scripts/web176-assets.mjs';
+import {withWeb177Assets} from '../scripts/web177-assets.mjs';
 import {packagedAsset} from '../scripts/web-release.mjs';
 import worker from '../dist/server/index.js';
 
-const previous=await withWeb176Assets({});
+const previous=await withWeb177Assets({});
 const get=(url,options)=>worker.fetch(new Request('https://desk.test'+url,options),{});
 
-test('web-v176 compatibility is confined to the previous lazy graph and preserves current files',async()=>{
+test('web-v177 compatibility is confined to the previous lazy graph and preserves current files',async()=>{
   assert.equal(Object.keys(previous).length,60);
   for(const [url,asset] of Object.entries(previous)){
     assert.match(url,/^\/assets\/(?!okta-)[\w-]+-[A-Z0-9]{8}\.(?:js|css)$/);
@@ -31,22 +31,22 @@ test('web-v176 compatibility is confined to the previous lazy graph and preserve
     assert.equal(actual.headers.get('ETag'),packagedAsset(original).tag,name);
     assert.deepEqual(Buffer.from(await actual.arrayBuffer()),original,name);
   }
-  for(const url of ['/assets/okta-desk-PZKKKPF4.js','/assets/okta-desk-GO5BXKDU.css','/assets/okta-launch-FSK4LGNF.js',
-    '/assets/views-G67SUSNA.js','/assets/chat-C3RKPOGM.js', // web-v175 must not be chained
-    '/assets/views-ZBCDAP5J.js.map','/assets/views-00000000.js','/views-ZBCDAP5J.js','/assets/web176-assets.json.br','/assets/test.apk']){
+  for(const url of ['/assets/okta-desk-PWF2CH33.js','/assets/okta-desk-GO5BXKDU.css','/assets/okta-launch-FSK4LGNF.js',
+    '/assets/views-ZBCDAP5J.js','/assets/chat-OJX2RGCQ.js', // web-v176 must not be chained
+    '/assets/views-6LIOP75B.js.map','/assets/views-00000000.js','/views-6LIOP75B.js','/assets/web177-assets.json.br','/assets/test.apk']){
     const current=(await readdir(new URL('assets/',client))).some(name=>url==='/assets/'+name);
     assert.equal((await get(url)).status,current?200:404,url);
   }
 });
 
 test('legacy assets cannot shadow new bytes or change how shared modules retry',async()=>{
-  const url='/assets/views-ZBCDAP5J.js',current=Object.freeze({[url]:previous[url]});
-  assert.equal((await withWeb176Assets(current))[url],current[url]);
-  await assert.rejects(withWeb176Assets({[url]:packagedAsset('different')}),/collision/);
-  await assert.rejects(withWeb176Assets({[url]:{...previous[url],retry:undefined}}),/collision/);
+  const url='/assets/views-6LIOP75B.js',current=Object.freeze({[url]:previous[url]});
+  assert.equal((await withWeb177Assets(current))[url],current[url]);
+  await assert.rejects(withWeb177Assets({[url]:packagedAsset('different')}),/collision/);
+  await assert.rejects(withWeb177Assets({[url]:{...previous[url],retry:undefined}}),/collision/);
 });
 
-test('all web-v176 sections and styles retain their exact bytes and ETags for all three retries',async()=>{
+test('all web-v177 sections and styles retain their exact bytes and ETags for all three retries',async()=>{
   const tags=[];
   for(const url of Object.keys(previous).sort()){
     for(const n of [0,1,2,3]){
@@ -57,10 +57,10 @@ test('all web-v176 sections and styles retain their exact bytes and ETags for al
       tags.push([path,tag]);
     }
   }
-  // Digest of all 240 [path, ETag] pairs extracted directly from web-v176.
+  // Digest of all 240 [path, ETag] pairs extracted directly from web-v177.
   assert.equal(createHash('sha256').update(JSON.stringify(tags)).digest('hex'),
-    'bdeb47aaa6f973fd81abd5d8788b2c6779a8da3d90e46eda83d435de00c837fd');
-  for(const url of ['/assets/views-ZBCDAP5J.js','/assets/chat-OJX2RGCQ.js','/assets/conversation-YCVXGECD.css']){
+    'd7e34a49fd60d86ba75725d10a23287f12431159cf31c3e635d28b3de056efda');
+  for(const url of ['/assets/views-6LIOP75B.js','/assets/chat-X7AKEZ4D.js','/assets/conversation-YCVXGECD.css']){
     assert.equal((await get(url+'?retry=4')).headers.get('ETag'),previous[url].tag);
   }
 });

@@ -53,7 +53,7 @@ export const chatRoomAccess=`(${roomAccess} AND ((p.active_format='brew' AND ${b
 // reconciliation and the browser badge must use exactly the same audible scope.
 // Aliases n, m, t and p are supplied by each notification query. A named mention
 // remains audible even when its room is indefinitely muted for ordinary messages.
-export const launcherNotification=`(n.kind='mention' OR ${notificationAllowed('p.id','t.id')})`;
+export const launcherNotification=`t.id<>'${commonChatId}' AND (n.kind='mention' OR ${notificationAllowed('p.id','t.id')})`;
 export const effectiveRegion="CASE WHEN t.kind NOT IN ('topic','department') THEN 'global' WHEN t.region='both' THEN m.region ELSE t.region END";
 const peerName="(SELECT name FROM members WHERE id=CASE WHEN t.peer_a=p.id THEN t.peer_b ELSE t.peer_a END)";
 export const roomName="CASE WHEN t.kind='direct' THEN "+peerName+" ELSE t.title END";
@@ -139,10 +139,13 @@ export async function removeTopic(env,v,b,ctx){
     return {id};
   }
   if(['topic','lead'].includes(stored?.kind)){
-    const changed=await db.prepare(`UPDATE topics SET kind='removed',pinned=0 WHERE id=?
+    const [changed]=await db.batch([
+      db.prepare(`UPDATE topics SET kind='removed',pinned=0 WHERE id=?
       AND EXISTS(SELECT 1 ${removableTopic})
       AND COALESCE((SELECT MAX(seq) FROM messages WHERE topic_id=?),0)=?`)
-      .bind(id,v.id,id,v.region,id,b.through_seq).run();
+      .bind(id,v.id,id,v.region,id,b.through_seq),
+      db.prepare('DELETE FROM scheduled_direct_messages WHERE topic_id=? AND changes()=1').bind(id)
+    ]);
     if(!changed.meta.changes){
       await removalInfo(db,v,id);
       check(false,'В теме появились новые сообщения. Проверьте их перед удалением.',409);
@@ -175,7 +178,7 @@ export async function removeTopic(env,v,b,ctx){
     db.prepare("DELETE FROM settings WHERE id>='private-group-version/'||hex(?)||'/' AND id<'private-group-version/'||hex(?)||'0' AND "+removed).bind(id,id,...args),
     db.prepare("DELETE FROM settings WHERE id>='private-group-transfer/'||hex(?)||'/' AND id<'private-group-transfer/'||hex(?)||'0' AND "+removed).bind(id,id,...args),
     db.prepare("DELETE FROM chat_topic_orders WHERE workspace=? AND kind IN ('group:'||?,'membership:'||?) AND "+removed).bind(chatWorkspace,id,id,...args),
-    ...['chat_pins','chat_mutes','regional_reads','reads','messages'].map(table=>
+    ...['chat_pins','chat_mutes','regional_reads','reads','scheduled_direct_messages','messages'].map(table=>
       db.prepare(`DELETE FROM ${table} WHERE topic_id IN (${removalIds}) AND `+removed).bind(...scopeArgs))
   ]);
   if(!changed.meta.changes){

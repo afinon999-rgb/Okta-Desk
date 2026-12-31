@@ -70,14 +70,14 @@ test('support 95 installed Apple bars separate system fill without changing Andr
   assert.doesNotMatch(apple,/safe-area-inset-(?:top|right|left)|height:4[0-3]px|min-height:4[0-3]px/);
 });
 
-test('both navigation menus count one state snapshot, keeping archives, silent chats and only one news mirror',async()=>{
+test('both navigation menus count one state snapshot, excluding the retired room, keeping silent chats and only one news mirror',async()=>{
   const {chatUnread}=await import('../src/client/chat-unread.js');
   const topic={id:'bar',unread:7,muted:true},broadcast={kind:'lead',id:'lead:brew:news',unread:2};
   const data={topics:[topic,{id:'announcements',unread:4}],rooms:[broadcast,{kind:'direct',unread:5}],chat_archive:{unread:3}};
   assert.equal(chatUnread(null),0);
-  assert.equal(chatUnread(data),19);
-  assert.equal(chatUnread({...data,topics:[topic]}),17);
+  assert.equal(chatUnread(data),16);
+  assert.equal(chatUnread({...data,topics:[topic]}),14);
   const app=await read('src/client/app.jsx');
   assert.match(app,/const unread=chatUnread\(data\)/);
-  assert.equal((app.match(/Непрочитанных сообщений с учётом архива и чатов без звука/g)||[]).length,2);
+  assert.equal((app.match(/Непрочитанных сообщений с учётом чатов без звука/g)||[]).length,2);
 });

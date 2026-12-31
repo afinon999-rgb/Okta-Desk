@@ -14,7 +14,7 @@ function delayed(record,pair,delay){
 function read(device,area,key){try{return device[area].getItem(key);}catch{return null;}}
 function write(device,area,key,value){try{device[area].setItem(key,value);}catch{}}
 
-export function observeWebUpdates(device,onNotice,{once=false}={}){
+export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.navigator.onLine!==false}={}){
   const doc=device.document,current=buildId(doc.querySelector('meta[name="okta-desk-build"]')?.content);
   let target='',shown='',deferred='',attempt='',retryStorageAt=0;
   const unconfirmed=new Map();
@@ -50,7 +50,7 @@ export function observeWebUpdates(device,onNotice,{once=false}={}){
     return delayed(deferred,pair,postponeMs)||delayed(read(device,'sessionStorage',later),pair,postponeMs)
       ||delayed(attempt,pair,retryReloadMs)||delayed(read(device,'sessionStorage',attempted),pair,retryReloadMs);
   }
-  const active=()=>!stopped&&doc.visibilityState!=='hidden'&&device.navigator.onLine!==false;
+  const active=()=>!stopped&&doc.visibilityState!=='hidden'&&online();
   function pause(){
     device.clearTimeout(poll);poll=undefined;
     controller?.abort();
@@ -196,7 +196,11 @@ export function updateGuard(doc,{includeDialogs=true,quiet=false}={}){
 // per-build attempt marker. A stale shell cannot cause a reload loop.
 export function observeSilentWebUpdates(device,{safeToReload,reload}){
   let build='',busy=false,stopped=false,timer;
-  const active=()=>!stopped&&build&&device.document.visibilityState!=='hidden'&&device.navigator.onLine!==false;
+  // A completed session read can contradict a stale Android connectivity hint.
+  // Never poll for evidence. A subsequent offline/hidden event invalidates it.
+  let provenUntil=0;
+  const online=()=>device.navigator.onLine!==false||Date.now()<provenUntil;
+  const active=()=>!stopped&&build&&device.document.visibilityState!=='hidden'&&online();
   function cancel(){device.clearTimeout(timer);timer=undefined;}
   function schedule(){
     if(!active())return cancel();
@@ -206,13 +210,21 @@ export function observeSilentWebUpdates(device,{safeToReload,reload}){
   }
   const tracker=observeWebUpdates(device,notice=>{
     build=notice?.kind==='available'?notice.build:'';schedule();
-  },{once:true});
+  },{once:true,online});
+  function readReady(){
+    if(device.navigator.onLine!==false||device.document.visibilityState==='hidden')return;
+    provenUntil=Date.now()+15000;
+    void tracker.check();
+    schedule();
+  }
+  function offline(){provenUntil=0;cancel();}
+  function visibility(){if(device.document.visibilityState==='hidden')offline();else schedule();}
   async function attempt(){
     if(!active()||busy||!safeToReload())return false;
     busy=true;
     try{return await tracker.accept(build,safeToReload,reload);}finally{busy=false;}
   }
-  const events=[[device.document,'visibilitychange',schedule],[device,'offline',cancel],[device,'online',schedule]];
+  const events=[[device.document,'visibilitychange',visibility],[device,'offline',offline],[device,'online',schedule],[device,'desk-read-ready',readReady]];
   for(const [node,name,listener] of events)node.addEventListener(name,listener);
   return {attempt,stop(){
     stopped=true;cancel();tracker.stop();

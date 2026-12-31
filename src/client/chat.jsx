@@ -3,13 +3,13 @@ import {preparePhotoCollection} from './photo-collection.js';
 import {prepareCompatiblePhoto,isPreparedPhoto,safePhotoRejection,nameLivePhotoCopy} from './compatible-photo.js';
 import {useRequestSignal} from './request-signal.js';
 import {readChatPage,readChatReceipt,writeChatMessage,prepareChatLocalFile} from './chat-request.js';
-import {prepareUploadFile} from './upload-file.js';
+import {prepareDeviceFile,prepareUploadFile} from './upload-file.js';
 import {StaffContact} from './staff-contact.jsx';
 const participantLabel=n=>`${n} ${n%10===1&&n%100!==11?'участник':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'участника':'участников'}`;
 import {ChatParticipants} from './chat-participants.jsx';
 import {ChatPlane,ChatClip,ChatSticker,ChatSmile} from './chat-icons.jsx';
 import React,{useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import { Check, CheckCheck, ArrowDown, LoaderCircle, AtSign, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, BellOff, Pin, PinOff, Ellipsis} from 'lucide-react';
+import { Check, CheckCheck, ArrowDown, LoaderCircle, Clock, Mic, Paperclip, MessagesSquare, Smile, Download, Search, Mail, MailPlus, ChevronLeft, BookOpen, X, LockKeyhole, MessageCircle, MapPin, BellRing, BellOff, Pin, PinOff, Ellipsis} from 'lucide-react';
 import {announcementRoom,isNewsDesk} from '../broadcast.js';
 import {commonChatId,groupTopicUnread,roomCaption,roomPurpose} from '../topics.js';
 import {canDo,isLeader,roleName,canDirectText,canParticipate,canDownloadWorkFiles,staffDepartment} from '../roles.js';
@@ -44,11 +44,12 @@ import {ChatTopicMenu,ReadAllButton} from './chat-topic-menu.jsx';
 import {useTopicPress} from './topic-press.js';
 import {DeviceAttachment} from './device-attachment.jsx';
 import {saveLocalFile} from './device-files.js';
-import {ImagePlus,Camera,Images,Film} from 'lucide-react';
+import {ImagePlus,Camera,Images} from 'lucide-react';
 import {Video} from 'lucide-react';
 import {VideoPlayback} from './video-playback.jsx';
 import {VoicePlayback} from './voice-playback.jsx';
 import {useVoicePress} from './voice-press.js';
+import {useSchedulePress} from './schedule-press.js';
 import {onReadRecovery,transientReadError} from './read-recovery.js';
 import {deferredPage,PageContent} from './deferred-page.jsx';
 import {ChatModeration,ReadOnlyChat} from './chat-moderation.jsx';
@@ -63,7 +64,7 @@ import {StickerArt,StickerPalette} from './custom-stickers.jsx';
 import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
 const VideoRecorder=deferredPage(()=>import('./direct-video.jsx'),null,'default',undefined,{interactive:true});
 const VoiceRecorder=deferredPage(()=>import('./direct-voice.jsx'),null,'default',<p role="status">Открываем микрофон…</p>,{interactive:true});
-const ScheduledDirect=deferredPage(()=>import('./direct-scheduled.jsx'));
+const ScheduledMessages=deferredPage(()=>import('./direct-scheduled.jsx'));
 const time=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'});
 const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',year:'numeric'});
 function sameGroup(first,second){
@@ -281,6 +282,7 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
   const [selectingText,setSelectingText]=useState(false),[archive,setArchive]=useState(false);
   const [forwarding,setForwarding]=useState(null),[editing,setEditing]=useState(null),[deleting,setDeleting]=useState(null);
   const [directTool,setDirectTool]=useState(null);
+  const [scheduleBusy,setScheduleBusy]=useState(false);
   const [removing,setRemoving]=useState(false),[topicMenu,setTopicMenu]=useState(false);
   const openTopicMenu=()=>setTopicMenu(true);
   const titlePress=useTopicPress(openTopicMenu,openTopicMenu);
@@ -329,7 +331,7 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
     const attempt=++photoAttempt.current,source=file;
     setPreparingJpeg(true);setSaveError('');
     try{
-      const copy=await prepareChatJpeg(source);
+      const copy=await prepareDeviceFile(()=>prepareChatJpeg(source));
       if(attempt!==photoAttempt.current||currentDraftKey.current!==key||readDraft(key).file!==source)return;
       editDraft(key,{file:copy});setJpegRecovery(null);
       setJpegReady(copy);
@@ -363,6 +365,7 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
   // WebView delegates video to Android; iOS reliably finalizes a camera file.
   const systemVideo=personal&&(onAppleMobile()||webViewCode()>=13);
   function openVideo(){
+    if(directTool)return;
     setPanel(null);
     if(systemVideo){camera.current?.click();return;}
     videoInput.current=videoPress.current.current||{};
@@ -375,11 +378,18 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
     setDirectTool('video');
   }
   const videoPress=useVoicePress(openVideo);
+  function videoUnavailable(){
+    // A system picker has already returned the only local copy. Only a
+    // deliberate retry may load the preview again. Never reopen the camera.
+    if(videoInput.current?.file){setDirectTool('video-retry');return;}
+    closeVideo();setSaveError('Не удалось открыть камеру. Повторите попытку.');
+  }
   function closeVideo(){
     videoPress.current.current?.dispose();videoInput.current=null;setDirectTool(null);
     focusComposerControl('.compose-video');
   }
   const voicePress=useVoicePress(()=>{
+    if(directTool)return;
     voiceInput.current=voicePress.current.current;
     setPanel(null);setDirectTool('voice');
   });
@@ -499,6 +509,17 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
   }
   function keepCaret(event){
     if(document.activeElement===composerText.current&&event.target.closest('button'))event.preventDefault();
+  }
+  function pickAttachment(accept,camera=false){
+    setPanel(null);
+    const input=filePicker.current;
+    if(!input||lock.current)return;
+    // Keep the system picker in the trusted click, even after a camera cancellation.
+    input.accept=accept;
+    input.multiple=!camera;
+    if(camera)input.setAttribute('capture','environment');
+    else input.removeAttribute('capture');
+    input.click();
   }
   // A refresh of the latest messages cannot repair a missing older page.
   const [historyFault,setHistoryFault]=useState(null);
@@ -705,11 +726,12 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
     }catch(e){if(alive.current)setMarkError(e.message);}
     finally{markLock.current=false;if(alive.current)setMarkBusy(false);}
   }
-  async function send(e){e.preventDefault();if(reply?.blocked||currentDraftKey.current!==key||filePreparationRef.current?.key===key||lock.current||preparingJpeg||photoPending||readOnly||!moderation||selfMute||fileHint&&!file||!draft.trim()&&!material&&!file)return;
+  async function send(e){e.preventDefault();if(directTool==='scheduled'||reply?.blocked||currentDraftKey.current!==key||filePreparationRef.current?.key===key||lock.current||preparingJpeg||photoPending||readOnly||!moderation||selfMute||fileHint&&!file||!draft.trim()&&!material&&!file)return;
     lock.current=true;setSaving(true);setSaveError('');setJpegRecovery(null);
     const submitted=e.currentTarget?.form||e.currentTarget;
-    let outgoing=prepareSend(key);const controller=new AbortController();sendRequest.current=controller;
+    let outgoing;const controller=new AbortController();sendRequest.current=controller;
     try {
+      outgoing=prepareSend(key);
       if((outgoing.replyRef??null)!==(reply?.ref??null))return;
       if(reply?.verify&&(!await reply.verify(controller.signal)||readDraft(key).token!==outgoing.token))return;
       const payload={topic_id:topic.id,token:outgoing.token,...normalizedMessage(outgoing),material_id:outgoing.material||null,...reply&&{reply_to:reply.seq,reply_part:reply.part}};
@@ -744,7 +766,8 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
       else void load().then(()=>{if(alive.current)void refresh({join:true});});
     }
     catch(err){if(alive.current&&currentDraftKey.current===key){
-      if(!outgoing.files&&!isPreparedPhoto(outgoing.file)&&canPrepareChatJpeg(err,outgoing.file)&&readDraft(key).file===outgoing.file){setSaveError('');setJpegRecovery({key,file:outgoing.file});}
+      if(!outgoing)setSaveError('Не удалось подготовить сообщение. Попробуйте ещё раз.');
+      else if(!outgoing.files&&!isPreparedPhoto(outgoing.file)&&canPrepareChatJpeg(err,outgoing.file)&&readDraft(key).file===outgoing.file){setSaveError('');setJpegRecovery({key,file:outgoing.file});}
       else setSaveError(err.message);
       if(err.status===403)void load();
     }}finally{if(sendRequest.current===controller)sendRequest.current=null;lock.current=false;if(alive.current)setSaving(false);}
@@ -754,9 +777,9 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
     lock.current=true;setSaving(true);setSaveError('');
     const controller=new AbortController();sendRequest.current=controller;
     const tokenKey=topic.id+'/'+sticker.id+(reply?.ref?'/'+reply.seq+'/'+(reply.part??''):'');
-    let outgoing=stickerTokens.current.get(tokenKey);
-    if(!outgoing){outgoing=crypto.randomUUID();stickerTokens.current.set(tokenKey,outgoing);}
     try{
+      let outgoing=stickerTokens.current.get(tokenKey);
+      if(!outgoing){outgoing=crypto.randomUUID();stickerTokens.current.set(tokenKey,outgoing);}
       if(reply?.verify&&!await reply.verify(controller.signal))return;
       await writeChatMessage('message?region='+data.region,{topic_id:topic.id,token:outgoing,body:stickerBody(sticker.id),mentions:[],material_id:null,...reply&&{reply_to:reply.seq,reply_part:reply.part}},{signal:controller.signal,sticker:true});
       if(!alive.current||currentDraftKey.current!==key||sendRequest.current!==controller)return;
@@ -812,6 +835,17 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
   const ownReaction=reactionMessage?.reactions?.find(r=>r.mine)?.emoji;
   const chooseReply=useCallback(message=>{setReply(message);setActionMessage(null);setPanel(null);requestAnimationFrame(()=>composerText.current?.focus({preventScroll:true}));},[setReply]);
   const canReply=moderation&&!selfMute&&!readOnly;
+  const hasOutbox=moderation&&!common&&!publishing&&!mirror&&!topic.official&&(participates||textOnly);
+  const canSchedule=hasOutbox&&canReply&&participates;
+  const showRecorders=personal&&!textOnly&&!draft.trim()&&!material&&!fileHint&&!preparingFile&&!saving;
+  function openSchedule(){
+    if(!hasOutbox||directTool||lock.current||saving)return;
+    mention.dismiss();setPanel(null);setDirectTool('scheduled');
+  }
+  const schedulePress=useSchedulePress(canSchedule&&!directTool&&!saving,openSchedule);
+  const scheduleButton=hasOutbox&&<IconButton className="compose-schedule" icon={Clock} label="Отложенные сообщения"
+    title={canSchedule?'Отправить позже или посмотреть очередь':'Отложенные сообщения'} aria-haspopup="dialog"
+    disabled={saving} onClick={openSchedule}/>;
   const jumpToMessage=useCallback(seq=>{
     if(anchor===seq)feed.current?.querySelector('[data-message-seq="'+seq+'"]')?.scrollIntoView({block:'center'});
     else goto('topics',topic.id,'',data.region,seq);
@@ -833,7 +867,8 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
     try{
       if(!selected.size)throw Error('Выберите непустой файл.');
       selected=(await prepareUploadFile(selected)).file;
-      let summary=null;if(chatMediaType(selected.name).startsWith('image/')){summary=await preparePhotoCollection([selected],(i,n)=>setPhotoProgress('Готовим фото '+i+' из '+n+'…'));selected=summary.files[0];}else if(!selected.size||selected.size>chatFileLimit)throw Error('Файл должен помещаться в 15 МБ. Видео автоматически не сжимаем.');
+      if(!current())return;
+      let summary=null;if(chatMediaType(selected.name).startsWith('image/')){summary=await preparePhotoCollection([selected],(i,n)=>{if(current())setPhotoProgress('Готовим фото '+i+' из '+n+'…');});selected=summary.files[0];}else if(!selected.size||selected.size>chatFileLimit)throw Error('Файл должен помещаться в 15 МБ. Видео автоматически не сжимаем.');
       if(!current())return;
       // An explicit rejected selection leaves the visible original available for
       // a deliberate retry, including the existing JPEG recovery workflow.
@@ -866,7 +901,7 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
     if(!files.length){mention.props.onPaste?.(event);return;}
     event.preventDefault();chooseComposerFiles(files,Boolean(readDraft(key).file&&chatMediaType(readDraft(key).file.name)));
   }
-  return <section className="thread" aria-label={roomCaption(topic)}><header className="thread-head" data-room-purpose={purpose||undefined}><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
+  return <section className="thread" data-update-sensitive={directTool==='video'||directTool==='video-retry'||undefined} aria-label={roomCaption(topic)}><header className="thread-head" data-room-purpose={purpose||undefined}><IconButton icon={ChevronLeft} label={nested?'Темы группы':personal?'Личные переписки':'Список тем'} className="mobile-back" onClick={()=>{if(nested){goto('topics',topic.parent_id);openGroupTopics?.();}else backToChatList();}}/>
     {personal?<button type="button" className="text-button" aria-label="Профиль собеседника" onClick={()=>setContact(topic.peer_id)}><Avatar chat id={topic.peer_id} version={topic.peer_avatar_version} name={topic.title}/></button>:group?<Avatar kind="group" id={topic.id} version={topic.avatar_version} name={topic.title}/>:<TopicIcon topic={topic}/>}<div className="row-copy"><h2><button type="button" className="thread-topic-title topic-press-target" {...titlePress}><span>{publishing?'Новости':topic.title}</span>{topic.muted&&<BellOff className="chat-muted-indicator" size={16} role="img" aria-label="Без звука"/>}</button></h2><small>{purpose&&purpose+' · '}{!publishing&&participantCount>0&&`${participantLabel(participantCount)} · `}{subtitle}{moderation?.bot_reader&&" · Доступно API-боту"}</small></div>
     {!common&&regular&&(brew||!topic.department_access)&&canDo(data.viewer,'topics.pin')&&<button type="button" className="topic-pin-toggle" title={pinLabel} aria-label={pinLabel} disabled={markBusy} aria-pressed={Boolean(topic.pinned)}
       onClick={()=>mark('topic/pin',!topic.pinned)}>{topic.pinned?<PinOff size={18}/>:<Pin size={18}/>}<span>{pinLabel}</span></button>}
@@ -884,8 +919,19 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
     {topicMenu&&<ChatTopicMenu readAll={readAll} refreshActivity={refreshActivity} data={data} topic={topic} viewer={data.viewer} region={data.region} refresh={refresh} close={()=>setTopicMenu(false)}/>}
     {inviting&&<GroupForm data={data} topic={nested?data.rooms.find(room=>room.id===topic.parent_id&&room.kind==='private_group'):topic} refresh={refresh} close={()=>setInviting(false)}/>}
     {systemVideo&&!readOnly&&!selfMute&&<input hidden type="file" accept="video/*" capture="user" aria-label="Снять видеокружок" ref={camera} onChange={recorded}/>}
-    {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder onUnavailable={()=>{closeVideo();setSaveError('Не удалось открыть камеру. Повторите попытку.');}} key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} replyPart={reply?.part} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
-    {personal&&directTool==='scheduled'&&moderation&&<PageContent><ScheduledDirect topic={topic} draftKey={key} text={draft} attached={Boolean(material||fileHint)} writable={participates&&!selfMute} onClose={()=>setDirectTool(null)} onDelivered={load}/></PageContent>}
+    {personal&&directTool==='video-retry'&&!readOnly&&!selfMute&&<Dialog title="Видеокружок" onClose={closeVideo}>
+      <p role="alert">Не удалось открыть запись. Нажмите «Повторить», чтобы посмотреть снятое видео.</p>
+      <div className="button-row">
+        <button type="button" className="button primary" onClick={()=>setDirectTool('video')}>Повторить</button>
+        <button type="button" className="button secondary" onClick={closeVideo}>Отмена</button>
+      </div>
+    </Dialog>}
+    {personal&&directTool==='video'&&!readOnly&&!selfMute&&<PageContent><VideoRecorder onUnavailable={videoUnavailable} key={topic.id} topic={topic} press={videoInput.current} replyTo={reply?.seq} replyPart={reply?.part} onClose={closeVideo} onSent={afterDirectSend}/></PageContent>}
+    {hasOutbox&&directTool==='scheduled'&&<Dialog title="Отложенные сообщения" className="schedule-dialog" busy={scheduleBusy}
+      onClose={()=>{setDirectTool(null);focusComposerControl('.compose-schedule');}}>
+      <ScheduledMessages key={key} topic={topic} region={data.region} draftKey={key} otherKey={otherKey} draft={current}
+        reply={Boolean(reply)} writable={canSchedule} onBusyChange={setScheduleBusy} onDelivered={load}/>
+    </Dialog>}
     {archive&&<RegionalArchive topic={topic} data={data} anchor={typeof archive==='number'?archive:0} close={()=>setArchive(false)}/>}
     {details&&<Dialog title={roomCaption(topic)} className={group||nested?"group-details":""} busy={readingAll} onClose={()=>{if(!readAllLock.current)setDetails(false);}}>
       <div className="group-details-content">      {(topic.description!==topic.title&&(topic.description||!(group||nested)))&&<p className="thread-description">{topic.description||subtitle}</p>}
@@ -894,7 +940,6 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
       {(group||nested)&&<>{group&&topic.group_creator===data.viewer.id&&<GroupPhoto key={topic.id+'/'+(topic.avatar_revision||0)} kind="group" target={topic} refresh={refresh} onSaved={()=>setDetails(false)} onCancel={()=>setDetails(false)}/>}{canInviteGroup(topic,data.viewer)&&(!nested||data.rooms.some(room=>room.id===topic.parent_id&&room.kind==='private_group'))&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setInviting(true);}}><span className="icon-tile all"><UserPlus size={21}/></span><span><strong>Добавить участников</strong></span></button>}<GroupMembers topic={topic} viewer={data.viewer} people={members} refresh={refresh}/>
       </>}{moderation?.bot_reader&&<p>Владелец разрешил API-боту читать сообщения этой темы.</p>}<div className="message-actions">
         <ReadAllButton details topic={topic} readAll={readAll} close={()=>setDetails(false)} busy={readingAll} setBusy={setReadingAll} requestLock={readAllLock}/>
-        {personal&&moderation&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setDirectTool('scheduled');}}><span className="icon-tile all"><Clock size={21}/></span><span><strong>Отложенные сообщения</strong></span></button>}
         {!mirror&&moderation?.can_manage&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setManageMutes(true);}}><span className="icon-tile all"><LockKeyhole size={21}/></span><span><strong>Кто может писать</strong></span></button>}
         <button type="button" className="menu-choice" onClick={()=>{setDetails(false);writeOwner();}}><span className="icon-tile all"><MailPlus size={21}/></span><span><strong>Анонимно владельцу</strong></span></button>
         {regular&&canDo(data.viewer,'topics.move')&&topic.region!=='both'&&<button type="button" className="menu-choice" onClick={()=>{setDetails(false);setMoving(true);}}><span className="icon-tile all"><MapPin size={21}/></span><span><strong>Перенести тему</strong></span></button>}
@@ -912,7 +957,7 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
       setRemoving(false);if(nested)goto('topics',topic.parent_id);else if(personal||group)gotoChatView('direct');else goto('topics','','',data.region);
       refresh();refreshActivity?.();
     }}/>}
-    {moving&&<Dialog title="Перенести тему?" onClose={()=>{if(!moveBusy)setMoving(false);}}><div className="detail-stack"><p>Тема «{topic.title}» и её сообщения будут во вкладке «{chatRegions[otherRegion]}».</p><FormError message={moveError}/><div className="button-row"><button className="button secondary" disabled={moveBusy} onClick={()=>setMoving(false)}>Отмена</button><button className="button primary" disabled={moveBusy} onClick={moveTopic}>Перенести</button></div></div></Dialog>}
+    {moving&&<Dialog title="Перенести тему?" onClose={()=>{if(!moveBusy)setMoving(false);}}><div className="detail-stack"><p>Тема «{topic.title}» и её сообщения будут во вкладке «{chatRegions[otherRegion]}». Отложенные сообщения в этой теме будут отменены.</p><FormError message={moveError}/><div className="button-row"><button className="button secondary" disabled={moveBusy} onClick={()=>setMoving(false)}>Отмена</button><button className="button primary" disabled={moveBusy} onClick={moveTopic}>Перенести</button></div></div></Dialog>}
     {pinned&&<button className="thread-pin" type="button" onClick={()=>jumpToMessage(pinned.seq)}><Pin size={16}/>
       <span><strong>Закреплённое сообщение</strong><small>{messageLabel(pinned.body)||pinned.file_name||pinned.material_title||'Прикреплённый материал'}</small></span></button>}
     {!actionMessage&&<FormError message={markError}/>}
@@ -973,7 +1018,7 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
       sticking.current=true;feed.current.scrollTop=feed.current.scrollHeight;setAway(false);
     }}/>}</div>
     {anchor&&<button className="recent-messages" onClick={()=>{latest.current=topic.id;goto('topics',topic.id,'',data.region);}}>К последним сообщениям</button>}
-    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{common?'Архив · Только чтение':!participates?'Чат доступен для просмотра':mirror&&canReact?'Объявления руководства · Можно ставить реакции':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}/>:personal&&directTool==='voice'?
+    {readOnly?<div className="chat-readonly"><LockKeyhole size={16}/>{common?'Архив · Только чтение':!participates?'Чат доступен для просмотра':mirror&&canReact?'Объявления руководства · Можно ставить реакции':mirror?'Объявления руководства · Только чтение':'Публикацию объявлений разрешает владелец.'}</div>:!moderation?null:selfMute?<ReadOnlyChat mute={selfMute}>{scheduleButton}</ReadOnlyChat>:personal&&directTool==='voice'?
       <div className="composer voice-composer" data-update-sensitive><PageContent fallback={<p role="status">Открываем микрофон…</p>}>
         <VoiceRecorder onUnavailable={()=>{closeVoice();setSaveError('Не удалось открыть микрофон. Повторите попытку.');}} topic={topic} replyTo={reply?.seq} replyPart={reply?.part} press={voiceInput.current} onClose={closeVoice} onSent={afterDirectSend}/>
       </PageContent></div>:<form ref={composer} className="composer" onSubmit={send}
@@ -991,8 +1036,10 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
       {files?.length>1&&<ChatAlbumDraft files={files} progress={preparingFile?photoProgress:undefined} disabled={saving||Boolean(preparingFile)} onRemove={index=>{setSaveError('');chooseComposerFiles(files.filter((_,i)=>i!==index),false);}}/>}
       {!files&&fileHints?.length>1&&<small>Выберите набор из {fileHints.length} фото заново после обновления страницы.</small>}
       {(!files?.length||Boolean(preparingFile))&&(preparingFile||fileHint)&&<div className="attach-row chat-file-draft"><Paperclip size={17}/><span>{(preparingFile||fileHint).name}<small role={preparingFile?'status':undefined}>{preparingFile?(photoProgress||'Готовим файл…'):file?saving?'Отправляем…':bytesLabel(fileHint.size):'Выберите файл ещё раз после обновления страницы'}</small></span>
-        {!preparingFile&&!file&&<button type="button" className="text-button" onClick={()=>filePicker.current?.click()}>Выбрать</button>}
+        {!preparingFile&&!file&&<button type="button" className="text-button" onClick={()=>pickAttachment(chatMediaType(fileHint.name)?chatMediaAccept:chatFileAccept)}>Выбрать</button>}
         <IconButton label="Убрать файл" icon={X} disabled={saving} onClick={()=>{photoAttempt.current++;filePreparationRef.current=null;setFilePreparation(null);setPreparingJpeg(false);setJpegRecovery(null);setJpegReady(null);setSaveError('');editDraft(key,{file:null,photoPending:false,photoReduction:null});}}/></div>}
+      {photoPending&&file&&!preparingFile&&<button type="button" className="text-button" disabled={saving}
+        onClick={()=>chooseComposerFiles(files||[file])}>Повторить подготовку</button>}
       {photoReduction&&<small role="status">Размер уменьшен: {bytesLabel(photoReduction.originalSize)} → {bytesLabel(photoReduction.size)}. Оригиналы на устройстве сохранены.</small>}
       {jpegReady===file&&file&&<small role="status">JPEG-копия готова. Нажмите «{sendLabel}».</small>}
       {recoverable&&<div className="chat-photo-recovery"><p>Обычный кадр без движения, HDR и метаданных. Оригинал на устройстве сохранится.</p>
@@ -1009,22 +1056,16 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
       {panel==='emoji'&&<div className="composer-palette" id="message-emoji" onMouseDown={keepCaret}><EmojiChoices label="Эмодзи для сообщения" onPick={insertEmoji}/></div>}
       {panel==='stickers'&&<div className="composer-palette sticker-palette" id="message-stickers"><StickerPalette disabled={saving||Boolean(reply?.blocked)} onPick={sendSticker}/></div>}
       {panel==='tools'&&<div className="composer-tools message-actions" id="message-tools" role="group" aria-label="Действия с сообщением" onMouseDown={keepCaret}>
-        <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.removeAttribute('capture');filePicker.current.accept='image/*';filePicker.current.multiple=true;filePicker.current.click();}}}><Images size={18}/>Фото из медиатеки</button>
-        <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.removeAttribute('capture');filePicker.current.accept=chatMediaAccept;filePicker.current.multiple=true;filePicker.current.click();}}}><Film size={18}/>Добавить фото или видео</button>
-        <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.removeAttribute('capture');filePicker.current.accept=chatFileAccept;filePicker.current.multiple=true;filePicker.current.click();}}}><Paperclip size={18}/>Прикрепить файл</button>
-        {personal&&<>
-          <button type="button" disabled={saving} onClick={()=>{voiceInput.current=null;setPanel(null);setDirectTool('voice');}}><Mic size={18}/>Голосовое сообщение</button>
-          <button type="button" disabled={saving} onClick={openVideo}><Video size={18}/>Видеокружок</button>
-        </>}
-        <button type="button" disabled={saving} onClick={()=>{setPanel(null);if(filePicker.current){filePicker.current.accept='image/*';filePicker.current.multiple=false;filePicker.current.setAttribute('capture','environment');filePicker.current.click();}}}><Camera size={18}/>Снять фото</button>
+        <button type="button" disabled={saving} onClick={()=>pickAttachment(chatMediaAccept)}><Images size={18}/>Фото и видео</button>
+        <button type="button" disabled={saving} onClick={()=>pickAttachment('image/*',true)}><Camera size={18}/>Снять фото</button>
+        <button type="button" disabled={saving} onClick={()=>pickAttachment(chatFileAccept)}><Paperclip size={18}/>Прикрепить файл</button>
         {canAttachMaterial&&<button type="button" onClick={()=>{setPanel(null);setAttaching(true);focusComposerControl('#message-material');}}><BookOpen size={18}/>Прикрепить материал</button>}
-        {personal&&<button type="button" disabled={saving} onClick={()=>{setPanel(null);setDirectTool('scheduled');}}><Clock size={18}/>Отложенная отправка</button>}
-        <button type="button" onClick={()=>{setPanel(null);mention.insertAt();}}><AtSign size={18}/>Упомянуть через @</button>
       </div>}
       {publishing&&<div className="announcement-audience" id="announcement-audience">Вся команда · оба региона</div>}
-      <div className={"compose-line"+(draft.trim()?" compose-expanded":"")}>
+      <div className={"compose-line"+(draft.trim()?" compose-expanded":showRecorders?" compose-recorders":"")}>
         <div className="compose-field">
-          {!textOnly&&<IconButton className="compose-attach" icon={ChatClip} label={personal?'Действия с личным сообщением':'Вложение или упоминание'} aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>}
+          {!textOnly&&<IconButton className="compose-attach" icon={ChatClip} label="Вложения" aria-controls="message-tools" aria-expanded={panel==='tools'} onMouseDown={keepCaret} onClick={e=>togglePanel('tools',e)}/>}
+          {scheduleButton}
           <div className="compose-input">
           <span aria-hidden="true" className="compose-measure">{draft+'\u200b'}</span>
           <textarea ref={composerText} aria-label="Сообщение" aria-describedby={publishing?'announcement-audience':undefined} placeholder={publishing?'Объявление…':'Сообщение…'} rows={1} maxLength={4000} value={draft} {...mention.props} onPaste={textOnly?undefined:pasteComposerFile}
@@ -1032,10 +1073,10 @@ function Thread({topic,data,localReply,readAll,receipt,topicUnread,refresh,ancho
             onChange={e=>{setPanel(null);mention.props.onChange(e);}}
             onKeyDown={e=>{if(mention.onKeyDown(e))return;if(!e.nativeEvent.isComposing&&e.key==='Enter'&&(e.ctrlKey||e.metaKey))send(e);}}/>
         </div>{!textOnly&&<IconButton icon={ChatSticker} label="Отправить стикер" aria-expanded={panel==='stickers'} aria-controls="message-stickers" onClick={e=>togglePanel('stickers',e)}/>}<IconButton icon={ChatSmile} label="Добавить эмодзи в сообщение" aria-expanded={panel==='emoji'} aria-controls="message-emoji" onMouseDown={keepCaret} onClick={e=>togglePanel('emoji',e)}/></div>
-        {personal&&!textOnly&&!draft.trim()&&!material&&!fileHint&&!preparingFile&&!saving?
+        {showRecorders?
           <><IconButton className="send-button compose-video" icon={Video} label="Видеосообщение" title={systemVideo?'Снять видеокружок':'Нажмите или удерживайте для записи'} {...(systemVideo?{onClick:openVideo}:videoPress.button)}/>
           <IconButton className="send-button compose-record" icon={Mic} label="Голосовое сообщение" title="Нажать для записи, удерживать для быстрой отправки" {...voicePress.button}/></>:
-          <button type="submit" disabled={reply?.blocked||saving||preparingJpeg||photoPending||Boolean(preparingFile)||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?(publishing?'Публикуем объявление':'Отправляем сообщение'):sendLabel}>
+          <button type="submit" disabled={reply?.blocked||saving||preparingJpeg||photoPending||Boolean(preparingFile)||Boolean(fileHint&&!file)||!draft.trim()&&!material&&!file} className="send-button" aria-busy={saving} aria-label={saving?(publishing?'Публикуем объявление':'Отправляем сообщение'):sendLabel} {...schedulePress}>
             {saving?<LoaderCircle className="spin" size={20} aria-hidden="true"/>:<ChatPlane size={24} aria-hidden="true"/>}
           </button>}
       </div>
@@ -1182,12 +1223,13 @@ export function Chats({ onDisplayed, data, id, filters, setFilters, refresh, anc
             <Mail size={15} aria-hidden="true"/>Непрочитанные
           </button>
         </div>
+        {filtersOpen&&active==='topic'&&data.viewer.can_remove_common_archive&&data.chat_archive&&
+          <button type="button" className="text-button topic-filter-reset" onClick={()=>goto('topics',commonChatId,'',data.region)}>Управление архивом форматов</button>}
         {filterCount>0&&topics.length>0&&<button type="button" className="text-button topic-filter-reset" onClick={()=>setFilters(allTopics)}>Сбросить фильтры</button>}
       </div>
       <div className="room-results">
         {topics.map(topic => <ChatListRow readAll={readAll} data={data} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region} active={topic.id===room?.id}
           key={topic.id}/>)}
-        {active==='topic'&&data.chat_archive&&<details><summary>Архив общего чата форматов</summary><ChatListRow readAll={readAll} refreshActivity={refreshActivity} data={data} topic={data.chat_archive} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/></details>}
         {folderTopics.some(t=>t.personal_hidden)&&<details><summary>Скрытые у меня</summary>{folderTopics.filter(t=>t.personal_hidden).map(topic=><ChatListRow readAll={readAll} data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={data.region}/>)}</details>}
         {isLeader(data.viewer)&&folderTopics.some(t=>t.archived)&&<details><summary>Убранные новостные темы</summary>{folderTopics.filter(t=>t.archived).map(topic=><ChatListRow readAll={readAll} data={data} key={topic.id} topic={topic} viewer={data.viewer.id} actor={data.viewer} refresh={refresh} region={active==='lead'?'global':data.region}/>)}</details>}
         {!topics.length && <Empty icon={filters.unreadOnly ? Mail : MessagesSquare}
