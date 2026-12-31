@@ -1,3 +1,4 @@
+import {watchWrite} from './section-diagnostics.js';
 import {api,beginWebRequest,sessionHeaders} from './api.js';
 import {requestDeadline} from './request-deadline.js';
 const partSize=8*1024*1024,sessions=new WeakMap(),directUploads=new WeakMap();
@@ -23,6 +24,7 @@ export async function uploadChunks(target,file,onProgress=()=>{}){
       for(let index=0;index<Math.ceil(file.size/partSize);index++){
         if(controller.signal.aborted)throw Error('Загрузка отменена.');if(completed.has(index))continue;
         const body=file.slice(index*partSize,Math.min(file.size,(index+1)*partSize));
+        const failed=watchWrite('uploads/part',true);
         let partStatus;
         await requestDeadline(async signal=>{
         let response;
@@ -32,10 +34,17 @@ export async function uploadChunks(target,file,onProgress=()=>{}){
         try{answer=await response.json();}catch{throw Object.assign(Error('Не удалось получить подтверждение загрузки. Повторите загрузку файла.'),{status:response.status});}
         if(!response.ok)throw Object.assign(Error(answer?.error||'Часть не загружена. Повторите загрузку.'),{status:response.status,code:answer?.code});
         },{timeoutMs:120000,signal:controller.signal,message:'Не удалось подтвердить загрузку части. Повторите загрузку файла.'})
-          .catch(error=>{if([401,403,429].includes(partStatus))error.status=partStatus;throw error;});
+          .catch(error=>{
+            if(!controller.signal.aborted)failed?.(error,partStatus);
+            if([401,403,429].includes(partStatus))error.status=partStatus;
+            throw error;
+          });
         received+=body.size;onProgress(received);
       }
+      const scanFailed=watchWrite('uploads/status');
+      let scanSignal;
       await requestDeadline(async signal=>{
+      scanSignal=signal;
       if(status.status!=='checking'||status.checking_stale)status=await api('uploads/finish',{id:state.id},signal);
       let restarted=false;
       for(;!status.complete;){
@@ -48,7 +57,12 @@ export async function uploadChunks(target,file,onProgress=()=>{}){
         onProgress(file.size,'checking');
         await new Promise(resolve=>setTimeout(resolve,750));
       }
-      },{timeoutMs:240000,signal:controller.signal,message:'Проверка не подтверждена. Нажмите «Повторить загрузку».'});
+      },{timeoutMs:240000,signal:controller.signal,message:'Проверка не подтверждена. Нажмите «Повторить загрузку».'})
+        .catch(error=>{
+          // A nested API deadline is already reported at its own boundary.
+          if(scanSignal?.aborted&&!controller.signal.aborted)scanFailed?.(error);
+          throw error;
+        });
     }
     if(controller.signal.aborted)throw Error('Загрузка отменена.');
     state.complete=true;onProgress(file.size);return state.id;

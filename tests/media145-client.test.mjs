@@ -1,3 +1,4 @@
+import {watchWrite} from '../src/client/section-diagnostics.js';
 import {beginWebRequest} from '../src/client/api.js';
 import {requestDeadline} from '../src/client/request-deadline.js';
 import test from 'node:test';
@@ -10,7 +11,7 @@ import {avatarImageLimit,photoLimit} from '../src/collections.js';
 const source=file=>readFile(new URL('../src/client/'+file,import.meta.url),'utf8');
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
 async function isolated(code,bindings){
- bindings={beginWebRequest,requestDeadline,...bindings};
+ bindings={beginWebRequest,requestDeadline,watchWrite,...bindings};
  const built=await transform(code,{loader:'jsx',format:'cjs',target:'es2022'}),module={exports:{}};
  new Function(...Object.keys(bindings),'module','exports',built.code)(...Object.values(bindings),module,module.exports);return module.exports;
 }

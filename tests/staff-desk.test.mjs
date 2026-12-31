@@ -1478,3 +1478,17 @@ test('only signed-in personal owner can add and remove diagnostic summaries with
   assert.ok([403,409].includes((await request(null,'grants/diagnostics',{...edit,previous:work},session)).status));
   assert.equal((await run('support_diagnostics')).status,401);
 });
+
+test('Brew API 503 is scoped to the server and never exports the response or caller',async t=>{
+  const {db}=await reportFixture(t);
+  const {ApiError}=await import('../src/server/common.js');
+  const {sectionSummary,serverFailure}=await import('../src/server/section-diagnostics.js');
+  const actor={id:'synthetic-person',active_format:'brew',staff_access:true};
+  const err=new ApiError(503,'PRIVATE_RESPONSE');
+  await serverFailure(db,{...actor,active_format:'fest'},'activity','GET',err);
+  await serverFailure(db,actor,'support/diagnostics','POST',err);
+  await serverFailure(db,actor,'activity','GET',err);
+  const {items}=await sectionSummary(db);
+  assert.deepEqual(items.map(i=>[i.area,i.stage,i.cause,i.status]),[['activity','server','http',503]]);
+  assert.doesNotMatch(JSON.stringify(items),/PRIVATE_RESPONSE|synthetic-person/);
+});

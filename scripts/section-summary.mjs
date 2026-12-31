@@ -1,7 +1,7 @@
-// Read-only, support.read, Brew only. Never print raw API errors or responses.
+// Read-only, diagnostics.read or support.read, Brew only. Never print raw API errors or responses.
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
-import {validSectionEvent} from '../src/section-codes.js';
+import {validSectionEvent,sampleCounts} from '../src/section-codes.js';
 
 export function renderSummary(data,html=''){
   if(!Array.isArray(data?.items)||data.items.length>200||typeof data.truncated!=='boolean')throw Error();
@@ -19,7 +19,12 @@ export function renderSummary(data,html=''){
       seconds,link,surface,attempt,line?label+'@'+line+':'+column:label,hits].join(' | '));
   }
   if(!data.items.length)result.push('Нет полученных событий за период.');
-  if(data.truncated)result.push('Показаны только последние 200 групп.');
+  if(data.items.length){
+    const c=sampleCounts(data.items);
+    result.push('Событий '+data.items.length+' · тайм-ауты '+c.timeout+' · долгие загрузки '+c.slow+
+      ' · HTTP 5xx '+c.unavailable+' · мобильная сеть '+c.cellular+' · сеть неизвестна '+c.unknown);
+  }
+  if(data.truncated)result.push('Показаны только последние 200 записей.');
   return result.join('\n');
 }
 async function main(){

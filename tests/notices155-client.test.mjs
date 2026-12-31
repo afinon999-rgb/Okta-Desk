@@ -1,3 +1,4 @@
+import {watchPushReceipt} from '../src/client/section-diagnostics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -19,7 +20,7 @@ function fixture(t,android=false){
   const useRef=current=>{const key=index++;return hooks[key]??={current};};
   const useEffect=(run,deps)=>{const key=index++,previous=hooks[key];if(!previous||deps.some((dep,i)=>dep!==previous.deps[i]))effects.push(()=>{previous?.cleanup?.();hooks[key]={deps,cleanup:run()};});};
   const useCallback=(value,deps)=>{const key=index++,previous=hooks[key];if(!previous||deps.some((dep,i)=>dep!==previous.deps[i]))hooks[key]={deps,value};return hooks[key].value;};
-  const bindings={resetPushContext,useState,useRef,useEffect,useCallback,React:{createElement(){}},window:win,document:doc,navigator:{serviceWorker:worker},Notification:win.Notification,
+  const bindings={watchPushReceipt,resetPushContext,useState,useRef,useEffect,useCallback,React:{createElement(){}},window:win,document:doc,navigator:{serviceWorker:worker},Notification:win.Notification,
     onAppleMobile:()=>false,fromHomeScreen:()=>true,isDeskAndroid:()=>false,trustedTabCode:()=>false,supportsAndroidPush:()=>true,
     browserDeadline,enableDevice,matchesPushKey,discardSubscription,notificationWorker,refreshNotificationWorker:()=>updates.push('update'),
     rememberPushScope(){},rememberPushChoice(){},androidPushLink:code=>code,localStorage:{getItem(){},setItem(){}},

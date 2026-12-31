@@ -8,6 +8,7 @@ import {createSession,localAuthEndpoint} from '../src/server/local-auth.js';
 import {androidPushApp,androidPushSettings,sendAndroidNotice,pruneAndroidPush} from '../src/server/android-push.js';
 import {deliverMentions,retryChatPush,pushDevice} from '../src/server/push.js';
 import {readMention} from '../src/server/mentions.js';
+import {diagnosticProfiles,ownerSummary} from '../src/server/section-diagnostics.js';
 
 const origin='https://desk.test';
 const project='okta-notification-fixture';
@@ -105,6 +106,7 @@ test('FCM receives a reference and only the paired app can fetch or acknowledge 
   assert.equal(result.status,'expired');
   assert.equal((await one.settings('status')).enabled,false);
   assert.equal((await two.settings('status')).enabled,true);
+  assert.deepEqual((await ownerSummary(DB)).items,[]);
 });
 
 test('native chat previews follow the current preference, membership and read state',async t=>{
@@ -152,6 +154,72 @@ test('native chat previews follow the current preference, membership and read st
     await DB.prepare("UPDATE members SET active_format='brew' WHERE id='android-reader'").run();
     await DB.prepare('DELETE FROM android_push_receipts WHERE id=?').bind(receiptId).run();
   }
+});
+
+async function reportFixture(t,kind){
+  const {DB,env,employee,pair}=await fixture(t);
+  const viewer=await employee('private-reader','brew');await employee('private-author','brew');
+  await pair(viewer,'d'.repeat(64),'synthetic_private_android_device_token');
+  await DB.prepare("INSERT INTO topics(id,title,description,area,created_at) VALUES('private-room','Private room','','chat',1)").run();
+  await DB.prepare("INSERT INTO messages(seq,token,topic_id,author,body,region,created_at) VALUES(91,'private-id','private-room','private-author','Private body','domodedovo',1)").run();
+  await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(91,'private-reader',?)").bind(kind).run();
+  return {DB,env};
+}
+
+for(const [response,cause] of [[200,null],[403,'pushCredentials'],[404,'pushConfig'],[400,'pushRefused'],[429,'pushDeferred'],[0,'pushUncertain']])
+test('anonymous FCM report for a Brew mention, provider outcome '+response,async t=>{
+  const {DB,env}=await reportFixture(t,'mention');
+  await diagnosticProfiles(DB,{mode:'enable-after-notice'},Date.now()-4000000);
+  let receipt;
+  await deliverMentions(env,origin,91,async(url,request)=>{
+    if(url.includes('oauth2'))return Response.json({access_token:'synthetic_private_access_token',expires_in:3600});
+    receipt=JSON.parse(request.body).message.data.receipt;
+    if(!response)throw Error('private-error');
+    return Response.json({error:{message:'private-error'}},{status:response});
+  });
+  assert.ok(receipt);
+  const {items}=await ownerSummary(DB);
+  assert.deepEqual(items.map(row=>[row.area,row.stage,row.cause,row.status,row.linked]),cause?[['pushAndroid','server',cause,0,false]]:[]);
+  if(cause)await assert.rejects(diagnosticProfiles(DB,{incident:items[0].incident}));
+  const raw=JSON.stringify(await DB.prepare("SELECT * FROM local_auth_rates WHERE bucket LIKE 'section/%'").all());
+  assert.doesNotMatch(raw,/private/i);
+  assert.ok(!raw.includes(receipt));
+  if(response===200)assert.equal((await DB.prepare('SELECT presented_at FROM android_push_receipts WHERE id=?').bind(receipt).first()).presented_at,null);
+});
+
+for(const mode of ['member','room','read','retry'])test('FCM reports recheck Brew scope on retry: '+mode,async t=>{
+  const {DB,env}=await reportFixture(t,'message');
+  if(mode==='room')await DB.prepare("UPDATE topics SET workspace='fest' WHERE id='private-room'").run();
+  let calls=0;
+  const send=async url=>{
+    if(url.includes('oauth2'))return Response.json({access_token:'synthetic_scope_access_token',expires_in:3600});
+    return new Response(null,{status:++calls===1?(mode==='room'?429:200):403});
+  };
+  await deliverMentions(env,origin,91,send);
+  const saved=await DB.prepare('SELECT payload FROM android_push_receipts').first('payload');
+  assert.doesNotMatch(saved,/brew_notice|pushAndroid/);
+  if(mode==='member')await DB.prepare("UPDATE members SET active_format='fest',dual_access=1 WHERE id='private-reader'").run();
+  if(mode==='read')await DB.prepare('UPDATE message_mentions SET read_at=1').run();
+  await pruneAndroidPush(env,Date.now()+65000,send,origin);
+  assert.equal(calls,mode==='read'?1:2);
+  assert.deepEqual((await ownerSummary(DB)).items.map(row=>row.cause),mode==='retry'?['pushCredentials']:[]);
+});
+
+test('failed diagnostics do not interrupt FCM retry or unregistered device cleanup',async t=>{
+  const {DB,env}=await reportFixture(t,'message');
+  await DB.prepare(`CREATE TRIGGER reject_report BEFORE INSERT ON local_auth_rates WHEN NEW.bucket LIKE 'section/%'
+    BEGIN SELECT RAISE(FAIL,'report unavailable'); END`).run();
+  let calls=0;
+  const send=async url=>{
+    if(url.includes('oauth2'))return Response.json({access_token:'synthetic_private_access_token',expires_in:3600});
+    if(++calls===1)return new Response(null,{status:429});
+    return Response.json({error:{details:[{'@type':'type.googleapis.com/google.firebase.fcm.v1.FcmError',errorCode:'UNREGISTERED'}]}},{status:404});
+  };
+  await deliverMentions(env,origin,91,send);
+  await pruneAndroidPush(env,Date.now()+65000,send,origin);
+  assert.equal(calls,2);
+  assert.equal(await DB.prepare('SELECT 1 FROM android_push_devices').first(),null);
+  assert.deepEqual((await ownerSummary(DB)).items,[]);
 });
 
 test('temporary FCM rejection preserves a receipt and its provider deadline; uncertain outcomes remain distinct',async t=>{
@@ -250,12 +318,20 @@ for(const mode of ['new-pair','fallback','fallback-renewed','fallback-leading-ze
   await DB.prepare("INSERT INTO message_mentions(message_seq,member_id,kind) VALUES(40,'paired-reader','message')").run();
   let now=Math.floor(Date.now()/1000)*1000;t.mock.method(Date,'now',()=>now);t.mock.method(Math,'random',()=>0);let web=0,native=0;
   if(mode!=='new-pair')await pair(viewer,'1'.repeat(64),'synthetic_paired_chat_device_token',subscription);
+  let beforeFallback;
   const send=async url=>{
     if(url.includes('oauth2'))return Response.json({access_token:'synthetic_paired_access_token',expires_in:3600});
     if(url.includes('fcm.googleapis.com/v1')){native++;return new Response(null,{status:403});}
+    if(mode==='fallback')beforeFallback=(await ownerSummary(DB)).items.map(row=>[row.area,row.cause]);
     web++;return new Response(null,{status:503,headers:{'Retry-After':'60'}});
   };
   await deliverMentions(env,origin,40,send);assert.equal(web,1);assert.equal(native,mode==='new-pair'?0:1);
+  if(mode==='fallback'){
+    // Delivery comes first, even if the diagnostic store is slow. Keep both outcomes.
+    assert.deepEqual(beforeFallback,[]);
+    const rows=(await ownerSummary(DB)).items.map(row=>[row.area,row.cause]).sort();
+    assert.deepEqual(rows,[['pushAndroid','pushCredentials'],['pushApple','pushQueued']]);
+  }
   if(mode==='new-pair')await pair(viewer,'1'.repeat(64),'synthetic_paired_chat_device_token',subscription);
   if(mode==='fallback-renewed')await DB.prepare('UPDATE android_push_devices SET token=?').bind('synthetic_renewed_chat_device_token').run();
   now+=60000;await retryChatPush({...env},origin,now,async()=>{web++;return new Response(null,{status:201});});
@@ -284,6 +360,7 @@ for(const [mode,remaining,oauthDelay,expected] of [['expired-oauth',1000,4000,nu
   now=started+3600000-remaining;const batchTime=now;if(mode==='stale-batch')now+=4000;
   await pruneAndroidPush(env,batchTime,send);
   assert.equal(messages,expected===null?1:2);assert.equal(oauth,mode==='stale-batch'?1:2);
+  assert.deepEqual((await ownerSummary(DB)).items,[]);
   const payload=JSON.parse(await DB.prepare('SELECT payload FROM android_push_receipts WHERE id=?').bind(receipt).first('payload'));
   assert.equal(payload.retryAt,undefined);if(expected===null)assert.equal(payload.retryUntil,undefined);
   assert.equal(await DB.prepare('SELECT token FROM connected_android_push_devices WHERE id=?').bind(device.device_id).first('token'),device.native_token);
@@ -341,6 +418,7 @@ for(const mode of ['deadline','deadline-elapsed','primary-token','primary-auth',
   await Promise.all([pruneAndroidPush(env,now,send,origin),pruneAndroidPush(env,now,send,origin)]);
   assert.equal(web,['fallback','deadline'].includes(mode)?1:0);
   await pruneAndroidPush(env,now+60000,send,origin);assert.equal(web,['fallback','deadline'].includes(mode)?1:0);
+  if(mode==='deadline')assert.deepEqual((await ownerSummary(DB)).items.map(row=>row.cause).sort(),['pushDeferred','pushGone']);
   if(mode==='fallback'){
     assert.equal(await DB.prepare('SELECT COUNT(*) n FROM android_push_devices').first('n'),0);
     assert.equal(await DB.prepare('SELECT COUNT(*) n FROM message_mentions WHERE read_at IS NULL').first('n'),1);

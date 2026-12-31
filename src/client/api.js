@@ -1,5 +1,5 @@
 import {screenReads,sectionArea} from '../section-codes.js';
-import {bindDiagnostics,watchRead,sectionEvent} from './section-diagnostics.js';
+import {bindDiagnostics,watchRead,watchWrite,sectionEvent} from './section-diagnostics.js';
 import {requestDeadline} from './request-deadline.js';
 import {recoverStateRead,recoverScreenRead} from './read-recovery.js';
 let workspace='',account='',generation=0,pendingRequests=0;
@@ -185,6 +185,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
         current();
         if(!pending.replace())throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});
         replaced=true;
+        sectionEvent(route,'headers','replaced',started);
       }
     }
     if(!pending||replaced)response=await fetch('/api/'+path,options);
@@ -273,7 +274,12 @@ export function readScreen(path,signal,read){
 export function api(path,data,signal){
   const route=path.split('?')[0];
   const timeoutMs=uploadBudgets[route]||(data?writeTimeout(route,data):longReadPaths.has(route)?0:ordinaryReadTimeout);
-  if(!timeoutMs)return requestJson(path,data,undefined,signal);
+  if(!timeoutMs){
+    const trace=data?null:watchRead(path);
+    if(!trace)return requestJson(path,data,undefined,signal);
+    return requestJson(path,data,undefined,signal,status=>trace.headers(status))
+      .then(value=>{trace.end();return value;},error=>{trace.end(error);throw error;});
+  }
   return data?boundedJson(path,data,timeoutMs,signal):readScreen(path,signal,attempt=>boundedJson(path,data,timeoutMs,signal,attempt===0));
 }
 export function boundedJson(path,data,timeoutMs,signal,opening=false){
@@ -281,6 +287,7 @@ export function boundedJson(path,data,timeoutMs,signal,opening=false){
   const trace=data?null:watchRead(path);
   const route=path.split('?')[0];
   const writing=data&&!postReads.has(route);
+  const timeout=writing&&watchWrite(route);
   const checking=route==='push/test'||route==='activity/notifications'||
     ['push/device','push/android'].includes(route)&&['status','test-status'].includes(data?.mode);
   const actionMessage=checking?'Не удалось завершить проверку. Результат не подтверждён.':
@@ -288,7 +295,7 @@ export function boundedJson(path,data,timeoutMs,signal,opening=false){
   return requestDeadline((own,progress)=>requestJson(path,data,undefined,own,value=>{status=value;trace?.headers(value);},trace?.body(progress)||progress),{timeoutMs,signal,
     ...(!data&&snapshotPaths.has(route)?opening?openingBudget:snapshotBudget:{}),
     ...(actionMessage?{message:actionMessage}:writing?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
-    .then(value=>{trace?.end();return value;},error=>{trace?.end(error);returned(status,error);if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=actionMessage||'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
+    .then(value=>{trace?.end();return value;},error=>{trace?.end(error);if(timeout)timeout(error,status);returned(status,error);if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=actionMessage||'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
 }
 export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   const controller=new AbortController(),turn=generation;

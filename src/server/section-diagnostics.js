@@ -1,4 +1,4 @@
-import {check,list,sha256} from './common.js';
+import {ApiError,check,list,sha256} from './common.js';
 import {validSectionEvent,sectionArea,pushAreas} from '../section-codes.js';
 
 const interval=300000,hour=3600000,root='section/v1/brew/',seen=root+'ack/',counts=root+'count/';
@@ -125,9 +125,12 @@ const pushWindows=new WeakMap(),pushSource=Symbol('chat-provider');
 export async function pushFailure(db,area,cause,status,now=Date.now()){
   const period=Math.floor(now/interval),key=area+'|'+cause+'|'+status;
   let bucket=pushWindows.get(db);
-  if(bucket?.period!==period){bucket={period,keys:new Set()};pushWindows.set(db,bucket);}
-  if(bucket.keys.size>=2||bucket.keys.has(key))return;
-  bucket.keys.add(key);
+  // A web fallback must not crowd out the reason the native retry failed.
+  // Retain the existing Web Push budget and shared sender limit.
+  if(bucket?.period!==period){bucket={period,native:new Set(),web:new Set()};pushWindows.set(db,bucket);}
+  const keys=area==='pushAndroid'?bucket.native:bucket.web;
+  if(keys.size>=2||keys.has(key))return;
+  keys.add(key);
   const assets=pushBuild&&{'/desk-version.json':pushBuild};
   const build=pushBuild?JSON.parse(pushBuild.text).build:'0'.repeat(64);
   await collectSections(db,{age:0,nonce:crypto.randomUUID().replaceAll('-',''),build,
@@ -140,12 +143,13 @@ export async function serverFailure(db,viewer,action,method,error,assets){
   if(viewer?.active_format!=='brew'||!viewer.staff_access||action.startsWith('support/diagnostic'))return;
   const area=sectionArea(action,method!=='GET');
   if(!area)return;
-  const cause=/^SQLITE_BUSY|^database is locked/.test(error?.message)?'db_busy':
+  const expected=error instanceof ApiError&&error.status>=500&&error.status<=599;
+  const cause=expected?'http':/^SQLITE_BUSY|^database is locked/.test(error?.message)?'db_busy':
     /^SQLITE_FULL|^ENOSPC|^database or disk is full/.test(error?.message)?'disk_full':error instanceof TypeError?'type':error instanceof SyntaxError?'syntax':
     error instanceof ReferenceError?'reference':error instanceof RangeError?'range':'other';
   const build=assets?JSON.parse(assets['/desk-version.json'].text).build:'0'.repeat(64);
-  const frame=/\/dist\/server\/index\.js:(\d{1,7}):(\d{1,7})\b/.exec(error?.stack);
+  const frame=!expected&&/\/dist\/server\/index\.js:(\d{1,7}):(\d{1,7})\b/.exec(error?.stack);
   const position=frame?[+frame[1],+frame[2]]:[];
   await collectSections(db,{age:0,nonce:crypto.randomUUID().replaceAll('-',''),build,
-    events:[[area,'server',cause,500,0,'unknown','server',0,-1,...position]]},viewer.id,assets,Date.now(),true);
+    events:[[area,'server',cause,expected?error.status:500,0,'unknown','server',0,-1,...position]]},viewer.id,assets,Date.now(),true);
 }

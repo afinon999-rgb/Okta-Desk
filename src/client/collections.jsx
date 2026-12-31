@@ -1,3 +1,4 @@
+import {watchWrite} from './section-diagnostics.js';
 import {prepareCompatiblePhoto,isPreparedPhoto} from './compatible-photo.js';
 import {PhotoPreview} from './photo-viewer.jsx';
 import {boundedJson} from './api.js';
@@ -42,6 +43,7 @@ export function BranchFolders({listing,open,locations,formatCount}){
 }
 
 function directUpload(id,file,onProgress) {
+  const failed=watchWrite('entry/upload',true);
   let release;
   return new Promise((resolve,reject)=>{
     const req=new XMLHttpRequest();
@@ -54,13 +56,19 @@ function directUpload(id,file,onProgress) {
     req.upload.onprogress=e=>onProgress(Math.min(file.size,e.loaded));
     req.onload=()=>{
       if(req.status>=200&&req.status<300){onProgress(file.size);resolve();return;}
+      failed?.(null,req.status);
       let message='Загрузка не удалась. Попробуйте ещё раз.';
       let code;
       try{const response=JSON.parse(req.responseText);message=response.error||message;code=response.code;}catch{}
       reject(Object.assign(new Error(message),{status:req.status,code}));
     };
-    req.onerror=req.onabort=()=>reject(new Error('Связь прервалась. Нажмите «Повторить загрузку».'));
-    req.ontimeout=()=>reject(new Error('Не удалось подтвердить загрузку. Нажмите «Повторить загрузку».'));
+    const interrupted=()=>reject(new Error('Связь прервалась. Нажмите «Повторить загрузку».'));
+    req.onabort=interrupted;
+    req.onerror=()=>{failed?.();interrupted();};
+    req.ontimeout=()=>{
+      failed?.({code:'request_timeout'});
+      reject(new Error('Не удалось подтвердить загрузку. Нажмите «Повторить загрузку».'));
+    };
     req.send(file);
   }).finally(()=>release?.());
 }
