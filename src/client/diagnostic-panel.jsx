@@ -129,9 +129,14 @@ export default function DiagnosticPanel({close}){
       {!groups.size&&<p>Сведений о сбоях пока нет.</p>}
       {!!groups.size&&<div className="failure-record">
         <strong>{data.truncated?'Последние 200 событий':'Событий за период · '+data.items.length}</strong>
-        <p>Тайм-ауты · {counts.timeout} / Медленные загрузки · {counts.slow} / Ответы 5xx · {counts.unavailable}</p>
-        <p>Мобильная сеть · {counts.cellular} / Сеть неизвестна · {counts.unknown}</p>
-        <p className="muted">В одной группе могут быть разные запросы. Повтор относится только к своему запросу.</p>
+        <dl className="failure-counts">
+          <dt>Тайм-ауты</dt><dd>{counts.timeout}</dd>
+          <dt>Медленные загрузки</dt><dd>{counts.slow}</dd>
+          <dt>Ответы 5xx</dt><dd>{counts.unavailable}</dd>
+          <dt>Мобильная сеть</dt><dd>{counts.cellular}</dd>
+          <dt>Сеть неизвестна</dt><dd>{counts.unknown}</dd>
+        </dl>
+        <p className="muted">Одно событие может попасть в несколько строк. Успешный повтор относится только к своему запросу.</p>
       </div>}
       {Array.from(groups,([id,rows])=><Incident key={id} rows={rows} canIdentify={data.canIdentify} busy={busy} show={incident=>read({incident})}
         person={person?.incident===id?person.name:''}/>)}

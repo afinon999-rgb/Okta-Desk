@@ -343,7 +343,9 @@
 .failure-panel p { margin: 6px 0; line-height: 1.5; }
 .failure-panel label { display: block; margin: 12px 0; line-height: 1.45; }
 .failure-panel input[type="checkbox"] { width: 18px; height: 18px; vertical-align: middle; margin-right: 8px; }
-.failure-record + .failure-record { margin-top: 10px; }
+.failure-panel .failure-option + .failure-record, .failure-record + .failure-record { margin-top: 10px; }
 .failure-record .owner-ai-meta, .failure-record time { color: var(--muted); font-size: .9rem; }
 .failure-record dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; }
 .failure-record dd { margin: 0; font-variant-numeric: tabular-nums; }
+.failure-record .failure-counts { grid-template-columns: minmax(0, 1fr) auto; margin: 12px 0; }
+.failure-counts dd { text-align: end; font-weight: 600; }

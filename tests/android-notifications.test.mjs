@@ -326,7 +326,12 @@ for(const mode of ['new-pair','fallback','fallback-renewed','fallback-leading-ze
     web++;return new Response(null,{status:503,headers:{'Retry-After':'60'}});
   };
   await deliverMentions(env,origin,40,send);assert.equal(web,1);assert.equal(native,mode==='new-pair'?0:1);
-  if(mode==='fallback')assert.deepEqual(beforeFallback,[['pushAndroid','pushCredentials']]);
+  if(mode==='fallback'){
+    // Delivery comes first, even if the diagnostic store is slow. Keep both outcomes.
+    assert.deepEqual(beforeFallback,[]);
+    const rows=(await ownerSummary(DB)).items.map(row=>[row.area,row.cause]).sort();
+    assert.deepEqual(rows,[['pushAndroid','pushCredentials'],['pushApple','pushQueued']]);
+  }
   if(mode==='new-pair')await pair(viewer,'1'.repeat(64),'synthetic_paired_chat_device_token',subscription);
   if(mode==='fallback-renewed')await DB.prepare('UPDATE android_push_devices SET token=?').bind('synthetic_renewed_chat_device_token').run();
   now+=60000;await retryChatPush({...env},origin,now,async()=>{web++;return new Response(null,{status:201});});
