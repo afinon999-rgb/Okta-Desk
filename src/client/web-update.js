@@ -1,3 +1,5 @@
+import {watchCheck} from './section-diagnostics.js';
+
 // A descriptor is public. Store only build identifiers, never the current URL or form values.
 const buildId=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value)?value:'';
 const lastBuild='okta-desk.last-web-build';
@@ -23,7 +25,7 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
   if(!current)return idle;
   if(!buildId(read(device,'localStorage',lastBuild)))write(device,'localStorage',lastBuild,current);
 
-  function announce(latest){
+  function announce(latest,storageIssue){
     if(latest===current){
       const previous=buildId(read(device,'localStorage',lastBuild));
       if(previous&&previous!==current){
@@ -34,18 +36,21 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
       return;
     }
     const pair=current+'/'+latest;
-    const suppressed=isDelayed(pair);
+    const suppressed=isDelayed(pair,storageIssue);
     if(suppressed&&shown)onNotice(null);
     else if(!suppressed&&shown!==latest)onNotice({kind:'available',build:latest});
     target=latest;shown=suppressed?'':latest;
   }
-  function isDelayed(pair){
+  function isDelayed(pair,storageIssue){
     if(once){
       if(attempt.startsWith(pair+'/')||Date.now()<retryStorageAt)return true;
       try{
         const storage=device.sessionStorage,marker=storage.getItem(attempted+'/'+pair);
-        if(storage.getItem(attempted)?.startsWith(pair+'/')||marker&&marker!==unconfirmed.get(pair))return true;
-      }catch{return true;}
+        if(storage.getItem(attempted)?.startsWith(pair+'/')||marker&&marker!==unconfirmed.get(pair)){
+          storageIssue('staleBuild');
+          return true;
+        }
+      }catch{storageIssue('blockedStorage');return true;}
     }
     return delayed(deferred,pair,postponeMs)||delayed(read(device,'sessionStorage',later),pair,postponeMs)
       ||delayed(attempt,pair,retryReloadMs)||delayed(read(device,'sessionStorage',attempted),pair,retryReloadMs);
@@ -65,8 +70,10 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
   async function descriptor(signal){
     try{
       const response=await device.fetch('/desk-version.json',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal});
-      return response.ok?buildId((await response.json())?.build):'';
-    }catch{return '';}
+      if(!response.ok)return response.status>=400?{cause:'http',status:response.status}:{cause:'network'};
+      const latest=buildId((await response.json())?.build);
+      return latest?{latest}:{cause:'invalidVersion'};
+    }catch(error){return {cause:error?.name==='SyntaxError'?'json':'network'};}
   }
   async function check(force=false){
     if(!active()){pause();return '';}
@@ -79,10 +86,14 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
     const {signal}=controller;
     // Some WebViews can leave the response body pending even after abort.
     const cancelled=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(''),{once:true}));
-    const timer=device.setTimeout(()=>controller.abort(),5000);
-    pending=Promise.race([descriptor(signal),cancelled]).then(latest=>{
+    const finish=watchCheck('webUpdate'),storageIssue=watchCheck('storageUpdate');
+    let expired=false;
+    const timer=device.setTimeout(()=>{expired=true;controller.abort();},5000);
+    pending=Promise.race([descriptor(signal),cancelled]).then(result=>{
       if(!active())return '';
-      if(latest&&!signal.aborted){announce(latest);return latest;}
+      if(expired)finish('deadline');
+      else if(!signal.aborted)finish(result.cause,result.status);
+      if(result.latest&&!signal.aborted){announce(result.latest,storageIssue);return result.latest;}
       // A failed confirmation invalidates the quiet candidate. Wait for the
       // next version lookup instead of repeating requests every 4.1 seconds.
       if(once&&shown){target=shown='';onNotice(null);}
@@ -117,8 +128,9 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
     // Check again after the network round-trip: editing may have started or the deployment may have changed.
     async accept(expected,safeToReload,reload){
       if(!shown||shown!==expected||!safeToReload())return false;
+      const storageIssue=watchCheck('storageUpdate');
       const latest=await check(true),pair=current+'/'+latest;
-      if(!active()||latest!==expected||shown!==expected||!safeToReload()||isDelayed(pair))return false;
+      if(!active()||latest!==expected||shown!==expected||!safeToReload()||isDelayed(pair,storageIssue))return false;
       shown='';onNotice(null);
       const marker=pair+'/'+Date.now();
       if(once){
@@ -130,6 +142,7 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
           unconfirmed.set(pair,marker);
         }catch{/* Read back before deciding whether a reload is safe. */}
         if(unconfirmed.get(pair)!==marker||read(device,'sessionStorage',key)!==marker){
+          storageIssue('blockedStorage');
           retryStorageAt=lastCheck+pollMs;
           return false;
         }

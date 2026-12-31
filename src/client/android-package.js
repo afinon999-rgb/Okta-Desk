@@ -1,3 +1,4 @@
+import {watchCheck} from './section-diagnostics.js';
 import {readDeviceSetting,writeDeviceSetting} from './mobile-settings.js';
 import {androidChannels} from '../mobile-install.js';
 import {validMobileInstallerRelease} from './android-client.js';
@@ -21,13 +22,25 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
     const controller=new AbortController();
     pending=controller;
     checking=explicit;message='';publish();
+    const finish=watchCheck('apkUpdate'),{signal}=controller;
+    // Some WebViews keep fetch or the body alive after abort. Only a live
+    // observer may commit metadata or change the saved deferral.
+    const cancelled=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(new Error()),{once:true}));
     const timer=device.setTimeout(()=>controller.abort(),10000);
+    let status=0,cause='network';
     try{
-      const response=await device.fetch(androidChannels[channel].metadata,{credentials:'same-origin',cache:'no-store',signal:controller.signal});
-      if(!response.ok)throw new Error();
-      const item=await response.json();
-      if(item.packageName&&item.packageName!==androidChannels[channel].id||!Number.isSafeInteger(item.versionCode)||item.versionCode<1||item.versionCode>2100000000||
+      const response=await Promise.race([device.fetch(androidChannels[channel].metadata,{credentials:'same-origin',cache:'no-store',signal}),cancelled]);
+      if(signal.aborted)throw new Error();
+      if(!response.ok){
+        if(response.status>=400){status=response.status;cause='http';}
+        throw new Error();
+      }
+      const item=await Promise.race([response.json(),cancelled]);
+      if(signal.aborted)throw new Error();
+      cause='invalidVersion';
+      if(!item||item.packageName&&item.packageName!==androidChannels[channel].id||!Number.isSafeInteger(item.versionCode)||item.versionCode<1||item.versionCode>2100000000||
         !/^\d+\.\d+\.\d+$/.test(item.versionName)||!/^[a-f0-9]{64}$/.test(item.sha256)||!Number.isSafeInteger(item.size)||item.size<=0||channel==='mobile'&&installed>=15&&!validMobileInstallerRelease(item))throw new Error();
+      finish();
       if(!latest||latest.versionCode!==item.versionCode){
         latest=item;deferredUntil=0;
         deferredUntil=Number(readDeviceSetting(key(),device))||0;
@@ -38,7 +51,9 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
         else if(latest.versionCode===installed)message='Установлен актуальный APK '+latest.versionName+' (сборка '+installed+').';
         else message='Установленная сборка '+installed+' новее опубликованной.';
       }
-    }catch{
+    }catch(error){
+      if(!active)return;
+      finish(signal.aborted?'deadline':error?.name==='SyntaxError'?'json':cause,signal.aborted?0:status);
       latest=null;
       if(manual)message='Не удалось проверить APK. Попробуйте ещё раз.';
     }finally{

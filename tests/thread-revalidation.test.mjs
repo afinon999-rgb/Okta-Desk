@@ -49,3 +49,21 @@ test('only an authorized unchanged page reuses the mounted conversation, with pr
     assert.equal(options.headers['X-Okta-Account'],'colleague');assert.equal(options.headers['X-Okta-Format'],'brew');
   }
 });
+
+test('an unchanged activity read still wakes same-login peers and rejects a different validator',async t=>{
+  const {apiWithTimeout}=await import('../src/client/api.js');
+  const prior=Object.getOwnPropertyDescriptor(globalThis,'window');
+  globalThis.window=new EventTarget();
+  t.after(()=>prior?Object.defineProperty(globalThis,'window',prior):delete globalThis.window);
+  let ready=0;
+  window.addEventListener('desk-read-ready',()=>ready++);
+  setClientWorkspace('brew','fixture');
+  const replies=[Response.json({total:3},{headers:{ETag:'W/"abc"'}}),
+    new Response(null,{status:304,headers:{ETag:'"abc"'}}),new Response(null,{status:304,headers:{ETag:'"bad"'}})];
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(_,opts)=>{calls.push(opts.headers['If-None-Match']);return replies.shift();});
+  const poll=previous=>apiWithTimeout('activity?chat=all',undefined,12000,{previous,retry:false}).result;
+  const first=await poll(null);assert.equal((await poll(first)),first);
+  await assert.rejects(poll(first),err=>err.invalidBody&&err.status===304);
+  assert.equal(ready,2);assert.deepEqual(calls,[undefined,'W/"abc"','W/"abc"']);
+});

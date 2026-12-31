@@ -118,3 +118,24 @@ test('new notice verification retains the strict legacy chat contract and protec
   assert.equal(response.status,200);assert.deepEqual(await response.json(),{keep:[],notices:[]});
   response=await post(null,'activity/notices',{events:[event]});assert.equal(response.status,401);
 });
+
+test('unmodified feed returns no body only after checking the exact authorized snapshot',async t=>{
+  const {DB,post}=await fixture(t);
+  const poll=(id,tag,query='?chat=all')=>handleApi(new Request(origin+'/api/activity'+query,{headers:{
+    ...id&&{'oai-authenticated-user-id':id,'oai-authenticated-user-email':id+'@test.cafe'},
+    ...tag&&{'If-None-Match':tag}}}),{DB},{});
+  const first=await poll('reader'),tag=first.headers.get('etag');
+  assert.equal(first.status,200);assert.ok(tag);
+  const size=(await first.arrayBuffer()).byteLength;
+  const again=await poll('reader','W/'+tag);
+  assert.equal(again.status,304);assert.equal(again.headers.get('etag'),tag);
+  assert.equal(again.headers.get('Cache-Control'),'no-store');
+  assert.equal((await again.arrayBuffer()).byteLength,0);
+  t.diagnostic('Unchanged synthetic activity body '+size+' -> 0 bytes');
+  assert.equal((await poll(null,tag)).status,401);
+  assert.equal((await poll('outsider',tag)).status,200);
+  assert.equal((await poll('reader',tag,'?chat=all&before=999')).headers.get('etag'),null);
+  assert.equal((await post('reader','mentions/read',{seq:1})).status,200);
+  const changed=await poll('reader',tag);
+  assert.equal(changed.status,200);assert.notEqual(changed.headers.get('etag'),tag);
+});

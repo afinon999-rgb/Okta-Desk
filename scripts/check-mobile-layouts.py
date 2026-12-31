@@ -1137,9 +1137,27 @@ def security_heading(browser, user_agent):
         if denied:
             page.add_init_script("Object.defineProperty(Notification, 'permission', {value:'denied'})")
 
+        # Check the real conditional read before the layout fixture replaces the count.
+        # The static page makes no concurrent reads or writes to activity.
+        page.goto(host + "/privacy.html", wait_until="domcontentloaded")
+        result = page.evaluate("""async () => {
+            const path = '/api/activity?chat=all';
+            const first = await fetch(path, {cache:'no-store'});
+            const feed = await first.json(), tag = first.headers.get('etag');
+            const same = await fetch(path, {cache:'no-store', headers:{'If-None-Match':tag}});
+            return [first.status, Array.isArray(feed.items), !!tag, same.status,
+                    same.headers.get('etag') === tag, (await same.text()).length];
+        }""")
+        assert result == [200, True, True, 304, True, 0], result
+        print(browser.browser_type.name + ": real activity returned 200 then empty 304", flush=True)
+
         def feed(route):
             response = route.fetch()
-            route.fulfill(response=response, json={**response.json(), "unread_security": count})
+            assert response.status == 200, response.status
+            # This body belongs to the layout fixture. Inheriting the server ETag
+            # would validate different bytes and leave later fixture reads empty.
+            route.fulfill(status=200, headers={"Cache-Control": "no-store"},
+                          json={**response.json(), "unread_security": count})
 
         page.route(host + "/api/activity?chat=all", feed)
         for fmt in ("brew", "fest"):

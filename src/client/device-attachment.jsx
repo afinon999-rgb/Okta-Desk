@@ -7,7 +7,7 @@ import {beginWebRequest} from './api.js';
 import {openDeviceFile} from './device-files.js';
 
 import {deferredPage} from './deferred-page.jsx';
-const LocalPdf=deferredPage(()=>import('./local-pdf.jsx'),null,'default',<small role="status">Открываем PDF…</small>);
+const LocalPdf=deferredPage(()=>import('./local-pdf.jsx'),null,'default',<small role="status">Открываем PDF…</small>,{area:'LocalPdf'});
 
 export function DeviceAttachment({message,account}){
   const file=message.device_file;

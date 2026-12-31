@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {activityNotice} from '../src/client/activity-notice.js';
+import {refreshRequests,shareSnapshot} from '../src/client/refresh.js';
 
 const item=(seq,created_at=100)=>({seq,created_at});
 test('read latest never rings; first launch baselines history and later unread survives wake',()=>{
@@ -47,9 +48,10 @@ test('activity hook persists an account watermark, suppresses historical restart
     const ctx=vm.createContext({activityNotice,Date,Map,Number,Boolean,String,Promise,empty:{items:[],total:0},
       useState:value=>{const state={value:typeof value==='function'?value():value};states.push(state);return [state.value,next=>{state.value=typeof next==='function'?next(state.value):next;}];},
       useRef:value=>({current:value}),useCallback:fn=>fn,useMemo:fn=>fn(),useEffect:fn=>{cleanups.push(fn());},
-      refreshRequests:()=>({run:load=>load(()=>true),invalidate(){}}),shareSnapshot:(_,next)=>next,
-      createChatNotificationSync:()=>({sync:async()=>{},cancel(){}}),apiWithTimeout:path=>{
-        assert.equal(path,'activity?chat=all');return {result:Promise.resolve(feed)};
+      refreshRequests,shareSnapshot,
+      createChatNotificationSync:()=>({sync:async()=>{},cancel(){}}),apiWithTimeout:(path,_,timeout,options)=>{
+        assert.equal(path,'activity?chat=all');assert.ok(Object.hasOwn(options,'previous'));
+        return {result:Promise.resolve({value:feed,etag:''})};
       },
       document:doc,window:{addEventListener(){},removeEventListener(){}},navigator:{},
       pollWhileVisible:(_,wake,hide)=>{polls.push({wake,hide});return ()=>{};},localStorage:{getItem:key=>{if(broken)throw Error('denied');return storage.get(key);},setItem:(key,value)=>{if(broken)throw Error('denied');storage.set(key,value);}}

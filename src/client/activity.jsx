@@ -16,7 +16,7 @@ export function useActivity(viewer,ring){
   const account=viewer?.home_format?viewer.id+'/'+viewer.active_format:'';
   const [state,setState]=useState(null),[banner,setBanner]=useState(null),[error,setError]=useState('');
   const [requests]=useState(refreshRequests),highest=useRef(0),started=useRef(0),firstVisibleRead=useRef(true),noticeEvents=useRef({seen:new Map(),suppressed:new Map()});
-  const latest=useRef(viewer);latest.current=viewer;
+  const last=useRef(null),latest=useRef(viewer);latest.current=viewer;
   const notificationSync=useMemo(()=>createChatNotificationSync(viewer,{isCurrent:()=>{
     const current=latest.current;
     return Boolean(current?.staff_access&&current.id+'/'+current.active_format===account);
@@ -25,10 +25,15 @@ export function useActivity(viewer,ring){
   const refresh=useCallback(({join=false,queue=false}={})=>requests.run(async (current,signal)=>{
     if(!account)return;
     try{
-      const feed=await apiWithTimeout('activity?chat=all',undefined,12000,{signal,retry:false,passive:join&&!queue,onResponse:requests.response,onProgress:requests.progress,canReplace:requests.canReplace}).result;
+      const passive=join&&!queue;
+      const previous=last.current?.account===account?last.current.snapshot:null;
+      const snapshot=await apiWithTimeout('activity?chat=all',undefined,12000,{previous,signal,retry:false,passive,onResponse:requests.response,onProgress:requests.progress,canReplace:requests.canReplace}).result;
       if(!current())return;
-      setState(previous=>shareSnapshot(previous,{...feed,account}));setError('');
-      void notificationSync.sync();
+      const feed=snapshot.value;
+      last.current=snapshot.etag&&!feed.device_requests?.length?{account,snapshot}:null;
+      if(snapshot!==previous)setState(current=>shareSnapshot(current,{...feed,account}));
+      setError('');
+      void notificationSync.sync(passive);
       if(!document.hidden){
         const {through,item}=activityNotice(feed,highest.current,firstVisibleRead.current,started.current,noticeEvents.current);
         highest.current=through;
@@ -37,16 +42,21 @@ export function useActivity(viewer,ring){
         else setBanner(old=>old&&feed.items.some(m=>m.seq===old.seq)?old:null);
       }
       noticeEvents.current.startup?.clear();firstVisibleRead.current=false;
-    }catch(e){if(current()){requests.failed(e);setError(e.message);}}
+    }catch(e){
+      if(!current())return;
+      // A proxy can strip a validator. Let the next normal poll fetch the body.
+      if(e.status===304)last.current=null;
+      requests.failed(e);setError(e.message);
+    }
   },join,queue),[account,notificationSync,ring,requests]);
   useEffect(()=>{
-    setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;noticeEvents.current={seen:new Map(),suppressed:new Map()};
+    last.current=null;setBanner(null);setState(null);setError('');highest.current=0;started.current=Date.now();firstVisibleRead.current=true;noticeEvents.current={seen:new Map(),suppressed:new Map()};
     if(!account)return;
     try{const stored=Number(localStorage.getItem('okta-chat-alert/'+account));highest.current=Number.isSafeInteger(stored)&&stored>0?stored:0;}catch{}
     const wake=()=>{if(!document.hidden)refresh({join:true});};
     const reconnect=()=>{if(!document.hidden)requests.reconnect(wake);};
     const stopNetwork=navigator.connection&&watchNetworkChange(navigator.connection,reconnect);
-    const hide=()=>{noticeEvents.current.startup?.clear();requests.invalidate();};
+    const hide=()=>{noticeEvents.current.startup?.clear();notificationSync.cancel();requests.invalidate();};
     const visible=()=>{if(!document.hidden)started.current=Date.now();};
     document.addEventListener('visibilitychange',visible);
     const stop=pollWhileVisible(6000,()=>requests.poll(wake),hide);window.addEventListener('online',reconnect);window.addEventListener('focus',wake);
