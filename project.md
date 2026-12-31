@@ -3699,6 +3699,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Merge pull request &#35;341 from afinon999-rgb/codex/web179-published</code> [ea5d2e82](https://github.com/afinon999-rgb/Okta-Desk/commit/ea5d2e82e21cfee880b10486ec4f35a26c71537f)
+- 31.12.2026 · <code>Записать результаты web-v179 и состояние обращений после выпуска</code> [52e8f159](https://github.com/afinon999-rgb/Okta-Desk/commit/52e8f159e070595f827f8c33aed4dd0bf2e65ad4)
 - 31.12.2026 · <code>Merge pull request &#35;340 from afinon999-rgb/codex/health-179</code> [9f8ef8ee](https://github.com/afinon999-rgb/Okta-Desk/commit/9f8ef8eeecb54a26094397cdc0dc26738e09947f)
 - 31.12.2026 · <code>Проверять пустой 304 в двух браузерах и не присваивать тестовому счётчику чужой ETag</code> [8511cb7c](https://github.com/afinon999-rgb/Okta-Desk/commit/8511cb7c0d583bf64dbf279d09df3ad7b4ddeeed)
 - 31.12.2026 · <code>Проверять фоновое чтение с реальным координатором и актуальным форматом снимка</code> [b1b609ea](https://github.com/afinon999-rgb/Okta-Desk/commit/b1b609eab5ecaf7d52e2bd0c29fc9f22d1f3a365)
@@ -3717,8 +3719,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Разделить лимиты причин сбоя Android и резервной доставки Web Push</code> [c7d7fb8d](https://github.com/afinon999-rgb/Okta-Desk/commit/c7d7fb8d2934506df67c35984ba7be9b6d8c5000)
 - 31.12.2026 · <code>Сохранить разделы открытых вкладок web-v176 и выровнять показатели диагностики</code> [e647f340](https://github.com/afinon999-rgb/Okta-Desk/commit/e647f340f9e44f62141e55043702d0371970f6f0)
 - 31.12.2026 · <code>Различать задержки, отказы отправки и восстановление в диагностике Брю</code> [9c5db68b](https://github.com/afinon999-rgb/Okta-Desk/commit/9c5db68b162dfd44787d1e09e9aea79fe1361ad8)
-- 31.12.2026 · <code>Merge pull request &#35;335 from afinon999-rgb/codex/support-176-responses</code> [167eef0f](https://github.com/afinon999-rgb/Okta-Desk/commit/167eef0f05aaac232bab3fb6e8bf980e075920a3)
-- 31.12.2026 · <code>Записать результаты ответов Окта-Брю и подготовку передачи Android 22</code> [b64c6355](https://github.com/afinon999-rgb/Okta-Desk/commit/b64c6355443f4226afd5fccf2399f0f2f99ba788)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 

@@ -3601,6 +3601,7 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Записать результаты web-v179 и состояние обращений после выпуска</code> [52e8f159](https://github.com/afinon999-rgb/Okta-Desk/commit/52e8f159e070595f827f8c33aed4dd0bf2e65ad4)
 - 31.12.2026 · <code>Уменьшить повторный трафик, исправить проверки обновлений и уточнить диагностику устройств</code> [a8843baa](https://github.com/afinon999-rgb/Okta-Desk/commit/a8843baa7d5f0e05bb97180d4a938e13092274f8)
 - 31.12.2026 · <code>Зафиксировать выпуск web-v178, Mobile 22 и результаты сверки обращений</code> [d7d94def](https://github.com/afinon999-rgb/Okta-Desk/commit/d7d94def9b5b95f40d4e8eaa3ec966276d74a679)
 - 31.12.2026 · <code>Загружать просмотрщик фото профиля по нажатию и сохранить лимит старта</code> [50fc609c](https://github.com/afinon999-rgb/Okta-Desk/commit/50fc609cd019b05a880f285edb6d9d1d2925d4c1)
@@ -3608,7 +3609,6 @@ REG.RU последовательно включил web-v80 и web-v81. Все 
 - 31.12.2026 · <code>Зафиксировать проверенный выпуск web-v177, Mobile 22 и повторную сверку обращений</code> [ff85b22c](https://github.com/afinon999-rgb/Okta-Desk/commit/ff85b22c8001bf9b9bacb97ceaf96712b85b06ee)
 - 31.12.2026 · <code>Разделить лимиты причин сбоя Android и резервной доставки Web Push</code> [c7d7fb8d](https://github.com/afinon999-rgb/Okta-Desk/commit/c7d7fb8d2934506df67c35984ba7be9b6d8c5000)
 - 31.12.2026 · <code>Сохранить разделы открытых вкладок web-v176 и выровнять показатели диагностики</code> [e647f340](https://github.com/afinon999-rgb/Okta-Desk/commit/e647f340f9e44f62141e55043702d0371970f6f0)
-- 31.12.2026 · <code>Различать задержки, отказы отправки и восстановление в диагностике Брю</code> [9c5db68b](https://github.com/afinon999-rgb/Okta-Desk/commit/9c5db68b162dfd44787d1e09e9aea79fe1361ad8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
