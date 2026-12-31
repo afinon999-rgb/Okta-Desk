@@ -1,4 +1,4 @@
-import {watchRead,sectionEvent} from './section-diagnostics.js';
+import {watchRead,watchWrite} from './section-diagnostics.js';
 import {requestDeadline} from './request-deadline.js';
 import {api,readScreen,revalidatePage,snapshotBudget,openingBudget} from './api.js';
 
@@ -25,15 +25,19 @@ export async function readChatPage(path,previous,signal,onResponse,opening=false
     catch(error){trace?.end(error);if(status>=400&&status<500)error.status=status;throw error;}
   });
 }
-export const readChatReceipt=(path,body,signal)=>chatDeadline(own=>api(path,body,own),{timeoutMs:chatReadTimeout,signal});
+export async function readChatReceipt(path,body,signal){
+  const timeout=watchWrite(path.split('?')[0]);
+  try{return await chatDeadline(own=>api(path,body,own),{timeoutMs:chatReadTimeout,signal});}
+  catch(error){if(error.code==='chat_timeout')timeout?.(error);throw error;}
+}
 export const prepareChatLocalFile=(start,signal)=>chatDeadline(start,{timeoutMs:chatLocalFileTimeout,signal,message:'Не удалось подготовить файл вовремя. Выбранный файл и текст остаются в черновике. Попробуйте ещё раз.'});
 export async function writeChatMessage(path,body,{signal,file=false,sticker=false}={}){
-  const started=Date.now();
+  const timeout=watchWrite(path.split('?')[0]);
   const message=sticker?unknownStickerDelivery:unknownChatDelivery;
   try{return await chatDeadline(own=>api(path,body,own),{timeoutMs:file?chatFileTimeout:chatTextTimeout,signal,message:'Сервер долго отвечает. '+message});}
   catch(error){
     if(error.cancelled)throw error;
-    if(error.code==='chat_timeout')sectionEvent('message','write','deadline',started);
+    if(error.code==='chat_timeout')timeout?.(error);
     if(!error.status||error.status>=500||error.status>=200&&error.status<300){
       const reason=error.code==='chat_timeout'?'timeout':!error.status?'network':error.status>=500?'server':'response';
       const detail=typeof error.message==='string'?error.message.trim():'';

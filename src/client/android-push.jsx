@@ -1,3 +1,4 @@
+import {watchPushReceipt} from './section-diagnostics.js';
 import {browserDeadline} from './browser-deadline.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {BellRing} from 'lucide-react';
@@ -51,7 +52,7 @@ export function useAndroidPush(account){
 
   useEffect(()=>{
     if(!state.receipt||state.status!=='waiting')return;
-    const lifetime=session.current,started=Date.now();
+    const lifetime=session.current,started=Date.now(),unconfirmed=watchPushReceipt('push/android');
     if(!lifetime)return;
     let timer,active=true,checking=false;
     const update=status=>{if(active&&session.current===lifetime)setState(previous=>({...previous,status}));};
@@ -66,7 +67,10 @@ export function useAndroidPush(account){
       }
       checking=false;
       if(!active)return;
-      if(Date.now()-started>=60000){update('pending');return;}
+      if(Date.now()-started>=60000){
+        if(session.current===lifetime)unconfirmed();
+        update('pending');return;
+      }
       timer=setTimeout(check,1250);
     }
     const wake=()=>{clearTimeout(timer);void check();};

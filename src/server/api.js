@@ -552,8 +552,8 @@ export async function handleApi(req,env,ctx,assets){
   } catch(e){
     const kind=actingStaff&&deniedChange(req.method,action,e);
     if(kind)await recordDenied(env.DB,'staff',actingStaff.id,actingStaff.active_format,kind);
-    if(!(e instanceof ApiError)){
-      console.error('Team API failed',e instanceof TypeError?'TypeError':'internal');
+    if(!(e instanceof ApiError)||e.status>=500){
+      if(!(e instanceof ApiError))console.error('Team API failed',e instanceof TypeError?'TypeError':'internal');
       const record=serverFailure(env.DB,actingStaff,action,req.method,e,assets).catch(()=>{});
       if(ctx?.waitUntil)ctx.waitUntil(record);else await record;
     }

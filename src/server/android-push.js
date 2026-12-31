@@ -2,6 +2,7 @@ import {ApiError,changes,check,json,list,sha256} from './common.js';
 import {checkAuthRate,localSessionDigest} from './local-auth.js';
 import {messagePreview,reconcileChatNotifications,unreadChatNotice} from './mentions.js';
 import {firebaseMessaging,sendFirebase,sendFirebaseResult} from './fcm.js';
+import {pushFailure} from './section-diagnostics.js';
 import {chatRetryLife,nextChatRetry} from './push-retry.js';
 import {fallbackAndroidChat} from './push.js';
 import {pendingApplicationsSummary} from './staff-approval.js';
@@ -21,6 +22,13 @@ export const pushTargets=env=>firebaseMessaging(env)?'okta_push_targets':'mentio
 
 function nativeTarget(row){
   return {transport:'android',device_id:row.id,native_token:row.token,web_endpoint:row.web_endpoint,member_id:row.member_id};
+}
+
+const fcmFailures={expired:'pushGone',credentials:'pushCredentials',configuration:'pushConfig',
+  refused:'pushRefused',deferred:'pushDeferred',unavailable:'pushUncertain'};
+function reportFcmFailure(db,status){
+  const cause=fcmFailures[status];
+  if(cause)return pushFailure(db,'pushAndroid',cause,0).catch(()=>{});
 }
 
 export async function sendAndroidNotice(env,device,event,send=fetch,origin=null){
@@ -63,6 +71,7 @@ export async function sendAndroidNotice(env,device,event,send=fetch,origin=null)
   // A slow connection can lose a response even though Google accepted delivery.
   if(status!=='accepted'&&status!=='unavailable'&&!(recover&&status==='deferred'))await db.prepare('DELETE FROM android_push_receipts WHERE id=?').bind(id).run();
   if(status==='expired')await db.prepare('DELETE FROM android_push_devices WHERE id=? AND token=?').bind(device.device_id,device.native_token).run();
+  if(chat&&device.brew_notice&&connected.active_format==='brew')await reportFcmFailure(db,status);
   return {status:reserved||status,receipt:id};
 }
 
@@ -289,11 +298,15 @@ export async function pruneAndroidPush(env,now=Date.now(),send=fetch,origin=null
       AND EXISTS(SELECT 1 FROM connected_android_push_devices WHERE id=device_id)`).bind(row.id,row.payload,now).run();
     if(!changes(claimed))return;
     const device=await env.DB.prepare('SELECT * FROM connected_android_push_devices WHERE id=?').bind(row.device_id).first();
-    const saved=JSON.parse(row.payload);
-    if(!device||saved.retryBinding&&saved.retryBinding!==await sha256(JSON.stringify([device.id,device.token,device.member_id]))||!await renderAndroidNotice(env.DB,device,JSON.parse(row.payload),now))return;
+    const event=JSON.parse(row.payload);
+    if(!device||event.retryBinding&&event.retryBinding!==await sha256(JSON.stringify([device.id,device.token,device.member_id])))return;
+    // Recheck the room and recipient together. Never persist the scope in a receipt.
+    const chat=typeof event.path==='string'&&chatEntry(event);
+    const current=chat?await unreadChatNotice(env.DB,device.member_id,chat.room,chat.seq):await renderAndroidNotice(env.DB,device,event,now);
+    if(!current)return;
     if(!await env.DB.prepare('SELECT 1 FROM android_push_receipts WHERE id=? AND presented_at IS NULL AND expires_at>?').bind(row.id,now).first())return;
     // Same opaque reference; claiming before I/O prevents simultaneous clocks or lost responses repeating it.
-    const event=JSON.parse(row.payload),rejected=event.retryMode==='rejected';
+    const rejected=event.retryMode==='rejected';
     const until=Math.min(row.expires_at,event.retryUntil??event.retryAt-25000+180000);
     const currentTime=Math.max(now,Date.now()),ttl=Math.floor((until-currentTime)/1000);
     const result=ttl<1?{status:'elapsed'}:await sendFirebaseResult(env,device.token,row.id,ttl,send,false,{until,now:currentTime});
@@ -311,6 +324,7 @@ export async function pruneAndroidPush(env,now=Date.now(),send=fetch,origin=null
         AND EXISTS(SELECT 1 FROM connected_android_push_devices WHERE id=device_id AND token=?)`)
         .bind(retryAt,expires,attempt+1,rejected?'rejected':'uncertain',row.id,row.payload,now,device.token).run();
     }
+    if(chat&&current.brew_notice)await reportFcmFailure(env.DB,result.status);
   }));
   if(retry.length<10)break;
   }

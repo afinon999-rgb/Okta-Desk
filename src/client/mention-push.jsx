@@ -1,3 +1,4 @@
+import {watchPushReceipt} from './section-diagnostics.js';
 import {resetPushContext} from './account-device.js';
 import {browserDeadline,refreshNotificationWorker} from './browser-deadline.js';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
@@ -59,7 +60,12 @@ export function useMentionPush(viewer){
   },[supported,account,state.permission,state.error,check]);
   useEffect(()=>{
     if(test!=='accepted')return;
-    const timer=setTimeout(()=>setTest(previous=>previous==='accepted'?'unconfirmed':previous),20000);
+    const unconfirmed=watchPushReceipt('push/test'),id=testId.current,owner=session.current;
+    const timer=setTimeout(()=>{
+      if(id&&id===testId.current&&owner===session.current&&receivedId.current!==id&&!document.hidden)
+        unconfirmed();
+      setTest(previous=>previous==='accepted'?'unconfirmed':previous);
+    },20000);
     return ()=>clearTimeout(timer);
   },[test]);
   useEffect(()=>{
