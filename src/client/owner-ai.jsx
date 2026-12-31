@@ -1,3 +1,5 @@
+import PrestoChat from './presto-chat.jsx';
+import OwnerPresto from './owner-presto.jsx';
 import DiagnosticPanel from './diagnostic-panel.jsx';
 import React, {useEffect, useRef, useState} from 'react';
 import {BotMessageSquare, Send} from 'lucide-react';
@@ -103,6 +105,7 @@ export default function OwnerAI({brew}) {
     {connectionError && <div className="connection-error" role="alert"><span>{connectionError}</span><button className="button secondary" onClick={load}>Повторить</button></div>}
     <div className="owner-ai-top">
       <div className="owner-ai-private"><BotMessageSquare size={22}/><span>Видно только вам</span><span className="muted" role="status">{loading ? 'Проверяем связь' : connectionError ? 'Статус компьютера неизвестен' : device.online ? 'Компьютер на связи' : device.paired ? 'Компьютер не в сети' : 'Компьютер не подключён'}</span></div>
+      {brew&&<><PrestoChat/><OwnerPresto/></>}
       {brew&&<button type="button" className="button secondary" onClick={()=>showDiagnostics(true)}>Диагностика</button>}
       {brew&&diagnostics&&<DiagnosticPanel close={()=>showDiagnostics(false)}/>}
       <details className="owner-ai-connection"><summary>Подключение</summary>

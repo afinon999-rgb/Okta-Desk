@@ -10,6 +10,7 @@ import {beginUpload,uploadPart,uploadStatus,finishUpload,cancelUpload} from './u
 import {mediaEnvironment} from './segmented-bucket.js';
 import {staffContactDirectory,staffContact,normalizeStaffPhone,phoneWrite} from './staff-phone.js';
 import {roomParticipants,setRoomParticipant,roomParticipantCount} from './chat-participants.js';
+import {ownerPresto} from './owner-presto.js';
 import {ownerAI,personalOwner} from './owner-ai.js';
 import {withReactions,setReaction} from './chat-reactions.js';
 import {announcementRoom} from '../broadcast.js';
@@ -129,13 +130,15 @@ export async function handleApi(req,env,ctx,assets){
       check(!origin||origin===url.origin,'Откройте приложение заново.',403);
       check(req.headers.get('Content-Type')?.split(';')[0]===(action==='direct-file/provide'?'application/octet-stream':['chat-file-message','voice-message','video-message','support','support/edit','avatar','sticker'].includes(action)||action==='support/feedback'&&url.searchParams.get('media')==='1'?'multipart/form-data':'application/json'),'Ожидаются данные формы.',415);
     }
-    const needsSeed=action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/')&&!action.startsWith('uploads/');
+    const prestoAction=action==='owner-presto';
+    const needsSeed=!prestoAction&&action!=='owner-ai'&&action!=='push/android'&&!withoutSeed.has(action)&&!action.startsWith('account/')&&!action.startsWith('uploads/');
     const archiveAction=action==='topic/common-archive';
-    if(archiveAction)check(archiveOrigin(req,env)&&hasLocalSessionCookie(req),'Доступно только владельцу.',403);
-    const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed,{verifiedOwnerOnly:archiveAction}),db=env.DB;
+    if(archiveAction||prestoAction)check(archiveOrigin(req,env)&&hasLocalSessionCookie(req),'Доступно только владельцу.',403);
+    const {workspace_seeded:seeded,...v}=await memberFor(req,env,needsSeed,{verifiedOwnerOnly:archiveAction||prestoAction}),db=env.DB;
     v.personal_owner=personalOwner(v,env);
     if(action==='state'&&v.personal_owner&&v.auth_method==='email'&&archiveOrigin(req,env))v.can_remove_common_archive=true;
     if(['manager','kitchenChef','barChef','sousChef'].includes(v.role)&&['state','account/owner-directory','account/staff-profile','account/profile-extras','payroll'].includes(action))Object.assign(v,await staffGrants(db,v));
+    if(prestoAction)return await ownerPresto(req,env,v);
     if(action==='owner-ai')return await ownerAI(req,env,v);
     if(v.staff_access)actingStaff=v;
     if(action==='account/recovery-code')return await issuePersonalRecoveryCode(req,env,v);
