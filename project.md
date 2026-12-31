@@ -3687,6 +3687,12 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Merge pull request &#35;340 from afinon999-rgb/codex/health-179</code> [9f8ef8ee](https://github.com/afinon999-rgb/Okta-Desk/commit/9f8ef8eeecb54a26094397cdc0dc26738e09947f)
+- 31.12.2026 · <code>Проверять пустой 304 в двух браузерах и не присваивать тестовому счётчику чужой ETag</code> [8511cb7c](https://github.com/afinon999-rgb/Okta-Desk/commit/8511cb7c0d583bf64dbf279d09df3ad7b4ddeeed)
+- 31.12.2026 · <code>Проверять фоновое чтение с реальным координатором и актуальным форматом снимка</code> [b1b609ea](https://github.com/afinon999-rgb/Okta-Desk/commit/b1b609eab5ecaf7d52e2bd0c29fc9f22d1f3a365)
+- 31.12.2026 · <code>Выровнять фильтры и сделать поле поиска различимым в палитре приложения</code> [b3a6615a](https://github.com/afinon999-rgb/Okta-Desk/commit/b3a6615a12f1bd5d59094c2a1faa1b54bbce0e28)
+- 31.12.2026 · <code>Различить HTTP-статусы и коды групп, сохранить фокус и обозначить прежние данные при сбое</code> [a322a0b8](https://github.com/afinon999-rgb/Okta-Desk/commit/a322a0b8835709fd484fc91cb7ba2817daddc6a9)
+- 31.12.2026 · <code>Уменьшить повторный трафик, исправить проверки обновлений и уточнить диагностику устройств</code> [a8843baa](https://github.com/afinon999-rgb/Okta-Desk/commit/a8843baa7d5f0e05bb97180d4a938e13092274f8)
 - 31.12.2026 · <code>Merge pull request &#35;339 from afinon999-rgb/codex/web178-published</code> [26ca493f](https://github.com/afinon999-rgb/Okta-Desk/commit/26ca493f9e83af3dc2c0a49bafd6ccfb730a318a)
 - 31.12.2026 · <code>Зафиксировать выпуск web-v178, Mobile 22 и результаты сверки обращений</code> [d7d94def](https://github.com/afinon999-rgb/Okta-Desk/commit/d7d94def9b5b95f40d4e8eaa3ec966276d74a679)
 - 31.12.2026 · <code>Merge pull request &#35;338 from afinon999-rgb/codex/mobile-media-178</code> [e70f4858](https://github.com/afinon999-rgb/Okta-Desk/commit/e70f48582d1314bbf8d357cb1746312e119e939b)
@@ -3701,12 +3707,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Различать задержки, отказы отправки и восстановление в диагностике Брю</code> [9c5db68b](https://github.com/afinon999-rgb/Okta-Desk/commit/9c5db68b162dfd44787d1e09e9aea79fe1361ad8)
 - 31.12.2026 · <code>Merge pull request &#35;335 from afinon999-rgb/codex/support-176-responses</code> [167eef0f](https://github.com/afinon999-rgb/Okta-Desk/commit/167eef0f05aaac232bab3fb6e8bf980e075920a3)
 - 31.12.2026 · <code>Записать результаты ответов Окта-Брю и подготовку передачи Android 22</code> [b64c6355](https://github.com/afinon999-rgb/Okta-Desk/commit/b64c6355443f4226afd5fccf2399f0f2f99ba788)
-- 31.12.2026 · <code>Merge pull request &#35;334 from afinon999-rgb/codex/mobile22-token-rotation</code> [6f551bf3](https://github.com/afinon999-rgb/Okta-Desk/commit/6f551bf395d90ad406f604985634aa6433d59a39)
-- 31.12.2026 · <code>Учитывать позднее пробуждение Android при смене регистрации в период ожидания</code> [1195c53e](https://github.com/afinon999-rgb/Okta-Desk/commit/1195c53e40930f37c76f1eb4da589ded11c6a326)
-- 31.12.2026 · <code>Сохранить новую регистрацию уведомлений при смене адреса Android Mobile</code> [d952bfc6](https://github.com/afinon999-rgb/Okta-Desk/commit/d952bfc62aab3dc7650d8bacd9161014df6a10d8)
-- 31.12.2026 · <code>Merge pull request &#35;333 from afinon999-rgb/codex/web176-published</code> [f3ac7942](https://github.com/afinon999-rgb/Okta-Desk/commit/f3ac7942df57b61a993ddbe7c8c909d9948f41ad)
-- 31.12.2026 · <code>Зафиксировать выпуск web-v176, проверку очереди и ограничения доставки</code> [522fc72f](https://github.com/afinon999-rgb/Okta-Desk/commit/522fc72fd303957b871142a72a80b000483ae723)
-- 31.12.2026 · <code>Merge pull request &#35;332 from afinon999-rgb/codex/chat-width-205</code> [525e9e7d](https://github.com/afinon999-rgb/Okta-Desk/commit/525e9e7de019475038ae5fb722054c9729e3b5b7)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
