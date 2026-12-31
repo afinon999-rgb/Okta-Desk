@@ -17,7 +17,7 @@ async function active(transport,format='brew',initial=true){
   const ctx=vm.createContext({activityNotice,Date,Map,Number,Boolean,String,Promise,empty:{items:[],total:0},
     useState:value=>{const state={value:typeof value==='function'?value():value};states.push(state);return [state.value,next=>{state.value=typeof next==='function'?next(state.value):next;}];},
     useRef:value=>({current:value}),useCallback:fn=>fn,useMemo:fn=>fn(),useEffect:fn=>{cleanups.push(fn());},
-    refreshRequests,shareSnapshot,createChatNotificationSync:()=>({sync:async()=>{},cancel(){}}),apiWithTimeout:transport||(path=>{calls.push(path);return {result:Promise.resolve(holder.feed)};}),
+    refreshRequests,shareSnapshot,createChatNotificationSync:()=>({sync:async()=>{},cancel(){}}),apiWithTimeout:transport||(path=>{calls.push(path);return {result:Promise.resolve(holder.feed).then(value=>({value,etag:''}))};}),
     document:doc,window:win,navigator:{serviceWorker:worker},
     pollWhileVisible:(_,wake,hide)=>{polls.push({wake,hide});return ()=>{};},localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}
   });
@@ -82,7 +82,7 @@ test('only passive feed reads yield to the visible state and thread',async()=>{
   const flags=[];
   const h=await active((path,data,deadline,recovery)=>{
     flags.push(recovery.passive);
-    return {result:Promise.resolve({latest:item(10),items:[]})};
+    return {result:Promise.resolve({value:{latest:item(10),items:[]},etag:''})};
   });
   h.polls[0].wake();await flush();
   h.win.dispatchEvent(new Event('focus'));await flush();
@@ -119,3 +119,16 @@ for(const burst of [[11,10],[10,11],[11,12],[11,11]]){
     a.dispose();
   });
 }
+
+test('after missing 304 validator the next ordinary poll can recover via unconditional read', async t=>{
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async(path,options)=>{
+    const validator=options.headers['If-None-Match'];
+    calls.push(validator);
+    return validator?new Response(null,{status:304}):Response.json({total:3,items:[]},{headers:{ETag:'"1"'}});
+  });
+  const a=await active(apiWithTimeout);
+  t.after(a.dispose);
+  await a.api.refresh();assert(a.states[2].value);
+  await a.api.refresh();assert.deepEqual(calls,[undefined,'"1"',undefined]);assert.equal(a.states[2].value,'');
+});

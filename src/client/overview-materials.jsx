@@ -7,7 +7,7 @@ import {PageContent,deferredPage} from './deferred-page.jsx';
 import {goto,gotoMaterialLibrary} from './navigation.js';
 import './overview-materials.css';
 
-const Editor=deferredPage(()=>import('./overview-material-editor.jsx'));
+const Editor=deferredPage(()=>import('./overview-material-editor.jsx'),null,'default',undefined,{area:'MaterialEditor'});
 export function OverviewMaterials({data}){
   const {viewer}=data;
   const [result,setResult]=useState(null),[error,setError]=useState(''),[editing,setEditing]=useState(false);

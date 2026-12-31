@@ -7,7 +7,9 @@ import {sectionArea,knownArea} from '../section-codes.js';
 // different login after a reload or a format change.
 const interval=300000;
 let initial=true,batch,pending,account,active,timer,earliest=0,generation=0,provenUntil=0;
-const failed=new Map();
+const failed=new Map(),checks=new Map();
+let visibility=0;
+function changed(){visibility++;}
 const slot=()=>Math.floor(Date.now()/interval);
 function build(){
   return document.querySelector('meta[name="okta-desk-build"]')?.content;
@@ -83,13 +85,49 @@ function remember(key,count){
   if(failed.size>=32)forget(failed.keys().next().value);
   failed.set(key,{time:Date.now(),count,expiry:setTimeout(()=>failed.delete(key),120000)});
 }
+// Event handlers and rejected promises can escape React boundaries. Only
+// a verified frame in this build is useful. Drop unknown scripts and never
+// store an exception, its message, stack, URL or the rejected value.
+function runtimeFailure(event){
+  try{
+    if(!account||document.hidden||event.defaultPrevented)return;
+    const async=event.type==='unhandledrejection',error=async?event.reason:event.error;
+    if(!(error instanceof Error)||error.name==='AbortError'||error.cancelled)return;
+    let {filename,lineno,colno}=event;
+    if(async){
+      const stack=error.stack;
+      if(typeof stack!=='string')return;
+      // Do not scan the message or search deeper frames for a match.
+      const first=stack.split('\n',2);
+      if(/[\r\n]/.test(error.message))return;
+      const frame=/^[\w$.<>]*@https?:\/\//.test(first[0])?first[0].slice(first[0].indexOf('@')+1):
+        /^(?:Type|Reference|Range|Syntax)?Error(?:: |$)/.test(first[0])&&first[1]?.match(/^\s+at (?:[^()]*\()?([^\s()]+)\)?$/)?.[1];
+      const match=/^(https?:\/\/[^()\s]+\.js(?:\?retry=[123])?):(\d{1,7}):(\d{1,7})$/.exec(frame);
+      if(!match)return;
+      filename=match[1];lineno=+match[2];colno=+match[3];
+    }
+    if(![lineno,colno].every(n=>Number.isInteger(n)&&n>0&&n<=9999999))return;
+    if(!filename.startsWith(location.origin+'/assets/'))return;
+    const path=filename.slice(location.origin.length).replace(/\?retry=[123]$/,'');
+    if(!/^\/assets\/[\w-]+-[A-Z0-9]{8}\.js$/.test(path))return;
+    const files=JSON.parse(document.getElementById('desk-lazy-modules').textContent);
+    const file=files.indexOf(path);
+    if(file<0||file>=512)return;
+    const cause=error instanceof TypeError?'type':error instanceof SyntaxError?'syntax':
+      error instanceof RangeError?'range':error instanceof ReferenceError?'reference':'other';
+    sectionEvent(async?'runtimePromise':'runtimeError','render',cause,Date.now(),0,0,file,[lineno,colno]);
+  }catch{/* Leave the browser's original error handling intact. */}
+}
 export function bindDiagnostics(format,viewer){
   try{
     if(typeof document==='undefined'||account&&account===viewer&&format==='brew')return;
     initial=false;
-    generation++;
+    generation++;checks.clear();
+    document.removeEventListener?.('visibilitychange',changed);
     provenUntil=0;
     if(account||format!=='brew'){
+      window.removeEventListener?.('error',runtimeFailure);
+      window.removeEventListener?.('unhandledrejection',runtimeFailure);
       window.removeEventListener?.('online',wake);
       window.removeEventListener?.('offline',offline);
       window.removeEventListener?.('desk-read-ready',wake);
@@ -98,11 +136,33 @@ export function bindDiagnostics(format,viewer){
     }
     if(format!=='brew'||!viewer)return;
     account=viewer;
+    document.addEventListener?.('visibilitychange',changed);
+    window.addEventListener('error',runtimeFailure);
+    window.addEventListener('unhandledrejection',runtimeFailure);
     window.addEventListener('online',wake);
     window.addEventListener('offline',offline);
     window.addEventListener('desk-read-ready',wake);
     wake();
   }catch{/* Browser events are optional. */}
+}
+// One entry per built-in operation. No successful check is sent unless it
+// follows an observed failure in the same login. Never inspect error text.
+export function watchCheck(area){
+  const turn=generation,view=visibility,start=Date.now();
+  if(!account||document.hidden)return ()=>{};
+  return (cause,status=0)=>{
+    if(!account||generation!==turn||visibility!==view||document.hidden)return;
+    const previous=checks.get(area);
+    if(previous&&previous.time>start)return;
+    if(!cause){
+      checks.delete(area);
+      if(previous&&start-previous.time<24*interval)sectionEvent(area,'check','recovered',start);
+      return;
+    }
+    if(previous?.cause===cause&&previous.status===status&&start-previous.time<interval)return;
+    checks.set(area,{cause,status,time:Date.now()});
+    sectionEvent(area,'check',cause,start,status);
+  };
 }
 // Only fixed media outcomes. A picker, permission dialog or decoder may
 // complete after a switch of account. Never report that work to the new one.
@@ -127,7 +187,7 @@ export function sectionEvent(area,stage,cause,start,status=0,attempt=0,file=-1,p
       pending={slot:slot(),sends:0,nonce:crypto.randomUUID().replaceAll('-',''),build:version,events:[]};
     }
     const rows=pending.events;
-    if(rows.length<8&&!rows.some(r=>r[0]===row[0]&&r[1]===stage&&r[2]===cause&&r[3]===status&&r[7]===attempt&&r[8]===file)){
+    if(rows.length<8&&!rows.some(r=>r[0]===row[0]&&r[1]===stage&&r[2]===cause&&r[3]===status&&r[7]===attempt&&r[8]===file&&r[5]===row[5]&&r[9]===row[9]&&r[10]===row[10])){
       rows.push(row);
     }
     wake();
@@ -158,7 +218,7 @@ export function watchRead(path){
   const [route,query]=path.split('?');
   if(!sectionArea(route,false))return;
   let area=route,status=0,stage='headers';
-  const start=Date.now(),turn=generation,foreground=!document.hidden;
+  const start=Date.now(),turn=generation,visibleAt=visibility,foreground=!document.hidden;
   let received,firstByte;
   if(route==='thread'){
     const params=new URLSearchParams(query);
@@ -179,7 +239,7 @@ export function watchRead(path){
         }
         // Keep only an exceptional delay, never normal traffic or a background poll.
         // Measure the dominant phase, without inferring the carrier or a DNS cause.
-        if(!count&&account&&foreground&&!document.hidden&&received!=null&&now-start>=10000&&area!=='activity'){
+        if(!count&&account&&foreground&&visibleAt===visibility&&!document.hidden&&received!=null&&now-start>=10000&&area!=='activity'){
           const phases=[['headers',received-start],['body',(firstByte??now)-received],['stream',now-(firstByte??now)]];
           const [slowest]=phases.sort((a,b)=>b[1]-a[1]);
           sectionEvent(area,slowest[0],'slow',start,status);

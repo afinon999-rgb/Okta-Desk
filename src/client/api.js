@@ -204,7 +204,18 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
     throw new Error('Нет связи с Okta-Desk. Проверьте мобильную сеть или работу VPN и попробуйте ещё раз.');}
   finally{releaseSlot?.();}
   current();onResponse?.(response.status);
-  if(response.status===304&&previous?.etag)return previous;
+  function ready(value){
+    if(read&&!replaced&&(route!=='state'||value?.viewer?.id===account&&value.viewer.active_format===workspace))peerRead(route,started,false);
+    if(!data&&(route==='activity'||route==='state')&&typeof window!=='undefined'){
+      window.dispatchEvent?.(new Event('desk-read-ready'));
+    }
+  }
+  if(response.status===304&&previous?.etag){
+    if(route==='activity'&&response.headers.get('ETag')?.replace(/^W\//,'')!==previous.etag.replace(/^W\//,''))
+      throw Object.assign(new Error('Не удалось подтвердить обновление уведомлений.'),{status:304,invalidBody:true});
+    ready(previous.value);
+    return previous;
+  }
 
   let value;
   try{value=await readJson(response,progress,signal);}
@@ -220,10 +231,7 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
     const message=typeof value?.error==='string'&&value.error.trim()||responseError(response.status,writing);
     throw Object.assign(new Error(message),{status:response.status,...value?.code==='schedule_cancelled'&&{code:value.code},...value?.code==='unsupported_file_structure'&&{code:value.code,...Number.isInteger(value.fileIndex)&&value.fileIndex>=0&&value.fileIndex<10&&{fileIndex:value.fileIndex}}});
   }
-  if(read&&!replaced&&(route!=='state'||value?.viewer?.id===account&&value.viewer.active_format===workspace))peerRead(route,started,false);
-  if(!data&&(route==='activity'||route==='state')&&typeof window!=='undefined'){
-    window.dispatchEvent?.(new Event('desk-read-ready'));
-  }
+  ready(value);
   return previous===undefined?value:{etag:response.headers?.get('ETag')||'',value};
   }catch(error){
     if(data&&!error.cancelled&&(!error.status||error.status>=500||error.invalidBody)){
@@ -322,7 +330,8 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
     const state=!data&&path.split('?')[0]==='state';
     const trace=data?null:watchRead(path);
     const opening=!!recovery?.opening||attempt===0;
-    return requestDeadline((signal,progress)=>requestJson(path,data,undefined,signal,value=>{status=value;trace?.headers(value);releaseState?.();recovery?.onResponse?.(value);},trace?.body(progress)||progress,recovery?.canReplace),
+    const previous=!data&&path==='activity?chat=all'?recovery?.previous:undefined;
+    return requestDeadline((signal,progress)=>requestJson(path,data,previous,signal,value=>{status=value;trace?.headers(value);releaseState?.();recovery?.onResponse?.(value);},trace?.body(progress)||progress,recovery?.canReplace),
       {timeoutMs,signal:controller.signal,onProgress:()=>{received=true;recovery?.onProgress?.();},...(!data&&snapshotPaths.has(path.split('?')[0])?opening?openingBudget:snapshotBudget:{})})
       .then(value=>{trace?.end();return value;},error=>{
         // An opening state that stopped mid-body can time out without the

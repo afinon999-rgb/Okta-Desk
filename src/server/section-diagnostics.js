@@ -83,7 +83,9 @@ export async function collectSections(db,body,viewer,assets,now=Date.now(),serve
   // partial slot containing the switch. Reserve a full extra slot for
   // a request crossing the boundary while in flight. Launch has no viewer.
   const since=result.at(-1).results[0].since;
-  const eligible=since&&(server?now:(period-1)*interval)>=since&&!events.some(row=>row[0]==='launch');
+  // A global exception can come from older work after another user signed
+  // in. Never infer an employee from any event in that mixed batch.
+  const eligible=since&&(server?now:(period-1)*interval)>=since&&!events.some(row=>['launch','runtimeError','runtimePromise'].includes(row[0]));
   if(eligible&&!events.some(row=>pushAreas.has(row[0]))&&result[0].meta.changes&&associations.get(db)===map){
     if(map.size>=1000)map.delete(map.keys().next().value);
     map.set(incident,{viewer,until:period*interval+24*hour});

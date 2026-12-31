@@ -1,3 +1,4 @@
+import {watchCheck} from './section-diagnostics.js';
 import {browserDeadline} from './browser-deadline.js';
 import {api} from './api.js';
 
@@ -22,10 +23,11 @@ function active(signal,isCurrent){return !signal?.aborted&&isCurrent();}
 
 // Close only the snapshot inspected by the server. A push arriving during the
 // request is not in that snapshot and therefore cannot be removed accidentally.
-export async function reconcileShownChatNotifications(registration,{request=api,signal,isCurrent=()=>true}={}){
+export async function reconcileShownChatNotifications(registration,{request=api,signal,isCurrent=()=>true,inspected=()=>{}}={}){
   if(typeof registration?.getNotifications!=='function')return {unavailable:true};
   const shown=await browserDeadline(()=>registration.getNotifications(),signal);
   if(!active(signal,isCurrent))return {cancelled:true};
+  inspected();
   const valid=[],malformed=[];
   for(const notification of shown){
     if(!isChat(notification))continue;
@@ -65,19 +67,36 @@ export function createChatNotificationSync(viewer,{request=api,getRegistration,i
   let generation=0,controller=null;
   const registration=()=>getRegistration?getRegistration():navigator.serviceWorker?.getRegistration();
   function current(ticket,signal){return enabled&&generation===ticket&&!signal.aborted&&isCurrent();}
-  return {
-    sync(){
-      if(!enabled||!getRegistration&&(typeof navigator==='undefined'||!('serviceWorker' in navigator)))return Promise.resolve(false);
-      controller?.abort();const own=new AbortController(),ticket=++generation;controller=own;
-      const guardedRequest=(path,body,signal)=>{
-        if(!current(ticket,own.signal))return Promise.reject(Error('Notification account changed'));
-        return request(path,body,signal);
-      };
-      return browserDeadline(registration,own.signal).then(reg=>{
-        if(!reg||!current(ticket,own.signal))return false;
-        return reconcileShownChatNotifications(reg,{request:guardedRequest,signal:own.signal,isCurrent:()=>current(ticket,own.signal)});
-      }).catch(()=>false);
-    },
-    cancel(){generation++;controller?.abort();controller=null;}
-  };
+  let pending=null,queued=false;
+  function sync(passive=false){
+    if(!enabled||!getRegistration&&(typeof navigator==='undefined'||!('serviceWorker' in navigator)))return Promise.resolve(false);
+    // A six-second poll must not starve a slower system reconciliation.
+    // Coalesce passive ticks. A user action still supersedes the old snapshot.
+    if(passive&&pending){queued=true;return pending;}
+    queued=false;
+    controller?.abort();const own=new AbortController(),ticket=++generation;controller=own;
+    const guardedRequest=(path,body,signal)=>{
+      if(!current(ticket,own.signal))return Promise.reject(Error('Notification account changed'));
+      return request(path,body,signal);
+    };
+    const finish=watchCheck('notificationSync');
+    let inspected=false;
+    return pending=browserDeadline(registration,own.signal).then(reg=>{
+      if(!reg||!current(ticket,own.signal))return false;
+      return reconcileShownChatNotifications(reg,{request:guardedRequest,signal:own.signal,inspected(){inspected=true;finish();},isCurrent:()=>current(ticket,own.signal)});
+    }).catch(error=>{
+      if(!inspected&&current(ticket,own.signal))finish(error?.code==='browser_timeout'?'deadline':'browserFailed');
+      return false;
+    }).finally(()=>{
+      if(ticket!==generation)return;
+      pending=controller=null;
+      if(queued&&isCurrent())void sync(true);
+    });
+  }
+  return {sync,cancel(){
+    generation++;
+    controller?.abort();
+    pending=controller=null;
+    queued=false;
+  }};
 }

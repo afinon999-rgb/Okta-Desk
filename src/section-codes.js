@@ -15,11 +15,15 @@ const chatWrites=new Set(['read','mentions/read','chat/forward','direct','direct
   'message/reaction','message/edit','message/delete','voice-message','video-message','chat-file-message']);
 // Observability only. These names must not change retry or timeout policy.
 const extraReads=new Set(['push/config','uploads/status','document-page','activity/notices','topic/common-archive']);
-const extraWrites=new Set(['push/device','push/android','push/test','entry/upload','uploads/part','uploads/status','uploads/begin','uploads/finish','uploads/cancel','message/pin','message/unread','topic/remove','topic','group-topic','direct/group','direct/group-invite','direct/scheduled/cancel','support/update','support/edit','support/feedback','entry/remove','entry/restore','invoice-edit','writeoffs/edit','writeoffs/remove','letters/create','letters/reply','task','done','profile']);
+const extraWrites=new Set(['activity/notifications','entry/publish','security/read','group-topic/order','group-topic/pin','topic/move','topic/pin','topic/archive-news','push/device','push/android','push/test','entry/upload','uploads/part','uploads/status','uploads/begin','uploads/finish','uploads/cancel','message/pin','message/unread','topic/remove','topic','group-topic','direct/group','direct/group-invite','direct/scheduled/cancel','support/update','support/edit','support/feedback','entry/remove','entry/restore','invoice-edit','writeoffs/edit','writeoffs/remove','letters/create','letters/reply','task','done','profile']);
 const areas=new Set([...screenReads,...chatWrites,...extraReads,...extraWrites,'mediaFile','mediaPlayer','cameraCapture','state','launch','activity','thread','message','save','upload','history','around','tail','shared',
+  'StaffDesk','OwnerAI','Poker','VideoRecorder','VoiceRecorder','LocalPdf','MaterialEditor','TeamSettings','FestTeamSettings',
+  'CollectionsPage','Assistants','AvatarEditor','AccountPassword','EmailAccess',
   'Overview','Materials','MaterialDetail','Tasks','TaskDetail','Chats','SecurityAlerts','Letters','Coffeehouses',
   'TopicForm','MaterialForm','TaskForm','ProfileForm','OwnerProfile','PhotoViewer','EmailLoginSettings','section']);
-export const knownArea=area=>areas.has(area)?area:'section';
+const runtime=new Set(['runtimeError','runtimePromise']);
+const checks=new Set(['webUpdate','apkUpdate','workerUpdate','storageUpdate','notificationSync']);
+export const knownArea=area=>areas.has(area)||checks.has(area)||runtime.has(area)?area:'section';
 const stages=['js','css','render','write','server','headers','body','stream','done'];
 const causes=['network','http','incomplete','deadline','json','syntax','type','reference','range','other','db_busy','disk_full','recovered','visible'];
 // A server-only delivery outcome. No endpoint, subscription or chat identity.
@@ -27,6 +31,18 @@ export const pushAreas=new Set(['pushApple','pushWeb','pushAndroid']);
 export function validSectionEvent(row){
   if(!Array.isArray(row)||row.length!==9&&row.length!==11)return false;
   const [area,stage,cause,status,seconds,link,surface,attempt,file]=row;
+  if(runtime.has(area))return row.length===11&&stage==='render'&&status===0&&seconds===0&&attempt===0&&
+    ['type','syntax','reference','range','other'].includes(cause)&&
+    ['offline','wifi','cellular','unknown'].includes(link)&&['web','standalone','android'].includes(surface)&&
+    Number.isInteger(file)&&file>=0&&file<512&&row.slice(9).every(n=>Number.isInteger(n)&&n>=1&&n<=9999999);
+  if(checks.has(area)){
+    if(row.length!==9||stage!=='check'||attempt!==0||file!==-1||
+      !Number.isInteger(seconds)||seconds<0||seconds>90||!Number.isInteger(status)||
+      !['offline','wifi','cellular','unknown'].includes(link)||!['web','standalone','android'].includes(surface))return false;
+    if(area==='storageUpdate')return status===0&&['blockedStorage','staleBuild'].includes(cause);
+    if(area==='workerUpdate'||area==='notificationSync')return status===0&&['deadline','browserFailed','recovered'].includes(cause);
+    return cause==='http'?status>=400&&status<=599:status===0&&['deadline','network','json','invalidVersion','recovered'].includes(cause);
+  }
   if(pushAreas.has(area))return row.length===9&&stage==='server'&&surface==='server'&&link==='unknown'&&
     seconds===0&&attempt===0&&file===-1&&Number.isInteger(status)&&(
       area==='pushAndroid'?status===0&&['pushGone','pushCredentials','pushConfig','pushRefused','pushDeferred','pushUncertain'].includes(cause):

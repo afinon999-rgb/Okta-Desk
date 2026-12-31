@@ -62,9 +62,9 @@ import { allTopics, filterTopics, emojiMessageSize, defaultReaction, quickReacti
 import {stickerBody,stickerMessage,isStickerBody,messageLabel} from '../stickers.js';
 import {StickerArt,StickerPalette} from './custom-stickers.jsx';
 import {watchNetworkChange,pollWhileVisible,refreshRequests,shareSnapshot,mergeMessages,mergeThreadRanges,threadPageBounds} from './refresh.js';
-const VideoRecorder=deferredPage(()=>import('./direct-video.jsx'),null,'default',undefined,{interactive:true});
-const VoiceRecorder=deferredPage(()=>import('./direct-voice.jsx'),null,'default',<p role="status">Открываем микрофон…</p>,{interactive:true});
-const ScheduledMessages=deferredPage(()=>import('./direct-scheduled.jsx'));
+const VideoRecorder=deferredPage(()=>import('./direct-video.jsx'),null,'default',undefined,{interactive:true,area:'VideoRecorder'});
+const VoiceRecorder=deferredPage(()=>import('./direct-voice.jsx'),null,'default',<p role="status">Открываем микрофон…</p>,{interactive:true,area:'VoiceRecorder'});
+const ScheduledMessages=deferredPage(()=>import('./direct-scheduled.jsx'),null,'default',undefined,{area:'direct/scheduled'});
 const time=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',hour:'2-digit',minute:'2-digit'});
 const date=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Moscow',day:'numeric',month:'long',year:'numeric'});
 function sameGroup(first,second){

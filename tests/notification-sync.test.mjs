@@ -67,3 +67,22 @@ test('deep-link room extraction accepts encoded old and new records and rejects 
   assert.equal(shownChatRoom({path:'/#settings'}),null);
   assert.equal(shownChatRoom({path:'/#topics/%E0%A4%A?message=1'}),null);
 });
+
+test('passive ticks share a slow inspection and queue at most one follow-up, cancel wins',async()=>{
+  const unread=notice({kind:'okta-chat',room:'dm:test',seq:7});
+  const responses=[],signals=[];
+  const sync=createChatNotificationSync({staff_access:true,active_format:'brew'},{
+    getRegistration:async()=>registration([unread]),
+    request:(_,__,signal)=>new Promise(resolve=>{signals.push(signal);responses.push(resolve);})
+  });
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  const pending=sync.sync(true);await flush();
+  for(let i=0;i<9;i++)assert.equal(sync.sync(true),pending);
+  assert.equal(signals.length,1);assert.equal(signals[0].aborted,false);
+  responses[0]({keep:[0]});assert.equal((await pending).kept,1);await flush();
+  assert.equal(signals.length,2);
+  const second=sync.sync(true);
+  sync.cancel();assert.equal(signals[1].aborted,true);
+  responses[1]({keep:[]});await second;await flush();
+  assert.equal(signals.length,2);assert.equal(unread.closed,0);
+});

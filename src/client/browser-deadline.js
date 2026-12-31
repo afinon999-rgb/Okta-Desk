@@ -1,3 +1,4 @@
+import {watchCheck} from './section-diagnostics.js';
 import {requestDeadline} from './request-deadline.js';
 
 // A timed-out browser operation stays observed, but its caller cannot continue
@@ -15,5 +16,7 @@ export function refreshNotificationWorker(registration,container,now=Date.now())
   if(script.origin!==location.origin||script.pathname!=='/sw.js'||script.search||script.hash)return;
   if(checked.has(container)&&now-checked.get(container)<6*60*60*1000)return;
   checked.set(container,now);
-  void browserDeadline(()=>registration.update(),undefined,6000).catch(()=>{});
+  const finish=watchCheck('workerUpdate');
+  void browserDeadline(()=>registration.update(),undefined,6000)
+    .then(()=>finish(),error=>finish(error?.code==='browser_timeout'?'deadline':'browserFailed'));
 }

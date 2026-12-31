@@ -271,3 +271,81 @@ test('media diagnostics separate local file, permission and playback incidents w
   bindDiagnostics('brew','fixture-B');player('decodeFailed');await tick(310000);
   assert.equal(requests.length,1);
 });
+
+test('closed check codes never accept arbitrary failure text, URLs, extra fields or server origin',()=>{
+  for(const [area,cause,status] of [['apkUpdate','invalidVersion',0],['webUpdate','http',502],['workerUpdate','deadline',0],
+    ['notificationSync','browserFailed',0],['storageUpdate','blockedStorage',0],['storageUpdate','staleBuild',0]]){
+    const row=[area,'check',cause,status,3,'cellular','android',0,-1];
+    assert(validSectionEvent(row));
+    for(const [i,v] of [[0,'section'],[1,'write'],[2,privateMarker],[3,200],[6,'server'],[7,1],[8,0]]){
+      assert(!validSectionEvent(row.with(i,v)));
+    }
+    assert(!validSectionEvent([...row,1,1]));
+  }
+  assert(!validSectionEvent(['webUpdate','check','staleBuild',0,1,'wifi','web',0,-1]));
+  assert.equal(sectionArea('activity/notifications',true),'activity/notifications');
+  assert.equal(sectionArea('entry/publish',true),'entry/publish');
+});
+
+test('observed checks, failure deduplication and recovery stay local to one visible login',async t=>{
+  const {watchCheck}=await import('../src/client/section-diagnostics.js');
+  const {requests,tick}=browser(t);
+  watchCheck('workerUpdate')();
+  const stopped=watchCheck('apkUpdate');
+  bindDiagnostics('brew','fixture-B');
+  stopped('network');
+  await tick(5000);assert.equal(requests.length,0);
+  watchCheck('webUpdate')('http',503);watchCheck('webUpdate')('http',503);
+  await tick(1000);
+  assert.deepEqual(requests[0].body.events,[['webUpdate','check','http',503,0,'cellular','android',0,-1]]);
+  watchCheck('webUpdate')('http',503);await tick(31000);assert.equal(requests.length,1);
+  watchCheck('webUpdate')();watchCheck('webUpdate')();
+  await tick(1000);
+  assert.deepEqual(requests[1].body.events,[['webUpdate','check','recovered',0,0,'cellular','android',0,-1]]);
+});
+
+test('diagnostic search filters events before grouping, exposes codes and distinguishes receipt-time version',async()=>{
+  const {diagnosticList,emptyFilters,headline,areaNames}=await import('../src/client/diagnostic-list.js');
+  const one={incident:'deadbeef',area:'thread',stage:'done',cause:'recovered',surface:'web',link:'unknown',build};
+  const two={...one,area:'webUpdate',stage:'check',cause:'http',status:503,build:'other',link:'cellular',surface:'android'};
+  const rows=[one,two,{...one,area:'activity',incident:'beef',surface:'server',stage:'server',cause:'other'}];
+  const find=f=>diagnosticList(rows,{...emptyFilters,...f});
+  assert.equal(headline(find({}).groups[0][1]),two);
+  assert.equal(find({link:'unknown'}).count,1);
+  assert.equal(find({version:'current',surface:'android'}).count,0);
+  for(const text of ['версия','webupdate','HTTP 503','deadbeef ошибку','проверка 503',build]){
+    const result=find({text});
+    assert.equal(result.count,text===build?2:1);
+    if(text!==build)assert.equal(result.counts.unavailable,1);
+  }
+  for(const name of ['StaffDesk','OwnerProfile','SecurityAlerts','VoiceRecorder','activity/notifications','storageUpdate'])assert(areaNames[name]);
+});
+
+test('only mapped runtime frames are sent, with distinct positions, no rejection text, account or source URL',async t=>{
+  const {window,requests,tick}=browser(t);
+  const old=Object.getOwnPropertyDescriptor(globalThis,'location');
+  Object.defineProperty(globalThis,'location',{value:{origin:'https://demo.test'},configurable:true});
+  t.after(()=>old?Object.defineProperty(globalThis,'location',old):delete globalThis.location);
+  const main='/assets/okta-desk-ABCDEF23.js',chunk='/assets/chat-ABCDEF23.js';
+  document.getElementById=id=>({textContent:JSON.stringify({'desk-lazy-modules':[chunk,main],'desk-lazy-bytes':{styles:[]},'desk-shell-imports':[]}[id])});
+  document.querySelector=selector=>selector.startsWith('script')?{getAttribute:()=>main}:{content:build};
+  const emit=(filename,colno=3)=>window.dispatchEvent(Object.assign(new Event('error'),{filename,lineno:2,colno,error:new TypeError(privateMarker)}));
+  const reject=stack=>window.dispatchEvent(Object.assign(new Event('unhandledrejection'),{reason:Object.assign(new ReferenceError(privateMarker),{stack})}));
+  emit('https://outside.test'+main);emit(location.origin+chunk+'?q='+privateMarker);emit(location.origin+chunk,0);
+  emit(location.origin+'/assets/unknown-ABCDEF23.js');emit(location.origin+main);emit(location.origin+main,4);
+  reject('ReferenceError: '+privateMarker+'\n    at x (https://demo.test'+chunk+'?retry=2:1:22)');
+  reject('callback@https://demo.test'+chunk+':1:23');
+  reject('callback@file:///outside.js:1:5\ncallback@https://demo.test'+chunk+':1:25');
+  reject('TypeError: fixture@https://demo.test'+chunk+':3:333\n    at https://outside.test'+chunk+':1:1');
+  reject('ReferenceError: '+privateMarker+'\n    at https://outside.test'+chunk+':2:3\n    at https://demo.test'+chunk+':1:24');
+  await tick(1000);
+  const packet=requests[0].body;
+  assert.deepEqual(packet.events.map(row=>[row[0],row[2],...row.slice(8)]),[
+    ['runtimeError','type',1,2,3],['runtimeError','type',1,2,4],
+    ['runtimePromise','reference',0,1,22],['runtimePromise','reference',0,1,23]]);
+  for(const row of packet.events){
+    assert(validSectionEvent(row));assert(!validSectionEvent(row.slice(0,9)));assert(!validSectionEvent(row.with(10,0)));
+  }
+  for(const mark of [privateMarker,'fixture-A','demo.test',chunk])assert(!JSON.stringify(packet).includes(mark));
+  bindDiagnostics('fest','fixture-A');emit(location.origin+main,6);await tick(31000);assert.equal(requests.length,1);
+});

@@ -87,7 +87,7 @@ const sharedChatRoutes=new Set(['topic/common-archive','topic','topic/pin','topi
 const withoutSeed=new Set(['support/diagnostics','support/diagnostics/profile','topic/common-archive','chat/search','chat/message-info',...expenseRoutes,...supportRoutes,'warehouses','schedule/source','notebook','direct/scheduled','direct/scheduled/cancel','recipes','recipes/edit','recipes/drive','recipes/connect','recipes/refresh','security/alerts','security/read','activity','activity/notifications','activity/notices','mentions/read','push/config','push/device','push/test','schedule/published','schedule/check','schedule/extra-hours','achievements','achievements/award','achievements/start','staff/applications','staff/application-edit','staff/decision','mobile/home','poker','chat-file','chat-file-message','voice-note','voice-message','video-note','video-message','avatar','avatar/profile','avatar/group','stickers','sticker','sticker/remove']);
 const staffActions=new Set(['direct','message','message/edit','message/delete','message/reaction','chat/forward','chat-file-message','voice-message','video-message','done','task/comments']);
 
-async function threadResponse(request,pageScope,data){
+async function snapshotResponse(request,pageScope,data){
   // The exact page includes current names, pins, mute state and receipts. Recheck
   // membership and load those fields before honouring a validator.
   const body=JSON.stringify(data);
@@ -434,7 +434,12 @@ export async function handleApi(req,env,ctx,assets){
         v.is_owner?countSecurityAlerts(db).first('unread'):null,
         isLeader(v)?dueNoteCount(db,v):null,v.is_owner?storageUsage(db,v):null
       ]);
-      return await activityResponse(req,{...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,...(storage?.warning&&{storage_warning:true})}:{})});
+      const feed={...mentions,launcher_unread:allChat?mentions.total:launcherUnread,device_requests:deliveryRequests(db,v.id),...(isLeader(v)?{due_notes:dueNotes}:{}),...(v.is_owner?{unread_letters:unreadLetters,unread_security:unreadSecurity,...(storage?.warning&&{storage_warning:true})}:{})};
+      // Delivery offers must never enter the reusable feed. Recompute the entire
+      // authorized response on each poll, including counters and preferences.
+      if(req.method==='GET'&&url.search==='?chat=all'&&!feed.device_requests.length)
+        return await snapshotResponse(req,['activity',v.id,v.active_format,v.region,url.search],feed);
+      return await activityResponse(req,feed);
     }
     if(action==='letters/inbox')return json(await ownerInbox(db,v,url.searchParams.get('before')));
     if(action==='payroll')return json(await payrollReport(db,v,url.searchParams.get('week')));
@@ -523,21 +528,21 @@ export async function handleApi(req,env,ctx,assets){
         return withReactions(db,v,await projectCustomStickers(db,await withChatAlbums(db,messages)),topic.workspace);
       };
       const rows=await hydrate(results[0]);
-      if(after)return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,51),more:true,more_after:rows.length>51});
+      if(after)return await snapshotResponse(req,pageScope,{...header,messages:rows.slice(0,51),more:true,more_after:rows.length>51});
       if(around!==null){
         if(opening&&rows[0]?.seq!==around){
           // The message disappeared between finding the boundary and loading it.
           const fallback=await hydrate(await db.prepare(select+' AND m.seq<? ORDER BY m.seq DESC LIMIT 51').bind(...args,before).all());
-          return await threadResponse(req,pageScope,{...header,first_unread:null,marker:null,messages:fallback.slice(0,50).reverse(),more:fallback.length>50});
+          return await snapshotResponse(req,pageScope,{...header,first_unread:null,marker:null,messages:fallback.slice(0,50).reverse(),more:fallback.length>50});
         }
         if(rows[0]?.seq!==Number(around)&&!archive&&topic.kind==='topic'&&topic.region==='both'&&id!==announcementRoom){
           const historic=await db.prepare("SELECT seq FROM messages WHERE seq=? AND topic_id=? AND region='both'").bind(Number(around),view.id).first();
-          if(historic)return await threadResponse(req,pageScope,{...header,messages:[],more:false,archive_anchor:historic.seq});
+          if(historic)return await snapshotResponse(req,pageScope,{...header,messages:[],more:false,archive_anchor:historic.seq});
         }
         check(rows[0]?.seq===Number(around),'Сообщение не найдено в этой теме.',404);
-        return await threadResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...(await hydrate(results[1])).slice(0,25)],more:rows.length>25,...opening&&{more_after:results[1].results.length>25}});
+        return await snapshotResponse(req,pageScope,{...header,messages:[...rows.slice(0,25).reverse(),...(await hydrate(results[1])).slice(0,25)],more:rows.length>25,...opening&&{more_after:results[1].results.length>25}});
       }
-      return await threadResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
+      return await snapshotResponse(req,pageScope,{...header,messages:rows.slice(0,50).reverse(),more:rows.length>50});
     }
     if(action==='document-page')return await documentPage(env,v,url.searchParams);
     if(action==='task/comments')return json(await taskComments(db,v,Object.fromEntries(url.searchParams)));

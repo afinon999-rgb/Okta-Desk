@@ -3,7 +3,7 @@ import {sectionEvent} from './section-diagnostics.js';
 import {deferredResource,assetFailure,reportSection} from './deferred-resource.js';
 import {onReadRecovery} from './read-recovery.js';
 
-export function deferredPage(load, css, name='default',fallback,{retryVisible=true,interactive=false}={}) {
+export function deferredPage(load, css, name='default',fallback,{retryVisible=true,interactive=false,area=name}={}) {
   const preload=deferredResource(load,css,name);
   // A fresh React.lazy on every mount suspended even a resolved module and
   // kept the fallback visible during React's reveal delay. Keep only the code
@@ -23,11 +23,11 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=tr
         const start=Date.now();
         fetchCode().then(value=>{
           if(!active)return;
-          if(retried||read===preload.retry)sectionEvent(name,'done','recovered',start);
+          if(retried||read===preload.retry)sectionEvent(area,'done','recovered',start);
           setResult(value);
         },error=>{
           if(!active)return;
-          reportSection(error,load,name);
+          reportSection(error,load,area);
           if(!retried&&retryVisible&&!interactive&&read===preload&&assetFailure(error)&&preload.canRestore()&&canRetry()){
             timer=setTimeout(()=>{
               if(!active)return;
@@ -56,7 +56,7 @@ export function deferredPage(load, css, name='default',fallback,{retryVisible=tr
   }
   function DeferredPage(props){
     const [read,setRead]=useState(()=>preload);
-    return <PageContent source={load} section={name} restore={retryVisible&&!interactive&&preload.canRestore} fallback={fallback} onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
+    return <PageContent source={load} section={area} restore={retryVisible&&!interactive&&preload.canRestore} fallback={fallback} onRetry={()=>setRead(()=>preload.retry)}><Section read={read} props={props}/></PageContent>;
   }
   return Object.assign(DeferredPage,{preload});
 }
