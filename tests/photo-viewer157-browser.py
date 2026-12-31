@@ -62,6 +62,27 @@ with sync_playwright() as pw:
     }""")
     assert min(edges)>=0 and min(row[3] for row in sizes)>=110,(edges,sizes)
    if count==3:assert sizes[0][3]==sizes[1][3]*2+4 and sizes[0][-1]<sizes[1][-1],sizes
+  # A viewed tile must stay sharp after dismissing the viewer. No second
+  # file read, no neighbour requests, no photo carried to the next login.
+  tile=grid.locator('button').nth(1)
+  bounds=tile.bounding_box()
+  tile.click()
+  page.wait_for_function("document.querySelector('.photo-zoom-stage img')?.naturalWidth===200")
+  expect(grid.locator('canvas')).to_have_count(1)
+  page.keyboard.press('Escape')
+  expect(page.locator('.photo-viewer-host')).to_have_count(0)
+  expect(grid.locator('canvas')).to_have_count(1)
+  view=tile.locator('canvas')
+  expect(view).to_be_visible()
+  assert view.evaluate('''c=>c.width<=320 && c.height<=320 && getComputedStyle(c).filter==='none' &&
+    [...c.getContext('2d').getImageData(10,10,1,1).data].join(',')==='51,102,170,255' ''')
+  assert bounds==tile.bounding_box() and previews==[1] and not originals
+  page.evaluate("setWorkspace('brew','other')")
+  expect(grid.locator('canvas')).to_have_count(0)
+  page.evaluate("setWorkspace('brew','fixture')")
+  expect(grid.locator('canvas')).to_have_count(0)
+  assert previews==[1] and not originals
+  previews.clear()
   page.goto('https://fixture.test/#topics/fixture');page.locator('.chat-album-grid button').first.wait_for()
   assert page.locator('.chat-album-grid button').count()==4
   assert not previews and not originals
@@ -188,5 +209,10 @@ with sync_playwright() as pw:
    preview.click()
    page.wait_for_function("document.querySelector('.photo-viewer-host img')?.naturalWidth>0",timeout=12000)
    assert forwarded and forwarded[0]=='image'
+   expect(preview.locator('canvas')).to_have_count(1)
+   count=len(forwarded)
+   page.keyboard.press('Escape')
+   expect(preview.locator('canvas')).to_be_visible()
+   assert len(forwarded)==count
    print('Forwarded HEIC frame decoded after explicit tap',forwarded)
   assert not errors,errors;browser.close();print(engine.name+' portal, ten frames, zoom/pan, compact controls, 165%, native parent, focus and separate removal passed')

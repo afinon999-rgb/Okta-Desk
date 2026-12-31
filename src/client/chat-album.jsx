@@ -1,3 +1,4 @@
+import {ViewedPhoto} from './viewed-photo.jsx';
 import {AlbumDownloads} from './album-downloads.jsx';
 import {sessionHeaders} from './api.js';
 import {ChatMedia} from './chat-media.jsx';
@@ -17,7 +18,7 @@ export function ChatAlbum({message,region,canDownload,actions}){
   if(live)return <div className="chat-album" aria-label="Live Photo">{files.map(file=><div key={file.part}><ChatMedia actions={actions?.(file.part)} name={file.name} url={url(file)} type={chatMediaType(file.name)}/><a className="chat-album-download" href={url(file)} download={file.name}>Скачать {chatMediaType(file.name).startsWith('video/')?'видео':'фото'}</a></div>)}</div>;
   const step=direction=>setSelected(index=>index===null?null:Math.min(files.length-1,Math.max(0,index+direction)));
   const current=selected===null?null:files[selected];
-  return <div className="chat-album" ref={frame}><div className="chat-album-grid" data-count={files.length}>{files.slice(0,4).map((file,index)=><button type="button" className="chat-media-photo" key={file.part} aria-haspopup="dialog" aria-label={index===3&&files.length>4?'Открыть все '+files.length+' фото':'Открыть фото '+(index+1)+' из '+files.length} onClick={()=>setSelected(index)}><MediaCover compact/>{index===3&&files.length>4&&<span className="chat-album-more" aria-hidden="true">+{files.length-4}</span>}</button>)}</div>
+  return <div className="chat-album" ref={frame}><div className="chat-album-grid" data-count={files.length}>{files.slice(0,4).map((file,index)=><button type="button" className="chat-media-photo" key={file.part} aria-haspopup="dialog" aria-label={index===3&&files.length>4?'Открыть все '+files.length+' фото':'Открыть фото '+(index+1)+' из '+files.length} onClick={()=>setSelected(index)}><ViewedPhoto src={url(file)+'&view=1'}><MediaCover compact/></ViewedPhoto>{index===3&&files.length>4&&<span className="chat-album-more" aria-hidden="true">+{files.length-4}</span>}</button>)}</div>
     {current&&<PhotoViewer chat={{...actions?.(current.part),album:<AlbumDownloads items={files.map(file=>({...file,url:url(file)}))}/>,count:files.length,index:selected}} onStep={step} src={url(current)+'&view=1'} name={'Фото '+(selected+1)+' из '+files.length} mime={chatMediaType(current.name)} original download={url(current)} downloadName={current.name} onClose={()=>setSelected(null)}>
       <IconButton icon={ChevronLeft} label="Предыдущее фото" disabled={selected===0} onClick={()=>step(-1)}/><IconButton icon={ChevronRight} label="Следующее фото" disabled={selected===files.length-1} onClick={()=>step(1)}/>
     </PhotoViewer>}

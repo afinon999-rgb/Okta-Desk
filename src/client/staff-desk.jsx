@@ -205,7 +205,7 @@ function ReportEditor({item,workspace,close,saved}){
       <IconButton icon={X} label={firstLabel?'Убрать фото 1':'Убрать скриншот'} disabled={busy||adding} onClick={clearImage}/></div>}
     {preparing&&<p role="status">Подготавливаем фото…</p>}
     {file&&preview&&<PhotoPreview className="desk-screenshot" name={firstLabel||'Выбранный скриншот'} src={preview}/>}
-    {existingImage&&<PhotoPreview className="desk-screenshot" name={firstLabel||'Текущий скриншот'} src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
+    {existingImage&&<PhotoPreview revision={item.version} className="desk-screenshot" name={firstLabel||'Текущий скриншот'} src={'/api/support/image?id='+encodeURIComponent(id)+'&workspace='+encodeURIComponent(workspace)+'&version='+item.version}/>}
     {removeImage&&<p className="muted">Скриншот будет удалён. <button type="button" className="button secondary" disabled={uploadBusy} onClick={()=>restoreAttachments(true)}>Оставить прежний</button></p>}
     <div className="desk-attachment"><label><Play size={21} aria-hidden="true"/><span>Добавить видео<small>Видео MP4, MOV или WebM до 250 МиБ. Здесь также можно добавить дополнительные фото. До 10 файлов и 282 МиБ за отправку.</small></span><input aria-label="Добавить вложения" type="file" accept="image/*,video/mp4,video/webm,video/quicktime,.jfif,.mov,.m4v,.mp4,.webm" multiple disabled={busy||adding||preparing} onChange={e=>{const files=Array.from(e.target.files);e.target.value='';addAttachments(files);}}/></label></div>
     {adding&&<p role="status">Подготавливаем вложения…</p>}
@@ -375,7 +375,7 @@ function ReportDetail({item,viewer,close,saved}){
     <span className={'desk-status '+item.status}>{reportStatusText(item)}</span>
     <p className="desk-verbatim muted">Автор · <strong>{item.author_name||'Бывший сотрудник'}</strong></p>
     <p className="desk-verbatim">{item.description}</p>
-    {Boolean(item.has_image)&&<PhotoPreview className="desk-screenshot" label={'Посмотреть скриншот'+(item.attachments?.length?' 1':'')}
+    {Boolean(item.has_image)&&<PhotoPreview revision={item.version} className="desk-screenshot" label={'Посмотреть скриншот'+(item.attachments?.length?' 1':'')}
       name={item.attachments?.length?'Скриншот 1':'Скриншот к обращению №'+item.seq}
       src={'/api/support/image?id='+encodeURIComponent(item.id)+'&workspace='+viewer.active_format}/>}
     {item.attachments?.length>0&&<details className="report-media-list" onToggle={e=>setMediaOpen(e.currentTarget.open)}><summary>Вложения ({item.attachments.length})</summary>

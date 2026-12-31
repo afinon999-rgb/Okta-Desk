@@ -28,8 +28,8 @@ test('chat and home can request material cards while the library retains full in
   const cards=await ok('employee','state?materials=cards');
   assert.equal(cards.material_cards_only,true);
   assert.equal(full.material_cards_only,undefined);
-  assert.deepEqual(cards.materials,full.materials.map(({id,title,summary,kind,area,recipe_region,photo,file_type,sample})=>
-    ({id,title,summary,kind,area,recipe_region,photo,file_type,sample})));
+  assert.deepEqual(cards.materials,full.materials.map(({id,title,summary,kind,area,recipe_region,photo,file_type,sample,version})=>
+    ({id,title,summary,kind,area,recipe_region,photo,file_type,sample,...(photo||file_type?.startsWith('image/')?{version}:{})})));
   assert(full.materials.some(card=>card.kind==='checklist'&&card.steps));
   await DB.prepare("UPDATE staff_registration SET approval_status='declined' WHERE member_id='employee'").run();
   assert.deepEqual((await ok('employee','state?materials=cards')).materials,[]);

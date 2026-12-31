@@ -5,7 +5,7 @@ import {build} from 'esbuild';
 test('shared real photo viewer stays above clipped messages and native profile, with all ten ordered frames and independent draft removal',async()=>{
  const bundle=await build({stdin:{contents:`import React,{useEffect,useRef,useState} from 'react';import {createRoot} from 'react-dom/client';import {ChatAlbum,ChatAlbumDraft} from './src/client/chat-album.jsx';import {PhotoPreview} from './src/client/photo-viewer.jsx';
  import {ForwardMessage} from './src/client/forward-message.jsx';
- import {setClientWorkspace,webRequestPending} from './src/client/api.js';window.pending=webRequestPending;setClientWorkspace('brew','fixture');
+ import {setClientWorkspace,webRequestPending} from './src/client/api.js';window.pending=webRequestPending;window.setWorkspace=setClientWorkspace;setClientWorkspace('brew','fixture');
  const files=Array.from({length:Number(location.search.slice(1))||10},(_,i)=>({part:i,size:3,name:'Снимок.png'}));
  function IncomingPair(){return <div className="chat-screen"><div className="thread"><div className="message-feed">
    <article className="message reply-row media-message"><span className="message-avatar">И</span>

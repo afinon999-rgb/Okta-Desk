@@ -144,6 +144,8 @@ def multi_report_and_duties(page, origin):
         assert enlarged.locator("img").evaluate("img=>img.decode().then(()=>img.naturalWidth===24)")
         assert len(set(reads)) == index + 1
         enlarged.get_by_role("button", name="Закрыть", exact=True).click()
+        expect(buttons.nth(index).locator("canvas")).to_be_visible()
+        assert len(reads) == index + 1
     page.remove_listener("request", record_media)
     video = detail.get_by_label("Запись экрана 3", exact=True)
     expect(video).to_be_hidden()
@@ -2122,6 +2124,10 @@ def inline_chat_media(browser, origin):
         expect(picture).to_be_visible()
         assert reads and all("message=" + str(messages[0][0]) in url and "view=1" in url for url in reads), reads
         dialog.get_by_role("button", name="Закрыть", exact=True).click()
+        thumbnail = page.locator(f"#chat-msg-{messages[0][0]} .viewed-photo canvas")
+        expect(thumbnail).to_be_visible()
+        assert thumbnail.evaluate("e => getComputedStyle(e).objectFit === 'contain' && e.width === 120 && e.height === 320")
+        assert len(reads) == 1, reads
         player.evaluate("video => { video.muted = true; }")
         start.click()
         expect(player).to_be_visible()

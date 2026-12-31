@@ -177,7 +177,7 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   // Batch the workspace reads into a single D1 round trip and read a consistent snapshot.
   const queries={
     ...chatStatements(db,viewer,region,materialCardsOnly,includeChat),
-    materials:db.prepare('SELECT '+(refsOnly?'id,title,kind,area,sample':materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
+    materials:db.prepare('SELECT '+(refsOnly?'id,title,kind,area,sample':materialCardsOnly?'id,title,summary,kind,area,recipe_region,photo,file_type,sample,version':'*')+' FROM materials WHERE workspace=? ORDER BY updated_at DESC,rowid').bind(fmt),
     members:db.prepare(`SELECT id,name,role,joined_at,home_format,dual_access${canManageTeam(viewer)?',r.workplace,r.workplace_name,r.extra_workplaces':''},
       EXISTS(SELECT 1 FROM settings WHERE settings.id='owner/'||members.id) is_owner,
       ${avatarField('members.id')} avatar_version,${avatarField('members.id','profile',true)} avatar_revision
@@ -213,6 +213,10 @@ async function state(env,viewer,day,region,branch=null,scoped=false,focus=null,i
   }
   const records=await db.batch(Object.values(queries));
   const rows=Object.fromEntries(Object.keys(queries).map((key,i)=>[key,records[i].results]));
+  // Only cards with a photo need a revision for an in-memory thumbnail.
+  if(materialCardsOnly&&!refsOnly){
+    for(const card of rows.materials)if(!card.photo&&!card.file_type?.startsWith('image/'))delete card.version;
+  }
   if(branch!==null)check(rows.locations.some(l=>l.id===branch),'Выберите действующую точку.');
   const catalog=catalogFromRows(rows.roles);
   const currentProfile=catalog[viewer.role]||{...defaultRoles.member,permissions:[],participates:false,archived:true};
