@@ -353,10 +353,16 @@
 .failure-filters { display: grid; gap: 10px; margin: 18px 0 12px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .failure-filters > div { grid-column: 1 / -1; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); }
 .failure-filters > button { grid-column: 2; grid-row: 1; }
-.failure-filters input { font-size: 1rem; width: 100%; }
+.failure-filters input {
+  width: 100%; min-width: 0; padding: 10px 11px; font-size: max(16px, 1rem);
+  border: 1px solid var(--control-edge); border-radius: 8px; background: var(--paper); color: var(--ink);
+}
+.failure-filters input::placeholder { color: var(--muted); opacity: 1; }
+.failure-filters input:focus { outline: 2px solid var(--brand); outline-offset: 1px; border-color: var(--brand); }
 .failure-filters input, .failure-filters .choice-trigger, .failure-panel .button { min-height: 44px; height: auto; }
-.failure-panel .failure-filters label { margin: 0; min-width: 0; color: var(--muted); font-size: .9rem; }
-.failure-filters .selectbox { margin-top: 4px; max-width: 100%; }
+.failure-panel .failure-filters label { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; min-width: 0; color: var(--muted); font-size: .9rem; }
+.failure-filters label:last-child { grid-column: 1 / -1; }
+.failure-filters .selectbox { margin-top: 4px; width: 100%; }
 .failure-filters .choice-trigger span { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .failure-panel .failure-summary { background: var(--soft); }
 .failure-record dl:not(.failure-counts) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
