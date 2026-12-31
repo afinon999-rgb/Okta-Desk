@@ -10,7 +10,7 @@ with sync_playwright() as pw:
  for engine,path in [(pw.chromium,os.getenv('CHROMIUM_PATH') or shutil.which('chromium')),(pw.webkit,os.getenv('WEBKIT_PATH') or None)]:
   browser=engine.launch(executable_path=path);page=browser.new_page(viewport={'width':320,'height':568});page.set_default_timeout(5000);errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
   root=Path(__file__).resolve().parents[1]
-  previews=[]
+  previews=[];denied=[]
   forwarded=[]
   originals=[]
   def route(r):
@@ -31,7 +31,11 @@ with sync_playwright() as pw:
     r.fulfill(body=bytes([1,index,3]),content_type='application/octet-stream')
    else:
     part=int(parse_qs(urlparse(r.request.url).query).get('part',['1'])[0])
-    if '/api/chat-file?' in r.request.url:previews.append(part)
+    if '/api/chat-file?' in r.request.url:
+     previews.append(part)
+     if denied:
+      r.fulfill(status=403,body='',headers={'Cache-Control':'private, no-store'})
+      return
     r.fulfill(body=png(200,600) if part%2 else png(600,150),content_type='image/png')
   page.route('**/*',route)
   page.add_init_script("""window.steps=[];
@@ -77,11 +81,21 @@ with sync_playwright() as pw:
   assert view.evaluate('''c=>c.width<=320 && c.height<=320 && getComputedStyle(c).filter==='none' &&
     [...c.getContext('2d').getImageData(10,10,1,1).data].join(',')==='51,102,170,255' ''')
   assert bounds==tile.bounding_box() and previews==[1] and not originals
+  denied.append(True)
+  tile.click()
+  expect(page.locator('.photo-viewer-host [role=alert]')).to_be_visible()
+  expect(grid.locator('canvas')).to_have_count(0)
+  assert previews==[1,1] and not originals
+  denied.clear()
+  page.get_by_role('button',name='Повторить загрузку фото').click()
+  expect(grid.locator('canvas')).to_have_count(1)
+  page.keyboard.press('Escape')
+  expect(page.locator('.photo-viewer-host')).to_have_count(0)
   page.evaluate("setWorkspace('brew','other')")
   expect(grid.locator('canvas')).to_have_count(0)
   page.evaluate("setWorkspace('brew','fixture')")
   expect(grid.locator('canvas')).to_have_count(0)
-  assert previews==[1] and not originals
+  assert previews==[1,1,1] and not originals
   previews.clear()
   page.goto('https://fixture.test/#topics/fixture');page.locator('.chat-album-grid button').first.wait_for()
   assert page.locator('.chat-album-grid button').count()==4

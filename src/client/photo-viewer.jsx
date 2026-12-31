@@ -8,6 +8,7 @@ import {PhotoImage} from './photo-image.jsx';
 import {MediaCover} from './media-cover.jsx';
 import {writeoffPhotoHistory} from './writeoff-photo-history.js';
 import './photo-viewer.css';
+let explicitOpen=0;
 const stop=event=>event.stopPropagation();
 const reducedMotion=()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 export function PhotoZoom({src,revision,name,mime,original=false,actions,chat=false,onStep,index,onDismiss}){
@@ -16,6 +17,10 @@ export function PhotoZoom({src,revision,name,mime,original=false,actions,chat=fa
   if(key&&key===frameKey(src,revision))rememberFrame(key,image);
  }
  const [scale,setScale]=useState(1),[loaded,setLoaded]=useState(false),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ // A browser can reuse decoded pixels in the same document even for
+ // no-store responses. Only an explicit open, step or retry gets a fresh read.
+ const requestSrc=React.useMemo(()=>src.startsWith('/api/')?
+   src+(src.includes('?')?'&':'?')+'open='+(++explicitOpen):src,[src,revision,retry]);
  const lastFrame=useRef(null),motion=useRef(null);
  const swipe=useRef(null),tap=useRef(null),lastTouch=useRef(-Infinity);
  const stage=useRef(null),pointers=useRef(new Map()),drag=useRef(null),pinch=useRef(null);
@@ -91,7 +96,7 @@ export function PhotoZoom({src,revision,name,mime,original=false,actions,chat=fa
     onKeyDown:e=>{
     if(loaded&&['Enter',' '].includes(e.key)){e.preventDefault();if(!e.repeat)setScale(zoomed?1:2);}
   }}} className={'photo-zoom-stage'+(zoomed?' is-zoomed':'')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onDoubleClick={e=>{if(loaded&&(!chat||e.timeStamp-lastTouch.current>500))setScale(zoomed?1:2);}}>
-   <PhotoImage key={src+'/'+retry} src={src} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={ready} onError={()=>{remember(null);setFailed(true);}} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
+   <PhotoImage key={src+'/'+retry} src={requestSrc} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={ready} onError={()=>{remember(null);setFailed(true);}} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
   </div>}</>;
 }
 export function PhotoViewer({src,revision,name='Фото',mime,original=false,download,downloadName=name,onClose,children,chat,onStep}){

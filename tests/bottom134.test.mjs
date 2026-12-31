@@ -57,6 +57,8 @@ test('delegated staff access is explicit, separated, role bound and revocable wi
  assert.equal((await ok('chef','state')).viewer.profile_grant,false);
 });
 test('expense choice is private to author and wallet, explicit only, repeat safe and resettable',async t=>{
+ // Just after midnight in Moscow the UTC month still points to December.
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-31T21:05:00Z')});
  const {ok}=await fixture(t),wallet='personal:owner',description='  Своя   Покупка ',id=uid();
  const add={action:'add',id,wallet,description,amount_kopecks:500,category:'home',learn_choice:true};await ok('owner','expenses',add);
  const suggest=(user,wallet)=>ok(user,'expenses/suggestion',{wallet,description:'своя покупка'});
@@ -68,7 +70,9 @@ test('expense choice is private to author and wallet, explicit only, repeat safe
  await ok('owner','expenses',{...add,id:uid(),category:'other',learn_choice:false,forget_choice:true});assert.deepEqual(await suggest('owner',wallet),{category:'other',learned:false});
  await ok('owner','expenses',{...add,id:uid(),category:'pharmacy'});assert.equal((await suggest('owner',wallet)).category,'pharmacy');
  await ok('owner','expenses',{action:'add',id:uid(),wallet,text:'Своя покупка 20'});
- const ledger=await ok('owner','expenses/ledger?'+new URLSearchParams({wallet,month:new Date().toISOString().slice(0,7)}));assert.equal(ledger.items[0].category,'pharmacy');
+ const ledger=await ok('owner','expenses/ledger?'+new URLSearchParams({wallet,month:'2027-01'}));
+ assert.equal(ledger.items[0].day,'2027-01-01');
+ assert.equal(ledger.items[0].category,'pharmacy');
 });
 
 test('mobile viewport ignores resting visual gaps and restores after keyboard and rotation',async()=>{

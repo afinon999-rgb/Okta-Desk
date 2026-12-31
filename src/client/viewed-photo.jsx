@@ -12,7 +12,7 @@ function clear(){
   frames.clear();
   notify();
 }
-if(typeof window!=='undefined'){
+if(typeof window!=='undefined'&&window.addEventListener&&typeof document!=='undefined'&&document.addEventListener){
   window.addEventListener('desk-workspace-changed',clear);
   window.addEventListener('pagehide',clear);
   document.addEventListener('desk-session-check',()=>{
