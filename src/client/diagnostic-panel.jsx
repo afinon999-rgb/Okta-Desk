@@ -1,8 +1,8 @@
 import {pushAreas} from '../section-codes.js';
-import React,{useMemo,useEffect,useRef,useState} from 'react';
+import React,{useMemo,useLayoutEffect,useEffect,useRef,useState} from 'react';
 import {api,Dialog,Select,FormError,MetaTime} from './ui.jsx';
 
-import {areaNames,clients,networks,stages,reasons,versions,emptyFilters,diagnosticList,headline} from './diagnostic-list.js';
+import {areaNames,clients,networks,stageLabel,reasons,versions,emptyFilters,diagnosticList,headline} from './diagnostic-list.js';
 
 function Filters({value,change}){
   function field(key,title,choices,any){
@@ -19,12 +19,12 @@ function Filters({value,change}){
   </div>;
 }
 
-function Incident({rows,show,person,busy,canIdentify}){
+function Incident({rows,show,person,busy,canIdentify,summaryRef,lookupError}){
   const first=headline(rows);
   const push=pushAreas.has(first.area);
   return <article className="failure-record">
     <div className="owner-ai-history-heading"><strong>{areaNames[first.area]||'Данные раздела'}</strong><MetaTime at={first.at}/></div>
-    <p>{push?'Отправка':stages[first.stage]} · {reasons[first.cause]}{first.status>=400?' (HTTP '+first.status+')':''}</p>
+    <p>{stageLabel(first)} · {reasons[first.cause]}{first.status>=400?' (HTTP '+first.status+')':''}</p>
     <div className="owner-ai-meta">
       <span>{clients[first.surface]}</span>{first.surface!=='server'&&<span>{networks[first.link]}</span>}
       {rows.length>1&&<span>Событий в выборке · {rows.length}</span>}
@@ -32,13 +32,14 @@ function Incident({rows,show,person,busy,canIdentify}){
     {push&&<p className="muted">Выборка ошибок отправки без привязки к сотруднику. Показ на устройстве проверить по ней нельзя.</p>}
     {!push&&canIdentify&&first.linked&&(person?<p>Профиль · <strong>{person}</strong></p>:
       <button type="button" className="text-button" disabled={busy} onClick={()=>show(first.incident)}>Показать сотрудника</button>)}
+    {lookupError&&<FormError message="Не удалось получить имя. Повторите запрос."/>}
     <details>
-      <summary>Технические данные</summary>
+      <summary ref={summaryRef}>Технические данные</summary>
       <dl>
         <dt>Код группы</dt><dd>{first.incident}</dd>
         <dt>Код причины</dt><dd>{first.area} / {first.cause}</dd>
       </dl>
-      {rows.map((row,index)=><p key={index}>{areaNames[row.area]||row.area} · {pushAreas.has(row.area)?'Отправка':stages[row.stage]} · {reasons[row.cause]}
+      {rows.map((row,index)=><p key={index}>{areaNames[row.area]||row.area} · {stageLabel(row)} · {reasons[row.cause]}
         <span className="failure-code">{row.area} / {row.cause} · {row.build==='other'?'Другая сборка при приёме':row.build.slice(0,12)}</span>
         {clients[row.surface]}{row.surface!=='server'&&' · '+networks[row.link]+' · '+(row.seconds>=90?'90+':row.seconds)+' с'}{row.status?' · HTTP '+row.status:''}{row.file>=0?' · файл №'+row.file:''}
         {row.attempt?' · повтор '+row.attempt:''}{row.line?' · строка '+row.line+', позиция '+row.column:''}</p>)}
@@ -49,12 +50,13 @@ function Incident({rows,show,person,busy,canIdentify}){
 export default function DiagnosticPanel({close}){
   const [data,setData]=useState(null),[person,setPerson]=useState(null);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false),[confirmed,confirm]=useState(false);
-  const request=useRef(),lookup=useRef(0);
+  const [lookupError,setLookupError]=useState(null);
+  const request=useRef(),lookup=useRef(0),nextSummary=useRef(),focusNext=useRef(false);
   async function read(body){
     if(request.current)return;
     const ticket=++lookup.current;
     const controller=request.current=new AbortController();
-    setBusy(true);setError('');setPerson(null);
+    setBusy(true);setError('');setPerson(null);setLookupError(null);
     try{
       if(body){
         const result=await api('support/diagnostics/profile',body,controller.signal);
@@ -63,12 +65,17 @@ export default function DiagnosticPanel({close}){
       }
       const result=await api('support/diagnostics',null,controller.signal);
       if(!controller.signal.aborted){setData(result);setLimit(20);}
-    }catch(e){if(!controller.signal.aborted)setError(e.message);}
+    }catch(e){
+      if(controller.signal.aborted)return;
+      if(body?.incident){
+        if(!document.hidden&&ticket===lookup.current)setLookupError(body.incident);
+      }else setError(!body&&data?'Не удалось обновить диагностику. Показаны предыдущие данные.':e.message);
+    }
     finally{if(controller===request.current){request.current=null;setBusy(false);}}
   }
   useEffect(()=>{
     read();
-    const hide=()=>{if(document.hidden){lookup.current++;setPerson(null);}};
+    const hide=()=>{if(document.hidden){lookup.current++;setPerson(null);setLookupError(null);}};
     document.addEventListener('visibilitychange',hide);
     return ()=>{document.removeEventListener('visibilitychange',hide);request.current?.abort();request.current=null;};
   },[]);
@@ -79,7 +86,11 @@ export default function DiagnosticPanel({close}){
   },[person]);
   const [filters,setFilters]=useState(emptyFilters),[limit,setLimit]=useState(20);
   const {groups,counts,count}=useMemo(()=>diagnosticList(data?.items||[],filters),[data,filters]);
-  function filter(next){lookup.current++;setPerson(null);setFilters(next);setLimit(20);}
+  useLayoutEffect(()=>{
+    if(focusNext.current)nextSummary.current?.focus();
+    focusNext.current=false;
+  },[limit]);
+  function filter(next){lookup.current++;setPerson(null);setLookupError(null);setFilters(next);setLimit(20);}
   return <Dialog title="Диагностика" onClose={close} className="failure-panel">
     <div className="owner-ai-history-heading">
       <strong>Последние 7 дней</strong>
@@ -113,9 +124,10 @@ export default function DiagnosticPanel({close}){
           </>}
         </div>
       </>}
-      {groups.slice(0,limit).map(([id,rows])=><Incident key={id} rows={rows} canIdentify={data.canIdentify} busy={busy} show={incident=>read({incident})}
+      {groups.slice(0,limit).map(([id,rows],index)=><Incident key={id} rows={rows} canIdentify={data.canIdentify} busy={busy} show={incident=>read({incident})}
+        summaryRef={index===limit-20?nextSummary:undefined} lookupError={lookupError===id}
         person={person?.incident===id?person.name:''}/>)}
-      {groups.length>limit&&<button type="button" className="button secondary failure-more" onClick={()=>setLimit(n=>n+20)}>Показать ещё</button>}
+      {groups.length>limit&&<button type="button" className="button secondary failure-more" onClick={e=>{focusNext.current=e.detail===0;setLimit(n=>n+20);}}>Показать ещё</button>}
     </>}
   </Dialog>;
 }

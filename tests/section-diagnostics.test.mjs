@@ -306,14 +306,14 @@ test('observed checks, failure deduplication and recovery stay local to one visi
 
 test('diagnostic search filters events before grouping, exposes codes and distinguishes receipt-time version',async()=>{
   const {diagnosticList,emptyFilters,headline,areaNames}=await import('../src/client/diagnostic-list.js');
-  const one={incident:'deadbeef',area:'thread',stage:'done',cause:'recovered',surface:'web',link:'unknown',build};
+  const one={incident:'deadbeef503',status:200,area:'thread',stage:'done',cause:'recovered',surface:'web',link:'unknown',build};
   const two={...one,area:'webUpdate',stage:'check',cause:'http',status:503,build:'other',link:'cellular',surface:'android'};
   const rows=[one,two,{...one,area:'activity',incident:'beef',surface:'server',stage:'server',cause:'other'}];
   const find=f=>diagnosticList(rows,{...emptyFilters,...f});
   assert.equal(headline(find({}).groups[0][1]),two);
   assert.equal(find({link:'unknown'}).count,1);
   assert.equal(find({version:'current',surface:'android'}).count,0);
-  for(const text of ['версия','webupdate','HTTP 503','deadbeef ошибку','проверка 503',build]){
+  for(const text of ['версия','webupdate','HTTP 503','503','webUpdate / http','deadbeef ошибку','проверка 503',build]){
     const result=find({text});
     assert.equal(result.count,text===build?2:1);
     if(text!==build)assert.equal(result.counts.unavailable,1);

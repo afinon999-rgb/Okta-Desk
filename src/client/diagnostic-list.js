@@ -1,7 +1,7 @@
-import {sampleCounts} from '../section-codes.js';
+import {pushAreas,sampleCounts} from '../section-codes.js';
 
 export const areaNames={
-  runtimeError:'Ошибка приложения',runtimePromise:'Ошибка фоновой операции',
+  runtimeError:'Ошибка приложения',runtimePromise:'Ошибка асинхронной операции',
   webUpdate:'Версия веб-приложения',apkUpdate:'Проверка APK',storageUpdate:'Переход на новую версию',
   workerUpdate:'Обновление службы уведомлений',notificationSync:'Проверка показанных уведомлений',
   'activity/notifications':'Сверка уведомлений','entry/publish':'Публикация записи','security/read':'Чтение предупреждения',
@@ -66,19 +66,26 @@ export const networks={unknown:'Сеть неизвестна',wifi:'Wi-Fi',cell
 export const clients={web:'Браузер',android:'Android',standalone:'С рабочего стола',server:'Сервер'};
 
 export const versions={current:'Совпала при приёме',other:'Другая при приёме'};
+export function stageLabel(row){
+  if(pushAreas.has(row.area))return 'Отправка';
+  if(row.area==='runtimeError'||row.area==='runtimePromise')return 'Необработанная ошибка';
+  return stages[row.stage];
+}
 export const emptyFilters={surface:'',link:'',version:'',text:''};
 const normalize=value=>value.toLowerCase().replaceAll('ё','е');
 export function diagnosticList(items,{surface,link,version,text}){
-  const words=normalize(text.trim()).split(/\s+/).filter(Boolean);
+  // Search the text displayed in the panel. Pasted codes contain a separator,
+  // and a three-digit HTTP status must not match a build or group identifier.
+  const words=normalize(text.trim()).split(/\s+/).filter(word=>word&&word!=='/');
   const groups=new Map(),matches=[];
   for(const row of items){
     if(surface&&row.surface!==surface||link&&(row.surface==='server'||row.link!==link))continue;
     if(version&&(row.build==='other'?'other':'current')!==version)continue;
     if(words.length){
-      const label=normalize([row.area,areaNames[row.area],row.stage,stages[row.stage],row.cause,reasons[row.cause],
+      const label=normalize([row.area,areaNames[row.area],row.stage,stageLabel(row),row.cause,reasons[row.cause],
         clients[row.surface],row.surface!=='server'?networks[row.link]:'',row.status?'HTTP '+row.status:'',
         row.incident,row.build==='other'?'':row.build].join(' '));
-      if(!words.every(word=>label.includes(word)))continue;
+      if(!words.every(word=>/^[1-5]\d\d$/.test(word)?row.status===Number(word):label.includes(word)))continue;
     }
     matches.push(row);
     if(!groups.has(row.incident))groups.set(row.incident,[]);
