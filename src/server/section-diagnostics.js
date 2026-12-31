@@ -125,9 +125,12 @@ const pushWindows=new WeakMap(),pushSource=Symbol('chat-provider');
 export async function pushFailure(db,area,cause,status,now=Date.now()){
   const period=Math.floor(now/interval),key=area+'|'+cause+'|'+status;
   let bucket=pushWindows.get(db);
-  if(bucket?.period!==period){bucket={period,keys:new Set()};pushWindows.set(db,bucket);}
-  if(bucket.keys.size>=2||bucket.keys.has(key))return;
-  bucket.keys.add(key);
+  // A web fallback must not crowd out the reason the native retry failed.
+  // Retain the existing Web Push budget and shared sender limit.
+  if(bucket?.period!==period){bucket={period,native:new Set(),web:new Set()};pushWindows.set(db,bucket);}
+  const keys=area==='pushAndroid'?bucket.native:bucket.web;
+  if(keys.size>=2||keys.has(key))return;
+  keys.add(key);
   const assets=pushBuild&&{'/desk-version.json':pushBuild};
   const build=pushBuild?JSON.parse(pushBuild.text).build:'0'.repeat(64);
   await collectSections(db,{age:0,nonce:crypto.randomUUID().replaceAll('-',''),build,

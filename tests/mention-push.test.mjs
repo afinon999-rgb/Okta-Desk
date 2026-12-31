@@ -717,3 +717,18 @@ test('Chat delivery reports cannot be forged by a client or displace all other d
   assert.equal((await ownerSummary(DB,now+300000)).items.length,3);
   assert.equal((await ownerSummary(DB,now+300000+7*86400000)).items.length,0);
 });
+
+test('FCM retry and web fallback keep separate admission slots without flooding the report',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const now=1800000000000;
+  const native=cause=>pushFailure(DB,'pushAndroid',cause,0,now);
+  await native('pushDeferred');
+  await pushFailure(DB,'pushApple','pushQueued',503,now);
+  await Promise.all(Array.from({length:50},()=>native('pushCredentials')));
+  await native('pushConfig');
+  await pushFailure(DB,'pushWeb','pushGone',410,now);
+  await pushFailure(DB,'pushWeb','pushGone',404,now);
+  const items=(await ownerSummary(DB,now)).items;
+  assert.deepEqual(items.map(row=>row.cause).sort(),['pushCredentials','pushDeferred','pushGone','pushQueued']);
+  assert(items.every(row=>!row.linked&&row.hits===1));
+});
