@@ -3677,6 +3677,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Merge pull request &#35;339 from afinon999-rgb/codex/web178-published</code> [26ca493f](https://github.com/afinon999-rgb/Okta-Desk/commit/26ca493f9e83af3dc2c0a49bafd6ccfb730a318a)
+- 31.12.2026 · <code>Зафиксировать выпуск web-v178, Mobile 22 и результаты сверки обращений</code> [d7d94def](https://github.com/afinon999-rgb/Okta-Desk/commit/d7d94def9b5b95f40d4e8eaa3ec966276d74a679)
 - 31.12.2026 · <code>Merge pull request &#35;338 from afinon999-rgb/codex/mobile-media-178</code> [e70f4858](https://github.com/afinon999-rgb/Okta-Desk/commit/e70f48582d1314bbf8d357cb1746312e119e939b)
 - 31.12.2026 · <code>Загружать просмотрщик фото профиля по нажатию и сохранить лимит старта</code> [50fc609c](https://github.com/afinon999-rgb/Okta-Desk/commit/50fc609cd019b05a880f285edb6d9d1d2925d4c1)
 - 31.12.2026 · <code>Восстановить чтение чата, обновить работу с медиа и очередью, выпустить Mobile 22</code> [8de51b0d](https://github.com/afinon999-rgb/Okta-Desk/commit/8de51b0d8adfe4f2a53b2ae0edfb089fb11ab62f)
@@ -3695,8 +3697,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Merge pull request &#35;333 from afinon999-rgb/codex/web176-published</code> [f3ac7942](https://github.com/afinon999-rgb/Okta-Desk/commit/f3ac7942df57b61a993ddbe7c8c909d9948f41ad)
 - 31.12.2026 · <code>Зафиксировать выпуск web-v176, проверку очереди и ограничения доставки</code> [522fc72f](https://github.com/afinon999-rgb/Okta-Desk/commit/522fc72fd303957b871142a72a80b000483ae723)
 - 31.12.2026 · <code>Merge pull request &#35;332 from afinon999-rgb/codex/chat-width-205</code> [525e9e7d](https://github.com/afinon999-rgb/Okta-Desk/commit/525e9e7de019475038ae5fb722054c9729e3b5b7)
-- 30.12.2026 · <code>Пояснить границы отчёта Web Push и убрать неизмеренное время отправки</code> [ada0b08a](https://github.com/afinon999-rgb/Okta-Desk/commit/ada0b08ac988caf76bb65ef96835c771ffa4cf9c)
-- 30.12.2026 · <code>Восстанавливать чтение чата после обрыва, продлевать Web Push и удерживать форму iPad</code> [f699b11e](https://github.com/afinon999-rgb/Okta-Desk/commit/f699b11e5117ed598840710762b7231530cfe5e8)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
