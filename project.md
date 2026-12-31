@@ -3659,6 +3659,9 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 31.12.2026 · <code>Merge pull request &#35;338 from afinon999-rgb/codex/mobile-media-178</code> [e70f4858](https://github.com/afinon999-rgb/Okta-Desk/commit/e70f48582d1314bbf8d357cb1746312e119e939b)
+- 31.12.2026 · <code>Загружать просмотрщик фото профиля по нажатию и сохранить лимит старта</code> [50fc609c](https://github.com/afinon999-rgb/Okta-Desk/commit/50fc609cd019b05a880f285edb6d9d1d2925d4c1)
+- 31.12.2026 · <code>Восстановить чтение чата, обновить работу с медиа и очередью, выпустить Mobile 22</code> [8de51b0d](https://github.com/afinon999-rgb/Okta-Desk/commit/8de51b0d8adfe4f2a53b2ae0edfb089fb11ab62f)
 - 31.12.2026 · <code>Merge pull request &#35;337 from afinon999-rgb/codex/web177-published</code> [9e976464](https://github.com/afinon999-rgb/Okta-Desk/commit/9e976464f94aede78ba5c29e7a4b78ed8eb02334)
 - 31.12.2026 · <code>Зафиксировать проверенный выпуск web-v177, Mobile 22 и повторную сверку обращений</code> [ff85b22c](https://github.com/afinon999-rgb/Okta-Desk/commit/ff85b22c8001bf9b9bacb97ceaf96712b85b06ee)
 - 31.12.2026 · <code>Merge pull request &#35;336 from afinon999-rgb/codex/mobile-diagnostics-177</code> [8b9574db](https://github.com/afinon999-rgb/Okta-Desk/commit/8b9574db2e4a82d4fb52a91801885982f9ce8726)
@@ -3676,9 +3679,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Merge pull request &#35;332 from afinon999-rgb/codex/chat-width-205</code> [525e9e7d](https://github.com/afinon999-rgb/Okta-Desk/commit/525e9e7de019475038ae5fb722054c9729e3b5b7)
 - 30.12.2026 · <code>Пояснить границы отчёта Web Push и убрать неизмеренное время отправки</code> [ada0b08a](https://github.com/afinon999-rgb/Okta-Desk/commit/ada0b08ac988caf76bb65ef96835c771ffa4cf9c)
 - 30.12.2026 · <code>Восстанавливать чтение чата после обрыва, продлевать Web Push и удерживать форму iPad</code> [f699b11e](https://github.com/afinon999-rgb/Okta-Desk/commit/f699b11e5117ed598840710762b7231530cfe5e8)
-- 30.12.2026 · <code>Развернуть список на всю ширину до выбора переписки и расширить его рядом с чатом</code> [f0df0160](https://github.com/afinon999-rgb/Okta-Desk/commit/f0df0160fdaf0acb284d21a970f8433e67dfdc5c)
-- 30.12.2026 · <code>Merge pull request &#35;331 from afinon999-rgb/codex/web175-published</code> [09f4e4d9](https://github.com/afinon999-rgb/Okta-Desk/commit/09f4e4d9a310eb28950fdef7f2448e5aa01c8f0c)
-- 30.12.2026 · <code>Зафиксировать проверку и включение web-v175, границы диагностики и новую карточку №205</code> [5575b6d7](https://github.com/afinon999-rgb/Okta-Desk/commit/5575b6d741f0c243fbbf7a2a3a129939df393984)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
