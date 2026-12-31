@@ -8,7 +8,7 @@ import {buildClient} from '../scripts/build-client.mjs';
 test('real client build keeps the startup graph small, separates lazy pages and drops redundant CSS companions',async t=>{
  const dir=await mkdtemp(path.join(tmpdir(),'desk-assets-'));t.after(()=>rm(dir,{recursive:true,force:true}));
  const assets=await buildClient(process.cwd(),dir),names=Object.keys(assets);
- for(const prefix of ['chat-','views-','recipe-catalog-','role-settings-']){
+ for(const prefix of ['chat-','views-','recipe-catalog-','role-settings-','photo-viewer-']){
   assert(names.some(name=>name.startsWith('/assets/'+prefix)&&name.endsWith('.js')),prefix);
   assert.equal(names.filter(name=>name.startsWith('/assets/'+prefix)&&name.endsWith('.css')).length,prefix==='recipe-catalog-'?1:0,prefix);
  }
@@ -41,7 +41,7 @@ test('real client build keeps the startup graph small, separates lazy pages and 
  assert(shell.size<=5,`shell uses ${shell.size} JS requests`);
  assert(bytes<=540000,`shell uses ${bytes} JS bytes`);
  const lazy=JSON.parse(html.match(/id="desk-lazy-imports">([^<]+)</)[1]);
- for(const prefix of ['chat-','views-']){
+ for(const prefix of ['chat-','views-','photo-viewer-']){
   const page=Object.keys(lazy).find(file=>file.startsWith('/assets/'+prefix));
   assert(page&&!shell.has(page),prefix);
   assert(lazy[page].length>0);

@@ -18,7 +18,7 @@ const extraReads=new Set(['push/config','uploads/status','document-page','activi
 const extraWrites=new Set(['push/device','push/android','push/test','entry/upload','uploads/part','uploads/status','uploads/begin','uploads/finish','uploads/cancel','message/pin','message/unread','topic/remove','topic','group-topic','direct/group','direct/group-invite','direct/scheduled/cancel','support/update','support/edit','support/feedback','entry/remove','entry/restore','invoice-edit','writeoffs/edit','writeoffs/remove','letters/create','letters/reply','task','done','profile']);
 const areas=new Set([...screenReads,...chatWrites,...extraReads,...extraWrites,'mediaFile','mediaPlayer','cameraCapture','state','launch','activity','thread','message','save','upload','history','around','tail','shared',
   'Overview','Materials','MaterialDetail','Tasks','TaskDetail','Chats','SecurityAlerts','Letters','Coffeehouses',
-  'TopicForm','MaterialForm','TaskForm','ProfileForm','OwnerProfile','EmailLoginSettings','section']);
+  'TopicForm','MaterialForm','TaskForm','ProfileForm','OwnerProfile','PhotoViewer','EmailLoginSettings','section']);
 export const knownArea=area=>areas.has(area)?area:'section';
 const stages=['js','css','render','write','server','headers','body','stream','done'];
 const causes=['network','http','incomplete','deadline','json','syntax','type','reference','range','other','db_busy','disk_full','recovered','visible'];
