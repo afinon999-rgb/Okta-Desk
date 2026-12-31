@@ -3723,6 +3723,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 01.01.2027 · <code>Merge pull request &#35;343 from afinon999-rgb/codex/web180-published</code> [e55fbc80](https://github.com/afinon999-rgb/Okta-Desk/commit/e55fbc80db185d8d6e1a42e2bb5822b3388c119c)
+- 01.01.2027 · <code>Зафиксировать проверенный выпуск web-v180, ответ по №211 и ограничения проверок</code> [521c22b8](https://github.com/afinon999-rgb/Okta-Desk/commit/521c22b8a1297b9375786fb77ab620d7e3c66621)
 - 01.01.2027 · <code>Merge pull request &#35;342 from afinon999-rgb/codex/photo-211</code> [fb6dadfa](https://github.com/afinon999-rgb/Okta-Desk/commit/fb6dadfac4886f5db1b48edd8d037acb24121bc7)
 - 01.01.2027 · <code>Проверять доступ при явном повторном открытии и зафиксировать смену месяца по Москве в тесте</code> [2c483912](https://github.com/afinon999-rgb/Okta-Desk/commit/2c48391268bac0f9b4c90b75d39d5d988e80b5f1)
 - 31.12.2026 · <code>Оставить чёткую миниатюру просмотренного снимка без повторной загрузки и сохранить совместимость с web-v179</code> [a6df59a6](https://github.com/afinon999-rgb/Okta-Desk/commit/a6df59a6681cd1b5264a58e552ab8b47edbd6a79)
@@ -3741,8 +3743,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Восстановить чтение чата, обновить работу с медиа и очередью, выпустить Mobile 22</code> [8de51b0d](https://github.com/afinon999-rgb/Okta-Desk/commit/8de51b0d8adfe4f2a53b2ae0edfb089fb11ab62f)
 - 31.12.2026 · <code>Merge pull request &#35;337 from afinon999-rgb/codex/web177-published</code> [9e976464](https://github.com/afinon999-rgb/Okta-Desk/commit/9e976464f94aede78ba5c29e7a4b78ed8eb02334)
 - 31.12.2026 · <code>Зафиксировать проверенный выпуск web-v177, Mobile 22 и повторную сверку обращений</code> [ff85b22c](https://github.com/afinon999-rgb/Okta-Desk/commit/ff85b22c8001bf9b9bacb97ceaf96712b85b06ee)
-- 31.12.2026 · <code>Merge pull request &#35;336 from afinon999-rgb/codex/mobile-diagnostics-177</code> [8b9574db](https://github.com/afinon999-rgb/Okta-Desk/commit/8b9574db2e4a82d4fb52a91801885982f9ce8726)
-- 31.12.2026 · <code>Подключить настоящие обработчики диагностики в изолированные тесты загрузки и уведомлений</code> [a8290d3c](https://github.com/afinon999-rgb/Okta-Desk/commit/a8290d3ca79856a419fc6dd9721ca4708f275b55)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
