@@ -1,3 +1,4 @@
+import {watchWrite} from '../src/client/section-diagnostics.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -48,7 +49,7 @@ test('switching account rejects old writes and aborted screens ignore late auth 
 async function chunks(bindings){
   const source=readFileSync(new URL('../src/client/chunk-upload.js',import.meta.url),'utf8').replace(/^import .*\n/gm,'');
   const built=await transform(source,{format:'cjs'}),module={exports:{}};
-  const scope={beginWebRequest,requestDeadline,sessionHeaders:()=>({}),...bindings};new Function(...Object.keys(scope),'module','exports',built.code)(...Object.values(scope),module,module.exports);return module.exports;
+  const scope={beginWebRequest,requestDeadline,watchWrite,sessionHeaders:()=>({}),...bindings};new Function(...Object.keys(scope),'module','exports',built.code)(...Object.values(scope),module,module.exports);return module.exports;
 }
 for(const [route,budget] of [['uploads/begin',30000],['uploads/finish',60000],['uploads/status?id=synthetic',20000]])test(`${route} bounds its body independently of heavy writes`,async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date'],now:0});let signal;
@@ -77,7 +78,7 @@ test('small XHR has a finite timeout and cancellation reaches its active request
   const source=readFileSync(new URL('../src/client/collections.jsx',import.meta.url),'utf8');const code=source.slice(source.indexOf('function directUpload('),source.indexOf('export function upload('));let request;
   let fail=false;
   class XHR{constructor(){request=this;this.upload={};}open(){}setRequestHeader(){}send(){if(fail)throw Error('offline');}abort(){this.onabort();this.onloadend();}}
-  const upload=new Function('XMLHttpRequest','sessionHeaders','trackDirectUpload',code+';return directUpload;')(XHR,()=>({}),trackDirectUpload),file=new File(['a'],'synthetic.pdf');
+  const upload=new Function('XMLHttpRequest','sessionHeaders','trackDirectUpload','watchWrite',code+';return directUpload;')(XHR,()=>({}),trackDirectUpload,watchWrite),file=new File(['a'],'synthetic.pdf');
   const pending=upload('synthetic',file,()=>{}),failure=assert.rejects(pending,/Повторить загрузку/);assert.equal(request.timeout,120000);assert(webRequestPending());request.ontimeout();request.onloadend();await failure;assert(!webRequestPending());
   const next=upload('synthetic',file,()=>{}),cancelled=assert.rejects(next,/Повторить загрузку/);cancelFileUploads(file);await cancelled;assert(!webRequestPending());
   fail=true;await assert.rejects(upload('synthetic',file,()=>{}),/offline/);assert(!webRequestPending());
