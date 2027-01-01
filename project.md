@@ -3733,6 +3733,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 01.01.2027 · <code>Merge pull request &#35;344 from afinon999-rgb/codex/guardrails-181</code> [12eb5d85](https://github.com/afinon999-rgb/Okta-Desk/commit/12eb5d85f6e74b9bea03288bb9617c1eb3d7ee38)
+- 01.01.2027 · <code>Ограничить команды помощников, защитить ответы и исправить жесты фото и проверку версии Mobile</code> [8d172a2c](https://github.com/afinon999-rgb/Okta-Desk/commit/8d172a2c965147ea6ae39b1aa2fa84cc82da026e)
 - 01.01.2027 · <code>Merge pull request &#35;343 from afinon999-rgb/codex/web180-published</code> [e55fbc80](https://github.com/afinon999-rgb/Okta-Desk/commit/e55fbc80db185d8d6e1a42e2bb5822b3388c119c)
 - 01.01.2027 · <code>Зафиксировать проверенный выпуск web-v180, ответ по №211 и ограничения проверок</code> [521c22b8](https://github.com/afinon999-rgb/Okta-Desk/commit/521c22b8a1297b9375786fb77ab620d7e3c66621)
 - 01.01.2027 · <code>Merge pull request &#35;342 from afinon999-rgb/codex/photo-211</code> [fb6dadfa](https://github.com/afinon999-rgb/Okta-Desk/commit/fb6dadfac4886f5db1b48edd8d037acb24121bc7)
@@ -3751,8 +3753,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Merge pull request &#35;338 from afinon999-rgb/codex/mobile-media-178</code> [e70f4858](https://github.com/afinon999-rgb/Okta-Desk/commit/e70f48582d1314bbf8d357cb1746312e119e939b)
 - 31.12.2026 · <code>Загружать просмотрщик фото профиля по нажатию и сохранить лимит старта</code> [50fc609c](https://github.com/afinon999-rgb/Okta-Desk/commit/50fc609cd019b05a880f285edb6d9d1d2925d4c1)
 - 31.12.2026 · <code>Восстановить чтение чата, обновить работу с медиа и очередью, выпустить Mobile 22</code> [8de51b0d](https://github.com/afinon999-rgb/Okta-Desk/commit/8de51b0d8adfe4f2a53b2ae0edfb089fb11ab62f)
-- 31.12.2026 · <code>Merge pull request &#35;337 from afinon999-rgb/codex/web177-published</code> [9e976464](https://github.com/afinon999-rgb/Okta-Desk/commit/9e976464f94aede78ba5c29e7a4b78ed8eb02334)
-- 31.12.2026 · <code>Зафиксировать проверенный выпуск web-v177, Mobile 22 и повторную сверку обращений</code> [ff85b22c](https://github.com/afinon999-rgb/Okta-Desk/commit/ff85b22c8001bf9b9bacb97ceaf96712b85b06ee)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
