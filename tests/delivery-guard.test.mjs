@@ -12,17 +12,21 @@ test('canonical REG.RU HTML alone gets frame, base and object restrictions',asyn
  const result=await build({entryPoints:['src/server/worker.js'],write:false,bundle:true,format:'esm',platform:'node',plugins:[{name:'fixtures',setup(p){
  p.onResolve({filter:/^virtual:/},a=>({path:a.path,namespace:'fixture'}));p.onLoad({filter:/.*/,namespace:'fixture'},a=>({contents:JSON.stringify(data[a.path]),loader:'json'}));}}]});
  const worker=(await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].contents).toString('base64'))).default;
- const origin='https://desk.oktabrew.ru',policy="frame-ancestors 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; worker-src 'self'";
+ const origin='https://desk.oktabrew.ru',policy="frame-ancestors 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; worker-src 'self'; form-action 'self'; manifest-src 'self'; connect-src 'self' blob: data:";
+ const permissions='geolocation=(), payment=(), usb=(), serial=(), hid=(), camera=(self), microphone=(self), display-capture=(self)';
  for(const method of ['GET','HEAD'])for(const path of ['/','/index.html','/register','/recover','/android-mobile/install','/register/','/recover/']){
   const response=await worker.fetch(new Request(origin+path,{method}),{OKTA_PUBLIC_ORIGIN:origin},{});
   assert.equal(response.status,200);assert.equal(response.headers.get('X-Frame-Options'),'SAMEORIGIN');assert.equal(response.headers.get('Content-Security-Policy'),policy);
+  assert.equal(response.headers.get('Permissions-Policy'),permissions);
  }
  const cached=await worker.fetch(new Request(origin+'/',{headers:{'If-None-Match':'"fixture"'}}),{OKTA_PUBLIC_ORIGIN:origin},{});
  assert.equal(cached.status,304);assert.equal(cached.headers.get('Content-Security-Policy'),policy);
+ assert.equal(cached.headers.get('Permissions-Policy'),permissions);
  for(const [url,env] of [[origin+'/assets/test.js',{OKTA_PUBLIC_ORIGIN:origin}],[origin+'/sw.js',{OKTA_PUBLIC_ORIGIN:origin}],[origin+'/missing',{OKTA_PUBLIC_ORIGIN:origin}],
  [origin+'/',{}],['https://preview.test/',{}],['https://sites.test/',{OKTA_PUBLIC_ORIGIN:'https://sites.test'}],['https://preview.test/',{OKTA_PUBLIC_ORIGIN:origin}]]){
   const response=await worker.fetch(new Request(url),env,{});
   assert.equal(response.headers.get('X-Frame-Options'),null,url);assert.equal(response.headers.get('Content-Security-Policy'),null,url);
+  assert.equal(response.headers.get('Permissions-Policy'),null,url);
  }
 });
 

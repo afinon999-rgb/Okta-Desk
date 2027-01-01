@@ -1,6 +1,11 @@
 class ApiError extends Error { constructor(status,message,code){super(message);this.status=status;if(code)this.code=code;} }
 function check(ok, message, status=400){ if(!ok) throw new ApiError(status,message); }
-const json=(obj,status=200)=>Response.json(obj,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+export const jsonHeaders=Object.freeze({
+  'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+  'Cross-Origin-Resource-Policy':'same-origin','Referrer-Policy':'no-referrer',
+  'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'"
+});
+const json=(obj,status=200)=>Response.json(obj,{status,headers:jsonHeaders});
 const list=async stmt=>(await stmt.all()).results;
 const changes=result=>result?.meta?.changes??0;
 function str(value,max,required=true) {

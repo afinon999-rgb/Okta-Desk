@@ -9,6 +9,13 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
   let active=true,checkedAt=null,pending,manual=false,latest=null,deferredUntil=0;
   let message='',checking=false;
   const now=()=>Date.now();
+  // At most one extra metadata GET after a transport failure. Keep the
+  // hourly cadence and never wake a hidden or disconnected client to retry.
+  let retryTimer=null,retryReady=false;
+  function cancelRetry(){
+    if(retryTimer!==null)device.clearTimeout(retryTimer);
+    retryTimer=null;retryReady=false;
+  }
   function publish(){
     if(active)notify({latest,checking,message,offered:!!latest&&latest.versionCode>installed&&deferredUntil<=now()});
   }
@@ -17,8 +24,11 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
     if(!active||(!explicit&&document.hidden))return;
     if(explicit)manual=true;
     if(pending){if(explicit){checking=true;message='';publish();}return;}
-    if(!explicit&&checkedAt!==null&&now()-checkedAt>=0&&now()-checkedAt<hour){publish();return;}
-    checkedAt=now();
+    const recent=checkedAt!==null&&now()-checkedAt>=0&&now()-checkedAt<hour;
+    const retry=!explicit&&recent&&retryReady;
+    if(!explicit&&recent&&(!retry||device.navigator?.onLine===false)){publish();return;}
+    cancelRetry();
+    if(!retry)checkedAt=now();
     const controller=new AbortController();
     pending=controller;
     checking=explicit;message='';publish();
@@ -55,12 +65,17 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
       if(!active)return;
       finish(signal.aborted?'deadline':error?.name==='SyntaxError'?'json':cause,signal.aborted?0:status);
       latest=null;
+      if(!manual&&!retry&&(signal.aborted||cause==='network'&&error?.name==='TypeError')){
+        retryTimer=device.setTimeout(()=>{retryTimer=null;retryReady=true;wake();},30000);
+      }
       if(manual)message='Не удалось проверить APK. Попробуйте ещё раз.';
     }finally{
       device.clearTimeout(timer);pending=null;checking=false;manual=false;publish();
     }
   }
   function wake(){void check();}
+  function online(){if(retryReady)wake();}
+  device.addEventListener('online',online);
   document.addEventListener('visibilitychange',wake);device.addEventListener('pageshow',wake);
   const interval=device.setInterval(wake,hour);
   wake();
@@ -70,7 +85,7 @@ export function watchAndroidPackage(device,installed,account,notify,channel='leg
     writeDeviceSetting(key(),String(deferredUntil),device);
     publish();
   },stop(){
-    active=false;pending?.abort();device.clearInterval(interval);
+    active=false;cancelRetry();device.removeEventListener('online',online);pending?.abort();device.clearInterval(interval);
     document.removeEventListener('visibilitychange',wake);device.removeEventListener('pageshow',wake);
   }};
 }

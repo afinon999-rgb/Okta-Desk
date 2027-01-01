@@ -8,11 +8,11 @@ import {retryModule} from '../src/module-retry.js';
 // A tab holding an unsaved draft defers the update. Keep one previous
 // release's lazy graph in the Worker only, after stamping the new client.
 // Replace or remove this snapshot as a unit. Never chain old releases.
-export async function withWeb179Assets(current){
-  const packed=await readFile(new URL('./web179-assets.json.br',import.meta.url));
+export async function withWeb180Assets(current){
+  const packed=await readFile(new URL('./web180-assets.json.br',import.meta.url));
   const snapshot=brotliDecompressSync(packed,{maxOutputLength:6*1024*1024});
-  if(createHash('sha256').update(snapshot).digest('hex')!=='6b0fe4401669a76df5ef27b3cdeb42fe1e779d3d87e49d636302b00ce6cd76a2'){
-    throw Error('Invalid web-v179 asset snapshot');
+  if(createHash('sha256').update(snapshot).digest('hex')!=='912aa4f8e2c57b0cbf02ed815029c5f23e6f01d558df1c6b153d62d7a5ca1637'){
+    throw Error('Invalid web-v180 asset snapshot');
   }
   const combined={...current};
   for(const [url,{source,positions}] of Object.entries(JSON.parse(snapshot))){

@@ -16,7 +16,7 @@ export function PhotoZoom({src,revision,name,mime,original=false,actions,chat=fa
  function remember(image){
   if(key&&key===frameKey(src,revision))rememberFrame(key,image);
  }
- const [scale,setScale]=useState(1),[loaded,setLoaded]=useState(false),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
+ const scale=useRef(1),[zoomed,setZoomed]=useState(false),[loaded,setLoaded]=useState(false),[failed,setFailed]=useState(false),[retry,setRetry]=useState(0);
  // A browser can reuse decoded pixels in the same document even for
  // no-store responses. Only an explicit open, step or retry gets a fresh read.
  const requestSrc=React.useMemo(()=>src.startsWith('/api/')?
@@ -24,14 +24,58 @@ export function PhotoZoom({src,revision,name,mime,original=false,actions,chat=fa
  const lastFrame=useRef(null),motion=useRef(null);
  const swipe=useRef(null),tap=useRef(null),lastTouch=useRef(-Infinity);
  const stage=useRef(null),pointers=useRef(new Map()),drag=useRef(null),pinch=useRef(null);
+ // The chat image fills its box with object-fit:contain. Measure the painted
+ // rectangle, excluding the bands around portrait or landscape photos.
+ function anchor(x,y){
+  motion.current?.cancel();
+  const img=stage.current.querySelector('img'),box=img.getBoundingClientRect();
+  const fit=Math.min(box.width/img.naturalWidth,box.height/img.naturalHeight);
+  const width=img.naturalWidth*fit,height=img.naturalHeight*fit;
+  if(!width||!height)return null;
+  const u=(x-box.left-(box.width-width)/2)/width,v=(y-box.top-(box.height-height)/2)/height;
+  return {u:Math.max(0,Math.min(1,u)),v:Math.max(0,Math.min(1,v)),base:width/scale.current};
+ }
+ function zoomTo(next,point,x,y){
+  const el=stage.current;
+  if(!el||next<=1){
+   scale.current=1;setZoomed(false);
+   el?.removeAttribute('data-zoomed');el?.style.removeProperty('--photo-width');
+   if(el)el.scrollLeft=el.scrollTop=0;
+   return;
+  }
+  if(!point)return;
+  // Apply sizing and scroll together so even the next pointer event in this
+  // frame starts at the actual (possibly clamped) scroll position.
+  scale.current=Math.min(4,next);setZoomed(true);
+  el.setAttribute('data-zoomed','');
+  el.style.setProperty('--photo-width',point.base*scale.current+'px');
+  const box=el.getBoundingClientRect(),img=el.querySelector('img');
+  el.scrollLeft=point.u*img.offsetWidth-(x-box.left);
+  el.scrollTop=point.v*img.offsetHeight-(y-box.top);
+ }
+ function toggleZoom(x,y){
+  if(scale.current>1){zoomTo(1);return;}
+  const box=stage.current.getBoundingClientRect();
+  x??=box.left+box.width/2;y??=box.top+box.height/2;
+  zoomTo(2,anchor(x,y),x,y);
+ }
+ function beginGesture(){
+  const el=stage.current,[a,b]=pointers.current.values();
+  drag.current=null;pinch.current=null;
+  if(pointers.current.size===1&&scale.current>1)drag.current={...a,left:el.scrollLeft,top:el.scrollTop};
+  if(loaded&&pointers.current.size===2)pinch.current={
+   distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),scale:scale.current,
+   point:anchor((a.x+b.x)/2,(a.y+b.y)/2)
+  };
+ }
  function resetPull(){
   const el=stage.current;
   if(!el?.hasAttribute('data-pulling'))return;
   el.removeAttribute('data-pulling');el.style.removeProperty('transform');
  }
- useLayoutEffect(()=>{resetPull();swipe.current=null;tap.current=null;setScale(1);setLoaded(false);setFailed(false);pointers.current.clear();drag.current=null;pinch.current=null;
+ useLayoutEffect(()=>{resetPull();swipe.current=null;tap.current=null;zoomTo(1);setLoaded(false);setFailed(false);pointers.current.clear();drag.current=null;pinch.current=null;
   return ()=>{motion.current?.cancel();motion.current=null;};
- },[src]);
+ },[requestSrc]);
  function ready(event){
   const image=event.currentTarget;
   if(!stage.current?.contains(image))return;
@@ -51,16 +95,19 @@ export function PhotoZoom({src,revision,name,mime,original=false,actions,chat=fa
   motion.current?.cancel();
   const el=stage.current;pointers.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
   if(event.pointerType==='touch')lastTouch.current=event.timeStamp;
-  swipe.current=pointers.current.size===1&&event.pointerType==='touch'?{x:event.clientX,y:event.clientY,zoom:scale}:null;
+  swipe.current=pointers.current.size===1&&event.pointerType==='touch'?{x:event.clientX,y:event.clientY,zoom:scale.current}:null;
   if(!swipe.current){tap.current=null;resetPull();}
-  if(scale>1||event.pointerType==='touch'){try{el.setPointerCapture?.(event.pointerId);}catch{}drag.current={x:event.clientX,y:event.clientY,left:el.scrollLeft,top:el.scrollTop};}
-  if(loaded&&pointers.current.size===2){const [a,b]=[...pointers.current.values()];pinch.current={distance:Math.hypot(a.x-b.x,a.y-b.y),scale};}
+  if(scale.current>1||event.pointerType==='touch'){try{el.setPointerCapture?.(event.pointerId);}catch{}}
+  beginGesture();
  }
  function move(event){
   if(!pointers.current.has(event.pointerId))return;
   pointers.current.set(event.pointerId,{x:event.clientX,y:event.clientY});
-  if(pointers.current.size===2&&pinch.current){const [a,b]=[...pointers.current.values()];setScale(Math.max(1,Math.min(4,pinch.current.scale*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,pinch.current.distance))));}
-  else if(scale>1&&drag.current){stage.current.scrollLeft=drag.current.left+drag.current.x-event.clientX;stage.current.scrollTop=drag.current.top+drag.current.y-event.clientY;}
+  if(pinch.current){
+   const [a,b]=pointers.current.values(),start=pinch.current;
+   zoomTo(start.scale*Math.hypot(a.x-b.x,a.y-b.y)/start.distance,start.point,(a.x+b.x)/2,(a.y+b.y)/2);
+  }
+  else if(drag.current){stage.current.scrollLeft=drag.current.left+drag.current.x-event.clientX;stage.current.scrollTop=drag.current.top+drag.current.y-event.clientY;}
   else if(swipe.current?.zoom===1&&onDismiss){
    const start=swipe.current,dx=event.clientX-start.x,dy=event.clientY-start.y;
    // Lock the gesture once. Turning down while paging an album must not close it.
@@ -73,30 +120,29 @@ export function PhotoZoom({src,revision,name,mime,original=false,actions,chat=fa
  }
  function up(event){
   if(!pointers.current.delete(event.pointerId))return;
-  const start=swipe.current;swipe.current=null;drag.current=null;pinch.current=null;
+  const start=swipe.current;swipe.current=null;beginGesture();
   if(!start||event.type!=='pointerup'){resetPull();tap.current=null;return;}
   const dx=event.clientX-start.x,dy=event.clientY-start.y;
   if(start.zoom===1&&start.axis!=='other'&&dy>Math.abs(dx)*1.5&&dy>=Math.min(96,Math.max(52,stage.current.clientHeight*.14))&&onDismiss){
    tap.current=null;onDismiss();return;
   }
   resetPull();
-  if(!chat||!loaded||start.axis==='down'){tap.current=null;return;}
-  if(start.zoom===1&&Math.abs(dx)>=44&&Math.abs(dx)>Math.abs(dy)*1.5){tap.current=null;onStep?.(dx>0?-1:1);return;}
+  if(!loaded||start.axis==='down'){tap.current=null;return;}
+  if(chat&&start.zoom===1&&Math.abs(dx)>=44&&Math.abs(dx)>Math.abs(dy)*1.5){tap.current=null;onStep?.(dx>0?-1:1);return;}
   if(Math.hypot(dx,dy)>10){tap.current=null;return;}
   if(tap.current&&event.timeStamp-tap.current.at<350&&Math.hypot(start.x-tap.current.x,start.y-tap.current.y)<32){
-   setScale(scale>1?1:2);tap.current=null;
+   toggleZoom(event.clientX,event.clientY);tap.current=null;
   }else tap.current={...start,at:event.timeStamp};
  }
- const zoomed=scale>1;
- return <>{!chat&&<div className="photo-zoom-actions"><button type="button" className="button secondary" aria-pressed={zoomed} disabled={!loaded||failed} onClick={()=>setScale(zoomed?1:2)}>{zoomed?'Уместить фото':'Увеличить'}</button>{actions}</div>}
+ return <>{!chat&&<div className="photo-zoom-actions"><button type="button" className="button secondary" aria-pressed={zoomed} disabled={!loaded||failed} onClick={()=>toggleZoom()}>{zoomed?'Уместить фото':'Увеличить'}</button>{actions}</div>}
   {!loaded&&!failed&&<p role="status">Загружаем фото…</p>}
   {failed?<div role="alert"><p>Не удалось открыть фото.</p><button type="button" className="button secondary" onClick={()=>{setFailed(false);setLoaded(false);setRetry(n=>n+1);}}>Повторить загрузку фото</button></div>:
   <div ref={stage} {...chat&&{role:'button',tabIndex:0,'aria-label':'Масштаб фото','aria-pressed':zoomed,
-    onClick:e=>{if(loaded&&e.detail===0)setScale(zoomed?1:2);},
+    onClick:e=>{if(loaded&&e.detail===0)toggleZoom();},
     onKeyDown:e=>{
-    if(loaded&&['Enter',' '].includes(e.key)){e.preventDefault();if(!e.repeat)setScale(zoomed?1:2);}
-  }}} className={'photo-zoom-stage'+(zoomed?' is-zoomed':'')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onDoubleClick={e=>{if(loaded&&(!chat||e.timeStamp-lastTouch.current>500))setScale(zoomed?1:2);}}>
-   <PhotoImage key={src+'/'+retry} src={requestSrc} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={ready} onError={()=>{remember(null);setFailed(true);}} style={zoomed?{width:Math.max(stage.current?.clientWidth||0,1)*scale,maxWidth:'none',maxHeight:'none',height:'auto'}:undefined}/>
+    if(loaded&&['Enter',' '].includes(e.key)){e.preventDefault();if(!e.repeat)toggleZoom();}
+  }}} className="photo-zoom-stage" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onDoubleClick={e=>{if(loaded&&e.timeStamp-lastTouch.current>500)toggleZoom(e.clientX,e.clientY);}}>
+   <PhotoImage key={src+'/'+retry} src={requestSrc} name={name} mime={mime} alt={name||'Фото'} draggable={original?undefined:false} onDragStart={zoomed?event=>event.preventDefault():undefined} onContextMenu={original?undefined:event=>event.preventDefault()} onLoad={ready} onError={()=>{remember(null);setFailed(true);}}/>
   </div>}</>;
 }
 export function PhotoViewer({src,revision,name='Фото',mime,original=false,download,downloadName=name,onClose,children,chat,onStep}){

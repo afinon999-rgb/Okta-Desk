@@ -42,7 +42,7 @@ import {requireStaff,staffApplications,editApplication,decideApplication,contact
 import { inScope,validDay,onDay,cafeDay,dayDelta } from '../shared.js';
 import { seed } from './seed.js';
 import { calendarFile } from './calendar.js';
-import { ApiError,avatarField,check,json,str,pick,sha256 } from './common.js';
+import { ApiError,avatarField,check,json,jsonHeaders,str,pick,sha256 } from './common.js';
 import { memberFor,removeMaterial,state,requireRow,requireTopic,mutate } from './team-data.js';
 import {taskComments} from './task-comments.js';
 import {staffAttachment,materialFile,documentPage} from './staff-files.js';
@@ -92,7 +92,7 @@ async function snapshotResponse(request,pageScope,data){
   // membership and load those fields before honouring a validator.
   const body=JSON.stringify(data);
   const tag='"'+await sha256(JSON.stringify(pageScope)+'\n'+body)+'"';
-  const headers={'ETag':tag,'Cache-Control':'no-store','Content-Type':'application/json','X-Content-Type-Options':'nosniff'};
+  const headers={...jsonHeaders,'ETag':tag,'Content-Type':'application/json'};
   const cached=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim()==='*'||value.trim().replace(/^W\//,'')===tag);
   if(cached)return new Response(null,{status:304,headers:{...headers,Vary:'Accept-Encoding'}});
   return compressRead(request,new Response(body,{headers}));
