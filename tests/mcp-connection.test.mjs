@@ -75,6 +75,10 @@ test('direct MCP uses the local account and its revocable grant through authoriz
   const after=(await (await rpc('tools/list',{},tokens.access_token)).json()).result.tools;
   assert.deepEqual(after.filter(t=>t.name.startsWith('support_')).map(t=>t.name),['support_diagnostics']);
   assert.deepEqual(JSON.parse((await diagnostic()).content[0].text),{items:[],truncated:false});
+  assert.equal(after.find(t=>t.name==='support_diagnostics').annotations.readOnlyHint,true);
+  for(const args of [false,null,[],{unexpected:'extra'}]){
+    assert.equal((await tool('coffeehouses',args)).isError,true);
+  }
   assert.equal((await tool('support_diagnostics',{id:'unavailable'})).isError,true);
   assert.equal((await tool('support_reports')).isError,true);
   assert.equal((await tool('support_messages')).isError,true);

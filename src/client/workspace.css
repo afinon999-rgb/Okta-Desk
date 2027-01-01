@@ -483,11 +483,11 @@
 .settings-list .android-release {border-top:1px solid var(--line-light);border-bottom:1px solid var(--line-light)}
 .android-release details {margin:0 0 12px 0;color:var(--muted);font-size:.875rem}
 .android-release summary {cursor:pointer;min-height:44px;align-content:center;max-width:100%;padding:6px 0;color:var(--ink)}
-/* Installer disclosure markers follow text colour on Apple and Android. */
-.android-release summary,.ios-install>summary {list-style:none}
-.android-release summary::-webkit-details-marker,.ios-install>summary::-webkit-details-marker {display:none}
-.android-release summary::before,.ios-install>summary::before {content:"";display:inline-block;width:.45em;height:.45em;margin-inline:2px .65em;vertical-align:.12em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
-.android-release details[open]>summary::before,.ios-install[open]>summary::before {transform:rotate(45deg)}
+/* Disclosure markers follow text colour on Apple and Android. */
+.android-release summary,.ios-install>summary,:is(.owner-ai,.failure-panel) summary {list-style:none}
+.android-release summary::-webkit-details-marker,.ios-install>summary::-webkit-details-marker,:is(.owner-ai,.failure-panel) summary::-webkit-details-marker {display:none}
+.android-release summary::before,.ios-install>summary::before,:is(.owner-ai,.failure-panel) summary::before {content:"";display:inline-block;width:.45em;height:.45em;margin-inline:2px .65em;vertical-align:.12em;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.android-release details[open]>summary::before,.ios-install[open]>summary::before,:is(.owner-ai,.failure-panel) details[open]>summary::before {transform:rotate(45deg)}
 .email-install .ios-install>summary::before {display:none}
 .android-release p {margin:.5em 0}
 .android-release code {display:block;overflow-wrap:anywhere;user-select:all}

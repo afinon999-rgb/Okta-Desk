@@ -139,8 +139,44 @@ with sync_playwright() as pw:
    expect(dialog.locator('h2')).to_have_text('Фото 1 из 10')
    expect(dialog.get_by_role('status')).to_have_count(0)
    assert img.evaluate("i=>getComputedStyle(i).objectFit==='contain' && i.naturalWidth===600")
+   if height==568:
+    def touches(*events):
+     stage.evaluate("""(stage,events)=>{
+      for(const [type,pointerId,clientX,clientY] of events)
+       stage.dispatchEvent(new PointerEvent('pointer'+type,{bubbles:true,pointerType:'touch',pointerId:pointerId+10,clientX,clientY}));
+     }""",events)
+    def double_tap(x,y):
+     touches(*[(event,1,x,y) for event in ('down','up','down','up')])
+    # Wide photo fits 320x80. The second axis stays centred when it cannot scroll.
+    double_tap(210,280)
+    expect(stage).to_have_attribute('aria-pressed','true')
+    box=img.bounding_box()
+    assert abs(box['width']-640)<1 and abs(box['x']+210)<1 and abs(box['y']-204)<1,box
    page.keyboard.press('ArrowRight');expect(dialog.locator('h2')).to_have_text('Фото 2 из 10')
    expect(dialog.get_by_role('status')).to_have_count(0)
+   if height==568:
+    expect(stage).to_have_attribute('aria-pressed','false')
+    assert stage.evaluate('s=>!s.scrollLeft&&!s.scrollTop')
+    # The 1:3 portrait fits 568/3 x 568 inside the 320px stage. Spread 3x,
+    # translate both fingers, then continue with the remaining finger.
+    def anchored(factor,x,y):
+     box=img.bounding_box()
+     assert abs(box['width']-568/3*factor)<1 and abs(box['height']-568*factor)<1,box
+     assert abs(box['x']+(568/6+18)*factor-x)<1.5 and abs(box['y']+212*factor-y)<1.5,box
+    touches(('down',1,148,212),('down',2,208,212),('move',1,108,229),('move',2,288,229))
+    anchored(3,198,229)
+    touches(('move',1,98,244),('move',2,278,244))
+    anchored(3,188,244)
+    touches(('up',2,278,244),('move',1,78,219),('up',1,78,219))
+    anchored(3,168,219)
+    double_tap(178,212)
+    expect(stage).to_have_attribute('aria-pressed','false')
+    assert stage.evaluate('s=>!s.scrollLeft&&!s.scrollTop')
+    double_tap(178,212)
+    anchored(2,178,212)
+    double_tap(178,212)
+    expect(stage).to_have_attribute('aria-pressed','false')
+    assert not originals
    steps=page.evaluate('steps')
    assert steps==([] if height==294 else [[True,'translateX(-24px)',185],[True,'translateX(24px)',185]]),steps
    if height==294:

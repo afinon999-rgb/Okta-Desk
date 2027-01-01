@@ -87,3 +87,57 @@ for (const phase of ['headers','body']) {
     assert.equal(requests.length,1);
   });
 }
+
+function background(t,first){
+  t.mock.timers.enable({apis:['Date','setTimeout','setInterval'],now:1800000000000});
+  const device=new EventTarget(), document=new EventTarget(), states=[];
+  let calls=0;
+  Object.assign(device,{document,navigator:{onLine:true},setTimeout,clearTimeout,setInterval,clearInterval,
+    fetch(){return ++calls===1?first():response(22);}});
+  const watch=watchAndroidPackage(device,20,'synthetic',s=>states.push(s),'mobile');
+  t.after(()=>watch.stop());
+  return {watch,device,document,states,calls:()=>calls};
+}
+
+test('one automatic metadata retry waits for visible, connected foreground after timeout',async t=>{
+  const {watch,device,document,states,calls}=background(t,()=>new Promise(()=>{}));
+  t.mock.timers.tick(10000);await flush();
+  assert.equal(calls(),1);assert.equal(states.at(-1).offered,false);
+  document.hidden=true;device.navigator.onLine=false;
+  t.mock.timers.tick(30000);await flush();
+  document.hidden=false;document.dispatchEvent(new Event('visibilitychange'));await flush();
+  assert.equal(calls(),1);
+  device.navigator.onLine=true;
+  for(let n=0;n<3;n++)device.dispatchEvent(new Event('online'));
+  await flush();
+  assert.equal(calls(),2);assert.equal(states.at(-1).latest.versionCode,22);
+  device.dispatchEvent(new Event('pageshow'));t.mock.timers.tick(60000);await flush();
+  assert.equal(calls(),2);watch.stop();
+});
+
+test('a second transport failure cannot start a background retry loop',async t=>{
+  const fail=()=>Promise.reject(new TypeError());
+  const {device,calls}=background(t,fail);
+  let repeats=0;device.fetch=()=>{repeats++;return fail();};
+  await flush();t.mock.timers.tick(29999);await flush();assert.equal(repeats,0);
+  t.mock.timers.tick(1);await flush();assert.equal(repeats,1);
+  for(let n=0;n<5;n++){
+    t.mock.timers.tick(60000);device.dispatchEvent(new Event('online'));device.dispatchEvent(new Event('pageshow'));await flush();
+  }
+  assert.equal(calls(),1);assert.equal(repeats,1);
+});
+
+for(const mode of ['stop','manual','invalid','denied']){
+  test('no stale automatic APK retry after '+mode,async t=>{
+    const {watch,device,calls}=background(t,()=>{
+      if(mode==='invalid')return response(-1);
+      if(mode==='denied')return {ok:false,status:403};
+      throw new TypeError();
+    });
+    await flush();
+    if(mode==='stop')watch.stop();
+    if(mode==='manual')await watch.check();
+    t.mock.timers.tick(60000);device.dispatchEvent(new Event('online'));await flush();
+    assert.equal(calls(),mode==='manual'?2:1);
+  });
+}

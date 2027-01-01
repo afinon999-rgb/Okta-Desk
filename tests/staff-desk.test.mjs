@@ -234,6 +234,13 @@ test('technical API token can read screenshots and respond only to its assigned 
   const run=(tool,args={})=>request(null,'assistant/run',{tool,arguments:args},headers);
   assert.deepEqual((await ok(null,'assistant/run',undefined,headers)).tools.map(x=>x.name).sort(),
     ['support_diagnostics','support_messages','support_post_message','support_reports','support_screenshot','support_update']);
+  const info=(await ok(null,'assistant/run',undefined,headers)).tools;
+  assert.deepEqual(info.find(x=>x.name==='support_update').annotations,{readOnlyHint:false,destructiveHint:true});
+  assert.equal(info.find(x=>x.name==='support_post_message').annotations.readOnlyHint,false);
+  const update={id:ticket,version:1,status:'in_progress',response:'Синтетическая проверка'};
+  for(const fields of [{version:undefined},{version:'1'},{status:'other'},{request_confirmation:'false'},{extra:true}]){
+    assert.equal((await run('support_update',{...update,...fields})).status,400);
+  }
   assert.deepEqual(await (await run('support_diagnostics')).json(),{items:[],truncated:false});
   assert.equal((await run('support_diagnostics',{id:ticket})).status,400);
   let response=await run('support_reports');assert.equal(response.status,200);assert.deepEqual((await response.json()).items.map(i=>i.id),[ticket]);

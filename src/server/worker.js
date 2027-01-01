@@ -98,7 +98,8 @@ export default {async scheduled(_,env,ctx){
     'Strict-Transport-Security':'max-age=31536000'};
   if(type==='html'&&env.OKTA_PUBLIC_ORIGIN==='https://desk.oktabrew.ru'&&url.origin===env.OKTA_PUBLIC_ORIGIN){
     headers['X-Frame-Options']='SAMEORIGIN';
-    headers['Content-Security-Policy']="frame-ancestors 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; worker-src 'self'";
+    headers['Permissions-Policy']='geolocation=(), payment=(), usb=(), serial=(), hid=(), camera=(self), microphone=(self), display-capture=(self)';
+    headers['Content-Security-Policy']="frame-ancestors 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'wasm-unsafe-eval'; script-src-attr 'none'; worker-src 'self'; form-action 'self'; manifest-src 'self'; connect-src 'self' blob: data:";
   }
   if(path==='/sw.js')headers['Service-Worker-Allowed']='/';
   const matches=request.headers.get('If-None-Match')?.split(',').some(value=>value.trim().replace(/^W\//,'')===tag||value.trim()==='*');

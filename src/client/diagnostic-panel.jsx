@@ -13,7 +13,7 @@ function Filters({value,change}){
   }
   return <div className="failure-filters">
     <input type="search" value={value.text} maxLength={100} autoComplete="off" spellCheck={false}
-      aria-label="Поиск по разделу, ошибке или коду" placeholder="Раздел, ошибка или код" onChange={e=>change({...value,text:e.target.value})}/>
+      aria-label="Поиск по разделу, ошибке или коду" placeholder="Поиск" onChange={e=>change({...value,text:e.target.value})}/>
     <div>{field('surface','Среда',clients,'Все среды')}{field('link','Сеть',networks,'Все сети')}{field('version','Сборка',versions,'Все сборки')}</div>
     <button className="text-button" type="button" onClick={()=>change(emptyFilters)}>Сбросить</button>
   </div>;

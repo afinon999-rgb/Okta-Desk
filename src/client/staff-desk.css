@@ -366,6 +366,11 @@
 .failure-filters .choice-trigger span { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .failure-panel .failure-summary { background: var(--soft); }
 .failure-record dl:not(.failure-counts) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.failure-record details { container-type: inline-size; }
+@container (max-width: 22rem) {
+  .failure-record details dl:not(.failure-counts) { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
+  .failure-record details dt:not(:first-child) { margin-top: 8px; }
+}
 .failure-record details p { padding: 10px 0; border-top: 1px solid var(--line); }
 .failure-code { display: block; color: var(--muted); font-family: monospace; margin: 4px 0; }
 .failure-more { margin-top: 12px; width: 100%; }
