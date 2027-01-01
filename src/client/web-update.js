@@ -22,7 +22,7 @@ export function observeWebUpdates(device,onNotice,{once=false,online=()=>device.
   const unconfirmed=new Map();
   let transportFailed=false,lastRecovery=-Infinity;
   let lastCheck=-Infinity,lastEarly=-Infinity,pending=null,poll,controller,stopped=false;
-  const idle={check:async()=>'',dismiss(){},accept:async()=>false,stop(){}};
+  const idle={check:async()=>'',recovered(){},dismiss(){},accept:async()=>false,stop(){}};
   if(!current)return idle;
   if(!buildId(read(device,'localStorage',lastBuild)))write(device,'localStorage',lastBuild,current);
 

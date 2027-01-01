@@ -166,7 +166,17 @@ function peerRead(route,started,failed){
   }
 }
 
-async function requestJson(path,data,previous,signal,onResponse,progress,canReplace,completed){
+// A body may finish parsing after the deadline but before its timer runs.
+// Only a read accepted by the deadline may count as success and wake peers.
+export function readCompletion(trace){
+  const result={accept(value){
+    trace?.end();
+    result.wake?.();
+    return value;
+  }};
+  return result;
+}
+async function requestJson(path,data,previous,signal,onResponse,progress,canReplace,completion){
   const turn=generation;
   const current=()=>{if(turn!==generation||signal?.aborted)throw Object.assign(new Error('Запрос отменён.'),{cancelled:true});};
   current();
@@ -206,12 +216,16 @@ async function requestJson(path,data,previous,signal,onResponse,progress,canRepl
   finally{releaseSlot?.();}
   current();onResponse?.(response.status);
   function ready(value){
-    // Account for this response before it wakes other requests.
-    completed?.();
-    if(read&&!replaced&&(route!=='state'||value?.viewer?.id===account&&value.viewer.active_format===workspace))peerRead(route,started,false);
-    if(!data&&(route==='activity'||route==='state')&&typeof window!=='undefined'){
-      window.dispatchEvent?.(new Event('desk-read-ready'));
-    }
+    if(!read)return;
+    const wake=()=>{
+      if(turn!==generation||signal?.aborted)return;
+      if(!replaced&&(route!=='state'||value?.viewer?.id===account&&value.viewer.active_format===workspace))peerRead(route,started,false);
+      if((route==='activity'||route==='state')&&typeof window!=='undefined'){
+        window.dispatchEvent?.(new Event('desk-read-ready'));
+      }
+    };
+    if(completion)completion.wake=wake;
+    else wake();
   }
   if(response.status===304&&previous?.etag){
     if(route==='activity'&&response.headers.get('ETag')?.replace(/^W\//,'')!==previous.etag.replace(/^W\//,''))
@@ -296,14 +310,14 @@ export function api(path,data,signal){
   if(!timeoutMs){
     const trace=data?null:watchRead(path);
     if(!trace)return requestJson(path,data,undefined,signal);
-    return requestJson(path,data,undefined,signal,status=>trace.headers(status),undefined,undefined,trace.end)
-      .catch(error=>{trace.end(error);throw error;});
+    return requestJson(path,data,undefined,signal,status=>trace.headers(status))
+      .then(value=>{trace.end();return value;},error=>{trace.end(error);throw error;});
   }
   return data?boundedJson(path,data,timeoutMs,signal):readScreen(path,signal,attempt=>boundedJson(path,data,timeoutMs,signal,attempt===0));
 }
 export function boundedJson(path,data,timeoutMs,signal,opening=false){
   let status;
-  const trace=data?null:watchRead(path);
+  const trace=data?null:watchRead(path),completion=readCompletion(trace);
   const route=path.split('?')[0];
   const writing=data&&!postReads.has(route);
   const timeout=writing&&watchWrite(route);
@@ -311,10 +325,10 @@ export function boundedJson(path,data,timeoutMs,signal,opening=false){
     ['push/device','push/android'].includes(route)&&['status','test-status'].includes(data?.mode);
   const actionMessage=checking?'Не удалось завершить проверку. Результат не подтверждён.':
     writing&&chatRemovals.has(route)?'Не удалось подтвердить удаление. Проверьте результат перед повтором.':null;
-  return requestDeadline((own,progress)=>requestJson(path,data,undefined,own,value=>{status=value;trace?.headers(value);},trace?.body(progress)||progress,undefined,trace?.end),{timeoutMs,signal,
+  return requestDeadline((own,progress)=>requestJson(path,data,undefined,own,value=>{status=value;trace?.headers(value);},trace?.body(progress)||progress,undefined,completion),{timeoutMs,signal,
     ...(!data&&snapshotPaths.has(route)?opening?openingBudget:snapshotBudget:{}),
     ...(actionMessage?{message:actionMessage}:writing?{message:'Не удалось подтвердить сохранение. Проверьте результат перед повтором.'}:path.split('?')[0]==='uploads/status'?{message:'Проверка загрузки не подтверждена. Нажмите «Повторить загрузку».'}:{})})
-    .catch(error=>{trace?.end(error);if(timeout)timeout(error,status);returned(status,error);if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=actionMessage||'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
+    .then(completion.accept,error=>{trace?.end(error);if(timeout)timeout(error,status);returned(status,error);if(writing&&error.message.startsWith('Нет связи с Okta-Desk'))error.message=actionMessage||'Связь прервалась. Сохранение не подтверждено. Проверьте результат перед повтором.';throw error;});
 }
 export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   const controller=new AbortController(),turn=generation;
@@ -330,12 +344,12 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
     }
     let status,received=false;
     const state=!data&&path.split('?')[0]==='state';
-    const trace=data?null:watchRead(path);
+    const trace=data?null:watchRead(path),completion=readCompletion(trace);
     const opening=!!recovery?.opening||attempt===0;
     const previous=!data&&path==='activity?chat=all'?recovery?.previous:undefined;
-    return requestDeadline((signal,progress)=>requestJson(path,data,previous,signal,value=>{status=value;trace?.headers(value);releaseState?.();recovery?.onResponse?.(value);},trace?.body(progress)||progress,recovery?.canReplace,trace?.end),
+    return requestDeadline((signal,progress)=>requestJson(path,data,previous,signal,value=>{status=value;trace?.headers(value);releaseState?.();recovery?.onResponse?.(value);},trace?.body(progress)||progress,recovery?.canReplace,completion),
       {timeoutMs,signal:controller.signal,onProgress:()=>{received=true;recovery?.onProgress?.();},...(!data&&snapshotPaths.has(path.split('?')[0])?opening?openingBudget:snapshotBudget:{})})
-      .catch(error=>{
+      .then(completion.accept,error=>{
         // An opening state that stopped mid-body can time out without the
         // engine surfacing a reset. Only a later authenticated GET can wake peers.
         if(state&&opening&&status===200&&received&&error.code==='request_timeout'&&current())peerRead('state',0,true);
@@ -349,4 +363,4 @@ export function apiWithTimeout(path,data,timeoutMs=12000,recovery){
   return {result,abort:()=>controller.abort()};
 }
 // The caller retains its own page only for the lifetime of the open conversation.
-export const revalidatePage=(path,previous,signal,onResponse,progress,canReplace,completed)=>requestJson(path,undefined,previous||null,signal,onResponse,progress,canReplace,completed);
+export const revalidatePage=(path,previous,signal,onResponse,progress,canReplace,completion)=>requestJson(path,undefined,previous||null,signal,onResponse,progress,canReplace,completion);

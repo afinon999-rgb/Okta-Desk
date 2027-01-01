@@ -440,3 +440,23 @@ test('182: a completed read does not count as a parallel success for the check i
   assert.deepEqual(requests[0].body.events,[['apkUpdate','check','deadline',0,0,'cellular','android',0,-1]]);
   setClientWorkspace('');
 });
+
+for(const prior of [true,false])test('182: late JSON cannot wake peers or mark the same timed-out read successful, prior failure '+prior,async t=>{
+  const {window,requests,fetch,tick}=browser(t);
+  setClientWorkspace('brew','fixture-A');
+  t.after(()=>setClientWorkspace(''));
+  let now=Date.now(),ready=0,broken=prior;
+  t.mock.method(Date,'now',()=>now);
+  window.addEventListener('desk-read-ready',()=>ready++);
+  globalThis.fetch=async(path,options)=>{
+    if(path!=='/api/state')return fetch(path,options);
+    if(broken){broken=false;throw new TypeError();}
+    return {ok:true,status:200,async json(){now+=12001;return {viewer:{id:'fixture-A',active_format:'brew'}};}};
+  };
+  if(prior)await assert.rejects(api('state'));
+  await assert.rejects(api('state'),e=>e.code==='request_timeout');
+  await tick(1200);
+  const rows=requests[0].body.events;
+  assert.deepEqual(rows.map(row=>row[2]),prior?['network','deadline']:['deadline']);
+  assert.equal(ready,0);assert(rows.every(row=>row.length===9));
+});

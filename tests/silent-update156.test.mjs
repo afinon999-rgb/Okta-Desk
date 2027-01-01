@@ -254,3 +254,14 @@ test('182: a new read after the evidence expires still releases a due version re
   await advance(4100);assert.equal(reloads,1);
   tracker.stop();
 });
+
+test('182: missing or invalid shell version disables quiet update and its recovery path',async()=>{
+  for(const meta of [null,{content:'bad'}]){
+    const device=browser();device.document.querySelector=()=>meta;
+    let read;
+    device.addEventListener=(name,fn)=>{if(name==='desk-read-ready')read=fn;};
+    const track=observeSilentWebUpdates(device,{safeToReload:()=>true,reload:()=>assert.fail()});
+    for(const hint of [true,false]){device.navigator.onLine=hint;read?.();await flush();}
+    assert.equal(device.calls,0);track.stop();
+  }
+});
