@@ -3765,6 +3765,8 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 
 <!-- okta-git-log:start -->
 
+- 02.01.2027 · <code>Merge pull request &#35;347 from afinon999-rgb/codex/web182-published</code> [e5a5760f](https://github.com/afinon999-rgb/Okta-Desk/commit/e5a5760f9daf74b29c8d1a04c9fefdab173dcc4f)
+- 02.01.2027 · <code>Зафиксировать проверку и публикацию web-v182 на REG.RU</code> [4a38372a](https://github.com/afinon999-rgb/Okta-Desk/commit/4a38372a907ac420ab9b7663f94567df6721f4af)
 - 02.01.2027 · <code>Merge pull request &#35;346 from afinon999-rgb/codex/network-182</code> [890019cc](https://github.com/afinon999-rgb/Okta-Desk/commit/890019cca24af7041fb997dc29f8334c80f1500a)
 - 02.01.2027 · <code>Confirm session reads after deadline validation and handle an absent build marker</code> [b20680f8](https://github.com/afinon999-rgb/Okta-Desk/commit/b20680f85b199a815a33b15320c3051189b9825d)
 - 01.01.2027 · <code>Keep keyboard focus clear of the diagnostic connection label</code> [289f89b1](https://github.com/afinon999-rgb/Okta-Desk/commit/289f89b1e539df7d808a4ec29a166b2352e041fd)
@@ -3783,8 +3785,6 @@ VPS подтвердил `OKTA_DESK_PUBLISHED web-v83 4b4cef2ceab157c0bba6ce7f92
 - 31.12.2026 · <code>Merge pull request &#35;340 from afinon999-rgb/codex/health-179</code> [9f8ef8ee](https://github.com/afinon999-rgb/Okta-Desk/commit/9f8ef8eeecb54a26094397cdc0dc26738e09947f)
 - 31.12.2026 · <code>Проверять пустой 304 в двух браузерах и не присваивать тестовому счётчику чужой ETag</code> [8511cb7c](https://github.com/afinon999-rgb/Okta-Desk/commit/8511cb7c0d583bf64dbf279d09df3ad7b4ddeeed)
 - 31.12.2026 · <code>Проверять фоновое чтение с реальным координатором и актуальным форматом снимка</code> [b1b609ea](https://github.com/afinon999-rgb/Okta-Desk/commit/b1b609eab5ecaf7d52e2bd0c29fc9f22d1f3a365)
-- 31.12.2026 · <code>Выровнять фильтры и сделать поле поиска различимым в палитре приложения</code> [b3a6615a](https://github.com/afinon999-rgb/Okta-Desk/commit/b3a6615a12f1bd5d59094c2a1faa1b54bbce0e28)
-- 31.12.2026 · <code>Различить HTTP-статусы и коды групп, сохранить фокус и обозначить прежние данные при сбое</code> [a322a0b8](https://github.com/afinon999-rgb/Okta-Desk/commit/a322a0b8835709fd484fc91cb7ba2817daddc6a9)
 
 [Вся история на GitHub](https://github.com/afinon999-rgb/Okta-Desk/commits/main/)
 
